@@ -683,7 +683,7 @@
       if (options.tools && options.tools.length) items.push(h('div', { class: 'dm-list-actions' }, options.tools));
       placeAround(container, items, view.el);
       view.update({
-        nodes, openAll: !!needle, checkable: multi, checkState, selecting: !!state.selecting,
+        nodes, openAll: !!needle, guides: true, checkable: multi, checkState, selecting: !!state.selecting,
         onCheck: (node, info) => setChecked(info.range || [node], info.on),
         onActivate: (node, e) => {
           if (node.id === 'new') return true;

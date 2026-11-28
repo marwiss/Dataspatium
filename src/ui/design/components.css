@@ -288,7 +288,7 @@ dm-input input[type="range"].dm-field { padding: 0; border: none; background: no
 .dm-tree.dm-tree-virtual { display: block; }
 .dm-tree-row, .dm-tree-folder-row {
   display: flex; align-items: center; gap: var(--dm-s-1); height: var(--dm-tree-row-h); min-width: 0; box-sizing: border-box;
-  padding-left: calc(var(--dm-depth, 0) * var(--dm-tree-indent)); border-radius: var(--dm-radius-sm); background: transparent;
+  border-radius: var(--dm-radius-sm); background: transparent;
 }
 .dm-tree-virtual > .dm-tree-row, .dm-tree-virtual > .dm-tree-folder-row { position: absolute; left: 0; right: 0; }
 .dm-tree-row:hover, .dm-tree-folder-row:hover { background: var(--dm-surface-hover); }
@@ -311,7 +311,8 @@ dm-input input[type="range"].dm-field { padding: 0; border: none; background: no
 .dm-tree .dm-tree-main dm-badge { flex: 0 0 auto; }
 .dm-tree-check { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; align-self: stretch; width: var(--dm-s-6); cursor: pointer; }
 .dm-tree-check > input[type="checkbox"] { margin: 0; accent-color: var(--dm-accent); cursor: pointer; }
-.dm-tree-toggle, .dm-tree-spacer { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: var(--dm-s-5); height: var(--dm-s-5); padding: 0; }
+/* The indent stands before the toggle, so that the check boxes keep one column and the guide lines run between the levels. */
+.dm-tree-toggle, .dm-tree-spacer { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: var(--dm-s-5); height: var(--dm-s-5); padding: 0; margin-left: calc(var(--dm-depth, 0) * var(--dm-tree-indent)); }
 .dm-tree-toggle { border: 0; border-radius: var(--dm-radius-sm); background: none; color: var(--dm-text-muted); cursor: pointer; }
 .dm-tree-toggle:hover { background: var(--dm-surface-hover); color: var(--dm-text); }
 .dm-tree-row > :last-child:not(.dm-tree-main), .dm-tree-folder-row > :last-child:not(.dm-tree-main) { flex: 0 0 auto; }
@@ -330,10 +331,34 @@ dm-input input[type="range"].dm-field { padding: 0; border: none; background: no
   padding: var(--dm-s-1) var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface);
   color: var(--dm-text); box-shadow: var(--dm-shadow-lg); font-size: var(--dm-text-sm); pointer-events: none;
 }
+/* Guide lines (option guides): a column under each ancestor's toggle, at the toggle's centre; the lead is what stands before the
+   toggle in a row (the check box and the gap). A pipe runs through the row, a tee branches to it, an elbow ends at it. */
+.dm-tree { --dm-tree-toggle-w: var(--dm-s-5); --dm-tree-lead: 0px; }
+.dm-tree.dm-tree-checkable { --dm-tree-lead: calc(var(--dm-s-6) + var(--dm-s-1)); }
+.dm-tree-guides:not(.dm-tree-virtual) > .dm-tree-row, .dm-tree-guides:not(.dm-tree-virtual) > .dm-tree-folder-row { position: relative; }
+.dm-tree-guide {
+  position: absolute; top: 0; bottom: 0; pointer-events: none;
+  left: calc(var(--dm-guide) * var(--dm-tree-indent) + var(--dm-tree-lead) + var(--dm-tree-toggle-w) / 2 - 0.5px);
+  width: max(0px, calc(var(--dm-tree-indent) - var(--dm-tree-toggle-w) / 2 + 0.5px));
+}
+.dm-tree-guide::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid var(--dm-border); }
+.dm-tree-guide[data-guide="elbow"]::before { bottom: 50%; }
+.dm-tree-guide[data-guide="stem"]::before { top: calc(50% + var(--dm-s-2)); }
+.dm-tree-guide[data-guide="tee"]::after, .dm-tree-guide[data-guide="elbow"]::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--dm-border);
+}
+/* A leaf has an empty place where a folder's toggle stands: its branch runs on to the icon. */
+.dm-tree-guide[data-leaf] { width: calc(var(--dm-tree-indent) + var(--dm-tree-toggle-w) / 2); }
 /* Touch screens: the check boxes show only in Välj. Narrow screens: wide targets; the second line goes under 760 px. */
-@media (pointer: coarse) { .dm-tree:not([data-selecting]) .dm-tree-check { display: none; } }
+@media (pointer: coarse) {
+  .dm-tree:not([data-selecting]) .dm-tree-check { display: none; }
+  .dm-tree.dm-tree-checkable:not([data-selecting]) { --dm-tree-lead: 0px; }
+}
 @media (max-width: 1099px) {
   .dm-tree-toggle, .dm-tree-spacer, .dm-tree-check { min-width: 44px; min-height: 44px; }
+  .dm-tree { --dm-tree-toggle-w: 44px; }
+  .dm-tree.dm-tree-checkable { --dm-tree-lead: calc(44px + var(--dm-s-1)); }
+  @media (pointer: coarse) { .dm-tree.dm-tree-checkable:not([data-selecting]) { --dm-tree-lead: 0px; } }
 }
 @media (max-width: 759px) { .dm-tree .dm-list-sub { display: none; } }
 

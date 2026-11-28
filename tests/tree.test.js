@@ -555,6 +555,31 @@
     } finally { f.done(); }
   });
 
+  test('tree: guide lines run from each folder to its children under the folder\'s toggle, with the check boxes in one column', async (assert) => {
+    const f = mount({ guides: true, checkable: true, expansion: { isOpen: () => true, setOpen() {} } });
+    try {
+      await waitFor(() => f.row('b1'), 2000, 'the open tree');
+      const guides = (id) => Array.from(f.row(id).querySelectorAll('.dm-tree-guide')).map((g) => g.style.getPropertyValue('--dm-guide') + ':' + g.getAttribute('data-guide'));
+      assert.deepEqual(guides('A'), ['0:stem'], 'an open folder starts its line under its toggle');
+      assert.deepEqual(guides('a1'), ['0:tee'], 'a branch to a child with more after it');
+      assert.deepEqual(guides('B'), ['0:elbow', '1:stem'], 'the last child ends the line, and starts its own');
+      assert.deepEqual(guides('b1'), ['1:elbow'], 'no line on in the column of a folder that has no more children');
+      assert.deepEqual(guides('c'), [], 'none at the top level');
+      // The line stands under the parent's toggle, and the check boxes stand in one column whatever the depth.
+      const toggleA = /** @type {HTMLElement} */ (f.row('A').querySelector('.dm-tree-toggle')).getBoundingClientRect();
+      const lineA = /** @type {HTMLElement} */ (f.row('a1').querySelector('.dm-tree-guide')).getBoundingClientRect();
+      assert.ok(Math.abs(lineA.left - (toggleA.left + toggleA.width / 2)) <= 1.5, 'under the toggle: ' + lineA.left + ' and ' + (toggleA.left + toggleA.width / 2));
+      const box = (id) => /** @type {HTMLElement} */ (f.row(id).querySelector('.dm-tree-check')).getBoundingClientRect().left;
+      assert.ok(Math.abs(box('A') - box('b1')) <= 0.5, 'the check boxes in one column');
+      const toggleB = /** @type {HTMLElement} */ (f.row('B').querySelector('.dm-tree-toggle')).getBoundingClientRect();
+      assert.ok(lineA.left < toggleB.left, 'the line runs left of the child folder\'s toggle, between the levels');
+      // Without the option there are none.
+      f.view.update({ guides: false });
+      assert.equal(f.view.el.querySelectorAll('.dm-tree-guide').length, 0, 'off without the option');
+    } finally { f.done(); }
+    return 'ok';
+  });
+
   test('dataset list: in a narrow panel the tools that do not fit are under Fler alternativ, and Välj, the snabbmeny and dm-choose work', async (assert) => {
     const f = listFixture(150);
     try {

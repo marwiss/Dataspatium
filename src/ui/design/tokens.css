@@ -138,7 +138,8 @@
 }
 /* Touch targets of at least 44 px in the narrow layouts. */
 @media (max-width: 1099px) {
-  :root { --dm-tree-row-h: 44px; }
+  /* The toggles are 44 px wide here, so a level steps further for the guide lines to run between the levels. */
+  :root { --dm-tree-row-h: 44px; --dm-tree-indent: var(--dm-s-6); }
 }
 
 /* Dark theme: explicit choice ... */

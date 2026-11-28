@@ -19,7 +19,8 @@
  * target, event) (dragging, Klipp ut and Klistra in with the keys, and Flytta till…; target null is the top level), dragData(node),
  * canDrop(payload, target), onRename(node, name) and onRenameCancel(node), onKey(event, node) (true: handled), menu(node, defaults)
  * (the snabbmeny's items, see ui/menu), loadChildren(node), simple (no check boxes, dragging, renaming or menu), aria ('tree',
- * 'buttons' or 'auto': buttons on touch screens, whose screen readers read ARIA trees unevenly), scroller, virtualFrom (400).
+ * 'buttons' or 'auto': buttons on touch screens, whose screen readers read ARIA trees unevenly), scroller, virtualFrom (400),
+ * guides (lines from each folder to its children, as in a file manager).
  *
  * Keys (WAI-ARIA tree): Up and Down, Home and End, Page Up and Down, Right opens or goes in, Left closes or goes up, Enter
  * activates, Space checks (Shift: from the last checked; else activates), Shift+Up and Down check while moving, Ctrl+A checks
@@ -133,6 +134,8 @@
         o = Object.assign({}, o, next || {});
         const simple = !!o.simple;
         o.checkable_ = !simple && !!o.checkable;
+        root.classList.toggle('dm-tree-guides', !!o.guides);
+        root.classList.toggle('dm-tree-checkable', o.checkable_);
         o.drag_ = !simple && typeof o.onDrop === 'function';
         o.rename_ = !simple && typeof o.onRename === 'function';
         o.menu_ = !simple || typeof o.menu === 'function';
@@ -178,23 +181,26 @@
         const out = [];
         const openAll = !!o.openAll || !!needle;
         currentId = null;
-        const walk = (list, level, parent) => {
+        // `trail[j]`: whether the row's ancestor at depth j has a sibling after it, so that its parent's guide line goes on past the row.
+        const walk = (list, level, parent, trail) => {
           const shown = needle ? list.filter((n) => kept.get(n.id)) : list;
           shown.forEach((node, i) => {
             const folder = isFolderNode(node);
             const open = folder && (openAll || expansion.isOpen(node.id));
             if (currentId === null && (node.current || (o.activeId != null && o.activeId === node.id))) currentId = node.id;
-            out.push({ node, level, parent, index: out.length, setSize: shown.length, posInSet: i + 1, folder, open });
+            const row = { node, level, parent, index: out.length, setSize: shown.length, posInSet: i + 1, folder, open, trail };
+            out.push(row);
             if (!open) return;
+            const below = trail.concat([i < shown.length - 1]);
             const kids = childrenOf(node);
-            if (kids) { walk(kids, level + 1, node); return; }
+            if (kids) { walk(kids, level + 1, node, below); row.hasKids = out.length > row.index + 1; return; }
             load(node);
             const now = childrenOf(node);
-            if (now) walk(now, level + 1, node);
-            else out.push({ node: { id: node.id + '\u001floading', label: t('tree.loading') }, level: level + 1, parent: node, index: out.length, setSize: 1, posInSet: 1, folder: false, open: false, placeholder: true });
+            if (now) { walk(now, level + 1, node, below); row.hasKids = out.length > row.index + 1; }
+            else out.push({ node: { id: node.id + '\u001floading', label: t('tree.loading') }, level: level + 1, parent: node, index: out.length, setSize: 1, posInSet: 1, folder: false, open: false, placeholder: true, trail: below });
           });
         };
-        walk(o.nodes || [], 0, null);
+        walk(o.nodes || [], 0, null, []);
         return out;
       }
       function load(node) {
@@ -364,9 +370,35 @@
           if (n.trailing) el.appendChild(n.trailing);
         }
         el.style.setProperty('--dm-depth', String(r.level));
+        if (o.guides && (r.level > 0 || r.hasKids)) guidesInto(el, r);
         if (virtual) el.style.top = r.index * rowH + 'px';
         cache.set(n.id, el);
         return el;
+      }
+      /**
+       * The guide lines from each folder to its children (option `guides`): a column under every ancestor's toggle, a line through the
+       * row where that ancestor's children go on below it, and at the parent's column a branch to the row (├ when more children follow,
+       * └ for the last). Each row draws its own, so that the large trees' rows in view need nothing from the others.
+       */
+      function guidesInto(el, r) {
+        const trail = r.trail || [];
+        const first = el.firstChild;
+        for (let k = 0; k < r.level; k++) {
+          const own = k === r.level - 1;
+          const kind = own ? (r.posInSet < r.setSize ? 'tee' : 'elbow') : (trail[k + 1] ? 'pipe' : '');
+          if (!kind) continue;
+          const g = h('span', { class: 'dm-tree-guide', 'data-guide': kind, 'aria-hidden': 'true' });
+          g.style.setProperty('--dm-guide', String(k));
+          if (own && !r.folder) g.setAttribute('data-leaf', '');
+          // First in the row: they stand absolutely, and the row's own parts keep their order (the trailing part last).
+          el.insertBefore(g, first);
+        }
+        // An open folder with children starts its line right under its own toggle.
+        if (r.hasKids) {
+          const stem = h('span', { class: 'dm-tree-guide', 'data-guide': 'stem', 'aria-hidden': 'true' });
+          stem.style.setProperty('--dm-guide', String(r.level));
+          el.insertBefore(stem, first);
+        }
       }
       function editor(n) {
         const ed = editing;
