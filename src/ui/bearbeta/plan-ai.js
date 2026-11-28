@@ -114,24 +114,24 @@
           }
           return out;
         }
+        /** The preview off the map (viz/ol-plan's shapes over the plan). */
         function removeLayer() {
           const m = options.map ? options.map() : null;
-          if (layer && m && m.map) { m.map.removeLayer(layer); m.map.getContainer().removeAttribute('data-plan-ai-preview'); }
+          if (layer && m && m.drawShapes) { m.drawShapes([]); m.el.removeAttribute('data-plan-ai-preview'); }
           layer = null;
         }
         /** The previewed shapes drawn over the plan, fitted when `fit`. */
         function drawPreview(fit) {
           removeLayer();
           const m = options.map ? options.map() : null;
-          if (!s.preview || !m || !m.map || !m.L) return;
+          if (!s.preview || !m || !m.drawShapes) return;
           const tk = theme.tokens();
           const color = { added: tk.ok, changed: tk.warn, deleted: tk.error };
-          const styleOf = (kind) => ({ color: color[kind], weight: 3, fillColor: color[kind], fillOpacity: kind === 'deleted' ? 0.08 : 0.25, dashArray: kind === 'deleted' ? '6 4' : null, interactive: false });
+          const styleOf = (kind) => ({ color: color[kind], weight: 3, fillOpacity: kind === 'deleted' ? 0.08 : 0.25, dashArray: kind === 'deleted' ? '6 4' : null });
           const features = s.preview.shapes.map((x) => ({ type: 'Feature', geometry: x.geometry, properties: { kind: x.kind } }));
-          layer = m.L.geoJSON({ type: 'FeatureCollection', features }, { interactive: false, style: (f) => styleOf(f.properties.kind), pointToLayer: (f, at) => m.L.circleMarker(at, Object.assign({ radius: 8 }, styleOf(f.properties.kind))) }).addTo(m.map);
-          m.map.getContainer().setAttribute('data-plan-ai-preview', String(features.length));
-          const b = layer.getBounds && layer.getBounds();
-          if (fit && b && b.isValid()) m.map.fitBounds(b, { padding: [24, 24], maxZoom: 16, animate: false });
+          layer = m.drawShapes(features, (f) => styleOf(f.properties.kind));
+          m.el.setAttribute('data-plan-ai-preview', String(features.length));
+          if (fit) m.fitShapes();
         }
         function dropPreview() { s.preview = null; removeLayer(); }
         /** The change set tried on a copy of the plan, and its areas drawn on the map. The plan is untouched. */

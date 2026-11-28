@@ -370,35 +370,37 @@
     try {
       history.replaceState(null, '', location.pathname + location.search);
       const shell = await D.require('app').start(root);
-      view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, tileFactory: (url) => { fetched.push(url); return /** @type {any} */ (globalThis).L.layerGroup(); } });
+      view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, tileFactory: (url) => { fetched.push(url); return {}; } });
       await view.render(await datasets.get(meta.id), { center, right });
       await waitFor(() => view.handle && center.querySelector('.dm-plan-view[data-plan-layers-drawn]'), 10000, 'the plan map');
       const startBtn = /** @type {any} */ (await waitFor(() => center.querySelector('[data-plan-edit="start"]'), 3000, 'Redigera planen'));
-      assert.ok(center.querySelector('[data-plan-export]'), 'Exportera som leverans');
+      const exportMenu = /** @type {any} */ (center.querySelector('[data-plan-export-menu]'));
+      assert.ok(exportMenu && exportMenu.items.some((i) => i.id === 'delivery'), 'Exportera som leverans in the menu Exportera');
       startBtn.click();
       const bar = await waitFor(() => center.querySelector('[data-plan-edit-bar]'), 10000, 'the edit bar');
-      const L = /** @type {any} */ (globalThis).L;
-      assert.ok(L && L.PM, 'Leaflet-Geoman loaded');
-      await waitFor(() => view.handle && view.handle.map.pm, 5000, 'the map\'s pm');
+      const ol = /** @type {any} */ (globalThis).ol;
+      assert.ok(ol && ol.interaction.Draw && ol.interaction.Modify && ol.interaction.Snap, 'OpenLayers\' drawing loaded');
       assert.ok(center.querySelector('[data-plan-edit="done"]'), 'Klar');
       assert.deepEqual(Array.from(bar.querySelectorAll('[data-plan-draw]')).map((b) => b.getAttribute('data-plan-draw')), ['polygon', 'line', 'point']);
       assert.ok(bar.querySelector('[data-plan-edit-target]') && bar.querySelector('[data-plan-edit-undo]'));
       // The text pane's edit buttons.
       assert.ok(center.querySelector('[data-plan-section-add="statement"]') && center.querySelector('[data-plan-section-edit="op_stall_bostader"]'), 'the sections can be edited');
-      // Rita yta: Geoman draws; a finished shape becomes an area of the plan.
+      // Rita yta: OpenLayers' Draw on the map; a finished shape becomes an area of the plan.
       const rows = (await datasets.get(meta.id)).rowCount;
+      const mapEl = /** @type {HTMLElement} */ (center.querySelector('.dm-plan-view'));
       /** @type {any} */ (bar.querySelector('[data-plan-draw="polygon"]')).click();
-      await waitFor(() => view.handle.map.pm.globalDrawModeEnabled(), 3000, 'drawing');
-      assert.ok(center.querySelector('[data-plan-draw-finish]'), 'Avsluta formen');
-      const drawn = L.polygon([[59.27, 15.21], [59.27, 15.215], [59.275, 15.215], [59.27, 15.21]]);
-      view.handle.map.fire('pm:create', { shape: 'Polygon', layer: drawn });
+      await waitFor(() => mapEl.getAttribute('data-plan-drawing') === 'polygon', 3000, 'drawing');
+      const finish = /** @type {any} */ (await waitFor(() => center.querySelector('[data-plan-draw-finish]'), 3000, 'Avsluta formen'));
+      const olh = D.require('tests/ol-helpers');
+      for (const at of [[15.21, 59.27], [15.215, 59.27], [15.215, 59.275]]) await olh.clickAt(view, at);
+      finish.click();
       await waitFor(async () => (await datasets.get(meta.id)).rowCount === rows + 1, 10000, 'the new area');
       const added = await waitFor(() => right.querySelector('[data-plan-area-edit]'), 10000, 'the new area in the inspector');
       assert.ok(added.querySelector('[data-plan-area-type]') && added.querySelector('[data-plan-area-delete]') && added.querySelector('[data-plan-shape-edit="vertices"]'), 'its fields and buttons');
       assert.ok(right.querySelector('[data-plan-edit-selection="1"]'), 'selected');
-      // Redigera formen shows Geoman's handles on a copy; Avbryt drops it.
+      // Redigera formen puts Modify and Snap on the map; Avbryt drops it.
       /** @type {any} */ (added.querySelector('[data-plan-shape-edit="vertices"]')).click();
-      await waitFor(() => view.handle.map.getContainer().getAttribute('data-plan-edit-shape') === 'vertices', 3000, 'the shape edited');
+      await waitFor(() => { const el = center.querySelector('.dm-plan-view'); return el && el.getAttribute('data-plan-edit-shape') === 'vertices'; }, 3000, 'the shape edited');
       /** @type {any} */ (await waitFor(() => right.querySelector('[data-plan-shape-cancel]'), 3000, 'Avbryt')).click();
       // Klar leaves edit mode.
       /** @type {any} */ (await waitFor(() => center.querySelector('[data-plan-edit="done"]'), 5000, 'Klar')).click();

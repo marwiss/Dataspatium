@@ -237,7 +237,7 @@
     try {
       history.replaceState(null, '', location.pathname + location.search);
       const shell = await D.require('app').start(root);
-      view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, tileFactory: (url) => { fetched.push(url); return /** @type {any} */ (globalThis).L.layerGroup(); } });
+      view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, tileFactory: (url) => { fetched.push(url); return {}; } });
       await view.render(await datasets.get(id), { center, right });
       await waitFor(() => view.handle && center.querySelector('.dm-plan-view[data-plan-layers-drawn]'), 10000, 'the plan map');
       const toggle = /** @type {any} */ (await waitFor(() => center.querySelector('[data-plan-ai-toggle]'), 3000, 'Fråga AI'));
@@ -257,7 +257,7 @@
       const approve = /** @type {any} */ (right.querySelector('[data-plan-ai-approve]'));
       assert.ok(approve.hasAttribute('disabled'), 'approval waits for a preview');
       /** @type {any} */ (right.querySelector('[data-plan-ai-preview]')).click();
-      await waitFor(() => view.handle.map.getContainer().getAttribute('data-plan-ai-preview') === '2', 5000, 'the two areas on the map');
+      await waitFor(() => center.querySelector('.dm-plan-view').getAttribute('data-plan-ai-preview') === '2' && view.handle.el.getAttribute('data-plan-shapes') === '2', 5000, 'the two areas on the map');
       await waitFor(() => right.querySelector('[data-plan-ai-findings="0"]'), 5000, 'no errors');
       /** @type {any} */ (right.querySelector('[data-plan-ai-approve]')).click();
       await waitFor(async () => (await datasets.get(id)).rowCount === rows + 2, 10000, 'the areas added');

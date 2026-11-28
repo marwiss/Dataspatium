@@ -257,11 +257,11 @@
       assert.ok(choice.options.some((o) => o.value === 'plan' && o.label === 'SWEREF 99 12 00'), 'offered by name');
       choice.value = 'plan';
       choice.dispatchEvent(new Event('change'));
-      const map = await waitFor(() => { const el = /** @type {any} */ (root.querySelector('.dm-plan-view')); return el && el._dmMap && el._dmMap.options.crs.code === 'EPSG:3007' ? el._dmMap : null; }, 10000, 'the map in SWEREF 99 12 00');
-      const L = /** @type {any} */ (globalThis).L;
+      const map = await waitFor(() => { const el = /** @type {any} */ (root.querySelector('.dm-plan-view')); return el && el._dmMap && el._dmMap.getView().getProjection().getCode() === 'EPSG:3007' ? el._dmMap : null; }, 10000, 'the map in SWEREF 99 12 00');
+      const ol = /** @type {any} */ (globalThis).ol;
       const point = geo.toWgs84({ type: 'Point', coordinates: [150060, 6200060] }, 'EPSG:3007').coordinates;
-      const p = map.options.crs.project(L.latLng(point[1], point[0]));
-      assert.ok(Math.abs(p.x - 150060) < 0.001 && Math.abs(p.y - 6200060) < 0.001, `the point at its coordinates: ${p.x.toFixed(4)}, ${p.y.toFixed(4)}`);
+      const p = ol.proj.fromLonLat(point, map.getView().getProjection());
+      assert.ok(Math.abs(p[0] - 150060) < 0.001 && Math.abs(p[1] - 6200060) < 0.001, `the point at its coordinates: ${p[0].toFixed(4)}, ${p[1].toFixed(4)}`);
       const basemap = /** @type {any} */ (root.querySelector('[data-plan-basemap]'));
       assert.ok(!basemap.options.some((o) => o.value === 'osm'), 'no OpenStreetMap in SWEREF 99');
       assert.ok(basemap.options.some((o) => o.value === 'wms'), 'a WMS can be the background');

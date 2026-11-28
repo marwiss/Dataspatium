@@ -101,15 +101,63 @@ file of one plan is imported as a detailed plan.
 
 ## The plan map in Process
 
-A plan opens as a plan map: use provisions filled with Boverket's colours (housing yellow, centre brown, industry
-blue-grey, street light grey, park light green, water blue and so on per the general advice to BFS 2020:5; the shades come
-from the free QGIS style *Detaljplaner (Bfs 2020:6)*, and the uses of comprehensive plans take the same shades where they match),
-property provisions as blue dashed outlines, administrative provisions as purple dotted ones, the plan
-boundary in black and the designations as labels. A label shows where it fits: inside its area and without covering
-another (the larger areas first), so zoom in to see more; *Designations* switches them on and off. Click an object and the inspector shows its facts and what the
-catalogue says about the provision: code, type, validity and the catalogue's formulation. Layers are switched on and
-off per type, a background map appears after consent, and the buttons give *Save as map view* (for Visualise,
-dashboards and Publish), *Plan provisions* (the list as Markdown) and *Show as table*.
+A plan opens as a plan map, drawn as a paper plan map after Boverket's general advice BFS 2020:6. Uses are filled with Boverket's
+colours (housing yellow, centre brown, industry blue-grey, street light grey, park light green, water blue and so on; the shades come
+from the free QGIS style *Detaljplaner (Bfs 2020:6)*, and the uses of comprehensive plans take the same shades where they match).
+Prickmark, korsmark and ringmark are drawn as patterns. The boundary lines have the line types BFS 2020:6 gives: plan area boundary,
+use boundary, property boundary and secondary property boundary, and a line of its own where a property boundary and a secondary
+property boundary coincide. A lower boundary is not drawn where a higher one lies, so a use boundary hides the property boundary
+under it and the plan area boundary hides both. Lines with symbols, such as *No exit allowed* and *A fence is required*, are drawn
+with their circles.
+
+The designations stand as on a paper plan map. The use stands large in the middle of the area, with the property designations in rows
+under it and the height in a rhombus. Indices are written below the line (e₁, GATA₁). A detailed plan is legally binding, so either
+every designation in view is shown or none. The app first tries to place each designation inside its area. If it does not fit, it is
+moved a short way out with a leader line to the area, and a little overlap is tolerated as long as the text can be read. If any
+designation does not fit, none is shown, and the map says *Zoom in to see the plan's designations*. A provision that holds in the
+whole plan area has no designation on the map. A comprehensive plan's labels show one by one where they fit.
+
+At the top of the work area stand the plan's name with its kind and status, and the buttons:
+
+- *Save as map view*, for Visualise, dashboards and Publish;
+- *Plan provisions*, which opens the plan's provisions in the inspector;
+- *Edit the plan* (see [Edit the plan](#edit-the-plan));
+- *Export*, with *Export as detailed plan* or *Export as a delivery* and *Plan provisions as Markdown*;
+- *Show as table*;
+- *Ask AI*, for a comprehensive plan.
+
+The map fills the area under the bar without margins. It has the zoom buttons with *Fit to all layers* beside them, a scale and a
+north arrow. Turn the map with Alt, Shift and drag (or two fingers), and the north arrow follows. A press on the north arrow turns
+north up again.
+
+At the bottom of the work area is a slim bar with the same buttons in every map view:
+
+- pan left, right, up and down;
+- zoom in and out, and fit to all;
+- rotate clockwise and anticlockwise;
+- *Choose*, *Choose with a rectangle* and *Clear the choice*.
+
+Every button has a tip with its shortcut. The shortcuts work while the map has the focus: the arrow keys pan, + and − zoom, F fits,
+R rotates (Shift+R the other way), V chooses, B chooses with a rectangle and Esc clears the choice.
+
+The background map stands at the bottom of the left panel as a map layer of its own. There the map's coordinate system (web map or
+the plan's own, with north up as on the plan map) and the service are chosen. The background map shows only after consent.
+
+Click an object and the inspector shows its facts and what the catalogue says about the provision: code, type, validity and the
+catalogue's formulation. The inspector's sections (*Selected object*, *About the plan*, *Layers* and *Plan provisions*) fold in and
+out, and the app remembers how they were folded. Under *Layers* the layers are switched on and off per type, and *Designations*
+switches the designations on and off.
+
+*Plan provisions* lists a detailed plan's provisions as on a paper plan map, with the symbols the map draws:
+
+- the standard sentences;
+- *Boundary lines*, with the boundaries the plan has;
+- *Use of public places*, *of development land* and *of water areas*, as coloured squares with the designation;
+- *Property provisions for public places*, *for development land* and *for water areas*, under their categories in italics, with
+  designations, patterns and the symbols of height and exit;
+- *Administrative provisions* and *Implementation period* last.
+
+Every heading and every category folds in and out on its own. Click a provision and its areas are chosen on the map.
 
 A comprehensive plan is drawn layer by layer: land and water use filled per content type in Boverket's colours, the other
 layers in Boverket's colours where the plan gives them and otherwise each in a colour of its own (see [The
@@ -284,8 +332,8 @@ areas* and *Delete*.
 ### Areas
 
 The edit bar above the map chooses where new objects go: a layer of the plan or a theme of the ÖP model. *Draw an area*, *Draw
-a line* and *Draw a point* draw on the map with Leaflet-Geoman: click the corners and finish on the first corner, or with
-*Finish the shape*. A layer takes only its own kind of geometry, and the themes Area and Plan geometry only areas. The new area
+a line* and *Draw a point* draw on the map: click the corners and finish on the first corner, with a double click or with
+*Finish the shape*. A corner placed near an existing corner or boundary is fixed exactly on it. A layer takes only its own kind of geometry, and the themes Area and Plan geometry only areas. The new area
 gets a new objektidentitet (UUID) and goes into the theme's table in the plan map's GeoPackage file, for example
 `innehall_op_lis_point`, when the plan has no such layer yet.
 
@@ -293,8 +341,9 @@ Click an area and the inspector can change it:
 
 - the content type from the list (the ÖP catalogue's values from the plan's GeoPackage file, Boverket's land uses and the types
   the plan already has) or another one under *More options*, the name and the precision; *Save* saves them;
-- *Edit the shape* shows the corners, which can be dragged, added and removed, and *Move* drags the whole shape; *Save the
-  shape* saves and *Cancel* drops the change;
+- *Edit the shape* lets you drag the corners. A corner the area shares with its neighbours moves in all of them, and a corner put on
+  a shared boundary goes into both areas. Alt and a click removes a corner. *Move* drags the whole shape. *Save the shape* saves every
+  area that changed as one step, undone at once, and *Cancel* drops the change;
 - *Remove the area* removes the area and its links, after a question.
 
 The plan's counts of objects per theme and per layer are kept up to date.

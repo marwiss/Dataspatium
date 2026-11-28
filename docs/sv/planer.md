@@ -98,16 +98,61 @@ en fil med en plan läses in som detaljplan.
 
 ## Plankartan i Bearbeta
 
-En plan öppnas som plankarta: användningsbestämmelserna fyllda med Boverkets färger (bostäder gul, centrum brun,
-industri blågrå, gata ljusgrå, park ljusgrön, vatten blå och så vidare enligt de allmänna råden till BFS 2020:5;
-nyanserna kommer ur den fria QGIS-stilen *Detaljplaner (Bfs 2020:6)*, och översiktsplanernas användningar får samma nyanser där
-de motsvarar varandra), egenskapsbestämmelser som blå streckade konturer, administrativa bestämmelser som lila
-punktade, planområdesgränsen i svart och beteckningarna som etiketter. En etikett visas där den får plats: inuti sin yta och utan att
-täcka en annan (de större ytorna först), så zooma in för att se fler; *Beteckningar* slår av och på dem. Klicka på ett objekt så visar inspektören
-dess uppgifter och vad Planbestämmelsekatalogen säger om bestämmelsen: kod, typ, giltighet och katalogens
-formulering. Lagren slås av och på per typ, bakgrundskarta visas efter samtycke, och knapparna ger *Spara som
-kartvy* (för Visualisera, dashboards och Publicera), *Planbestämmelser* (bestämmelselistan som Markdown) och
-*Visa som tabell*.
+En plan öppnas som plankarta, ritad som en analog plankarta enligt Boverkets allmänna råd BFS 2020:6. Användningarna fylls med
+Boverkets färger (bostäder gul, centrum brun, industri blågrå, gata ljusgrå, park ljusgrön, vatten blå och så vidare; nyanserna
+kommer ur den fria QGIS-stilen *Detaljplaner (Bfs 2020:6)*, och översiktsplanernas användningar får samma nyanser där de motsvarar
+varandra). Prickmark, korsmark och ringmark ritas som mönster. Gränslinjerna har de linjetyper BFS 2020:6 anger: planområdesgräns,
+användningsgräns, egenskapsgräns och sekundär egenskapsgräns, och en egen linje där egenskapsgräns och sekundär egenskapsgräns
+sammanfaller. En lägre gräns ritas inte där en högre ligger, så en användningsgräns döljer egenskapsgränsen under sig och
+planområdesgränsen döljer båda. Linjer med symboler, som *Utfart får inte finnas* och *Stängsel ska finnas*, ritas med sina cirklar.
+
+Beteckningarna står som på en analog plankarta. Användningen står stort mitt i ytan, med egenskapernas beteckningar i rader under och
+höjden i en romb. Index skrivs nedsänkta (e₁, GATA₁). En detaljplan är juridiskt bindande, så antingen visas alla beteckningar som
+syns i kartan eller inga. Appen försöker först placera varje beteckning inuti sin yta. Går det inte flyttas den en bit utanför med en
+hänvisningslinje till ytan, och lite överlappning tolereras så länge texten går att läsa. Får någon beteckning inte plats visas inga,
+och kartan säger *Zooma in för att se planens beteckningar*. En bestämmelse som gäller hela planområdet har ingen beteckning på
+kartan. En översiktsplans etiketter visas var för sig där de får plats.
+
+Överst i mittfältet står planens namn med slag och status, och knapparna:
+
+- *Spara som kartvy*, för Visualisera, dashboards och Publicera;
+- *Planbestämmelser*, som öppnar planens bestämmelser i egenskapspanelen;
+- *Redigera planen* (se [Redigera planen](#redigera-planen));
+- *Exportera*, med *Exportera som detaljplan* eller *Exportera som leverans* och *Planbestämmelser som Markdown*;
+- *Visa som tabell*;
+- *Fråga AI*, för en översiktsplan.
+
+Kartan fyller ytan under raden utan marginaler. Den har zoomknapparna med *Anpassa till alla lager* bredvid, en skala och en norrpil.
+Vrid kartan med Alt, Skift och dra (eller två fingrar), så följer norrpilen med. Ett tryck på norrpilen vrider norr uppåt igen.
+
+Längst ned i mittfältet finns en smal rad med samma knappar i alla kartvyer:
+
+- panorera åt vänster, höger, uppåt och nedåt;
+- zooma in och ut, och anpassa till allt;
+- rotera medurs och moturs;
+- *Markera*, *Markera med rektangel* och *Avmarkera*.
+
+Varje knapp har ett tips med sitt kortkommando. Kortkommandona gäller när kartan har fokus: piltangenterna panorerar, + och − zoomar,
+F anpassar, R roterar (Skift+R åt andra hållet), V markerar, B markerar med rektangel och Esc avmarkerar.
+
+Bakgrundskartan står underst i vänsterpanelen som ett eget kartlager. Där väljs kartans koordinatsystem (webbkarta eller planens
+eget, med norr uppåt som på plankartan) och tjänsten. Bakgrundskartan visas först efter samtycke.
+
+Klicka på ett objekt, så visar egenskapspanelen dess uppgifter och vad Planbestämmelsekatalogen säger om bestämmelsen: kod, typ,
+giltighet och katalogens formulering. Egenskapspanelens avsnitt (*Valt objekt*, *Om planen*, *Lager* och *Planbestämmelser*) fälls
+ut och in, och appen kommer ihåg hur de var fällda. Under *Lager* slås lagren av och på per typ, och *Beteckningar* slår av och på
+beteckningarna.
+
+*Planbestämmelser* listar en detaljplans bestämmelser som på en analog plankarta, med samma symboler som kartan ritar:
+
+- standardmeningarna;
+- *Gränslinjer*, med de gränser som finns i planen;
+- *Användning av allmän plats*, *av kvartersmark* och *av vattenområde*, som färgade rutor med beteckningen;
+- *Egenskapsbestämmelser för allmän plats*, *för kvartersmark* och *för vattenområde*, under sina kategorier i kursiv, med
+  beteckningar, mönster och symboler för höjd och utfart;
+- *Administrativa bestämmelser* och *Genomförandetid* sist.
+
+Varje rubrik och varje kategori fälls ut och in för sig. Klicka på en bestämmelse, så markeras dess områden på kartan.
 
 En översiktsplan ritas lager för lager: mark- och vattenanvändningen fylld per innehållstyp med Boverkets färger, övriga
 lager i Boverkets färger där planen anger dem och annars med var sin färg (se [Lagren](#lagren)). Teckenförklaringen i
@@ -289,8 +334,8 @@ till markerade* och *Ta bort*.
 ### Områden
 
 Redigeringsraden ovanför kartan väljer var nya objekt hamnar: ett lager i planen eller ett tema ur ÖP-modellen. *Rita yta*,
-*Rita linje* och *Rita punkt* ritar i kartan med Leaflet-Geoman: klicka ut hörnen och avsluta på det första hörnet, eller med
-*Avsluta formen*. Ett lager tar bara sin sorts geometri, och temana Område och Plangeometri bara ytor. Det nya området får en
+*Rita linje* och *Rita punkt* ritar i kartan: klicka ut hörnen och avsluta på det första hörnet, med ett dubbelklick eller med
+*Avsluta formen*. Ett hörn som hamnar nära ett befintligt hörn eller en befintlig gräns fästs exakt på det. Ett lager tar bara sin sorts geometri, och temana Område och Plangeometri bara ytor. Det nya området får en
 ny objektidentitet (UUID) och hamnar i temats tabell i plankartans GeoPackage-fil, till exempel `innehall_op_lis_point`, när
 planen inte redan har ett sådant lager.
 
@@ -298,8 +343,9 @@ Klicka på ett område så kan inspektören ändra det:
 
 - innehållstypen ur listan (ÖP-katalogens värden ur planens GeoPackage-fil, Boverkets markanvändningar och de typer planen
   redan har) eller en annan under *Fler alternativ*, namnet och preciseringen; *Spara* sparar dem;
-- *Redigera formen* visar hörnen, som kan dras, läggas till och tas bort, och *Flytta* drar hela formen; *Spara formen* sparar
-  och *Avbryt* släpper ändringen;
+- *Redigera formen* låter dig dra hörnen. Ett hörn som området delar med sina grannar flyttas i alla, och ett hörn som läggs på en
+  delad gräns hamnar i båda områdena. Alt och ett klick tar bort ett hörn. *Flytta* drar hela formen. *Spara formen* sparar alla
+  områden som ändrades som ett steg, som ångras på en gång, och *Avbryt* släpper ändringen;
 - *Ta bort området* tar bort området och dess kopplingar, efter en fråga.
 
 Planens antal objekt per tema och per lager hålls aktuella.

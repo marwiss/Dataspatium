@@ -161,8 +161,10 @@
       const preset = await orthophotos.get(id);
       if (!preset) return '';
       const map = handle.map;
-      const grid = handle.crs === 3006 ? 3006 : 3857;
-      const box = viewBox(map, opts.minSide || 0);
+      // A map in OpenLayers (viz/ol-plan) says its view and lays the image itself; a Leaflet map is asked here.
+      const own = typeof handle.showImage === 'function';
+      const grid = (own ? handle.code : handle.crs) === 3006 ? 3006 : 3857;
+      const box = own ? handle.viewBox(opts.minSide || 0) : viewBox(map, opts.minSide || 0);
       const key = boxKey(grid, box);
       let result = images.get(key) || null;
       let status = result ? 'kept' : 'drawn';
@@ -176,11 +178,11 @@
           return 'key';
         }
         // The output as large as the box on the screen, in the screen's own pixels.
-        const nw = map.latLngToContainerPoint([box[3], box[0]]); const se = map.latLngToContainerPoint([box[1], box[2]]);
+        const px = own ? handle.pixelsOf(box) : (() => { const nw = map.latLngToContainerPoint([box[3], box[0]]); const se = map.latLngToContainerPoint([box[1], box[2]]); return { w: Math.abs(se.x - nw.x), h: Math.abs(se.y - nw.y) }; })();
         const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
         const busy = opts.quiet ? null : overlays.toast.show(t('ortho.se.loading'), { kind: 'info', timeout: 0 });
         try {
-          result = await cog.load(box, { grid, width: Math.abs(se.x - nw.x) * dpr, height: Math.abs(se.y - nw.y) * dpr, login: () => askLogin(preset) });
+          result = await cog.load(box, { grid, width: px.w * dpr, height: px.h * dpr, login: () => askLogin(preset) });
         } catch (err) {
           const code = err && err.name === 'ConsentError' ? 'denied' : (err && err.code) || 'failed';
           if (code === 'denied') say(t('ortho.se.denied'), 'warn');
@@ -193,16 +195,19 @@
         remember(key, result);
       }
       // The map may have been closed while the image was read.
-      if (!map._mapPane || !map.getContainer().isConnected) return status;
-      const L = /** @type {any} */ (globalThis).L;
-      const old = layers.get(map);
-      if (old) map.removeLayer(old);
+      if (own ? !handle.alive() : (!map._mapPane || !map.getContainer().isConnected)) return status;
       // Lantmäteriet's terms: the product, © Lantmäteriet, the year, that the image was processed (resampled and placed on the
       // map) and the licence.
       const attribution = orthophotos.attributionHtml(Object.assign({}, preset, { attribution: `${result.attribution}, ${t('ortho.se.processed')}` }));
-      const layer = L.imageOverlay(result.url, L.latLngBounds(result.bounds[0], result.bounds[1]), { pane: 'tilePane', interactive: false, alt: t('map.basemap.' + id), attribution, className: 'dm-ortho-image' });
-      layer.addTo(map);
-      layers.set(map, layer);
+      if (own) layers.set(map, handle.showImage(result.url, result.bounds, attribution, t('map.basemap.' + id)));
+      else {
+        const L = /** @type {any} */ (globalThis).L;
+        const old = layers.get(map);
+        if (old) map.removeLayer(old);
+        const layer = L.imageOverlay(result.url, L.latLngBounds(result.bounds[0], result.bounds[1]), { pane: 'tilePane', interactive: false, alt: t('map.basemap.' + id), attribution, className: 'dm-ortho-image' });
+        layer.addTo(map);
+        layers.set(map, layer);
+      }
       shown.set(map, { result, preset });
       handle.info.basemapImage = { years: result.years, resolution: result.resolution, items: result.items.length };
       return status;

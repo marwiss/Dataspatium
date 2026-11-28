@@ -84,7 +84,10 @@
       run(id) {
         const fn = this.actions[id];
         if (typeof fn !== 'function') return false;
-        Promise.resolve().then(() => fn()).then(() => this.sync()).catch((err) => D.log('view-bar', err));
+        try {
+          const r = fn();
+          if (r && typeof r.then === 'function') r.then(() => this.sync(), (err) => D.log('view-bar', err)); else this.sync();
+        } catch (err) { D.log('view-bar', err); }
         return true;
       }
       /** The pressed choice tool and the clear button follow the view's state. */

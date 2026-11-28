@@ -58,7 +58,7 @@
     return { host, center, right };
   }
   /** A tile factory that records, for a map that must never fetch. */
-  function tiles() { const made = []; return { made, factory: (url) => { made.push(url); return /** @type {any} */ (globalThis).L.layerGroup(); } }; }
+  function tiles() { const made = []; return { made, factory: (url) => { made.push(url); const L = /** @type {any} */ (globalThis).L; return L ? L.layerGroup() : {}; } }; }
   const square = (x, y, d = 0.01) => JSON.stringify({ type: 'Polygon', coordinates: [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]] });
   const line = (x, y) => JSON.stringify({ type: 'LineString', coordinates: [[x, y], [x + 0.02, y + 0.01]] });
   const point = (x, y) => JSON.stringify({ type: 'Point', coordinates: [x, y] });
@@ -122,12 +122,8 @@
   const switchesIn = (el) => Array.from(el.querySelectorAll('[data-layer-switch]'));
   const legendKeys = (el) => Array.from(el.querySelectorAll('[data-layer-legend] > .dm-map-legend-block > ul > li[data-layer-key]')).map((li) => li.getAttribute('data-layer-key'));
   const signature = (s) => [s.mark, s.color, s.dash || '', s.mark === 'point' ? s.shape : '', s.byRow ? 'rows' : ''].join('|');
-  /** The Leaflet layers drawn for a plan object, found by its identity. */
-  function drawnFor(view, objektid) {
-    const out = [];
-    view.handle.map.eachLayer((lyr) => { const p = lyr.feature && lyr.feature.properties; if (p && p._i !== undefined && view.state.rows[p._i] && view.state.rows[p._i].objektid === objektid) out.push(lyr); });
-    return out;
-  }
+  /** The features drawn for a plan object (tests/ol-helpers), extents and drags on the plan map in OpenLayers. */
+  const { drawnFor, contains, extentOf, drag } = D.require('tests/ol-helpers');
   const tab = (where, label) => /** @type {HTMLElement} */ (Array.from(where.center.querySelectorAll('[data-plan-tabs] [role="tab"]')).find((b) => b.textContent.trim() === label));
 
   test('op view: layers per GeoPackage with distinct symbols; Visa alla, Dölj alla and Visa bara detta; the legend shows only what shows; remembered', async (assert) => {
@@ -158,7 +154,6 @@
         assert.ok(about.includes(t('plan.field.objektid') + PLAN_ID) && !about.includes('{'), 'the plan\'s identity without braces: ' + about);
         assert.ok(about.includes(t('plan.field.planhandelse') + 'Antagen 2025-06-10'), 'its planhändelse with its date');
         // Dölj alla, Visa alla, Visa bara detta.
-        const map = pv.view.handle.map;
         const onMap = () => pv.view.state.layers.filter((l) => drawnFor(pv.view, l.rows[0].objektid).length).length;
         /** @type {any} */ (right.querySelector('[data-layer-hide-all]')).click();
         assert.ok(switchesIn(right).every((s) => !/** @type {any} */ (s).checked) && onMap() === 0, 'none shows');
@@ -169,7 +164,7 @@
         const pointLayer = pv.view.state.layers.find((l) => l.mark === 'point');
         /** @type {any} */ (right.querySelector(`[data-layer-only="${pointLayer.key}"]`)).click();
         assert.equal(onMap(), 1, 'only the points');
-        assert.ok(drawnFor(pv.view, 'r-2').length === 1 && map.hasLayer(drawnFor(pv.view, 'r-2')[0]));
+        assert.ok(drawnFor(pv.view, 'r-2').length === 1, 'the point shows');
         assert.deepEqual(legendKeys(right), [pointLayer.key], 'the legend lists only the layer that shows');
         // A group's own Dölj alla and Visa alla.
         /** @type {any} */ (right.querySelector(`[data-layer-group-show="${A}"]`)).click();
@@ -230,13 +225,11 @@
         await waitFor(() => mapEl.getAttribute('data-plan-marked') === '3', 5000, 'three areas marked');
         assert.ok(!mapEl.hidden && !text.hidden, 'the text stays beside the map');
         assert.ok(text.querySelector('[data-plan-section="op_s1"]').classList.contains('dm-plan-section-current'), 'the section marked in the text');
-        const marks = pv.view.marks;
-        assert.equal(marks.getLayers().length, 3, 'three marked');
-        const want = ['o-1', 'o-3', 'u-1'].map((id) => drawnFor(pv.view, id)[0].getBounds());
-        const view = pv.view.handle.map.getBounds();
-        assert.ok(want.every((b) => view.contains(b)), 'the view holds all three');
-        assert.ok(marks.getBounds().contains(want[0]) && marks.getBounds().contains(want[1]) && marks.getBounds().contains(want[2]), 'the marks are those areas');
-        assert.ok(!view.contains(drawnFor(pv.view, 'p-0')[0].getBounds()), 'fitted to them, not to the whole plan');
+        assert.equal(pv.view.handle.markCount, 3, 'three marked');
+        const want = ['o-1', 'o-3', 'u-1'].map((id) => drawnFor(pv.view, id)[0].extent);
+        const view = pv.view.handle.viewExtent();
+        assert.ok(want.every((b) => contains(view, b)), 'the view holds all three');
+        assert.ok(!contains(view, drawnFor(pv.view, 'p-0')[0].extent), 'fitted to them, not to the whole plan');
         await waitFor(() => right.querySelector('[data-plan-chosen="op_s1"]'), 3000, 'the chosen section in the inspector');
         // Another section marks its own; Avmarkera clears.
         /** @type {any} */ (text.querySelector('[data-plan-section-map="op_s2"]')).click();
@@ -525,24 +518,17 @@
         click('o-2', true);
         await waitFor(() => !right.querySelector('[data-plan-picked]') && listed().join() === 'op_s1,op_b1', 3000, 'Shift-click again removes it');
         // A rectangle over the first two uses; the plan boundary, which it also meets, is never chosen.
-        const L = /** @type {any} */ (globalThis).L;
-        const hits = pv.view.selectBox(L.latLngBounds([59.2705, 15.205], [59.275, 15.225]));
+        const hits = pv.view.selectBox(extentOf(pv.view, [15.205, 59.2705], [15.225, 59.275]));
         assert.deepEqual(hits.map((r) => r.objektid).sort(), ['o-1', 'o-2'], 'the areas the rectangle meets');
         await waitFor(() => right.querySelector('[data-plan-picked="2"]'), 3000, 'two by the rectangle');
         // Shift and drag on the map itself adds the third.
-        const map = pv.view.handle.map; const el = map.getContainer();
-        const at = (lat, lon) => { const r = el.getBoundingClientRect(); const p = map.latLngToContainerPoint([lat, lon]); return { clientX: r.left + p.x, clientY: r.top + p.y }; };
-        const drag = (from, to, shiftKey) => {
-          const ev = (type, pt) => new PointerEvent(type, Object.assign({ bubbles: true, cancelable: true, button: 0, pointerId: 7, pointerType: 'mouse', shiftKey }, pt));
-          el.dispatchEvent(ev('pointerdown', at(...from))); el.dispatchEvent(ev('pointermove', at(...to))); el.dispatchEvent(ev('pointerup', at(...to)));
-        };
-        drag([59.2705, 15.2405], [59.275, 15.245], true);
+        await drag(pv.view, [15.2405, 59.2705], [15.245, 59.275], true);
         await waitFor(() => right.querySelector('[data-plan-picked="3"]'), 3000, 'the third added by Shift and drag');
-        // Markera område: the next drag, without Shift, chooses only what it meets, and the mode ends.
-        const boxBtn = /** @type {HTMLElement} */ (center.querySelector('[data-plan-box] button'));
+        // Markera med rektangel in the view bar: the next drag, without Shift, chooses only what it meets, and the mode ends.
+        const boxBtn = /** @type {HTMLElement} */ (center.querySelector('[data-view-tool="selectBox"] button'));
         boxBtn.click();
-        assert.ok(boxBtn.getAttribute('aria-pressed') === 'true' && mapEl.hasAttribute('data-plan-box-mode'), 'Markera område on');
-        drag([59.2705, 15.2605], [59.275, 15.265], false);
+        assert.ok(boxBtn.getAttribute('aria-pressed') === 'true' && mapEl.hasAttribute('data-plan-box-mode'), 'Markera med rektangel on');
+        await drag(pv.view, [15.2605, 59.2705], [15.265, 59.275], false);
         await waitFor(() => listed().join() === 'op_s1' && !right.querySelector('[data-plan-picked]'), 3000, 'only the development area');
         assert.ok(boxBtn.getAttribute('aria-pressed') === 'false' && !mapEl.hasAttribute('data-plan-box-mode'), 'and the mode ends');
         // Visa i planbeskrivningen scrolls the text beside the map to the section and marks it.

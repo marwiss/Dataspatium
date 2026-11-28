@@ -1,0 +1,58 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Helpers for tests of the plan map in OpenLayers (viz/ol-plan, B-90): the features drawn for a plan object, a choice as a click on
+ * one makes it, pointer drags on the map as a mouse makes them, and extents in degrees. Used by the plan tests.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('tests/ol-helpers', [], () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    /**
+     * The features drawn and shown for a plan object, found by its identity, each with `fire('click', {originalEvent: {shiftKey}})`
+     * (the choice a click on it makes), `options` ({color, fillColor}: the colours it is drawn in) and `extent`.
+     * @param {any} view the plan view @param {string} objektid
+     */
+    function drawnFor(view, objektid) {
+      const hd = view.handle;
+      const rows = view.state.rows.filter((r) => String(r.objektid) === String(objektid));
+      return rows.flatMap((r) => (hd.featureByRow.get(r) || []).filter((f) => hd.isShown(f)).map((f) => ({
+        feature: f, row: r,
+        fire: (_type, e) => hd.clickFeature(f, { shift: !!(e && e.originalEvent && e.originalEvent.shiftKey) }),
+        get options() { const st = hd.styleOf(f); return { color: st.stroke, fillColor: st.fill }; },
+        get extent() { return f.getGeometry().getExtent(); },
+      })));
+    }
+    /** Whether an extent holds another. */
+    const contains = (outer, inner) => outer[0] <= inner[0] && outer[1] <= inner[1] && outer[2] >= inner[2] && outer[3] >= inner[3];
+    /** A box in degrees [west, south] to [east, north] as an extent in the map's coordinates. */
+    function extentOf(view, sw, ne) {
+      const a = view.handle.toMap(sw); const b = view.handle.toMap(ne);
+      return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+    }
+    /** A pointer event at a point [lon, lat] of the map, as a mouse makes it. */
+    function pointer(view, type, lonLat, extra = {}) {
+      const map = view.handle.map; const vp = map.getViewport();
+      const px = map.getPixelFromCoordinate(view.handle.toMap(lonLat));
+      const r = vp.getBoundingClientRect();
+      const ev = new PointerEvent(type, Object.assign({ bubbles: true, cancelable: true, composed: true, clientX: r.left + px[0], clientY: r.top + px[1], pointerId: 7, pointerType: 'mouse', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, view: window }, extra));
+      (type === 'pointerup' ? document : vp).dispatchEvent(ev);
+    }
+    /** A drag on the map from one point [lon, lat] to another, Shift held or not. */
+    async function drag(view, from, to, shiftKey = false) {
+      pointer(view, 'pointermove', from, { buttons: 0, shiftKey }); await wait(20);
+      pointer(view, 'pointerdown', from, { shiftKey }); await wait(20);
+      for (let i = 1; i <= 4; i++) { pointer(view, 'pointermove', [from[0] + ((to[0] - from[0]) * i) / 4, from[1] + ((to[1] - from[1]) * i) / 4], { shiftKey }); await wait(20); }
+      pointer(view, 'pointerup', to, { shiftKey }); await wait(60);
+    }
+    /** A click on the map at a point [lon, lat], 300 ms after any other, so that OpenLayers never sees a double click. */
+    async function clickAt(view, lonLat, shiftKey = false) {
+      await wait(300);
+      pointer(view, 'pointermove', lonLat, { buttons: 0, shiftKey }); await wait(20);
+      pointer(view, 'pointerdown', lonLat, { shiftKey }); await wait(20);
+      pointer(view, 'pointerup', lonLat, { shiftKey }); await wait(350);
+    }
+    return { drawnFor, contains, extentOf, pointer, drag, clickAt };
+  });
+})();

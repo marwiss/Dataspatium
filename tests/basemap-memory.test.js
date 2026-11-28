@@ -69,7 +69,7 @@
   /** A stubbed tile factory: a real (empty) layer, so that the map can be asked whether it shows it; nothing is fetched. */
   function tiles() {
     const made = [];
-    const factory = (url, opts) => { const layer = /** @type {any} */ (globalThis).L.layerGroup(); made.push({ url, opts, layer }); return layer; };
+    const factory = (url, opts) => { const L = /** @type {any} */ (globalThis).L; const layer = L ? L.layerGroup() : { url }; made.push({ url, opts, layer }); return layer; };
     return { made, factory };
   }
   async function points(name, lon, lat) {
@@ -183,27 +183,30 @@
       const { made, factory } = tiles();
       const where = target();
       const view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, tileFactory: factory });
-      const q = (sel) => /** @type {any} */ (where.center.querySelector(sel));
-      const map = () => { const el = q('.dm-plan-view'); return el && el._dmMap ? el._dmMap : null; };
+      // The background map stands at the bottom of the left panel (F144 a); here beside the work area.
+      where.host.appendChild(view.leftPanel());
+      const q = (sel) => /** @type {any} */ (where.center.querySelector(sel) || view.leftPanel().querySelector(sel));
+      const map = () => { const el = q('.dm-plan-view'); return el && el._dmPlan ? el._dmPlan : null; };
+      const code = () => map() && map().proj.getCode();
       try {
         await view.render(planA, where);
         await waitFor(() => map(), 8000, 'the plan map');
         // In the plan's own grid, with a WMS as the background (the service entered before, so no dialog).
         change(q('[data-plan-projection]'), 'plan');
-        await waitFor(() => map() && map().options.crs.code === 'EPSG:3006', 8000, 'the map in SWEREF 99 TM');
+        await waitFor(() => code() === 'EPSG:3006', 8000, 'the map in SWEREF 99 TM');
         view.state.wms = Object.assign({}, wms);
         change(q('[data-plan-basemap]'), 'wms');
-        await waitFor(() => made.length === 1 && map() && map().hasLayer(made[0].layer), 8000, 'the WMS drawn');
+        await waitFor(() => made.length === 1 && map() && map().hasBasemap(made[0].layer), 8000, 'the WMS drawn');
         assert.ok(made[0].url === wms.url && made[0].opts.layers === 'karta' && made[0].opts.version === '1.1.1', 'the WMS in the plan\'s grid: ' + JSON.stringify({ url: made[0].url, version: made[0].opts.version }));
         // Another plan: no background map; its grid is the one shown, and the person turns it to Web Mercator.
         await view.render(planB, where);
         await waitFor(() => map(), 8000, 'the other plan');
         assert.ok(q('[data-plan-basemap]').value === 'none' && view.state.basemap === 'none' && made.length === 1, 'the other plan has none');
         change(q('[data-plan-projection]'), 'web');
-        await waitFor(() => map() && map().options.crs.code === 'EPSG:3857', 8000, 'the other plan in Web Mercator');
+        await waitFor(() => code() === 'EPSG:3857', 8000, 'the other plan in Web Mercator');
         // Back: the WMS in the plan's grid again.
         await view.render(planA, where);
-        await waitFor(() => made.length === 2 && map() && map().options.crs.code === 'EPSG:3006' && map().hasLayer(made[1].layer), 8000, 'the WMS again');
+        await waitFor(() => made.length === 2 && code() === 'EPSG:3006' && map().hasBasemap(made[1].layer), 8000, 'the WMS again');
         assert.ok(q('[data-plan-basemap]').value === 'wms' && q('[data-plan-projection]').value === 'plan', 'the choices again');
         assert.ok(made[1].url === wms.url && made[1].opts.version === '1.1.1', 'the same service');
         assert.ok(asked.every((x) => x.purpose === 'basemaps' && x.host === 'wms.example.test'), 'asked only for the WMS host');

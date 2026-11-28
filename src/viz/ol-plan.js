@@ -1,0 +1,473 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * A plan's map in OpenLayers (B-90 step 1, PLAN 19): in Web Mercator or in the plan's own grid (viz/ol, proj4), with the background
+ * map after consent, and the plan drawn as a paper plan map. A detailed plan's uses are filled with Boverket's colours, its property
+ * areas carry prickmark, korsmark or ringmark, and its boundaries are the BFS 2020:6 line types where data/plan-geometry puts them
+ * (a lower boundary never where a higher one lies), drawn by viz/plan-symbols' own functions, the ones the list of provisions
+ * draws with; the designations are placed all or none with leader lines (viz/plan-labels, B-85, B-85.1), and *Zooma in för att se
+ * planens beteckningar* when they do not fit. A comprehensive plan's layers keep their symbols (ui/viz/layer-list) and its labels
+ * show where they fit (FU-3235). The map has the zoom buttons with *Anpassa till alla lager* beside them, a scale, the
+ * attribution and a north arrow that turns with the map (a press turns north up again).
+ *
+ * The plan view talks to the handle only: choosing (a click, Shift-click, a rectangle), the layers shown, the designations, the
+ * areas chosen and marked, shapes over the plan, and `adapter`, the callbacks of dm-view-bar. Large layers are drawn as
+ * VectorImage. Nothing here asks for consent but the background map (viz/ol.basemap).
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('viz/ol-plan', ['viz/ol', 'viz/theme', 'data/geo', 'data/plan', 'data/plan-geometry', 'viz/plan-symbols', 'viz/plan-labels', 'ui/i18n'], (olMod, theme, geo, plan, pg, symbols, placer, i18n) => {
+    const { t } = i18n;
+    /** Layers with more features than this are drawn as an image while the map moves (VectorImage). */
+    const IMAGE_FROM = 1500;
+    /** The closest a fit comes, in metres per pixel. */
+    const FIT_RESOLUTION = 0.25;
+    const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_e) { return false; } };
+    /** '#rrggbb' with an opacity as rgba(). */
+    function rgba(hex, alpha) {
+      const m = /^#([0-9a-f]{6})$/i.exec(String(hex || ''));
+      if (!m) return String(hex || 'transparent');
+      const n = parseInt(m[1], 16);
+      return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+    }
+    const dashOf = (d) => (d ? String(d).split(/[\s,]+/).map(Number).filter((x) => x >= 0) : undefined);
+
+    /**
+     * Draw a plan in an element.
+     * @param {HTMLElement} el
+     * @param {{crs: number, rows: any[], slag: string, layers: any[], symbols: Map<string, any>, hidden: Set<string>,
+     *   entryOf?: (row: any) => any, basemap?: any, tileFactory?: Function, labels?: boolean, labelText?: (row: any) => string,
+     *   onPick?: (rows: any[], opts: {toggle?: boolean}) => void, onBox?: (rows: any[], add: boolean) => void, boxMode?: () => boolean,
+     *   onMoved?: () => void}} o
+     */
+    async function create(el, o) {
+      const ol = await olMod.ensure();
+      const proj = olMod.projection(o.crs) || ol.proj.get('EPSG:3857');
+      const code = geo.crsCode(proj.getCode()) || 3857;
+      const isDp = o.slag !== 'oversiktsplan';
+      const tk = theme.tokens();
+      const info = { basemapDenied: false, basemapProjection: false, basemapKey: '', basemapView: '' };
+      const toMap = (p) => ol.proj.fromLonLat(p, proj);
+      const format = new ol.format.GeoJSON();
+      const readGeometry = (g) => { try { return format.readGeometry(g, { dataProjection: 'EPSG:4326', featureProjection: proj }); } catch (_e) { return null; } };
+      const layerKey = (row) => { for (const l of o.layers) if (l.rows && l.rows.includes(row)) return l.key; return ''; };
+      const keyByRow = new Map();
+      for (const l of o.layers) for (const r of l.rows || []) keyByRow.set(r, l.key);
+      /** Drawing order: a detailed plan's uses under its property areas, under its lines and points; a comprehensive plan by layer. */
+      const layerIndex = new Map(o.layers.map((l, i) => [l.key, i]));
+      const KIND_Z = { plan: 0, use: 1, prop: 2, sec: 2 };
+      const state = { labels: o.labels !== false, hidden: new Set(o.hidden || []), basemapShown: false, interactive: true, lineTypes: /** @type {string[]} */ ([]), placed: 0, candidates: 0 };
+
+      // ---- the plan's features ---------------------------------------------------------------------------------
+      const areaSource = new ol.source.Vector();
+      const lineSource = new ol.source.Vector();
+      const labelSource = new ol.source.Vector();
+      const pickSource = new ol.source.Vector();
+      const markSource = new ol.source.Vector();
+      const shapeSource = new ol.source.Vector();
+      /** A detailed plan's areas (data/plan-geometry) by row, for the boundaries and the designations. */
+      let dpAreas = [];
+      const featureByRow = new Map();
+      const addFeature = (f, row) => { f.set('row', row); f.set('layer', keyByRow.get(row) || layerKey(row)); areaSource.addFeature(f); if (!featureByRow.has(row)) featureByRow.set(row, []); featureByRow.get(row).push(f); };
+      if (isDp) {
+        const { areas, lines } = pg.featuresOf(o.rows, toMap, o.entryOf);
+        dpAreas = areas;
+        const placed = new Set();
+        for (const a of areas) { const f = new ol.Feature({ geometry: new ol.geom.Polygon(a.rings) }); f.set('area', a); addFeature(f, a.row); placed.add(a.row); }
+        for (const l of lines) { const f = new ol.Feature({ geometry: l.kind === 'point' ? new ol.geom.Point(l.coords[0]) : new ol.geom.LineString(l.coords) }); f.set('symbol', l.symbol); f.set('text', l.height || ''); addFeature(f, l.row); placed.add(l.row); }
+        // Objects without a boundary of BFS 2020:6 (övergång, annan) keep their outline.
+        for (const r of o.rows) { if (placed.has(r)) continue; const g = readGeometry(geo.parseGeometry(r.geometri)); if (g) addFeature(new ol.Feature({ geometry: g }), r); }
+      } else {
+        for (const r of o.rows) { const g = readGeometry(geo.parseGeometry(r.geometri)); if (g) addFeature(new ol.Feature({ geometry: g }), r); }
+      }
+      const shown = (f) => !state.hidden.has(f.get('layer'));
+
+      // ---- styles ----------------------------------------------------------------------------------------------
+      const cache = new Map();
+      const cached = (key, make) => { if (!cache.has(key)) cache.set(key, make()); return cache.get(key); };
+      /** The colours each style draws in ({fill, stroke}: the symbol's own, before any opacity), for `styleOf`. */
+      const colours = new WeakMap();
+      const noted = (style, fill, stroke) => { colours.set(style, { fill: fill || null, stroke: stroke || null }); return style; };
+      const clear = new ol.style.Fill({ color: 'rgba(0,0,0,0)' });
+      const patternCtx = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
+      /** The fill of a detailed plan's area: its use colour (lighter over a background map), its pattern, or clear (to be clicked). */
+      function dpFill(a, ratio) {
+        if (a.kind === 'use') { const c = plan.fillOf(a.row); return cached('use:' + c + ':' + state.basemapShown, () => new ol.style.Fill({ color: state.basemapShown ? rgba(c, 0.6) : c })); }
+        if (a.symbol && patternCtx) return cached('pat:' + a.symbol + ':' + ratio, () => new ol.style.Fill({ color: symbols.pattern(patternCtx, a.symbol, ratio) }));
+        return clear;
+      }
+      const planEdge = new ol.style.Stroke({ color: 'rgba(0,0,0,0)', width: 8 });
+      /** A line or point of a provision, drawn by its symbol's own function (or as an egenskapsgräns). */
+      const symbolStyle = (sym, text) => cached('sym:' + sym + ':' + text, () => new ol.style.Style({ zIndex: 4, renderer: (coords, st) => {
+        const ctx = st.context; const p = st.pixelRatio;
+        if (Array.isArray(coords[0])) (symbols.SYMBOLS[sym] || symbols.PLAIN_LINE).draw(ctx, /** @type {any} */ (coords), p);
+        else if (symbols.SYMBOLS[sym]) symbols.SYMBOLS[sym].draw(ctx, [/** @type {any} */ (coords)], p, text);
+        else { ctx.save(); ctx.fillStyle = symbols.INK; ctx.beginPath(); ctx.arc(coords[0], coords[1], 3 * p, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+      }, hitDetectionRenderer: (coords, st) => { const ctx = st.context; ctx.beginPath(); if (Array.isArray(coords[0])) { ctx.moveTo(coords[0][0], coords[0][1]); for (const c of coords) ctx.lineTo(c[0], c[1]); ctx.lineWidth = 8; ctx.stroke(); } else { ctx.arc(coords[0], coords[1], 8, 0, Math.PI * 2); ctx.fill(); } } }));
+      /** A layer symbol of ui/viz/layer-list as an OpenLayers style, in the row's own colour where it has one. */
+      function layerStyle(sym, row, type, z) {
+        const own = sym.byRow ? sym.byRow(row) : null;
+        const key = ['sym', sym.color, sym.weight, sym.dash, sym.fill, sym.fillOpacity, sym.edgeOnly, own, type, z].join('|');
+        return cached(key, () => withZ(z, (() => {
+          const stroke = new ol.style.Stroke({ color: type === 'line' && own ? own : sym.color || tk.muted, width: sym.weight || 1, lineDash: dashOf(sym.dash) });
+          if (type === 'point') { const c = own || sym.fill || sym.color || tk.accent; return noted(new ol.style.Style({ image: new ol.style.Circle({ radius: 6, fill: new ol.style.Fill({ color: c }), stroke: new ol.style.Stroke({ color: sym.planMap ? sym.color : tk.background, width: 1 }) }) }), c, sym.color); }
+          if (type === 'line') return noted(new ol.style.Style({ stroke }), null, stroke.getColor());
+          const fillColor = own || sym.fill;
+          const filled = !(sym.edgeOnly || !(sym.fillOpacity > 0) || !fillColor);
+          return noted(new ol.style.Style({ stroke, fill: filled ? new ol.style.Fill({ color: rgba(fillColor, sym.fillOpacity) }) : clear }), filled ? fillColor : null, stroke.getColor());
+        })()));
+      }
+      /** A style drawn at a place in the layer's order. */
+      const withZ = (z, style) => { style.setZIndex(z); return style; };
+      const geomType = (f) => { const g = f.getGeometry(); const tp = g ? g.getType() : ''; return /Point/.test(tp) ? 'point' : /Line/.test(tp) ? 'line' : 'polygon'; };
+      function areaStyle(f, resolution) {
+        if (!shown(f)) return null;
+        const ratio = map ? map.getPixelRatio() : 1;
+        const a = f.get('area');
+        if (a) return a.kind === 'plan' ? cached('plan', () => withZ(0, noted(new ol.style.Style({ stroke: planEdge }), null, null))) : cached('area:' + a.kind + ':' + (a.kind === 'use' ? plan.fillOf(a.row) : a.symbol) + ':' + ratio + ':' + state.basemapShown, () => withZ(KIND_Z[a.kind] || 2, noted(new ol.style.Style({ fill: dpFill(a, ratio) }), a.kind === 'use' ? plan.fillOf(a.row) : a.symbol || null, null)));
+        if (f.get('symbol') !== undefined) return symbolStyle(f.get('symbol') || '', f.get('text') || '');
+        const sym = o.symbols.get(f.get('layer')) || { color: tk.muted, weight: 1, fillOpacity: 0 };
+        void resolution;
+        return layerStyle(sym, f.get('row'), geomType(f), isDp ? 3 : layerIndex.get(f.get('layer')) || 0);
+      }
+      /** The boundary line types, each drawn by its own function from viz/plan-symbols (the list of provisions draws with it). */
+      const lineStyle = (type) => cached('line:' + type, () => new ol.style.Style({ renderer: (coords, st) => symbols.LINE[type].draw(st.context, /** @type {any} */ (coords), st.pixelRatio) }));
+      const blockStyle = (block) => cached('block:' + JSON.stringify(block), () => new ol.style.Style({ renderer: (c, st) => symbols.drawBlock(st.context, /** @type {any} */ (c)[0], /** @type {any} */ (c)[1], st.pixelRatio, block, -(st.rotation || 0)) }));
+      const leaderStyle = cached('leader', () => new ol.style.Style({ renderer: (coords, st) => symbols.drawLeader(st.context, /** @type {any} */ (coords), st.pixelRatio) }));
+      const pickStyle = new ol.style.Style({ stroke: new ol.style.Stroke({ color: tk.error, width: 4 }), image: new ol.style.Circle({ radius: 8, stroke: new ol.style.Stroke({ color: tk.error, width: 3 }), fill: clear }) });
+      const markStyle = new ol.style.Style({ stroke: new ol.style.Stroke({ color: tk.accent, width: 4 }), fill: new ol.style.Fill({ color: rgba(tk.accent, 0.15) }), image: new ol.style.Circle({ radius: 9, stroke: new ol.style.Stroke({ color: tk.accent, width: 4 }), fill: new ol.style.Fill({ color: rgba(tk.accent, 0.2) }) }) });
+
+      // ---- layers and the map ------------------------------------------------------------------------------------
+      const big = areaSource.getFeatures().length > IMAGE_FROM;
+      const Kind = big ? ol.layer.VectorImage : ol.layer.Vector;
+      const areaLayer = new Kind({ className: 'dm-ol-areas', source: areaSource, style: areaStyle });
+      const lineLayer = new Kind({ className: 'dm-ol-lines', source: lineSource, style: (f) => lineStyle(f.get('type')) });
+      const labelLayer = new ol.layer.Vector({ className: 'dm-ol-labels', source: labelSource, declutter: false, style: (f) => (f.get('leader') ? leaderStyle : blockStyle(f.get('block'))) });
+      const pickLayer = new ol.layer.Vector({ className: 'dm-ol-picked', source: pickSource, style: pickStyle });
+      const markLayer = new ol.layer.Vector({ className: 'dm-ol-marked', source: markSource, style: markStyle });
+      const shapeLayer = new ol.layer.Vector({ className: 'dm-ol-shapes', source: shapeSource });
+      const view = new ol.View({ projection: proj, center: [0, 0], resolution: 1, constrainResolution: false, enableRotation: true, maxResolution: code === 3857 ? 156543.03392804097 / 2 : 8192, minResolution: 0.05 });
+      el.classList.add('dm-ol');
+      el.tabIndex = 0;
+      // Zoom, Anpassa till alla lager beside it, the scale and the attribution; the view bar answers the keys (none of OL's own).
+      const zoom = new ol.control.Zoom({ zoomInLabel: '+', zoomOutLabel: '−', zoomInTipLabel: t('viewbar.zoomIn'), zoomOutTipLabel: t('viewbar.zoomOut') });
+      const fitButton = document.createElement('button');
+      fitButton.type = 'button'; fitButton.className = 'dm-ol-fit'; fitButton.setAttribute('aria-label', t('map.fit.all')); fitButton.setAttribute('data-tip', t('map.fit.all')); fitButton.setAttribute('data-plan-fit', '');
+      fitButton.appendChild(svgIcon('M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4'));
+      fitButton.addEventListener('click', () => fit());
+      const north = document.createElement('button');
+      north.type = 'button'; north.className = 'dm-ol-north'; north.setAttribute('aria-label', t('map.north')); north.setAttribute('data-tip', t('map.north')); north.setAttribute('data-plan-north', '');
+      north.appendChild(northArrow());
+      north.addEventListener('click', () => view.animate({ rotation: 0, duration: reduced() ? 0 : 250 }));
+      const message = document.createElement('div');
+      message.className = 'dm-ol-message'; message.setAttribute('role', 'status'); message.setAttribute('data-plan-labels-zoom', ''); message.textContent = t('plan.labels.zoom'); message.hidden = true;
+      const controls = [zoom, new ol.control.Control({ element: wrap('dm-ol-fit-wrap ol-unselectable ol-control', fitButton) }), new ol.control.Control({ element: wrap('dm-ol-north-wrap ol-unselectable ol-control', north) }), new ol.control.ScaleLine({ units: 'metric' }), new ol.control.Attribution({ collapsible: false })];
+      const layers = [areaLayer, lineLayer, markLayer, pickLayer, labelLayer, shapeLayer];
+      const map = new ol.Map({ target: el, layers, view, controls, interactions: ol.interaction.defaults.defaults({ keyboard: false, altShiftDragRotate: true, pinchRotate: true }) });
+      el.appendChild(message);
+      /** @type {any} */ (el)._dmMap = map;
+      // OpenLayers' tips are the browser's titles; the app's are data-tip (ui/tooltip).
+      const tipify = () => { for (const b of el.querySelectorAll('.ol-control button[title]')) { b.setAttribute('data-tip', b.getAttribute('title') || ''); b.setAttribute('aria-label', b.getAttribute('title') || ''); b.removeAttribute('title'); } };
+      tipify();
+      const turn = () => { north.style.transform = `rotate(${view.getRotation()}rad)`; el.setAttribute('data-plan-rotation', String(Math.round((view.getRotation() * 180) / Math.PI))); };
+      view.on('change:rotation', turn); turn();
+
+      // The background map after consent, under the plan.
+      let basemapLayer = null;
+      if (o.basemap && o.basemap.basemap && o.basemap.basemap !== 'none') {
+        basemapLayer = await olMod.basemap(o.basemap, { tileFactory: o.tileFactory }, info, proj);
+        if (basemapLayer) { map.getLayers().insertAt(0, basemapLayer); state.basemapShown = true; }
+      }
+
+      // ---- boundaries and designations ---------------------------------------------------------------------------
+      let blocks = [];
+      /** The boundaries and the blocks again from the areas that show (after the layers shown changed). */
+      function rebuild() {
+        lineSource.clear(true);
+        if (!isDp) { blocks = []; state.lineTypes = []; return; }
+        const visible = dpAreas.filter((a) => !state.hidden.has(keyByRow.get(a.row) || ''));
+        const b = pg.boundaries(visible);
+        state.lineTypes = b.types;
+        lineSource.addFeatures(b.chains.map((c) => { const f = new ol.Feature({ geometry: new ol.geom.LineString(c.coords) }); f.set('type', c.type); return f; }));
+        blocks = pg.labelBlocks(visible);
+        el.setAttribute('data-plan-lines', b.types.join(' '));
+      }
+      rebuild();
+      /** The designations for the view: a detailed plan's all or none (B-85), a comprehensive plan's where they fit (FU-3235). */
+      function refreshLabels() {
+        labelSource.clear(true);
+        const size = map.getSize();
+        if (!state.labels || !size || !size[0]) { message.hidden = true; el.setAttribute('data-plan-labels', '0/0'); return null; }
+        const box = { w: size[0], h: size[1] };
+        const ext = view.calculateExtent(size);
+        const toPx = (c) => map.getPixelFromCoordinate(c);
+        const feats = [];
+        let res;
+        if (isDp) {
+          const near = blocks.filter((b) => ol.extent.intersects(b.box, ext));
+          const cands = placer.candidates(near, toPx, box);
+          res = placer.place(cands, box);
+          if (res.ok) for (const p of res.placed) {
+            feats.push(new ol.Feature({ geometry: new ol.geom.Point(map.getCoordinateFromPixel([(p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2])), block: p.c.block }));
+            if (p.leader) feats.push(new ol.Feature({ geometry: new ol.geom.LineString(p.leader.map((q) => map.getCoordinateFromPixel(q))), leader: true }));
+          }
+          message.hidden = res.ok || !cands.length;
+          state.candidates = cands.length; state.placed = res.ok ? res.placed.length : 0;
+        } else {
+          const placed = opLabels(ext, toPx, box);
+          for (const p of placed.items) feats.push(new ol.Feature({ geometry: new ol.geom.Point(map.getCoordinateFromPixel(p.at)), block: p.block }));
+          message.hidden = true;
+          state.candidates = placed.total; state.placed = placed.items.length;
+        }
+        labelSource.addFeatures(feats);
+        el.setAttribute('data-plan-labels', `${state.placed}/${state.candidates}`);
+        el.toggleAttribute('data-plan-labels-hidden', !message.hidden);
+        return res || null;
+      }
+      /** A comprehensive plan's labels at their areas' poles where they fit inside and over no other, the larger areas first. */
+      function opLabels(ext, toPx, box) {
+        const cands = [];
+        for (const f of areaSource.getFeatures()) {
+          if (!shown(f)) continue;
+          const row = f.get('row');
+          if (!row || row.tema === 'plangeometri' || row.objekttyp === 'planomrade') continue;
+          const text = o.labelText ? o.labelText(row) : '';
+          if (!text) continue;
+          const g = f.getGeometry();
+          if (!g || !ol.extent.intersects(g.getExtent(), ext)) continue;
+          const tp = g.getType();
+          let at = null; let px = null; let area = 0;
+          if (tp === 'Polygon' || tp === 'MultiPolygon') {
+            const polys = tp === 'Polygon' ? [g.getCoordinates()] : g.getCoordinates();
+            const best = polys.reduce((m, rings) => { const a = Math.abs(pg.ringArea(rings[0])); return a > m.a ? { a, rings } : m; }, { a: 0, rings: null });
+            if (!best.rings) continue;
+            px = best.rings.map((r) => r.map(toPx)); area = Math.abs(pg.ringArea(px[0]));
+            at = pg.pole(px, 1);
+          } else if (tp === 'Point') at = toPx(g.getCoordinates());
+          else if (tp === 'LineString') at = toPx(g.getCoordinateAt(0.5));
+          if (!at || at[0] < 0 || at[1] < 0 || at[0] > box.w || at[1] > box.h) continue;
+          cands.push({ block: { rows: [String(text)] }, at, px, area });
+        }
+        cands.sort((a, b) => b.area - a.area);
+        const items = [];
+        for (const c of cands) {
+          const l = symbols.layout(c.block);
+          const b = { x0: c.at[0] - l.w / 2, y0: c.at[1] - l.h / 2, x1: c.at[0] + l.w / 2, y1: c.at[1] + l.h / 2 };
+          if (c.px && !placer.boxInside(b, c.px)) continue;
+          if (items.some((q) => b.x0 < q.b.x1 && b.x1 > q.b.x0 && b.y0 < q.b.y1 && b.y1 > q.b.y0)) continue;
+          items.push({ b, at: c.at, block: c.block });
+        }
+        return { items, total: cands.length };
+      }
+      let frame = 0;
+      const schedule = () => { if (frame) return; frame = requestAnimationFrame(() => { frame = 0; refreshLabels(); if (o.onMoved) o.onMoved(); }); };
+      map.on('moveend', schedule);
+      map.on('change:size', schedule);
+
+      // ---- choosing ----------------------------------------------------------------------------------------------
+      /** The row of the topmost feature at a pixel that is not the plan area's inside (its edge can be clicked). */
+      function rowAt(pixel) {
+        let hit = null;
+        map.forEachFeatureAtPixel(pixel, (f) => { const r = f.get('row'); if (r) { hit = r; return true; } return false; }, { layerFilter: (l) => l === areaLayer, hitTolerance: 3 });
+        return hit;
+      }
+      let noClickUntil = 0;
+      map.on('singleclick', (e) => {
+        if (!state.interactive || Date.now() < noClickUntil || !o.onPick) return;
+        const row = rowAt(e.pixel);
+        const oe = e.originalEvent || {};
+        if (row) o.onPick([row], { toggle: !!(oe.shiftKey || oe.ctrlKey || oe.metaKey) });
+      });
+      map.on('pointermove', (e) => { if (e.dragging || !state.interactive) return; el.style.cursor = rowAt(e.pixel) ? 'pointer' : ''; });
+      // A rectangle: Shift and drag, or any drag after Markera område; it chooses every area that shows and meets it.
+      const isBoundary = (r) => r.objekttyp === 'planomrade' || r.tema === 'plangeometri';
+      const dragBox = new ol.interaction.DragBox({ className: 'dm-ol-dragbox', condition: (e) => state.interactive && ol.events.condition.primaryAction(e) && (ol.events.condition.shiftKeyOnly(e) || !!(o.boxMode && o.boxMode())) });
+      let boxShift = false;
+      dragBox.on('boxstart', (e) => { boxShift = !!(e.mapBrowserEvent && e.mapBrowserEvent.originalEvent && e.mapBrowserEvent.originalEvent.shiftKey); });
+      dragBox.on('boxend', (e) => {
+        noClickUntil = Date.now() + 400;
+        const geom = dragBox.getGeometry();
+        const add = boxShift || !!(e.mapBrowserEvent && e.mapBrowserEvent.originalEvent && e.mapBrowserEvent.originalEvent.shiftKey);
+        const rows = rowsIn(geom);
+        if (o.onBox) o.onBox(rows, add);
+      });
+      map.addInteraction(dragBox);
+      /** The rows whose shown features meet a polygon (the rectangle, turned with the map), the plan boundary aside. */
+      function rowsIn(geom) {
+        const ext = geom.getExtent();
+        const found = new Set();
+        areaSource.forEachFeatureIntersectingExtent(ext, (f) => {
+          const r = f.get('row');
+          if (!r || isBoundary(r) || !shown(f)) return;
+          const g = f.getGeometry();
+          const coords = geom.getCoordinates()[0];
+          if (coords.some((c) => g.intersectsCoordinate(c)) || g.intersectsExtent(ext) && intersects(g, geom)) found.add(r);
+        });
+        return o.rows.filter((r) => found.has(r));
+      }
+      /** Whether a geometry meets a polygon: one of its vertices inside it, or one of the polygon's corners inside the geometry. */
+      function intersects(g, poly) {
+        const flat = g.getFlatCoordinates(); const stride = g.getStride();
+        for (let i = 0; i < flat.length; i += stride) if (poly.intersectsCoordinate([flat[i], flat[i + 1]])) return true;
+        return poly.getCoordinates()[0].some((c) => g.intersectsCoordinate(c)) || segmentsCross(g, poly);
+      }
+      function segmentsCross(g, poly) {
+        const ring = poly.getCoordinates()[0];
+        const flat = g.getFlatCoordinates(); const stride = g.getStride();
+        const cross = (a, b, c, d) => { const o1 = Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])); const o2 = Math.sign((b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0])); const o3 = Math.sign((d[0] - c[0]) * (a[1] - c[1]) - (d[1] - c[1]) * (a[0] - c[0])); const o4 = Math.sign((d[0] - c[0]) * (b[1] - c[1]) - (d[1] - c[1]) * (b[0] - c[0])); return o1 !== o2 && o3 !== o4; };
+        for (let i = 0; i + stride < flat.length; i += stride) {
+          const a = [flat[i], flat[i + 1]]; const b = [flat[i + stride], flat[i + stride + 1]];
+          for (let j = 0; j < ring.length - 1; j++) if (cross(a, b, ring[j], ring[j + 1])) return true;
+        }
+        return false;
+      }
+
+      // ---- what the view sets ------------------------------------------------------------------------------------
+      /** The extent of what shows (or of everything), padded; null when there is nothing. */
+      function extentOf(onlyShown = true) {
+        const e = ol.extent.createEmpty();
+        for (const f of areaSource.getFeatures()) if (!onlyShown || shown(f)) { const g = f.getGeometry(); if (g) ol.extent.extend(e, g.getExtent()); }
+        return ol.extent.isEmpty(e) ? null : e;
+      }
+      /** Fit the view to the plan (what shows, and any extent given). @param {number[]|null} [extra] */
+      function fit(extra) {
+        let e = extentOf(true) || extentOf(false);
+        if (extra) e = e ? ol.extent.extend(ol.extent.clone(e), extra) : extra;
+        if (!e || !map.getSize()) return;
+        view.fit(e, { padding: [24, 24, 24, 24], minResolution: FIT_RESOLUTION, duration: 0 });
+      }
+      function setHidden(hidden) { state.hidden = new Set(hidden || []); areaLayer.changed(); rebuild(); refreshLabels(); }
+      function setLabels(on) { state.labels = !!on; refreshLabels(); }
+      const geometriesOf = (rows) => rows.flatMap((r) => featureByRow.get(r) || []).map((f) => f.getGeometry()).filter(Boolean);
+      /** The areas chosen, drawn with a heavy edge in the error colour above the others. @param {any[]} rows */
+      function highlight(rows) {
+        pickSource.clear(true);
+        pickSource.addFeatures(geometriesOf(rows || []).map((g) => new ol.Feature({ geometry: g.clone() })));
+        el.setAttribute('data-plan-picked', String((rows || []).length));
+      }
+      /** Mark areas (a section's), above the layers whether they show or not; returns how many. @param {any[]} rows */
+      function mark(rows) {
+        markSource.clear(true);
+        markSource.addFeatures(geometriesOf(rows || []).map((g) => new ol.Feature({ geometry: g.clone() })));
+        const n = markSource.getFeatures().length;
+        el.setAttribute('data-plan-marked', String(n));
+        return n;
+      }
+      function fitMarks() { const e = markSource.getExtent(); if (!ol.extent.isEmpty(e) && map.getSize()) view.fit(e, { padding: [32, 32, 32, 32], minResolution: 0.4, duration: 0 }); }
+      /** Zoom to rows (a search hit). */
+      function zoomTo(rows) { const e = ol.extent.createEmpty(); for (const g of geometriesOf(rows)) ol.extent.extend(e, g.getExtent()); if (!ol.extent.isEmpty(e) && map.getSize()) view.fit(e, { padding: [48, 48, 48, 48], minResolution: 0.4, duration: 0 }); }
+      /**
+       * Shapes over the plan (the AI's preview, B-78): GeoJSON features in WGS 84 with a style per feature; none clears them.
+       * @param {any[]} features @param {(f: any) => {color: string, weight?: number, fillOpacity?: number, dashArray?: string}} [styleOf]
+       */
+      function drawShapes(features, styleOf) {
+        shapeSource.clear(true);
+        for (const f of features || []) {
+          const g = readGeometry(f.geometry);
+          if (!g) continue;
+          const s = styleOf ? styleOf(f) : { color: tk.accent };
+          const feat = new ol.Feature({ geometry: g });
+          feat.setStyle(new ol.style.Style({ stroke: new ol.style.Stroke({ color: s.color, width: s.weight || 3, lineDash: dashOf(s.dashArray) }), fill: new ol.style.Fill({ color: rgba(s.color, s.fillOpacity === undefined ? 0.15 : s.fillOpacity) }), image: new ol.style.Circle({ radius: 8, stroke: new ol.style.Stroke({ color: s.color, width: 3 }), fill: new ol.style.Fill({ color: rgba(s.color, 0.3) }) }) }));
+          shapeSource.addFeature(feat);
+        }
+        const n = shapeSource.getFeatures().length;
+        el.setAttribute('data-plan-shapes', String(n));
+        return n;
+      }
+      function fitShapes() { const e = shapeSource.getExtent(); if (!ol.extent.isEmpty(e) && map.getSize()) view.fit(e, { padding: [24, 24, 24, 24], minResolution: 0.4, duration: 0 }); }
+
+      // ---- the view bar's adapter (dm-view-bar): the only place that knows the library ----------------------------
+      const animate = (opts) => view.animate(Object.assign({ duration: reduced() ? 0 : 200 }, opts));
+      const panBy = (fx, fy) => { const s = map.getSize(); if (!s) return; animate({ center: map.getCoordinateFromPixel([s[0] / 2 + fx * s[0], s[1] / 2 + fy * s[1]]) }); };
+      const STEP = Math.PI / 12;
+      const adapter = {
+        panLeft: () => panBy(-1 / 3, 0), panRight: () => panBy(1 / 3, 0), panUp: () => panBy(0, -1 / 3), panDown: () => panBy(0, 1 / 3),
+        zoomIn: () => animate({ zoom: view.getZoom() + 1 }), zoomOut: () => animate({ zoom: view.getZoom() - 1 }),
+        fit: () => fit(), rotate: () => animate({ rotation: view.getRotation() + STEP }), rotateBack: () => animate({ rotation: view.getRotation() - STEP }),
+      };
+
+      // ---- the background map's needs (ui/viz/basemap-choice drawView) -------------------------------------------------
+      /** The view's box in degrees [west, south, east, north], widened to `minSide` metres a side. */
+      function viewBox(minSide = 0) {
+        const e = ol.proj.transformExtent(view.calculateExtent(map.getSize()), proj, 'EPSG:4326');
+        let box = [e[0], e[1], e[2], e[3]];
+        if (minSide > 0) {
+          const lat = (box[1] + box[3]) / 2; const lon = (box[0] + box[2]) / 2;
+          const dLat = minSide / 2 / 111320; const dLon = minSide / 2 / (111320 * Math.cos((lat * Math.PI) / 180));
+          box = [Math.min(box[0], lon - dLon), Math.min(box[1], lat - dLat), Math.max(box[2], lon + dLon), Math.max(box[3], lat + dLat)];
+        }
+        return box;
+      }
+      /** The size in screen pixels of a box in degrees. */
+      function pixelsOf(box) {
+        const a = map.getPixelFromCoordinate(toMap([box[0], box[3]])); const b = map.getPixelFromCoordinate(toMap([box[2], box[1]]));
+        return { w: Math.abs(b[0] - a[0]), h: Math.abs(b[1] - a[1]) };
+      }
+      let image = null;
+      /** An image read for the view (Sweden's orthophoto) under the plan; bounds [[lat, lon] north-west, [lat, lon] south-east]. */
+      function showImage(url, bounds, attribution, alt) {
+        if (image) map.removeLayer(image);
+        const nw = toMap([bounds[0][1], bounds[0][0]]); const se = toMap([bounds[1][1], bounds[1][0]]);
+        image = new ol.layer.Image({ className: 'dm-ol-ortho', source: new ol.source.ImageStatic({ url, imageExtent: [Math.min(nw[0], se[0]), Math.min(nw[1], se[1]), Math.max(nw[0], se[0]), Math.max(nw[1], se[1])], projection: proj, attributions: attribution ? [attribution] : undefined }) });
+        image.set('alt', alt || '');
+        map.getLayers().insertAt(basemapLayer ? 1 : 0, image);
+        state.basemapShown = true; areaLayer.changed();
+        return image;
+      }
+
+      const ready = new Promise((resolve) => { let done = false; const finish = () => { if (!done) { done = true; resolve(); } }; map.once('rendercomplete', finish); setTimeout(finish, 3000); });
+      // Fitted once the map has a size; the designations are placed after the first drawing too, since moveend can come first (LD-104).
+      // A plan without objects yet (a new detailed plan) opens over Sweden, ready to be drawn.
+      if (!extentOf(false)) { view.setCenter(toMap([15, 62])); view.setResolution(2000); } else if (map.getSize() && map.getSize()[0]) fit(); else map.once('change:size', () => fit());
+      ready.then(() => refreshLabels());
+      const handle = {
+        ol, map, view, el, proj, code, crs: code, info, state, areaSource, featureByRow, adapter, ready,
+        get lineTypes() { return state.lineTypes; },
+        get basemap() { return basemapLayer; },
+        hasBasemap: (made) => !!(basemapLayer && basemapLayer.get('dmMade') === made),
+        fit, setHidden, setLabels, refreshLabels, highlight, mark, fitMarks, zoomTo, drawShapes, fitShapes, rowsIn, rowAt, extentOf,
+        /** Whether a feature shows (its layer is not hidden). */
+        isShown: (f) => shown(f),
+        /** A feature chosen as a click on it chooses it (Shift adds or removes it). */
+        clickFeature: (f, opts = {}) => { if (o.onPick && f && f.get('row')) o.onPick([f.get('row')], { toggle: !!opts.shift }); },
+        /** The colours a feature is drawn in: {fill, stroke} (CSS colours, or null). */
+        styleOf: (f) => { const st = areaStyle(f, view.getResolution()); const one = Array.isArray(st) ? st[0] : st; return (one && colours.get(one)) || { fill: null, stroke: null }; },
+        /** The designations shown, as their text (the use, then the rows, then the height). */
+        labelTexts: () => labelSource.getFeatures().filter((f) => f.get('block')).map((f) => { const b = f.get('block'); return [b.big, ...(b.rows || []), b.height].filter(Boolean).join(' '); }),
+        /** The extent the view shows. */
+        viewExtent: () => view.calculateExtent(map.getSize()),
+        /** The extent of a row's features. */
+        extentOfRow: (row) => { const e = ol.extent.createEmpty(); for (const g of geometriesOf([row])) ol.extent.extend(e, g.getExtent()); return e; },
+        get markCount() { return markSource.getFeatures().length; },
+        setInteractive(on) { state.interactive = !!on; dragBox.setActive(!!on); },
+        viewBox, pixelsOf, showImage, alive: () => !!(map.getTargetElement() && el.isConnected),
+        /** The view as Leaflet keeps one ({center: [lat, lon], zoom}) for a chart in Web Mercator. */
+        viewLeaflet: () => { const c = ol.proj.toLonLat(view.getCenter(), proj); return { center: [Math.round(c[1] * 1e6) / 1e6, Math.round(c[0] * 1e6) / 1e6], zoom: Math.round(olMod.zoomOf(view.getResolution())) }; },
+        toMap, toLonLat: (c) => ol.proj.toLonLat(c, proj),
+        finalize() { if (frame) cancelAnimationFrame(frame); map.setTarget(undefined); el.classList.remove('dm-ol'); el.replaceChildren(); /** @type {any} */ (el)._dmPlan = null; },
+      };
+      // The handle on its element, for the tests (as the Leaflet maps carry theirs).
+      /** @type {any} */ (el)._dmPlan = handle;
+      return handle;
+    }
+
+    /** A wrapper element for a control. */
+    function wrap(cls, child) { const d = document.createElement('div'); d.className = cls; d.appendChild(child); return d; }
+    const SVG = 'http://www.w3.org/2000/svg';
+    /** A small stroked icon in the style of the app's icons (24 px grid). @param {string} d */
+    function svgIcon(d) {
+      const s = document.createElementNS(SVG, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('focusable', 'false');
+      const p = document.createElementNS(SVG, 'path'); p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '2'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
+      s.appendChild(p); return s;
+    }
+    /** The north arrow: an arrowhead with N, in the text's colour. */
+    function northArrow() {
+      const s = document.createElementNS(SVG, 'svg'); s.setAttribute('viewBox', '0 0 24 36'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('focusable', 'false');
+      const p = document.createElementNS(SVG, 'path'); p.setAttribute('d', 'M12 2 L20 28 L12 22 L4 28 Z'); p.setAttribute('fill', 'currentColor');
+      const n = document.createElementNS(SVG, 'text'); n.setAttribute('x', '12'); n.setAttribute('y', '35'); n.setAttribute('font-size', '8'); n.setAttribute('text-anchor', 'middle'); n.setAttribute('fill', 'currentColor'); n.textContent = 'N';
+      s.append(p, n); return s;
+    }
+    return { create, IMAGE_FROM };
+  });
+})();

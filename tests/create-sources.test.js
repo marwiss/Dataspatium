@@ -254,19 +254,23 @@
     try {
       history.replaceState(null, '', location.pathname + location.search);
       const shell = await D.require('app').start(root);
-      const L = () => /** @type {any} */ (globalThis).L;
       const meta = keep(await planNew.createDetailed({ name: 'Ritad detaljplan' }));
-      view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, tileFactory: () => L().layerGroup() });
+      view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, tileFactory: () => ({}) });
       await view.render(await datasets.get(meta.id), { center: box.center, right: box.right });
       click(await waitFor(() => box.center.querySelector('[data-plan-edit="start"]'), 8000, 'Redigera planen'));
-      assert.ok(box.center.querySelector('[data-plan-export="detaljplan"]'), 'Exportera som detaljplan');
-      const bar = await waitFor(() => box.center.querySelector('[data-plan-edit-bar]') && view.handle && view.handle.map.pm ? box.center.querySelector('[data-plan-edit-bar]') : null, 10000, 'the edit bar');
+      const exportMenu = /** @type {any} */ (box.center.querySelector('[data-plan-export-menu]'));
+      assert.ok(exportMenu && exportMenu.items.some((i) => i.id === 'detaljplan'), 'Exportera som detaljplan in the menu Exportera');
+      const bar = await waitFor(() => box.center.querySelector('[data-plan-edit-bar]') && view.handle ? box.center.querySelector('[data-plan-edit-bar]') : null, 10000, 'the edit bar');
+      const olh = D.require('tests/ol-helpers');
       assert.equal(/** @type {any} */ (bar.querySelector('[data-plan-edit-target]')).value, 'dp:planomrade', 'the boundary first');
       assert.ok(bar.querySelector('[data-plan-draw="line"] button').disabled, 'a boundary is an area');
+      // A square drawn with clicks on the map (OpenLayers' Draw), the place in view first.
       const drawSquare = async (lat, lon, d) => {
+        view.handle.view.fit(olh.extentOf(view, [lon - d, lat - d], [lon + 2 * d, lat + 2 * d]), { duration: 0 });
+        await new Promise((r) => setTimeout(r, 100));
         click(box.center.querySelector('[data-plan-draw="polygon"]'));
-        await waitFor(() => view.handle.map.pm.globalDrawModeEnabled(), 3000, 'drawing');
-        for (const [y, x] of [[lat, lon], [lat, lon + d], [lat + d, lon + d], [lat + d, lon]]) view.handle.map.fire('click', { latlng: L().latLng(y, x) });
+        await waitFor(() => { const el = box.center.querySelector('.dm-plan-view'); return el && el.getAttribute('data-plan-drawing') === 'polygon'; }, 3000, 'drawing');
+        for (const [y, x] of [[lat, lon], [lat, lon + d], [lat + d, lon + d], [lat + d, lon]]) await olh.clickAt(view, [x, y]);
         click(await waitFor(() => box.center.querySelector('[data-plan-draw-finish]'), 3000, 'Avsluta formen'));
       };
       await drawSquare(59.27, 15.2, 0.01);

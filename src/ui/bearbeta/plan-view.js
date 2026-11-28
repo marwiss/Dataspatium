@@ -1,58 +1,58 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Plan view in Bearbeta for datasets of kind "plan": a detailed development plan drawn as a plan map (uses filled
- * with Boverket's colours, property and administrative provisions as outlines, designations as labels, the plan
- * boundary on top) or a comprehensive plan by theme, with zoom and pan, an optional background map after consent
- * (OpenStreetMap, an orthophoto in the grids its service offers, a WMS, or OGC API – Tiles in Web Mercator), remembered with
- * the map's grid per plan (ui/viz/basemap-memory) so that they are there again when the person comes back to the plan,
- * the provisions listed in the inspector and the clicked provision explained from the embedded catalogue. The
- * dataset itself is always the table of plan objects; the table is one click away.
- * The layers (per GeoPackage and source layer of a delivered comprehensive plan, else per theme or object type) are shown and
- * hidden with ui/viz/layer-list, each with its own symbol and in the legend (ui/bearbeta/plan-layers); a delivery's text and
- * files are beside the map, the plan description with the tab Filer (ui/bearbeta/plan-sections). Choosing a section marks its
- * areas; clicking an area chooses it, Shift-click adds or removes one, and Markera område or Shift and drag chooses every shown
- * area a rectangle meets, with the union of their sections in the inspector.
+ * Plan view in Bearbeta for datasets of kind "plan" (PLAN 19, B-90): a detailed development plan drawn as a paper plan map in
+ * OpenLayers (viz/ol-plan: uses filled with Boverket's colours, prickmark, korsmark and ringmark, the boundary lines of BFS 2020:6
+ * and the designations all or none with leader lines), or a comprehensive plan by layer, in Web Mercator or in the plan's own grid,
+ * with an optional background map after consent (OpenStreetMap, an orthophoto in the grids its service offers, a WMS, or OGC API –
+ * Tiles in Web Mercator), remembered with the map's grid per plan (ui/viz/basemap-memory). The dataset itself is always the table
+ * of plan objects; the table is one click away.
  *
- * The view is built by three functions that other modules can hook into: `toolbar` (the page head's tools), the text pane
- * (plan-sections' `textPane`) and `renderInspector`. A comprehensive plan is edited through them (ui/bearbeta/plan-edit): its
- * areas, its plan description's sections and the links between them, and exported as a delivery; a Swedish detailed plan's
- * boundary, uses and property areas with their provisions, exported as the national specification's GeoJSON.
+ * The work area: at the top a bar with the plan's title, kind and status and its actions (Spara som kartvy, Planbestämmelser,
+ * Redigera planen, Exportera, Visa som tabell, Fråga AI, and the place of a later Karta/3D switch, F148 b), the map filling the
+ * area below without margins, and at the bottom the view bar (dm-view-bar, F146) wired to the map through viz/ol-plan's adapter.
+ * The background map, its grid and its service stand at the bottom of the left panel as a map layer of their own (F144 a); the
+ * plan's own layers, its designations and its provisions (ui/bearbeta/plan-provisions) stand in the inspector, each section
+ * folding (dm-collapsible). A delivery's text and files are beside the map (ui/bearbeta/plan-sections). Choosing a section marks
+ * its areas; clicking an area chooses it, Shift-click adds or removes one, and Markera med rektangel or Shift and drag chooses every
+ * shown area a rectangle meets, with the union of their sections in the inspector.
+ *
+ * The view is built by three functions that other modules can hook into: `toolbar` (the head's actions), the text pane
+ * (plan-sections' `textPane`) and `renderInspector`. A plan is edited through them (ui/bearbeta/plan-edit): a comprehensive plan's
+ * areas, its plan description's sections and the links between them, exported as a delivery; a Swedish detailed plan's boundary,
+ * uses and property areas with their provisions, exported as the national specification's GeoJSON.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/plan-view', ['ui/base', 'data/datasets', 'data/plan', 'data/plan-catalog', 'data/geo', 'data/plan-links', 'viz/leaflet', 'viz/charts', 'viz/data', 'viz/theme', 'platform/files', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'ui/viz/tiles-dialog', 'platform/tier', 'ui/viz/layer-list', 'ui/bearbeta/plan-layers', 'ui/bearbeta/plan-sections', 'ui/bearbeta/plan-edit', 'ui/collapsible', 'ui/bearbeta/plan-provisions'], (base, datasets, plan, catalog, geo, planLinks, leaflet, charts, vizData, theme, files, basemapChoice, memory, tilesDialog, tier, layerList, planLayers, planSections, planEdit, collapsible, planProvisions) => {
+  D.define('ui/bearbeta/plan-view', ['ui/base', 'data/datasets', 'data/plan', 'data/plan-catalog', 'data/geo', 'data/plan-links', 'viz/leaflet', 'viz/ol-plan', 'viz/charts', 'viz/data', 'platform/files', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'ui/viz/tiles-dialog', 'platform/tier', 'ui/viz/layer-list', 'ui/bearbeta/plan-layers', 'ui/bearbeta/plan-sections', 'ui/bearbeta/plan-edit', 'ui/collapsible', 'ui/bearbeta/plan-provisions', 'ui/view-bar'], (base, datasets, plan, catalog, geo, planLinks, leaflet, olPlan, charts, vizData, files, basemapChoice, memory, tilesDialog, tier, layerList, planLayers, planSections, planEdit, collapsible, planProvisions, viewBar) => {
     const { h, t, i18n, replace } = base;
     const MAX_ROWS = 20000;
-    /** A drag shorter than this (in pixels) is a click, not a rectangle. */
-    const MIN_BOX = 4;
-    /** The plan boundary, which a rectangle always meets, is never chosen by one. */
-    const isBoundary = (r) => r.objekttyp === 'planomrade' || r.tema === 'plangeometri';
 
     /**
      * @param {any} ctx shell context (ui, services, store, shell)
-     * @param {{onTable: () => void, tileFactory?: Function, overlays?: any}} options tileFactory for tests (no tiles are fetched);
-     *   overlays the other datasets drawn over the plan (ui/viz/map-overlays: attach, extend, block, detach)
+     * @param {{onTable: () => void, tileFactory?: Function, overlays?: any, onLeft?: () => void}} options tileFactory for tests (no tiles
+     *   are fetched); overlays the other datasets of Bearbeta's list (drawn over the Leaflet maps; the plan map in OpenLayers has
+     *   none yet, B-90 step 2); onLeft asks the mode to draw the left panel again (its background map)
      */
     function create(ctx, options) {
       const { ui, shell, store } = ctx;
-      // `selected` is the area chosen last, `picked` every area chosen (Shift-click, a rectangle), `boxMode` true after Markera område.
+      // `selected` is the area chosen last, `picked` every area chosen (Shift-click, a rectangle), `boxMode` true after Markera med rektangel.
       const s = { id: null, basemap: 'none', wms: null, tiles: null, projection: 'web', labels: true, hidden: new Set(), selected: null, picked: [], boxMode: false, rows: [], byId: new Map(), info: null, slag: 'detaljplan', updatedAt: null, layers: [], marked: [],
-        /** The catalogue's entries by UUID (their symbols: prickmark, utfart …), and the boundaries the map drew. */
+        /** The catalogue's entries by UUID (their symbols: prickmark, utfart …), and the boundaries the map drew with every layer shown. */
         entries: /** @type {Map<string, any>|null} */ (null), lineTypes: /** @type {string[]|null} */ (null) };
-      let ds = null; let slots = null; let mapEl = null; let handle = null; let seq = 0; let groups = []; let labelLayer = null; let L = null;
-      /** The layer list and legend of the plan drawn (ui/viz/layer-list), the layers' symbols, and the areas marked for a section. */
-      let layerCtl = null; let symbols = new Map(); let marks = null;
-      /** The toolbar's button Markera område, a layer click to ignore after a rectangle, and the rectangle's handlers on the map. */
-      let boxBtn = null; let noClickUntil = 0; let unhook = null;
+      let ds = null; let slots = null; let mapEl = null; let handle = null; let seq = 0;
+      /** The layer list and legend of the plan drawn (ui/viz/layer-list), and the layers' symbols. */
+      let layerCtl = null; let symbols = new Map();
+      /** The view bar under the map (dm-view-bar), and the background map's part of the left panel. */
+      let barEl = null; const leftEl = h('div', { class: 'dm-plan-left', 'data-plan-left': '' });
       /** The plan's AI panel (ui/bearbeta/plan-ai, the group of scripts ai), in the inspector while it is open. */
       let ai = null;
       const nameOf = (id) => { const r = s.byId.get(planLinks.key(id)); return r ? (s.slag === 'oversiktsplan' ? r.namn || r.innehallstyp : r.beteckning || r.formulering) || '' : ''; };
-      /** Editing a comprehensive plan (ui/bearbeta/plan-edit): its buttons and bar, the map's drawing and the inspector's fields. */
+      /** Editing a plan (ui/bearbeta/plan-edit): its buttons and bar, the map's drawing and the inspector's fields. */
       const editor = planEdit.create(ctx, { state: () => s, dataset: () => ds, pick: (rows) => pick(rows), changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, inspector: () => renderInspector() });
       /** The plan's text and files beside the map. */
-      const sections = planSections.create(ctx, { mark: (ids) => markObjects(ids), nameOf, shown: () => { if (handle) { handle.map.invalidateSize(); if (marks) fitMarks(); } }, changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, editor });
+      const sections = planSections.create(ctx, { mark: (ids) => markObjects(ids), nameOf, shown: () => { if (handle) { handle.map.updateSize(); if (s.marked.length) handle.fitMarks(); } }, changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, editor });
       /** Sweden's orthophoto: read on the next drawing, because the person chose it (for the plan's extent, at most a square kilometre). */
       let orthoLoad = false;
       /** A background map remembered for the plan, checked against the choices once they are known. */
@@ -64,6 +64,7 @@
         if (status === 'idle') ui.toast.show(t('ortho.se.idle'), { kind: 'info', timeout: 9000 });
         return status;
       }
+      const entryOf = (r) => (r && r.katalogreferens && s.entries ? s.entries.get(String(r.katalogreferens).toLowerCase()) || null : null);
 
       /** Read the plan's rows (objects) and facts. */
       async function load(dataset) {
@@ -110,7 +111,7 @@
       const labelText = (row) => (s.slag === 'oversiktsplan' ? (row.tema === 'markochvattenanvandning' ? row.innehallstyp : row.namn) : row.beteckning);
 
       /**
-       * @param {any} dataset @param {{center: HTMLElement, right: HTMLElement}} target
+       * @param {any} dataset @param {{center: HTMLElement, right: HTMLElement, left?: HTMLElement}} target
        */
       async function render(dataset, target) {
         slots = target;
@@ -123,30 +124,59 @@
         // Inhämta hands over a new detailed plan to draw (Ny detaljplan > Rita planen): the plan opens in edit mode.
         const askedDraw = ctx.store.get().openDrawing;
         if (askedDraw && askedDraw.datasetId === dataset.id) { ctx.store.set({ openDrawing: null }); await editor.begin().catch((err) => shell.log(String((err && err.message) || err), 'error')); if (my !== seq || !slots) return; }
-        const bar = await toolbar(dataset, target);
+        await fillLeft(dataset, target);
         if (my !== seq || !slots) return;
-        mapEl = h('div', { class: 'dm-map-view dm-plan-view dm-center-fill', 'aria-label': t('plan.view') });
+        mapEl = h('div', { class: 'dm-map-view dm-plan-view', 'aria-label': t('plan.view') });
         // The map alone, or beside the plan description and Filer of a delivered plan (ui/bearbeta/plan-sections).
         const body = await sections.mount(dataset, mapEl);
         if (my !== seq || !slots) return;
-        const info = s.info || {};
-        replace(slots.center,
-          h('div', { class: 'dm-page-head' },
-            h('h1', null, ui.icon('layers', 20), dataset.name, ' ', h('dm-badge', { text: t('plan.slag.' + s.slag) }), info.land && info.land !== 'SE' ? h('dm-badge', { text: t('plan.land.' + info.land) }) : null, info.status ? h('dm-badge', { kind: /laga kraft|antagen|vedtaget|í gildi|voimassa|^13$/i.test(info.status) ? 'ok' : 'accent', text: info.status }) : null),
-            bar),
-          editor.bar(),
-          body);
-        syncBox();
+        barEl = viewBar.create({ actions: {}, target: mapEl, state: () => ({ mode: s.boxMode ? 'box' : 'select', chosen: s.picked.length }) });
+        replace(slots.center, h('div', { class: 'dm-plan-frame', 'data-plan-frame': '' }, head(dataset), editor.bar(), h('div', { class: 'dm-plan-body' }, body), barEl));
+        if (options.onLeft) options.onLeft();
         await draw();
         renderInspector();
       }
+      /** The head: the plan's title with its kind and status, and its actions. */
+      function head(dataset) {
+        const info = s.info || {};
+        return h('div', { class: 'dm-plan-head', 'data-plan-head': '' },
+          h('h1', { class: 'dm-plan-title' }, ui.icon('layers', 20), h('span', { class: 'dm-truncate', text: dataset.name }), h('dm-badge', { text: t('plan.slag.' + s.slag) }), info.land && info.land !== 'SE' ? h('dm-badge', { text: t('plan.land.' + info.land) }) : null, info.status ? h('dm-badge', { kind: /laga kraft|antagen|vedtaget|í gildi|voimassa|^13$/i.test(info.status) ? 'ok' : 'accent', text: info.status }) : null),
+          toolbar(dataset));
+      }
       /**
-       * The page head's tools: the map's grid, the background map and its service, the labels, fitting, Markera område for a
-       * comprehensive plan, saving as a chart, the provisions and the table. Built anew on each drawing (a hook for other views).
-       * @param {any} dataset @param {{center: HTMLElement, right: HTMLElement}} target @returns {Promise<HTMLElement>}
+       * The head's actions: Spara som kartvy, Planbestämmelser (a detailed plan's list in the inspector), Redigera planen,
+       * Exportera, Visa som tabell and Fråga AI, and the place of the switch Karta / 3D (F148 b). Built anew on each drawing (a hook
+       * for other views). @param {any} dataset @returns {HTMLElement}
        */
-      async function toolbar(dataset, target) {
-        // The map in Web Mercator (as web maps are) or in the plan's own grid (SWEREF 99 TM or its zone), with north up as on the plan map.
+      function toolbar(dataset) {
+        void dataset;
+        const exports = editor.exports().concat(s.slag === 'detaljplan' ? [{ id: 'provisions', label: t('plan.provisions.markdown'), icon: 'file-text', onSelect: exportProvisions }] : []);
+        const exportBtn = exports.length ? /** @type {any} */ (h('dm-menu-button', { label: t('common.export'), icon: 'download', title: t('plan.export.hint'), 'data-plan-export-menu': '' })) : null;
+        if (exportBtn) exportBtn.items = exports;
+        return h('div', { class: 'dm-toolbar dm-plan-actions' },
+          h('div', { class: 'dm-plan-view-switch', 'data-plan-view-switch': '' }),
+          tier.shows('chart:map') ? ui.button({ label: t('map.save.chart'), icon: 'save', title: t('plan.save.chart.hint'), onClick: saveChart }) : null,
+          s.slag === 'detaljplan' ? ui.button({ label: t('plan.provisions'), icon: 'list', title: t('plan.provisions.hint'), 'data-plan-provisions-show': '', onClick: showProvisions }) : null,
+          ...editor.buttons(),
+          exportBtn,
+          ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('bearbeta.view.table.hint'), onClick: options.onTable }),
+          aiShown() ? ui.button({ label: t('plan.ai.button'), icon: 'cpu', title: t('plan.ai.button.hint'), pressed: ai ? 'true' : 'false', 'data-plan-ai-toggle': '', onClick: () => { if (ai) { ai.destroy(); ai = null; renderInspector(); syncAi(); } else openAi({}); } }) : null);
+      }
+      /** Planbestämmelser: the inspector shown (a sheet in narrow windows) with the plan's provisions open and in view. */
+      function showProvisions() {
+        if (shell.showInspector) shell.showInspector();
+        const el = /** @type {any} */ (slots && slots.right ? slots.right.querySelector('[data-plan-provisions]') : null);
+        if (!el) return;
+        el.open = true;
+        el.scrollIntoView({ block: 'start', behavior: 'auto' });
+        const summary = el.querySelector('summary');
+        if (summary) summary.focus();
+      }
+      /**
+       * The background map at the bottom of the left panel, a map layer of its own (F144 a): the map's grid (Web Mercator, or the
+       * plan's own with north up as on the plan map), the background map and its service. Built on each drawing.
+       */
+      async function fillLeft(dataset, target) {
         const grid = planGrid();
         // The orthophotos whose service offers the map's grid (Web Mercator or the plan's own).
         const orthos = await basemapChoice.options({ grid: s.projection === 'plan' ? grid : 0 });
@@ -157,7 +187,7 @@
           s.basemap = memory.within(s.basemap, choices.filter((c) => (c.value !== 'wms' || (s.wms && s.wms.url && s.wms.layers)) && (c.value !== 'tiles' || (s.tiles && s.tiles.template))));
         }
         if (s.basemap.startsWith('ortho-') && !orthos.some((o) => o.value === s.basemap)) { ui.toast.show(t('map.projection.ortho', { name: t('map.basemap.' + s.basemap), crs: geo.crsLabel(grid) }), { kind: 'info', timeout: 9000 }); s.basemap = 'none'; }
-        const projectionSel = /** @type {any} */ (h('dm-select', { 'aria-label': t('map.projection'), inline: true, 'data-plan-projection': '' }));
+        const projectionSel = /** @type {any} */ (h('dm-select', { label: t('map.projection'), 'data-plan-projection': '' }));
         projectionSel.options = [{ value: 'web', label: t('map.projection.web') }, { value: 'plan', label: geo.crsLabel(grid) }];
         projectionSel.value = s.projection;
         projectionSel.addEventListener('change', () => {
@@ -166,9 +196,9 @@
           keep();
           render(dataset, target);
         });
-        // OpenStreetMap and OGC API – Tiles exist in Web Mercator only; an orthophoto in the grids its service offers; a WMS can be asked
-        // for in either system.
-        const basemapSel = /** @type {any} */ (h('dm-select', { 'aria-label': t('map.basemap'), inline: true, 'data-plan-basemap': '' }));
+        // OpenStreetMap and OGC API – Tiles exist in Web Mercator only; an orthophoto in the grids its service offers; a WMS can be
+        // asked for in either system.
+        const basemapSel = /** @type {any} */ (h('dm-select', { label: t('map.basemap.service'), 'data-plan-basemap': '' }));
         basemapSel.options = choices;
         basemapSel.value = s.basemap;
         basemapSel.addEventListener('change', async () => {
@@ -189,94 +219,62 @@
           render(dataset, target);
         });
         // Sweden's orthophoto covers the view it was read for; after a move the person reads it for the new view.
-        const orthoBtn = basemapChoice.isView(s.basemap) ? ui.button({ label: t('ortho.se.load'), icon: 'image', 'icon-only': true, title: t('ortho.se.load.hint'), 'data-map-ortho-load': '', onClick: () => { if (handle) loadOrtho(handle, true); } }) : null;
-        const wmsEdit = s.basemap === 'wms' ? ui.button({ label: t('map.wms.edit'), icon: 'pencil', 'icon-only': true, title: t('map.wms.edit.hint'), 'data-plan-wms-edit': '', onClick: async () => { const w = await wmsDialog(); if (w) { s.wms = w; keep(); draw(); } } }) : null;
-        const tilesEdit = s.basemap === 'tiles' ? ui.button({ label: t('map.tiles.edit'), icon: 'pencil', 'icon-only': true, title: t('map.tiles.edit.hint'), 'data-plan-tiles-edit': '', onClick: async () => { const picked = await tilesDialog.open(s.tiles); if (picked) { s.tiles = picked; keep(); draw(); } } }) : null;
-        // Markera område: the next drag on the map draws a rectangle that chooses every shown area it meets (Shift and drag does too).
-        boxBtn = s.slag === 'oversiktsplan' ? ui.button({ label: t('plan.select.box'), icon: 'square', title: t('plan.select.box.hint'), 'data-plan-box': '', onClick: () => setBoxMode(!s.boxMode) }) : null;
+        const orthoBtn = basemapChoice.isView(s.basemap) ? ui.button({ label: t('ortho.se.load'), icon: 'image', size: 'sm', title: t('ortho.se.load.hint'), 'data-map-ortho-load': '', onClick: () => { if (handle) loadOrtho(handle, true); } }) : null;
+        const wmsEdit = s.basemap === 'wms' ? ui.button({ label: t('map.wms.edit'), icon: 'pencil', size: 'sm', title: t('map.wms.edit.hint'), 'data-plan-wms-edit': '', onClick: async () => { const w = await wmsDialog(); if (w) { s.wms = w; keep(); draw(); } } }) : null;
+        const tilesEdit = s.basemap === 'tiles' ? ui.button({ label: t('map.tiles.edit'), icon: 'pencil', size: 'sm', title: t('map.tiles.edit.hint'), 'data-plan-tiles-edit': '', onClick: async () => { const picked = await tilesDialog.open(s.tiles); if (picked) { s.tiles = picked; keep(); draw(); } } }) : null;
         // The background maps from services belong to the tier BIM och GIS (platform/tier); the plan itself stays in Dokument.
-        return h('div', { class: 'dm-toolbar' }, projectionSel, ...(tier.shows('map.basemap') ? [basemapSel, wmsEdit, tilesEdit, orthoBtn] : []),
-          ui.button({ label: t('map.fit'), icon: 'scan-line', 'icon-only': true, title: t('map.fit.hint'), onClick: fit }), boxBtn,
-          tier.shows('chart:map') ? ui.button({ label: t('map.save.chart'), icon: 'save', title: t('plan.save.chart.hint'), onClick: saveChart }) : null,
-          s.slag === 'detaljplan' ? ui.button({ label: t('plan.provisions.export'), icon: 'file-text', title: t('plan.provisions.export.hint'), onClick: exportProvisions }) : null,
-          ...editor.buttons(),
-          aiShown() ? ui.button({ label: t('plan.ai.button'), icon: 'cpu', title: t('plan.ai.button.hint'), pressed: ai ? 'true' : 'false', 'data-plan-ai-toggle': '', onClick: () => { if (ai) { ai.destroy(); ai = null; renderInspector(); syncAi(); } else openAi({}); } }) : null,
-          ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('bearbeta.view.table.hint'), onClick: options.onTable }));
+        const services = tier.shows('map.basemap');
+        replace(leftEl, collapsible.create({ heading: t('map.basemap'), memory: 'plan.panel', fold: 'basemap', attrs: { 'data-plan-basemap-layer': '' } },
+          projectionSel, services ? basemapSel : null, services ? h('div', { class: 'dm-row-wrap' }, wmsEdit, tilesEdit, orthoBtn) : null));
       }
+      /** The background map's part of the left panel, for the mode to put under its list (F144 a). */
+      const leftPanel = () => leftEl;
 
       async function draw() {
         if (!mapEl || !ds) return;
         const my = ++seq;
-        if (unhook) { unhook(); unhook = null; }
         if (handle) { handle.finalize(); handle = null; }
-        groups = []; labelLayer = null; marks = null; highlighted = [];
         mapEl.replaceChildren();
         try {
-          L = await leaflet.ensure();
-          // The shared map setup (consent-gated background map, the grid) with no dataset layers; the plan objects are drawn here.
-          const def = { layers: [], basemap: s.basemap, wms: s.wms || undefined, tiles: s.tiles || undefined, custom: { url: '', attribution: '' }, legend: false };
-          if (s.projection === 'plan') def.crs = planGrid();
-          const hd = await leaflet.render(mapEl, { kind: 'map', name: ds.name, map: def }, { tileFactory: options.tileFactory });
+          // One layer per source layer, theme or object type, each with its symbol (ui/viz/layer-list); hidden ones are drawn as hidden.
+          symbols = layerList.symbols(s.layers);
+          const def = { basemap: s.basemap, wms: s.wms || undefined, tiles: s.tiles || undefined, custom: { url: '', attribution: '' } };
+          const hd = await olPlan.create(mapEl, {
+            crs: s.projection === 'plan' ? planGrid() : 3857, rows: s.rows, slag: s.slag, layers: s.layers, symbols, hidden: s.hidden, entryOf,
+            basemap: tier.shows('map.basemap') ? def : null, tileFactory: options.tileFactory, labels: s.labels, labelText,
+            onPick: (rows, opts) => pick(rows, opts), onBox: (rows, add) => { setBoxMode(false); pick(rows, { add }); }, boxMode: () => s.boxMode,
+          });
           if (my !== seq) { hd.finalize(); return; }
           handle = hd;
-          L = /** @type {any} */ (globalThis).L;
           if (hd.info.basemapDenied) ui.toast.show(t('map.basemap.denied'), { kind: 'warn' });
           basemapChoice.notifyKey(hd.info, () => { orthoLoad = true; draw(); });
           if (hd.info.basemapProjection) ui.toast.show(t('map.projection.osm', { crs: geo.crsLabel(planGrid()) }), { kind: 'info', timeout: 9000 });
-          // One layer per source layer, theme or object type, each with its symbol (ui/viz/layer-list); the hidden ones are not added.
-          symbols = layerList.symbols(s.layers);
-          // A click chooses the area; with Shift (or Ctrl or Cmd) it adds or removes it among those chosen.
-          groups = layerList.draw(L, hd.map, s.layers, symbols, s.hidden, { rowAt: (i) => s.rows[i], geometryOf: (r) => geo.parseGeometry(r.geometri), onClick: (row, _lyr, e) => {
-            if (Date.now() < noClickUntil) return;
-            const ev = e && e.originalEvent;
-            pick([row], { toggle: !!(ev && (ev.shiftKey || ev.ctrlKey || ev.metaKey)) });
-          } });
           layerCtl = layerList.create({ layers: s.layers, symbols, hidden: s.hidden, onChange: onLayers });
-          // Shift and drag chooses with a rectangle here, not Leaflet's zoom to a box.
-          if (hd.map.boxZoom) hd.map.boxZoom.disable();
-          unhook = boxHandlers(hd.map);
-          editor.mapDrawn(hd.map, L, groups);
-          updateLabels();
-          hd.map.on('moveend resize', scheduleLabels);
-          if (options.overlays) { await options.overlays.attach(hd, ds, { hostLayers: s.layers, fit, refresh: renderInspector }); if (my !== seq) return; }
-          fit();
+          // The boundaries the plan has, for the list of provisions (when every layer shows the map drew them all).
+          s.lineTypes = s.hidden.size ? null : hd.lineTypes.slice();
+          if (barEl) barEl.actions = Object.assign({}, hd.adapter, { select: () => setBoxMode(false), selectBox: () => setBoxMode(true), deselect: () => pick([]) });
+          editor.mapDrawn(hd);
           // A section's areas stay marked, and the chosen areas chosen, when the map is drawn again (another background map or grid).
           if (s.marked.length) markObjects(s.marked, { fit: true });
           highlightPicked();
           if (ai) ai.mapDrawn();
-          mapEl.setAttribute('data-plan-layers-drawn', String(groups.length));
+          mapEl.setAttribute('data-plan-layers-drawn', String(s.layers.length));
+          syncBox();
           openPending();
           renderInspector();
           // Sweden's orthophoto for the plan's extent, under the plan objects, once the map has fitted them.
-          if (hd.info.basemapView) { const load = orthoLoad; orthoLoad = false; await loadOrtho(hd, load); }
+          if (hd.info.basemapView) { const ortho = orthoLoad; orthoLoad = false; await hd.ready; await loadOrtho(hd, ortho); }
         } catch (err) {
           if (my !== seq) return;
           replace(mapEl, h('p', { class: 'dm-error dm-small', text: String((err && err.message) || err) }));
           shell.log(String((err && err.message) || err), 'error');
         }
       }
-      /** The Leaflet layers drawn as chosen, with the style they had. */
-      let highlighted = [];
-      /** The Leaflet layers of rows. @param {Set<number>} wanted rows' `_i` */
-      function layersOf(wanted) {
-        const out = [];
-        for (const g of groups) g.group.eachLayer((lyr) => { if (lyr.feature && wanted.has(lyr.feature.properties._i)) out.push(lyr); });
-        return out;
-      }
-      /** The chosen areas drawn with a heavy edge in the error colour, above the others; the ones no longer chosen as they were. */
+      /** The chosen areas drawn with a heavy edge in the error colour, above the others. */
       function highlightPicked() {
-        for (const lyr of highlighted) if (lyr.setStyle && lyr._dmStyle) lyr.setStyle(lyr._dmStyle);
-        highlighted = [];
-        if (!handle || !s.picked.length) { if (mapEl) mapEl.setAttribute('data-plan-picked', '0'); return; }
-        const color = theme.tokens().error;
-        for (const lyr of layersOf(new Set(s.picked.map((r) => r._i)))) {
-          if (!lyr.setStyle) continue;
-          lyr._dmStyle = Object.assign({}, lyr.options);
-          lyr.setStyle({ weight: 4, color });
-          if (lyr.bringToFront) lyr.bringToFront();
-          highlighted.push(lyr);
-        }
-        if (mapEl) mapEl.setAttribute('data-plan-picked', String(s.picked.length));
+        if (handle) handle.highlight(s.picked);
+        else if (mapEl) mapEl.setAttribute('data-plan-picked', String(s.picked.length));
+        if (barEl) barEl.sync();
       }
       /**
        * Choose areas: `toggle` adds or removes each (Shift-click), `add` adds them (Shift and a rectangle), else they are the only
@@ -294,93 +292,26 @@
         renderInspector();
       }
       /**
-       * Choose every shown area that a rectangle meets (data/plan-links boxHits), the plan boundary aside.
-       * @param {any} bounds a Leaflet LatLngBounds @param {boolean} [add] add them to the areas chosen
+       * Choose every shown area that a rectangle meets, the plan boundary aside.
+       * @param {number[]} extent [minX, minY, maxX, maxY] in the map's coordinates @param {boolean} [add] add them to the areas chosen
        */
-      function selectBox(bounds, add) {
-        const box = [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
-        // The drawn layers that show: their bounds first, then their features' geometry, already read.
-        const found = new Set();
-        for (const g of groups) {
-          if (s.hidden.has(g.key)) continue;
-          g.group.eachLayer((lyr) => {
-            const f = lyr.feature; const row = f && s.rows[f.properties._i];
-            if (!row || isBoundary(row)) return;
-            const at = lyr.getBounds ? lyr.getBounds() : lyr.getLatLng ? L.latLngBounds(lyr.getLatLng(), lyr.getLatLng()) : null;
-            if (at && at.isValid() && !bounds.intersects(at)) return;
-            if (planLinks.boxHits(f.geometry, box)) found.add(row);
-          });
-        }
-        const hits = s.rows.filter((r) => found.has(r));
+      function selectBox(extent, add) {
+        if (!handle) return [];
+        const ol = handle.ol;
+        const hits = handle.rowsIn(ol.geom.Polygon.fromExtent(extent));
         pick(hits, { add });
         return hits;
       }
-      /** Markera område on or off: the next drag draws a rectangle; Esc turns it off. @param {boolean} on */
+      /** Markera med rektangel on or off: the next drag draws a rectangle; Esc or a click on Markera turns it off. @param {boolean} on */
       function setBoxMode(on) {
         s.boxMode = !!on;
         syncBox();
         if (s.boxMode) ui.toast.show(t('plan.select.box.on'), { kind: 'info' });
       }
-      /** The button and the map show whether Markera område is on. */
+      /** The view bar and the map show whether Markera med rektangel is on. */
       function syncBox() {
-        const inner = boxBtn && boxBtn.querySelector('button');
-        if (inner) inner.setAttribute('aria-pressed', String(s.boxMode));
+        if (barEl) barEl.sync();
         if (mapEl) mapEl.toggleAttribute('data-plan-box-mode', s.boxMode);
-      }
-      /**
-       * The rectangle on the map: a drag with Shift held, or any drag after Markera område, draws it in the accent colour and
-       * chooses what it meets when let go (with Shift added to the areas chosen). Returns the function that removes the handlers.
-       */
-      function boxHandlers(map) {
-        const el = map.getContainer();
-        let start = null; let at = null; let rect = null; let shiftAtStart = false; let dragging = false;
-        const point = (e) => map.mouseEventToContainerPoint(e);
-        const down = (e) => {
-          if (e.button !== 0 || !(e.shiftKey || s.boxMode)) return;
-          // After Markera område the drag is the rectangle's alone; with Shift a click must still reach the area (Shift-click),
-          // so the map only stops panning.
-          if (s.boxMode) { e.preventDefault(); e.stopPropagation(); }
-          start = point(e); at = start; shiftAtStart = e.shiftKey; dragging = false;
-          if (map.dragging) map.dragging.disable();
-        };
-        const move = (e) => {
-          if (!start) return;
-          at = point(e);
-          // A drag once the pointer has moved: only then is the pointer captured (before, a Shift-click keeps its area as target).
-          if (!dragging) {
-            if (Math.abs(at.x - start.x) < MIN_BOX && Math.abs(at.y - start.y) < MIN_BOX) return;
-            dragging = true;
-            try { el.setPointerCapture(e.pointerId); } catch (_err) { /* the drag still works over the map */ }
-            if (L.DomUtil && L.DomUtil.disableTextSelection) L.DomUtil.disableTextSelection();
-          }
-          const b = L.latLngBounds(map.containerPointToLatLng(start), map.containerPointToLatLng(at));
-          if (rect) rect.setBounds(b);
-          else rect = L.rectangle(b, { interactive: false, color: theme.tokens().accent, weight: 1, dashArray: '4 4', fillOpacity: 0.08 }).addTo(map);
-        };
-        const up = (e) => {
-          if (!start) return;
-          at = point(e);
-          const moved = Math.abs(at.x - start.x) >= MIN_BOX || Math.abs(at.y - start.y) >= MIN_BOX;
-          const b = L.latLngBounds(map.containerPointToLatLng(start), map.containerPointToLatLng(at));
-          start = null;
-          if (rect) { map.removeLayer(rect); rect = null; }
-          if (map.dragging) map.dragging.enable();
-          if (dragging && L.DomUtil && L.DomUtil.enableTextSelection) L.DomUtil.enableTextSelection();
-          dragging = false;
-          if (!moved) return;
-          // The click Leaflet sends after the drag is not a choice of its own.
-          noClickUntil = Date.now() + 400;
-          setBoxMode(false);
-          selectBox(b, shiftAtStart || e.shiftKey);
-        };
-        const key = (e) => { if (e.key === 'Escape' && s.boxMode) setBoxMode(false); };
-        // Let go anywhere (outside the map too, when the pointer could not be captured) ends the rectangle.
-        el.addEventListener('pointerdown', down, true);
-        el.addEventListener('pointermove', move);
-        document.addEventListener('pointerup', up);
-        document.addEventListener('pointercancel', up);
-        document.addEventListener('keydown', key);
-        return () => { el.removeEventListener('pointerdown', down, true); el.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up); document.removeEventListener('keydown', key); };
       }
       /** A search hit: the plan object chosen and in view. */
       function openPending() {
@@ -390,103 +321,15 @@
         const row = s.byId.get(planLinks.key(pending.objektid)) || s.rows.find((r) => String(r.objektid) === String(pending.objektid));
         if (!row) return;
         pick([row]);
-        for (const lyr of layersOf(new Set([row._i]))) {
-          if (handle && lyr.getBounds) handle.map.fitBounds(lyr.getBounds(), { maxZoom: 16 });
-          else if (handle && lyr.getLatLng) handle.map.setView(lyr.getLatLng(), 16);
-        }
+        if (handle) handle.zoomTo([row]);
       }
-      /** The font, side padding and height of a label class, read once from the page's styles. */
-      const labelFonts = new Map();
-      let measureCtx = null;
-      /** A label's size in pixels, measured on a canvas so that the page's layout is not touched for every label. */
-      function labelSize(text, use) {
-        const key = use ? 'use' : 'plain';
-        if (!labelFonts.has(key)) {
-          const probe = document.createElement('span');
-          probe.className = 'dm-plan-label' + (use ? ' dm-plan-label-use' : '');
-          probe.style.cssText = 'position:absolute; visibility:hidden; transform:none;';
-          probe.textContent = 'Åg';
-          handle.map.getContainer().appendChild(probe);
-          const cs = getComputedStyle(probe);
-          labelFonts.set(key, { font: cs.font || `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, pad: (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + 2, h: probe.offsetHeight || (parseFloat(cs.fontSize) || 12) * 1.5 });
-          probe.remove();
-        }
-        const f = labelFonts.get(key);
-        measureCtx = measureCtx || document.createElement('canvas').getContext('2d');
-        if (!measureCtx) return { w: text.length * 7 + f.pad, h: f.h };
-        measureCtx.font = f.font;
-        return { w: measureCtx.measureText(text).width + f.pad, h: f.h };
-      }
-      /**
-       * Designation labels at the centre of the visible objects (the plan boundary excluded), only where there is room: an area's
-       * label shows when it fits inside the area on screen, and no label covers another (the larger areas first). They are
-       * placed again when the map is zoomed or moved, so that zooming in shows more of them.
-       */
-      function updateLabels() {
-        if (!handle || !L) return;
-        if (labelLayer) { handle.map.removeLayer(labelLayer); labelLayer = null; }
-        if (!s.labels) return;
-        const map = handle.map;
-        const size = map.getSize();
-        const margin = 40;
-        const candidates = [];
-        for (const g of groups) {
-          if (s.hidden.has(g.key)) continue;
-          g.group.eachLayer((lyr) => {
-            const row = s.rows[lyr.feature.properties._i];
-            if (row.objekttyp === 'planomrade' || row.tema === 'plangeometri') return;
-            const text = labelText(row);
-            if (!text) return;
-            let center = null; let room = null;
-            if (lyr.getBounds) {
-              const b = lyr.getBounds();
-              if (!b || !b.isValid()) return;
-              center = b.getCenter();
-              // An area needs room for its label inside itself; a line's box is no such room, so only the overlap counts there.
-              if (lyr instanceof L.Polygon) {
-                const nw = map.latLngToContainerPoint(b.getNorthWest()); const se = map.latLngToContainerPoint(b.getSouthEast());
-                room = { w: Math.abs(se.x - nw.x), h: Math.abs(se.y - nw.y) };
-              }
-            } else if (lyr.getLatLng) center = lyr.getLatLng();
-            if (!center) return;
-            const p = map.latLngToContainerPoint(center);
-            if (p.x < -margin || p.y < -margin || p.x > size.x + margin || p.y > size.y + margin) return;
-            const use = row.objekttyp === 'anvandning' || row.tema === 'markochvattenanvandning';
-            candidates.push({ text: String(text), center, p, room, use, area: room ? room.w * room.h : 0 });
-          });
-        }
-        candidates.sort((a, b) => b.area - a.area);
-        const placed = [];
-        const markers = [];
-        for (const c of candidates) {
-          const sz = labelSize(c.text, c.use);
-          if (c.room && (sz.w > c.room.w || sz.h > c.room.h)) continue;
-          const r = { x0: c.p.x - sz.w / 2 - 2, y0: c.p.y - sz.h / 2 - 2, x1: c.p.x + sz.w / 2 + 2, y1: c.p.y + sz.h / 2 + 2 };
-          if (placed.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0)) continue;
-          placed.push(r);
-          const el = document.createElement('span'); el.className = 'dm-plan-label' + (c.use ? ' dm-plan-label-use' : ''); el.textContent = c.text;
-          markers.push(L.marker(c.center, { icon: L.divIcon({ className: 'dm-plan-label-wrap', html: el, iconSize: null }), interactive: false, keyboard: false }));
-        }
-        labelLayer = L.layerGroup(markers).addTo(map);
-        mapEl.setAttribute('data-plan-labels', `${markers.length}/${candidates.length}`);
-      }
-      /** The labels are placed again after the map has been zoomed, moved or resized, at most once a frame. */
-      let labelFrame = 0;
-      function scheduleLabels() {
-        if (labelFrame) return;
-        labelFrame = requestAnimationFrame(() => { labelFrame = 0; updateLabels(); });
-      }
-      function fit() {
-        if (!handle || !L) return;
-        let bounds = null;
-        for (const g of groups) { const b = g.group.getBounds(); if (b && b.isValid()) bounds = bounds ? bounds.extend(b) : L.latLngBounds(b.getSouthWest(), b.getNorthEast()); }
-        if (options.overlays) bounds = options.overlays.extend(bounds);
-        if (bounds) handle.map.fitBounds(bounds, { padding: [16, 16], maxZoom: 18, animate: false });
-      }
+      function fit() { if (handle) handle.fit(); }
+      /** The designations shown or not. */
+      function updateLabels() { if (handle) handle.setLabels(s.labels); }
       /** The layer list changed what shows: the map and the labels follow, and the plan remembers it. */
       function onLayers(hidden) {
-        if (handle) layerList.apply(handle.map, groups, hidden);
-        updateLabels();
+        s.hidden = hidden;
+        if (handle) handle.setHidden(hidden);
         layerList.remember(s.id, hidden);
       }
       /**
@@ -494,17 +337,14 @@
        * @param {string[]} ids objects' identities @param {{fit?: boolean}} [opts]
        */
       function markObjects(ids, opts = { fit: true }) {
-        if (marks && handle) handle.map.removeLayer(marks);
-        marks = null;
         s.marked = (ids || []).slice();
         const wanted = new Set(s.marked.map(planLinks.key));
-        const shapes = wanted.size ? s.rows.filter((r) => r.geometri && wanted.has(planLinks.key(r.objektid))).map((r) => geo.parseGeometry(r.geometri)) : [];
-        if (handle && L) marks = layerList.mark(L, handle.map, shapes);
-        if (mapEl) mapEl.setAttribute('data-plan-marked', String(marks ? marks.getLayers().length : 0));
-        if (marks && opts.fit) fitMarks();
+        const rows = wanted.size ? s.rows.filter((r) => r.geometri && wanted.has(planLinks.key(r.objektid))) : [];
+        const n = handle ? handle.mark(rows) : 0;
+        if (mapEl) mapEl.setAttribute('data-plan-marked', String(n));
+        if (n && opts.fit && handle) handle.fitMarks();
         renderInspector();
       }
-      function fitMarks() { if (handle && marks) { const b = marks.getBounds(); if (b.isValid()) handle.map.fitBounds(b, { padding: [24, 24], maxZoom: 17, animate: false }); } }
 
       /** Save the plan as a map chart for Visualisera: uses coloured by Boverket's colour names, the rest as outlines. */
       async function saveChart() {
@@ -519,7 +359,7 @@
           if (s.basemap === 'tiles' && s.tiles) def.tiles = Object.assign({}, s.tiles);
           record.map = def;
           // The chart is a web map; a view in the plan's grid has other zoom levels, so the chart fits the plan instead.
-          if (handle && s.projection !== 'plan') record.map.view = handle.view();
+          if (handle && s.projection !== 'plan') record.map.view = handle.viewLeaflet();
           record.thumbnail = await leaflet.thumbnail(record).catch(() => null);
           const saved = await charts.save(record);
           shell.log(t('viz.saved.toast', { name: saved.name }), 'ok');
@@ -649,7 +489,6 @@
         labels.checked = s.labels;
         labels.addEventListener('change', () => { s.labels = labels.checked; updateLabels(); });
         items.push(fold('layers', t('map.layers'), [labels, h('div', { class: 'dm-stack-sm dm-plan-layers' }, layerCtl ? layerCtl.list() : null)]));
-        if (options.overlays) items.push(options.overlays.block());
         if (s.slag === 'detaljplan') {
           // The plan's provisions as on a paper plan map (BFS 2020:6), with the map's own symbols (ui/bearbeta/plan-provisions).
           items.push(planProvisions.create({ rows: s.rows, info, lineTypes: s.lineTypes, entryOf: (r) => (r.katalogreferens && s.entries ? s.entries.get(String(r.katalogreferens).toLowerCase()) || null : null), pick: (rows) => pick(rows) }));
@@ -821,7 +660,7 @@
           ai = D.require('ui/bearbeta/plan-ai').create(ctx, {
             datasetId: ds.id, mode: opts.mode, brief: opts.brief, rows: () => s.rows, sources: overlaySources,
             view: () => ({ picked: s.picked, marked: s.marked, feature: overlayFeature() }),
-            map: () => (handle && L ? { map: handle.map, L } : null),
+            map: () => handle,
             pick: (ids) => pick(ids.map((id) => s.byId.get(planLinks.key(id))).filter(Boolean)),
             onApproved: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); },
           });
@@ -829,8 +668,8 @@
         }).catch((err) => ctx.shell.partFailed(err));
       }
 
-      function destroy() { seq++; if (ai) { ai.destroy(); ai = null; } if (options.overlays) options.overlays.detach(); editor.destroy(); sections.destroy(); if (unhook) { unhook(); unhook = null; } if (handle) { handle.finalize(); handle = null; } groups = []; labelLayer = null; marks = null; layerCtl = null; mapEl = null; slots = null; highlighted = []; boxBtn = null; }
-      return { render, destroy, pick, selectBox, setBoxMode, toolbar, renderInspector, state: s, sections, editor, openAi, get ai() { return ai; }, get handle() { return handle; }, get layers() { return layerCtl; }, get marks() { return marks; } };
+      function destroy() { seq++; if (ai) { ai.destroy(); ai = null; } if (options.overlays) options.overlays.detach(); editor.destroy(); sections.destroy(); if (handle) { handle.finalize(); handle = null; } layerCtl = null; mapEl = null; slots = null; barEl = null; leftEl.replaceChildren(); }
+      return { render, destroy, pick, selectBox, setBoxMode, toolbar, renderInspector, leftPanel, fit, state: s, sections, editor, openAi, get ai() { return ai; }, get handle() { return handle; }, get layers() { return layerCtl; }, get viewBar() { return barEl; } };
     }
     return { create };
   });

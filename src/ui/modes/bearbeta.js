@@ -58,6 +58,9 @@
         if (!slots) return;
         const state = store.get();
         ui.datasetList.render(slots.left, { datasets: state.datasets, selectedId: state.selectedId, onSelect: (id) => store.set({ selectedId: id }), itemTrailing: overlays.itemTrailing });
+        // A view with a map layer of its own (the plan's background map, F144 a) puts it under the list.
+        const extra = !showTable && kindView && kindView.leftPanel ? kindView.leftPanel() : null;
+        if (extra) slots.left.appendChild(extra);
       }
       function render() {
         if (!slots) return;
@@ -84,7 +87,7 @@
       function renderMain(ds) {
         if (viewId === 'map' && !tier.shows('view:map')) { viewId = kinds.ownView(ds); showTable = !viewId; }
         const mod = viewId ? KIND_VIEWS[viewId] : null;
-        if (showTable || !mod) { overlays.detach(); drawTable(ds); renderInspector(ds); return; }
+        if (showTable || !mod) { overlays.detach(); renderList(); drawTable(ds); renderInspector(ds); return; }
         table = null;
         if (kindView && kindViewFor !== viewId) { kindView.destroy(); kindView = null; }
         if (!kindView) {
@@ -93,6 +96,7 @@
             onTable: () => { showTable = true; const d = current(); if (d) renderMain(d); },
             onActions: async () => { const d = current(); if (d) await dialogs.palette(dialogCtx(d, await services.datasets.columns(d.id))); },
             onChanged: () => updateUndo(),
+            onLeft: () => renderList(),
             // A collection with places can also be seen on a map, and go back to its own view from there, where the tier holds the map.
             onMap: tier.shows('view:map') ? () => { viewId = 'map'; const d = current(); if (d) renderMain(d); } : null,
             // Asked when the map draws, so that it follows the dataset shown (the view is kept from one dataset to the next); a kind

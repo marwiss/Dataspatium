@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Editing a digital comprehensive plan in the plan view (ui/bearbeta/plan-view, F65): the buttons *Redigera planen* (and *Klar*)
- * and *Exportera som leverans*, and in edit mode a bar to draw a new area, line or point into a layer or theme (Leaflet-Geoman,
- * vendored, loaded on first use), the area's attributes, shape and position in the inspector, the sections of the areas chosen
+ * and *Exportera som leverans*, and in edit mode a bar to draw a new area, line or point into a layer or theme (OpenLayers' Draw
+ * with Snap on the plan map, viz/ol-plan, B-90), the area's attributes, shape (Modify, with the vertices it shares with its
+ * neighbours moving in all of them) and position (Translate) in the inspector, the sections of the areas chosen
  * with *Ta bort koppling*, the areas chosen (a click, Shift-click, *Markera område* or Shift and drag: the plan view's own choice)
  * linked to a ställningstagande, and the plan description's sections edited in place, added and removed beside the map
  * (ui/bearbeta/plan-sections). Every change goes through data/plan-edit, so it is logged and undone with the app's undo (*Ångra*
@@ -21,38 +22,43 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/plan-edit', ['ui/base', 'ui/basic', 'data/plan', 'data/plan-edit', 'data/plan-delivery', 'data/plan-links', 'data/plan-catalog', 'data/recipes', 'data/geo', 'viz/leaflet', 'viz/theme', 'platform/files', 'ui/bearbeta/plan-layers'], (base, basic, plan, planEdit, delivery, planLinks, catalog, recipes, geo, leaflet, theme, files, planLayers) => {
+  D.define('ui/bearbeta/plan-edit', ['ui/base', 'ui/basic', 'data/plan', 'data/plan-edit', 'data/plan-delivery', 'data/plan-links', 'data/plan-catalog', 'data/recipes', 'viz/ol', 'viz/leaflet', 'viz/theme', 'platform/files', 'ui/bearbeta/plan-layers'], (base, basic, plan, planEdit, delivery, planLinks, catalog, recipes, olMod, leaflet, theme, files, planLayers) => {
     const { h, t, i18n, replace } = base;
-    const GEOMAN = 'vendor/leaflet-geoman/';
-    /** Geoman's names of the shapes drawn, by the kind of geometry. */
-    const SHAPES = { polygon: 'Polygon', line: 'Line', point: 'CircleMarker' };
+    /** OpenLayers' types of the shapes drawn, by the kind of geometry. */
+    const TYPES = { polygon: 'Polygon', line: 'LineString', point: 'Point' };
     const ICONS = { polygon: 'square', line: 'trending-up', point: 'map-pin' };
     const AREA_ONLY = new Set(['omrade', 'plangeometri']);
     /** What a detailed plan's bar draws: its plan boundary, a use area or a property area (data/plan object types). */
     const DP_TARGETS = ['planomrade', 'anvandning', 'egenskap'];
     /** A catalogue provision as one line: its designation and formulation. @param {any} e */
     const provisionLabel = (e) => [String(e.beteckning || '').replace(/#/g, '').trim(), e.formulering].filter(Boolean).join(' ');
-    /** @type {Promise<any>|null} */ let loading = null;
-    let cssLinked = false;
     const str = (v) => (v === null || v === undefined ? '' : String(v));
     /** An id as compared (data/plan-links): without braces, in lower case. */
     const idOf = (v) => planLinks.key(v);
 
-    /** Load Leaflet-Geoman (vendored classic script) and its stylesheet after Leaflet, on first use. @returns {Promise<any>} L */
-    function ensureLibrary() {
+    /** The drawing library: OpenLayers (viz/ol), loaded on first use. @returns {Promise<any>} ol */
+    function ensureLibrary() { return olMod.ensure(); }
+    const GEOMAN = 'vendor/leaflet-geoman/';
+    /** @type {Promise<any>|null} */ let geomanLoading = null;
+    let cssLinked = false;
+    /**
+     * Leaflet-Geoman (vendored classic script) and its stylesheet after Leaflet, on first use: the drawing of a new map layer on the
+     * Leaflet map (ui/bearbeta/layer-draw), until that map moves to OpenLayers too (B-90 step 3). @returns {Promise<any>} L
+     */
+    function ensureGeoman() {
       if (!cssLinked && typeof document !== 'undefined') {
         document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: (globalThis.DATASPATIUM_BASE || '') + GEOMAN + 'leaflet-geoman.css' }));
         cssLinked = true;
       }
       const g = /** @type {any} */ (globalThis);
       if (g.L && g.L.PM) return Promise.resolve(g.L);
-      if (!loading) {
-        loading = leaflet.ensure()
+      if (!geomanLoading) {
+        geomanLoading = leaflet.ensure()
           .then(() => (g.L.PM ? null : D.assets.loadVendorScript(GEOMAN + 'leaflet-geoman.js')))
           .then(() => { if (!g.L.PM) throw new Error(t('plan.edit.err.library')); return g.L; })
-          .catch((err) => { loading = null; throw err; });
+          .catch((err) => { geomanLoading = null; throw err; });
       }
-      return loading;
+      return geomanLoading;
     }
     /** Several geometries of one kind as one (a MultiPolygon, MultiLineString or MultiPoint); one stays as it is. */
     function combine(list) {
@@ -73,7 +79,8 @@
       const st = { editing: false, target: '', drawing: '', shape: /** @type {any} */ (null), pending: '', catalogue: /** @type {Map<string, string[]>|null} */ (null), catalogueFor: '',
         /** A detailed plan's provisions to draw with: the common ones per type, those found in the catalogue, the one chosen per type. */
         common: /** @type {Record<string, any[]>} */ ({ anvandning: [], egenskap: [] }), found: /** @type {Record<string, any[]>} */ ({ anvandning: [], egenskap: [] }), provision: /** @type {Record<string, string>} */ ({}) };
-      let map = null; let L = null; let groups = []; let copy = null; let barEl = null;
+      /** The plan map's handle (viz/ol-plan), the drawing going on, the interactions of a shape edited, and the bar. */
+      let handle = null; let drawing = null; let shaping = []; let barEl = null;
       const ds = () => api.dataset();
       const view = () => api.state();
       /** A detailed plan in the view (a Swedish one: a Nordic plan has its own model). */
@@ -89,15 +96,19 @@
       };
 
       // ---- edit mode -----------------------------------------------------------------------------------------
-      /** *Redigera planen* and *Klar*, and *Exportera som leverans*, for the plan view's toolbar. */
+      /** *Redigera planen* and *Klar*, for the plan view's toolbar. */
       function buttons() {
         if (!available()) return [];
         const toggle = basic.button({ label: t(st.editing ? 'plan.edit.done' : 'plan.edit.start'), icon: st.editing ? 'check' : 'pencil', title: t(st.editing ? 'plan.edit.done.hint' : 'plan.edit.start.hint'), 'data-plan-edit': st.editing ? 'done' : 'start',
           onClick: guard(async () => { toggle.setAttribute('loading', ''); try { await (st.editing ? stop() : start()); } finally { toggle.removeAttribute('loading'); } }) });
-        const exported = isDp()
-          ? basic.button({ label: t('plan.dp.export'), icon: 'package', title: t('plan.dp.export.hint'), 'data-plan-export': 'detaljplan', onClick: guard(exportDetailed) })
-          : basic.button({ label: t('plan.edit.export'), icon: 'package', title: t('plan.edit.export.hint'), 'data-plan-export': '', onClick: guard(exportDelivery) });
-        return [toggle, exported];
+        return [toggle];
+      }
+      /** *Exportera som detaljplan* or *Exportera som leverans*, for the plan view's menu Exportera (ui/menu items). */
+      function exports() {
+        if (!available()) return [];
+        return isDp()
+          ? [{ id: 'detaljplan', label: t('plan.dp.export'), icon: 'package', hint: t('plan.dp.export.hint'), onSelect: guard(exportDetailed) }]
+          : [{ id: 'delivery', label: t('plan.edit.export'), icon: 'package', hint: t('plan.edit.export.hint'), onSelect: guard(exportDelivery) }];
       }
       /** Edit mode on, without drawing the plan again (the view draws it next): the drawing library and the plan's value lists. */
       async function begin() {
@@ -250,59 +261,59 @@
 
       // ---- the map -----------------------------------------------------------------------------------------------
       /**
-       * The plan's map is drawn (again): in edit mode a shape drawn becomes an area, a new area is chosen, and a shape being edited
-       * stays so. @param {any} m the Leaflet map @param {any} Lib L @param {any[]} drawn its layer groups
+       * The plan's map is drawn (again; viz/ol-plan's handle): in edit mode a new area is chosen, and a shape being edited stays so.
+       * @param {any} hd the map's handle
        */
-      function mapDrawn(m, Lib, drawn) {
-        map = m; L = Lib; groups = drawn || []; copy = null;
-        if (!st.editing || !available() || !map) return;
-        if (L.PM && !map.pm) L.PM.reInitLayer(map);
-        if (map.pm) map.pm.setGlobalOptions({ snappable: true, snapDistance: 15, tooltips: false });
-        map.on('pm:create', (e) => { onCreate(e).catch((err) => { ui.toast.show(String((err && err.message) || err), { kind: 'error', timeout: 9000 }); }); });
+      function mapDrawn(hd) {
+        handle = hd; drawing = null; shaping = [];
+        if (!st.editing || !available() || !handle) return;
         const s = view();
         // A new area is the one chosen (the view draws it as chosen and lists it in the inspector).
-        if (st.pending) { const row = rowOf(st.pending); st.pending = ''; if (row) { s.picked = [row]; s.selected = row; } }
+        if (st.pending) { const row = rowOf(st.pending); st.pending = ''; if (row) { s.picked = [row]; s.selected = row; handle.highlight([row]); } }
         if (st.shape) setupShape();
       }
-      /** The plan's areas answer clicks, or not while a shape is drawn or edited (a click must reach the map then). */
-      function setInteractive(on) {
-        for (const g of groups) {
-          g.group.eachLayer((lyr) => {
-            lyr.options.interactive = on;
-            if (lyr._path && L) L.DomUtil[on ? 'addClass' : 'removeClass'](lyr._path, 'leaflet-interactive');
-            if (lyr._icon) lyr._icon.style.pointerEvents = on ? '' : 'none';
-          });
-        }
-      }
-      function startDraw(family) {
-        if (!map || !L || !L.PM) throw new Error(t('plan.edit.err.library'));
-        if (!map.pm) L.PM.reInitLayer(map);
-        stopDrawing();
+      /** A geometry of the map as GeoJSON in WGS 84, as the plan keeps it. */
+      const geometryOut = (g) => new handle.ol.format.GeoJSON().writeGeometryObject(g, { featureProjection: handle.proj, dataProjection: 'EPSG:4326', decimals: 9 });
+      /** The style of a shape being drawn or a new one: the accent colour. */
+      function accent(ol) {
         const color = theme.tokens().accent;
-        map.pm.enableDraw(SHAPES[family], { snappable: true, continueDrawing: false, tooltips: false, templineStyle: { color }, hintlineStyle: { color, dashArray: [5, 5] }, pathOptions: { color, fillColor: color, fillOpacity: 0.2 } });
-        st.drawing = family;
-        setInteractive(false);
-        map.getContainer().setAttribute('data-plan-drawing', family);
-        fillBar();
+        return new ol.style.Style({ stroke: new ol.style.Stroke({ color, width: 2 }), fill: new ol.style.Fill({ color: 'rgba(0,0,0,0)' }), image: new ol.style.Circle({ radius: 5, fill: new ol.style.Fill({ color }), stroke: new ol.style.Stroke({ color: theme.tokens().background, width: 1 }) }) });
       }
-      function finishDraw() {
-        const d = map && map.pm && map.pm.Draw ? map.pm.Draw[SHAPES[st.drawing]] : null;
-        if (d && typeof d._finishShape === 'function') d._finishShape();
-      }
-      function stopDrawing() {
-        if (map && map.pm) map.pm.disableDraw();
-        if (map) map.getContainer().removeAttribute('data-plan-drawing');
-        st.drawing = '';
-        if (!st.shape) setInteractive(true);
-        fillBar();
-      }
-      /** A shape drawn: a new area in the layer or theme chosen, selected when the plan is drawn again. */
-      async function onCreate(e) {
-        const layer = e && e.layer;
-        let g = null;
-        try { g = layer ? layer.toGeoJSON().geometry : null; } catch (_err) { g = null; }
-        if (layer && layer.remove) layer.remove();
+      /** Draw a new area, line or point: OpenLayers' Draw, with Snap to every vertex and edge of the plan (exactly on them). */
+      function startDraw(family) {
+        if (!handle) throw new Error(t('plan.edit.err.library'));
         stopDrawing();
+        const ol = handle.ol;
+        const source = new ol.source.Vector();
+        const layer = new ol.layer.Vector({ source, style: accent(ol) });
+        const draw = new ol.interaction.Draw({ source, type: TYPES[family], style: accent(ol) });
+        const snap = new ol.interaction.Snap({ source: handle.areaSource });
+        draw.on('drawend', (e) => {
+          const g = geometryOut(e.feature.getGeometry());
+          // After Draw's own handling of the event, so that the source can be left behind.
+          setTimeout(() => { stopDrawing(); onCreate(g).catch((err) => { ui.toast.show(String((err && err.message) || err), { kind: 'error', timeout: 9000 }); }); }, 0);
+        });
+        handle.map.addLayer(layer);
+        handle.map.addInteraction(draw);
+        // Snap last, so that it sees the pointer before Draw does.
+        handle.map.addInteraction(snap);
+        drawing = { draw, snap, layer };
+        st.drawing = family;
+        handle.setInteractive(false);
+        handle.el.setAttribute('data-plan-drawing', family);
+        fillBar();
+      }
+      function finishDraw() { if (drawing) drawing.draw.finishDrawing(); }
+      function stopDrawing() {
+        if (drawing && handle) { handle.map.removeInteraction(drawing.draw); handle.map.removeInteraction(drawing.snap); handle.map.removeLayer(drawing.layer); }
+        drawing = null;
+        if (handle) handle.el.removeAttribute('data-plan-drawing');
+        st.drawing = '';
+        if (!st.shape && handle) handle.setInteractive(true);
+        fillBar();
+      }
+      /** A shape drawn: a new area in the layer or theme chosen, chosen when the plan is drawn again. @param {any} g GeoJSON */
+      async function onCreate(g) {
         if (!g) return;
         if (isDp()) { await createProvision(g); return; }
         const target = layerOf(st.target);
@@ -331,44 +342,57 @@
       }
 
       // ---- an area's shape ----------------------------------------------------------------------------------
+      /**
+       * Edit an area's shape on the map: its vertices with Modify over the whole plan, so that a vertex the area shares with its
+       * neighbours moves in all of them (and a vertex put on a shared edge goes into both; Alt and a click removes one), with Snap;
+       * or the whole area moved with Translate. *Spara formen* keeps every area that changed as one step of the plan's log.
+       */
       function editShape(row, mode) {
-        if (!map || !L || !L.PM) throw new Error(t('plan.edit.err.library'));
+        if (!handle) throw new Error(t('plan.edit.err.library'));
         stopDrawing();
-        st.shape = { objektid: idOf(row.objektid), mode };
-        setInteractive(false);
+        st.shape = { objektid: idOf(row.objektid), mode, changed: new Set() };
         setupShape();
         fillBar();
         api.inspector();
       }
-      /** The area being edited drawn above the plan with Geoman's handles: vertices to drag, or the whole shape to move. */
       function setupShape() {
-        removeCopy();
+        removeShape();
         const row = st.shape ? rowOf(st.shape.objektid) : null;
-        const g = row && row.geometri ? geo.parseGeometry(row.geometri) : null;
-        if (!map || !L || !g) { st.shape = null; return; }
-        const color = theme.tokens().accent;
-        copy = L.geoJSON(g, { style: () => ({ color, weight: 3, fillColor: color, fillOpacity: 0.15 }), pointToLayer: (_f, at) => L.circleMarker(at, { radius: 9, color, weight: 3, fillOpacity: 0.3 }) }).addTo(map);
-        copy.eachLayer((lyr) => {
-          if (!lyr.pm) L.PM.reInitLayer(lyr);
-          if (st.shape.mode === 'move') lyr.pm.enableLayerDrag();
-          else lyr.pm.enable({ allowSelfIntersection: false, snappable: true, draggable: false });
-        });
-        setInteractive(false);
-        map.getContainer().setAttribute('data-plan-edit-shape', st.shape.mode);
+        const feats = row && handle ? handle.featureByRow.get(row) || [] : [];
+        if (!handle || !feats.length) { st.shape = null; return; }
+        const ol = handle.ol;
+        const add = (x) => { handle.map.addInteraction(x); shaping.push(x); };
+        if (st.shape.mode === 'move') {
+          const tr = new ol.interaction.Translate({ features: new ol.Collection(feats) });
+          tr.on('translateend', () => { if (st.shape) st.shape.changed.add(row); });
+          add(tr);
+        } else {
+          const mod = new ol.interaction.Modify({ source: handle.areaSource, deleteCondition: (e) => ol.events.condition.altKeyOnly(e) && ol.events.condition.singleClick(e) });
+          mod.on('modifyend', (e) => { if (!st.shape) return; e.features.forEach((f) => { const r = f.get('row'); if (r) st.shape.changed.add(r); }); });
+          add(mod);
+          add(new ol.interaction.Snap({ source: handle.areaSource }));
+        }
+        handle.setInteractive(false);
+        handle.highlight([row]);
+        handle.el.setAttribute('data-plan-edit-shape', st.shape.mode);
       }
-      function removeCopy() {
-        if (copy) { copy.eachLayer((lyr) => { try { if (lyr.pm) { lyr.pm.disable(); if (lyr.pm.disableLayerDrag) lyr.pm.disableLayerDrag(); } } catch (_e) { /* already off */ } }); if (map) map.removeLayer(copy); }
-        copy = null;
-        if (map) map.getContainer().removeAttribute('data-plan-edit-shape');
+      function removeShape() {
+        if (handle) for (const x of shaping) handle.map.removeInteraction(x);
+        shaping = [];
+        if (handle) handle.el.removeAttribute('data-plan-edit-shape');
       }
-      /** Stop editing a shape without keeping it. */
-      function dropShape() { removeCopy(); st.shape = null; setInteractive(true); }
+      /** Stop editing a shape without keeping it: the map is drawn again from the plan (Modify may have moved neighbours too). */
+      function dropShape() { removeShape(); st.shape = null; if (handle) handle.setInteractive(true); }
+      /** A row's geometry as the map has it now, all its parts together. */
+      function rowGeometry(row) { return combine((handle.featureByRow.get(row) || []).map((f) => geometryOut(f.getGeometry()))); }
       async function saveShape() {
-        if (!copy || !st.shape) return;
-        const geometry = combine(copy.toGeoJSON().features.map((f) => f.geometry));
-        const objektid = st.shape.objektid;
+        if (!st.shape || !handle) return;
+        const own = rowOf(st.shape.objektid);
+        const rows = st.shape.changed.size ? Array.from(st.shape.changed) : own ? [own] : [];
+        const steps = rows.map((r) => ({ op: 'plan_area_geometry', params: { objektid: str(r.objektid), geometri: JSON.stringify(rowGeometry(r)) } }));
         dropShape();
-        await planEdit.setGeometry(ds().id, objektid, geometry);
+        if (steps.length === 1) await planEdit.setGeometry(ds().id, steps[0].params.objektid, JSON.parse(steps[0].params.geometri));
+        else if (steps.length) await planEdit.applyChanges(ds().id, steps, { tool: 'plan-edit', at: new Date().toISOString() });
         ui.toast.show(t('plan.edit.shape.saved'), { kind: 'ok' });
         api.changed();
       }
@@ -410,7 +434,7 @@
         const mine = st.shape && st.shape.objektid === idOf(objektid);
         const shapeButtons = mine
           ? [basic.button({ label: t('plan.edit.shape.save'), icon: 'check', size: 'sm', 'data-plan-shape-save': '', onClick: guard(saveShape) }),
-            basic.button({ label: t('common.cancel'), icon: 'x', size: 'sm', variant: 'ghost', 'data-plan-shape-cancel': '', onClick: () => { dropShape(); fillBar(); api.inspector(); } })]
+            basic.button({ label: t('common.cancel'), icon: 'x', size: 'sm', variant: 'ghost', 'data-plan-shape-cancel': '', onClick: () => { dropShape(); api.changed(); } })]
           : [basic.button({ label: t('plan.edit.shape.edit'), icon: 'pencil', size: 'sm', title: t('plan.edit.shape.edit.hint'), disabled: row.geometri && !st.drawing ? null : true, 'data-plan-shape-edit': 'vertices', onClick: guard(() => editShape(row, 'vertices')) }),
             basic.button({ label: t('plan.edit.shape.move'), icon: 'arrow-right-left', size: 'sm', title: t('plan.edit.shape.move.hint'), disabled: row.geometri && !st.drawing ? null : true, 'data-plan-shape-edit': 'move', onClick: guard(() => editShape(row, 'move')) })];
         const remove = basic.button({ label: t('plan.edit.area.delete'), icon: 'trash-2', size: 'sm', variant: 'danger', title: t('plan.edit.area.delete.hint'), 'data-plan-area-delete': '', onClick: guard(async () => {
@@ -432,7 +456,7 @@
         const mine = st.shape && st.shape.objektid === idOf(objektid);
         const shapeButtons = mine
           ? [basic.button({ label: t('plan.edit.shape.save'), icon: 'check', size: 'sm', 'data-plan-shape-save': '', onClick: guard(saveShape) }),
-            basic.button({ label: t('common.cancel'), icon: 'x', size: 'sm', variant: 'ghost', 'data-plan-shape-cancel': '', onClick: () => { dropShape(); fillBar(); api.inspector(); } })]
+            basic.button({ label: t('common.cancel'), icon: 'x', size: 'sm', variant: 'ghost', 'data-plan-shape-cancel': '', onClick: () => { dropShape(); api.changed(); } })]
           : [basic.button({ label: t('plan.edit.shape.edit'), icon: 'pencil', size: 'sm', title: t('plan.edit.shape.edit.hint'), disabled: row.geometri && !st.drawing ? null : true, 'data-plan-shape-edit': 'vertices', onClick: guard(() => editShape(row, 'vertices')) }),
             basic.button({ label: t('plan.edit.shape.move'), icon: 'arrow-right-left', size: 'sm', title: t('plan.edit.shape.move.hint'), disabled: row.geometri && !st.drawing ? null : true, 'data-plan-shape-edit': 'move', onClick: guard(() => editShape(row, 'move')) })];
         const remove = basic.button({ label: t('plan.edit.area.delete'), icon: 'trash-2', size: 'sm', variant: 'danger', title: t('plan.edit.area.delete.hint'), 'data-plan-area-delete': '', onClick: guard(async () => {
@@ -632,9 +656,9 @@
         api.changed();
       }
 
-      function destroy() { stopDrawing(); removeCopy(); map = null; groups = []; barEl = null; }
-      return { buttons, bar, mapDrawn, selection, inspector, objectSectionTools, textHead, sectionTools, destroy, begin, start, stop, state: st, get editing() { return st.editing && available(); } };
+      function destroy() { stopDrawing(); removeShape(); handle = null; barEl = null; }
+      return { buttons, exports, bar, mapDrawn, selection, inspector, objectSectionTools, textHead, sectionTools, destroy, begin, start, stop, state: st, get editing() { return st.editing && available(); } };
     }
-    return { create, ensureLibrary, combine };
+    return { create, ensureLibrary, ensureGeoman, combine };
   });
 })();

@@ -291,6 +291,7 @@
     { name: 'maps', needs: [], scripts: [
       'src/viz/orthophotos.js',
       'src/viz/leaflet.js',
+      'src/viz/ol.js',
       'src/data/facets.js',
       'src/data/spatial-search.js',
       'src/data/protected-columns.js',
@@ -326,6 +327,7 @@
       'src/data/plan-geometry.js',
       'src/viz/plan-symbols.js',
       'src/viz/plan-labels.js',
+      'src/viz/ol-plan.js',
       'src/io/importers/sqlite.js',
       'src/io/importers/detaljplan.js',
       'src/data/plan-delivery.js',

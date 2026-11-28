@@ -488,11 +488,11 @@
     try {
       history.replaceState(null, '', location.pathname + location.search);
       const shell = await D.require('app').start(root);
-      view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, tileFactory: () => /** @type {any} */ (globalThis).L.layerGroup() });
+      view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, tileFactory: () => ({}) });
       await view.render(await datasets.get(meta.id), { center, right });
       await waitFor(() => view.handle && center.querySelector('.dm-plan-view[data-plan-layers-drawn]'), 10000, 'the plan map');
       assert.ok(center.querySelector('[data-plan-split] [data-plan-text]'), 'the text beside the map');
-      const layerOf = (namn) => { let hit = null; view.handle.map.eachLayer((l) => { const p = l.feature && l.feature.properties; if (p && p._i !== undefined && view.state.rows[p._i].objektid === kkId(namn)) hit = l; }); return hit; };
+      const layerOf = (namn) => D.require('tests/ol-helpers').drawnFor(view, kkId(namn))[0];
       layerOf('Karlskrona centrum').fire('click');
       const listed = await waitFor(() => { const l = Array.from(right.querySelectorAll('[data-plan-object-sections] [data-plan-object-section]')); return l.length ? l : null; }, 5000, 'the statements of the area');
       assert.deepEqual(listed.map((li) => li.getAttribute('data-plan-object-section')), ['ST_01', 'ST_02'], 'ST_01 and ST_02');

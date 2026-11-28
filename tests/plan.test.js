@@ -140,24 +140,25 @@
       assert.ok(ds.plan && ds.plan.slag === 'detaljplan' && ds.plan.beteckning === 'DP 2024:1', 'plan facts on the dataset: ' + JSON.stringify(ds.plan));
       const files = await D.require('data/dataset-files').list(meta.id);
       assert.ok(files.some((f) => f.name === 'dp-2024-1.geojson' && f.kind === 'original'), 'the original kept');
-      // Bearbeta: the plan map with filled uses, outlines, labels and the legend in the inspector.
+      // Bearbeta: the plan map in OpenLayers with filled uses, the boundaries of BFS 2020:6, the designations and the provisions.
       shell.activate('bearbeta');
       shell.store.set({ selectedId: meta.id });
-      const planCanvas = await waitFor(() => root.querySelector('.dm-plan-view.leaflet-container .leaflet-overlay-pane canvas'), 10000, 'plan map');
-      assert.ok(Math.abs(planCanvas.getBoundingClientRect().width - parseFloat(planCanvas.style.width)) < 1, 'the plan areas are visible: the layer is ' + Math.round(planCanvas.getBoundingClientRect().width) + ' px wide on screen');
-      await waitFor(() => root.querySelectorAll('.dm-plan-label').length >= 2, 5000, 'designation labels');
-      const labels = Array.from(root.querySelectorAll('.dm-plan-label')).map((e) => e.textContent);
-      assert.ok(labels.includes('B'), 'label B: ' + labels.join(','));
-      // A label shows only where it fits inside its area: zoomed far out the areas are too small, zoomed back in they show again.
-      const mapNode = /** @type {HTMLElement} */ (root.querySelector('.dm-plan-view.leaflet-container'));
+      const planCanvas = await waitFor(() => root.querySelector('.dm-plan-view.dm-ol .dm-ol-areas canvas'), 10000, 'plan map');
+      assert.ok(planCanvas.getBoundingClientRect().width > 200, 'the plan areas are visible: the layer is ' + Math.round(planCanvas.getBoundingClientRect().width) + ' px wide on screen');
+      const mapNode = /** @type {any} */ (root.querySelector('.dm-plan-view.dm-ol'));
+      assert.ok(String(mapNode.getAttribute('data-plan-lines')).split(' ').includes('plan'), 'the plan boundary drawn: ' + mapNode.getAttribute('data-plan-lines'));
+      await waitFor(() => mapNode._dmPlan && mapNode._dmPlan.labelTexts().length >= 2, 5000, 'designations');
+      const labels = mapNode._dmPlan.labelTexts();
+      assert.ok(labels.some((x) => x.startsWith('B')), 'designation B: ' + labels.join(','));
+      // A detailed plan's designations show all or none: zoomed far out none (and the map says so), zoomed back in all again.
       const shownLabels = () => Number(String(mapNode.getAttribute('data-plan-labels') || '0/0').split('/')[0]);
       const before = shownLabels();
-      const zoomOut = /** @type {HTMLElement} */ (root.querySelector('.dm-plan-view .leaflet-control-zoom-out'));
-      const zoomIn = /** @type {HTMLElement} */ (root.querySelector('.dm-plan-view .leaflet-control-zoom-in'));
+      const zoomOut = /** @type {HTMLElement} */ (root.querySelector('.dm-plan-view .ol-zoom-out'));
+      const zoomIn = /** @type {HTMLElement} */ (root.querySelector('.dm-plan-view .ol-zoom-in'));
       for (let i = 0; i < 5; i++) { zoomOut.click(); await new Promise((r) => setTimeout(r, 350)); }
-      await waitFor(() => shownLabels() === 0, 5000, 'no labels when the areas are too small: ' + mapNode.getAttribute('data-plan-labels'));
+      await waitFor(() => shownLabels() === 0 && !root.querySelector('.dm-plan-view [data-plan-labels-zoom]').hidden, 5000, 'no designations when they cannot all be read: ' + mapNode.getAttribute('data-plan-labels'));
       for (let i = 0; i < 5; i++) { zoomIn.click(); await new Promise((r) => setTimeout(r, 350)); }
-      await waitFor(() => shownLabels() >= Math.min(before, 2), 5000, 'the labels back when zoomed in: ' + mapNode.getAttribute('data-plan-labels'));
+      await waitFor(() => shownLabels() === before && root.querySelector('.dm-plan-view [data-plan-labels-zoom]').hidden, 5000, 'all designations back when zoomed in: ' + mapNode.getAttribute('data-plan-labels'));
       await waitFor(() => root.querySelectorAll('.dm-right [data-plan-provisions-part^="use."] .dm-plan-provision').length === 2, 5000, 'two uses in the plan provisions');
       const swatch = /** @type {HTMLCanvasElement} */ (root.querySelector('.dm-right [data-plan-provisions-part="use.kvarter"] canvas.dm-plan-swatch'));
       const px = swatch.getContext('2d').getImageData(3, 3, 1, 1).data;

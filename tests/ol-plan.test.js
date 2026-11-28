@@ -1,0 +1,177 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Tests for the plan map in OpenLayers (viz/ol, viz/ol-plan, B-90 step 1): the build is used without its Blob workers and without
+ * MapTiler's EPSG lookup (a guard: no Worker made and no request while plans are drawn, large ones as VectorImage); the detailed
+ * plan's boundaries of BFS 2020:6, a click on the map choosing the area under it, the fit button beside the zoom, the north arrow
+ * turning with the map, and the view bar wired to the map; and editing with Modify, where a vertex two areas share moves in both
+ * and both are kept as one step of the plan's log, undone at once. Own test data only; nothing touches the net.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const t = D.require('ui/i18n').t;
+  const datasets = D.require('data/datasets');
+  const dsFiles = D.require('data/dataset-files');
+  const plan = D.require('data/plan');
+  const olh = D.require('tests/ol-helpers');
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function waitFor(fn, timeoutMs = 5000, label = 'condition') {
+    const t0 = performance.now();
+    for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label); await wait(40); }
+  }
+  const made = [];
+  const sq = (x, y, d) => JSON.stringify({ type: 'Polygon', coordinates: [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]] });
+  /** A detailed plan near Örebro: its boundary, B and GATA side by side, and a property area with e1 in B. */
+  async function detailed(name, extra = []) {
+    const row = (o) => plan.DP_COLUMNS.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : c.name === 'underkant' || c.name === 'overkant' ? null : '') : o[c.name]));
+    const rows = [
+      row({ objektid: 'dp', objekttyp: 'planomrade', beteckning: 'DP 1', geometri: JSON.stringify({ type: 'Polygon', coordinates: [[[15.2, 59.27], [15.22, 59.27], [15.22, 59.28], [15.2, 59.28], [15.2, 59.27]]] }) }),
+      row({ objektid: 'b', objekttyp: 'anvandning', beteckning: 'B', formulering: 'Bostäder', anvandningsform: 'Kvartersmark', farg: 'gul', geometri: JSON.stringify({ type: 'Polygon', coordinates: [[[15.2, 59.27], [15.21, 59.27], [15.21, 59.28], [15.2, 59.28], [15.2, 59.27]]] }) }),
+      row({ objektid: 'g', objekttyp: 'anvandning', beteckning: 'GATA', formulering: 'Gata', anvandningsform: 'Allmän plats', geometri: JSON.stringify({ type: 'Polygon', coordinates: [[[15.21, 59.27], [15.22, 59.27], [15.22, 59.28], [15.21, 59.28], [15.21, 59.27]]] }) }),
+      row({ objektid: 'e', objekttyp: 'egenskap', beteckning: 'e1', formulering: 'Största byggnadsarea är 200 m².', anvandningsform: 'Kvartersmark', geometri: sq(15.202, 59.272, 0.004) }),
+    ].concat(extra.map(row));
+    const meta = await dsFiles.createDataset({ name, kind: 'plan', columns: plan.DP_COLUMNS, rows, meta: { plan: { slag: 'detaljplan', namn: name, crs: 'EPSG:3006' } } });
+    made.push(meta.id);
+    return datasets.get(meta.id);
+  }
+  function target() {
+    const host = document.createElement('div');
+    host.style.cssText = 'position:absolute; left:-10000px; top:0; width:1000px; height:800px; display:flex;';
+    const center = document.createElement('div'); center.style.cssText = 'width:680px; height:700px; display:flex; flex-direction:column;';
+    const right = document.createElement('div'); right.style.cssText = 'width:320px;';
+    host.append(center, right); document.body.appendChild(host);
+    return { host, center, right };
+  }
+  async function withShell(fn) {
+    const root = document.createElement('div');
+    root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
+    document.body.appendChild(root);
+    const consent = D.require('platform/consent');
+    consent.setAsker(async () => ({ allow: false, remember: false }));
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root);
+      await fn(shell);
+    } finally { consent.setAsker(null); root.remove(); }
+  }
+  async function planView(shell, ds) {
+    const where = target();
+    const view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, tileFactory: () => ({}) });
+    await view.render(ds, where);
+    await waitFor(() => view.handle && where.center.querySelector('.dm-plan-view[data-plan-layers-drawn]'), 10000, 'the plan map');
+    await view.handle.ready;
+    return { view, where, close: () => { view.destroy(); where.host.remove(); } };
+  }
+
+  test('ol plan: OpenLayers draws plans without a Blob worker and without any EPSG lookup, large plans as VectorImage', async (assert) => {
+    const olMod = D.require('viz/ol');
+    const ol = await olMod.ensure();
+    // Spies on what the build could do that the app never may.
+    const RealWorker = globalThis.Worker; const realFetch = globalThis.fetch; const realOpen = XMLHttpRequest.prototype.open;
+    const workers = []; const requests = []; const fromOl = [];
+    // The app's own workers (SQLite and the others) are made as always; one made from OpenLayers' code is counted.
+    const inOl = () => /vendor\/ol\/ol\.js/.test(String(new Error().stack || ''));
+    /** @type {any} */ (globalThis).Worker = class extends RealWorker { constructor(url, opts) { const ol = inOl(); super(url, opts); if (ol) workers.push(String(url)); } };
+    globalThis.fetch = function (url) { requests.push(String(url)); if (inOl()) fromOl.push(String(url)); return realFetch.apply(this, arguments); };
+    XMLHttpRequest.prototype.open = function (method, url) { requests.push(String(url)); if (inOl()) fromOl.push(String(url)); return realOpen.apply(this, arguments); };
+    try {
+      // An unknown grid is never looked up over the net.
+      let refused = false;
+      await ol.proj.proj4.fromEPSGCode(9999).catch(() => { refused = true; });
+      assert.ok(refused, 'the EPSG lookup refuses without a request');
+      // A plan with more areas than the image limit: drawn as VectorImage, in the plan's grid.
+      const extra = [];
+      for (let i = 0; i < 1600; i++) extra.push({ objektid: 'x' + i, objekttyp: 'egenskap', beteckning: 'f' + (i % 9 + 1), formulering: 'Prov', geometri: sq(15.2 + (i % 40) * 0.0005, 59.27 + Math.floor(i / 40) * 0.00025, 0.0002) });
+      const ds = await detailed('OL stor plan', extra);
+      await withShell(async (shell) => {
+        const pv = await planView(shell, ds);
+        try {
+          const hd = pv.view.handle;
+          assert.ok(hd.map.getLayers().getArray().some((l) => l instanceof ol.layer.VectorImage), 'a VectorImage layer for the large plan');
+          hd.adapter.zoomIn(); await wait(400); hd.setHidden(new Set(['egenskap'])); await wait(100);
+          assert.ok(!hd.map.getLayers().getArray().some((l) => /WebGL/.test(l.constructor.name)), 'no WebGL layer');
+        } finally { pv.close(); }
+      });
+      assert.equal(workers.length, 0, 'no worker made: ' + workers.join(', '));
+      assert.ok(!requests.some((u) => /maptiler|epsg\.io|\/epsg\//i.test(u)), 'no EPSG lookup: ' + requests.join(', '));
+      assert.equal(fromOl.length, 0, 'no request from the code of OpenLayers: ' + fromOl.join(', '));
+    } finally { globalThis.Worker = RealWorker; globalThis.fetch = realFetch; XMLHttpRequest.prototype.open = realOpen; }
+    return 'ok';
+  }, 60000);
+
+  test('ol plan: the boundaries of BFS 2020:6, a click choosing the area under it, the fit button beside the zoom, the north arrow and the view bar', async (assert) => {
+    const ds = await detailed('OL plankarta');
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds);
+      try {
+        const { center, right } = pv.where;
+        const el = /** @type {HTMLElement} */ (center.querySelector('.dm-plan-view'));
+        assert.deepEqual(String(el.getAttribute('data-plan-lines')).split(' '), ['plan', 'use', 'prop'], 'the boundaries the plan has, after the hierarchy');
+        // The head: the title with kind and status, and the actions; the map without margins; the view bar under it.
+        const head = center.querySelector('[data-plan-head]');
+        assert.ok(head && head.textContent.includes('OL plankarta') && head.textContent.includes(t('plan.slag.detaljplan')), 'the title with its kind');
+        assert.ok(head.querySelector('[data-plan-provisions-show]') && head.querySelector('[data-plan-export-menu]') && head.querySelector('[data-plan-view-switch]'), 'Planbestämmelser, Exportera and the place of Karta / 3D');
+        const tools = Array.from(center.querySelectorAll('dm-view-bar [data-view-tool]')).map((b) => b.getAttribute('data-view-tool'));
+        assert.deepEqual(tools, ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'rotate', 'rotateBack', 'select', 'selectBox', 'deselect'], 'the view bar\'s tools for a map');
+        // The fit button beside the zoom, with its tip; the browser's own titles are gone.
+        const fitBtn = /** @type {HTMLElement} */ (el.querySelector('[data-plan-fit]'));
+        assert.ok(fitBtn && fitBtn.getAttribute('data-tip') === t('map.fit.all') && !el.querySelector('.ol-control button[title]'), 'Anpassa till alla lager by the zoom, every tip the app\'s');
+        // A real click on the map chooses the use under it (OpenLayers' hit detection).
+        await olh.clickAt(pv.view, [15.215, 59.275]);
+        await waitFor(() => pv.view.state.selected && pv.view.state.selected.objektid === 'g', 3000, 'GATA chosen by a click');
+        assert.equal(el.getAttribute('data-plan-picked'), '1', 'drawn as chosen');
+        // The view bar turns the map; the north arrow follows, and a press on it turns north up again.
+        /** @type {HTMLElement} */ (center.querySelector('dm-view-bar [data-view-tool="rotate"] button')).click();
+        await waitFor(() => el.getAttribute('data-plan-rotation') === '15', 3000, 'turned 15 degrees');
+        /** @type {HTMLElement} */ (el.querySelector('[data-plan-north]')).click();
+        await waitFor(() => el.getAttribute('data-plan-rotation') === '0', 3000, 'north up again');
+        // Keys in the map: Escape clears the choice.
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await waitFor(() => !pv.view.state.picked.length && el.getAttribute('data-plan-picked') === '0', 3000, 'Escape clears');
+        // Planbestämmelser opens the plan's provisions in the inspector.
+        /** @type {HTMLElement} */ (head.querySelector('[data-plan-provisions-show]')).click();
+        const section = /** @type {any} */ (right.querySelector('[data-plan-provisions]'));
+        assert.ok(section && section.open, 'the provisions open in the inspector');
+        assert.deepEqual(Array.from(section.querySelectorAll('[data-plan-provisions-part="lines"] [data-plan-line]')).map((c) => c.getAttribute('data-plan-line')), ['plan', 'use', 'prop'], 'the list\'s boundaries are the map\'s');
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
+  test('ol plan: Modify moves a vertex two areas share in both, and both are kept as one step, undone at once', async (assert) => {
+    const ds = await detailed('OL delade hörn');
+    const edit = D.require('data/plan-edit');
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds);
+      try {
+        const { center, right } = pv.where;
+        /** @type {any} */ (center.querySelector('[data-plan-edit="start"]')).click();
+        await waitFor(() => center.querySelector('[data-plan-edit-bar]') && center.querySelector('[data-plan-edit="done"]') && center.querySelector('.dm-plan-view[data-plan-layers-drawn]') && pv.view.handle && pv.view.handle.el.isConnected, 10000, 'edit mode');
+        await pv.view.handle.ready;
+        pv.view.pick([pv.view.state.rows.find((r) => r.objektid === 'b')]);
+        /** @type {any} */ (await waitFor(() => right.querySelector('[data-plan-shape-edit="vertices"]'), 5000, 'Redigera formen')).click();
+        const el = /** @type {HTMLElement} */ (center.querySelector('.dm-plan-view'));
+        await waitFor(() => el.getAttribute('data-plan-edit-shape') === 'vertices', 3000, 'Modify on');
+        // The corner B and GATA share at the top, dragged in and down.
+        await olh.drag(pv.view, [15.21, 59.28], [15.211, 59.279]);
+        /** @type {any} */ (await waitFor(() => right.querySelector('[data-plan-shape-save]'), 3000, 'Spara formen')).click();
+        const moved = (g) => JSON.parse(g).coordinates[0].some((p) => Math.abs(p[0] - 15.211) < 0.0002 && Math.abs(p[1] - 59.279) < 0.0002);
+        const geom = async (id) => { const hd = await datasets.ensureOpen(ds.id); const res = await hd.engine.exec('select geometri from data where objektid = ?', [id]); return res[0].values[0][0]; };
+        await waitFor(async () => moved(await geom('b')) && moved(await geom('g')), 10000, 'the shared corner moved in both areas');
+        assert.equal(D.require('data/recipes').undoLabel(ds.id), t('op.plan_changeset'), 'one step for both');
+        await edit.undo(ds.id);
+        await waitFor(async () => !moved(await geom('b')) && !moved(await geom('g')), 10000, 'both back at once');
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
+  test('ol plan: cleanup', async (assert) => {
+    if (datasets.flushSaves) await datasets.flushSaves();
+    for (const id of made) await datasets.remove(id).catch(() => {});
+    assert.ok(true);
+    return 'ok';
+  });
+})();

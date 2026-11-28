@@ -3,7 +3,7 @@
 /**
  * Drawing in a map layer made in Inhämta (data/layer-new) on the map in Bearbeta (ui/bearbeta/map-view): *Rita i lagret* and
  * *Klar* in the toolbar, and in drawing mode a bar with *Rita punkt*, *Rita linje* or *Rita yta* (the layer's kind of geometry)
- * and *Ångra*. A shape is drawn with Leaflet-Geoman (vendored, loaded on first use by ui/bearbeta/plan-edit's `ensureLibrary`):
+ * and *Ångra*. A shape is drawn with Leaflet-Geoman (vendored, loaded on first use by ui/bearbeta/plan-edit's `ensureGeoman`):
  * click the points and finish on the first one, on the last one again, or with *Avsluta formen*. A feature clicked shows its
  * values to change, *Ändra formen* (vertices to drag) or *Flytta* (the whole feature, a point too) and *Ta bort* in the inspector.
  * Every change is a recipe step through data/layer-new, undone with the app's undo; the map is drawn again afterwards. Values
@@ -45,7 +45,7 @@
         return [toggle];
       }
       /** Drawing mode on, without drawing the map again (the view draws it next). */
-      async function begin() { await planEditUi.ensureLibrary(); st.editing = true; }
+      async function begin() { await planEditUi.ensureGeoman(); st.editing = true; }
       async function start() { await begin(); api.changed(); }
       async function stop() { stopDrawing(); dropShape(); st.editing = false; api.changed(); }
       async function undo() {
