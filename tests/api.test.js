@@ -44,7 +44,10 @@
     assert.ok(presets.length >= 33, 'presets loaded: ' + presets.length);
     for (const p of presets) assert.deepEqual(schema.validate(p), [], p.id);
     for (const p of presets) assert.ok(schema.COUNTRIES.includes(p.country), p.id + ' has a country');
-    for (const p of presets) for (const lang of ['da', 'nb', 'fi', 'is', 'en']) if (p.i18n) assert.ok(p.i18n[lang] && p.i18n[lang].name, p.id + ' translated to ' + lang);
+    // English for every preset; the other languages show the English where their own is missing (F49 a, connectors.localize).
+    for (const p of presets) if (p.i18n) assert.ok(p.i18n.en && p.i18n.en.name, p.id + ' translated to en');
+    const op = presets.find((p) => p.id === 'boverket-opkatalogen');
+    assert.ok(op && op.baseUrl === 'https://api.boverket.se/opmodell' && op.auth.type === 'none' && op.level === 1 && op.endpoints.some((e) => e.path === '/version/aktuell') && op.endpoints.some((e) => e.path === '/forekomst/{version}/{id}'), 'the ÖP catalogue, open and from the portal\'s address');
     const ids = presets.map((p) => p.id);
     for (const id of ['scb-pxweb', 'scb-pxweb-v2', 'kolada', 'eurostat', 'socialstyrelsen', 'smhi-metobs', 'fhm-folkhalsodata', 'naturvardsregistret', 'luftkvalitet', 'lantmateriet-geodata', 'lantmateriet-direkt', 'boverket-energideklarationer', 'dataportal',
       'dst-statistikbanken', 'opendata-dk', 'ssb-statistikkbanken', 'ssb-pxweb-v2', 'fhi-statistikk', 'brreg-enhetsregisteret', 'kartverket-kommuneinfo', 'met-locationforecast', 'statfin', 'kuntien-avainluvut', 'sotkanet', 'prh-ytj', 'digitraffic-tiesaa', 'fmi-observations', 'avoindata-fi', 'hagstofa', 'vedur-observations', 'nordic-statistics', 'stat-greenland', 'hagstova-foroya', 'asub-aland']) assert.ok(ids.includes(id), 'preset ' + id);

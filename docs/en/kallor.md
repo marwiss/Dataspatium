@@ -375,7 +375,9 @@ geodataplattformen: detaljplaner*: search by name or designation and choose a pl
 Three sources fetch Nordic plans: *Plandata.dk (WFS)* and *Skipulagsstofnun skipulagsgögn (ArcGIS)* have the button **Fetch
 plan**, which reads a whole local plan or deiliskipulag (every layer) by its plan number and keeps it as a plan, and
 *Ryhti kaavatiedot (OGC API Features)* gives Finland's plan index. See [planer.md](planer.md#plans-from-the-other-nordic-countries).
-Boverket's Planbestämmelsekatalog is an ordinary API source (*Boverket Planbestämmelsekatalogen*), see [planer.md](planer.md).
+Boverket's Planbestämmelsekatalog is an ordinary API source (*Boverket Planbestämmelsekatalogen*), see [planer.md](planer.md), and
+the model for digital comprehensive plans is *Boverket ÖP-katalogen* (the versions, the current version's categories and subcategories
+with description and guidance, the levels and the data types; open without a key).
 
 A geodata source, ready-made or your own, is an ordinary API source. The app reads the service's layers and adds one
 endpoint per layer plus a generic one where you name the layer yourself. The answers are read in WGS 84: the dataset gets a geometry column

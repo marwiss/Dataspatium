@@ -1,0 +1,84 @@
+{
+  "format": "dataspatium-api/1",
+  "id": "boverket-opkatalogen",
+  "name": "Boverket ÖP-katalogen",
+  "publisher": "Boverket",
+  "description": "Boverkets modell för digitala översiktsplaner: versionerna, den gällande versionen med sina förekomster (kategorier och underkategorier med beskrivning och vägledning), en förekomst på dess id, nivåerna och datatyperna. Öppet API utan nyckel; ange Boverket och ÖP-katalogen som källa.",
+  "docs": "https://api-portal.boverket.se/apis",
+  "license": { "name": "Öppna data (ange Boverket och ÖP-katalogen som källa)", "url": "https://api-portal.boverket.se/apis" },
+  "level": 1,
+  "country": "SE",
+  "baseUrl": "https://api.boverket.se/opmodell",
+  "auth": { "type": "none" },
+  "rateLimit": { "requests": 5, "perSeconds": 1 },
+  "endpoints": [
+    {
+      "id": "aktuell",
+      "name": "Gällande version",
+      "description": "Den gällande versionen av modellen med beskrivning, publiceringsdag, status och hänvisningarna till dess förekomster.",
+      "method": "GET",
+      "path": "/version/aktuell",
+      "params": [],
+      "response": { "format": "json" },
+      "dataset": { "name": "ÖP-katalogen: gällande version" }
+    },
+    {
+      "id": "versioner",
+      "name": "Versioner",
+      "description": "Alla publicerade versioner av modellen.",
+      "method": "GET",
+      "path": "/version",
+      "params": [],
+      "response": { "format": "json" },
+      "dataset": { "name": "ÖP-katalogen: versioner" }
+    },
+    {
+      "id": "forekomst",
+      "name": "Förekomst",
+      "description": "En kategori eller underkategori i en version: namn, nivå och attribut som beskrivning och vägledning.",
+      "method": "GET",
+      "path": "/forekomst/{version}/{id}",
+      "params": [
+        { "name": "version", "in": "path", "label": "Versionens id", "type": "string", "required": true, "example": "11" },
+        { "name": "id", "in": "path", "label": "Förekomstens id", "type": "string", "required": true, "example": "18a5af9e-9d90-486d-a621-655beef034d5" }
+      ],
+      "response": { "format": "json" },
+      "dataset": { "name": "ÖP-katalogen: förekomst {id}" }
+    },
+    {
+      "id": "nivaer",
+      "name": "Nivåer",
+      "description": "Värdedomänen för kategorinivåerna.",
+      "method": "GET",
+      "path": "/vd/niva",
+      "params": [],
+      "response": { "format": "json" },
+      "dataset": { "name": "ÖP-katalogen: nivåer" }
+    },
+    {
+      "id": "datatyper",
+      "name": "Datatyper",
+      "description": "Värdedomänen för attributens datatyper.",
+      "method": "GET",
+      "path": "/vd/datatyp",
+      "params": [],
+      "response": { "format": "json" },
+      "dataset": { "name": "ÖP-katalogen: datatyper" }
+    }
+  ],
+  "notes": "Adressen kommer ur Boverkets API-portal (Try it, 2026-11-28) och är prövad med curl: svaren är JSON med CORS för alla ursprung. Den gällande versionen hänvisar till sina förekomster under /forekomst/{version}/{id}.",
+  "i18n": {
+    "en": {
+      "name": "Boverket ÖP-katalogen (comprehensive plan catalogue)",
+      "description": "Boverket's model for digital comprehensive plans: the versions, the current version with its occurrences (categories and subcategories with description and guidance), one occurrence by its id, the levels and the data types. Open API without a key; name Boverket and ÖP-katalogen as the source.",
+      "notes": "The address comes from Boverket's API portal (Try it, 2026-11-28) and is checked with curl: the answers are JSON with CORS for every origin. The current version refers to its occurrences under /forekomst/{version}/{id}.",
+      "endpoints": {
+        "aktuell": { "name": "Current version", "description": "The current version of the model with its description, publication date, status and the references to its occurrences." },
+        "versioner": { "name": "Versions", "description": "Every published version of the model." },
+        "forekomst": { "name": "Occurrence", "description": "A category or subcategory in a version: name, level and attributes such as description and guidance.", "params": { "version": { "label": "The version's id" }, "id": { "label": "The occurrence's id" } } },
+        "nivaer": { "name": "Levels", "description": "The value domain of the category levels." },
+        "datatyper": { "name": "Data types", "description": "The value domain of the attributes' data types." }
+      }
+    }
+  }
+}

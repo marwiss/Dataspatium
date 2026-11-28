@@ -366,7 +366,9 @@ detaljplaner*: sök på namn eller beteckning och välj en plan, se [planer.md](
 Tre källor hämtar nordiska planer: *Plandata.dk (WFS)* och *Skipulagsstofnun skipulagsgögn (ArcGIS)* har knappen **Hämta plan**
 som läser en hel lokalplan respektive ett deiliskipulag (alla lager) med planens nummer och sparar den som plan, och
 *Ryhti kaavatiedot (OGC API Features)* ger Finlands planindex. Se [planer.md](planer.md#planer-från-andra-nordiska-länder).
-Boverkets Planbestämmelsekatalog finns som vanlig API-källa (*Boverket Planbestämmelsekatalogen*), se [planer.md](planer.md).
+Boverkets Planbestämmelsekatalog finns som vanlig API-källa (*Boverket Planbestämmelsekatalogen*), se [planer.md](planer.md), och
+modellen för digitala översiktsplaner som *Boverket ÖP-katalogen* (versionerna, den gällande versionens kategorier och underkategorier
+med beskrivning och vägledning, nivåerna och datatyperna; öppen utan nyckel).
 
 En geodatakälla, färdig eller egen, är en vanlig API-källa. Appen läser tjänstens lager och lägger en ändpunkt per lager
 plus en allmän där du anger lagret själv. Svaren läses i WGS 84: datamängden får en geometrikolumn och öppnas som karta i Bearbeta (se

@@ -48,6 +48,12 @@ Dataspatium.assets.addEntries({
   "size": 14088,
   "library": "dataspatium"
  },
+ "presets/api/boverket-opkatalogen.api.json": {
+  "file": "presets/api/boverket-opkatalogen.api.json.js",
+  "encoding": "text",
+  "size": 4449,
+  "library": "dataspatium"
+ },
  "presets/api/boverket-planbestammelsekatalogen.api.json": {
   "file": "presets/api/boverket-planbestammelsekatalogen.api.json.js",
   "encoding": "text",
@@ -627,7 +633,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/kallor.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 48257,
+  "size": 48481,
   "library": "dataspatium"
  },
  "docs/sv/snabbstart.md": {
@@ -1641,7 +1647,7 @@ Dataspatium.assets.addEntries({
  "docs/en/kallor.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 48442,
+  "size": 48665,
   "library": "dataspatium"
  },
  "docs/en/snabbstart.md": {
