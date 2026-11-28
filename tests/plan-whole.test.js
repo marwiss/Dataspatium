@@ -545,7 +545,7 @@
   });
 
   test('plan-whole: a service that answers 406 to the media type asked for is asked once more for anything, for a search and for its layers', async (assert) => {
-    // Lantmäteriet's NGP search answered 406 "Content type is not acceptable" to Accept: application/json alone (Martin's test 2026-11-28).
+    // Lantmäteriet's NGP search answered 406 "Content type is not acceptable" to Accept: application/json alone (the first test with real keys, 2026-11-28).
     const strict = (u, seen) => (String(seen.headers && seen.headers.Accept) === '*/*' ? { collections: [{ id: '2281', title: 'Sundsvalls kommun' }], ok: true } : { status: 406, body: '{"code":"406","description":"Content type is not acceptable"}' });
     const connector = { id: 'test-strict-406', name: 'Strikt tjänst', baseUrl: BASE + '/strict406', auth: { type: 'none' } };
     try {
