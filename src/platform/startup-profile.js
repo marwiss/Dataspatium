@@ -6,7 +6,9 @@
  * `dom-content-loaded`, `ready`, `boot-error`, `retry`), the app and the mobile app call `rendered()` once they have drawn,
  * code that the start waits for besides its scripts notes its promise with `track(name, promise)` (the presets), and this
  * module adds the long tasks over 50 ms (PerformanceObserver 'longtask', Chromium only) and, over http(s), the bytes per
- * file from the resource entries. A second after the first render, once the noted promises have settled (at most 30 s),
+ * file from the resource entries, and the scripts of the start whose modules the app has not required when it has drawn
+ * (`profil unused file:`, and `profil late file:` for those that code after the first render required before the summary; the
+ * registry notes each module's script, D.moduleStates). A second after the first render, once the noted promises have settled (at most 30 s),
  * it prints a console.table and one `DATASPATIUM-LOG: profil ...` line per item, which tools/run-tests.ps1 prints; with
  * `profil-ensure=<group,...>` it then loads those groups of scripts and times them, and with `profil-exit=1` it ends with
  * a `DATASPATIUM-TESTS:` line, so the headless runner stops. Without the parameter nothing is observed or marked.
@@ -65,7 +67,10 @@
      * @property {number|null} [isolation] ms from the first page's navigation start to this one's, when the page reloaded once for
      *   cross-origin isolation (src/boot.js isolate)
      * @property {ProfileTracked[]} [tracked] the promises noted with track(), as settle() gives them
+     * @property {{render: ProfileModule[]|null, end: ProfileModule[]|null}} [modules] the registry's modules (D.moduleStates) when the
+     *   app had drawn and when the summary was made, for what the start loads but does not use
      */
+    /** @typedef {{name: string, file: string|null, ready: boolean}} ProfileModule */
     /**
      * @typedef {object} ProfileScript
      * @property {string} path the path in the boot list
@@ -120,8 +125,12 @@
       const bytesOf = (path) => { const hit = sized.find((r) => r.url.endsWith('/' + path)); return hit ? hit.bytes : null; };
       const boot = at('boot');
       let previous = boot === null ? 0 : boot;
+      // The start's scripts are those that ran by ready; the groups loaded after it (ahead on idle time, or used) are counted apart.
+      const readyAt = at('ready');
+      const byReady = Array.from(loaded.entries()).sort((a, b) => a[1] - b[1]);
+      const afterReady = readyAt === null ? [] : byReady.filter(([, end]) => end > readyAt);
       /** @type {ProfileScript[]} */
-      const scripts = Array.from(loaded.entries()).sort((a, b) => a[1] - b[1]).map(([path, end]) => {
+      const scripts = (readyAt === null ? byReady : byReady.filter(([, end]) => end <= readyAt)).map(([path, end]) => {
         const start = inserted.has(path) ? /** @type {number} */ (inserted.get(path)) : end;
         const own = Math.max(0, end - Math.max(previous, start));
         previous = end;
@@ -166,6 +175,11 @@
         })),
       };
 
+      const unused = unusedOf(scripts, input.modules);
+      // The groups loaded ahead on idle time (src/boot.js prefetch), with when each began.
+      const prefetched = marks.filter((x) => x.name.startsWith(PREFIX + 'prefetch:')).map((x) => ({ group: x.name.slice(PREFIX.length + 9), start: round(x.startTime) }));
+      const later = { scripts: afterReady.length, bytes: afterReady.reduce((n, [path]) => n + (bytesOf(path) || 0), 0), prefetched };
+
       const nav = input.navigation && Number(input.navigation.domContentLoadedEventStart) > 0 ? Number(input.navigation.domContentLoadedEventStart) : null;
       const dcl = at('dom-content-loaded');
       const timeline = {
@@ -180,7 +194,42 @@
       const tracked = (input.tracked || []).map((x) => ({ name: x.name, begun: round(x.begun), ended: round(x.ended), failed: !!x.failed }));
       const inFlight = Number(input.inFlight) > 0 ? Number(input.inFlight) : null;
       const isolation = Number(input.isolation) > 0 ? round(Number(input.isolation)) : null;
-      return { page: input.page || 'full', protocol: input.protocol || '', inFlight, isolation, retry: at('retry') !== null, timeline, scripts, slowest, groups, bytes, longTasks, paints, tracked, error: input.error || null };
+      return { page: input.page || 'full', protocol: input.protocol || '', inFlight, isolation, retry: at('retry') !== null, timeline, scripts, slowest, groups, bytes, unused, later, longTasks, paints, tracked, error: input.error || null };
+    }
+
+    /**
+     * What the start loads but does not use: the scripts of the start that define modules of which none had been required when the
+     * app had drawn, each with its bytes (null where the browser does not report them) and whether code that ran after the first
+     * render required one before the summary (`late`). Scripts that define no module (the dictionaries, the manifests) are left out.
+     * @param {ProfileScript[]} scripts
+     * @param {{render: ProfileModule[]|null, end: ProfileModule[]|null}|undefined} modules
+     */
+    function unusedOf(scripts, modules) {
+      if (!modules || !modules.render) return { available: false, scripts: 0, files: [], late: 0, bytes: null };
+      /** @param {string|null} file */
+      const key = (file) => String(file || '').split(/[?#]/)[0].replace(/^(\.\.?\/)+/, '');
+      /** @param {ProfileModule[]} list @returns {Map<string, ProfileModule[]>} */
+      const byFile = (list) => {
+        const out = new Map();
+        for (const x of list) { if (!x.file) continue; const k = key(x.file); if (!out.has(k)) out.set(k, []); out.get(k).push(x); }
+        return out;
+      };
+      const atRender = byFile(modules.render);
+      const ended = new Set((modules.end || modules.render).filter((x) => x.ready).map((x) => x.name));
+      /** @param {string} path */
+      const definedIn = (path) => atRender.get(path) || Array.from(atRender.entries()).filter(([k]) => k.endsWith('/' + path)).flatMap(([, v]) => v);
+      let withModules = 0;
+      const files = [];
+      for (const s of scripts) {
+        const defined = definedIn(s.path);
+        if (!defined.length) continue;
+        withModules += 1;
+        if (defined.some((x) => x.ready)) continue;
+        files.push({ path: s.path, bytes: s.bytes, late: defined.some((x) => ended.has(x.name)) });
+      }
+      files.sort((a, b) => (b.bytes || 0) - (a.bytes || 0) || a.path.localeCompare(b.path));
+      const sized = files.filter((f) => f.bytes !== null);
+      return { available: true, scripts: withModules, files, late: files.filter((f) => f.late).length, bytes: sized.length ? sized.reduce((n, f) => n + /** @type {number} */ (f.bytes), 0) : null };
     }
 
     /**
@@ -206,6 +255,14 @@
       } else {
         out.push(`profil bytes: not reported by the browser over ${s.protocol || '?'} (from a web server the bytes per file are listed)`);
       }
+      if (s.later.scripts || s.later.prefetched.length) {
+        out.push(`profil after ready: ${count(s.later.scripts, 'script')} of groups before the summary${s.later.bytes ? ', ' + size(s.later.bytes) : ''}${s.later.prefetched.length ? '; ahead on idle time: ' + s.later.prefetched.map((p) => p.group + ' at ' + ms(p.start)).join(', ') : ''}`);
+      }
+      if (s.unused.available) {
+        const u = s.unused;
+        out.push(`profil unused: ${u.files.length} of ${count(u.scripts, 'script')} with modules not required when the app had drawn, ${u.late} of them required before the summary${u.bytes === null ? '' : ', ' + size(u.bytes) + ' where the bytes are reported'}`);
+        for (const f of u.files) out.push(`profil ${f.late ? 'late' : 'unused'} file: ${f.path}${f.bytes === null ? '' : ' ' + size(f.bytes)}`);
+      }
       if (!s.longTasks.supported) out.push('profil long tasks: not reported by this browser');
       else {
         out.push(`profil long tasks: ${s.longTasks.count} over ${LONG_TASK_MS} ms, ${ms(s.longTasks.total)} in all, longest ${ms(s.longTasks.longest)}`);
@@ -221,6 +278,8 @@
     let renderSeen = false;
     let finished = false;
     let noRender = 0;
+    /** The registry's modules when the app had drawn (rendered()). @type {ProfileModule[]|null} */
+    let modulesAtRender = null;
     /** The promises noted with track(), each with the promise of its times. @type {Array<ProfileTracked & {settled: Promise<void>}>} */
     const tracked = [];
 
@@ -301,6 +360,7 @@
         page: /** @type {any} */ (globalThis).DATASPATIUM_PROFILE === 'mobile' ? 'mobile' : 'full',
         inFlight: D.boot ? D.boot.inFlight : null,
         isolation: isolationTime(),
+        modules: { render: modulesAtRender, end: typeof D.moduleStates === 'function' ? D.moduleStates() : null },
         error,
       };
     }
@@ -355,6 +415,7 @@
     function rendered() {
       if (!on || renderSeen) return;
       renderSeen = true;
+      if (typeof D.moduleStates === 'function') modulesAtRender = D.moduleStates();
       let done = false;
       const go = () => {
         if (done) return;

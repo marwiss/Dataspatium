@@ -70,6 +70,33 @@
     return 'ok';
   });
 
+  test('groups: whenLoaded runs once the group has loaded, before what awaits it, and at once for a group loaded already', async (assert) => {
+    const c = group('tests-c', ['c.js']);
+    const order = [];
+    D.groups.whenLoaded(c, () => order.push('hook:' + D.has('tests/groups/c')));
+    assert.deepEqual(order, [], 'not before the group');
+    await D.ensure([c], () => order.push('then'));
+    assert.deepEqual(order, ['hook:true', 'then'], 'the hook first, with the group\'s modules there');
+    D.groups.whenLoaded(c, () => order.push('again'));
+    assert.deepEqual(order, ['hook:true', 'then', 'again'], 'at once, in the same task, once loaded');
+    return 'ok';
+  });
+
+  test('groups: prefetch loads groups one at a time on idle time, skips those loaded and stops when cancelled', async (assert) => {
+    const d = group('tests-d', ['d.js']);
+    const e = group('tests-e', ['no-such-ahead.js']);
+    const ahead = D.groups.prefetch([group('tests-a', ['a1.js', 'a2.js']), e, d, 'tests-no-such-group']);
+    assert.ok(!D.groups.loaded(d), 'nothing in the same task');
+    await ahead.done;
+    assert.ok(D.groups.loaded(d) && !D.groups.loaded(e), 'the group loaded; the one that failed is left, and the unknown one skipped');
+    assert.deepEqual(support.log.filter((x) => x === 'd'), ['d'], 'once');
+    const stopped = D.groups.prefetch([group('tests-f', ['no-such-later.js'])]);
+    stopped.cancel();
+    await stopped.done;
+    assert.ok(!D.groups.loaded('tests-f') && !document.querySelector('script[src$="no-such-later.js"]'), 'cancelled before it began');
+    return 'ok';
+  });
+
   test('groups: ?inflight= sets the scripts on their way at once, a whole number from 1 to 32, else sixteen (F80 a)', (assert) => {
     const of = D.boot.inFlightOf;
     assert.equal(of('?inflight=8'), 8);

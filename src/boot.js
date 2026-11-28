@@ -725,6 +725,24 @@
   const loaded = new Set();
   /** name → the promise of a group on its way; a failed one is forgotten, so that it can be tried again. */
   const loading = new Map();
+  /** name → what runs once the group has loaded (whenLoaded), before the callers that await it. @type {Map<string, Function[]>} */
+  const hooks = new Map();
+  /** @param {string} name */
+  function runHooks(name) {
+    const list = hooks.get(name) || [];
+    hooks.delete(name);
+    for (const fn of list) { try { fn(); } catch (err) { console.error('[boot] after the group ' + name, err); } }
+  }
+  /**
+   * Runs `fn` once the group has loaded, whoever loads it, before the `then` of every ensure that awaits it; at once when it has
+   * loaded already. For start code that wires a part of a group (the shell's listeners on the flows) without loading it.
+   * @param {string} name @param {() => void} fn
+   */
+  function whenLoaded(name, fn) {
+    if (loaded.has(name)) { fn(); return; }
+    if (!hooks.has(name)) hooks.set(name, []);
+    /** @type {Function[]} */ (hooks.get(name)).push(fn);
+  }
 
   /**
    * Load a group (GROUPS above), the groups it needs first. Safe to call again: the same promise while it loads, a
@@ -738,7 +756,7 @@
     if (known) return known;
     const group = groups.find((g) => g.name === name);
     if (!group) return Promise.reject(new Error('Unknown group of scripts: ' + name));
-    const run = Promise.all([ensure(group.needs), load(group.scripts)]).then(() => { loaded.add(name); loading.delete(name); });
+    const run = Promise.all([ensure(group.needs), load(group.scripts)]).then(() => { loaded.add(name); loading.delete(name); runHooks(name); });
     run.catch(() => { loading.delete(name); });
     loading.set(name, run);
     return run;
@@ -761,6 +779,33 @@
     return Promise.all(list.map(loadGroup)).then(() => (then ? then() : undefined));
   }
 
+  /**
+   * Groups loaded ahead on idle time, one at a time, each in an idle period after the last (requestIdleCallback with a time limit,
+   * else a timer), so that they never compete with drawing or with what the person does; the app calls it once it has drawn. It
+   * loads nothing but the app's own scripts and asks nothing. Groups loaded already are skipped, and one that fails is left for its
+   * first use to try again. `cancel()` drops those not yet begun.
+   * @param {string[]} names
+   * @returns {{cancel: () => void, done: Promise<void>}}
+   */
+  function prefetch(names) {
+    const todo = Array.from(names || []).filter((n) => groups.some((g) => g.name === n));
+    let cancelled = false;
+    const w = /** @type {any} */ (globalThis);
+    /** @param {() => void} fn */
+    const idle = (fn) => (typeof w.requestIdleCallback === 'function' ? w.requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 300));
+    const done = new Promise((resolve) => {
+      const next = () => {
+        while (todo.length && loaded.has(todo[0])) todo.shift();
+        if (cancelled || !todo.length) { resolve(undefined); return; }
+        const name = /** @type {string} */ (todo.shift());
+        if (PROFILE) mark('prefetch:' + name);
+        loadGroup(name).catch((err) => { console.warn('[boot] loading ahead', name, err && err.message); }).then(() => idle(next));
+      };
+      idle(next);
+    });
+    return { cancel() { cancelled = true; }, done };
+  }
+
   D.loadGroup = loadGroup;
   D.ensure = ensure;
   D.groups = {
@@ -768,10 +813,14 @@
     list: () => groups.map((g) => ({ name: g.name, needs: g.needs.slice(), scripts: g.scripts.slice() })),
     /** Whether the group's scripts have run. @param {string} name */
     loaded: (name) => loaded.has(name),
+    /** Whether this page has the group (the mobile page has none). @param {string} name */
+    has: (name) => groups.some((g) => g.name === name),
     /** The start list of this page (MOBILE, or the app's without the groups even when they were loaded with it). */
     start: () => (PAGE === 'mobile' ? MOBILE : full).slice(),
     /** True when every group was loaded at start (the test page, ?groups=all). */
     everything,
+    whenLoaded,
+    prefetch,
     /**
      * Another group, after those of the list (the tests' own). @param {{name: string, needs?: string[], scripts: string[]}} group
      */
@@ -790,7 +839,7 @@
     // The second try after a failed start is marked for the start profile, before a start that succeeds clears the flag.
     if (PROFILE) { try { if (sessionStorage.getItem(RETRY) === '1') mark('retry'); } catch (_e) { /* no session storage */ } }
     load(scripts).then(() => {
-      if (everything) for (const g of groups) loaded.add(g.name);
+      if (everything) for (const g of groups) { loaded.add(g.name); runHooks(g.name); }
       try { sessionStorage.removeItem(RETRY); } catch (_e) { /* no session storage */ }
       announce('dataspatium:ready');
     }, (err) => {

@@ -97,6 +97,27 @@
     return 'ok';
   });
 
+  test('startup profile: the scripts whose modules the app has not required when it has drawn, and those required after it', (assert) => {
+    const marks = [m('boot', 1), m('insert:src/a.js', 2), m('load:src/a.js', 10), m('insert:src/b.js', 3), m('load:src/b.js', 20), m('insert:src/c.js', 4), m('load:src/c.js', 30),
+      m('insert:src/ui/i18n/sv.js', 5), m('load:src/ui/i18n/sv.js', 40), m('ready', 50), m('prefetch:import', 55), m('insert:src/io/x.js', 56), m('load:src/io/x.js', 70), m('first-render', 90)];
+    const render = [{ name: 'a', file: 'src/a.js', ready: true }, { name: 'b', file: '../src/b.js?x=1', ready: false }, { name: 'c', file: 'src/c.js', ready: false }, { name: 'tests/x', file: null, ready: false }];
+    const end = render.map((x) => (x.name === 'b' ? Object.assign({}, x, { ready: true }) : x));
+    const resources = [{ name: 'http://h/src/b.js', decodedBodySize: 2048 }, { name: 'http://h/src/c.js', decodedBodySize: 4096 }];
+    const s = P.summarize({ marks, resources, protocol: 'http:', modules: { render, end } });
+    assert.deepEqual([s.unused.available, s.unused.scripts, s.unused.late, s.unused.bytes], [true, 3, 1, 6144], 'three scripts with modules, the dictionary without');
+    assert.deepEqual(s.unused.files, [{ path: 'src/c.js', bytes: 4096, late: false }, { path: 'src/b.js', bytes: 2048, late: true }], 'the largest first, the file found under the page\'s base');
+    assert.deepEqual([s.scripts.length, s.later.scripts, s.later.prefetched], [4, 1, [{ group: 'import', start: 55 }]], 'the start\'s scripts are those by ready, a group loaded ahead apart');
+    const lines = P.lines(s);
+    assert.ok(lines[0].includes(', 4 scripts;'), lines[0]);
+    for (const line of ['profil after ready: 1 script of groups before the summary; ahead on idle time: import at 55 ms',
+      'profil unused: 2 of 3 scripts with modules not required when the app had drawn, 1 of them required before the summary, 6.0 kB where the bytes are reported',
+      'profil unused file: src/c.js 4.0 kB', 'profil late file: src/b.js 2.0 kB']) assert.ok(lines.includes(line), 'line: ' + line + ' in ' + lines.join(' / '));
+    assert.ok(!P.lines(P.summarize({ marks, protocol: 'file:' })).some((l) => l.startsWith('profil unused')), 'no line without the modules');
+    const states = D.moduleStates();
+    assert.ok(states.some((x) => x.name === 'platform/startup-profile' && x.ready && /src\/platform\/startup-profile\.js$/.test(String(x.file))), 'the registry notes each module\'s script');
+    return 'ok';
+  });
+
   test('startup profile: a page without ?profil=start marks nothing, even when the app has drawn', async (assert) => {
     const p = Promise.resolve(1);
     assert.ok(P.track('x', p) === p, 'track gives the promise back and notes nothing');

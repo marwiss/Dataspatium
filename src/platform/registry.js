@@ -9,7 +9,7 @@
  */
 (function () {
   'use strict';
-  /** @type {Map<string, {deps: string[], factory: Function, exports: any, state: 'defined'|'loading'|'ready'}>} */
+  /** @type {Map<string, {deps: string[], factory: Function, exports: any, state: 'defined'|'loading'|'ready', file: string|null}>} */
   const modules = new Map();
   const Dataspatium = globalThis.Dataspatium || (globalThis.Dataspatium = {});
   Dataspatium.version = '0.1.0';
@@ -24,7 +24,9 @@
     if (typeof deps === 'function') { factory = deps; deps = []; }
     if (modules.has(name)) throw new Error('Module already defined: ' + name);
     if (typeof factory !== 'function') throw new Error('Module factory missing: ' + name);
-    modules.set(name, { deps: /** @type {string[]} */ (deps), factory, exports: undefined, state: 'defined' });
+    // The script that defines it, for the start profile's list of what the start loads but does not use.
+    const script = typeof document === 'undefined' ? null : /** @type {HTMLScriptElement|null} */ (document.currentScript);
+    modules.set(name, { deps: /** @type {string[]} */ (deps), factory, exports: undefined, state: 'defined', file: script ? script.getAttribute('src') : null });
   };
 
   /**
@@ -45,6 +47,11 @@
 
   Dataspatium.has = (name) => modules.has(name);
   Dataspatium.moduleNames = () => Array.from(modules.keys());
+  /**
+   * Every module with the script that defined it (its src attribute, null when none) and whether it has been required.
+   * @returns {{name: string, file: string|null, ready: boolean}[]}
+   */
+  Dataspatium.moduleStates = () => Array.from(modules, ([name, m]) => ({ name, file: m.file, ready: m.state === 'ready' }));
 
   /** Debug logging with a scope prefix; silent unless Dataspatium.debug is true. */
   Dataspatium.debug = /[?&]debug=1/.test(globalThis.location ? location.search : '');
