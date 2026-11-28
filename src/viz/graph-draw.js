@@ -5,8 +5,8 @@
  * Publicera. A definition `def` says what to draw: {datasetId, mode: 'overview'|'focus'|'whole', focus: [node ids],
  * layout: 'fcose'|'dagre'|'grid'|'circle'|'concentric', labels: true, height}. The overview groups nodes by label
  * (Cytoscape with expand-collapse) up to data/graph.MAX_VIEW elements, otherwise one node per label with edge counts;
- * the focus draws a subgraph that grows by neighbourhoods; the whole graph is drawn with sigma (WebGL) from the
- * positions in `_layout`. Export draws an SVG from positions (own writer: cytoscape-svg is GPL), headless when
+ * the focus draws a subgraph that grows by neighbourhoods; the whole graph is drawn with sigma (WebGL) in the chosen
+ * layout, the force layout kept in `_layout` and reused. Export draws an SVG from positions (own writer: cytoscape-svg is GPL), headless when
  * needed. The libraries are vendored classic scripts (MIT) loaded on first use.
  */
 (function () {
@@ -85,11 +85,65 @@
       const perLabel = new Map(); const R = 100 + 60 * Math.sqrt(labels.length);
       return (label) => { const li = labels.indexOf(label); const k = perLabel.get(label) || 0; perLabel.set(label, k + 1); const total = counts.get(label) || 1; const r = 10 + 4 * Math.sqrt(total); const ang = (2 * Math.PI * li) / Math.max(1, labels.length); const a2 = k * 2.399963; const rr = r * Math.sqrt(k / Math.max(1, total)); return [R * Math.cos(ang) + rr * Math.cos(a2), R * Math.sin(ang) + rr * Math.sin(a2)]; };
     }
+    /** The ring placement of a whole graph, Map id → [x, y]. */
+    function ringPositions(g) {
+      const labels = Array.from(new Set(g.nodes.map((n) => n.label || ''))); const counts = new Map();
+      for (const n of g.nodes) counts.set(n.label || '', (counts.get(n.label || '') || 0) + 1);
+      const place = ringPlacer(labels, counts);
+      return new Map(g.nodes.map((n) => [n.id, place(n.label || '')]));
+    }
+    /** True when saved positions are only the ring placement that earlier versions kept on drawing the whole graph, not a layout. */
+    function isRingPlacement(g, saved) {
+      if (!g.nodes.length) return false;
+      const ring = ringPositions(g);
+      return g.nodes.every((n) => { const p = saved.get(n.id); const q = ring.get(n.id); return !!p && Math.abs(p[0] - q[0]) < 1e-6 && Math.abs(p[1] - q[1]) < 1e-6; });
+    }
+    /** Grid, circle and concentric by formula for graphs too large for Cytoscape; nodes in label order, the concentric by degree. */
+    function formulaPositions(g, name) {
+      const out = new Map(); const gap = 30; const n = g.nodes.length;
+      if (name === 'grid' || name === 'circle') {
+        const order = g.nodes.slice().sort((a, b) => String(a.label || '').localeCompare(String(b.label || '')));
+        const cols = Math.ceil(Math.sqrt(n)); const r = (n * gap) / (2 * Math.PI);
+        order.forEach((node, i) => out.set(node.id, name === 'grid' ? [(i % cols) * gap, Math.floor(i / cols) * gap] : [r * Math.cos((2 * Math.PI * i) / n), r * Math.sin((2 * Math.PI * i) / n)]));
+        return out;
+      }
+      const degree = new Map();
+      for (const e of g.edges) { degree.set(e.source, (degree.get(e.source) || 0) + 1); degree.set(e.target, (degree.get(e.target) || 0) + 1); }
+      const order = g.nodes.map((node) => node.id).sort((a, b) => (degree.get(b) || 0) - (degree.get(a) || 0));
+      let ring = 0; let k = 0; let room = 1;
+      for (const id of order) {
+        if (k >= room) { ring++; k = 0; room = Math.floor(2 * Math.PI * ring); }
+        const a = (2 * Math.PI * k) / room; out.set(id, [ring * gap * Math.cos(a), ring * gap * Math.sin(a)]); k++;
+      }
+      return out;
+    }
+    /**
+     * Positions of a whole graph for a layout, Map id → [x, y]: Cytoscape headless up to FOCUS_LIMIT nodes, as in the focus; beyond that grid,
+     * circle and concentric by formula, the force layout through `force` (the worker in analysis/graph), and null where the layout cannot be
+     * drawn at that size (the hierarchical one, or the force layout without a worker).
+     * @param {{nodes: any[], edges: any[]}} g @param {string} name @param {(() => Promise<Array<[string, number, number]>>)|null} force
+     */
+    async function wholePositions(g, name, force) {
+      if (g.nodes.length <= FOCUS_LIMIT) {
+        await ensureCytoscape();
+        const ids = new Set(g.nodes.map((n) => n.id));
+        const cy = globalThis.cytoscape({ headless: true, styleEnabled: true, elements: g.nodes.map(nodeEl).concat(g.edges.filter((e) => ids.has(e.source) && ids.has(e.target)).map(edgeEl)) });
+        try {
+          try { cy.layout(layoutOptions(name)).run(); } catch (_e) { cy.layout({ name: 'grid', animate: false }).run(); }
+          const out = new Map(); cy.nodes().forEach((n) => { out.set(n.id(), [n.position('x'), n.position('y')]); });
+          return out;
+        } finally { cy.destroy(); }
+      }
+      if (name === 'fcose') return force ? new Map((await force()).map((p) => [String(p[0]), [p[1], p[2]]])) : null;
+      if (name === 'dagre') return null;
+      return formulaPositions(g, name);
+    }
 
     /**
      * Draw a graph definition into a container. Returns a handle with the drawing, legend and export functions.
      * @param {HTMLElement} container @param {any} def
-     * @param {{onSelect?: (sel: any) => void, onFocus?: (ids: string[]) => void, onBusy?: (busy: boolean) => void}} [options]
+     * `forceLayout` computes the force layout of a whole graph larger than FOCUS_LIMIT nodes off the main thread (analysis/graph).
+     * @param {{onSelect?: (sel: any) => void, onFocus?: (ids: string[]) => void, onBusy?: (busy: boolean) => void, forceLayout?: (datasetId: string) => Promise<Array<[string, number, number]>>}} [options]
      */
     async function render(container, def, options = {}) {
       const info = await graph.summary(def.datasetId);
@@ -158,26 +212,37 @@
         h.cy.on('dbltap', 'node', (ev) => h.expandNeighbours([ev.target.id()]));
         await runLayout();
       }
+      /**
+       * The whole graph's positions for a layout, as the focus does it: the force layout from the saved positions when every node has one,
+       * computed and saved otherwise; the other layouts computed. Null when the layout cannot be drawn at this size, or when it would need the
+       * worker and `quick` asks for an answer at once.
+       */
+      async function wholeLayout(name, quick = false) {
+        const g = h.graphData;
+        const saved = await graph.layoutGet(def.datasetId).catch(() => new Map());
+        if (name === 'fcose' && g.nodes.every((n) => saved.has(n.id)) && !isRingPlacement(g, saved)) return saved;
+        if (quick && name === 'fcose' && g.nodes.length > FOCUS_LIMIT) return null;
+        const out = await wholePositions(g, name, options.forceLayout ? () => options.forceLayout(def.datasetId) : null);
+        if (out && name === 'fcose' && !h.destroyed) await graph.layoutSet(def.datasetId, Array.from(out, ([id, p]) => [id, p[0], p[1]])).catch(() => {});
+        return out;
+      }
       async function drawWhole() {
         await ensureSigma();
         if (h.destroyed) return;
         container.replaceChildren();
         const g = await graph.whole(def.datasetId); h.graphData = g;
-        const cached = await graph.layoutGet(def.datasetId).catch(() => new Map());
+        // A large graph is drawn at once in the ring or its saved places, and its force layout follows from the worker.
+        let positions = await wholeLayout(def.layout || 'fcose', true);
+        if (h.destroyed) return;
+        const later = !positions && (def.layout || 'fcose') === 'fcose' && !!options.forceLayout;
+        if (!positions) { const saved = await graph.layoutGet(def.datasetId).catch(() => new Map()); const ring = ringPositions(g); positions = new Map(g.nodes.map((n) => [n.id, saved.get(n.id) || ring.get(n.id)])); }
         const G = new globalThis.graphology.Graph({ multi: true, type: directed ? 'directed' : 'undirected' });
-        const labels = Array.from(new Set(g.nodes.map((n) => n.label || '')));
-        const counts = new Map(); for (const n of g.nodes) counts.set(n.label || '', (counts.get(n.label || '') || 0) + 1);
-        const place = ringPlacer(labels, counts); const fresh = [];
-        for (const n of g.nodes) {
-          let p = cached.get(n.id);
-          if (!p) { p = place(n.label || ''); fresh.push([n.id, p[0], p[1]]); }
-          G.addNode(n.id, { x: p[0], y: p[1], size: 3, label: n.name || n.id, color: colors.of(n.label) });
-        }
+        for (const n of g.nodes) { const p = positions.get(n.id) || [0, 0]; G.addNode(n.id, { x: p[0], y: p[1], size: 3, label: n.name || n.id, color: colors.of(n.label) }); }
         for (const e of g.edges) if (G.hasNode(e.source) && G.hasNode(e.target)) G.addEdgeWithKey('e:' + e.id, e.source, e.target, { label: e.type || '', color: token('--dm-border', '#bbb'), size: 0.6 });
-        if (fresh.length) graph.layoutSet(def.datasetId, fresh).catch(() => {});
         h.sigma = new globalThis.Sigma(G, container, { renderLabels: def.labels !== false, labelRenderedSizeThreshold: 8, labelDensity: 0.1, labelFont: token('--dm-font-sans', 'sans-serif'), labelColor: { color: token('--dm-text', '#222') }, defaultEdgeType: directed ? 'arrow' : 'line', minCameraRatio: 0.02, maxCameraRatio: 20 });
         h.sigma.on('clickNode', ({ node }) => { const n = g.nodes.find((x) => x.id === node); if (n) select({ kind: 'node', id: n.id, data: { id: n.id, namn: n.name, etikett: n.label, egenskaper: n.properties } }); });
         h.sigma.on('clickStage', () => select(null));
+        if (later) h.runLayout('fcose').catch(() => {});
       }
       h.expandNeighbours = async (ids) => {
         const before = (def.focus || []).length;
@@ -189,7 +254,18 @@
       };
       h.fit = () => { if (h.cy) h.cy.fit(undefined, 30); if (h.sigma) h.sigma.getCamera().animatedReset(); };
       h.setLabels = (on) => { if (h.cy) { h.cy.style().selector('node').style('label', on ? 'data(namn)' : '').update(); h.cy.style().selector('edge').style('label', on ? 'data(typ)' : '').update(); } if (h.sigma) h.sigma.setSetting('renderLabels', on); };
-      h.runLayout = runLayout;
+      /** Run a layout on what is drawn; the whole graph gets new positions, and false says the layout cannot be drawn at its size. */
+      h.runLayout = async (name) => {
+        if (!h.sigma) { await runLayout(name); return true; }
+        const my = h.layoutSeq = (h.layoutSeq || 0) + 1;
+        const positions = await wholeLayout(name || def.layout);
+        if (my !== h.layoutSeq) return true;
+        if (!positions || h.destroyed || !h.sigma) return false;
+        h.sigma.getGraph().updateEachNodeAttributes((id, attr) => { const p = positions.get(id); if (p) { attr.x = p[0]; attr.y = p[1]; } return attr; }, { attributes: ['x', 'y'] });
+        h.sigma.refresh();
+        h.sigma.getCamera().animatedReset();
+        return true;
+      };
       /** Positions of the drawn nodes: [id, x, y]. */
       h.positions = () => {
         if (h.cy) return h.cy.nodes().filter((n) => !n.isParent() && n.data('kind') === 'node').map((n) => [n.id(), Math.round(n.position('x') * 100) / 100, Math.round(n.position('y') * 100) / 100]);
@@ -297,23 +373,15 @@
       out.push('</svg>');
       return out.join('');
     }
-    /** Positions for a definition without a live drawing: cached layout, else a headless Cytoscape layout (small graphs) or the ring placement. */
+    /** Positions for a definition without a live drawing, as the drawing places them: the saved force layout, else computed, else the ring. */
     async function headlessPositions(def, g) {
       const cached = await graph.layoutGet(def.datasetId).catch(() => new Map());
-      if (g.nodes.every((n) => cached.has(n.id))) return cached;
-      if (g.nodes.length + g.edges.length <= graph.MAX_VIEW) {
-        try {
-          await ensureCytoscape();
-          const cy = globalThis.cytoscape({ headless: true, styleEnabled: true, elements: g.nodes.map(nodeEl).concat(g.edges.map(edgeEl)) });
-          cy.layout(Object.assign(layoutOptions(def.layout || 'fcose'), { animate: false })).run();
-          const out = new Map(); cy.nodes().forEach((n) => out.set(n.id(), [n.position('x'), n.position('y')]));
-          cy.destroy();
-          return out;
-        } catch (_e) { /* fall through to the ring */ }
-      }
-      const labels = Array.from(new Set(g.nodes.map((n) => n.label || ''))); const counts = new Map(); for (const n of g.nodes) counts.set(n.label || '', (counts.get(n.label || '') || 0) + 1);
-      const place = ringPlacer(labels, counts); const out = new Map();
-      for (const n of g.nodes) out.set(n.id, cached.get(n.id) || place(n.label || ''));
+      const name = def.layout || 'fcose';
+      if (name === 'fcose' && g.nodes.every((n) => cached.has(n.id))) return cached;
+      const computed = await wholePositions(g, name, null).catch(() => null);
+      if (computed) return computed;
+      const ring = ringPositions(g); const out = new Map();
+      for (const n of g.nodes) out.set(n.id, cached.get(n.id) || ring.get(n.id));
       return out;
     }
     /** The graph a definition shows: the focus subgraph or the whole graph. */
@@ -341,6 +409,6 @@
       return `<div id="${esc(id)}" class="dm-graph-html">${svg}</div>`;
     }
 
-    return { LAYOUTS, MODES, FOCUS_LIMIT, ensureCytoscape, ensureSigma, palette, colorMap, defaultDef, render, renderLive, svgFor, toSvg, toBlob, htmlFor, layoutOptions };
+    return { LAYOUTS, MODES, FOCUS_LIMIT, ensureCytoscape, ensureSigma, palette, colorMap, defaultDef, render, renderLive, svgFor, toSvg, toBlob, htmlFor, layoutOptions, wholePositions, ringPositions };
   });
 })();

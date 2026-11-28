@@ -35,9 +35,13 @@ kan ha hundratusentals kanter.
 - **Fokus**: en delgraf som växer steg för steg. Sök en nod (namn, id eller egenskap) eller klicka på en etikett i
   teckenförklaringen, dubbelklicka på en nod eller tryck *Visa grannar* för att hämta grannskapet. Högst 2 000 noder.
 - **Hela grafen**: WebGL-ritning med sigma för tiotusentals till hundratusentals element; etiketter visas vid
-  inzoomning. Positionerna sparas i datamängden så att grafen öppnas snabbt nästa gång.
-- Layouter: kraftbaserad (fCoSE), hierarkisk (dagre), rutnät, cirkel och koncentrisk. *Spara layout* sparar
-  positionerna. Klicka på en nod eller kant för dess egenskaper i inspektören.
+  inzoomning.
+- Layouter: kraftbaserad (fCoSE), hierarkisk (dagre), rutnät, cirkel och koncentrisk. Layouten gäller i alla tre
+  visningarna, även hela grafen.
+  - Den kraftbaserade layouten slumpas fram, så den sparas i datamängden och grafen öppnas likadant nästa gång.
+  - I hela grafen med fler än 2 000 noder beräknas den kraftbaserade layouten i en bakgrundstråd (som verktyget
+    *Layout* i Analysera), rutnät, cirkel och koncentrisk räknas direkt, och den hierarkiska ritas inte; välj då Fokus.
+  - *Spara layout* sparar de positioner som syns. Klicka på en nod eller kant för dess egenskaper i inspektören.
 
 ## Cypher i Analysera
 

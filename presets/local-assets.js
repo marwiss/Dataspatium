@@ -675,7 +675,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/grafer.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 15341,
+  "size": 15692,
   "library": "dataspatium"
  },
  "docs/sv/cad-bim.md": {
@@ -1689,7 +1689,7 @@ Dataspatium.assets.addEntries({
  "docs/en/grafer.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 15412,
+  "size": 15792,
   "library": "dataspatium"
  },
  "docs/en/cad-bim.md": {
