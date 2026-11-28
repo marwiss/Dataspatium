@@ -3164,6 +3164,16 @@ Dataspatium.assets.manifest({
    "assets": 0,
    "notes": "WebGL drawing of whole graphs with tens to hundreds of thousands of elements (UMD, global `Sigma`); 3.0.2 is the last series with a browser bundle (4.x ships ES modules only). Labels appear when zoomed in; positions come from the dataset's `_layout` table."
   },
+  "ol": {
+   "version": "10.11.0",
+   "license": "BSD-2-Clause",
+   "homepage": "https://openlayers.org/",
+   "direct": [
+    "ol.js"
+   ],
+   "assets": 0,
+   "notes": "OpenLayers, the map viewer the app's maps move to in steps (B-90): the full classic build (global `ol`, 1.07 MB, 299 kB gzipped), loaded with the lazy group maps. The build also holds Blob workers (WebGL, the Raster source) and MapTiler's EPSG lookup over the net; the app never uses them, and a test guards that. There is no ol.css in dist/; the controls get the app's own rules with tokens."
+  },
   "neo4j-driver-lite": {
    "version": "6.3.0",
    "license": "Apache-2.0",
