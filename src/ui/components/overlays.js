@@ -35,7 +35,8 @@
             h('h2', { id: titleId, text: options.title || '' }),
             h('div', { class: 'dm-row' },
               // `help: 'doc#section'` adds a button that opens the handbook (ui/help) at that section.
-              options.help && D.has('ui/help') ? basic.button({ label: t('help.open'), icon: 'circle-help', 'icon-only': true, variant: 'ghost', class: 'dm-dialog-help', onClick: () => { const help = D.require('ui/help'); help.open(help.parseRef(options.help)); } }) : null,
+              // The handbook is the group 'help' (src/boot.js), loaded on this click; the mobile page has neither.
+              options.help && (D.has('ui/help') || (D.groups && D.groups.has('help'))) ? basic.button({ label: t('help.open'), icon: 'circle-help', 'icon-only': true, variant: 'ghost', class: 'dm-dialog-help', onClick: () => D.ensure(['help'], () => { const help = D.require('ui/help'); return help.open(help.parseRef(options.help)); }).catch((err) => console.error(err)) }) : null,
               options.closable === false ? null : basic.button({ label: t('common.close'), icon: 'x', 'icon-only': true, variant: 'ghost', class: 'dm-dialog-close', onClick: () => finish(undefined) }))),
           h('div', { class: 'dm-dialog-body' }, (typeof options.body === 'function' ? options.body(finish) : options.body) || null),
           h('div', { class: 'dm-dialog-actions' }, actionEls),

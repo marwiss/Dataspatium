@@ -224,6 +224,26 @@
       return 'drawn in ' + Math.round(performance.now() - t0) + ' ms';
     }, 30000);
 
+    test('lazy: the handbook loads on its first use, from the ? of a dialog, and F1 opens it at once after', async (assert) => {
+      assert.ok(!D.groups.start().includes('src/ui/help/help-panel.js') && !D.has('ui/help') && !D.groups.loaded('help'), 'not at start');
+      const before = asked.length;
+      const t0 = performance.now();
+      const closed = shell.ctx.ui.dialog.open({ title: 'Lat dialog', help: 'hantera', body: document.createElement('p') });
+      const dlg = await waitFor(() => Array.from(document.querySelectorAll('dialog')).find((d) => d.querySelector('h2') && d.querySelector('h2').textContent === 'Lat dialog'), 3000, 'the dialog');
+      click(await waitFor(() => dlg.querySelector('.dm-dialog-help'), 3000, 'the ? of the dialog'));
+      const panel = await waitFor(() => D.has('ui/help') && D.require('ui/help').current(), 8000, 'the handbook');
+      assert.ok(askedSince(before).includes('help') && D.groups.loaded('help'), 'the group help asked for and loaded');
+      const ms = Math.round(performance.now() - t0);
+      panel.close();
+      click(dlg.querySelector('.dm-dialog-close'));
+      await closed;
+      const shown = await shell.showHelp();
+      assert.ok(shown && shown.el && shown.el.isConnected, 'F1 (showHelp) opens it');
+      shown.close();
+      assert.ok((await shell.palette.collect()).some((c) => String(c.id).startsWith('help:')), 'the palette lists its documents');
+      return 'opened, with the group, in ' + ms + ' ms';
+    }, 30000);
+
     test('lazy: the palette offers api:refresh without the families', async (assert) => {
       const cmds = await shell.palette.collect();
       assert.ok(cmds.some((c) => c.id === 'api:refresh'), 'api:refresh among ' + cmds.length);

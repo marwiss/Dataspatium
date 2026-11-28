@@ -47,8 +47,8 @@
           this.palette = paletteMod.create(this);
           this.ctx.palette = this.palette;
           this.palette.register(() => this.builtinCommands());
-          // The handbook's documents (ui/help), loaded when the palette first opens.
-          this.palette.register(() => (D.has('ui/help') ? D.require('ui/help').commands() : []));
+          // The handbook's documents (ui/help, the group 'help'), loaded when the palette first opens.
+          this.palette.register(() => D.ensure(['help'], () => D.require('ui/help').commands()));
           // The modes not yet used add their commands when created: the first opening loads their groups, and the open
           // palette lists the commands as they come.
           this.palette.register(() => {
@@ -779,7 +779,7 @@
 
         showHelp() {
           // The handbook (ui/help) opens at the chapter of the active mode; the update check lives in its footer.
-          return D.require('ui/help').openForMode(this.store.get().mode || 'inhamta')
+          return D.ensure(['help'], () => D.require('ui/help').openForMode(this.store.get().mode || 'inhamta'))
             .catch((err) => { console.error(err); this.toast(t('help.error'), { kind: 'warn' }); });
         }
       }

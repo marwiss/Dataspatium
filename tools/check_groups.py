@@ -36,6 +36,8 @@ FORBIDDEN = [
     # The importers and what reads through them (the groups plan and import, PLAN 4 step 6); io/import stays at start.
     'src/io/importers/', 'src/io/import-pipeline.js', 'src/io/sniff.js', 'src/io/datapackage.js', 'src/io/file-sense.js',
     'src/api/jsonstat.js', 'src/api/sdmx.js', 'src/data/plan-delivery.js', 'src/data/plan-new.js',
+    # What the start loads only on first use (F138 a, PLAN 4): the handbook.
+    'src/ui/help/', 'src/platform/updates.js',
 ]
 PATH = re.compile(r"'((?:src|vendor|presets|tests)/[^']+\.js)'")
 DEFINE = re.compile(r"(?<![\w$])(?:D|Dataspatium|globalThis\.Dataspatium)\.define\(\s*'([^']+)'\s*,\s*(\[[^\]]*\])?", re.S)

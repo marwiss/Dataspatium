@@ -170,7 +170,6 @@
     'src/platform/text.js',
     'src/platform/storage/folder-store.js',
     'src/platform/storage/github-store.js',
-    'src/platform/updates.js',
     // Engines
     'src/engines/sqlite/sqlite-worker.js',
     'src/engines/sqlite/sqlite-engine.js',
@@ -293,7 +292,6 @@
     'src/ui/shell/state.js',
     'src/ui/shell/dataset-list.js',
     'src/ui/shell/command-palette.js',
-    'src/ui/help/help-panel.js',
     'src/ui/shell/course.js',
     'src/data/flows.js',
     'src/data/conditions.js',
@@ -369,6 +367,11 @@
    * mobile app's own files are a group too, since the test page runs it next to the app.
    */
   const GROUPS = [
+    // The handbook (F138 a): the panel with its search and the update check in its footer, on the first ? button, F1 or palette.
+    { name: 'help', needs: [], scripts: [
+      'src/platform/updates.js',
+      'src/ui/help/help-panel.js',
+    ] },
     // The importers (PLAN 4 step 6). plan: a digital plan's delivery (data/plan-delivery) with the two importers it reads through,
     // for Inhämta and Bearbeta. import: every other importer, what recognises a file by its contents (io/sniff), the pipeline
     // behind io/import, a data package, the file's sense and JSON-stat and SDMX. io/import stays at start with the same functions
