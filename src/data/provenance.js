@@ -113,7 +113,8 @@
         if (entry.action === 'shared') link(id, add({ id: `shared:${i}`, kind: 'share', side: 'to', label: t('provenance.shared', { name: d.name || '' }), detail: D.require('ui/i18n').formatDateTime(entry.ts) }));
       });
 
-      // What builds on the dataset or on what it became.
+      // What builds on the dataset or on what it became; the dashboards, notebooks and flows are groups (src/boot.js), loaded here.
+      await D.ensure(['draw', 'docgen', 'flows']).catch((err) => D.log('provenance', 'the groups', err));
       const family = Array.from(down);
       const uses = (object) => { const text = JSON.stringify(object); return family.filter((dsId) => text.includes(dsId)); };
       const charts = await safely(() => D.require('viz/charts').list(), []);

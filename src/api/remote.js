@@ -16,7 +16,9 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('api/remote', ['api/bridge', 'data/commands', 'platform/tier'], (bridge, commands, tier) => {
+  D.define('api/remote', ['api/bridge', 'platform/tier'], (bridge, tier) => {
+    /** data/commands, which loads with the group 'flows' (src/boot.js) when the switch goes on and a bridge answers. */
+    const commandsOf = () => D.ensure(['flows'], () => D.require('data/commands'));
     const WAIT = 20;
     const PAUSE = 500;
     const CANCEL_POLL = 1000;
@@ -67,6 +69,7 @@
         try {
           const info = await bridge.info(true);
           if (!info || !info.commands) { state.reason = 'flag'; state.connected = false; notify(); return; }
+          const commands = await commandsOf();
           await bridge.call('/commands/catalog', { commands: commands.list() });
           state.connected = true; state.reason = ''; state.error = ''; notify();
           while (!signal.aborted) {
@@ -107,7 +110,7 @@
       })();
     }
     // The tier changes while the bridge listens: the programs see the commands it now holds.
-    tier.subscribe(() => { if (state.connected) bridge.call('/commands/catalog', { commands: commands.list() }).catch((err) => D.log('remote', 'catalog', err)); });
+    tier.subscribe(() => { if (state.connected) commandsOf().then((commands) => bridge.call('/commands/catalog', { commands: commands.list() })).catch((err) => D.log('remote', 'catalog', err)); });
     // The bridge connects or goes away while the switch is on: follow it.
     bridge.subscribe(() => {
       if (!state.on) return;

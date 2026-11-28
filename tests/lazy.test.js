@@ -85,6 +85,31 @@
       return start.length + ' scripts at start, the shell in ' + ms + ' ms';
     }, 30000);
 
+    test('lazy: no flow runs at start, so the flows stay out; Hantera's page of flows loads them', async (assert) => {
+      assert.ok(!D.groups.loaded('flows') && !D.has('data/flows') && !D.groups.loaded('draw') && !D.groups.loaded('docgen'), 'neither the flows nor what draws at start');
+      await shell.flowsOnStart();
+      assert.ok(!D.groups.loaded('flows'), 'no flow runs at start: the group stays where it is');
+      const before = asked.length;
+      const t0 = performance.now();
+      shell.openFlows('flows');
+      await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-button')).find((b) => b.textContent.trim() === t('flows.new')), 8000, 'the page of flows');
+      assert.ok(askedSince(before).includes('flows') && D.groups.loaded('flows') && D.groups.loaded('draw') && D.groups.loaded('docgen'), 'the flows with what they need');
+      return 'the page, with the groups, in ' + Math.round(performance.now() - t0) + ' ms';
+    }, 30000);
+
+    test('lazy: a flow marked to run at start runs, and the shell, wired when the group loaded, logs it', async (assert) => {
+      const idb = D.require('platform/storage/idb');
+      const flow = { id: 'lat_start', name: 'Lat vid start', description: '', onStart: true, continueOnError: false, steps: [], lastRun: null, history: [] };
+      await idb.setSetting('flow:' + flow.id, flow);
+      try {
+        await shell.flowsOnStart();
+        const stored = await idb.getSetting('flow:' + flow.id, null);
+        assert.ok(stored && stored.lastRun, 'the flow ran: ' + JSON.stringify(stored && stored.lastRun));
+        assert.ok(Array.from(root.querySelectorAll('.dm-log li')).some((li) => li.textContent.includes(flow.name)), 'the shell logged it');
+        return 'ok';
+      } finally { await idb.deleteSetting('flow:' + flow.id); await shell.activate('inhamta'); }
+    }, 30000);
+
     test('lazy: io/import names files at once, and its questions about a file wait for the importers', async (assert) => {
       assert.equal(importer.baseName('lat_fil-1.csv'), 'lat fil 1', 'baseName without the group');
       assert.deepEqual(importer.materialize({ columns: ['a'], rows: [['1']] }, [{ name: 'a', type: 'integer' }]).rows, [[1]], 'materialize without the group');
@@ -230,7 +255,7 @@
       await waitFor(() => root.querySelector('.dm-center .dm-ds-picture, .dm-center [data-card]'), 5000, 'a card of the overview');
       const tabs = () => root.querySelector('.dm-center dm-tabs');
       const seen = [];
-      for (const [id, sel] of [['comments', `dm-input[label="${t('comments.new')}"]`], ['provenance', '[data-provenance]'], ['overview', '.dm-card dm-kv']]) {
+      for (const [id, sel] of [['comments', `dm-input[label="${t('comments.new')}"]`], ['provenance', '[data-provenance-node]'], ['overview', '.dm-card dm-kv']]) {
         (await waitFor(tabs, 3000, 'the tabs')).dispatchEvent(new CustomEvent('dm-change', { detail: { id } }));
         await waitFor(() => root.querySelector('.dm-center ' + sel), 5000, 'the tab ' + id);
         seen.push(id);
@@ -333,7 +358,8 @@
       assert.equal(await D.require('data/model').original(meta.id), null, 'no IFC file');
       const before = asked.length;
       const t0 = performance.now();
-      const draw = D.require('viz/model-draw');
+      // The drawing of models is the group draw, which every view that draws a model has loaded.
+      const draw = await D.ensure(['draw'], () => D.require('viz/model-draw'));
       const drawn = await draw.meshesOf(meta.id);
       assert.ok(askedSince(before).includes('families'), 'the drawing asks for the group');
       assert.ok(drawn.elements === 1 && drawn.byElement.has(101), 'the server geometry drawn: ' + drawn.elements);

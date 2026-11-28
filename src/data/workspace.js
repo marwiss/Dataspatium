@@ -50,6 +50,8 @@
       const only = options.datasetIds ? new Set(options.datasetIds) : null;
       const listed = only && options.listAll === false ? list.filter((m) => only.has(m.id)) : list;
       const inc = Object.assign({ charts: true, dashboards: true, documents: true, notebooks: true, scripts: true }, options.include || {});
+      // The dashboards, notebooks and flows are groups of scripts (src/boot.js), loaded first, so that none of them stays behind.
+      await D.ensure(['draw', 'docgen', 'flows']);
       /** @type {Record<string, Uint8Array|string>} */
       const files = {};
       const entries = [];
@@ -260,6 +262,8 @@
      * @returns {Promise<{manifest: any, imported: any[], replaced: any[], skipped: string[], charts: any[], documents: any[], dashboards: any[], notebooks: any[], scripts: any[], existing: number}>}
      */
     async function restoreEntries(entries, options = {}) {
+      // The dashboards, notebooks and flows that the files may hold are groups (src/boot.js), loaded first.
+      await D.ensure(['draw', 'docgen', 'flows']);
       const manifest = entries[MANIFEST] ? JSON.parse(zip.text(entries[MANIFEST])) : null;
       const imported = []; const replaced = []; const skipped = [];
       // A backup or a folder with the trash in it: those datasets go back into the trash (a bundle never carries the mark).

@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/provenance-view', ['ui/base', 'data/provenance', 'viz/graph-draw'], (base, provenance, draw) => {
+  D.define('ui/kinds/provenance-view', ['ui/base', 'data/provenance'], (base, provenance) => {
     const { h, t, replace } = base;
     const ICONS = { dataset: 'database', file: 'file', api: 'globe', url: 'link', paste: 'clipboard-paste', field: 'smartphone', recipe: 'list-checks', version: 'history', share: 'share-2', chart: 'chart-column', dashboard: 'chart-column', document: 'file-text', notebook: 'book-open', list: 'list-checks', flow: 'play' };
     /** Shapes tell the kinds apart without colour. */
@@ -57,7 +57,8 @@
           part('from', t('provenance.from')),
           part('to', t('provenance.to')));
         if (alone) return;
-        const cytoscape = await draw.ensureCytoscape();
+        // The graph is drawn by viz/graph-draw, the group 'draw' (src/boot.js).
+        const cytoscape = await D.ensure(['draw'], () => D.require('viz/graph-draw').ensureCytoscape());
         if (!el.isConnected && !canvas.isConnected) return;
         const cy = cytoscape({
           container: canvas,

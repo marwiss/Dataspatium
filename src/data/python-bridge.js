@@ -603,7 +603,8 @@
       async exportPlot(key, format, options = {}) {
         const width = Number(options.width) || 7; const height = Number(options.height) || 5; const dpi = Number(options.dpi) || 150;
         // plotly figures are drawn by plotly.js on the main thread; sizes in inches become pixels at 96 per inch.
-        if (this.plotlyFigures.has(Number(key))) return D.require('viz/plotly').toBlob(this.plotlyFigures.get(Number(key)), format, { width: Math.round(width * 96), height: Math.round(height * 96), scale: 2, ask: options.ask });
+        // viz/plotly is the group 'draw' (src/boot.js).
+        if (this.plotlyFigures.has(Number(key))) return D.ensure(['draw'], () => D.require('viz/plotly').toBlob(this.plotlyFigures.get(Number(key)), format, { width: Math.round(width * 96), height: Math.round(height * 96), scale: 2, ask: options.ask }));
         const file = `/tmp/dataspatium-plot-${Number(key)}.${format}`;
         await this.engine.evalJson(`_dataspatium._plot_export(${Number(key)}, ${JSON.stringify(format)}, ${JSON.stringify(file)}, ${width}, ${height}, ${dpi})`);
         const bytes = await this.engine.readFile(file);

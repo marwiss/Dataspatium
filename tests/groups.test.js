@@ -218,9 +218,12 @@
     const group = (name) => D.groups.list().find((g) => g.name === name) || { needs: [], scripts: [] };
     const closure = (name, seen = new Set()) => { if (seen.has(name)) return seen; seen.add(name); for (const n of group(name).needs) closure(n, seen); return seen; };
     const moved = { help: ['src/ui/help/help-panel.js', 'src/platform/updates.js'], issues: ['src/data/bcf-xml.js', 'src/data/issues.js', 'src/data/ifc-validation.js'],
-      cards: ['src/ui/kinds/insight-cards.js', 'src/ui/kinds/dataset-picture.js', 'src/data/provenance.js', 'src/analysis/clash.js'], 'model-new': ['src/ai/write-tools.js', 'src/data/ifc-new.js'], ocr: ['src/data/ocr.js', 'src/engines/ocr/ocr-engine.js'] };
+      cards: ['src/ui/kinds/insight-cards.js', 'src/ui/kinds/dataset-picture.js', 'src/data/provenance.js'], 'model-new': ['src/ai/write-tools.js', 'src/data/ifc-new.js'], ocr: ['src/data/ocr.js', 'src/engines/ocr/ocr-engine.js'],
+      draw: ['src/viz/render.js', 'src/viz/model-draw.js', 'src/viz/vega-builder.js', 'src/viz/dashboards.js', 'src/analysis/clash.js'], docgen: ['src/docgen/generate.js', 'src/analysis/notebooks.js'],
+      flows: ['src/data/flows.js', 'src/data/commands.js', 'src/api/remote.js', 'src/ui/flows/flows-view.js'], export: ['src/io/export-kinds.js', 'src/docgen/quality.js'] };
     for (const [name, files] of Object.entries(moved)) for (const p of files) assert.ok(group(name).scripts.includes(p) && !start.includes(p), p + ' in the group ' + name + ', not at start');
-    for (const name of ['cards', 'model-new', 'ocr', 'issues']) assert.ok(closure('bearbeta').has(name), 'Bearbeta loads ' + name);
+    for (const name of ['cards', 'model-new', 'ocr', 'issues', 'draw', 'docgen']) assert.ok(closure('bearbeta').has(name), 'Bearbeta loads ' + name);
+    assert.ok(closure('flows').has('draw') && closure('flows').has('docgen') && closure('assistant').has('flows'), 'the flows draw and write documents; the assistant runs commands');
     assert.ok(closure('families').has('issues') && closure('dela').has('issues'), 'the CDE\'s families and Dela load the issues');
     return start.length + ' scripts at start';
   });

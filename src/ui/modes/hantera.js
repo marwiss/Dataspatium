@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/hantera', ['ui/base', 'ui/flows/flows-view', 'data/watches', 'platform/storage/folder', 'ui/share/bundle', 'ui/batch-actions', 'ui/settings/network', 'data/kinds', 'ui/settings/tier', 'platform/tier', 'api/connectors'], (base, flowsView, watches, folder, share, batch, settings, kinds, tierUi, tier, connectors) => {
+  D.define('ui/modes/hantera', ['ui/base', 'data/watches', 'platform/storage/folder', 'ui/share/bundle', 'ui/batch-actions', 'ui/settings/network', 'data/kinds', 'ui/settings/tier', 'platform/tier', 'api/connectors'], (base, watches, folder, share, batch, settings, kinds, tierUi, tier, connectors) => {
     const { h, t, i18n, replace } = base;
     /** api/runner, which loads with the group 'families' (src/boot.js) the first time a dataset is fetched again from here. */
     const runnerOf = () => D.ensure(['families'], () => D.require('api/runner'));
@@ -56,7 +56,7 @@
         if (state.selectedId !== FLOWS && flowsUi) { flowsUi.destroy(); flowsUi = null; }
         if (state.selectedId !== LIBRARY && libraryUi) { libraryUi.destroy(); libraryUi = null; }
         if (state.selectedId === LIBRARY) { if (!libraryUi) libraryUi = D.require('ui/library/library-view').create(ctx); libraryUi.render({ center: slots.center, right: slots.right }); }
-        else if (state.selectedId === FLOWS) { if (!flowsUi) flowsUi = flowsView.create(ctx); flowsUi.render({ center: slots.center, right: slots.right }); }
+        else if (state.selectedId === FLOWS) renderFlows();
         else if (state.selectedId === WORKSPACE) { renderWorkspace(); renderWorkspaceInspector(); }
         else if (selected) {
           // The dataset can be removed (here or in another tab) while its views load; only report other errors.
@@ -64,6 +64,17 @@
           renderInspector(selected);
         }
         else { renderEmpty(); replace(slots.right, h('p', { class: 'dm-help', text: t('mode.hantera.desc') })); }
+      }
+
+      /** The page of flows and watches (ui/flows/flows-view), drawn once its group 'flows' (src/boot.js) has loaded. */
+      function renderFlows() {
+        if (!D.groups.loaded('flows')) {
+          replace(slots.center, h('p', { class: 'dm-help', text: t('common.loading') }));
+          D.ensure(['flows']).then(() => { if (slots && store.get().selectedId === FLOWS) render(); }, (err) => shell.partFailed(err));
+          return;
+        }
+        if (!flowsUi) flowsUi = D.require('ui/flows/flows-view').create(ctx);
+        flowsUi.render({ center: slots.center, right: slots.right });
       }
 
       function renderEmpty() {

@@ -95,7 +95,7 @@
           // Styrning utifrån (F30 a): shown while programs on the computer may run commands through the bridge; opens the settings.
           this.remoteEl = h('button', { type: 'button', class: 'dm-sb dm-sb-btn dm-sb-remote', hidden: true, 'aria-label': t('remote.sb.hint'), title: t('remote.sb.hint'), onclick: () => { this.activate('hantera'); this.store.set({ selectedId: '__workspace' }); } }, icons.icon('terminal', 14));
           // Stoppa: the flow stops before its next step or round (decision F33 b).
-          this.flowStopEl = h('button', { type: 'button', class: 'dm-sb dm-sb-btn dm-sb-flow dm-sb-flow-stop', hidden: true, 'aria-label': t('flows.cancel'), title: t('flows.cancel.hint'), onclick: () => D.require('data/flows').cancel() }, icons.icon('octagon-x', 14));
+          this.flowStopEl = h('button', { type: 'button', class: 'dm-sb dm-sb-btn dm-sb-flow dm-sb-flow-stop', hidden: true, 'aria-label': t('flows.cancel'), title: t('flows.cancel.hint'), onclick: () => D.ensure(['flows'], () => D.require('data/flows').cancel()) }, icons.icon('octagon-x', 14));
           this.commentsEl = h('button', { type: 'button', class: 'dm-sb dm-sb-btn dm-sb-comments', hidden: true, 'aria-label': t('shell.comments.hint'), title: t('shell.comments.hint'), onclick: () => this.openUnread() }, icons.icon('message-square', 14), h('span'));
           this.watchEl = h('button', { type: 'button', class: 'dm-sb dm-sb-btn dm-sb-watch', hidden: true, 'aria-label': t('shell.watch.hint'), title: t('shell.watch.hint'), onclick: () => this.openFlows('watches') }, icons.icon('eye', 14), h('span'));
           this.selectionEl = h('button', { type: 'button', class: 'dm-sb dm-sb-btn dm-sb-selection', hidden: true, 'aria-label': t('selection.status.hint'), title: t('selection.status.hint'), onclick: () => this.selectionMenu() }, icons.icon('list-checks', 14), h('span'));
@@ -240,10 +240,9 @@
         }
         /** What a flow is doing, in the status bar and the log. */
         listenToFlows() {
-          const flows = D.require('data/flows');
           const watches = D.require('data/watches');
-          // The step ask shows its question here (F34 a); a test may put its own answerer in place.
-          flows.setAsker((q) => D.require('ui/ask').ask(q));
+          // The flows are the group 'flows' (src/boot.js): their question and the status bar are wired when it loads, whoever loads it.
+          D.groups.whenLoaded('flows', () => this.wireFlows());
           // Styrning utifrån: the confirmation when it goes on, the approval of a writing command, the log line per command. The
           // approval is in the start list (ui/approve), so that it needs no group of a higher tier, nor a network for one.
           const remote = D.require('api/remote');
@@ -253,20 +252,6 @@
             log: (text, kind) => this.log(text, kind),
           });
           remote.subscribe((s) => { this.remoteEl.hidden = !s.on; this.remoteEl.classList.toggle('dm-sb-remote-off', !s.connected); });
-          flows.subscribe((type, p) => {
-            if (type === 'step') {
-              this.flowEl.hidden = false; this.flowStopEl.hidden = false;
-              this.flowEl.lastChild.textContent = t('shell.flow.step', { name: p.name, n: p.index + 1, total: p.total, step: p.label });
-            } else if (type === 'end') {
-              this.flowEl.hidden = true; this.flowStopEl.hidden = true;
-              // A long run with loops logs what failed, the remarks and how it ended, not every round.
-              const lines = p.steps.length > 30 ? p.steps.filter((x, i) => !x.ok || x.warn || i === p.steps.length - 1) : p.steps;
-              for (const x of lines) this.log(`${p.name}: ${x.path ? x.path + ' ' : ''}${t('flows.step.' + x.type)}: ${x.message}`, x.ok ? (x.warn ? 'warn' : 'info') : 'error');
-              const text = t(p.ok ? 'flows.finished.ok' : (p.aborted ? 'flows.finished.aborted' : 'flows.finished.failed'), { name: p.name });
-              this.log(text, p.ok ? 'ok' : 'error');
-              overlays.toast.show(text, { kind: p.ok ? 'ok' : 'error', action: p.files.length ? { label: t('flows.fetch'), onClick: async () => { const out = await flows.output(p.flowId); if (out) D.require('platform/files').download(out.blob, out.name); } } : undefined });
-            }
-          });
           const showWatches = async () => {
             const n = (await watches.pending()).length;
             this.watchEl.hidden = !n;
@@ -285,9 +270,36 @@
           showUnread().catch((err) => D.log('collab', err));
           // Work at start waits until the page has settled, and never asks for anything.
           setTimeout(() => {
-            flows.runOnStart({ onSkip: (flow, reasons) => this.log(t('flows.start.skipped', { name: flow.name, reason: reasons.join('; ') }) + ' ' + t('flows.start.hint'), 'info') }).catch((err) => D.log('shell', 'flows at start', err));
+            this.flowsOnStart().catch((err) => D.log('shell', 'flows at start', err));
             watches.checkOnStart().catch((err) => D.log('shell', 'watches at start', err));
           }, 1500);
+        }
+        /**
+         * The flows that run at start (data/flows runOnStart). Their group loads only when a flow is marked so: data/flows keeps each
+         * flow as the setting `flow:<id>`, read here without the group.
+         */
+        async flowsOnStart() {
+          if (!D.groups.loaded('flows') && !(await idb.listSettings('flow:')).some((r) => r && r.value && r.value.onStart)) return;
+          await D.ensure(['flows'], () => D.require('data/flows').runOnStart({ onSkip: (flow, reasons) => this.log(t('flows.start.skipped', { name: flow.name, reason: reasons.join('; ') }) + ' ' + t('flows.start.hint'), 'info') }));
+        }
+        /** The flows' question to the person (the step ask, F34 a; a test may put its own answerer in place) and their status bar. */
+        wireFlows() {
+          const flows = D.require('data/flows');
+          flows.setAsker((q) => D.require('ui/ask').ask(q));
+          flows.subscribe((type, p) => {
+            if (type === 'step') {
+              this.flowEl.hidden = false; this.flowStopEl.hidden = false;
+              this.flowEl.lastChild.textContent = t('shell.flow.step', { name: p.name, n: p.index + 1, total: p.total, step: p.label });
+            } else if (type === 'end') {
+              this.flowEl.hidden = true; this.flowStopEl.hidden = true;
+              // A long run with loops logs what failed, the remarks and how it ended, not every round.
+              const lines = p.steps.length > 30 ? p.steps.filter((x, i) => !x.ok || x.warn || i === p.steps.length - 1) : p.steps;
+              for (const x of lines) this.log(`${p.name}: ${x.path ? x.path + ' ' : ''}${t('flows.step.' + x.type)}: ${x.message}`, x.ok ? (x.warn ? 'warn' : 'info') : 'error');
+              const text = t(p.ok ? 'flows.finished.ok' : (p.aborted ? 'flows.finished.aborted' : 'flows.finished.failed'), { name: p.name });
+              this.log(text, p.ok ? 'ok' : 'error');
+              overlays.toast.show(text, { kind: p.ok ? 'ok' : 'error', action: p.files.length ? { label: t('flows.fetch'), onClick: async () => { const out = await flows.output(p.flowId); if (out) D.require('platform/files').download(out.blob, out.name); } } : undefined });
+            }
+          });
         }
 
         /** Network indicator: lit while real network requests are in flight. */

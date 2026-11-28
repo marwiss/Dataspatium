@@ -13,9 +13,9 @@
     const FORMAT_MODULES = {
       'dataspatium-api/1': { module: 'api/connectors', kind: 'api' },
       'dataspatium-viz/1': { module: 'viz/charts', kind: 'chart' },
-      'dataspatium-dash/1': { module: 'viz/dashboards', kind: 'dashboard' },
+      'dataspatium-dash/1': { module: 'viz/dashboards', kind: 'dashboard', group: 'draw' },
       'dataspatium-doc/1': { module: 'docgen/documents', kind: 'document' },
-      'dataspatium-notebook/1': { module: 'analysis/notebooks', kind: 'notebook' },
+      'dataspatium-notebook/1': { module: 'analysis/notebooks', kind: 'notebook', group: 'docgen' },
     };
 
     /** A file name from the URL path, with an extension from the content type when the path has none. */
@@ -69,7 +69,8 @@
       const format = configFormat(text);
       if (!format) throw new Error(D.t('url.err.notconfig'));
       const entry = FORMAT_MODULES[format];
-      const record = await D.require(entry.module).importJson(text);
+      // A dashboard or a notebook is read by a module of a group (D.ensure(['draw']) or D.ensure(['docgen']), src/boot.js).
+      const record = await D.ensure(entry.group ? [entry.group] : [], () => D.require(entry.module).importJson(text));
       return { format, kind: entry.kind, record };
     }
 

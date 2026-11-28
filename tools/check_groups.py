@@ -44,6 +44,13 @@ FORBIDDEN = [
     'src/analysis/federated.js', 'src/analysis/clash.js', 'src/data/ifc-new.js', 'src/data/ocr.js',
     # The exports that follow what a dataset is.
     'src/io/export-kinds.js', 'src/io/exporters/', 'src/docgen/quality.js',
+    # What draws (draw), the documents and notebooks (docgen), and the flows with the commands (flows).
+    'src/viz/vega-builder.js', 'src/viz/vega-render.js', 'src/viz/d3-templates.js', 'src/viz/graph-draw.js', 'src/viz/model-draw.js',
+    'src/viz/render.js', 'src/viz/plotly.js', 'src/viz/code-charts.js', 'src/viz/batch.js', 'src/viz/pptx.js', 'src/viz/dashboards.js',
+    'src/viz/suggest.js', 'src/engines/ifc/', 'src/analysis/clash-core.js', 'src/analysis/model.js', 'src/docgen/template.js',
+    'src/docgen/builders.js', 'src/docgen/builders-office.js', 'src/docgen/findings.js', 'src/docgen/generate.js',
+    'src/analysis/notebooks.js', 'src/analysis/climate.js', 'src/analysis/starters.js', 'src/data/flows.js', 'src/data/conditions.js',
+    'src/data/commands.js', 'src/ui/flows/',
 ]
 PATH = re.compile(r"'((?:src|vendor|presets|tests)/[^']+\.js)'")
 DEFINE = re.compile(r"(?<![\w$])(?:D|Dataspatium|globalThis\.Dataspatium)\.define\(\s*'([^']+)'\s*,\s*(\[[^\]]*\])?", re.S)

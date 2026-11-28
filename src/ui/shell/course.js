@@ -14,8 +14,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/course', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/icons', 'data/datasets', 'data/recipes', 'io/import', 'viz/charts', 'viz/vega-builder', 'presets'],
-    (base, basic, overlays, icons, datasets, recipes, importer, charts, builder, presets) => {
+  D.define('ui/course', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/icons', 'data/datasets', 'data/recipes', 'io/import', 'viz/charts', 'presets'],
+    (base, basic, overlays, icons, datasets, recipes, importer, charts, presets) => {
       const { h, t, i18n } = base;
       const KEY = 'dataspatium.course';
       const EXAMPLE = 'befolkning-kommuner-2024';
@@ -220,8 +220,11 @@
           return ex;
         }
 
-        /** The bar chart of the course: population per county, largest first. */
-        function countyChart(ex, columns) {
+        /**
+         * The bar chart of the course: population per county, largest first.
+         * @param {any} ex @param {any[]} columns @param {any} builder viz/vega-builder (the group 'draw', src/boot.js)
+         */
+        function countyChart(ex, columns, builder) {
           const state = builder.defaultState('barh', columns);
           const lan = columns.find((c) => c.name === 'lan');
           const pop = columns.find((c) => c.name === 'folkmangd');
@@ -248,7 +251,7 @@
             handOver = { pendingCode: { lang: id, code: id === 'sql' ? sqlCode() : rCode(), run: true } };
           } else if (id === 'viz') {
             const mine = (await charts.list(ex.id)).find((c) => c.name === t('course.viz.chart'));
-            const chart = mine || await charts.save(countyChart(ex, await datasets.columns(ex.id)));
+            const chart = mine || await charts.save(countyChart(ex, await datasets.columns(ex.id), await D.ensure(['draw'], () => D.require('viz/vega-builder'))));
             handOver = { openChartId: chart.id };
           } else if (id === 'search') {
             handOver = { selectedId: ex.id, pendingSearch: { text: QUERY, at: Date.now() } };

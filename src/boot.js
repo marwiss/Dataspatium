@@ -236,37 +236,18 @@
     'src/api/connectors.js',
     'src/api/graph-source.js',
     'src/api/bridge.js',
+    'src/api/remote.js',
     // Visualisation
     'src/viz/locale.js',
     'src/viz/theme.js',
     'src/viz/data.js',
-    'src/viz/vega-builder.js',
-    'src/viz/vega-render.js',
-    'src/viz/d3-templates.js',
     'src/viz/export.js',
     'src/viz/charts.js',
     'src/viz/orthophotos.js',
     'src/viz/leaflet.js',
-    'src/viz/graph-draw.js',
-    'src/analysis/clash-core.js',
-    'src/engines/ifc/ifc-engine.js',
-    'src/viz/model-draw.js',
-    'src/analysis/model.js',
-    'src/viz/render.js',
-    'src/viz/plotly.js',
-    'src/viz/code-charts.js',
-    'src/viz/batch.js',
-    'src/viz/pptx.js',
-    'src/viz/dashboards.js',
     // Documents
-    'src/docgen/template.js',
     'src/docgen/markdown.js',
-    'src/docgen/builders.js',
-    'src/docgen/builders-office.js',
     'src/docgen/documents.js',
-    'src/docgen/findings.js',
-    'src/docgen/generate.js',
-    'src/analysis/notebooks.js',
     // UI: language, design, components
     'src/ui/design/theme.js',
     'src/ui/design/fonts.js',
@@ -291,10 +272,6 @@
     'src/ui/shell/dataset-list.js',
     'src/ui/shell/command-palette.js',
     'src/ui/shell/course.js',
-    'src/data/flows.js',
-    'src/data/conditions.js',
-    'src/data/commands.js',
-    'src/api/remote.js',
     'src/data/field-collect.js',
     'src/data/layer-new.js',
     'src/data/watches.js',
@@ -308,14 +285,11 @@
     'src/data/facets.js',
     'src/data/version-diff.js',
     'src/ui/kinds/sketches.js',
-    'src/analysis/climate.js',
     'src/data/collab.js',
     'src/data/library.js',
     'src/data/codelists.js',
     'src/data/dcat.js',
-    'src/analysis/starters.js',
     'src/viz/plan-map.js',
-    'src/viz/suggest.js',
     'src/ui/soka/place-form.js',
     'src/ui/library/library-view.js',
     'src/data/share-scan.js',
@@ -329,7 +303,6 @@
     'src/ui/field/mobile-source.js',
     'src/ui/import/source-forms.js',
     'src/ui/modes/inhamta.js',
-    'src/ui/flows/flows-view.js',
     'src/ui/modes/hantera.js',
     'src/app.js',
     'src/data/field-form.js',
@@ -357,18 +330,15 @@
       'src/ui/bearbeta/issue-fields.js',
       'src/data/ifc-validation.js',
     ] },
-    // A dataset's page in Hantera (and Kontrollera): its picture, the cards with what it is, its health and its checks, the
-    // federated model, its comments and where it comes from; Hantera awaits the group before it draws the page.
+    // A dataset's page in Hantera (and Kontrollera): its picture, the cards with what it is, its health and its checks, its comments
+    // and where it comes from (which awaits the flows for what is made of it); Hantera awaits the group before it draws the page.
     { name: 'cards', needs: ['issues'], scripts: [
       'src/data/kind-health.js',
       'src/data/provenance.js',
-      'src/analysis/clash.js',
-      'src/analysis/federated.js',
       'src/ui/kinds/dataset-picture.js',
       'src/ui/kinds/provenance-view.js',
       'src/ui/kinds/comment-block.js',
       'src/ui/kinds/insight-cards.js',
-      'src/ui/kinds/federated-card.js',
     ] },
     // A new IFC model (Inhämta's source Ny modell): the model's first steps, its responsible party and the AI's writing tools they use.
     { name: 'model-new', needs: [], scripts: [
@@ -382,9 +352,51 @@
       'src/data/ocr.js',
       'src/ui/kinds/ocr-dialog.js',
     ] },
+    // What draws a chart, a map's picture, a graph or a model (Vega, D3, Plotly, the IFC engine), and the dashboards and batches made
+    // of charts; for every mode beyond the start, and for the start's code that draws or saves a picture (it awaits the group).
+    { name: 'draw', needs: ['issues'], scripts: [
+      'src/viz/vega-builder.js',
+      'src/viz/vega-render.js',
+      'src/viz/d3-templates.js',
+      'src/viz/graph-draw.js',
+      'src/analysis/clash-core.js',
+      'src/engines/ifc/ifc-engine.js',
+      'src/viz/model-draw.js',
+      'src/analysis/model.js',
+      'src/viz/render.js',
+      'src/viz/plotly.js',
+      'src/viz/code-charts.js',
+      'src/viz/batch.js',
+      'src/viz/pptx.js',
+      'src/viz/dashboards.js',
+      'src/viz/suggest.js',
+      // Clashes and the federated model, drawn with the IFC engine (Kontrollera and Analysera).
+      'src/analysis/clash.js',
+      'src/analysis/federated.js',
+    ] },
+    // Documents from templates (DOCX, ODT, PDF, findings and the climate report; Markdown stays at start for the handbook) and the notebooks.
+    { name: 'docgen', needs: ['draw'], scripts: [
+      'src/docgen/template.js',
+      'src/docgen/builders.js',
+      'src/docgen/builders-office.js',
+      'src/analysis/climate.js',
+      'src/docgen/findings.js',
+      'src/docgen/generate.js',
+      'src/analysis/starters.js',
+      'src/analysis/notebooks.js',
+    ] },
+    // Flows and the app's commands, with Hantera's page for them; the shell wires its listeners when the group loads
+    // (D.groups.whenLoaded) and loads it at start only when a flow runs at start. Styrning utifrån (api/remote) stays at start
+    // and loads the group when the switch goes on and a bridge answers.
+    { name: 'flows', needs: ['draw', 'docgen'], scripts: [
+      'src/data/conditions.js',
+      'src/data/flows.js',
+      'src/data/commands.js',
+      'src/ui/flows/flows-view.js',
+    ] },
     // The exports that follow what a dataset is (io/export-kinds: KML, GPX, GeoPackage, a contact sheet, a plan's sheet and delivery,
     // a model's glTF and PDF, the quality report); io/export stays at start and awaits the group for them.
-    { name: 'export', needs: [], scripts: [
+    { name: 'export', needs: ['draw', 'docgen'], scripts: [
       'src/docgen/quality.js',
       'src/io/export-kinds.js',
       'src/io/exporters/plan-delivery.js',
@@ -456,7 +468,7 @@
       'src/ui/bearbeta/model-issues.js',
       'src/ui/share/change-proposal.js',
     ] },
-    { name: 'ai-tools', needs: ['families'], scripts: [
+    { name: 'ai-tools', needs: ['families', 'draw'], scripts: [
       'src/api/bsdd.js',
       'src/ai/stream.js',
       'src/ai/providers.js',
@@ -465,7 +477,7 @@
       'src/ai/ids-writer.js',
       'src/ui/api/profile-card.js',
     ] },
-    { name: 'sources', needs: ['ai-tools', 'families'], scripts: [
+    { name: 'sources', needs: ['ai-tools', 'families', 'draw'], scripts: [
       'src/data/guides.js',
       'src/ui/guides/guides-view.js',
       'src/api/families/opencde-manage.js',
@@ -493,7 +505,7 @@
       'src/engines/raster.js',
       'src/data/raster.js',
     ] },
-    { name: 'bearbeta', needs: ['plan', 'cards', 'model-new', 'ocr'], scripts: [
+    { name: 'bearbeta', needs: ['plan', 'cards', 'model-new', 'ocr', 'draw', 'docgen'], scripts: [
       'src/analysis/text.js',
       'src/analysis/images.js',
       'src/data/graph-ops.js',
@@ -529,7 +541,7 @@
       'src/ui/kinds/row-pictures.js',
       'src/ui/modes/bearbeta.js',
     ] },
-    { name: 'soka', needs: [], scripts: [
+    { name: 'soka', needs: ['draw'], scripts: [
       'src/ui/soka/query-tab.js',
       'src/ui/modes/soka.js',
     ] },
@@ -547,6 +559,7 @@
       'src/ui/bearbeta/plan-ai.js',
     ] },
     { name: 'kontrollera', needs: ['bearbeta'], scripts: [
+      'src/ui/kinds/federated-card.js',
       'src/ui/modes/kontrollera.js',
     ] },
     { name: 'analysera', needs: ['bearbeta'], scripts: [
@@ -586,7 +599,7 @@
       'src/ui/docs/document-panel.js',
       'src/ui/modes/exportera.js',
     ] },
-    { name: 'dela', needs: ['issues'], scripts: [
+    { name: 'dela', needs: ['issues', 'draw', 'docgen'], scripts: [
       'src/platform/p2p.js',
       'src/ui/share/devices-panel.js',
       'src/docgen/viewers.js',
@@ -597,7 +610,7 @@
       'src/ui/share/qr.js',
       'src/ui/modes/dela.js',
     ] },
-    { name: 'assistant', needs: ['ai'], scripts: [
+    { name: 'assistant', needs: ['ai', 'flows'], scripts: [
       'src/ai/assistant.js',
       'src/ui/assistant/assistant-panel.js',
     ] },

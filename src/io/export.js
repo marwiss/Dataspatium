@@ -179,7 +179,7 @@
       }
       if (format === 'model-svg') {
         const meta = await datasets.get(id);
-        const blob = await D.require('viz/model-draw').toBlob({ kind: 'model', datasetId: id, name: meta ? meta.name : '' }, 'svg', { width: 1600, height: 1200 });
+        const blob = await D.ensure(['draw'], () => D.require('viz/model-draw').toBlob({ kind: 'model', datasetId: id, name: meta ? meta.name : '' }, 'svg', { width: 1600, height: 1200 }));
         return { blob };
       }
       const properties = format === 'model-properties';

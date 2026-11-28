@@ -291,7 +291,8 @@
       async function board() {
         state.busy = true; state.error = ''; await draw();
         try {
-          const dash = await D.require('viz/suggest').issueBoard(ds);
+          // The dashboards are the group 'draw' (src/boot.js).
+          const dash = await D.ensure(['draw'], () => D.require('viz/suggest').issueBoard(ds));
           shell.log(t('bcf.card.board.done', { name: dash.name }), 'ok');
           store.set({ openDashboardId: dash.id });
           shell.activate('visualisera');
