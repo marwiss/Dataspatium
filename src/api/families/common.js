@@ -15,8 +15,11 @@
      *   a refresh by a flow at start, which asks for nothing
      */
     async function jsonRequest(connector, req, options) {
-      const prepared = await auth.apply(connector, req, { ask: options.ask });
-      const res = await http.request(Object.assign(prepared, { rateKey: connector.id, rateLimit: connector.rateLimit, cors: connector.cors, perHost: !!connector.perHost, signal: options.signal, ask: options.ask }));
+      const send = async (r) => http.request(Object.assign(await auth.apply(connector, r, { ask: options.ask }), { rateKey: connector.id, rateLimit: connector.rateLimit, cors: connector.cors, perHost: !!connector.perHost, signal: options.signal, ask: options.ask }));
+      let res = await send(req);
+      // A service that gives its JSON only under another media type answers 406 to the one asked for (Lantmäteriet's NGP search):
+      // ask once more for anything, and read the answer as JSON.
+      if (res.status === 406 && req.headers && req.headers.Accept !== '*/*') res = await send(Object.assign({}, req, { headers: Object.assign({}, req.headers, { Accept: '*/*' }) }));
       if (!res.ok) throw http.httpError(res, connector.name);
       try { return JSON.parse(res.text); } catch (_e) { throw new Error(D.t('api.err.notjson', { name: connector.name })); }
     }
@@ -30,10 +33,11 @@
     /**
      * POST a JSON body. `options.contentType` is for services whose CORS preflight refuses application/json (PxWeb v1 takes the
      * same body as text/plain, which needs no preflight).
-     * @param {any} connector @param {string} url @param {any} body @param {{signal?: AbortSignal, contentType?: string}} [options]
+     * `options.accept` as for getJson (GeoJSON from a search).
+     * @param {any} connector @param {string} url @param {any} body @param {{signal?: AbortSignal, contentType?: string, accept?: string}} [options]
      */
     function postJson(connector, url, body, options = {}) {
-      return jsonRequest(connector, { url, method: 'POST', headers: { Accept: 'application/json', 'Content-Type': options.contentType || 'application/json' }, body: JSON.stringify(body) }, options);
+      return jsonRequest(connector, { url, method: 'POST', headers: { Accept: options.accept || 'application/json', 'Content-Type': options.contentType || 'application/json' }, body: JSON.stringify(body) }, options);
     }
     /** The cell limit per fetch: the connector's own, or the family's default. @param {any} connector @param {number} fallback */
     function maxCells(connector, fallback) { return (connector.family && connector.family.maxCells) || fallback; }

@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/api/geodata-view', ['ui/base', 'ui/basic', 'ui/icons', 'ui/api/endpoint-form', 'api/families/geodata', 'api/families/databases', 'data/plan-nordic', 'io/importers/detaljplan', 'api/ngp-plans', 'ui/api/whole-plans'], (base, basic, icons, endpointForm, geodata, databases, nordic, detaljplanImp, ngp, wholePlans) => {
+  D.define('ui/api/geodata-view', ['ui/base', 'ui/basic', 'ui/icons', 'ui/api/endpoint-form', 'api/families/geodata', 'api/families/databases', 'data/plan-nordic', 'io/importers/detaljplan', 'api/ngp-plans', 'ui/api/whole-plans', 'api/secrets', 'api/auth'], (base, basic, icons, endpointForm, geodata, databases, nordic, detaljplanImp, ngp, wholePlans, secrets, auth) => {
     const { h, t, i18n, replace } = base;
     const MAX_LIST = 400;
 
@@ -216,7 +216,14 @@
       function inspector() { return inspectEl; }
       /** Presets ship without layers: the first visit reads them from the service. */
       function start() { render(); if (!layers().length && !state.refreshed && !state.error) discover(); }
-      function destroy() { if (whole) whole.destroy(); }
+      // A key given after a failed first read (no key yet, 401): read the layers again, which for the NGP are the municipalities.
+      let hadKey = auth.hasCredentials(connector);
+      const unsubscribe = secrets.subscribe(() => {
+        const has = auth.hasCredentials(connector);
+        if (has && !hadKey && !layers().length && !state.loading) { state.error = ''; state.refreshed = false; discover(); }
+        hadKey = has;
+      });
+      function destroy() { unsubscribe(); if (whole) whole.destroy(); }
       return { el, start, state, discover, fetchPlan, whole: wholeView, inspector, destroy };
     }
     return { create };

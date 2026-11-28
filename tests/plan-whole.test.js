@@ -402,6 +402,7 @@
       assert.deepEqual(bodies.map((b) => Object.keys(b.query).sort().join(',')).sort(), ['detaljplan.beteckning,feature.typ', 'detaljplan.namn,feature.typ']);
       assert.deepEqual(bodies.find((b) => b.query['detaljplan.namn']), { limit: ngp.LIST, query: { 'feature.typ': { eq: 'detaljplan' }, 'detaljplan.namn': { contains: 'östergöta' } }, collections: [KOMMUN] });
       assert.ok(posts.every((s) => s.headers.Authorization === 'Bearer ngp-token'), 'the token on the searches');
+      assert.ok(posts.every((s) => /^application\/geo\+json/.test(String(s.headers.Accept))), 'GeoJSON asked for first, as the service answers 406 to plain JSON: ' + posts.map((s) => s.headers.Accept).join(' | '));
       // The token: client id and secret in the form body (client_secret_post), no Authorization header on that request.
       const tok = served.find((s) => /\/ngp\/token$/.test(s.url));
       assert.ok(tok && !tok.headers.Authorization, 'no Authorization header to the token URL');
@@ -541,6 +542,27 @@
       assert.equal(q.importer, 'detaljplan'); assert.ok(!q.planMany);
       return 'ok';
     } finally { for (const id of ids) await datasets.remove(id).catch(() => {}); }
+  });
+
+  test('plan-whole: a service that answers 406 to the media type asked for is asked once more for anything, for a search and for its layers', async (assert) => {
+    // Lantmäteriet's NGP search answered 406 "Content type is not acceptable" to Accept: application/json alone (Martin's test 2026-11-28).
+    const strict = (u, seen) => (String(seen.headers && seen.headers.Accept) === '*/*' ? { collections: [{ id: '2281', title: 'Sundsvalls kommun' }], ok: true } : { status: 406, body: '{"code":"406","description":"Content type is not acceptable"}' });
+    const connector = { id: 'test-strict-406', name: 'Strikt tjänst', baseUrl: BASE + '/strict406', auth: { type: 'none' } };
+    try {
+      serve('tests/geo/strict406/x', strict);
+      const asks = () => served.filter((s) => /strict406/.test(s.url));
+      served.length = 0;
+      const a = await withBodies(() => D.require('api/families/common').postJson(connector, BASE + '/strict406/x', { q: 1 }));
+      assert.ok(a.ok && asks().length === 2 && asks()[0].headers.Accept === 'application/json' && asks()[1].headers.Accept === '*/*', 'the POST asked again: ' + asks().map((s) => s.headers.Accept).join(' | '));
+      served.length = 0;
+      const b = await withBodies(() => D.require('api/families/databases').getJson(connector, BASE + '/strict406/x'));
+      assert.ok(b.ok && asks().length === 2 && asks()[1].headers.Accept === '*/*', 'the layer list asked again');
+      served.length = 0;
+      let message = '';
+      serve('tests/geo/strict406/x', () => ({ status: 406, body: '{"code":"406"}' }));
+      try { await withBodies(() => D.require('api/families/common').getJson(connector, BASE + '/strict406/x')); } catch (err) { message = err.message; }
+      assert.ok(/406/.test(message) && asks().length === 2, 'asked twice, then the service\'s answer: ' + message);
+    } finally { D.net.unvirtual('tests/geo/strict406/x'); }
   });
 
   // ---- the real Sundsvall service (only with ?live=plans) --------------------------------------------------------------

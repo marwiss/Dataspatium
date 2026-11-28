@@ -176,6 +176,8 @@
     // ---- the NGP API -----------------------------------------------------------------------------------------------
     const base = (connector) => str(connector.baseUrl).replace(/\/+$/, '');
     const searchUrl = (connector) => `${base(connector)}/search?crs=${encodeURIComponent(CRS84)}`;
+    /** What a search answers with (a STAC item search gives GeoJSON; Lantmäteriet's answers 406 to plain JSON alone). */
+    const GEOJSON = 'application/geo+json, application/json;q=0.9';
     /** The national specification's file of a plan among an item's assets (role detaljplan), or ''. */
     function assetOf(item) {
       const assets = item && item.assets && typeof item.assets === 'object' ? Object.values(item.assets) : [];
@@ -197,7 +199,7 @@
       const term = str(text).trim();
       if (!term && !options.collection) throw new Error(t('plan.whole.need'));
       const body = (field) => Object.assign({ limit: LIST, query: Object.assign({ 'feature.typ': { eq: 'detaljplan' } }, field ? { [field]: { contains: term } } : {}) }, options.collection ? { collections: [options.collection] } : {});
-      const answers = await Promise.all((term ? ['detaljplan.namn', 'detaljplan.beteckning'] : ['']).map((f) => common.postJson(connector, searchUrl(connector), body(f), { signal: options.signal })));
+      const answers = await Promise.all((term ? ['detaljplan.namn', 'detaljplan.beteckning'] : ['']).map((f) => common.postJson(connector, searchUrl(connector), body(f), { signal: options.signal, accept: GEOJSON })));
       const seen = new Set(); const plans = []; let more = false;
       for (const a of answers) {
         const feats = a && Array.isArray(a.features) ? a.features : [];
@@ -236,7 +238,7 @@
       let body = Object.assign({ limit: 1000, query: { [ID]: { eq: hit.id } } }, hit.collection ? { collections: [hit.collection] } : {});
       for (let page = 1; url && page <= 50; page++) {
         progress({ step: 'objects', page });
-        const data = method === 'GET' ? await common.getJson(connector, url, { signal: options.signal }) : await common.postJson(connector, url, body, { signal: options.signal });
+        const data = method === 'GET' ? await common.getJson(connector, url, { signal: options.signal, accept: GEOJSON }) : await common.postJson(connector, url, body, { signal: options.signal, accept: GEOJSON });
         const feats = data && Array.isArray(data.features) ? data.features : [];
         features.push(...feats.filter((f) => f && f.properties && f.properties.detaljplan && str(f.properties.detaljplan.objektidentitet) === hit.id));
         // The next page (STAC: a link with its method and body), on the API's own host only, so that the key goes nowhere else.

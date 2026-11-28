@@ -423,7 +423,7 @@ Dataspatium.assets.addEntries({
  "presets/geodata/services.json": {
   "file": "presets/geodata/services.json.js",
   "encoding": "text",
-  "size": 32234,
+  "size": 32427,
   "library": "dataspatium"
  },
  "presets/ids/SE-Dataspatium_Avfallshantering.ids": {
