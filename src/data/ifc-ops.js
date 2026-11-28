@@ -20,7 +20,8 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('data/ifc-ops', ['data/operations', 'data/datasets', 'data/model'], (ops, datasets, model) => {
-    const bridge = () => D.require('data/python-bridge').bridge;
+    /** The Python bridge, loaded with the group 'engines' (src/boot.js) by the first step that needs it. */
+    const bridge = () => D.ensure(['engines'], () => D.require('data/python-bridge').bridge);
     const lines = (prefix, text) => String(text).split('\n').map((l) => prefix + l);
 
     /** The model dataset of the operation (IFC, not DXF). */
@@ -46,14 +47,14 @@
       params: [{ name: 'code', type: 'code', language: 'python', required: true }],
       async prepare(ctx, p) {
         const meta = await modelOf(ctx);
-        const res = await bridge().runIfcStep(String(p.code), await ctx.engine.export(), { name: meta.name, ask: ctx.ask });
+        const res = await (await bridge()).runIfcStep(String(p.code), await ctx.engine.export(), { name: meta.name, ask: ctx.ask });
         ctx._ifc = { bytes: res.bytes, info: res.info, fileName: fileNameOf(meta, res.info) };
       },
       apply: (ctx) => take(ctx),
       /** Runs the code on the model and tells what came out, without touching the dataset. */
       async preview(ctx, p) {
         const meta = await modelOf(ctx);
-        const res = await bridge().runIfcStep(String(p.code), await ctx.engine.export(), { name: meta.name, ask: ctx.ask });
+        const res = await (await bridge()).runIfcStep(String(p.code), await ctx.engine.export(), { name: meta.name, ask: ctx.ask });
         const info = res.info || {};
         return { rows: Number(info.elements) || 0, log: res.log, note: D.t('op.ifc_python.preview', { elements: Number(info.elements) || 0, entities: Number(info.entities) || 0, kb: Math.round(res.bytes.byteLength / 1024) }) };
       },
@@ -68,14 +69,14 @@
       async prepare(ctx, p) {
         const meta = await modelOf(ctx);
         if (!(await datasets.get(p.table))) throw new Error(D.t('op.err.ifc.notable'));
-        const res = await bridge().runIfcApply(await ctx.engine.export(), await datasets.exportBytes(p.table), String(p.key || 'guid'), { ask: ctx.ask });
+        const res = await (await bridge()).runIfcApply(await ctx.engine.export(), await datasets.exportBytes(p.table), String(p.key || 'guid'), { ask: ctx.ask });
         ctx._ifc = { bytes: res.bytes, info: res.info, fileName: fileNameOf(meta, res.info) };
       },
       apply: (ctx) => take(ctx),
       async preview(ctx, p) {
         await modelOf(ctx);
         if (!(await datasets.get(p.table))) throw new Error(D.t('op.err.ifc.notable'));
-        const res = await bridge().runIfcApply(await ctx.engine.export(), await datasets.exportBytes(p.table), String(p.key || 'guid'), { ask: ctx.ask });
+        const res = await (await bridge()).runIfcApply(await ctx.engine.export(), await datasets.exportBytes(p.table), String(p.key || 'guid'), { ask: ctx.ask });
         const info = res.info || {};
         return { rows: Number(info.changed) || 0, log: res.log, note: D.t('op.ifc_apply_table.preview', { changed: Number(info.changed) || 0, rows: Number(info.rows) || 0 }) };
       },
@@ -90,7 +91,7 @@
       params: [{ name: 'changes', type: 'text', required: true }, { name: 'provenance', type: 'text' }],
       async prepare(ctx, p) {
         const meta = await modelOf(ctx);
-        const res = await bridge().runIfcChangeset(parseChanges(p.changes), await ctx.engine.export(), { name: meta.name, express: true, ask: ctx.ask });
+        const res = await (await bridge()).runIfcChangeset(parseChanges(p.changes), await ctx.engine.export(), { name: meta.name, express: true, ask: ctx.ask });
         ctx._ifc = { bytes: res.bytes, info: res.info, fileName: fileNameOf(meta, res.info) };
       },
       // The refusal in apply, whose failure rolls the step back and takes it off the undo stack.
@@ -108,7 +109,7 @@
       async prepare(ctx, p) {
         const meta = await modelOf(ctx);
         const op = Object.assign(typeof p.party === 'string' ? JSON.parse(p.party) : p.party, { tool: 'set_responsible_party' });
-        const res = await bridge().runIfcChangeset([op], await ctx.engine.export(), { name: meta.name, express: true, ask: ctx.ask });
+        const res = await (await bridge()).runIfcChangeset([op], await ctx.engine.export(), { name: meta.name, express: true, ask: ctx.ask });
         ctx._ifc = { bytes: res.bytes, info: res.info, fileName: fileNameOf(meta, res.info) };
       },
       async apply(ctx) { refuseExpress((ctx._ifc && ctx._ifc.info) || {}); return take(ctx); },
@@ -162,7 +163,7 @@
       const meta = await datasets.get(datasetId);
       if (!meta || !model.isModel(meta) || model.isDxf(meta)) throw new Error(D.t('op.err.ifc.notmodel'));
       const handle = await datasets.ensureOpen(datasetId);
-      const res = await bridge().runIfcChangeset(parseChanges(changes), await handle.engine.export(), Object.assign({ name: meta.name }, options && options.ids ? { ids: options.ids } : {}));
+      const res = await (await bridge()).runIfcChangeset(parseChanges(changes), await handle.engine.export(), Object.assign({ name: meta.name }, options && options.ids ? { ids: options.ids } : {}));
       return { bytes: res.bytes, report: res.info || {}, log: res.log || [] };
     }
     /**
@@ -175,7 +176,7 @@
       const meta = await datasets.get(datasetId);
       if (!meta || !model.isModel(meta) || model.isDxf(meta)) throw new Error(D.t('op.err.ifc.notmodel'));
       const handle = await datasets.ensureOpen(datasetId);
-      const out = await bridge().runIfcTopology(await handle.engine.export());
+      const out = await (await bridge()).runIfcTopology(await handle.engine.export());
       return Array.isArray(out) ? out : [];
     }
     /** The model dataset an IFC tool reads (IFC, not DXF), or the error the person can act on. @param {string} datasetId */
@@ -192,7 +193,7 @@
      */
     async function classSearch(datasetId, query, limit) {
       const meta = await modelMeta(datasetId);
-      const out = await bridge().runIfcClassSearch(String((meta.model && meta.model.schema) || 'IFC4'), String(query || ''), limit);
+      const out = await (await bridge()).runIfcClassSearch(String((meta.model && meta.model.schema) || 'IFC4'), String(query || ''), limit);
       return Array.isArray(out) ? out : [];
     }
     /**
@@ -203,7 +204,7 @@
     async function classReportOf(datasetId) {
       await modelMeta(datasetId);
       const handle = await datasets.ensureOpen(datasetId);
-      return (await bridge().runIfcClassReport(await handle.engine.export())) || {};
+      return (await (await bridge()).runIfcClassReport(await handle.engine.export())) || {};
     }
     /**
      * The model's basic requirements (the card Grunduppgifter; python/ `_ifc_basics`): per check its status, facts and faults with
@@ -212,7 +213,7 @@
     async function basicsOf(datasetId) {
       await modelMeta(datasetId);
       const handle = await datasets.ensureOpen(datasetId);
-      return (await bridge().runIfcBasics(await handle.engine.export())) || {};
+      return (await (await bridge()).runIfcBasics(await handle.engine.export())) || {};
     }
     /**
      * The measures edit_element reads of elements, for the read tool get_parameters (python/ `_ChangeSet.parameters`): per element
@@ -223,7 +224,7 @@
     async function parametersOf(datasetId, ids) {
       await modelMeta(datasetId);
       const handle = await datasets.ensureOpen(datasetId);
-      const out = await bridge().runIfcParameters(await handle.engine.export(), ids);
+      const out = await (await bridge()).runIfcParameters(await handle.engine.export(), ids);
       return Array.isArray(out) ? out : [];
     }
     /** The recipe steps that change a model's file (ifc_stored, the server's own version, is not one). */
@@ -257,7 +258,7 @@
       await modelMeta(datasetId);
       const own = await model.original(datasetId);
       if (!own) throw new Error(D.t('op.err.ifc.notmodel'));
-      const out = (await bridge().runIfcProposal(baseBytes, own.bytes)) || {};
+      const out = (await (await bridge()).runIfcProposal(baseBytes, own.bytes)) || {};
       const un = out.unexpressed || {};
       return { changes: Array.isArray(out.changes) ? out.changes : [], truncated: !!out.truncated, instances: Number(out.instances) || 0,
         unexpressed: { created: Number(un.created) || 0, deleted: Number(un.deleted) || 0, relations: Number(un.relations) || 0, geometry: Number(un.geometry) || 0 } };

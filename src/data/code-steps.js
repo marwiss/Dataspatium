@@ -16,7 +16,8 @@
     const CHUNK = 20000;
     const LABEL = { python: 'Python', r: 'R' };
 
-    function bridgeFor(lang) { return D.require(lang === 'python' ? 'data/python-bridge' : 'data/r-bridge').bridge; }
+    /** The bridge of R or Python, the group 'engines' (src/boot.js), loaded by the first code step. @param {string} lang */
+    function bridgeFor(lang) { return D.ensure(['engines'], () => D.require(lang === 'python' ? 'data/python-bridge' : 'data/r-bridge').bridge); }
 
     /** Column records of a step result (the same `_columns` table that dm_write() writes). */
     async function resultColumns(engine) {
@@ -35,7 +36,7 @@
      */
     async function runCode(lang, ctx, code, options = {}) {
       const bytes = await ctx.engine.export();
-      const res = await bridgeFor(lang).runStep(String(code), bytes, { limit: options.limit, name: options.name, ask: ctx.ask });
+      const res = await (await bridgeFor(lang)).runStep(String(code), bytes, { limit: options.limit, name: options.name, ask: ctx.ask });
       const tmp = new sqlite.SqliteEngine();
       await tmp.start();
       await tmp.open(res.bytes);

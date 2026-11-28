@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/shell', ['ui/components', 'ui/base', 'ui/icons', 'ui/basic', 'ui/overlays', 'ui/theme', 'ui/state', 'ui/dataset-list', 'data/datasets', 'data/workspace', 'io/import', 'io/export', 'platform/files', 'platform/storage/idb', 'ui/command-palette', 'ui/course', 'data/r-bridge', 'data/python-bridge', 'data/selection', 'platform/tier'], (_components, base, icons, basic, overlays, theme, stateMod, datasetList, datasets, workspace, importer, exporter, files, idb, paletteMod, courseMod, rBridge, pyBridge, selectionMod, tier) => {
+  D.define('ui/shell', ['ui/components', 'ui/base', 'ui/icons', 'ui/basic', 'ui/overlays', 'ui/theme', 'ui/state', 'ui/dataset-list', 'data/datasets', 'data/workspace', 'io/import', 'io/export', 'platform/files', 'platform/storage/idb', 'ui/command-palette', 'ui/course', 'data/selection', 'platform/tier'], (_components, base, icons, basic, overlays, theme, stateMod, datasetList, datasets, workspace, importer, exporter, files, idb, paletteMod, courseMod, selectionMod, tier) => {
       const { h, t, i18n, replace } = base;
       const MODES = ['inhamta', 'hantera', 'soka', 'bearbeta', 'kontrollera', 'analysera', 'visualisera', 'exportera', 'dela'];
       const MODE_ICONS = { inhamta: 'download', hantera: 'database', soka: 'text-search', bearbeta: 'wand-sparkles', kontrollera: 'list-checks', analysera: 'terminal', visualisera: 'chart-column', exportera: 'file-output', dela: 'share-2' };
@@ -107,8 +107,8 @@
             basic.button({ label: t('shell.toggle.left'), icon: 'panel-left', 'icon-only': true, size: 'sm', variant: 'ghost', onClick: () => this.toggle('left') }),
             basic.button({ label: t('shell.toggle.right'), icon: 'panel-right', 'icon-only': true, size: 'sm', variant: 'ghost', onClick: () => this.toggle('right') }),
             basic.button({ label: t('shell.log'), icon: 'panel-bottom', size: 'sm', variant: 'ghost', onClick: () => this.toggle('drawer') }));
-          this.setEngine('r', rBridge.bridge.state);
-          this.setEngine('python', pyBridge.bridge.state);
+          this.setEngine('r', 'idle');
+          this.setEngine('python', 'idle');
           this.el = h('div', { class: 'dm-shell', 'data-left': 'open', 'data-right': 'open', 'data-drawer': 'closed' },
             h('a', { class: 'dm-skip', href: '#dm-center', text: t('shell.skip'), onclick: (e) => { e.preventDefault(); this.slots.center.focus(); } }),
             h('header', { class: 'dm-topbar' },
@@ -139,8 +139,14 @@
             mq.addEventListener('change', () => this.el.setAttribute('data-' + side, mq.matches ? 'closed' : 'open'));
             if (mq.matches) this.el.setAttribute('data-' + side, 'closed');
           }
-          rBridge.bridge.on((type, payload) => { if (type === 'state') this.setEngine('r', payload.state); });
-          pyBridge.bridge.on((type, payload) => { if (type === 'state') this.setEngine('python', payload.state); });
+          // The engines are the group 'engines' (src/boot.js), loaded when one is first started: the status bar follows them from then.
+          D.groups.whenLoaded('engines', () => {
+            for (const [engine, name] of [['r', 'data/r-bridge'], ['python', 'data/python-bridge']]) {
+              const bridge = D.require(name).bridge;
+              this.setEngine(engine, bridge.state);
+              bridge.on((type, payload) => { if (type === 'state') this.setEngine(engine, payload.state); });
+            }
+          });
           if (D.net && D.net.onActivity) D.net.onActivity((active) => this.setNet(active));
           if (D.assets && D.assets.onProgress) D.assets.onProgress((info, active) => this.showLoading(active));
           // Downloads over the network (components, and the app's files when served by a web server) redraw the same indicator.

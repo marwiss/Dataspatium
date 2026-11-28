@@ -13,7 +13,8 @@
     /** The schemas offered, the default first; the names are the IFC schema identifiers. */
     const SCHEMAS = ['IFC4X3_ADD2', 'IFC4', 'IFC2X3'];
     const DEFAULT_SCHEMA = SCHEMAS[0];
-    const bridge = () => D.require('data/python-bridge').bridge;
+    /** The Python bridge, the group 'engines' (src/boot.js), loaded when the model is made. */
+    const bridge = () => D.ensure(['engines'], () => D.require('data/python-bridge').bridge);
     const clean = (value, fallback) => {
       const text = String(value == null ? '' : value).replace(/\s+/g, ' ').trim().slice(0, 255);
       return text || fallback;
@@ -89,7 +90,7 @@
      */
     async function create(input, options = {}) {
       const s = settings(input);
-      const job = await bridge().runIfcNewModel(s.schema, Object.assign({ project: s.project, site: s.site, building: s.building, storey: s.storey, elevation: s.elevation }, identity(input)), { fileName: fileNameOf(s.name) });
+      const job = await (await bridge()).runIfcNewModel(s.schema, Object.assign({ project: s.project, site: s.site, building: s.building, storey: s.storey, elevation: s.elevation }, identity(input)), { fileName: fileNameOf(s.name) });
       const info = job.info || {};
       if (Number(info.errors) > 0) throw new Error(D.t('newmodel.err.invalid', { n: Number(info.errors) }));
       const fileName = fileNameOf(s.name);

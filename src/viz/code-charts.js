@@ -13,7 +13,8 @@
     const str = (s) => JSON.stringify(String(s === undefined || s === null ? '' : s));
 
     function isCode(kind) { return KINDS.includes(kind); }
-    function bridgeFor(lang) { return D.require(lang === 'python' ? 'data/python-bridge' : 'data/r-bridge').bridge; }
+    /** The bridge of R or Python, the group 'engines' (src/boot.js), loaded by the first chart drawn by code. @param {string} lang */
+    function bridgeFor(lang) { return D.ensure(['engines'], () => D.require(lang === 'python' ? 'data/python-bridge' : 'data/r-bridge').bridge); }
 
     /**
      * Filter clauses of a chart data request ({field, op, value}) as R or pandas statements on `df`.
@@ -73,7 +74,7 @@
     async function toBlob(chart, format, options = {}) {
       const lang = chart.kind;
       if (!isCode(lang)) throw new Error(D.t('viz.err.rkind', { kind: chart.kind }));
-      const bridge = bridgeFor(lang);
+      const bridge = await bridgeFor(lang);
       const code = (chart[lang] && chart[lang].code) || '';
       const res = await bridge.run(prelude(lang, chart.datasetShort || chart.datasetName, options.extraFilters || []) + code, { ask: options.ask });
       const plots = res.entries.filter((e) => e.kind === 'plot' && e.key);

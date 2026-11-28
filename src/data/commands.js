@@ -637,13 +637,13 @@
         name: 'run_r', writes: true,
         description: 'Runs R code in the app\'s R (WebR) with the datasets under /data, as the R console in Analysera; tables written with dm_write() become datasets. Answers the printed output, new datasets and the number of plots.',
         parameters: S.obj({ code: S.str('R code') }),
-        async run(a, ctx = {}) { return codeAnswer(await D.require('data/r-bridge').bridge.run(String(a.code), askOf(ctx))); },
+        async run(a, ctx = {}) { return codeAnswer(await D.ensure(['engines'], () => D.require('data/r-bridge').bridge.run(String(a.code), askOf(ctx)))); },
       });
       define({
         name: 'run_python', writes: true,
         description: 'Runs Python code in the app\'s Python (Pyodide) with the datasets under /data, as the Python console in Analysera; tables written with dm_write() become datasets. Python starts when the person approves. Answers the printed output, new datasets and the number of plots.',
         parameters: S.obj({ code: S.str('Python code') }),
-        async run(a, ctx = {}) { return codeAnswer(await D.require('data/python-bridge').bridge.run(String(a.code), askOf(ctx))); },
+        async run(a, ctx = {}) { return codeAnswer(await D.ensure(['engines'], () => D.require('data/python-bridge').bridge.run(String(a.code), askOf(ctx)))); },
       });
 
       return { define, get, list, tools, validate, run, check, present, files, take, operationSchema, MAX_ROWS };

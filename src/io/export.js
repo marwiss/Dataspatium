@@ -291,7 +291,8 @@
       const writer = R_WRITERS[format];
       if (!writer) throw new Error(D.t('export.err.rformat', { format }));
       const meta = await datasets.get(id);
-      const bridge = D.require('data/r-bridge').bridge;
+      // The R engine is the group 'engines' (src/boot.js).
+      const bridge = await D.ensure(['engines'], () => D.require('data/r-bridge').bridge);
       const dir = '/tmp/dataspatium-export';
       const out = `${dir}/${Date.now().toString(36)}.${format}`;
       await bridge.mkdir(dir);

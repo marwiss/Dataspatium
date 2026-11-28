@@ -9,12 +9,13 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/notebooks', ['platform/storage/idb', 'data/datasets', 'data/recipes', 'data/r-bridge', 'data/python-bridge', 'docgen/markdown', 'docgen/builders', 'docgen/builders-office', 'platform/storage/zip', 'platform/files', 'platform/sync'],
-    (idb, datasets, recipes, rb, pb, markdown, builders, office, zip, files, sync) => {
+  D.define('analysis/notebooks', ['platform/storage/idb', 'data/datasets', 'data/recipes', 'docgen/markdown', 'docgen/builders', 'docgen/builders-office', 'platform/storage/zip', 'platform/files', 'platform/sync'],
+    (idb, datasets, recipes, markdown, builders, office, zip, files, sync) => {
       const FORMAT = 'dataspatium-notebook/1';
       const CELL_TYPES = ['markdown', 'r', 'python', 'sql'];
       /** Code cells run through the engine bridges; their console entries become cell outputs. */
-      const CODE_BRIDGES = { r: () => rb.bridge, python: () => pb.bridge };
+      /** The bridges of R and Python, the group 'engines' (src/boot.js), loaded by the first code cell. */
+      const CODE_BRIDGES = { r: () => D.ensure(['engines'], () => D.require('data/r-bridge').bridge), python: () => D.ensure(['engines'], () => D.require('data/python-bridge').bridge) };
       const SQL_LIMIT = 1000;
       const READ_ONLY_SQL = /^\s*(select|with|values|pragma|explain)\b/i;
       const EXPORT_FORMATS = [
@@ -84,7 +85,7 @@
           } else if (CODE_BRIDGES[c.type]) {
             const code = String(c.source || '').trim();
             if (!code) throw new Error(D.t('nb.err.empty'));
-            const res = await CODE_BRIDGES[c.type]().run(code);
+            const res = await (await CODE_BRIDGES[c.type]()).run(code);
             let text = '';
             const flush = () => { if (text) { outputs.push({ kind: 'text', text: text.replace(/\n$/, '') }); text = ''; } };
             for (const e of res.entries) {

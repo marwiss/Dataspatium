@@ -109,10 +109,10 @@
       await waitFor(() => root.querySelector('.dm-center [data-mobile-tab]'), 8000, 'Mobilen');
       assert.ok(D.groups.loaded('field') && D.has('ui/field/mobile-source'), 'the group field is loaded');
       assert.ok(!D.groups.loaded('import') && !loaded(), 'neither the importers nor the families');
-      return 'the plan's form, with the groups, in ' + plan + ' ms; the layer and Mobilen in ' + Math.round(performance.now() - t0) + ' ms';
+      return 'the form of a plan, with the groups, in ' + plan + ' ms; the layer and Mobilen in ' + Math.round(performance.now() - t0) + ' ms';
     }, 30000);
 
-    test('lazy: no flow runs at start, so the flows stay out; Hantera's page of flows loads them', async (assert) => {
+    test('lazy: no flow runs at start, so the flows stay out; the page of flows in Hantera loads them', async (assert) => {
       assert.ok(!D.groups.loaded('flows') && !D.has('data/flows') && !D.groups.loaded('draw') && !D.groups.loaded('docgen'), 'neither the flows nor what draws at start');
       await shell.flowsOnStart();
       assert.ok(!D.groups.loaded('flows'), 'no flow runs at start: the group stays where it is');
@@ -387,6 +387,18 @@
       assert.ok(D.groups.loaded('model-new'), 'Ny modell loaded its group');
       return seen.join(', ');
     }, 120000);
+
+    test('lazy: the engines load on their first use, and the status bar follows them from then', async (assert) => {
+      const engineOf = (engine) => root.querySelector('.dm-statusbar [data-engine]') && shell.engineEls[engine].getAttribute('data-engine');
+      const already = D.groups.loaded('engines');
+      assert.equal(engineOf('r'), 'idle', 'R is idle in the status bar');
+      const r = await D.ensure(['engines'], () => D.require('data/r-bridge').bridge);
+      assert.equal(engineOf('r'), r.state, 'the status bar shows the state of the bridge');
+      r.emit('state', { state: 'busy' });
+      assert.equal(engineOf('r'), 'busy', 'and follows it');
+      r.emit('state', { state: r.state });
+      return already ? 'loaded before by a view' : 'loaded now';
+    }, 30000);
 
     test('lazy: a CSV is written at once, and a KML waits for the group export', async (assert) => {
       const places = await datasets.create({ name: 'Lat platser', columns: [{ name: 'namn', type: 'text' }, { name: 'lon', type: 'number' }, { name: 'lat', type: 'number' }], rows: [['Lund', 13.19, 55.7]] });

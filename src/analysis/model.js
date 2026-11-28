@@ -109,7 +109,7 @@
      * @returns {Promise<{columns: any[], rows: any[][], total: number}>}
      */
     async function ifcTool(id, tool, params = {}) {
-      const res = await D.require('data/python-bridge').bridge.ifcTool(id, tool, params);
+      const res = await D.ensure(['engines'], () => D.require('data/python-bridge').bridge.ifcTool(id, tool, params));
       return { columns: (res.columns || []).map((c) => col(String(c.name), String(c.type || 'text'))), rows: res.rows || [], total: Number(res.total) || 0, summary: res.summary || null };
     }
     /** Counts per entity type in the file (geometry too). */

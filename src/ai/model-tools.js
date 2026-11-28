@@ -115,6 +115,8 @@
     }
     /** Whether the app's Python runs: the tools that need it never start it, as the agent's preview does not. */
     function pythonRuns() {
+      // Python runs only once its group 'engines' (src/boot.js) has loaded; the tools that start it await D.ensure(['engines']).
+      if (!D.groups.loaded('engines')) return false;
       const { bridge } = D.require('data/python-bridge');
       return !!bridge && (bridge.state === 'ready' || bridge.state === 'busy');
     }

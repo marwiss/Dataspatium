@@ -144,6 +144,8 @@
 
     /** Whether the app's Python runs now, so that IfcOpenShell can clean a model's copy (it starts only on the person's action). */
     function pythonRuns() {
+      // Python runs only once its group 'engines' (src/boot.js) has loaded.
+      if (!D.groups.loaded('engines')) return false;
       try { const state = D.require('data/python-bridge').bridge.state; return state === 'ready' || state === 'busy'; } catch (_err) { return false; }
     }
     /** The original file of an IFC model (not a DXF drawing, not a model drawn from its server): {name, size}, or null. */
@@ -228,7 +230,8 @@
       if (scrub.text && !matches) matches = (await ifcScan(engine, row[1])).matches;
       const valuesOf = async (sql) => { const res = await engine.exec(sql); return res[0] ? res[0].values.map((x) => x[0]) : []; };
       const ids = work.only && work.only.length ? await valuesOf(`select id from data where rowid in (${work.only.map(Number).join(',')})`) : null;
-      const res = await D.require('data/python-bridge').bridge.runIfcScrub(await engine.export(), Object.assign({}, scrub, { matches: matches || [], salt: work.salt || '' }));
+      const bytes = await engine.export();
+      const res = await D.ensure(['engines'], () => D.require('data/python-bridge').bridge.runIfcScrub(bytes, Object.assign({}, scrub, { matches: matches || [], salt: work.salt || '' })));
       await D.require('data/model').replaceOriginal({ engine }, res.bytes, String(row[0]));
       if (ids) work.only = await valuesOf(`select rowid from data where id in (${ids.map(Number).join(',') || 'null'})`);
     }

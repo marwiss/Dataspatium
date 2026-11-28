@@ -173,11 +173,6 @@
     // Engines
     'src/engines/sqlite/sqlite-worker.js',
     'src/engines/sqlite/sqlite-engine.js',
-    'src/engines/r/package-index.js',
-    'src/engines/r/remote-packages.js',
-    'src/engines/r/r-engine.js',
-    'src/engines/python/catalog.js',
-    'src/engines/python/python-engine.js',
     'src/engines/pdf/pdf-engine.js',
     // Data
     'src/data/encoding.js',
@@ -193,8 +188,6 @@
     'src/data/changelog.js',
     'src/data/comments.js',
     'src/data/workspace.js',
-    'src/data/r-bridge.js',
-    'src/data/python-bridge.js',
     'src/data/exif.js',
     'src/data/dataset-files.js',
     // Import and export: the importers are the groups plan and import (below); io/import waits for them.
@@ -289,6 +282,17 @@
     { name: 'help', needs: [], scripts: [
       'src/platform/updates.js',
       'src/ui/help/help-panel.js',
+    ] },
+    // The R and Python engines with their bridges to the datasets (F138 a): started only on the person's action, in Analysera, a chart,
+    // a recipe's code step, a notebook or an export through R; the status bar follows them once the group has loaded.
+    { name: 'engines', needs: [], scripts: [
+      'src/engines/r/package-index.js',
+      'src/engines/r/remote-packages.js',
+      'src/engines/r/r-engine.js',
+      'src/engines/python/catalog.js',
+      'src/engines/python/python-engine.js',
+      'src/data/r-bridge.js',
+      'src/data/python-bridge.js',
     ] },
     // A model's files (F138 a): IFC (STEP) and DXF read into a model dataset, for the cards, the drawings, the importers and the recipes.
     { name: 'model', needs: [], scripts: [
@@ -562,7 +566,7 @@
       'src/ui/soka/query-tab.js',
       'src/ui/modes/soka.js',
     ] },
-    { name: 'ai', needs: ['bearbeta', 'ai-tools', 'share'], scripts: [
+    { name: 'ai', needs: ['bearbeta', 'ai-tools', 'share', 'engines'], scripts: [
       'src/data/model-material.js',
       'src/ai/build-input.js',
       'src/ai/check-tools.js',
@@ -579,7 +583,7 @@
       'src/ui/kinds/federated-card.js',
       'src/ui/modes/kontrollera.js',
     ] },
-    { name: 'analysera', needs: ['bearbeta'], scripts: [
+    { name: 'analysera', needs: ['bearbeta', 'engines'], scripts: [
       'src/api/klimatdatabas.js',
       'src/analysis/inventory.js',
       'src/analysis/geo.js',
@@ -596,7 +600,7 @@
       'src/ui/analysis/model-panel.js',
       'src/ui/modes/analysera.js',
     ] },
-    { name: 'visualisera', needs: ['bearbeta'], scripts: [
+    { name: 'visualisera', needs: ['bearbeta', 'engines'], scripts: [
       'src/ui/viz/export-dialog.js',
       'src/ui/viz/vega-controls.js',
       'src/ui/viz/d3-controls.js',

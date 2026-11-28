@@ -59,7 +59,7 @@
           if (btn.loading) return;
           btn.loading = true;
           try {
-            await D.require('data/python-bridge').bridge.start();
+            await D.ensure(['engines'], () => D.require('data/python-bridge').bridge.start());
             for (const { sel, key, part } of pickers) {
               sel.options = part.withPython.choices.map((c) => ({ value: c, label: t('review.choice.' + c) }));
               sel.value = part.withPython.start;

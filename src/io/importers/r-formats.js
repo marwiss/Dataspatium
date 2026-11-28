@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/importers/r-formats', ['data/r-bridge'], (rb) => {
+  D.define('io/importers/r-formats', [], () => {
     const READERS = [
       { ext: /\.(sav|zsav)$/i, format: 'spss', label: 'SPSS', pkg: 'haven', code: (p) => `haven::read_sav(${p})` },
       { ext: /\.por$/i, format: 'spss-por', label: 'SPSS portable', pkg: 'haven', code: (p) => `haven::read_por(${p})` },
@@ -82,7 +82,8 @@
     async function importViaR(file, name, options = {}) {
       const reader = readerFor(file.name);
       if (!reader) throw new Error(D.t('err.unknown.format', { format: file.name }));
-      const bridge = rb.bridge;
+      // The R engine is the group 'engines' (src/boot.js), loaded with the first file that R reads.
+      const bridge = await D.ensure(['engines'], () => D.require('data/r-bridge').bridge);
       const safe = file.name.replace(/[^A-Za-z0-9._-]+/g, '_');
       const path = `/tmp/dataspatium-import/${Date.now().toString(36)}-${safe}`;
       let bytes = new Uint8Array(await file.arrayBuffer());

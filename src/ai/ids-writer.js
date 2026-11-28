@@ -55,7 +55,7 @@
     }
     /** The check through ifctester in Python: the file written to Python's file system, the tool run against the model. */
     async function checkWithPython(datasetId, xml) {
-      const bridge = D.require('data/python-bridge').bridge;
+      const bridge = await D.ensure(['engines'], () => D.require('data/python-bridge').bridge);
       const path = '/data/ids/ai-' + Date.now().toString(36) + '.ids';
       await bridge.writeFile(path, new TextEncoder().encode(xml));
       return summarise(await bridge.ifcTool(datasetId, 'ids', { ids: path }));
