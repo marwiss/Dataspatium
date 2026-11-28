@@ -1408,6 +1408,21 @@
         }
       ]
     },
+    "ol": {
+      "version": "10.11.0",
+      "npm": "ol",
+      "license": "BSD-2-Clause",
+      "homepage": "https://openlayers.org/",
+      "licenseUrl": "https://raw.githubusercontent.com/openlayers/openlayers/v10.11.0/LICENSE.md",
+      "notes": "OpenLayers, the map viewer the app's maps move to in steps (B-90): the full classic build (global `ol`, 1.07 MB, 299 kB gzipped), loaded with the lazy group maps. The build also holds Blob workers (WebGL, the Raster source) and MapTiler's EPSG lookup over the net; the app never uses them, and a test guards that. There is no ol.css in dist/; the controls get the app's own rules with tokens.",
+      "files": [
+        {
+          "path": "dist/ol.js",
+          "as": "ol.js",
+          "wrap": false
+        }
+      ]
+    },
     "neo4j-driver-lite": {
       "version": "6.3.0",
       "npm": "neo4j-driver-lite",

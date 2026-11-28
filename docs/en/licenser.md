@@ -47,6 +47,7 @@ licence. Each library, its version and licence are listed in
 | Python (Pyodide, CPython and packages such as numpy, pandas and matplotlib; fetched on demand, not in the folder) | MPL-2.0 (Pyodide, micropip), PSF-2.0 (CPython), BSD-3-Clause (numpy, pandas), the matplotlib licence (PSF-based), MIT and similar for the rest | Fetched unchanged from jsDelivr and kept in the browser; the source code is with the Pyodide project and on PyPI in the versions named in the app's catalogue (Pyodide 0.29.5) |
 | pdf.js 3.11 (reads PDF files) with its standard fonts | Apache-2.0 (pdf.js), BSD-3-Clause (Foxit fonts), SIL Open Font License 1.1 (Liberation Sans) | Free to use and distribute with the licence text and notices; the fonts may be embedded |
 | Leaflet 1.9 (maps) and Turf 7 (geo tools) | BSD-2-Clause (Leaflet), MIT (Turf) | Free to use and distribute with the licence text and notices |
+| OpenLayers 10.11 (the maps move to it in steps, the plan map first) | BSD-2-Clause | Free to use and distribute with the licence text and notices |
 | proj4js 2.22 and Proj4Leaflet 1.0 (the plan map in the plan's own coordinate system) | MIT (proj4js), BSD-2-Clause (Proj4Leaflet) | Free to use and distribute with the licence text and notices |
 | Leaflet-Geoman free 2.18 (drawing and editing areas in the plan map) | MIT | Free to use and distribute with the licence text and notices |
 | Cytoscape 3.34 with fcose, dagre and expand-collapse, sigma 3 and graphology (graphs) | MIT | Free to use and distribute with the licence text and notices |
