@@ -319,7 +319,7 @@
             if (name.endsWith('.ifc')) {
               let info = {};
               try { info = JSON.parse(new TextDecoder().decode(await this.engine.readFile(path + '.json'))) || {}; } catch (_err) { info = {}; }
-              const meta = await D.require('data/model').createIfcDataset({ name: String(info.name || name.replace(/\.ifc$/, '')), fileName: String(info.file || name), bytes, description: String(info.description || ''), source: { kind: 'python', from: info.from || null } });
+              const meta = await D.ensure(['model'], () => D.require('data/model').createIfcDataset({ name: String(info.name || name.replace(/\.ifc$/, '')), fileName: String(info.file || name), bytes, description: String(info.description || ''), source: { kind: 'python', from: info.from || null } }));
               created.push(meta);
               try { await this.engine.unlink(path + '.json'); } catch (_err) { /* ignore */ }
             } else {

@@ -220,9 +220,12 @@
     const moved = { help: ['src/ui/help/help-panel.js', 'src/platform/updates.js'], issues: ['src/data/bcf-xml.js', 'src/data/issues.js', 'src/data/ifc-validation.js'],
       cards: ['src/ui/kinds/insight-cards.js', 'src/ui/kinds/dataset-picture.js', 'src/data/provenance.js'], 'model-new': ['src/ai/write-tools.js', 'src/data/ifc-new.js'], ocr: ['src/data/ocr.js', 'src/engines/ocr/ocr-engine.js'],
       draw: ['src/viz/render.js', 'src/viz/model-draw.js', 'src/viz/vega-builder.js', 'src/viz/dashboards.js', 'src/analysis/clash.js'], docgen: ['src/docgen/generate.js', 'src/analysis/notebooks.js'],
-      flows: ['src/data/flows.js', 'src/data/commands.js', 'src/api/remote.js', 'src/ui/flows/flows-view.js'], export: ['src/io/export-kinds.js', 'src/docgen/quality.js'] };
+      flows: ['src/data/flows.js', 'src/data/commands.js', 'src/ui/flows/flows-view.js'], export: ['src/io/export-kinds.js', 'src/docgen/quality.js'],
+      model: ['src/data/model.js', 'src/data/ifc-step.js', 'src/data/dxf.js'], recipes: ['src/data/recipes.js', 'src/data/operations.js', 'src/data/rules.js'],
+      field: ['src/data/field-collect.js', 'src/ui/field/mobile-source.js'], share: ['src/data/share-scan.js', 'src/ui/share/review.js'], library: ['src/data/library.js'] };
     for (const [name, files] of Object.entries(moved)) for (const p of files) assert.ok(group(name).scripts.includes(p) && !start.includes(p), p + ' in the group ' + name + ', not at start');
-    for (const name of ['cards', 'model-new', 'ocr', 'issues', 'draw', 'docgen']) assert.ok(closure('bearbeta').has(name), 'Bearbeta loads ' + name);
+    for (const name of ['cards', 'model-new', 'ocr', 'issues', 'draw', 'docgen', 'recipes', 'model', 'field']) assert.ok(closure('bearbeta').has(name), 'Bearbeta loads ' + name);
+    assert.ok(['src/api/remote.js', 'src/data/datasets.js', 'src/io/export.js'].every((p) => start.includes(p)), 'Styrning utifrån, the datasets and the export stay at start');
     assert.ok(closure('flows').has('draw') && closure('flows').has('docgen') && closure('assistant').has('flows'), 'the flows draw and write documents; the assistant runs commands');
     assert.ok(closure('families').has('issues') && closure('dela').has('issues'), 'the CDE\'s families and Dela load the issues');
     return start.length + ' scripts at start';
@@ -236,10 +239,11 @@
     assert.ok(group('import').scripts.includes('src/io/import-pipeline.js') && group('import').scripts.includes('src/io/importers/csv.js'), 'the pipeline and the importers in import');
     assert.ok(group('plan').scripts.includes('src/data/plan-delivery.js') && group('plan').scripts.includes('src/io/importers/sqlite.js'), 'a plan delivery with the GeoPackage reader in plan');
     assert.deepEqual(group('plan').needs, [], 'plan needs no other group');
-    assert.deepEqual(group('import').needs, ['plan'], 'import needs plan');
+    assert.deepEqual(group('import').needs, ['plan', 'model'], 'import needs plan and the model readers');
     assert.ok(group('bearbeta').needs.includes('plan') && group('raster').needs.includes('import'), 'Bearbeta needs plan, the rasters the image importer');
-    // data/plan with its edits and links stays at start, since data/recipes needs the plan's operations (data/plan-edit).
-    for (const p of ['src/io/import.js', 'src/data/plan.js', 'src/data/plan-edit.js', 'src/data/plan-links.js']) assert.ok(start.includes(p), p + ' stays at start');
+    // io/import stays at start; data/plan with its links is the group plan, and its edits are the group recipes (F138 a).
+    assert.ok(start.includes('src/io/import.js'), 'io/import stays at start');
+    for (const [p, name] of [['src/data/plan.js', 'plan'], ['src/data/plan-links.js', 'plan'], ['src/data/plan-edit.js', 'recipes'], ['src/data/plan-new.js', 'recipes']]) assert.ok(group(name).scripts.includes(p) && !start.includes(p), p + ' in the group ' + name);
     const importer = D.require('io/import');
     for (const name of ['ready', 'loadAhead', 'recognise', 'preview', 'parse', 'run', 'runText', 'runFiles', 'runPreset', 'previewText', 'sortFiles', 'runSorted', 'importerFor', 'collectionFor', 'recognisedAs', 'baseName', 'folderOf', 'materialize']) assert.equal(typeof importer[name], 'function', 'io/import.' + name);
     assert.equal(importer.baseName('min_fil-2024.csv'), 'min fil 2024', 'baseName at once');

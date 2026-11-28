@@ -85,7 +85,7 @@
       } finally { await opened.destroy(); }
       if (!out.length) return { pages: 0, words: 0, confidence: 0 };
       const confidence = Math.round(sure.reduce((a, b) => a + b, 0) / sure.length);
-      await D.require('data/recipes').apply(id, 'ocr_text', { document: doc.name, pages: JSON.stringify(out), language: options.language || 'sv', confidence: String(confidence) });
+      await D.ensure(['recipes'], () => D.require('data/recipes').apply(id, 'ocr_text', { document: doc.name, pages: JSON.stringify(out), language: options.language || 'sv', confidence: String(confidence) }));
       await datasets.save(id);
       datasets.notify('changed', { id });
       if (options.onProgress) options.onProgress(pages.length, pages.length);

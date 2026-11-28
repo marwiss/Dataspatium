@@ -55,7 +55,7 @@
         const selected = state.datasets.find((d) => d.id === state.selectedId);
         if (state.selectedId !== FLOWS && flowsUi) { flowsUi.destroy(); flowsUi = null; }
         if (state.selectedId !== LIBRARY && libraryUi) { libraryUi.destroy(); libraryUi = null; }
-        if (state.selectedId === LIBRARY) { if (!libraryUi) libraryUi = D.require('ui/library/library-view').create(ctx); libraryUi.render({ center: slots.center, right: slots.right }); }
+        if (state.selectedId === LIBRARY) renderLibrary();
         else if (state.selectedId === FLOWS) renderFlows();
         else if (state.selectedId === WORKSPACE) { renderWorkspace(); renderWorkspaceInspector(); }
         else if (selected) {
@@ -66,6 +66,16 @@
         else { renderEmpty(); replace(slots.right, h('p', { class: 'dm-help', text: t('mode.hantera.desc') })); }
       }
 
+      /** The library (ui/library/library-view), drawn once its group 'library' (src/boot.js) has loaded. */
+      function renderLibrary() {
+        if (!D.groups.loaded('library')) {
+          replace(slots.center, h('p', { class: 'dm-help', text: t('common.loading') }));
+          D.ensure(['library']).then(() => { if (slots && store.get().selectedId === LIBRARY) render(); }, (err) => shell.partFailed(err));
+          return;
+        }
+        if (!libraryUi) libraryUi = D.require('ui/library/library-view').create(ctx);
+        libraryUi.render({ center: slots.center, right: slots.right });
+      }
       /** The page of flows and watches (ui/flows/flows-view), drawn once its group 'flows' (src/boot.js) has loaded. */
       function renderFlows() {
         if (!D.groups.loaded('flows')) {

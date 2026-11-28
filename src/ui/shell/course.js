@@ -14,8 +14,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/course', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/icons', 'data/datasets', 'data/recipes', 'io/import', 'viz/charts', 'presets'],
-    (base, basic, overlays, icons, datasets, recipes, importer, charts, presets) => {
+  D.define('ui/course', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/icons', 'data/datasets', 'io/import', 'viz/charts', 'presets'],
+    (base, basic, overlays, icons, datasets, importer, charts, presets) => {
       const { h, t, i18n } = base;
       const KEY = 'dataspatium.course';
       const EXAMPLE = 'befolkning-kommuner-2024';
@@ -246,7 +246,8 @@
           let handOver = null;
           if (id === 'process') {
             const columns = await datasets.columns(ex.id);
-            if (!columns.some((c) => c.name === column())) await recipes.apply(ex.id, 'add_column', { name: column(), expression: EXPRESSION });
+            // The recipes are the group 'recipes' (src/boot.js).
+            if (!columns.some((c) => c.name === column())) await D.ensure(['recipes'], () => D.require('data/recipes').apply(ex.id, 'add_column', { name: column(), expression: EXPRESSION }));
           } else if (id === 'sql' || id === 'r') {
             handOver = { pendingCode: { lang: id, code: id === 'sql' ? sqlCode() : rCode(), run: true } };
           } else if (id === 'viz') {

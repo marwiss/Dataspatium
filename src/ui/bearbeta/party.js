@@ -98,7 +98,7 @@
       }
       const op = writeTools.partyOp(Object.assign(f.values(), drop && drop.checked && !f.values().contact_person ? { contact_person: '' } : {}), { person: true });
       try {
-        await D.require('data/recipes').apply(ds.id, 'ifc_party', { party: JSON.stringify(op) });
+        await D.ensure(['recipes'], () => D.require('data/recipes').apply(ds.id, 'ifc_party', { party: JSON.stringify(op) }));
         const msg = t('party.saved', { name: text(op) });
         ctx.shell.log(msg, 'ok');
         ctx.ui.toast.show(msg, { kind: 'ok' });

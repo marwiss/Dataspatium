@@ -171,7 +171,8 @@
     }
     /** A model dataset: the original file, its long tables as CSV, or a DXF drawing as SVG. */
     async function toModel(id, format, options = {}) {
-      const model = D.require('data/model');
+      // A model's files are read by data/model, the group 'model' (src/boot.js).
+      const model = await D.ensure(['model'], () => D.require('data/model'));
       if (format === 'model-original') {
         const file = await model.original(id);
         if (!file) throw new Error(D.t('model.err.nofile'));

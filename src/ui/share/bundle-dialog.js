@@ -77,8 +77,10 @@
         h('h4', { text: t('bundle.include') }), h('div', { class: 'dm-row-wrap' }, incSwitches));
       const ok = await ui.dialog.open({ title: t('bundle.title'), help: 'dela#paket', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('bundle.create'), variant: 'primary', value: true, primary: true }] });
       if (ok !== true) return null;
-      // Personal data in the chosen datasets: keep, pseudonymise or drop in the copy before it leaves the app.
-      const reviewed = await D.require('ui/share/review').review(ctx, Array.from(chosen), { include: inc });
+      // Personal data in the chosen datasets: keep, pseudonymise or drop in the copy before it leaves the app (ui/share/review, the
+      // group 'share' in src/boot.js).
+      const review = await D.ensure(['share'], () => D.require('ui/share/review'));
+      const reviewed = await review.review(ctx, Array.from(chosen), { include: inc });
       if (!reviewed) return null;
       for (const id of withoutFiles) {
         if (!chosen.has(id)) continue;
@@ -94,7 +96,7 @@
         const label = name.value.trim() || t('bundle.default.name');
         if (authorIn.value.trim() !== author) await comments.setAuthor(authorIn.value);
         const res = await services.workspace.bundle({ name: label, datasetIds: Array.from(chosen), include: inc, author: authorIn.value.trim(), message: message.value, transform: reviewed.transform, extras: reviewed.extras || {} });
-        const note = D.require('ui/share/review').summary(reviewed.transform);
+        const note = review.summary(reviewed.transform);
         if (note) shell.log(note, 'info');
         const file = services.files.safeName(label, 'dataspatium.zip');
         if (options.deliver) await options.deliver(res.blob, file); else services.files.download(res.blob, file);
@@ -165,7 +167,7 @@
         const opened = await services.workspace.inspect(file);
         // Packages from the field come in by the same doors as bundles.
         const field = D.require('data/field-form').fromEntries(opened.entries, opened.manifest);
-        if (field) return await D.require('ui/field/receive').open(ctx, field);
+        if (field) return await D.ensure(['field'], () => D.require('ui/field/receive').open(ctx, field));
         let replaceIds = [];
         if (opened.manifest && opened.manifest.kind === 'bundle') {
           const choice = await incomingSummary(ctx, opened, t('bundle.open.title', { name: opened.manifest.name || t('bundle.default.name') }));

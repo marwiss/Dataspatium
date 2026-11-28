@@ -643,7 +643,7 @@
           // A shell that has left the page no longer follows the datasets: each one read the whole list again at every change (LD-65).
           if (this.leftPage()) return;
           if (type === 'protected-lost') {
-            this.ctx.ui.toast.show(t('protected.lost', { columns: payload.columns.join(', ') }), { kind: 'warn', timeout: 15000, action: { label: t('common.undo'), onClick: () => { D.require('data/recipes').undo(payload.id).catch((err) => this.log(String((err && err.message) || err), 'error')); } } });
+            this.ctx.ui.toast.show(t('protected.lost', { columns: payload.columns.join(', ') }), { kind: 'warn', timeout: 15000, action: { label: t('common.undo'), onClick: () => { D.ensure(['recipes'], () => D.require('data/recipes').undo(payload.id)).catch((err) => this.log(String((err && err.message) || err), 'error')); } } });
             return;
           }
           if (type === 'dirty') { this.setStatus('unsaved'); return; }

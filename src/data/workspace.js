@@ -55,6 +55,8 @@
       /** @type {Record<string, Uint8Array|string>} */
       const files = {};
       const entries = [];
+      // The scan for personal data (data/share-scan, the group 'share' in src/boot.js) cleans what leaves: a bundle, or what the review chose.
+      if (options.kind === 'bundle' || options.transform || options.extras) await D.ensure(['share']);
       for (const meta of listed) {
         // The review asks only what the other files hold; the datasets are not copied for that.
         if (options.extrasOnly) break;

@@ -182,32 +182,11 @@
     // Data
     'src/data/encoding.js',
     'src/data/types.js',
-    'src/data/regex-syntax.js',
     'src/data/geo.js',
     'src/data/boundaries.js',
-    'src/data/plan-catalog.js',
-    'src/data/plan-nordic.js',
-    'src/data/plan.js',
     'src/data/graph.js',
-    'src/data/ifc-step.js',
-    'src/data/dxf.js',
-    'src/data/model.js',
     'src/data/datasets.js',
-    'src/analysis/regex.js',
     'src/data/query.js',
-    'src/data/operations.js',
-    'src/data/operations-extra.js',
-    'src/data/operations-regex.js',
-    'src/data/code-steps.js',
-    'src/data/operations-timeseries.js',
-    'src/data/operations-kinds.js',
-    'src/data/ifc-ops.js',
-    'src/data/models.js',
-    'src/data/plan-edit.js',
-    'src/data/recipes.js',
-    'src/data/derive.js',
-    'src/data/profile.js',
-    'src/data/rules.js',
     'src/analysis/search.js',
     'src/analysis/querybuilder.js',
     'src/data/lists.js',
@@ -219,7 +198,6 @@
     'src/data/exif.js',
     'src/data/dataset-files.js',
     // Import and export: the importers are the groups plan and import (below); io/import waits for them.
-    'src/data/plan-links.js',
     'src/io/formats.js',
     'src/io/import.js',
     'src/data/linked-files.js',
@@ -272,12 +250,9 @@
     'src/ui/shell/dataset-list.js',
     'src/ui/shell/command-palette.js',
     'src/ui/shell/course.js',
-    'src/data/field-collect.js',
-    'src/data/layer-new.js',
     'src/data/watches.js',
     'src/ui/shell/shell.js',
     'src/ui/api/auth-panel.js',
-    'src/ui/share/review.js',
     'src/data/kinds.js',
     'src/data/selection.js',
     // What Inhämta and Hantera require while they run: the pages of a dataset, guides, the library, field forms
@@ -286,21 +261,14 @@
     'src/data/version-diff.js',
     'src/ui/kinds/sketches.js',
     'src/data/collab.js',
-    'src/data/library.js',
     'src/data/codelists.js',
     'src/data/dcat.js',
-    'src/viz/plan-map.js',
     'src/ui/soka/place-form.js',
-    'src/ui/library/library-view.js',
-    'src/data/share-scan.js',
     'src/data/protected-columns.js',
     'src/ui/share/bundle-dialog.js',
     'src/ui/datasets/batch-actions.js',
     'src/ui/settings/network-card.js',
     'src/ui/settings/tier-card.js',
-    'src/ui/field/field-view.js',
-    'src/ui/field/receive.js',
-    'src/ui/field/mobile-source.js',
     'src/ui/import/source-forms.js',
     'src/ui/modes/inhamta.js',
     'src/ui/modes/hantera.js',
@@ -322,6 +290,57 @@
       'src/platform/updates.js',
       'src/ui/help/help-panel.js',
     ] },
+    // A model's files (F138 a): IFC (STEP) and DXF read into a model dataset, for the cards, the drawings, the importers and the recipes.
+    { name: 'model', needs: [], scripts: [
+      'src/data/ifc-step.js',
+      'src/data/dxf.js',
+      'src/data/model.js',
+    ] },
+    // A digital plan (PLAN 4 step 6, F138 a): the plan with its catalogue, its Nordic kinds and its links, its map, and its delivery
+    // (data/plan-delivery) with the two importers it reads through, for Inhämta, the importers and Bearbeta.
+    { name: 'plan', needs: [], scripts: [
+      'src/data/plan-catalog.js',
+      'src/data/plan-nordic.js',
+      'src/data/plan.js',
+      'src/data/plan-links.js',
+      'src/viz/plan-map.js',
+      'src/io/importers/sqlite.js',
+      'src/io/importers/detaljplan.js',
+      'src/data/plan-delivery.js',
+    ] },
+    // The operations and the recipes that register and replay them (F138 a), with a plan's edits and a new plan, the derived
+    // columns and the profile and rules of a table; every mode beyond the start, and the start's code that runs a step, await it.
+    { name: 'recipes', needs: ['plan', 'model'], scripts: [
+      'src/data/regex-syntax.js',
+      'src/analysis/regex.js',
+      'src/data/operations.js',
+      'src/data/operations-extra.js',
+      'src/data/operations-regex.js',
+      'src/data/code-steps.js',
+      'src/data/operations-timeseries.js',
+      'src/data/operations-kinds.js',
+      'src/data/ifc-ops.js',
+      'src/data/models.js',
+      'src/data/plan-edit.js',
+      'src/data/recipes.js',
+      'src/data/derive.js',
+      'src/data/profile.js',
+      'src/data/rules.js',
+      'src/data/plan-new.js',
+    ] },
+    // Field collection: the form's rows and photos into a dataset, a new map layer, Inhämta's source Mobilen and the receiving of a package.
+    { name: 'field', needs: ['recipes'], scripts: [
+      'src/data/field-collect.js',
+      'src/data/layer-new.js',
+      'src/ui/field/field-view.js',
+      'src/ui/field/receive.js',
+      'src/ui/field/mobile-source.js',
+    ] },
+    // What leaves the app is reviewed first (ui/share/review): the scan for personal data in a copy.
+    { name: 'share', needs: ['recipes'], scripts: [
+      'src/data/share-scan.js',
+      'src/ui/share/review.js',
+    ] },
     // Issues and their checks: BCF files, the issues of a model and their fields, and the validation of an IFC model; for the
     // dataset's cards, the CDE's issues (families), Dela's Till CDE and the modes of Bearbeta.
     { name: 'issues', needs: [], scripts: [
@@ -332,7 +351,7 @@
     ] },
     // A dataset's page in Hantera (and Kontrollera): its picture, the cards with what it is, its health and its checks, its comments
     // and where it comes from (which awaits the flows for what is made of it); Hantera awaits the group before it draws the page.
-    { name: 'cards', needs: ['issues'], scripts: [
+    { name: 'cards', needs: ['issues', 'model'], scripts: [
       'src/data/kind-health.js',
       'src/data/provenance.js',
       'src/ui/kinds/dataset-picture.js',
@@ -354,7 +373,7 @@
     ] },
     // What draws a chart, a map's picture, a graph or a model (Vega, D3, Plotly, the IFC engine), and the dashboards and batches made
     // of charts; for every mode beyond the start, and for the start's code that draws or saves a picture (it awaits the group).
-    { name: 'draw', needs: ['issues'], scripts: [
+    { name: 'draw', needs: ['issues', 'model'], scripts: [
       'src/viz/vega-builder.js',
       'src/viz/vega-render.js',
       'src/viz/d3-templates.js',
@@ -375,7 +394,7 @@
       'src/analysis/federated.js',
     ] },
     // Documents from templates (DOCX, ODT, PDF, findings and the climate report; Markdown stays at start for the handbook) and the notebooks.
-    { name: 'docgen', needs: ['draw'], scripts: [
+    { name: 'docgen', needs: ['draw', 'recipes'], scripts: [
       'src/docgen/template.js',
       'src/docgen/builders.js',
       'src/docgen/builders-office.js',
@@ -394,6 +413,11 @@
       'src/data/commands.js',
       'src/ui/flows/flows-view.js',
     ] },
+    // Hantera's library: what comes with the app and the person's own, to add to the workspace.
+    { name: 'library', needs: ['recipes', 'flows'], scripts: [
+      'src/data/library.js',
+      'src/ui/library/library-view.js',
+    ] },
     // The exports that follow what a dataset is (io/export-kinds: KML, GPX, GeoPackage, a contact sheet, a plan's sheet and delivery,
     // a model's glTF and PDF, the quality report); io/export stays at start and awaits the group for them.
     { name: 'export', needs: ['draw', 'docgen'], scripts: [
@@ -402,17 +426,10 @@
       'src/io/exporters/plan-delivery.js',
       'src/io/exporters/detaljplan.js',
     ] },
-    // The importers (PLAN 4 step 6). plan: a digital plan's delivery (data/plan-delivery) with the two importers it reads through,
-    // for Inhämta and Bearbeta. import: every other importer, what recognises a file by its contents (io/sniff), the pipeline
+    // The importers (PLAN 4 step 6). import: every other importer, what recognises a file by its contents (io/sniff), the pipeline
     // behind io/import, a data package, the file's sense and JSON-stat and SDMX. io/import stays at start with the same functions
-    // and waits for the group (ready()); data/plan with its edits and links stays, since data/recipes needs data/plan-edit.
-    { name: 'plan', needs: [], scripts: [
-      'src/io/importers/sqlite.js',
-      'src/io/importers/detaljplan.js',
-      'src/data/plan-delivery.js',
-      'src/data/plan-new.js',
-    ] },
-    { name: 'import', needs: ['plan'], scripts: [
+    // and waits for the group (ready()).
+    { name: 'import', needs: ['plan', 'model'], scripts: [
       'src/api/jsonstat.js',
       'src/api/sdmx.js',
       'src/io/importers/csv.js',
@@ -444,7 +461,7 @@
     // start asks api/connectors what it needs of them (hiddenBy, onFetched, the database families' ids) and waits for the group
     // with D.ensure(['families']) where it fetches, signs in or draws a model from the server (tests/lazy.html tries it); a change
     // proposal's life on the server (ui/share/change-proposal) is here for the AI panel and Dela's Till CDE alike.
-    { name: 'families', needs: ['import', 'issues'], scripts: [
+    { name: 'families', needs: ['import', 'issues', 'recipes'], scripts: [
       'src/api/websocket.js',
       'src/api/request.js',
       'src/api/parsers.js',
@@ -505,7 +522,7 @@
       'src/engines/raster.js',
       'src/data/raster.js',
     ] },
-    { name: 'bearbeta', needs: ['plan', 'cards', 'model-new', 'ocr', 'draw', 'docgen'], scripts: [
+    { name: 'bearbeta', needs: ['plan', 'cards', 'model-new', 'ocr', 'draw', 'docgen', 'field'], scripts: [
       'src/analysis/text.js',
       'src/analysis/images.js',
       'src/data/graph-ops.js',
@@ -545,7 +562,7 @@
       'src/ui/soka/query-tab.js',
       'src/ui/modes/soka.js',
     ] },
-    { name: 'ai', needs: ['bearbeta', 'ai-tools'], scripts: [
+    { name: 'ai', needs: ['bearbeta', 'ai-tools', 'share'], scripts: [
       'src/data/model-material.js',
       'src/ai/build-input.js',
       'src/ai/check-tools.js',
@@ -595,11 +612,11 @@
       'src/ui/viz/profile-dialog.js',
       'src/ui/modes/visualisera.js',
     ] },
-    { name: 'exportera', needs: ['visualisera'], scripts: [
+    { name: 'exportera', needs: ['visualisera', 'share'], scripts: [
       'src/ui/docs/document-panel.js',
       'src/ui/modes/exportera.js',
     ] },
-    { name: 'dela', needs: ['issues', 'draw', 'docgen'], scripts: [
+    { name: 'dela', needs: ['issues', 'draw', 'docgen', 'share'], scripts: [
       'src/platform/p2p.js',
       'src/ui/share/devices-panel.js',
       'src/docgen/viewers.js',

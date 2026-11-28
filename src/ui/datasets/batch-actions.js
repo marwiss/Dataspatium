@@ -443,7 +443,7 @@
         else if (choice === 'map') await oneMap(ctx, chosen);
         else if (choice === 'merge') await mergeCollections(ctx, chosen);
         else if (choice === 'append') {
-          const meta = await D.require('data/derive').append(chosen.map((d) => d.id), t('datasets.batch.append.name', { n: chosen.length }));
+          const meta = await D.ensure(['recipes'], () => D.require('data/derive').append(chosen.map((d) => d.id), t('datasets.batch.append.name', { n: chosen.length })));
           store.set({ selectedIds: [], selectedId: meta.id });
           done(ctx, t('datasets.batch.created', { name: meta.name }));
         }
@@ -453,7 +453,7 @@
     /** Replay the recipe of one dataset on the selected ones. */
     async function runRecipe(ctx, chosen) {
       const { ui, store, shell } = ctx;
-      const recipes = D.require('data/recipes');
+      const recipes = await D.ensure(['recipes'], () => D.require('data/recipes'));
       const sources = store.get().datasets;
       const sel = /** @type {any} */ (h('dm-select', { label: t('datasets.batch.recipe.source') }));
       sel.options = sources.map((d) => ({ value: d.id, label: d.name }));

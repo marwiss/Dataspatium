@@ -129,7 +129,8 @@
      * @param {string} id @param {string} column @param {string} listId @returns {Promise<{labels: number}>}
      */
     async function apply(id, column, listId) {
-      return D.require('data/recipes').apply(id, 'set_value_labels', { column, labels: await labelLines(id, column, listId) });
+      const labels = await labelLines(id, column, listId);
+      return D.ensure(['recipes'], () => D.require('data/recipes').apply(id, 'set_value_labels', { column, labels }));
     }
 
     return { LISTS, load, suggest, labelLines, apply };

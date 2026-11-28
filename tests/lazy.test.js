@@ -81,8 +81,35 @@
       assert.ok(!start.some((p) => p.startsWith('src/io/importers/')) && !D.has('io/importers/csv') && !D.has('io/import-pipeline'), 'no importer at start');
       assert.ok(!D.groups.loaded('import') && !D.groups.loaded('plan') && !asked.includes('import'), 'the start neither loads nor asks for the importers');
       assert.ok(ahead > 0, 'the mode drawn first loads them ahead');
-      for (const name of ['help', 'issues', 'cards', 'model-new', 'ocr']) assert.ok(!D.groups.loaded(name), 'the start does not load the group ' + name);
+      for (const name of ['help', 'model', 'plan', 'recipes', 'field', 'share', 'issues', 'cards', 'model-new', 'ocr', 'draw', 'docgen', 'flows', 'library', 'export']) assert.ok(!D.groups.loaded(name), 'the start does not load the group ' + name);
       return start.length + ' scripts at start, the shell in ' + ms + ' ms';
+    }, 30000);
+
+    test('lazy: io/import names files at once, and its questions about a file wait for the importers', async (assert) => {
+      assert.equal(importer.baseName('lat_fil-1.csv'), 'lat fil 1', 'baseName without the group');
+      assert.deepEqual(importer.materialize({ columns: ['a'], rows: [['1']] }, [{ name: 'a', type: 'integer' }]).rows, [[1]], 'materialize without the group');
+      let early = null;
+      try { importer.importerFor(new File(['a\n1\n'], 'x.csv')); } catch (err) { early = err; }
+      assert.ok(early && /ready\(\)/.test(early.message), 'importerFor before the group says to await ready(): ' + (early && early.message));
+      assert.ok(!D.groups.loaded('import'), 'still not loaded');
+      return 'ok';
+    });
+
+    test('lazy: a new plan, a new map layer and Mobilen in Inhämta wait for their groups, not for the importers', async (assert) => {
+      await shell.activate('inhamta');
+      assert.ok(!D.groups.loaded('field') && !D.groups.loaded('recipes') && !D.has('data/field-collect') && !D.has('data/recipes'), 'neither the field nor the recipes yet');
+      const t0 = performance.now();
+      click(await sourceButton('newplan'));
+      await waitFor(() => root.querySelector('.dm-center [data-newplan="name"]'), 8000, 'the form of a new plan');
+      assert.ok(D.groups.loaded('plan') && D.groups.loaded('recipes') && D.has('data/plan-new'), 'the groups plan and recipes are loaded');
+      const plan = Math.round(performance.now() - t0);
+      click(await sourceButton('newlayer'));
+      await waitFor(() => root.querySelector('.dm-center [data-newlayer-form]'), 8000, 'the form of a new map layer');
+      click(await sourceButton('mobile'));
+      await waitFor(() => root.querySelector('.dm-center [data-mobile-tab]'), 8000, 'Mobilen');
+      assert.ok(D.groups.loaded('field') && D.has('ui/field/mobile-source'), 'the group field is loaded');
+      assert.ok(!D.groups.loaded('import') && !loaded(), 'neither the importers nor the families');
+      return 'the plan's form, with the groups, in ' + plan + ' ms; the layer and Mobilen in ' + Math.round(performance.now() - t0) + ' ms';
     }, 30000);
 
     test('lazy: no flow runs at start, so the flows stay out; Hantera's page of flows loads them', async (assert) => {
@@ -108,26 +135,6 @@
         assert.ok(Array.from(root.querySelectorAll('.dm-log li')).some((li) => li.textContent.includes(flow.name)), 'the shell logged it');
         return 'ok';
       } finally { await idb.deleteSetting('flow:' + flow.id); await shell.activate('inhamta'); }
-    }, 30000);
-
-    test('lazy: io/import names files at once, and its questions about a file wait for the importers', async (assert) => {
-      assert.equal(importer.baseName('lat_fil-1.csv'), 'lat fil 1', 'baseName without the group');
-      assert.deepEqual(importer.materialize({ columns: ['a'], rows: [['1']] }, [{ name: 'a', type: 'integer' }]).rows, [[1]], 'materialize without the group');
-      let early = null;
-      try { importer.importerFor(new File(['a\n1\n'], 'x.csv')); } catch (err) { early = err; }
-      assert.ok(early && /ready\(\)/.test(early.message), 'importerFor before the group says to await ready(): ' + (early && early.message));
-      assert.ok(!D.groups.loaded('import'), 'still not loaded');
-      return 'ok';
-    });
-
-    test('lazy: a new plan in Inhämta waits for the group plan, not for the importers', async (assert) => {
-      await shell.activate('inhamta');
-      const t0 = performance.now();
-      click(await sourceButton('newplan'));
-      await waitFor(() => root.querySelector('.dm-center [data-newplan="name"]'), 8000, 'the form of a new plan');
-      assert.ok(D.groups.loaded('plan') && D.has('data/plan-new'), 'the group plan is loaded');
-      assert.ok(!D.groups.loaded('import') && !loaded(), 'neither the importers nor the families');
-      return 'the form, with the group, in ' + Math.round(performance.now() - t0) + ' ms';
     }, 30000);
 
     test('lazy: a CSV dropped in Inhämta waits for the importers, then shows its preview with the choices of a CSV', async (assert) => {
@@ -197,7 +204,8 @@
       const again = await timed('read again', () => linked.refetch(link.source, { datasetId: link.id }));
       assert.equal(again.rows.length, 2, 'the linked file read again');
       // Rows from the phone with a photo: the photos become an image collection through the image importer.
-      const collect = D.require('data/field-collect'); const fieldForm = D.require('data/field-form');
+      // The field's collection is the group field (src/boot.js), which Inhämta's Mobilen loads.
+      const collect = await D.ensure(['field'], () => D.require('data/field-collect')); const fieldForm = D.require('data/field-form');
       const inventory = await datasets.create({ name: 'Lat inventering', columns: [{ name: 'plats', type: 'text' }], rows: [['Hem']] });
       created.push(inventory.id);
       const form = await collect.compile(inventory.id, Object.assign(await collect.formFor(inventory.id), { position: 'off', photo: 'optional' }));

@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/inhamta', ['ui/base', 'data/encoding', 'data/types', 'api/connectors', 'api/bridge', 'data/linked', 'data/kinds', 'viz/leaflet', 'ui/kinds/sketches', 'platform/tier', 'ui/settings/tier', 'ui/tree', 'ui/import/source-forms', 'ui/field/mobile-source', 'io/formats'], (base, encoding, types, connectors, bridge, linked, kinds, leaflet, sketches, tier, tierUi, treeMod, sourceForms, mobileSource, formats) => {
+  D.define('ui/modes/inhamta', ['ui/base', 'data/encoding', 'data/types', 'api/connectors', 'api/bridge', 'data/linked', 'data/kinds', 'viz/leaflet', 'ui/kinds/sketches', 'platform/tier', 'ui/settings/tier', 'ui/tree', 'ui/import/source-forms', 'io/formats'], (base, encoding, types, connectors, bridge, linked, kinds, leaflet, sketches, tier, tierUi, treeMod, sourceForms, formats) => {
     const { h, t, i18n, replace } = base;
     const STEPS = [{ id: 'file', label: t('import.step.file') }, { id: 'options', label: t('import.step.options') }, { id: 'columns', label: t('import.step.columns') }, { id: 'done', label: t('import.step.done') }];
     const DECIMALS = [{ value: 'auto', label: t('import.decimal.auto') }, { value: 'comma', label: t('import.decimal.comma') }, { value: 'point', label: t('import.decimal.point') }];
@@ -369,13 +369,14 @@
       /**
        * The scripts a source's view needs, loaded ahead when the pointer or the focus reaches its item: the views of the sources
        * (the group 'sources', with the families it needs) for an API source, the forms that add one, the bridge and the guides, the
-       * families for the saved fetches, the group plan for a new plan (either kind), the group model-new for a new model and the group dela (the panel for devices) for Mobilen
+       * families for the saved fetches, the group recipes (with plan) for a new plan (either kind), the group model-new for a new model, the group field for a new table or
+       * map layer, and the groups dela and field (the panel for devices) for Mobilen
        * (src/boot.js). Loading them asks nothing and sends nothing to a source.
        * @param {string} id
        */
       function loadAhead(id) {
         const sources = id.startsWith('api:') || id.startsWith('bridge') || id === 'guides' || id === 'geoportal' || !!FAMILY_FORMS[id];
-        const wanted = sources ? D.ensure(['sources']) : id === 'saved' ? D.ensure(['families']) : id === 'newplan' || id === 'newdetailplan' ? D.ensure(['plan']) : id === 'newmodel' ? D.ensure(['model-new']) : id === 'mobile' ? D.ensure(['dela']) : null;
+        const wanted = sources ? D.ensure(['sources']) : id === 'saved' ? D.ensure(['families']) : id === 'newplan' || id === 'newdetailplan' ? D.ensure(['recipes']) : id === 'newmodel' ? D.ensure(['model-new']) : id === 'newlayer' || id === 'newtable' ? D.ensure(['field']) : id === 'mobile' ? D.ensure(['dela', 'field']) : null;
         if (wanted) wanted.catch((err) => D.log('inhamta', 'load ahead', id, err));
       }
 
@@ -558,7 +559,9 @@
         examplesUi.render(slots.center);
       }
       function renderMobile() {
-        if (!mobileUi) mobileUi = mobileSource.create(ctx);
+        // Mobilen and the field's forms are the group 'field' (src/boot.js).
+        if (!groupReady('field', () => D.ensure(['field']))) return;
+        if (!mobileUi) mobileUi = D.require('ui/field/mobile-source').create(ctx);
         if (mobileTab) { mobileUi.setTab(mobileTab); mobileTab = ''; }
         mobileUi.render({ center: slots.center, right: slots.right });
       }
@@ -648,8 +651,8 @@
       // ---- a new, empty digital comprehensive plan (B-78) ----
       const newPlan = { values: { crs: 'EPSG:3006', boundary: true }, municipalities: /** @type {any[]|null} */ (null), busy: false, error: '', result: null };
       function renderNewPlan() {
-        // data/plan-new loads with the group 'plan' (src/boot.js).
-        if (!groupReady('plan', () => D.ensure(['plan']))) return;
+        // data/plan-new loads with the plan's edits, the group 'recipes' (src/boot.js), which loads the group 'plan' first.
+        if (!groupReady('recipes', () => D.ensure(['recipes']))) return;
         const planNew = D.require('data/plan-new');
         const geo = D.require('data/geo');
         // The municipalities ship with the app (data/boundaries); they are read once, then the form is drawn again.
@@ -749,8 +752,8 @@
       }
       const newDetailPlan = { values: { crs: 'EPSG:3006' }, municipalities: /** @type {any[]|null} */ (null), busy: false, error: '', result: null };
       function renderNewDetailPlan() {
-        // data/plan-new loads with the group 'plan' (src/boot.js).
-        if (!groupReady('plan', () => D.ensure(['plan']))) return;
+        // data/plan-new loads with the plan's edits, the group 'recipes' (src/boot.js), which loads the group 'plan' first.
+        if (!groupReady('recipes', () => D.ensure(['recipes']))) return;
         const planNew = D.require('data/plan-new');
         const geo = D.require('data/geo');
         const st = newDetailPlan; const v = st.values;
@@ -775,6 +778,8 @@
       }
       const newLayer = { values: { geometry: 'point', crs: 'EPSG:3006', columns: '' }, busy: false, error: '', result: null };
       function renderNewLayer() {
+        // data/layer-new is the group 'field' (src/boot.js).
+        if (!groupReady('field', () => D.ensure(['field']))) return;
         const layerNew = D.require('data/layer-new');
         const geo = D.require('data/geo');
         const st = newLayer; const v = st.values;
@@ -794,6 +799,8 @@
       }
       const newTable = { values: { columns: '' }, busy: false, error: '', result: null };
       function renderNewTable() {
+        // data/field-collect is the group 'field' (src/boot.js).
+        if (!groupReady('field', () => D.ensure(['field']))) return;
         const collect = D.require('data/field-collect');
         const st = newTable; const v = st.values;
         const f = (key, attrs) => createField('newtable', v, key, attrs);

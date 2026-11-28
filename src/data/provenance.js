@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/provenance', ['data/datasets', 'data/recipes'], (datasets, recipes) => {
+  D.define('data/provenance', ['data/datasets'], (datasets) => {
     const MAX_DEPTH = 4;
     const t = (key, params) => D.t(key, params);
     const CHART_TAG = /\{\{(?:diagram|karta|graf|modell|plan)\s+"([^"]+)"/g;
@@ -45,6 +45,8 @@
      * @returns {Promise<{center: string, nodes: Array<{id: string, kind: string, label: string, detail?: string, side: 'from'|'center'|'to', open?: any}>, edges: Array<{from: string, to: string, label: string}>}>}
      */
     async function of(id) {
+      // The recipes, dashboards, notebooks and flows are groups (src/boot.js), loaded first; without them the graph has only the datasets.
+      await D.ensure(['recipes', 'draw', 'docgen', 'flows']).catch((err) => D.log('provenance', 'the groups', err));
       const all = await datasets.list();
       const known = new Map(all.map((m) => [m.id, m]));
       const nodes = new Map();
@@ -89,7 +91,7 @@
       nodes.get(id).side = 'center';
 
       // Steps and versions of the dataset itself; a step that brought in another dataset is one more source.
-      const steps = await safely(() => recipes.steps(id), []);
+      const steps = await safely(() => D.require('data/recipes').steps(id), []);
       if (steps.length) {
         const recipeId = add({ id: `recipe:${id}`, kind: 'recipe', side: 'from', label: t('provenance.recipe', { n: steps.length }), detail: steps.slice(-5).map((s) => s.description).filter(Boolean).join(' · '), open: { mode: 'bearbeta', store: { selectedId: id } } });
         link(recipeId, id);
@@ -113,8 +115,7 @@
         if (entry.action === 'shared') link(id, add({ id: `shared:${i}`, kind: 'share', side: 'to', label: t('provenance.shared', { name: d.name || '' }), detail: D.require('ui/i18n').formatDateTime(entry.ts) }));
       });
 
-      // What builds on the dataset or on what it became; the dashboards, notebooks and flows are groups (src/boot.js), loaded here.
-      await D.ensure(['draw', 'docgen', 'flows']).catch((err) => D.log('provenance', 'the groups', err));
+      // What builds on the dataset or on what it became.
       const family = Array.from(down);
       const uses = (object) => { const text = JSON.stringify(object); return family.filter((dsId) => text.includes(dsId)); };
       const charts = await safely(() => D.require('viz/charts').list(), []);
