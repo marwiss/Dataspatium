@@ -241,7 +241,7 @@
     assert.ok(group('import').scripts.includes('src/io/import-pipeline.js') && group('import').scripts.includes('src/io/importers/csv.js'), 'the pipeline and the importers in import');
     assert.ok(group('plan').scripts.includes('src/data/plan-delivery.js') && group('plan').scripts.includes('src/io/importers/sqlite.js'), 'a plan delivery with the GeoPackage reader in plan');
     assert.deepEqual(group('plan').needs, ['maps'], 'plan needs the maps (its map)');
-    assert.deepEqual(group('import').needs, ['plan', 'model', 'maps'], 'import needs plan, the model readers and the maps');
+    assert.deepEqual(group('import').needs, ['plan', 'model', 'maps', 'graph'], 'import needs plan, the model readers, the maps and the graphs');
     assert.ok(group('bearbeta').needs.includes('plan') && group('raster').needs.includes('import'), 'Bearbeta needs plan, the rasters the image importer');
     // io/import stays at start; data/plan with its links is the group plan, and its edits are the group recipes (F138 a).
     assert.ok(start.includes('src/io/import.js'), 'io/import stays at start');
