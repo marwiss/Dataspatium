@@ -79,6 +79,7 @@
     assert.deepEqual(order, ['hook:true', 'then'], 'the hook first, with the group\'s modules there');
     D.groups.whenLoaded(c, () => order.push('again'));
     assert.deepEqual(order, ['hook:true', 'then', 'again'], 'at once, in the same task, once loaded');
+    assert.ok(D.groups.has(c) && D.groups.has('help') && !D.groups.has('tests-no-such-group'), 'has: the groups of this page');
     return 'ok';
   });
 
