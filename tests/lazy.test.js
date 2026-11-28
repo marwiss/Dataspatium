@@ -118,16 +118,34 @@
       return 'the form of a plan, with the groups, in ' + plan + ' ms; the layer and Mobilen in ' + Math.round(performance.now() - t0) + ' ms';
     }, 30000);
 
-    test('lazy: no flow runs at start, so the flows stay out; the page of flows in Hantera loads them', async (assert) => {
+    test('lazy: no flow runs at start, so the flows stay out; a backup made from the start loads them and carries every flow', async (assert) => {
       assert.ok(!D.groups.loaded('flows') && !D.has('data/flows') && !D.groups.loaded('draw') && !D.groups.loaded('docgen'), 'neither the flows nor what draws at start');
       await shell.flowsOnStart();
       assert.ok(!D.groups.loaded('flows'), 'no flow runs at start: the group stays where it is');
-      const before = asked.length;
-      const t0 = performance.now();
+      const idb = D.require('platform/storage/idb');
+      const flow = { id: 'lat_kopia', name: 'Lat i kopian', description: '', onStart: false, continueOnError: false, steps: [], lastRun: null, history: [] };
+      await idb.setSetting('flow:' + flow.id, flow);
+      try {
+        const before = asked.length;
+        const t0 = performance.now();
+        const { blob } = await D.require('data/workspace').backup();
+        const names = (await D.require('platform/storage/zip').listZip(blob)).map((e) => e.name);
+        assert.ok(names.includes('flows/' + flow.id + '.flow.json'), 'the flow is in the backup: ' + names.filter((n) => !n.startsWith('datasets/')).join(', '));
+        assert.ok(askedSince(before).includes('flows') && D.groups.loaded('flows') && D.groups.loaded('docgen') && D.groups.loaded('draw'), 'the backup loaded the flows, the notebooks and the dashboards first');
+        return 'backed up, with the groups, in ' + Math.round(performance.now() - t0) + ' ms';
+      } finally { await idb.deleteSetting('flow:' + flow.id); }
+    }, 30000);
+
+    test('lazy: the pages of flows and of the library in Hantera draw from their groups', async (assert) => {
       shell.openFlows('flows');
       await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-button')).find((b) => b.textContent.trim() === t('flows.new')), 8000, 'the page of flows');
-      assert.ok(askedSince(before).includes('flows') && D.groups.loaded('flows') && D.groups.loaded('draw') && D.groups.loaded('docgen'), 'the flows with what they need');
-      return 'the page, with the groups, in ' + Math.round(performance.now() - t0) + ' ms';
+      assert.ok(!D.groups.loaded('library') && !D.has('ui/library/library-view'), 'the library is not loaded yet');
+      const before = asked.length;
+      const t0 = performance.now();
+      shell.store.set({ selectedId: '__library' });
+      await waitFor(() => root.querySelector('.dm-center [data-library-list]'), 8000, 'the library');
+      assert.ok(askedSince(before).includes('library') && D.groups.loaded('library'), 'the group library asked for and loaded');
+      return 'the library, with its group, in ' + Math.round(performance.now() - t0) + ' ms';
     }, 30000);
 
     test('lazy: a flow marked to run at start runs, and the shell, wired when the group loaded, logs it', async (assert) => {
