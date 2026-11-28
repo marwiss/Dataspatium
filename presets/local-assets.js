@@ -723,7 +723,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/faq.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 22346,
+  "size": 22845,
   "library": "dataspatium"
  },
  "docs/sv/licenser.md": {
@@ -1737,7 +1737,7 @@ Dataspatium.assets.addEntries({
  "docs/en/faq.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 22366,
+  "size": 22841,
   "library": "dataspatium"
  },
  "docs/en/licenser.md": {

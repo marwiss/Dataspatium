@@ -54,7 +54,11 @@ the number). `&profil-ensure=sources` loads that group of scripts after the summ
 in `src/boot.js`) and writes how many scripts it was and how long it took. The line `profil presets:` shows how long the presets of
 the open APIs took to read, and the line `profil retry` that the page was reloaded once because a file could not be fetched. On the
 first visit from a web server the page reloads once to become isolated (the service worker), and the line `profil isolation` shows how
-long the first page lasted and when the app was ready counted from it.
+long the first page lasted and when the app was ready counted from it. The line `profil unused:` counts the scripts of the start
+list whose modules the app had not used yet when it first drew, and the lines `profil unused file:` and `profil late file:` list them
+(the latter were used by what ran after the drawing, before the summary): they are the ones that can become groups loaded when used.
+The line `profil after ready:` counts the scripts of the groups loaded after ready, such as those the app loads ahead on idle time
+once it has drawn.
 
 ## Can I interrupt R code that is stuck?
 

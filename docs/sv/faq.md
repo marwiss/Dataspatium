@@ -54,7 +54,11 @@ Profilen tar några tillägg i adressen. `&inflight=8` laddar 8 skript åt gång
 och skriver ut hur många skript det blev och hur lång tid det tog. Raden `profil presets:` visar hur lång tid förinställningarna för de
 öppna API:erna tog att läsa, och raden `profil retry` att sidan laddades om en gång eftersom en fil inte gick att hämta. Vid första
 besöket från en webbserver laddas sidan om en gång för att bli isolerad (service workern), och raden `profil isolation` visar hur
-länge den första sidan pågick och när appen var redo räknat från den.
+länge den första sidan pågick och när appen var redo räknat från den. Raden `profil unused:` räknar de skript i startlistan vars
+moduler appen ännu inte hade använt när den ritats första gången, och raderna `profil unused file:` och `profil late file:` listar dem
+(de senare användes av det som körde efter ritningen, före sammanfattningen): det är de som kan bli grupper som laddas när de används.
+Raden `profil after ready:` räknar skripten i de grupper som laddades efter redo, till exempel de som appen laddar i förväg på ledig
+tid när den ritats.
 
 ## Kan jag avbryta R-kod som fastnat?
 
