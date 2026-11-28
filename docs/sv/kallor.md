@@ -368,7 +368,8 @@ som läser en hel lokalplan respektive ett deiliskipulag (alla lager) med planen
 *Ryhti kaavatiedot (OGC API Features)* ger Finlands planindex. Se [planer.md](planer.md#planer-från-andra-nordiska-länder).
 Boverkets Planbestämmelsekatalog finns som vanlig API-källa (*Boverket Planbestämmelsekatalogen*), se [planer.md](planer.md), och
 modellen för digitala översiktsplaner som *Boverket ÖP-katalogen* (versionerna, den gällande versionens kategorier och underkategorier
-med beskrivning och vägledning, nivåerna och datatyperna; öppen utan nyckel).
+med beskrivning och vägledning, nivåerna och datatyperna; öppen utan nyckel). *Boverket Ändamålskatalogen* ger ändamålen för
+byggnader och mark (sök på ord, hela katalogen som träd eller ett begrepp på nummer och version, med kopplingen till INSPIRE).
 
 En geodatakälla, färdig eller egen, är en vanlig API-källa. Appen läser tjänstens lager och lägger en ändpunkt per lager
 plus en allmän där du anger lagret själv. Svaren läses i WGS 84: datamängden får en geometrikolumn och öppnas som karta i Bearbeta (se

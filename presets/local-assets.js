@@ -36,6 +36,12 @@ Dataspatium.assets.addEntries({
   "size": 5572,
   "library": "dataspatium"
  },
+ "presets/api/boverket-andamalskatalogen.api.json": {
+  "file": "presets/api/boverket-andamalskatalogen.api.json.js",
+  "encoding": "text",
+  "size": 4413,
+  "library": "dataspatium"
+ },
  "presets/api/boverket-energideklarationer.api.json": {
   "file": "presets/api/boverket-energideklarationer.api.json.js",
   "encoding": "text",
@@ -633,7 +639,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/kallor.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 48481,
+  "size": 48664,
   "library": "dataspatium"
  },
  "docs/sv/snabbstart.md": {
@@ -1647,7 +1653,7 @@ Dataspatium.assets.addEntries({
  "docs/en/kallor.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 48665,
+  "size": 48849,
   "library": "dataspatium"
  },
  "docs/en/snabbstart.md": {

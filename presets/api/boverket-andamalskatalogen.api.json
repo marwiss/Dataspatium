@@ -1,0 +1,65 @@
+{
+  "format": "dataspatium-api/1",
+  "id": "boverket-andamalskatalogen",
+  "name": "Boverket Ändamålskatalogen",
+  "publisher": "Boverket",
+  "description": "Boverkets katalog över ändamål för byggnader och mark (bostad, småhus, enbostadshus …) med nummer, versioner och kopplingen till INSPIRE:s CurrentUse: hela katalogen som träd, sök på ord och ett begrepp med sina över- och underbegrepp. Öppet API utan nyckel; ange Boverket och Ändamålskatalogen som källa.",
+  "docs": "https://api-portal.boverket.se/apis",
+  "license": { "name": "Öppna data (ange Boverket och Ändamålskatalogen som källa)", "url": "https://api-portal.boverket.se/apis" },
+  "level": 1,
+  "country": "SE",
+  "baseUrl": "https://api.boverket.se/andamalskatalogen/v1",
+  "auth": { "type": "none" },
+  "rateLimit": { "requests": 5, "perSeconds": 1 },
+  "endpoints": [
+    {
+      "id": "sok",
+      "name": "Sök ändamål",
+      "description": "Begrepp vars namn eller beskrivning innehåller ordet, med nummer, överbegrepp och sammanhang, sida för sida.",
+      "method": "GET",
+      "path": "/Search",
+      "params": [
+        { "name": "query", "in": "query", "label": "Sökord", "type": "string", "required": true, "example": "bostad" }
+      ],
+      "pagination": { "type": "page", "param": "page", "start": 0, "totalPagesPath": "totalPages", "maxPages": 10 },
+      "response": { "format": "json", "path": "results" },
+      "dataset": { "name": "Ändamålskatalogen: {query}" }
+    },
+    {
+      "id": "katalog",
+      "name": "Hela katalogen",
+      "description": "Alla huvudbegrepp med sina underbegrepp som träd (narrower), med nummer, version, adress och INSPIRE:s CurrentUse där den finns.",
+      "method": "GET",
+      "path": "/Catalogue",
+      "params": [],
+      "response": { "format": "json", "path": "conceptVersions" },
+      "dataset": { "name": "Ändamålskatalogen" }
+    },
+    {
+      "id": "begrepp",
+      "name": "Begrepp",
+      "description": "Ett begrepp i en version: namn, hela namnet, andra namn, giltighet, INSPIRE:s CurrentUse, överbegrepp och underbegrepp. Numren har inledande nollor (01 bostad, 0101 småhus).",
+      "method": "GET",
+      "path": "/Concepts/{conceptNumber}/{version}",
+      "params": [
+        { "name": "conceptNumber", "in": "path", "label": "Begreppets nummer", "type": "string", "required": true, "example": "0101" },
+        { "name": "version", "in": "path", "label": "Version", "type": "string", "required": true, "example": "1" }
+      ],
+      "response": { "format": "json" },
+      "dataset": { "name": "Ändamålskatalogen: {conceptNumber}" }
+    }
+  ],
+  "notes": "Adresserna kommer ur Boverkets API-portal (Try it, 2026-11-28) och är prövade med curl: svaren är JSON med CORS för alla ursprung. Sökningen ger 20 träffar per sida och räknar sidorna från 0; hela katalogen är cirka 56 kB.",
+  "i18n": {
+    "en": {
+      "name": "Boverket Ändamålskatalogen (catalogue of purposes)",
+      "description": "Boverket's catalogue of purposes for buildings and land (dwelling, small house, single-family house …) with numbers, versions and the link to INSPIRE's CurrentUse: the whole catalogue as a tree, a word search, and one concept with its broader and narrower concepts. Open API without a key; name Boverket and Ändamålskatalogen as the source.",
+      "notes": "The addresses come from Boverket's API portal (Try it, 2026-11-28) and are checked with curl: the answers are JSON with CORS for every origin. The search gives 20 hits per page and counts the pages from 0; the whole catalogue is about 56 kB.",
+      "endpoints": {
+        "sok": { "name": "Search purposes", "description": "Concepts whose name or description holds the word, with number, broader concept and context, page by page.", "params": { "query": { "label": "Search word" } } },
+        "katalog": { "name": "The whole catalogue", "description": "Every main concept with its narrower concepts as a tree, with number, version, address and INSPIRE's CurrentUse where there is one." },
+        "begrepp": { "name": "Concept", "description": "One concept in a version: name, full name, other names, validity, INSPIRE's CurrentUse, broader and narrower concepts. The numbers have leading zeros (01 dwelling, 0101 small house).", "params": { "conceptNumber": { "label": "The concept's number" }, "version": { "label": "Version" } } }
+      }
+    }
+  }
+}
