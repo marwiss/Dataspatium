@@ -377,6 +377,8 @@
     'plan.whole.asset.fallback': 'The plan\'s file according to the national specification could not be read ({message}); the plan\'s reference objects were kept instead.',
     'plan.whole.err.filter': 'The service takes no filter the app can send (neither CQL_FILTER nor FES 2.0), so a single plan cannot be fetched from it. Fetch the plan layer or the provision layers as a map instead.',
     'plan.whole.err.layers': 'The source has no NGP layers for detailed plans. Read the layers again and try once more.',
+    'graph.layout.busy': 'Computing the layout …',
+    'graph.layout.whole.large': 'The hierarchical layout is drawn for graphs of up to {n} nodes. Choose Focus to see part of the graph hierarchically.',
     'flows.last.skipped': 'Not run at start {when}: {reason}.',
     'commands.err.attended': 'The command {name} may have to ask you, so a flow at start does not run it. Run the flow by hand.',
     'flows.block.packages': 'packages not fetched yet: {names}',

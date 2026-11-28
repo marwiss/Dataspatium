@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/graph-view', ['ui/base', 'data/datasets', 'data/graph', 'viz/graph-draw', 'data/recipes', 'viz/charts', 'data/graph-ops'], (base, datasets, graph, draw, recipes, charts) => {
+  D.define('ui/bearbeta/graph-view', ['ui/base', 'data/datasets', 'data/graph', 'viz/graph-draw', 'data/recipes', 'viz/charts', 'analysis/graph', 'data/graph-ops'], (base, datasets, graph, draw, recipes, charts, measures) => {
     const { h, t, i18n, replace } = base;
 
     /**
@@ -49,7 +49,10 @@
         const layoutSel = /** @type {any} */ (h('dm-select', { 'aria-label': t('graph.layout'), inline: true }));
         layoutSel.options = draw.LAYOUTS.map((l) => ({ value: l, label: t('graph.layout.' + l) }));
         layoutSel.value = s.def.layout;
-        layoutSel.addEventListener('change', () => { s.def.layout = layoutSel.value; if (handle && handle.cy) handle.runLayout(s.def.layout); else redraw(); });
+        layoutSel.addEventListener('change', () => {
+          const prev = s.def.layout; s.def.layout = layoutSel.value;
+          relayout().then((ok) => { if (ok === false) { s.def.layout = prev; layoutSel.value = prev; } });
+        });
         const labels = /** @type {any} */ (h('dm-switch', { label: t('graph.labels.show') }));
         labels.checked = s.def.labels !== false;
         labels.addEventListener('change', () => { s.def.labels = labels.checked; if (handle) handle.setLabels(labels.checked); });
@@ -80,10 +83,22 @@
           handle = await draw.render(canvasEl, s.def, {
             onSelect: (sel) => { s.selected = sel; renderInspector(); },
             onFocus: (ids) => { s.def.focus = ids; s.def.mode = 'focus'; redraw(); },
+            forceLayout: (id) => measures.layout(id, { save: false }),
           });
         } catch (err) { s.error = String((err && err.message) || err); shell.log(s.error, 'error'); }
         if (my !== seq) return;
         s.busy = ''; renderInspector();
+      }
+      /** The chosen layout on what is drawn, the whole graph included; the hierarchical one only up to FOCUS_LIMIT nodes. */
+      async function relayout() {
+        if (!handle) { await redraw(); return true; }
+        const my = seq; const drawn = handle;
+        s.busy = t('graph.layout.busy'); renderInspector();
+        const ok = await drawn.runLayout(s.def.layout).catch((err) => { shell.log(String((err && err.message) || err), 'error'); return true; });
+        if (my !== seq) return ok;
+        s.busy = ''; renderInspector();
+        if (ok === false) ui.toast.show(t('graph.layout.whole.large', { n: i18n.formatNumber(draw.FOCUS_LIMIT) }), { kind: 'info', timeout: 8000 });
+        return ok;
       }
       async function expandNeighbours(ids) {
         if (!handle) return;
@@ -101,7 +116,8 @@
       async function saveChart() {
         const record = charts.create('graph', ds, `${ds.name}: ${t('viz.kind.badge.graph')}`);
         record.graph = Object.assign({}, s.def, { focus: (s.def.focus || []).slice(0, draw.FOCUS_LIMIT) });
-        if (handle && handle.cy) await graph.layoutSet(s.id, handle.positions()).catch(() => {});
+        // The force layout is random, so its positions go with the chart; the other layouts come out the same when drawn again.
+        if (handle && (handle.cy || handle.sigma) && s.def.layout === 'fcose') await graph.layoutSet(s.id, handle.positions()).catch(() => {});
         await charts.save(record);
         shell.log(t('viz.saved.toast', { name: record.name }), 'ok');
         ui.toast.show(t('viz.saved.toast', { name: record.name }), { kind: 'ok', action: { label: t('map.open.visualisera'), onClick: () => { store.set({ openChartId: record.id }); shell.activate('visualisera'); } } });

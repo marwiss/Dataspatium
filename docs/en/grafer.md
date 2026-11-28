@@ -37,9 +37,14 @@ while the graph itself may have hundreds of thousands of edges.
 - **Focus**: a subgraph that grows step by step. Search for a node (name, id or property) or click a label in the
   legend, double-click a node or press *Show neighbours* to fetch the neighbourhood. At most 2,000 nodes.
 - **Whole graph**: WebGL drawing with sigma for tens to hundreds of thousands of elements; labels appear when zoomed
-  in. The positions are kept in the dataset so the graph opens quickly next time.
-- Layouts: force-directed (fCoSE), hierarchical (dagre), grid, circle and concentric. *Save layout* keeps the
-  positions. Click a node or edge for its properties in the inspector.
+  in.
+- Layouts: force-directed (fCoSE), hierarchical (dagre), grid, circle and concentric. The layout applies in all three
+  views, the whole graph included.
+  - The force-directed layout is random, so it is kept in the dataset and the graph opens the same way next time.
+  - In a whole graph of more than 2,000 nodes the force-directed layout is computed in a background thread (like the
+    *Layout* tool in Analyse), grid, circle and concentric are computed at once, and the hierarchical one is not
+    drawn; choose Focus instead.
+  - *Save layout* keeps the positions on screen. Click a node or edge for its properties in the inspector.
 
 ## Cypher in Analyse
 

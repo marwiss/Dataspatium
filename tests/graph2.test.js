@@ -232,6 +232,14 @@
       assert.ok(view, 'view mounted');
       const kindView = D.require('ui/bearbeta/graph-view');
       assert.ok(typeof kindView.create === 'function');
+      // The layout list also lays out the whole graph.
+      const select = (label) => /** @type {any} */ (root.querySelector(`.dm-center dm-select[aria-label="${label}"]`));
+      select(t('graph.mode')).value = 'whole'; select(t('graph.mode')).dispatchEvent(new Event('change'));
+      await waitFor(() => root.querySelector('.dm-graph-view canvas') && !root.querySelector('.dm-inspector dm-progress'), 20000, 'whole graph drawn');
+      select(t('graph.layout')).value = 'circle'; select(t('graph.layout')).dispatchEvent(new Event('change'));
+      await wait(100);
+      await waitFor(() => !root.querySelector('.dm-inspector dm-progress'), 20000, 'circle laid out');
+      assert.ok(!root.querySelector('.dm-inspector .dm-error') && select(t('graph.layout')).value === 'circle', 'the whole graph in a circle without an error');
       shell.activate('analysera');
       await waitFor(() => tabByText(t('analysera.tabs.graph')), 5000, 'Graf tab');
       tabByText(t('analysera.tabs.graph')).click();
@@ -270,6 +278,49 @@
       root.remove();
     }
   }, 120000);
+
+  test('graph2: the whole graph follows the chosen layout; the force layout is kept, an old ring placement replaced, and large graphs use formulas and the worker', async (assert) => {
+    const meta = await sampleDataset('Hela grafens layout');
+    // Earlier versions kept the ring placement when they drew the whole graph; it is not taken for a layout.
+    const ring = draw.ringPositions(await graph.whole(meta.id));
+    await graph.layoutSet(meta.id, Array.from(ring, ([id, p]) => [id, p[0], p[1]]));
+    const holder = document.createElement('div'); holder.style.cssText = 'position:absolute; left:-10000px; width:600px; height:400px;'; document.body.appendChild(holder);
+    let hd = null;
+    try {
+      hd = await draw.render(holder, Object.assign(draw.defaultDef(meta), { mode: 'whole', layout: 'fcose' }));
+      const saved = await graph.layoutGet(meta.id);
+      assert.equal(saved.size, 4, 'the force layout saved');
+      assert.ok(Array.from(ring).some(([id, p]) => Math.abs(saved.get(id)[0] - p[0]) > 1e-3), 'the ring placement replaced by the force layout');
+      const at = () => new Map(hd.positions().map((p) => [p[0], [p[1], p[2]]]));
+      const same = (a, b) => Array.from(a).every(([id, p]) => Math.abs(p[0] - b.get(id)[0]) < 1e-6 && Math.abs(p[1] - b.get(id)[1]) < 1e-6);
+      assert.ok(same(at(), saved), 'drawn where saved');
+      assert.equal(await hd.runLayout('circle'), true);
+      const pts = Array.from(at().values());
+      const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length; const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+      const radii = pts.map((p) => Math.hypot(p[0] - cx, p[1] - cy));
+      assert.ok(Math.max(...radii) - Math.min(...radii) < 1 && Math.min(...radii) > 1, 'circle: every node as far from the middle: ' + radii.join(', '));
+      assert.equal(await hd.runLayout('grid'), true);
+      const grid = Array.from(at().values());
+      assert.ok(new Set(grid.map((p) => Math.round(p[0]))).size === 2 && new Set(grid.map((p) => Math.round(p[1]))).size === 2, 'grid: four nodes in two rows and two columns: ' + JSON.stringify(grid));
+      assert.ok(same(await graph.layoutGet(meta.id), saved), 'the other layouts leave the saved force layout alone');
+      assert.equal(await hd.runLayout('fcose'), true);
+      assert.ok(same(at(), saved), 'the force layout back from the dataset');
+    } finally { if (hd) hd.destroy(); holder.remove(); }
+    // Beyond the focus limit: grid, circle and concentric by formula, the force layout from the worker, no hierarchical layout.
+    const big = { nodes: [], edges: [] };
+    for (let i = 0; i < 2100; i++) big.nodes.push({ id: 'n' + i, label: i % 3 ? 'A' : 'B' });
+    for (let i = 1; i < 2100; i++) big.edges.push({ id: 'e' + i, source: 'n0', target: 'n' + i });
+    const grid = await draw.wholePositions(big, 'grid', null);
+    assert.equal(grid.size, 2100); assert.equal(new Set(Array.from(grid.values()).map((p) => p[0])).size, 46, 'grid of 46 columns');
+    const circle = Array.from((await draw.wholePositions(big, 'circle', null)).values()).map((p) => Math.hypot(p[0], p[1]));
+    assert.ok(Math.max(...circle) - Math.min(...circle) < 1e-6, 'circle');
+    assert.deepEqual((await draw.wholePositions(big, 'concentric', null)).get('n0'), [0, 0], 'concentric: the most connected node in the middle');
+    assert.equal(await draw.wholePositions(big, 'dagre', null), null, 'no hierarchical layout beyond the limit');
+    assert.equal(await draw.wholePositions(big, 'fcose', null), null, 'no force layout without the worker');
+    const forced = await draw.wholePositions(big, 'fcose', async () => big.nodes.map((n, i) => [n.id, i, -i]));
+    assert.deepEqual(forced.get('n5'), [5, -5], 'the force layout from the worker');
+    return 'ok';
+  }, 60000);
 
   test('graph2: cleanup', async (assert) => {
     measures.terminate();
