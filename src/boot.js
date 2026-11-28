@@ -139,6 +139,7 @@
     'src/ui/components/menu.js',
     'src/ui/components/tree.js',
     'src/ui/components/collapsible.js',
+    'src/ui/components/view-bar.js',
     'src/ui/components/index.js',
     'src/ui/share/qr.js',
     'src/data/field-form.js',
@@ -232,6 +233,7 @@
     'src/ui/components/menu.js',
     'src/ui/components/tree.js',
     'src/ui/components/collapsible.js',
+    'src/ui/components/view-bar.js',
     'src/ui/components/index.js',
     // UI: shell and modes
     'src/ui/shell/state.js',
