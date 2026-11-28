@@ -55,6 +55,9 @@
     assert.ok(fs && fs.baseUrl === 'https://api.boverket.se/forfattningssamling/v1' && fs.auth.type === 'none' && fsList.params.find((x) => x.name === 'typ').options.length === 4, 'the statute book, open, with its four kinds');
     assert.deepEqual(fs.endpoints.map((e) => e.path), ['/forfattningar/sok', '/forfattningar', '/forfattningar/{id}', '/forfattningar/{id}/innehall'], 'search, list, one statute and its content');
     assert.equal(fs.endpoints[0].params[0].name, 'text', 'the search takes text (the portal leaves the name out)');
+    const bb = presets.find((p) => p.id === 'boverket-begreppsbanken');
+    assert.ok(bb && bb.baseUrl === 'https://api.boverket.se/begrepp/v1' && bb.auth.type === 'none' && bb.headers.Accept === 'application/json' && bb.endpoints.length === 6, 'the concept bank, open, asked for JSON (else its lists come as plain text)');
+    assert.equal(request.build(bb, bb.endpoints.find((e) => e.id === 'sok'), { sokText: 'allmän plats' }).url, 'https://api.boverket.se/begrepp/v1/sok/allm%C3%A4n%20plats', 'the search word in the path');
     const ids = presets.map((p) => p.id);
     for (const id of ['scb-pxweb', 'scb-pxweb-v2', 'kolada', 'eurostat', 'socialstyrelsen', 'smhi-metobs', 'fhm-folkhalsodata', 'naturvardsregistret', 'luftkvalitet', 'lantmateriet-geodata', 'lantmateriet-direkt', 'boverket-energideklarationer', 'dataportal',
       'dst-statistikbanken', 'opendata-dk', 'ssb-statistikkbanken', 'ssb-pxweb-v2', 'fhi-statistikk', 'brreg-enhetsregisteret', 'kartverket-kommuneinfo', 'met-locationforecast', 'statfin', 'kuntien-avainluvut', 'sotkanet', 'prh-ytj', 'digitraffic-tiesaa', 'fmi-observations', 'avoindata-fi', 'hagstofa', 'vedur-observations', 'nordic-statistics', 'stat-greenland', 'hagstova-foroya', 'asub-aland']) assert.ok(ids.includes(id), 'preset ' + id);

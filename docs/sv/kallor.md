@@ -372,6 +372,8 @@ med beskrivning och vägledning, nivåerna och datatyperna; öppen utan nyckel).
 byggnader och mark (sök på ord, hela katalogen som träd eller ett begrepp på nummer och version, med kopplingen till INSPIRE).
 *Boverket författningssamling* söker i föreskrifternas, ändringarnas och de allmänna rådens text (BFS och BOFS) och listar dem med
 länk till dokumentet, alla eller en sort, en grundförfattnings ändringar, en författning på dess id eller dess fulltext.
+*Boverket Begreppsbanken* ger Boverkets begrepp för plan, lov, bygg och byggregler med definitioner: sök på ord, ett begrepp på id
+eller namn, ordlistorna och ämnesorden.
 
 En geodatakälla, färdig eller egen, är en vanlig API-källa. Appen läser tjänstens lager och lägger en ändpunkt per lager
 plus en allmän där du anger lagret själv. Svaren läses i WGS 84: datamängden får en geometrikolumn och öppnas som karta i Bearbeta (se

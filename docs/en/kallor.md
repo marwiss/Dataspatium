@@ -381,6 +381,8 @@ with description and guidance, the levels and the data types; open without a key
 purposes of buildings and land (a word search, the whole catalogue as a tree, or one concept by number and version, with the link
 to INSPIRE). *Boverket författningssamling* searches the text of regulations, amendments and general advice (BFS and BOFS) and lists them
 with a link to the document: all or one kind, the amendments of a base regulation, one statute by its id, or its full text.
+*Boverket Begreppsbanken* gives Boverket's concepts for planning, permits, building and building regulations with definitions: a
+word search, one concept by id or name, the glossaries and the subject tags.
 
 A geodata source, ready-made or your own, is an ordinary API source. The app reads the service's layers and adds one
 endpoint per layer plus a generic one where you name the layer yourself. The answers are read in WGS 84: the dataset gets a geometry column

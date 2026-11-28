@@ -42,6 +42,12 @@ Dataspatium.assets.addEntries({
   "size": 4413,
   "library": "dataspatium"
  },
+ "presets/api/boverket-begreppsbanken.api.json": {
+  "file": "presets/api/boverket-begreppsbanken.api.json.js",
+  "encoding": "text",
+  "size": 5811,
+  "library": "dataspatium"
+ },
  "presets/api/boverket-energideklarationer.api.json": {
   "file": "presets/api/boverket-energideklarationer.api.json.js",
   "encoding": "text",
@@ -645,7 +651,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/kallor.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 48927,
+  "size": 49103,
   "library": "dataspatium"
  },
  "docs/sv/snabbstart.md": {
@@ -1659,7 +1665,7 @@ Dataspatium.assets.addEntries({
  "docs/en/kallor.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 49099,
+  "size": 49305,
   "library": "dataspatium"
  },
  "docs/en/snabbstart.md": {
