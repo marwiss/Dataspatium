@@ -202,7 +202,6 @@
     'src/data/operations-timeseries.js',
     'src/data/operations-kinds.js',
     'src/data/ifc-ops.js',
-    'src/data/ifc-new.js',
     'src/data/models.js',
     'src/data/plan-edit.js',
     'src/data/recipes.js',
@@ -251,7 +250,6 @@
     'src/viz/graph-draw.js',
     'src/analysis/clash-core.js',
     'src/engines/ifc/ifc-engine.js',
-    'src/engines/ocr/ocr-engine.js',
     'src/viz/model-draw.js',
     'src/analysis/model.js',
     'src/viz/render.js',
@@ -302,11 +300,6 @@
     'src/data/watches.js',
     'src/ui/shell/shell.js',
     'src/ui/api/auth-panel.js',
-    'src/data/issues.js',
-    'src/data/ifc-validation.js',
-    'src/ui/bearbeta/issue-fields.js',
-    'src/ai/write-tools.js',
-    'src/ui/bearbeta/party.js',
     'src/ui/share/review.js',
     'src/data/kinds.js',
     'src/data/selection.js',
@@ -315,14 +308,8 @@
     'src/data/facets.js',
     'src/data/version-diff.js',
     'src/ui/kinds/sketches.js',
-    'src/ui/kinds/dataset-picture.js',
-    'src/data/ocr.js',
-    'src/data/bcf-xml.js',
-    'src/analysis/clash.js',
     'src/analysis/climate.js',
-    'src/analysis/federated.js',
     'src/data/collab.js',
-    'src/data/provenance.js',
     'src/data/library.js',
     'src/data/codelists.js',
     'src/data/dcat.js',
@@ -334,13 +321,7 @@
     'src/io/exporters/detaljplan.js',
     'src/viz/suggest.js',
     'src/ui/soka/place-form.js',
-    'src/ui/kinds/ocr-dialog.js',
-    'src/ui/kinds/provenance-view.js',
     'src/ui/library/library-view.js',
-    'src/ui/kinds/comment-block.js',
-    'src/data/kind-health.js',
-    'src/ui/kinds/insight-cards.js',
-    'src/ui/kinds/federated-card.js',
     'src/data/share-scan.js',
     'src/data/protected-columns.js',
     'src/ui/share/bundle-dialog.js',
@@ -371,6 +352,39 @@
     { name: 'help', needs: [], scripts: [
       'src/platform/updates.js',
       'src/ui/help/help-panel.js',
+    ] },
+    // Issues and their checks: BCF files, the issues of a model and their fields, and the validation of an IFC model; for the
+    // dataset's cards, the CDE's issues (families), Dela's Till CDE and the modes of Bearbeta.
+    { name: 'issues', needs: [], scripts: [
+      'src/data/bcf-xml.js',
+      'src/data/issues.js',
+      'src/ui/bearbeta/issue-fields.js',
+      'src/data/ifc-validation.js',
+    ] },
+    // A dataset's page in Hantera (and Kontrollera): its picture, the cards with what it is, its health and its checks, the
+    // federated model, its comments and where it comes from; Hantera awaits the group before it draws the page.
+    { name: 'cards', needs: ['issues'], scripts: [
+      'src/data/kind-health.js',
+      'src/data/provenance.js',
+      'src/analysis/clash.js',
+      'src/analysis/federated.js',
+      'src/ui/kinds/dataset-picture.js',
+      'src/ui/kinds/provenance-view.js',
+      'src/ui/kinds/comment-block.js',
+      'src/ui/kinds/insight-cards.js',
+      'src/ui/kinds/federated-card.js',
+    ] },
+    // A new IFC model (Inhämta's source Ny modell): the model's first steps, its responsible party and the AI's writing tools they use.
+    { name: 'model-new', needs: [], scripts: [
+      'src/ai/write-tools.js',
+      'src/ui/bearbeta/party.js',
+      'src/data/ifc-new.js',
+    ] },
+    // Text read from pictures and scanned pages (Tesseract as a component): the engine, the reading and its dialog.
+    { name: 'ocr', needs: [], scripts: [
+      'src/engines/ocr/ocr-engine.js',
+      'src/data/ocr.js',
+      'src/ui/kinds/ocr-dialog.js',
     ] },
     // The importers (PLAN 4 step 6). plan: a digital plan's delivery (data/plan-delivery) with the two importers it reads through,
     // for Inhämta and Bearbeta. import: every other importer, what recognises a file by its contents (io/sniff), the pipeline
@@ -414,7 +428,7 @@
     // start asks api/connectors what it needs of them (hiddenBy, onFetched, the database families' ids) and waits for the group
     // with D.ensure(['families']) where it fetches, signs in or draws a model from the server (tests/lazy.html tries it); a change
     // proposal's life on the server (ui/share/change-proposal) is here for the AI panel and Dela's Till CDE alike.
-    { name: 'families', needs: ['import'], scripts: [
+    { name: 'families', needs: ['import', 'issues'], scripts: [
       'src/api/websocket.js',
       'src/api/request.js',
       'src/api/parsers.js',
@@ -475,7 +489,7 @@
       'src/engines/raster.js',
       'src/data/raster.js',
     ] },
-    { name: 'bearbeta', needs: ['plan'], scripts: [
+    { name: 'bearbeta', needs: ['plan', 'cards', 'model-new', 'ocr'], scripts: [
       'src/analysis/text.js',
       'src/analysis/images.js',
       'src/data/graph-ops.js',
@@ -568,7 +582,7 @@
       'src/ui/docs/document-panel.js',
       'src/ui/modes/exportera.js',
     ] },
-    { name: 'dela', needs: [], scripts: [
+    { name: 'dela', needs: ['issues'], scripts: [
       'src/platform/p2p.js',
       'src/ui/share/devices-panel.js',
       'src/docgen/viewers.js',

@@ -36,8 +36,12 @@ FORBIDDEN = [
     # The importers and what reads through them (the groups plan and import, PLAN 4 step 6); io/import stays at start.
     'src/io/importers/', 'src/io/import-pipeline.js', 'src/io/sniff.js', 'src/io/datapackage.js', 'src/io/file-sense.js',
     'src/api/jsonstat.js', 'src/api/sdmx.js', 'src/data/plan-delivery.js', 'src/data/plan-new.js',
-    # What the start loads only on first use (F138 a, PLAN 4): the handbook.
+    # What the start loads only on first use (F138 a, PLAN 4): the handbook; the issues, a dataset's cards, a new model and OCR.
     'src/ui/help/', 'src/platform/updates.js',
+    'src/ai/', 'src/ui/bearbeta/', 'src/engines/ocr/', 'src/data/bcf-xml.js', 'src/data/issues.js', 'src/data/ifc-validation.js',
+    'src/ui/kinds/insight-cards.js', 'src/ui/kinds/dataset-picture.js', 'src/ui/kinds/federated-card.js', 'src/ui/kinds/comment-block.js',
+    'src/ui/kinds/provenance-view.js', 'src/ui/kinds/ocr-dialog.js', 'src/data/provenance.js', 'src/data/kind-health.js',
+    'src/analysis/federated.js', 'src/analysis/clash.js', 'src/data/ifc-new.js', 'src/data/ocr.js',
 ]
 PATH = re.compile(r"'((?:src|vendor|presets|tests)/[^']+\.js)'")
 DEFINE = re.compile(r"(?<![\w$])(?:D|Dataspatium|globalThis\.Dataspatium)\.define\(\s*'([^']+)'\s*,\s*(\[[^\]]*\])?", re.S)

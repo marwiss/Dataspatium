@@ -369,13 +369,13 @@
       /**
        * The scripts a source's view needs, loaded ahead when the pointer or the focus reaches its item: the views of the sources
        * (the group 'sources', with the families it needs) for an API source, the forms that add one, the bridge and the guides, the
-       * families for the saved fetches, the group plan for a new plan (either kind) and the group dela (the panel for devices) for Mobilen
+       * families for the saved fetches, the group plan for a new plan (either kind), the group model-new for a new model and the group dela (the panel for devices) for Mobilen
        * (src/boot.js). Loading them asks nothing and sends nothing to a source.
        * @param {string} id
        */
       function loadAhead(id) {
         const sources = id.startsWith('api:') || id.startsWith('bridge') || id === 'guides' || id === 'geoportal' || !!FAMILY_FORMS[id];
-        const wanted = sources ? D.ensure(['sources']) : id === 'saved' ? D.ensure(['families']) : id === 'newplan' || id === 'newdetailplan' ? D.ensure(['plan']) : id === 'mobile' ? D.ensure(['dela']) : null;
+        const wanted = sources ? D.ensure(['sources']) : id === 'saved' ? D.ensure(['families']) : id === 'newplan' || id === 'newdetailplan' ? D.ensure(['plan']) : id === 'newmodel' ? D.ensure(['model-new']) : id === 'mobile' ? D.ensure(['dela']) : null;
         if (wanted) wanted.catch((err) => D.log('inhamta', 'load ahead', id, err));
       }
 
@@ -594,6 +594,8 @@
         return { el, check: () => (Object.keys(newModel.party).length ? f.check() : '') };
       }
       function renderNewModel() {
+        // The model's first steps and its party's form are the group 'model-new' (src/boot.js).
+        if (!groupReady('model-new', () => D.ensure(['model-new']))) return;
         const ifcNew = D.require('data/ifc-new');
         const field = (key, extra) => {
           const el = /** @type {any} */ (h('dm-input', Object.assign({ label: t('newmodel.' + key), 'data-newmodel': key, value: newModel.values[key] || '' }, extra || {})));
@@ -897,6 +899,8 @@
           ta.value = wiz.text;
           // A picture of a table becomes text in the box first, so that it can be corrected before the import reads it.
           const fromPicture = async (file) => {
+            // The reading of pictures is the group 'ocr' (src/boot.js).
+            await D.ensure(['ocr']);
             const res = await D.require('ui/kinds/ocr-dialog').open(ctx, { title: t('import.paste.picture'), lead: t('ocr.lead.table'), pick: !file, file, progress: () => t('ocr.running'), run: (o, f) => D.require('data/ocr').readTable(f, { language: o.language }) });
             if (!res) return;
             ta.value = res.text; wiz.text = res.text;

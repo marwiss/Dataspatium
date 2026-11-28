@@ -201,7 +201,7 @@
   test('groups: the families of the sources are the group families, and the start list has none of them (PLAN 4 step 5)', (assert) => {
     const start = D.groups.start();
     const families = D.groups.list().find((g) => g.name === 'families');
-    assert.deepEqual(families && families.needs, ['import'], 'the group families needs the importers (its parsers read JSON and CSV)');
+    assert.deepEqual(families && families.needs, ['import', 'issues'], 'the group families needs the importers (its parsers read JSON and CSV) and the issues (the CDE\'s BCF)');
     for (const p of start) assert.ok(!p.startsWith('src/api/families/'), p + ': no family at start');
     for (const p of ['src/api/runner.js', 'src/api/parsers.js', 'src/api/pagination.js', 'src/io/importers/bcf.js', 'src/ui/bearbeta/model-issues.js']) {
       assert.ok(!start.includes(p), p + ' is not loaded at start');
@@ -211,6 +211,18 @@
     const needs = (name) => (D.groups.list().find((g) => g.name === name) || { needs: [] }).needs;
     assert.ok(needs('ai-tools').includes('families') && needs('sources').includes('families'), 'the tools of the AI and the views of the sources need it');
     return families.scripts.length + ' scripts in families';
+  });
+
+  test('groups: what the start used to load before the person used it is in groups now (F138 a), and the modes that need it load it', (assert) => {
+    const start = D.groups.start();
+    const group = (name) => D.groups.list().find((g) => g.name === name) || { needs: [], scripts: [] };
+    const closure = (name, seen = new Set()) => { if (seen.has(name)) return seen; seen.add(name); for (const n of group(name).needs) closure(n, seen); return seen; };
+    const moved = { help: ['src/ui/help/help-panel.js', 'src/platform/updates.js'], issues: ['src/data/bcf-xml.js', 'src/data/issues.js', 'src/data/ifc-validation.js'],
+      cards: ['src/ui/kinds/insight-cards.js', 'src/ui/kinds/dataset-picture.js', 'src/data/provenance.js', 'src/analysis/clash.js'], 'model-new': ['src/ai/write-tools.js', 'src/data/ifc-new.js'], ocr: ['src/data/ocr.js', 'src/engines/ocr/ocr-engine.js'] };
+    for (const [name, files] of Object.entries(moved)) for (const p of files) assert.ok(group(name).scripts.includes(p) && !start.includes(p), p + ' in the group ' + name + ', not at start');
+    for (const name of ['cards', 'model-new', 'ocr', 'issues']) assert.ok(closure('bearbeta').has(name), 'Bearbeta loads ' + name);
+    assert.ok(closure('families').has('issues') && closure('dela').has('issues'), 'the CDE\'s families and Dela load the issues');
+    return start.length + ' scripts at start';
   });
 
   test('groups: the importers are the groups plan and import, and io/import stays at start with the same functions (PLAN 4 step 6)', (assert) => {

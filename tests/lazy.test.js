@@ -81,6 +81,7 @@
       assert.ok(!start.some((p) => p.startsWith('src/io/importers/')) && !D.has('io/importers/csv') && !D.has('io/import-pipeline'), 'no importer at start');
       assert.ok(!D.groups.loaded('import') && !D.groups.loaded('plan') && !asked.includes('import'), 'the start neither loads nor asks for the importers');
       assert.ok(ahead > 0, 'the mode drawn first loads them ahead');
+      for (const name of ['help', 'issues', 'cards', 'model-new', 'ocr']) assert.ok(!D.groups.loaded(name), 'the start does not load the group ' + name);
       return start.length + ' scripts at start, the shell in ' + ms + ' ms';
     }, 30000);
 
@@ -224,6 +225,20 @@
       return 'drawn in ' + Math.round(performance.now() - t0) + ' ms';
     }, 30000);
 
+    test('lazy: Hantera\'s dataset page draws its cards, comments and provenance from the group cards', async (assert) => {
+      assert.ok(asked.includes('cards') && D.groups.loaded('cards') && D.groups.loaded('issues'), 'the page asked for the cards, with the issues they need');
+      await waitFor(() => root.querySelector('.dm-center .dm-ds-picture, .dm-center [data-card]'), 5000, 'a card of the overview');
+      const tabs = () => root.querySelector('.dm-center dm-tabs');
+      const seen = [];
+      for (const [id, sel] of [['comments', `dm-input[label="${t('comments.new')}"]`], ['provenance', '[data-provenance]'], ['overview', '.dm-card dm-kv']]) {
+        (await waitFor(tabs, 3000, 'the tabs')).dispatchEvent(new CustomEvent('dm-change', { detail: { id } }));
+        await waitFor(() => root.querySelector('.dm-center ' + sel), 5000, 'the tab ' + id);
+        seen.push(id);
+      }
+      assert.ok(!loaded(), 'the families are not loaded');
+      return seen.join(', ');
+    }, 30000);
+
     test('lazy: the handbook loads on its first use, from the ? of a dialog, and F1 opens it at once after', async (assert) => {
       assert.ok(!D.groups.start().includes('src/ui/help/help-panel.js') && !D.has('ui/help') && !D.groups.loaded('help'), 'not at start');
       const before = asked.length;
@@ -329,12 +344,13 @@
     test('lazy: each source of Inhämta opens its view in the workspace, loading the groups it needs', async (assert) => {
       await shell.activate('inhamta');
       const seen = [];
-      for (const [id, sel] of [['opencde', '[data-source-form="opencde"] [data-family-form="opencde"]'], ['neo4j', '[data-source-form="neo4j"]'], ['database', '[data-source-form="database"]'], ['geodata', '[data-source-form="geodata"]'], ['owngeodata', '[data-source-form="owngeodata"] [data-family-field="baseUrl"]'], ['apifile', '[data-source-form="apifile"]'], ['boundaries', '[data-source-form="boundaries"]'], ['url', 'input'], ['file', 'dm-dropzone']]) {
+      for (const [id, sel] of [['newmodel', '[data-newmodel-form] [data-newmodel-party]'], ['opencde', '[data-source-form="opencde"] [data-family-form="opencde"]'], ['neo4j', '[data-source-form="neo4j"]'], ['database', '[data-source-form="database"]'], ['geodata', '[data-source-form="geodata"]'], ['owngeodata', '[data-source-form="owngeodata"] [data-family-field="baseUrl"]'], ['apifile', '[data-source-form="apifile"]'], ['boundaries', '[data-source-form="boundaries"]'], ['url', 'input'], ['file', 'dm-dropzone']]) {
         click(await sourceButton(id));
         await waitFor(() => root.querySelector('.dm-center ' + sel), 15000, 'the view of ' + id);
         seen.push(id);
       }
-      assert.equal(seen.length, 9);
+      assert.equal(seen.length, 10);
+      assert.ok(D.groups.loaded('model-new'), 'Ny modell loaded its group');
       return seen.join(', ');
     }, 120000);
 
