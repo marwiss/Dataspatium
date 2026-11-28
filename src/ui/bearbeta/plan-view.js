@@ -130,7 +130,7 @@
         // The map alone, or beside the plan description and Filer of a delivered plan (ui/bearbeta/plan-sections).
         const body = await sections.mount(dataset, mapEl);
         if (my !== seq || !slots) return;
-        barEl = viewBar.create({ actions: {}, target: mapEl, state: () => ({ mode: s.boxMode ? 'box' : 'select', chosen: s.picked.length }) });
+        barEl = viewBar.create({ actions: {}, target: mapEl, state: () => ({ mode: s.boxMode ? 'box' : 'select', chosen: s.picked.length + (s.boxMode ? 1 : 0) }) });
         replace(slots.center, h('div', { class: 'dm-plan-frame', 'data-plan-frame': '' }, head(dataset), editor.bar(), h('div', { class: 'dm-plan-body' }, body), barEl));
         if (options.onLeft) options.onLeft();
         await draw();
@@ -252,7 +252,8 @@
           layerCtl = layerList.create({ layers: s.layers, symbols, hidden: s.hidden, onChange: onLayers });
           // The boundaries the plan has, for the list of provisions (when every layer shows the map drew them all).
           s.lineTypes = s.hidden.size ? null : hd.lineTypes.slice();
-          if (barEl) barEl.actions = Object.assign({}, hd.adapter, { select: () => setBoxMode(false), selectBox: () => setBoxMode(true), deselect: () => pick([]) });
+          // Avmarkera (Esc) ends Markera med rektangel first, then clears the choice.
+          if (barEl) barEl.actions = Object.assign({}, hd.adapter, { select: () => setBoxMode(false), selectBox: () => setBoxMode(true), deselect: () => { if (s.boxMode) setBoxMode(false); else pick([]); } });
           editor.mapDrawn(hd);
           // A section's areas stay marked, and the chosen areas chosen, when the map is drawn again (another background map or grid).
           if (s.marked.length) markObjects(s.marked, { fit: true });

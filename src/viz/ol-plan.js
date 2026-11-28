@@ -343,7 +343,7 @@
       /** The areas chosen, drawn with a heavy edge in the error colour above the others. @param {any[]} rows */
       function highlight(rows) {
         pickSource.clear(true);
-        pickSource.addFeatures(geometriesOf(rows || []).map((g) => new ol.Feature({ geometry: g.clone() })));
+        pickSource.addFeatures(geometriesOf(rows || []).map((g) => new ol.Feature({ geometry: g })));
         el.setAttribute('data-plan-picked', String((rows || []).length));
       }
       /** Mark areas (a section's), above the layers whether they show or not; returns how many. @param {any[]} rows */
@@ -427,6 +427,8 @@
         get basemap() { return basemapLayer; },
         hasBasemap: (made) => !!(basemapLayer && basemapLayer.get('dmMade') === made),
         fit, setHidden, setLabels, refreshLabels, highlight, mark, fitMarks, zoomTo, drawShapes, fitShapes, rowsIn, rowAt, extentOf,
+        /** The boundaries and designations again from the areas as the map has them now (after Modify or Translate). */
+        syncAreas: () => { for (const f of areaSource.getFeatures()) { const a = f.get('area'); if (a) a.rings = f.getGeometry().getCoordinates(); } rebuild(); refreshLabels(); },
         /** Whether a feature shows (its layer is not hidden). */
         isShown: (f) => shown(f),
         /** A feature chosen as a click on it chooses it (Shift adds or removes it). */

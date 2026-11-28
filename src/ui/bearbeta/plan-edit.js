@@ -364,11 +364,11 @@
         const add = (x) => { handle.map.addInteraction(x); shaping.push(x); };
         if (st.shape.mode === 'move') {
           const tr = new ol.interaction.Translate({ features: new ol.Collection(feats) });
-          tr.on('translateend', () => { if (st.shape) st.shape.changed.add(row); });
+          tr.on('translateend', () => { if (st.shape) st.shape.changed.add(row); handle.syncAreas(); });
           add(tr);
         } else {
           const mod = new ol.interaction.Modify({ source: handle.areaSource, deleteCondition: (e) => ol.events.condition.altKeyOnly(e) && ol.events.condition.singleClick(e) });
-          mod.on('modifyend', (e) => { if (!st.shape) return; e.features.forEach((f) => { const r = f.get('row'); if (r) st.shape.changed.add(r); }); });
+          mod.on('modifyend', (e) => { if (!st.shape) return; e.features.forEach((f) => { const r = f.get('row'); if (r) st.shape.changed.add(r); }); handle.syncAreas(); });
           add(mod);
           add(new ol.interaction.Snap({ source: handle.areaSource }));
         }
