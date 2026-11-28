@@ -60,6 +60,8 @@ FORBIDDEN = [
     'src/ui/share/review.js', 'src/data/library.js', 'src/ui/library/',
     # The R and Python engines with their bridges (engines).
     'src/engines/r/', 'src/engines/python/', 'src/data/r-bridge.js', 'src/data/python-bridge.js',
+    # The maps (maps).
+    'src/viz/leaflet.js', 'src/viz/orthophotos.js', 'src/data/facets.js', 'src/data/spatial-search.js', 'src/data/protected-columns.js',
 ]
 PATH = re.compile(r"'((?:src|vendor|presets|tests)/[^']+\.js)'")
 DEFINE = re.compile(r"(?<![\w$])(?:D|Dataspatium|globalThis\.Dataspatium)\.define\(\s*'([^']+)'\s*,\s*(\[[^\]]*\])?", re.S)

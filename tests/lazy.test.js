@@ -87,7 +87,7 @@
       assert.ok(!D.groups.loaded('import') && !D.groups.loaded('plan') && !asked.includes('import'), 'the start neither loads nor asks for the importers');
       assert.ok(ahead > 0, 'the mode drawn first loads them ahead');
       assert.deepEqual(prefetched, D.require('app').PREFETCH.inhamta, 'and the app the groups of the next steps: ' + prefetched.join(','));
-      for (const name of ['help', 'model', 'plan', 'recipes', 'field', 'share', 'issues', 'cards', 'model-new', 'ocr', 'draw', 'docgen', 'flows', 'library', 'export']) assert.ok(!D.groups.loaded(name), 'the start does not load the group ' + name);
+      for (const name of ['help', 'maps', 'engines', 'model', 'plan', 'recipes', 'field', 'share', 'issues', 'cards', 'model-new', 'ocr', 'draw', 'docgen', 'flows', 'library', 'export']) assert.ok(!D.groups.loaded(name), 'the start does not load the group ' + name);
       return start.length + ' scripts at start, the shell in ' + ms + ' ms';
     }, 30000);
 

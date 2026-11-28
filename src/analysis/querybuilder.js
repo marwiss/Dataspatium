@@ -118,7 +118,8 @@
           if (it.items) await walk(it);
           else if (it.special === 'place') {
             const area = D.require('ui/soka/place-form').areaOf(it.place || {});
-            it.rowids = (await D.require('data/spatial-search').rowsWithin(spec.from.datasetId, area)) || [];
+            // The search by place is the group 'maps' (src/boot.js).
+            it.rowids = (await D.ensure(['maps'], () => D.require('data/spatial-search').rowsWithin(spec.from.datasetId, area))) || [];
           }
         }
       };

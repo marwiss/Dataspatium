@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/inhamta', ['ui/base', 'data/encoding', 'data/types', 'api/connectors', 'api/bridge', 'data/linked', 'data/kinds', 'viz/leaflet', 'ui/kinds/sketches', 'platform/tier', 'ui/settings/tier', 'ui/tree', 'ui/import/source-forms', 'io/formats'], (base, encoding, types, connectors, bridge, linked, kinds, leaflet, sketches, tier, tierUi, treeMod, sourceForms, formats) => {
+  D.define('ui/modes/inhamta', ['ui/base', 'data/encoding', 'data/types', 'api/connectors', 'api/bridge', 'data/linked', 'data/kinds', 'ui/kinds/sketches', 'platform/tier', 'ui/settings/tier', 'ui/tree', 'ui/import/source-forms', 'io/formats'], (base, encoding, types, connectors, bridge, linked, kinds, sketches, tier, tierUi, treeMod, sourceForms, formats) => {
     const { h, t, i18n, replace } = base;
     const STEPS = [{ id: 'file', label: t('import.step.file') }, { id: 'options', label: t('import.step.options') }, { id: 'columns', label: t('import.step.columns') }, { id: 'done', label: t('import.step.done') }];
     const DECIMALS = [{ value: 'auto', label: t('import.decimal.auto') }, { value: 'comma', label: t('import.decimal.comma') }, { value: 'point', label: t('import.decimal.point') }];
@@ -106,7 +106,7 @@
       /** What a deep link asks of the next form: {id, values, after(connector)}. @type {any} */ let formWanted = null;
       /** The tree of the left column (ui/tree), kept while the mode is active. @type {any} */ let leftTree = null;
       /** The importers' modules, set once the group 'import' has loaded (importersReady). @type {any} */
-      let csv = null; /** @type {any} */ let qgis = null; /** @type {any} */ let fileSense = null;
+      let csv = null; /** @type {any} */ let qgis = null; /** @type {any} */ let fileSense = null; /** @type {any} */ let leaflet = null;
 
       /**
        * `hidden`: the entry of a file the tier does not read (platform/tier), shown as the tier's notice in place of an error;
@@ -133,7 +133,8 @@
         const waiting = !D.groups.loaded('import');
         if (waiting) { wiz.busy = true; render(); }
         try {
-          await D.ensure(['import'], () => { csv = D.require('io/importers/csv'); qgis = D.require('io/importers/qgis'); fileSense = D.require('io/file-sense'); });
+          // The preview's map pictures (viz/leaflet) are the group 'maps', which the importers need too.
+          await D.ensure(['import', 'maps'], () => { csv = D.require('io/importers/csv'); qgis = D.require('io/importers/qgis'); fileSense = D.require('io/file-sense'); leaflet = D.require('viz/leaflet'); });
           return true;
         } catch (err) { shell.partFailed(err); return false; } finally { if (waiting) { wiz.busy = false; if (!csv) render(); } }
       }
@@ -1096,7 +1097,7 @@
           }
           const { layers, missing } = await qgis.toMapLayers(p.project, p.matches, (id) => services.datasets.columns(id));
           if (!layers.length) throw new Error(t('import.project.none'));
-          const charts = D.require('viz/charts'); const leaflet = D.require('viz/leaflet');
+          const charts = D.require('viz/charts');
           const first = layers.find((l) => l.kind === 'dataset');
           const base = first ? { id: first.datasetId, name: first.datasetName, shortName: first.datasetShort } : null;
           const chart = charts.create('map', base, wiz.name || p.name);

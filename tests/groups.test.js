@@ -222,10 +222,11 @@
       draw: ['src/viz/render.js', 'src/viz/model-draw.js', 'src/viz/vega-builder.js', 'src/viz/dashboards.js', 'src/analysis/clash.js'], docgen: ['src/docgen/generate.js', 'src/analysis/notebooks.js'],
       flows: ['src/data/flows.js', 'src/data/commands.js', 'src/ui/flows/flows-view.js'], export: ['src/io/export-kinds.js', 'src/docgen/quality.js'],
       model: ['src/data/model.js', 'src/data/ifc-step.js', 'src/data/dxf.js'], recipes: ['src/data/recipes.js', 'src/data/operations.js', 'src/data/rules.js'],
-      field: ['src/data/field-collect.js', 'src/ui/field/mobile-source.js'], share: ['src/data/share-scan.js', 'src/ui/share/review.js'], library: ['src/data/library.js'] };
+      field: ['src/data/field-collect.js', 'src/ui/field/mobile-source.js'], maps: ['src/viz/leaflet.js', 'src/data/facets.js', 'src/data/protected-columns.js'], share: ['src/data/share-scan.js', 'src/ui/share/review.js'], library: ['src/data/library.js'] };
     for (const [name, files] of Object.entries(moved)) for (const p of files) assert.ok(group(name).scripts.includes(p) && !start.includes(p), p + ' in the group ' + name + ', not at start');
     for (const name of ['cards', 'model-new', 'ocr', 'issues', 'draw', 'docgen', 'recipes', 'model', 'field']) assert.ok(closure('bearbeta').has(name), 'Bearbeta loads ' + name);
     assert.ok(['src/api/remote.js', 'src/data/datasets.js', 'src/io/export.js'].every((p) => start.includes(p)), 'Styrning utifrån, the datasets and the export stay at start');
+    assert.ok(closure('recipes').has('maps'), 'the recipes load the guard of protected columns with them');
     assert.ok(closure('flows').has('draw') && closure('flows').has('docgen') && closure('assistant').has('flows'), 'the flows draw and write documents; the assistant runs commands');
     assert.ok(closure('families').has('issues') && closure('dela').has('issues'), 'the CDE\'s families and Dela load the issues');
     return start.length + ' scripts at start';
@@ -238,8 +239,8 @@
     for (const p of ['src/io/sniff.js', 'src/io/datapackage.js', 'src/io/file-sense.js', 'src/io/import-pipeline.js', 'src/api/jsonstat.js', 'src/api/sdmx.js', 'src/data/plan-delivery.js', 'src/data/plan-new.js']) assert.ok(!start.includes(p), p + ' is not loaded at start');
     assert.ok(group('import').scripts.includes('src/io/import-pipeline.js') && group('import').scripts.includes('src/io/importers/csv.js'), 'the pipeline and the importers in import');
     assert.ok(group('plan').scripts.includes('src/data/plan-delivery.js') && group('plan').scripts.includes('src/io/importers/sqlite.js'), 'a plan delivery with the GeoPackage reader in plan');
-    assert.deepEqual(group('plan').needs, [], 'plan needs no other group');
-    assert.deepEqual(group('import').needs, ['plan', 'model'], 'import needs plan and the model readers');
+    assert.deepEqual(group('plan').needs, ['maps'], 'plan needs the maps (its map)');
+    assert.deepEqual(group('import').needs, ['plan', 'model', 'maps'], 'import needs plan, the model readers and the maps');
     assert.ok(group('bearbeta').needs.includes('plan') && group('raster').needs.includes('import'), 'Bearbeta needs plan, the rasters the image importer');
     // io/import stays at start; data/plan with its links is the group plan, and its edits are the group recipes (F138 a).
     assert.ok(start.includes('src/io/import.js'), 'io/import stays at start');

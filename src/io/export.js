@@ -166,8 +166,10 @@
         const parsed = value === null ? null : geo.parseGeometry(value);
         if (parsed && parsed.type) return { column: c.name };
       }
-      const coords = D.require('viz/leaflet').coordinateColumns(cols);
-      return coords && await D.require('viz/leaflet').drawable(id) ? { lon: coords.lon, lat: coords.lat } : null;
+      // The map's helpers are the group 'maps' (src/boot.js).
+      const leaflet = await D.ensure(['maps'], () => D.require('viz/leaflet'));
+      const coords = leaflet.coordinateColumns(cols);
+      return coords && await leaflet.drawable(id) ? { lon: coords.lon, lat: coords.lat } : null;
     }
     /** A model dataset: the original file, its long tables as CSV, or a DXF drawing as SVG. */
     async function toModel(id, format, options = {}) {

@@ -256,7 +256,8 @@
       if (chosen.length < 2 || chosen.length > MAX_ASKED) return [];
       const kinds = D.require('data/kinds');
       const datasets = D.require('data/datasets');
-      const facets = D.require('data/facets');
+      // The facets and the maps are the group 'maps' (src/boot.js).
+      const facets = await D.ensure(['maps'], () => D.require('data/facets'));
       const out = [];
       const spatial = await Promise.all(chosen.map((d) => facets.has(d.id, 'spatial').catch(() => false)));
       if (spatial.every(Boolean) && D.require('platform/tier').shows('chart:map')) out.push({ id: 'map', label: 'datasets.batch.map', hint: 'datasets.batch.map.hint', icon: 'map' });
@@ -270,7 +271,7 @@
     }
     /** All the chosen datasets as layers of one map view, opened in Visualisera. */
     async function oneMap(ctx, chosen) {
-      const leaflet = D.require('viz/leaflet');
+      const leaflet = await D.ensure(['maps'], () => D.require('viz/leaflet'));
       const charts = D.require('viz/charts');
       const datasets = D.require('data/datasets');
       const record = charts.create('map', chosen[0], t('datasets.batch.map.name', { n: chosen.length }));

@@ -215,8 +215,6 @@
     'src/viz/data.js',
     'src/viz/export.js',
     'src/viz/charts.js',
-    'src/viz/orthophotos.js',
-    'src/viz/leaflet.js',
     // Documents
     'src/docgen/markdown.js',
     'src/docgen/documents.js',
@@ -250,15 +248,12 @@
     'src/data/kinds.js',
     'src/data/selection.js',
     // What Inhämta and Hantera require while they run: the pages of a dataset, guides, the library, field forms
-    'src/data/spatial-search.js',
-    'src/data/facets.js',
     'src/data/version-diff.js',
     'src/ui/kinds/sketches.js',
     'src/data/collab.js',
     'src/data/codelists.js',
     'src/data/dcat.js',
     'src/ui/soka/place-form.js',
-    'src/data/protected-columns.js',
     'src/ui/share/bundle-dialog.js',
     'src/ui/datasets/batch-actions.js',
     'src/ui/settings/network-card.js',
@@ -296,6 +291,15 @@
       'src/data/r-bridge.js',
       'src/data/python-bridge.js',
     ] },
+    // Maps (F138 a): Leaflet's views and pictures of a dataset's places, the orthophotos, the facets of a table, the search by place,
+    // and the guard of protected columns, which the recipes check before every step.
+    { name: 'maps', needs: [], scripts: [
+      'src/viz/orthophotos.js',
+      'src/viz/leaflet.js',
+      'src/data/facets.js',
+      'src/data/spatial-search.js',
+      'src/data/protected-columns.js',
+    ] },
     // A model's files (F138 a): IFC (STEP) and DXF read into a model dataset, for the cards, the drawings, the importers and the recipes.
     { name: 'model', needs: [], scripts: [
       'src/data/ifc-step.js',
@@ -304,7 +308,7 @@
     ] },
     // A digital plan (PLAN 4 step 6, F138 a): the plan with its catalogue, its Nordic kinds and its links, its map, and its delivery
     // (data/plan-delivery) with the two importers it reads through, for Inhämta, the importers and Bearbeta.
-    { name: 'plan', needs: [], scripts: [
+    { name: 'plan', needs: ['maps'], scripts: [
       'src/data/plan-catalog.js',
       'src/data/plan-nordic.js',
       'src/data/plan.js',
@@ -316,7 +320,7 @@
     ] },
     // The operations and the recipes that register and replay them (F138 a), with a plan's edits and a new plan, the derived
     // columns and the profile and rules of a table; every mode beyond the start, and the start's code that runs a step, await it.
-    { name: 'recipes', needs: ['plan', 'model'], scripts: [
+    { name: 'recipes', needs: ['plan', 'model', 'maps'], scripts: [
       'src/data/regex-syntax.js',
       'src/analysis/regex.js',
       'src/data/operations.js',
@@ -357,7 +361,7 @@
     ] },
     // A dataset's page in Hantera (and Kontrollera): its picture, the cards with what it is, its health and its checks, its comments
     // and where it comes from (which awaits the flows for what is made of it); Hantera awaits the group before it draws the page.
-    { name: 'cards', needs: ['issues', 'model'], scripts: [
+    { name: 'cards', needs: ['issues', 'model', 'maps'], scripts: [
       'src/data/kind-health.js',
       'src/data/provenance.js',
       'src/ui/kinds/dataset-picture.js',
@@ -379,7 +383,7 @@
     ] },
     // What draws a chart, a map's picture, a graph or a model (Vega, D3, Plotly, the IFC engine), and the dashboards and batches made
     // of charts; for every mode beyond the start, and for the start's code that draws or saves a picture (it awaits the group).
-    { name: 'draw', needs: ['issues', 'model'], scripts: [
+    { name: 'draw', needs: ['issues', 'model', 'maps'], scripts: [
       'src/viz/vega-builder.js',
       'src/viz/vega-render.js',
       'src/viz/d3-templates.js',
@@ -435,7 +439,7 @@
     // The importers (PLAN 4 step 6). import: every other importer, what recognises a file by its contents (io/sniff), the pipeline
     // behind io/import, a data package, the file's sense and JSON-stat and SDMX. io/import stays at start with the same functions
     // and waits for the group (ready()).
-    { name: 'import', needs: ['plan', 'model'], scripts: [
+    { name: 'import', needs: ['plan', 'model', 'maps'], scripts: [
       'src/api/jsonstat.js',
       'src/api/sdmx.js',
       'src/io/importers/csv.js',
