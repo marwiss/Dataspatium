@@ -1,0 +1,53 @@
+{
+  "format": "dataspatium-api/1",
+  "id": "boverket-forfattningssamling",
+  "name": "Boverket författningssamling",
+  "publisher": "Boverket",
+  "description": "Boverkets författningssamling (BFS, och Bostadsstyrelsens BOFS): föreskrifter, ändringar och allmänna råd med beteckning, grundförfattning, titel, förkortning, beslutsdag, ikraftträdande och länk till dokumentet; alla eller en sort, en grundförfattnings ändringar, eller en författning på dess id. Öppet API utan nyckel; ange Boverket som källa.",
+  "docs": "https://api-portal.boverket.se/apis",
+  "license": { "name": "Öppna data (ange Boverket som källa)", "url": "https://api-portal.boverket.se/apis" },
+  "level": 1,
+  "country": "SE",
+  "baseUrl": "https://api.boverket.se/forfattningssamling/v1",
+  "auth": { "type": "none" },
+  "rateLimit": { "requests": 5, "perSeconds": 1 },
+  "endpoints": [
+    {
+      "id": "forfattningar",
+      "name": "Författningar",
+      "description": "Alla författningar, eller en sort, eller de som hör till en grundförfattning (till exempel BFS 2011:6 med sina ändringar).",
+      "method": "GET",
+      "path": "/forfattningar",
+      "params": [
+        { "name": "typ", "in": "query", "label": "Sort", "type": "string", "options": [{ "value": "grundforfattning", "label": "Grundförfattningar" }, { "value": "andringsforfattning", "label": "Ändringsförfattningar" }, { "value": "allmant_rad", "label": "Allmänna råd" }, { "value": "andrat_allmant_rad", "label": "Ändrade allmänna råd" }] },
+        { "name": "grundforfattning", "in": "query", "label": "Grundförfattning", "type": "string", "example": "BFS 2011:6" }
+      ],
+      "response": { "format": "json" },
+      "dataset": { "name": "Boverkets författningssamling" }
+    },
+    {
+      "id": "forfattning",
+      "name": "Författning",
+      "description": "En författning på dess id (beteckningen utan mellanslag och med bindestreck, till exempel BFS2020-6).",
+      "method": "GET",
+      "path": "/forfattningar/{id}",
+      "params": [
+        { "name": "id", "in": "path", "label": "Författningens id", "type": "string", "required": true, "example": "BFS2020-6" }
+      ],
+      "response": { "format": "json" },
+      "dataset": { "name": "Boverkets författningssamling: {id}" }
+    }
+  ],
+  "notes": "Adressen kommer ur Boverkets API-portal (Try it, 2026-11-28; versionen i adressen är v1) och är prövad med curl: svaren är JSON med CORS för alla ursprung. Hela samlingen är 466 författningar (cirka 290 kB); filtren typ och grundforfattning fungerar, en fritextsökning finns inte. Dokumenten ligger som PDF hos rinfo.boverket.se (länken dokumentlank).",
+  "i18n": {
+    "en": {
+      "name": "Boverket författningssamling (Boverket's statute book)",
+      "description": "Boverket's statute book (BFS, and the former BOFS): regulations, amendments and general advice with designation, base regulation, title, abbreviation, decision date, entry into force and a link to the document; all or one kind, the amendments of a base regulation, or one by its id. Open API without a key; name Boverket as the source.",
+      "notes": "The address comes from Boverket's API portal (Try it, 2026-11-28; the version in the address is v1) and is checked with curl: the answers are JSON with CORS for every origin. The whole collection is 466 statutes (about 290 kB); the filters typ and grundforfattning work, there is no free-text search. The documents are PDFs at rinfo.boverket.se (the link dokumentlank).",
+      "endpoints": {
+        "forfattningar": { "name": "Statutes", "description": "Every statute, or one kind, or those of one base regulation (for example BFS 2011:6 with its amendments).", "params": { "typ": { "label": "Kind", "options": { "grundforfattning": "Base regulations", "andringsforfattning": "Amending regulations", "allmant_rad": "General advice", "andrat_allmant_rad": "Amended general advice" } }, "grundforfattning": { "label": "Base regulation" } } },
+        "forfattning": { "name": "Statute", "description": "One statute by its id (the designation without spaces and with a hyphen, for example BFS2020-6).", "params": { "id": { "label": "The statute's id" } } }
+      }
+    }
+  }
+}

@@ -94,6 +94,7 @@
       'preset:naturvardsregistret': 'source.geodata', 'preset:lantmateriet-stac': 'source.geodata', 'preset:lantmateriet-direkt': 'source.geodata',
       'preset:lantmateriet-geodata': 'source.geodata', 'preset:trafikverket-nvdb': 'source.geodata', 'preset:boverket-planbestammelsekatalogen': 'source.geodata',
       'preset:boverket-opkatalogen': 'source.geodata', 'preset:boverket-andamalskatalogen': 'source.geodata',
+      'preset:boverket-forfattningssamling': 'source.geodata',
     };
     /** @param {string} name a feature or an entry point @returns {string} the feature */
     const featureOf = (name) => ENTRIES[name] || name;

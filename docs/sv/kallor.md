@@ -370,6 +370,8 @@ Boverkets Planbestämmelsekatalog finns som vanlig API-källa (*Boverket Planbes
 modellen för digitala översiktsplaner som *Boverket ÖP-katalogen* (versionerna, den gällande versionens kategorier och underkategorier
 med beskrivning och vägledning, nivåerna och datatyperna; öppen utan nyckel). *Boverket Ändamålskatalogen* ger ändamålen för
 byggnader och mark (sök på ord, hela katalogen som träd eller ett begrepp på nummer och version, med kopplingen till INSPIRE).
+*Boverket författningssamling* listar föreskrifter, ändringar och allmänna råd (BFS och BOFS) med länk till dokumentet, alla eller
+en sort, en grundförfattnings ändringar eller en författning på dess id.
 
 En geodatakälla, färdig eller egen, är en vanlig API-källa. Appen läser tjänstens lager och lägger en ändpunkt per lager
 plus en allmän där du anger lagret själv. Svaren läses i WGS 84: datamängden får en geometrikolumn och öppnas som karta i Bearbeta (se
