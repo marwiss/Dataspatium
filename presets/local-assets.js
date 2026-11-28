@@ -51,7 +51,7 @@ Dataspatium.assets.addEntries({
  "presets/api/boverket-forfattningssamling.api.json": {
   "file": "presets/api/boverket-forfattningssamling.api.json.js",
   "encoding": "text",
-  "size": 4222,
+  "size": 6119,
   "library": "dataspatium"
  },
  "presets/api/boverket-klimatdatabas.api.json": {
@@ -645,7 +645,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/kallor.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 48878,
+  "size": 48927,
   "library": "dataspatium"
  },
  "docs/sv/snabbstart.md": {
@@ -1659,7 +1659,7 @@ Dataspatium.assets.addEntries({
  "docs/en/kallor.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 49054,
+  "size": 49099,
   "library": "dataspatium"
  },
  "docs/en/snabbstart.md": {

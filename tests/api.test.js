@@ -51,7 +51,10 @@
     const ak = presets.find((p) => p.id === 'boverket-andamalskatalogen');
     assert.ok(ak && ak.baseUrl === 'https://api.boverket.se/andamalskatalogen/v1' && ak.auth.type === 'none' && ak.endpoints.map((e) => e.path).join() === '/Search,/Catalogue,/Concepts/{conceptNumber}/{version}', 'the catalogue of purposes, open, with its three operations');
     const fs = presets.find((p) => p.id === 'boverket-forfattningssamling');
-    assert.ok(fs && fs.baseUrl === 'https://api.boverket.se/forfattningssamling/v1' && fs.auth.type === 'none' && fs.endpoints[0].params.find((x) => x.name === 'typ').options.length === 4, 'the statute book, open, with its four kinds');
+    const fsList = fs && fs.endpoints.find((e) => e.id === 'forfattningar');
+    assert.ok(fs && fs.baseUrl === 'https://api.boverket.se/forfattningssamling/v1' && fs.auth.type === 'none' && fsList.params.find((x) => x.name === 'typ').options.length === 4, 'the statute book, open, with its four kinds');
+    assert.deepEqual(fs.endpoints.map((e) => e.path), ['/forfattningar/sok', '/forfattningar', '/forfattningar/{id}', '/forfattningar/{id}/innehall'], 'search, list, one statute and its content');
+    assert.equal(fs.endpoints[0].params[0].name, 'text', 'the search takes text (the portal leaves the name out)');
     const ids = presets.map((p) => p.id);
     for (const id of ['scb-pxweb', 'scb-pxweb-v2', 'kolada', 'eurostat', 'socialstyrelsen', 'smhi-metobs', 'fhm-folkhalsodata', 'naturvardsregistret', 'luftkvalitet', 'lantmateriet-geodata', 'lantmateriet-direkt', 'boverket-energideklarationer', 'dataportal',
       'dst-statistikbanken', 'opendata-dk', 'ssb-statistikkbanken', 'ssb-pxweb-v2', 'fhi-statistikk', 'brreg-enhetsregisteret', 'kartverket-kommuneinfo', 'met-locationforecast', 'statfin', 'kuntien-avainluvut', 'sotkanet', 'prh-ytj', 'digitraffic-tiesaa', 'fmi-observations', 'avoindata-fi', 'hagstofa', 'vedur-observations', 'nordic-statistics', 'stat-greenland', 'hagstova-foroya', 'asub-aland']) assert.ok(ids.includes(id), 'preset ' + id);

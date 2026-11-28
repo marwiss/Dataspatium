@@ -379,8 +379,8 @@ Boverket's Planbestämmelsekatalog is an ordinary API source (*Boverket Planbest
 the model for digital comprehensive plans is *Boverket ÖP-katalogen* (the versions, the current version's categories and subcategories
 with description and guidance, the levels and the data types; open without a key). *Boverket Ändamålskatalogen* gives the
 purposes of buildings and land (a word search, the whole catalogue as a tree, or one concept by number and version, with the link
-to INSPIRE). *Boverket författningssamling* lists regulations, amendments and general advice (BFS and BOFS) with a link to the
-document: all or one kind, the amendments of a base regulation, or one statute by its id.
+to INSPIRE). *Boverket författningssamling* searches the text of regulations, amendments and general advice (BFS and BOFS) and lists them
+with a link to the document: all or one kind, the amendments of a base regulation, one statute by its id, or its full text.
 
 A geodata source, ready-made or your own, is an ordinary API source. The app reads the service's layers and adds one
 endpoint per layer plus a generic one where you name the layer yourself. The answers are read in WGS 84: the dataset gets a geometry column
