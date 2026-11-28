@@ -1794,6 +1794,41 @@ Dataspatium.assets.manifest({
    "sha256": "aca5b435761bf7556421dbf5f1950f1b8486184290501e05480af6395f36dcd1",
    "library": "lucide"
   },
+  "lucide/icons/minus.svg": {
+   "file": "vendor/lucide/icons.bundle.js",
+   "encoding": "text",
+   "size": 308,
+   "sha256": "cac2bb143f70338b05d952dec5afd8024f9dae3febe3619589850b8686fa34e3",
+   "library": "lucide"
+  },
+  "lucide/icons/rotate-cw.svg": {
+   "file": "vendor/lucide/icons.bundle.js",
+   "encoding": "text",
+   "size": 379,
+   "sha256": "696f7864503bf086e6b0ae9232b1fb5ea4f99decf4778ad4bde402aa5f7c380f",
+   "library": "lucide"
+  },
+  "lucide/icons/rotate-ccw.svg": {
+   "file": "vendor/lucide/icons.bundle.js",
+   "encoding": "text",
+   "size": 378,
+   "sha256": "723421bc0dfda968c0991089c47ec0f7abdddaa5e8a90749a2974cb2dda9868f",
+   "library": "lucide"
+  },
+  "lucide/icons/mouse-pointer-2.svg": {
+   "file": "vendor/lucide/icons.bundle.js",
+   "encoding": "text",
+   "size": 442,
+   "sha256": "dbb65309764fa1ed1d5c006ab5d760e68156bab6098479af9393952a4e48629e",
+   "library": "lucide"
+  },
+  "lucide/icons/square-dashed.svg": {
+   "file": "vendor/lucide/icons.bundle.js",
+   "encoding": "text",
+   "size": 616,
+   "sha256": "e5790cfec1a8833c4c9e99d2b0397f79511838571533b4320584ac1bde22fe14",
+   "library": "lucide"
+  },
   "lucide/icons/save.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
@@ -2886,7 +2921,7 @@ Dataspatium.assets.manifest({
    "license": "ISC",
    "homepage": "https://lucide.dev/",
    "direct": [],
-   "assets": 113
+   "assets": 118
   },
   "pdfjs": {
    "version": "3.11.174",
