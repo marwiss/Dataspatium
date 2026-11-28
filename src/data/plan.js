@@ -66,11 +66,15 @@
       lansstyrelsensinvandning: '#b03a2e', avvikelsefranregionplan: '#6c3483', ovrigaforhallandeavvasentligbetydelse: '#5d6d7e', sarskiltvardefullabyggnadsverkallmannaplatserochbebyggelseomraden: '#a04000',
       omrade: '#34495e', plangeometri: '#111111', underlag: '#839192',
     };
-    /** Colours of the land and water use types in Boverket's ÖP model (the app's shades). */
+    /**
+     * Colours of the land and water use types in Boverket's ÖP model: the detailed plan's shades of the CC0 QGIS style (plan-catalog
+     * COLORS) for the uses that match one (housing yellow, mixed brown like a centre, service pink, businesses lilac, infrastructure grey,
+     * green areas green, landscape light green, water blue, energy orange, roads light grey); the app's own shades where none matches.
+     */
     const OP_USE_COLORS = {
-      'bostadsbebyggelse': '#f4e07a', 'funktionsblandad bebyggelse': '#e9b86a', 'service': '#c9a47c', 'verksamheter': '#a7b9ca', 'teknisk infrastruktur': '#8e9aa6',
-      'grönområde': '#9fd39a', 'natur- och kulturlandskap': '#c9e6b8', 'friluftsliv och rekreation': '#8dc88b', 'jordbruk': '#e8dac0', 'skogsbruk': '#5a9c6e', 'renskötsel': '#d7c3a4',
-      'landsbygd': '#efe3c8', 'vatten': '#8fbde7', 'vattenbruk': '#80c3bd', 'fiske': '#6aa5cf', 'sjöfart': '#5f8fbf', 'energiproduktion': '#f1b56e', 'vägtrafik': '#b4b8bd', 'järnväg': '#8c8f94',
+      'bostadsbebyggelse': '#ffffce', 'funktionsblandad bebyggelse': '#dabf8c', 'service': '#ffbce1', 'verksamheter': '#d1b6e1', 'teknisk infrastruktur': '#d9d9d9',
+      'grönområde': '#b2ec40', 'natur- och kulturlandskap': '#deffce', 'friluftsliv och rekreation': '#8dc88b', 'jordbruk': '#e8dac0', 'skogsbruk': '#5a9c6e', 'renskötsel': '#d7c3a4',
+      'landsbygd': '#efe3c8', 'vatten': '#a5dafb', 'vattenbruk': '#80c3bd', 'fiske': '#6aa5cf', 'sjöfart': '#5f8fbf', 'energiproduktion': '#ffcb83', 'vägtrafik': '#e9e9e9', 'järnväg': '#8c8f94',
       'luftfart': '#c4c7cb', 'annan mark- och vattenanvändning': '#f0b9d0',
     };
 

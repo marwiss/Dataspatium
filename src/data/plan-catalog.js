@@ -13,10 +13,12 @@
   D.define('data/plan-catalog', [], () => {
     const ASSET = 'presets/plan/planbestammelsekatalogen.json';
     /** Boverket's colour names for uses → the app's shades (fill colours on the plan map). Uncoloured uses get no fill. */
+    // The shades of the CC0 QGIS style "Detaljplaner (Bfs 2020:6)" (hub.qgis.org/styles/238, its colour preset Användningsområden,
+    // read by hue since the style names none); the names the style has no shade for keep the app's own.
     const COLORS = {
-      'gul': '#f4e07a', 'brun': '#c9a47c', 'röd': '#e58c8c', 'orange': '#f1b56e', 'grön': '#8dc88b', 'ljusgrön': '#c9e6b8',
-      'mörkgrön': '#5a9c6e', 'blågrön': '#80c3bd', 'grå': '#b4b8bd', 'ljusgrå': '#dadde1', 'blågrå': '#a7b9ca', 'blå': '#8fbde7',
-      'ljusblå': '#c6def2', 'beige': '#e8dac0', 'rosa': '#f0b9d0', 'lila': '#c4a9db', 'cerise': '#e2679f',
+      'gul': '#ffffce', 'brun': '#dabf8c', 'röd': '#ff8040', 'orange': '#ffcb83', 'grön': '#b2ec40', 'ljusgrön': '#deffce',
+      'mörkgrön': '#5a9c6e', 'blågrön': '#80c3bd', 'grå': '#d9d9d9', 'ljusgrå': '#e9e9e9', 'blågrå': '#b6cce1', 'blå': '#a5dafb',
+      'ljusblå': '#c6def2', 'beige': '#e8dac0', 'rosa': '#ffbce1', 'lila': '#d1b6e1', 'cerise': '#e2679f',
     };
     /** Line colours for provision kinds other than use (property and administrative provisions draw as outlines). */
     const KIND_STROKES = { anvandning: '#4a4f57', egenskap: '#1f6fb2', administrativ: '#8a3ffc', overgang: '#777c84', plan: '#111111' };

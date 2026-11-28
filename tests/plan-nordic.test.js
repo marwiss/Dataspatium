@@ -106,7 +106,7 @@
     assert.equal(r.rows[2].farg, 'Grön'); assert.equal(r.rows[3].formulering, 'Byggefelt med begrænsende byggeret');
     const c = first(r.rows[0].geometri);
     assert.ok(c[0] > 11.5 && c[0] < 12.5 && c[1] > 55.5 && c[1] < 56, 'EPSG:25832 → WGS 84: ' + c);
-    assert.equal(plan.fillOf(bolig), '#f4e07a', 'fillOf uses the colour name');
+    assert.equal(plan.fillOf(bolig), '#ffffce', 'fillOf uses the colour name');
     const legend = plan.legend(r.rows);
     assert.deepEqual(legend.map((e) => e.beteckning), ['I', 'II']);
     const areas = plan.areasByUse(r.rows, 'detaljplan');

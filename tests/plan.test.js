@@ -60,7 +60,7 @@
     const b = await catalog.get(B_UUID);
     assert.ok(b && b.beteckning === 'B' && b.farg === 'Gul' && b.form === 'Kvartersmark' && b.kod === 'DP_KM_B2' && b.typ === 'anvandning', 'B: ' + JSON.stringify(b));
     assert.ok(catalog.isCurrent(b), 'B is in force');
-    assert.equal(catalog.colorFor(b), '#f4e07a'); assert.equal(catalog.colorFor('ljusgrå'), '#dadde1'); assert.equal(catalog.colorFor('Ofärgad'), null);
+    assert.equal(catalog.colorFor(b), '#ffffce'); assert.equal(catalog.colorFor('ljusgrå'), '#e9e9e9'); assert.equal(catalog.colorFor('Ofärgad'), null);
     const byB = await catalog.byDesignation('B', { form: 'Kvartersmark' });
     assert.ok(byB.some((r) => r.uuid === B_UUID), 'B found by designation');
     const gata = await catalog.byDesignation('GATA', { form: 'Allmän plats' });
@@ -83,9 +83,9 @@
     assert.equal(ngp.plan.beteckning, 'DP 2024:1'); assert.equal(ngp.plan.kommun, 'Testköpings kommun'); assert.equal(ngp.plan.kommunkod, '1880'); assert.equal(ngp.plan.datumLagakraft, '2024-01-15');
     assert.deepEqual(ngp.rows.map((r) => r.objekttyp), ['planomrade', 'anvandning', 'anvandning', 'egenskap']);
     const b = ngp.rows[1];
-    assert.equal(b.farg, 'Gul'); assert.equal(b.kod, 'DP_KM_B2'); assert.equal(b.beteckning, 'B'); assert.equal(plan.fillOf(b), '#f4e07a');
+    assert.equal(b.farg, 'Gul'); assert.equal(b.kod, 'DP_KM_B2'); assert.equal(b.beteckning, 'B'); assert.equal(plan.fillOf(b), '#ffffce');
     const gata = ngp.rows[2];
-    assert.equal(gata.farg, 'Ljusgrå', 'unknown reference, colour from the formulation: ' + gata.farg); assert.equal(plan.fillOf(gata), '#dadde1');
+    assert.equal(gata.farg, 'Ljusgrå', 'unknown reference, colour from the formulation: ' + gata.farg); assert.equal(plan.fillOf(gata), '#e9e9e9');
     assert.equal(plan.fillOf(ngp.rows[3]), null, 'property provisions are outlines');
     assert.equal(ngp.rows[3].varde, '12'); assert.equal(ngp.rows[3].enhet, 'meter');
     const g = geo.parseGeometry(ngp.rows[0].geometri);
@@ -160,7 +160,7 @@
       await waitFor(() => shownLabels() >= Math.min(before, 2), 5000, 'the labels back when zoomed in: ' + mapNode.getAttribute('data-plan-labels'));
       await waitFor(() => root.querySelectorAll('.dm-right .dm-plan-legend li').length === 2, 5000, 'legend with two uses');
       const swatch = /** @type {HTMLElement} */ (root.querySelector('.dm-right .dm-plan-legend li .dm-map-legend-swatch'));
-      assert.ok(swatch && /244, 224, 122|f4e07a/i.test(swatch.style.background), 'B is yellow: ' + swatch.style.background);
+      assert.ok(swatch && /255, 255, 206|ffffce/i.test(swatch.style.background), 'B is yellow: ' + swatch.style.background);
       assert.equal(root.querySelectorAll('.dm-right .dm-plan-layers dm-switch').length, 3, 'layer switches for plan area, uses and property provisions');
       assert.ok(buttonByText(t('bearbeta.view.table')), 'table button');
       buttonByText(t('bearbeta.view.table')).click();

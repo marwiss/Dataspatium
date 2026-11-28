@@ -100,7 +100,8 @@ en fil med en plan läses in som detaljplan.
 
 En plan öppnas som plankarta: användningsbestämmelserna fyllda med Boverkets färger (bostäder gul, centrum brun,
 industri blågrå, gata ljusgrå, park ljusgrön, vatten blå och så vidare enligt de allmänna råden till BFS 2020:5;
-nyanserna är appens), egenskapsbestämmelser som blå streckade konturer, administrativa bestämmelser som lila
+nyanserna kommer ur den fria QGIS-stilen *Detaljplaner (Bfs 2020:6)*, och översiktsplanernas användningar får samma nyanser där
+de motsvarar varandra), egenskapsbestämmelser som blå streckade konturer, administrativa bestämmelser som lila
 punktade, planområdesgränsen i svart och beteckningarna som etiketter. En etikett visas där den får plats: inuti sin yta och utan att
 täcka en annan (de större ytorna först), så zooma in för att se fler; *Beteckningar* slår av och på dem. Klicka på ett objekt så visar inspektören
 dess uppgifter och vad Planbestämmelsekatalogen säger om bestämmelsen: kod, typ, giltighet och katalogens
