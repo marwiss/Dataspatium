@@ -66,6 +66,8 @@
     /** @type {any} */ let shell = null;
     /** @type {HTMLElement|null} */ let root = null;
     /** @type {string} */ let apiId = '';
+    /** Whether the cards had loaded before Hantera drew its first dataset page. */
+    let cardsEarly = false;
     const heard = [];
 
     test('lazy: the start list has no family, and the shell starts without the group families', async (assert) => {
@@ -274,6 +276,8 @@
       // A watch that read the source once through a fetch of the test's own, which the update below brings back to the same.
       const rec = await watches.setWatched(apiId, true, { fetch: async () => ({ columns: ['kommun', 'folk'], rows: [['Ny', 1], ['Ny', 2], ['Ny', 3]] }) });
       assert.equal(rec.state, 'new', 'the watch sees three rows where the dataset has two');
+      // The cards may have come with a group that needs them (the views of the sources, loaded ahead when the pointer passes them).
+      cardsEarly = D.groups.loaded('cards');
       const t0 = performance.now();
       shell.store.set({ selectedId: apiId });
       await shell.activate('hantera');
@@ -283,8 +287,9 @@
     }, 30000);
 
     test('lazy: Hantera\'s dataset page draws its cards, comments and provenance from the group cards', async (assert) => {
-      assert.ok(asked.includes('cards') && D.groups.loaded('cards') && D.groups.loaded('issues'), 'the page asked for the cards, with the issues they need');
+      // The previous case ends when the page's head is drawn; the cards may still be on their way then.
       await waitFor(() => root.querySelector('.dm-center .dm-ds-picture, .dm-center [data-card]'), 5000, 'a card of the overview');
+      assert.ok((cardsEarly || asked.includes('cards')) && D.groups.loaded('cards') && D.groups.loaded('issues'), 'the page asked for the cards, with the issues they need, unless they had come already: ' + cardsEarly);
       const tabs = () => root.querySelector('.dm-center dm-tabs');
       const seen = [];
       for (const [id, sel] of [['comments', `dm-input[label="${t('comments.new')}"]`], ['describe', `dm-input[label="${t('dcat.title')}"]`], ['provenance', '[data-provenance-node]'], ['overview', '.dm-card dm-kv']]) {
