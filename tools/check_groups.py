@@ -62,6 +62,9 @@ FORBIDDEN = [
     'src/engines/r/', 'src/engines/python/', 'src/data/r-bridge.js', 'src/data/python-bridge.js',
     # The maps (maps).
     'src/viz/leaflet.js', 'src/viz/orthophotos.js', 'src/data/facets.js', 'src/data/spatial-search.js', 'src/data/protected-columns.js',
+    # The sources' requests, sign-in, files and heights (api), and the code lists and DCAT of a dataset's page (cards).
+    'src/api/http.js', 'src/api/auth.js', 'src/api/files.js', 'src/api/heights.js', 'src/api/graph-source.js', 'src/ui/api/auth-panel.js',
+    'src/data/codelists.js', 'src/data/dcat.js',
 ]
 PATH = re.compile(r"'((?:src|vendor|presets|tests)/[^']+\.js)'")
 DEFINE = re.compile(r"(?<![\w$])(?:D|Dataspatium|globalThis\.Dataspatium)\.define\(\s*'([^']+)'\s*,\s*(\[[^\]]*\])?", re.S)

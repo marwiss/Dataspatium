@@ -131,7 +131,7 @@
               ui.button({ label: t('common.delete'), icon: 'trash-2', variant: 'danger', onClick: () => remove(ds) }))),
           tabs, body);
         // The page's cards and views are the group 'cards' (src/boot.js), loaded with the first dataset page or ahead on idle time.
-        if (['overview', 'comments', 'provenance'].includes(tab) && !D.groups.loaded('cards')) {
+        if (['overview', 'comments', 'describe', 'provenance'].includes(tab) && !D.groups.loaded('cards')) {
           replace(body, h('p', { class: 'dm-help', text: t('common.loading') }));
           await D.ensure(['cards']);
           if (my !== drawn || !slots) return;

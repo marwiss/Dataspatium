@@ -600,7 +600,8 @@
       async apply(ctx, p) {
         const res = await ctx.engine.exec(`select rowid, ${q(p.lonColumn)}, ${q(p.latColumn)} from data`);
         const rows = res[0] ? res[0].values : [];
-        const { heights } = await D.require('api/heights').at(rows.map((r) => (r[1] === null || r[2] === null ? null : [Number(r[1]), Number(r[2])])), { ask: ctx.ask });
+        // The heights are the group 'api' (src/boot.js).
+        const { heights } = await D.ensure(['api'], () => D.require('api/heights').at(rows.map((r) => (r[1] === null || r[2] === null ? null : [Number(r[1]), Number(r[2])])), { ask: ctx.ask }));
         const name = await addColumnOf(ctx, p.name || 'hojd', 'number');
         await ctx.engine.run('create temp table if not exists _heights (id integer primary key, v real)');
         await ctx.engine.run('delete from _heights');
@@ -625,7 +626,7 @@
       async apply(ctx, p) {
         const res = await ctx.engine.exec(`select rowid, ${q(p.column)} from data`);
         const rows = res[0] ? res[0].values : [];
-        const stats = await D.require('api/heights').along(rows.map((r) => r[1]), { step: p.step, ask: ctx.ask });
+        const stats = await D.ensure(['api'], () => D.require('api/heights').along(rows.map((r) => r[1]), { step: p.step, ask: ctx.ask }));
         const names = this.names(p);
         for (const n of names) await addColumnOf(ctx, n, 'number');
         await ctx.engine.run('create temp table if not exists _heights3 (id integer primary key, lo real, hi real, av real)');

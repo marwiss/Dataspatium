@@ -200,13 +200,8 @@
     // API connectors
     'src/api/schema.js',
     'src/api/secrets.js',
-    'src/api/http.js',
-    'src/api/auth.js',
     'src/api/reach.js',
-    'src/api/files.js',
-    'src/api/heights.js',
     'src/api/connectors.js',
-    'src/api/graph-source.js',
     'src/api/bridge.js',
     'src/api/remote.js',
     // Visualisation
@@ -244,15 +239,12 @@
     'src/ui/shell/course.js',
     'src/data/watches.js',
     'src/ui/shell/shell.js',
-    'src/ui/api/auth-panel.js',
     'src/data/kinds.js',
     'src/data/selection.js',
     // What Inhämta and Hantera require while they run: the pages of a dataset, guides, the library, field forms
     'src/data/version-diff.js',
     'src/ui/kinds/sketches.js',
     'src/data/collab.js',
-    'src/data/codelists.js',
-    'src/data/dcat.js',
     'src/ui/soka/place-form.js',
     'src/ui/share/bundle-dialog.js',
     'src/ui/datasets/batch-actions.js',
@@ -299,6 +291,16 @@
       'src/data/facets.js',
       'src/data/spatial-search.js',
       'src/data/protected-columns.js',
+    ] },
+    // The requests of the sources' sign-in and files (F138 a): HTTP with its limits, sign-in with its panel, files and heights from a
+    // service, and the graph of a model on a server; for the families, the cards of a dataset from a CDE, Bearbeta and Dela.
+    { name: 'api', needs: [], scripts: [
+      'src/api/http.js',
+      'src/api/auth.js',
+      'src/api/files.js',
+      'src/api/heights.js',
+      'src/api/graph-source.js',
+      'src/ui/api/auth-panel.js',
     ] },
     // A model's files (F138 a): IFC (STEP) and DXF read into a model dataset, for the cards, the drawings, the importers and the recipes.
     { name: 'model', needs: [], scripts: [
@@ -359,9 +361,12 @@
       'src/ui/bearbeta/issue-fields.js',
       'src/data/ifc-validation.js',
     ] },
-    // A dataset's page in Hantera (and Kontrollera): its picture, the cards with what it is, its health and its checks, its comments
+    // A dataset's page in Hantera (and Kontrollera): its picture, the cards with what it is (with its code lists and its DCAT
+    // description), its health and its checks, its comments
     // and where it comes from (which awaits the flows for what is made of it); Hantera awaits the group before it draws the page.
-    { name: 'cards', needs: ['issues', 'model', 'maps'], scripts: [
+    { name: 'cards', needs: ['issues', 'model', 'maps', 'api'], scripts: [
+      'src/data/codelists.js',
+      'src/data/dcat.js',
       'src/data/kind-health.js',
       'src/data/provenance.js',
       'src/ui/kinds/dataset-picture.js',
@@ -430,7 +435,7 @@
     ] },
     // The exports that follow what a dataset is (io/export-kinds: KML, GPX, GeoPackage, a contact sheet, a plan's sheet and delivery,
     // a model's glTF and PDF, the quality report); io/export stays at start and awaits the group for them.
-    { name: 'export', needs: ['draw', 'docgen'], scripts: [
+    { name: 'export', needs: ['draw', 'docgen', 'cards'], scripts: [
       'src/docgen/quality.js',
       'src/io/export-kinds.js',
       'src/io/exporters/plan-delivery.js',
@@ -471,7 +476,7 @@
     // start asks api/connectors what it needs of them (hiddenBy, onFetched, the database families' ids) and waits for the group
     // with D.ensure(['families']) where it fetches, signs in or draws a model from the server (tests/lazy.html tries it); a change
     // proposal's life on the server (ui/share/change-proposal) is here for the AI panel and Dela's Till CDE alike.
-    { name: 'families', needs: ['import', 'issues', 'recipes'], scripts: [
+    { name: 'families', needs: ['import', 'issues', 'recipes', 'api'], scripts: [
       'src/api/websocket.js',
       'src/api/request.js',
       'src/api/parsers.js',
@@ -504,7 +509,7 @@
       'src/ai/ids-writer.js',
       'src/ui/api/profile-card.js',
     ] },
-    { name: 'sources', needs: ['ai-tools', 'families', 'draw'], scripts: [
+    { name: 'sources', needs: ['ai-tools', 'families', 'draw', 'cards'], scripts: [
       'src/data/guides.js',
       'src/ui/guides/guides-view.js',
       'src/api/families/opencde-manage.js',
@@ -532,7 +537,7 @@
       'src/engines/raster.js',
       'src/data/raster.js',
     ] },
-    { name: 'bearbeta', needs: ['plan', 'cards', 'model-new', 'ocr', 'draw', 'docgen', 'field'], scripts: [
+    { name: 'bearbeta', needs: ['plan', 'cards', 'model-new', 'ocr', 'draw', 'docgen', 'field', 'api'], scripts: [
       'src/analysis/text.js',
       'src/analysis/images.js',
       'src/data/graph-ops.js',
@@ -626,7 +631,7 @@
       'src/ui/docs/document-panel.js',
       'src/ui/modes/exportera.js',
     ] },
-    { name: 'dela', needs: ['issues', 'draw', 'docgen', 'share'], scripts: [
+    { name: 'dela', needs: ['issues', 'draw', 'docgen', 'share', 'api'], scripts: [
       'src/platform/p2p.js',
       'src/ui/share/devices-panel.js',
       'src/docgen/viewers.js',

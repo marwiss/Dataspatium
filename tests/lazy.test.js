@@ -87,7 +87,7 @@
       assert.ok(!D.groups.loaded('import') && !D.groups.loaded('plan') && !asked.includes('import'), 'the start neither loads nor asks for the importers');
       assert.ok(ahead > 0, 'the mode drawn first loads them ahead');
       assert.deepEqual(prefetched, D.require('app').PREFETCH.inhamta, 'and the app the groups of the next steps: ' + prefetched.join(','));
-      for (const name of ['help', 'maps', 'engines', 'model', 'plan', 'recipes', 'field', 'share', 'issues', 'cards', 'model-new', 'ocr', 'draw', 'docgen', 'flows', 'library', 'export']) assert.ok(!D.groups.loaded(name), 'the start does not load the group ' + name);
+      for (const name of ['help', 'api', 'maps', 'engines', 'model', 'plan', 'recipes', 'field', 'share', 'issues', 'cards', 'model-new', 'ocr', 'draw', 'docgen', 'flows', 'library', 'export']) assert.ok(!D.groups.loaded(name), 'the start does not load the group ' + name);
       return start.length + ' scripts at start, the shell in ' + ms + ' ms';
     }, 30000);
 
@@ -287,7 +287,7 @@
       await waitFor(() => root.querySelector('.dm-center .dm-ds-picture, .dm-center [data-card]'), 5000, 'a card of the overview');
       const tabs = () => root.querySelector('.dm-center dm-tabs');
       const seen = [];
-      for (const [id, sel] of [['comments', `dm-input[label="${t('comments.new')}"]`], ['provenance', '[data-provenance-node]'], ['overview', '.dm-card dm-kv']]) {
+      for (const [id, sel] of [['comments', `dm-input[label="${t('comments.new')}"]`], ['describe', `dm-input[label="${t('dcat.title')}"]`], ['provenance', '[data-provenance-node]'], ['overview', '.dm-card dm-kv']]) {
         (await waitFor(tabs, 3000, 'the tabs')).dispatchEvent(new CustomEvent('dm-change', { detail: { id } }));
         await waitFor(() => root.querySelector('.dm-center ' + sel), 5000, 'the tab ' + id);
         seen.push(id);

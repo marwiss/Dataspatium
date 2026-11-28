@@ -201,13 +201,14 @@
   test('groups: the families of the sources are the group families, and the start list has none of them (PLAN 4 step 5)', (assert) => {
     const start = D.groups.start();
     const families = D.groups.list().find((g) => g.name === 'families');
-    assert.deepEqual(families && families.needs, ['import', 'issues'], 'the group families needs the importers (its parsers read JSON and CSV) and the issues (the CDE\'s BCF)');
+    assert.deepEqual(families && families.needs, ['import', 'issues', 'recipes', 'api'], 'the group families needs the importers (its parsers read JSON and CSV), the issues (the CDE\'s BCF), the recipes it replays and the sign-in');
     for (const p of start) assert.ok(!p.startsWith('src/api/families/'), p + ': no family at start');
     for (const p of ['src/api/runner.js', 'src/api/parsers.js', 'src/api/pagination.js', 'src/io/importers/bcf.js', 'src/ui/bearbeta/model-issues.js']) {
       assert.ok(!start.includes(p), p + ' is not loaded at start');
       assert.ok(families.scripts.includes(p), p + ' is in the group families');
     }
-    for (const p of ['src/api/connectors.js', 'src/api/graph-source.js']) assert.ok(start.includes(p), p + ' stays at start');
+    assert.ok(start.includes('src/api/connectors.js'), 'api/connectors stays at start');
+    for (const p of ['src/api/http.js', 'src/api/auth.js', 'src/api/graph-source.js']) assert.ok(!start.includes(p) && (D.groups.list().find((g) => g.name === 'api') || { scripts: [] }).scripts.includes(p), p + ' in the group api');
     const needs = (name) => (D.groups.list().find((g) => g.name === name) || { needs: [] }).needs;
     assert.ok(needs('ai-tools').includes('families') && needs('sources').includes('families'), 'the tools of the AI and the views of the sources need it');
     return families.scripts.length + ' scripts in families';
