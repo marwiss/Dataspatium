@@ -138,6 +138,7 @@
     'src/ui/components/viewcube.js',
     'src/ui/components/menu.js',
     'src/ui/components/tree.js',
+    'src/ui/components/collapsible.js',
     'src/ui/components/index.js',
     'src/ui/share/qr.js',
     'src/data/field-form.js',
@@ -230,6 +231,7 @@
     'src/ui/components/viewcube.js',
     'src/ui/components/menu.js',
     'src/ui/components/tree.js',
+    'src/ui/components/collapsible.js',
     'src/ui/components/index.js',
     // UI: shell and modes
     'src/ui/shell/state.js',
@@ -567,6 +569,7 @@
       'src/ui/bearbeta/plan-layers.js',
       'src/ui/bearbeta/plan-edit.js',
       'src/ui/bearbeta/plan-sections.js',
+      'src/ui/bearbeta/plan-provisions.js',
       'src/ui/bearbeta/plan-view.js',
       'src/ui/bearbeta/layers-view.js',
       'src/ui/viz/map-overlays.js',

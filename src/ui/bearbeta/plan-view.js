@@ -22,7 +22,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/plan-view', ['ui/base', 'data/datasets', 'data/plan', 'data/plan-catalog', 'data/geo', 'data/plan-links', 'viz/leaflet', 'viz/charts', 'viz/data', 'viz/theme', 'platform/files', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'ui/viz/tiles-dialog', 'platform/tier', 'ui/viz/layer-list', 'ui/bearbeta/plan-layers', 'ui/bearbeta/plan-sections', 'ui/bearbeta/plan-edit'], (base, datasets, plan, catalog, geo, planLinks, leaflet, charts, vizData, theme, files, basemapChoice, memory, tilesDialog, tier, layerList, planLayers, planSections, planEdit) => {
+  D.define('ui/bearbeta/plan-view', ['ui/base', 'data/datasets', 'data/plan', 'data/plan-catalog', 'data/geo', 'data/plan-links', 'viz/leaflet', 'viz/charts', 'viz/data', 'viz/theme', 'platform/files', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'ui/viz/tiles-dialog', 'platform/tier', 'ui/viz/layer-list', 'ui/bearbeta/plan-layers', 'ui/bearbeta/plan-sections', 'ui/bearbeta/plan-edit', 'ui/collapsible', 'ui/bearbeta/plan-provisions'], (base, datasets, plan, catalog, geo, planLinks, leaflet, charts, vizData, theme, files, basemapChoice, memory, tilesDialog, tier, layerList, planLayers, planSections, planEdit, collapsible, planProvisions) => {
     const { h, t, i18n, replace } = base;
     const MAX_ROWS = 20000;
     /** A drag shorter than this (in pixels) is a click, not a rectangle. */
@@ -38,7 +38,9 @@
     function create(ctx, options) {
       const { ui, shell, store } = ctx;
       // `selected` is the area chosen last, `picked` every area chosen (Shift-click, a rectangle), `boxMode` true after Markera område.
-      const s = { id: null, basemap: 'none', wms: null, tiles: null, projection: 'web', labels: true, hidden: new Set(), selected: null, picked: [], boxMode: false, rows: [], byId: new Map(), info: null, slag: 'detaljplan', updatedAt: null, layers: [], marked: [] };
+      const s = { id: null, basemap: 'none', wms: null, tiles: null, projection: 'web', labels: true, hidden: new Set(), selected: null, picked: [], boxMode: false, rows: [], byId: new Map(), info: null, slag: 'detaljplan', updatedAt: null, layers: [], marked: [],
+        /** The catalogue's entries by UUID (their symbols: prickmark, utfart …), and the boundaries the map drew. */
+        entries: /** @type {Map<string, any>|null} */ (null), lineTypes: /** @type {string[]|null} */ (null) };
       let ds = null; let slots = null; let mapEl = null; let handle = null; let seq = 0; let groups = []; let labelLayer = null; let L = null;
       /** The layer list and legend of the plan drawn (ui/viz/layer-list), the layers' symbols, and the areas marked for a section. */
       let layerCtl = null; let symbols = new Map(); let marks = null;
@@ -94,6 +96,9 @@
         s.picked = s.picked.map((r) => s.byId.get(planLinks.key(r.objektid))).filter(Boolean);
         s.selected = s.picked[s.picked.length - 1] || null;
         s.layers = planLayers.of(s.rows, { slag: s.slag, name: dataset.name });
+        s.lineTypes = null;
+        // The catalogue ships with the app: its symbols say which provisions are drawn as prickmark, korsmark or ringmark.
+        if (s.slag === 'detaljplan' && !s.entries) { const cat = await catalog.load().catch(() => null); s.entries = cat ? cat.byId : null; }
         s.updatedAt = dataset.updatedAt;
       }
       /** The grid the plan map can be drawn in: the plan's own system when the app reads it, else the country's usual one. */
@@ -187,13 +192,10 @@
         const orthoBtn = basemapChoice.isView(s.basemap) ? ui.button({ label: t('ortho.se.load'), icon: 'image', 'icon-only': true, title: t('ortho.se.load.hint'), 'data-map-ortho-load': '', onClick: () => { if (handle) loadOrtho(handle, true); } }) : null;
         const wmsEdit = s.basemap === 'wms' ? ui.button({ label: t('map.wms.edit'), icon: 'pencil', 'icon-only': true, title: t('map.wms.edit.hint'), 'data-plan-wms-edit': '', onClick: async () => { const w = await wmsDialog(); if (w) { s.wms = w; keep(); draw(); } } }) : null;
         const tilesEdit = s.basemap === 'tiles' ? ui.button({ label: t('map.tiles.edit'), icon: 'pencil', 'icon-only': true, title: t('map.tiles.edit.hint'), 'data-plan-tiles-edit': '', onClick: async () => { const picked = await tilesDialog.open(s.tiles); if (picked) { s.tiles = picked; keep(); draw(); } } }) : null;
-        const labels = /** @type {any} */ (h('dm-switch', { label: t('plan.labels') }));
-        labels.checked = s.labels;
-        labels.addEventListener('change', () => { s.labels = labels.checked; updateLabels(); });
         // Markera område: the next drag on the map draws a rectangle that chooses every shown area it meets (Shift and drag does too).
         boxBtn = s.slag === 'oversiktsplan' ? ui.button({ label: t('plan.select.box'), icon: 'square', title: t('plan.select.box.hint'), 'data-plan-box': '', onClick: () => setBoxMode(!s.boxMode) }) : null;
         // The background maps from services belong to the tier BIM och GIS (platform/tier); the plan itself stays in Dokument.
-        return h('div', { class: 'dm-toolbar' }, projectionSel, ...(tier.shows('map.basemap') ? [basemapSel, wmsEdit, tilesEdit, orthoBtn] : []), labels,
+        return h('div', { class: 'dm-toolbar' }, projectionSel, ...(tier.shows('map.basemap') ? [basemapSel, wmsEdit, tilesEdit, orthoBtn] : []),
           ui.button({ label: t('map.fit'), icon: 'scan-line', 'icon-only': true, title: t('map.fit.hint'), onClick: fit }), boxBtn,
           tier.shows('chart:map') ? ui.button({ label: t('map.save.chart'), icon: 'save', title: t('plan.save.chart.hint'), onClick: saveChart }) : null,
           s.slag === 'detaljplan' ? ui.button({ label: t('plan.provisions.export'), icon: 'file-text', title: t('plan.provisions.export.hint'), onClick: exportProvisions }) : null,
@@ -610,12 +612,15 @@
           info.crs ? { label: t('plan.field.crs'), value: geo.crsText(info.crs) } : null,
           s.rows.some((r) => known(r.underkant) || known(r.overkant)) ? { label: t('plan.field.hojdsystem'), value: geo.heightLabel(info.hojdsystem) || t('plan.hojdsystem.none') } : null,
         ].filter(Boolean);
-        items.push(h('h4', { text: t('plan.about') }), kv);
+        // Each section folds in and out, remembered in the browser (dm-collapsible, as Inhämta's groups).
+        const fold = (id, heading, children, attrs) => collapsible.create({ heading, memory: 'plan.panel', fold: id, attrs }, children);
+        const aboutParts = [kv];
         // A system the app cannot convert: the objects are read, but not drawn in the wrong place.
-        if (geo.crsUnknown(info.crs)) items.push(h('p', { class: 'dm-error dm-small', 'data-plan-crs-unknown': '', text: t('plan.crs.unknown', { crs: String(info.crs) }) }));
-        items.push(h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('plan.status.edit'), icon: 'pencil', size: 'sm', title: t('plan.status.edit.hint'), onClick: () => editStatus().catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' })) })));
+        if (geo.crsUnknown(info.crs)) aboutParts.push(h('p', { class: 'dm-error dm-small', 'data-plan-crs-unknown': '', text: t('plan.crs.unknown', { crs: String(info.crs) }) }));
+        aboutParts.push(h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('plan.status.edit'), icon: 'pencil', size: 'sm', title: t('plan.status.edit.hint'), onClick: () => editStatus().catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' })) })));
         const archive = archiveBlock(info);
-        if (archive) items.push(archive);
+        if (archive) aboutParts.push(archive);
+        items.push(fold('about', t('plan.about'), aboutParts, { 'data-plan-about': '' }));
         // What the person chose comes first: the section whose areas are marked (ui/bearbeta/plan-sections) and the areas chosen
         // on the map with the sections that concern them.
         const focus = [];
@@ -623,8 +628,7 @@
         if (chosen) focus.push(chosen);
         if (s.picked.length > 1) focus.push(pickedBlock());
         else if (s.selected) {
-          focus.push(h('h4', { text: t('plan.selected') }), editor.inspector(s.selected) || selectedDetails(s.selected));
-          if (s.slag === 'oversiktsplan') focus.push(h('p', { class: 'dm-help dm-small', text: t('plan.select.hint') }));
+          focus.push(fold('selected', t('plan.selected'), [editor.inspector(s.selected) || selectedDetails(s.selected), s.slag === 'oversiktsplan' ? h('p', { class: 'dm-help dm-small', text: t('plan.select.hint') }) : null]));
         }
         // In edit mode the areas chosen can be linked to a ställningstagande (ui/bearbeta/plan-edit).
         const linking = editor.selection();
@@ -639,23 +643,19 @@
         }
         if (focus.length) items.unshift(h('div', { class: 'dm-stack-sm', 'data-plan-focus': '' }, focus));
         if (ai) items.unshift(ai.el);
-        // Layers: shown and hidden per file and layer, with counts and symbols (ui/viz/layer-list).
-        items.push(h('h4', { text: t('map.layers') }), h('div', { class: 'dm-stack-sm dm-plan-layers' }, layerCtl ? layerCtl.list() : null));
+        // Layers: the designations on or off, and the layers shown and hidden per file and layer, with counts and symbols
+        // (ui/viz/layer-list).
+        const labels = /** @type {any} */ (h('dm-switch', { label: t('plan.labels'), 'data-plan-labels-toggle': '' }));
+        labels.checked = s.labels;
+        labels.addEventListener('change', () => { s.labels = labels.checked; updateLabels(); });
+        items.push(fold('layers', t('map.layers'), [labels, h('div', { class: 'dm-stack-sm dm-plan-layers' }, layerCtl ? layerCtl.list() : null)]));
         if (options.overlays) items.push(options.overlays.block());
-        if (s.selected) {
-          // Nothing more: what is chosen is at the top.
-        } else if (s.slag === 'detaljplan') {
-          const legend = plan.legend(s.rows);
-          if (legend.length) items.push(h('h4', { text: t('map.legend') }), h('ul', { class: 'dm-map-legend-list dm-plan-legend' }, legend.map((e) => h('li', null, h('span', { class: 'dm-map-legend-swatch', style: { background: e.color || 'transparent' } }), h('span', { class: 'dm-plan-legend-text' }, h('strong', { text: e.beteckning + ' ' }), h('span', { class: 'dm-truncate', text: e.formulering || '' }))))));
-          for (const g of plan.grouped(s.rows)) {
-            if (g.typ === 'anvandning') continue;
-            items.push(h('details', { class: 'dm-more', open: g.rows.length <= 12 ? true : null }, h('summary', { text: `${t('plan.type.' + g.typ)} (${i18n.formatNumber(g.rows.length)})` }),
-              h('ul', { class: 'dm-plan-provisions' }, g.rows.slice(0, 200).map((r) => h('li', { onclick: () => pick([r]) }, h('strong', { text: (r.beteckning || '–') + ' ' }), h('span', { text: r.formulering || '' }))))));
-          }
+        if (s.slag === 'detaljplan') {
+          // The plan's provisions as on a paper plan map (BFS 2020:6), with the map's own symbols (ui/bearbeta/plan-provisions).
+          items.push(planProvisions.create({ rows: s.rows, info, lineTypes: s.lineTypes, entryOf: (r) => (r.katalogreferens && s.entries ? s.entries.get(String(r.katalogreferens).toLowerCase()) || null : null), pick: (rows) => pick(rows) }));
         } else {
           // The legend of the layers that show, land use with Boverket's colours and its area per use.
-          if (layerCtl) items.push(h('h4', { text: t('map.legend') }), layerCtl.legend());
-          items.push(h('p', { class: 'dm-help', text: t('plan.help.op') }));
+          items.push(fold('legend', t('map.legend'), [layerCtl ? layerCtl.legend() : null, h('p', { class: 'dm-help', text: t('plan.help.op') })]));
         }
         if (!s.selected) { const unplaced = withoutPlace(); if (unplaced) items.push(unplaced); }
         replace(slots.right, items);

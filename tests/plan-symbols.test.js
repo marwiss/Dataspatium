@@ -12,6 +12,7 @@
   const pg = D.require('data/plan-geometry');
   const symbols = D.require('viz/plan-symbols');
   const labels = D.require('viz/plan-labels');
+  const t = D.require('ui/i18n').t;
   const sq = (x0, y0, x1, y1) => [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]];
   /** The fixture Kv Väktaren in metres: the plan, two uses, a property area and a secondary area that shares three of its edges. */
   const fixture = () => [
@@ -81,6 +82,49 @@
     const inkOf = (cv) => { const px = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 3; i < px.length; i += 4) if (px[i] > 128) n++; return n; };
     const counts = ['prick', 'kors', 'ring'].map((k) => inkOf(symbols.patternSwatch(k)));
     assert.ok(counts.every((n) => n > 50) && new Set(counts).size === 3, 'three patterns: ' + counts.join(', '));
+  });
+
+  test('plan symbols: the section Planbestämmelser lists the provisions as on a paper plan map, every heading and category folding', async (assert) => {
+    const provisions = D.require('ui/bearbeta/plan-provisions');
+    const g = (coordinates) => JSON.stringify({ type: 'Polygon', coordinates });
+    // In degrees near Örebro: the plan, B and GATA, prickmark, e1 under its category, a provision without a designation, and the time.
+    const d = (x0, y0, x1, y1) => sq(15 + x0 / 10000, 59 + y0 / 10000, 15 + x1 / 10000, 59 + y1 / 10000);
+    const rows = [
+      { objektid: 'p', objekttyp: 'planomrade', geometri: g(d(0, 0, 10, 10)) },
+      { objektid: 'b', objekttyp: 'anvandning', beteckning: 'B', formulering: 'Bostäder', anvandningsform: 'Kvartersmark', farg: 'gul', geometri: g(d(0, 0, 5, 10)) },
+      { objektid: 'g', objekttyp: 'anvandning', beteckning: 'GATA', formulering: 'Gata', anvandningsform: 'Allmän plats', geometri: g(d(5, 0, 10, 10)) },
+      { objektid: 'x', objekttyp: 'egenskap', beteckning: '', formulering: 'Marken får inte förses med byggnad.', kategori: 'Begränsning av markens utnyttjande', anvandningsform: 'Kvartersmark', geometri: g(d(0, 0, 1, 10)) },
+      { objektid: 'e', objekttyp: 'egenskap', beteckning: 'e1', formulering: 'Största byggnadsarea är 200 m².', kategori: 'Bebyggandets omfattning', anvandningsform: 'Kvartersmark', geometri: g(d(1, 1, 4, 9)) },
+      { objektid: 'n', objekttyp: 'egenskap', beteckning: '', formulering: 'Byggnader ska placeras minst 4 meter från fastighetsgräns.', kategori: 'Placering', anvandningsform: 'Kvartersmark', geometri: g(d(1, 1, 4, 9)) },
+      { objektid: 't', objekttyp: 'administrativ', beteckning: '', formulering: 'Genomförandetiden är 5 år från det datum planen vinner laga kraft.', kategori: 'Genomförandetid', geometri: g(d(0, 0, 10, 10)) },
+    ];
+    const picked = [];
+    const el = provisions.create({ rows, pick: (rs) => picked.push(...rs) });
+    document.body.appendChild(el);
+    try {
+      const parts = Array.from(el.querySelectorAll('[data-plan-provisions-part]')).map((x) => x.getAttribute('data-plan-provisions-part'));
+      assert.deepEqual(parts.filter((x) => !x.includes(':')), ['lines', 'use.allman', 'use.kvarter', 'prop.kvarter', 'time'], 'the headings in the order of BFS 2020:6, Genomförandetid last');
+      assert.ok(el.textContent.includes(t('plan.provisions.lead')) && el.textContent.includes(t('plan.provisions.lead.all')), 'the standard sentences, with the one for provisions without a designation');
+      const lines = Array.from(el.querySelectorAll('[data-plan-provisions-part="lines"] [data-plan-line]')).map((c) => c.getAttribute('data-plan-line'));
+      assert.deepEqual(lines, ['plan', 'use', 'prop'], 'only the boundaries the plan has');
+      const cats = Array.from(el.querySelectorAll('[data-plan-provisions-part="prop.kvarter"] dm-collapsible[data-level="2"]')).map((c) => c.getAttribute('heading'));
+      assert.deepEqual(cats.sort(), ['Bebyggandets omfattning', 'Begränsning av markens utnyttjande', 'Placering'], 'the categories, each folding');
+      assert.ok(el.querySelector('[data-plan-pattern="prick"]'), 'prickmark as a pattern');
+      assert.ok(!/(^|\s)[–-](\s|$)/.test(el.textContent), 'no dash for a provision without a designation');
+      // Every heading folds, and the fold is kept for the next drawing.
+      const head = /** @type {any} */ (el.querySelector('[data-plan-provisions-part="use.allman"]'));
+      head.querySelector('summary').click();
+      await new Promise((r) => setTimeout(r, 50));
+      assert.ok(!head.open, 'folded');
+      const again = provisions.create({ rows });
+      document.body.appendChild(again);
+      assert.ok(!(/** @type {any} */ (again.querySelector('[data-plan-provisions-part="use.allman"]'))).open, 'still folded when drawn again');
+      /** @type {any} */ (again.querySelector('[data-plan-provisions-part="use.allman"] summary')).click();
+      await new Promise((r) => setTimeout(r, 50));
+      again.remove();
+      /** @type {HTMLElement} */ (el.querySelector('[data-plan-provisions-part="use.kvarter"] .dm-plan-provision')).click();
+      assert.ok(picked.length === 1 && picked[0].objektid === 'b', 'a provision chooses its areas');
+    } finally { el.remove(); }
   });
 
   test('plan symbols: designations all or none, inside their areas or moved out with a leader line, and none when they do not fit', async (assert) => {

@@ -158,9 +158,10 @@
       await waitFor(() => shownLabels() === 0, 5000, 'no labels when the areas are too small: ' + mapNode.getAttribute('data-plan-labels'));
       for (let i = 0; i < 5; i++) { zoomIn.click(); await new Promise((r) => setTimeout(r, 350)); }
       await waitFor(() => shownLabels() >= Math.min(before, 2), 5000, 'the labels back when zoomed in: ' + mapNode.getAttribute('data-plan-labels'));
-      await waitFor(() => root.querySelectorAll('.dm-right .dm-plan-legend li').length === 2, 5000, 'legend with two uses');
-      const swatch = /** @type {HTMLElement} */ (root.querySelector('.dm-right .dm-plan-legend li .dm-map-legend-swatch'));
-      assert.ok(swatch && /255, 255, 206|ffffce/i.test(swatch.style.background), 'B is yellow: ' + swatch.style.background);
+      await waitFor(() => root.querySelectorAll('.dm-right [data-plan-provisions-part^="use."] .dm-plan-provision').length === 2, 5000, 'two uses in the plan provisions');
+      const swatch = /** @type {HTMLCanvasElement} */ (root.querySelector('.dm-right [data-plan-provisions-part="use.kvarter"] canvas.dm-plan-swatch'));
+      const px = swatch.getContext('2d').getImageData(3, 3, 1, 1).data;
+      assert.ok(px[0] === 255 && px[1] === 255 && px[2] === 206, 'B is yellow: ' + Array.from(px).join(','));
       assert.equal(root.querySelectorAll('.dm-right .dm-plan-layers dm-switch').length, 3, 'layer switches for plan area, uses and property provisions');
       assert.ok(buttonByText(t('bearbeta.view.table')), 'table button');
       buttonByText(t('bearbeta.view.table')).click();

@@ -382,3 +382,24 @@ dm-input input[type="range"].dm-field { padding: 0; border: none; background: no
 .dm-menu-gap { display: inline-block; width: 16px; flex: 0 0 auto; }
 .dm-menu-sep { height: 1px; margin: var(--dm-s-1) 0; background: var(--dm-border); }
 @media (max-width: 1099px) { .dm-menu-item { min-height: 44px; } }
+
+/* dm-collapsible (ui/collapsible): a section folded under its heading; level 1 a plan map's heading, 2 a category in italics. */
+dm-collapsible { display: block; min-width: 0; }
+.dm-collapsible-head { display: flex; align-items: center; gap: var(--dm-s-1); cursor: pointer; list-style: none; padding: var(--dm-s-1) 0; color: var(--dm-text); font-size: var(--dm-text-sm); font-weight: var(--dm-weight-semibold); border-radius: var(--dm-radius-sm); }
+.dm-collapsible-head::-webkit-details-marker { display: none; }
+.dm-collapsible-head::marker { content: ""; }
+.dm-collapsible-head:hover { color: var(--dm-accent); }
+.dm-collapsible-head:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: 1px; }
+.dm-collapsible-chevron { display: inline-flex; flex: 0 0 auto; color: var(--dm-text-muted); transition: transform var(--dm-transition); }
+.dm-collapsible-details[open] > .dm-collapsible-head .dm-collapsible-chevron { transform: rotate(90deg); }
+.dm-collapsible-title { min-width: 0; }
+.dm-collapsible-count { color: var(--dm-text-muted); font-weight: var(--dm-weight-regular); }
+.dm-collapsible-body { display: flex; flex-direction: column; gap: var(--dm-s-2); padding: var(--dm-s-1) 0 var(--dm-s-2) var(--dm-s-5); min-width: 0; }
+dm-collapsible[data-level="0"] { border-bottom: 1px solid var(--dm-border); }
+dm-collapsible[data-level="0"] > details > .dm-collapsible-head { font-size: var(--dm-text-md); padding: var(--dm-s-2) 0; }
+dm-collapsible[data-level="0"] > details > .dm-collapsible-body { padding-left: 0; }
+dm-collapsible[data-level="1"] > details > .dm-collapsible-head .dm-collapsible-title { text-transform: uppercase; letter-spacing: 0.03em; font-size: var(--dm-text-xs); }
+dm-collapsible[data-level="1"] > details > .dm-collapsible-body { padding-left: var(--dm-s-2); }
+dm-collapsible[data-level="2"] > details > .dm-collapsible-head { font-weight: var(--dm-weight-regular); font-style: italic; }
+@media (prefers-reduced-motion: reduce) { .dm-collapsible-chevron { transition: none; } }
+@media (max-width: 1099px) { .dm-collapsible-head { min-height: 44px; } }

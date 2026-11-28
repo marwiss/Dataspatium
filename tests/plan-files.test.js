@@ -514,7 +514,7 @@
       await waitFor(() => right() && right().textContent.includes('KS 2025/77'), 10000, 'the decision in the inspector');
       assert.ok(right().textContent.includes('2026-08-25'), 'the adoption date');
       assert.ok(right().textContent.includes('Planbeskrivning Strandkvarteret'), 'the plan description');
-      const item = /** @type {HTMLElement} */ (await waitFor(() => Array.from(root.querySelectorAll('.dm-right .dm-plan-provisions li')).find((li) => li.textContent.includes('Högsta nockhöjd')), 5000, 'the provision in the list'));
+      const item = /** @type {HTMLElement} */ (await waitFor(() => Array.from(root.querySelectorAll('.dm-right .dm-plan-provision')).find((li) => li.textContent.includes('Högsta nockhöjd')), 5000, 'the provision in the list'));
       item.click();
       await waitFor(() => right().textContent.includes(t('plan.field.hojd')), 5000, 'the height');
       const expected = t('plan.height.lower', { h: `${fmt(4.5)} m` });
