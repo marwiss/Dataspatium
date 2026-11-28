@@ -42,6 +42,8 @@ FORBIDDEN = [
     'src/ui/kinds/insight-cards.js', 'src/ui/kinds/dataset-picture.js', 'src/ui/kinds/federated-card.js', 'src/ui/kinds/comment-block.js',
     'src/ui/kinds/provenance-view.js', 'src/ui/kinds/ocr-dialog.js', 'src/data/provenance.js', 'src/data/kind-health.js',
     'src/analysis/federated.js', 'src/analysis/clash.js', 'src/data/ifc-new.js', 'src/data/ocr.js',
+    # The exports that follow what a dataset is.
+    'src/io/export-kinds.js', 'src/io/exporters/', 'src/docgen/quality.js',
 ]
 PATH = re.compile(r"'((?:src|vendor|presets|tests)/[^']+\.js)'")
 DEFINE = re.compile(r"(?<![\w$])(?:D|Dataspatium|globalThis\.Dataspatium)\.define\(\s*'([^']+)'\s*,\s*(\[[^\]]*\])?", re.S)

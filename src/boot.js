@@ -313,12 +313,8 @@
     'src/data/library.js',
     'src/data/codelists.js',
     'src/data/dcat.js',
-    'src/docgen/quality.js',
     'src/analysis/starters.js',
     'src/viz/plan-map.js',
-    'src/io/export-kinds.js',
-    'src/io/exporters/plan-delivery.js',
-    'src/io/exporters/detaljplan.js',
     'src/viz/suggest.js',
     'src/ui/soka/place-form.js',
     'src/ui/library/library-view.js',
@@ -385,6 +381,14 @@
       'src/engines/ocr/ocr-engine.js',
       'src/data/ocr.js',
       'src/ui/kinds/ocr-dialog.js',
+    ] },
+    // The exports that follow what a dataset is (io/export-kinds: KML, GPX, GeoPackage, a contact sheet, a plan's sheet and delivery,
+    // a model's glTF and PDF, the quality report); io/export stays at start and awaits the group for them.
+    { name: 'export', needs: [], scripts: [
+      'src/docgen/quality.js',
+      'src/io/export-kinds.js',
+      'src/io/exporters/plan-delivery.js',
+      'src/io/exporters/detaljplan.js',
     ] },
     // The importers (PLAN 4 step 6). plan: a digital plan's delivery (data/plan-delivery) with the two importers it reads through,
     // for Inhämta and Bearbeta. import: every other importer, what recognises a file by its contents (io/sniff), the pipeline

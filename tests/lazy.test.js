@@ -354,6 +354,19 @@
       return seen.join(', ');
     }, 120000);
 
+    test('lazy: a CSV is written at once, and a KML waits for the group export', async (assert) => {
+      const places = await datasets.create({ name: 'Lat platser', columns: [{ name: 'namn', type: 'text' }, { name: 'lon', type: 'number' }, { name: 'lat', type: 'number' }], rows: [['Lund', 13.19, 55.7]] });
+      created.push(places.id);
+      const exporter = shell.ctx.services.exporter;
+      const csv = await exporter.exportDataset(places.id, 'csv');
+      assert.ok((await csv.blob.text()).includes('Lund'), 'the CSV');
+      const before = asked.length;
+      const t0 = performance.now();
+      const kml = await exporter.exportDataset(places.id, 'kml');
+      assert.ok((await kml.blob.text()).includes('<kml') && askedSince(before).includes('export') && D.groups.loaded('export'), 'the KML, through the group export');
+      return 'KML, with the group, in ' + Math.round(performance.now() - t0) + ' ms';
+    }, 30000);
+
     test('lazy: cleanup', async () => {
       for (const dlg of document.querySelectorAll('dialog')) dlg.remove();
       await D.require('data/watches').setWatched(apiId, false);

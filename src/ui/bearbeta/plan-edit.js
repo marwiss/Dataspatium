@@ -119,7 +119,7 @@
       /** The plan as a delivery (io/exporters/plan-delivery), downloaded. */
       async function exportDelivery() {
         const d = ds();
-        const blob = await D.require('io/exporters/plan-delivery').toZip(d.id);
+        const blob = await D.ensure(['export'], () => D.require('io/exporters/plan-delivery').toZip(d.id));
         const name = files.safeName(d.name, 'zip');
         files.download(blob, name);
         shell.log(t('plan.edit.exported', { name }) + ` (${i18n.formatBytes(blob.size)})`, 'ok');
@@ -128,7 +128,7 @@
       /** A detailed plan as the national specification's GeoJSON (io/exporters/detaljplan), downloaded. */
       async function exportDetailed() {
         const d = ds();
-        const blob = await D.require('io/exporters/detaljplan').toBlob(d.id);
+        const blob = await D.ensure(['export'], () => D.require('io/exporters/detaljplan').toBlob(d.id));
         const name = files.safeName(d.name, 'geojson');
         files.download(blob, name);
         shell.log(t('plan.edit.exported', { name }) + ` (${i18n.formatBytes(blob.size)})`, 'ok');
