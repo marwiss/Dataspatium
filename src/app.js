@@ -3,16 +3,23 @@
 /**
  * Application entry point: loads fonts, builds the shell and registers the nine modes. Inhämta and Hantera, where the app
  * lands, are part of the start; the other seven are groups of scripts (src/boot.js GROUPS) that the shell loads the first
- * time the mode is opened, and creates at once where the group is loaded already (the test page loads every group).
+ * time the mode is opened, and creates at once where the group is loaded already (the test page loads every group). Once the
+ * page has drawn, the groups of the landing mode's next steps load ahead on idle time (PREFETCH).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
   /** The modes loaded at first use; each one's group has the mode's id as its name. */
   const LAZY_MODES = ['soka', 'bearbeta', 'kontrollera', 'analysera', 'visualisera', 'exportera', 'dela'];
+  /**
+   * The groups the landing mode's next steps need (F138 a), loaded ahead on idle time once the page has drawn: in Inhämta the
+   * importers and a dataset's page, in Hantera a dataset's page, the importers and the recipes and drawings every other mode needs.
+   */
+  const PREFETCH = { inhamta: ['import', 'cards'], hantera: ['cards', 'import', 'recipes', 'draw'] };
   D.define('app', ['ui/shell', 'ui/fonts', 'ui/theme', 'ui/modes/inhamta', 'ui/modes/hantera', 'platform/startup-profile'],
     (shellMod, fonts, _theme, inhamta, hantera, startupProfile) => ({
       LAZY_MODES,
+      PREFETCH,
       /** @param {HTMLElement} root */
       async start(root) {
         fonts.loadFonts();
@@ -23,6 +30,9 @@
         await shell.init();
         // The start profile (?profil=start, platform/startup-profile) notes the first render; nothing happens without it.
         startupProfile.rendered();
+        // Then the groups of the next steps, one per idle period (src/boot.js prefetch): it asks nothing and fetches only the app's own
+        // files; shell.prefetch.cancel() drops those not yet begun.
+        shell.prefetch = D.groups.prefetch(PREFETCH[shell.store.get().mode] || []);
         // Resume auto-save to the portable folder when it was on (Chromium only, see data/workspace.js).
         D.require('data/workspace').initFolder().catch((err) => D.log('folder', 'init failed', err));
         // Exposed on the Dataspatium namespace for debugging and for tools/screenshot.ps1 -EvalFile scripts.

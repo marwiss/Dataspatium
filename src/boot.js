@@ -3,9 +3,10 @@
 /**
  * Dataspatium boot loader.
  *
- * Loads the scripts of the start (the platform, the shell, Inhämta and Hantera and what they require) as classic <script>
- * tags in order and then dispatches the `dataspatium:ready` event; the other modes and large parts are groups of scripts
- * loaded the same way the first time they are used (`Dataspatium.loadGroup`, `Dataspatium.ensure`). Pages opened via
+ * Loads the scripts of the start (what draws the shell, the dataset tree and the landing modes Inhämta and Hantera, F138 a) as
+ * classic <script> tags in order and then dispatches the `dataspatium:ready` event; the other modes and everything else are
+ * groups of scripts loaded the same way the first time they are used (`Dataspatium.loadGroup`, `Dataspatium.ensure`), or ahead
+ * on idle time once the page has drawn (`Dataspatium.groups.prefetch`). Pages opened via
  * file:// cannot use ES modules or fetch() against local files, so this is the only loading mechanism that works everywhere.
  *
  * `script.async = false` keeps insertion order while letting the browser prefetch in parallel.
@@ -269,9 +270,10 @@
     'src/data/field-form.js',
   ]);
   /**
-   * Groups (PLAN 4 step 2): the other seven modes and the large parts that the start does not need, loaded the first time
-   * they are used through Dataspatium.loadGroup(name) or Dataspatium.ensure(names[, then]); the shell awaits a mode's group
-   * before the mode is created. `needs` names the groups loaded with it, all earlier in the list. tools/check_groups.py
+   * Groups (PLAN 4 step 2, F138 a): the other seven modes and every part that the first drawing does not need, loaded the first
+   * time they are used through Dataspatium.loadGroup(name) or Dataspatium.ensure(names[, then]); the shell awaits a mode's group
+   * before the mode is created, and start code awaits a group with its name written out, where it is used (D.groups.whenLoaded
+   * for what wires itself to a group without loading it). `needs` names the groups loaded with it, all earlier in the list. tools/check_groups.py
    * checks that a module requires only modules of the start, its own group or a group it needs (or awaits the group with
    * ensure in its file), and that every file is in exactly one list. The test page (DATASPATIUM_PROFILE = 'all',
    * tests/setup.js) and `?groups=all` load every group at start; the mobile app has the MOBILE list and no groups. The

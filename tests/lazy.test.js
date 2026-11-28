@@ -1,10 +1,11 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * The start without the groups (tests/lazy.html, PLAN 4 steps 5 and 6): the page loads only the start list, as the app does, and
- * tries what the start draws and does without the groups 'families', 'plan' and 'import' (src/boot.js), and that what needs a group
- * waits for it. The cases run in order: those that must not load a group first, then what loads it, then what asks for it once it is
- * there. The importers' loading ahead (io/import loadAhead) is counted, not run, so that the first file shows the wait.
+ * The start without the groups (tests/lazy.html, PLAN 4 steps 5 and 6, F138 a): the page loads only the start list, as the app does,
+ * and tries what the start draws and does without the groups (src/boot.js), and that what needs a group waits for it. The cases run
+ * in order: those that must not load a group first, then what loads it, then what asks for it once it is there. The importers'
+ * loading ahead (io/import loadAhead) and the app's (D.groups.prefetch) are counted, not run, so that the first use shows the wait;
+ * the app's is run in a case of its own at the end.
  * The test page itself (tests/index.html) loads every group at start, so only this page and tools/check_groups.py see a wait that
  * is missing. Nothing touches the net: the service is virtual (D.net.virtual) and the consent is never asked.
  */
@@ -33,6 +34,10 @@
     const realAhead = importer.loadAhead;
     let ahead = 0;
     importer.loadAhead = () => { ahead += 1; };
+    /** The app's loading ahead on idle time (src/boot.js prefetch), noted in place of run until its own test. */
+    const realPrefetch = D.groups.prefetch;
+    const prefetched = [];
+    D.groups.prefetch = (names) => { prefetched.push(...names); return { cancel() {}, done: Promise.resolve() }; };
     const realPick = linked.pick;
     const button = (text) => Array.from(root.querySelectorAll('dm-button')).find((b) => b.textContent.trim() === text);
     const click = (el) => /** @type {HTMLElement} */ (el.querySelector('button') || el).click();
@@ -81,6 +86,7 @@
       assert.ok(!start.some((p) => p.startsWith('src/io/importers/')) && !D.has('io/importers/csv') && !D.has('io/import-pipeline'), 'no importer at start');
       assert.ok(!D.groups.loaded('import') && !D.groups.loaded('plan') && !asked.includes('import'), 'the start neither loads nor asks for the importers');
       assert.ok(ahead > 0, 'the mode drawn first loads them ahead');
+      assert.deepEqual(prefetched, D.require('app').PREFETCH.inhamta, 'and the app the groups of the next steps: ' + prefetched.join(','));
       for (const name of ['help', 'model', 'plan', 'recipes', 'field', 'share', 'issues', 'cards', 'model-new', 'ocr', 'draw', 'docgen', 'flows', 'library', 'export']) assert.ok(!D.groups.loaded(name), 'the start does not load the group ' + name);
       return start.length + ' scripts at start, the shell in ' + ms + ' ms';
     }, 30000);
@@ -413,6 +419,15 @@
       return 'KML, with the group, in ' + Math.round(performance.now() - t0) + ' ms';
     }, 30000);
 
+    test('lazy: the groups of the next steps load ahead on idle time, asking nothing', async (assert) => {
+      const names = Array.from(new Set(Object.values(D.require('app').PREFETCH).flat()));
+      const t0 = performance.now();
+      await realPrefetch(names).done;
+      for (const n of names) assert.ok(D.groups.loaded(n), n + ' is loaded');
+      assert.equal(consentAsked.length, 0, 'nothing asked');
+      return names.join(', ') + ' in ' + Math.round(performance.now() - t0) + ' ms';
+    }, 60000);
+
     test('lazy: cleanup', async () => {
       for (const dlg of document.querySelectorAll('dialog')) dlg.remove();
       await D.require('data/watches').setWatched(apiId, false);
@@ -420,6 +435,7 @@
       await connectors.remove(CONNECTOR.id);
       D.net.unvirtual('tests/lazy/rows');
       importer.loadAhead = realAhead;
+      D.groups.prefetch = realPrefetch;
       linked.pick = realPick;
       if (root) root.remove();
       return 'ok';
