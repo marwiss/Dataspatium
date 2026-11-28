@@ -231,20 +231,31 @@
         secrets: (v) => (v.token ? { token: v.token } : null),
         normalize: (v) => Object.assign({}, v, { baseUrl: trimUrl(String(v.baseUrl || '').replace(/\/collections(\/.*)?$/i, '')) }),
         async discover(v, connector, get) {
-          const data = await get(trimUrl(v.baseUrl) + '/collections?f=json');
+          let data;
+          try { data = await get(trimUrl(v.baseUrl) + '/collections?f=json'); }
+          catch (err) {
+            // A strict server refuses the format parameter (Lantmäteriet's NGP: 400 "Unsupported query parameters: f"): ask with the
+            // Accept header alone, and leave f out of the layers' requests too (endpoints reads v.noFormatParam).
+            if (!(err && err.status === 400 && /\bf\b/.test(String(err.detail || err.message || '')))) throw err;
+            data = await get(trimUrl(v.baseUrl) + '/collections');
+            v.noFormatParam = true;
+          }
           const list = (data && Array.isArray(data.collections) ? data.collections : []).map((c) => Object.assign({ id: c.id, name: c.title || c.id, abstract: c.description || '' }, asksCrs84(c, data) ? { crs84: true } : {}));
           if (!list.length) throw new Error(t('geodata.err.nolayers'));
           return list;
         },
         endpoints(v, entities) {
-          const common = () => [P('f', { default: 'json', hidden: true }), P('limit', { type: 'number', default: PAGE, hidden: true }), bboxParam(), P('datetime', { label: t('geodata.param.datetime'), help: t('geodata.param.datetime.help'), example: '2024-01-01T00:00:00Z/..' }), P('filter', { label: t('geodata.param.filter'), help: t('geodata.param.filter.help') })];
+          const format = v.noFormatParam ? [] : [P('f', { default: 'json', hidden: true })];
+          const common = () => format.concat([P('limit', { type: 'number', default: PAGE, hidden: true }), bboxParam(), P('datetime', { label: t('geodata.param.datetime'), help: t('geodata.param.datetime.help'), example: '2024-01-01T00:00:00Z/..' }), P('filter', { label: t('geodata.param.filter'), help: t('geodata.param.filter.help') })]);
           const pagination = { type: 'link-rel', path: 'links', rel: 'next', maxPages: 200 };
+          // Without f the answer's form comes from the Accept header.
+          const accept = v.noFormatParam ? { headers: { Accept: 'application/geo+json, application/json;q=0.9' } } : {};
           const ids = endpointIds('collection-', entities);
           // A collection stored in another system that offers CRS84 (Lantmäteriet's NGP, in SWEREF 99 TM unless asked) is asked for
           // CRS84 and given the box in it, so that the answer is in WGS 84 like the others (OGC API Features part 2).
           const crs84 = () => [P('crs', { default: CRS84, hidden: true }), P('bbox-crs', { default: CRS84, hidden: true })];
-          const list = entities.map((e, i) => ({ id: ids[i], name: e.name, description: e.abstract || '', method: 'GET', path: '/collections/' + encodeURIComponent(e.id) + '/items', params: common().concat(e.crs84 ? crs84() : []), pagination, response: { format: 'geojson' }, dataset: { name: e.name } }));
-          list.push({ id: 'collection', name: t('geodata.generic.collection'), method: 'GET', path: '/collections/{collection}/items', params: [{ name: 'collection', in: 'path', type: 'string', required: true, label: t('geodata.param.collection') }].concat(common()), pagination, response: { format: 'geojson' }, dataset: { name: '{collection}' } });
+          const list = entities.map((e, i) => Object.assign({ id: ids[i], name: e.name, description: e.abstract || '', method: 'GET', path: '/collections/' + encodeURIComponent(e.id) + '/items', params: common().concat(e.crs84 ? crs84() : []), pagination, response: { format: 'geojson' }, dataset: { name: e.name } }, accept));
+          list.push(Object.assign({ id: 'collection', name: t('geodata.generic.collection'), method: 'GET', path: '/collections/{collection}/items', params: [{ name: 'collection', in: 'path', type: 'string', required: true, label: t('geodata.param.collection') }].concat(common()), pagination, response: { format: 'geojson' }, dataset: { name: '{collection}' } }, accept));
           return list;
         },
       },

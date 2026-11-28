@@ -167,8 +167,9 @@
           planCard(),
           hasPlans() ? modeTabs() : null,
           h('div', { class: 'dm-row-wrap dm-geo-head' }, w ? w.townSelect() : null, searchEl, countEl,
-            plans ? null : basic.button({ label: t('geodata.refresh'), icon: 'refresh-cw', size: 'sm', variant: 'ghost', title: t('geodata.refresh.hint'), loading: !!state.loading, onClick: discover })),
-          !plans && state.error ? h('p', { class: 'dm-error dm-small', text: state.error }) : null,
+            plans && !state.error ? null : basic.button({ label: t('geodata.refresh'), icon: 'refresh-cw', size: 'sm', variant: 'ghost', title: t('geodata.refresh.hint'), loading: !!state.loading, onClick: discover })),
+          // The NGP's municipalities are its layers: a failed read shows in both modes, with the button to read them again.
+          state.error ? h('p', { class: 'dm-error dm-small', 'data-geo-error': '', text: state.error }) : null,
           // Valfritt lager stands above the list, so that it is never scrolled away.
           g ? h('div', { class: 'dm-list dm-geo-generic' }, item(g, 'braces', t('geodata.generic.hint'))) : null,
           w ? w.statusEl : null,

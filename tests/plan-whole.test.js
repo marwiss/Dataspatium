@@ -565,6 +565,28 @@
     } finally { D.net.unvirtual('tests/geo/strict406/x'); }
   });
 
+  test('plan-whole: an OGC API that refuses the format parameter is read with the Accept header alone, its layers too', async (assert) => {
+    // Lantmäteriet's NGP answered 400 "Unsupported query parameters: f" to /collections?f=json, so its municipalities never came.
+    const refuseF = (u, body) => (u.searchParams.has('f') ? { status: 400, body: '{"code":"400","description":"Unsupported query parameters: f"}' } : body);
+    let made = null;
+    try {
+      serve('tests/geo/strictf/collections', (u) => refuseF(u, { collections: [{ id: '2281', title: 'Sundsvalls kommun' }], links: [] }));
+      serve('tests/geo/strictf/collections/2281/items', (u) => refuseF(u, { type: 'FeatureCollection', features: [], links: [] }));
+      const r = await geodata.createConnector('ogcapi', { baseUrl: BASE + '/strictf', name: 'Strikt OGC API' });
+      made = r.connector;
+      assert.equal(r.discoveryError, null, 'no error: ' + r.discoveryError);
+      const layer = geodata.layerEndpoints(r.connector);
+      assert.deepEqual(layer.map((e) => e.name), ['Sundsvalls kommun'], 'the municipality read without f');
+      assert.ok(!layer[0].params.some((p) => p.name === 'f') && /geo\+json/.test(layer[0].headers.Accept), 'its requests leave f out and ask by Accept');
+      const again = await geodata.refresh(r.connector);
+      assert.equal(again.entities.length, 1, 'a refresh finds it the same way');
+      assert.ok(!geodata.genericEndpoint(again.connector).params.some((p) => p.name === 'f'), 'the generic layer too');
+    } finally {
+      D.net.unvirtual('tests/geo/strictf/collections'); D.net.unvirtual('tests/geo/strictf/collections/2281/items');
+      if (made) await connectors.remove(made.id).catch(() => {});
+    }
+  });
+
   // ---- the real Sundsvall service (only with ?live=plans) --------------------------------------------------------------
   test('plan-whole: live, a whole plan from Sundsvall\'s RIGES (only with ?live=plans)', async (assert) => {
     if (!/[?&]live=plans\b/.test(location.search)) return 'skipped (add ?live=plans to run)';
