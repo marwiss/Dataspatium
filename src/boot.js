@@ -180,7 +180,6 @@
     'src/data/types.js',
     'src/data/geo.js',
     'src/data/boundaries.js',
-    'src/data/graph.js',
     'src/data/datasets.js',
     'src/data/query.js',
     'src/analysis/search.js',
@@ -302,6 +301,10 @@
       'src/api/graph-source.js',
       'src/ui/api/auth-panel.js',
     ] },
+    // A graph's nodes and edges with their exchange formats (F138 a), for the importers, the drawings, Bearbeta and the export of a graph.
+    { name: 'graph', needs: [], scripts: [
+      'src/data/graph.js',
+    ] },
     // A model's files (F138 a): IFC (STEP) and DXF read into a model dataset, for the cards, the drawings, the importers and the recipes.
     { name: 'model', needs: [], scripts: [
       'src/data/ifc-step.js',
@@ -388,7 +391,7 @@
     ] },
     // What draws a chart, a map's picture, a graph or a model (Vega, D3, Plotly, the IFC engine), and the dashboards and batches made
     // of charts; for every mode beyond the start, and for the start's code that draws or saves a picture (it awaits the group).
-    { name: 'draw', needs: ['issues', 'model', 'maps'], scripts: [
+    { name: 'draw', needs: ['issues', 'model', 'maps', 'graph'], scripts: [
       'src/viz/vega-builder.js',
       'src/viz/vega-render.js',
       'src/viz/d3-templates.js',
@@ -444,7 +447,7 @@
     // The importers (PLAN 4 step 6). import: every other importer, what recognises a file by its contents (io/sniff), the pipeline
     // behind io/import, a data package, the file's sense and JSON-stat and SDMX. io/import stays at start with the same functions
     // and waits for the group (ready()).
-    { name: 'import', needs: ['plan', 'model', 'maps'], scripts: [
+    { name: 'import', needs: ['plan', 'model', 'maps', 'graph'], scripts: [
       'src/api/jsonstat.js',
       'src/api/sdmx.js',
       'src/io/importers/csv.js',

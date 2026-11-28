@@ -223,7 +223,7 @@
       draw: ['src/viz/render.js', 'src/viz/model-draw.js', 'src/viz/vega-builder.js', 'src/viz/dashboards.js', 'src/analysis/clash.js'], docgen: ['src/docgen/generate.js', 'src/analysis/notebooks.js'],
       flows: ['src/data/flows.js', 'src/data/commands.js', 'src/ui/flows/flows-view.js'], export: ['src/io/export-kinds.js', 'src/docgen/quality.js'],
       model: ['src/data/model.js', 'src/data/ifc-step.js', 'src/data/dxf.js'], recipes: ['src/data/recipes.js', 'src/data/operations.js', 'src/data/rules.js'],
-      field: ['src/data/field-collect.js', 'src/ui/field/mobile-source.js'], maps: ['src/viz/leaflet.js', 'src/data/facets.js', 'src/data/protected-columns.js'], share: ['src/data/share-scan.js', 'src/ui/share/review.js'], library: ['src/data/library.js'] };
+      field: ['src/data/field-collect.js', 'src/ui/field/mobile-source.js'], maps: ['src/viz/leaflet.js', 'src/data/facets.js', 'src/data/protected-columns.js'], graph: ['src/data/graph.js'], share: ['src/data/share-scan.js', 'src/ui/share/review.js'], library: ['src/data/library.js'] };
     for (const [name, files] of Object.entries(moved)) for (const p of files) assert.ok(group(name).scripts.includes(p) && !start.includes(p), p + ' in the group ' + name + ', not at start');
     for (const name of ['cards', 'model-new', 'ocr', 'issues', 'draw', 'docgen', 'recipes', 'model', 'field']) assert.ok(closure('bearbeta').has(name), 'Bearbeta loads ' + name);
     assert.ok(['src/api/remote.js', 'src/data/datasets.js', 'src/io/export.js'].every((p) => start.includes(p)), 'Styrning utifrån, the datasets and the export stay at start');

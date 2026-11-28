@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/export', ['data/datasets', 'platform/files', 'data/geo', 'data/graph', 'data/kinds'], (datasets, files, geo, graph, kinds) => {
+  D.define('io/export', ['data/datasets', 'platform/files', 'data/geo', 'data/kinds'], (datasets, files, geo, kinds) => {
     const FORMATS = [
       { id: 'csv', key: 'export.format.csv', ext: 'csv' },
       { id: 'xlsx', key: 'export.format.xlsx', ext: 'xlsx' },
@@ -199,6 +199,8 @@
     }
     /** A graph dataset in GraphML, GEXF, node-link JSON or a Cypher script. */
     async function toGraph(id, format) {
+      // A graph's exchange formats are data/graph, the group 'graph' (src/boot.js).
+      const graph = await D.ensure(['graph'], () => D.require('data/graph'));
       const g = await graph.whole(id);
       const text = graph.write(format === 'graph-json' ? 'nodelink' : format, g);
       const type = format === 'graph-json' ? 'application/json' : format === 'cypher' ? 'text/plain' : 'application/xml';

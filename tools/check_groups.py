@@ -65,6 +65,8 @@ FORBIDDEN = [
     # The sources' requests, sign-in, files and heights (api), and the code lists and DCAT of a dataset's page (cards).
     'src/api/http.js', 'src/api/auth.js', 'src/api/files.js', 'src/api/heights.js', 'src/api/graph-source.js', 'src/ui/api/auth-panel.js',
     'src/data/codelists.js', 'src/data/dcat.js',
+    # A graph's nodes, edges and exchange formats (graph).
+    'src/data/graph.js',
 ]
 PATH = re.compile(r"'((?:src|vendor|presets|tests)/[^']+\.js)'")
 DEFINE = re.compile(r"(?<![\w$])(?:D|Dataspatium|globalThis\.Dataspatium)\.define\(\s*'([^']+)'\s*,\s*(\[[^\]]*\])?", re.S)
