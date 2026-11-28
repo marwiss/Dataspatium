@@ -363,6 +363,9 @@
   test('cde history: Föreslå ändringarna sends the whole file through the review when the change set cannot carry it, tried and approved as a change set', async (assert) => {
     await setUp();
     const realProposal = bridge.runIfcProposal; const realApply = bridge.runIfcApply;
+    // The review offers to clean the model's copy only while Python runs (share-scan.pythonRuns), and an earlier test in the suite with
+    // ?python=1 may have started it; this test is about the file as it is, so Python counts as not running here.
+    const pythonState = bridge.state;
     const reviewMod = D.require('ui/share/review'); const realReview = reviewMod.review;
     const reviewed = [];
     reviewMod.review = async (ctx, ids, options) => { reviewed.push(ids.slice()); return realReview(ctx, ids, options); };
@@ -377,6 +380,7 @@
     const panel = D.require('ui/share/cde-send').create(ctx, { dataset: () => current });
     document.body.appendChild(panel.el);
     try {
+      bridge.state = 'idle';
       await wait(5);
       const changed = W.base.replace("'Vägg 1.1'", "'Vägg X'");
       bridge.runIfcApply = async () => ({ bytes: new TextEncoder().encode(changed), info: { changed: 1, rows: 1, file: 'testhus.ifc' }, log: [] });
@@ -425,7 +429,7 @@
       assert.ok(!panel.el.querySelector('[data-cde-propose-note]'), 'with changes it still goes as a change set');
       W.approve = 'ok';
     } finally {
-      bridge.runIfcProposal = realProposal; bridge.runIfcApply = realApply; reviewMod.review = realReview;
+      bridge.runIfcProposal = realProposal; bridge.runIfcApply = realApply; bridge.state = pythonState; reviewMod.review = realReview;
       panel.destroy(); panel.el.remove();
     }
     return 'ok';

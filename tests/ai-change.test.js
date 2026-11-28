@@ -454,6 +454,9 @@
     const CDE = 'dataspatium-asset://tests/ai-change-file';
     const REDIRECT = 'http://127.0.0.1:8080/oauth-callback.html';
     const sent = []; let trials = 0;
+    // The review offers to clean the model's copy only while Python runs (share-scan.pythonRuns), and an earlier test in the suite with
+    // ?python=1 may have started it; this test is about the file as previewed, so Python counts as not running here.
+    const pythonState = bridge.state;
     const realFetch = globalThis.fetch;
     globalThis.fetch = (url, init) => { const u = String(url); if (u.startsWith(CDE) && init && init.body !== undefined) sent.push({ url: u, method: init.method, body: init.body, headers: init.headers || {} }); return realFetch(url, init); };
     D.net.virtual('tests/ai-change-file/', (url) => {
@@ -484,6 +487,7 @@
     const panel = D.require('ui/bearbeta/ai-panel').create(ctx, { datasetId: ds.id, preview: () => {} });
     document.body.appendChild(panel.el);
     try {
+      bridge.state = 'idle';
       await datasets.updateMeta(ds.id, { source: Object.assign({}, meta.source || { kind: 'file' }, { cde: { connectorId: connector.id, connectorName: connector.name, host: 'tests', projectId: 'p-1', projectName: 'Testprojekt', documentId: 'doc-1', versionIndex: 2 } }) });
       await opencde.login(connector, { popup: (url) => Promise.resolve(`${new URL(url).searchParams.get('redirect_uri')}?code=abc&state=${new URL(url).searchParams.get('state')}`), redirectUri: REDIRECT });
       await waitFor(() => panel.state.providers.length, 3000, 'the providers loaded');
@@ -511,7 +515,7 @@
       assert.ok(!panel.el.querySelector('[data-ai-approve-server]'), 'not approved with findings');
     } finally {
       globalThis.fetch = realFetch; reviewModule.review = realReview; reviewModule.changeSet = realChangeSet;
-      bridge.runIfcChangeset = real; panel.destroy(); panel.el.remove();
+      bridge.runIfcChangeset = real; bridge.state = pythonState; panel.destroy(); panel.el.remove();
       await datasets.updateMeta(ds.id, { source: meta.source || { kind: 'file' } });
       await opencde.logout(connector).catch(() => {}); await connectors.remove(connector.id);
     }
