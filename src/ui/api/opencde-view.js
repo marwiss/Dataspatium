@@ -319,8 +319,9 @@
           profileUi.update({ projectId: '', files: [] });
         }
         const resultEl = h('div');
-        // The project's geodata: the project chosen above, or one named by its id on a server without the BCF API's projects.
-        geoUi.update({ caps: s.caps, listed: !!(s.projects && bcfApi), projectId: s.projectId, projectName: (project() || {}).name || '' });
+        // The project's geodata: the project chosen above, or one named by its id on a server without the BCF API's projects (or
+        // whose projects could not be read); while they are read, no field.
+        geoUi.update({ caps: s.caps, listed: !!(bcfApi && (s.projects || s.busy === 'projects')), projectId: s.projectId, projectName: (project() || {}).name || '' });
         nodes.push(resultEl, geoUi.el, graphEl, manageUi.el, adminUi.el, logCard.el);
         renderGraphCard();
         replace(el, nodes);
