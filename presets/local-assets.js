@@ -759,7 +759,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/sakerhet.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 57341,
+  "size": 57383,
   "library": "dataspatium"
  },
  "docs/da/kom-igang.md": {
@@ -1773,7 +1773,7 @@ Dataspatium.assets.addEntries({
  "docs/en/sakerhet.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 57077,
+  "size": 57123,
   "library": "dataspatium"
  }
 });
