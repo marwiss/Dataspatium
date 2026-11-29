@@ -112,12 +112,22 @@
         if (code || height) return symbols.blockSwatch(Object.assign(code ? { rows: [code] } : {}, height ? { height } : {}));
         return null;
       }
+      /**
+       * A provision's value as text: a number in the user's form, other text as it stands, and nothing for an empty value or a list or
+       * object the file keeps as JSON (which once showed as NaN). @param {any} row
+       */
+      function valueText(row) {
+        const raw = str(row.varde).trim();
+        if (!raw || /^[[{]/.test(raw)) return '';
+        const n = Number(raw.replace(',', '.'));
+        return Number.isFinite(n) ? i18n.formatNumber(n) : raw;
+      }
       /** A list's provisions under their categories (in italics), each category folding on its own. */
       function categories(prefix, list) {
         const byCat = new Map();
         for (const r of list) { const k = str(r.kategori).trim() || t('plan.provisions.uncategorised'); if (!byCat.has(k)) byCat.set(k, []); byCat.get(k).push(r); }
         return Array.from(byCat.entries()).map(([cat, rs]) => fold(prefix + ':' + cat, cat, 2, distinct(rs).map((e) => {
-          const value = e.row.varde ? h('span', { class: 'dm-faint', text: ` ${i18n.formatNumber(Number(e.row.varde)) || e.row.varde}${e.row.enhet ? ' ' + e.row.enhet : ''}` }) : null;
+          const value = valueText(e.row) ? h('span', { class: 'dm-faint', text: ` ${valueText(e.row)}${e.row.enhet ? ' ' + e.row.enhet : ''}` }) : null;
           return line(swatchOf(e.row), str(e.row.formulering) || str(e.row.beteckning), e, /\d/.test(str(e.row.formulering)) ? null : value);
         })));
       }

@@ -102,7 +102,10 @@
   }, 60000);
 
   test('ol plan: the boundaries of BFS 2020:6, a click choosing the area under it, the fit button beside the zoom, the north arrow and the view bar', async (assert) => {
-    const ds = await detailed('OL plankarta');
+    // Two provisions whose value is no number (a list kept as JSON, and text): neither may show as NaN in the inspector.
+    const ds = await detailed('OL plankarta', [
+      { objektid: 'a1', objekttyp: 'egenskap', beteckning: 'a', formulering: 'Strandskyddet är upphävt.', kategori: 'Upphävande av strandskydd', varde: '[]', geometri: sq(15.204, 59.273, 0.002) },
+      { objektid: 'u1', objekttyp: 'egenskap', beteckning: 'u', formulering: 'Markreservat för underjordiska ledningar.', kategori: 'Markreservat', varde: 'ledning', geometri: sq(15.212, 59.273, 0.002) }]);
     await withShell(async (shell) => {
       const pv = await planView(shell, ds);
       try {
@@ -146,6 +149,7 @@
         /** @type {HTMLElement} */ (head.querySelector('[data-plan-provisions-show]')).click();
         const section = /** @type {any} */ (right.querySelector('[data-plan-provisions]'));
         assert.ok(section && section.open, 'the provisions open in the inspector');
+        assert.ok(!section.textContent.includes('NaN'), 'no value shows as NaN: ' + section.textContent.slice(0, 200));
         assert.deepEqual(Array.from(section.querySelectorAll('[data-plan-provisions-part="lines"] [data-plan-line]')).map((c) => c.getAttribute('data-plan-line')), ['plan', 'use', 'prop'], 'the list\'s boundaries are the map\'s');
       } finally { pv.close(); }
     });
