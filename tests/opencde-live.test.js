@@ -66,6 +66,11 @@
     const g = canvas.getContext('2d'); g.fillStyle = '#dde6f0'; g.fillRect(0, 0, 160, 100); g.fillStyle = '#2b6cb0'; g.fillRect(30, 20, 100, 60);
     return canvas.toDataURL('image/png').split(',')[1];
   }
+  // A server of the geodata module alone has no BCF or Documents API: only part IX (tests/opencde-geo-live.test.js) runs there.
+  if (params.get('cdegeo') === 'only') {
+    test('opencde live: skipped', async () => 'skipped: ?cdegeo=only runs only tests/opencde-geo-live.test.js');
+    return;
+  }
   if (!BASE || !HELPER || !CLIENT) {
     test('opencde live: skipped', async () => 'skipped: give ?cde=<server>&cdehelper=<helper>&cdeclient=<client id>');
     return;
