@@ -39,6 +39,28 @@
     }
     /** The project's geodata on the CDE: `extensions.geo.url` on the source's own address. @param {any} cde @param {any} caps @param {string} projectId */
     const geoUrl = (cde, caps, projectId) => trimUrl(cde.baseUrl) + path((geoOf(caps) || {}).url, GEO, projectId);
+    /**
+     * The projects the user is a member of, from `extensions.geo.projects_url` (Dataregium's GET /geo/1.0/projects, F222 a there): each
+     * with its id, name, role, number of layers and when a reading last finished; null when the server does not offer the list.
+     * Only a path on the source's own address is asked, with the source's sign-in; nothing else is read from the answer.
+     * @param {any} cde @param {any} caps @returns {Promise<{user: {id: string, name: string}|null, projects: {project_id: string, name: string, role: string, layers: number, lastImportAt: string|null}[]}|null>}
+     */
+    async function projects(cde, caps) {
+      const raw = (geoOf(caps) || {}).projects_url;
+      if (typeof raw !== 'string' || !raw.startsWith('/') || raw.startsWith('//')) return null;
+      let out;
+      try { out = await opencde.api(cde, trimUrl(cde.baseUrl) + raw.replace(/\/+$/, '')); } catch (err) { throw explain(err, caps); }
+      const list = out && Array.isArray(out.projects) ? out.projects : [];
+      const user = out && out.user && typeof out.user === 'object' ? { id: String(out.user.id || ''), name: String(out.user.name || '') } : null;
+      return {
+        user,
+        projects: list.filter((p) => p && typeof p.project_id === 'string' && p.project_id).map((p) => ({
+          project_id: p.project_id, name: String(p.name || p.project_id), role: String(p.role || ''),
+          layers: Number.isInteger(p.layers) && p.layers >= 0 ? p.layers : 0,
+          lastImportAt: typeof p.last_import_at === 'string' && p.last_import_at ? p.last_import_at : null,
+        })),
+      };
+    }
     /** Where the project's files come in. @param {any} cde @param {any} caps @param {string} projectId */
     function filesUrl(cde, caps, projectId) {
       const f = (geoOf(caps) || {}).files;
@@ -254,6 +276,6 @@
       return true;
     }
 
-    return { GEO, TYPES, geoOf, takesFiles, maxFileBytes, geoUrl, filesUrl, addSource, collection, diff, compare, typeOf, contentDigest, explain, listFiles, getFile, upload, deleteFile };
+    return { GEO, TYPES, geoOf, takesFiles, maxFileBytes, geoUrl, filesUrl, projects, addSource, collection, diff, compare, typeOf, contentDigest, explain, listFiles, getFile, upload, deleteFile };
   });
 })();

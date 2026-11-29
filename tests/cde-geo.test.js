@@ -128,7 +128,14 @@
     const req = requestFor(url);
     const method = String(req.method || 'GET').toUpperCase();
     const headers = req.headers || {};
-    if (path === '/.well-known/dataregium') return json({ server: { name: 'Dataregium OpenCDE server', version: '0.1.0' }, tier: 'documents', apis: {}, bcf_versions: [], extensions: { geo: geoCaps(true) }, limits: { max_upload_bytes: 1048576 } });
+    if (path === '/.well-known/dataregium') return json({ server: { name: 'Dataregium OpenCDE server', version: '0.1.0' }, tier: 'documents', apis: {}, bcf_versions: [], extensions: { geo: Object.assign(geoCaps(true), world.noList ? {} : { projects_url: '/geo/1.0/projects' }) }, limits: { max_upload_bytes: 1048576 } });
+    // The module's own list of the user's projects (Dataregium F222 a): only with a token, f=json alone.
+    if (path === '/geo/1.0/projects') {
+      if (!/^Bearer secret-token-/.test(String(headers.Authorization || ''))) return json({ message: 'Sign in first', code: 'unauthorized' }, 401);
+      if (Array.from(q.keys()).some((k) => k !== 'f')) return json({ message: 'Unsupported query parameters', code: 'validation_error' }, 400);
+      return json({ user: { id: 'u1', name: 'Provare' }, projects: [{ project_id: 'p-annat', name: 'Annat projekt', role: 'viewer', layers: 0, last_import_at: null, links: [] },
+        { project_id: P2, name: 'Planprojektet', role: 'editor', layers: 2, last_import_at: '2026-11-29T10:00:00Z', links: [{ rel: 'self', href: `${ONLY}/geo/1.0/projects/${P2}/` }, { rel: 'files', href: `${ONLY}/geo/1.0/projects/${P2}/files` }] }], links: [] });
+    }
     if (path === '/.well-known/oauth-authorization-server') return json({ issuer: ONLY, authorization_endpoint: ONLY + '/foundation/oauth2/auth', token_endpoint: ONLY + '/foundation/oauth2/token', revocation_endpoint: ONLY + '/foundation/oauth2/revoke', scopes_supported: ['profile', 'bcf', 'documents', 'project', 'admin'] });
     if (path === '/foundation/oauth2/token') return token();
     const files = `/geo/1.0/projects/${P2}/files`;
@@ -363,9 +370,17 @@
       const view2 = D.require('ui/api/opencde-view').create({ connector: only, ctx, log() {}, onDataset() {} });
       root.appendChild(view2.el);
       view2.start();
-      const field = await waitFor(() => view2.el.querySelector('[data-cdegeo-project]'), 8000, 'the project id field');
-      /** @type {any} */ (field).value = P2; field.dispatchEvent(new Event('change', { bubbles: true }));
+      // The server lists the user's projects (projects_url): a choice instead of the id field, with what each project holds.
+      const choice = /** @type {any} */ (await waitFor(() => view2.el.querySelector('[data-cdegeo-projects="2"]'), 8000, 'the project list'));
+      assert.ok(!view2.el.querySelector('[data-cdegeo-project]'), 'no id field when the server lists the projects');
+      assert.deepEqual(choice.options.map((o) => o.label), [t('cdegeo.project.none'), 'Annat projekt', 'Planprojektet']);
+      choice.value = P2; choice.dispatchEvent(new Event('change', { bubbles: true }));
       const p2 = view2.el.querySelector('[data-cdegeo-panel]');
+      const about = await waitFor(() => p2.querySelector('[data-cdegeo-project-about]'), 3000, 'what the project holds');
+      assert.ok(about.textContent.includes(t('cdegeo.role.editor')) && about.textContent.includes('2'), about.textContent);
+      const asked = spy.requests.filter((x) => /\/geo\/1\.0\/projects$/.test(x.url.split('?')[0]));
+      assert.ok(asked.length === 1 && /^Bearer /.test(String((asked[0].headers || {}).Authorization || '')), 'the list asked once, with the sign-in');
+      assert.equal(view2.geo().state.ownName, 'Planprojektet', 'the name goes with the source');
       assert.ok(p2.querySelector('[data-cdegeo-upload]') && p2.querySelector('[data-cdegeo-dataset]'), 'the upload with the dataset to send');
       const geo = view2.geo();
       geo.state.what = 'geojson';
@@ -380,6 +395,12 @@
       assert.equal(await geo.remove(file, { confirmed: true }), true);
       await waitFor(() => !p2.querySelector('[data-cdegeo-list]'), 5000, 'removed');
       view2.destroy();
+      // A server without the list (an older one): the field for the project's id, as before.
+      world.noList = true; await opencde.capabilities(only, { force: true });
+      const view3 = D.require('ui/api/opencde-view').create({ connector: only, ctx, log() {}, onDataset() {} });
+      root.appendChild(view3.el);
+      view3.start();
+      try { await waitFor(() => view3.el.querySelector('[data-cdegeo-project]'), 8000, 'the project id field without the list'); } finally { world.noList = false; view3.destroy(); }
       return 'ok';
     } finally {
       if (ds) await datasets.remove(ds.id).catch(() => {});

@@ -7,7 +7,8 @@
  * the module's own way in (`extensions.geo.files`): the card lists them with how their reading went, *Ladda upp till CDE:ns geodata*
  * sends a dataset as a GeoPackage or GeoJSON copy that has been through the review before sharing (ui/share/review), or its original
  * GeoPackage or GeoJSON file after the warning, as a new file or as a file's next version, and *Ta bort* removes a file while it is as
- * it was listed. A server without the projects of the BCF API gets a field for the project's id.
+ * it was listed. A server without the projects of the BCF API lists the user's projects from `extensions.geo.projects_url` (Dataregium
+ * F222 a); one that does not offer the list, or whose list cannot be read, gets a field for the project's id.
  */
 (function () {
   'use strict';
@@ -20,7 +21,7 @@
     /** @param {{connector: any, ctx?: any, log?: Function, onConnector?: Function}} api */
     function create(api) {
       const { connector } = api;
-      const s = { caps: null, projectId: '', projectName: '', listed: false, ownProject: '', files: null, busy: '', error: '', done: '', state: '', datasetId: '', what: 'gpkg', originals: new Map() };
+      const s = { caps: null, projectId: '', projectName: '', listed: false, ownProject: '', ownName: '', geoProjects: null, files: null, busy: '', error: '', done: '', state: '', datasetId: '', what: 'gpkg', originals: new Map() };
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-cdegeo-panel': '' });
       el.hidden = true;
       const log = (msg, kind) => { if (api.log) api.log(msg, kind || 'ok'); };
@@ -47,7 +48,7 @@
         if (s.busy || !project()) return;
         s.busy = 'source'; s.error = ''; render();
         try {
-          const r = await cdeGeo.addSource(connector, { project_id: project(), name: s.listed ? s.projectName : '' }, s.caps);
+          const r = await cdeGeo.addSource(connector, { project_id: project(), name: s.listed ? s.projectName : s.ownName }, s.caps);
           log(t(r.created ? 'cdegeo.source.added' : 'cdegeo.source.again', { name: r.connector.name }));
           if (r.discoveryError) log(`${r.connector.name}: ${r.discoveryError}`, 'warn');
           if (api.onConnector) api.onConnector(r.connector);
@@ -176,7 +177,22 @@
         if (el.hidden) { replace(el); return; }
         const files = cdeGeo.takesFiles(s.caps);
         let idField = null;
-        if (!s.listed) {
+        // The module's own list of the user's projects, read once when the card is first shown on such a server.
+        if (!s.listed && s.geoProjects === null) {
+          s.geoProjects = 'loading';
+          cdeGeo.projects(connector, s.caps).then((r) => { s.geoProjects = r ? r.projects : 'none'; }, (err) => { s.geoProjects = 'none'; fail(err); }).then(() => render());
+        }
+        if (!s.listed && Array.isArray(s.geoProjects)) {
+          const list = s.geoProjects;
+          if (!list.some((p) => p.project_id === s.ownProject)) { s.ownProject = list.length === 1 ? list[0].project_id : ''; s.ownName = list.length === 1 ? list[0].name : ''; }
+          const sel = /** @type {any} */ (h('dm-select', { label: t('cdegeo.project.choose'), 'data-cdegeo-projects': String(list.length) }));
+          sel.options = [{ value: '', label: t('cdegeo.project.none') }].concat(list.map((p) => ({ value: p.project_id, label: p.name })));
+          sel.value = s.ownProject;
+          sel.addEventListener('change', () => { const p = list.find((x) => x.project_id === sel.value); s.ownProject = p ? p.project_id : ''; s.ownName = p ? p.name : ''; s.files = null; s.done = ''; render(); });
+          const chosen = list.find((p) => p.project_id === s.ownProject);
+          idField = h('div', { class: 'dm-stack-xs' }, list.length ? sel : h('p', { class: 'dm-help dm-small', 'data-cdegeo-noprojects': '', text: t('cdegeo.project.empty') }),
+            chosen ? h('p', { class: 'dm-help dm-xs', 'data-cdegeo-project-about': '', text: t('cdegeo.project.about', { layers: i18n.formatNumber(chosen.layers), role: chosen.role ? t('cdegeo.role.' + chosen.role) : '–', last: chosen.lastImportAt ? i18n.formatDateTime(chosen.lastImportAt) : t('cdegeo.project.never') }) }) : null);
+        } else if (!s.listed && s.geoProjects !== 'loading') {
           idField = /** @type {any} */ (h('dm-input', { label: t('cdegeo.project.id'), help: t('cdegeo.project.id.help'), 'data-cdegeo-project': '' }));
           idField.value = s.ownProject;
           idField.addEventListener('change', () => { s.ownProject = String(idField.value || ''); s.files = null; render(); });
