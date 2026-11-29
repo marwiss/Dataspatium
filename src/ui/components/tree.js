@@ -12,15 +12,21 @@
  * checkable?, draggable?, droppable?, renamable?, rowAttrs?, mainAttrs?, mainClass?, data?}.
  *
  * Options (all optional but nodes): label (the tree's name), memory (the key under which the folded folders are kept between
- * sessions) or expansion ({isOpen(id), setOpen(id, open)}, the caller keeps them), defaultOpen (true), openAll (every folder
+ * sessions) or expansion ({isOpen(id), setOpen(id, open)}, the caller keeps them), defaultOpen (true; or a function of a folder's
+ * id, as Mobil's received bundles that start folded with the folders inside them open), openAll (every folder
  * open, as while filtering), filter (a text; matches show with their folders), match(node, needle), activeId, onActivate(node,
  * event) (true: handled; else a folder opens or closes), checkable with checked (ids) and onCheckedChange(ids), or checkState(node)
  * ('all'|'some'|'none') and onCheck(node, {range, on}) when the caller counts itself, selecting (Välj: a tap checks), onDrop(payload,
  * target, event) (dragging, Klipp ut and Klistra in with the keys, and Flytta till…; target null is the top level), dragData(node),
  * canDrop(payload, target), onRename(node, name) and onRenameCancel(node), onKey(event, node) (true: handled), menu(node, defaults)
- * (the snabbmeny's items, see ui/menu), loadChildren(node), simple (no check boxes, dragging, renaming or menu), aria ('tree',
- * 'buttons' or 'auto': buttons on touch screens, whose screen readers read ARIA trees unevenly), scroller, virtualFrom (400),
- * guides (lines from each folder to its children, as in a file manager).
+ * (the snabbmeny's items, see ui/menu), loadChildren(node), simple (no check boxes, dragging or renaming, and a snabbmeny only
+ * with `menu`: Inhämta's groups and Mobil's list), aria ('tree', 'buttons' or 'auto': buttons on touch screens, whose screen
+ * readers read ARIA trees unevenly), scroller, virtualFrom (400), guides (lines from each folder to its children, as in a file
+ * manager).
+ *
+ * Mobil (mobile/app) uses the simple mode with guides, rows of 48 px (.dm-m-tree in mobile.css, the second line kept on narrow
+ * screens), a tap that opens a dataset or folds a folder, and the actions behind a long press and a dm-menu-button (⋯) as the
+ * row's trailing control, which screen readers reach as a button of its own.
  *
  * Keys (WAI-ARIA tree): Up and Down, Home and End, Page Up and Down, Right opens or goes in, Left closes or goes up, Enter
  * activates, Space checks (Shift: from the last checked; else activates), Shift+Up and Down check while moving, Ctrl+A checks
@@ -46,21 +52,24 @@
 
     /** Remembered folds, per key: shared by every tree with the key and kept in the browser. */
     const memories = new Map();
+    /** How a folder starts: one answer for all, or a function of the folder's id. @param {boolean|((id: string) => boolean)} d */
+    const startsOpen = (d) => (typeof d === 'function' ? (id) => !!d(id) : () => d !== false);
     /**
-     * @param {string} key @param {boolean} [defaultOpen]
+     * @param {string} key @param {boolean|((id: string) => boolean)} [defaultOpen]
      * @returns {{key: string, isOpen: (id: string) => boolean, setOpen: (id: string, open: boolean) => void, ready: Promise<void>, views: Set<any>}}
      */
     function memory(key, defaultOpen = true) {
       let m = memories.get(key);
       if (m) return m;
-      /** The folders folded the other way than `defaultOpen`. */
+      const dflt = startsOpen(defaultOpen);
+      /** The folders folded the other way than they start. */
       const flipped = new Set();
       const views = new Set();
       const save = () => { idb.setSetting(key, Array.from(flipped)).catch(() => {}); };
       m = {
         key, views,
-        isOpen: (id) => (defaultOpen ? !flipped.has(id) : flipped.has(id)),
-        setOpen: (id, open) => { if (open === defaultOpen) flipped.delete(id); else flipped.add(id); save(); },
+        isOpen: (id) => (dflt(id) ? !flipped.has(id) : flipped.has(id)),
+        setOpen: (id, open) => { if (!!open === dflt(id)) flipped.delete(id); else flipped.add(id); save(); },
         ready: idb.getSetting(key, []).then((v) => {
           if (Array.isArray(v)) for (const x of v) flipped.add(String(x));
           for (const ref of Array.from(views)) { const view = ref.deref(); if (view) view.refresh(); else views.delete(ref); }
@@ -71,8 +80,9 @@
     }
     /** Folds kept only as long as the tree lives. */
     function localExpansion(defaultOpen) {
+      const dflt = startsOpen(defaultOpen);
       const flipped = new Set();
-      return { isOpen: (id) => (defaultOpen ? !flipped.has(id) : flipped.has(id)), setOpen: (id, open) => { if (open === defaultOpen) flipped.delete(id); else flipped.add(id); } };
+      return { isOpen: (id) => (dflt(id) ? !flipped.has(id) : flipped.has(id)), setOpen: (id, open) => { if (!!open === dflt(id)) flipped.delete(id); else flipped.add(id); } };
     }
     const coarse = () => { try { return matchMedia('(pointer: coarse)').matches; } catch (_e) { return false; } };
     const isFolderNode = (n) => Array.isArray(n.children) || !!n.lazy;
@@ -145,7 +155,8 @@
         const want = o.expansion || o.memory || null;
         if (!expansion || want !== expansionFor) {
           if (expansion && expansion.views) expansion.views.delete(selfRef);
-          expansion = o.expansion || (o.memory ? memory(o.memory, o.defaultOpen !== false) : localExpansion(o.defaultOpen !== false));
+          const dflt = typeof o.defaultOpen === 'function' ? o.defaultOpen : o.defaultOpen !== false;
+          expansion = o.expansion || (o.memory ? memory(o.memory, dflt) : localExpansion(dflt));
           if (expansion.views) expansion.views.add(selfRef);
           expansionFor = want;
         }

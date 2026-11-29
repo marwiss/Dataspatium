@@ -747,7 +747,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/mobil.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 5947,
+  "size": 6584,
   "library": "dataspatium"
  },
  "docs/sv/faq.md": {
@@ -1761,7 +1761,7 @@ Dataspatium.assets.addEntries({
  "docs/en/mobil.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 6014,
+  "size": 6611,
   "library": "dataspatium"
  },
  "docs/en/faq.md": {

@@ -35,9 +35,14 @@ den från de block som redan kommit fram när ni ansluter igen.
 
 ## På telefonen
 
-- **Mottaget** listar paket och filer med antal datamängder, storlek och avsändare. Ett paket öppnas med en lista
-  över sina datamängder; en datamängd visas som tabell med filter och bläddring, med första kolumnen fast när
-  tabellen rullas i sidled.
+- **Mottaget** är ett träd med paket och filer, med antal datamängder, storlek och avsändare på andra raden. Ett
+  tryck på ett paket fäller ut det: datamängderna ligger i samma mappar som på datorn, var och en med sitt slags
+  symbol och antal rader och kolumner. Ett tryck på en mapp fäller ut eller ihop den, och telefonen kommer ihåg vad
+  som är utfällt. Ett tryck på en datamängd öppnar den som tabell med filter och bläddring, med första kolumnen
+  fast när tabellen rullas i sidled. Ett långt tryck på en rad, eller knappen *⋯* på ett paket eller en fil, ger
+  *Öppna*, *Dela vidare*, *Skicka till datorn* och *Ta bort*; *Öppna* visar paketets sida med avsändarens
+  meddelande. Det som väntar på att skickas till datorn är märkt *Att skicka*. Med skärmläsare läses varje rad som
+  en knapp med utfällt eller infällt läge, och *⋯* som en egen knapp.
 - **Dela vidare** skickar paketet eller filen genom telefonens delningsmeny (e-post, meddelanden, molnlagring).
 - **Skicka till en dator** lägger paketet i kö: skanna den andra datorns QR-kod, så skickas det dit när
   anslutningen är uppe. Så fungerar kurirflödet dator → telefon → dator, även mellan två nätverk.

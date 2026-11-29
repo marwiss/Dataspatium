@@ -6,12 +6,17 @@
  * (hand a bundle on through the system share sheet, a download or another computer). Collecting in the field is in
  * mobile/field. It loads through the mobile
  * profile of src/boot.js and keeps received files in IndexedDB (a settings list plus one blob per file).
+ *
+ * What the phone holds is a tree (ui/tree in the simple mode, PLAN 14): each received bundle a folder, folded at first, with its
+ * datasets in the folders they had on the computer (the manifest's `folder`), and a plain file a leaf. A tap opens a dataset or a
+ * file and folds a bundle or a folder; a long press or the row's ⋯ gives the actions (open, forward, send to the computer,
+ * remove). A bundle's page lists its datasets in the same tree, and the folds are kept between visits under FOLDS.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('mobile/app', ['ui/base', 'ui/components', 'ui/icons', 'ui/overlays', 'ui/basic', 'ui/fonts', 'ui/theme', 'platform/p2p', 'ui/qr', 'platform/storage/idb', 'platform/storage/zip', 'platform/files', 'engines/sqlite', 'mobile/field', 'platform/startup-profile'],
-    (base, _components, icons, overlays, basic, fonts, _theme, p2p, qr, idb, zip, files, sqlite, fieldMod, startupProfile) => {
+  D.define('mobile/app', ['ui/base', 'ui/components', 'ui/icons', 'ui/overlays', 'ui/basic', 'ui/fonts', 'ui/theme', 'ui/tree', 'ui/menu', 'platform/p2p', 'ui/qr', 'platform/storage/idb', 'platform/storage/zip', 'platform/files', 'engines/sqlite', 'mobile/field', 'platform/startup-profile'],
+    (base, _components, icons, overlays, basic, fonts, _theme, treeMod, _menu, p2p, qr, idb, zip, files, sqlite, fieldMod, startupProfile) => {
       const { h, t, i18n, replace } = base;
       const { dialog, toast } = overlays;
       const icon = icons.icon;
@@ -19,6 +24,9 @@
       const BUNDLES = 'mobile.bundles';
       const INBOX = 'dataspatium-inbox';
       const PAGE = 50;
+      /** The folds of the tree of what the phone holds: received bundles start folded, the folders inside them open. */
+      const FOLDS = 'mobile.tree.folds';
+      const startsOpen = (id) => !id.startsWith('b:');
       const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
 
       // ---- storage of received files ----
@@ -118,6 +126,8 @@
           this.options = options || {};
           this.state = { screen: 'start', bundles: [], session: null, bundle: null, view: null, page: 0, filter: '', identity: null, queue: [], scanning: null, transfers: [] };
           this.qrEl = null; this.qrFor = null; this.filterTimer = 0; this.transferBox = null; this.destroyed = false;
+          /** The tree drawn last (ui/tree), dropped when the next one is drawn. */
+          this.treeView = null;
           this.field = new fieldMod.Field(this, { listBundles, removeBundle });
         }
         async init() {
@@ -153,6 +163,80 @@
           const btn = h('button', { class: 'dm-m-item', type: 'button' }, ic, h('span', { class: 'dm-m-item-text' }, h('span', { class: 'dm-m-item-name', text: name }), h('span', { class: 'dm-m-item-sub', text: sub })), icon('chevron-right', 18));
           btn.addEventListener('click', onClick);
           return btn;
+        }
+
+        // ---- the tree of what the phone holds ----
+        /** A bundle's datasets as tree nodes, in the folders they had on the computer (the folders first, by name). */
+        datasetNodes(b) {
+          const folder = (path, name) => ({ path, name, folders: new Map(), items: [], count: 0 });
+          const top = folder('', '');
+          for (const d of b.datasets) {
+            let at = top;
+            for (const seg of String(d.folder || '').split('/').filter(Boolean)) {
+              if (!at.folders.has(seg)) at.folders.set(seg, folder(at.path ? at.path + '/' + seg : seg, seg));
+              at = at.folders.get(seg);
+              at.count++;
+            }
+            at.items.push(d);
+          }
+          const byName = (x, y) => x.name.localeCompare(y.name, i18n.locale());
+          const walk = (f) => Array.from(f.folders.values()).sort(byName)
+            .map((c) => ({ id: 'f:' + b.id + ':' + c.path, label: c.name, count: c.count, children: walk(c), rowAttrs: { 'data-folder': c.path } }))
+            .concat(f.items.map((d) => ({
+              id: 'd:' + b.id + ':' + d.id, label: d.name, icon: d.icon || 'table', data: { bundle: b, dataset: d }, rowAttrs: { 'data-dataset': d.id },
+              sub: t('mobile.dataset.sub', { rows: i18n.formatNumber(d.rowCount || 0), cols: i18n.formatNumber(d.columnCount || 0) }),
+            })));
+          return walk(top);
+        }
+        /** Each received bundle and file, with its actions behind ⋯ and what waits for the computer marked. */
+        receivedNodes(kept) {
+          return kept.map((b) => {
+            const name = b.title || b.name;
+            const more = /** @type {any} */ (h('dm-menu-button', { label: t('tree.menu', { name }), icon: 'more-horizontal', 'icon-only': true, variant: 'ghost', 'data-actions': b.id }));
+            more.items = () => this.bundleItems(b);
+            const queued = this.state.queue.some((x) => x.id === b.id);
+            return {
+              id: 'b:' + b.id, label: name, icon: b.kind === 'bundle' ? 'package' : 'file', sub: this.subtitle(b), data: { bundle: b },
+              children: b.kind === 'bundle' && b.datasets.length ? this.datasetNodes(b) : undefined,
+              badges: queued ? [{ text: t('mobile.tree.queued'), kind: 'accent' }] : undefined, trailing: more, rowAttrs: { 'data-bundle': b.id },
+            };
+          });
+        }
+        bundleItems(b) {
+          const fail = (err) => this.fail(err);
+          return [
+            { id: 'open', label: t('mobile.tree.open'), icon: b.kind === 'bundle' ? 'package' : 'file', onSelect: () => { this.openBundle(b.id).catch(fail); } },
+            { id: 'forward', label: t('mobile.forward'), icon: 'share-2', onSelect: () => { this.forward(b).catch(fail); } },
+            p2p.supported() ? { id: 'computer', label: t('mobile.send.computer'), icon: 'monitor', onSelect: () => this.queueForComputer(b) } : null,
+            { separator: true },
+            { id: 'delete', label: t('mobile.delete'), icon: 'trash-2', danger: true, onSelect: () => { this.deleteBundle(b).catch(fail); } },
+          ];
+        }
+        /** The snabbmeny of a row: a bundle's or a file's actions; a dataset opens, or shows its bundle's page. */
+        treeMenu(node) {
+          const x = node.data || {};
+          if (x.dataset) {
+            return [
+              { id: 'open', label: t('mobile.tree.open'), icon: x.dataset.icon || 'table', onSelect: () => { this.activateNode(node); } },
+              { id: 'bundle', label: t('mobile.tree.bundle'), icon: 'package', onSelect: () => { this.openBundle(x.bundle.id).catch((err) => this.fail(err)); } },
+            ];
+          }
+          return x.bundle ? this.bundleItems(x.bundle) : [];
+        }
+        /** A tap: a dataset opens, and so does a file or a bundle without datasets; a bundle or a folder folds (false). */
+        activateNode(node) {
+          const x = node.data || {};
+          if (x.dataset) { this.state.bundle = x.bundle; this.openDatasetView(x.bundle, x.dataset).catch((err) => this.fail(err)); return true; }
+          if (x.bundle && !Array.isArray(node.children)) { this.openBundle(x.bundle.id).catch((err) => this.fail(err)); return true; }
+          return false;
+        }
+        /** A tree of rows of 48 px with guide lines; the one drawn before is dropped. */
+        tree(label, nodes, extra) {
+          if (this.treeView) this.treeView.destroy();
+          const view = treeMod.create(Object.assign({ label, nodes, simple: true, guides: true, memory: FOLDS, defaultOpen: startsOpen, onActivate: (node) => this.activateNode(node) }, extra || {}));
+          view.el.classList.add('dm-m-tree');
+          this.treeView = view;
+          return view.el;
         }
 
         // ---- connection ----
@@ -356,7 +440,7 @@
               button({ label: t('mobile.paste'), icon: 'clipboard-paste', variant: canScan ? 'default' : 'primary', onClick: () => this.pasteCode() })) : null);
           const kept = s.bundles.filter((b) => b.kind !== 'form');
           const list = kept.length
-            ? h('div', { class: 'dm-m-list' }, kept.map((b) => this.item(icon(b.kind === 'bundle' ? 'package' : 'file', 20), b.title || b.name, this.subtitle(b), () => this.openBundle(b.id))))
+            ? this.tree(t('mobile.received.title'), this.receivedNodes(kept), { menu: (node) => this.treeMenu(node) })
             : h('p', { class: 'dm-help', text: t('mobile.received.none') });
           const receivedCard = h('section', { class: 'dm-m-card' }, h('h2', { text: t('mobile.received.title') }), list);
           return [this.field.startCard(), connectCard, receivedCard].filter(Boolean);
@@ -394,8 +478,9 @@
               button({ label: t('mobile.forward'), icon: 'share-2', variant: 'primary', onClick: () => this.forward(b).catch((err) => this.fail(err)) }),
               p2p.supported() ? button({ label: t('mobile.send.computer'), icon: 'monitor', onClick: () => this.queueForComputer(b) }) : null,
               button({ label: t('mobile.delete'), icon: 'trash-2', variant: 'danger', onClick: () => this.deleteBundle(b).catch((err) => this.fail(err)) })));
+          // The same folders and folds as in the tree on the start page; the bundle's actions are the buttons above.
           const ds = b.datasets.length
-            ? h('div', { class: 'dm-m-list' }, b.datasets.map((d) => this.item(icon(d.icon || 'table', 20), d.name, t('mobile.dataset.sub', { rows: i18n.formatNumber(d.rowCount || 0), cols: i18n.formatNumber(d.columnCount || 0) }), () => this.openDatasetView(b, d).catch((err) => this.fail(err)))))
+            ? this.tree(t('mobile.datasets'), this.datasetNodes(b))
             : h('p', { class: 'dm-help', text: b.kind === 'bundle' ? t('mobile.datasets.none') : t('mobile.file.plain') });
           return [info, h('section', { class: 'dm-m-card' }, h('h2', { text: t('mobile.datasets') }), ds)];
         }
@@ -444,7 +529,7 @@
           const content = s.screen === 'field' ? this.field.formScreen() : s.screen === 'fieldrow' ? this.field.rowScreen() : s.screen === 'connect' ? this.connectScreen() : s.screen === 'bundle' ? this.bundleScreen() : s.screen === 'dataset' ? this.datasetScreen() : s.screen === 'settings' ? this.settingsScreen() : this.startScreen();
           replace(this.root, h('div', { class: 'dm-m' }, this.header(), h('main', { class: 'dm-m-main' }, content)));
         }
-        destroy() { this.destroyed = true; this.field.destroy(); this.stopScan(); this.closeSession(); if (this.state.view) this.state.view.close(); }
+        destroy() { this.destroyed = true; if (this.treeView) this.treeView.destroy(); this.field.destroy(); this.stopScan(); this.closeSession(); if (this.state.view) this.state.view.close(); }
       }
 
       /** @param {HTMLElement} root @param {{hash?: string, certificate?: RTCCertificate}} [options] */
