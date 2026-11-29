@@ -115,7 +115,9 @@ under it and the height in a rhombus. Indices are written below the line (e₁, 
 every designation in view is shown or none. The app first tries to place each designation inside its area. If it does not fit, it is
 moved a short way out with a leader line to the area, and a little overlap is tolerated as long as the text can be read. If any
 designation does not fit, none is shown, and the map says *Zoom in to see the plan's designations*. A provision that holds in the
-whole plan area has no designation on the map. A comprehensive plan's labels show one by one where they fit.
+whole plan area has no designation on the map. A comprehensive plan's labels show one by one where they fit. The designations
+keep their size on the screen when you zoom; **A−** and **A+** in the bar under the map (the keys < and >) make them a step smaller
+or larger, and the size then holds in every plan map in the browser. Larger designations fit only when you zoom in further.
 
 At the top of the work area stand the plan's name with its kind and status, and the buttons:
 

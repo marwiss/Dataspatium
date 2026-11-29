@@ -13,7 +13,7 @@
  *
  * `state()` gives {mode: 'select'|'box'|'' (the choice tool pressed), chosen: number (the deselect button is off at 0),
  * rotation: radians}. Keys: the arrows pan, + and − zoom, F fits, R rotates (Shift+R the other way), V chooses, B chooses with a
- * rectangle, Escape clears the choice.
+ * rectangle, Escape clears the choice, < and > make the view's text smaller and larger (A− and A+, where the view has text).
  */
 (function () {
   'use strict';
@@ -22,7 +22,7 @@
     const { h, t, DmElement, define } = base;
     /**
      * The buttons in their order: action, icon (vendor/lucide), key (as shown and as matched), group.
-     * @type {Array<{id: string, icon: string, key: string, match: (e: KeyboardEvent) => boolean, group: string}>}
+     * @type {Array<{id: string, icon?: string, text?: string, key: string, match: (e: KeyboardEvent) => boolean, group: string}>}
      */
     const TOOLS = [
       { id: 'panLeft', icon: 'chevron-left', key: '←', match: (e) => e.key === 'ArrowLeft', group: 'pan' },
@@ -37,6 +37,9 @@
       { id: 'select', icon: 'mouse-pointer-2', key: 'V', match: (e) => e.key === 'v' || e.key === 'V', group: 'choose' },
       { id: 'selectBox', icon: 'square-dashed', key: 'B', match: (e) => e.key === 'b' || e.key === 'B', group: 'choose' },
       { id: 'deselect', icon: 'x', key: 'Esc', match: (e) => e.key === 'Escape', group: 'choose' },
+      // The size of a view's text (a plan's designations): small buttons with a letter, since the icons have no such sign.
+      { id: 'textSmaller', text: 'A−', key: '<', match: (e) => e.key === '<', group: 'text' },
+      { id: 'textLarger', text: 'A+', key: '>', match: (e) => e.key === '>', group: 'text' },
     ];
     /** A key typed in a field is the field's. */
     const typing = (el) => !!(el && el.closest && el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], dm-input, dm-select, .CodeMirror'));
@@ -69,7 +72,9 @@
           if (group && x.group !== group) nodes.push(h('span', { class: 'dm-view-bar-sep', 'aria-hidden': 'true' }));
           group = x.group;
           const label = t('viewbar.' + x.id);
-          const b = /** @type {any} */ (basic.button({ label, icon: x.icon, 'icon-only': true, variant: 'ghost', size: 'sm', title: `${label} (${x.key})`, 'data-view-tool': x.id, onClick: () => this.run(x.id) }));
+          const b = /** @type {any} */ (x.icon
+            ? basic.button({ label, icon: x.icon, 'icon-only': true, variant: 'ghost', size: 'sm', title: `${label} (${x.key})`, 'data-view-tool': x.id, onClick: () => this.run(x.id) })
+            : basic.button({ label: x.text || '', variant: 'ghost', size: 'sm', 'aria-label': label, title: `${label} (${x.key})`, 'data-view-tool': x.id, onClick: () => this.run(x.id) }));
           this.buttons.set(x.id, b);
           nodes.push(b);
         }

@@ -111,7 +111,9 @@ höjden i en romb. Index skrivs nedsänkta (e₁, GATA₁). En detaljplan är ju
 syns i kartan eller inga. Appen försöker först placera varje beteckning inuti sin yta. Går det inte flyttas den en bit utanför med en
 hänvisningslinje till ytan, och lite överlappning tolereras så länge texten går att läsa. Får någon beteckning inte plats visas inga,
 och kartan säger *Zooma in för att se planens beteckningar*. En bestämmelse som gäller hela planområdet har ingen beteckning på
-kartan. En översiktsplans etiketter visas var för sig där de får plats.
+kartan. En översiktsplans etiketter visas var för sig där de får plats. Beteckningarna behåller sin storlek på skärmen när du zoomar;
+**A−** och **A+** i raden under kartan (tangenterna < och >) gör dem ett steg mindre eller större, och storleken gäller sedan i
+alla plankartor i webbläsaren. Större beteckningar får plats först när du zoomar in mer.
 
 Överst i mittfältet står planens namn med slag och status, och knapparna:
 

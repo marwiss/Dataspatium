@@ -18,6 +18,8 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('viz/ol-plan', ['viz/ol', 'viz/theme', 'data/geo', 'data/plan', 'data/plan-geometry', 'viz/plan-symbols', 'viz/plan-labels', 'ui/i18n'], (olMod, theme, geo, plan, pg, symbols, placer, i18n) => {
+    /** The setting that keeps the designations' size between maps and sessions (A− and A+ in the view bar). */
+    const TEXT_SETTING = 'plan.textScale';
     const { t } = i18n;
     /** Layers with more features than this are drawn as an image while the map moves (VectorImage). */
     const IMAGE_FROM = 1500;
@@ -386,7 +388,22 @@
         panLeft: () => panBy(-1 / 3, 0), panRight: () => panBy(1 / 3, 0), panUp: () => panBy(0, -1 / 3), panDown: () => panBy(0, 1 / 3),
         zoomIn: () => animate({ zoom: view.getZoom() + 1 }), zoomOut: () => animate({ zoom: view.getZoom() - 1 }),
         fit: () => fit(), rotate: () => animate({ rotation: view.getRotation() + STEP }), rotateBack: () => animate({ rotation: view.getRotation() - STEP }),
+        // The designations one step smaller or larger (they keep their size on the screen when the map zooms); kept for the next map.
+        textSmaller: () => textSize(-1), textLarger: () => textSize(1),
       };
+      /** Step the designations' size, place them again and keep the size in the browser. @param {number} dir */
+      function textSize(dir) {
+        const k = symbols.stepTextScale(dir);
+        refreshLabels(); lineLayer.changed(); labelLayer.changed();
+        el.setAttribute('data-plan-text', String(k));
+        D.require('platform/storage/idb').setSetting(TEXT_SETTING, k).catch(() => {});
+        return k;
+      }
+      // The size chosen before: the designations are placed again once it is read.
+      D.require('platform/storage/idb').getSetting(TEXT_SETTING, 1).then((k) => {
+        if (Number(k) === symbols.getTextScale() || !map.getTargetElement()) return;
+        symbols.setTextScale(k); el.setAttribute('data-plan-text', String(symbols.getTextScale())); schedule(); lineLayer.changed(); labelLayer.changed();
+      }).catch(() => {});
 
       // ---- the background map's needs (ui/viz/basemap-choice drawView) -------------------------------------------------
       /** The view's box in degrees [west, south, east, north], widened to `minSide` metres a side. */

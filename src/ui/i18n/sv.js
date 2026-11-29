@@ -3620,6 +3620,8 @@
     'viewbar.select': 'Markera',
     'viewbar.selectBox': 'Markera med rektangel',
     'viewbar.deselect': 'Avmarkera',
+    'viewbar.textSmaller': 'Mindre text i kartan',
+    'viewbar.textLarger': 'Större text i kartan',
     'map.fit.all': 'Anpassa till alla lager',
     'map.north': 'Norrpil: vrid kartan så att norr är uppåt',
     'map.basemap.service': 'Tjänst',

@@ -132,7 +132,7 @@
         const [x, y] = coords[0];
         ctx.save(); ctx.strokeStyle = INK; ctx.lineWidth = 1 * p;
         ctx.beginPath(); ctx.moveTo(x - 3.5 * p, y - 3.5 * p); ctx.lineTo(x + 3.5 * p, y + 3.5 * p); ctx.moveTo(x - 3.5 * p, y + 3.5 * p); ctx.lineTo(x + 3.5 * p, y - 3.5 * p); ctx.stroke();
-        if (text) { ctx.font = `${11 * p}px ${font()}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; halo(ctx, text, x + 6 * p, y, p); }
+        if (text) { ctx.font = `${11 * textScale * p}px ${font()}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; halo(ctx, text, x + 6 * p, y, p); }
         ctx.restore();
       } },
     };
@@ -142,6 +142,21 @@
     // ---- the designation block (B-85) ------------------------------------------------------------------------------------
     const font = () => String(theme.tokens().font || 'sans-serif');
     const SIZE_BIG = 15; const SIZE_ROW = 12; const LINE_BIG = 17; const LINE_ROW = 14;
+    /** The steps of the designations' size the user chooses with A− and A+ (the view bar), 1 the drawn size. */
+    const TEXT_STEPS = [0.8, 1, 1.25, 1.5, 1.75, 2, 2.5];
+    let textScale = 1;
+    /** The designations' size, one of TEXT_STEPS (another value goes to the nearest). @param {number} k @returns {number} */
+    function setTextScale(k) {
+      const v = Number(k);
+      textScale = Number.isFinite(v) ? TEXT_STEPS.reduce((best, s) => (Math.abs(s - v) < Math.abs(best - v) ? s : best), 1) : 1;
+      return textScale;
+    }
+    /** One step larger (+1) or smaller (−1), within the steps. @param {number} dir @returns {number} */
+    function stepTextScale(dir) {
+      const i = TEXT_STEPS.indexOf(textScale);
+      return setTextScale(TEXT_STEPS[Math.max(0, Math.min(TEXT_STEPS.length - 1, (i < 0 ? 1 : i) + (dir > 0 ? 1 : -1)))]);
+    }
+    const getTextScale = () => textScale;
     let measurer = null;
     const layouts = new Map();
     /** Text with a halo, centred where the context's alignment says. */
@@ -154,15 +169,16 @@
      * @param {{big?: string, rows?: string[], height?: string}} block @returns {{w: number, h: number, items: any[]}}
      */
     function layout(block) {
-      const k = JSON.stringify(block);
+      const k = textScale + JSON.stringify(block);
       if (layouts.has(k)) return layouts.get(k);
       const family = font();
-      const bigFont = `bold ${SIZE_BIG}px ${family}`; const rowFont = `${SIZE_ROW}px ${family}`;
+      const S = textScale; const sizeBig = SIZE_BIG * S; const sizeRow = SIZE_ROW * S; const lineBig = LINE_BIG * S; const lineRow = LINE_ROW * S;
+      const bigFont = `bold ${sizeBig}px ${family}`; const rowFont = `${sizeRow}px ${family}`;
       measurer = measurer || (typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null);
       const width = (f, text) => { if (!measurer) return text.length * (f === bigFont ? 9 : 7); measurer.font = f; return measurer.measureText(text).width; };
       const items = []; let y = 0; let w = 0;
-      if (block.big) { const tw = width(bigFont, block.big); items.push({ kind: 'text', size: SIZE_BIG, bold: true, text: block.big, y: y + LINE_BIG / 2, w: tw }); w = Math.max(w, tw); y += LINE_BIG; }
-      for (const row of block.rows || []) { const tw = width(rowFont, row); items.push({ kind: 'text', size: SIZE_ROW, text: row, y: y + LINE_ROW / 2, w: tw }); w = Math.max(w, tw); y += LINE_ROW; }
+      if (block.big) { const tw = width(bigFont, block.big); items.push({ kind: 'text', size: sizeBig, bold: true, text: block.big, y: y + lineBig / 2, w: tw }); w = Math.max(w, tw); y += lineBig; }
+      for (const row of block.rows || []) { const tw = width(rowFont, row); items.push({ kind: 'text', size: sizeRow, text: row, y: y + lineRow / 2, w: tw }); w = Math.max(w, tw); y += lineRow; }
       if (block.height) {
         const tw = width(rowFont, block.height); const rw = tw + 14; const rh = 16;
         items.push({ kind: 'romb', size: SIZE_ROW, text: block.height, y: y + rh / 2 + 1, w: rw, h: rh });
@@ -261,6 +277,6 @@
       return c;
     }
 
-    return { INK, HALO, along, LINE_TYPES, LINE, PATTERNS, pattern, SYMBOLS, PLAIN_LINE, layout, drawBlock, drawLeader, swatch, lineSwatch, useSwatch, patternSwatch, blockSwatch, symbolSwatch };
+    return { INK, HALO, along, LINE_TYPES, LINE, PATTERNS, pattern, SYMBOLS, PLAIN_LINE, TEXT_STEPS, setTextScale, stepTextScale, getTextScale, layout, drawBlock, drawLeader, swatch, lineSwatch, useSwatch, patternSwatch, blockSwatch, symbolSwatch };
   });
 })();

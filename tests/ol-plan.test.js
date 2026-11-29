@@ -114,7 +114,19 @@
         assert.ok(head && head.textContent.includes('OL plankarta') && head.textContent.includes(t('plan.slag.detaljplan')), 'the title with its kind');
         assert.ok(head.querySelector('[data-plan-provisions-show]') && head.querySelector('[data-plan-export-menu]') && head.querySelector('[data-plan-view-switch]'), 'Planbestämmelser, Exportera and the place of Karta / 3D');
         const tools = Array.from(center.querySelectorAll('dm-view-bar [data-view-tool]')).map((b) => b.getAttribute('data-view-tool'));
-        assert.deepEqual(tools, ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'rotate', 'rotateBack', 'select', 'selectBox', 'deselect'], 'the view bar\'s tools for a map');
+        assert.deepEqual(tools, ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'rotate', 'rotateBack', 'select', 'selectBox', 'deselect', 'textSmaller', 'textLarger'], 'the view bar\'s tools for a map');
+        // A+ and A−: the designations one step larger or smaller, kept for the next map; the sizes stay within the steps.
+        const symbols = D.require('viz/plan-symbols'); const idb = D.require('platform/storage/idb');
+        const before = symbols.layout({ rows: ['e1'] }).h;
+        const larger = /** @type {HTMLElement} */ (center.querySelector('dm-view-bar [data-view-tool="textLarger"] button'));
+        assert.ok(larger && larger.textContent.includes('A+'), 'A+ as a small button');
+        larger.click();
+        await waitFor(() => el.getAttribute('data-plan-text') === '1.25', 3000, 'one step larger');
+        assert.ok(symbols.layout({ rows: ['e1'] }).h > before, 'the designations take more room');
+        await waitFor(async () => (await idb.getSetting('plan.textScale', 1)) === 1.25, 3000, 'kept in the browser');
+        for (let i = 0; i < 9; i++) /** @type {HTMLElement} */ (center.querySelector('dm-view-bar [data-view-tool="textSmaller"] button')).click();
+        await waitFor(() => el.getAttribute('data-plan-text') === String(symbols.TEXT_STEPS[0]), 3000, 'the smallest step at most');
+        symbols.setTextScale(1); await idb.deleteSetting('plan.textScale');
         // The fit button beside the zoom, with its tip; the browser's own titles are gone.
         const fitBtn = /** @type {HTMLElement} */ (el.querySelector('[data-plan-fit]'));
         assert.ok(fitBtn && fitBtn.getAttribute('data-tip') === t('map.fit.all') && !el.querySelector('.ol-control button[title]'), 'Anpassa till alla lager by the zoom, every tip the app\'s');

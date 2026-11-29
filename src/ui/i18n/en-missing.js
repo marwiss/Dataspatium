@@ -413,6 +413,8 @@
     'viewbar.select': 'Choose',
     'viewbar.selectBox': 'Choose with a rectangle',
     'viewbar.deselect': 'Clear the choice',
+    'viewbar.textSmaller': 'Smaller text in the map',
+    'viewbar.textLarger': 'Larger text in the map',
     'map.fit.all': 'Fit to all layers',
     'map.north': 'North arrow: turn the map so that north is up',
     'map.basemap.service': 'Service',
