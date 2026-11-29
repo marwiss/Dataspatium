@@ -103,7 +103,10 @@
     const realReview = reviewer.review;
     let reviewedAt = -1;
     reviewer.review = (...args) => { reviewedAt = gh.calls.length; return realReview(...args); };
-    try { await panel.propose(WORDS); } finally { reviewer.review = realReview; }
+    // Python not running, as on most pages: the review keeps the corpus' person and organisation (with Python it would
+    // pseudonymise them, the test of persons below), so that the file that goes is the model's own.
+    const state = bridge.state; bridge.state = 'idle';
+    try { await panel.propose(WORDS); } finally { reviewer.review = realReview; bridge.state = state; }
     const s = panel.state(meta.id);
     assert.equal(s.error, '', 'no error');
     assert.equal(reviewedAt, 0, 'the review before anything was asked of GitHub');
@@ -136,7 +139,9 @@
     const { meta, gh, path } = await onStaleBase(c, 'Sammanfogas på GitHub', 500);
     const theirs = await github.blobSha(enc.encode(file(c.theirsFile)));
     const panel = panelFor(meta, gh);
-    await panel.propose(WORDS);
+    // Python not running: the review keeps the corpus' person, so that the merged file is what goes (see above).
+    const state = bridge.state; bridge.state = 'idle';
+    try { await panel.propose(WORDS); } finally { bridge.state = state; }
     const s = panel.state(meta.id);
     assert.equal(s.error, '', 'no error');
     const branch = proposing.branchName(meta.name, NOW());
