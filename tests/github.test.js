@@ -1,9 +1,9 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Tests for GitHub sync (platform/storage/github-store.js through data/workspace.js) against an in-memory GitHub:
- * blobs, trees, commits and branch refs with the same rules as the REST API (blob hashes as in git, fast-forward
- * only, raw blob downloads, the contents API for the first commit of an empty repository).
+ * Tests for GitHub sync (platform/storage/github-store.js through data/workspace.js) against an in-memory GitHub
+ * (tests/fixtures/github-fixture.js): blobs, trees, commits and branch refs with the same rules as the REST API (blob hashes
+ * as in git, fast-forward only, raw blob downloads, the contents API for the first commit of an empty repository).
  */
 (function () {
   'use strict';
@@ -17,81 +17,8 @@
   const created = [];
   let savedConfig = null;
 
-  /** An in-memory GitHub with one repository "test/data"; `empty` starts it without commits. */
-  function fakeGitHub(options = {}) {
-    const blobs = new Map(); const trees = new Map(); const commits = new Map(); const refs = new Map();
-    const calls = [];
-    let n = 0;
-    const id = () => (++n).toString(16).padStart(40, '0');
-    const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-    const fromB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-    function commitFiles(files, message, parent) {
-      const tree = id(); trees.set(tree, new Map(files));
-      const sha = id(); commits.set(sha, { tree, message, parents: parent ? [parent] : [] });
-      return sha;
-    }
-    if (!options.empty) refs.set('main', commitFiles([['README.md', 'r0']], 'Initial', null));
-    blobs.set('r0', new TextEncoder().encode('# test\n'));
-    async function handle(url, init) {
-      const method = (init && init.method) || 'GET';
-      const headers = (init && init.headers) || {};
-      const body = init && init.body ? JSON.parse(init.body) : null;
-      const u = new URL(url);
-      calls.push(`${method} ${u.pathname}`);
-      if (headers.Authorization !== 'Bearer good') return json(401, { message: 'Bad credentials' });
-      const m = /^\/repos\/([^/]+)\/([^/]+)(\/.*)?$/.exec(u.pathname);
-      if (!m || `${m[1]}/${m[2]}` !== 'test/data') return json(404, { message: 'Not Found' });
-      const path = m[3] || '';
-      let r;
-      if (method === 'GET' && path === '') return json(200, { full_name: 'test/data', default_branch: 'main', size: refs.size ? 1 : 0 });
-      if ((r = /^\/git\/ref\/heads\/(.+)$/.exec(path)) && method === 'GET') {
-        if (!refs.size) return json(409, { message: 'Git Repository is empty.' });
-        return refs.has(r[1]) ? json(200, { ref: `refs/heads/${r[1]}`, object: { sha: refs.get(r[1]) } }) : json(404, { message: 'Not Found' });
-      }
-      if ((r = /^\/git\/commits\/(\w+)$/.exec(path)) && method === 'GET') return commits.has(r[1]) ? json(200, { sha: r[1], tree: { sha: commits.get(r[1]).tree } }) : json(404, { message: 'Not Found' });
-      if ((r = /^\/git\/trees\/(\w+)$/.exec(path)) && method === 'GET') {
-        const tree = trees.get(r[1]);
-        return json(200, { sha: r[1], truncated: false, tree: Array.from(tree, ([p, sha]) => ({ path: p, type: 'blob', mode: '100644', sha, size: blobs.get(sha).byteLength })) });
-      }
-      if ((r = /^\/git\/blobs\/(\w+)$/.exec(path)) && method === 'GET') return new Response(blobs.get(r[1]), { status: 200 });
-      if (path === '/git/blobs' && method === 'POST') {
-        const bytes = fromB64(body.content);
-        const sha = await github.blobSha(bytes);
-        blobs.set(sha, bytes);
-        return json(201, { sha });
-      }
-      if (path === '/git/trees' && method === 'POST') {
-        const tree = new Map(trees.get(body.base_tree));
-        for (const e of body.tree) { if (e.sha === null) tree.delete(e.path); else tree.set(e.path, e.sha); }
-        const sha = id(); trees.set(sha, tree);
-        return json(201, { sha });
-      }
-      if (path === '/git/commits' && method === 'POST') {
-        const sha = id(); commits.set(sha, { tree: body.tree, message: body.message, parents: body.parents });
-        return json(201, { sha });
-      }
-      if ((r = /^\/git\/refs\/heads\/(.+)$/.exec(path)) && method === 'PATCH') {
-        const parent = commits.get(body.sha).parents[0];
-        if (options.reject || parent !== refs.get(r[1])) return json(422, { message: 'Update is not a fast forward' });
-        refs.set(r[1], body.sha);
-        return json(200, { object: { sha: body.sha } });
-      }
-      if (path === '/git/refs' && method === 'POST') { refs.set(body.ref.replace('refs/heads/', ''), body.sha); return json(201, {}); }
-      if ((r = /^\/contents\/(.+)$/.exec(path)) && method === 'PUT') {
-        const bytes = fromB64(body.content);
-        const sha = await github.blobSha(bytes);
-        blobs.set(sha, bytes);
-        const base = refs.get(body.branch);
-        const files = base ? Array.from(trees.get(commits.get(base).tree)) : [];
-        refs.set(body.branch, commitFiles(files.concat([[r[1], sha]]), body.message, base || null));
-        return json(201, {});
-      }
-      return json(404, { message: 'Not Found: ' + method + ' ' + path });
-    }
-    /** Files of the branch head as path -> blob sha. */
-    function head(branch = 'main') { return trees.get(commits.get(refs.get(branch)).tree); }
-    return { fetch: handle, head, commits, refs, calls, setReject(v) { options.reject = v; } };
-  }
+  /** The in-memory GitHub (tests/fixtures/github-fixture.js); `empty` starts it without commits. */
+  const fakeGitHub = (options = {}) => D.require('tests/fixtures/github').fake(options);
 
   const make = async (name, n) => {
     const meta = await datasets.create({ name, columns: [{ name: 'kommun', type: 'text', label: 'kommun' }, { name: 'folk', type: 'integer', label: 'folk' }], rows: [['Uppsala', n]] });

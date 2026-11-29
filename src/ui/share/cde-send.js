@@ -22,6 +22,62 @@
   const D = globalThis.Dataspatium;
   D.define('ui/share/cde-send', ['ui/base', 'data/datasets', 'data/kinds', 'data/model', 'data/ifc-ops', 'data/ifc-merge', 'api/connectors', 'ui/share/review', 'data/share-scan', 'platform/tier', 'ui/settings/tier'], (base, datasets, kinds, model, ifcOps, ifcMerge, connectors, review, shareScan, tier, tierUi) => {
     const { h, t, i18n, replace } = base;
+    /** A value of a conflict in brief: a typed value, a reference, a list or STEP text (Dataregium's conflict_details). */
+    function brief(v) {
+      if (v === null || v === undefined || v === '') return '–';
+      if (typeof v === 'object') { const s = JSON.stringify(v); return s.length > 80 ? s.slice(0, 77) + '…' : s; }
+      const s = String(v); return s.length > 80 ? s.slice(0, 77) + '…' : s;
+    }
+    /** A side's name in the merge's words: the model here, theirs (as the place names it) or both. */
+    const sideName = (side, theirs) => (side === 'ours' ? t('cde.merge.side.ours') : side === 'theirs' ? theirs : t('cde.merge.side.both'));
+    const opName = (op) => (op ? t('cde.merge.op.' + op) : '–');
+    /**
+     * One conflict of the app's merge as a line, in the form of the server's conflict_details (key, base, ours, theirs) with what each
+     * side did; a whole file, a duplicated GlobalId and who deleted are said in words. Rendered as text, never as markup.
+     * @param {any} x an entry of data/ifc-merge details @param {string} theirs the other side's name
+     */
+    function mergeLine(x, theirs) {
+      const kind = t('cde.merge.kind.' + x.kind);
+      let text;
+      if (x.kind === 'file') {
+        const side = x.ours !== null ? 'ours' : 'theirs';
+        text = `${kind}: ${t('cde.merge.file.' + (x.ours !== null ? x.ours : x.theirs), { side: sideName(side, theirs) })}`;
+      } else if (x.kind === 'duplicate-globalid') {
+        text = `${kind}: ${t('cde.merge.duplicate', { guid: String(x.guid || '?'), ref: String(x.ref), id: String(x.step_id), ours: brief(x.ours), theirs: brief(x.theirs) })}`;
+      } else {
+        text = t('cde.merge.row', { kind, key: String(x.key) + (x.entity ? ` (${x.entity})` : ''), base: brief(x.base), ours: brief(x.ours), theirs: brief(x.theirs), ourOp: opName(x.ops.ours), theirOp: opName(x.ops.theirs) });
+        if (x.deletedBy) text += ' ' + (x.kind === 'reference-to-deleted' && x.ref !== null ? t('cde.merge.deleted', { ref: String(x.ref), who: sideName(x.deletedBy, theirs) }) : t('cde.merge.deleted.self', { who: sideName(x.deletedBy, theirs) }));
+      }
+      return text;
+    }
+    /**
+     * What the app's merge gave before a proposal goes, in Dela (Till CDE and GitHub alike): the model merged, or the conflicts that
+     * stopped the proposal before anything went, or why it could not run; and what was decided automatically (owner histories).
+     * @param {{state: string, details?: any[], resolved?: any[], renumbered?: number}} m
+     * @param {{theirs: string, done: string, failed: string, title: string, hint: string, fileHint: string}} words the other side's
+     *   name and the sentences of the place
+     */
+    function mergeView(m, words) {
+      if (m.state === 'failed') return h('p', { class: 'dm-warn dm-small', 'data-cde-merge': 'failed', text: words.failed });
+      const details = m.details || [];
+      const done = m.resolved || [];
+      const shown = details.slice(0, 20);
+      const whole = details.some((x) => x.kind === 'file');
+      const resolved = done.length ? [h('p', { class: 'dm-help dm-xs', text: t('cde.merge.resolved', { n: i18n.formatNumber(done.length) }) }),
+        h('ul', { class: 'dm-list dm-xs', 'data-cde-merge-resolved': String(done.length) }, done.slice(0, 20).map((x) => h('li', { class: 'dm-small', text: t('cde.merge.resolved.row', { key: String(x.key), chosen: sideName(x.chosen, words.theirs) }) })))] : [];
+      if (m.state === 'clean') {
+        return h('div', { class: 'dm-stack-sm', 'data-cde-merge': 'clean' },
+          h('p', { class: 'dm-help dm-small', text: words.done }),
+          m.renumbered ? h('p', { class: 'dm-help dm-xs', 'data-cde-merge-renumbered': String(m.renumbered), text: t('cde.merge.renumbered', { n: i18n.formatNumber(m.renumbered) }) }) : null,
+          ...resolved);
+      }
+      return h('div', { class: 'dm-card dm-stack-sm', 'data-cde-merge': 'conflicts', 'data-cde-merge-conflicts': String(details.length) },
+        h('h4', { text: words.title }),
+        h('ul', { class: 'dm-list dm-xs' }, shown.map((x, i) => h('li', { class: 'dm-small', 'data-cde-merge-conflict': String(i), 'data-kind': x.kind, text: mergeLine(x, words.theirs) }))),
+        details.length > shown.length ? h('p', { class: 'dm-help dm-xs', text: t('compare.more', { n: i18n.formatNumber(details.length - shown.length) }) }) : null,
+        h('p', { class: 'dm-help dm-small', text: whole ? words.fileHint : words.hint }),
+        ...resolved);
+    }
     /** Tests give a popup of their own; the app opens the server's page in a window. */
     let popup = null;
     /** Tests under file:// give the redirect address too; the app derives it from its root. */
@@ -337,7 +393,7 @@
         mergingEl = s.merging !== null ? h('div', { 'data-cde-merging': '' }) : null;
         return h('div', { class: 'dm-stack-sm', 'data-cde-proposal-box': '' },
           mergingEl,
-          s.merge && d && s.merge.datasetId === d.id ? mergeView(s.merge) : null,
+          s.merge && d && s.merge.datasetId === d.id ? mergeView(s.merge, mergeWords(s.merge)) : null,
           s.proposalNote ? h('p', { class: 'dm-help dm-small', 'data-cde-propose-note': '', text: s.proposalNote }) : null,
           s.proposal && !s.proposalNote ? h('p', { class: 'dm-help dm-xs', 'data-cde-proposal': String(s.proposal.changes.length), text: proposalLines(s.proposal).join(' ') }) : null,
           ...flow.view());
@@ -348,53 +404,11 @@
         if (!mergingEl || s.merging === null) return;
         replace(mergingEl, h('dm-progress', { value: String(Math.round(s.merging.share * 100)), label: t('cde.merge.running', { latest: String(s.merging.to) }) }));
       }
-      /** A side's name in the merge's words: the model here, the latest version or both. */
-      const sideName = (side, latest) => (side === 'ours' ? t('cde.merge.side.ours') : side === 'theirs' ? t('cde.merge.side.theirs', { latest }) : t('cde.merge.side.both'));
-      const opName = (op) => (op ? t('cde.merge.op.' + op) : '–');
-      /**
-       * One conflict of the app's merge as a line, in the form of the server's conflict_details (key, base, ours, theirs) with what each
-       * side did; a whole file, a duplicated GlobalId and who deleted are said in words. Rendered as text, never as markup.
-       * @param {any} x an entry of data/ifc-merge details @param {string} latest
-       */
-      function mergeLine(x, latest) {
-        const kind = t('cde.merge.kind.' + x.kind);
-        let text;
-        if (x.kind === 'file') {
-          const side = x.ours !== null ? 'ours' : 'theirs';
-          text = `${kind}: ${t('cde.merge.file.' + (x.ours !== null ? x.ours : x.theirs), { side: sideName(side, latest) })}`;
-        } else if (x.kind === 'duplicate-globalid') {
-          text = `${kind}: ${t('cde.merge.duplicate', { guid: String(x.guid || '?'), ref: String(x.ref), id: String(x.step_id), ours: brief(x.ours), theirs: brief(x.theirs) })}`;
-        } else {
-          text = t('cde.merge.row', { kind, key: String(x.key) + (x.entity ? ` (${x.entity})` : ''), base: brief(x.base), ours: brief(x.ours), theirs: brief(x.theirs), ourOp: opName(x.ops.ours), theirOp: opName(x.ops.theirs) });
-          if (x.deletedBy) text += ' ' + (x.kind === 'reference-to-deleted' && x.ref !== null ? t('cde.merge.deleted', { ref: String(x.ref), who: sideName(x.deletedBy, latest) }) : t('cde.merge.deleted.self', { who: sideName(x.deletedBy, latest) }));
-        }
-        return text;
-      }
-      /**
-       * What the app's merge with the latest version gave, under the proposal's buttons: the model merged and now on the latest version,
-       * or the conflicts that stopped the proposal before anything went (as the server lists its own), or why it could not run; and
-       * what was decided automatically (owner histories).
-       * @param {any} m s.merge
-       */
-      function mergeView(m) {
+      /** The sentences of the merge with the latest version on the server (mergeView), from the version it was fetched as. @param {any} m s.merge */
+      function mergeWords(m) {
         const latest = String(m.to); const from = String(m.from);
-        if (m.state === 'failed') return h('p', { class: 'dm-warn dm-small', 'data-cde-merge': 'failed', text: t('cde.merge.failed', { latest, base: from, detail: m.detail }) });
-        const shown = m.details.slice(0, 20);
-        const whole = m.details.some((x) => x.kind === 'file');
-        const resolved = m.resolved.length ? [h('p', { class: 'dm-help dm-xs', text: t('cde.merge.resolved', { n: i18n.formatNumber(m.resolved.length) }) }),
-          h('ul', { class: 'dm-list dm-xs', 'data-cde-merge-resolved': String(m.resolved.length) }, m.resolved.slice(0, 20).map((x) => h('li', { class: 'dm-small', text: t('cde.merge.resolved.row', { key: String(x.key), chosen: sideName(x.chosen, latest) }) })))] : [];
-        if (m.state === 'clean') {
-          return h('div', { class: 'dm-stack-sm', 'data-cde-merge': 'clean' },
-            h('p', { class: 'dm-help dm-small', text: t('cde.merge.done', { latest, base: from }) }),
-            m.renumbered ? h('p', { class: 'dm-help dm-xs', 'data-cde-merge-renumbered': String(m.renumbered), text: t('cde.merge.renumbered', { n: i18n.formatNumber(m.renumbered) }) }) : null,
-            ...resolved);
-        }
-        return h('div', { class: 'dm-card dm-stack-sm', 'data-cde-merge': 'conflicts', 'data-cde-merge-conflicts': String(m.details.length) },
-          h('h4', { text: t('cde.merge.conflict.title', { n: i18n.formatNumber(m.details.length), latest }) }),
-          h('ul', { class: 'dm-list dm-xs' }, shown.map((x, i) => h('li', { class: 'dm-small', 'data-cde-merge-conflict': String(i), 'data-kind': x.kind, text: mergeLine(x, latest) }))),
-          m.details.length > shown.length ? h('p', { class: 'dm-help dm-xs', text: t('compare.more', { n: i18n.formatNumber(m.details.length - shown.length) }) }) : null,
-          h('p', { class: 'dm-help dm-small', text: t(whole ? 'cde.merge.file.hint' : 'cde.merge.conflict.hint', { latest, base: from }) }),
-          ...resolved);
+        return { theirs: t('cde.merge.side.theirs', { latest }), done: t('cde.merge.done', { latest, base: from }), failed: t('cde.merge.failed', { latest, base: from, detail: m.detail || '' }),
+          title: t('cde.merge.conflict.title', { n: i18n.formatNumber((m.details || []).length), latest }), hint: t('cde.merge.conflict.hint', { latest, base: from }), fileHint: t('cde.merge.file.hint', { latest, base: from }) };
       }
       const isCancelled = (err) => String((err && err.message) || '') === t('opencde.err.cancelled');
       /** While the server's page is open in a popup (sign-in, upload): stop waiting instead of sitting out the five minutes. */
@@ -487,12 +501,6 @@
         replace(el, h('div', { class: 'dm-card dm-stack' }, nodes));
         renderProgress(); renderMerging();
       }
-      /** A value of the server's conflict in brief: a typed value, a reference, a list or STEP text (Dataregium's conflict_details). */
-      function brief(v) {
-        if (v === null || v === undefined || v === '') return '–';
-        if (typeof v === 'object') { const s = JSON.stringify(v); return s.length > 80 ? s.slice(0, 77) + '…' : s; }
-        const s = String(v); return s.length > 80 ? s.slice(0, 77) + '…' : s;
-      }
       /** The conflicts ifcmerge found against the latest version, with what to do. */
       function conflictReport(c) {
         const latest = c.merge && c.merge.latestVersionIndex ? String(c.merge.latestVersionIndex) : '?';
@@ -550,6 +558,6 @@
     /** Loads what the panel needs and the start does without: the group 'families' with the OpenCDE family. Call it before create. */
     const load = () => D.ensure(['families']);
 
-    return { create, load, setPopup: (fn, redirect) => { popup = fn; redirectOverride = redirect || null; } };
+    return { create, load, mergeView, setPopup: (fn, redirect) => { popup = fn; redirectOverride = redirect || null; } };
   });
 })();

@@ -653,6 +653,7 @@
       'src/docgen/site.js',
       'src/ui/share/github-merge.js',
       'src/ui/share/cde-send.js',
+      'src/ui/share/github-propose.js',
       'src/ui/share/github-card.js',
       'src/ui/share/qr.js',
       'src/ui/modes/dela.js',

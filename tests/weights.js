@@ -160,6 +160,7 @@
     'valuelabels.test.js': 1.9,
     'comments.test.js': 0.2,
     'github.test.js': 0.4,
+    'github-propose.test.js': 8.0,
     'a11y.test.js': 9.9,
     'flows.test.js': 43.0,
     'course.test.js': 0.6,

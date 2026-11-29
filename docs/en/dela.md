@@ -19,8 +19,8 @@ the bundle is built.
 
 The workspace as a folder in a GitHub repository, preferably private. Enter the repository (`owner/name`), branch
 and folder, and a fine-grained access token that may only read and write the contents of that repository. The token
-is used for the session or stored encrypted; nothing is sent until you press *Push to GitHub* or *Fetch from
-GitHub*. Only changed files are sent, in one commit with your message. When fetching you choose, as for bundles,
+is used for the session or stored encrypted; nothing is sent until you press *Push to GitHub*, *Fetch from
+GitHub* or *Propose on GitHub*. Only changed files are sent, in one commit with your message. When fetching you choose, as for bundles,
 whether datasets that already exist are replaced (your own version is kept under *Versions*). The first time, the
 app asks for permission to contact GitHub (see *Internet access* in [anvandarguide.md](anvandarguide.md)).
 
@@ -36,6 +36,24 @@ dataset who has changed what, and comments and notes from both sides are always 
 
 Comments from others that you have not read show in the status bar. A click opens them, and the name of the writer stands by
 each comment. The name is what that person has given.
+
+An IFC model can also be proposed as a pull request on GitHub. Choose the model in the list and press *Propose on GitHub* under
+the GitHub card. The repository, branch and folder are the card's, and the access token then also needs *Pull requests: Read
+and write*.
+
+- You write the pull request's title and description and a message for the commit. Then the model goes through the review
+  before sharing, and the reviewed copy of the model's file is what is sent.
+- The file goes on a new branch, `dataspatium/<the model's name>-<date and time>`, made from the card's branch, and a pull
+  request is opened from the new branch to the card's branch. The link to it shows on the card.
+- The file goes where the model was proposed last time, else as `datasets/<id>.ifc` in the card's folder, the way the workspace
+  names the dataset.
+- If the file on the branch has changed since the model's base, that is the file it came from or the one on the branch when it
+  was first proposed, the changes are merged with yours first, as in *To the CDE*. When the merge is clean, the model here becomes
+  the merged one and that is what is proposed; the merge can be undone. When there are conflicts they are listed, and nothing is
+  sent. When the app does not know which version the model builds on, no merge is made, and the card says so.
+- If the branch changes while the proposal is made, it is made once more against the new version.
+- Everything goes to api.github.com alone, after the consent for GitHub, and the token comes from the app's secrets. When the
+  token or the permission is missing, the branch is there already or the file is larger than 100 MB, the card says what you can do.
 
 ## Devices
 

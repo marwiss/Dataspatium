@@ -1,7 +1,8 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Mode "Dela": data to other people and devices. Tabs: Paket (sharing bundles), GitHub (workspace sync),
+ * Mode "Dela": data to other people and devices. Tabs: Paket (sharing bundles), GitHub (workspace sync, and a chosen IFC model
+ * proposed as a pull request),
  * Delningsmeny (the system share sheet), Publicera (standalone HTML) and Ta emot (bundles from a file or a
  * web address). Enheter (direct transfer between devices) is added in 2.1.
  */
@@ -22,6 +23,8 @@
       let unsubscribe = null;
       let tab = 'paket';
       let githubCard = null;
+      /** How many times the tabs were drawn, so that a GitHub card made for an earlier drawing is let go. */
+      let drawn = 0;
       let devicesPanel = null;
       let cdePanel = null;
       const dropGithub = () => { if (githubCard) { githubCard.destroy(); githubCard = null; } };
@@ -35,7 +38,7 @@
         render();
       }
       const dropCde = () => { if (cdePanel) { cdePanel.destroy(); cdePanel = null; } };
-      function deactivate() { slots = null; if (unsubscribe) { unsubscribe(); unsubscribe = null; } dropGithub(); dropDevices(); dropCde(); }
+      function deactivate() { slots = null; drawn++; if (unsubscribe) { unsubscribe(); unsubscribe = null; } dropGithub(); dropDevices(); dropCde(); }
 
       function render() {
         if (!slots) return;
@@ -49,6 +52,7 @@
         tabsEl.addEventListener('dm-change', (e) => { tab = /** @type {CustomEvent} */ (e).detail.id; render(); });
         const body = h('div', { class: 'dm-stack' });
         replace(slots.center, h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('share-2', 20), t('dela.title'))), tabsEl, body);
+        drawn++;
         dropGithub();
         if (tab !== 'devices') dropDevices();
         if (tab !== 'cde') dropCde();
@@ -68,8 +72,12 @@
       }
 
       async function renderGithub(body) {
-        githubCard = await github.create(ctx, { onChanged: () => render() });
-        replace(body, githubCard.el);
+        const drawing = drawn;
+        const card = await github.create(ctx, { onChanged: () => render(), dataset: selected });
+        // Dela was drawn again while the card was made: this one is not shown, and lets go of what it listens to.
+        if (drawing !== drawn) { card.destroy(); return; }
+        githubCard = card;
+        replace(body, card.el);
       }
 
       /** Direct transfer between devices; the panel keeps its session while the tab is open. */

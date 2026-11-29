@@ -2,20 +2,22 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * GitHub card (Dela): repository, branch and folder, the key, and push or pull of the whole workspace through
- * data/workspace and platform/storage/github-store.
+ * data/workspace and platform/storage/github-store. For a chosen IFC model, a panel under it proposes the model as a branch
+ * and a pull request against the card's branch (ui/share/github-propose).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/share/github', ['ui/base', 'ui/share/bundle'], (base, share) => {
+  D.define('ui/share/github', ['ui/base', 'ui/share/bundle', 'ui/share/github-propose'], (base, share, proposing) => {
     const { h, t, i18n } = base;
     /** Key-store id of the GitHub token (api/secrets; encrypted when saved). */
-    const GITHUB_KEY = 'workspace.github';
+    const GITHUB_KEY = proposing.GITHUB_KEY;
 
     /**
      * @param {any} ctx the mode context
-     * @param {{onChanged?: () => void}} [hooks] called after a push or pull so the caller can re-render
-     * @returns {Promise<{el: HTMLElement, destroy: () => void}>}
+     * @param {{onChanged?: () => void, dataset?: () => any}} [hooks] onChanged: called after a push or pull so the caller can
+     *   re-render; dataset: the dataset chosen in the list, proposed on GitHub when it is an IFC model
+     * @returns {Promise<{el: HTMLElement, destroy: () => void, proposal: any}>}
      */
     async function create(ctx, hooks = {}) {
       const { ui, services, shell } = ctx;
@@ -65,7 +67,7 @@
       }
       const github = D.require('platform/storage/github');
       const repo = github.parseRepo(cfg.repo);
-      const el = h('div', { class: 'dm-card dm-stack' },
+      const card = h('div', { class: 'dm-card dm-stack' },
         h('h3', null, ui.icon('git-branch', 18), ' ', t('github.title')),
         h('p', { class: 'dm-help', text: t('github.hint') }),
         h('div', { class: 'dm-form-grid' }, repoIn, branchIn, pathIn),
@@ -75,7 +77,13 @@
           ui.button({ label: t('github.pull'), icon: 'download', onClick: pull }),
           repo && cfg.lastCommit ? h('a', { href: github.webUrl(Object.assign({}, repo, { branch: cfg.branch, path: cfg.path }), cfg.lastCommit), target: '_blank', rel: 'noopener noreferrer', text: t('github.open') }) : null),
         status ? h('p', { class: 'dm-help', text: status }) : null);
-      return { el, destroy: () => panel.destroy() };
+      // The chosen IFC model as a pull request against the card's branch, with the card's fields as they stand.
+      const chosen = hooks.dataset ? hooks.dataset() : null;
+      const fields = () => ({ repo: repoIn.value.trim(), branch: branchIn.value.trim() || 'main', path: pathIn.value.trim() });
+      const proposal = proposing.offers(chosen) ? proposing.create(ctx, { dataset: () => chosen, config: fields, before: saveConfig }) : null;
+      for (const input of [repoIn, branchIn, pathIn]) if (proposal) input.addEventListener('change', () => proposal.render());
+      const el = proposal ? h('div', { class: 'dm-stack' }, card, proposal.el) : card;
+      return { el, proposal, destroy: () => { panel.destroy(); if (proposal) proposal.destroy(); } };
     }
 
     return { create, GITHUB_KEY };

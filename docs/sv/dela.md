@@ -19,7 +19,7 @@ och ändringar innan något tas in. Inspektören visar hur mycket som finns att 
 
 Arbetsytan som en mapp i ett GitHub-repo, helst privat. Ange repo (`ägare/namn`), gren och mapp, och en finkornig
 åtkomstnyckel som bara får läsa och skriva innehållet i det repot. Nyckeln används under sessionen eller sparas
-krypterad; ingenting skickas förrän du trycker *Skicka till GitHub* eller *Hämta från GitHub*. Bara ändrade filer
+krypterad; ingenting skickas förrän du trycker *Skicka till GitHub*, *Hämta från GitHub* eller *Föreslå på GitHub*. Bara ändrade filer
 skickas, i en commit med ditt meddelande. Vid hämtning väljer du, som för paket, om datamängder som redan finns ska
 ersättas (den egna versionen sparas under *Versioner*). Första gången frågar appen om tillåtelse att kontakta
 GitHub (se *Internetåtkomst* i [anvandarguide.md](anvandarguide.md)).
@@ -36,6 +36,24 @@ datamängd vem som har ändrat vad, och kommentarer och anteckningar från båda
 
 Kommentarer från andra som du inte har läst syns i statusraden. Ett klick öppnar dem, och namnet på den som skrivit står vid
 varje kommentar. Namnet är det som personen själv har angett.
+
+En IFC-modell kan också föreslås som ett ändringsförslag (en pull request på GitHub). Välj modellen i listan och tryck på
+*Föreslå på GitHub* under GitHub-kortet. Repot, grenen och mappen är kortets, och åtkomstnyckeln behöver då också
+*Pull requests: Read and write*.
+
+- Du skriver rubrik och beskrivning för ändringsförslaget och ett meddelande för commiten. Sedan går modellen genom
+  granskningen före delning, och det är den granskade kopian av modellens fil som skickas.
+- Filen läggs i en ny gren, `dataspatium/<modellens namn>-<datum och tid>`, som utgår från grenen i kortet, och ett
+  ändringsförslag öppnas från den nya grenen mot kortets gren. Länken till förslaget visas på kortet.
+- Filen hamnar där modellen föreslogs förra gången, annars som `datasets/<id>.ifc` i kortets mapp, på samma sätt som arbetsytan
+  namnger datamängden.
+- Har filen på grenen ändrats sedan modellens bas, det vill säga filen den kom från eller den som fanns på grenen när den föreslogs
+  första gången, sammanfogas ändringarna med dina först, som i *Till CDE*. Går sammanfogningen rent blir modellen här den
+  sammanfogade och det är den som föreslås; sammanfogningen går att ångra. Finns det krockar listas de, och ingenting skickas.
+  Vet appen inte vilken version modellen bygger på görs ingen sammanfogning, och kortet säger det.
+- Ändras grenen medan förslaget görs, görs det om en gång mot den nya versionen.
+- Allt går bara till api.github.com, efter samtycket för GitHub, och nyckeln hämtas ur appens hemligheter. Saknas nyckeln eller
+  behörigheten, finns grenen redan eller är filen större än 100 MB, säger kortet vad du kan göra.
 
 ## Enheter
 
