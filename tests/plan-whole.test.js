@@ -545,7 +545,7 @@
   });
 
   test('plan-whole: a service that answers 406 to the media type asked for is asked once more for anything, for a search and for its layers', async (assert) => {
-    // Lantmäteriet's NGP search answered 406 "Content type is not acceptable" to Accept: application/json alone (Martin's test 2026-11-28).
+    // Lantmäteriet's NGP search answered 406 "Content type is not acceptable" to Accept: application/json alone (the first test with real keys, 2026-11-28).
     const strict = (u, seen) => (String(seen.headers && seen.headers.Accept) === '*/*' ? { collections: [{ id: '2281', title: 'Sundsvalls kommun' }], ok: true } : { status: 406, body: '{"code":"406","description":"Content type is not acceptable"}' });
     const connector = { id: 'test-strict-406', name: 'Strikt tjänst', baseUrl: BASE + '/strict406', auth: { type: 'none' } };
     try {
@@ -563,6 +563,28 @@
       try { await withBodies(() => D.require('api/families/common').getJson(connector, BASE + '/strict406/x')); } catch (err) { message = err.message; }
       assert.ok(/406/.test(message) && asks().length === 2, 'asked twice, then the service\'s answer: ' + message);
     } finally { D.net.unvirtual('tests/geo/strict406/x'); }
+  });
+
+  test('plan-whole: an OGC API that refuses the format parameter is read with the Accept header alone, its layers too', async (assert) => {
+    // Lantmäteriet's NGP answered 400 "Unsupported query parameters: f" to /collections?f=json, so its municipalities never came.
+    const refuseF = (u, body) => (u.searchParams.has('f') ? { status: 400, body: '{"code":"400","description":"Unsupported query parameters: f"}' } : body);
+    let made = null;
+    try {
+      serve('tests/geo/strictf/collections', (u) => refuseF(u, { collections: [{ id: '2281', title: 'Sundsvalls kommun' }], links: [] }));
+      serve('tests/geo/strictf/collections/2281/items', (u) => refuseF(u, { type: 'FeatureCollection', features: [], links: [] }));
+      const r = await geodata.createConnector('ogcapi', { baseUrl: BASE + '/strictf', name: 'Strikt OGC API' });
+      made = r.connector;
+      assert.equal(r.discoveryError, null, 'no error: ' + r.discoveryError);
+      const layer = geodata.layerEndpoints(r.connector);
+      assert.deepEqual(layer.map((e) => e.name), ['Sundsvalls kommun'], 'the municipality read without f');
+      assert.ok(!layer[0].params.some((p) => p.name === 'f') && /geo\+json/.test(layer[0].headers.Accept), 'its requests leave f out and ask by Accept');
+      const again = await geodata.refresh(r.connector);
+      assert.equal(again.entities.length, 1, 'a refresh finds it the same way');
+      assert.ok(!geodata.genericEndpoint(again.connector).params.some((p) => p.name === 'f'), 'the generic layer too');
+    } finally {
+      D.net.unvirtual('tests/geo/strictf/collections'); D.net.unvirtual('tests/geo/strictf/collections/2281/items');
+      if (made) await connectors.remove(made.id).catch(() => {});
+    }
   });
 
   // ---- the real Sundsvall service (only with ?live=plans) --------------------------------------------------------------

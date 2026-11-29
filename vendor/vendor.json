@@ -584,6 +584,36 @@
           "bundle": "icons"
         },
         {
+          "path": "icons/minus.svg",
+          "as": "icons/minus.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/rotate-cw.svg",
+          "as": "icons/rotate-cw.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/rotate-ccw.svg",
+          "as": "icons/rotate-ccw.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/mouse-pointer-2.svg",
+          "as": "icons/mouse-pointer-2.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/square-dashed.svg",
+          "as": "icons/square-dashed.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
           "path": "icons/save.svg",
           "as": "icons/save.svg",
           "wrap": "text",
