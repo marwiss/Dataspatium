@@ -21,7 +21,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   /** Where the script comes from: IfcMerge's commit, the file's SHA-256 and IfcMerge.version (presets/ifcmerge/LICENSE). */
-  const SOURCE = Object.freeze({ asset: 'presets/ifcmerge/ifcmerge.js', commit: 'b79bd5289da21bfb0f35d6c1fa4a4a75391f0af2', sha256: '038a06e6cab4aeeaa897947e20d44cbe4d33f9b87ca5a9f12eb6a2d3d0ab8efd', version: '0.4.1' });
+  const SOURCE = Object.freeze({ asset: 'presets/ifc3way/ifc3way.js', commit: 'db3adb6149fb3c139d584151544680e6c1e78c0c', sha256: '840de663e589b134f7a3807ea5fa17f032d9aea10a3c6a3acc8e89fd1841013f', version: '0.5.0' });
 
   /**
    * The worker: IfcMerge loaded from the asset, then one merge per message ({id, base, ours, theirs, idFloor}, the files as
@@ -31,44 +31,28 @@
   function dataspatiumIfcMergeWorker() {
     'use strict';
     var dm = self.__dataspatium;
-    var loaded = dm.ready.then(function () { importScripts('dataspatium-asset://presets/ifcmerge/ifcmerge.js'); });
+    var loaded = dm.ready.then(function () { importScripts('dataspatium-asset://presets/ifc3way/ifc3way.js'); });
     var SIDES = ['base', 'ours', 'theirs'];
     var GUID = /^'([0-9A-Za-z_$]{22})'$/;
-    var utf8 = new TextDecoder('utf-8');
-    /** The bytes as text with one character per byte, so that nothing is decoded; a UTF-8 byte order mark is left out. */
-    function textOf(buffer) {
-      var b = new Uint8Array(buffer);
-      var from = b.length >= 3 && b[0] === 0xEF && b[1] === 0xBB && b[2] === 0xBF ? 3 : 0;
-      var parts = [];
-      for (var i = from; i < b.length; i += 0x8000) parts.push(String.fromCharCode.apply(null, b.subarray(i, Math.min(i + 0x8000, b.length))));
-      return parts.join('');
-    }
-    /** The merged text back to its bytes: every character is one byte of the inputs, or ASCII the merge wrote. */
-    function bytesOf(chunks) {
-      var n = 0; var i; var j;
+    /** The merged file's parts, bytes in UTF-8, as one array. */
+    function joined(chunks) {
+      var n = 0; var i;
       for (i = 0; i < chunks.length; i++) n += chunks[i].length;
       var out = new Uint8Array(n); var k = 0;
-      for (i = 0; i < chunks.length; i++) { var s = chunks[i]; for (j = 0; j < s.length; j++) out[k++] = s.charCodeAt(j); }
+      for (i = 0; i < chunks.length; i++) { out.set(chunks[i], k); k += chunks[i].length; }
       return out;
-    }
-    /** A value of the report as text to read: its bytes decoded as UTF-8 when it has any above ASCII. */
-    function shown(v) {
-      if (typeof v !== 'string' || !/[\x80-\xff]/.test(v)) return v;
-      var b = new Uint8Array(v.length);
-      for (var i = 0; i < v.length; i++) b[i] = v.charCodeAt(i);
-      return utf8.decode(b);
     }
     /** The GlobalId a record begins with (rules 5.1), or null. */
     function guidOf(record) {
       if (typeof record !== 'string' || record.charAt(0) === '(') return null;
-      var split = self.IfcMerge.splitRecord(record);
+      var split = self.Ifc3Way.splitRecord(record);
       var m = split && split.attrs.length ? GUID.exec(split.attrs[0]) : null;
       return m ? m[1] : null;
     }
-    /** The conflict as the page reads it, with the GlobalId of its instance where the record begins with one. */
+    /** The conflict as the page reads it (its texts already decoded, rules 2.6), with the GlobalId of its instance. */
     function readable(c, models) {
       var out = {};
-      for (var key in c) out[key] = shown(c[key]);
+      for (var key in c) out[key] = c[key];
       var guid = null;
       if (c.kind === 'duplicate-globalid') guid = guidOf(c.ours) || guidOf(c.theirs);
       else if (c.section === 'data' && typeof c.id === 'number') {
@@ -80,16 +64,19 @@
     self.onmessage = function (ev) {
       var msg = ev.data || {};
       var report = function (share) { self.postMessage({ id: msg.id, progress: share }); };
+      var encodings = msg.encodings || {};
       loaded.then(function () {
         var models = [];
         for (var i = 0; i < 3; i++) {
-          try { models.push(self.IfcMerge.parse(textOf(msg[SIDES[i]]))); } catch (err) { err.input = SIDES[i]; throw err; }
+          // Bytes in: the script decides each file's encoding (rules 2.6), or takes the one named.
+          var named = typeof encodings[SIDES[i]] === 'string' && encodings[SIDES[i]] ? { encoding: encodings[SIDES[i]] } : undefined;
+          try { models.push(self.Ifc3Way.parse(new Uint8Array(msg[SIDES[i]]), named)); } catch (err) { err.input = SIDES[i]; throw err; }
           msg[SIDES[i]] = null;
           report(0.2 * (i + 1));
         }
-        var r = self.IfcMerge.merge(models[0], models[1], models[2], { idFloor: msg.idFloor || 0, chunks: true });
+        var r = self.Ifc3Way.merge(models[0], models[1], models[2], { idFloor: msg.idFloor || 0, chunks: true });
         report(0.8);
-        var bytes = r.ok && r.chunks ? bytesOf(r.chunks) : null;
+        var bytes = r.ok && r.chunks ? joined(r.chunks) : null;
         var result = { ok: r.ok, bytes: bytes ? bytes.buffer : null, renumbered: r.renumbered, stats: r.stats,
           conflicts: r.conflicts.map(function (c) { return readable(c, models); }), resolved: r.resolved.map(function (c) { return readable(c, models); }) };
         self.postMessage({ id: msg.id, ok: true, result: result }, bytes ? [bytes.buffer] : []);
@@ -113,7 +100,7 @@
     }
     /** What the worker could not do, in words: a file that does not read names its side and line. */
     function failure(m) {
-      if (m.code === 'IFCMERGE_PARSE' && m.input) {
+      if (m.code === 'IFC3WAY_PARSE' && m.input) {
         const err = new Error(D.t('ifcmerge.err.parse', { side: D.t('ifcmerge.side.' + m.input), line: String(m.line || '?') }));
         Object.assign(err, { code: 'ifcmerge_parse', input: m.input, line: m.line, detail: String(m.error || '') });
         return err;
@@ -145,7 +132,8 @@
         };
         worker.onerror = (ev) => { if (over) return; end(); reject(failure({ error: (ev && ev.message) || 'worker' })); };
         const floor = Math.floor(Number(options.idFloor) || 0);
-        worker.postMessage({ id: 1, base: buffers[0], ours: buffers[1], theirs: buffers[2], idFloor: floor > 0 ? floor : 0 }, Array.from(new Set(buffers)));
+        const encodings = options.encodings && typeof options.encodings === 'object' ? options.encodings : null;
+        worker.postMessage({ id: 1, base: buffers[0], ours: buffers[1], theirs: buffers[2], idFloor: floor > 0 ? floor : 0, encodings }, Array.from(new Set(buffers)));
       });
     }
 
@@ -156,8 +144,10 @@
      * `transfer` handed over (the caller's views are then empty). A file that does not read rejects with its side and line; `signal`
      * ends the worker and rejects with an AbortError.
      * @param {Uint8Array|ArrayBuffer} baseBytes @param {Uint8Array|ArrayBuffer} oursBytes @param {Uint8Array|ArrayBuffer} theirsBytes
-     * @param {{idFloor?: number, signal?: AbortSignal, onProgress?: (share: number) => void, transfer?: boolean}} [options] idFloor: the
-     *   highest id any earlier version had, so that no new id is one of those
+     * @param {{idFloor?: number, signal?: AbortSignal, onProgress?: (share: number) => void, transfer?: boolean, encodings?: {base?: string, ours?: string, theirs?: string}}} [options]
+     *   idFloor: the highest id any earlier version had, so that no new id is one of those; encodings: a file's encoding instead of
+     *   the one the script decides (its rules 2.6); `stats.encodings` says what each file was read as, and `stats.reencoded` how many
+     *   strings were written again (raw characters as \X2\ in an output of edition 1 or 2)
      * @returns {Promise<{ok: boolean, bytes: Uint8Array|null, conflicts: any[], resolved: any[], renumbered: number[][], stats: any}>}
      */
     function merge(baseBytes, oursBytes, theirsBytes, options = {}) {
@@ -246,6 +236,20 @@
       });
     }
 
-    return { SOURCE, merge, mergeModel, adopt, details };
+    /**
+     * What the merge says of the files' text (IFC Three-Way Merge 0.5.0): each side whose encoding is not plain (ASCII or UTF-8),
+     * was not certain, was mixed or lost characters, and how many strings were written again for the output's edition.
+     * @param {any} stats @returns {{sides: {side: string, encoding: string, certain: boolean, mixed: boolean, replaced: number}[], reencoded: number, lost: number}}
+     */
+    function reading(stats) {
+      const enc = (stats && stats.encodings) || {};
+      const sides = ['base', 'ours', 'theirs'].map((side) => {
+        const e = enc[side] || {};
+        return { side, encoding: String(e.encoding || ''), certain: e.certain !== false, mixed: !!e.mixed, replaced: Number(e.replaced) || 0 };
+      }).filter((x) => (x.encoding && !/^(ascii|utf-8)$/i.test(x.encoding)) || !x.certain || x.mixed || x.replaced > 0);
+      return { sides, reencoded: Number(stats && stats.reencoded) || 0, lost: sides.reduce((n, x) => n + x.replaced, 0) };
+    }
+
+    return { SOURCE, merge, mergeModel, adopt, details, reading };
   });
 })();

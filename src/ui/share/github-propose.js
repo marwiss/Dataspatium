@@ -101,7 +101,7 @@
         s.merge = { state: 'failed', branch: where.base, detail: message(err) };
         return false;
       } finally { s.merging = null; }
-      s.merge = { state: result.ok ? 'clean' : 'conflicts', branch: where.base, details: ifcMerge.details(result.conflicts), resolved: ifcMerge.details(result.resolved), renumbered: result.renumbered.length };
+      s.merge = { state: result.ok ? 'clean' : 'conflicts', branch: where.base, details: ifcMerge.details(result.conflicts), resolved: ifcMerge.details(result.resolved), renumbered: result.renumbered.length, reading: ifcMerge.reading(result.stats) };
       if (!result.ok) { ctx.shell.log(t('github.merge.conflict.title', { n: i18n.formatNumber(result.conflicts.length), branch: where.base }), 'warn'); return false; }
       const what = t('github.merge.log', { branch: where.base, commit: theirs.commit.slice(0, 7) });
       await ifcMerge.adopt(id, result, { description: what });

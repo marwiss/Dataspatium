@@ -185,7 +185,7 @@ in the app does not change, except when its base was already out of date (see th
 
 When the server has got a newer version since the model was fetched, the app first merges what came between with your changes,
 before anything is sent. It fetches the files of the base version and of the latest version and merges them in the browser with
-IfcMerge, by the same rules as the server's merge: the instances are matched on their STEP ids, changes to different attributes of
+IFC Three-Way Merge (formerly IfcMerge), by the same rules as the server's merge: the instances are matched on their STEP ids, changes to different attributes of
 the same instance go together, both sides' new members of the same relationship are kept, and the owner history is decided
 automatically. Your new instances get ids above the highest id the model has ever had, so that no old id comes back, and the
 comments on them come along. When it merges, the merged file becomes the model here, as a step you can undo, and the proposal is made

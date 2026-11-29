@@ -443,12 +443,12 @@ and the dataset keeps the versions you have taken in. The app remembers the edit
 Before the file goes to the program, the app writes the id guard into it (see [Change with AI](#change-with-ai)) when the file's
 highest id is below the highest the model has had, so that the program numbers new instances above every id the model has had. On
 what comes back the app checks the ids against the model, and the question warns when new instances have got ids the model has
-already had (IfcMerge reads them as changes of what was deleted), when an id has got a different GlobalId or none, when the file has
+already had (IFC Three-Way Merge reads them as changes of what was deleted), when an id has got a different GlobalId or none, when the file has
 lost the guard (the app remembers the highest id anyway) and when the model has changed in the app meanwhile (the new version then
 replaces those changes).
 
 You then send a proposal to the CDE or GitHub as usual under Dela: through the review, and when the server has a newer version the
-app first merges with IfcMerge. The bridge starts only the two programs, without a shell, and the app can never name a program, a
+app first merges with IFC Three-Way Merge. The bridge starts only the two programs, without a shell, and the app can never name a program, a
 command or a path; the file name is cleaned and the file always lands in the bridge's work folder. The working copy is removed when
 the edit ends and the program is closed, or when the bridge stops.
 

@@ -428,12 +428,12 @@ behåller de versioner du har tagit in. Appen minns redigeringen bara medan sida
 
 Innan filen lämnas till programmet skriver appen in id-vakten (se [Ändra med AI](#ändra-med-ai)) när filens högsta id är lägre än det
 högsta som modellen har haft, så att programmet numrerar nya instanser över alla id som modellen har haft. På det som kommer tillbaka
-prövar appen id:na mot modellen, och frågan varnar när nya instanser har fått id som modellen redan har haft (IfcMerge läser dem som
+prövar appen id:na mot modellen, och frågan varnar när nya instanser har fått id som modellen redan har haft (IFC Three-Way Merge läser dem som
 ändringar av det som togs bort), när ett id har fått ett annat GlobalId eller inget, när filen har tappat vakten (appen minns det
 högsta id:t ändå) och när modellen har ändrats i appen under tiden (den nya versionen ersätter då de ändringarna).
 
 Ett förslag till CDE:n eller GitHub skickar du sedan som vanligt under Dela: genom granskningen, och när servern har fått en nyare
-version sammanfogar appen först med IfcMerge. Bryggan startar bara de två programmen, utan skal, och appen kan aldrig ange ett program,
+version sammanfogar appen först med IFC Three-Way Merge. Bryggan startar bara de två programmen, utan skal, och appen kan aldrig ange ett program,
 ett kommando eller en sökväg; filnamnet rensas och filen hamnar alltid i bryggans arbetsmapp. Arbetskopian tas bort när redigeringen
 avslutas och programmet är stängt, eller när bryggan stoppas.
 

@@ -12,10 +12,10 @@ Dataspatium.assets.addEntries({
   "size": 528787,
   "library": "dataspatium"
  },
- "presets/ifcmerge/ifcmerge.js": {
-  "file": "presets/ifcmerge/ifcmerge.js.js",
+ "presets/ifc3way/ifc3way.js": {
+  "file": "presets/ifc3way/ifc3way.js.js",
   "encoding": "text",
-  "size": 164638,
+  "size": 242385,
   "library": "dataspatium"
  },
  "presets/exempeldata/befolkning-kommuner-2024.csv": {
@@ -711,7 +711,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/cad-bim.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 99314,
+  "size": 99336,
   "library": "dataspatium"
  },
  "docs/sv/floden.md": {
@@ -741,7 +741,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/dela.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 19896,
+  "size": 19927,
   "library": "dataspatium"
  },
  "docs/sv/mobil.md": {
@@ -759,13 +759,13 @@ Dataspatium.assets.addEntries({
  "docs/sv/licenser.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 12918,
+  "size": 12954,
   "library": "dataspatium"
  },
  "docs/sv/sakerhet.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 63612,
+  "size": 63645,
   "library": "dataspatium"
  },
  "docs/da/kom-igang.md": {
@@ -1725,7 +1725,7 @@ Dataspatium.assets.addEntries({
  "docs/en/cad-bim.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 100828,
+  "size": 100850,
   "library": "dataspatium"
  },
  "docs/en/floden.md": {
@@ -1755,7 +1755,7 @@ Dataspatium.assets.addEntries({
  "docs/en/dela.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 19969,
+  "size": 20000,
   "library": "dataspatium"
  },
  "docs/en/mobil.md": {
@@ -1773,13 +1773,13 @@ Dataspatium.assets.addEntries({
  "docs/en/licenser.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 13263,
+  "size": 13299,
   "library": "dataspatium"
  },
  "docs/en/sakerhet.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 63344,
+  "size": 63377,
   "library": "dataspatium"
  }
 });

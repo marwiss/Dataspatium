@@ -49,10 +49,10 @@
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text)));
     assert.equal(Array.from(digest).map((b) => b.toString(16).padStart(2, '0')).join(''), ifcMerge.SOURCE.sha256, 'the SHA-256 of the copied file');
     assert.ok(text.includes(`const VERSION = '${ifcMerge.SOURCE.version}';`), 'IfcMerge ' + ifcMerge.SOURCE.version);
-    assert.equal(ifcMerge.SOURCE.commit, 'b79bd5289da21bfb0f35d6c1fa4a4a75391f0af2');
+    assert.equal(ifcMerge.SOURCE.commit, 'db3adb6149fb3c139d584151544680e6c1e78c0c');
     assert.ok(text.includes('attributeName: nameOf('), 'the version that names the attributes (IfcMerge F408 a)');
     assert.equal(corpus.commit, ifcMerge.SOURCE.commit, 'the corpus cases from the same commit');
-    assert.ok(!('IfcMerge' in globalThis), 'no global on the page');
+    assert.ok(!('Ifc3Way' in globalThis) && !('IfcMerge' in globalThis), 'no global on the page');
     return 'ok';
   });
 
@@ -125,21 +125,29 @@
     return 'ok';
   });
 
-  test('ifc merge: an owner history is decided by itself and listed, and the bytes of every encoding stay as they were', async (assert) => {
+  test('ifc merge: an owner history is decided by itself and listed, and each file is read in its own encoding', async (assert) => {
     const c = corpus.cases['19-owner-history-conflict'];
     const r = await run('19-owner-history-conflict');
     assert.ok(r.ok, 'merged');
     assert.equal(dec.decode(r.bytes), file(c.expectedFile));
     const res = ifcMerge.details(r.resolved);
     assert.deepEqual(res.map((x) => [x.kind, x.key, x.chosen]), [['owner-history', '1MergeCorpusGuid000009.OwnerHistory', 'theirs']], 'the side that keeps its ids');
-    // UTF-8 on one side and a Latin-1 byte on the other: merged as bytes, shown decoded.
+    // UTF-8 on one side and a Windows-1252 byte on the other: each file read in its own encoding (rules 2.6), and both written as
+    // \X2\ codes, since the corpus' files are of edition 2, which has no raw characters from U+0080 (rules 10.3).
     const base = file('base');
     const raw = (text) => Uint8Array.from(text, (ch) => ch.charCodeAt(0));
     const ours = raw(base.replace("'Wall 1'", "'VÃ¤gg 1'"));
     const theirs = raw(base.replace("'Wall 2'", "'Wall ä'"));
     const m = await ifcMerge.merge(enc.encode(base), ours, theirs);
     assert.ok(m.ok);
-    assert.deepEqual(Array.from(m.bytes), Array.from(raw(base.replace("'Wall 1'", "'VÃ¤gg 1'").replace("'Wall 2'", "'Wall ä'"))), 'both changes, byte for byte');
+    assert.equal(dec.decode(m.bytes), base.replace("'Wall 1'", "'V\\X2\\00E4\\X0\\gg 1'").replace("'Wall 2'", "'Wall \\X2\\00E4\\X0\\'"), 'both changes, the raw characters as \\X2\\ codes');
+    assert.equal(m.stats.reencoded, 2, 'two strings written again');
+    assert.equal(m.stats.encodings.ours.encoding, 'utf-8'); assert.equal(m.stats.encodings.theirs.encoding, 'windows-1252');
+    const rd = ifcMerge.reading(m.stats);
+    assert.deepEqual([rd.reencoded, rd.sides.map((x) => x.side)], [2, ['theirs']], 'Dela speaks of the side read as Windows-1252, and of the strings written again');
+    // A named encoding wins over the one decided: theirs read as ISO 8859-2 gives another letter.
+    const named = await ifcMerge.merge(enc.encode(base), enc.encode(base), raw(base.replace("'Wall 2'", "'Wall \u00e8'")), { encodings: { theirs: 'iso-8859-2' } });
+    assert.ok(named.ok && dec.decode(named.bytes).includes("'Wall \\X2\\010D\\X0\\'"), 'č from ISO 8859-2: ' + dec.decode(named.bytes).match(/'Wall [^']*'/));
     const bom = new Uint8Array([0xEF, 0xBB, 0xBF].concat(Array.from(ours)));
     const clash = await ifcMerge.merge(enc.encode(base), bom, raw(base.replace("'Wall 1'", "'Wall 1 b'")));
     assert.equal(clash.conflicts[0].ours, "'Vägg 1'", 'a conflict shows the UTF-8 text, the byte order mark left out');
@@ -160,7 +168,7 @@
     assert.ok(early && early.name === 'AbortError', 'an aborted signal starts nothing');
     let bad = null;
     try { await ifcMerge.merge(bytes(c.baseFile), enc.encode('ISO-10303-21;\nHEADER;\nFILE_SCHEMA((\'IFC4\'));\nENDSEC;\nDATA;\n#1=IFCWALL(;\n'), bytes(c.theirsFile)); } catch (e) { bad = e; }
-    assert.ok(bad && bad.code === 'ifcmerge_parse' && bad.input === 'ours' && bad.line > 0, 'the side and line: ' + (bad && bad.message));
+    assert.ok(bad && bad.code === 'ifcmerge_parse' && bad.input === 'ours' && bad.line > 0, 'the side and line: ' + (bad && bad.message) + ' ' + (bad && bad.detail));
     assert.equal(bad.message, t('ifcmerge.err.parse', { side: t('ifcmerge.side.ours'), line: String(bad.line) }));
     assert.equal(merging(), 0);
     return 'ok';

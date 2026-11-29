@@ -181,7 +181,7 @@ AI-panelen (se [CAD och BIM](cad-bim.md#ändra-med-ai)). Modellen i appen ändra
 stycke).
 
 Har servern fått en nyare version sedan modellen hämtades, sammanfogar appen först det som kommit emellan med dina ändringar, innan
-något skickas. Den hämtar basversionens och den senaste versionens filer och slår ihop dem i webbläsaren med IfcMerge, efter samma
+något skickas. Den hämtar basversionens och den senaste versionens filer och slår ihop dem i webbläsaren med IFC Three-Way Merge (tidigare IfcMerge), efter samma
 regler som serverns sammanfogning: instanserna matchas på sitt STEP-id, ändringar av olika attribut i samma instans går ihop, båda
 sidornas nya medlemmar i samma samband behålls, och ägarhistoriken avgörs automatiskt. Dina nya instanser får id över det högsta id
 modellen någonsin haft, så att inget gammalt id kommer tillbaka, och kommentarerna på dem följer med. Går det ihop blir den

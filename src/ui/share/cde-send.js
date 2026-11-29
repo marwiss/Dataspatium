@@ -69,9 +69,17 @@
       const whole = details.some((x) => x.kind === 'file');
       const resolved = done.length ? [h('p', { class: 'dm-help dm-xs', text: t('cde.merge.resolved', { n: i18n.formatNumber(done.length) }) }),
         h('ul', { class: 'dm-list dm-xs', 'data-cde-merge-resolved': String(done.length) }, done.slice(0, 20).map((x) => h('li', { class: 'dm-small', text: t('cde.merge.resolved.row', { key: String(x.key), chosen: sideName(x.chosen, words.theirs) }) })))] : [];
+      // What the files were read as, when it is worth a word: another encoding than ASCII or UTF-8, an unsure or mixed one, lost
+      // characters, and strings written again for the output's edition (they show as changed lines in a text comparison).
+      const rd = m.reading || { sides: [], reencoded: 0, lost: 0 };
+      const readingLines = rd.sides.map((x) => h('p', { class: x.replaced ? 'dm-warn dm-xs' : 'dm-help dm-xs', 'data-cde-merge-encoding': x.side,
+        text: t('cde.merge.encoding', { side: sideName(x.side, words.theirs), encoding: x.encoding || '?' }) + (x.certain ? '' : ' ' + t('cde.merge.encoding.unsure')) + (x.mixed ? ' ' + t('cde.merge.encoding.mixed') : '')
+          + (x.replaced ? ' ' + t('cde.merge.encoding.lost', { n: i18n.formatNumber(x.replaced) }) : '') }))
+        .concat(rd.reencoded ? [h('p', { class: 'dm-help dm-xs', 'data-cde-merge-reencoded': String(rd.reencoded), text: t('cde.merge.reencoded', { n: i18n.formatNumber(rd.reencoded) }) })] : []);
       if (m.state === 'clean') {
         return h('div', { class: 'dm-stack-sm', 'data-cde-merge': 'clean' },
           h('p', { class: 'dm-help dm-small', text: words.done }),
+          ...readingLines,
           m.renumbered ? h('p', { class: 'dm-help dm-xs', 'data-cde-merge-renumbered': String(m.renumbered), text: t('cde.merge.renumbered', { n: i18n.formatNumber(m.renumbered) }) }) : null,
           ...resolved);
       }
@@ -332,7 +340,7 @@
           shell.log(t('cde.merge.failed', { latest: String(to), base: String(from), detail: s.merge.detail }), 'warn');
           return { cde, baseBytes };
         } finally { s.merging = null; }
-        s.merge = { datasetId: d.id, from, to, state: result.ok ? 'clean' : 'conflicts', details: ifcMerge.details(result.conflicts, { versionIndex: to }), resolved: ifcMerge.details(result.resolved, { versionIndex: to }), renumbered: result.renumbered.length };
+        s.merge = { datasetId: d.id, from, to, state: result.ok ? 'clean' : 'conflicts', details: ifcMerge.details(result.conflicts, { versionIndex: to }), resolved: ifcMerge.details(result.resolved, { versionIndex: to }), renumbered: result.renumbered.length, reading: ifcMerge.reading(result.stats) };
         if (!result.ok) { shell.log(t('cde.merge.conflict.title', { n: result.conflicts.length, latest: String(to) }), 'warn'); return null; }
         await ifcMerge.adopt(d.id, result, { version: to, description: t('cde.merge.log', { latest: String(to), base: String(from) }) });
         const meta = await datasets.get(d.id);
