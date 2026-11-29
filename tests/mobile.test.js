@@ -55,6 +55,8 @@
   async function keepTreeBundle() {
     const datasets = D.require('data/datasets');
     const zip = D.require('platform/storage/zip');
+    // Only what this test keeps is on the phone.
+    for (const b of await mobile.listBundles()) await mobile.removeBundle(b.id);
     const ds = await D.require('io/import').run(new File(['kommun;antal\nUmeå;3\nLuleå;4\nKiruna;5\n'], 'trad.csv', { type: 'text/csv' }), {}, null, 'Trädprov');
     const bytes = new Uint8Array(await datasets.exportBytes(ds.id));
     await datasets.remove(ds.id);
