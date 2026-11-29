@@ -9,7 +9,9 @@
  * capabilities name, or in GML when it offers none (F130 a: Kartverket and other INSPIRE and deegree services; read by
  * io/importers/gml, asked for in urn:ogc:def:crs:EPSG::4326 with the box in CRS84), pages no larger than the service sends.
  * Keys (for example Lantmäteriet's national geodata platform) are Bearer tokens kept in api/secrets. A source added from a
- * catalogue post carries `perHost`: its requests ask consent for their host (F102 a, F103 a).
+ * catalogue post carries `perHost`: its requests ask consent for their host (F102 a, F103 a). A CDE project's geodata (Dataregium's
+ * OGC API Features, `family.cde`) signs in through its OpenCDE source, and its form follows the server: the filter only with Basic
+ * CQL2 in the conformance, the datetime field only for a layer whose extent has a time, and a choice of the layer's versions.
  */
 (function () {
   'use strict';
@@ -96,6 +98,74 @@
       const own = Array.isArray(c && c.crs) ? c.crs : [];
       const offered = own.flatMap((x) => (x === '#/crs' ? (Array.isArray(data && data.crs) ? data.crs : []) : [x]));
       return !!(c && c.storageCrs) && !/CRS84h?$/i.test(String(c.storageCrs)) && offered.some((x) => /\/OGC\/1\.3\/CRS84$/i.test(String(x)));
+    }
+    /** Whether an OGC API's conformance classes offer the items' filter in Basic CQL2 (Features Part 3 and CQL2). @param {any} list */
+    function hasFilter(list) {
+      const all = Array.isArray(list) ? list.map(String) : [];
+      return all.some((c) => /\/cql2\/1\.0\/conf\/basic-cql2$/.test(c)) && all.some((c) => /\/ogcapi-features-3\/1\.0\/conf\/(features-)?filter$/.test(c));
+    }
+    /** Whether an OGC API collection's extent has a time: an interval with a start or an end. @param {any} c */
+    function hasTime(c) {
+      const iv = c && c.extent && c.extent.temporal && c.extent.temporal.interval;
+      return Array.isArray(iv) && iv.some((x) => Array.isArray(x) && x.some((v) => v !== null && v !== undefined && v !== ''));
+    }
+    /**
+     * The details of a CDE project's collections (Dataregium's geodata, SA-200, SA-206): whether the server filters (its conformance),
+     * and for each layer its versions, whether its fid is stable, whether its extent has a time and the version before the latest
+     * (its link `predecessor-version`). The collections list carries no versions, so each collection is read, six at a time.
+     * @param {any} v @param {any} data the /collections answer @param {any[]} list @param {(url: string) => Promise<any>} get
+     */
+    async function cdeDetails(v, data, list, get) {
+      const base = trimUrl(v.baseUrl);
+      const conformance = await get(base + '/conformance').catch(() => null);
+      v.filter = hasFilter(conformance && conformance.conformsTo);
+      const raw = new Map((data && Array.isArray(data.collections) ? data.collections : []).map((c) => [c.id, c]));
+      const docs = await pool(list.slice(0, 100), 6, (e) => get(base + '/collections/' + encodeURIComponent(e.id)).catch(() => null));
+      return list.map((e, i) => {
+        const c = docs[i] || raw.get(e.id) || {};
+        const versions = (Array.isArray(c.versions) ? c.versions : []).map((x) => ({ index: Number(x.version_index), at: String(x.created_at || '') })).filter((x) => Number.isInteger(x.index) && x.index > 0);
+        const links = versionLinks(c);
+        return Object.assign(e, { geo: { collection: String(e.id), versionIndex: Number(c.version_index) || null, versions, fidStable: c.fid_stable === true, time: hasTime(c), previous: links.predecessor } });
+      });
+    }
+    /**
+     * The versions a Dataregium collection links to (SA-206): `predecessor-version`, `successor-version` and `latest-version`, as the
+     * version numbers in their `?version=`. A link to the latest version has none (the latest link, and a successor that is the
+     * latest): it is the newest of `versions`. Null where a link is missing.
+     * @param {any} c a collection @returns {{predecessor: number|null, successor: number|null, latest: number|null}}
+     */
+    function versionLinks(c) {
+      const links = c && Array.isArray(c.links) ? c.links : [];
+      const newest = c && Array.isArray(c.versions) && c.versions[0] ? Number(c.versions[0].version_index) || null : null;
+      const of = (rel) => {
+        const l = links.find((x) => x && x.rel === rel && x.href);
+        if (!l) return null;
+        let n = null;
+        try { n = new URL(String(l.href), 'http://x/').searchParams.get('version'); } catch (_e) { /* not an address */ }
+        return n !== null && /^\d+$/.test(n) ? Number(n) : (rel === 'predecessor-version' ? null : newest);
+      };
+      return { predecessor: of('predecessor-version'), successor: of('successor-version'), latest: of('latest-version') };
+    }
+    /**
+     * The version field of a CDE layer: a choice among its versions, the latest first and sent as no version at all, or a number for
+     * any layer; none for a layer of one version. @param {any} e an entity with `geo`, or null for the layer named by hand
+     */
+    function versionParam(e) {
+      const help = t('cdegeo.param.version.help');
+      if (!e) return [P('version', { type: 'number', label: t('cdegeo.param.version'), help })];
+      const versions = (e.geo && e.geo.versions) || [];
+      if (versions.length < 2) return [];
+      const i18n = D.require('ui/i18n');
+      const when = (x) => (x.at ? ' · ' + i18n.formatDateTime(x.at) : '');
+      // No value is the latest, which a fetch saved later fetches again as it then is; an older one stays that version.
+      const options = versions.slice(1).map((x) => ({ value: String(x.index), label: t('cdegeo.version.n', { n: x.index }) + when(x) }));
+      return [P('version', { label: t('cdegeo.param.version'), help, options, emptyLabel: t('cdegeo.version.latest', { n: versions[0].index }) + when(versions[0]) })];
+    }
+    /** A CDE layer's line under its name: the server's description, its versions and whether its fid is stable. @param {any} e */
+    function cdeNote(e) {
+      if (!e.geo) return e.abstract || '';
+      const n = e.geo.versions.length;
+      return [e.abstract, n > 1 ? t('cdegeo.versions.count', { n }) : '', t(e.geo.fidStable ? 'cdegeo.fid.stable' : 'cdegeo.fid.rows')].filter(Boolean).join(' · ');
     }
     /** The number of features a WFS sends at most per request (the constraint CountDefault), or 0 when not stated. */
     function wfsCountDefault(doc) {
@@ -231,6 +301,8 @@
         secrets: (v) => (v.token ? { token: v.token } : null),
         normalize: (v) => Object.assign({}, v, { baseUrl: trimUrl(String(v.baseUrl || '').replace(/\/collections(\/.*)?$/i, '')) }),
         async discover(v, connector, get) {
+          // A CDE project's geodata (Dataregium): the form follows the server, and each layer has its versions.
+          if (connector && connector.family && connector.family.cde) v.cde = true;
           let data;
           try { data = await get(trimUrl(v.baseUrl) + '/collections?f=json'); }
           catch (err) {
@@ -242,20 +314,25 @@
           }
           const list = (data && Array.isArray(data.collections) ? data.collections : []).map((c) => Object.assign({ id: c.id, name: c.title || c.id, abstract: c.description || '' }, asksCrs84(c, data) ? { crs84: true } : {}));
           if (!list.length) throw new Error(t('geodata.err.nolayers'));
-          return list;
+          return v.cde ? cdeDetails(v, data, list, get) : list;
         },
         endpoints(v, entities) {
           const format = v.noFormatParam ? [] : [P('f', { default: 'json', hidden: true })];
-          const common = () => format.concat([P('limit', { type: 'number', default: PAGE, hidden: true }), bboxParam(), P('datetime', { label: t('geodata.param.datetime'), help: t('geodata.param.datetime.help'), example: '2024-01-01T00:00:00Z/..' }), P('filter', { label: t('geodata.param.filter'), help: t('geodata.param.filter.help') })]);
-          const pagination = { type: 'link-rel', path: 'links', rel: 'next', maxPages: 200 };
+          const datetime = () => P('datetime', { label: t('geodata.param.datetime'), help: t('geodata.param.datetime.help'), example: '2024-01-01T00:00:00Z/..' });
+          const filter = () => P('filter', { label: t('geodata.param.filter'), help: t('geodata.param.filter.help') });
+          // A CDE project's layer: the datetime field only when its extent has a time, the filter only when the server conforms to
+          // Basic CQL2, and a choice of version when it has more than one (kept on every page).
+          const common = (e) => format.concat([P('limit', { type: 'number', default: PAGE, hidden: true }), bboxParam()],
+            !v.cde || (e && e.geo && e.geo.time) ? [datetime()] : [], !v.cde || v.filter ? [filter()] : [], v.cde ? versionParam(e) : []);
+          const pagination = Object.assign({ type: 'link-rel', path: 'links', rel: 'next', maxPages: 200 }, v.cde ? { keep: ['version'] } : {});
           // Without f the answer's form comes from the Accept header.
           const accept = v.noFormatParam ? { headers: { Accept: 'application/geo+json, application/json;q=0.9' } } : {};
           const ids = endpointIds('collection-', entities);
           // A collection stored in another system that offers CRS84 (Lantmäteriet's NGP, in SWEREF 99 TM unless asked) is asked for
           // CRS84 and given the box in it, so that the answer is in WGS 84 like the others (OGC API Features part 2).
           const crs84 = () => [P('crs', { default: CRS84, hidden: true }), P('bbox-crs', { default: CRS84, hidden: true })];
-          const list = entities.map((e, i) => Object.assign({ id: ids[i], name: e.name, description: e.abstract || '', method: 'GET', path: '/collections/' + encodeURIComponent(e.id) + '/items', params: common().concat(e.crs84 ? crs84() : []), pagination, response: { format: 'geojson' }, dataset: { name: e.name } }, accept));
-          list.push(Object.assign({ id: 'collection', name: t('geodata.generic.collection'), method: 'GET', path: '/collections/{collection}/items', params: [{ name: 'collection', in: 'path', type: 'string', required: true, label: t('geodata.param.collection') }].concat(common()), pagination, response: { format: 'geojson' }, dataset: { name: '{collection}' } }, accept));
+          const list = entities.map((e, i) => Object.assign({ id: ids[i], name: e.name, description: cdeNote(e), method: 'GET', path: '/collections/' + encodeURIComponent(e.id) + '/items', params: common(e).concat(e.crs84 ? crs84() : []), pagination, response: { format: 'geojson' }, dataset: { name: e.name } }, e.geo ? { geo: e.geo } : {}, accept));
+          list.push(Object.assign({ id: 'collection', name: t('geodata.generic.collection'), method: 'GET', path: '/collections/{collection}/items', params: [{ name: 'collection', in: 'path', type: 'string', required: true, label: t('geodata.param.collection') }].concat(common(null)), pagination, response: { format: 'geojson' }, dataset: { name: '{collection}' } }, accept));
           return list;
         },
       },
@@ -308,8 +385,10 @@
 
     /**
      * Build, discover and save a geodata connector (same contract as api/families/databases.createConnector).
-     * @param {string} familyId @param {Record<string, string>} values @param {{discover?: boolean, perHost?: boolean}} [options]
-     *   perHost: the address came from content (a catalogue post), so every request of the source asks consent for its host
+     * @param {string} familyId @param {Record<string, string>} values
+     * @param {{discover?: boolean, perHost?: boolean, authFrom?: any, cde?: {connectorId: string, projectId: string, projectName?: string, host?: string}}} [options]
+     *   perHost: the address came from content (a catalogue post), so every request of the source asks consent for its host; cde: the
+     *   project's geodata on an OpenCDE source (api/families/opencde-geo), which signs in through that source
      */
     async function createConnector(familyId, values, options = {}) {
       const fam = byId(familyId);
@@ -329,6 +408,14 @@
       if (!String(v.name || '').trim()) connector.name = `${where.label} (${t('geodata.badge.' + fam.id)})`;
       connector.family = { type: 'geodata', kind: fam.id };
       if (options.perHost) connector.perHost = true;
+      // A CDE project's geodata signs in through its OpenCDE source: that source's token, only for its server (api/auth).
+      if (options.cde) {
+        // One source per server and project: the project's whole id, which a cut at 60 characters could lose.
+        connector.id = fullSlug(`ogcapi-${hostOf(v.baseUrl)}-${options.cde.projectId}`);
+        connector.family.cde = Object.assign({}, options.cde);
+        connector.auth = { type: 'oauth2_pkce', via: String(options.cde.connectorId) };
+        connector.level = 2;
+      }
       const creds = fam.secrets ? fam.secrets(v) : null;
       if (creds) secrets.set(connector.id, creds);
       // A service that logs in like another source (NGP's other datasets like its detailed plans) takes that source's login, and
@@ -372,6 +459,6 @@
       return { connector: saved, entities };
     }
 
-    return { FAMILIES, byId, createConnector, refresh, layerEndpoints, genericEndpoint, familyForLink, serviceUrl, arcgisRoot, getText, jsonFormat, gmlFormat };
+    return { FAMILIES, byId, createConnector, refresh, layerEndpoints, genericEndpoint, familyForLink, serviceUrl, arcgisRoot, getText, jsonFormat, gmlFormat, hasFilter, hasTime, versionLinks };
   });
 })();

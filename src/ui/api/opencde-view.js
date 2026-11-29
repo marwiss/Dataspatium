@@ -5,12 +5,13 @@
  * address under file://), choose a project, and fetch its topics, comments, viewpoint components, events or files
  * as tables with "Spara som datamängd". "Hämta dokument" opens the server's own selection page (Documents API);
  * the chosen files are downloaded and imported like files dropped on the app (IFC models become model datasets). The card IFC-DB shows
- * the server's graph through its read-only graph query (ui/api/graph-workbench), or says how to reach it when that is off.
+ * the server's graph through its read-only graph query (ui/api/graph-workbench), or says how to reach it when that is off. The card
+ * Projektets geodata (ui/api/cde-geo-panel) offers the project's geodata as a geodata source, and its files where the server takes them.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/api/opencde-view', ['ui/base', 'ui/basic', 'ui/overlays', 'api/families/opencde', 'api/families/opencde-admin', 'api/graph-source', 'api/secrets', 'api/runner', 'io/import', 'ui/api/cde-log-card', 'ui/api/admin-panel', 'ui/api/graph-workbench', 'ui/api/manage-panel', 'platform/tier'], (base, basic, overlays, opencde, admin, graphSource, secrets, runner, importer, cdeLogCard, adminPanel, workbench, managePanel, tier) => {
+  D.define('ui/api/opencde-view', ['ui/base', 'ui/basic', 'ui/overlays', 'api/families/opencde', 'api/families/opencde-admin', 'api/graph-source', 'api/secrets', 'api/runner', 'io/import', 'ui/api/cde-log-card', 'ui/api/admin-panel', 'ui/api/graph-workbench', 'ui/api/manage-panel', 'ui/api/cde-geo-panel', 'platform/tier'], (base, basic, overlays, opencde, admin, graphSource, secrets, runner, importer, cdeLogCard, adminPanel, workbench, managePanel, geoPanel, tier) => {
     const { h, t, i18n, replace } = base;
     const PREVIEW_ROWS = 500;
     const KINDS = [
@@ -35,6 +36,8 @@
       const adminUi = adminPanel.create({ connector, ctx: api.ctx, log, onDataset: (m) => { if (api.onDataset) api.onDataset(m); } });
       /** The project's members for a manager (Dataregium's project administration), hidden for servers without it. */
       const manageUi = managePanel.create({ connector, log });
+      /** The project's geodata (Dataregium's geodata module), hidden for servers without it. */
+      const geoUi = geoPanel.create({ connector, ctx: api.ctx, log, onConnector: (c) => { if (api.onConnector) api.onConnector(c); } });
       const profileUi = D.require('ui/api/profile-card').create({ connector, log });
       const fail = (err) => { s.error = String((err && err.message) || err); log(`${connector.name}: ${s.error}`, 'error'); };
       /** A link that named a project and a document waits here while the user still has to sign in. */
@@ -121,7 +124,8 @@
       }
       async function afterSignIn() {
         s.user = await opencde.currentUser(connector);
-        log(t('opencde.signed.in', { name: s.user.name || s.user.id, host: opencde.hostOf(connector.baseUrl) }));
+        const who = s.user.name || s.user.id;
+        log(who ? t('opencde.signed.in', { name: who, host: opencde.hostOf(connector.baseUrl) }) : t('opencde.signed.in.plain', { host: opencde.hostOf(connector.baseUrl) }));
         await loadProjects();
       }
       async function loadProjects() {
@@ -277,7 +281,7 @@
         const signed = opencde.signedIn(connector);
         const bcfApi = opencde.hasBcf(connector);
         const head = h('div', { class: 'dm-card dm-stack-sm' },
-          h('div', { class: 'dm-row' }, h('strong', { text: t('opencde.title') }), h('dm-badge', { kind: signed ? 'ok' : 'warn', text: signed ? t('opencde.status.in', { name: s.user ? (s.user.name || s.user.id) : '' }) : t('opencde.status.out') })),
+          h('div', { class: 'dm-row' }, h('strong', { text: t('opencde.title') }), h('dm-badge', { kind: signed ? 'ok' : 'warn', text: !signed ? t('opencde.status.out') : s.user && (s.user.name || s.user.id) ? t('opencde.status.in', { name: s.user.name || s.user.id }) : t('opencde.status.in.plain') })),
           h('p', { class: 'dm-help dm-small', text: t('opencde.hint', { host: opencde.hostOf(connector.baseUrl) }) }),
           s.caps && s.caps.present ? h('p', { class: 'dm-help dm-xs', 'data-opencde-capabilities': '', text: capsText(s.caps) }) : null,
           shows('cde.bcf') && bcfApi ? versionRow() : null,
@@ -315,7 +319,9 @@
           profileUi.update({ projectId: '', files: [] });
         }
         const resultEl = h('div');
-        nodes.push(resultEl, graphEl, manageUi.el, adminUi.el, logCard.el);
+        // The project's geodata: the project chosen above, or one named by its id on a server without the BCF API's projects.
+        geoUi.update({ caps: s.caps, listed: !!(s.projects && bcfApi), projectId: s.projectId, projectName: (project() || {}).name || '' });
+        nodes.push(resultEl, geoUi.el, graphEl, manageUi.el, adminUi.el, logCard.el);
         renderGraphCard();
         replace(el, nodes);
         renderResult(resultEl);
@@ -409,7 +415,7 @@
           Promise.resolve().then(async () => { try { await applyDeepLink(link); } catch (err) { fail(err); } render(); });
         }
       }
-      return { el, start, state: s, signIn, signOut, fetchKind, saveTable, fetchDocuments, loadFiles, fetchFile, changeVersion, graphSignIn, graph: () => graphBench, manage: () => manageUi, inspector: () => (graphBench ? graphBench.inspector() : null), destroy: () => { unsubscribe(); logCard.destroy(); adminUi.destroy(); if (graphBench) graphBench.destroy(); }, KINDS };
+      return { el, start, state: s, signIn, signOut, fetchKind, saveTable, fetchDocuments, loadFiles, fetchFile, changeVersion, graphSignIn, graph: () => graphBench, manage: () => manageUi, geo: () => geoUi, inspector: () => (graphBench ? graphBench.inspector() : null), destroy: () => { unsubscribe(); logCard.destroy(); adminUi.destroy(); if (graphBench) graphBench.destroy(); }, KINDS };
     }
     return { create, KINDS };
   });

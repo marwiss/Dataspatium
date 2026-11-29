@@ -657,7 +657,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/kallor.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 49103,
+  "size": 51982,
   "library": "dataspatium"
  },
  "docs/sv/snabbstart.md": {
@@ -765,7 +765,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/sakerhet.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 59109,
+  "size": 60728,
   "library": "dataspatium"
  },
  "docs/da/kom-igang.md": {
@@ -1671,7 +1671,7 @@ Dataspatium.assets.addEntries({
  "docs/en/kallor.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 49305,
+  "size": 52269,
   "library": "dataspatium"
  },
  "docs/en/snabbstart.md": {
@@ -1779,7 +1779,7 @@ Dataspatium.assets.addEntries({
  "docs/en/sakerhet.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 58834,
+  "size": 60449,
   "library": "dataspatium"
  }
 });

@@ -41,6 +41,8 @@
         template: { type: 'string' },
         enum: { type: 'array' },
         options: { type: 'array', items: { type: 'object', required: ['value'], properties: { value: {}, label: { type: 'string' } } } },
+        // What an optional choice left empty means, in its list (otherwise a dash).
+        emptyLabel: { type: 'string' },
         optionsFrom: { type: 'object', required: ['endpoint', 'value'], properties: { endpoint: { type: 'string' }, value: { type: 'string' }, label: { type: 'string' }, params: { type: 'object' } } },
         join: { type: 'string' },
         style: { type: 'string', enum: ['join', 'repeat'] },
@@ -69,7 +71,9 @@
         bodyType: { type: 'string', enum: ['json', 'form', 'text', 'xml'] },
         pagination: {
           type: 'object', required: ['type'],
-          properties: { type: { type: 'string', enum: PAGINATION_TYPES }, in: { type: 'string', enum: ['query', 'body'] }, param: { type: 'string' }, sizeParam: { type: 'string' }, size: { type: 'number' }, sizeEnd: { type: 'boolean' }, shrink: { type: 'boolean' }, start: { type: 'number' }, path: { type: 'string' }, totalPath: { type: 'string' }, totalPagesPath: { type: 'string' }, rel: { type: 'string' }, maxPages: { type: 'number' } },
+          properties: { type: { type: 'string', enum: PAGINATION_TYPES }, in: { type: 'string', enum: ['query', 'body'] }, param: { type: 'string' }, sizeParam: { type: 'string' }, size: { type: 'number' }, sizeEnd: { type: 'boolean' }, shrink: { type: 'boolean' }, start: { type: 'number' }, path: { type: 'string' }, totalPath: { type: 'string' }, totalPagesPath: { type: 'string' }, rel: { type: 'string' }, maxPages: { type: 'number' },
+            // Query parameters of a page carried onto the next page's address when the server's link leaves them out (`version`).
+            keep: { type: 'array', items: { type: 'string' } } },
         },
         response: {
           type: 'object',
@@ -116,7 +120,9 @@
           type: 'object', required: ['type'],
           properties: { type: { type: 'string', enum: AUTH_TYPES }, in: { type: 'string', enum: ['header', 'query', 'body'] }, name: { type: 'string' }, prefix: { type: 'string' }, tokenUrl: { type: 'string' }, authUrl: { type: 'string' }, revocationUrl: { type: 'string' }, clientId: { type: 'string' }, scope: { type: 'string' }, help: { type: 'string' }, signupUrl: { type: 'string' },
             // How OAuth2 client credentials reach the token URL: a Basic header (the default) or the form body (client_secret_post).
-            clientAuth: { type: 'string', enum: ['header', 'body'] } },
+            clientAuth: { type: 'string', enum: ['header', 'body'] },
+            // oauth2_pkce through another source: the OpenCDE source whose sign-in this source uses (the project's geodata on the CDE).
+            via: { type: 'string' } },
         },
         // What was measured for the service's CORS from a folder (file://, origin null) and from the web version (api/reach).
         cors: { type: 'object', properties: { file: { type: 'boolean' }, web: { type: 'boolean' } } },
@@ -129,7 +135,9 @@
         rateLimit: { type: 'object', required: ['requests', 'perSeconds'], properties: { requests: { type: 'number', minimum: 1 }, perSeconds: { type: 'number', minimum: 0.1 } } },
         // urls: one service root per UI language (API v1 puts the language in the URL); langs: the UI languages the
         // service's `lang` parameter accepts, as a list or as a map from UI code to the service's own code.
-        family: { type: 'object', required: ['type'], properties: { type: { type: 'string', enum: FAMILIES }, kind: { type: 'string', enum: ['wfs', 'ogcapi', 'arcgis'] }, plans: { type: 'string', enum: ['plandata', 'skipulag', 'ngp'] }, version: { type: 'number' }, lang: { type: 'string' }, maxCells: { type: 'number' }, urls: { type: 'object' }, langs: {}, clientId: { type: 'string' }, database: { type: 'string' }, bcfVersion: { type: 'string' }, bcfVersions: {}, bcfBases: { type: 'object' }, documents: { type: 'boolean' } } },
+        family: { type: 'object', required: ['type'], properties: { type: { type: 'string', enum: FAMILIES }, kind: { type: 'string', enum: ['wfs', 'ogcapi', 'arcgis'] }, plans: { type: 'string', enum: ['plandata', 'skipulag', 'ngp'] }, version: { type: 'number' }, lang: { type: 'string' }, maxCells: { type: 'number' }, urls: { type: 'object' }, langs: {}, clientId: { type: 'string' }, database: { type: 'string' }, bcfVersion: { type: 'string' }, bcfVersions: {}, bcfBases: { type: 'object' }, documents: { type: 'boolean' },
+          // geoOnly: a Dataregium of the geodata module alone; cde: the OpenCDE source and project a geodata source belongs to.
+          geoOnly: { type: 'boolean' }, cde: { type: 'object', required: ['connectorId', 'projectId'], properties: { connectorId: { type: 'string' }, projectId: { type: 'string' }, projectName: { type: 'string' }, host: { type: 'string' } } } } },
         endpoints: { type: 'array', items: endpointSchema },
         notes: { type: 'string' },
       },

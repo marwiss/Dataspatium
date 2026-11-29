@@ -1,8 +1,9 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Authentication for connectors: API key (header or query), Basic, Bearer and OAuth2 client
- * credentials (used by Lantmäteriet; the secret as a Basic header or, with `auth.clientAuth: 'body'`, in the form body).
+ * Authentication for connectors: API key (header or query), Basic, Bearer, OAuth2 client
+ * credentials (used by Lantmäteriet; the secret as a Basic header or, with `auth.clientAuth: 'body'`, in the form body) and an
+ * OpenCDE sign-in (`oauth2_pkce`, also borrowed from an OpenCDE source with `auth.via`).
  * Credentials come from api/secrets; tokens are cached per connector until they expire.
  */
 (function () {
@@ -83,8 +84,9 @@
         case 'basic': out.headers.Authorization = 'Basic ' + btoa(`${values.username}:${values.password}`); break;
         case 'bearer': out.headers.Authorization = 'Bearer ' + values.token; break;
         case 'oauth2_client_credentials': out.headers.Authorization = 'Bearer ' + (await token(connector, values, options)); break;
-        // OpenCDE servers: the token comes from the user's own sign-in (api/families/opencde), refreshed there.
-        case 'oauth2_pkce': out.headers.Authorization = 'Bearer ' + (await D.ensure(['families'], () => D.require('api/families/opencde').ensureToken(connector))); break;
+        // OpenCDE servers: the token comes from the user's own sign-in (api/families/opencde), refreshed there; a source that signs in
+        // through an OpenCDE source (`auth.via`, the project's geodata) gets that source's token, and only for its server.
+        case 'oauth2_pkce': out.headers.Authorization = 'Bearer ' + (await D.ensure(['families'], () => D.require('api/families/opencde').tokenFor(connector, out.url, options))); break;
         default: break;
       }
       return out;

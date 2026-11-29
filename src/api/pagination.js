@@ -3,7 +3,7 @@
 /**
  * Pagination strategies: page number, offset/limit, next URL in the body, cursor in the body, RFC 8288
  * Link header and STAC/HAL-style link arrays. `start` prepares the first request, `next` returns the
- * following request or null when the last page has been read.
+ * following request or null when the last page has been read; `keep` names parameters that every page carries.
  */
 (function () {
   'use strict';
@@ -87,9 +87,21 @@
         if (!link) return null;
         url = new URL(link.href, last.request.url).toString();
       }
+      if (url && Array.isArray(spec.keep)) url = kept(url, last.request.url, spec.keep);
       if (!url || state.seen.has(url)) return null;
       state.seen.add(url);
       return Object.assign({}, last.request, { url });
+    }
+    /**
+     * The next page's address with the named parameters of the last page that it leaves out (`keep`: a version of a layer stays
+     * the version on every page). @param {string} url @param {string} from @param {string[]} names
+     */
+    function kept(url, from, names) {
+      try {
+        const u = new URL(url); const before = new URL(from).searchParams;
+        for (const name of names) if (before.has(name) && !u.searchParams.has(name)) u.searchParams.set(name, String(before.get(name)));
+        return u.toString();
+      } catch (_e) { return url; }
     }
 
     /** The smallest page that `shrink` asks for. */

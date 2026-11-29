@@ -8,12 +8,13 @@
  * columns, Hämta), or the chosen plan's card (ui/api/whole-plans), is in the inspector above the facts about the service, and the
  * inspector opens as a sheet on narrow windows when something is chosen. The answer of a fetch (ui/api/api-view: the map, the
  * table and saving) takes the list's place, with *Alla lager* to go back; the form stays, so it can be changed and fetched again.
- * The layers are read from the service when the source has none yet, and again on request.
+ * The layers are read from the service when the source has none yet, and again on request. A CDE project's layer of several
+ * versions also has *Jämför versioner* under its form (api/families/opencde-geo.compare), whose table is shown like an answer.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/api/geodata-view', ['ui/base', 'ui/basic', 'ui/icons', 'ui/api/endpoint-form', 'api/families/geodata', 'api/families/databases', 'data/plan-nordic', 'io/importers/detaljplan', 'api/ngp-plans', 'ui/api/whole-plans', 'api/secrets', 'api/auth'], (base, basic, icons, endpointForm, geodata, databases, nordic, detaljplanImp, ngp, wholePlans, secrets, auth) => {
+  D.define('ui/api/geodata-view', ['ui/base', 'ui/basic', 'ui/icons', 'ui/api/endpoint-form', 'api/families/geodata', 'api/families/databases', 'data/plan-nordic', 'io/importers/detaljplan', 'api/ngp-plans', 'ui/api/whole-plans', 'api/secrets', 'api/auth', 'api/families/opencde-geo'], (base, basic, icons, endpointForm, geodata, databases, nordic, detaljplanImp, ngp, wholePlans, secrets, auth, cdeGeo) => {
     const { h, t, i18n, replace } = base;
     const MAX_LIST = 400;
 
@@ -163,8 +164,11 @@
         const g = plans ? null : generic();
         searchEl = searchBox(plans);
         countEl = plans ? null : h('span');
+        const cde = connector.family && connector.family.cde;
         replace(el,
           planCard(),
+          // A CDE project's geodata signs in through its OpenCDE source.
+          cde ? h('p', { class: 'dm-help dm-small', 'data-cdegeo-hint': '', text: t('cdegeo.view.hint', { project: cde.projectName || cde.projectId, host: cde.host || '' }) }) : null,
           hasPlans() ? modeTabs() : null,
           h('div', { class: 'dm-row-wrap dm-geo-head' }, w ? w.townSelect() : null, searchEl, countEl,
             plans && !state.error ? null : basic.button({ label: t('geodata.refresh'), icon: 'refresh-cw', size: 'sm', variant: 'ghost', title: t('geodata.refresh.hint'), loading: !!state.loading, onClick: discover })),
@@ -204,9 +208,41 @@
         if (!form || form.id !== ep.id) {
           // The form for one endpoint: the connector with only this layer, so that the form shows its name, not a list.
           const f = endpointForm.create({ connector: Object.assign({}, connector, { endpoints: [ep] }), runFetch });
-          form = { id: ep.id, el: h('div', { class: 'dm-stack dm-geo-form', 'data-geo-form': ep.id }, f.el, h('p', { class: 'dm-help dm-xs', text: t('geodata.result.hint') })) };
+          form = { id: ep.id, el: h('div', { class: 'dm-stack dm-geo-form', 'data-geo-form': ep.id }, f.el, h('p', { class: 'dm-help dm-xs', text: t('geodata.result.hint') }), compareCard(ep)) };
         }
         showInInspector(form.el);
+      }
+      /**
+       * A CDE layer of several versions: two of them compared (api/families/opencde-geo), the answer as a table in the list's place. The
+       * newer is the latest and the older the one before it, as the server's link `predecessor-version` names it.
+       * @param {any} ep
+       */
+      function compareCard(ep) {
+        const versions = (connector.family && connector.family.cde && ep.geo && ep.geo.versions) || [];
+        if (versions.length < 2) return null;
+        const options = versions.map((x) => ({ value: String(x.index), label: t('cdegeo.version.n', { n: x.index }) + (x.at ? ' · ' + i18n.formatDateTime(x.at) : '') }));
+        const select = (label, value, attr) => { const sel = /** @type {any} */ (h('dm-select', { label, [attr]: '' })); sel.options = options; sel.value = String(value); return sel; };
+        const to = select(t('cdegeo.compare.to'), versions[0].index, 'data-cdegeo-compare-to');
+        const from = select(t('cdegeo.compare.from'), ep.geo.previous || versions[1].index, 'data-cdegeo-compare-from');
+        return h('div', { class: 'dm-card dm-stack-sm', 'data-cdegeo-compare': ep.id },
+          h('strong', { text: t('cdegeo.compare.title') }),
+          h('p', { class: 'dm-help dm-xs', text: t(ep.geo.fidStable ? 'cdegeo.compare.hint.fid' : 'cdegeo.compare.hint.attributes') }),
+          h('div', { class: 'dm-row-wrap' }, from, to),
+          basic.button({ label: t('cdegeo.compare.run'), icon: 'history', size: 'sm', title: t('cdegeo.compare.run.hint'), 'data-cdegeo-compare-run': '', onClick: () => compare(ep, Number(from.value), Number(to.value)) }));
+      }
+      /** Run the comparison like a fetch: its table is shown and saved as any answer is. @param {any} ep @param {number} a @param {number} b */
+      function compare(ep, a, b) {
+        if (!a || !b || a === b) { if (api.log) api.log(t('cdegeo.compare.same'), 'warn'); return null; }
+        const [older, newer] = a < b ? [a, b] : [b, a];
+        return runFetch({
+          label: ep.name,
+          run: async (progress, signal) => {
+            const table = await cdeGeo.compare(connector, ep, older, newer, { signal, onProgress: progress });
+            if (api.log) api.log(table.meta.label, 'ok');
+            const name = t('cdegeo.compare.name', { layer: ep.name, from: older, to: newer });
+            return { table, name, source: { kind: 'compare', publisher: connector.name, table: name, connectorId: connector.id, collection: ep.geo.collection, from: older, to: newer, byFid: table.byFid, fetchedAt: new Date().toISOString() } };
+          },
+        });
       }
       function render() {
         if (state.mode === 'plans' && !hasPlans()) state.mode = 'layers';
@@ -225,7 +261,7 @@
         hadKey = has;
       });
       function destroy() { unsubscribe(); if (whole) whole.destroy(); }
-      return { el, start, state, discover, fetchPlan, whole: wholeView, inspector, destroy };
+      return { el, start, state, discover, fetchPlan, compare, whole: wholeView, inspector, destroy };
     }
     return { create };
   });

@@ -58,7 +58,8 @@
         if (p.type === 'enum' || (p.options && p.options.length && p.type !== 'multi')) {
           const opts = (p.options || (p.enum || []).map((v) => ({ value: v, label: String(v) }))).map((o) => ({ value: String(o.value), label: o.label || String(o.value) }));
           const sel = /** @type {any} */ (h('dm-select', { label, help }));
-          sel.options = (p.required ? [] : [{ value: '', label: '–' }]).concat(opts);
+          // An optional choice left empty can say what empty means (`emptyLabel`: the latest version of a layer).
+          sel.options = (p.required ? [] : [{ value: '', label: p.emptyLabel || '–' }]).concat(opts);
           sel.value = state.values[p.name] !== undefined ? String(state.values[p.name]) : (p.default !== undefined ? String(p.default) : (p.required && opts[0] ? opts[0].value : ''));
           state.values[p.name] = sel.value;
           sel.addEventListener('change', () => { state.values[p.name] = sel.value; onChange(); });

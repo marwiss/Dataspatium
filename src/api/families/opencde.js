@@ -75,8 +75,10 @@
     function learn(connector, found) {
       Object.assign(connector.auth, { authUrl: found.authUrl, tokenUrl: found.tokenUrl, revocationUrl: found.revocationUrl });
       Object.assign(connector.family, { bcfVersion: found.bcfVersion || '', bcfVersions: found.bcfVersions, bcfBases: found.bcfBases, documents: !!found.apis.documents });
-      // OAuth2 makes an unknown scope an error and no scope no error. The names are the Foundation API's, so a server without it gets none.
-      if (!found.foundation) connector.auth.scope = '';
+      if (found.geoOnly) connector.family.geoOnly = true;
+      // OAuth2 makes an unknown scope an error and no scope no error. The names are the Foundation API's, so a server without it gets
+      // none, unless it named its own (a server of the geodata module alone asks for the documents scope).
+      if (!found.foundation) connector.auth.scope = found.scope || '';
     }
     /** Speak another version of the BCF API on this connector. @param {any} connector @param {string} version */
     async function setBcfVersion(connector, version) {
@@ -140,7 +142,11 @@
       try { versions = await getJson(base + '/foundation/versions'); } catch (first) {
         // A server of 2.1 alone answers 404, or nothing the browser may read if only its APIs have CORS headers. The first error says more.
         foundation = false;
-        try { versions = await getJson(base + '/bcf/versions'); } catch (_second) { throw first; }
+        try { versions = await getJson(base + '/bcf/versions'); } catch (_second) {
+          const geo = await geoOnlyServer(base);
+          if (!geo) throw first;
+          return geo;
+        }
       }
       const entries = (Array.isArray(versions) ? versions : (versions && versions.versions) || []).map((v) => Object.assign({ api_id: 'bcf' }, v));
       const apis = {};
@@ -160,6 +166,19 @@
       const auth = await getJson(chosen === '2.1' || !foundation ? authBase + '/auth' : base + '/foundation/1.0/auth');
       if (!auth || !auth.oauth2_auth_url || !auth.oauth2_token_url) throw new Error(t('opencde.err.no.oauth'));
       return { apis, foundation, bcfVersions, bcfVersion: chosen, bcfBases, authUrl: auth.oauth2_auth_url, tokenUrl: auth.oauth2_token_url, revocationUrl: auth.oauth2_revocation_url || '', registrationUrl: auth.oauth2_dynamic_client_reg_url || null, pkceRequired: auth.oauth2_pkce_required !== false };
+    }
+    /**
+     * A Dataregium of the geodata module alone (without its OpenCDE module) has neither the Foundation API nor BCF: its capabilities
+     * name the module (`extensions.geo`), and its authorization server's metadata (RFC 8414) where to sign in. Null for any other server.
+     * @param {string} base
+     */
+    async function geoOnlyServer(base) {
+      let caps = null; let meta = null;
+      try { caps = await getJson(base + '/.well-known/dataregium'); meta = caps && caps.extensions && caps.extensions.geo && caps.extensions.geo.enabled ? await getJson(base + '/.well-known/oauth-authorization-server') : null; } catch (_e) { return null; }
+      if (!meta || !meta.authorization_endpoint || !meta.token_endpoint) return null;
+      const offered = Array.isArray(meta.scopes_supported) ? meta.scopes_supported : null;
+      const scope = ['profile', String(caps.extensions.geo.scope || 'documents')].filter((x) => !offered || offered.includes(x)).join(' ');
+      return { apis: {}, foundation: false, geoOnly: true, scope, bcfVersions: [], bcfVersion: null, bcfBases: {}, authUrl: meta.authorization_endpoint, tokenUrl: meta.token_endpoint, revocationUrl: meta.revocation_endpoint || '', registrationUrl: meta.registration_endpoint || null, pkceRequired: true };
     }
 
     // ---------------------------------------------------------------------------- signing in
@@ -303,6 +322,25 @@
       if (Number(creds.expiresAt) - Date.now() > 60000) return creds.token;
       if (!creds.refreshToken) throw new http.ApiError(t('opencde.err.expired'), { kind: 'auth' });
       try { return (await tokenRequest(connector, { grant_type: 'refresh_token', refresh_token: creds.refreshToken })).token; } catch (err) { secrets.set(connector.id, { clientSecret: creds.clientSecret || '' }); throw new http.ApiError(t('opencde.err.expired'), { kind: 'auth', cause: err }); }
+    }
+    /** Whether two addresses are on the same server: scheme, host and port. @param {string} a @param {string} b */
+    function sameServer(a, b) {
+      try { const x = new URL(a); const y = new URL(b); return x.protocol === y.protocol && x.host === y.host && !!x.host; } catch (_e) { return false; }
+    }
+    /**
+     * The bearer token for a request of a source (api/auth, `oauth2_pkce`). A source that signs in through an OpenCDE source
+     * (`auth.via`, the project's geodata on the CDE) gets that source's own token, only for an address on that source's server and
+     * under the consent for it; the token is never put in an address.
+     * @param {any} connector @param {string} url the request's address @param {{ask?: boolean}} [options]
+     */
+    async function tokenFor(connector, url, options = {}) {
+      const via = connector && connector.auth && connector.auth.via;
+      if (!via) return ensureToken(connector);
+      const cde = await connectors.get(via);
+      if (!cde || !isOpenCde(cde)) throw new http.ApiError(t('cdegeo.err.nocde', { name: connector.name }), { kind: 'auth' });
+      if (!sameServer(url, cde.baseUrl)) throw new http.ApiError(t('cdegeo.err.host', { host: hostOf(url), cde: hostOf(cde.baseUrl) }), { kind: 'auth', url });
+      await consent.require('opencde', { host: hostOf(cde.baseUrl), ask: options.ask });
+      return ensureToken(cde);
     }
     /** Revoke the refresh token (RFC 7009) and forget the tokens. */
     async function logout(connector) {
@@ -515,7 +553,8 @@
     function odata(params) { const q = new URLSearchParams(); for (const [k, v] of Object.entries(params || {})) if (v !== undefined && v !== null && v !== '') q.set(k, String(v)); const s = q.toString(); return s ? '?' + s : ''; }
 
     /** 3.0 leaves the signed-in user to the Foundation API; 2.1 has a service of its own. */
-    const currentUser = (connector) => (bcfVersion(connector) === '2.1' ? bcf(connector, '/current-user') : api(connector, '/foundation/1.0/current-user'));
+    // A server of the geodata module alone has no service that names the user.
+    const currentUser = (connector) => (connector.family && connector.family.geoOnly ? Promise.resolve({ id: '', name: '' }) : bcfVersion(connector) === '2.1' ? bcf(connector, '/current-user') : api(connector, '/foundation/1.0/current-user'));
     const projects = (connector) => bcf(connector, '/projects');
     /** The project's allowed values. 2.1 calls the list of users `user_id_type`, and the rest of the app reads `users`. */
     async function extensions(connector, projectId) {
@@ -754,16 +793,17 @@
       return base + path;
     }
     /**
-     * Ask again until a job is over: `done`, `failed`, `conflict` or `expired` end it, `queued` and `running` go on. The wait
-     * grows from one to five seconds, and ends with an error after `timeoutMs` (ten minutes).
-     * @param {() => Promise<any>} once @param {{timeoutMs?: number, onState?: (job: any) => void, signal?: AbortSignal}} [options]
+     * Ask again until a job is over: `done`, `failed`, `conflict` or `expired` end it, `queued`, `waiting` and `running` go on. The wait
+     * grows from one second (`pollMs`) to five, and ends with an error after `timeoutMs` (ten minutes).
+     * @param {() => Promise<any>} once @param {{timeoutMs?: number, pollMs?: number, onState?: (job: any) => void, signal?: AbortSignal}} [options]
      */
     async function untilOver(once, options = {}) {
       const end = Date.now() + (options.timeoutMs || 600000);
-      for (let wait = 1000; ; wait = Math.min(5000, wait + 1000)) {
+      const step = Number(options.pollMs) > 0 ? Number(options.pollMs) : 1000;
+      for (let wait = step; ; wait = Math.min(5 * step, wait + step)) {
         const job = await once();
         if (options.onState) options.onState(job);
-        if (!job || !['queued', 'running', 'pending'].includes(String(job.state))) return job;
+        if (!job || !['queued', 'waiting', 'running', 'pending'].includes(String(job.state))) return job;
         if (Date.now() > end) throw new Error(t('opencde.job.timeout'));
         if (options.signal && options.signal.aborted) throw new http.ApiError('Avbrutet.', { kind: 'aborted' });
         await http.sleep(wait, options.signal);
@@ -1558,7 +1598,7 @@
     }
 
     const tables = { topics: topicsTable, comments: commentsTable, components: componentsTable, events: eventsTable };
-    return { history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, manualStart, manualFinish, signedIn, ensureToken, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, createDocumentReference,
+    return { history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, createDocumentReference,
       topicMay, projectMay, topicFiles, filesBody, setTopicFiles, modelFile, linkTopic, attachDocument, identity };
   });
 })();
