@@ -151,16 +151,16 @@
       function toolbar(dataset) {
         void dataset;
         const exports = editor.exports().concat(s.slag === 'detaljplan' ? [{ id: 'provisions', label: t('plan.provisions.markdown'), icon: 'file-text', onSelect: exportProvisions }] : []);
-        const exportBtn = exports.length ? /** @type {any} */ (h('dm-menu-button', { label: t('common.export'), icon: 'download', title: t('plan.export.hint'), 'data-plan-export-menu': '' })) : null;
+        const exportBtn = exports.length ? /** @type {any} */ (h('dm-menu-button', { label: t('common.export'), icon: 'download', size: 'sm', title: t('plan.export.hint'), 'data-plan-export-menu': '' })) : null;
         if (exportBtn) exportBtn.items = exports;
         return h('div', { class: 'dm-toolbar dm-plan-actions' },
           h('div', { class: 'dm-plan-view-switch', 'data-plan-view-switch': '' }),
-          tier.shows('chart:map') ? ui.button({ label: t('map.save.chart'), icon: 'save', title: t('plan.save.chart.hint'), onClick: saveChart }) : null,
-          s.slag === 'detaljplan' ? ui.button({ label: t('plan.provisions'), icon: 'list', title: t('plan.provisions.hint'), 'data-plan-provisions-show': '', onClick: showProvisions }) : null,
+          tier.shows('chart:map') ? ui.button({ label: t('map.save.chart'), icon: 'save', size: 'sm', title: t('plan.save.chart.hint'), onClick: saveChart }) : null,
+          s.slag === 'detaljplan' ? ui.button({ label: t('plan.provisions'), icon: 'list', size: 'sm', title: t('plan.provisions.hint'), 'data-plan-provisions-show': '', onClick: showProvisions }) : null,
           ...editor.buttons(),
           exportBtn,
-          ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('bearbeta.view.table.hint'), onClick: options.onTable }),
-          aiShown() ? ui.button({ label: t('plan.ai.button'), icon: 'cpu', title: t('plan.ai.button.hint'), pressed: ai ? 'true' : 'false', 'data-plan-ai-toggle': '', onClick: () => { if (ai) { ai.destroy(); ai = null; renderInspector(); syncAi(); } else openAi({}); } }) : null);
+          ui.button({ label: t('bearbeta.view.table'), icon: 'table', size: 'sm', title: t('bearbeta.view.table.hint'), onClick: options.onTable }),
+          aiShown() ? ui.button({ label: t('plan.ai.button'), icon: 'cpu', size: 'sm', title: t('plan.ai.button.hint'), pressed: ai ? 'true' : 'false', 'data-plan-ai-toggle': '', onClick: () => { if (ai) { ai.destroy(); ai = null; renderInspector(); syncAi(); } else openAi({}); } }) : null);
       }
       /** Planbestämmelser: the inspector shown (a sheet in narrow windows) with the plan's provisions open and in view. */
       function showProvisions() {

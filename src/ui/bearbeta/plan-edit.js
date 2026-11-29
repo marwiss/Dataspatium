@@ -99,7 +99,7 @@
       /** *Redigera planen* and *Klar*, for the plan view's toolbar. */
       function buttons() {
         if (!available()) return [];
-        const toggle = basic.button({ label: t(st.editing ? 'plan.edit.done' : 'plan.edit.start'), icon: st.editing ? 'check' : 'pencil', title: t(st.editing ? 'plan.edit.done.hint' : 'plan.edit.start.hint'), 'data-plan-edit': st.editing ? 'done' : 'start',
+        const toggle = basic.button({ label: t(st.editing ? 'plan.edit.done' : 'plan.edit.start'), icon: st.editing ? 'check' : 'pencil', size: 'sm', title: t(st.editing ? 'plan.edit.done.hint' : 'plan.edit.start.hint'), 'data-plan-edit': st.editing ? 'done' : 'start',
           onClick: guard(async () => { toggle.setAttribute('loading', ''); try { await (st.editing ? stop() : start()); } finally { toggle.removeAttribute('loading'); } }) });
         return [toggle];
       }
