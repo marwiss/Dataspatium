@@ -15,7 +15,7 @@ Dataspatium.assets.addEntries({
  "presets/ifcmerge/ifcmerge.js": {
   "file": "presets/ifcmerge/ifcmerge.js.js",
   "encoding": "text",
-  "size": 164079,
+  "size": 164638,
   "library": "dataspatium"
  },
  "presets/exempeldata/befolkning-kommuner-2024.csv": {
