@@ -162,7 +162,7 @@ function Get-EditState($it) {
 }
 function Start-Edit($ctx, $body, [string]$fileBytes) {
   $app = [string]$body.app
-  if (-not $EditApps.ContainsKey($app)) { Send-Json $ctx 400 @{ error = "Okänt program: bryggan öppnar bara freecad eller bonsai" }; return }
+  if (@("freecad", "bonsai") -cnotcontains $app) { Send-Json $ctx 400 @{ error = "Okänt program: bryggan öppnar bara freecad eller bonsai" }; return }
   $spec = $EditApps[$app]
   if (-not $spec.path) { Send-Json $ctx 409 @{ error = ($spec.label + " hittades inte på datorn. Starta bryggan med " + $spec.flag + " och sökvägen till programmet.") }; return }
   $data = $null

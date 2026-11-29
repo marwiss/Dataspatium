@@ -648,6 +648,8 @@ def check_edits_live():
     the check then saves the file as the program would, and fetches and closes it."""
     status, info = call("GET", "/")
     assert info.get("edit") == {"freecad": True, "bonsai": True}, info
+    status, out = call("POST", "/edit", {"app": "FreeCAD", "name": "Hus", "bytes": b64(IFC)})
+    assert status == 400 and "freecad eller bonsai" in out["error"], ("the app's names exactly", status, out)
     seen = 0
     for app in ("freecad", "bonsai"):
         status, st = call("POST", "/edit", {"app": app, "name": "Hus <%s>" % app, "bytes": b64(IFC)})
