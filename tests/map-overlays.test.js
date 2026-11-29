@@ -313,6 +313,49 @@
     return 'ok';
   });
 
+  test('map overlays: the plan map shows other datasets over it: the raster under the plan, the points above it, a click on one naming its dataset and letting go of the plan\'s area, a click on the plan the other way, and the fit taking them all', async (assert) => {
+    const f = await fixtures();
+    await withApp(async (shell, _root, net) => {
+      shell.store.set({ selectedId: f.opPlan.id });
+      const { made: tileUrls, factory } = tiles();
+      const overlays = overlaysMod.create(shell.ctx);
+      const where = target();
+      const view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, tileFactory: factory, overlays });
+      try {
+        await view.render(await record(f.opPlan.id), where);
+        await waitFor(() => view.handle && overlays.hostId === f.opPlan.id && !overlays.busy, 10000, 'the plan map with its overlays');
+        assert.ok(where.right.querySelector('[data-overlay-hint]'), 'a line on how to show more, in the plan\'s inspector');
+        await overlays.toggle(f.points.id);
+        await overlays.toggle(f.raster.id);
+        await waitFor(() => where.right.querySelector('.dm-map-overlays[data-overlays="2"] [data-layer-legend]'), 8000, 'two over the plan in the inspector');
+        const hd = view.handle;
+        const areas = hd.map.getLayers().getArray().find((l) => l.getClassName && l.getClassName() === 'dm-ol-areas');
+        const marks = hd.map.getLayers().getArray().find((l) => l.getClassName && l.getClassName() === 'dm-ol-marked');
+        const dotLayer = overlays.groups(f.points.id)[0].group;
+        const pictures = await waitFor(() => overlays.groups(f.raster.id)[0], 5000, 'the raster');
+        assert.ok(pictures.group.getZIndex() < areas.getZIndex(), 'the raster under the plan');
+        assert.ok(dotLayer.getZIndex() > areas.getZIndex() && dotLayer.getZIndex() < marks.getZIndex(), `the points above the plan, under the marks: ${dotLayer.getZIndex()}`);
+        assert.equal(olh.featuresOf(dotLayer).length, 3, 'three points');
+        // The fit takes the plan and everything over it.
+        hd.adapter.fit();
+        const all = hd.map.getView().calculateExtent(hd.map.getSize());
+        assert.ok(olh.inView(hd.map, overlays.bounds()) && olh.inView(hd.map, hd.extentOf()), 'the fit holds the plan and the overlays: ' + all.map(Math.round).join(','));
+        // A click on the plan's area chooses it; a click on a point chooses the point instead and lets go of the area.
+        await olh.clickAt(view, [17.55, 59.85]);
+        await waitFor(() => view.state.picked.length === 1, 4000, 'the plan\'s area chosen');
+        await olh.clickAt(view, [18.1, 60.6]);
+        const chosen = await waitFor(() => where.right.querySelector(`dm-kv[data-overlay-selected="${f.points.id}"]`), 5000, 'the point chosen');
+        assert.ok(chosen.textContent.includes('P1'), 'its attributes: ' + chosen.textContent);
+        assert.equal(view.state.picked.length, 0, 'the plan\'s area let go');
+        await olh.clickAt(view, [17.55, 59.85]);
+        await waitFor(() => view.state.picked.length === 1 && !overlays.selected, 4000, 'the plan\'s area again, the point let go');
+        assert.deepEqual([net.asked, net.fetched, tileUrls], [[], [], []], 'nothing asked, fetched or tiled');
+      } finally { view.destroy(); where.host.remove(); }
+      assert.equal(overlays.hostId, null, 'let go with the view');
+    });
+    return 'ok';
+  }, 60000);
+
   test('map overlays: cleanup', async (assert) => {
     for (const id of created) await datasets.remove(id).catch(() => {});
     assert.ok(true);

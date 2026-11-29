@@ -109,29 +109,7 @@
       let z = FEATURES_Z + groups.length;
 
       // ---- clicks and tooltips ----
-      const tip = document.createElement('div');
-      tip.className = 'dm-ol-tooltip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true;
-      el.appendChild(tip);
-      map.on('singleclick', (e) => {
-        if (!state.interactive) return;
-        map.forEachFeatureAtPixel(e.pixel, (f, layer) => { const pick = layer && layer.get('dmPick'); if (!pick) return false; pick(f, e, layer); return true; }, { hitTolerance: 3 });
-      });
-      map.on('pointermove', (e) => {
-        if (e.dragging || !state.interactive) { tip.hidden = true; return; }
-        let label = ''; let pick = false;
-        map.forEachFeatureAtPixel(e.pixel, (f, layer) => {
-          if (!layer) return false;
-          if (layer.get('dmPick')) pick = true;
-          const fn = layer.get('dmLabel');
-          label = fn ? fn(f) : '';
-          return !!label || pick;
-        }, { hitTolerance: 3 });
-        el.style.cursor = pick ? 'pointer' : '';
-        tip.textContent = label;
-        tip.hidden = !label;
-        if (label) { tip.style.left = e.pixel[0] + 'px'; tip.style.top = e.pixel[1] + 'px'; }
-      });
-      map.getViewport().addEventListener('pointerleave', () => { tip.hidden = true; });
+      const tip = olMod.hub(map, el, { active: () => state.interactive });
 
       // ---- the view ----
       const valid = (e) => Array.isArray(e) && e.length === 4 && e.every(Number.isFinite) && !ol.extent.isEmpty(e);
@@ -234,7 +212,7 @@
           view.fit(ol.extent.buffer(extent, side * (o.pad || 0)), Object.assign({ padding: [16, 16, 16, 16], duration: 0 }, grid ? {} : { maxZoom: o.maxZoom || 15 }));
         },
         /** Clicks and tooltips on or off (off while a shape is drawn or edited). @param {boolean} on */
-        setInteractive(on) { state.interactive = !!on; if (!on) tip.hidden = true; },
+        setInteractive(on) { state.interactive = !!on; if (!on) tip.hide(); },
         refresh: () => map.updateSize(),
         /**
          * The opacity of a raster layer's pictures, at once and without drawing the map again; the caller keeps it in the

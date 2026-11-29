@@ -263,7 +263,7 @@
         stopDrawing();
         const ol = handle.ol;
         const source = new ol.source.Vector();
-        const layer = new ol.layer.Vector({ source, style: accent(ol) });
+        const layer = new ol.layer.Vector({ source, style: accent(ol), zIndex: handle.nextZ() });
         const draw = new ol.interaction.Draw({ source, type: TYPES[family], style: accent(ol) });
         const snap = new ol.interaction.Snap({ source: handle.areaSource });
         draw.on('drawend', (e) => {

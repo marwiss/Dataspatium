@@ -140,6 +140,11 @@ F anpassar, R roterar (Skift+R åt andra hållet), V markerar, B markerar med re
 Bakgrundskartan står underst i vänsterpanelen som ett eget kartlager. Där väljs kartans koordinatsystem (webbkarta eller planens
 eget, med norr uppåt som på plankartan) och tjänsten. Bakgrundskartan visas först efter samtycke.
 
+Andra datamängder kan visas över plankartan med ögat *Visa i kartan* i listan till vänster, som på de andra kartorna i Bearbeta (se
+[Flera datamängder i kartan](kartor.md#flera-datamangder-i-kartan)): raster och ortofoton ligger under planen, och andra datamängders
+objekt ovanpå den. Klicka på ett sådant objekt, så visar inspektören dess uppgifter under datamängdens namn, och planens val släpps;
+klicka på planen igen, så väljs dess område.
+
 Klicka på ett objekt, så visar egenskapspanelen dess uppgifter och vad Planbestämmelsekatalogen säger om bestämmelsen: kod, typ,
 giltighet och katalogens formulering. Egenskapspanelens avsnitt (*Valt objekt*, *Om planen*, *Lager* och *Planbestämmelser*) fälls
 ut och in, och appen kommer ihåg hur de var fällda. Under *Lager* slås lagren av och på per typ, och *Beteckningar* slår av och på

@@ -213,8 +213,46 @@
       feature.setStyle(st);
       return () => feature.setStyle(undefined);
     }
+    /**
+     * The one place a map's clicks and tooltips go through (viz/ol-map, viz/ol-plan): a layer that carries
+     * `dmPick(feature, event, layer)` is clicked, the topmost first; one that carries `dmLabel(feature)` shows that text as a
+     * tooltip (as text, never as markup). A click that meets no such layer goes to `click`, and `hover` says whether the map's
+     * own features under the pointer can be clicked (the pointer cursor). Nothing happens while `active()` says no.
+     * @param {any} map @param {HTMLElement} el the map's element
+     * @param {{active: () => boolean, click?: (e: any) => void, hover?: (pixel: number[]) => boolean}} o
+     * @returns {{hide: () => void}}
+     */
+    function hub(map, el, o) {
+      const tip = document.createElement('div');
+      tip.className = 'dm-ol-tooltip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true;
+      el.appendChild(tip);
+      map.on('singleclick', (e) => {
+        if (!o.active()) return;
+        let hit = false;
+        map.forEachFeatureAtPixel(e.pixel, (f, layer) => { const pick = layer && layer.get('dmPick'); if (!pick) return false; hit = true; pick(f, e, layer); return true; }, { hitTolerance: 3 });
+        if (!hit && o.click) o.click(e);
+      });
+      map.on('pointermove', (e) => {
+        if (e.dragging || !o.active()) { tip.hidden = true; return; }
+        let label = ''; let pick = false;
+        map.forEachFeatureAtPixel(e.pixel, (f, layer) => {
+          if (!layer) return false;
+          if (layer.get('dmPick')) pick = true;
+          const fn = layer.get('dmLabel');
+          label = fn ? fn(f) : '';
+          return !!label || pick;
+        }, { hitTolerance: 3 });
+        if (!pick && o.hover) pick = !!o.hover(e.pixel);
+        el.style.cursor = pick ? 'pointer' : '';
+        tip.textContent = label;
+        tip.hidden = !label;
+        if (label) { tip.style.left = e.pixel[0] + 'px'; tip.style.top = e.pixel[1] + 'px'; }
+      });
+      map.getViewport().addEventListener('pointerleave', () => { tip.hidden = true; });
+      return { hide: () => { tip.hidden = true; } };
+    }
     /** Web Mercator's zoom of a resolution (metres per pixel at the equator), for a view kept as Leaflet keeps it. */
     const zoomOf = (resolution) => Math.log2(156543.03392804097 / resolution);
-    return { VENDOR, EXTENTS, ensure, projection, layerFactory, basemap, imagery, imageMaker, controls, rgba, dashOf, emphasize, reduced, zoomOf };
+    return { VENDOR, EXTENTS, ensure, projection, layerFactory, basemap, imagery, imageMaker, controls, rgba, dashOf, emphasize, hub, reduced, zoomOf };
   });
 })();

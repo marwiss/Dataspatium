@@ -145,6 +145,11 @@ R rotates (Shift+R the other way), V chooses, B chooses with a rectangle and Esc
 The background map stands at the bottom of the left panel as a map layer of its own. There the map's coordinate system (web map or
 the plan's own, with north up as on the plan map) and the service are chosen. The background map shows only after consent.
 
+Other datasets can be shown over the plan map with the eye *Show on the map* in the list on the left, as on the other maps in Process
+(see [Several datasets on the map](kartor.md#several-datasets-on-the-map)): rasters and orthophotos lie under the plan, and other
+datasets' features above it. Click such a feature and the inspector shows its facts under its dataset's name, and the plan's choice is
+let go; click the plan again and its area is chosen.
+
 Click an object and the inspector shows its facts and what the catalogue says about the provision: code, type, validity and the
 catalogue's formulation. The inspector's sections (*Selected object*, *About the plan*, *Layers* and *Plan provisions*) fold in and
 out, and the app remembers how they were folded. Under *Layers* the layers are switched on and off per type, and *Designations*

@@ -16,7 +16,9 @@
  * plan's own layers, its designations and its provisions (ui/bearbeta/plan-provisions) stand in the inspector, each section
  * folding (dm-collapsible). A delivery's text and files are beside the map (ui/bearbeta/plan-sections). Choosing a section marks
  * its areas; clicking an area chooses it, Shift-click adds or removes one, and Markera med rektangel or Shift and drag chooses every
- * shown area a rectangle meets, with the union of their sections in the inspector.
+ * shown area a rectangle meets, with the union of their sections in the inspector. Other datasets toggled on in Bearbeta's list
+ * are drawn over the plan (ui/viz/map-overlays, PLAN 19 step 2): their rasters under the plan, their features above it and under
+ * the marks, each a group in the inspector; a click on one of their features chooses it instead of the plan's area beneath.
  *
  * The view is built by three functions that other modules can hook into: `toolbar` (the head's actions), the text pane
  * (plan-sections' `textPane`) and `renderInspector`. A plan is edited through them (ui/bearbeta/plan-edit): a comprehensive plan's
@@ -33,8 +35,8 @@
     /**
      * @param {any} ctx shell context (ui, services, store, shell)
      * @param {{onTable: () => void, tileFactory?: Function, overlays?: any, onLeft?: () => void}} options tileFactory for tests (no tiles
-     *   are fetched); overlays the other datasets of Bearbeta's list (drawn over the Leaflet maps; the plan map in OpenLayers has
-     *   none yet, B-90 step 2); onLeft asks the mode to draw the left panel again (its background map)
+     *   are fetched); overlays the other datasets of Bearbeta's list drawn over the plan (ui/viz/map-overlays: attach, bounds,
+     *   block, clear, detach); onLeft asks the mode to draw the left panel again (its background map)
      */
     function create(ctx, options) {
       const { ui, shell, store } = ctx;
@@ -136,7 +138,7 @@
         // The map alone, or beside the plan description and Filer of a delivered plan (ui/bearbeta/plan-sections).
         const body = await sections.mount(dataset, mapEl);
         if (my !== seq || !slots) return;
-        barEl = viewBar.create({ actions: {}, target: mapEl, state: () => ({ mode: s.boxMode ? 'box' : 'select', chosen: s.picked.length + (s.boxMode ? 1 : 0) }) });
+        barEl = viewBar.create({ actions: {}, target: mapEl, state: () => ({ mode: s.boxMode ? 'box' : 'select', chosen: s.picked.length + (s.boxMode ? 1 : 0) + (options.overlays && options.overlays.selected ? 1 : 0) }) });
         replace(slots.center, h('div', { class: 'dm-plan-frame', 'data-plan-frame': '' }, head(dataset), editor.bar(), h('div', { class: 'dm-plan-body' }, body), barEl));
         if (options.onLeft) options.onLeft();
         await draw();
@@ -250,7 +252,7 @@
           const hd = await olPlan.create(mapEl, {
             crs: s.projection === 'plan' ? planGrid() : 3857, rows: s.rows, slag: s.slag, layers: s.layers, symbols, hidden: s.hidden, entryOf,
             basemap: tier.shows('map.basemap') ? def : null, tileFactory: options.tileFactory, labels: s.labels, labelText,
-            onPick: (rows, opts) => pick(rows, opts), onBox: (rows, add) => { setBoxMode(false); pick(rows, { add }); }, boxMode: () => s.boxMode,
+            onPick: (rows, opts) => pick(rows, opts), onBox: (rows, add) => { setBoxMode(false); pick(rows, { add }); }, boxMode: () => s.boxMode, onFit: fit,
           });
           if (my !== seq) { hd.finalize(); return; }
           handle = hd;
@@ -262,6 +264,13 @@
           s.lineTypes = s.hidden.size ? null : hd.lineTypes.slice();
           // Avmarkera (Esc) ends Markera med rektangel first, then clears the choice.
           if (barEl) barEl.actions = Object.assign({}, hd.adapter, { select: () => setBoxMode(false), selectBox: () => setBoxMode(true), deselect: () => { if (s.boxMode) setBoxMode(false); else pick([]); } });
+          // The other datasets shown over the plan (ui/viz/map-overlays), before the map fits them all; a feature chosen on one
+          // lets go of the plan's areas chosen.
+          if (options.overlays) {
+            await options.overlays.attach(hd, ds, { hostLayers: s.layers, fit, refresh: () => { renderInspector(); if (barEl) barEl.sync(); }, onSelect: () => { s.picked = []; s.selected = null; highlightPicked(); } });
+            if (my !== seq) return;
+            if (options.overlays.shown.length) fit();
+          }
           editor.mapDrawn(hd);
           // A section's areas stay marked, and the chosen areas chosen, when the map is drawn again (another background map or grid).
           if (s.marked.length) markObjects(s.marked, { fit: true });
@@ -295,6 +304,8 @@
         if (opts.toggle) { next = s.picked.slice(); for (const r of rows) { const i = next.indexOf(r); if (i >= 0) next.splice(i, 1); else next.push(r); } }
         else if (opts.add) next = s.picked.concat(rows.filter((r) => !s.picked.includes(r)));
         else next = rows.slice();
+        // A choice on the plan lets go of the feature chosen on another dataset over it.
+        if (options.overlays) options.overlays.clear();
         s.picked = next;
         s.selected = next[next.length - 1] || null;
         highlightPicked();
@@ -332,7 +343,8 @@
         pick([row]);
         if (handle) handle.zoomTo([row]);
       }
-      function fit() { if (handle) handle.fit(); }
+      /** Fit the map to the plan and the other datasets shown over it. */
+      function fit() { if (handle) handle.fit(options.overlays ? options.overlays.bounds() : null); }
       /** The designations shown or not. */
       function updateLabels() { if (handle) handle.setLabels(s.labels); }
       /** The layer list changed what shows: the map and the labels follow, and the plan remembers it. */
@@ -501,6 +513,9 @@
         labels.checked = s.labels;
         labels.addEventListener('change', () => { s.labels = labels.checked; updateLabels(); });
         items.push(fold('layers', t('map.layers'), [labels, h('div', { class: 'dm-stack-sm dm-plan-layers' }, layerCtl ? layerCtl.list() : null)]));
+        // The other datasets over the plan: the feature chosen on one first, else their layers and legend after the plan's.
+        const over = options.overlays ? options.overlays.block() : null;
+        if (over) { if (options.overlays.selected) items.unshift(over); else items.push(over); }
         if (s.slag === 'detaljplan') {
           // The plan's provisions as on a paper plan map (BFS 2020:6), with the map's own symbols (ui/bearbeta/plan-provisions).
           items.push(planProvisions.create({ rows: s.rows, info, lineTypes: s.lineTypes, entryOf: (r) => (r.katalogreferens && s.entries ? s.entries.get(String(r.katalogreferens).toLowerCase()) || null : null), pick: (rows) => pick(rows) }));

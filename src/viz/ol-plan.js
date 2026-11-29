@@ -25,6 +25,9 @@
     const IMAGE_FROM = 1500;
     /** The closest a fit comes, in metres per pixel. */
     const FIT_RESOLUTION = 0.25;
+    /** The z-index of the plan's own layers (as viz/ol-map's features), and of the marks, the choice, the designations and shapes. */
+    const FEATURES_Z = 100;
+    const TOP_Z = 10000;
     const { reduced, rgba, dashOf } = olMod;
 
     /**
@@ -33,7 +36,8 @@
      * @param {{crs: number, rows: any[], slag: string, layers: any[], symbols: Map<string, any>, hidden: Set<string>,
      *   entryOf?: (row: any) => any, basemap?: any, tileFactory?: Function, labels?: boolean, labelText?: (row: any) => string,
      *   onPick?: (rows: any[], opts: {toggle?: boolean}) => void, onBox?: (rows: any[], add: boolean) => void, boxMode?: () => boolean,
-     *   onMoved?: () => void}} o
+     *   onMoved?: () => void, onFit?: () => void}} o `onFit` is what the fit button and the view bar do (the plan view's fit, with
+     *   the other datasets over the plan)
      */
     async function create(el, o) {
       const ol = await olMod.ensure();
@@ -135,17 +139,21 @@
       // ---- layers and the map ------------------------------------------------------------------------------------
       const big = areaSource.getFeatures().length > IMAGE_FROM;
       const Kind = big ? ol.layer.VectorImage : ol.layer.Vector;
-      const areaLayer = new Kind({ className: 'dm-ol-areas', source: areaSource, style: areaStyle });
-      const lineLayer = new Kind({ className: 'dm-ol-lines', source: lineSource, style: (f) => lineStyle(f.get('type')) });
-      const labelLayer = new ol.layer.Vector({ className: 'dm-ol-labels', source: labelSource, declutter: false, style: (f) => (f.get('leader') ? leaderStyle : blockStyle(f.get('block'))) });
-      const pickLayer = new ol.layer.Vector({ className: 'dm-ol-picked', source: pickSource, style: pickStyle });
-      const markLayer = new ol.layer.Vector({ className: 'dm-ol-marked', source: markSource, style: markStyle });
-      const shapeLayer = new ol.layer.Vector({ className: 'dm-ol-shapes', source: shapeSource });
+      // The order as in viz/ol-map: the background map 0, the orthophoto 0.5, the other datasets' rasters from 3, the plan from 100,
+      // the other datasets' features above it (`nextZ`), then the marks, the choice, the designations and the shapes.
+      const areaLayer = new Kind({ className: 'dm-ol-areas', source: areaSource, style: areaStyle, zIndex: FEATURES_Z });
+      const lineLayer = new Kind({ className: 'dm-ol-lines', source: lineSource, style: (f) => lineStyle(f.get('type')), zIndex: FEATURES_Z + 1 });
+      const labelLayer = new ol.layer.Vector({ className: 'dm-ol-labels', source: labelSource, declutter: false, style: (f) => (f.get('leader') ? leaderStyle : blockStyle(f.get('block'))), zIndex: TOP_Z + 2 });
+      const pickLayer = new ol.layer.Vector({ className: 'dm-ol-picked', source: pickSource, style: pickStyle, zIndex: TOP_Z + 1 });
+      const markLayer = new ol.layer.Vector({ className: 'dm-ol-marked', source: markSource, style: markStyle, zIndex: TOP_Z });
+      const shapeLayer = new ol.layer.Vector({ className: 'dm-ol-shapes', source: shapeSource, zIndex: TOP_Z + 3 });
+      let z = FEATURES_Z + 1;
       const view = new ol.View({ projection: proj, center: [0, 0], resolution: 1, constrainResolution: false, enableRotation: true, maxResolution: code === 3857 ? 156543.03392804097 / 2 : 8192, minResolution: 0.05 });
       el.classList.add('dm-ol');
       el.tabIndex = 0;
       // Zoom, Anpassa till alla lager beside it, the north arrow, the scale and the attribution; the view bar answers the keys.
-      const ctl = olMod.controls(el, view, { fit: () => fit(), attr: 'plan' });
+      const onFit = () => (o.onFit ? o.onFit() : fit());
+      const ctl = olMod.controls(el, view, { fit: onFit, attr: 'plan' });
       const message = document.createElement('div');
       message.className = 'dm-ol-message'; message.setAttribute('role', 'status'); message.setAttribute('data-plan-labels-zoom', ''); message.textContent = t('plan.labels.zoom'); message.hidden = true;
       const layers = [areaLayer, lineLayer, markLayer, pickLayer, labelLayer, shapeLayer];
@@ -158,7 +166,7 @@
       let basemapLayer = null;
       if (o.basemap && o.basemap.basemap && o.basemap.basemap !== 'none') {
         basemapLayer = await olMod.basemap(o.basemap, { tileFactory: o.tileFactory }, info, proj);
-        if (basemapLayer) { map.getLayers().insertAt(0, basemapLayer); state.basemapShown = true; }
+        if (basemapLayer) { basemapLayer.setZIndex(0); map.getLayers().insertAt(0, basemapLayer); state.basemapShown = true; }
       }
 
       // ---- boundaries and designations ---------------------------------------------------------------------------
@@ -255,13 +263,17 @@
         return hit;
       }
       let noClickUntil = 0;
-      map.on('singleclick', (e) => {
-        if (!state.interactive || Date.now() < noClickUntil || !o.onPick) return;
-        const row = rowAt(e.pixel);
-        const oe = e.originalEvent || {};
-        if (row) o.onPick([row], { toggle: !!(oe.shiftKey || oe.ctrlKey || oe.metaKey) });
+      // Clicks and tooltips through viz/ol's hub: the other datasets' features over the plan first (dmPick, dmLabel), else the plan's.
+      const tip = olMod.hub(map, el, {
+        active: () => state.interactive && Date.now() >= noClickUntil,
+        click: (e) => {
+          if (!o.onPick) return;
+          const row = rowAt(e.pixel);
+          const oe = e.originalEvent || {};
+          if (row) o.onPick([row], { toggle: !!(oe.shiftKey || oe.ctrlKey || oe.metaKey) });
+        },
+        hover: (pixel) => !!rowAt(pixel),
       });
-      map.on('pointermove', (e) => { if (e.dragging || !state.interactive) return; el.style.cursor = rowAt(e.pixel) ? 'pointer' : ''; });
       // A rectangle: Shift and drag, or any drag after Markera område; it chooses every area that shows and meets it.
       const isBoundary = (r) => r.objekttyp === 'planomrade' || r.tema === 'plangeometri';
       const dragBox = new ol.interaction.DragBox({ className: 'dm-ol-dragbox', condition: (e) => state.interactive && ol.events.condition.primaryAction(e) && (ol.events.condition.shiftKeyOnly(e) || !!(o.boxMode && o.boxMode())) });
@@ -366,7 +378,7 @@
       const adapter = {
         panLeft: () => panBy(-1 / 3, 0), panRight: () => panBy(1 / 3, 0), panUp: () => panBy(0, -1 / 3), panDown: () => panBy(0, 1 / 3),
         zoomIn: () => animate({ zoom: view.getZoom() + 1 }), zoomOut: () => animate({ zoom: view.getZoom() - 1 }),
-        fit: () => fit(), rotate: () => animate({ rotation: view.getRotation() + STEP }), rotateBack: () => animate({ rotation: view.getRotation() - STEP }),
+        fit: onFit, rotate: () => animate({ rotation: view.getRotation() + STEP }), rotateBack: () => animate({ rotation: view.getRotation() - STEP }),
         // The designations one step smaller or larger (they keep their size on the screen when the map zooms); kept for the next map.
         textSmaller: () => textSize(-1), textLarger: () => textSize(1),
       };
@@ -406,7 +418,7 @@
       function showImage(url, bounds, attribution, alt) {
         if (image) map.removeLayer(image);
         const nw = toMap([bounds[0][1], bounds[0][0]]); const se = toMap([bounds[1][1], bounds[1][0]]);
-        image = new ol.layer.Image({ className: 'dm-ol-ortho', source: new ol.source.ImageStatic({ url, imageExtent: [Math.min(nw[0], se[0]), Math.min(nw[1], se[1]), Math.max(nw[0], se[0]), Math.max(nw[1], se[1])], projection: proj, attributions: attribution ? [attribution] : undefined }) });
+        image = new ol.layer.Image({ className: 'dm-ol-ortho', zIndex: 0.5, source: new ol.source.ImageStatic({ url, imageExtent: [Math.min(nw[0], se[0]), Math.min(nw[1], se[1]), Math.max(nw[0], se[0]), Math.max(nw[1], se[1])], projection: proj, attributions: attribution ? [attribution] : undefined }) });
         image.set('alt', alt || '');
         map.getLayers().insertAt(basemapLayer ? 1 : 0, image);
         state.basemapShown = true; areaLayer.changed();
@@ -439,7 +451,11 @@
         /** The extent of a row's features. */
         extentOfRow: (row) => { const e = ol.extent.createEmpty(); for (const g of geometriesOf([row])) ol.extent.extend(e, g.getExtent()); return e; },
         get markCount() { return markSource.getFeatures().length; },
-        setInteractive(on) { state.interactive = !!on; dragBox.setActive(!!on); },
+        setInteractive(on) { state.interactive = !!on; dragBox.setActive(!!on); if (!on) tip.hide(); },
+        /** A GeoJSON geometry in WGS 84 as an OpenLayers geometry in the map's projection, or null (ui/viz/map-overlays). */
+        readGeometry: (g) => (g && g.type ? readGeometry(g) : null),
+        /** The next z-index above the plan's own layers and the other datasets drawn, under the marks (ui/viz/map-overlays). */
+        nextZ: () => ++z,
         viewBox, pixelsOf, showImage, alive: () => !!(map.getTargetElement() && el.isConnected),
         /** The view as Leaflet keeps one ({center: [lat, lon], zoom}) for a chart in Web Mercator. */
         viewLeaflet: () => { const c = ol.proj.toLonLat(view.getCenter(), proj); return { center: [Math.round(c[1] * 1e6) / 1e6, Math.round(c[0] * 1e6) / 1e6], zoom: Math.round(olMod.zoomOf(view.getResolution())) }; },
