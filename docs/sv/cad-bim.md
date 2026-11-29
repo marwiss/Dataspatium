@@ -451,8 +451,10 @@ vanliga tabellformaten för `data`. Diagram av modeller exporteras som PNG, SVG 
 - Mängderna är inte mängdavtagning enligt något regelverk. Kontrollera mot källan innan de används skarpt.
 - *Öppna i Bonsai* är prövad med Blender 4.5 och Bonsai. Har datorn flera Blender väljer bryggan den nyaste som har Bonsai.
   *Öppna i FreeCAD* är prövad med FreeCAD 1.0.1, vars egen IfcOpenShell saknar en del som NativeIFC behöver
-  (`typing_extensions`): då visar FreeCAD ett meddelande och sin egen *IfcOpenShell update*, som frågar innan den installerar, och
-  öppnar sedan modellen. Öppnas inte modellen i programmet, öppna filen där för hand ur bryggans arbetsmapp; sparningarna följs ändå.
+  (`typing_extensions`), och vars egen *IfcOpenShell update* inte fungerar: då frågar bryggans makro i FreeCAD om just det paketet
+  ska installeras från PyPI i FreeCAD:s användarmapp (den som Addon Manager använder) och öppnar sedan modellen. Bara paket på en
+  fast lista installeras så; annat går till FreeCAD:s egen uppdatering. Byten av namn sparas, men FreeCAD 1.0.1 skriver ett fel om
+  egenskapen Name i rapportvyn. Öppnas inte modellen i programmet, öppna filen där för hand ur bryggans arbetsmapp; sparningarna följs ändå.
   Redigeringar följs bara medan sidan är öppen, och ändras modellen i appen under tiden ersätter den nya versionen de ändringarna.
 - DXF läses i två dimensioner. DWG måste först sparas som DXF.
 

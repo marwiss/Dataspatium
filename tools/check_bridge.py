@@ -590,8 +590,10 @@ def check_edits():
         compile(macro, "oppna.FCMacro", "exec")
         opened = re.search(r"^PATH = (.+)$", macro, re.M).group(1)
         assert ast.literal_eval(opened) == path, (opened, path)
-        # When NativeIFC cannot start (FreeCAD 1.0.1's IfcOpenShell lacks typing_extensions), FreeCAD's own update comes, then a retry.
+        # When NativeIFC cannot start (FreeCAD 1.0.1's IfcOpenShell lacks typing_extensions), the macro asks, installs that one package
+        # with FreeCAD's own pip into the Addon Manager's folder (no shell), and opens again; another lack gets FreeCAD's own update.
         assert "ifc_import.open(PATH)" in macro and 'runCommand("IFC_UpdateIOS")' in macro and "except ImportError" in macro, macro
+        assert 'MISSING_OK = ("typing_extensions",)' in macro and "get_pip_target_directory()" in macro and "shell=True" not in macro, macro
         eid = st["id"]
         for name, want in (("CON", "modell.ifc"), ("", "modell.ifc"), ("lpt1.backup", "modell.ifc"), ("Ändrad modell.ifc", "Ändrad modell.ifc")):
             assert bridge_mod.safe_name(name) == want, (name, bridge_mod.safe_name(name))

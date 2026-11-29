@@ -131,10 +131,14 @@ if ($AllowEdit) {
 }
 $FreeCadMacro = @'
 # Dataspatium: opens the model with the BIM workbench (NativeIFC) of FreeCAD 1.x.
+import os
+import subprocess
 import sys
 import FreeCAD
 import FreeCADGui
 PATH = {0}
+# Packages FreeCAD's own IfcOpenShell may lack (FreeCAD 1.0.1: typing_extensions), which the macro offers to install.
+MISSING_OK = ("typing_extensions",)
 try:
     FreeCADGui.activateWorkbench("BIMWorkbench")
 except Exception as err:
@@ -146,20 +150,42 @@ def dm_open():
     ifc_import.open(PATH)
 
 
+def dm_forget():
+    for name in [n for n in list(sys.modules) if n in ("ifcopenshell", "nativeifc") or n.startswith(("ifcopenshell.", "nativeifc."))]:
+        del sys.modules[name]
+
+
+def dm_install(package):
+    # With FreeCAD's own Python and pip, into the folder its Addon Manager uses; no shell.
+    import addonmanager_utilities as utils
+    import freecad.utils
+    target = os.path.normpath(utils.get_pip_target_directory())
+    os.makedirs(target, exist_ok=True)
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    run = subprocess.run([freecad.utils.get_python_exe(), "-m", "pip", "install", "--disable-pip-version-check", "--target", target, package],
+                         capture_output=True, text=True, timeout=600, creationflags=flags)
+    if run.returncode != 0:
+        raise RuntimeError((run.stderr or run.stdout or "pip").strip()[-600:])
+    if target not in sys.path:
+        sys.path.append(target)
+
+
 try:
     dm_open()
 except ImportError as err:
-    # FreeCAD's own IfcOpenShell may lack a part NativeIFC needs (FreeCAD 1.0.1: typing_extensions); its update asks before it installs.
     FreeCAD.Console.PrintWarning("Dataspatium: NativeIFC startade inte: " + str(err) + "\n")
     from PySide import QtGui
-    QtGui.QMessageBox.warning(None, "Dataspatium", "FreeCAD kunde inte öppna modellen med NativeIFC: " + str(err) + "\n\nFreeCAD:s egen uppdatering av IfcOpenShell kommer nu; efter den öppnas modellen igen. Filen: " + PATH)
+    missing = getattr(err, "name", None) or ""
     try:
-        FreeCADGui.runCommand("IFC_UpdateIOS")
-    except Exception as cmd_err:
-        FreeCAD.Console.PrintWarning("Dataspatium: IfcOpenShell update startade inte: " + str(cmd_err) + "\n")
-    for name in [n for n in list(sys.modules) if n in ("ifcopenshell", "nativeifc") or n.startswith(("ifcopenshell.", "nativeifc."))]:
-        del sys.modules[name]
-    try:
+        if missing in MISSING_OK:
+            ask = QtGui.QMessageBox.question(None, "Dataspatium", "FreeCAD:s egen IfcOpenShell saknar paketet " + missing + ", som NativeIFC behöver för att öppna modellen.\n\nSka det installeras från PyPI i FreeCAD:s användarmapp (den som Addon Manager använder)? Det påverkar inget annat på datorn.", QtGui.QMessageBox.Yes | QtGui.QMessageBox.No)
+            if ask != QtGui.QMessageBox.Yes:
+                raise RuntimeError("inte installerat")
+            dm_install(missing)
+        else:
+            QtGui.QMessageBox.warning(None, "Dataspatium", "FreeCAD kunde inte öppna modellen med NativeIFC: " + str(err) + "\n\nFreeCAD:s egen uppdatering av IfcOpenShell kommer nu.")
+            FreeCADGui.runCommand("IFC_UpdateIOS")
+        dm_forget()
         dm_open()
     except Exception as again:
         QtGui.QMessageBox.warning(None, "Dataspatium", "Modellen öppnades inte: " + str(again) + "\n\nÖppna den för hand med Arkiv > Öppna: " + PATH)
