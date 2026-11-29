@@ -1,10 +1,10 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Authentication for connectors: API key (header or query), Basic, Bearer, OAuth2 client
- * credentials (used by Lantmäteriet; the secret as a Basic header or, with `auth.clientAuth: 'body'`, in the form body) and an
- * OpenCDE sign-in (`oauth2_pkce`, also borrowed from an OpenCDE source with `auth.via`).
- * Credentials come from api/secrets; tokens are cached per connector until they expire.
+ * Authentication for connectors: API key (header or query), Basic, Bearer, a JWT from a sign-in with user name and password
+ * (ArangoDB's /_open/auth), OAuth2 client credentials (used by Lantmäteriet; the secret as a Basic header or, with
+ * `auth.clientAuth: 'body'`, in the form body) and an OpenCDE sign-in (`oauth2_pkce`, also borrowed from an OpenCDE source with
+ * `auth.via`). Credentials come from api/secrets; tokens are cached per connector until they expire.
  */
 (function () {
   'use strict';
@@ -17,7 +17,7 @@
     function requiredFields(auth) {
       switch ((auth || {}).type) {
         case 'apiKey': return [{ key: 'apiKey', label: D.t('api.auth.apikey'), secret: true }];
-        case 'basic': return [{ key: 'username', label: D.t('api.auth.username'), secret: false }, { key: 'password', label: D.t('api.auth.password'), secret: true }];
+        case 'basic': case 'jwt': return [{ key: 'username', label: D.t('api.auth.username'), secret: false }, { key: 'password', label: D.t('api.auth.password'), secret: true }];
         case 'bearer': return [{ key: 'token', label: D.t('api.auth.token'), secret: true }];
         case 'oauth2_client_credentials': return [{ key: 'clientId', label: D.t('api.auth.clientid'), secret: false }, { key: 'clientSecret', label: D.t('api.auth.clientsecret'), secret: true }];
         default: return [];
@@ -54,6 +54,31 @@
       tokens.set(connector.id, { token: data.access_token, expiresAt: Date.now() + ttl });
       return data.access_token;
     }
+    /**
+     * Sign in at `auth.tokenUrl` with the user name and password as JSON (ArangoDB's POST /_open/auth answers {jwt}) and keep the
+     * token until it expires: its own `exp`, or after 50 minutes when it has none. The password is in the body of that one request.
+     */
+    async function jwt(connector, values, options = {}) {
+      const cached = tokens.get(connector.id);
+      if (cached && cached.expiresAt > Date.now() + 30000 && !options.force) return cached.token;
+      const body = JSON.stringify({ username: values.username, password: values.password });
+      const res = await http.request({ url: connector.auth.tokenUrl, method: 'POST', body, signal: options.signal, rateKey: connector.id, ask: options.ask, retries: 0, headers: { 'Content-Type': 'application/json', Accept: 'application/json' } });
+      if (!res.ok) throw http.httpError(res, D.t('api.err.token'));
+      let data;
+      try { data = JSON.parse(res.text); } catch (_e) { throw new http.ApiError(D.t('api.err.token.json'), { kind: 'auth' }); }
+      const token = data && (data.jwt || data.token);
+      if (!token || typeof token !== 'string') throw new http.ApiError(D.t('api.err.jwt.missing'), { kind: 'auth' });
+      tokens.set(connector.id, { token, expiresAt: expiryOf(token) || Date.now() + 50 * 60000 });
+      return token;
+    }
+    /** The expiry of a JWT in milliseconds (its `exp` claim), or 0 when it cannot be read. @param {string} token */
+    function expiryOf(token) {
+      try {
+        const part = String(token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+        const exp = Number(JSON.parse(atob(part + '='.repeat((4 - (part.length % 4)) % 4))).exp);
+        return Number.isFinite(exp) && exp > 0 ? exp * 1000 : 0;
+      } catch (_e) { return 0; }
+    }
     function clearToken(connectorId) { tokens.delete(connectorId); }
 
     /**
@@ -83,6 +108,7 @@
         }
         case 'basic': out.headers.Authorization = 'Basic ' + btoa(`${values.username}:${values.password}`); break;
         case 'bearer': out.headers.Authorization = 'Bearer ' + values.token; break;
+        case 'jwt': out.headers.Authorization = 'Bearer ' + (await jwt(connector, values, options)); break;
         case 'oauth2_client_credentials': out.headers.Authorization = 'Bearer ' + (await token(connector, values, options)); break;
         // OpenCDE servers: the token comes from the user's own sign-in (api/families/opencde), refreshed there; a source that signs in
         // through an OpenCDE source (`auth.via`, the project's geodata) gets that source's token, and only for its server.
@@ -121,6 +147,6 @@
       return 'Basic ' + btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
     }
 
-    return { apply, token, clearToken, requiredFields, needsCredentials, hasCredentials, fileLoginHosts, fileLoginFields, hasFileLogin, fileLogin };
+    return { apply, token, jwt, expiryOf, clearToken, requiredFields, needsCredentials, hasCredentials, fileLoginHosts, fileLoginFields, hasFileLogin, fileLogin };
   });
 })();

@@ -15,7 +15,8 @@
     const REGION_NAME = /kommun|lan$|län|region|fylke|kunta|maakunta|sveitarf/i;
     const TEXT_LENGTH = 80;
     const SAMPLE = 500;
-    const NETWORK_NAMES = [['source', 'target'], ['from', 'to'], ['fran', 'till'], ['från', 'till'], ['kalla', 'mal'], ['källa', 'mål'], ['avsandare', 'mottagare'], ['avsändare', 'mottagare'], ['lahde', 'kohde'], ['fra', 'til']];
+    // ArangoDB's edge documents name their ends _from and _to, so an edge collection fetched as a table is offered as a graph.
+    const NETWORK_NAMES = [['source', 'target'], ['from', 'to'], ['_from', '_to'], ['fran', 'till'], ['från', 'till'], ['kalla', 'mal'], ['källa', 'mål'], ['avsandare', 'mottagare'], ['avsändare', 'mottagare'], ['lahde', 'kohde'], ['fra', 'til']];
     /** @type {Map<string, {key: string, list: any[]}>} */
     const cache = new Map();
 

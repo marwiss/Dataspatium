@@ -3,8 +3,9 @@
 /**
  * Client for the local database bridge (tools/db-bridge.ps1 on Windows, tools/db_bridge.py elsewhere): a small
  * HTTP service on 127.0.0.1 that lists data sources, tables and columns and runs queries through ODBC, OLE DB,
- * SqlClient or sqlite3, and through its own drivers (PyMySQL, pg8000, python-oracledb in the Python bridge), so that Access,
- * Excel, SQL Server, SQLite, MySQL, MariaDB, PostgreSQL, Oracle and every ODBC source on the computer can be imported. The
+ * SqlClient or sqlite3, and through its own drivers (PyMySQL, pg8000, python-oracledb and PyMongo in the Python bridge), so that
+ * Access, Excel, SQL Server, SQLite, MySQL, MariaDB, PostgreSQL, Oracle, MongoDB and every ODBC source on the computer can be
+ * imported (a MongoDB query is a JSON command, find or aggregate, and a MongoDB address keeps its password only in api/secrets). The
  * address and token live in the session (api/secrets; persisted encrypted on request), every call needs the 'databases'
  * consent, and passwords never reach a dataset's metadata, the list of databases or a log: they live in api/secrets under the
  * rest of the source (the session, or encrypted with the passphrase when the user saves), travel only in the call to the bridge,
@@ -135,20 +136,26 @@
     function sources() { return call('/sources'); }
     function tables(source) { return call('/tables', { source: withSecrets(source) }).then((r) => r.tables || []); }
     function columns(source, table) { return call('/columns', { source: withSecrets(source), table }).then((r) => r.columns || []); }
-    function rows(source, table, limit, options = {}) { return call('/rows', { source: withSecrets(source), table, limit }, options); }
+    /** The rows of a table; for MongoDB `filter` and `projection` (JSON) narrow the collection's find. */
+    function rows(source, table, limit, options = {}) { return call('/rows', Object.assign({ source: withSecrets(source), table, limit }, options.filter ? { filter: options.filter } : {}, options.projection ? { projection: options.projection } : {}), options); }
     /** Run SQL. A write (anything but SELECT) needs `approved: true`; the bridge answers 428 until then, 403 when read-only. */
     function query(source, sql, options = {}) { return call('/query', { source: withSecrets(source), sql, limit: options.limit, approved: !!options.approved }, options); }
 
     // ---- secrets of a source ----
     const MASK = '***';
     function maskConnectionString(cs) { return String(cs || '').replace(/((?:^|;)\s*(?:pwd|password)\s*=)[^;]*/gi, '$1' + MASK); }
-    /** The source as it may be stored (with a dataset, in the log): no password, the connection string masked. */
+    /** The password of an address with one (mongodb://user:password@host/), or ''. */
+    const URI_PASSWORD = /^([a-z][a-z0-9+.-]*:\/\/[^:@/?#]*):([^@/?#]*)@/i;
+    const uriPassword = (uri) => { const m = URI_PASSWORD.exec(String(uri || '')); return m && m[2] !== MASK ? m[2] : ''; };
+    const maskUri = (uri) => String(uri || '').replace(URI_PASSWORD, (all, head, pw) => (pw ? head + ':' + MASK + '@' : all));
+    /** The source as it may be stored (with a dataset, in the log): no password, the connection string and the address masked. */
     function sanitize(source) {
       const out = {};
       let hasSecrets = false;
       for (const [k, v] of Object.entries(source || {})) {
         if (k === 'password') { if (v) hasSecrets = true; continue; }
         if (k === 'connectionString') { const masked = maskConnectionString(v); if (masked !== String(v || '')) hasSecrets = true; out[k] = masked; continue; }
+        if (k === 'uri') { const masked = maskUri(v); if (masked !== String(v || '')) hasSecrets = true; out[k] = masked; continue; }
         if (k === 'hasSecrets') continue;
         out[k] = v;
       }
@@ -156,7 +163,7 @@
       return out;
     }
     function signature(source) { const s = sanitize(source); delete s.hasSecrets; return JSON.stringify(s); }
-    function hasSecretValues(source) { return !!((source.password) || (source.connectionString && !source.connectionString.includes(MASK))); }
+    function hasSecretValues(source) { return !!((source.password) || (source.connectionString && !source.connectionString.includes(MASK)) || uriPassword(source.uri)); }
     /** The id in api/secrets of a source's password: the source without its secrets. */
     function secretId(source) { return SOURCE_PREFIX + signature(source); }
     /**
@@ -170,10 +177,12 @@
       const given = secrets.get(id) || {};
       if (!src.password && given.password) src.password = given.password;
       if (src.connectionString && src.connectionString.includes(MASK) && given.connectionString) src.connectionString = given.connectionString;
-      if (hasSecretValues(src) && (src.password !== given.password || src.connectionString !== given.connectionString)) {
+      if (src.uri && String(src.uri).includes(':' + MASK + '@') && given.uri) src.uri = given.uri;
+      if (hasSecretValues(src) && (src.password !== given.password || src.connectionString !== given.connectionString || src.uri !== given.uri)) {
         const values = {};
         if (src.password) values.password = String(src.password);
         if (src.connectionString) values.connectionString = String(src.connectionString);
+        if (src.uri) values.uri = String(src.uri);
         secrets.set(id, values);
         typed.add(id); saved.delete(id);
       }
@@ -185,6 +194,9 @@
       const out = [s.password];
       const re = /(?:^|;)\s*(?:pwd|password)\s*=\s*(\{(?:[^}]|\}\})*\}|[^;]*)/gi;
       for (let m = re.exec(String(s.connectionString || '')); m; m = re.exec(String(s.connectionString || ''))) out.push(m[1]);
+      // An address's password, as written (percent-encoded) and as a driver may repeat it.
+      const pw = uriPassword(s.uri);
+      if (pw) { out.push(pw); try { out.push(decodeURIComponent(pw)); } catch (_e) { /* not encoded */ } }
       return out.map((v) => String(v || '').trim()).filter((v) => v.length >= 4 && v !== MASK);
     }
     /** Text without the source's secrets (values shorter than four characters are left, as in api/secrets). */
@@ -210,6 +222,8 @@
         case 'access': case 'excel': case 'sqlite': return file(s.path);
         case 'sqlserver': return [s.server, s.database].filter(Boolean).join('/');
         case 'mysql': case 'mariadb': case 'postgres': case 'oracle': return [s.host, s.database].filter(Boolean).join('/');
+        // The hosts of a MongoDB address, without the user and password: mongodb+srv://u:p@cluster0.example.net/kommun → cluster0.example.net/kommun.
+        case 'mongodb': { const m = /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/?#]*@)?([^/?#]*)(?:\/([^?#]*))?/i.exec(String(s.uri || '')); return m ? [m[1], s.database || m[2]].filter(Boolean).join('/') : 'MongoDB'; }
         case 'dsn': return s.dsn || 'DSN';
         default: return s.kind ? String(s.kind).toUpperCase() : '';
       }

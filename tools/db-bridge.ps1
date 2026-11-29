@@ -33,7 +33,8 @@ Protocol (JSON): GET / (info), GET /sources (DSNs, ODBC drivers, OLE DB provider
   user, password} with tls (mysql, mariadb) or sslmode (postgres). This bridge reaches those through an installed ODBC driver
   (MySQL Connector/ODBC, MariaDB Connector/ODBC, psqlODBC); the Python bridge connects itself with PyMySQL and pg8000. GET / tells
   which drivers it found (drivers: {kind: {name, ok, version, via, package}}). A password is never logged, and an error that
-  repeats it is answered without it.
+  repeats it is answered without it. MongoDB (kind mongodb) needs the Python bridge with PyMongo; this bridge says so in
+  drivers (needs: python) and when a MongoDB source is opened.
 #>
 param(
   [int]$Port = 0,
@@ -46,7 +47,7 @@ param(
   [switch]$AllowCommands
 )
 $ErrorActionPreference = "Stop"
-$Version = "2.7.0"
+$Version = "2.8.0"
 # MySQL, MariaDB and PostgreSQL go through the ODBC driver installed for this process's bitness, when there is one.
 $OdbcNames = @()
 try { $OdbcNames = @(Get-OdbcDriver -Platform $(if ([Environment]::Is64BitProcess) { "64-bit" } else { "32-bit" }) | ForEach-Object { [string]$_.Name }) } catch { }
@@ -64,6 +65,8 @@ foreach ($k in @("mysql", "mariadb", "postgres")) {
   $name = @{ mysql = "MySQL Connector/ODBC"; mariadb = "MariaDB Connector/ODBC"; postgres = "psqlODBC" }[$k]
   $DriverInfo[$k] = @{ name = $name; ok = [bool]$OdbcFor[$k]; version = $(if ($OdbcFor[$k]) { $OdbcFor[$k] } else { "" }); via = "odbc"; package = $(if ($k -eq "postgres") { "pg8000" } else { "pymysql" }) }
 }
+# MongoDB has no ODBC driver to lean on: only the Python bridge reaches it, with PyMongo, and the form says so.
+$DriverInfo["mongodb"] = @{ name = "PyMongo"; ok = $false; version = ""; via = "python"; package = "pymongo"; needs = "python" }
 $Kinds = @("access", "excel", "sqlserver", "dsn", "odbc", "oledb") + @(@("mysql", "mariadb", "postgres") | Where-Object { $OdbcFor[$_] })
 if ($Port -eq 0) { $Port = Get-Random -Minimum 49152 -Maximum 65535 }
 if ($Token -eq "") {
@@ -177,6 +180,7 @@ function Get-ConnectionInfo($source) {
     "odbc" { if (-not $source.connectionString) { throw "Ange anslutningssträngen." }; return @{ provider = "odbc"; cs = $source.connectionString } }
     "oledb" { if (-not $source.connectionString) { throw "Ange anslutningssträngen." }; return @{ provider = "oledb"; cs = $source.connectionString } }
     { $_ -eq "mysql" -or $_ -eq "mariadb" -or $_ -eq "postgres" } { return (Get-DriverConnectionInfo $source) }
+    "mongodb" { throw "MongoDB nås bara genom Python-bryggan: installera drivrutinen med pip install pymongo och starta python tools/db_bridge.py." }
     default { throw ("Okänd källtyp: " + $source.kind) }
   }
 }

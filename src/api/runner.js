@@ -41,13 +41,15 @@
         const state = pagination.start(pag, req, (extra) => request.build(connector, endpoint, Object.assign({}, values, extra)));
         const acc = { columns: [], rows: [], types: {}, meta: {} };
         const requests = [];
-        let pages = 0; let truncated = false; let firstData = null; let lastMeta = null;
+        let pages = 0; let truncated = false; let firstData = null; let lastMeta = null; let signedInAgain = false;
         while (req) {
           const authed = await auth.apply(connector, req, { signal: options.signal, ask: options.ask });
           // A page that may be asked for again smaller is not repeated at the same size first (pagination.shrink).
           const shrinkable = pagination.canShrink(pag, state);
           const res = await http.request(Object.assign({}, authed, { rateKey: connector.id, rateLimit: connector.rateLimit, cors: connector.cors, perHost: !!connector.perHost, signal: options.signal, ask: options.ask }, shrinkable ? { retries: 0 } : {}));
           if (!res.ok && res.status >= 500 && shrinkable) { req = pagination.shrink(pag, state, req); continue; }
+          // A signed-in token the server no longer takes (it restarted with a new secret) is fetched again, once.
+          if (res.status === 401 && connector.auth && connector.auth.type === 'jwt' && !signedInAgain) { signedInAgain = true; auth.clearToken(connector.id); continue; }
           pages++;
           if (!res.ok) throw http.httpError(res, connector.name);
           const parsed = await parsers.parse(res.text, spec, { options: runtimeOptions });

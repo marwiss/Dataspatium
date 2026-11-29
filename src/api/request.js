@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Build HTTP requests from a connector, an endpoint and parameter values: {name} substitution in
- * paths, query strings, headers and JSON bodies; defaults, templates and typed coercion.
+ * paths, query strings, headers and JSON bodies; defaults, templates and typed coercion. An endpoint with `readOnly` (the user's
+ * own AQL or SurrealQL) is not built when that parameter's query writes (api/read-only).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('api/request', ['data/geo', 'platform/text'], (geo, text) => {
+  D.define('api/request', ['data/geo', 'platform/text', 'api/read-only'], (geo, text, readOnly) => {
     const PLACEHOLDER = /\{([a-zA-Z0-9_.-]+)\}/g;
 
     function coerce(param, value) {
@@ -96,6 +97,7 @@
      * @returns {{url: string, method: string, headers: Record<string, string>, body?: string, options: Record<string, any>}}
      */
     function build(connector, endpoint, values) {
+      if (endpoint.readOnly) readOnly.check(endpoint.readOnly.language, values[endpoint.readOnly.param]);
       const params = endpoint.params || [];
       const byName = Object.fromEntries(params.map((p) => [p.name, p]));
       const pathValues = {};

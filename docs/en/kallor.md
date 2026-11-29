@@ -51,8 +51,8 @@ have not chosen yourself. The bridge is a small script you start on the computer
 local web server. It listens on your own computer only (127.0.0.1), requires a token shown in its window, is read-only
 unless you start it with writing allowed and lets you approve every write. The app fetches tables through the bridge;
 nothing leaves the computer except to the database you name yourself. It is used for Access, Excel, SQLite, SQL Server and
-other ODBC sources, for MySQL, MariaDB, PostgreSQL and Oracle, which it connects to itself with its drivers, and to fetch from an
-address that shuts out browsers (see *Fetching through the bridge* below). Its view in Import says the same at the top.
+other ODBC sources, for MySQL, MariaDB, PostgreSQL, Oracle and MongoDB, which it connects to itself with its drivers, and to fetch
+from an address that shuts out browsers (see *Fetching through the bridge* below). Its view in Import says the same at the top.
 
 ### Starting the bridge
 
@@ -62,9 +62,10 @@ address that shuts out browsers (see *Fetching through the bridge* below). Its v
   You choose MySQL, MariaDB and PostgreSQL directly in the form; this bridge reaches them through their ODBC drivers (MySQL
   Connector/ODBC, MariaDB Connector/ODBC, psqlODBC) when they are installed. No administrator rights are needed.
 - **macOS and Linux** (and Windows without PowerShell): `python tools/db_bridge.py` (Python 3). SQLite files always work. The
-  bridge connects to MySQL and MariaDB, PostgreSQL and Oracle itself with its drivers, which you install once (only the ones you
-  need): `pip install pymysql pg8000 oracledb`. With `pyodbc` (`pip install pyodbc`) it reaches ODBC sources too. A missing
-  driver is named when the bridge starts and in the form, with the command that installs it.
+  bridge connects to MySQL and MariaDB, PostgreSQL, Oracle and MongoDB itself with its drivers, which you install once (only the
+  ones you need): `pip install pymysql pg8000 oracledb pymongo`. With `pyodbc` (`pip install pyodbc`) it reaches ODBC sources too.
+  A missing driver is named when the bridge starts and in the form, with the command that installs it. MongoDB is reached only
+  through the Python bridge; the PowerShell bridge says so in the form.
 
 The window shows the address (`http://127.0.0.1:<port>/`) and the token. Options: `-Port` or `--port` picks the
 port, `-AllowWrite` or `--allow-write` allows changes, `-MaxRows` or `--max-rows` caps the rows per fetch
@@ -81,6 +82,7 @@ No driver ships with the app, and the bridge imports one only when it is install
 | MySQL, MariaDB | PyMySQL | MIT | `pip install pymysql` | MySQL Connector/ODBC or MariaDB Connector/ODBC |
 | PostgreSQL, also PostGIS, TimescaleDB, CockroachDB and YugabyteDB | pg8000 | BSD-3-Clause | `pip install pg8000` | psqlODBC |
 | Oracle (thin mode, no Oracle client needed) | python-oracledb | Apache-2.0 or UPL-1.0 | `pip install oracledb` | ODBC DSN or OLE DB |
+| MongoDB, Atlas included (`mongodb+srv://`) | PyMongo | Apache-2.0 (dnspython: ISC) | `pip install pymongo` | No, the Python bridge only |
 | SQL Server and other ODBC sources | pyodbc with the source's ODBC driver | MIT (pyodbc) | `pip install pyodbc` | SqlClient, ODBC and OLE DB (built in) |
 
 A database is given by host, port (3306, 5432 and 1521 when the field is empty), database (the service name for Oracle), user
@@ -97,18 +99,29 @@ table is not read whole. A server without the setting (CrateDB, QuestDB) keeps t
 PostGIS come as WKT with their SRID (`ST_AsEWKT`), which Visualise draws on the map; in your own SQL you write `ST_AsEWKT(geom)`
 yourself.
 
+MongoDB is given by its address (`mongodb://host:27017/database` or `mongodb+srv://cluster.example.net`), the database when the
+address does not name it, the user name and the password. The password can go in a field of its own instead of the address; when it
+is in the address it is hidden (`***`) everywhere but in the call to the bridge. The collections become tables and a document a
+row: the top-level fields become columns, nested values JSON, and ObjectId and dates text. The columns are read from the first
+hundred documents. A collection is fetched with `find` and a limit, and **Own query** takes MongoDB's own command in JSON instead of
+SQL: `{"find": "municipalities", "filter": {"county": "Västerbotten"}, "projection": {"name": 1}, "sort": {"name": 1}, "limit": 100}`
+or `{"aggregate": "municipalities", "pipeline": [{"$group": {"_id": "$county", "count": {"$sum": 1}}}]}`. Filters may be written in
+Extended JSON (`{"_id": {"$oid": "…"}}`, `{"$date": "…"}`). The bridge never runs JavaScript (`$where`, `$function`,
+`$accumulator`) or change streams (`$changeStream`), and a pipeline that writes (`$out`, `$merge`) counts as a write: it is refused
+while the bridge is read-only and is otherwise approved one at a time, like SQL.
+
 ### Using the bridge in the app
 
 1. Choose *Database through the bridge* under *Database sources* in Import, paste the address and the token and press
    **Connect**. The token lasts for the session; *Save encrypted* stores it with the same passphrase as the API keys.
 2. Describe the source: an Access or Excel file (path on the computer), SQL Server (server, database and user, or
    Windows sign-in in the PowerShell bridge), MySQL, MariaDB, PostgreSQL or Oracle (host, port, database, user, password and
-   encryption), an ODBC data source (choose among the computer's DSNs) or a connection string. The form says whether the
-   bridge has the driver, and otherwise how to install it. Press **Fetch tables**.
+   encryption), MongoDB (address and database), an ODBC data source (choose among the computer's DSNs) or a connection string.
+   The form says whether the bridge has the driver, and otherwise how to install it. Press **Fetch tables**.
 3. Choose a table, see the first hundred rows and press **Import**. The column types come from the database.
 4. **Own SQL** runs a query in the database's own dialect and imports the result. SELECT shows directly; other
    statements need a bridge started with writing allowed and are approved one at a time in a dialog that shows
-   the statement.
+   the statement. For MongoDB the card is called **Own query** and takes a JSON command (see above).
 
 Imported datasets remember their source: *Update* in Manage, or *Saved fetches* in Import, fetches the table or
 query again and replays the recipe. Passwords are never stored with the dataset. They are kept in the session like other
@@ -188,14 +201,14 @@ browser.
 - *The server does not encrypt the connection*: choose `preferred` or `prefer`, or turn on TLS in the database.
 - Execution policy: the script is started with `-ExecutionPolicy Bypass`, like the app's test tools, so no
   settings need changing.
-- An IT department can review the scripts (`tools/db-bridge.ps1` and `tools/db_bridge.py`, about 500 and 1,000 lines) and
+- An IT department can review the scripts (`tools/db-bridge.ps1` and `tools/db_bridge.py`, about 550 and 1,250 lines) and
   start them with a fixed port and token. `python tools/check_bridge.py` tries the Python bridge's drivers against fake
   drivers, without databases.
 
 ## Database sources over HTTP
 
 The way **External database** under *Database sources* in Import opens a form in the middle that makes an ordinary API
-source out of an address and a key. It is for databases that answer over HTTP; MySQL, MariaDB, PostgreSQL and Oracle are
+source out of an address and a key. It is for databases that answer over HTTP; MySQL, MariaDB, PostgreSQL, Oracle and MongoDB are
 reached through the bridge, which connects to them itself with its drivers, since the browser cannot open a connection to them,
 and the form has a button there. The app asks the service for its tables (schema discovery) and adds one endpoint per table plus a
 generic one where you name the table yourself. The source then works like the preset APIs: parameters, preview,
@@ -211,6 +224,8 @@ pages followed automatically and saved fetches updated with one click.
 | Elasticsearch / OpenSearch | API key (optional) | `_cat/indices` | `_search` with `q`; `from`/`size`, at most 10,000 hits | `http.cors.*` |
 | SPARQL | None | None | The query as a parameter; the variables become columns | Public endpoints allow it |
 | InfluxDB v2 | Token | Buckets | Flux query; annotated CSV | Check the server |
+| ArangoDB | Token from `/_open/auth`, or Basic (optional) | Databases and collections | AQL per collection in `/_api/cursor`; the batches followed (`hasMore`, `PUT /_api/cursor/{id}`) | Answers itself |
+| SurrealDB 1.x and 2.x | Basic or token (optional) | `INFO FOR DB` | SurrealQL per table in `/sql`, with the namespace and the database as headers | Allowed by default |
 | Google Sheets | None | None | A published or link-shared sheet as CSV | Google |
 | Airtable | Personal token | Metadata API | Records with `offset`; the fields become columns | Allowed |
 
@@ -219,10 +234,31 @@ origin `null`; in server mode the app's address. How to enable it is in each ser
 the dialog). When the server cannot be changed, the proxy setting (see [api-konfiguration.md](api-konfiguration.md))
 or *Fetch through the bridge* remain.
 
+ArangoDB and SurrealDB take queries in their own languages, AQL and SurrealQL: each collection or table gets a query that you can
+change, and the generic endpoint takes any query (for ArangoDB in any of the user's databases). The answer becomes rows with the
+fields as columns and nested values as JSON; for SurrealDB the last statement's result becomes the table, and a statement that fails
+is shown as the service's error. The source only reads: a query with a word that changes the database outside strings, comments
+and quoted names is not sent (in AQL `INSERT`, `UPDATE`, `REPLACE`, `REMOVE` and `UPSERT`; in SurrealQL `CREATE`, `INSERT`,
+`UPDATE`, `UPSERT`, `DELETE`, `RELATE`, `DEFINE`, `REMOVE`, `ALTER`, `REBUILD`, `KILL`, `LIVE`, `ACCESS` and the functions `fn::`,
+`http::` and `api::`). The check is a guard, not a guarantee: preferably give the source a user who may only read (in ArangoDB the
+right `ro` on the database, in SurrealDB the role Viewer).
+
+ArangoDB signs in with the user name and password at `/_open/auth` and then sends the token (JWT) the server gives, so that the
+password goes out only when a new token is needed; under *More options* you can choose Basic instead. The server answers the
+browser's CORS questions itself with the origin that asks. The app sends no cookies, so `--http.trusted-origin` is not needed (it
+applies only to requests with cookies); a proxy in front of the server must let `OPTIONS` and the `Authorization` header through. An
+edge collection has the fields `_from` and `_to`; fetched as a table, Manage offers to make it a graph (*Make graph from tables*,
+with the document collection as the nodes and `_id` as the id), see [grafer.md](grafer.md#graph-from-two-tables).
+
+SurrealDB gets the namespace and the database in the headers `Surreal-NS` and `Surreal-DB` (`NS` and `DB` in version 1.x, which you
+choose under *More options*). Basic applies to a root user; a user in a namespace or a database signs in with a token from
+`/signin`. SurrealDB allows requests from every origin by default; a proxy in front of the server must let `OPTIONS` and the headers
+`Surreal-NS`, `Surreal-DB` and `Authorization` through.
+
 Keys and passwords stay in the session or are saved encrypted; the configuration that is created can be exported
-and shared without them. The response formats `graphql`, `sparql` and `influx-csv` and `lift` (lifting a nested
-object into columns) are described in [api-konfiguration.md](api-konfiguration.md) and can be used in your own
-configurations.
+and shared without them. The response formats `graphql`, `sparql`, `influx-csv` and `surrealdb`, `lift` (lifting a nested
+object into columns), `nested` (nested values as JSON), the paging `cursor-id`, the sign-in `jwt` and the check `readOnly` are
+described in [api-konfiguration.md](api-konfiguration.md) and can be used in your own configurations.
 
 ### More databases and how they are reached
 
@@ -241,8 +277,8 @@ through the bridge with a driver, or not yet.
 | Neo4j, Memgraph | The Neo4j source (Bolt over WebSocket) | Memgraph speaks Bolt; not tried against a real Memgraph |
 | Elasticsearch, OpenSearch, CouchDB, ClickHouse, InfluxDB 2 | External database over HTTP | The server must allow CORS; ClickHouse is also reached through the bridge with the MySQL or PostgreSQL protocol |
 | InfluxDB 3 | Not yet | Queried with SQL over `/api/v3/query_sql`; the family reads InfluxDB 2 with Flux |
-| ArangoDB, SurrealDB | Not yet | Both answer over HTTP (AQL in `/_api/cursor`, SurrealQL in `/sql`) and can become families in External database |
-| MongoDB | Not yet | pymongo (Apache-2.0) suits the bridge, but documents and queries are not SQL and need an answer format of their own; the Atlas Data API over HTTP is shut down |
+| ArangoDB, SurrealDB | External database over HTTP | AQL in `/_api/cursor` and SurrealQL in `/sql`; the source only reads, and an edge collection in ArangoDB can become a graph |
+| MongoDB | The bridge (PyMongo, in the Python bridge only) | Collections become tables, and queries are MongoDB's own JSON commands (`find`, `aggregate`); Atlas is reached with `mongodb+srv://`, as the Atlas Data API over HTTP is shut down |
 | Cassandra, ScyllaDB | Not yet | cassandra-driver (Apache-2.0) speaks CQL without the DB-API, and there is no HTTP interface without add-ons |
 | Trino, Presto | Not yet | trino (Apache-2.0) follows the DB-API, but the HTTP protocol lacks CORS and the driver pulls in more packages |
 | Redis, Valkey | Not as a table source | Keys and values without tables |

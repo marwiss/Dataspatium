@@ -4,7 +4,10 @@
 
 First the bridge's own drivers (MySQL and MariaDB, PostgreSQL, Oracle) against fake drivers in this process: the source's form,
 tables, columns and rows in the same answers as ODBC, read-only transactions, writes only with --allow-write and approval, TLS
-modes, PostGIS geometry as WKT, and the password that reaches the driver but never the log or an error. No database is started.
+modes, PostGIS geometry as WKT, and the password that reaches the driver but never the log or an error. Then MongoDB against a
+fake of PyMongo's interface: collections, sampled fields, find with a filter and a projection, JSON commands, JavaScript refused,
+a pipeline that writes refused or approved, nested values as JSON and the address's password kept out of answers and the log.
+No database is started.
 Then it starts a bridge with --allow-commands, registers a small catalog as the app would, answers the commands it is handed,
 and drives tools/dataspatium.py (list, run, cancel, plan and mcp) against it. Standard library only.
 
@@ -21,6 +24,7 @@ import json
 import os
 import pathlib
 import re
+import socket
 import ssl
 import subprocess
 import sys
@@ -28,11 +32,23 @@ import threading
 import time
 import types
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import ThreadingHTTPServer
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-PORT, TOKEN = 8771, "check-token"
+
+
+def free_port():
+    """A port nobody listens on, so that the check never meets a bridge someone has started."""
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+PORT, TOKEN = free_port(), "check-token"
 BRIDGE = "http://127.0.0.1:%d" % PORT
 KIND = sys.argv[1] if len(sys.argv) > 1 else "py"
 SECRET = "pw-Hemlig-4711"
@@ -152,6 +168,175 @@ def fake_driver(server, name, error):
     return mod
 
 
+class FakeObjectId:
+    """An ObjectId as PyMongo's bson gives it: its text is its hex."""
+
+    def __init__(self, hexid):
+        self.hexid = hexid
+
+    def __str__(self):
+        return self.hexid
+
+
+class FakeDecimal128:
+    def __init__(self, text):
+        self.text = text
+
+    def to_decimal(self):
+        return decimal.Decimal(self.text)
+
+
+class Code(str):
+    """A JavaScript value as bson's Code (a str by that name)."""
+
+
+def fake_pymongo(mongo):
+    """A module with the part of PyMongo's interface that tools/db_bridge.py uses, against `mongo` (collections of documents)."""
+    mod = types.ModuleType("pymongo")
+    mod.__version__ = "0.0-fake"
+    match = lambda d, flt: all(d.get(k) == v for k, v in (flt or {}).items())  # noqa: E731
+
+    class Collection:
+        def __init__(self, name):
+            self.name = name
+
+        def find(self, flt=None, projection=None, skip=0, limit=0, sort=None, max_time_ms=None):
+            mongo["calls"].append(("find", self.name, flt, projection, skip, limit, sort, max_time_ms))
+            docs = [d for d in mongo["collections"].get(self.name, []) if match(d, flt)]
+            for key, direction in reversed(sort or []):
+                docs.sort(key=lambda d: d.get(key), reverse=direction < 0)
+            docs = docs[skip:][:limit] if limit else docs[skip:]
+            if projection:
+                docs = [{k: v for k, v in d.items() if k == "_id" or projection.get(k)} for d in docs]
+            return iter(docs)
+
+        def aggregate(self, pipeline, maxTimeMS=None):
+            mongo["calls"].append(("aggregate", self.name, pipeline, maxTimeMS))
+            docs = list(mongo["collections"].get(self.name, []))
+            for stage in pipeline:
+                if "$match" in stage:
+                    docs = [d for d in docs if match(d, stage["$match"])]
+                elif "$limit" in stage:
+                    docs = docs[:stage["$limit"]]
+                elif "$out" in stage:
+                    mongo["collections"][stage["$out"]], docs = docs, []
+            return iter(docs)
+
+    class Database:
+        def list_collections(self):
+            return [{"name": n, "type": "view" if n.endswith("_vy") else "collection"} for n in mongo["collections"]]
+
+        def __getitem__(self, name):
+            return Collection(name)
+
+    class MongoClient:
+        def __init__(self, uri, **kw):
+            mongo["connects"].append((uri, kw))
+            if "fel.example" in uri:
+                raise RuntimeError("Authentication failed: %s as %s with %s" % (uri, kw.get("username"), urllib.parse.unquote(uri.split(":")[2].split("@")[0])))
+            self.uri = uri
+
+        def __getitem__(self, name):
+            mongo["db"] = name
+            return Database()
+
+        def get_default_database(self):
+            name = (self.uri.split("/", 3)[3] if self.uri.count("/") >= 3 else "").split("?")[0]
+            if not name:
+                raise RuntimeError("No default database name defined or provided.")
+            return self[name]
+
+        def close(self):
+            mongo["closed"] += 1
+
+    mod.MongoClient = MongoClient
+    return mod
+
+
+def check_mongo(bridge_mod, bridge, call):
+    """MongoDB through the bridge against the fake PyMongo, through the same HTTP handler."""
+    utc = datetime.datetime(2024, 12, 31, 0, 0)
+    oid = FakeObjectId("65a1b2c3d4e5f60718293a4b")
+    mongo = {"calls": [], "connects": [], "closed": 0, "db": None, "collections": {
+        "kommuner": [{"_id": oid, "kod": "0180", "namn": "Stockholm", "lan": "Stockholm", "folkmangd": 984748, "andel": FakeDecimal128("0.094"), "grundad": utc, "plats": {"lat": 59.33, "lon": 18.07, "uppdaterad": utc, "kalla": oid}, "taggar": ["huvudstad"]},
+                     {"_id": FakeObjectId("65a1b2c3d4e5f60718293a4c"), "kod": "2580", "namn": "Luleå", "lan": "Norrbotten", "folkmangd": 79000, "andel": None, "grundad": None, "plats": None},
+                     {"_id": FakeObjectId("65a1b2c3d4e5f60718293a4d"), "kod": "2584", "namn": "Kiruna", "lan": "Norrbotten", "folkmangd": 22000, "ny": True}],
+        "lan_vy": [{"_id": "x", "lan": "Norrbotten"}], "system.views": [{"_id": "y"}]}}
+    bridge_mod.MONGO.mod, bridge_mod.MONGO.tried, bridge_mod.MONGO.json_util = fake_pymongo(mongo), True, None
+    try:
+        status, info = call("GET", "/")
+        assert "mongodb" in info["kinds"] and info["drivers"]["mongodb"] == {"name": "PyMongo", "ok": True, "version": "0.0-fake", "via": "python", "package": "pymongo"}, info
+        # The database from the address, the collections as tables (system ones left out, views marked).
+        source = {"kind": "mongodb", "uri": "mongodb://läsare:%s@db.example:27017/kommun?authSource=admin" % SECRET}
+        status, out = call("POST", "/tables", {"source": source})
+        assert status == 200 and out["tables"] == [{"name": "kommuner", "type": "TABLE"}, {"name": "lan_vy", "type": "VIEW"}], out
+        assert mongo["db"] == "kommun" and mongo["connects"][-1][0] == source["uri"] and mongo["closed"] == 1, mongo
+        assert mongo["connects"][-1][1]["serverSelectionTimeoutMS"] == 15000 and "password" not in mongo["connects"][-1][1], mongo["connects"][-1]
+        # The user name and password in fields of their own, and the database in its field.
+        fields = {"kind": "mongodb", "uri": "mongodb+srv://cluster0.example.net", "database": "register", "user": "läsare", "password": SECRET}
+        status, out = call("POST", "/tables", {"source": fields})
+        assert status == 200 and mongo["db"] == "register" and mongo["connects"][-1][1]["username"] == "läsare" and mongo["connects"][-1][1]["password"] == SECRET, mongo["connects"][-1]
+        # Fields sampled from the first documents, typed by their first value.
+        status, out = call("POST", "/columns", {"source": source, "table": "kommuner"})
+        assert [c["name"] + ":" + c["type"] for c in out["columns"]] == ["_id:String", "kod:String", "namn:String", "lan:String", "folkmangd:Int64", "andel:Decimal", "grundad:DateTime", "plats:String", "taggar:String", "ny:Boolean"], out
+        assert mongo["calls"][-1][5] == bridge_mod.Mongo.SAMPLE, mongo["calls"][-1]
+        # Rows: one document more than the limit is asked for; nested values as JSON, ObjectId and dates as text.
+        status, out = call("POST", "/rows", {"source": source, "table": "kommuner", "limit": 2})
+        assert status == 200 and out["truncated"] is True and len(out["rows"]) == 2 and mongo["calls"][-1][5] == 3, (out, mongo["calls"][-1])
+        first = dict(zip([c["name"] for c in out["columns"]], out["rows"][0]))
+        assert first["_id"] == "65a1b2c3d4e5f60718293a4b" and first["andel"] == 0.094 and first["grundad"] == "2024-12-31T00:00:00", first
+        assert json.loads(first["plats"]) == {"lat": 59.33, "lon": 18.07, "uppdaterad": "2024-12-31T00:00:00", "kalla": "65a1b2c3d4e5f60718293a4b"} and first["taggar"] == '["huvudstad"]', first
+        # A filter and a projection, as JSON text.
+        status, out = call("POST", "/rows", {"source": source, "table": "kommuner", "limit": 10, "filter": '{"lan": "Norrbotten"}', "projection": '{"namn": 1}'})
+        assert status == 200 and out["rows"] == [["65a1b2c3d4e5f60718293a4c", "Luleå"], ["65a1b2c3d4e5f60718293a4d", "Kiruna"]] and mongo["calls"][-1][2:4] == ({"lan": "Norrbotten"}, {"namn": 1}), (out, mongo["calls"][-1])
+        # JavaScript is never run, and nothing is asked of the database for it.
+        before = len(mongo["connects"])
+        for body in ({"filter": '{"$where": "this.folkmangd > 1"}'}, {"filter": {"$expr": {"$function": {"body": "function() { return true }", "args": [], "lang": "js"}}}}):
+            status, out = call("POST", "/rows", dict({"source": source, "table": "kommuner"}, **body))
+            assert status == 403 and "JavaScript" in out["error"], (body, status, out)
+        assert len(mongo["connects"]) == before, "refused before connecting"
+        try:
+            bridge_mod.MONGO.refuse({"namn": Code("function() {}")})
+            raise AssertionError("a code value is refused")
+        except bridge_mod.Refused as err:
+            assert err.status == 403
+        # A JSON command: find with sort and a limit of its own, aggregate with the bridge's limit added at the end.
+        status, out = call("POST", "/query", {"source": source, "sql": '{"find": "kommuner", "filter": {"lan": "Norrbotten"}, "sort": {"folkmangd": 1}, "limit": 1}', "limit": 100})
+        assert status == 200 and len(out["rows"]) == 1 and out["rows"][0][2] == "Kiruna" and mongo["calls"][-1][5] == 2 and mongo["calls"][-1][6] == [("folkmangd", 1)], (out, mongo["calls"][-1])
+        status, out = call("POST", "/query", {"source": source, "sql": '{"aggregate": "kommuner", "pipeline": [{"$match": {"lan": "Norrbotten"}}]}', "limit": 100})
+        assert status == 200 and len(out["rows"]) == 2 and mongo["calls"][-1][2] == [{"$match": {"lan": "Norrbotten"}}, {"$limit": 101}], (out, mongo["calls"][-1])
+        for sql, word in (('{"find": "kommuner", "filter": {"$where": "1"}}', "JavaScript"), ('{"aggregate": "kommuner", "pipeline": [{"$changeStream": {}}]}', "ändringsströmmar")):
+            status, out = call("POST", "/query", {"source": source, "sql": sql})
+            assert status == 403 and word in out["error"], (sql, status, out)
+        status, out = call("POST", "/query", {"source": source, "sql": "SELECT * FROM kommuner"})
+        assert status == 500 and "giltig JSON" in out["error"], out
+        status, out = call("POST", "/query", {"source": source, "sql": '{"filter": {}}'})
+        assert status == 500 and "JSON-kommando" in out["error"], out
+        # A pipeline that writes ($out) is a write: refused while read-only, then approved one by one.
+        out_sql = '{"aggregate": "kommuner", "pipeline": [{"$match": {"lan": "Norrbotten"}}, {"$out": "kopia"}]}'
+        status, out = call("POST", "/query", {"source": source, "sql": out_sql, "approved": True})
+        assert status == 403 and "kopia" not in mongo["collections"], (status, out)
+        bridge.allow_write = True
+        status, out = call("POST", "/query", {"source": source, "sql": out_sql})
+        assert status == 428 and "kopia" not in mongo["collections"], (status, out)
+        status, out = call("POST", "/query", {"source": source, "sql": out_sql, "approved": True})
+        assert status == 200 and out == {"affected": -1} and len(mongo["collections"]["kopia"]) == 2, (status, out)
+        bridge.allow_write = False
+        # The address's password: in the driver's hands only, cut out of an error (also when the driver decodes it) and never logged.
+        status, out = call("POST", "/tables", {"source": dict(source, uri="mongodb://läsare:%s%%21@fel.example/kommun" % SECRET)})
+        assert status == 500 and SECRET not in out["error"] and "***" in out["error"], out
+        status, out = call("POST", "/tables", {"source": {"kind": "mongodb", "uri": "http://db.example"}})
+        assert status == 500 and "mongodb://" in out["error"], out
+        status, out = call("POST", "/tables", {"source": {"kind": "mongodb", "uri": "mongodb://db.example"}})
+        assert status == 500 and "databasen" in out["error"], out
+        status, out = call("GET", "/log")
+        logged = json.dumps(out)
+        assert SECRET not in logged and "db.example" not in logged and any(e.get("kind") == "mongodb" for e in out["entries"]), logged
+        return len(mongo["calls"])
+    finally:
+        bridge_mod.MONGO.mod, bridge_mod.MONGO.tried = None, False
+
+
 def check_drivers():
     """The bridge's own drivers against fake ones, in this process, through the bridge's HTTP handler."""
     spec = importlib.util.spec_from_file_location("db_bridge_under_check", str(ROOT / "tools/db_bridge.py"))
@@ -264,7 +449,8 @@ def check_drivers():
         # The same quoting in ODBC strings: a password with ; stays one value.
         assert bridge_mod.odbc_value("a;b}c") == "{a;b}}c}" and bridge_mod.odbc_value("C:\\Mina data\\x.accdb") == "C:\\Mina data\\x.accdb"
         assert bridge_mod.scrub("Pwd={a;b}}c} failed", {"connectionString": "Driver={X};Pwd={a;b}}c};"}) == "Pwd=*** failed"
-        print("check_bridge drivers: ok (%d statements against PostgreSQL, %d against MySQL)" % (len(pg.executed), len(my.executed)))
+        mongo_calls = check_mongo(bridge_mod, bridge, call)
+        print("check_bridge drivers: ok (%d statements against PostgreSQL, %d against MySQL, %d calls to MongoDB)" % (len(pg.executed), len(my.executed), mongo_calls))
         return 0
     finally:
         server.shutdown()
@@ -300,6 +486,13 @@ def main():
         for kind in ("mysql", "postgres"):
             status, out = call("POST", "/tables", {"source": {"kind": kind, "host": "127.0.0.1", "port": 9, "user": "u", "password": SECRET}})
             assert status == 500 and out.get("error") and SECRET not in json.dumps(out), (kind, status, out)
+        # MongoDB: the PowerShell bridge says it needs the Python bridge; the Python bridge without PyMongo says how to install it.
+        mongo = (info.get("drivers") or {}).get("mongodb") or {}
+        assert mongo.get("name") == "PyMongo" and mongo.get("package") == "pymongo" and (KIND != "ps" or mongo.get("needs") == "python"), info.get("drivers")
+        if KIND == "ps" or not mongo.get("ok"):
+            status, out = call("POST", "/tables", {"source": {"kind": "mongodb", "uri": "mongodb://u:%s@127.0.0.1:9/x" % SECRET}})
+            want = "Python-bryggan" if KIND == "ps" else "pip install pymongo"
+            assert status == 500 and want in out.get("error", "") and SECRET not in json.dumps(out), (status, out)
         # Nobody is connected: a command is refused with the reason.
         status, out = call("POST", "/commands", {"name": "list_datasets", "args": {}})
         assert status == 409 and "Styrning" in out["error"], (status, out)

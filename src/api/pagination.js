@@ -1,9 +1,9 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Pagination strategies: page number, offset/limit, next URL in the body, cursor in the body, RFC 8288
- * Link header and STAC/HAL-style link arrays. `start` prepares the first request, `next` returns the
- * following request or null when the last page has been read; `keep` names parameters that every page carries.
+ * Pagination strategies: page number, offset/limit, next URL in the body, cursor in the body, a cursor id that names the next
+ * batch's address (ArangoDB), RFC 8288 Link header and STAC/HAL-style link arrays. `start` prepares the first request, `next`
+ * returns the following request or null when the last page has been read; `keep` names parameters that every page carries.
  */
 (function () {
   'use strict';
@@ -24,7 +24,7 @@
      *   (`in: "body"`, as Trafikverket's skip and limit) cannot be set in the address
      */
     function start(spec, req, rebuild) {
-      const state = { page: spec.start === undefined ? 1 : spec.start, offset: spec.start || 0, size: spec.size || 0, seen: new Set([req.url]), rebuild: rebuild || null };
+      const state = { page: spec.start === undefined ? 1 : spec.start, offset: spec.start || 0, size: spec.size || 0, seen: new Set([req.url]), rebuild: rebuild || null, first: req.url };
       if (spec.type === 'offset' && spec.in === 'body') {
         if (!rebuild) throw new Error('pagination: an offset in the body needs rebuild');
         Object.assign(req, rebuild(bodyPage(spec, state)));
@@ -77,6 +77,16 @@
         const v = parsers.resolvePath(last.data, spec.path);
         if (v === undefined || v === null || v === '' || rows === 0) return null;
         url = setParam(last.request.url, spec.param, v);
+      } else if (type === 'cursor-id') {
+        // While `more` says so, the batch after is at the first address plus the cursor's id, asked for with `method` and no body
+        // (ArangoDB: POST /_api/cursor gives {result, hasMore, id}, PUT /_api/cursor/{id} the next batch). The address is the same
+        // for every batch, so the pages seen are not looked at; `maxPages` ends a cursor that never runs out.
+        const id = parsers.resolvePath(last.data, spec.path);
+        if ((spec.more && !parsers.resolvePath(last.data, spec.more)) || id === undefined || id === null || id === '') return null;
+        const u = new URL(state.first);
+        u.pathname = u.pathname.replace(/\/+$/, '') + '/' + encodeURIComponent(String(id));
+        u.search = '';
+        return Object.assign({}, last.request, { url: u.toString(), method: spec.method || last.request.method, body: undefined });
       } else if (type === 'link-header') {
         const v = http.linkHeader(last.response && last.response.headers ? last.response.headers.get('Link') : null, spec.rel || 'next');
         if (!v) return null;

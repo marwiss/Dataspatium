@@ -4,11 +4,11 @@
 
 The same service as tools/db-bridge.ps1, for macOS, Linux and Windows without PowerShell: a small local HTTP
 service that Dataspatium opens from Inhämta -> "Databas via bryggan". It serves SQLite files directly, connects itself to
-MySQL and MariaDB with PyMySQL (MIT), to PostgreSQL (and PostGIS, TimescaleDB, CockroachDB ...) with pg8000 (BSD-3-Clause) and
-to Oracle with python-oracledb in thin mode (Apache-2.0 or UPL-1.0), and with pyodbc to every ODBC data source on the computer
-(SQL Server, Access ...). None of the drivers ships with the app; `pip install pymysql pg8000 oracledb` installs them, and the
-bridge says so when one is missing. A password stays in this process: it is never written to the log, and an error that
-repeats it is answered without it.
+MySQL and MariaDB with PyMySQL (MIT), to PostgreSQL (and PostGIS, TimescaleDB, CockroachDB ...) with pg8000 (BSD-3-Clause),
+to Oracle with python-oracledb in thin mode (Apache-2.0 or UPL-1.0) and to MongoDB with PyMongo (Apache-2.0), and with pyodbc to
+every ODBC data source on the computer (SQL Server, Access ...). None of the drivers ships with the app;
+`pip install pymysql pg8000 oracledb pymongo` installs them, and the bridge says so when one is missing. A password stays in this
+process: it is never written to the log, and an error that repeats it is answered without it.
 Nothing leaves the computer: it listens on 127.0.0.1 only, requires the token printed at start, answers CORS only
 for the app's origins (a page opened from a folder sends Origin "null") and is read-only unless --allow-write is
 given; even then every write needs the user's approval in the app (approved: true). Ctrl+C or POST /stop stops it.
@@ -26,12 +26,15 @@ Options: --port N (0 = random), --token T (default random), --allow-write, --max
   --allow-host H (repeatable; the hosts /fetch may reach, none by default), --max-fetch-mb N (default 50).
 
 Protocol (JSON): GET / (info), GET /sources, POST /tables {source}, POST /columns {source, table},
-  POST /rows {source, table, limit}, POST /query {source, sql, limit, approved}, GET /log, GET or POST /stop,
+  POST /rows {source, table, limit, filter, projection}, POST /query {source, sql, limit, approved}, GET /log, GET or POST /stop,
   POST /fetch {url, method, headers, body (base64)} -> {status, statusText, headers, body (base64)}.
 A source is {kind: sqlite|dsn|odbc|access|excel, ...} with path, dsn, user, password or connectionString, or
 {kind: mysql|mariadb|postgres|oracle, host, port, database, user, password} with tls (mysql, mariadb: disabled, preferred,
 required, verify_ca, verify_identity; oracle: disabled, verify_identity) or sslmode (postgres: disable, prefer, require,
-verify-ca, verify-full). GET / tells which drivers are installed (drivers: {kind: {name, ok, version, via, package}}).
+verify-ca, verify-full), or {kind: mongodb, uri, database, user, password}. For MongoDB the collections are the tables, /rows
+takes an optional JSON filter and projection (MongoDB's own, never JavaScript), and the "sql" of /query is a JSON command,
+{"find": collection, "filter", "projection", "sort", "skip", "limit"} or {"aggregate": collection, "pipeline"}.
+GET / tells which drivers are installed (drivers: {kind: {name, ok, version, via, package}}).
 """
 import argparse
 import base64
@@ -58,7 +61,7 @@ try:
 except ImportError:  # pragma: no cover - optional
     pyodbc = None
 
-VERSION = "2.7.0"
+VERSION = "2.8.0"
 
 
 def parse_args():
@@ -190,6 +193,10 @@ def scrub(text, source):
     src = source if isinstance(source, dict) else {}
     values = [str(src.get("password") or "")]
     values += re.findall(r"(?i)(?:^|;)\s*(?:pwd|password)\s*=\s*(\{(?:[^}]|\}\})*\}|[^;]*)", str(src.get("connectionString") or ""))
+    # A MongoDB address's password, as written (percent-encoded) and as a driver may repeat it.
+    m = re.match(r"(?i)^[a-z][a-z0-9+.-]*://[^:@/?#]*:([^@/?#]*)@", str(src.get("uri") or ""))
+    if m:
+        values += [m.group(1), urllib.parse.unquote(m.group(1))]
     for v in values:
         v = v.strip()
         if len(v) >= 4:
@@ -266,16 +273,18 @@ def tls_context(mode):
     return ctx
 
 
-class SqlDriver:
-    """A database the bridge connects to itself with a DB-API 2.0 driver (PEP 249). A subclass names the driver and says how
-    to connect, list the tables, quote a name and limit a table; reading, writing and the answers are the same as for ODBC.
-    A read runs in a read-only transaction where the database has one, and is rolled back."""
+class Refused(Exception):
+    """What the bridge never runs, answered with a status of its own (403) rather than as a failure."""
 
-    kinds, module, package, title, label, port = (), "", "", "", "", 0
-    QUOTE = '"'
-    TYPES = {}
-    TABLES = ""
-    READ_ONLY = ""
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+class Driver:
+    """A driver the bridge imports only when it is installed: its module, the package that installs it and how GET / describes it."""
+
+    kinds, module, package, title, label = (), "", "", "", ""
 
     def __init__(self):
         self.mod, self.tried = None, False
@@ -299,6 +308,18 @@ class SqlDriver:
         mod = self.load()
         root = (sys.modules.get(self.module.split(".")[0]) or mod) if mod is not None else None
         return {"name": self.title, "ok": mod is not None, "version": str(getattr(root, "__version__", "") or ""), "via": "python", "package": self.package}
+
+
+class SqlDriver(Driver):
+    """A database the bridge connects to itself with a DB-API 2.0 driver (PEP 249). A subclass names the driver and says how
+    to connect, list the tables, quote a name and limit a table; reading, writing and the answers are the same as for ODBC.
+    A read runs in a read-only transaction where the database has one, and is rolled back."""
+
+    port = 0
+    QUOTE = '"'
+    TYPES = {}
+    TABLES = ""
+    READ_ONLY = ""
 
     @staticmethod
     def endpoint(source, port):
@@ -490,9 +511,197 @@ DRIVERS = [MySql(), Postgres(), Oracle()]
 DRIVER_OF = {k: d for d in DRIVERS for k in d.kinds}
 
 
+class Mongo(Driver):
+    """MongoDB with PyMongo (Apache-2.0) when it is installed: the collections are the tables, and a document is a row with its
+    top-level fields as columns, nested values as JSON and ObjectId and dates as text. It reads with find (a limit, a JSON filter,
+    projection and sort) or an aggregation pipeline, never anything else. JavaScript ($where, $function, $accumulator, code
+    values) and change streams are refused always; a pipeline that writes ($out, $merge) is a write, refused while the bridge is
+    read-only and approved one by one when it is not. Filters may use Extended JSON ({"$oid": ...}, {"$date": ...}) when PyMongo's
+    bson.json_util is there."""
+
+    kinds, module, package, title, label = ("mongodb",), "pymongo", "pymongo", "PyMongo", "MongoDB"
+    REFUSED = {"$where", "$function", "$accumulator", "$changeStream"}
+    WRITES = {"$out", "$merge"}
+    SAMPLE = 100
+    MAX_TIME_MS = 60000
+
+    def __init__(self):
+        super().__init__()
+        self.json_util = None
+
+    def load(self):
+        if not self.tried and super().load() is not None:
+            try:
+                self.json_util = importlib.import_module("bson.json_util")
+            except ImportError:
+                self.json_util = None
+        return self.mod
+
+    def connect(self, source):
+        """(client, database): the database named, or the one in the address. The client is closed by the caller."""
+        mod = self.require()
+        uri = str(source.get("uri") or "").strip()
+        if not re.match(r"(?i)^mongodb(\+srv)?://", uri):
+            raise ValueError("Ange adressen till MongoDB (mongodb:// eller mongodb+srv://).")
+        kw = {"serverSelectionTimeoutMS": 15000, "connectTimeoutMS": 15000, "appname": "Dataspatium-brygga"}
+        if source.get("user"):
+            kw.update(username=str(source["user"]), password=str(source.get("password") or ""))
+        client = mod.MongoClient(uri, **kw)
+        name = str(source.get("database") or "").strip()
+        if name:
+            return client, client[name]
+        try:
+            return client, client.get_default_database()
+        except Exception:  # noqa: BLE001 - no database in the address either
+            client.close()
+            raise ValueError("Ange databasen, i fältet eller i adressen.")
+
+    def refuse(self, node):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if str(k) in self.REFUSED:
+                    raise Refused(403, "Bryggan kör aldrig JavaScript ($where, $function, $accumulator) eller ändringsströmmar ($changeStream) i MongoDB.")
+                self.refuse(v)
+        elif isinstance(node, (list, tuple)):
+            for v in node:
+                self.refuse(v)
+        elif type(node).__name__ in ("Code", "CodeWithScope"):
+            raise Refused(403, "Bryggan kör aldrig JavaScript ($where, $function, $accumulator) eller ändringsströmmar ($changeStream) i MongoDB.")
+
+    def writes(self, node):
+        if isinstance(node, dict):
+            return any(str(k) in self.WRITES or self.writes(v) for k, v in node.items())
+        if isinstance(node, (list, tuple)):
+            return any(self.writes(v) for v in node)
+        return False
+
+    def parse(self, value, what, kind=dict):
+        """JSON text, or an object from the app, as MongoDB's own (Extended JSON when bson is there), checked for JavaScript."""
+        if value is None or value == "":
+            return None
+        try:
+            if self.json_util is not None:
+                value = self.json_util.loads(value if isinstance(value, str) else json.dumps(value))
+            elif isinstance(value, str):
+                value = json.loads(value)
+        except Exception as err:  # noqa: BLE001 - JSON or Extended JSON that does not parse
+            raise ValueError("%s är inte giltig JSON: %s" % (what, err))
+        if not isinstance(value, kind):
+            raise ValueError("%s ska vara %s i JSON." % (what, "ett objekt" if kind is dict else "en lista"))
+        self.refuse(value)
+        return value
+
+    def command(self, text):
+        """("find" or "aggregate", the command) of a query in MongoDB's own JSON command form."""
+        cmd = self.parse(text, "Frågan")
+        if cmd and cmd.get("find"):
+            return "find", cmd
+        if cmd and cmd.get("aggregate"):
+            if not isinstance(cmd.get("pipeline"), list):
+                raise ValueError("aggregate behöver en pipeline, en lista med steg.")
+            return "aggregate", cmd
+        raise ValueError('En fråga till MongoDB är ett JSON-kommando: {"find": "samling", "filter": {...}} eller {"aggregate": "samling", "pipeline": [...]}.')
+
+    def is_write(self, text):
+        kind, cmd = self.command(text)
+        return kind == "aggregate" and self.writes(cmd["pipeline"])
+
+    @staticmethod
+    def plain(v):
+        """A value that is not JSON (ObjectId, dates, Decimal128, bytes) as the bridge answers it."""
+        return convert(v.to_decimal()) if hasattr(v, "to_decimal") else convert(v)
+
+    @staticmethod
+    def value(v):
+        return json.dumps(v, ensure_ascii=False, default=Mongo.plain) if isinstance(v, (dict, list, tuple)) else Mongo.plain(v)
+
+    @staticmethod
+    def type_of(v):
+        if hasattr(v, "to_decimal"):
+            return "Decimal"
+        return "String" if isinstance(v, (dict, list, tuple)) else type_name(v)
+
+    def table(self, docs, limit):
+        """Documents -> {columns, rows, truncated}: the fields in the order first seen, a column's type from its first value."""
+        names, seen, samples, rows, truncated = [], set(), {}, [], False
+        for d in docs:
+            if len(rows) >= limit:
+                truncated = True
+                break
+            row = {}
+            for k, v in (d if isinstance(d, dict) else {"value": d}).items():
+                k = str(k)
+                if k not in seen:
+                    seen.add(k)
+                    names.append(k)
+                if k not in samples and v is not None:
+                    samples[k] = v
+                row[k] = self.value(v)
+            rows.append(row)
+        return {"columns": [{"name": k, "type": self.type_of(samples[k]) if k in samples else "String"} for k in names], "rows": [[r.get(k) for k in names] for r in rows], "truncated": truncated}
+
+    def tables(self, source):
+        client, db = self.connect(source)
+        try:
+            kinds_of = {"view": "VIEW", "timeseries": "TIMESERIES"}
+            out = [{"name": str(c.get("name")), "type": kinds_of.get(str(c.get("type") or ""), "TABLE")} for c in db.list_collections() if not str(c.get("name") or "").startswith("system.")]
+            return sorted(out, key=lambda t: t["name"])
+        finally:
+            client.close()
+
+    def columns(self, source, table):
+        """The fields of the first documents (SAMPLE), as a collection has no columns of its own."""
+        client, db = self.connect(source)
+        try:
+            sample = self.table(db[str(table)].find({}, None, limit=self.SAMPLE, max_time_ms=self.MAX_TIME_MS), self.SAMPLE)
+        finally:
+            client.close()
+        return [dict(c, nullable=True) for c in sample["columns"]]
+
+    def find(self, source, table, limit, flt=None, projection=None, sort=None, skip=0):
+        """find with one document more than the limit, so that a large collection is not read whole."""
+        client, db = self.connect(source)
+        try:
+            kw = {"limit": limit + 1, "max_time_ms": self.MAX_TIME_MS}
+            if sort:
+                kw["sort"] = list(sort.items())
+            if skip:
+                kw["skip"] = max(0, int(skip))
+            return self.table(db[str(table)].find(flt or {}, projection or None, **kw), limit)
+        finally:
+            client.close()
+
+    def rows(self, source, table, limit, flt=None, projection=None):
+        return self.find(source, table, limit, self.parse(flt, "Filtret"), self.parse(projection, "Projektionen"))
+
+    def query(self, source, text, limit, write=False):
+        kind, cmd = self.command(text)
+        coll = str(cmd.get(kind))
+        if kind == "find":
+            n = max(1, min(limit, int(cmd["limit"]))) if cmd.get("limit") else limit
+            for part in ("filter", "projection", "sort"):
+                if cmd.get(part) is not None and not isinstance(cmd.get(part), dict):
+                    raise ValueError("%s ska vara ett objekt i JSON." % part)
+            return self.find(source, coll, n, cmd.get("filter"), cmd.get("projection"), cmd.get("sort"), cmd.get("skip") or 0)
+        pipeline = list(cmd["pipeline"])
+        client, db = self.connect(source)
+        try:
+            if write:
+                # $out and $merge write where the pipeline says and give no count back.
+                for _doc in db[coll].aggregate(pipeline, maxTimeMS=self.MAX_TIME_MS):
+                    pass
+                return {"affected": -1}
+            return self.table(db[coll].aggregate(pipeline + [{"$limit": limit + 1}], maxTimeMS=self.MAX_TIME_MS), limit)
+        finally:
+            client.close()
+
+
+MONGO = Mongo()
+
+
 def kinds():
     """The kinds of source this bridge can open now."""
-    return ["sqlite"] + (["dsn", "odbc", "access", "excel"] if pyodbc else []) + [k for d in DRIVERS if d.load() is not None for k in d.kinds]
+    return ["sqlite"] + (["dsn", "odbc", "access", "excel"] if pyodbc else []) + [k for d in DRIVERS + [MONGO] if d.load() is not None for k in d.kinds]
 
 
 class Commands:
@@ -690,7 +899,7 @@ class Bridge:
     # ---- endpoints ----
     def info(self):
         return {"name": "Dataspatium-databasbrygga", "version": VERSION, "platform": sys.platform, "allowWrite": self.allow_write, "kinds": kinds(), "maxRows": self.max_rows, "pyodbc": bool(pyodbc),
-                "drivers": {k: d.describe() for d in DRIVERS for k in d.kinds}, "commands": bool(self.commands), "fetch": True, "allowHosts": self.allow_hosts}
+                "drivers": {k: d.describe() for d in DRIVERS + [MONGO] for k in d.kinds}, "commands": bool(self.commands), "fetch": True, "allowHosts": self.allow_hosts}
 
     def fetch(self, request):
         """POST /fetch: the go-between. The log has the host and the path, never the query, headers or body."""
@@ -725,7 +934,13 @@ class Bridge:
                 pass
         return out
 
+    @staticmethod
+    def mongo(source):
+        return (source or {}).get("kind") == "mongodb"
+
     def tables(self, source):
+        if self.mongo(source):
+            return MONGO.tables(source)
         kind, cn = self.connect(source)
         try:
             if isinstance(kind, SqlDriver):
@@ -746,6 +961,8 @@ class Bridge:
             self.close(kind, cn)
 
     def columns(self, source, table):
+        if self.mongo(source):
+            return MONGO.columns(source, table)
         kind, cn = self.connect(source)
         try:
             cur = cn.cursor()
@@ -794,7 +1011,10 @@ class Bridge:
             types.append({"name": name, "type": t})
         return {"columns": types, "rows": rows, "truncated": truncated}
 
-    def rows(self, source, table, limit):
+    def rows(self, source, table, limit, flt=None, projection=None):
+        """A table's first rows; a MongoDB collection's with an optional filter and projection."""
+        if self.mongo(source):
+            return MONGO.rows(source, table, limit, flt, projection)
         kind, cn = self.connect(source)
         try:
             # The bridge's own drivers ask for one row more than the limit, so that a large table is not read whole.
@@ -804,23 +1024,28 @@ class Bridge:
             self.close(kind, cn)
 
     def query(self, source, sql, limit, approved):
-        write = not read_only(sql)
+        """Own SQL, or for MongoDB a JSON command; a write is refused while read-only and runs only when approved."""
+        mongo = self.mongo(source)
+        write = MONGO.is_write(sql) if mongo else not read_only(sql)
         if write and not self.allow_write:
             return 403, {"error": "Bryggan är skrivskyddad; starta med --allow-write för att tillåta ändringar"}
         if write and not approved:
             return 428, {"error": "Skrivning kräver användarens godkännande (approved: true)", "sql": sql}
-        kind, cn = self.connect(source, write)
-        try:
-            if write:
-                cur = cn.cursor()
-                cur.execute(sql)
-                n = cur.rowcount
-                cn.commit()
-                result = {"affected": n}
-            else:
-                result = self.read(kind, cn, sql, limit)
-        finally:
-            self.close(kind, cn)
+        if mongo:
+            result = MONGO.query(source, sql, limit, write)
+        else:
+            kind, cn = self.connect(source, write)
+            try:
+                if write:
+                    cur = cn.cursor()
+                    cur.execute(sql)
+                    n = cur.rowcount
+                    cn.commit()
+                    result = {"affected": n}
+                else:
+                    result = self.read(kind, cn, sql, limit)
+            finally:
+                self.close(kind, cn)
         with self.lock:
             # The kind and the start of the statement; never the source's address, user or password.
             self.log.append({"at": datetime.datetime.now().isoformat(timespec="seconds"), "kind": (source or {}).get("kind"), "sql": sql[:120], "write": write})
@@ -941,7 +1166,7 @@ def make_handler(bridge, token, allow_origins, server_box):
                 elif self.path == "/columns":
                     self.send_json(200, {"columns": bridge.columns(b.get("source"), b.get("table"))})
                 elif self.path == "/rows":
-                    self.send_json(200, bridge.rows(b.get("source"), b.get("table"), limit))
+                    self.send_json(200, bridge.rows(b.get("source"), b.get("table"), limit, b.get("filter"), b.get("projection")))
                 elif self.path == "/query":
                     sql = str(b.get("sql") or "")
                     if not sql.strip():
@@ -972,6 +1197,8 @@ def make_handler(bridge, token, allow_origins, server_box):
                     threading.Thread(target=server_box[0].shutdown, daemon=True).start()
                 else:
                     self.send_json(404, {"error": "Okänd sökväg " + self.path})
+            except Refused as err:
+                self.send_json(err.status, {"error": str(err)})
             except Exception as err:  # noqa: BLE001 - reported to the app, without the source's password
                 self.send_json(500, {"error": scrub(err, b.get("source") if isinstance(b, dict) else None)})
 
@@ -1002,7 +1229,7 @@ def main():
         print("Kommandon TILLÅTNA (--allow-commands): program på datorn kan köra appens kommandon när Styrning utifrån är på i appen.")
     if not pyodbc:
         print("pyodbc saknas: ODBC-källor kräver det (pip install pyodbc).")
-    missing = [d for d in DRIVERS if d.load() is None]
+    missing = [d for d in DRIVERS + [MONGO] if d.load() is None]
     if missing:
         print("Drivrutiner som saknas: %s. Installera dem med: pip install %s" % (", ".join("%s (%s)" % (d.title, d.label) for d in missing), " ".join(d.package for d in missing)))
     sys.stdout.flush()

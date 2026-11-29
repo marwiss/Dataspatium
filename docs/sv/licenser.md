@@ -95,8 +95,8 @@ Lantmäteriets användningsvillkor för värdefulla datamängder, som ber om pro
 och licensen; kartans hörn visar därför "Ortofoto © Lantmäteriet (år), bearbetad för kartan (CC BY 4.0)".
 
 Databasbryggans drivrutiner följer inte heller med i appen. Den som kör Python-bryggan installerar dem själv när de behövs (`pip
-install pymysql pg8000 oracledb`), och bryggan importerar dem bara när de finns: PyMySQL (MIT), pg8000 (BSD-3-Clause) och
-python-oracledb (Apache-2.0 eller UPL-1.0). PowerShell-bryggan använder de ODBC-drivrutiner som redan är installerade på datorn,
+install pymysql pg8000 oracledb pymongo`), och bryggan importerar dem bara när de finns: PyMySQL (MIT), pg8000 (BSD-3-Clause),
+python-oracledb (Apache-2.0 eller UPL-1.0) och PyMongo (Apache-2.0, med sitt bson och dnspython, ISC, som den drar in). PowerShell-bryggan använder de ODBC-drivrutiner som redan är installerade på datorn,
 under sina egna villkor. Se [kallor.md](kallor.md#bryggans-drivrutiner).
 
 ## Dataregium och Dataspatium
