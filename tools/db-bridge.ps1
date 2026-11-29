@@ -35,6 +35,12 @@ Protocol (JSON): GET / (info), GET /sources (DSNs, ODBC drivers, OLE DB provider
   which drivers it found (drivers: {kind: {name, ok, version, via, package}}). A password is never logged, and an error that
   repeats it is answered without it. MongoDB (kind mongodb) needs the Python bridge with PyMongo; this bridge says so in
   drivers (needs: python) and when a MongoDB source is opened.
+  With -AllowEdit (as --allow-edit in the Python bridge): POST /edit {app: freecad|bonsai, name, bytes (base64)} writes the model
+  into the bridge's own work folder under a cleaned name and starts FreeCAD (the BIM workbench, NativeIFC) or Blender with Bonsai
+  with it, without a shell; GET /edit/<id> -> {id, app, name, path, state: open|closed, closedBy, saves, mtime, size},
+  GET /edit/<id>/file -> {name, saves, mtime, size, bytes (base64)}, POST /edit/<id>/close. Only these two programs, found in
+  their usual places or given with -FreeCAD and -Blender; the page never names a program, a command or a path. Without the
+  switch these answer 403.
 #>
 param(
   [int]$Port = 0,
@@ -44,10 +50,13 @@ param(
   [int]$MaxRows = 100000,
   [string[]]$AllowHosts = @(),
   [int]$MaxFetchMb = 50,
-  [switch]$AllowCommands
+  [switch]$AllowCommands,
+  [switch]$AllowEdit,
+  [string]$FreeCAD = "",
+  [string]$Blender = ""
 )
 $ErrorActionPreference = "Stop"
-$Version = "2.8.0"
+$Version = "2.9.0"
 # MySQL, MariaDB and PostgreSQL go through the ODBC driver installed for this process's bitness, when there is one.
 $OdbcNames = @()
 try { $OdbcNames = @(Get-OdbcDriver -Platform $(if ([Environment]::Is64BitProcess) { "64-bit" } else { "32-bit" }) | ForEach-Object { [string]$_.Name }) } catch { }
@@ -84,6 +93,138 @@ Write-Output "Klistra in adressen och token i appen under Inhämta -> Databas vi
 if ($AllowHosts.Count -gt 0) { Write-Output ("Hämtar via bryggan från: " + ($AllowHosts -join ", ")) }
 if ($AllowWrite) { Write-Output "Skrivning TILLÅTEN (-AllowWrite); varje skrivning kräver ändå godkännande i appen." } else { Write-Output "Skrivskyddad: bara SELECT." }
 if ($AllowCommands) { Write-Output "Kommandon TILLÅTNA (-AllowCommands): program på datorn kan köra appens kommandon när Styrning utifrån är på i appen." }
+
+# ---- a model opened in FreeCAD or Blender with Bonsai (-AllowEdit) ----
+# The app names one of the two ("freecad" or "bonsai"), never a program, a command or a path.
+function Get-NaturalKey([string]$s) { return [regex]::Replace($s.ToLowerInvariant(), '\d+', { param($m) $m.Value.PadLeft(10, '0') }) }
+function Find-Program([string]$given, [string[]]$places, [string[]]$commands) {
+  if ($given) { if (Test-Path -LiteralPath $given -PathType Leaf) { return (Resolve-Path -LiteralPath $given).Path }; return $null }
+  foreach ($p in $places) {
+    $hit = @(Get-ChildItem -Path $p -ErrorAction SilentlyContinue | Sort-Object { Get-NaturalKey $_.FullName } -Descending)
+    if ($hit.Count -gt 0) { return $hit[0].FullName }
+  }
+  foreach ($c in $commands) { $cmd = @(Get-Command $c -CommandType Application -ErrorAction SilentlyContinue); if ($cmd.Count -gt 0) { return $cmd[0].Path } }
+  return $null
+}
+$EditApps = @{
+  freecad = @{ label = "FreeCAD"; flag = "-FreeCAD"; path = $null }
+  bonsai = @{ label = "Blender"; flag = "-Blender"; path = $null }
+}
+$Edits = @{ Root = $null; Items = @{}; Seq = 0 }
+if ($AllowEdit) {
+  $pf = [Environment]::GetFolderPath("ProgramFiles"); $la = [Environment]::GetFolderPath("LocalApplicationData")
+  $EditApps.freecad.path = Find-Program $FreeCAD @((Join-Path $pf "FreeCAD*\bin\FreeCAD.exe"), (Join-Path $la "Programs\FreeCAD*\bin\FreeCAD.exe")) @("FreeCAD.exe", "freecad")
+  $EditApps.bonsai.path = Find-Program $Blender @((Join-Path $pf "Blender Foundation\Blender*\blender.exe")) @("blender.exe", "blender")
+  $Edits.Root = Join-Path ([IO.Path]::GetTempPath()) ("dataspatium-edit-" + [Guid]::NewGuid().ToString("N").Substring(0, 10))
+  [void](New-Item -ItemType Directory -Path $Edits.Root)
+  $Edits.Root = (Resolve-Path -LiteralPath $Edits.Root).Path
+  $found = @("freecad", "bonsai" | ForEach-Object { $a = $EditApps[$_]; $a.label + ": " + $(if ($a.path) { $a.path } else { "hittades inte (" + $a.flag + ")" }) }) -join ", "
+  Write-Output ("Redigering TILLÅTEN (-AllowEdit): appen kan öppna en modell i FreeCAD eller Blender med Bonsai. " + $found)
+  Write-Output ("Arbetsmapp: " + $Edits.Root)
+}
+$FreeCadMacro = @'
+# Dataspatium: opens the model with the BIM workbench (NativeIFC) of FreeCAD 1.x.
+import FreeCAD
+import FreeCADGui
+try:
+    FreeCADGui.activateWorkbench("BIMWorkbench")
+except Exception as err:
+    FreeCAD.Console.PrintWarning("Dataspatium: the BIM workbench did not start: %s\n" % err)
+from nativeifc import ifc_import
+ifc_import.open({0})
+'@
+$BlenderExpr = "import bpy; bpy.app.timers.register(lambda: bpy.ops.bim.load_project(filepath={0}) and None, first_interval=1.0)"
+# A Python string literal in single quotes, as the Python bridge writes it.
+function ConvertTo-PyLiteral([string]$s) { return "'" + $s.Replace('\', '\\').Replace("'", "\'") + "'" }
+function Get-SafeName([string]$name) {
+  $base = (([string]$name) -split '[\\/]')[-1]
+  $base = $base -replace '(?i)\.ifc$', ''
+  $base = $base -replace '[^\w .-]+', '_'
+  $base = ($base -replace '\s+', ' ').Trim(' ', '.')
+  if ($base.Length -gt 80) { $base = $base.Substring(0, 80).Trim(' ', '.') }
+  if ($base -eq '' -or ($base.Split('.')[0] -match '^(?i)(con|prn|aux|nul|com\d|lpt\d)$')) { $base = 'modell' }
+  return $base + '.ifc'
+}
+function Get-EditItem([string]$id) { if ($id -notmatch '^e\d+-[0-9a-f]{8}$') { return $null }; return $Edits.Items[$id] }
+# The program's state and the saves since the last look; a change of the file's time or size that has settled for a second is one save.
+function Update-EditItem($it) {
+  if ($null -eq $it.closedBy -and $it.proc.HasExited) { $it.closedBy = "program" }
+  if ($it.closedBy -eq "app") { return }
+  $f = Get-Item -LiteralPath $it.path -ErrorAction SilentlyContinue
+  if ($null -eq $f) { return }
+  $sig = [string]$f.LastWriteTimeUtc.Ticks + ":" + [string]$f.Length
+  if ($sig -ne $it.seen -and ((Get-Date).ToUniversalTime() - $f.LastWriteTimeUtc).TotalSeconds -ge 1) {
+    $it.seen = $sig; $it.saves++; $it.mtime = $f.LastWriteTime.ToString("s"); $it.size = $f.Length
+  }
+}
+function Get-EditState($it) {
+  return @{ id = $it.id; app = $it.app; name = $it.name; path = $it.path; state = $(if ($null -eq $it.closedBy) { "open" } else { "closed" }); closedBy = $it.closedBy; saves = $it.saves; mtime = $it.mtime; size = $it.size; started = $it.started }
+}
+function Start-Edit($ctx, $body, [string]$fileBytes) {
+  $app = [string]$body.app
+  if (-not $EditApps.ContainsKey($app)) { Send-Json $ctx 400 @{ error = "Okänt program: bryggan öppnar bara freecad eller bonsai" }; return }
+  $spec = $EditApps[$app]
+  if (-not $spec.path) { Send-Json $ctx 409 @{ error = ($spec.label + " hittades inte på datorn. Starta bryggan med " + $spec.flag + " och sökvägen till programmet.") }; return }
+  $data = $null
+  try { $data = [Convert]::FromBase64String($fileBytes) } catch { Send-Json $ctx 400 @{ error = "Filen ska vara base64" }; return }
+  if ($data.Length -eq 0) { Send-Json $ctx 400 @{ error = "Filen är tom" }; return }
+  $Edits.Seq++
+  $id = "e" + $Edits.Seq + "-" + ([Guid]::NewGuid().ToString("N").Substring(0, 8))
+  $folder = Join-Path $Edits.Root $id
+  $path = Join-Path $folder (Get-SafeName ([string]$body.name))
+  if ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($path)) -ne [IO.Path]::GetFullPath($folder)) { Send-Json $ctx 400 @{ error = "Filnamnet går inte att använda" }; return }
+  [void](New-Item -ItemType Directory -Path $folder)
+  [IO.File]::WriteAllBytes($path, $data)
+  $psi = New-Object System.Diagnostics.ProcessStartInfo
+  $psi.FileName = $spec.path; $psi.UseShellExecute = $false; $psi.WorkingDirectory = $folder
+  if ($app -eq "freecad") {
+    $macro = Join-Path $folder "oppna.FCMacro"
+    [IO.File]::WriteAllText($macro, $FreeCadMacro.Replace("{0}", (ConvertTo-PyLiteral $path)), (New-Object Text.UTF8Encoding $false))
+    $psi.Arguments = '"' + $macro + '"'
+  } else {
+    $psi.Arguments = '--python-expr "' + $BlenderExpr.Replace("{0}", (ConvertTo-PyLiteral $path)) + '"'
+  }
+  try { $proc = [System.Diagnostics.Process]::Start($psi) } catch {
+    Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
+    Send-Json $ctx 500 @{ error = ("Kunde inte starta " + $spec.label + ": " + $_.Exception.Message) }; return
+  }
+  $f = Get-Item -LiteralPath $path
+  $it = @{ id = $id; app = $app; name = [IO.Path]::GetFileName($path); path = $path; folder = $folder; proc = $proc; seen = ([string]$f.LastWriteTimeUtc.Ticks + ":" + [string]$f.Length); saves = 0; mtime = $null; size = $f.Length; closedBy = $null; started = (Get-Date).ToString("s") }
+  $Edits.Items[$id] = $it
+  Send-Json $ctx 201 (Get-EditState $it)
+}
+function Invoke-EditRoute($ctx, $method, $path, $body, [string]$fileBytes) {
+  if ($method -eq "POST" -and $path -eq "/edit") { Start-Edit $ctx $body $fileBytes; return }
+  $rest = if ($path.Length -gt 6) { $path.Substring(6) } else { "" }
+  if ($method -eq "POST" -and $rest -like "*/close") {
+    $it = Get-EditItem ($rest.Substring(0, $rest.Length - 6))
+    if ($null -eq $it) { Send-Json $ctx 404 @{ error = "Okänd redigering " + $rest }; return }
+    Update-EditItem $it
+    $ended = $it.proc.HasExited
+    $it.closedBy = "app"
+    if ($ended) { Remove-Item -LiteralPath $it.folder -Recurse -Force -ErrorAction SilentlyContinue }
+    $out = Get-EditState $it; $out.removed = [bool]$ended
+    Send-Json $ctx 200 $out; return
+  }
+  if ($method -eq "GET" -and $rest -like "*/file") {
+    $it = Get-EditItem ($rest.Substring(0, $rest.Length - 5))
+    if ($null -eq $it) { Send-Json $ctx 404 @{ error = "Okänd redigering " + $rest }; return }
+    Update-EditItem $it
+    if ($it.closedBy -eq "app") { Send-Json $ctx 410 @{ error = "Redigeringen är avslutad" }; return }
+    $data = [IO.File]::ReadAllBytes($it.path)
+    # Written by hand: a large model's base64 is one string, which ConvertTo-Json would only slow down.
+    $mtime = if ($it.mtime) { '"' + $it.mtime + '"' } else { "null" }
+    $json = '{"name":' + (ConvertTo-Json ([string]$it.name) -Compress) + ',"saves":' + $it.saves + ',"mtime":' + $mtime + ',"size":' + $data.Length + ',"bytes":"' + [Convert]::ToBase64String($data) + '"}'
+    Send-Text $ctx 200 $json; return
+  }
+  if ($method -eq "GET") {
+    $it = Get-EditItem $rest
+    if ($null -eq $it) { Send-Json $ctx 404 @{ error = "Okänd redigering " + $rest }; return }
+    Update-EditItem $it
+    Send-Json $ctx 200 (Get-EditState $it); return
+  }
+  Send-Json $ctx 404 @{ error = "Okänd sökväg " + $path }
+}
 
 # ---- the command queue (-AllowCommands): programs on this computer -> the app that has Styrning utifrån on ----
 $Commands = @{ Catalog = $null; Seen = [DateTime]::MinValue; Queue = New-Object System.Collections.ArrayList; Items = @{}; Seq = 0 }
@@ -142,6 +283,14 @@ function Invoke-CommandRoute($ctx, $method, $path, $body) {
 
 function Send-Json($ctx, $status, $obj) {
   $json = $obj | ConvertTo-Json -Depth 8 -Compress
+  $buf = [Text.Encoding]::UTF8.GetBytes($json)
+  $ctx.Response.StatusCode = $status
+  $ctx.Response.ContentType = "application/json; charset=utf-8"
+  $ctx.Response.ContentLength64 = $buf.Length
+  $ctx.Response.OutputStream.Write($buf, 0, $buf.Length)
+  $ctx.Response.OutputStream.Close()
+}
+function Send-Text($ctx, $status, [string]$json) {
   $buf = [Text.Encoding]::UTF8.GetBytes($json)
   $ctx.Response.StatusCode = $status
   $ctx.Response.ContentType = "application/json; charset=utf-8"
@@ -490,15 +639,25 @@ while ($listener.IsListening) {
     $auth = $req.Headers["Authorization"]
     if ($auth -ne ("Bearer " + $Token)) { Send-Json $ctx 401 @{ error = "Fel eller saknad token" }; continue }
     $path = $req.Url.AbsolutePath
+    $isEdit = ($path -eq "/edit" -or $path -like "/edit/*")
+    if ($isEdit -and -not $AllowEdit) { Send-Json $ctx 403 @{ error = "Bryggan startades utan -AllowEdit: den öppnar inga modeller i andra program" }; continue }
+    if ($isEdit -and $req.ContentLength64 -gt (1024MB * 4 / 3 + 1024)) { Send-Json $ctx 413 @{ error = "Modellen är större än 1024 MB" }; continue }
     $body = $null
-    if ($req.HasEntityBody) { $sr = New-Object IO.StreamReader($req.InputStream, $req.ContentEncoding); $text = $sr.ReadToEnd(); $sr.Close(); if ($text.Trim() -ne "") { $body = $text | ConvertFrom-Json } }
+    $fileBytes = ""
+    if ($req.HasEntityBody) {
+      $sr = New-Object IO.StreamReader($req.InputStream, $req.ContentEncoding); $text = $sr.ReadToEnd(); $sr.Close()
+      # A model's base64 is taken out before the rest is read as JSON, so that ConvertFrom-Json only meets the small fields.
+      if ($isEdit) { $m = [regex]::Match($text, '"bytes"\s*:\s*"([A-Za-z0-9+/=]*)"'); if ($m.Success) { $fileBytes = $m.Groups[1].Value; $text = $text.Remove($m.Index, $m.Length).Insert($m.Index, '"bytes":""') } }
+      if ($text.Trim() -ne "") { $body = $text | ConvertFrom-Json }
+    }
+    if ($isEdit) { Invoke-EditRoute $ctx $req.HttpMethod $path $body $fileBytes; continue }
     if ($path -eq "/commands" -or $path -like "/commands/*") {
       if (-not $AllowCommands) { Send-Json $ctx 403 @{ error = "Bryggan startades utan -AllowCommands" }; continue }
       Invoke-CommandRoute $ctx $req.HttpMethod $path $body
       continue
     }
     switch ($path) {
-      "/" { Send-Json $ctx 200 @{ name = "Dataspatium-databasbrygga"; version = $Version; platform = "windows"; allowWrite = [bool]$AllowWrite; kinds = $Kinds; drivers = $DriverInfo; maxRows = $MaxRows; fetch = $true; commands = [bool]$AllowCommands; allowHosts = $AllowHosts } }
+      "/" { Send-Json $ctx 200 @{ name = "Dataspatium-databasbrygga"; version = $Version; platform = "windows"; allowWrite = [bool]$AllowWrite; kinds = $Kinds; drivers = $DriverInfo; maxRows = $MaxRows; fetch = $true; commands = [bool]$AllowCommands; allowHosts = $AllowHosts; edit = $(if ($AllowEdit) { @{ freecad = [bool]$EditApps.freecad.path; bonsai = [bool]$EditApps.bonsai.path } } else { $false }) } }
       "/sources" { Send-Json $ctx 200 (Get-Sources) }
       "/tables" { $cn = Open-Connection $body.source; try { $t = @(if (Get-Dialect $body.source) { Get-DialectTables $cn $body.source } else { Get-Tables $cn }); Send-Json $ctx 200 @{ tables = $t; count = $t.Count } } finally { $cn.Close() } }
       "/columns" { $cn = Open-Connection $body.source; try { $c = @(Get-Columns $cn ([string]$body.table) $body.source); Send-Json $ctx 200 @{ columns = $c } } finally { $cn.Close() } }
@@ -542,5 +701,10 @@ while ($listener.IsListening) {
     $src = $null; if ($body) { $src = $body.source }
     try { Send-Json $ctx 500 @{ error = (Remove-Secret $message $src) } } catch { }
   }
+}
+# The folders of edits whose program has ended; a program still open keeps its file.
+if ($AllowEdit) {
+  foreach ($it in $Edits.Items.Values) { if ($it.proc.HasExited) { Remove-Item -LiteralPath $it.folder -Recurse -Force -ErrorAction SilentlyContinue } }
+  if (@(Get-ChildItem -LiteralPath $Edits.Root -Force -ErrorAction SilentlyContinue).Count -eq 0) { Remove-Item -LiteralPath $Edits.Root -Force -ErrorAction SilentlyContinue }
 }
 Write-Output "Bryggan har stoppats."

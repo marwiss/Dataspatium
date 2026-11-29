@@ -177,6 +177,24 @@ you have approved it or five minutes have passed.
 `python tools/check_bridge.py` tries the queue, the command line and MCP without a
 browser.
 
+### Opening models in FreeCAD and Bonsai
+
+Started with `--allow-edit` (`-AllowEdit`), the bridge can open an IFC model from Bearbeta in FreeCAD or in Blender with Bonsai on the
+computer and hand the file back every time it is saved, which the app takes in as a new version when you say yes (see
+[Open in FreeCAD and Bonsai](cad-bim.md#open-in-freecad-and-bonsai)). The bridge looks for the programs in the usual places on Windows,
+macOS and Linux; a program elsewhere is given with `--freecad <path>` and `--blender <path>` (`-FreeCAD` and `-Blender`). At start the
+bridge says which programs it found and where the work folder is.
+
+```
+python tools/db_bridge.py --allow-edit
+python tools/db_bridge.py --allow-edit --freecad "D:\Programs\FreeCAD 1.0\bin\FreeCAD.exe"
+```
+
+`POST /edit` {app: `freecad` or `bonsai`, name, bytes} writes the file into a folder of its own under the work folder and starts the
+program, `GET /edit/<id>` gives the state (open or closed, saved n times with time and size), `GET /edit/<id>/file` the saved file and
+`POST /edit/<id>/close` ends the edit. Without the flag the routes answer 403.
+`python tools/check_bridge.py edits` tries them without starting any program.
+
 ### Security
 
 - The bridge answers on 127.0.0.1 only, requires the token in every call and allows CORS only for the app's own addresses.
@@ -188,6 +206,9 @@ browser.
 - Tokens and passwords are kept in the session or encrypted with a passphrase, never in clear text and never in
   shared configurations. A database's password leaves the app only in the call to the bridge on 127.0.0.1 and stays in the
   bridge's process; when a driver repeats it in an error message, both the bridge and the app take it out.
+- With `--allow-edit` the bridge starts only FreeCAD or Blender, without a shell and with a fixed command line; the app only chooses
+  between the two and can never name a program, a command or a path. The file name is cleaned, the file is written only in the
+  bridge's work folder, and the bridge never closes the program.
 
 ### Troubleshooting
 
@@ -201,7 +222,7 @@ browser.
 - *The server does not encrypt the connection*: choose `preferred` or `prefer`, or turn on TLS in the database.
 - Execution policy: the script is started with `-ExecutionPolicy Bypass`, like the app's test tools, so no
   settings need changing.
-- An IT department can review the scripts (`tools/db-bridge.ps1` and `tools/db_bridge.py`, about 550 and 1,250 lines) and
+- An IT department can review the scripts (`tools/db-bridge.ps1` and `tools/db_bridge.py`, about 700 and 1,500 lines) and
   start them with a fixed port and token. `python tools/check_bridge.py` tries the Python bridge's drivers against fake
   drivers, without databases.
 

@@ -8,15 +8,23 @@ modes, PostGIS geometry as WKT, and the password that reaches the driver but nev
 fake of PyMongo's interface: collections, sampled fields, find with a filter and a projection, JSON commands, JavaScript refused,
 a pipeline that writes refused or approved, nested values as JSON and the address's password kept out of answers and the log.
 No database is started.
-Then it starts a bridge with --allow-commands, registers a small catalog as the app would, answers the commands it is handed,
-and drives tools/dataspatium.py (list, run, cancel, plan and mcp) against it. Standard library only.
+Then the edits of a model in FreeCAD or Blender with Bonsai (--allow-edit) in this process, with the program's start stubbed so
+that no program runs: 403 without the flag, the cleaned file name inside the work folder, the commands the two programs get, the
+saves counted once they have settled, the saved file, the program's end and the close.
+Then it starts a bridge with --allow-commands and --allow-edit, registers a small catalog as the app would, answers the commands
+it is handed, and drives tools/dataspatium.py (list, run, cancel, plan and mcp) against it; its edits start this Python in
+place of FreeCAD and Blender, which ends at once without doing anything, and the check saves the file itself. Standard library
+only.
 
 Usage:
     python tools/check_bridge.py            # the Python bridge (tools/db_bridge.py), with the drivers
     python tools/check_bridge.py ps         # the PowerShell bridge (tools/db-bridge.ps1), on Windows
     python tools/check_bridge.py drivers    # only the drivers
+    python tools/check_bridge.py edits      # only the edits, with the program's start stubbed
 """
 import argparse
+import ast
+import base64
 import datetime
 import decimal
 import importlib.util
@@ -28,6 +36,7 @@ import socket
 import ssl
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import types
@@ -457,6 +466,210 @@ def check_drivers():
         server.server_close()
 
 
+IFC = b"ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n#1=IFCPROJECT('0Dataspatium000000001',$,'Hus',$,$,$,$,$,$);\nENDSEC;\nEND-ISO-10303-21;\n"
+
+
+def saved(path, data, age=5.0):
+    """The file as a program saves it, its time set back so that the save has settled."""
+    with open(path, "wb") as fh:
+        fh.write(data)
+    past = time.time() - age
+    os.utime(path, (past, past))
+
+
+def b64(data):
+    return base64.b64encode(data).decode("ascii")
+
+
+def check_edits():
+    """The edits in this process, through the bridge's HTTP handler, with the program's start stubbed: nothing is run."""
+    spec = importlib.util.spec_from_file_location("db_bridge_edits_under_check", str(ROOT / "tools/db_bridge.py"))
+    bridge_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bridge_mod)
+    launched = []
+
+    class FakeProgram:
+        """A started program: running until the check ends it."""
+
+        def __init__(self):
+            self.code = None
+
+        def poll(self):
+            return self.code
+
+    def launch(argv, cwd):
+        if launched and launched[-1] == "fail":
+            launched.pop()
+            raise OSError("stand-in refused")
+        p = FakeProgram()
+        launched.append((argv, cwd, p))
+        return p
+
+    programs = tempfile.mkdtemp(prefix="check-edit-programs-")
+    fake = {}
+    for app, file_name in (("freecad", "FreeCAD.exe"), ("blender", "blender")):
+        fake[app] = os.path.join(programs, file_name)
+        with open(fake[app], "wb") as fh:
+            fh.write(b"not a program")
+    servers, bridges = [], []
+
+    def serve(**kw):
+        args = argparse.Namespace(allow_write=False, max_rows=1000, allow_host=None, max_fetch_mb=50, allow_commands=False, allow_edit=False, freecad="", blender="")
+        for k, v in kw.items():
+            setattr(args, k, v)
+        bridge = bridge_mod.Bridge(args)
+        if bridge.edits:
+            bridge.edits.launch = launch
+        box = [None]
+        server = ThreadingHTTPServer(("127.0.0.1", 0), bridge_mod.make_handler(bridge, TOKEN, {"null"}, box))
+        box[0] = server
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        servers.append(server)
+        bridges.append(bridge)
+        base = "http://127.0.0.1:%d" % server.server_address[1]
+        return bridge, (lambda method, path, body=None: call_at(base, method, path, body)), base
+
+    try:
+        # Without --allow-edit every route of /edit answers 403 with the reason, and the description says no.
+        _bridge, call, _base = serve()
+        status, info = call("GET", "/")
+        assert info["edit"] is False, info
+        for method, path, body in (("POST", "/edit", {"app": "freecad", "name": "Hus", "bytes": b64(IFC)}), ("GET", "/edit/e1-00000000", None), ("GET", "/edit/e1-00000000/file", None), ("POST", "/edit/e1-00000000/close", {})):
+            status, out = call(method, path, body)
+            assert status == 403 and "--allow-edit" in out["error"], (path, status, out)
+        assert not launched, "nothing started"
+
+        bridge, call, base = serve(allow_edit=True, freecad=fake["freecad"], blender=fake["blender"])
+        root = bridge.edits.root
+        status, info = call("GET", "/")
+        assert info["edit"] == {"freecad": True, "bonsai": True}, info
+        # The wrong token, an unknown program, a file that is not base64 or empty: refused, nothing started.
+        try:
+            urllib.request.urlopen(urllib.request.Request(base + "/edit/e1-00000000", headers={"Authorization": "Bearer nej"}), timeout=5)
+            raise AssertionError("no 401")
+        except urllib.error.HTTPError as e:
+            assert e.code == 401
+        for body, want in (({"app": "notepad", "bytes": b64(IFC)}, "freecad eller bonsai"), ({"app": "freecad", "bytes": "inte base64!"}, "base64"), ({"app": "freecad", "bytes": ""}, "tom")):
+            status, out = call("POST", "/edit", body)
+            assert status == 400 and want in out["error"], (body, status, out)
+        assert not launched, "nothing started"
+        # FreeCAD: the file in a folder of its own in the work folder, under its cleaned name, and FreeCAD with the macro that
+        # opens it with NativeIFC.
+        status, st = call("POST", "/edit", {"app": "freecad", "name": "..\\..\\x/../Hus 1<>.IFC", "bytes": b64(IFC)})
+        assert status == 201 and st["state"] == "open" and st["saves"] == 0 and st["name"] == "Hus 1_.ifc" and st["closedBy"] is None, (status, st)
+        path = st["path"]
+        assert os.path.commonpath([os.path.realpath(path), root]) == root and os.path.dirname(os.path.dirname(path)) == root, (path, root)
+        with open(path, "rb") as fh:
+            assert fh.read() == IFC
+        argv, cwd, program = launched[-1]
+        assert argv[0] == os.path.abspath(fake["freecad"]) and len(argv) == 2 and argv[1].endswith("oppna.FCMacro") and cwd == os.path.dirname(path), launched[-1]
+        with open(argv[1], encoding="utf-8") as fh:
+            macro = fh.read()
+        assert 'activateWorkbench("BIMWorkbench")' in macro and "from nativeifc import ifc_import" in macro, macro
+        compile(macro, "oppna.FCMacro", "exec")
+        opened = re.search(r"ifc_import\.open\((.+)\)", macro).group(1)
+        assert ast.literal_eval(opened) == path, (opened, path)
+        eid = st["id"]
+        for name, want in (("CON", "modell.ifc"), ("", "modell.ifc"), ("lpt1.backup", "modell.ifc"), ("Ändrad modell.ifc", "Ändrad modell.ifc")):
+            assert bridge_mod.safe_name(name) == want, (name, bridge_mod.safe_name(name))
+        # A save is counted once it has settled; one still being written waits for the next look.
+        status, st = call("GET", "/edit/" + eid)
+        assert status == 200 and st["saves"] == 0 and st["state"] == "open", st
+        one = IFC.replace(b"'Hus'", b"'Hus A'")
+        saved(path, one)
+        status, st = call("GET", "/edit/" + eid)
+        assert st["saves"] == 1 and st["size"] == len(one) and st["mtime"], st
+        with open(path, "wb") as fh:
+            fh.write(IFC.replace(b"'Hus'", b"'Hus B'"))
+        status, st = call("GET", "/edit/" + eid)
+        assert st["saves"] == 1, ("not settled yet", st)
+        two = IFC.replace(b"'Hus'", b"'Hus BB'")
+        saved(path, two)
+        status, st = call("GET", "/edit/" + eid)
+        assert st["saves"] == 2, st
+        status, out = call("GET", "/edit/%s/file" % eid)
+        assert status == 200 and base64.b64decode(out["bytes"]) == two and out["saves"] == 2 and out["size"] == len(two) and out["name"] == "Hus 1_.ifc", out
+        # The program ends: the edit is closed by it, and a save after that (another window of the program) still counts.
+        program.code = 0
+        status, st = call("GET", "/edit/" + eid)
+        assert st["state"] == "closed" and st["closedBy"] == "program", st
+        saved(path, one)
+        status, st = call("GET", "/edit/" + eid)
+        assert st["saves"] == 3, st
+        # The app closes it: the folder goes, since the program has ended, and the file is gone from the bridge.
+        status, st = call("POST", "/edit/%s/close" % eid, {})
+        assert status == 200 and st["closedBy"] == "app" and st["removed"] is True and not os.path.exists(os.path.dirname(path)), st
+        status, out = call("GET", "/edit/%s/file" % eid)
+        assert status == 410, (status, out)
+        for bad in ("e99-00000000", "..%2F..", "e1-zzzzzzzz"):
+            status, out = call("GET", "/edit/" + bad)
+            assert status == 404, (bad, status, out)
+        # Blender with Bonsai: one Python line that loads the file as Bonsai's project.
+        status, st = call("POST", "/edit", {"app": "bonsai", "name": "Hus's modell", "bytes": b64(IFC)})
+        assert status == 201 and st["name"] == "Hus_s modell.ifc", st
+        argv, _cwd, program = launched[-1]
+        assert argv[0] == os.path.abspath(fake["blender"]) and argv[1] == "--python-expr" and len(argv) == 3, argv
+        compile(argv[2], "expr", "exec")
+        m = re.search(r"bpy\.ops\.bim\.load_project\(filepath=('(?:[^'\\]|\\.)*')\)", argv[2])
+        assert m and ast.literal_eval(m.group(1)) == st["path"] and "bpy.app.timers.register" in argv[2], argv[2]
+        # Closed while the program is open: the file stays for the program until it ends, then the stop removes it.
+        status, out = call("POST", "/edit/%s/close" % st["id"], {})
+        assert status == 200 and out["removed"] is False and os.path.exists(st["path"]), out
+        program.code = 0
+        bridge.edits.cleanup()
+        assert not os.path.exists(st["path"]), "removed at the stop"
+        # A program that does not start leaves no folder behind.
+        launched.append("fail")
+        status, out = call("POST", "/edit", {"app": "freecad", "name": "Hus", "bytes": b64(IFC)})
+        assert status == 500 and "FreeCAD" in out["error"] and not os.listdir(root), (status, out, os.listdir(root))
+        # A program that is not on the computer is named with the flag that gives it.
+        _b, call2, _ = serve(allow_edit=True, freecad=os.path.join(programs, "saknas.exe"), blender=fake["blender"])
+        status, info = call2("GET", "/")
+        assert info["edit"] == {"freecad": False, "bonsai": True}, info
+        status, out = call2("POST", "/edit", {"app": "freecad", "name": "Hus", "bytes": b64(IFC)})
+        assert status == 409 and "--freecad" in out["error"], (status, out)
+        _b.edits.cleanup()
+        print("check_bridge edits: ok (%d programs stubbed)" % sum(1 for x in launched if x != "fail"))
+        return 0
+    finally:
+        for s in servers:
+            s.shutdown()
+            s.server_close()
+        for b in bridges:
+            if b.edits:
+                b.edits.cleanup()
+        for p in list(fake.values()):
+            os.remove(p)
+        os.rmdir(programs)
+
+
+def check_edits_live():
+    """The started bridge's edits, with this Python in place of FreeCAD and Blender: it starts, finds nothing to run and ends;
+    the check then saves the file as the program would, and fetches and closes it."""
+    status, info = call("GET", "/")
+    assert info.get("edit") == {"freecad": True, "bonsai": True}, info
+    seen = 0
+    for app in ("freecad", "bonsai"):
+        status, st = call("POST", "/edit", {"app": app, "name": "Hus <%s>" % app, "bytes": b64(IFC)})
+        assert status == 201 and st["state"] == "open" and st["name"] == "Hus _%s_.ifc" % app and os.path.isfile(st["path"]), (status, st)
+        for _ in range(150):
+            _, st = call("GET", "/edit/" + st["id"])
+            if st["state"] == "closed":
+                break
+            time.sleep(0.1)
+        assert st["state"] == "closed" and st["closedBy"] == "program" and st["saves"] == 0, st
+        one = IFC.replace(b"'Hus'", ("'Hus %s'" % app).encode())
+        saved(st["path"], one)
+        _, st = call("GET", "/edit/" + st["id"])
+        assert st["saves"] == 1 and st["size"] == len(one), st
+        status, out = call("GET", "/edit/%s/file" % st["id"])
+        assert status == 200 and base64.b64decode(out["bytes"]) == one and out["saves"] == 1, out
+        status, out = call("POST", "/edit/%s/close" % st["id"], {})
+        assert status == 200 and out["removed"] is True and not os.path.exists(st["path"]), out
+        seen += 1
+    return seen
+
+
 def call(method, path, body=None, timeout=40):
     return call_at(BRIDGE, method, path, body, timeout)
 
@@ -464,11 +677,36 @@ def call(method, path, body=None, timeout=40):
 def main():
     if KIND == "drivers":
         return check_drivers()
+    if KIND == "edits":
+        return check_edits()
     if KIND == "py":
         check_drivers()
+        check_edits()
     env = dict(os.environ, DATASPATIUM_BRIDGE=BRIDGE, DATASPATIUM_TOKEN=TOKEN, PYTHONIOENCODING="utf-8")
-    cmd = (["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools/db-bridge.ps1"), "-Port", str(PORT), "-Token", TOKEN, "-AllowCommands"] if KIND == "ps"
-           else [sys.executable, "-I", str(ROOT / "tools/db_bridge.py"), "--port", str(PORT), "--token", TOKEN, "--allow-commands"])
+    ps = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools/db-bridge.ps1"), "-Token", TOKEN]
+    if KIND == "ps":
+        # Without -AllowEdit the PowerShell bridge refuses /edit, as the Python bridge does in check_edits.
+        bare = free_port()
+        plain = subprocess.Popen(ps + ["-Port", str(bare)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(150):
+                try:
+                    status, out = call_at("http://127.0.0.1:%d" % bare, "POST", "/edit", {"app": "freecad", "name": "Hus", "bytes": b64(IFC)})
+                    break
+                except Exception:  # noqa: BLE001 - not up yet
+                    time.sleep(0.2)
+            assert status == 403 and "-AllowEdit" in out["error"], (status, out)
+            _, info = call_at("http://127.0.0.1:%d" % bare, "GET", "/")
+            assert info["edit"] is False and info["version"] == "2.9.0", info
+        finally:
+            try:
+                call_at("http://127.0.0.1:%d" % bare, "POST", "/stop", {})
+            except Exception:  # noqa: BLE001 - already gone
+                pass
+            plain.wait(timeout=10)
+    # This Python stands in for FreeCAD and Blender: it starts, finds nothing to run and ends.
+    cmd = (ps + ["-Port", str(PORT), "-AllowCommands", "-AllowEdit", "-FreeCAD", sys.executable, "-Blender", sys.executable] if KIND == "ps"
+           else [sys.executable, "-I", str(ROOT / "tools/db_bridge.py"), "--port", str(PORT), "--token", TOKEN, "--allow-commands", "--allow-edit", "--freecad", sys.executable, "--blender", sys.executable])
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
     seen = []
     try:
@@ -583,7 +821,8 @@ def main():
         # The CLI cancels by id: what is done is refused with the bridge's reason.
         out = subprocess.run(cli + ["cancel", slow], capture_output=True, text=True, encoding="utf-8", env=env)
         assert out.returncode == 2 and "redan klart" in out.stderr, out.stdout + out.stderr
-        print("check_bridge %s: ok (%d commands served)" % (KIND, len(seen)))
+        edits = check_edits_live()
+        print("check_bridge %s: ok (%d commands served, %d edits)" % (KIND, len(seen), edits))
         return 0
     finally:
         try:

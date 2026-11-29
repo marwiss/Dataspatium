@@ -406,6 +406,37 @@ Ritningen byggs om ur det som appens DXF-läsare skriver (lager, objekt, linjer,
 den visas, så att en ritning i en mottagen datamängd inte kan bära skript, bilder, länkar eller stilar. I Visualisera och i publicerad
 HTML visas ritningen som en bild.
 
+## Öppna i FreeCAD och Bonsai
+
+En IFC-modell kan öppnas i FreeCAD (BIM-bänken, som läser och skriver IFC-filen direkt med NativeIFC) eller i Blender med Bonsai på
+den egna datorn och ändras där. Det går genom [databasbryggan](kallor.md#databasbryggan) startad med `--allow-edit` (`-AllowEdit` i
+PowerShell-bryggan); utan flaggan visas inga knappar. Android och iOS har varken bryggan eller programmen.
+
+1. Starta bryggan med `python tools/db_bridge.py --allow-edit` och anslut den under Inhämta → Databas via bryggan. Bryggan letar
+   efter FreeCAD 1.x och Blender på de vanliga platserna i Windows, macOS och Linux; ett program på en annan plats anger du med
+   `--freecad <sökväg>` eller `--blender <sökväg>`. Bonsai ska vara installerat i Blender.
+2. Öppna modellen i Bearbeta och tryck på **Öppna i FreeCAD** eller **Öppna i Bonsai** i inspektören. Bara de program som bryggan
+   hittade visas. Bryggan skriver filen i sin egen arbetsmapp och startar programmet med den: FreeCAD med ett litet makro som öppnar
+   filen med NativeIFC, Blender med en rad Python som laddar den som Bonsai-projekt.
+3. Ändra modellen och spara IFC-filen på samma plats, i FreeCAD med Spara och i Bonsai med Save Project. Appen ser efter i bryggan
+   varannan sekund och frågar efter varje sparning om den sparade filen ska bli en ny version av datamängden.
+
+Svarar du **Ta in som ny version** ersätter filen modellen som ett steg i historiken som du kan ångra; steget står inte i receptet,
+eftersom filen kommer från programmet. Svarar du *Inte nu* frågar appen igen vid nästa sparning, och **Ta in senaste sparningen**
+frågar om den senaste på nytt. **Avsluta redigeringen** gör att appen slutar följa filen; programmet stängs inte, och datamängden
+behåller de versioner du har tagit in. Appen minns redigeringen bara medan sidan är öppen.
+
+Innan filen lämnas till programmet skriver appen in id-vakten (se [Ändra med AI](#ändra-med-ai)) när filens högsta id är lägre än det
+högsta som modellen har haft, så att programmet numrerar nya instanser över alla id som modellen har haft. På det som kommer tillbaka
+prövar appen id:na mot modellen, och frågan varnar när nya instanser har fått id som modellen redan har haft (IfcMerge läser dem som
+ändringar av det som togs bort), när ett id har fått ett annat GlobalId eller inget, när filen har tappat vakten (appen minns det
+högsta id:t ändå) och när modellen har ändrats i appen under tiden (den nya versionen ersätter då de ändringarna).
+
+Ett förslag till CDE:n eller GitHub skickar du sedan som vanligt under Dela: genom granskningen, och när servern har fått en nyare
+version sammanfogar appen först med IfcMerge. Bryggan startar bara de två programmen, utan skal, och appen kan aldrig ange ett program,
+ett kommando eller en sökväg; filnamnet rensas och filen hamnar alltid i bryggans arbetsmapp. Arbetskopian tas bort när redigeringen
+avslutas och programmet är stängt, eller när bryggan stoppas.
+
 ## Export
 
 Exportera ger originalfilen, egenskaperna och mängderna som CSV (en rad per värde) och ritningen som SVG, utöver de
@@ -413,8 +444,8 @@ vanliga tabellformaten för `data`. Diagram av modeller exporteras som PNG, SVG 
 
 ## Begränsningar
 
-- Tabellerna går inte att redigera direkt. Modellen ändras med receptstegen för IfcOpenShell och med *Ändra med AI*, som skriver en
-  ny version av IFC-filen.
+- Tabellerna går inte att redigera direkt. Modellen ändras med receptstegen för IfcOpenShell, med *Ändra med AI*, som skriver en
+  ny version av IFC-filen, och i FreeCAD eller Bonsai genom bryggan.
 - En modell ritas om ur originalfilen i varje ny session. Modellen på 57 MB som appen provats med tar 4–6 sekunder.
 - Den första ritningen av en mycket stor modell kan låsa sidan en stund medan grafikkortet tar emot trianglarna.
 - Mängderna är inte mängdavtagning enligt något regelverk. Kontrollera mot källan innan de används skarpt.

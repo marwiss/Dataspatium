@@ -419,6 +419,39 @@ The drawing is rebuilt from what the app's DXF reader writes (layers, objects, l
 time it is shown, so that a drawing in a received dataset cannot carry scripts, pictures, links or styles. In Visualise and in published
 HTML the drawing is shown as a picture.
 
+## Open in FreeCAD and Bonsai
+
+An IFC model can be opened in FreeCAD (the BIM workbench, which reads and writes the IFC file directly with NativeIFC) or in Blender
+with Bonsai on your own computer and changed there. It goes through the [database bridge](kallor.md#the-database-bridge) started with
+`--allow-edit` (`-AllowEdit` in the PowerShell bridge); without the flag no buttons show. Android and iOS have neither the bridge nor
+the programs.
+
+1. Start the bridge with `python tools/db_bridge.py --allow-edit` and connect it under Inhämta → Database through the bridge. The
+   bridge looks for FreeCAD 1.x and Blender in the usual places on Windows, macOS and Linux; a program elsewhere is given with
+   `--freecad <path>` or `--blender <path>`. Bonsai must be installed in Blender.
+2. Open the model in Bearbeta and press **Open in FreeCAD** or **Open in Bonsai** in the inspector. Only the programs the bridge
+   found show. The bridge writes the file into its own work folder and starts the program with it: FreeCAD with a small macro that
+   opens the file with NativeIFC, Blender with one line of Python that loads it as a Bonsai project.
+3. Change the model and save the IFC file in the same place, in FreeCAD with Save and in Bonsai with Save Project. The app looks in
+   the bridge every other second and after every save asks whether the saved file becomes a new version of the dataset.
+
+If you answer **Take in as a new version**, the file replaces the model as a step in the history that you can undo; the step is not
+in the recipe, since the file comes from the program. If you answer *Not now*, the app asks again at the next save, and **Take in
+the latest save** asks about the latest again. **End the edit** makes the app stop following the file; the program is not closed,
+and the dataset keeps the versions you have taken in. The app remembers the edit only while the page is open.
+
+Before the file goes to the program, the app writes the id guard into it (see [Change with AI](#change-with-ai)) when the file's
+highest id is below the highest the model has had, so that the program numbers new instances above every id the model has had. On
+what comes back the app checks the ids against the model, and the question warns when new instances have got ids the model has
+already had (IfcMerge reads them as changes of what was deleted), when an id has got a different GlobalId or none, when the file has
+lost the guard (the app remembers the highest id anyway) and when the model has changed in the app meanwhile (the new version then
+replaces those changes).
+
+You then send a proposal to the CDE or GitHub as usual under Dela: through the review, and when the server has a newer version the
+app first merges with IfcMerge. The bridge starts only the two programs, without a shell, and the app can never name a program, a
+command or a path; the file name is cleaned and the file always lands in the bridge's work folder. The working copy is removed when
+the edit ends and the program is closed, or when the bridge stops.
+
 ## Export
 
 Export gives the original file, the properties and quantities as CSV (one row per value) and the drawing as SVG, in
@@ -426,8 +459,8 @@ addition to the usual table formats for `data`. Charts of models are exported as
 
 ## Limitations
 
-- The tables cannot be edited directly. The model is changed with the IfcOpenShell recipe steps and with *Change with AI*, which
-  write a new version of the IFC file.
+- The tables cannot be edited directly. The model is changed with the IfcOpenShell recipe steps, with *Change with AI*, which
+  write a new version of the IFC file, and in FreeCAD or Bonsai through the bridge.
 - A model is drawn again from the original file in each new session. The 57 MB model the app was tried with takes 4–6 seconds.
 - The first drawing of a very large model can lock the page for a moment while the graphics card takes in the triangles.
 - The quantities are not a take-off under any set of rules. Check them against the source before relying on them.

@@ -6,7 +6,9 @@
  * counts per entity type) and the tables of a model dataset: the elements with storey, type, material and
  * classification, their properties and quantities (inherited from the type too) and the non-geometric entities with
  * their raw attributes. Quantities are converted to SI units with the project's unit assignment. For the review before
- * sharing it also lists what in the file can be personal data (personalOf). Geometry is not touched here: it goes through engines/ifc. Standalone worker function: no references outside itself.
+ * sharing it also lists what in the file can be personal data (personalOf). For a model edited in another program (data/ifc-edit) it
+ * writes the STEP id guard into the outgoing file (guardedOf) and compares the file that came back with the model's (idCheckOf).
+ * Geometry is not touched here: it goes through engines/ifc. Standalone worker function: no references outside itself.
  */
 (function () {
   'use strict';
@@ -88,7 +90,8 @@
       }
       var indexOf = new Int32Array(maxId + 1).fill(-1);
       for (var k = 0; k < count; k++) indexOf[ids[k]] = k;
-      return { b: b, header: header, ids: ids, types: types, starts: starts, ends: ends, count: count, typeNames: typeNames, typeCounts: typeCounts, indexOf: indexOf };
+      // dataEnd: where the ENDSEC that closes DATA begins (n when the file has none).
+      return { b: b, header: header, ids: ids, types: types, starts: starts, ends: ends, count: count, typeNames: typeNames, typeCounts: typeCounts, indexOf: indexOf, dataEnd: i };
     }
 
     function decodeString(b, from, to) {
@@ -878,6 +881,67 @@
       return out;
     }
 
+    /** The GlobalId an entity's record begins with (22 characters of IFC's alphabet in quotes), or ''. */
+    function guidAt(f, k) {
+      var b = f.b; var pos = f.starts[k] + 1; var end = f.ends[k];
+      while (pos < end && b[pos] <= 32) pos++;
+      if (b[pos] !== 39 || pos + 23 >= end || b[pos + 23] !== 39) return '';
+      for (var i = pos + 1; i < pos + 23; i++) {
+        var c = b[i];
+        if (!((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95 || c === 36)) return '';
+      }
+      return String.fromCharCode.apply(null, b.subarray(pos + 1, pos + 23));
+    }
+
+    /**
+     * The file with a STEP id guard of `floor` (decision F70 d, the form python/dataspatium.py and Dataregium write) at the fresh id
+     * floor + 1 before the ENDSEC of DATA, when the file's own highest id and its guards' are below `floor`; null when it needs none
+     * or has no DATA section to close. Another program that opens it then numbers new instances above every id the model has had.
+     */
+    function guardedOf(f, floor) {
+      var top = Math.max(f.indexOf.length - 1, guardsOf(f).high);
+      if (!(floor > top) || f.dataEnd >= f.b.length || f.b[f.dataEnd] !== 69) return null;
+      var old = /^IFC2X3/i.test(headerFacts(f).schema || '');
+      var line = '#' + (floor + 1) + "=IFCDOCUMENTREFERENCE($,'" + floor + "','StepIdGuard'" + (old ? '' : ',$,$') + ');\n';
+      var add = new Uint8Array(line.length);
+      for (var i = 0; i < line.length; i++) add[i] = line.charCodeAt(i);
+      var out = new Uint8Array(f.b.length + add.length);
+      out.set(f.b.subarray(0, f.dataEnd), 0);
+      out.set(add, f.dataEnd);
+      out.set(f.b.subarray(f.dataEnd), f.dataEnd + add.length);
+      return out;
+    }
+
+    /**
+     * What a file that came back from another program does to the model's STEP ids, compared with the model's file (before) and the
+     * highest id the model has had (`known`, its maxId): `floor` the highest id before (the most of known, the file's own and its
+     * guards'), `reused` the new instances whose id is at or below it (an id the model has had, which ifcmerge would read as a change
+     * of what was deleted; LD-63), `regid` the ids that kept their number but lost or changed the GlobalId they had, `guardLost`
+     * whether the file no longer holds the history (its highest id and its guards' below the floor), and how many instances were
+     * added and removed. At most 20 of each are listed, with the counts beside.
+     */
+    function idCheckOf(fb, fa, known) {
+      var topBefore = Math.max(fb.indexOf.length - 1, guardsOf(fb).high);
+      var floor = Math.max(known || 0, topBefore);
+      var topAfter = Math.max(fa.indexOf.length - 1, guardsOf(fa).high);
+      var out = { floor: floor, topAfter: topAfter, guardLost: topAfter < floor, added: 0, removed: 0, reused: [], reusedCount: 0, regid: [], regidCount: 0 };
+      for (var k = 0; k < fa.count; k++) {
+        var id = fa.ids[k];
+        var j = id < fb.indexOf.length ? fb.indexOf[id] : -1;
+        if (j < 0) {
+          out.added++;
+          if (id <= floor) { out.reusedCount++; if (out.reused.length < 20) out.reused.push({ id: id, type: prettyType(fa.typeNames[fa.types[k]]) }); }
+          continue;
+        }
+        var was = guidAt(fb, j);
+        if (!was) continue;
+        var now = guidAt(fa, k);
+        if (now !== was) { out.regidCount++; if (out.regid.length < 20) out.regid.push({ id: id, type: prettyType(fa.typeNames[fa.types[k]]), before: was, after: now }); }
+      }
+      for (var m = 0; m < fb.count; m++) { var old = fb.ids[m]; if (old >= fa.indexOf.length || fa.indexOf[old] < 0) out.removed++; }
+      return out;
+    }
+
     var parts = null;
     self.onmessage = function (ev) {
       var msg = ev.data || {};
@@ -887,6 +951,11 @@
           self.postMessage({ id: msg.id, ok: true, result: summaryOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'climate') {
           self.postMessage({ id: msg.id, ok: true, result: climateOf(scan(new Uint8Array(msg.bytes), report)) });
+        } else if (msg.type === 'idcheck') {
+          self.postMessage({ id: msg.id, ok: true, result: idCheckOf(scan(new Uint8Array(msg.before), report), scan(new Uint8Array(msg.after), report), Number(msg.floor) || 0) });
+        } else if (msg.type === 'guard') {
+          var guarded = guardedOf(scan(new Uint8Array(msg.bytes), report), Math.floor(Number(msg.floor) || 0));
+          self.postMessage({ id: msg.id, ok: true, result: { bytes: guarded ? guarded.buffer : null } }, guarded ? [guarded.buffer] : []);
         } else if (msg.type === 'personal') {
           self.postMessage({ id: msg.id, ok: true, result: personalOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'tables') {
@@ -988,6 +1057,24 @@
       const copy = bytes.slice().buffer;
       return call({ type: 'personal', bytes: copy }, options.onProgress, [copy]);
     }
-    return { summary, tables, climate, personal, stop };
+    /**
+     * The file with the STEP id guard of `floor` written in when its own highest id and its guards' are below it (decision F70 d),
+     * or null when it needs none. The worker stays. @param {Uint8Array} bytes @param {number} floor @returns {Promise<Uint8Array|null>}
+     */
+    async function withGuard(bytes, floor) {
+      const copy = bytes.slice().buffer;
+      const r = await call({ type: 'guard', bytes: copy, floor: Math.floor(Number(floor) || 0) }, null, [copy]);
+      return r && r.bytes ? new Uint8Array(r.bytes) : null;
+    }
+    /**
+     * What a changed file does to a model's STEP ids, compared with its file before and the highest id it has had (idCheckOf in the
+     * worker): {floor, topAfter, guardLost, added, removed, reused: [{id, type}], reusedCount, regid: [{id, type, before, after}],
+     * regidCount}. The worker stays. @param {Uint8Array} before @param {Uint8Array} after @param {number} known @returns {Promise<any>}
+     */
+    async function idCheck(before, after, known) {
+      const a = before.slice().buffer; const b = after.slice().buffer;
+      return call({ type: 'idcheck', before: a, after: b, floor: Number(known) || 0 }, null, [a, b]);
+    }
+    return { summary, tables, climate, personal, withGuard, idCheck, stop };
   });
 })();

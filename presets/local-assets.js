@@ -657,7 +657,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/kallor.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 56312,
+  "size": 57838,
   "library": "dataspatium"
  },
  "docs/sv/snabbstart.md": {
@@ -711,7 +711,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/cad-bim.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 95332,
+  "size": 98388,
   "library": "dataspatium"
  },
  "docs/sv/floden.md": {
@@ -765,7 +765,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/sakerhet.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 62123,
+  "size": 63407,
   "library": "dataspatium"
  },
  "docs/da/kom-igang.md": {
@@ -1671,7 +1671,7 @@ Dataspatium.assets.addEntries({
  "docs/en/kallor.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 56656,
+  "size": 58179,
   "library": "dataspatium"
  },
  "docs/en/snabbstart.md": {
@@ -1725,7 +1725,7 @@ Dataspatium.assets.addEntries({
  "docs/en/cad-bim.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 96768,
+  "size": 99853,
   "library": "dataspatium"
  },
  "docs/en/floden.md": {
@@ -1779,7 +1779,7 @@ Dataspatium.assets.addEntries({
  "docs/en/sakerhet.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 61826,
+  "size": 63129,
   "library": "dataspatium"
  }
 });

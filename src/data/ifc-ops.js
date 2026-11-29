@@ -8,7 +8,8 @@
  * so the step is logged, undoable and replayable like any other, and the original file in `_files` is always the
  * current version of the model. The dataset is never changed by Python directly. `ifc_changeset` is the approved change set of
  * Ändra med AI (ai/write-tools), applied by the wheel's _ifc_changeset with the schema check; `previewChangeset` runs it on a copy.
- * `ifc_party` writes the model's responsible party from its form the same way (set_responsible_party).
+ * `ifc_party` writes the model's responsible party from its form the same way (set_responsible_party). `ifc_edited` takes in a file
+ * saved in FreeCAD or Blender with Bonsai (data/ifc-edit), held like the CDE's stored version: undoable, in the history but not the recipe.
  * `topologyOf` reads the building's topology (rooms, neighbours, external walls with their facing, open wall ends) from the model;
  * `classSearch` finds the IFC class for a thing and `classReportOf` reports the model's class faults (decision B-57.2).
  * `basicsOf` reads the model's basic requirements (the card Grunduppgifter). The preview tries buildingSMART's rules, and with an
@@ -151,6 +152,25 @@
       toR: () => '# ' + D.t('op.ifc_stored.note'),
     });
     /**
+     * A file saved in another program on the computer (FreeCAD or Blender with Bonsai, through the bridge; data/ifc-edit) becomes the
+     * model. Like `ifc_stored` its file is held for the step, so it is undoable and in the history but never in a recipe, and hidden
+     * from the assistant's operations; unlike it, it is a change of the model's own, which a proposal to the CDE carries.
+     */
+    const edited = ops.define({
+      id: 'ifc_edited', group: 'model', manualPreview: true, internal: true,
+      params: [{ name: 'app', type: 'text' }, { name: 'saves', type: 'number' }],
+      async prepare(ctx) {
+        await modelOf(ctx);
+        const job = held.get(ctx.datasetId);
+        held.delete(ctx.datasetId);
+        if (!job) throw new Error(D.t('op.err.ifc_edited.nofile'));
+        ctx._ifc = job;
+      },
+      apply: (ctx) => take(ctx),
+      toSQL: () => ['-- ' + D.t('op.ifc_edited.note')],
+      toR: () => '# ' + D.t('op.ifc_edited.note'),
+    });
+    /**
      * The approved step refuses a change set that breaks the schema's EXPRESS rules where the base kept them (the wheel's `express`
      * report; only new errors count), naming the first rules, so that the person can ask the AI to mend it. @param {any} info
      */
@@ -235,8 +255,11 @@
       const out = await (await bridge()).runIfcParameters(await handle.engine.export(), ids);
       return Array.isArray(out) ? out : [];
     }
-    /** The recipe steps that change a model's file (ifc_stored, the server's own version, is not one). */
-    const MODEL_STEPS = ['ifc_apply_table', 'ifc_python', 'ifc_changeset', 'ifc_party'];
+    /**
+     * The steps that change a model's file (ifc_stored, the server's own version, is not one); ifc_edited, a file saved in another
+     * program, is logged as a refresh, since it is in no recipe.
+     */
+    const MODEL_STEPS = ['ifc_apply_table', 'ifc_python', 'ifc_changeset', 'ifc_party', 'ifc_edited'];
     /**
      * The model's own steps since it was fetched from its CDE (`source.cde.fetchedAt`; the whole log without it): the steps on the
      * model in the dataset's log after that, each id once in order, their descriptions, and the AI model of an approved change
@@ -248,7 +271,7 @@
       const since = String((meta && meta.source && meta.source.cde && meta.source.cde.fetchedAt) || '');
       const out = { steps: [], descriptions: [], aiModel: null };
       for (const e of await datasets.log(datasetId)) {
-        const op = e.action === 'op' && e.details ? e.details.op : null;
+        const op = e.details && (e.action === 'op' || (e.action === 'refresh' && e.details.op === 'ifc_edited')) ? e.details.op : null;
         if (!MODEL_STEPS.includes(op) || (since && String(e.ts) <= since)) continue;
         if (!out.steps.includes(op)) out.steps.push(op);
         if (e.details.description) out.descriptions.push(String(e.details.description));
@@ -271,6 +294,6 @@
       return { changes: Array.isArray(out.changes) ? out.changes : [], truncated: !!out.truncated, instances: Number(out.instances) || 0,
         unexpressed: { created: Number(un.created) || 0, deleted: Number(un.deleted) || 0, relations: Number(un.relations) || 0, geometry: Number(un.geometry) || 0 } };
     }
-    return { python, applyTable, changeset, party, stored, hold, previewChangeset, topologyOf, classSearch, classReportOf, parametersOf, basicsOf, refuseExpress, stepsSinceFetch, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
+    return { python, applyTable, changeset, party, stored, edited, hold, previewChangeset, topologyOf, classSearch, classReportOf, parametersOf, basicsOf, refuseExpress, stepsSinceFetch, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
   });
 })();

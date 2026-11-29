@@ -6,12 +6,13 @@
  * a row marks the element in the drawing, a click in the drawing selects the row, and the inspector shows the element
  * with its properties and quantities. Filters on type, storey or layer and a text search narrow the table and the
  * drawing together. The whole dataset as an ordinary table is one button away. Under the 3D view is the view bar (dm-view-bar,
- * F146) wired to the camera through viz/model-draw's adapter: pan, dolly, fit to all, turn, choose and clear the choice.
+ * F146) wired to the camera through viz/model-draw's adapter: pan, dolly, fit to all, turn, choose and clear the choice. The
+ * inspector opens an IFC model in FreeCAD or Blender with Bonsai through the bridge, and follows that edit (ui/bearbeta/edit-apps).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/model-view', ['ui/base', 'data/datasets', 'data/model', 'viz/model-draw', 'viz/charts', 'ui/bearbeta/party', 'platform/tier', 'ui/view-bar'], (base, datasets, model, draw, charts, party, tier, viewBar) => {
+  D.define('ui/bearbeta/model-view', ['ui/base', 'data/datasets', 'data/model', 'viz/model-draw', 'viz/charts', 'ui/bearbeta/party', 'platform/tier', 'ui/view-bar', 'ui/bearbeta/edit-apps'], (base, datasets, model, draw, charts, party, tier, viewBar, editApps) => {
     const { h, t, i18n, replace } = base;
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
 
@@ -23,6 +24,8 @@
       const s = { id: null, filter: { typ: '', vaning: '', lager: '', search: '' }, selected: null, count: 0, hidden: new Set(), error: '', progress: null, preview: null };
       let ds = null; let slots = null; let handle = null; let host = null; let table = null; let seq = 0; let searchTimer = 0;
       let svgEl = null; let box = null; let removeDrag = null; let barEl = null;
+      /** The inspector follows the edit of the model in another program (its state, each save taken in or not). */
+      let unEdit = null;
       /**
        * Work on the dataset that nobody awaits (the inspector, the table, a filter): an error goes to the log, unless the dataset was
        * removed meanwhile (the mode shows that it is gone); then it is only noted in the console.
@@ -56,6 +59,7 @@
         if (removeDrag) { removeDrag(); removeDrag = null; }
         if (issues) { issues.destroy(); issues = null; } if (ai) { ai.destroy(); ai = null; } if (compare) { compare.destroy(); compare = null; }
         if (proposals) { proposals.destroy(); proposals = null; }
+        if (unEdit) { unEdit(); unEdit = null; }
         slots = null; host = null; table = null; svgEl = null; barEl = null;
       }
 
@@ -66,6 +70,7 @@
         if (removeDrag) { removeDrag(); removeDrag = null; }
         slots = target;
         const my = ++seq;
+        if (!unEdit) unEdit = editApps.subscribe((id) => { if (slots && ds && (id === ds.id || id === '*')) renderInspector(); });
         if (s.id !== dataset.id) { s.id = dataset.id; s.filter = { typ: '', vaning: '', lager: '', search: '' }; s.selected = null; s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; if (issues) { issues.destroy(); issues = null; } if (ai) { ai.destroy(); ai = null; } if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
         ds = dataset;
         if (!proposals && !isDxf()) proposals = D.require('ui/bearbeta/proposals-card').create(ctx, ds);
@@ -585,6 +590,8 @@
           // The responsible party is written in the file as a step of the recipe (ui/bearbeta/party); the new version redraws the view.
           if (f.geometry !== 'server') parts.push(h('div', { class: 'dm-row-wrap' }, ui.button({ label: t(party.of(ds) ? 'party.change' : 'party.set'), icon: 'building-2', size: 'sm', title: t('party.button.hint'), 'data-model-party': '',
             onClick: () => party.open(ctx, ds).catch((err) => shell.log(String((err && err.message) || err), 'error')) })));
+          // Öppna i FreeCAD and Öppna i Bonsai, when the bridge is connected and lets the app open models (--allow-edit).
+          if (f.geometry !== 'server') { const edit = editApps.panel(ctx, ds); if (edit) parts.push(edit); }
         }
         if (proposals && !isDxf()) parts.push(proposals.el);
         const selected = s.selected ? await model.element(ds.id, s.selected) : null;

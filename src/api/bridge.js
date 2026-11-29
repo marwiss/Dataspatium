@@ -12,7 +12,9 @@
  * and are cut out of the bridge's error messages. Datasets imported here carry source.kind 'bridge' and are refreshed
  * through api/runner like API datasets. As a go-between (F14.1, off until the user turns it on in Internetåtkomst) the
  * bridge fetches an https address for api/http when the service does not let the browser read its answer; the bridge
- * itself decides which hosts it reaches (--allow-host / -AllowHosts).
+ * itself decides which hosts it reaches (--allow-host / -AllowHosts). Started with --allow-edit (-AllowEdit) it opens a model in
+ * FreeCAD or Blender with Bonsai on the computer (POST /edit), tells how the edit stands (GET /edit/<id>) and hands back the saved
+ * file (GET /edit/<id>/file); `editPrograms` reads from the description it gave which of the two it found.
  */
 (function () {
   'use strict';
@@ -59,6 +61,7 @@
       if (status === 401) return D.t('bridge.err.token');
       if (status === 403 && /skrivskydd|read-only|allow-?write/i.test(detail)) return D.t('bridge.err.readonly');
       if (status === 428) return D.t('bridge.err.approval');
+      if (status === 403 && /allow-?edit/i.test(detail)) return D.t('bridge.err.noedit');
       return detail || D.t('bridge.err.http', { status });
     }
 
@@ -299,12 +302,44 @@
       return new Response(empty ? null : fromBase64(out.body), { status: Number(out.status), statusText: String(out.statusText || ''), headers: out.headers || {} });
     }
 
+    // ---- a model opened in FreeCAD or Blender with Bonsai (--allow-edit) ----
+    /**
+     * Which of the two programs the connected bridge can open a model in, from the description it gave when it was connected or last
+     * read: {freecad, bonsai}, or null when no bridge is connected or it was started without --allow-edit. Nothing is asked of it.
+     * @returns {{freecad: boolean, bonsai: boolean}|null}
+     */
+    function editPrograms() {
+      const e = connection() && infoCache ? infoCache.edit : null;
+      return e && typeof e === 'object' ? { freecad: !!e.freecad, bonsai: !!e.bonsai } : null;
+    }
+    /**
+     * Open a model in a program on the computer: the bridge writes the file into its own work folder and starts the program.
+     * @param {'freecad'|'bonsai'} app @param {string} name the file's name @param {Uint8Array} bytes @returns {Promise<any>} the edit's state
+     */
+    function editStart(app, name, bytes) { return call('/edit', { app, name, bytes: toBase64(bytes) }); }
+    /**
+     * How an edit stands: {id, app, name, path, state: 'open'|'closed', closedBy, saves, mtime, size}. `ask: false` (the polling,
+     * which nobody watches) asks nothing: only the consent for databases kept for good lets it through.
+     * @param {string} id @param {{ask?: boolean}} [options]
+     */
+    function editState(id, options = {}) { return call('/edit/' + encodeURIComponent(id), undefined, options); }
+    /**
+     * The file as the program saved it last. @param {string} id @param {{ask?: boolean}} [options]
+     * @returns {Promise<{name: string, saves: number, mtime: string|null, size: number, bytes: Uint8Array}>}
+     */
+    async function editFile(id, options = {}) {
+      const r = await call('/edit/' + encodeURIComponent(id) + '/file', undefined, options);
+      return { name: String(r.name || ''), saves: Number(r.saves) || 0, mtime: r.mtime ? String(r.mtime) : null, size: Number(r.size) || 0, bytes: fromBase64(r.bytes) };
+    }
+    /** End an edit: the bridge forgets it, and removes its file once the program has ended. @param {string} id @param {{ask?: boolean}} [options] */
+    function editClose(id, options = {}) { return call('/edit/' + encodeURIComponent(id) + '/close', {}, options); }
+
     /** The source last opened in the bridge view: the SQL console in Analysera can run against it. */
     function setCurrent(source) { current = source ? Object.assign({}, source) : null; notify(); }
     function getCurrent() { return current; }
     /** Tests replace the network with a function (url, init) => Response-like {ok, status, json()}. */
     function setTransport(fn) { transport = fn || null; infoCache = null; }
 
-    return { ID, TYPES, BridgeError, call, relayEnabled, setRelay, canRelay, relay, connect, disconnect, persist, unsaved, rememberedUrl, remembered, remember, forget, isConnected, connection, info, sources, tables, columns, rows, query, importTable, refetch, toTable, sanitize, secretId, scrub, sourceLabel, setCurrent, getCurrent, subscribe, setTransport };
+    return { ID, TYPES, BridgeError, call, relayEnabled, setRelay, canRelay, relay, connect, disconnect, persist, unsaved, rememberedUrl, remembered, remember, forget, isConnected, connection, info, sources, tables, columns, rows, query, importTable, refetch, toTable, sanitize, secretId, scrub, sourceLabel, setCurrent, getCurrent, subscribe, setTransport, editPrograms, editStart, editState, editFile, editClose };
   });
 })();

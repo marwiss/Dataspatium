@@ -173,6 +173,24 @@ godkänt eller det gått fem minuter.
 är vägen för andra program.
 `python tools/check_bridge.py` prövar kön, kommandoraden och MCP utan webbläsare.
 
+### Öppna modeller i FreeCAD och Bonsai
+
+Startad med `--allow-edit` (`-AllowEdit`) kan bryggan öppna en IFC-modell från Bearbeta i FreeCAD eller i Blender med Bonsai på datorn
+och lämna tillbaka filen varje gång den sparas, som appen tar in som en ny version när du svarar ja (se
+[Öppna i FreeCAD och Bonsai](cad-bim.md#öppna-i-freecad-och-bonsai)). Bryggan letar efter programmen på de vanliga platserna i Windows,
+macOS och Linux; ett program på en annan plats anger du med `--freecad <sökväg>` och `--blender <sökväg>` (`-FreeCAD` och `-Blender`).
+När bryggan startar skriver den vilka program den hittade och var arbetsmappen ligger.
+
+```
+python tools/db_bridge.py --allow-edit
+python tools/db_bridge.py --allow-edit --freecad "D:\Program\FreeCAD 1.0\bin\FreeCAD.exe"
+```
+
+`POST /edit` {app: `freecad` eller `bonsai`, name, bytes} skriver filen i en egen mapp under arbetsmappen och startar programmet,
+`GET /edit/<id>` ger läget (öppen eller stängd, sparad n gånger med tid och storlek), `GET /edit/<id>/file` den sparade filen och
+`POST /edit/<id>/close` avslutar redigeringen. Utan flaggan svarar vägarna 403.
+`python tools/check_bridge.py edits` prövar dem utan att starta något program.
+
 ### Säkerhet
 
 - Bryggan svarar bara på 127.0.0.1, kräver token i varje anrop och tillåter CORS bara för appens egna adresser.
@@ -184,6 +202,9 @@ godkänt eller det gått fem minuter.
 - Token och lösenord lagras bara i sessionen eller krypterat med lösenfras, aldrig i klartext och aldrig i delade
   konfigurationer. Lösenordet till en databas lämnar appen bara i anropet till bryggan på 127.0.0.1 och stannar i bryggans
   process; om en drivrutin upprepar det i ett felmeddelande tar både bryggan och appen bort det.
+- Med `--allow-edit` startar bryggan bara FreeCAD eller Blender, utan skal och med en fast kommandorad; appen väljer bara mellan de två
+  och kan aldrig ange ett program, ett kommando eller en sökväg. Filnamnet rensas, filen skrivs bara i bryggans arbetsmapp, och
+  bryggan stänger aldrig programmet.
 
 ### Felsökning
 
@@ -196,7 +217,7 @@ godkänt eller det gått fem minuter.
 - *Servern krypterar inte anslutningen*: välj `preferred` eller `prefer`, eller slå på TLS i databasen.
 - Körpolicy: skriptet startas med `-ExecutionPolicy Bypass`, precis som appens testverktyg, så inga inställningar
   behöver ändras.
-- IT-avdelningen kan granska skripten (`tools/db-bridge.ps1` och `tools/db_bridge.py`, omkring 550 respektive 1 250 rader) och
+- IT-avdelningen kan granska skripten (`tools/db-bridge.ps1` och `tools/db_bridge.py`, omkring 700 respektive 1 500 rader) och
   starta dem med fast port och token. `python tools/check_bridge.py` prövar Python-bryggans drivrutiner mot låtsade drivrutiner,
   utan databaser.
 

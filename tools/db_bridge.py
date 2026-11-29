@@ -18,16 +18,27 @@ its answer (no CORS), but only from the hosts the user names with --allow-host; 
 addresses that resolve to this computer or the local network, connects to the address it checked, sends only a few
 headers (no cookies), follows at most three redirects to allowed hosts and stops at --max-fetch-mb.
 
+With --allow-edit it opens a model from the app in FreeCAD (the BIM workbench, NativeIFC) or in Blender with Bonsai on this
+computer (POST /edit): the file is written into the bridge's own work folder under a cleaned name, the program is started
+without a shell with the file, and the app follows the edit (GET /edit/<id>: open or closed, saved n times) and fetches each
+saved version (GET /edit/<id>/file). Only these two programs, found in their usual places or given with --freecad and
+--blender; the page never names a program, a command or a path.
+
 Usage:
   python tools/db_bridge.py
   python tools/db_bridge.py --port 8731 --allow-write
+  python tools/db_bridge.py --allow-edit
 Options: --port N (0 = random), --token T (default random), --allow-write, --max-rows N (default 100000),
   --allow-origin O (repeatable; default "null" and https://marwiss.github.io; localhost origins are always allowed),
-  --allow-host H (repeatable; the hosts /fetch may reach, none by default), --max-fetch-mb N (default 50).
+  --allow-host H (repeatable; the hosts /fetch may reach, none by default), --max-fetch-mb N (default 50),
+  --allow-edit, --freecad PATH, --blender PATH.
 
 Protocol (JSON): GET / (info), GET /sources, POST /tables {source}, POST /columns {source, table},
   POST /rows {source, table, limit, filter, projection}, POST /query {source, sql, limit, approved}, GET /log, GET or POST /stop,
   POST /fetch {url, method, headers, body (base64)} -> {status, statusText, headers, body (base64)}.
+  With --allow-edit: POST /edit {app: freecad|bonsai, name, bytes (base64)} -> the edit's state, GET /edit/<id> -> {id, app,
+  name, path, state: open|closed, closedBy, saves, mtime, size}, GET /edit/<id>/file -> {name, saves, mtime, size, bytes
+  (base64)}, POST /edit/<id>/close. Without the flag these answer 403.
 A source is {kind: sqlite|dsn|odbc|access|excel, ...} with path, dsn, user, password or connectionString, or
 {kind: mysql|mariadb|postgres|oracle, host, port, database, user, password} with tls (mysql, mariadb: disabled, preferred,
 required, verify_ca, verify_identity; oracle: disabled, verify_identity) or sslmode (postgres: disable, prefer, require,
@@ -40,15 +51,20 @@ import argparse
 import base64
 import datetime
 import decimal
+import glob
 import importlib
 import json
 import math
+import os
 import re
 import secrets
+import shutil
 import socket
 import sqlite3
 import ssl
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 import http.client
@@ -61,7 +77,7 @@ try:
 except ImportError:  # pragma: no cover - optional
     pyodbc = None
 
-VERSION = "2.8.0"
+VERSION = "2.9.0"
 
 
 def parse_args():
@@ -74,6 +90,9 @@ def parse_args():
     p.add_argument("--allow-host", action="append", default=None)
     p.add_argument("--max-fetch-mb", type=int, default=50)
     p.add_argument("--allow-commands", action="store_true", help="let programs on this computer run the app's commands through the bridge")
+    p.add_argument("--allow-edit", action="store_true", help="let the app open a model in FreeCAD or Blender with Bonsai on this computer")
+    p.add_argument("--freecad", default="", help="FreeCAD's program file, when it is not in its usual place")
+    p.add_argument("--blender", default="", help="Blender's program file (with Bonsai), when it is not in its usual place")
     return p.parse_args()
 
 
@@ -826,6 +845,212 @@ class Commands:
                     self.queue.remove(cid)
 
 
+# ---- a model opened in FreeCAD or Blender with Bonsai (--allow-edit) ----
+# The two programs and where they usually are; the app names one of them ("freecad" or "bonsai"), never a program or a command.
+PROGRAMS = {
+    "freecad": {"label": "FreeCAD", "flag": "--freecad", "commands": ("FreeCAD", "freecad"),
+                "places": (r"%ProgramFiles%\FreeCAD*\bin\FreeCAD.exe", r"%LOCALAPPDATA%\Programs\FreeCAD*\bin\FreeCAD.exe",
+                           "/Applications/FreeCAD.app/Contents/MacOS/FreeCAD", "~/Applications/FreeCAD.app/Contents/MacOS/FreeCAD")},
+    "bonsai": {"label": "Blender", "flag": "--blender", "commands": ("blender",),
+               "places": (r"%ProgramFiles%\Blender Foundation\Blender*\blender.exe",
+                          "/Applications/Blender.app/Contents/MacOS/Blender", "~/Applications/Blender.app/Contents/MacOS/Blender")},
+}
+# FreeCAD runs a macro file given on its command line: it opens the model with the BIM workbench's NativeIFC (FreeCAD 1.x).
+FREECAD_MACRO = """# Dataspatium: opens the model with the BIM workbench (NativeIFC) of FreeCAD 1.x.
+import FreeCAD
+import FreeCADGui
+try:
+    FreeCADGui.activateWorkbench("BIMWorkbench")
+except Exception as err:
+    FreeCAD.Console.PrintWarning("Dataspatium: the BIM workbench did not start: %%s\\n" %% err)
+from nativeifc import ifc_import
+ifc_import.open(%s)
+"""
+# Blender runs one Python line at start: Bonsai loads the model as its IFC project once the window is up.
+BLENDER_EXPR = "import bpy; bpy.app.timers.register(lambda: bpy.ops.bim.load_project(filepath=%s) and None, first_interval=1.0)"
+RESERVED = re.compile(r"(?i)^(con|prn|aux|nul|com\d|lpt\d)$")
+
+
+def natural(path):
+    """A sort key that orders "Blender 4.10" after "Blender 4.9"."""
+    return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", path)]
+
+
+def find_program(app, given=""):
+    """The program's file: the one given at start (when it is a file), else the newest in a usual place, else on the PATH."""
+    if given:
+        return os.path.abspath(given) if os.path.isfile(given) else None
+    spec = PROGRAMS[app]
+    for place in spec["places"]:
+        hits = sorted(glob.glob(os.path.expanduser(os.path.expandvars(place))), key=natural, reverse=True)
+        if hits and "%" not in hits[0]:
+            return hits[0]
+    for name in spec["commands"]:
+        hit = shutil.which(name)
+        if hit:
+            return hit
+    return None
+
+
+def py_literal(text):
+    """A Python string literal of text, in single quotes (the same form as the PowerShell bridge writes)."""
+    return "'" + str(text).replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def safe_name(name):
+    """The file name to write: the last part of the name, letters, digits, space, dot, dash and underscore, at most 80 characters
+    before .ifc, never a name Windows keeps for a device."""
+    base = re.split(r"[\\/]", str(name or ""))[-1]
+    base = re.sub(r"(?i)\.ifc$", "", base)
+    base = re.sub(r"[^\w .-]+", "_", base)
+    base = re.sub(r"\s+", " ", base).strip(" .")[:80].strip(" .")
+    if not base or RESERVED.match(base.split(".")[0]):
+        base = "modell"
+    return base + ".ifc"
+
+
+def start_program(argv, cwd):
+    """Start the program without a shell, its window on its own; the bridge never waits for it."""
+    return subprocess.Popen(argv, cwd=cwd, shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+
+
+class Edits:
+    """POST /edit writes the app's model into a folder of its own under the bridge's work folder and starts FreeCAD or Blender with
+    it; GET /edit/<id> tells whether the program is still open and how many times the file has been saved (a change of its time or
+    size that has settled for SETTLE seconds is one save), GET /edit/<id>/file gives the file as saved and POST /edit/<id>/close
+    ends the edit, removing its folder once the program has ended (or when the bridge stops). The program is never ended by the
+    bridge. `launch(argv, cwd)` starts it (tools/check_bridge.py puts a stand-in there)."""
+
+    SETTLE = 1.0
+    MAX_MB = 1024
+    ID = re.compile(r"^e\d+-[0-9a-f]{8}$")
+
+    def __init__(self, given=None, root=None, launch=None):
+        given = given or {}
+        self.programs = {app: find_program(app, given.get(app) or "") for app in PROGRAMS}
+        self.root = os.path.realpath(root or tempfile.mkdtemp(prefix="dataspatium-edit-"))
+        self.launch = launch or start_program
+        self.items = {}
+        self.lock = threading.Lock()
+        self.seq = 0
+
+    def shown(self):
+        return {app: bool(path) for app, path in self.programs.items()}
+
+    def command(self, app, exe, path, folder):
+        if app == "freecad":
+            macro = os.path.join(folder, "oppna.FCMacro")
+            with open(macro, "w", encoding="utf-8") as fh:
+                fh.write(FREECAD_MACRO % py_literal(path))
+            return [exe, macro]
+        return [exe, "--python-expr", BLENDER_EXPR % py_literal(path)]
+
+    def start(self, body):
+        app = str(body.get("app") or "")
+        if app not in PROGRAMS:
+            return 400, {"error": "Okänt program: bryggan öppnar bara freecad eller bonsai"}
+        exe = self.programs.get(app)
+        spec = PROGRAMS[app]
+        if not exe:
+            return 409, {"error": "%s hittades inte på datorn. Starta bryggan med %s och sökvägen till programmet." % (spec["label"], spec["flag"])}
+        try:
+            data = base64.b64decode(str(body.get("bytes") or ""), validate=True)
+        except (ValueError, TypeError):
+            return 400, {"error": "Filen ska vara base64"}
+        if not data:
+            return 400, {"error": "Filen är tom"}
+        with self.lock:
+            self.seq += 1
+            eid = "e%d-%s" % (self.seq, secrets.token_hex(4))
+        folder = os.path.join(self.root, eid)
+        path = os.path.join(folder, safe_name(body.get("name")))
+        if os.path.commonpath([os.path.realpath(path), self.root]) != self.root or os.path.dirname(os.path.realpath(path)) != os.path.realpath(folder):
+            return 400, {"error": "Filnamnet går inte att använda"}
+        os.makedirs(folder)
+        with open(path, "wb") as fh:
+            fh.write(data)
+        st = os.stat(path)
+        try:
+            proc = self.launch(self.command(app, exe, path, folder), folder)
+        except OSError as err:
+            shutil.rmtree(folder, ignore_errors=True)
+            return 500, {"error": "Kunde inte starta %s: %s" % (spec["label"], err)}
+        it = {"id": eid, "app": app, "name": os.path.basename(path), "path": path, "folder": folder, "proc": proc, "seen": (st.st_mtime_ns, st.st_size),
+              "saves": 0, "mtime": None, "size": st.st_size, "closedBy": None, "started": datetime.datetime.now().isoformat(timespec="seconds")}
+        with self.lock:
+            self.items[eid] = it
+        return 201, self.shown_item(it)
+
+    def refresh(self, it):
+        """The program's state and the saves since the last look; a write still in progress is counted when it has settled."""
+        if it["closedBy"] is None and it["proc"] is not None and it["proc"].poll() is not None:
+            it["closedBy"] = "program"
+        if it["closedBy"] == "app":
+            return
+        try:
+            st = os.stat(it["path"])
+        except OSError:
+            return
+        sig = (st.st_mtime_ns, st.st_size)
+        if sig != it["seen"] and time.time() - st.st_mtime >= self.SETTLE:
+            it["seen"] = sig
+            it["saves"] += 1
+            it["mtime"] = datetime.datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds")
+            it["size"] = st.st_size
+
+    @staticmethod
+    def shown_item(it):
+        return {"id": it["id"], "app": it["app"], "name": it["name"], "path": it["path"], "state": "open" if it["closedBy"] is None else "closed",
+                "closedBy": it["closedBy"], "saves": it["saves"], "mtime": it["mtime"], "size": it["size"], "started": it["started"]}
+
+    def item(self, eid):
+        return self.items.get(eid) if self.ID.match(str(eid or "")) else None
+
+    def state(self, eid):
+        with self.lock:
+            it = self.item(eid)
+            if not it:
+                return 404, {"error": "Okänd redigering " + str(eid)}
+            self.refresh(it)
+            return 200, self.shown_item(it)
+
+    def file(self, eid):
+        with self.lock:
+            it = self.item(eid)
+            if not it:
+                return 404, {"error": "Okänd redigering " + str(eid)}
+            self.refresh(it)
+            if it["closedBy"] == "app":
+                return 410, {"error": "Redigeringen är avslutad"}
+            saves, mtime, path = it["saves"], it["mtime"], it["path"]
+        with open(path, "rb") as fh:
+            data = fh.read()
+        return 200, {"name": os.path.basename(path), "saves": saves, "mtime": mtime, "size": len(data), "bytes": base64.b64encode(data).decode("ascii")}
+
+    def close(self, eid):
+        with self.lock:
+            it = self.item(eid)
+            if not it:
+                return 404, {"error": "Okänd redigering " + str(eid)}
+            self.refresh(it)
+            ended = it["proc"] is None or it["proc"].poll() is not None
+            it["closedBy"] = "app"
+            if ended:
+                shutil.rmtree(it["folder"], ignore_errors=True)
+            return 200, dict(self.shown_item(it), removed=ended)
+
+    def cleanup(self):
+        """At stop: the folders of edits whose program has ended; a program still open keeps its file."""
+        with self.lock:
+            for it in self.items.values():
+                if it["proc"] is None or it["proc"].poll() is not None:
+                    shutil.rmtree(it["folder"], ignore_errors=True)
+        try:
+            os.rmdir(self.root)
+        except OSError:
+            pass
+
+
 class Bridge:
     def __init__(self, args):
         self.allow_write = args.allow_write
@@ -833,6 +1058,7 @@ class Bridge:
         self.allow_hosts = sorted({h.strip().lower() for h in (getattr(args, "allow_host", None) or []) if h.strip()})
         self.max_fetch = max(1, int(getattr(args, "max_fetch_mb", 50) or 50)) * 1024 * 1024
         self.commands = Commands() if getattr(args, "allow_commands", False) else None
+        self.edits = Edits({"freecad": getattr(args, "freecad", ""), "bonsai": getattr(args, "blender", "")}) if getattr(args, "allow_edit", False) else None
         self.log = []
         self.lock = threading.Lock()
 
@@ -899,7 +1125,8 @@ class Bridge:
     # ---- endpoints ----
     def info(self):
         return {"name": "Dataspatium-databasbrygga", "version": VERSION, "platform": sys.platform, "allowWrite": self.allow_write, "kinds": kinds(), "maxRows": self.max_rows, "pyodbc": bool(pyodbc),
-                "drivers": {k: d.describe() for d in DRIVERS + [MONGO] for k in d.kinds}, "commands": bool(self.commands), "fetch": True, "allowHosts": self.allow_hosts}
+                "drivers": {k: d.describe() for d in DRIVERS + [MONGO] for k in d.kinds}, "commands": bool(self.commands), "fetch": True, "allowHosts": self.allow_hosts,
+                "edit": self.edits.shown() if self.edits else False}
 
     def fetch(self, request):
         """POST /fetch: the go-between. The log has the host and the path, never the query, headers or body."""
@@ -1124,12 +1351,25 @@ def make_handler(bridge, token, allow_origins, server_box):
             self.send_json(403, {"error": "Bryggan startades utan --allow-commands"})
             return False
 
+        def edits_allowed(self):
+            if bridge.edits:
+                return True
+            self.send_json(403, {"error": "Bryggan startades utan --allow-edit: den öppnar inga modeller i andra program"})
+            return False
+
         def do_GET(self):
             if not self.guard():
                 return
             path, _, query = self.path.partition("?")
             try:
-                if path == "/commands/catalog":
+                if path == "/edit" or path.startswith("/edit/"):
+                    if self.edits_allowed():
+                        rest = path[len("/edit/"):]
+                        if rest.endswith("/file"):
+                            self.send_json(*bridge.edits.file(rest[:-len("/file")]))
+                        else:
+                            self.send_json(*bridge.edits.state(rest))
+                elif path == "/commands/catalog":
                     if self.commands_allowed():
                         self.send_json(200, bridge.commands.shown())
                 elif path == "/commands/next":
@@ -1158,9 +1398,19 @@ def make_handler(bridge, token, allow_origins, server_box):
                 return
             b = {}
             try:
+                if self.path == "/edit" or self.path.startswith("/edit/"):
+                    if not self.edits_allowed():
+                        return
+                    if int(self.headers.get("Content-Length") or 0) > Edits.MAX_MB * 1024 * 1024 * 4 // 3 + 1024:
+                        self.send_json(413, {"error": "Modellen är större än %d MB" % Edits.MAX_MB})
+                        return
                 b = self.body()
                 limit = min(int(b.get("limit") or bridge.max_rows), bridge.max_rows)
-                if self.path == "/tables":
+                if self.path == "/edit":
+                    self.send_json(*bridge.edits.start(b))
+                elif self.path.startswith("/edit/") and self.path.endswith("/close"):
+                    self.send_json(*bridge.edits.close(self.path[len("/edit/"):-len("/close")]))
+                elif self.path == "/tables":
                     t = bridge.tables(b.get("source"))
                     self.send_json(200, {"tables": t, "count": len(t)})
                 elif self.path == "/columns":
@@ -1227,6 +1477,10 @@ def main():
         print("Hämtar via bryggan från: " + ", ".join(bridge.allow_hosts))
     if bridge.commands:
         print("Kommandon TILLÅTNA (--allow-commands): program på datorn kan köra appens kommandon när Styrning utifrån är på i appen.")
+    if bridge.edits:
+        found = ", ".join("%s: %s" % (PROGRAMS[app]["label"], path or "hittades inte (%s)" % PROGRAMS[app]["flag"]) for app, path in bridge.edits.programs.items())
+        print("Redigering TILLÅTEN (--allow-edit): appen kan öppna en modell i FreeCAD eller Blender med Bonsai. " + found)
+        print("Arbetsmapp: " + bridge.edits.root)
     if not pyodbc:
         print("pyodbc saknas: ODBC-källor kräver det (pip install pyodbc).")
     missing = [d for d in DRIVERS + [MONGO] if d.load() is None]
@@ -1237,6 +1491,8 @@ def main():
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    if bridge.edits:
+        bridge.edits.cleanup()
     print("Bryggan har stoppats.")
 
 
