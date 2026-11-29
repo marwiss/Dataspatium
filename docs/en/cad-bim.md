@@ -63,6 +63,12 @@ drawing and measuring. The tables remain even if the computer has no WebGL, and 
 | Home | shows everything |
 | 1–7 | from above, front, right, back, left, below, from above at an angle |
 | O | switches the orthographic view |
+| R and Shift+R | turn the model clockwise and anticlockwise |
+| Esc | clears the choice |
+
+Under the 3D view is the same slim bar as under the plan map: pan left, right, up and down, zoom in and out, *Fit to all*, turn
+clockwise and anticlockwise about the vertical axis, *Choose* (gives the 3D view the keyboard; click an element to choose it) and
+*Clear the choice*. Every button has a tip with its shortcut. A DXF drawing has its own keys and no such bar.
 
 ## Issues from a CDE
 

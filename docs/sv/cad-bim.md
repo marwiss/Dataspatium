@@ -60,6 +60,13 @@ mäta. Tabellerna finns kvar även om datorn saknar WebGL, och då visas ett med
 | Home | visar allt |
 | 1–7 | ovanifrån, framifrån, från höger, bakifrån, från vänster, underifrån, snett ovanifrån |
 | O | växlar ortografisk vy |
+| R och Skift+R | vrider modellen medurs och moturs |
+| Esc | avmarkerar |
+
+Under 3D-vyn finns samma smala rad som under plankartan: panorera åt vänster, höger, uppåt och nedåt, zooma in och ut,
+*Anpassa till allt*, rotera medurs och moturs runt den lodräta axeln, *Markera* (ger 3D-vyn tangentbordet; klicka på en byggdel för
+att markera den) och *Avmarkera*. Varje knapp har ett tips med sitt kortkommando. En DXF-ritning har sina egna tangenter och
+ingen sådan rad.
 
 ## Ärenden från ett CDE
 

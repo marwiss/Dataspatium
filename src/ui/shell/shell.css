@@ -596,6 +596,9 @@ body.dm-presenting { overflow: hidden; }
 .dm-opencde-file { align-items: center; gap: var(--dm-s-2); }
 .dm-model-layout { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--dm-s-2); }
 .dm-model-host { position: relative; flex: 2 1 0; min-height: 280px; overflow: hidden; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); background: var(--dm-surface); }
+/* The model's view with the view bar under it (dm-view-bar, F146), bordered together. */
+.dm-model-pane { flex: 2 1 0; min-height: 280px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); background: var(--dm-surface); }
+.dm-model-pane > .dm-model-host { flex: 1 1 auto; min-height: 0; border: 0; border-radius: 0; }
 .dm-model-canvas { position: absolute; inset: 0; display: block; max-width: none; touch-action: none; }
 .dm-model-canvas:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: -2px; }
 .dm-model-loading { padding: var(--dm-s-4); }
@@ -662,13 +665,16 @@ body.dm-presenting { overflow: hidden; }
 .dm-plan-provision-text { min-width: 0; overflow-wrap: anywhere; }
 .dm-plan-swatch { display: block; background: var(--dm-plan-paper); }
 @media (max-width: 1099px) { .dm-plan-provision { min-height: 44px; } }
-/* The plan view (ui/bearbeta/plan-view, PLAN 19): a head with the title and the actions, the map filling the area below without
-   margins, and the view bar at the bottom, both bars bordered as the panels; the work area's padding gives way to it. */
-.dm-center:has(> .dm-plan-frame) { padding: 0; gap: 0; overflow: hidden; }
-.dm-plan-frame { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.dm-plan-head { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: var(--dm-s-2) var(--dm-s-3); flex-wrap: wrap; padding: var(--dm-s-2) var(--dm-s-4); background: var(--dm-surface); border-bottom: 1px solid var(--dm-border); }
-.dm-plan-title { display: flex; align-items: center; gap: var(--dm-s-2); min-width: 0; margin: 0; font-size: var(--dm-text-lg); }
-.dm-plan-actions { flex-wrap: wrap; }
+/* The plan view (ui/bearbeta/plan-view, PLAN 19) and the graph view (.dm-view-frame): a head with the title and the actions, the
+   map or graph filling the area below without margins, and the view bar at the bottom, both bars bordered as the panels; the
+   work area's padding gives way to it. */
+.dm-center:has(> .dm-plan-frame), .dm-center:has(> .dm-view-frame) { padding: 0; gap: 0; overflow: hidden; }
+.dm-plan-frame, .dm-view-frame { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.dm-view-frame > .dm-graph-view { flex: 1 1 auto; min-height: 240px; border: 0; border-radius: 0; outline: none; }
+.dm-view-frame > .dm-graph-view:focus-visible { box-shadow: inset 0 0 0 2px var(--dm-focus); }
+.dm-plan-head, .dm-view-head { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: var(--dm-s-2) var(--dm-s-3); flex-wrap: wrap; padding: var(--dm-s-2) var(--dm-s-4); background: var(--dm-surface); border-bottom: 1px solid var(--dm-border); }
+.dm-plan-title, .dm-view-title { display: flex; align-items: center; gap: var(--dm-s-2); min-width: 0; margin: 0; font-size: var(--dm-text-lg); }
+.dm-plan-actions, .dm-view-actions { flex-wrap: wrap; }
 .dm-plan-view-switch:empty { display: none; }
 .dm-plan-frame > .dm-plan-edit { flex: 0 0 auto; padding: var(--dm-s-2) var(--dm-s-4); background: var(--dm-surface); border-bottom: 1px solid var(--dm-border); }
 .dm-plan-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
@@ -704,5 +710,5 @@ body.dm-presenting { overflow: hidden; }
 @media (max-width: 1099px) {
   .dm-ol .ol-control button { width: 44px; height: 44px; }
   .dm-ol .dm-ol-fit-wrap { top: calc(var(--dm-s-2) * 2 + 88px + 1px); }
-  .dm-plan-head { padding: var(--dm-s-2) var(--dm-s-3); }
+  .dm-plan-head, .dm-view-head { padding: var(--dm-s-2) var(--dm-s-3); }
 }

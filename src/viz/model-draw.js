@@ -195,7 +195,8 @@
      *   onProjection?: (kind: string) => void, onSection?: (planes: any[]) => void, pixelRatio?: number}} [options] `navigation` adds the keys and the double click of an interactive view;
      *   `pixelRatio` draws at that many pixels per CSS pixel instead of the screen's (1 for pictures of a set size)
      * @returns {Promise<any>} handle: info, select(ids, {fit}), setVisible(ids), fit(ids, dir), standardView(name),
-     *   setProjection(kind), projection(), pivotAt(x, y), setViewpoint(vp), onView(fn), view(), png(scale), resize(), destroy()
+     *   setProjection(kind), projection(), pivotAt(x, y), setViewpoint(vp), onView(fn), view(), png(scale), resize(), destroy(), and
+     *   `adapter`, the callbacks of dm-view-bar (pan, dolly, fit to all, turn about the vertical)
      */
     async function render(container, def, options = {}) {
       const THREE = await ensureThree();
@@ -578,6 +579,15 @@
         renderer.setSize(width(), height());
         draw();
       }
+      // ---- the view bar's adapter (dm-view-bar, F146): the only place that knows OrbitControls ------------------------
+      // A third of the view a step, as on the plan map; the turn is about the point the camera looks at, a twelfth of a half turn.
+      const TURN = Math.PI / 12;
+      const adapter = {
+        panLeft: () => controls.pan(canvas.clientWidth / 3, 0), panRight: () => controls.pan(-canvas.clientWidth / 3, 0),
+        panUp: () => controls.pan(0, canvas.clientHeight / 3), panDown: () => controls.pan(0, -canvas.clientHeight / 3),
+        zoomIn: () => controls.dollyIn(0.8), zoomOut: () => controls.dollyOut(0.8), fit: () => fit(),
+        rotate: () => controls.rotateLeft(-TURN), rotateBack: () => controls.rotateLeft(TURN),
+      };
       const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => resize()) : null;
       if (observer) observer.observe(container);
 
@@ -601,7 +611,7 @@
         meshes, renderer, scene,
         /** The camera in use. */
         get camera() { return camera; },
-        fit, select, setVisible, setColors, pickAt, pointAt, pivotAt, resize, redraw: draw,
+        fit, select, setVisible, setColors, pickAt, pointAt, pivotAt, resize, redraw: draw, adapter,
         standardView, setProjection, projection, setViewpoint, setSection, boundsIfc,
         /** The section in BCF's form (empty without one). */
         section: () => section.map((c) => ({ location: c.location.slice(), direction: c.direction.slice() })),

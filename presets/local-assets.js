@@ -705,13 +705,13 @@ Dataspatium.assets.addEntries({
  "docs/sv/grafer.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 15692,
+  "size": 16408,
   "library": "dataspatium"
  },
  "docs/sv/cad-bim.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 94854,
+  "size": 95332,
   "library": "dataspatium"
  },
  "docs/sv/floden.md": {
@@ -1719,13 +1719,13 @@ Dataspatium.assets.addEntries({
  "docs/en/grafer.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 15792,
+  "size": 16538,
   "library": "dataspatium"
  },
  "docs/en/cad-bim.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 96308,
+  "size": 96768,
   "library": "dataspatium"
  },
  "docs/en/floden.md": {

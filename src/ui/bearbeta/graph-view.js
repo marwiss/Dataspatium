@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Graph view in Bearbeta for graph datasets: the drawing of viz/graph-draw (overview per label, focus that grows by
- * neighbourhoods, whole graph with sigma) with the toolbar (view, layout, labels, fit, save layout, save as chart,
- * table), the inspector (search, legend, the selected node or edge) and editing: add, change and remove nodes and
+ * neighbourhoods, whole graph with sigma) under a head with the title and the actions (view, layout, labels, save layout, save
+ * as chart, table) and over the view bar (dm-view-bar, F146: pan, zoom, fit, choose, the rectangle in Cytoscape), the inspector (search, legend, the selected node or edge) and editing: add, change and remove nodes and
  * edges, connect two nodes, merge nodes, relabel. Every edit is a recipe step (data/graph-ops through data/recipes),
  * logged and undoable; the view redraws when the dataset changes.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/graph-view', ['ui/base', 'data/datasets', 'data/graph', 'viz/graph-draw', 'data/recipes', 'viz/charts', 'analysis/graph', 'data/graph-ops'], (base, datasets, graph, draw, recipes, charts, measures) => {
+  D.define('ui/bearbeta/graph-view', ['ui/base', 'data/datasets', 'data/graph', 'viz/graph-draw', 'data/recipes', 'viz/charts', 'analysis/graph', 'ui/view-bar', 'data/graph-ops'], (base, datasets, graph, draw, recipes, charts, measures, viewBar) => {
     const { h, t, i18n, replace } = base;
 
     /**
@@ -18,8 +18,8 @@
      */
     function create(ctx, options) {
       const { ui, shell, store } = ctx;
-      const s = { id: null, def: null, selected: null, search: '', hits: [], info: null, busy: '', error: '', count: { nodes: 0, edges: 0 }, picked: [] };
-      let ds = null; let slots = null; let handle = null; let canvasEl = null; let seq = 0;
+      const s = { id: null, def: null, selected: null, search: '', hits: [], info: null, busy: '', error: '', count: { nodes: 0, edges: 0 }, picked: [], chosen: [] };
+      let ds = null; let slots = null; let handle = null; let canvasEl = null; let barEl = null; let seq = 0;
 
       async function load(dataset) {
         if (s.id !== dataset.id) { s.id = dataset.id; s.def = draw.defaultDef(dataset); s.selected = null; s.search = ''; s.hits = []; s.picked = []; s.error = ''; }
@@ -34,7 +34,7 @@
         s.info = await graph.summary(dataset.id);
         s.count = { nodes: s.info.nodes || dataset.rowCount || 0, edges: s.info.edges || 0 };
       }
-      function destroy() { seq++; if (handle) { handle.destroy(); handle = null; } canvasEl = null; slots = null; }
+      function destroy() { seq++; if (handle) { handle.destroy(); handle = null; } canvasEl = null; barEl = null; slots = null; }
 
       /** @param {any} dataset @param {{center: HTMLElement, right: HTMLElement}} target */
       async function render(dataset, target) {
@@ -56,21 +56,24 @@
         const labels = /** @type {any} */ (h('dm-switch', { label: t('graph.labels.show') }));
         labels.checked = s.def.labels !== false;
         labels.addEventListener('change', () => { s.def.labels = labels.checked; if (handle) handle.setLabels(labels.checked); });
-        canvasEl = h('div', { class: 'dm-graph-view dm-center-fill', 'aria-label': t('graph.view') });
-        replace(slots.center,
-          h('div', { class: 'dm-page-head' },
-            h('h1', null, ui.icon('share-2', 20), dataset.name, ' ', h('dm-badge', { text: t('graph.nodes.n', { n: i18n.formatNumber(s.count.nodes) }) }), h('dm-badge', { text: t('graph.edges.n', { n: i18n.formatNumber(s.count.edges) }) }), s.info && s.info.directed === false ? h('dm-badge', { kind: 'accent', text: t('graph.undirected') }) : null),
-            h('div', { class: 'dm-toolbar' }, modeSel, layoutSel, labels,
+        canvasEl = h('div', { class: 'dm-graph-view', 'aria-label': t('graph.view'), tabindex: '0' });
+        // A click in the drawing gives it the keys of the view bar.
+        canvasEl.addEventListener('pointerdown', () => { if (canvasEl && document.activeElement !== canvasEl) canvasEl.focus({ preventScroll: true }); });
+        barEl = viewBar.create({ actions: {}, target: canvasEl, state: () => ({ mode: handle && handle.boxMode && handle.boxMode() ? 'box' : 'select', chosen: s.chosen.length || (s.selected ? 1 : 0) }) });
+        replace(slots.center, h('div', { class: 'dm-view-frame', 'data-graph-frame': '' },
+          h('div', { class: 'dm-view-head' },
+            h('h1', { class: 'dm-view-title' }, ui.icon('share-2', 20), h('span', { class: 'dm-truncate', text: dataset.name }), h('dm-badge', { text: t('graph.nodes.n', { n: i18n.formatNumber(s.count.nodes) }) }), h('dm-badge', { text: t('graph.edges.n', { n: i18n.formatNumber(s.count.edges) }) }), s.info && s.info.directed === false ? h('dm-badge', { kind: 'accent', text: t('graph.undirected') }) : null),
+            h('div', { class: 'dm-toolbar dm-view-actions' }, modeSel, layoutSel, labels,
               ui.button({ label: t('selection.use'), icon: 'list-checks', title: t('selection.use.graph.hint'), onClick: async () => {
-                const ids = s.def.focus || [];
+                // The nodes chosen in the drawing, else those in focus.
+                const ids = s.chosen.length ? s.chosen : (s.def.focus || []);
                 const made = await D.require('data/selection').setFromWhere(dataset.id, `id in (${ids.map(() => '?').join(',') || "''"})`, ids);
                 ui.toast.show(made ? t('selection.made', { n: i18n.formatNumber(made.rowids.length) }) : t('selection.none'), { kind: made ? 'ok' : 'info' });
               } }),
-              ui.button({ label: t('map.fit'), icon: 'scan-line', 'icon-only': true, title: t('graph.fit.hint'), onClick: () => handle && handle.fit() }),
               ui.button({ label: t('graph.layout.save'), icon: 'save', title: t('graph.layout.save.hint'), onClick: saveLayout }),
               ui.button({ label: t('viz.save.as.chart'), icon: 'chart-column', title: t('graph.chart.save.hint'), onClick: saveChart }),
               ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('graph.table.hint'), onClick: options.onTable }))),
-          canvasEl);
+          canvasEl, barEl));
         renderInspector();
         await redraw();
       }
@@ -78,15 +81,19 @@
         const my = seq;
         if (handle) { handle.destroy(); handle = null; }
         if (!canvasEl) return;
-        s.error = ''; s.busy = t('common.loading'); renderInspector();
+        s.error = ''; s.busy = t('common.loading'); s.chosen = []; renderInspector();
+        if (barEl) barEl.actions = {};
         try {
           handle = await draw.render(canvasEl, s.def, {
-            onSelect: (sel) => { s.selected = sel; renderInspector(); },
+            onSelect: (sel) => { s.selected = sel; renderInspector(); if (barEl) barEl.sync(); },
+            onChoose: (ids) => { s.chosen = ids; if (barEl) barEl.sync(); },
             onFocus: (ids) => { s.def.focus = ids; s.def.mode = 'focus'; redraw(); },
             forceLayout: (id) => measures.layout(id, { save: false }),
           });
         } catch (err) { s.error = String((err && err.message) || err); shell.log(s.error, 'error'); }
         if (my !== seq) return;
+        // The view bar answers for what is drawn: Cytoscape with the rectangle, sigma without (viz/graph-draw's adapter).
+        if (barEl) barEl.actions = handle ? handle.adapter || {} : {};
         s.busy = ''; renderInspector();
       }
       /** The chosen layout on what is drawn, the whole graph included; the hierarchical one only up to FOCUS_LIMIT nodes. */

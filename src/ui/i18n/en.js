@@ -5279,7 +5279,7 @@
     'health.spatial.invalid': '{n} rows have a geometry that cannot be read.',
     'selection.use': 'Use as selection',
     'selection.use.hint': 'What is shown now follows to the other modes',
-    'selection.use.graph.hint': 'The nodes in focus follow to the other modes',
+    'selection.use.graph.hint': 'The chosen nodes, otherwise the nodes in focus, follow to the other modes',
     'selection.made': 'Selection: {n} rows',
     'selection.none': 'There is nothing to select.',
     'selection.option': 'The selection ({n})',

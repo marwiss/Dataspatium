@@ -21,6 +21,8 @@
     let cyLoading = null; let sigmaLoading = null;
     const t = (k, p) => D.t(k, p);
     const fmt = (n) => D.require('ui/i18n').formatNumber(n);
+    /** The length of the camera's moves in ms: none when the person asks for less motion. */
+    const motion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200; } catch (_e) { return 200; } };
 
     /** Load the Cytoscape scripts in order and register the extensions once. */
     function ensureCytoscape() {
@@ -140,10 +142,11 @@
     }
 
     /**
-     * Draw a graph definition into a container. Returns a handle with the drawing, legend and export functions.
+     * Draw a graph definition into a container. Returns a handle with the drawing, legend and export functions, and `adapter`, the
+     * callbacks of dm-view-bar for what is drawn (`onChoose` hears the nodes chosen by a click or the rectangle).
      * @param {HTMLElement} container @param {any} def
      * `forceLayout` computes the force layout of a whole graph larger than FOCUS_LIMIT nodes off the main thread (analysis/graph).
-     * @param {{onSelect?: (sel: any) => void, onFocus?: (ids: string[]) => void, onBusy?: (busy: boolean) => void, forceLayout?: (datasetId: string) => Promise<Array<[string, number, number]>>}} [options]
+     * @param {{onSelect?: (sel: any) => void, onFocus?: (ids: string[]) => void, onBusy?: (busy: boolean) => void, onChoose?: (ids: string[]) => void, forceLayout?: (datasetId: string) => Promise<Array<[string, number, number]>>}} [options]
      */
     async function render(container, def, options = {}) {
       const info = await graph.summary(def.datasetId);
@@ -252,7 +255,44 @@
         if (options.onFocus) options.onFocus(next);
         return true;
       };
-      h.fit = () => { if (h.cy) h.cy.fit(undefined, 30); if (h.sigma) h.sigma.getCamera().animatedReset(); };
+      h.fit = () => { if (h.cy) h.cy.fit(undefined, 30); if (h.sigma) h.sigma.getCamera().animatedReset({ duration: motion() }); };
+
+      // ---- the view bar's adapter (dm-view-bar, F146): the only place that knows Cytoscape and sigma ----------------
+      const size = () => ({ w: container.clientWidth || 1, ht: container.clientHeight || 1 });
+      /** Pans by a share of the view's width and height; negative looks left or up. */
+      const panBy = (fx, fy) => {
+        const { w, ht } = size();
+        if (h.cy) h.cy.panBy({ x: -fx * w, y: -fy * ht });
+        else if (h.sigma) { const p = h.sigma.viewportToFramedGraph({ x: w / 2 + fx * w, y: ht / 2 + fy * ht }); h.sigma.getCamera().animate({ x: p.x, y: p.y }, { duration: motion() }); }
+      };
+      /** Zooms about the middle of the view. */
+      const zoomBy = (k) => {
+        const { w, ht } = size();
+        if (h.cy) h.cy.zoom({ level: h.cy.zoom() * k, renderedPosition: { x: w / 2, y: ht / 2 } });
+        else if (h.sigma) { const cam = h.sigma.getCamera(); if (k > 1) cam.animatedZoom({ factor: k, duration: motion() }); else cam.animatedUnzoom({ factor: 1 / k, duration: motion() }); }
+      };
+      let boxMode = false;
+      /** The rectangle: a drag on the background chooses what it covers instead of moving the view (Cytoscape only). */
+      const setBox = (on) => { boxMode = !!on && !!h.cy; if (h.cy) { h.cy.boxSelectionEnabled(boxMode); h.cy.userPanningEnabled(!boxMode); } };
+      h.boxMode = () => boxMode;
+      /** The nodes chosen in the drawing (a click or the rectangle). */
+      h.chosen = () => (h.cy ? h.cy.nodes(':selected').filter((n) => n.data('kind') === 'node').map((n) => n.id()) : []);
+      function makeAdapter() {
+        if (!h.cy && !h.sigma) return {};
+        const a = {
+          panLeft: () => panBy(-1 / 3, 0), panRight: () => panBy(1 / 3, 0), panUp: () => panBy(0, -1 / 3), panDown: () => panBy(0, 1 / 3),
+          zoomIn: () => zoomBy(1.25), zoomOut: () => zoomBy(0.8), fit: () => h.fit(),
+          select: () => setBox(false),
+          deselect: () => { if (h.cy) h.cy.elements().unselect(); select(null); },
+        };
+        if (h.cy) {
+          a.selectBox = () => setBox(true);
+          // The choice is told once a click or a rectangle has settled.
+          let timer = 0;
+          h.cy.on('select unselect', () => { clearTimeout(timer); timer = setTimeout(() => { if (!h.destroyed && options.onChoose) options.onChoose(h.chosen()); }, 0); });
+        }
+        return a;
+      }
       h.setLabels = (on) => { if (h.cy) { h.cy.style().selector('node').style('label', on ? 'data(namn)' : '').update(); h.cy.style().selector('edge').style('label', on ? 'data(typ)' : '').update(); } if (h.sigma) h.sigma.setSetting('renderLabels', on); };
       /** Run a layout on what is drawn; the whole graph gets new positions, and false says the layout cannot be drawn at its size. */
       h.runLayout = async (name) => {
@@ -281,6 +321,7 @@
         else if (h.mode === 'focus') await drawFocus();
         else await drawOverview();
       } finally { if (options.onBusy) options.onBusy(false); }
+      h.adapter = makeAdapter();
       h.meta = meta;
       return h;
     }

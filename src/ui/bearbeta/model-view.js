@@ -5,12 +5,13 @@
  * its elements; a DXF drawing is shown as its SVG above a table of its entities. Selection follows in both directions:
  * a row marks the element in the drawing, a click in the drawing selects the row, and the inspector shows the element
  * with its properties and quantities. Filters on type, storey or layer and a text search narrow the table and the
- * drawing together. The whole dataset as an ordinary table is one button away.
+ * drawing together. The whole dataset as an ordinary table is one button away. Under the 3D view is the view bar (dm-view-bar,
+ * F146) wired to the camera through viz/model-draw's adapter: pan, dolly, fit to all, turn, choose and clear the choice.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/model-view', ['ui/base', 'data/datasets', 'data/model', 'viz/model-draw', 'viz/charts', 'ui/bearbeta/party', 'platform/tier'], (base, datasets, model, draw, charts, party, tier) => {
+  D.define('ui/bearbeta/model-view', ['ui/base', 'data/datasets', 'data/model', 'viz/model-draw', 'viz/charts', 'ui/bearbeta/party', 'platform/tier', 'ui/view-bar'], (base, datasets, model, draw, charts, party, tier, viewBar) => {
     const { h, t, i18n, replace } = base;
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
 
@@ -21,7 +22,7 @@
       const { ui, shell, store } = ctx;
       const s = { id: null, filter: { typ: '', vaning: '', lager: '', search: '' }, selected: null, count: 0, hidden: new Set(), error: '', progress: null, preview: null };
       let ds = null; let slots = null; let handle = null; let host = null; let table = null; let seq = 0; let searchTimer = 0;
-      let svgEl = null; let box = null; let removeDrag = null;
+      let svgEl = null; let box = null; let removeDrag = null; let barEl = null;
       /**
        * Work on the dataset that nobody awaits (the inspector, the table, a filter): an error goes to the log, unless the dataset was
        * removed meanwhile (the mode shows that it is gone); then it is only noted in the console.
@@ -55,7 +56,7 @@
         if (removeDrag) { removeDrag(); removeDrag = null; }
         if (issues) { issues.destroy(); issues = null; } if (ai) { ai.destroy(); ai = null; } if (compare) { compare.destroy(); compare = null; }
         if (proposals) { proposals.destroy(); proposals = null; }
-        slots = null; host = null; table = null; svgEl = null;
+        slots = null; host = null; table = null; svgEl = null; barEl = null;
       }
 
       /** @param {any} dataset @param {{center: HTMLElement, right: HTMLElement}} target */
@@ -124,6 +125,8 @@
           const made = await D.require('data/selection').setFromWhere(ds.id, whereSql().replace(/^\s*where\s*/i, ''));
           ui.toast.show(made ? t('selection.made', { n: i18n.formatNumber(made.rowids.length) }) : t('selection.none'), { kind: made ? 'ok' : 'info' });
         } });
+        // The view bar under the 3D view; a DXF drawing keeps its own keys and has none.
+        barEl = dxfView ? null : viewBar.create({ actions: {}, target: host, state: () => ({ mode: 'select', chosen: handle ? handle.marked().length : (s.selected ? 1 : 0) }) });
         table = /** @type {any} */ (h('dm-table', { class: 'dm-model-table' }));
         table.addEventListener('dm-row', (ev) => { const row = ev.detail.row; if (row && Number(row[0]) !== s.selected) selectElement(Number(row[0]), 'table'); });
         replace(slots.center,
@@ -134,7 +137,8 @@
               isDxf() ? null : ui.button({ label: t('ai.button'), icon: 'cpu', title: t('ai.button.hint'), 'data-model-ai-toggle': '', onClick: toggleAi }),
               isDxf() ? null : ui.button({ label: t('compare.button'), icon: 'history', title: t('compare.button.hint'), 'data-model-compare-toggle': '', onClick: toggleCompare }),
               selects, search,
-              ui.button({ label: t('map.fit'), icon: 'scan-line', 'icon-only': true, title: t('model.fit.hint'), onClick: fitAll }),
+              // The 3D view fits from its view bar; a DXF drawing keeps the button.
+              dxfView ? ui.button({ label: t('map.fit'), icon: 'scan-line', 'icon-only': true, title: t('model.fit.hint'), onClick: fitAll }) : null,
               ui.button({ label: t('model.zoom.marked'), icon: 'circle-dot', 'icon-only': true, title: t('model.zoom.marked.hint'), 'data-model-zoom-marked': '', onClick: () => { if (handle) handle.fit(handle.marked()); else if (!zoomDxfTo(s.selected)) fitAll(); } }),
               isDxf() ? null : (isolateBtn = ui.button({ label: t('model.isolate'), icon: 'eye', 'icon-only': true, title: t('model.isolate.hint'), 'data-model-isolate': '', onClick: () => toggleIsolate().catch((err) => shell.log(String((err && err.message) || err), 'error')) })),
               isDxf() ? null : (sectionBtn = ui.button({ label: t('model.section'), icon: 'layers', 'icon-only': true, title: t('model.section.hint'), 'data-model-section': '', onClick: toggleSection })),
@@ -142,7 +146,7 @@
               ui.button({ label: t('viz.save.as.chart'), icon: 'chart-column', title: t('model.chart.save.hint'), onClick: saveChart }),
               options.onActions && !isDxf() ? ui.button({ label: t('bearbeta.actions'), icon: 'sparkles', title: t('model.actions.hint'), 'data-model-actions': '', onClick: () => options.onActions() }) : null,
               ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('model.table.hint'), onClick: options.onTable }))),
-          h('div', { class: 'dm-model-layout dm-center-fill' }, host, h('div', { class: 'dm-table-wrap dm-model-table-wrap' }, table)));
+          h('div', { class: 'dm-model-layout dm-center-fill' }, barEl ? h('div', { class: 'dm-model-pane', 'data-model-pane': '' }, host, barEl) : host, h('div', { class: 'dm-table-wrap dm-model-table-wrap' }, table)));
         renderInspector();
         fillTable();
         if (dxfView) await drawDxf(my); else await drawIfc(my);
@@ -165,7 +169,7 @@
       }
       function createIssues() {
         issues = D.require('ui/bearbeta/model-issues').create(ctx, ds, {
-          select: (ids, fit) => { if (handle) handle.select(ids, { fit }); },
+          select: (ids, fit) => { if (handle) handle.select(ids, { fit }); if (barEl) barEl.sync(); },
           camera: (vp) => { if (handle) return handle.setViewpoint(vp); s.pendingViewpoint = vp; return true; },
           view: () => {
             if (!handle) return null;
@@ -362,6 +366,7 @@
       async function selectElement(id, from) {
         s.selected = id;
         if (handle && from !== 'draw') handle.select(id ? [id] : [], { fit: from === 'table' && !!id });
+        if (barEl) barEl.sync();
         if (svgEl) markDxf(id);
         if (svgEl && from === 'table' && id) zoomDxfTo(id);
         if (from === 'draw' && id && table) {
@@ -421,6 +426,13 @@
             hd.select((r[0] ? r[0].values : []).map((row) => Number(row[0])), { fit: true });
           }
           if (s.showSelected && s.selected) { s.showSelected = false; hd.select([s.selected], { fit: true }); selectElement(s.selected, 'draw').catch((err) => D.log('model', err)); }
+          // The view bar answers for the camera; Markera gives the view the keys, Avmarkera clears the choice.
+          if (barEl) {
+            barEl.actions = Object.assign({}, hd.adapter, {
+              select: () => { const c = host && host.querySelector('canvas'); if (c) c.focus({ preventScroll: true }); },
+              deselect: () => selectElement(null, 'bar'),
+            });
+          }
           renderInspector();
         } catch (err) {
           if (my !== seq || !host) return;

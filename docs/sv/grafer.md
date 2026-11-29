@@ -42,6 +42,13 @@ kan ha hundratusentals kanter.
   - I hela grafen med fler än 2 000 noder beräknas den kraftbaserade layouten i en bakgrundstråd (som verktyget
     *Layout* i Analysera), rutnät, cirkel och koncentrisk räknas direkt, och den hierarkiska ritas inte; välj då Fokus.
   - *Spara layout* sparar de positioner som syns. Klicka på en nod eller kant för dess egenskaper i inspektören.
+- Överst står grafens namn med antal noder och kanter och vyns val och knappar. Längst ned finns samma smala rad som under
+  plankartan: panorera, zooma in och ut, *Anpassa till allt*, *Markera* och *Avmarkera*, och i översikten och fokus även
+  *Markera med rektangel*. Grafen kan inte roteras. Varje knapp har ett tips med sitt kortkommando, och kortkommandona gäller
+  när grafen har fokus: piltangenterna panorerar, + och − zoomar, F anpassar, V markerar, B markerar med rektangel och Esc
+  avmarkerar.
+  - Med *Markera med rektangel* drar du en rektangel i grafen i stället för att flytta vyn, och noderna i den markeras.
+    *Använd som urval* tar då de markerade noderna, annars noderna i fokus.
 
 ## Cypher i Analysera
 

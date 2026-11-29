@@ -45,6 +45,13 @@ while the graph itself may have hundreds of thousands of edges.
     *Layout* tool in Analyse), grid, circle and concentric are computed at once, and the hierarchical one is not
     drawn; choose Focus instead.
   - *Save layout* keeps the positions on screen. Click a node or edge for its properties in the inspector.
+- At the top are the graph's name with the number of nodes and edges, and the view's choices and buttons. At the bottom is the
+  same slim bar as under the plan map: pan, zoom in and out, *Fit to all*, *Choose* and *Clear the choice*, and in the overview
+  and the focus also *Choose with a rectangle*. The graph cannot be turned. Every button has a tip with its shortcut, and the
+  shortcuts work when the graph has focus: the arrow keys pan, + and − zoom, F fits, V chooses, B chooses with a rectangle and
+  Esc clears the choice.
+  - With *Choose with a rectangle* you drag a rectangle in the graph instead of moving the view, and the nodes in it are chosen.
+    *Use as selection* then takes the chosen nodes, otherwise the nodes in focus.
 
 ## Cypher in Analyse
 

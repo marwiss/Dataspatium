@@ -5301,7 +5301,7 @@
     'health.spatial.invalid': '{n} rader har en geometri som inte går att läsa.',
     'selection.use': 'Använd som urval',
     'selection.use.hint': 'Det som visas nu följer med till de andra lägena',
-    'selection.use.graph.hint': 'Noderna i fokus följer med till de andra lägena',
+    'selection.use.graph.hint': 'De markerade noderna, annars noderna i fokus, följer med till de andra lägena',
     'selection.made': 'Urval: {n} rader',
     'selection.none': 'Det finns inget att välja.',
     'selection.option': 'Urvalet ({n})',
