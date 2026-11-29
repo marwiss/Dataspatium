@@ -390,7 +390,7 @@ till lokala modeller. Kommentarer och paket bär det namn du själv anger. Kontr
 
 ## Nästa
 
-0.1.0 är den första betan, gjord tillsammans med Dataregium 0.1.0, och följs av nya utgåvor när appen växer. Riktningen är att modeller ska
+0.2.0 är den andra betan, gjord tillsammans med Dataregium 0.2.0, och följs av nya utgåvor när appen växer. Riktningen är att modeller ska
 kunna skapas och ändras genom att du beskriver vad du vill ha, medan en människa alltid granskar och godkänner och servern håller
 ordning på versionerna. Det här avsnittet säger vad som är beslutat, för den, människa eller AI-agent, som för en del av det vidare;
 serverns sida står i Dataregiums README under samma rubrik.
