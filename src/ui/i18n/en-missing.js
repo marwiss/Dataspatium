@@ -1233,6 +1233,7 @@
     'photo.kv.taken': 'Taken',
     'photo.kv.help': 'The values are the camera of the BCF viewpoint in the own coordinates of the model: x east, y north and z up, in metres.',
     'photo.from.exif': 'from EXIF',
+    'photo.from.gps': 'from GPS',
     'photo.from.plan': 'from the plan',
     'tier.title': 'Tier',
     'tier.hint': 'The tier decides which functions the app shows, and each tier builds on the one below. A lower tier hides functions but keeps every dataset; a higher one shows them again.',

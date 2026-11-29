@@ -159,7 +159,7 @@
           s.from.heading = '';
           if (typeof ex.direction === 'number') { s.cam.heading = ((ex.direction % 360) + 360) % 360; s.from.heading = 'exif'; }
           await loadModel();
-          const pick = camera.storeyFor(s.storeys, ex, s.site);
+          const pick = camera.storeyFor(s.storeys.map((st) => ({ elevation: st.floor })), ex, s.site);
           s.from.storey = pick.from;
           drawAll();
           await setStorey(pick.index, { gps: true });
@@ -431,7 +431,7 @@
             { label: t('photo.kv.photo'), value: s.photo.name },
             { label: t('photo.kv.storey'), value: st ? st.name : '–' },
             { label: t('photo.kv.room'), value: r ? r.name || '#' + r.id : '–' },
-            { label: t('photo.kv.position'), value: `${num(p.x)}; ${num(p.y)}; ${num(p.z)} m` },
+            { label: t('photo.kv.position'), value: `${num(p.x)}; ${num(p.y)}; ${num(p.z)} m` + (s.from.place ? ` (${t('photo.from.' + s.from.place)})` : '') },
             { label: t('photo.kv.heading'), value: `${num(s.cam.heading, 1)}°` + (s.from.heading ? ` (${t('photo.from.' + s.from.heading)})` : '') },
             { label: t('photo.tilt'), value: `${num(s.cam.tilt, 1)}°` },
             { label: t('photo.fov'), value: `${num(cam.field_of_view, 1)}° (${t('photo.lens.short.' + s.photo.lens.from, { f35: num(s.photo.lens.f35, 1) })})` },

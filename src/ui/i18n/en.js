@@ -8181,6 +8181,7 @@
     'photo.kv.taken': 'Taken',
     'photo.kv.help': 'The values are the camera of the BCF viewpoint in the own coordinates of the model: x east, y north and z up, in metres.',
     'photo.from.exif': 'from EXIF',
+    'photo.from.gps': 'from GPS',
     'photo.from.plan': 'from the plan',
     'kontrollera.basics.summary': 'The model is written in {schema}.',
     'kontrollera.basics.status.ok': 'Met',

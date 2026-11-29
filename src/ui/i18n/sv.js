@@ -8203,6 +8203,7 @@
     'photo.kv.taken': 'Taget',
     'photo.kv.help': 'Värdena är BCF-vyns kamera i modellens egna koordinater: x österut, y norrut och z uppåt, i meter.',
     'photo.from.exif': 'ur EXIF',
+    'photo.from.gps': 'ur GPS',
     'photo.from.plan': 'ur planen',
     'kontrollera.basics.summary': 'Modellen är skriven i {schema}.',
     'kontrollera.basics.status.ok': 'Uppfyllt',
