@@ -541,7 +541,7 @@
       const raise = await waitFor(() => root.querySelector('.dm-center [data-tier-raise="bim-gis"]'), 8000, 'the raise button');
       /** @type {HTMLElement} */ (raise.querySelector('button') || raise).click();
       await waitFor(() => tier.current() === 2, 3000, 'raised');
-      await waitFor(() => root.querySelector('.dm-center .dm-map-view.leaflet-container img.dm-raster-image'), 8000, 'the raster\'s map');
+      await waitFor(() => root.querySelector('.dm-center .dm-map-view.dm-ol:not([data-map-rasters="0"])'), 8000, 'the raster\'s map');
       await waitFor(() => root.querySelector('.dm-right [data-raster-facts]'), 5000, 'its facts beside the map');
       assert.ok(!root.querySelector('.dm-center [data-tier-hidden]'), 'the notice is gone');
       // Going down again gives the table back, and keeps the raster as it was.

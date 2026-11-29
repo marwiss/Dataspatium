@@ -22,7 +22,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/plan-edit', ['ui/base', 'ui/basic', 'data/plan', 'data/plan-edit', 'data/plan-delivery', 'data/plan-links', 'data/plan-catalog', 'data/recipes', 'data/plan-geometry', 'viz/ol', 'viz/leaflet', 'viz/theme', 'platform/files', 'ui/bearbeta/plan-layers'], (base, basic, plan, planEdit, delivery, planLinks, catalog, recipes, pg, olMod, leaflet, theme, files, planLayers) => {
+  D.define('ui/bearbeta/plan-edit', ['ui/base', 'ui/basic', 'data/plan', 'data/plan-edit', 'data/plan-delivery', 'data/plan-links', 'data/plan-catalog', 'data/recipes', 'data/plan-geometry', 'viz/ol', 'viz/theme', 'platform/files', 'ui/bearbeta/plan-layers'], (base, basic, plan, planEdit, delivery, planLinks, catalog, recipes, pg, olMod, theme, files, planLayers) => {
     const { h, t, i18n, replace } = base;
     /** OpenLayers' types of the shapes drawn, by the kind of geometry. */
     const TYPES = { polygon: 'Polygon', line: 'LineString', point: 'Point' };
@@ -38,28 +38,6 @@
 
     /** The drawing library: OpenLayers (viz/ol), loaded on first use. @returns {Promise<any>} ol */
     function ensureLibrary() { return olMod.ensure(); }
-    const GEOMAN = 'vendor/leaflet-geoman/';
-    /** @type {Promise<any>|null} */ let geomanLoading = null;
-    let cssLinked = false;
-    /**
-     * Leaflet-Geoman (vendored classic script) and its stylesheet after Leaflet, on first use: the drawing of a new map layer on the
-     * Leaflet map (ui/bearbeta/layer-draw), until that map moves to OpenLayers too (B-90 step 3). @returns {Promise<any>} L
-     */
-    function ensureGeoman() {
-      if (!cssLinked && typeof document !== 'undefined') {
-        document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: (globalThis.DATASPATIUM_BASE || '') + GEOMAN + 'leaflet-geoman.css' }));
-        cssLinked = true;
-      }
-      const g = /** @type {any} */ (globalThis);
-      if (g.L && g.L.PM) return Promise.resolve(g.L);
-      if (!geomanLoading) {
-        geomanLoading = leaflet.ensure()
-          .then(() => (g.L.PM ? null : D.assets.loadVendorScript(GEOMAN + 'leaflet-geoman.js')))
-          .then(() => { if (!g.L.PM) throw new Error(t('plan.edit.err.library')); return g.L; })
-          .catch((err) => { geomanLoading = null; throw err; });
-      }
-      return geomanLoading;
-    }
     /** Several geometries of one kind as one (a MultiPolygon, MultiLineString or MultiPoint); one stays as it is. */
     function combine(list) {
       const parts = list.filter((g) => g && g.type);
@@ -721,6 +699,6 @@
       function destroy() { stopDrawing(); removeShape(); handle = null; barEl = null; }
       return { buttons, exports, bar, mapDrawn, selection, inspector, objectSectionTools, textHead, sectionTools, destroy, begin, start, stop, state: st, get editing() { return st.editing && available(); } };
     }
-    return { create, ensureLibrary, ensureGeoman, combine };
+    return { create, ensureLibrary, combine };
   });
 })();

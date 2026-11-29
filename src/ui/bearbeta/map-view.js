@@ -1,8 +1,8 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Map view in Bearbeta for tables with a geometry column or coordinate columns: the dataset drawn with Leaflet
- * (zoom and pan, click on a feature shows its attributes in the inspector), an optional background map after
+ * Map view in Bearbeta for tables with a geometry column or coordinate columns: the dataset drawn with OpenLayers (viz/ol-map,
+ * B-90 step 2; zoom and pan, click on a feature shows its attributes in the inspector, its label as a tooltip), an optional background map after
  * consent (OpenStreetMap or an orthophoto, ui/viz/basemap-choice; Sweden's orthophoto shown can be kept as a raster), remembered
  * per dataset (ui/viz/basemap-memory) so that it is there again when the person comes back to the dataset, and buttons
  * to save the map as a chart for Visualisera and to switch to the table. The dataset itself
@@ -11,11 +11,13 @@
  * the opacity of its pictures and the files that have no place in the inspector; a hit in Söka (`openRaster`) goes to its file.
  * Other datasets toggled on in Bearbeta's list are drawn over it (`options.overlays`, ui/viz/map-overlays), each a group in the
  * inspector's layer list and legend beside this dataset's own, and the map fits them all.
+ * As every view with a map (F145 a): the head with the title and the actions, the map below without margins with *Anpassa till
+ * alla lager* beside its zoom, and the view bar (dm-view-bar) at the bottom.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/map-view', ['ui/base', 'data/datasets', 'viz/leaflet', 'viz/charts', 'data/kinds', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'platform/tier', 'ui/bearbeta/layer-draw'], (base, datasets, leaflet, charts, kinds, basemapChoice, memory, tier, layerDraw) => {
+  D.define('ui/bearbeta/map-view', ['ui/base', 'data/datasets', 'viz/leaflet', 'viz/ol-map', 'viz/charts', 'data/kinds', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'platform/tier', 'ui/bearbeta/layer-draw', 'ui/view-bar'], (base, datasets, leaflet, olMap, charts, kinds, basemapChoice, memory, tier, layerDraw, viewBar) => {
     /** More marks than this say nothing that the list of rows does not say better. */
     const MAX_MARKS = 5000;
     const { h, t, i18n, replace } = base;
@@ -31,7 +33,7 @@
       /** The map fitted to its own place and the other datasets shown over it. */
       const fitAll = () => { if (handle) handle.fit(overlays ? overlays.bounds() : null); };
       const s = { id: null, basemap: 'none', selected: null, chart: null };
-      let ds = null; let columns = []; let slots = null; let mapEl = null; let handle = null; let seq = 0;
+      let ds = null; let columns = []; let slots = null; let mapEl = null; let handle = null; let seq = 0; let barEl = null;
       /**
        * Sweden's orthophoto: read on the next drawing (the person chose it), the button that reads it for the view and the one
        * beside it that keeps the image shown as a raster (*Spara ortofotot*).
@@ -42,7 +44,7 @@
         dataset: () => ds,
         changed: async () => { if (!ds || !slots) return; const fresh = await datasets.get(ds.id); if (fresh && slots) await render(fresh, slots); },
         inspector: () => renderInspector(),
-        select: (sel) => { s.selected = sel; renderInspector(); },
+        select: (sel) => { s.selected = sel; renderInspector(); syncBar(); },
       });
       /** A raster saved from the map opens in Bearbeta. */
       const openSaved = (meta) => { store.set({ selectedId: meta.id }); shell.activate('bearbeta'); };
@@ -102,20 +104,22 @@
         orthoSave = basemapChoice.saveButton(() => handle, { onOpen: openSaved });
         orthoBtn.hidden = !basemapChoice.isView(s.basemap);
         orthoSave.hidden = orthoBtn.hidden;
-        mapEl = h('div', { class: 'dm-map-view dm-center-fill', 'aria-label': t('map.view') });
-        replace(slots.center,
-          h('div', { class: 'dm-page-head' },
+        mapEl = h('div', { class: 'dm-map-view', 'aria-label': t('map.view') });
+        // A click in the map gives it the keys of the view bar.
+        mapEl.addEventListener('pointerdown', () => { if (mapEl && document.activeElement !== mapEl) mapEl.focus({ preventScroll: true }); });
+        barEl = viewBar.create({ actions: {}, target: mapEl, state: () => ({ mode: '', chosen: s.selected || (overlays && overlays.selected) ? 1 : 0 }) });
+        replace(slots.center, h('div', { class: 'dm-view-frame', 'data-map-frame': '' },
+          h('div', { class: 'dm-view-head' },
             // A collection counts itself in its own units (files and resolution for a raster), a table in rows.
-            h('h1', null, ui.icon('map', 20), dataset.name, ' ', h('dm-badge', { text: kinds.isCollection(dataset) ? kinds.summary(dataset) : t('common.rows', { n: i18n.formatNumber(dataset.rowCount || 0) }) })),
-            h('div', { class: 'dm-toolbar' }, basemapSel, orthoBtn, orthoSave,
-              ui.button({ label: t('map.fit'), icon: 'scan-line', 'icon-only': true, title: t('map.fit.hint'), onClick: fitAll }),
+            h('h1', { class: 'dm-view-title' }, ui.icon('map', 20), h('span', { class: 'dm-truncate', text: dataset.name }), h('dm-badge', { text: kinds.isCollection(dataset) ? kinds.summary(dataset) : t('common.rows', { n: i18n.formatNumber(dataset.rowCount || 0) }) })),
+            h('div', { class: 'dm-toolbar dm-view-actions' }, basemapSel, orthoBtn, orthoSave,
               tier.shows('chart:map') ? ui.button({ label: t('map.save.chart'), icon: 'save', title: t('map.save.chart.hint'), onClick: saveChart }) : null,
               ui.button({ label: t('selection.use.map'), icon: 'list-checks', title: t('selection.use.map.hint'), onClick: () => useWhatShows().catch((err) => shell.log(String((err && err.message) || err), 'error')) }),
               ...editor.buttons(),
               options.onOwnView ? ui.button({ label: t('bearbeta.view.' + dataset.kind), icon: 'chevron-left', title: t('bearbeta.view.' + dataset.kind + '.hint'), onClick: options.onOwnView }) : null,
               ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('bearbeta.view.table.hint'), onClick: options.onTable }))),
           editor.bar(),
-          mapEl);
+          mapEl, barEl));
         await draw();
         renderInspector();
       }
@@ -126,12 +130,14 @@
         mapEl.replaceChildren();
         try {
           // A raster can be a drone's image of a few metres: its map may come as close as the background maps go.
-          const hd = await leaflet.render(mapEl, s.chart, Object.assign({ onSelect: (sel) => { s.selected = sel; if (overlays) overlays.clear(); renderInspector(); }, tileFactory: options.tileFactory }, isRaster() ? { fitMaxZoom: 19 } : {}));
+          const hd = await olMap.create(mapEl, s.chart, Object.assign({ onSelect: (sel) => { s.selected = sel; if (overlays) overlays.clear(); renderInspector(); syncBar(); }, onFit: fitAll, tileFactory: options.tileFactory }, isRaster() ? { fitMaxZoom: 19 } : {}));
           if (my !== seq) { hd.finalize(); return; }
           handle = hd;
+          // Avmarkera (Esc) lets go of the feature chosen, on this dataset or on one over it.
+          if (barEl) barEl.actions = Object.assign({}, hd.adapter, { deselect: () => { s.selected = null; if (overlays) overlays.clear(); renderInspector(); syncBar(); } });
           // The other datasets shown over this one, before the map fits them all (and before Sweden's orthophoto is read for the view).
           if (overlays) {
-            await overlays.attach(hd, ds, { listHost: true, fit: fitAll, refresh: renderInspector, onSelect: () => { s.selected = null; } });
+            await overlays.attach(hd, ds, { listHost: true, fit: fitAll, refresh: () => { renderInspector(); syncBar(); }, onSelect: () => { s.selected = null; } });
             if (my !== seq) return;
             fitAll();
           }
@@ -143,7 +149,7 @@
           if (hd.info.crsUnknown.length) ui.toast.show(t('map.crs.unknown', { crs: hd.info.crsUnknown.join(', ') }), { kind: 'warn', timeout: 9000 });
           await markSelection();
           await showPending();
-          editor.mapDrawn(hd, /** @type {any} */ (globalThis).L);
+          editor.mapDrawn(hd);
           renderInspector();
         } catch (err) {
           if (my !== seq) return;
@@ -151,6 +157,7 @@
           shell.log(String((err && err.message) || err), 'error');
         }
       }
+      const syncBar = () => { if (barEl) barEl.sync(); };
       async function saveChart() {
         const name = await ui.dialog.prompt(t('viz.name'), { title: t('map.save.chart'), value: t('map.chart.default', { name: ds.name }) });
         if (!name) return;
@@ -269,15 +276,13 @@
           if (place) features.push({ type: 'Feature', properties: {}, geometry: place });
         }
         if (!features.length || !handle) return;
-        const accent = getComputedStyle(document.documentElement).getPropertyValue('--dm-accent').trim();
-        const L = /** @type {any} */ (globalThis).L;
-        marks = L.geoJSON({ type: 'FeatureCollection', features }, { interactive: false, style: () => ({ color: accent, weight: 3, fillOpacity: 0.2 }), pointToLayer: (f, latlng) => L.circleMarker(latlng, { radius: 8, color: accent, weight: 3, fillOpacity: 0.2 }) }).addTo(handle.map);
+        marks = handle.mark(features.map((f) => f.geometry), { width: 3, fillOpacity: 0.2, radius: 8 });
       }
       /** What the map shows right now becomes the selection, so that it can follow to the other modes. */
       async function useWhatShows() {
         if (!handle) return;
-        const box = handle.map.getBounds();
-        const rowids = await D.require('data/spatial-search').rowsWithin(ds.id, { type: 'box', west: box.getWest(), east: box.getEast(), south: box.getSouth(), north: box.getNorth() });
+        const [west, south, east, north] = handle.viewBox();
+        const rowids = await D.require('data/spatial-search').rowsWithin(ds.id, { type: 'box', west, east, south, north });
         const made = D.require('data/selection').set({ datasetId: ds.id, rowids: rowids || [] });
         await markSelection();
         ui.toast.show(made ? t('selection.made', { n: i18n.formatNumber(made.rowids.length) }) : t('selection.none'), { kind: made ? 'ok' : 'info' });
@@ -306,17 +311,14 @@
         const values = r[0].values[0];
         const shape = geometry ? geoMod.parseGeometry(values[0]) : (typeof values[0] === 'number' && typeof values[1] === 'number' ? { type: 'Point', coordinates: [values[0], values[1]] } : null);
         if (!shape) return;
-        const L = globalThis.L;
         const place = geoMod.isProjected([shape]) ? geoMod.toWgs84(shape, geoMod.crsOfMeta(ds) || undefined) : shape;
         if (!place) return;
-        const color = D.require('viz/theme').tokens().accent;
-        const marked = L.geoJSON(place, { style: { color, weight: 4, fillOpacity: 0.1 }, pointToLayer: (_f, at) => L.circleMarker(at, { radius: 9, color, weight: 4, fillOpacity: 0.2 }) }).addTo(handle.map);
-        const bounds = marked.getBounds();
-        if (bounds.isValid()) handle.map.fitBounds(bounds.pad(file ? 0.1 : 0.5), { maxZoom: file ? 19 : 15 });
+        const marked = handle.mark([place], { width: 4, fillOpacity: 0.1, radius: 9 });
+        if (marked.extent) handle.fitExtent(marked.extent, { pad: file ? 0.1 : 0.5, maxZoom: file ? 19 : 15 });
       }
 
-      function destroy() { seq++; editor.destroy(); if (overlays) overlays.detach(); if (handle) { handle.finalize(); handle = null; } mapEl = null; slots = null; }
-      return { render, destroy, state: s, editor, get handle() { return handle; }, get marks() { return marks; } };
+      function destroy() { seq++; editor.destroy(); if (overlays) overlays.detach(); if (handle) { handle.finalize(); handle = null; } mapEl = null; slots = null; barEl = null; }
+      return { render, destroy, state: s, editor, get handle() { return handle; }, get marks() { return marks; }, get viewBar() { return barEl; } };
     }
     return { create };
   });

@@ -124,6 +124,7 @@
   const signature = (s) => [s.mark, s.color, s.dash || '', s.mark === 'point' ? s.shape : '', s.byRow ? 'rows' : ''].join('|');
   /** The features drawn for a plan object (tests/ol-helpers), extents and drags on the plan map in OpenLayers. */
   const { drawnFor, contains, extentOf, drag } = D.require('tests/ol-helpers');
+  const olh = D.require('tests/ol-helpers');
   const tab = (where, label) => /** @type {HTMLElement} */ (Array.from(where.center.querySelectorAll('[data-plan-tabs] [role="tab"]')).find((b) => b.textContent.trim() === label));
 
   test('op view: layers per GeoPackage with distinct symbols; Visa alla, Dölj alla and Visa bara detta; the legend shows only what shows; remembered', async (assert) => {
@@ -368,7 +369,7 @@
         assert.deepEqual(Array.from(where.right.querySelectorAll('[data-layer-legend] svg.dm-layer-swatch')).map((s) => s.getAttribute('data-mark')), ['line', 'polygon', 'point'], 'a mark per geometry in the legend');
         const syms = layerList.symbols(view.state.layers);
         assert.equal(new Set(view.state.layers.map((l) => signature(syms.get(l.key)))).size, 3, 'three symbols');
-        const count = () => { let n = 0; view.handle.map.eachLayer((l) => { if (l.feature && l.feature.properties && l.feature.properties._i !== undefined) n++; }); return n; };
+        const count = () => view.groups.filter((g) => olh.shows(view.handle.map, g.group)).reduce((n, g) => n + olh.featuresOf(g.group).length, 0);
         assert.equal(count(), 4, 'four features');
         /** @type {any} */ (where.right.querySelector('[data-layer-only="vag.gpkg::vagar"]')).click();
         assert.equal(count(), 2, 'only the roads');
@@ -376,9 +377,10 @@
         /** @type {any} */ (where.right.querySelector('[data-layer-show-all]')).click();
         assert.equal(count(), 4);
         // A feature's attributes from egenskaper, as text.
-        let building = null;
-        view.handle.map.eachLayer((l) => { if (l.feature && l.feature.properties && view.state.rows[l.feature.properties._i] && view.state.rows[l.feature.properties._i].lager === 'byggnader') building = l; });
-        building.fire('click');
+        const houses = view.groups.find((g) => g.key === 'vag.gpkg::byggnader');
+        const building = olh.featuresOf(houses.group)[0];
+        olh.pick(houses.group, building);
+        assert.equal(olh.colorsOf(houses.group, building).stroke, olh.hexOf(D.require('viz/theme').tokens().accent), 'marked in the accent colour');
         const kv = await waitFor(() => where.right.querySelector('[data-layers-selected]'), 3000, 'the attributes');
         assert.ok(kv.textContent.includes('andamal') && kv.textContent.includes('<b>Bostad</b>') && !kv.querySelector('b'), 'the attribute as text');
         assert.ok(kv.textContent.includes('byggnader') && kv.textContent.includes('vag.gpkg'), 'its layer and file');
@@ -397,7 +399,8 @@
     return 'ok';
   }, 60000);
 
-  test('op view: Boverket\'s colours go first in every layer: a theme whose rows all carry one is drawn row by row with a legend per colour, a layer without keeps its palette colour, a mixed layer draws both, and a detailed plan looks as before', (assert) => {
+  test('op view: Boverket\'s colours go first in every layer: a theme whose rows all carry one is drawn row by row with a legend per colour, a layer without keeps its palette colour, a mixed layer draws both, and a detailed plan looks as before', async (assert) => {
+    const ol = await D.require('viz/ol').ensure();
     const planLayers = D.require('ui/bearbeta/plan-layers');
     const catalog = D.require('data/plan-catalog');
     const C = catalog.COLORS;
@@ -431,10 +434,9 @@
     assert.ok(fromPalette(lines.color), 'the line layer has a palette colour');
     assert.deepEqual([style('utvecklingsinriktning', 'v-1').color, style('utvecklingsinriktning', 'v-2').color], [C.blå, lines.color], 'a line in Boverket\'s colour, the other in the palette\'s');
     assert.deepEqual(layer('utvecklingsinriktning').categories, [{ label: 'Stråk', color: C.blå }], 'the legend names the colour drawn');
-    const L = { circleMarker: (_at, o) => o, marker: (_at, o) => o, divIcon: (o) => o };
     const pts = syms.get('miljokvalitetsnormer');
-    const fill = (id) => { const p = layerList.pointOf(L, pts, [59.3, 15.2], row(id)); return p.fillColor || p.icon.html.querySelector('[fill]').getAttribute('fill'); };
-    assert.deepEqual([fill('m-1'), fill('m-2')], [C.röd, pts.fill], 'a point in its colour; "Ofärgad" is no colour, so the palette\'s');
+    const fill = (id) => olh.hexOf(layerList.olStyle(ol, pts, row(id)).getImage().getFill().getColor());
+    assert.deepEqual([fill('m-1'), fill('m-2')], [olh.hexOf(C.röd), olh.hexOf(pts.fill)], 'a point in its colour; "Ofärgad" is no colour, so the palette\'s');
     // The legend shows the categories under their layers.
     const legend = layerList.create({ layers, symbols: syms, hidden: new Set(), onChange() {} }).legend();
     assert.equal(legend.querySelectorAll('li[data-layer-key="riksintressen"] .dm-layer-legend-categories li').length, 2, 'two colours in the legend');
@@ -454,8 +456,8 @@
     assert.deepEqual(pick(layerList.styleOf(dpSyms.get('anvandning'), dp[2])), ['#4a4f57', 1, null, C.ljusgrå, 0.6, 1], 'GATA light grey');
     assert.deepEqual(pick(layerList.styleOf(dpSyms.get('egenskap'), dp[3])), ['#1f6fb2', 1.5, '6 4', '#1f6fb2', 0, 1], 'a property provision as a blue dashed outline');
     assert.deepEqual(pick(layerList.styleOf(dpSyms.get('planomrade'), dp[0])), ['#111111', 3, null, '#111111', 0, 1], 'the plan boundary in black');
-    const dpPoint = layerList.pointOf(L, dpSyms.get('egenskap'), [58.02, 16.03], dp[4]);
-    assert.deepEqual([dpPoint.color, dpPoint.weight, dpPoint.fillColor, dpPoint.fillOpacity], ['#1f6fb2', 1.5, '#1f6fb2', 0.7], 'a point in its stroke\'s colour');
+    const dpPoint = layerList.olStyle(ol, dpSyms.get('egenskap'), dp[4]).getImage();
+    assert.deepEqual([dpPoint.getStroke().getColor(), dpPoint.getStroke().getWidth(), dpPoint.getFill().getColor()], ['#1f6fb2', 1.5, 'rgba(31,111,178,0.7)'], 'a point in its stroke\'s colour');
     return 'ok';
   });
 

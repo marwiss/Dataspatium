@@ -466,7 +466,7 @@
       await waitFor(() => !shell.store.get().openNode && shell.store.get().mode === 'bearbeta', 5000, 'the graph view');
       await search(place.id, 'Vitsippa');
       pressIn(root.querySelector('.dm-right') || root, t('soka.open.map'));
-      await waitFor(() => !shell.store.get().openMapRow && root.querySelector('.dm-map-view.leaflet-container'), 8000, 'the map');
+      await waitFor(() => !shell.store.get().openMapRow && root.querySelector('.dm-map-view.dm-ol'), 8000, 'the map');
       await search(plain.id, 'Gullviva');
       pressIn(root.querySelector('.dm-right') || root, t('soka.open.row'));
       const chosen = await waitFor(() => !shell.store.get().openRow && root.querySelector('dm-table .dm-tr[aria-selected="true"], dm-table .dm-tr.dm-selected'), 8000, 'the row');

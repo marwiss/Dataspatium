@@ -9,6 +9,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
+  const olh = D.require('tests/ol-helpers');
   const t = D.require('ui/i18n').t;
   const datasets = D.require('data/datasets');
   const graph = D.require('data/graph');
@@ -336,12 +337,11 @@
       try {
         await view.render(ds, { center, right });
         await waitFor(() => view.handle, 5000, 'the map');
-        const marked = await waitFor(() => view.marks && view.marks.getLayers().length === 1 && view.marks, 3000, 'one mark');
-        assert.ok(Math.abs(marked.getLayers()[0].getLatLng().lat - 65.58) < 0.001, 'on the chosen place');
+        const marked = await waitFor(() => view.marks && view.marks.count === 1 && view.marks, 3000, 'one mark');
+        assert.ok(Math.abs(view.handle.toLonLat(olh.featuresOf(marked.layer)[0].getGeometry().getCoordinates())[1] - 65.58) < 0.001, 'on the chosen place');
         selection.clear();
-        const dots = [];
-        view.handle.map.eachLayer((l) => { if (l.feature && l.getLatLng && l.feature.properties.namn === 'Umeå') dots.push(l); });
-        dots[0].fire('click');
+        const places = view.handle.groups[0].group;
+        olh.pick(places, olh.featuresOf(places).find((f) => f.get('dm').properties.namn === 'Umeå'));
         const box = await waitFor(() => right.querySelector('.dm-object-comments dm-input'), 3000, 'the comment field');
         assert.ok(!right.textContent.includes('_rowid'), 'the row number is not a column to show');
         fill(box, 'Kontrollera läget');

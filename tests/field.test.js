@@ -569,9 +569,9 @@
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 3000, 'dataset in store');
       shell.store.set({ selectedId: meta.id });
       shell.activate('bearbeta');
-      const canvas = /** @type {HTMLCanvasElement} */ (await waitFor(() => root.querySelector('.dm-map-view.leaflet-container .leaflet-overlay-pane canvas'), 8000, 'the map'));
+      const canvas = /** @type {HTMLCanvasElement} */ (await waitFor(() => root.querySelector('.dm-map-view.dm-ol .dm-ol-features canvas'), 8000, 'the map'));
       const width = canvas.getBoundingClientRect().width;
-      assert.ok(Math.abs(width - parseFloat(canvas.style.width)) < 1, `the layer is as wide on screen as its own width: ${width}`);
+      assert.ok(Math.abs(width - /** @type {HTMLElement} */ (canvas.closest('.dm-ol')).getBoundingClientRect().width) < 1, `the layer is as wide on screen as its map: ${width}`);
       const painted = () => { const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data; for (let i = 3; i < data.length; i += 4) if (data[i]) return true; return false; };
       await waitFor(painted, 3000, 'painted points');
     });

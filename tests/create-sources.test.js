@@ -110,45 +110,49 @@
     try {
       history.replaceState(null, '', location.pathname + location.search);
       const shell = await D.require('app').start(root);
-      const L = () => /** @type {any} */ (globalThis).L;
+      const olh = D.require('tests/ol-helpers');
       const open = async (meta) => {
         if (view) view.destroy();
-        view = D.require('ui/bearbeta/map-view').create(shell.ctx, { onTable() {}, tileFactory: () => L().layerGroup() });
+        view = D.require('ui/bearbeta/map-view').create(shell.ctx, { onTable() {}, tileFactory: () => ({}) });
         await view.render(await datasets.get(meta.id), { center: box.center, right: box.right });
         click(await waitFor(() => box.center.querySelector('[data-layer-edit="start"]'), 5000, 'Rita i lagret'));
-        await waitFor(() => box.center.querySelector('[data-layer-edit-bar]') && view.handle && view.handle.map.pm, 10000, 'the drawing bar');
+        await waitFor(() => box.center.querySelector('[data-layer-edit-bar]') && view.handle && view.editor.editing, 10000, 'the drawing bar');
       };
+      /** The map around a place [lon, lat], close enough for clicks a few hundred metres apart; the clicks land within two pixels. */
+      const around = (lon, lat) => { view.handle.map.getView().fit(olh.extentOf(view, [lon - 0.02, lat - 0.01], [lon + 0.03, lat + 0.015]), { duration: 0 }); view.handle.map.renderSync(); return 2 * view.handle.map.getView().getResolution(); };
       // A line in SWEREF 99 18 00: three clicks and Avsluta formen.
       const line = keep(await layerNew.create({ name: 'Stig', geometry: 'line', crs: 'EPSG:3011' }));
       await open(line);
       const bar = box.center.querySelector('[data-layer-edit-bar]');
       assert.deepEqual(Array.from(bar.querySelectorAll('[data-layer-draw]')).map((b) => b.getAttribute('data-layer-draw')), ['line'], 'the layer\'s kind only');
+      const tol = around(18.05, 59.33);
       click(bar.querySelector('[data-layer-draw="line"]'));
-      await waitFor(() => view.handle.map.pm.globalDrawModeEnabled(), 3000, 'drawing');
+      await waitFor(() => view.editor.drawing && view.handle.el.getAttribute('data-layer-drawing') === 'line', 3000, 'drawing');
       const at = [[59.33, 18.05], [59.335, 18.06], [59.332, 18.07]];
-      for (const [lat, lon] of at) view.handle.map.fire('click', { latlng: L().latLng(lat, lon) });
+      for (const [lat, lon] of at) await olh.clickAt(view, [lon, lat]);
       click(await waitFor(() => box.center.querySelector('[data-layer-draw-finish]'), 3000, 'Avsluta formen'));
       await waitFor(async () => (await datasets.get(line.id)).rowCount === 1, 10000, 'the line saved');
       const g = JSON.parse((await rowsOf(line.id, 'select geometri from data'))[0][0]);
       assert.equal(g.type, 'LineString');
       assert.equal(g.coordinates.length, 3, 'three points');
-      at.forEach(([lat, lon], i) => { const w = geo.wgs84ToSweref(lon, lat, 3011); assert.ok(near(g.coordinates[i][0], w[0], 0.002) && near(g.coordinates[i][1], w[1], 0.002), `point ${i + 1} in SWEREF 99 18 00: ${g.coordinates[i]}`); });
+      at.forEach(([lat, lon], i) => { const w = geo.wgs84ToSweref(lon, lat, 3011); assert.ok(near(g.coordinates[i][0], w[0], tol) && near(g.coordinates[i][1], w[1], tol), `point ${i + 1} in SWEREF 99 18 00: ${g.coordinates[i]}`); });
       await waitFor(() => box.right.querySelector('[data-layer-feature]'), 8000, 'the new feature chosen');
       // A point with one click, then moved and the move undone.
       const point = keep(await layerNew.create({ name: 'Brunnar', geometry: 'point', columns: 'namn' }));
       await open(point);
+      const tol2 = around(11.97, 57.7);
       click(box.center.querySelector('[data-layer-draw="point"]'));
-      await waitFor(() => view.handle.map.pm.globalDrawModeEnabled(), 3000, 'drawing a point');
-      view.handle.map.fire('click', { latlng: L().latLng(57.7, 11.97) });
+      await waitFor(() => view.editor.drawing, 3000, 'drawing a point');
+      await olh.clickAt(view, [11.97, 57.7]);
       await waitFor(async () => (await datasets.get(point.id)).rowCount === 1, 10000, 'the point saved');
       const before = (await rowsOf(point.id, 'select geometri from data'))[0][0];
       const w0 = geo.wgs84ToSweref(11.97, 57.7, 3006);
-      assert.ok(near(JSON.parse(before).coordinates[0], w0[0], 0.002), 'in SWEREF 99 TM: ' + before);
+      assert.ok(near(JSON.parse(before).coordinates[0], w0[0], tol2), 'in SWEREF 99 TM: ' + before);
       const feature = await waitFor(() => box.right.querySelector('[data-layer-feature]'), 8000, 'the point chosen');
       assert.ok(feature.querySelector('[data-layer-value="namn"]') || await waitFor(() => feature.querySelector('[data-layer-value="namn"]'), 3000, 'its values'), 'its values to change');
       click(await waitFor(() => box.right.querySelector('[data-layer-shape-edit="move"]'), 3000, 'Flytta'));
       await waitFor(() => view.editor.copy, 3000, 'the copy to move');
-      view.editor.copy.eachLayer((lyr) => lyr.setLatLng(L().latLng(57.71, 11.98)));
+      view.editor.copy.feature.getGeometry().setCoordinates(view.handle.toMap([11.98, 57.71]));
       click(await waitFor(() => box.right.querySelector('[data-layer-shape-save]'), 3000, 'Spara formen'));
       await waitFor(async () => (await rowsOf(point.id, 'select geometri from data'))[0][0] !== before, 10000, 'the point moved');
       const moved = JSON.parse((await rowsOf(point.id, 'select geometri from data'))[0][0]).coordinates;

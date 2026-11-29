@@ -672,11 +672,12 @@ body.dm-presenting { overflow: hidden; }
 .dm-plan-frame, .dm-view-frame { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .dm-view-frame > .dm-graph-view { flex: 1 1 auto; min-height: 240px; border: 0; border-radius: 0; outline: none; }
 .dm-view-frame > .dm-graph-view:focus-visible { box-shadow: inset 0 0 0 2px var(--dm-focus); }
+.dm-view-frame > .dm-map-view { flex: 1 1 auto; min-height: 240px; }
 .dm-plan-head, .dm-view-head { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: var(--dm-s-2) var(--dm-s-3); flex-wrap: wrap; padding: var(--dm-s-2) var(--dm-s-4); background: var(--dm-surface); border-bottom: 1px solid var(--dm-border); }
 .dm-plan-title, .dm-view-title { display: flex; align-items: center; gap: var(--dm-s-2); min-width: 0; margin: 0; font-size: var(--dm-text-lg); }
 .dm-plan-actions, .dm-view-actions { flex-wrap: wrap; }
 .dm-plan-view-switch:empty { display: none; }
-.dm-plan-frame > .dm-plan-edit { flex: 0 0 auto; padding: var(--dm-s-2) var(--dm-s-4); background: var(--dm-surface); border-bottom: 1px solid var(--dm-border); }
+.dm-plan-frame > .dm-plan-edit, .dm-view-frame > .dm-plan-edit { flex: 0 0 auto; padding: var(--dm-s-2) var(--dm-s-4); background: var(--dm-surface); border-bottom: 1px solid var(--dm-border); }
 .dm-plan-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .dm-plan-body > .dm-plan-view, .dm-plan-body > .dm-plan-split { flex: 1 1 auto; min-height: 0; }
 .dm-plan-body .dm-plan-side { padding: var(--dm-s-3); }
@@ -706,6 +707,10 @@ body.dm-presenting { overflow: hidden; }
 .dm-ol .ol-hidden { display: none; }
 .dm-ol-message { position: absolute; left: 50%; bottom: var(--dm-s-8); transform: translateX(-50%); padding: var(--dm-s-1) var(--dm-s-3); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow); font-size: var(--dm-text-sm); pointer-events: none; z-index: 1; }
 .dm-ol-message[hidden] { display: none; }
+/* The maps of geodata in OpenLayers (viz/ol-map) lie on the surface, not on the plan's paper, and show a feature's label as a tip. */
+.dm-ol.dm-ol-map { background: var(--dm-surface-2); font-family: var(--dm-font-sans); }
+.dm-ol-tooltip { position: absolute; pointer-events: none; transform: translate(-50%, calc(-100% - var(--dm-s-2))); padding: var(--dm-s-1) var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text); font-size: var(--dm-text-sm); box-shadow: var(--dm-shadow); white-space: nowrap; }
+.dm-ol-tooltip[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .dm-ol .dm-ol-north { transition: none; } }
 @media (max-width: 1099px) {
   .dm-ol .ol-control button { width: 44px; height: 44px; }

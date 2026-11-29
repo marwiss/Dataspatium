@@ -292,6 +292,7 @@
       'src/viz/orthophotos.js',
       'src/viz/leaflet.js',
       'src/viz/ol.js',
+      'src/viz/ol-map.js',
       'src/data/facets.js',
       'src/data/spatial-search.js',
       'src/data/protected-columns.js',

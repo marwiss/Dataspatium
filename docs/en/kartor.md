@@ -32,11 +32,14 @@ If the coordinates are in another system than SWEREF 99 TM, you choose it when y
 
 ## The map in Process
 
-The map shows the dataset's features in the app's colour. Zoom with the wheel or the buttons, pan by dragging (the scale bar at the bottom left gives the distance in metres), and
-click a feature to see its attributes in the inspector; *Edit in the table* takes you to the row in the table. The
-toolbar has the background map (none, OpenStreetMap or an [orthophoto](#orthophotos)), *Zoom to all*, *Save as map view* (saves the map with its
-layers and current view as a chart in Visualise) and *Show as table*. Everything you do in the table (filter,
-correct, remove rows) shows on the map.
+The map shows the dataset's features in the app's colour. At the top are the dataset's name and the toolbar, the map fills the
+rest of the work area, and at the bottom is the slim bar with pan, zoom, *Fit to all* and *Clear the choice* (the arrows, + and −,
+F and Esc while the map has focus). Zoom with the wheel or the buttons, pan by dragging (the scale bar at the bottom left gives the
+distance in metres; the north arrow is at the top right, and the map does not turn), and *Fit to all layers* beside the zoom
+buttons shows everything again. Hold the pointer over a feature to see its label, and click it to see its attributes in the
+inspector; *Edit in the table* takes you to the row in the table. The toolbar has the background map (none, OpenStreetMap or an
+[orthophoto](#orthophotos)), *Save as map view* (saves the map with its layers and current view as a chart in Visualise) and
+*Show as table*. Everything you do in the table (filter, correct, remove rows) shows on the map.
 
 The map remembers the background map for each dataset, as do the plan map (with its WMS service and coordinate system) and
 the map of the place of a new building: switch to another dataset and back, and the same background map is chosen again, also
@@ -46,7 +49,7 @@ and asks nothing. A map that came as a file (a viz file, a bundle, a workspace o
 WMS and tile addresses, also when background maps are allowed, and the answer is kept per host under Internet access;
 OpenStreetMap and the orthophotos are the app's own and ask as before.
 
-Large datasets are drawn on a canvas; 10 000 polygons pan smoothly. More than 50 000 features per layer are not
+Large layers are drawn as a picture while the map moves, so that it pans smoothly. More than 50 000 features per layer are not
 drawn (the limit can be raised per layer in the map view).
 
 Picture collections with positions have the button *Show on the map*. Click a place and the inspector shows the picture. A table whose rows name pictures shows them the same way. *Use what shows* turns what the map shows right now into a selection that follows to the other modes. In a map view in Visualise, picture collections, plans and rasters (georeferenced images, see [raster.md](raster.md)) can be layers.
@@ -74,7 +77,7 @@ How they show:
   palette and its own symbols, and has its layers in the legend. The layers are shown and hidden as in the plan view (*Show
   all*, *Hide all*, *Show only this*). On a table's map, the map's own dataset is the first group.
 - A plan keeps Boverket's colours where the plan gives them.
-- The map zooms to everything shown, and *Zoom to all* does the same.
+- The map zooms to everything shown, and *Fit to all layers* does the same.
 - Click a feature and the inspector shows its attributes under *Selected feature in* and the dataset's name. *Open the
   dataset* shows it in Process.
 
@@ -97,10 +100,11 @@ layers. A map with several layers to keep, for dashboards and publishing, is mad
 The layer is a table with the columns and a geometry column, `geometri`. It opens as a map in Process. *Draw in the layer* in
 the toolbar shows the drawing bar, and *Done* closes it:
 
-- *Draw point*, *Draw line* or *Draw area* (the layer's kind) draws with Leaflet-Geoman: click on the map for a point, or click
-  the points and finish on the last one (a line), on the first one (an area) or with *Finish the shape*;
-- click a feature to change its values (*Save*), *Edit the shape* (drag the corners), *Move* (drag the whole feature, a point
-  too; *Save the shape*) or *Remove the feature*;
+- *Draw point*, *Draw line* or *Draw area* (the layer's kind): click on the map for a point, or click the points and finish with
+  a click on the last one (a line), on the first one (an area) or with *Finish the shape*; the points snap to the layer's corners
+  and edges when they are close;
+- click a feature to change its values (*Save*), *Edit the shape* (drag the corners; Alt and a click removes a corner), *Move*
+  (drag the whole feature, a point too; *Save the shape*) or *Remove the feature*;
 - every change is a step in the dataset's log: a new feature, a new shape or place, a changed value and a removed feature are
   undone with *Undo* in the drawing bar, one at a time.
 
@@ -238,8 +242,9 @@ is kept in the dataset. Which layers are shown on the map is chosen afterwards.
 In Process every layer
 is drawn on the same map, each with its symbol, and under *Layers* in the inspector they are listed per file: show and hide them
 one by one, all at once or just one (*Show only this*). The legend shows the layers that show. The list, the symbols and the
-legend are the same as in the plan view, see [Plans](planer.md#the-layers). Click a feature and the inspector shows its
-attributes. Which layers show is kept per dataset, and the table is one button away.
+legend are the same as in the plan view, see [Plans](planer.md#the-layers). Click a feature and it is marked and the inspector
+shows its attributes. The map has the same bars as [the map in Process](#the-map-in-process). Which layers show is kept per
+dataset, and the table is one button away.
 
 ## QGIS projects
 

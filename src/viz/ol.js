@@ -101,17 +101,120 @@
      * @param {any} info @param {any} proj the view's projection
      */
     async function basemap(def, options, info, proj) {
+      const { code, factory } = factoryFor(options, proj);
+      return leaflet.basemapLayer(def, Object.assign({}, options, { tileFactory: factory }), info, code === 3857 ? 0 : code);
+    }
+    /** The factory of `layerFactory`, or the tests' factory behind an empty layer that keeps what it gave (`dmMade`). */
+    function factoryFor(options, proj) {
       const ol = /** @type {any} */ (globalThis).ol;
       const code = geo.crsCode(proj.getCode()) || 3857;
-      const grid = code !== 3857;
-      const make = layerFactory(proj, grid);
       const factory = options.tileFactory
         ? (url, opts) => { const made = options.tileFactory(url, opts); const layer = new ol.layer.Image({ className: 'dm-ol-basemap' }); layer.set('dmMade', made); layer.set('dmUrl', url); return layer; }
-        : make;
-      return leaflet.basemapLayer(def, Object.assign({}, options, { tileFactory: factory }), info, grid ? code : 0);
+        : layerFactory(proj, code !== 3857);
+      return { code, factory };
+    }
+    /**
+     * The WMS and OGC API – Tiles layers of a definition (`kind` wms or tiles) as OpenLayers layers, after consent for each, by
+     * viz/leaflet's rules (a refusal sets info.basemapDenied, tiles in a grid of its own info.basemapProjection).
+     * @param {any} def @param {{tileFactory?: Function, noTiles?: boolean}} options @param {any} info @param {any} proj
+     * @returns {Promise<Array<{layer: any, tiles: any}>>}
+     */
+    async function imagery(def, options, info, proj) {
+      const { code, factory } = factoryFor(options, proj);
+      return leaflet.overlayLayers(def, Object.assign({}, options, { tileFactory: factory }), info, code === 3857 ? 0 : code);
+    }
+    /**
+     * A maker of a raster's pictures for viz/leaflet.rasterImages: each file's preview (in Web Mercator) as a static image at its
+     * place, under the features; its extent is kept as `dmExtent`. Nothing is fetched (the address is the dataset's own file).
+     * @param {any} proj the view's projection @returns {(url: string, bounds: number[][], o: any) => any}
+     */
+    function imageMaker(proj) {
+      const ol = /** @type {any} */ (globalThis).ol;
+      return (url, bounds, o) => {
+        const a = ol.proj.fromLonLat([bounds[0][1], bounds[0][0]], proj); const b = ol.proj.fromLonLat([bounds[1][1], bounds[1][0]], proj);
+        const extent = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+        const layer = new ol.layer.Image({ className: 'dm-ol-raster', opacity: o.opacity, zIndex: o.zIndex, source: new ol.source.ImageStatic({ url, imageExtent: extent, projection: proj, attributions: o.attribution ? [o.attribution] : undefined }) });
+        layer.set('dmExtent', extent); layer.set('alt', o.alt || '');
+        return layer;
+      };
+    }
+
+    // ---- the controls every map has ----------------------------------------------------------------------------------
+    const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_e) { return false; } };
+    /**
+     * The controls of the app's maps (F145 a, F146): zoom with *Anpassa till alla lager* beside it, a north arrow that turns with
+     * the map (a press turns north up again), a metric scale and the attribution; the view bar answers the keys. `attr` names the
+     * test attributes (`data-<attr>-fit`, `data-<attr>-north`, `data-<attr>-rotation`). `tipify()` turns OpenLayers' titles into
+     * the app's tips once the map holds the controls.
+     * @param {HTMLElement} el the map's element @param {any} view @param {{fit: () => void, attr: string}} o
+     */
+    function controls(el, view, o) {
+      const ol = /** @type {any} */ (globalThis).ol;
+      const t = D.t;
+      const zoom = new ol.control.Zoom({ zoomInLabel: '+', zoomOutLabel: '−', zoomInTipLabel: t('viewbar.zoomIn'), zoomOutTipLabel: t('viewbar.zoomOut') });
+      const fitButton = button('dm-ol-fit', t('map.fit.all'), 'data-' + o.attr + '-fit', svgIcon('M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4'));
+      fitButton.addEventListener('click', () => o.fit());
+      const north = button('dm-ol-north', t('map.north'), 'data-' + o.attr + '-north', northArrow());
+      north.addEventListener('click', () => view.animate({ rotation: 0, duration: reduced() ? 0 : 250 }));
+      const list = [zoom, new ol.control.Control({ element: wrap('dm-ol-fit-wrap ol-unselectable ol-control', fitButton) }), new ol.control.Control({ element: wrap('dm-ol-north-wrap ol-unselectable ol-control', north) }), new ol.control.ScaleLine({ units: 'metric' }), new ol.control.Attribution({ collapsible: false })];
+      const turn = () => { north.style.transform = `rotate(${view.getRotation()}rad)`; el.setAttribute('data-' + o.attr + '-rotation', String(Math.round((view.getRotation() * 180) / Math.PI))); };
+      view.on('change:rotation', turn); turn();
+      // OpenLayers' tips are the browser's titles; the app's are data-tip (ui/tooltip).
+      const tipify = () => { for (const b of el.querySelectorAll('.ol-control button[title]')) { b.setAttribute('data-tip', b.getAttribute('title') || ''); b.setAttribute('aria-label', b.getAttribute('title') || ''); b.removeAttribute('title'); } };
+      return { controls: list, north, fitButton, tipify };
+    }
+    /** A control's button with the app's tip. */
+    function button(cls, tip, attr, child) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = cls; b.setAttribute('aria-label', tip); b.setAttribute('data-tip', tip); b.setAttribute(attr, '');
+      b.appendChild(child);
+      return b;
+    }
+    /** A wrapper element for a control. */
+    function wrap(cls, child) { const d = document.createElement('div'); d.className = cls; d.appendChild(child); return d; }
+    const SVG = 'http://www.w3.org/2000/svg';
+    /** A small stroked icon in the style of the app's icons (24 px grid). @param {string} d */
+    function svgIcon(d) {
+      const s = document.createElementNS(SVG, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('focusable', 'false');
+      const p = document.createElementNS(SVG, 'path'); p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '2'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
+      s.appendChild(p); return s;
+    }
+    /** The north arrow: an arrowhead with N, in the text's colour. */
+    function northArrow() {
+      const s = document.createElementNS(SVG, 'svg'); s.setAttribute('viewBox', '0 0 24 36'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('focusable', 'false');
+      const p = document.createElementNS(SVG, 'path'); p.setAttribute('d', 'M12 2 L20 28 L12 22 L4 28 Z'); p.setAttribute('fill', 'currentColor');
+      const n = document.createElementNS(SVG, 'text'); n.setAttribute('x', '12'); n.setAttribute('y', '35'); n.setAttribute('font-size', '8'); n.setAttribute('text-anchor', 'middle'); n.setAttribute('fill', 'currentColor'); n.textContent = 'N';
+      s.append(p, n); return s;
+    }
+    /** '#rrggbb' with an opacity as rgba(); another colour as it is. */
+    function rgba(hex, alpha) {
+      const m = /^#([0-9a-f]{6})$/i.exec(String(hex || ''));
+      if (!m) return String(hex || 'transparent');
+      const n = parseInt(m[1], 16);
+      return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+    }
+    /** A dash pattern ('8 4') as OpenLayers' lineDash, or undefined. */
+    const dashOf = (d) => (d ? String(d).split(/[\s,]+/).map(Number).filter((x) => x >= 0) : undefined);
+    /**
+     * A feature drawn as chosen: its own style with a heavy edge in the accent colour, above the rest of its layer. Returns the
+     * function that gives it its style back.
+     * @param {any} feature @param {any} layer its layer @param {number} resolution
+     */
+    function emphasize(feature, layer, resolution) {
+      const ol = /** @type {any} */ (globalThis).ol;
+      const color = D.require('viz/theme').tokens().accent;
+      const fn = layer && layer.getStyleFunction ? layer.getStyleFunction() : null;
+      const own = fn ? fn(feature, resolution) : null;
+      const base = Array.isArray(own) ? own[0] : own;
+      const st = base ? base.clone() : new ol.style.Style();
+      st.setStroke(new ol.style.Stroke({ color, width: 4 }));
+      if (/Point/.test(feature.getGeometry() ? feature.getGeometry().getType() : '')) st.setImage(new ol.style.Circle({ radius: 8, stroke: new ol.style.Stroke({ color, width: 3 }), fill: new ol.style.Fill({ color: rgba(color, 0.3) }) }));
+      st.setZIndex(1000);
+      feature.setStyle(st);
+      return () => feature.setStyle(undefined);
     }
     /** Web Mercator's zoom of a resolution (metres per pixel at the equator), for a view kept as Leaflet keeps it. */
     const zoomOf = (resolution) => Math.log2(156543.03392804097 / resolution);
-    return { VENDOR, EXTENTS, ensure, projection, layerFactory, basemap, zoomOf };
+    return { VENDOR, EXTENTS, ensure, projection, layerFactory, basemap, imagery, imageMaker, controls, rgba, dashOf, emphasize, reduced, zoomOf };
   });
 })();

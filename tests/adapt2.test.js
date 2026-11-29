@@ -8,6 +8,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
+  const olh = D.require('tests/ol-helpers');
   const t = D.require('ui/i18n').t;
   const datasets = D.require('data/datasets');
   const graph = D.require('data/graph');
@@ -102,8 +103,8 @@
       shell.activate('bearbeta');
       const mapButton = await waitFor(() => Array.from(root.querySelectorAll('dm-button')).find((b) => b.textContent.trim() === t('gallery.view.map')), 5000, 'the button in the gallery');
       /** @type {HTMLElement} */ (mapButton.querySelector('button')).click();
-      const canvas = /** @type {HTMLCanvasElement} */ (await waitFor(() => root.querySelector('.dm-map-view.leaflet-container .leaflet-overlay-pane canvas'), 8000, 'the map'));
-      assert.ok(Math.abs(canvas.getBoundingClientRect().width - parseFloat(canvas.style.width)) < 1, 'as wide on screen as its own width');
+      const canvas = /** @type {HTMLCanvasElement} */ (await waitFor(() => root.querySelector('.dm-map-view.dm-ol .dm-ol-features canvas'), 8000, 'the map'));
+      assert.ok(Math.abs(canvas.getBoundingClientRect().width - /** @type {HTMLElement} */ (canvas.closest('.dm-ol')).getBoundingClientRect().width) < 1, 'as wide on screen as its map');
       await waitFor(() => painted(canvas), 3000, 'painted places');
       const back = await waitFor(() => Array.from(root.querySelectorAll('dm-button')).find((b) => b.textContent.trim() === t('bearbeta.view.images')), 2000, 'the way back');
       /** @type {HTMLElement} */ (back.querySelector('button')).click();
@@ -118,9 +119,9 @@
       const view = D.require('ui/bearbeta/map-view').create(shell.ctx, { onTable() {} });
       try {
         await view.render(shell.store.get().datasets.find((d) => d.id === album.id), { center, right });
-        const dots = [];
-        await waitFor(() => { view.handle.map.eachLayer((l) => { if (l.feature && l.getLatLng) dots.push(l); }); return dots.length; }, 3000, 'the places');
-        dots[0].fire('click');
+        const places = view.handle.groups[0].group;
+        const dots = await waitFor(() => olh.featuresOf(places).filter((f) => f.getGeometry().getType() === 'Point'), 3000, 'the places');
+        olh.pick(places, dots[0]);
         const img = /** @type {HTMLImageElement} */ (await waitFor(() => right.querySelector('.dm-photos-item img'), 3000, 'the picture'));
         await waitFor(() => img.naturalWidth > 0, 3000, 'decoded');
       } finally { view.destroy(); host.remove(); }
@@ -266,7 +267,7 @@
       try {
         await mapView.render(shell.store.get().datasets.find((d) => d.id === points.id), { center: mapCenter, right: mapRight });
         await waitFor(() => mapView.handle, 5000, 'the map');
-        mapView.handle.map.setView([63.83, 20.26], 11, { animate: false });
+        mapView.handle.map.getView().setCenter(mapView.handle.toMap([20.26, 63.83])); mapView.handle.map.getView().setZoom(11);
         const use = Array.from(mapCenter.querySelectorAll('dm-button')).find((b) => b.textContent.trim() === t('selection.use.map'));
         /** @type {HTMLElement} */ (use.querySelector('button')).click();
         await waitFor(() => selection.get(), 3000, 'the selection');
@@ -274,7 +275,7 @@
         assert.deepEqual(selection.get().rowids, [1], 'only what the map shows');
         // Nothing in view: nothing is chosen, and that is said.
         selection.clear();
-        mapView.handle.map.setView([40, -30], 11, { animate: false });
+        mapView.handle.map.getView().setCenter(mapView.handle.toMap([-30, 40])); mapView.handle.map.getView().setZoom(11);
         /** @type {HTMLElement} */ (use.querySelector('button')).click();
         await wait(300);
         assert.equal(selection.get(), null, 'an empty view chooses nothing');

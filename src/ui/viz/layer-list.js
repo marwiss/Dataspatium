@@ -3,7 +3,7 @@
 /**
  * The layers of a map that has many of them, shared by the plan map (ui/bearbeta/plan-view) and the kind `layers`
  * (ui/bearbeta/layers-view): a symbol per layer (its own colour from the data palette, the mark its geometry gives, a dash or a
- * marker shape where two layers would otherwise look alike), the layers drawn on a Leaflet map, the list that shows and hides
+ * marker shape where two layers would otherwise look alike), the layers drawn on an OpenLayers map (viz/ol-map), the list that shows and hides
  * them (per file and per layer, with Visa alla, Dölj alla and Visa bara detta, and a filter above twelve layers) and the legend
  * of the layers that show. What the person hid is remembered per dataset, in the session and in the setting that keeps the
  * background maps (ui/viz/basemap-memory). Colours come from the tokens (viz/theme); a layer may bring its own symbol (the plan
@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/viz/layer-list', ['ui/base', 'ui/basic', 'viz/theme', 'ui/viz/basemap-memory'], (base, basic, theme, memory) => {
+  D.define('ui/viz/layer-list', ['ui/base', 'ui/basic', 'viz/theme', 'ui/viz/basemap-memory', 'viz/ol', 'viz/ol-map'], (base, basic, theme, memory, olMod, olMap) => {
     const { h, t, i18n, replace } = base;
     /** Above this many layers a filter narrows the list. */
     const FILTER_FROM = 12;
@@ -98,7 +98,7 @@
     }
 
     /**
-     * The Leaflet path style of a feature of a layer: the symbol's colour, weight and dash, and its fill. A row's own colour
+     * The path style of a feature of a layer: the symbol's colour, weight and dash, and its fill. A row's own colour
      * (`byRow`) fills an area, and colours the stroke of a line and of an outline (a symbol without fill); a row without one is
      * drawn as the layer. An outline is clicked inside it too, unless the symbol says `edgeOnly` (a plan's boundary, which lies
      * over everything). @param {LayerSymbol & {edgeOnly?: boolean}} sym @param {any} [row] @returns {any}
@@ -146,66 +146,89 @@
       return el;
     }
 
+    /** OpenLayers' styles per symbol, by the row's own colour. @type {WeakMap<any, Map<string, any>>} */
+    const styles = new WeakMap();
     /**
-     * A point drawn with its layer's symbol: a circle on the canvas, or the marker shape (a small SVG) for the other shapes, in
-     * the row's own colour when the symbol has `byRow` and the row has one.
-     * @param {any} L @param {LayerSymbol} sym @param {any} latlng @param {any} [row]
+     * The OpenLayers style of a feature of a layer: styleOf's stroke, dash and fill (no fill for an outline that is `edgeOnly`, so
+     * that only its edge is clicked), and a point as its marker: a circle, or the symbol's square, triangle or diamond, in the
+     * row's own colour when the symbol has `byRow` and the row has one.
+     * @param {any} ol @param {LayerSymbol & {edgeOnly?: boolean}} sym @param {any} [row] @returns {any}
      */
-    function pointOf(L, sym, latlng, row) {
-      const tk = theme.tokens();
+    function olStyle(ol, sym, row) {
       const own = sym.byRow && row ? sym.byRow(row) : null;
-      if (sym.planMap) return L.circleMarker(latlng, { radius: 6, color: sym.color, weight: sym.weight, fillColor: own || sym.fill || sym.color, fillOpacity: Math.max(0.7, sym.fillOpacity) });
-      if (sym.mark !== 'point' || sym.shape === 'circle') return L.circleMarker(latlng, { radius: 6, color: sym.mark === 'point' ? tk.background : sym.color, weight: 1, fillColor: own || sym.fill || sym.color, fillOpacity: 0.9 });
-      return L.marker(latlng, { icon: L.divIcon({ className: 'dm-layer-marker', html: swatch(own ? Object.assign({}, sym, { fill: own }) : sym, 14), iconSize: [14, 14], iconAnchor: [7, 7] }), keyboard: false });
+      if (!styles.has(sym)) styles.set(sym, new Map());
+      const kept = styles.get(sym);
+      const key = own || '';
+      if (kept.has(key)) return kept.get(key);
+      const tk = theme.tokens();
+      const s = styleOf(sym, row);
+      const stroke = new ol.style.Stroke({ color: olMod.rgba(s.color, s.opacity), width: s.weight, lineDash: olMod.dashOf(s.dashArray) });
+      const fill = s.fill ? new ol.style.Fill({ color: olMod.rgba(s.fillColor, s.fillOpacity) }) : undefined;
+      const dot = own || sym.fill || sym.color;
+      let image;
+      if (sym.planMap) image = new ol.style.Circle({ radius: 6, stroke: new ol.style.Stroke({ color: sym.color, width: sym.weight }), fill: new ol.style.Fill({ color: olMod.rgba(dot, Math.max(0.7, sym.fillOpacity)) }) });
+      else if (sym.mark !== 'point' || sym.shape === 'circle') image = new ol.style.Circle({ radius: 6, stroke: new ol.style.Stroke({ color: sym.mark === 'point' ? tk.background : sym.color, width: 1 }), fill: new ol.style.Fill({ color: olMod.rgba(dot, 0.9) }) });
+      else {
+        const shape = { square: { points: 4, radius: 7, angle: Math.PI / 4 }, triangle: { points: 3, radius: 7, angle: 0 }, diamond: { points: 4, radius: 7, angle: 0 } }[sym.shape] || { points: 4, radius: 7, angle: 0 };
+        image = new ol.style.RegularShape(Object.assign({ stroke: new ol.style.Stroke({ color: tk.background, width: 1 }), fill: new ol.style.Fill({ color: dot }) }, shape));
+      }
+      const st = new ol.style.Style({ stroke, fill, image });
+      kept.set(key, st);
+      return st;
+    }
+    /**
+     * A vector layer for one layer of a map (viz/ol-map's handle), not yet with features: drawn with the symbol, as VectorImage
+     * when it will hold many, above everything drawn before it. A click on a feature tells `onClick` its row (the feature's
+     * `row`), the feature, OpenLayers' event (its originalEvent says whether Shift was held) and the layer; `label` gives a
+     * feature's tooltip text. @param {any} handle @param {LayerSymbol} sym
+     * @param {{count?: number, onClick?: (row: any, feature: any, e: any, layer: any) => void, label?: (row: any) => string}} [opts]
+     * @returns {{layer: any, source: any}}
+     */
+    function layerFor(handle, sym, opts = {}) {
+      const ol = handle.ol;
+      const source = new ol.source.Vector();
+      const Kind = (opts.count || 0) > olMap.IMAGE_FROM ? ol.layer.VectorImage : ol.layer.Vector;
+      const layer = new Kind({ className: 'dm-ol-layers', source, zIndex: handle.nextZ(), style: (f) => olStyle(ol, sym, f.get('row')) });
+      if (opts.onClick) layer.set('dmPick', (f, e, l) => opts.onClick(f.get('row'), f, e, l));
+      if (opts.label) layer.set('dmLabel', (f) => opts.label(f.get('row')));
+      return { layer, source };
+    }
+    /** A row's feature in the map's projection, or null. @param {any} handle @param {any} row @param {any} geometry GeoJSON in WGS 84 */
+    function featureOf(handle, row, geometry) {
+      const g = handle.readGeometry(geometry);
+      if (!g) return null;
+      const f = new handle.ol.Feature({ geometry: g });
+      f.set('row', row);
+      return f;
     }
 
     /**
-     * Draw the layers on a map: one L.geoJSON per layer with features, with its symbol; a hidden layer is made but not added.
-     * `rowAt(i)` gives the row a feature came from (`row._i`), `geometryOf(row)` its GeoJSON geometry in WGS 84, and `onClick`
-     * is told the row, the Leaflet layer clicked and Leaflet's event (its originalEvent says whether Shift was held).
-     * @param {any} L @param {any} map @param {LayerInfo[]} layers @param {Map<string, LayerSymbol>} syms @param {Set<string>} hidden
-     * @param {{rowAt: (i: number) => any, geometryOf: (row: any) => any, onClick?: (row: any, lyr: any, e?: any) => void}} options
-     * @returns {Array<{key: string, group: any, count: number}>}
+     * Draw the layers on a map (viz/ol-map's handle): one vector layer per layer with features, with its symbol; a hidden layer
+     * is drawn but not shown. `geometryOf(row)` gives a row's GeoJSON geometry in WGS 84 and `onClick` is told the row, the feature,
+     * the event and the layer (layerFor).
+     * @param {any} handle @param {LayerInfo[]} layers @param {Map<string, LayerSymbol>} syms @param {Set<string>} hidden
+     * @param {{geometryOf: (row: any) => any, onClick?: (row: any, feature: any, e: any, layer: any) => void}} options
+     * @returns {Array<{key: string, group: any, source: any, count: number}>}
      */
-    function draw(L, map, layers, syms, hidden, options) {
+    function draw(handle, layers, syms, hidden, options) {
       const out = [];
       for (const info of layers) {
         const sym = syms.get(info.key);
         if (!sym) continue;
         const features = [];
-        for (const row of info.rows || []) {
-          const g = row && row.geometri ? options.geometryOf(row) : null;
-          if (g && g.type) features.push({ type: 'Feature', geometry: g, properties: { _i: row._i } });
-        }
+        for (const row of info.rows || []) { const f = row ? featureOf(handle, row, options.geometryOf(row)) : null; if (f) features.push(f); }
         if (!features.length) continue;
-        const rowOf = (f) => options.rowAt(f.properties._i);
-        const group = L.geoJSON({ type: 'FeatureCollection', features }, {
-          style: (f) => styleOf(sym, rowOf(f)),
-          pointToLayer: (f, latlng) => pointOf(L, sym, latlng, rowOf(f)),
-          onEachFeature: (f, lyr) => { lyr.on('click', (e) => { if (options.onClick) options.onClick(rowOf(f), lyr, e); }); },
-        });
-        if (!hidden.has(info.key)) group.addTo(map);
-        out.push({ key: info.key, group, count: features.length });
+        const { layer, source } = layerFor(handle, sym, { count: features.length, onClick: options.onClick });
+        source.addFeatures(features);
+        layer.setVisible(!hidden.has(info.key));
+        handle.map.addLayer(layer);
+        out.push({ key: info.key, group: layer, source, count: features.length });
       }
       return out;
     }
-    /** Show or hide the drawn layers as `hidden` says. @param {any} map @param {Array<{key: string, group: any}>} drawn @param {Set<string>} hidden */
-    function apply(map, drawn, hidden) {
-      for (const d of drawn) {
-        const on = !hidden.has(d.key);
-        if (on && !map.hasLayer(d.group)) d.group.addTo(map);
-        if (!on && map.hasLayer(d.group)) map.removeLayer(d.group);
-      }
-    }
-    /**
-     * Mark geometries on the map in the accent colour, above the layers and whether or not their layers show; the caller fits
-     * the view to the layer's bounds. @param {any} L @param {any} map @param {any[]} geometries @returns {any|null} the layer
-     */
-    function mark(L, map, geometries) {
-      const features = (geometries || []).filter((g) => g && g.type).map((g) => ({ type: 'Feature', properties: {}, geometry: g }));
-      if (!features.length) return null;
-      const color = theme.tokens().accent;
-      return L.geoJSON({ type: 'FeatureCollection', features }, { interactive: false, style: () => ({ color, weight: 4, opacity: 1, fillColor: color, fillOpacity: 0.15 }), pointToLayer: (_f, at) => L.circleMarker(at, { radius: 9, color, weight: 4, fillOpacity: 0.2 }) }).addTo(map);
+    /** Show or hide the drawn layers as `hidden` says. @param {Array<{key: string, group: any}>} drawn @param {Set<string>} hidden */
+    function apply(drawn, hidden) {
+      for (const d of drawn) d.group.setVisible(!hidden.has(d.key));
     }
 
     /** The layers in groups, in the order the groups first come. @param {LayerInfo[]} layers */
@@ -310,6 +333,6 @@
     /** Remember the layers hidden on a dataset's map. @param {string} datasetId @param {Set<string>} hidden */
     const remember = (datasetId, hidden) => memory.rememberLayers(datasetId, hidden);
 
-    return { FILTER_FROM, MAX_SHAPED, DASHES, SHAPES, markOf, markOfRows, symbols, styleOf, swatch, pointOf, draw, apply, mark, groupsOf, create, recall, remember };
+    return { FILTER_FROM, MAX_SHAPED, DASHES, SHAPES, markOf, markOfRows, symbols, styleOf, olStyle, swatch, layerFor, featureOf, draw, apply, groupsOf, create, recall, remember };
   });
 })();

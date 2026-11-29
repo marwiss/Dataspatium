@@ -1,14 +1,16 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Tests for the map view (viz/leaflet with the vendored Leaflet), the Geo tools (analysis/geo with Turf), the QGIS
- * project importer and the views in Bearbeta, Visualisera and Analysera. Nothing here touches the net: background
+ * Tests for the map view (viz/leaflet with the vendored Leaflet, and Bearbeta's map in OpenLayers through viz/ol-map with its
+ * guard against workers and lookups over the net), the Geo tools (analysis/geo with Turf), the QGIS project importer and the
+ * views in Bearbeta, Visualisera and Analysera. Nothing here touches the net: background
  * maps are refused by a stubbed consent asker and verified not to be added.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
+  const olh = D.require('tests/ol-helpers');
   const datasets = D.require('data/datasets');
   const leaflet = D.require('viz/leaflet');
   const geoAnalysis = D.require('analysis/geo');
@@ -32,7 +34,9 @@
   /** The vector layer must really show on the page: as wide on screen as its own width, and with painted pixels. */
   async function assertLayerVisible(assert, canvas, label) {
     const width = canvas.getBoundingClientRect().width;
-    assert.ok(Math.abs(width - parseFloat(canvas.style.width)) < 1, `${label}: the vector layer is ${Math.round(width)} px wide on screen, its own width is ${canvas.style.width}`);
+    // Leaflet gives its canvas a width of its own; OpenLayers' canvas is as wide as its map.
+    const own = parseFloat(canvas.style.width) || /** @type {HTMLElement} */ (canvas.closest('.dm-ol')).getBoundingClientRect().width;
+    assert.ok(Math.abs(width - own) < 1, `${label}: the vector layer is ${Math.round(width)} px wide on screen, its own width is ${own}`);
     const painted = () => { const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data; for (let i = 3; i < data.length; i += 4) if (data[i] > 0) return true; return false; };
     await waitFor(painted, 3000, `${label}: painted features`);
   }
@@ -574,13 +578,13 @@
       // Bearbeta: the map by default, the table one click away and back.
       shell.activate('bearbeta');
       shell.store.set({ selectedId: areas.id });
-      await assertLayerVisible(assert, await waitFor(() => root.querySelector('.dm-map-view.leaflet-container .leaflet-overlay-pane canvas'), 8000, 'map in Bearbeta'), 'Bearbeta');
+      await assertLayerVisible(assert, await waitFor(() => root.querySelector('.dm-map-view.dm-ol .dm-ol-features canvas'), 8000, 'map in Bearbeta'), 'Bearbeta');
       assert.ok(buttonByText(t('bearbeta.view.table')), 'table button');
       buttonByText(t('bearbeta.view.table')).click();
       await waitFor(() => root.querySelectorAll('dm-table .dm-tr').length === 3, 5000, 'three rows in the table');
       await waitFor(() => buttonByText(t('bearbeta.view.map')), 3000, 'map button in the table toolbar');
       buttonByText(t('bearbeta.view.map')).click();
-      await waitFor(() => root.querySelector('.dm-map-view.leaflet-container'), 8000, 'map again');
+      await waitFor(() => root.querySelector('.dm-map-view.dm-ol'), 8000, 'map again');
       // Analysera: the Geo tab, a measure run and its result table.
       shell.activate('analysera');
       const tabs = () => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).map((e) => e.textContent.trim());
@@ -625,6 +629,77 @@
       root.remove();
     }
   }, 120000);
+
+  test('map view: Bearbeta draws its map in OpenLayers without a Blob worker or a lookup over the net, a large layer as VectorImage, a label as a text tooltip, a click in the inspector, the fit button beside the zoom and the view bar', async (assert) => {
+    const LABEL = '<b>Plats</b> 7';
+    const rows = Array.from({ length: 1600 }, (_, i) => [i === 7 ? LABEL : 'Plats ' + i, 16 + (i % 40) * 0.01, 59 + Math.floor(i / 40) * 0.01]);
+    const meta = await datasets.create({ name: 'OL-karta i Bearbeta', columns: [{ name: 'namn', type: 'text' }, { name: 'lon', type: 'number' }, { name: 'lat', type: 'number' }], rows });
+    created.push(meta.id);
+    const root = document.createElement('div');
+    root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
+    document.body.appendChild(root);
+    const box = document.createElement('div');
+    box.style.cssText = 'position:absolute; left:-10000px; top:0; width:1000px; height:800px; display:flex;';
+    const center = document.createElement('div'); center.style.cssText = 'width:680px; height:700px; display:flex; flex-direction:column;';
+    const right = document.createElement('div'); right.style.cssText = 'width:320px;';
+    box.append(center, right); document.body.appendChild(box);
+    const ol = await D.require('viz/ol').ensure();
+    // Spies on what the build could do that the app never may (as tests/ol-plan.test.js for the plan map).
+    const RealWorker = globalThis.Worker; const realFetch = globalThis.fetch; const realOpen = XMLHttpRequest.prototype.open;
+    const workers = []; const requests = []; const fromOl = [];
+    const inOl = () => /vendor\/ol\/ol\.js/.test(String(new Error().stack || ''));
+    /** @type {any} */ (globalThis).Worker = class extends RealWorker { constructor(url, opts) { const own = inOl(); super(url, opts); if (own) workers.push(String(url)); } };
+    globalThis.fetch = function (url) { requests.push(String(url)); if (inOl()) fromOl.push(String(url)); return realFetch.apply(this, arguments); };
+    XMLHttpRequest.prototype.open = function (method, url) { requests.push(String(url)); if (inOl()) fromOl.push(String(url)); return realOpen.apply(this, arguments); };
+    let view = null;
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root);
+      view = D.require('ui/bearbeta/map-view').create(shell.ctx, { onTable() {}, tileFactory: () => ({}) });
+      await view.render(await datasets.get(meta.id), { center, right });
+      const hd = await waitFor(() => view.handle, 8000, 'the map');
+      await hd.ready;
+      const mapEl = /** @type {HTMLElement} */ (center.querySelector('.dm-view-frame > .dm-map-view.dm-ol'));
+      assert.ok(mapEl && center.querySelector('.dm-view-frame > .dm-view-head .dm-view-title'), 'the head over the map, the map without margins');
+      assert.ok(hd.map.getLayers().getArray().some((l) => l instanceof ol.layer.VectorImage), 'a VectorImage layer for 1 600 places');
+      assert.ok(!hd.map.getLayers().getArray().some((l) => /WebGL/.test(l.constructor.name)), 'no WebGL layer');
+      // The fit button beside the zoom, the north arrow, the scale; no rotation (F146 b).
+      const fitBtn = mapEl.querySelector('.ol-control [data-map-fit]');
+      assert.ok(fitBtn && fitBtn.getAttribute('data-tip') === t('map.fit.all') && !fitBtn.hasAttribute('title'), 'Anpassa till alla lager by the zoom, with the app\'s tip');
+      assert.ok(mapEl.querySelector('[data-map-north]') && mapEl.querySelector('.ol-scale-line'), 'the north arrow and the scale');
+      hd.map.getView().setRotation(1);
+      assert.equal(hd.map.getView().getRotation(), 0, 'the map does not turn');
+      // The view bar: pan and zoom, fit and Avmarkera; no rotation.
+      const bar = /** @type {any} */ (center.querySelector('.dm-view-frame > dm-view-bar'));
+      assert.ok(bar, 'the view bar at the bottom');
+      const tools = Array.from(bar.querySelectorAll('[data-view-tool]')).map((b) => b.getAttribute('data-view-tool'));
+      assert.ok(['panLeft', 'zoomIn', 'zoomOut', 'fit', 'deselect'].every((x) => tools.includes(x)) && !tools.includes('rotate'), 'its buttons: ' + tools.join(' '));
+      const z0 = hd.map.getView().getZoom();
+      bar.actions.zoomIn(); await waitFor(() => hd.map.getView().getZoom() > z0 + 0.5, 3000, 'zoomed in');
+      fitBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await waitFor(() => olh.inView(hd.map, hd.ownExtent()), 3000, 'fitted to all again');
+      // The label as a tooltip, as text; a click shows the place in the inspector, and Avmarkera lets it go.
+      const at = [16 + 7 * 0.01, 59];
+      hd.fitExtent(hd.toMap(at).concat(hd.toMap(at)), { maxZoom: 14 });
+      hd.map.renderSync();
+      olh.pointer(view, 'pointermove', at, { buttons: 0 });
+      const tip = /** @type {HTMLElement} */ (await waitFor(() => { const el = mapEl.querySelector('.dm-ol-tooltip'); return el && !el.hidden ? el : null; }, 3000, 'the tooltip'));
+      assert.ok(tip.textContent === LABEL && !tip.querySelector('b'), 'the label as text: ' + tip.innerHTML);
+      await olh.clickAt(view, at);
+      await waitFor(() => Array.from(right.querySelectorAll('h4')).some((x) => x.textContent === t('map.selected')) && right.querySelector('dm-kv'), 3000, 'the place in the inspector');
+      assert.ok(right.textContent.includes(LABEL) && !right.querySelector('dm-kv b'), 'its values as text');
+      bar.actions.deselect();
+      await waitFor(() => !view.state.selected && Array.from(right.querySelectorAll('p')).some((p) => p.textContent === t('map.help')), 3000, 'let go');
+      assert.equal(workers.length, 0, 'no worker made: ' + workers.join(', '));
+      assert.ok(!requests.some((u) => /maptiler|epsg\.io|spatialreference|\/epsg\//i.test(u)), 'no lookup of a code: ' + requests.join(', '));
+      assert.equal(fromOl.length, 0, 'no request from the code of OpenLayers: ' + fromOl.join(', '));
+    } finally {
+      globalThis.Worker = RealWorker; globalThis.fetch = realFetch; XMLHttpRequest.prototype.open = realOpen;
+      if (view) view.destroy();
+      box.remove(); root.remove();
+    }
+    return 'ok';
+  }, 60000);
 
   test('map: cleanup', async (assert) => {
     for (const id of created) await datasets.remove(id).catch(() => {});

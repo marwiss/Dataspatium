@@ -487,12 +487,15 @@
      * nothing is fetched and no consent is asked). The `i`-th raster layer of the list lies at z-index `zBase` + i in the tile pane (2
      * by default), above the background maps and the service layers (all at 1); a raster drawn over another dataset's map
      * (ui/viz/map-overlays) starts higher. Files without a place are named in `info.rasterUnplaced`; a map in a grid of its own draws none
-     * (`info.rasterProjection`), and neither does a tier below BIM och GIS (platform/tier, `kind:raster`).
-     * @param {any} L @param {any} def @param {any} info @param {boolean} grid @param {number} [zBase]
+     * (`info.rasterProjection`), and neither does a tier below BIM och GIS (platform/tier, `kind:raster`). `make(url, bounds, opts)` makes
+     * the picture's layer for the map's library (bounds [[lat, lon], [lat, lon]], opts {zIndex, opacity, alt, attribution}); Leaflet's
+     * L.imageOverlay when it is the Leaflet object, viz/ol.imageMaker for OpenLayers.
+     * @param {any} make @param {any} def @param {any} info @param {boolean} grid @param {number} [zBase]
      * @returns {Promise<Array<{layer: any, images: any[]}>>}
      */
-    async function rasterImages(L, def, info, grid, zBase = 2) {
+    async function rasterImages(make, def, info, grid, zBase = 2) {
       const out = [];
+      if (typeof make !== 'function') { const L = make; make = (url, b, o) => L.imageOverlay(url, L.latLngBounds(b[0], b[1]), Object.assign({ pane: 'tilePane', interactive: false, className: 'dm-raster-image' }, o)); }
       const layers = (def.layers || []).filter((l) => l.kind === 'raster');
       if (!layers.some((l) => l.visible !== false)) return out;
       if (grid) { info.rasterProjection = true; return out; }
@@ -514,7 +517,7 @@
           if (!bounds) { if (file && file.name) unplaced.add(String(file.name)); continue; }
           const url = await dsFiles.url(meta.id, file.name, 'preview').catch(() => null);
           if (!url) continue;
-          images.push(L.imageOverlay(url, L.latLngBounds(bounds[0], bounds[1]), { pane: 'tilePane', zIndex: zBase + i, opacity, interactive: false, alt: String(file.name), className: 'dm-raster-image', attribution }));
+          images.push(make(url, bounds, { zIndex: zBase + i, opacity, alt: String(file.name), attribution }));
         }
         out.push({ layer, images });
       }
@@ -871,6 +874,6 @@
       return nums.some((c) => /^(lon|long|lng|longitude|longitud|lon_wgs84|longitude_wgs84)$/i.test(c.name)) && nums.some((c) => /^(lat|latitude|latitud|lat_wgs84|latitude_wgs84)$/i.test(c.name));
     }
 
-    return { BASEMAPS, OSM, VENDOR, MAX_ROWS, GRID_RESOLUTIONS, GRID_ORIGIN, basemapLayer: tileLayer, available, ensure, ensureProj, gridCrs, source, geometryColumn, coordinateColumns, mappable, mapDefault, drawable, drawableByValues, layerFor, boundaryLayer, wmsLayer, wmsSource, wmsLayers, tilesLayer, tilesSource, rasterLayer, rasterAttribution, rasterImages, defaultMap, styling, swatchColor, featuresOf, prepare, tileSource, render, toBlob, thumbnail, drawSvg, tableSvg, htmlFor, htmlCss, project };
+    return { BASEMAPS, OSM, VENDOR, MAX_ROWS, GRID_RESOLUTIONS, GRID_ORIGIN, basemapLayer: tileLayer, overlayLayers, available, ensure, ensureProj, gridCrs, source, geometryColumn, coordinateColumns, mappable, mapDefault, drawable, drawableByValues, layerFor, boundaryLayer, wmsLayer, wmsSource, wmsLayers, tilesLayer, tilesSource, rasterLayer, rasterAttribution, rasterImages, defaultMap, styling, swatchColor, featuresOf, prepare, tileSource, render, toBlob, thumbnail, drawSvg, tableSvg, htmlFor, htmlCss, project };
   });
 })();

@@ -101,7 +101,7 @@
         await view.render(a, where);
         assert.ok(sel().value === 'none' && !made.length && !asked.length, 'no background map until one is chosen');
         change(sel(), 'osm');
-        await waitFor(() => made.length === 1 && view.handle && view.handle.map.hasLayer(made[0].layer), 5000, 'OpenStreetMap drawn');
+        await waitFor(() => made.length === 1 && view.handle && view.handle.hasBasemap(made[0].layer), 5000, 'OpenStreetMap drawn');
         assert.ok(made[0].url.includes('openstreetmap') && asked.length === 1 && asked[0].purpose === 'basemaps', 'asked once, as when chosen');
         // Another dataset starts without one.
         await view.render(b, where);
@@ -109,11 +109,11 @@
         // Back: the same background map in the choice and on the map; the consent behaves as when it was chosen (asked once more).
         await view.render(a, where);
         assert.equal(sel().value, 'osm', 'the choice again');
-        assert.ok(view.state.chart.map.basemap === 'osm' && made.length === 2 && view.handle.map.hasLayer(made[1].layer), 'drawn again');
+        assert.ok(view.state.chart.map.basemap === 'osm' && made.length === 2 && view.handle.hasBasemap(made[1].layer), 'drawn again');
         assert.equal(asked.length, 2, 'the render\'s own question, a one-time yes as before');
         // An edit of the same dataset keeps it.
         await view.render(Object.assign({}, a, { updatedAt: new Date().toISOString() }), where);
-        assert.ok(sel().value === 'osm' && view.handle.map.hasLayer(made[made.length - 1].layer), 'kept after an edit');
+        assert.ok(sel().value === 'osm' && view.handle.hasBasemap(made[made.length - 1].layer), 'kept after an edit');
         const stored = await waitFor(async () => { const v = await idb.getSetting(memory.SETTING, null); return v && v[a.id] ? v : null; }, 3000, 'the setting');
         assert.deepEqual(stored[a.id].map, { basemap: 'osm' }, 'kept in the setting by dataset id');
         assert.ok(!stored[b.id], 'nothing for the dataset with none');
@@ -123,7 +123,7 @@
       const view2 = D.require('ui/bearbeta/map-view').create(shell.ctx, { onTable() {}, tileFactory: factory });
       try {
         await view2.render(a, where2);
-        assert.ok(/** @type {any} */ (where2.center.querySelector('[data-map-basemap]')).value === 'osm' && view2.handle.map.hasLayer(made[made.length - 1].layer), 'a new view has it too');
+        assert.ok(/** @type {any} */ (where2.center.querySelector('[data-map-basemap]')).value === 'osm' && view2.handle.hasBasemap(made[made.length - 1].layer), 'a new view has it too');
       } finally { view2.destroy(); where2.host.remove(); }
     }));
     return 'ok';
@@ -138,7 +138,7 @@
         const view = D.require('ui/bearbeta/map-view').create(shell.ctx, { onTable() {}, tileFactory: factory });
         await view.render(a, where);
         const value = /** @type {any} */ (where.center.querySelector('[data-map-basemap]')).value;
-        const shown = !!made.length && view.handle.map.hasLayer(made[made.length - 1].layer);
+        const shown = !!made.length && view.handle.hasBasemap(made[made.length - 1].layer);
         view.destroy(); where.host.remove();
         return { value, shown };
       };

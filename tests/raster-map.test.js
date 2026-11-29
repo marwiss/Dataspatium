@@ -201,9 +201,11 @@
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 5000, 'the raster in the store');
       shell.activate('bearbeta');
       shell.store.set({ selectedId: meta.id });
-      const view = await waitFor(() => root.querySelector('.dm-center .dm-map-view.leaflet-container'), 8000, 'the raster\'s own map');
-      await waitFor(() => view.querySelectorAll('.leaflet-tile-pane img.dm-raster-image').length === 2, 8000, 'the two files with a place');
-      const head = /** @type {HTMLElement} */ (root.querySelector('.dm-center .dm-page-head'));
+      const view = await waitFor(() => root.querySelector('.dm-center .dm-map-view.dm-ol'), 8000, 'the raster\'s own map');
+      await waitFor(() => view.getAttribute('data-map-rasters') === '2', 8000, 'the two files with a place');
+      const pictures = () => /** @type {any} */ (view)._dmMap.getLayers().getArray().filter((l) => l.getClassName && l.getClassName() === 'dm-ol-raster');
+      assert.equal(pictures().length, 2, 'a picture per file with a place');
+      const head = /** @type {HTMLElement} */ (root.querySelector('.dm-center .dm-view-head'));
       assert.equal(head.querySelector('dm-badge').textContent, kinds.summary(meta), 'counted in files');
       const labels = Array.from(head.querySelectorAll('dm-button')).map((b) => b.textContent.trim());
       assert.ok(labels.includes(t('bearbeta.view.table')), 'the table one button away');
@@ -219,20 +221,20 @@
       assert.equal(field.value, '1', 'opaque at first');
       field.value = '0.5';
       field.dispatchEvent(new Event('input', { bubbles: true }));
-      assert.ok(Array.from(view.querySelectorAll('img.dm-raster-image')).every((img) => /** @type {HTMLElement} */ (img).style.opacity === '0.5'), 'the pictures follow at once');
+      assert.ok(pictures().every((l) => l.getOpacity() === 0.5), 'the pictures follow at once');
       // Below the facts, the table: Bearbeta's own button leads there and back to the map.
       press(buttonIn(head, t('bearbeta.view.table')));
       await waitFor(() => root.querySelectorAll('.dm-center dm-table .dm-tr').length === 3, 8000, 'the table of three files');
       const back = await waitFor(() => buttonIn(root.querySelector('.dm-center .dm-page-head'), t('bearbeta.view.map')), 5000, 'the button back to the map');
       press(back);
-      await waitFor(() => root.querySelector('.dm-center .dm-map-view.leaflet-container img.dm-raster-image'), 8000, 'the map again');
+      await waitFor(() => root.querySelector('.dm-center .dm-map-view.dm-ol[data-map-rasters="2"]'), 8000, 'the map again');
       // A hit in Söka names the file: Bearbeta opens the raster's map on it.
       shell.activate('soka');
       shell.store.set({ selectedId: meta.id, openRaster: { datasetId: meta.id, name: 'soder.tif' } });
       shell.activate('bearbeta');
       await waitFor(() => !shell.store.get().openRaster, 8000, 'the hit taken');
       const map = await waitFor(() => { const m = /** @type {any} */ (root.querySelector('.dm-center .dm-map-view')); return m && m._dmMap; }, 5000, 'the map');
-      await waitFor(() => { const c = map.getCenter(); return c.lat > 59.5 && c.lat < 59.52 && c.lng > 17 && c.lng < 17.04 && map.getZoom() >= 12; }, 6000, 'the map on soder.tif');
+      await waitFor(() => { const c = /** @type {any} */ (globalThis).ol.proj.toLonLat(map.getView().getCenter()); return c[1] > 59.5 && c[1] < 59.52 && c[0] > 17 && c[0] < 17.04 && map.getView().getZoom() >= 12; }, 6000, 'the map on soder.tif');
       return 'ok';
     });
   }, 90000);
@@ -305,7 +307,7 @@
       } finally { await tier.set(3); }
       const open = await waitFor(() => buttonIn(root.querySelector('.dm-center .dm-page-head'), t('hantera.view.raster')), 8000, 'the open button');
       press(open);
-      await waitFor(() => shell.store.get().mode === 'bearbeta' && root.querySelector('.dm-center .dm-map-view img.dm-raster-image'), 8000, 'the raster\'s map in Bearbeta');
+      await waitFor(() => shell.store.get().mode === 'bearbeta' && root.querySelector('.dm-center .dm-map-view[data-map-rasters="2"]'), 8000, 'the raster\'s map in Bearbeta');
       // Kontrollera checks the table of files as a table.
       shell.activate('kontrollera');
       const summary = await waitFor(() => root.querySelector('.dm-center [data-kontrollera-summary]'), 8000, 'the check of the table');

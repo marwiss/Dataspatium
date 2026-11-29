@@ -31,11 +31,14 @@ Namnen räcker inte. Appen kontrollerar också värdena: en geometrikolumn måst
 
 ## Kartan i Bearbeta
 
-Kartan visar datamängdens objekt i appens färg. Zooma med hjulet eller knapparna, panorera genom att dra (skalstocken nere till vänster visar avståndet i meter), och klicka
-på ett objekt så visar inspektören dess attribut; *Redigera i tabellen* tar dig till raden i tabellen. Verktygsraden
-har bakgrundskarta (ingen, OpenStreetMap eller ett [ortofoto](#ortofoton)), *Zooma till allt*, *Spara som kartvy* (sparar kartan med lager och
-aktuell vy som ett diagram i Visualisera) och *Visa som tabell*. Allt du gör i tabellen (filtrera, rätta, ta bort
-rader) syns på kartan.
+Kartan visar datamängdens objekt i appens färg. Överst står datamängdens namn och verktygsraden, kartan fyller resten av
+arbetsytan, och längst ned står den smala raden med panorera, zooma, *Anpassa till allt* och *Avmarkera* (med pilarna, + och −,
+F och Esc när kartan har fokus). Zooma med hjulet eller knapparna, panorera genom att dra (skalstocken nere till vänster visar
+avståndet i meter; norrpilen står uppe till höger, och kartan vrids inte), och *Anpassa till alla lager* bredvid zoomknapparna visar
+allt igen. Håll pekaren över ett objekt så visas dess etikett, och klicka på det så visar inspektören dess attribut; *Redigera i
+tabellen* tar dig till raden i tabellen. Verktygsraden har bakgrundskarta (ingen, OpenStreetMap eller ett
+[ortofoto](#ortofoton)), *Spara som kartvy* (sparar kartan med lager och aktuell vy som ett diagram i Visualisera) och *Visa som
+tabell*. Allt du gör i tabellen (filtrera, rätta, ta bort rader) syns på kartan.
 
 Kartan minns bakgrundskartan för varje datamängd, liksom plankartan (med WMS-tjänsten och koordinatsystemet) och kartan över
 platsen för en ny byggnad: byter du datamängd och kommer tillbaka är samma bakgrundskarta vald igen, också efter en omladdning.
@@ -45,7 +48,7 @@ kommit som fil (en visualiseringsfil, ett paket, en arbetsyta eller GitHub) frå
 rutset för varje värd, också när bakgrundskartor är tillåtna, och svaret sparas per värd under Internetåtkomst; OpenStreetMap och
 ortofotona är appens egna och frågar som förut.
 
-Stora datamängder ritas med canvas; 10 000 polygoner panoreras utan hack. Fler än 50 000 objekt per lager ritas
+Stora lager ritas som en bild medan kartan rör sig, så att den panoreras utan hack. Fler än 50 000 objekt per lager ritas
 inte (gränsen kan höjas per lager i kartvyn).
 
 Bildsamlingar med position har knappen *Visa på kartan*. Klicka på en plats så visar inspektören bilden. En tabell vars rader namnger bilder visar dem på samma sätt. *Använd det som syns* gör det kartan visar just nu till ett urval som följer med till de andra lägena. I en kartvy i Visualisera kan bildsamlingar, planer och raster (georefererade bilder, se [raster.md](raster.md)) vara lager.
@@ -73,7 +76,7 @@ Så här visas de:
   symboler, och har sina lager i teckenförklaringen. Lagren visas och döljs som i planvyn (*Visa alla*, *Dölj alla*, *Visa bara
   detta*). På en tabells karta är kartans egen datamängd den första gruppen.
 - En plan behåller Boverkets färger där planen anger dem.
-- Kartan zoomar till allt som visas, och *Zooma till allt* gör detsamma.
+- Kartan zoomar till allt som visas, och *Anpassa till alla lager* gör detsamma.
 - Klicka på ett objekt så visar inspektören dess attribut under *Markerat objekt i* och datamängdens namn. *Öppna datamängden*
   visar den i Bearbeta.
 
@@ -96,10 +99,11 @@ En karta med flera lager som ska sparas, för dashboards och publicering, gör d
 Lagret är en tabell med kolumnerna och en geometrikolumn, `geometri`. Det öppnas som karta i Bearbeta. *Rita i lagret* i
 verktygsraden visar ritraden, och *Klar* stänger den:
 
-- *Rita punkt*, *Rita linje* eller *Rita yta* (lagrets sort) ritar med Leaflet-Geoman: klicka i kartan för en punkt, eller klicka
-  ut punkterna och avsluta på den sista (en linje), på den första (en yta) eller med *Avsluta formen*;
-- klicka på ett objekt för att ändra dess värden (*Spara*), *Redigera formen* (dra i hörnen), *Flytta* (dra hela objektet, också en
-  punkt; *Spara formen*) eller *Ta bort objektet*;
+- *Rita punkt*, *Rita linje* eller *Rita yta* (lagrets sort): klicka i kartan för en punkt, eller klicka ut punkterna och avsluta
+  med ett klick på den sista (en linje), på den första (en yta) eller med *Avsluta formen*; punkterna fäster på lagrets hörn och
+  kanter när de är nära;
+- klicka på ett objekt för att ändra dess värden (*Spara*), *Redigera formen* (dra i hörnen; Alt och ett klick tar bort ett hörn),
+  *Flytta* (dra hela objektet, också en punkt; *Spara formen*) eller *Ta bort objektet*;
 - varje ändring är ett steg i datamängdens logg: ett nytt objekt, en ny form eller plats, ett ändrat värde och ett borttaget
   objekt ångras med *Ångra* i ritraden, ett i taget.
 
@@ -233,8 +237,9 @@ visas på kartan väljs i efterhand.
 I Bearbeta ritas alla lager på
 samma karta, var och ett med sin symbol, och under *Lager* i inspektören listas de per fil: visa och dölj dem ett och ett, alla
 på en gång eller bara ett (*Visa bara detta*). Teckenförklaringen visar de lager som visas. Listan, symbolerna och
-teckenförklaringen är desamma som i planvyn, se [Planer](planer.md#lagren). Klicka på ett objekt så visar inspektören dess
-egenskaper. Vilka lager som visas sparas per datamängd, och tabellen är en knapp bort.
+teckenförklaringen är desamma som i planvyn, se [Planer](planer.md#lagren). Klicka på ett objekt så markeras det och inspektören
+visar dess egenskaper. Kartan har samma verktygsrader som [kartan i Bearbeta](#kartan-i-bearbeta). Vilka lager som visas sparas per
+datamängd, och tabellen är en knapp bort.
 
 ## QGIS-projekt
 

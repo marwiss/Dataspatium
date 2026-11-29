@@ -55,6 +55,37 @@
       pointer(view, 'pointerdown', lonLat, { shiftKey }); await wait(20);
       pointer(view, 'pointerup', lonLat, { shiftKey }); await wait(350);
     }
-    return { drawnFor, contains, extentOf, pointer, drag, clickAt };
+    // ---- the maps of geodata (viz/ol-map) and the layers drawn on them ----
+    /** A CSS colour (#rrggbb or rgba()) as #rrggbb in lower case. */
+    function hexOf(css) {
+      const s = String(css || '').trim().toLowerCase();
+      if (/^#[0-9a-f]{6}$/.test(s)) return s;
+      const m = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(s);
+      return m ? '#' + [m[1], m[2], m[3]].map((x) => Number(x).toString(16).padStart(2, '0')).join('') : s;
+    }
+    /** The features of a vector layer (or of a group's `source`). */
+    const featuresOf = (layer) => (layer.getSource ? layer.getSource().getFeatures() : []);
+    /** The colours a feature of a layer is drawn in: {fill, stroke} as #rrggbb (a point's from its marker), and its line dash. */
+    function colorsOf(layer, feature) {
+      const own = feature.getStyle();
+      const st0 = own || layer.getStyleFunction()(feature, 1);
+      const st = Array.isArray(st0) ? st0[0] : st0;
+      const point = /Point/.test(feature.getGeometry().getType());
+      const img = point && st.getImage ? st.getImage() : null;
+      const fill = img && img.getFill ? img.getFill() : st.getFill();
+      const stroke = img && img.getStroke ? img.getStroke() : st.getStroke();
+      return { fill: fill ? hexOf(fill.getColor()) : null, stroke: stroke ? hexOf(stroke.getColor()) : null, width: stroke ? stroke.getWidth() : 0, dash: stroke && stroke.getLineDash() ? stroke.getLineDash().join(' ') : null };
+    }
+    /** A click on a feature as the map gives it to its layer (shift held or not). */
+    function pick(layer, feature, shiftKey = false) { layer.get('dmPick')(feature, { originalEvent: { shiftKey } }, layer); }
+    /** Whether a layer is on a map and shows. */
+    const shows = (map, layer) => map.getLayers().getArray().includes(layer) && layer.getVisible();
+    /** Whether the map's view holds an extent (with a little room for the rounding of a fit). */
+    function inView(map, extent) {
+      const ol = /** @type {any} */ (globalThis).ol;
+      const v = map.getView().calculateExtent(map.getSize());
+      return ol.extent.containsExtent(ol.extent.buffer(v, ol.extent.getWidth(v) * 0.02), extent);
+    }
+    return { drawnFor, contains, extentOf, pointer, drag, clickAt, hexOf, featuresOf, colorsOf, pick, shows, inView };
   });
 })();

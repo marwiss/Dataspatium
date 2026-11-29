@@ -22,6 +22,7 @@
   const theme = D.require('viz/theme');
   const overlaysMod = D.require('ui/viz/map-overlays');
   const fixture = D.require('tests/fixtures/geotiff');
+  const olh = D.require('tests/ol-helpers');
   const created = [];
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   async function waitFor(fn, timeoutMs = 8000, label = 'condition') {
@@ -90,7 +91,7 @@
     return { host, center, right };
   }
   /** A tile factory that records, for maps that must never fetch. */
-  function tiles() { const made2 = []; return { made: made2, factory: (url) => { made2.push(url); return /** @type {any} */ (globalThis).L.layerGroup(); } }; }
+  function tiles() { const made2 = []; return { made: made2, factory: (url) => { made2.push(url); return {}; } }; }
   /** Bearbeta's map view of a dataset with its own overlays, drawn off screen. */
   async function mapView(shell, id, overlays, factory) {
     const where = target();
@@ -107,7 +108,7 @@
     await withApp(async (shell, root, net) => {
       shell.activate('bearbeta');
       shell.store.set({ selectedId: f.areas.id });
-      await waitFor(() => root.querySelector('.dm-center .dm-map-view.leaflet-container'), 10000, 'the map in Bearbeta');
+      await waitFor(() => root.querySelector('.dm-center .dm-map-view.dm-ol'), 10000, 'the map in Bearbeta');
       const left = /** @type {HTMLElement} */ (root.querySelector('.dm-left'));
       const toggleOf = (id) => left.querySelector(`[data-overlay-toggle="${id}"]`);
       const pending = (id) => left.querySelector(`[data-overlay-pending="${id}"]`);
@@ -160,24 +161,26 @@
         assert.deepEqual(Array.from(where.right.querySelectorAll('.dm-map-overlays [data-layer-group]')).map((g) => g.getAttribute('data-layer-group')), [f.areas.id, f.points.id, f.opPlan.id, f.raster.id], 'and a group per dataset in the list');
         // Colours: the points take the palette's next colour after the map's own.
         const palette = theme.tokens().palette.map((c) => c.toLowerCase());
-        const own = String(view.handle.groups[0].group.getLayers()[0].options.fillColor).toLowerCase();
-        const dots = overlays.groups(f.points.id)[0].group.getLayers();
+        const ownGroup = view.handle.groups[0].group;
+        const own = olh.colorsOf(ownGroup, olh.featuresOf(ownGroup)[0]).fill;
+        const dotLayer = overlays.groups(f.points.id)[0].group;
+        const dots = olh.featuresOf(dotLayer);
         assert.equal(dots.length, 3, 'three points');
-        assert.ok(own === palette[0] && String(dots[0].options.fillColor).toLowerCase() === palette[1], `its own colour: ${dots[0].options.fillColor} beside ${own}`);
+        const dotColour = olh.colorsOf(dotLayer, dots[0]).fill;
+        assert.ok(own === palette[0] && dotColour === palette[1], `its own colour: ${dotColour} beside ${own}`);
         // The plan keeps Boverket's colours.
-        const housing = overlays.groups(f.opPlan.id).flatMap((g) => g.group.getLayers()).find((l) => l.feature && l.feature.properties._i === 0);
-        assert.equal(housing.options.fillColor, plan.opFillOf({ tema: 'markochvattenanvandning', innehallstyp: 'Bostadsbebyggelse' }), 'Boverket\'s colour for housing');
-        // The raster lies in the tile pane, under the features.
-        const img = /** @type {HTMLElement} */ (await waitFor(() => where.center.querySelector('.leaflet-tile-pane > img.dm-raster-image'), 5000, 'the raster'));
-        assert.ok(Number(img.style.zIndex) >= 3, 'above a raster of the map\'s own: ' + img.style.zIndex);
-        const z = (sel) => Number(getComputedStyle(/** @type {Element} */ (where.center.querySelector(sel))).zIndex);
-        assert.ok(where.center.querySelector('.leaflet-overlay-pane canvas'), 'the features on the canvas');
-        await waitFor(() => z('.leaflet-overlay-pane') > z('.leaflet-tile-pane'), 3000, 'the features above the tile pane');
+        const planLayer = overlays.groups(f.opPlan.id).find((g) => olh.featuresOf(g.group).some((x) => x.get('row')._i === 0)).group;
+        const housing = olh.featuresOf(planLayer).find((x) => x.get('row')._i === 0);
+        assert.equal(olh.colorsOf(planLayer, housing).fill, olh.hexOf(plan.opFillOf({ tema: 'markochvattenanvandning', innehallstyp: 'Bostadsbebyggelse' })), 'Boverket\'s colour for housing');
+        // The raster lies under the features, above a raster of the map's own.
+        const pictures = await waitFor(() => overlays.groups(f.raster.id)[0], 5000, 'the raster');
+        assert.ok(pictures.count === 1 && pictures.group.getZIndex() >= 3, 'above a raster of the map\'s own: ' + pictures.group.getZIndex());
+        assert.ok(pictures.group.getZIndex() < ownGroup.getZIndex() && pictures.group.getZIndex() < dotLayer.getZIndex(), 'under the features');
         // The map fits everything shown.
-        const all = overlays.extend(view.handle.groups[0].group.getBounds());
-        await waitFor(() => view.handle.map.getBounds().pad(0.02).contains(all), 5000, 'the map fitted to all');
+        const all = overlays.extend(view.handle.ownExtent());
+        await waitFor(() => olh.inView(view.handle.map, all), 5000, 'the map fitted to all');
         // A click on a point names its dataset in the inspector, with the row's attributes.
-        dots[0].fire('click');
+        olh.pick(dotLayer, dots[0]);
         const chosen = await waitFor(() => where.right.querySelector(`dm-kv[data-overlay-selected="${f.points.id}"]`), 5000, 'the chosen feature');
         assert.ok(Array.from(where.right.querySelectorAll('h4')).some((x) => x.textContent === t('overlay.selected', { name: f.points.name })), 'under its dataset\'s name');
         assert.ok(chosen.textContent.includes('P1') && chosen.textContent.includes('antal'), 'its attributes: ' + chosen.textContent);
@@ -185,7 +188,7 @@
         // Hidden from the list: off the map, and out of the legend.
         const sw = /** @type {any} */ (where.right.querySelector(`.dm-map-overlays [data-layer-switch="${overlays.groups(f.opPlan.id)[0].key}"]`));
         sw.querySelector('input').click();
-        assert.ok(!view.handle.map.hasLayer(overlays.groups(f.opPlan.id)[0].group), 'the plan\'s layer off the map');
+        assert.ok(!olh.shows(view.handle.map, overlays.groups(f.opPlan.id)[0].group), 'the plan\'s layer off the map');
         assert.deepEqual([net.asked, net.fetched, tileUrls], [[], [], []], 'nothing asked, fetched or tiled');
       } finally { mv.close(); }
       assert.equal(overlays.hostId, null, 'let go with the view');
@@ -250,14 +253,14 @@
         await overlays.toggle(grows.id);
         await overlays.toggle(gone.id);
         const group = overlays.groups(gone.id)[0].group;
-        assert.ok(mv.view.handle.map.hasLayer(group), 'on the map');
+        assert.ok(olh.shows(mv.view.handle.map, group), 'on the map');
         // A row added to a dataset shown: drawn again with it.
         await datasets.appendRows(grows.id, { columns: ['id', 'lon', 'lat'], rows: [['C', 17.0, 60.4]] });
         await waitFor(() => overlays.groups(grows.id).length && overlays.groups(grows.id)[0].count === 3 && !overlays.busy, 8000, 'the new row drawn');
         // A dataset removed: off the map, out of the list and the setting.
         const removed = overlays.groups(gone.id)[0].group;
         await datasets.remove(gone.id);
-        await waitFor(() => !overlays.shown.includes(gone.id) && !mv.view.handle.map.hasLayer(removed) && !overlays.busy, 8000, 'the removed dataset off the map');
+        await waitFor(() => !overlays.shown.includes(gone.id) && !olh.shows(mv.view.handle.map, removed) && !overlays.busy, 8000, 'the removed dataset off the map');
         assert.deepEqual(overlays.shown, [grows.id], 'the other stays');
         await waitFor(() => !mv.where.right.querySelector(`[data-layer-group="${gone.id}"]`), 5000, 'out of the inspector');
         const stored = await waitFor(async () => { const v = await idb.getSetting(overlaysMod.SETTING, null); return v && v[f.areas.id] && !v[f.areas.id].ids.includes(gone.id) ? v : null; }, 3000, 'the setting');

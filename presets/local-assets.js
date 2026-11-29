@@ -687,7 +687,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/kartor.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 23818,
+  "size": 24422,
   "library": "dataspatium"
  },
  "docs/sv/raster.md": {
@@ -765,7 +765,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/sakerhet.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 63645,
+  "size": 63777,
   "library": "dataspatium"
  },
  "docs/da/kom-igang.md": {
@@ -1701,7 +1701,7 @@ Dataspatium.assets.addEntries({
  "docs/en/kartor.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 23870,
+  "size": 24475,
   "library": "dataspatium"
  },
  "docs/en/raster.md": {
@@ -1779,7 +1779,7 @@ Dataspatium.assets.addEntries({
  "docs/en/sakerhet.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 63377,
+  "size": 63517,
   "library": "dataspatium"
  }
 });

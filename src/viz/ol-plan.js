@@ -25,15 +25,7 @@
     const IMAGE_FROM = 1500;
     /** The closest a fit comes, in metres per pixel. */
     const FIT_RESOLUTION = 0.25;
-    const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_e) { return false; } };
-    /** '#rrggbb' with an opacity as rgba(). */
-    function rgba(hex, alpha) {
-      const m = /^#([0-9a-f]{6})$/i.exec(String(hex || ''));
-      if (!m) return String(hex || 'transparent');
-      const n = parseInt(m[1], 16);
-      return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
-    }
-    const dashOf = (d) => (d ? String(d).split(/[\s,]+/).map(Number).filter((x) => x >= 0) : undefined);
+    const { reduced, rgba, dashOf } = olMod;
 
     /**
      * Draw a plan in an element.
@@ -152,28 +144,15 @@
       const view = new ol.View({ projection: proj, center: [0, 0], resolution: 1, constrainResolution: false, enableRotation: true, maxResolution: code === 3857 ? 156543.03392804097 / 2 : 8192, minResolution: 0.05 });
       el.classList.add('dm-ol');
       el.tabIndex = 0;
-      // Zoom, Anpassa till alla lager beside it, the scale and the attribution; the view bar answers the keys (none of OL's own).
-      const zoom = new ol.control.Zoom({ zoomInLabel: '+', zoomOutLabel: '−', zoomInTipLabel: t('viewbar.zoomIn'), zoomOutTipLabel: t('viewbar.zoomOut') });
-      const fitButton = document.createElement('button');
-      fitButton.type = 'button'; fitButton.className = 'dm-ol-fit'; fitButton.setAttribute('aria-label', t('map.fit.all')); fitButton.setAttribute('data-tip', t('map.fit.all')); fitButton.setAttribute('data-plan-fit', '');
-      fitButton.appendChild(svgIcon('M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4'));
-      fitButton.addEventListener('click', () => fit());
-      const north = document.createElement('button');
-      north.type = 'button'; north.className = 'dm-ol-north'; north.setAttribute('aria-label', t('map.north')); north.setAttribute('data-tip', t('map.north')); north.setAttribute('data-plan-north', '');
-      north.appendChild(northArrow());
-      north.addEventListener('click', () => view.animate({ rotation: 0, duration: reduced() ? 0 : 250 }));
+      // Zoom, Anpassa till alla lager beside it, the north arrow, the scale and the attribution; the view bar answers the keys.
+      const ctl = olMod.controls(el, view, { fit: () => fit(), attr: 'plan' });
       const message = document.createElement('div');
       message.className = 'dm-ol-message'; message.setAttribute('role', 'status'); message.setAttribute('data-plan-labels-zoom', ''); message.textContent = t('plan.labels.zoom'); message.hidden = true;
-      const controls = [zoom, new ol.control.Control({ element: wrap('dm-ol-fit-wrap ol-unselectable ol-control', fitButton) }), new ol.control.Control({ element: wrap('dm-ol-north-wrap ol-unselectable ol-control', north) }), new ol.control.ScaleLine({ units: 'metric' }), new ol.control.Attribution({ collapsible: false })];
       const layers = [areaLayer, lineLayer, markLayer, pickLayer, labelLayer, shapeLayer];
-      const map = new ol.Map({ target: el, layers, view, controls, interactions: ol.interaction.defaults.defaults({ keyboard: false, altShiftDragRotate: true, pinchRotate: true }) });
+      const map = new ol.Map({ target: el, layers, view, controls: ctl.controls, interactions: ol.interaction.defaults.defaults({ keyboard: false, altShiftDragRotate: true, pinchRotate: true }) });
       el.appendChild(message);
       /** @type {any} */ (el)._dmMap = map;
-      // OpenLayers' tips are the browser's titles; the app's are data-tip (ui/tooltip).
-      const tipify = () => { for (const b of el.querySelectorAll('.ol-control button[title]')) { b.setAttribute('data-tip', b.getAttribute('title') || ''); b.setAttribute('aria-label', b.getAttribute('title') || ''); b.removeAttribute('title'); } };
-      tipify();
-      const turn = () => { north.style.transform = `rotate(${view.getRotation()}rad)`; el.setAttribute('data-plan-rotation', String(Math.round((view.getRotation() * 180) / Math.PI))); };
-      view.on('change:rotation', turn); turn();
+      ctl.tipify();
 
       // The background map after consent, under the plan.
       let basemapLayer = null;
@@ -472,22 +451,6 @@
       return handle;
     }
 
-    /** A wrapper element for a control. */
-    function wrap(cls, child) { const d = document.createElement('div'); d.className = cls; d.appendChild(child); return d; }
-    const SVG = 'http://www.w3.org/2000/svg';
-    /** A small stroked icon in the style of the app's icons (24 px grid). @param {string} d */
-    function svgIcon(d) {
-      const s = document.createElementNS(SVG, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('focusable', 'false');
-      const p = document.createElementNS(SVG, 'path'); p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '2'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
-      s.appendChild(p); return s;
-    }
-    /** The north arrow: an arrowhead with N, in the text's colour. */
-    function northArrow() {
-      const s = document.createElementNS(SVG, 'svg'); s.setAttribute('viewBox', '0 0 24 36'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('focusable', 'false');
-      const p = document.createElementNS(SVG, 'path'); p.setAttribute('d', 'M12 2 L20 28 L12 22 L4 28 Z'); p.setAttribute('fill', 'currentColor');
-      const n = document.createElementNS(SVG, 'text'); n.setAttribute('x', '12'); n.setAttribute('y', '35'); n.setAttribute('font-size', '8'); n.setAttribute('text-anchor', 'middle'); n.setAttribute('fill', 'currentColor'); n.textContent = 'N';
-      s.append(p, n); return s;
-    }
     return { create, IMAGE_FROM };
   });
 })();

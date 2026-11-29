@@ -1,23 +1,23 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Drawing in a map layer made in Inhämta (data/layer-new) on the map in Bearbeta (ui/bearbeta/map-view): *Rita i lagret* and
- * *Klar* in the toolbar, and in drawing mode a bar with *Rita punkt*, *Rita linje* or *Rita yta* (the layer's kind of geometry)
- * and *Ångra*. A shape is drawn with Leaflet-Geoman (vendored, loaded on first use by ui/bearbeta/plan-edit's `ensureGeoman`):
- * click the points and finish on the first one, on the last one again, or with *Avsluta formen*. A feature clicked shows its
- * values to change, *Ändra formen* (vertices to drag) or *Flytta* (the whole feature, a point too) and *Ta bort* in the inspector.
- * Every change is a recipe step through data/layer-new, undone with the app's undo; the map is drawn again afterwards. Values
- * reach the page only as text.
+ * Drawing in a map layer made in Inhämta (data/layer-new) on the map in Bearbeta (ui/bearbeta/map-view, OpenLayers through
+ * viz/ol-map): *Rita i lagret* and *Klar* in the toolbar, and in drawing mode a bar with *Rita punkt*, *Rita linje* or *Rita yta*
+ * (the layer's kind of geometry) and *Ångra*. A shape is drawn with OpenLayers' Draw, with Snap to the layer's vertices and edges:
+ * click the points and finish with a double click, on the first point (an area) or with *Avsluta formen*. A feature clicked shows
+ * its values to change, *Ändra formen* (vertices to drag with Modify; Alt and a click removes one) or *Flytta* (the whole feature,
+ * a point too, with Translate) and *Ta bort* in the inspector. Every change is a recipe step through data/layer-new, undone with
+ * the app's undo; the map is drawn again afterwards. Values reach the page only as text.
  *
  * The map view hands over what it knows (`api`): the dataset, the map drawn again, the inspector drawn again, a feature chosen.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/layer-draw', ['ui/base', 'ui/basic', 'data/layer-new', 'data/recipes', 'data/datasets', 'viz/theme', 'ui/bearbeta/plan-edit'], (base, basic, layerNew, recipes, datasets, theme, planEditUi) => {
+  D.define('ui/bearbeta/layer-draw', ['ui/base', 'ui/basic', 'data/layer-new', 'data/recipes', 'data/datasets', 'viz/theme', 'viz/ol'], (base, basic, layerNew, recipes, datasets, theme, olMod) => {
     const { h, t, replace } = base;
-    /** Geoman's names of the shapes drawn, and the buttons' icons, by the kind of geometry. */
-    const SHAPES = { polygon: 'Polygon', line: 'Line', point: 'CircleMarker' };
+    /** OpenLayers' types of the shapes drawn, and the buttons' icons, by the kind of geometry. */
+    const TYPES = { polygon: 'Polygon', line: 'LineString', point: 'Point' };
     const ICONS = { polygon: 'square', line: 'trending-up', point: 'map-pin' };
 
     /**
@@ -28,7 +28,8 @@
     function create(ctx, api) {
       const { ui, shell } = ctx;
       const st = { editing: false, drawing: false, shape: /** @type {any} */ (null), pending: 0, for: '' };
-      let map = null; let L = null; let handle = null; let copy = null; let barEl = null;
+      /** The map's handle (viz/ol-map), the shape being drawn and the copy being edited. */
+      let handle = null; let drawing = null; let copy = null; let barEl = null;
       const ds = () => api.dataset();
       const available = () => layerNew.isLayer(ds());
       const kind = () => layerNew.kindOf(ds());
@@ -45,7 +46,7 @@
         return [toggle];
       }
       /** Drawing mode on, without drawing the map again (the view draws it next). */
-      async function begin() { await planEditUi.ensureGeoman(); st.editing = true; }
+      async function begin() { await olMod.ensure(); st.editing = true; }
       async function start() { await begin(); api.changed(); }
       async function stop() { stopDrawing(); dropShape(); st.editing = false; api.changed(); }
       async function undo() {
@@ -78,66 +79,68 @@
           h('p', { class: 'dm-help dm-small', text: t(st.drawing ? 'layer.draw.drawing.hint.' + k : st.shape ? 'plan.edit.shape.hint' : 'layer.draw.hint') }));
       }
 
-      /** The map drawn (again): in drawing mode a shape drawn becomes a feature, a new feature is chosen, a shape edited stays so. */
-      function mapDrawn(hd, Lib) {
-        handle = hd; map = hd ? hd.map : null; L = Lib; copy = null;
+      /** The map drawn (again): in drawing mode a new feature is chosen, and a shape being edited stays so. @param {any} hd viz/ol-map's handle */
+      function mapDrawn(hd) {
+        handle = hd; drawing = null; copy = null;
         // A shape or a feature waiting to be chosen belongs to the layer it was made in.
         const id = ds() ? ds().id : '';
         if (st.for !== id) { st.for = id; st.shape = null; st.pending = 0; st.drawing = false; }
-        if (!st.editing || !available() || !map) return;
-        if (L.PM && !map.pm) L.PM.reInitLayer(map);
-        if (map.pm) map.pm.setGlobalOptions({ snappable: true, snapDistance: 15, tooltips: false });
-        map.on('pm:create', (e) => { onCreate(e).catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error', timeout: 9000 })); });
+        if (!st.editing || !available() || !handle) return;
         if (st.pending) { const sel = featureOf(st.pending); st.pending = 0; if (sel) api.select(sel); }
         if (st.shape) setupShape();
       }
       /** A feature drawn on the map by its rowid, as the map view's choice gives it ({layer, properties, geometry}), or null. */
       function featureOf(rowid) {
         for (const g of (handle && handle.groups) || []) {
-          let found = null;
-          g.group.eachLayer((lyr) => { const f = lyr.feature; if (!found && f && f.properties && Number(f.properties._rowid) === Number(rowid)) found = { layer: g.layer, properties: f.properties, geometry: f.geometry }; });
-          if (found) return found;
+          const f = g.source.getFeatures().find((x) => Number(x.get('dm').properties._rowid) === Number(rowid));
+          if (f) { const d = f.get('dm'); return { layer: d.layer, properties: d.properties, geometry: d.geometry }; }
         }
         return null;
       }
-      /** The layer's features answer clicks, or not while a shape is drawn or edited (a click must reach the map then). */
-      function setInteractive(on) {
-        for (const g of (handle && handle.groups) || []) {
-          g.group.eachLayer((lyr) => {
-            lyr.options.interactive = on;
-            if (lyr._path && L) L.DomUtil[on ? 'addClass' : 'removeClass'](lyr._path, 'leaflet-interactive');
-          });
-        }
-      }
-      function startDraw() {
-        if (!map || !L || !L.PM) throw new Error(t('plan.edit.err.library'));
-        if (!map.pm) L.PM.reInitLayer(map);
-        stopDrawing();
+      /** The layer's features answer clicks, or not while a shape is drawn or edited (a click must reach the drawing then). */
+      const setInteractive = (on) => { if (handle) handle.setInteractive(on); };
+      /** A geometry of the map as GeoJSON in WGS 84, as data/layer-new takes it. */
+      const geometryOut = (g) => new handle.ol.format.GeoJSON().writeGeometryObject(g, { featureProjection: handle.proj, dataProjection: 'EPSG:4326', decimals: 9 });
+      /** The style of a shape being drawn or edited: the accent colour. */
+      function accent(ol, fill = 0.2) {
         const color = theme.tokens().accent;
-        map.pm.enableDraw(SHAPES[kind()], { snappable: true, continueDrawing: false, tooltips: false, templineStyle: { color }, hintlineStyle: { color, dashArray: [5, 5] }, pathOptions: { color, fillColor: color, fillOpacity: 0.2 } });
+        return new ol.style.Style({ stroke: new ol.style.Stroke({ color, width: 3 }), fill: new ol.style.Fill({ color: olMod.rgba(color, fill) }), image: new ol.style.Circle({ radius: 7, fill: new ol.style.Fill({ color: olMod.rgba(color, 0.4) }), stroke: new ol.style.Stroke({ color, width: 2 }) }) });
+      }
+      /** Snap to every vertex and edge of the layer, added last so that it sees the pointer first. */
+      const snaps = () => handle.groups.map((g) => new handle.ol.interaction.Snap({ source: g.source }));
+      function startDraw() {
+        if (!handle) throw new Error(t('plan.edit.err.library'));
+        stopDrawing();
+        const ol = handle.ol;
+        const source = new ol.source.Vector();
+        const layer = new ol.layer.Vector({ source, style: accent(ol), zIndex: handle.nextZ() });
+        const draw = new ol.interaction.Draw({ source, type: TYPES[kind()], style: accent(ol) });
+        draw.on('drawend', (e) => {
+          const g = geometryOut(e.feature.getGeometry());
+          // After Draw's own handling of the event, so that the source can be left behind.
+          setTimeout(() => { stopDrawing(); onCreate(g).catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error', timeout: 9000 })); }, 0);
+        });
+        const snap = snaps();
+        handle.map.addLayer(layer);
+        handle.map.addInteraction(draw);
+        for (const x of snap) handle.map.addInteraction(x);
+        drawing = { draw, snap, layer };
         st.drawing = true;
         setInteractive(false);
-        map.getContainer().setAttribute('data-layer-drawing', kind());
+        handle.el.setAttribute('data-layer-drawing', kind());
         fillBar();
       }
-      function finishDraw() {
-        const d = map && map.pm && map.pm.Draw ? map.pm.Draw[SHAPES[kind()]] : null;
-        if (d && typeof d._finishShape === 'function') d._finishShape();
-      }
+      function finishDraw() { if (drawing) drawing.draw.finishDrawing(); }
       function stopDrawing() {
-        if (map && map.pm) map.pm.disableDraw();
-        if (map) map.getContainer().removeAttribute('data-layer-drawing');
+        if (drawing && handle) { handle.map.removeInteraction(drawing.draw); for (const x of drawing.snap) handle.map.removeInteraction(x); handle.map.removeLayer(drawing.layer); }
+        drawing = null;
+        if (handle) handle.el.removeAttribute('data-layer-drawing');
         st.drawing = false;
         if (!st.shape) setInteractive(true);
         fillBar();
       }
-      /** A shape drawn: a new feature of the layer, in its own system, chosen when the map is drawn again. */
-      async function onCreate(e) {
-        const layer = e && e.layer;
-        let g = null;
-        try { g = layer ? layer.toGeoJSON().geometry : null; } catch (_err) { g = null; }
-        if (layer && layer.remove) layer.remove();
-        stopDrawing();
+      /** A shape drawn: a new feature of the layer, in its own system, chosen when the map is drawn again. @param {any} g GeoJSON */
+      async function onCreate(g) {
         if (!g) return;
         st.pending = await layerNew.addFeature(ds().id, g);
         shell.log(t('layer.draw.added'), 'ok');
@@ -146,36 +149,40 @@
 
       // ---- a feature's shape and place ----------------------------------------------------------------------
       function editShape(sel, mode) {
-        if (!map || !L || !L.PM) throw new Error(t('plan.edit.err.library'));
+        if (!handle) throw new Error(t('plan.edit.err.library'));
         stopDrawing();
         st.shape = { rowid: Number(sel.properties._rowid), geometry: sel.geometry, mode };
         setupShape();
         fillBar();
         api.inspector();
       }
-      /** The feature being edited drawn above the layer with Geoman's handles: vertices to drag, or the whole feature to move. */
+      /** The feature being edited drawn above the layer as a copy: its vertices to drag (Modify, Snap), or the whole to move (Translate). */
       function setupShape() {
         removeCopy();
-        if (!map || !L || !st.shape || !st.shape.geometry) { st.shape = null; return; }
-        const color = theme.tokens().accent;
-        copy = L.geoJSON(st.shape.geometry, { style: () => ({ color, weight: 3, fillColor: color, fillOpacity: 0.15 }), pointToLayer: (_f, at) => L.circleMarker(at, { radius: 9, color, weight: 3, fillOpacity: 0.3 }) }).addTo(map);
-        copy.eachLayer((lyr) => {
-          if (!lyr.pm) L.PM.reInitLayer(lyr);
-          if (st.shape.mode === 'move') lyr.pm.enableLayerDrag();
-          else lyr.pm.enable({ allowSelfIntersection: false, snappable: true, draggable: false });
-        });
+        const g = handle && st.shape ? handle.readGeometry(st.shape.geometry) : null;
+        if (!g) { st.shape = null; return; }
+        const ol = handle.ol;
+        const feature = new ol.Feature({ geometry: g });
+        const source = new ol.source.Vector({ features: [feature] });
+        const layer = new ol.layer.Vector({ source, style: accent(ol, 0.15), zIndex: handle.nextZ() });
+        const interactions = st.shape.mode === 'move'
+          ? [new ol.interaction.Translate({ features: new ol.Collection([feature]) })]
+          : [new ol.interaction.Modify({ source, deleteCondition: (e) => ol.events.condition.altKeyOnly(e) && ol.events.condition.singleClick(e) })].concat(snaps());
+        handle.map.addLayer(layer);
+        for (const x of interactions) handle.map.addInteraction(x);
+        copy = { source, layer, interactions, feature };
         setInteractive(false);
-        map.getContainer().setAttribute('data-layer-edit-shape', st.shape.mode);
+        handle.el.setAttribute('data-layer-edit-shape', st.shape.mode);
       }
       function removeCopy() {
-        if (copy) { copy.eachLayer((lyr) => { try { if (lyr.pm) { lyr.pm.disable(); if (lyr.pm.disableLayerDrag) lyr.pm.disableLayerDrag(); } } catch (_e) { /* already off */ } }); if (map) map.removeLayer(copy); }
+        if (copy && handle) { for (const x of copy.interactions) handle.map.removeInteraction(x); handle.map.removeLayer(copy.layer); }
         copy = null;
-        if (map) map.getContainer().removeAttribute('data-layer-edit-shape');
+        if (handle) handle.el.removeAttribute('data-layer-edit-shape');
       }
       function dropShape() { removeCopy(); st.shape = null; setInteractive(true); }
       async function saveShape() {
         if (!copy || !st.shape) return;
-        const geometry = planEditUi.combine(copy.toGeoJSON().features.map((f) => f.geometry));
+        const geometry = geometryOut(copy.feature.getGeometry());
         const rowid = st.shape.rowid;
         dropShape();
         await layerNew.setGeometry(ds().id, rowid, geometry);
@@ -225,8 +232,8 @@
         return box;
       }
 
-      function destroy() { stopDrawing(); removeCopy(); map = null; handle = null; barEl = null; }
-      return { buttons, bar, mapDrawn, inspector, destroy, begin, start, stop, state: st, get editing() { return st.editing && available(); }, get copy() { return copy; } };
+      function destroy() { stopDrawing(); removeCopy(); handle = null; barEl = null; }
+      return { buttons, bar, mapDrawn, inspector, destroy, begin, start, stop, state: st, get editing() { return st.editing && available(); }, get copy() { return copy; }, get drawing() { return drawing; } };
     }
     return { create };
   });

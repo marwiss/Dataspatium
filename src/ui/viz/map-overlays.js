@@ -4,7 +4,7 @@
  * Other datasets on the map of the dataset shown in Bearbeta (the plain map, a plan's map, the kind `layers`): the list in the
  * object panel gets a toggle *Visa i kartan* beside every dataset that can be drawn on a map (a table with geometry or
  * coordinates whose values say so, viz/leaflet.drawable, and the kinds drawn on maps: a raster with a place, a plan, kartlager),
- * and the datasets toggled on are drawn over the current one, all at once. Rasters lie in the tile pane under every feature;
+ * and the datasets toggled on are drawn over the current one (an OpenLayers map, viz/ol-map), all at once. Rasters lie under every feature;
  * each other dataset is its own group in the shared layer list and legend (ui/viz/layer-list), with palette colours that go on
  * after the map's own and its own symbols, and a plan keeps Boverket's colours (ui/bearbeta/plan-layers). Big datasets are read
  * in pages and drawn in slices, so that the main thread is never held long; the map fits everything shown. A clicked feature's
@@ -20,7 +20,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/viz/map-overlays', ['ui/base', 'ui/basic', 'data/datasets', 'data/geo', 'data/kinds', 'viz/leaflet', 'viz/theme', 'ui/viz/layer-list', 'ui/bearbeta/plan-layers', 'ui/bearbeta/layers-view', 'platform/storage/idb', 'platform/tier'], (base, basic, datasets, geo, kinds, leaflet, theme, layerList, planLayers, layersView, idb, tier) => {
+  D.define('ui/viz/map-overlays', ['ui/base', 'ui/basic', 'data/datasets', 'data/geo', 'data/kinds', 'viz/leaflet', 'viz/ol', 'viz/theme', 'ui/viz/layer-list', 'ui/bearbeta/plan-layers', 'ui/bearbeta/layers-view', 'platform/storage/idb', 'platform/tier'], (base, basic, datasets, geo, kinds, leaflet, olMod, theme, layerList, planLayers, layersView, idb, tier) => {
     const { h, t, i18n } = base;
     const SETTING = 'maps.overlays';
     /** The maps whose choices the setting keeps, the latest first. */
@@ -151,7 +151,7 @@
     function create(ctx, options = {}) {
       const store = ctx && ctx.store;
       const st = { shown: /** @type {string[]} */ ([]), hidden: new Set(), selected: /** @type {any} */ (null) };
-      /** The map drawn: its leaflet handle, its dataset and what it asked for (`attach`). @type {any} */
+      /** The map drawn: its handle (viz/ol-map), its dataset and what it asked for (`attach`). @type {any} */
       let host = null;
       let seq = 0; let busy = false; let unsubscribe = null; let ctl = null; let picked = null;
       /** @type {Map<string, any>} */ let syms = new Map();
@@ -162,9 +162,8 @@
       /** Changes to a dataset shown, drawn again once they settle. @type {Map<string, any>} */
       const timers = new Map();
 
-      const L = () => /** @type {any} */ (globalThis).L;
-      /** Whether the map is still there (a map taken down has no panes). */
-      const mapAlive = () => !!(host && host.handle && host.handle.map && host.handle.map._mapPane);
+      /** Whether the map is still there (a map taken down has no element). */
+      const mapAlive = () => !!(host && host.handle && host.handle.alive && host.handle.alive());
       const alive = (my) => my === seq && mapAlive();
       const refresh = () => { if (host && host.opts.refresh) host.opts.refresh(); };
       const shownEntries = () => st.shown.map((id) => (drawn.has(id) ? cache.get(id) : null)).filter(Boolean);
@@ -267,15 +266,14 @@
         if (host.listed) return host.listed;
         const tk = theme.tokens();
         host.listed = (host.handle.groups || []).map((g, i) => {
-          const first = g.group.getLayers()[0];
-          const mark = layerList.markOf(first && first.feature && first.feature.geometry ? first.feature.geometry.type : '') || 'polygon';
+          const mark = layerList.markOf(g.type || '') || 'polygon';
           const style = g.layer.style || {};
           const color = theme.cssColor(style.color) || tk.palette[0];
           const fillOpacity = Number.isFinite(Number(style.fillOpacity)) ? Number(style.fillOpacity) : 0.45;
           const legend = Array.isArray(g.legend) ? g.legend : [];
           return { group: g.group, info: {
             key: host.dataset.id + SEP + 'own' + SEP + i, group: host.dataset.id, groupLabel: host.dataset.name, label: g.layer.name || host.dataset.name,
-            count: g.group.getLayers().length, mark, symbol: { mark, color, fill: mark === 'line' || !(fillOpacity > 0) ? null : leaflet.swatchColor(g.layer) || color, fillOpacity, weight: 1.5 },
+            count: g.count, mark, symbol: { mark, color, fill: mark === 'line' || !(fillOpacity > 0) ? null : leaflet.swatchColor(g.layer) || color, fillOpacity, weight: 1.5 },
             categories: legend.length > 1 ? legend.map((e) => ({ label: e.label, color: e.color })) : undefined,
           } };
         });
@@ -292,55 +290,52 @@
         for (const l of listed()) out.set(l.info.key, layerList.symbols([l.info]).get(l.info.key));
         return out;
       }
-      /** A feature's tooltip (its label as a text node) and its click. */
-      function bind(entry, row, lyr) {
-        const label = entry.label && row ? row[entry.label] : null;
-        if (label !== null && label !== undefined && label !== '') lyr.bindTooltip(() => document.createTextNode(String(label)), { sticky: true, direction: 'top' });
-        lyr.on('click', () => { select(entry, row, lyr).catch((err) => D.log('overlays', err)); });
-      }
+      /** A row's tooltip: its label, as text. */
+      const labelOf = (entry) => (entry.label ? (row) => { const v = row ? row[entry.label] : null; return v === null || v === undefined ? '' : String(v); } : undefined);
       /**
-       * Draw one dataset on the map: a raster's pictures in the tile pane, else a GeoJSON layer per layer with its symbol, filled
-       * in slices. A hidden layer is made but not added. Stops when another drawing has begun (`my`).
+       * Draw one dataset on the map: a raster's pictures under every feature, else a vector layer per layer with its symbol, filled
+       * in slices. A hidden layer is drawn but not shown. Stops when another drawing has begun (`my`).
        */
       async function drawEntry(entry, my) {
-        const Lf = L();
-        const map = host.handle.map;
+        const hd = host.handle;
+        const map = hd.map;
         const out = { groups: [] };
         drawn.set(entry.id, out);
         if (entry.raster) {
           const info = {};
           const at = RASTER_Z + st.shown.filter((x) => cache.get(x) && cache.get(x).raster).indexOf(entry.id);
-          const pictures = await leaflet.rasterImages(Lf, { layers: [leaflet.rasterLayer(entry.meta)] }, info, host.handle.crs !== 3857, at);
+          const pictures = await leaflet.rasterImages(olMod.imageMaker(hd.proj), { layers: [leaflet.rasterLayer(entry.meta)] }, info, hd.crs !== 3857, at);
           if (!alive(my)) return;
           entry.rasterProjection = !!(/** @type {any} */ (info).rasterProjection);
           const images = pictures.flatMap((p) => p.images);
           entry.infos[0].count = images.length;
-          const group = Lf.featureGroup(images);
-          if (!st.hidden.has(entry.infos[0].key)) group.addTo(map);
-          out.groups.push({ key: entry.infos[0].key, group, count: images.length });
+          const extent = hd.ol.extent.createEmpty();
+          for (const im of images) hd.ol.extent.extend(extent, im.get('dmExtent'));
+          const group = new hd.ol.layer.Group({ layers: images, zIndex: at });
+          group.setVisible(!st.hidden.has(entry.infos[0].key));
+          map.addLayer(group);
+          out.groups.push({ key: entry.infos[0].key, group, count: images.length, extent });
           return;
         }
         const clock = slicer();
         for (const info of entry.infos) {
           const sym = syms.get(info.key);
           if (!sym) continue;
-          const rowOf = (f) => entry.rows[f.properties._i];
-          const group = Lf.geoJSON(null, {
-            style: (f) => layerList.styleOf(sym, rowOf(f)),
-            pointToLayer: (f, latlng) => layerList.pointOf(Lf, sym, latlng, rowOf(f)),
-            onEachFeature: (f, lyr) => bind(entry, rowOf(f), lyr),
-          });
-          if (!st.hidden.has(info.key)) group.addTo(map);
-          const item = { key: info.key, group, count: 0 };
+          const { layer, source } = layerList.layerFor(hd, sym, { count: (info.rows || []).length, label: labelOf(entry),
+            onClick: (row, f, _e, l) => { select(entry, row, f, l).catch((err) => D.log('overlays', err)); } });
+          layer.setVisible(!st.hidden.has(info.key));
+          map.addLayer(layer);
+          const item = { key: info.key, group: layer, source, count: 0 };
           out.groups.push(item);
           let batch = [];
           for (const row of info.rows || []) {
-            if (row && row._g && row._g.type) batch.push({ type: 'Feature', geometry: row._g, properties: { _i: row._i } });
+            const f = row && row._g && row._g.type ? layerList.featureOf(hd, row, row._g) : null;
+            if (f) batch.push(f);
             if (batch.length < CHUNK) continue;
-            group.addData(batch); item.count += batch.length; batch = [];
+            source.addFeatures(batch); item.count += batch.length; batch = [];
             if (clock.due()) { await clock.next(); if (!alive(my)) return; }
           }
-          if (batch.length) { group.addData(batch); item.count += batch.length; }
+          if (batch.length) { source.addFeatures(batch); item.count += batch.length; }
           if (clock.due()) { await clock.next(); if (!alive(my)) return; }
         }
       }
@@ -367,16 +362,16 @@
         const entries = shownEntries();
         // The map's own layers are listed only beside other datasets: without them none of its own stays hidden.
         if (!entries.length) for (const l of listed()) st.hidden.delete(l.info.key);
-        if (mapAlive()) layerList.apply(host.handle.map, listed().map((l) => ({ key: l.info.key, group: l.group })), st.hidden);
+        if (mapAlive()) layerList.apply(listed().map((l) => ({ key: l.info.key, group: l.group })), st.hidden);
         if (!entries.length) { ctl = null; return; }
         const layers = listed().map((l) => l.info).concat(entries.flatMap((e) => e.infos));
-        ctl = layerList.create({ layers, symbols: syms, hidden: st.hidden, onChange: (hidden) => { if (mapAlive()) layerList.apply(host.handle.map, allGroups(), hidden); } });
+        ctl = layerList.create({ layers, symbols: syms, hidden: st.hidden, onChange: (hidden) => { if (mapAlive()) layerList.apply(allGroups(), hidden); } });
       }
       const allGroups = () => listed().map((l) => ({ key: l.info.key, group: l.group })).concat(Array.from(drawn.values()).flatMap((d) => d.groups));
       /** Take the overlays off the map they are on. */
       function takeDown() {
         const map = mapAlive() ? host.handle.map : null;
-        for (const d of drawn.values()) for (const g of d.groups) { if (map && map.hasLayer(g.group)) map.removeLayer(g.group); }
+        for (const d of drawn.values()) for (const g of d.groups) { if (map) map.removeLayer(g.group); }
         drawn.clear(); ctl = null; picked = null;
       }
       /** Draw every dataset shown again (after one went or changed in the middle), then fit and show the inspector. */
@@ -489,11 +484,11 @@
         const values = r[0].values[0];
         return r[0].columns.map((c, i) => ({ label: c, value: values[i] })).filter((x) => x.label !== entry.geometry).slice(0, 40).map((x) => ({ label: x.label, value: show(x.value) }));
       }
-      function unpick() { if (picked && picked.lyr.setStyle) picked.lyr.setStyle(picked.style); picked = null; }
+      function unpick() { if (picked) picked(); picked = null; }
       /** A feature clicked: marked in the accent colour, its attributes under its dataset's name in the inspector. */
-      async function select(entry, row, lyr) {
+      async function select(entry, row, feature, layer) {
         unpick();
-        if (lyr && lyr.setStyle) { picked = { lyr, style: Object.assign({}, lyr.options) }; lyr.setStyle({ weight: 4, color: theme.tokens().accent }); if (lyr.bringToFront) lyr.bringToFront(); }
+        if (feature && mapAlive()) picked = olMod.emphasize(feature, layer, host.handle.map.getView().getResolution());
         const chosen = { entry, row, items: null };
         st.selected = chosen;
         if (host && host.opts.onSelect) host.opts.onSelect();
@@ -537,25 +532,20 @@
       }
 
       // ---- the map ----
-      /** The overlays that show, as Leaflet bounds, or null. */
+      /** The overlays that show, as an extent in the map's coordinates, or null. */
       function bounds() {
         if (!mapAlive()) return null;
-        const map = host.handle.map; let box = null;
-        for (const d of drawn.values()) {
-          for (const g of d.groups) {
-            if (!map.hasLayer(g.group) || !g.group.getBounds) continue;
-            const b = g.group.getBounds();
-            if (b && b.isValid()) box = box ? box.extend(b) : L().latLngBounds(b.getSouthWest(), b.getNorthEast());
-          }
-        }
-        return box;
+        const ext = host.handle.ol.extent;
+        const box = ext.createEmpty();
+        for (const d of drawn.values()) for (const g of d.groups) if (g.group.getVisible() && g.count) ext.extend(box, g.source ? g.source.getExtent() : g.extent);
+        return ext.isEmpty(box) ? null : box;
       }
-      /** A map's own bounds with the overlays', for its fit. @param {any} own Leaflet bounds or null @returns {any} */
+      /** A map's own extent with the overlays', for its fit. @param {number[]|null} own @returns {number[]|null} */
       function extend(own) {
         const more = bounds();
         if (!more) return own;
-        if (!own || !own.isValid()) return more;
-        return L().latLngBounds(own.getSouthWest(), own.getNorthEast()).extend(more);
+        if (!own) return more;
+        return host.handle.ol.extent.extend(host.handle.ol.extent.clone(own), more);
       }
       /** Changes to the datasets: one shown that is removed leaves the map, one that is changed is drawn again. */
       function listen() {
@@ -576,7 +566,7 @@
       /**
        * Draw the datasets shown over a map that has just drawn its own layers: the ones remembered for its dataset the first time
        * (never asking, never fetching), the same again after a redraw. Resolves when they are drawn, before the map fits.
-       * @param {any} handle viz/leaflet's handle @param {any} dataset the map's dataset
+       * @param {any} handle viz/ol-map's handle @param {any} dataset the map's dataset
        * @param {{hostLayers?: any[], listHost?: boolean, fit?: () => void, refresh?: () => void, onSelect?: () => void}} [opts]
        *   `hostLayers` the layers the map drew with palette colours (the overlays' colours come after), `listHost` its own
        *   layers (handle.groups) in the list and legend too, `fit` and `refresh` its fit and inspector, `onSelect` told when an
