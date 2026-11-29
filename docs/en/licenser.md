@@ -98,8 +98,8 @@ has been processed and the licence; the corner of the map therefore shows "Ortof
 4.0)".
 
 The database bridge's drivers are not included in the app either. Whoever runs the Python bridge installs them when they are
-needed (`pip install pymysql pg8000 oracledb`), and the bridge imports them only when they are there: PyMySQL (MIT), pg8000
-(BSD-3-Clause) and python-oracledb (Apache-2.0 or UPL-1.0). The PowerShell bridge uses the ODBC drivers already installed on the
+needed (`pip install pymysql pg8000 oracledb pymongo`), and the bridge imports them only when they are there: PyMySQL (MIT),
+pg8000 (BSD-3-Clause), python-oracledb (Apache-2.0 or UPL-1.0) and PyMongo (Apache-2.0, with its bson and dnspython, ISC, which it pulls in). The PowerShell bridge uses the ODBC drivers already installed on the
 computer, under their own terms. See [kallor.md](kallor.md#the-bridges-drivers).
 
 ## Dataregium and Dataspatium

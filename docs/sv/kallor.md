@@ -49,8 +49,8 @@ inte själv har valt. Bryggan är ett litet skript som du startar på datorn nä
 webbserver. Den lyssnar bara på den egna datorn (127.0.0.1), kräver en token som visas i fönstret, är skrivskyddad om du
 inte startar den med skrivning tillåten och låter dig godkänna varje skrivning. Appen hämtar tabeller genom bryggan; inget
 lämnar datorn utom till den databas du själv anger. Den används för Access, Excel, SQLite, SQL Server och andra ODBC-källor,
-för MySQL, MariaDB, PostgreSQL och Oracle, som den ansluter till själv med sina drivrutiner, och för att hämta från en adress som
-stänger ute webbläsare (se *Hämta via bryggan* nedan). Vyn i Inhämta säger detsamma överst.
+för MySQL, MariaDB, PostgreSQL, Oracle och MongoDB, som den ansluter till själv med sina drivrutiner, och för att hämta från en
+adress som stänger ute webbläsare (se *Hämta via bryggan* nedan). Vyn i Inhämta säger detsamma överst.
 
 ### Starta bryggan
 
@@ -60,9 +60,10 @@ stänger ute webbläsare (se *Hämta via bryggan* nedan). Vyn i Inhämta säger 
   MariaDB och PostgreSQL väljer du direkt i formuläret; den här bryggan når dem genom deras ODBC-drivrutiner (MySQL
   Connector/ODBC, MariaDB Connector/ODBC, psqlODBC) när de är installerade. Inga administratörsrättigheter behövs.
 - **macOS och Linux** (och Windows utan PowerShell): `python tools/db_bridge.py` (Python 3). SQLite-filer går alltid. Till
-  MySQL och MariaDB, PostgreSQL och Oracle ansluter bryggan själv med sina drivrutiner, som du installerar en gång (bara de du
-  behöver): `pip install pymysql pg8000 oracledb`. Med `pyodbc` (`pip install pyodbc`) når den även ODBC-källor. En drivrutin
-  som saknas nämns när bryggan startar och i formuläret, med kommandot som installerar den.
+  MySQL och MariaDB, PostgreSQL, Oracle och MongoDB ansluter bryggan själv med sina drivrutiner, som du installerar en gång (bara
+  de du behöver): `pip install pymysql pg8000 oracledb pymongo`. Med `pyodbc` (`pip install pyodbc`) når den även ODBC-källor. En
+  drivrutin som saknas nämns när bryggan startar och i formuläret, med kommandot som installerar den. MongoDB nås bara genom
+  Python-bryggan; PowerShell-bryggan säger det i formuläret.
 
 Fönstret visar adressen (`http://127.0.0.1:<port>/`) och token. Tillval: `-Port` respektive `--port` väljer port,
 `-AllowWrite` respektive `--allow-write` tillåter ändringar, `-MaxRows` respektive `--max-rows` begränsar antalet
@@ -79,6 +80,7 @@ Ingen drivrutin följer med appen, och bryggan importerar en bara när den är i
 | MySQL, MariaDB | PyMySQL | MIT | `pip install pymysql` | MySQL Connector/ODBC eller MariaDB Connector/ODBC |
 | PostgreSQL, även PostGIS, TimescaleDB, CockroachDB och YugabyteDB | pg8000 | BSD-3-Clause | `pip install pg8000` | psqlODBC |
 | Oracle (tunt läge, ingen Oracle-klient behövs) | python-oracledb | Apache-2.0 eller UPL-1.0 | `pip install oracledb` | ODBC-DSN eller OLE DB |
+| MongoDB, även Atlas (`mongodb+srv://`) | PyMongo | Apache-2.0 (dnspython: ISC) | `pip install pymongo` | Nej, bara Python-bryggan |
 | SQL Server och andra ODBC-källor | pyodbc med källans ODBC-drivrutin | MIT (pyodbc) | `pip install pyodbc` | SqlClient, ODBC och OLE DB (inbyggt) |
 
 En databas anges med värd, port (3306, 5432 respektive 1521 när fältet är tomt), databas (tjänstnamnet för Oracle),
@@ -94,17 +96,29 @@ med `LIMIT`, så att en stor tabell inte läses hel. En server som saknar instä
 nedan. Geometrikolumner i PostGIS kommer som WKT med SRID (`ST_AsEWKT`), som Visualisera ritar på kartan; i egen SQL skriver du
 `ST_AsEWKT(geom)` själv.
 
+MongoDB anges med adressen (`mongodb://värd:27017/databas` eller `mongodb+srv://kluster.exempel.net`), databasen om den inte står i
+adressen, användarnamn och lösenord. Lösenordet kan stå i ett eget fält i stället för i adressen; står det i adressen döljs det
+(`***`) överallt utom i anropet till bryggan. Samlingarna blir tabeller och ett dokument en rad: fälten på översta nivån blir
+kolumner, nästlade värden JSON, och ObjectId och datum text. Kolumnerna läses ur de första hundra dokumenten. En samling hämtas med
+`find` och en gräns, och **Egen fråga** tar MongoDB:s eget kommando i JSON i stället för SQL:
+`{"find": "kommuner", "filter": {"lan": "Västerbotten"}, "projection": {"namn": 1}, "sort": {"namn": 1}, "limit": 100}` eller
+`{"aggregate": "kommuner", "pipeline": [{"$group": {"_id": "$lan", "antal": {"$sum": 1}}}]}`. Filter får skrivas i Extended JSON
+(`{"_id": {"$oid": "…"}}`, `{"$date": "…"}`). Bryggan kör aldrig JavaScript (`$where`, `$function`, `$accumulator`) eller
+ändringsströmmar (`$changeStream`), och en pipeline som skriver (`$out`, `$merge`) räknas som skrivning: den vägras när bryggan är
+skrivskyddad och godkänns annars en i taget, som SQL.
+
 ### Använda bryggan i appen
 
 1. Välj *Databas via bryggan* under *Databaskällor* i Inhämta, klistra in adressen och token och tryck på **Anslut**.
    Token gäller för sessionen; *Spara krypterat* lagrar den med samma lösenfras som API-nycklarna.
 2. Beskriv källan: Access- eller Excel-fil (sökväg på datorn), SQL Server (server, databas och användare, eller
    Windows-inloggning i PowerShell-bryggan), MySQL, MariaDB, PostgreSQL eller Oracle (värd, port, databas, användare, lösenord
-   och kryptering), ODBC-datakälla (välj bland datorns DSN) eller en anslutningssträng. Formuläret säger om bryggan har
-   drivrutinen, och annars hur du installerar den. Tryck på **Hämta tabeller**.
+   och kryptering), MongoDB (adress och databas), ODBC-datakälla (välj bland datorns DSN) eller en anslutningssträng. Formuläret
+   säger om bryggan har drivrutinen, och annars hur du installerar den. Tryck på **Hämta tabeller**.
 3. Välj en tabell, se de första hundra raderna och tryck på **Importera**. Kolumntyperna kommer från databasen.
 4. **Egen SQL** kör en fråga i databasens egen dialekt och importerar resultatet. SELECT visas direkt; andra satser
-   kräver att bryggan startats med skrivning tillåten och godkänns en i taget i en dialog som visar satsen.
+   kräver att bryggan startats med skrivning tillåten och godkänns en i taget i en dialog som visar satsen. För MongoDB heter
+   kortet **Egen fråga** och tar ett JSON-kommando (se ovan).
 
 Importerade datamängder minns källan: *Uppdatera* i Hantera, eller *Sparade hämtningar* i Inhämta, hämtar om
 tabellen eller frågan och spelar upp receptet. Lösenord sparas aldrig med datamängden. De hålls i sessionen som andra
@@ -182,14 +196,14 @@ godkänt eller det gått fem minuter.
 - *Servern krypterar inte anslutningen*: välj `preferred` eller `prefer`, eller slå på TLS i databasen.
 - Körpolicy: skriptet startas med `-ExecutionPolicy Bypass`, precis som appens testverktyg, så inga inställningar
   behöver ändras.
-- IT-avdelningen kan granska skripten (`tools/db-bridge.ps1` och `tools/db_bridge.py`, omkring 500 respektive 1 000 rader) och
+- IT-avdelningen kan granska skripten (`tools/db-bridge.ps1` och `tools/db_bridge.py`, omkring 550 respektive 1 250 rader) och
   starta dem med fast port och token. `python tools/check_bridge.py` prövar Python-bryggans drivrutiner mot låtsade drivrutiner,
   utan databaser.
 
 ## Databaskällor över HTTP
 
 Valet **Extern databas** under *Databaskällor* i Inhämta öppnar ett formulär i mitten som skapar en vanlig API-källa av en
-adress och en nyckel. Det gäller databaser som svarar över HTTP; MySQL, MariaDB, PostgreSQL och Oracle nås genom bryggan,
+adress och en nyckel. Det gäller databaser som svarar över HTTP; MySQL, MariaDB, PostgreSQL, Oracle och MongoDB nås genom bryggan,
 som ansluter till dem själv med sina drivrutiner, eftersom webbläsaren inte kan öppna en anslutning till dem, och formuläret har
 en knapp dit. Appen frågar tjänsten efter dess tabeller (schemaupptäckt) och lägger en ändpunkt per tabell plus en allmän
 där du anger tabellen själv. Källan fungerar sedan som de förinställda API:erna: parametrar, förhandsgranskning,
@@ -205,6 +219,8 @@ sidor som följs automatiskt och sparade hämtningar som uppdateras med ett klic
 | Elasticsearch / OpenSearch | API-nyckel (valfritt) | `_cat/indices` | `_search` med `q`; `from`/`size`, högst 10 000 träffar | `http.cors.*` |
 | SPARQL | Ingen | Ingen | Frågan som parameter; variablerna blir kolumner | Offentliga ändpunkter tillåter |
 | InfluxDB v2 | Token | Hinkar | Flux-fråga; kommenterad CSV | Kontrollera servern |
+| ArangoDB | Token från `/_open/auth`, eller Basic (valfritt) | Databaser och samlingar | AQL per samling i `/_api/cursor`; omgångarna följs (`hasMore`, `PUT /_api/cursor/{id}`) | Svarar själv |
+| SurrealDB 1.x och 2.x | Basic eller token (valfritt) | `INFO FOR DB` | SurrealQL per tabell i `/sql`, med namnrymd och databas som rubriker | Tillåtet som standard |
 | Google Sheets | Ingen | Ingen | Publicerat eller länkdelat ark som CSV | Google |
 | Airtable | Personlig token | Metadata-API | Poster med `offset`; fälten blir kolumner | Tillåtet |
 
@@ -213,9 +229,31 @@ ursprunget `null`; i serverläge appens adress. Hur det slås på står i respek
 Går det inte att ändra på servern återstår proxyinställningen (se [api-konfiguration.md](api-konfiguration.md))
 eller *Hämta via bryggan*.
 
+ArangoDB och SurrealDB tar frågor på sina egna språk, AQL och SurrealQL: varje samling eller tabell får en fråga som du kan ändra,
+och den allmänna ändpunkten tar vilken fråga som helst (för ArangoDB i vilken som helst av användarens databaser). Svaret blir rader
+med fälten som kolumner och nästlade värden som JSON; för SurrealDB blir den sista satsens resultat tabellen, och en sats som
+misslyckas visas som tjänstens fel. Källan läser bara: en fråga med ett ord som ändrar databasen utanför strängar, kommentarer och
+citerade namn skickas inte (i AQL `INSERT`, `UPDATE`, `REPLACE`, `REMOVE` och `UPSERT`; i SurrealQL `CREATE`, `INSERT`, `UPDATE`,
+`UPSERT`, `DELETE`, `RELATE`, `DEFINE`, `REMOVE`, `ALTER`, `REBUILD`, `KILL`, `LIVE`, `ACCESS` och funktionerna `fn::`, `http::` och
+`api::`). Kontrollen är ett skydd, inte en garanti: ge helst källan en användare som bara får läsa (i ArangoDB rätten `ro` på
+databasen, i SurrealDB rollen Viewer).
+
+ArangoDB loggar in med användarnamn och lösenord på `/_open/auth` och skickar sedan den token (JWT) som servern ger, så att
+lösenordet bara går iväg när en ny token behövs; under *Fler alternativ* kan du välja Basic i stället. Servern svarar själv på
+webbläsarens CORS-frågor med det ursprung som frågar. Appen skickar inga kakor, så `--http.trusted-origin` behövs inte (den gäller
+bara anrop med kakor); en proxy framför servern måste släppa igenom `OPTIONS` och rubriken `Authorization`. En kantsamling har
+fälten `_from` och `_to`; hämtad som tabell erbjuder Hantera att göra den till en graf (*Gör graf av tabeller*, med
+dokumentsamlingen som noder och `_id` som id), se [grafer.md](grafer.md#graf-av-två-tabeller).
+
+SurrealDB får namnrymd och databas i rubrikerna `Surreal-NS` och `Surreal-DB` (`NS` och `DB` i version 1.x, som du väljer under
+*Fler alternativ*). Basic gäller en rotanvändare; en användare i en namnrymd eller databas loggar in med en token från `/signin`.
+SurrealDB tillåter som standard anrop från alla ursprung; en proxy framför servern måste släppa igenom `OPTIONS` och rubrikerna
+`Surreal-NS`, `Surreal-DB` och `Authorization`.
+
 Nycklar och lösenord stannar i sessionen eller sparas krypterat; konfigurationen som skapas kan exporteras och
-delas utan dem. Svarsformaten `graphql`, `sparql` och `influx-csv` samt `lift` (lyfta upp ett nästlat objekt till
-kolumner) beskrivs i [api-konfiguration.md](api-konfiguration.md) och kan användas i egna konfigurationer.
+delas utan dem. Svarsformaten `graphql`, `sparql`, `influx-csv` och `surrealdb`, `lift` (lyfta upp ett nästlat objekt till
+kolumner), `nested` (nästlade värden som JSON), sidbläddringen `cursor-id`, inloggningen `jwt` och kontrollen `readOnly` beskrivs
+i [api-konfiguration.md](api-konfiguration.md) och kan användas i egna konfigurationer.
 
 ### Fler databaser och hur de nås
 
@@ -234,8 +272,8 @@ med en drivrutin, eller inte än.
 | Neo4j, Memgraph | Neo4j-källan (Bolt över WebSocket) | Memgraph talar Bolt; inte prövat mot en riktig Memgraph |
 | Elasticsearch, OpenSearch, CouchDB, ClickHouse, InfluxDB 2 | Extern databas över HTTP | Servern måste tillåta CORS; ClickHouse nås också genom bryggan med MySQL- eller PostgreSQL-protokollet |
 | InfluxDB 3 | Inte än | Frågas med SQL över `/api/v3/query_sql`; familjen läser InfluxDB 2 med Flux |
-| ArangoDB, SurrealDB | Inte än | Båda svarar över HTTP (AQL i `/_api/cursor`, SurrealQL i `/sql`) och kan bli familjer i Extern databas |
-| MongoDB | Inte än | pymongo (Apache-2.0) passar bryggan, men dokument och frågor är inte SQL och kräver ett eget svarsformat; Atlas Data API över HTTP är nedlagt |
+| ArangoDB, SurrealDB | Extern databas över HTTP | AQL i `/_api/cursor` och SurrealQL i `/sql`; källan läser bara, och en kantsamling i ArangoDB kan bli en graf |
+| MongoDB | Bryggan (PyMongo, bara i Python-bryggan) | Samlingar blir tabeller, och frågor är MongoDB:s egna JSON-kommandon (`find`, `aggregate`); Atlas nås med `mongodb+srv://`, eftersom Atlas Data API över HTTP är nedlagt |
 | Cassandra, ScyllaDB | Inte än | cassandra-driver (Apache-2.0) talar CQL utan DB-API, och det finns inget HTTP-gränssnitt utan tillägg |
 | Trino, Presto | Inte än | trino (Apache-2.0) följer DB-API, men HTTP-protokollet saknar CORS och drivrutinen drar in fler paket |
 | Redis, Valkey | Inte som tabellkälla | Nycklar och värden utan tabeller |

@@ -651,13 +651,13 @@ Dataspatium.assets.addEntries({
  "docs/sv/api-konfiguration.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 21900,
+  "size": 22827,
   "library": "dataspatium"
  },
  "docs/sv/kallor.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 49103,
+  "size": 53433,
   "library": "dataspatium"
  },
  "docs/sv/snabbstart.md": {
@@ -759,13 +759,13 @@ Dataspatium.assets.addEntries({
  "docs/sv/licenser.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 12721,
+  "size": 12802,
   "library": "dataspatium"
  },
  "docs/sv/sakerhet.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 59109,
+  "size": 60504,
   "library": "dataspatium"
  },
  "docs/da/kom-igang.md": {
@@ -1665,13 +1665,13 @@ Dataspatium.assets.addEntries({
  "docs/en/api-konfiguration.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 22518,
+  "size": 23476,
   "library": "dataspatium"
  },
  "docs/en/kallor.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 49305,
+  "size": 53692,
   "library": "dataspatium"
  },
  "docs/en/snabbstart.md": {
@@ -1773,13 +1773,13 @@ Dataspatium.assets.addEntries({
  "docs/en/licenser.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 13040,
+  "size": 13123,
   "library": "dataspatium"
  },
  "docs/en/sakerhet.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 58834,
+  "size": 60211,
   "library": "dataspatium"
  }
 });
