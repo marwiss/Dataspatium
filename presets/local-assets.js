@@ -12,6 +12,12 @@ Dataspatium.assets.addEntries({
   "size": 528787,
   "library": "dataspatium"
  },
+ "presets/ifcmerge/ifcmerge.js": {
+  "file": "presets/ifcmerge/ifcmerge.js.js",
+  "encoding": "text",
+  "size": 66532,
+  "library": "dataspatium"
+ },
  "presets/exempeldata/befolkning-kommuner-2024.csv": {
   "file": "presets/exempeldata/befolkning-kommuner-2024.csv.js",
   "encoding": "text",
@@ -735,7 +741,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/dela.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 16181,
+  "size": 17792,
   "library": "dataspatium"
  },
  "docs/sv/mobil.md": {
@@ -753,13 +759,13 @@ Dataspatium.assets.addEntries({
  "docs/sv/licenser.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 12141,
+  "size": 12721,
   "library": "dataspatium"
  },
  "docs/sv/sakerhet.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 57383,
+  "size": 58181,
   "library": "dataspatium"
  },
  "docs/da/kom-igang.md": {
@@ -1749,7 +1755,7 @@ Dataspatium.assets.addEntries({
  "docs/en/dela.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 16210,
+  "size": 17876,
   "library": "dataspatium"
  },
  "docs/en/mobil.md": {
@@ -1767,13 +1773,13 @@ Dataspatium.assets.addEntries({
  "docs/en/licenser.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 12465,
+  "size": 13040,
   "library": "dataspatium"
  },
  "docs/en/sakerhet.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 57123,
+  "size": 57904,
   "library": "dataspatium"
  }
 });

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
-"""Embed Dataspatium's own non-JavaScript files (R helpers, example data, the handbook) as asset wrappers.
+"""Embed Dataspatium's own files that are not modules of the page (R and Python helpers, IfcMerge's script for its worker, example
+data, the handbook) as asset wrappers.
 
 Pages opened via file:// cannot fetch() local files, so text files the app needs at runtime are
 wrapped as JavaScript next to the original and declared in presets/local-assets.js. The user
@@ -20,6 +21,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 LOCAL_FILES = [
     "r/dataspatium.R",
     "python/dataspatium.py",
+    # IfcMerge's merge, copied unchanged from its repository (presets/ifcmerge/LICENSE); data/ifc-merge runs it in a worker.
+    "presets/ifcmerge/ifcmerge.js",
     "presets/exempeldata/befolkning-kommuner-2024.csv",
     "presets/i18n-shared.json",
 ]
