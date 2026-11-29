@@ -7019,6 +7019,7 @@
     'cde.merge.kind.attribute': 'Attribute',
     'cde.merge.kind.entity': 'Instance',
     'cde.merge.kind.delete-modify': 'Deleted and changed',
+    'cde.merge.duplicate.kept': 'Kept, the changed one would share its GlobalId ({guid}) with {ids} of {who}.',
     'cde.merge.kind.reference-to-deleted': 'Reference to a deleted instance',
     'cde.merge.kind.duplicate-globalid': 'Duplicated GlobalId',
     'cde.merge.kind.file': 'The whole file',

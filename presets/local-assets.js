@@ -15,7 +15,7 @@ Dataspatium.assets.addEntries({
  "presets/ifcmerge/ifcmerge.js": {
   "file": "presets/ifcmerge/ifcmerge.js.js",
   "encoding": "text",
-  "size": 163002,
+  "size": 164079,
   "library": "dataspatium"
  },
  "presets/exempeldata/befolkning-kommuner-2024.csv": {
@@ -741,7 +741,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/dela.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 19651,
+  "size": 19896,
   "library": "dataspatium"
  },
  "docs/sv/mobil.md": {
@@ -1755,7 +1755,7 @@ Dataspatium.assets.addEntries({
  "docs/en/dela.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 19715,
+  "size": 19969,
   "library": "dataspatium"
  },
  "docs/en/mobil.md": {

@@ -193,7 +193,7 @@ against the latest version and goes through the review as usual. When it conflic
 in the same form as the server's: the key (GlobalId and the attribute's name in the schema, such as `ObjectType`, otherwise the STEP
 id; in the header the record and the attribute, such as `FILE_DESCRIPTION.description`), the base's, your and the latest version's
 value and what each side did, with who deleted an instance that something still refers to. The whole file conflicts when one side has
-another schema or has been renumbered, as after a new export, and two instances with the same GlobalId are a conflict too. The model
+another schema or has been renumbered, as after a new export, and two instances with the same GlobalId are a conflict too (but not two that already shared a GlobalId in base). When one side deleted an instance and added a new one with the same GlobalId while the other changed it, the line says which new instance the changed one would share its GlobalId with if it were kept. The model
 is then unchanged: fetch the latest version with *Check for a new version*, redo the changes there and propose again. When the latest
 version cannot be fetched or merged, the proposal is made against the base version as before, and the server decides as always when
 the proposal is approved.

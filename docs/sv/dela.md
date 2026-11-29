@@ -190,7 +190,7 @@ som vanligt. Krockar det visar Dela krockarna innan något skickas, i samma form
 i schemat, till exempel `ObjectType`, annars STEP-id; i filhuvudet posten och attributet, till exempel `FILE_DESCRIPTION.description`),
 basens, ditt och den senaste versionens värde och vad varje sida gjorde, med vem som tog bort en instans som något
 fortfarande hänvisar till. Hela filen krockar när den ena sidan har ett annat schema eller har numrerats om, som efter en ny export,
-och två instanser med samma GlobalId är också en krock. Modellen är då oförändrad: hämta den senaste versionen med *Sök ny version*,
+och två instanser med samma GlobalId är också en krock (men inte två som redan delade GlobalId i basen). Har den ena sidan tagit bort en instans och lagt till en ny med samma GlobalId medan den andra ändrade den, säger raden vilken ny instans den ändrade skulle dela GlobalId med om den behölls. Modellen är då oförändrad: hämta den senaste versionen med *Sök ny version*,
 gör om ändringarna där och föreslå igen. Kan den senaste versionen inte hämtas eller sammanfogas görs förslaget mot basversionen som
 förut, och servern avgör som alltid när förslaget godkänns.
 

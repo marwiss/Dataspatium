@@ -47,6 +47,10 @@
       } else {
         text = t('cde.merge.row', { kind, key: String(x.key) + (x.entity && x.section !== 'header' ? ` (${x.entity})` : ''), base: brief(x.base), ours: brief(x.ours), theirs: brief(x.theirs), ourOp: opName(x.ops.ours), theirOp: opName(x.ops.theirs) });
         if (x.deletedBy) text += ' ' + (x.kind === 'reference-to-deleted' && x.ref !== null ? t('cde.merge.deleted', { ref: String(x.ref), who: sideName(x.deletedBy, theirs) }) : t('cde.merge.deleted.self', { who: sideName(x.deletedBy, theirs) }));
+        // Kept, the changed instance would share its GlobalId with what the deleting side added (IfcMerge 0.4.0, its rules 9.1).
+        if (x.duplicateIfKept && x.duplicateIfKept.length) {
+          text += ' ' + t('cde.merge.duplicate.kept', { guid: x.duplicateIfKept[0].globalId, ids: x.duplicateIfKept.map((d) => '#' + d.id).join(', '), who: sideName(x.duplicateIfKept[0].side, theirs) });
+        }
       }
       return text;
     }

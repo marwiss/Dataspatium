@@ -7041,6 +7041,7 @@
     'cde.merge.kind.attribute': 'Attribut',
     'cde.merge.kind.entity': 'Instans',
     'cde.merge.kind.delete-modify': 'Borttagen och ändrad',
+    'cde.merge.duplicate.kept': 'Behålls den ändrade får den samma GlobalId ({guid}) som {ids} hos {who}.',
     'cde.merge.kind.reference-to-deleted': 'Hänvisning till borttagen',
     'cde.merge.kind.duplicate-globalid': 'Dubblerat GlobalId',
     'cde.merge.kind.file': 'Hela filen',

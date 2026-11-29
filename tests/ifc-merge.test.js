@@ -41,7 +41,7 @@
   /** A case of the corpus merged in the worker, with its options. */
   const run = (name, extra) => { const c = corpus.cases[name]; return ifcMerge.merge(bytes(c.baseFile), bytes(c.oursFile), bytes(c.theirsFile), Object.assign({}, c.options, extra || {})); };
   /** The report's fields as the corpus states them (the worker adds the GlobalId of the instance). */
-  const asCorpus = (list) => list.map((c) => ({ kind: c.kind, section: c.section, id: c.id, entity: c.entity, attribute: c.attribute, attributeName: c.attributeName, ref: c.ref, base: c.base, ours: c.ours, theirs: c.theirs, deletedBy: c.deletedBy }));
+  const asCorpus = (list) => list.map((c) => ({ kind: c.kind, section: c.section, id: c.id, entity: c.entity, attribute: c.attribute, attributeName: c.attributeName, ref: c.ref, base: c.base, ours: c.ours, theirs: c.theirs, deletedBy: c.deletedBy, duplicateIfKept: c.duplicateIfKept }));
   const merging = () => D.workers.list().filter((w) => w.dmNamespace === 'ifc-merge').length;
 
   test('ifc merge: the script is the file of IfcMerge\'s commit, loaded as an asset, and the page has no IfcMerge of its own', async (assert) => {
@@ -49,7 +49,7 @@
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text)));
     assert.equal(Array.from(digest).map((b) => b.toString(16).padStart(2, '0')).join(''), ifcMerge.SOURCE.sha256, 'the SHA-256 of the copied file');
     assert.ok(text.includes(`const VERSION = '${ifcMerge.SOURCE.version}';`), 'IfcMerge ' + ifcMerge.SOURCE.version);
-    assert.equal(ifcMerge.SOURCE.commit, 'a258c06b38339ad0d332c0ff8bcb56aa4f9245e4');
+    assert.equal(ifcMerge.SOURCE.commit, 'cc8505b20f6bc5f109b8ae09db573cae71eb4731');
     assert.ok(text.includes('attributeName: nameOf('), 'the version that names the attributes (IfcMerge F408 a)');
     assert.equal(corpus.commit, ifcMerge.SOURCE.commit, 'the corpus cases from the same commit');
     assert.ok(!('IfcMerge' in globalThis), 'no global on the page');
@@ -92,14 +92,14 @@
   });
 
   test('ifc merge: conflicts of every kind as the corpus states them, in Dataregium\'s form with what each side did and who deleted', async (assert) => {
-    for (const name of ['05-same-attribute-conflict', '07-delete-vs-change', '31-rewritten', '32-schema-change', '34-duplicate-globalid', '39-header-conflict']) {
+    for (const name of ['05-same-attribute-conflict', '07-delete-vs-change', '31-rewritten', '32-schema-change', '34-duplicate-globalid', '39-header-conflict', '42-replaced-with-same-globalid']) {
       const r = await run(name);
       assert.ok(!r.ok && r.bytes === null, name + ': no file');
       assert.deepEqual(asCorpus(r.conflicts), corpus.cases[name].conflicts, name);
     }
     const attr = ifcMerge.details((await run('05-same-attribute-conflict')).conflicts, { versionIndex: 3 });
     assert.deepEqual(attr[0], { key: '1MergeCorpusGuid000010.Name', guid: '1MergeCorpusGuid000010', path: '', step_id: 59, attribute: 'Name', op: 'set', ops: { ours: 'set', theirs: 'set' },
-      base: "'Wall 3'", ours: "'Wall 3 north'", theirs: "'Wall 3 south'", version_index: 3, kind: 'attribute', section: 'data', entity: 'IFCWALL', index: 2, ref: null, deletedBy: null, chosen: null }, 'an attribute by GlobalId and name');
+      base: "'Wall 3'", ours: "'Wall 3 north'", theirs: "'Wall 3 south'", version_index: 3, kind: 'attribute', section: 'data', entity: 'IFCWALL', index: 2, ref: null, deletedBy: null, duplicateIfKept: null, chosen: null }, 'an attribute by GlobalId and name');
     const gone = ifcMerge.details((await run('07-delete-vs-change')).conflicts);
     assert.deepEqual(gone.map((x) => [x.kind, x.key, x.ops.ours, x.ops.theirs, x.deletedBy, x.ref]), [
       ['delete-modify', '1MergeCorpusGuid000010', 'delete', 'set', 'ours', null],
@@ -114,6 +114,14 @@
     assert.deepEqual(whole.map((x) => [x.kind, x.key, x.ours, x.theirs, x.section]), [['file', '*', 'schema', null, 'header'], ['file', '*', null, 'rewritten', 'data']], 'the whole file, on the side that is no edit in place');
     const twice = ifcMerge.details((await run('34-duplicate-globalid')).conflicts)[0];
     assert.deepEqual([twice.kind, twice.key, twice.guid, twice.step_id, twice.ref, twice.ops.ours, twice.ops.theirs], ['duplicate-globalid', '1MergeCorpusGuid000020', '1MergeCorpusGuid000020', 99, 86, 'add', 'add'], 'one GlobalId on two instances');
+    // Replaced by the other side under the same GlobalId: deleted and changed, and the changed one, kept, would be a duplicate (IfcMerge 0.4.0).
+    const replaced = ifcMerge.details((await run('42-replaced-with-same-globalid')).conflicts);
+    assert.deepEqual(replaced.map((x) => [x.kind, x.deletedBy, x.duplicateIfKept]), [['delete-modify', 'theirs', [{ id: 77, side: 'theirs', globalId: '1MergeCorpusGuid000009' }]]], 'the duplicate if the changed one is kept');
+    assert.ok(gone.every((x) => x.duplicateIfKept === null), 'none where nothing shares the GlobalId');
+    // Two records that shared a GlobalId already in base, each changed by one side: no conflict (IfcMerge 0.3.1, its rules 9.6).
+    const inBase = await run('41-duplicate-globalid-in-base');
+    assert.ok(inBase.ok && inBase.conflicts.length === 0, 'a duplicate already in base is no conflict');
+    assert.equal(dec.decode(inBase.bytes), file(corpus.cases['41-duplicate-globalid-in-base'].expectedFile), 'and merges to the corpus\' file');
     return 'ok';
   });
 
@@ -310,6 +318,7 @@
       '32-schema-change': [['file', [t('cde.merge.file.schema', { side: t('cde.merge.side.ours') })]]],
       '31-rewritten': [['file', [t('cde.merge.file.rewritten', { side: t('cde.merge.side.theirs', { latest: '3' }) })]]],
       '34-duplicate-globalid': [['duplicate-globalid', ['1MergeCorpusGuid000020', '#86', '#99']]],
+      '42-replaced-with-same-globalid': [['delete-modify', [t('cde.merge.duplicate.kept', { guid: '1MergeCorpusGuid000009', ids: '#77', who: t('cde.merge.side.theirs', { latest: '3' }) })]]],
     };
     for (const [name, rows] of Object.entries(expect)) {
       const ds = await proposing(name);

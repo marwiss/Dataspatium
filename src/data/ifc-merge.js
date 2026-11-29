@@ -21,7 +21,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   /** Where the script comes from: IfcMerge's commit, the file's SHA-256 and IfcMerge.version (presets/ifcmerge/LICENSE). */
-  const SOURCE = Object.freeze({ asset: 'presets/ifcmerge/ifcmerge.js', commit: 'a258c06b38339ad0d332c0ff8bcb56aa4f9245e4', sha256: '89309715f19984d0fef98d1df63c03720400419d29662316bb54d0143538d7ea', version: '0.3.0' });
+  const SOURCE = Object.freeze({ asset: 'presets/ifcmerge/ifcmerge.js', commit: 'cc8505b20f6bc5f109b8ae09db573cae71eb4731', sha256: 'bf157cd1f8af69768a52ff7a53216786847547bacea435970337be5388f88ace', version: '0.4.0' });
 
   /**
    * The worker: IfcMerge loaded from the asset, then one merge per message ({id, base, ours, theirs, idFloor}, the files as
@@ -220,9 +220,16 @@
      * instance that begins with one, "#<step id>.<attribute>" otherwise, the header record's name in the header, "*" for the whole
      * file), `guid`, `path` ('' for the instance with the GlobalId itself), `step_id` (as written in its own file), `attribute`, `op`
      * (what ours did) and `ops` {ours, theirs} (set, add, delete or keep), `base`, `ours`, `theirs` (the values as written), and
-     * `version_index`; and besides `kind`, `section`, `entity`, `index` (the attribute's index), `ref`, `deletedBy` and, for a resolved
-     * item, `chosen`. @param {any[]} list @param {{versionIndex?: number|null}} [options] @returns {any[]}
+     * `version_index`; and besides `kind`, `section`, `entity`, `index` (the attribute's index), `ref`, `deletedBy`, `duplicateIfKept`
+     * (for a deleted and changed instance, the deleting side's records {id, side, globalId} that would share its GlobalId if the
+     * changed one were kept, IfcMerge's rules 9.1; null otherwise) and, for a resolved item, `chosen`.
+     * @param {any[]} list @param {{versionIndex?: number|null}} [options] @returns {any[]}
      */
+    /** IfcMerge's duplicateIfKept as plain records, or null when there are none. @param {any} list */
+    function keptTwins(list) {
+      if (!Array.isArray(list) || !list.length) return null;
+      return list.map((d) => ({ id: Number(d.id), side: d.side === 'ours' ? 'ours' : 'theirs', globalId: String(d.globalId || '') }));
+    }
     function details(list, options = {}) {
       return (list || []).map((c) => {
         const attribute = attributeOf(c);
@@ -234,7 +241,7 @@
           attribute, op: ops.ours, ops, base: c.base, ours: c.ours, theirs: c.theirs,
           version_index: options.versionIndex === undefined ? null : options.versionIndex,
           kind: c.kind, section: c.section, entity: c.entity || null, index: c.attribute === undefined ? null : c.attribute, ref: c.ref === undefined ? null : c.ref,
-          deletedBy: c.deletedBy || null, chosen: c.chosen || null,
+          deletedBy: c.deletedBy || null, duplicateIfKept: keptTwins(c.duplicateIfKept), chosen: c.chosen || null,
         };
       });
     }

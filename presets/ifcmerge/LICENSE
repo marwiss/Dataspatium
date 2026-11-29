@@ -4,9 +4,9 @@ IfcMerge's merge script in Dataspatium
 ifcmerge.js in this folder is the file src/ifcmerge.js of the IfcMerge repository (github.com/marwiss/IfcMerge), copied
 unchanged, byte for byte:
 
-  commit   a258c06b38339ad0d332c0ff8bcb56aa4f9245e4 (tag v0.3.0)
-  version  0.3.0 (IfcMerge.version)
-  SHA-256  89309715f19984d0fef98d1df63c03720400419d29662316bb54d0143538d7ea
+  commit   cc8505b20f6bc5f109b8ae09db573cae71eb4731 (tag v0.4.0)
+  version  0.4.0 (IfcMerge.version)
+  SHA-256  bf157cd1f8af69768a52ff7a53216786847547bacea435970337be5388f88ace
 
 IfcMerge is written by Dataspatium's own licensor. The IfcMerge repository is licensed under AGPL-3.0-or-later, and its
 copyright holder lets Dataspatium use this copy under Dataspatium's own licence (IfcMerge's README). This copy is
