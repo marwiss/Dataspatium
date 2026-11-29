@@ -45,7 +45,7 @@
       } else if (x.kind === 'duplicate-globalid') {
         text = `${kind}: ${t('cde.merge.duplicate', { guid: String(x.guid || '?'), ref: String(x.ref), id: String(x.step_id), ours: brief(x.ours), theirs: brief(x.theirs) })}`;
       } else {
-        text = t('cde.merge.row', { kind, key: String(x.key) + (x.entity ? ` (${x.entity})` : ''), base: brief(x.base), ours: brief(x.ours), theirs: brief(x.theirs), ourOp: opName(x.ops.ours), theirOp: opName(x.ops.theirs) });
+        text = t('cde.merge.row', { kind, key: String(x.key) + (x.entity && x.section !== 'header' ? ` (${x.entity})` : ''), base: brief(x.base), ours: brief(x.ours), theirs: brief(x.theirs), ourOp: opName(x.ops.ours), theirOp: opName(x.ops.theirs) });
         if (x.deletedBy) text += ' ' + (x.kind === 'reference-to-deleted' && x.ref !== null ? t('cde.merge.deleted', { ref: String(x.ref), who: sideName(x.deletedBy, theirs) }) : t('cde.merge.deleted.self', { who: sideName(x.deletedBy, theirs) }));
       }
       return text;

@@ -21,7 +21,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   /** Where the script comes from: IfcMerge's commit, the file's SHA-256 and IfcMerge.version (presets/ifcmerge/LICENSE). */
-  const SOURCE = Object.freeze({ asset: 'presets/ifcmerge/ifcmerge.js', commit: '4fd1f5c87a43a9f04152899e6b4b7016cb816952', sha256: '7f15da0a6d4725728402232da91d75e3e2b42733bff13eb2ec83bfbcf01d3921', version: '0.2.0' });
+  const SOURCE = Object.freeze({ asset: 'presets/ifcmerge/ifcmerge.js', commit: 'eee956b2d21659c389230a7b7d3b95af2d5b7608', sha256: 'a729d2b639528f5a5139e94a386a40b6ad54122ff7ec5a00f0f1f35590fcbf99', version: '0.2.0' });
 
   /**
    * The worker: IfcMerge loaded from the asset, then one merge per message ({id, base, ours, theirs, idFloor}, the files as
@@ -101,8 +101,6 @@
 
   D.define('data/ifc-merge', ['data/datasets', 'data/model'], (datasets, model) => {
     D.workers.provider('ifc-merge', { initial: async () => [SOURCE.asset] });
-    /** The names of the first four attributes of everything that begins with a GlobalId (IfcRoot), the same in every schema. */
-    const ROOT_ATTRIBUTES = ['GlobalId', 'OwnerHistory', 'Name', 'Description'];
 
     const abortError = () => new DOMException(D.t('ifcmerge.err.aborted'), 'AbortError');
     /** A file to send: handed over when `give` and it is a whole buffer, else copied, so that the caller's bytes stay. */
@@ -209,10 +207,13 @@
       if (base === null || base === undefined) return 'add';
       return value === base ? 'keep' : 'set';
     }
-    /** The attribute's name where it is known (the first four of IfcRoot), else its index from 0; null for a whole record. */
+    /**
+     * The attribute's name as IfcMerge gives it (`attributeName`: the schema's in the data, ISO 10303-21's in the header), else its
+     * index from 0 (a schema or type IfcMerge does not know); null for a whole record.
+     */
     function attributeOf(c) {
       if (c.attribute === null || c.attribute === undefined || c.kind === 'duplicate-globalid') return null;
-      return c.section === 'data' && c.guid && c.attribute < ROOT_ATTRIBUTES.length ? ROOT_ATTRIBUTES[c.attribute] : String(c.attribute);
+      return typeof c.attributeName === 'string' && c.attributeName ? c.attributeName : String(c.attribute);
     }
     /**
      * The conflicts (or the resolved items) of a merge in the form of Dataregium's `conflict_details`: `key` ("<GlobalId>.Name" for an

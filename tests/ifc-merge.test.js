@@ -4,7 +4,7 @@
  * Tests for the merge of IFC versions in the browser (data/ifc-merge, PLAN 18) on cases of IfcMerge's corpus
  * (tests/fixtures/ifcmerge-fixture.js): the copied script is the file of its commit and stays off the page; the worker merges as
  * the corpus expects (a clean merge, renumbering above a floor, conflicts of every kind with who deleted, a whole file, a
- * duplicated GlobalId, an owner history decided by itself), keeps the bytes as they are, reports progress, ends after each merge,
+ * duplicated GlobalId, a header attribute, an owner history decided by itself, each attribute by its name), keeps the bytes as they are, reports progress, ends after each merge,
  * stops on abort and names the side of a file that does not read; a merge becomes a model dataset as an undoable step that moves
  * the comments on renumbered elements and raises the model's maxId. In Dela's Till CDE against a virtual Dataregium (the wheel
  * stubbed, nothing on the net): a proposal on a base that is no longer the latest merges first and goes against the latest, and
@@ -41,7 +41,7 @@
   /** A case of the corpus merged in the worker, with its options. */
   const run = (name, extra) => { const c = corpus.cases[name]; return ifcMerge.merge(bytes(c.baseFile), bytes(c.oursFile), bytes(c.theirsFile), Object.assign({}, c.options, extra || {})); };
   /** The report's fields as the corpus states them (the worker adds the GlobalId of the instance). */
-  const asCorpus = (list) => list.map((c) => ({ kind: c.kind, section: c.section, id: c.id, entity: c.entity, attribute: c.attribute, ref: c.ref, base: c.base, ours: c.ours, theirs: c.theirs, deletedBy: c.deletedBy }));
+  const asCorpus = (list) => list.map((c) => ({ kind: c.kind, section: c.section, id: c.id, entity: c.entity, attribute: c.attribute, attributeName: c.attributeName, ref: c.ref, base: c.base, ours: c.ours, theirs: c.theirs, deletedBy: c.deletedBy }));
   const merging = () => D.workers.list().filter((w) => w.dmNamespace === 'ifc-merge').length;
 
   test('ifc merge: the script is the file of IfcMerge\'s commit, loaded as an asset, and the page has no IfcMerge of its own', async (assert) => {
@@ -49,7 +49,8 @@
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text)));
     assert.equal(Array.from(digest).map((b) => b.toString(16).padStart(2, '0')).join(''), ifcMerge.SOURCE.sha256, 'the SHA-256 of the copied file');
     assert.ok(text.includes(`const VERSION = '${ifcMerge.SOURCE.version}';`), 'IfcMerge ' + ifcMerge.SOURCE.version);
-    assert.equal(ifcMerge.SOURCE.commit, '4fd1f5c87a43a9f04152899e6b4b7016cb816952');
+    assert.equal(ifcMerge.SOURCE.commit, 'eee956b2d21659c389230a7b7d3b95af2d5b7608');
+    assert.ok(text.includes('attributeName: nameOf('), 'the version that names the attributes (IfcMerge F408 a)');
     assert.equal(corpus.commit, ifcMerge.SOURCE.commit, 'the corpus cases from the same commit');
     assert.ok(!('IfcMerge' in globalThis), 'no global on the page');
     return 'ok';
@@ -91,7 +92,7 @@
   });
 
   test('ifc merge: conflicts of every kind as the corpus states them, in Dataregium\'s form with what each side did and who deleted', async (assert) => {
-    for (const name of ['05-same-attribute-conflict', '07-delete-vs-change', '31-rewritten', '32-schema-change', '34-duplicate-globalid']) {
+    for (const name of ['05-same-attribute-conflict', '07-delete-vs-change', '31-rewritten', '32-schema-change', '34-duplicate-globalid', '39-header-conflict']) {
       const r = await run(name);
       assert.ok(!r.ok && r.bytes === null, name + ': no file');
       assert.deepEqual(asCorpus(r.conflicts), corpus.cases[name].conflicts, name);
@@ -102,8 +103,13 @@
     const gone = ifcMerge.details((await run('07-delete-vs-change')).conflicts);
     assert.deepEqual(gone.map((x) => [x.kind, x.key, x.ops.ours, x.ops.theirs, x.deletedBy, x.ref]), [
       ['delete-modify', '1MergeCorpusGuid000010', 'delete', 'set', 'ours', null],
-      ['reference-to-deleted', '1MergeCorpusGuid000010.5', 'delete', 'keep', 'ours', 52],
-      ['reference-to-deleted', '1MergeCorpusGuid000010.6', 'delete', 'keep', 'ours', 58]], 'deleted on one side, changed or still used on the other');
+      ['reference-to-deleted', '1MergeCorpusGuid000010.ObjectPlacement', 'delete', 'keep', 'ours', 52],
+      ['reference-to-deleted', '1MergeCorpusGuid000010.Representation', 'delete', 'keep', 'ours', 58]], 'deleted on one side, changed or still used on the other, by the schema\'s names');
+    const head = ifcMerge.details((await run('39-header-conflict')).conflicts);
+    assert.deepEqual(head.map((x) => [x.kind, x.key, x.attribute, x.index, x.step_id, x.guid, x.ops.ours, x.ops.theirs]), [['attribute', 'FILE_DESCRIPTION.description', 'description', 0, null, null, 'set', 'set']], 'a header attribute by its name in ISO 10303-21');
+    // A schema or type IfcMerge does not know has no names: the attribute by its index.
+    const bare = ifcMerge.details([{ kind: 'attribute', section: 'data', id: 7, entity: 'IFCWALLX', attribute: 3, attributeName: null, ref: null, base: "'a'", ours: "'b'", theirs: "'c'", deletedBy: null, guid: '1MergeCorpusGuid000099' }])[0];
+    assert.deepEqual([bare.key, bare.attribute, bare.index], ['1MergeCorpusGuid000099.3', '3', 3], 'no name: the index');
     const whole = ifcMerge.details((await run('32-schema-change')).conflicts).concat(ifcMerge.details((await run('31-rewritten')).conflicts));
     assert.deepEqual(whole.map((x) => [x.kind, x.key, x.ours, x.theirs, x.section]), [['file', '*', 'schema', null, 'header'], ['file', '*', null, 'rewritten', 'data']], 'the whole file, on the side that is no edit in place');
     const twice = ifcMerge.details((await run('34-duplicate-globalid')).conflicts)[0];
@@ -298,7 +304,9 @@
     const expect = {
       '05-same-attribute-conflict': [['attribute', ['1MergeCorpusGuid000010.Name', "'Wall 3 north'", "'Wall 3 south'", t('cde.merge.op.set')]]],
       '07-delete-vs-change': [['delete-modify', [t('cde.merge.deleted.self', { who: t('cde.merge.side.ours') }), t('cde.merge.op.delete')]],
-        ['reference-to-deleted', [t('cde.merge.deleted', { ref: '52', who: t('cde.merge.side.ours') }), t('cde.merge.op.keep')]], ['reference-to-deleted', ['#58']]],
+        ['reference-to-deleted', ['1MergeCorpusGuid000010.ObjectPlacement', t('cde.merge.deleted', { ref: '52', who: t('cde.merge.side.ours') }), t('cde.merge.op.keep')]],
+        ['reference-to-deleted', ['1MergeCorpusGuid000010.Representation', '#58']]],
+      '39-header-conflict': [['attribute', ['FILE_DESCRIPTION.description', '[ReferenceView]', '[CoordinationView]', t('cde.merge.op.set')]]],
       '32-schema-change': [['file', [t('cde.merge.file.schema', { side: t('cde.merge.side.ours') })]]],
       '31-rewritten': [['file', [t('cde.merge.file.rewritten', { side: t('cde.merge.side.theirs', { latest: '3' }) })]]],
       '34-duplicate-globalid': [['duplicate-globalid', ['1MergeCorpusGuid000020', '#86', '#99']]],

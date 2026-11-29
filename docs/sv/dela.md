@@ -186,8 +186,9 @@ regler som serverns sammanfogning: instanserna matchas på sitt STEP-id, ändrin
 sidornas nya medlemmar i samma samband behålls, och ägarhistoriken avgörs automatiskt. Dina nya instanser får id över det högsta id
 modellen någonsin haft, så att inget gammalt id kommer tillbaka, och kommentarerna på dem följer med. Går det ihop blir den
 sammanfogade filen modellen här, som ett steg du kan ångra, och förslaget görs mot den senaste versionen och går genom granskningen
-som vanligt. Krockar det visar Dela krockarna innan något skickas, i samma form som serverns: nyckeln (GlobalId och attribut, annars
-STEP-id), basens, ditt och den senaste versionens värde och vad varje sida gjorde, med vem som tog bort en instans som något
+som vanligt. Krockar det visar Dela krockarna innan något skickas, i samma form som serverns: nyckeln (GlobalId och attributets namn
+i schemat, till exempel `ObjectType`, annars STEP-id; i filhuvudet posten och attributet, till exempel `FILE_DESCRIPTION.description`),
+basens, ditt och den senaste versionens värde och vad varje sida gjorde, med vem som tog bort en instans som något
 fortfarande hänvisar till. Hela filen krockar när den ena sidan har ett annat schema eller har numrerats om, som efter en ny export,
 och två instanser med samma GlobalId är också en krock. Modellen är då oförändrad: hämta den senaste versionen med *Sök ny version*,
 gör om ändringarna där och föreslå igen. Kan den senaste versionen inte hämtas eller sammanfogas görs förslaget mot basversionen som

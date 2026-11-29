@@ -190,7 +190,8 @@ the same instance go together, both sides' new members of the same relationship 
 automatically. Your new instances get ids above the highest id the model has ever had, so that no old id comes back, and the
 comments on them come along. When it merges, the merged file becomes the model here, as a step you can undo, and the proposal is made
 against the latest version and goes through the review as usual. When it conflicts, Dela shows the conflicts before anything is sent,
-in the same form as the server's: the key (GlobalId and attribute, otherwise the STEP id), the base's, your and the latest version's
+in the same form as the server's: the key (GlobalId and the attribute's name in the schema, such as `ObjectType`, otherwise the STEP
+id; in the header the record and the attribute, such as `FILE_DESCRIPTION.description`), the base's, your and the latest version's
 value and what each side did, with who deleted an instance that something still refers to. The whole file conflicts when one side has
 another schema or has been renumbered, as after a new export, and two instances with the same GlobalId are a conflict too. The model
 is then unchanged: fetch the latest version with *Check for a new version*, redo the changes there and propose again. When the latest
