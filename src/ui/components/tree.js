@@ -22,7 +22,8 @@
  * (the snabbmeny's items, see ui/menu), loadChildren(node), simple (no check boxes, dragging or renaming, and a snabbmeny only
  * with `menu`: Inhämta's groups and Mobil's list), aria ('tree', 'buttons' or 'auto': buttons on touch screens, whose screen
  * readers read ARIA trees unevenly), scroller, virtualFrom (400), guides (lines from each folder to its children, as in a file
- * manager).
+ * manager). A folder node with `opens` (its tap opens a page, as Hantera's Webbläsaren and Arbetsyta) is, in the button mode, a
+ * button without aria-expanded, and its fold button is there for screen readers to fold it.
  *
  * Mobil (mobile/app) uses the simple mode with guides, rows of 48 px (.dm-m-tree in mobile.css, the second line kept on narrow
  * screens), a tap that opens a dataset or folds a folder, and the actions behind a long press and a dm-menu-button (⋯) as the
@@ -350,7 +351,7 @@
             class: 'dm-list-item dm-tree-main' + (n.mainClass ? ' ' + n.mainClass : ''),
             role: buttons ? 'button' : 'treeitem', 'data-part': 'main', tabindex: n.id === tabStop() ? '0' : '-1',
             'aria-level': buttons ? null : String(r.level + 1), 'aria-setsize': buttons ? null : String(r.setSize), 'aria-posinset': buttons ? null : String(r.posInSet),
-            'aria-expanded': r.folder ? String(r.open) : null,
+            'aria-expanded': r.folder && !(buttons && n.opens) ? String(r.open) : null,
             'aria-checked': !buttons && st ? mixed : null, 'aria-pressed': buttons && st ? mixed : null,
             'aria-selected': !buttons && !o.checkable_ ? String(isCurrent) : null, 'aria-current': isCurrent ? 'true' : null,
             draggable: canDrag(n) && !editHere ? 'true' : null,
@@ -375,7 +376,7 @@
               : h('label', { class: 'dm-tree-check', 'aria-hidden': 'true' }, h('input', { type: 'checkbox', 'data-part': 'box', tabindex: '-1', props: { checked: st === 'all', indeterminate: st === 'some' } })));
           }
           el.appendChild(r.folder
-            ? h('button', { type: 'button', class: 'dm-tree-toggle', 'data-part': 'toggle', tabindex: '-1', 'aria-hidden': 'true', 'aria-expanded': String(r.open), 'aria-label': t(r.open ? 'tree.collapse' : 'tree.expand', { name: n.label }), 'data-tip': t(r.open ? 'tree.collapse' : 'tree.expand', { name: n.label }) }, icons.icon(r.open ? 'chevron-down' : 'chevron-right', 14))
+            ? h('button', { type: 'button', class: 'dm-tree-toggle', 'data-part': 'toggle', tabindex: '-1', 'aria-hidden': buttons && n.opens ? null : 'true', 'aria-expanded': String(r.open), 'aria-label': t(r.open ? 'tree.collapse' : 'tree.expand', { name: n.label }), 'data-tip': t(r.open ? 'tree.collapse' : 'tree.expand', { name: n.label }) }, icons.icon(r.open ? 'chevron-down' : 'chevron-right', 14))
             : h('span', { class: 'dm-tree-spacer', 'aria-hidden': 'true' }));
           el.appendChild(main);
           if (n.trailing) el.appendChild(n.trailing);

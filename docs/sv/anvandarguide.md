@@ -278,7 +278,8 @@ systeminställningen för minskad rörelse.
 
 Flikar byts med vänster- och högerpil, Home och End. Alla knappar, fält och kodredigerare har namn som skärmläsare
 läser upp, dialoger läses upp med sin rubrik och sidan har landmärken för lägesväxlaren, objektpanelen, arbetsytan
-och inspektören. Text och fältkanter har kontrast enligt WCAG AA i både ljust och mörkt tema. Diagrammen i
+och inspektören. På en pekskärm läses träden som knappar; där ett tryck på *Webbläsaren* eller *Arbetsyta* öppnar
+arbetsytans sida har raden en egen knapp för att fälla ut och ihop, som skärmläsaren också når. Text och fältkanter har kontrast enligt WCAG AA i både ljust och mörkt tema. Diagrammen i
 diagrambyggaren beskrivs för skärmläsare av Vega; i R-diagram och D3-mallar finns uppgifterna i tabellen i Bearbeta.
 
 ## Nivåer

@@ -660,6 +660,8 @@
       const workspaceNode = Object.assign({
         id: WORKSPACE_NODE, label: workspaceName, icon: 'database', iconOpen: 'database', count: all.length, children: inWorkspace,
         current: !!options.workspaceId && options.selectedId === options.workspaceId, rowAttrs: { 'data-node': 'workspace' },
+        // Where a tap opens the workspace's page (Hantera), the fold is its own button, also for screen readers.
+        opens: !!options.workspaceId,
       }, fixed);
       const trashNode = Object.assign({
         id: TRASH_NODE, label: t('datasets.trash'), icon: 'trash-2', iconOpen: 'trash-2', children: inTrashNodes, droppable: !!actions,
@@ -671,7 +673,7 @@
       const nodes = [Object.assign({
         id: PLACE, label: folderPlace ? place.name : t('datasets.place.browser'), sub: t(folderPlace ? 'datasets.place.folder.sub' : 'datasets.place.browser.sub'),
         icon: folderPlace ? 'hard-drive' : 'globe', iconOpen: folderPlace ? 'hard-drive' : 'globe', children: [workspaceNode, trashNode], droppable: false,
-        rowAttrs: { 'data-node': 'place', 'data-place': place.kind },
+        rowAttrs: { 'data-node': 'place', 'data-place': place.kind }, opens: !!options.workspaceId,
       }, fixed)];
 
       items.push(view.el);

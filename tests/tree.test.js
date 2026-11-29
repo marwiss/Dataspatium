@@ -412,6 +412,19 @@
       assert.equal(m.main('A').getAttribute('role'), 'button');
       assert.equal(m.main('A').getAttribute('aria-expanded'), 'false');
       assert.equal(m.main('A').getAttribute('aria-level'), null);
+      const toggleOf = (id) => /** @type {HTMLElement} */ (m.row(id).querySelector('[data-part="toggle"]'));
+      assert.equal(toggleOf('A').getAttribute('aria-hidden'), 'true', 'the row folds, so its fold button is hidden from screen readers');
+      // A folder whose tap opens a page (Hantera's Webbläsaren and Arbetsyta): the row is a plain button, and the fold is its own.
+      const opening = sample().map((n) => (n.id === 'A' ? Object.assign({}, n, { opens: true }) : n));
+      m.view.update({ nodes: opening });
+      assert.equal(m.main('A').getAttribute('aria-expanded'), null, 'the row says nothing of folding');
+      assert.equal(toggleOf('A').getAttribute('aria-hidden'), null, 'the fold button is there for screen readers');
+      assert.equal(toggleOf('A').getAttribute('aria-expanded'), 'false');
+      assert.ok(toggleOf('A').getAttribute('aria-label') === t('tree.expand', { name: m.row('A').querySelector('.dm-tree-label').textContent }), 'with its name');
+      toggleOf('A').click();
+      assert.ok(m.ids().includes('a1') && toggleOf('A').getAttribute('aria-expanded') === 'true', 'and it folds out');
+      toggleOf('A').click();
+      m.view.update({ nodes: sample() });
       m.view.update({ aria: 'tree' });
       assert.equal(m.main('A').getAttribute('role'), 'treeitem');
       assert.deepEqual(D.require('tests/a11y').audit(m.host), [], 'the accessibility check');

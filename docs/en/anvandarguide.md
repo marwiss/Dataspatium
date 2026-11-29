@@ -280,7 +280,8 @@ follows the system setting for reduced motion.
 
 Tabs are switched with the left and right arrow keys, Home and End. Every button, field and code editor has a name
 that screen readers announce, dialogs are announced with their title and the page has landmarks for the mode
-switcher, the object panel, the work area and the inspector. Text and field borders have WCAG AA contrast in both the
+switcher, the object panel, the work area and the inspector. On a touch screen the trees are read as buttons; where a tap on *Browser* or *Workspace* opens the
+workspace's page, the row has its own button to fold it out and in, which the screen reader reaches too. Text and field borders have WCAG AA contrast in both the
 light and the dark theme. Charts from the chart builder are described for screen readers by Vega; for R charts and
 D3 templates the figures are in the table in Process.
 

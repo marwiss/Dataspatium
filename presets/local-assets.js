@@ -603,7 +603,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/anvandarguide.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 26340,
+  "size": 26547,
   "library": "dataspatium"
  },
  "docs/sv/lagen.md": {
@@ -1617,7 +1617,7 @@ Dataspatium.assets.addEntries({
  "docs/en/anvandarguide.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 26183,
+  "size": 26387,
   "library": "dataspatium"
  },
  "docs/en/lagen.md": {
