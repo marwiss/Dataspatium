@@ -645,7 +645,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/format.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 22332,
+  "size": 23171,
   "library": "dataspatium"
  },
  "docs/sv/api-konfiguration.md": {
@@ -687,7 +687,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/kartor.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 23808,
+  "size": 23818,
   "library": "dataspatium"
  },
  "docs/sv/raster.md": {
@@ -1659,7 +1659,7 @@ Dataspatium.assets.addEntries({
  "docs/en/format.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 22817,
+  "size": 23698,
   "library": "dataspatium"
  },
  "docs/en/api-konfiguration.md": {
@@ -1701,7 +1701,7 @@ Dataspatium.assets.addEntries({
  "docs/en/kartor.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 23860,
+  "size": 23870,
   "library": "dataspatium"
  },
  "docs/en/raster.md": {

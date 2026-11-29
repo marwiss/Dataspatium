@@ -13,8 +13,8 @@ Under ytan står formaten som appen läser, grupperade efter vad de används til
 - **Byggnadsmodeller och ritningar**: IFC, IFCZIP och DXF (slaget modell) och BCF-ärenden (en tabell med ärenden).
 - **Planer**: detaljplaner och översiktsplaner i GeoJSON och GeoPackage, arkivpaket med plan och en översiktsplan i flera filer
   (slaget plan).
-- **Geodata och kartor**: GeoJSON, GeoJSON Lines, TopoJSON, KML, KMZ, GPX, GML, shapefile och GeoPackage (tabeller med geometri som
-  ritas på kartan), GeoTIFF (slaget raster) och QGIS-projekt (blir en kartvy i Visualisera).
+- **Geodata och kartor**: GeoJSON, GeoJSON Lines, TopoJSON, KML, KMZ, GPX, GML, CityJSON, shapefile och GeoPackage (tabeller med
+  geometri som ritas på kartan), GeoTIFF (slaget raster) och QGIS-projekt (blir en kartvy i Visualisera).
 - **Tabeller**: CSV och annan avgränsad text, TSV, text med fasta kolumnbredder, Excel, ODS, FODS, Excel 2003 XML, äldre
   kalkylblad, JSON, JSON Lines, XML, tabeller i HTML och LaTeX, Parquet och datapaket.
 - **Databaser**: SQLite, SQL-skript och Access.
@@ -40,6 +40,7 @@ säger mer om varje format.
 | GPX (GPS-spår) | Ja | Ja | Välj lager: vägpunkter, rutter, spår (med antal punkter och längd i km) eller spårpunkter (en rad per punkt med tid och höjd) |
 | GML (gml; GML 3.2, 3.1.1 och 2.1.2, till exempel ett svar från en WFS) | Ja | Nej | En rad per objekt med egenskaperna som kolumner (en egenskap med ett objekt i ger namn med punkt) och geometrin som GeoJSON: punkter, linjer, ytor, multigeometrier och förenklade kurvor. Välj objekttyp när filen har flera. Koordinatsystemet behålls och axelordningen följer `srsName` (se [kallor.md](kallor.md#öppna-geodata)). Känns igen på innehållet även om filen heter .xml |
 | TopoJSON | Ja | Nej | Varje objekt i topologin är ett lager; bågarna avkodas till vanliga GeoJSON-geometrier. Känns igen på innehållet även om filen heter .json |
+| CityJSON (3D-stadsmodeller, version 1.1 och 2.0; `.city.json`) | Ja | Nej | Ett kartlager: en rad per stadsobjekt med id, typ, föräldrar, LoD, lägsta och högsta höjd (`z_min`, `z_max`) och attributen som kolumner, och fotavtrycket på marken som GeoJSON: ytorna som är märkta GroundSurface, annars den lägsta ytan som inte är lodrät när den täcker minst halva objektets utbredning, annars det konvexa höljet kring hörnen. Filens `transform` tillämpas, och koordinatsystemet tas ur `metadata.referenceSystem` och behålls som för GeoJSON och GML. Ett sammansatt system med höjd (till exempel EPSG:5845, SWEREF 99 TM + RH 2000) kan appen inte omvandla ännu, och då ritas objekten inte. 3D-geometrin, mallar, texturer och material läses inte. Känns igen på innehållet även om filen heter .json |
 | JSON | Ja | Ja | Lista med objekt, objekt som innehåller en lista (sökväg kan anges), lista med listor |
 | NDJSON, JSON Lines | Ja | Nej | Ett objekt per rad. GeoJSON Lines (`.geojsonl`, `.geojsons`, `.geojsonseq`), med en feature per rad eller med postavskiljare enligt RFC 8142, blir en rad per feature med geometrin som GeoJSON |
 | JSON-stat | Ja | Nej | Känns igen automatiskt (`class: dataset`, version 2.0); en rad per cell med koder, texter och värde |
@@ -141,7 +142,7 @@ igenkänningen använder:
 
 - **Byggnadsmodeller och ritningar**: IFC (STEP-text med en `FILE_SCHEMA` som är IFC) och DXF.
 - **Planer**: detaljplaner och översiktsplaner i GeoJSON.
-- **Geodata och kartor**: GeoJSON, TopoJSON, KML, GPX, GML och QGIS-projekt.
+- **Geodata och kartor**: GeoJSON, TopoJSON, CityJSON, KML, GPX, GML och QGIS-projekt.
 - **Tabeller**: CSV, TSV, FODS, Excel 2003 XML, JSON, JSON Lines, XML (också IDS, som läses som XML), tabeller i HTML och
   LaTeX.
 - **Databaser**: SQL-skript.

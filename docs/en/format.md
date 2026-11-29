@@ -14,8 +14,8 @@ Under the area are the formats the app reads, grouped by what they are used for:
 - **Building models and drawings**: IFC, IFCZIP and DXF (the kind model) and BCF issues (a table of issues).
 - **Plans**: detailed and comprehensive plans in GeoJSON and GeoPackage, archive packages with a plan and a comprehensive plan in
   several files (the kind plan).
-- **Geodata and maps**: GeoJSON, GeoJSON Lines, TopoJSON, KML, KMZ, GPX, GML, shapefile and GeoPackage (tables with geometry that the
-  map draws), GeoTIFF (the kind raster) and QGIS projects (a map view in Visualise).
+- **Geodata and maps**: GeoJSON, GeoJSON Lines, TopoJSON, KML, KMZ, GPX, GML, CityJSON, shapefile and GeoPackage (tables with
+  geometry that the map draws), GeoTIFF (the kind raster) and QGIS projects (a map view in Visualise).
 - **Tables**: CSV and other delimited text, TSV, fixed-width text, Excel, ODS, FODS, Excel 2003 XML, older spreadsheets, JSON,
   JSON Lines, XML, tables in HTML and LaTeX, Parquet and data packages.
 - **Databases**: SQLite, SQL scripts and Access.
@@ -41,6 +41,7 @@ table below says more about each format.
 | GPX (GPS tracks) | Yes | Yes | Choose a layer: waypoints, routes, tracks (with number of points and length in km) or track points (one row per point with time and elevation) |
 | GML (gml; GML 3.2, 3.1.1 and 2.1.2, for example an answer from a WFS) | Yes | No | One row per feature with its properties as columns (a property holding an object gives names with a dot) and the geometry as GeoJSON: points, lines, surfaces, multi-geometries and simplified curves. Choose the feature type when the file has several. The coordinate system is kept and the axis order follows `srsName` (see [kallor.md](kallor.md#open-geodata)). Recognised by its content even when the file is called .xml |
 | TopoJSON | Yes | No | Each object in the topology is a layer; the arcs are decoded into ordinary GeoJSON geometries. Recognised by its content even when the file is called .json |
+| CityJSON (3D city models, version 1.1 and 2.0; `.city.json`) | Yes | No | A map layer: one row per city object with id, type, parents, LoD, lowest and highest height (`z_min`, `z_max`) and the attributes as columns, and the footprint on the ground as GeoJSON: the surfaces marked GroundSurface, otherwise the lowest surface that is not vertical when it covers at least half of the object's extent, otherwise the convex hull around the vertices. The file's `transform` is applied, and the coordinate system is taken from `metadata.referenceSystem` and kept, as for GeoJSON and GML. A compound system with height (for example EPSG:5845, SWEREF 99 TM + RH 2000) cannot be converted by the app yet, and the objects are then not drawn. The 3D geometry, templates, textures and materials are not read. Recognised by its content even when the file is called .json |
 | JSON | Yes | Yes | List of objects, an object containing a list (a path can be given), list of lists |
 | NDJSON, JSON Lines | Yes | No | One object per line. GeoJSON Lines (`.geojsonl`, `.geojsons`, `.geojsonseq`), with one feature per line or with record separators as in RFC 8142, become one row per feature with the geometry as GeoJSON |
 | JSON-stat | Yes | No | Recognised automatically (`class: dataset`, versions 1.x and 2.0); one row per cell with codes, texts and value |
@@ -143,7 +144,7 @@ recognition uses:
 
 - **Building models and drawings**: IFC (STEP text with a `FILE_SCHEMA` that is IFC) and DXF.
 - **Plans**: detailed and comprehensive plans in GeoJSON.
-- **Geodata and maps**: GeoJSON, TopoJSON, KML, GPX, GML and QGIS projects.
+- **Geodata and maps**: GeoJSON, TopoJSON, CityJSON, KML, GPX, GML and QGIS projects.
 - **Tables**: CSV, TSV, FODS, Excel 2003 XML, JSON, JSON Lines, XML (IDS too, which is read as XML), tables in HTML and
   LaTeX.
 - **Databases**: SQL scripts.

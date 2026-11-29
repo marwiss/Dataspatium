@@ -9,7 +9,7 @@ hämtas från nätet förrän du väljer en bakgrundskarta och ger ditt samtycke
 
 | Geodata | Känns igen på |
 |---|---|
-| Geometrikolumn | En textkolumn med GeoJSON eller WKT, oftast `geometry` (importer av GeoJSON, Shapefile, GeoPackage, KML, GPX och TopoJSON ger den) |
+| Geometrikolumn | En textkolumn med GeoJSON eller WKT, oftast `geometry` (importer av GeoJSON, Shapefile, GeoPackage, KML, GPX, TopoJSON och CityJSON ger den) |
 | Koordinatkolumner | Två talkolumner för longitud och latitud (`lon`/`lat`, `longitud`/`latitud`, `x`/`y` med flera) |
 | Projicerade koordinater | Räknas om till WGS 84 med filens koordinatsystem, eller som SWEREF 99 TM när filen inte anger något (se [Koordinatsystem](#koordinatsystem)) |
 

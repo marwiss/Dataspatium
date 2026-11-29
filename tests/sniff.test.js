@@ -170,6 +170,7 @@
       planjson: JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { 'feature:typ': 'detaljplan', beteckning: 'DP 1' }, geometry: null }] }),
       jsonstat: JSON.stringify({ version: '2.0', class: 'dataset', id: ['region'], size: [2], dimension: { region: { category: { index: { '0180': 0, '1280': 1 }, label: { '0180': 'Stockholm', 1280: 'Malmö' } } } }, value: [984748, 362133] }),
       sdmx: JSON.stringify(D.require('tests/fixtures/sdmx').ecbExr),
+      cityjson: JSON.stringify({ type: 'CityJSON', version: '2.0', transform: { scale: [1, 1, 1], translate: [0, 0, 0] }, CityObjects: { a: { type: 'Building' } }, vertices: [] }),
       nodelink: JSON.stringify({ nodes: [{ id: 'a' }, { id: 'b' }], links: [{ source: 'a', target: 'b' }] }),
     };
     for (const f of pasted) {
