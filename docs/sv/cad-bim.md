@@ -562,6 +562,20 @@ bär fotona utan EXIF och byggnadens uppgifter. *Gör rapport* och *Gör underh�
 sparade och öppnar besiktningsrapporten eller underhållsplanen med dem under Exportera › Dokument, i Word, PDF och de andra formaten
 (se [dokumentmallar.md](dokumentmallar.md)).
 
+Kortet **Foto i modellen** i Kontrollera placerar ett foto av byggnaden i modellen i efterhand, utan AI. *Placera ett foto* öppnar
+placeringen i arbetsytan. Välj en bildfil eller en bild ur en bildsamling: brännvidden i fotots EXIF (35 mm-ekvivalent, eller
+brännvidden och sensorns storlek) ger synfältet, och utan den antas en mobilkameras 26 mm. Våningen föreslås ur fotots höjd över havet
+och tomtens höjd i modellen, annars väljs den lägsta. Våningens plan ritas lätt ovanifrån, skuren 1,2 m över golvet, med rummen och
+deras namn: tryck där fotot togs (rummets namn bekräftar platsen) och tryck eller dra sedan dit kameran tittade. Lutningen, ögonhöjden
+(1,6 m) och synfältet ställs med reglage, och knapparna flyttar kameran 10 cm eller vrider och lutar den en grad i taget; på planen
+gör piltangenterna samma sak. Modellen ritas från samma kamera sida vid sida med fotot, ovanpå det med ett reglage för hur mycket av
+modellen som syns, eller som separata bilder, och inspektören visar kameran i modellens koordinater (x österut, y norrut, z uppåt).
+*Spara som ärende* gör ett BCF 3.0-ärende med en vy med kameran och fotot som ögonblicksbild, en vy med samma kamera och modellens
+bild i den form du valt, och fotot i full upplösning som dokument, utan EXIF, och lägger det i arbetsytan som en datamängd med
+ärenden; *Ladda ned BCF* ger samma fil. Ärendet lämnar datorn först när du delar det under Dela, och granskningen frågar då om
+bilderna, som kan visa människor. Rummen läses ur modellens IfcSpace, så en modell utan rum visar planen utan namn. En position ur
+GPS föreslås bara när den hamnar på planen, och riktningen ur EXIF förutsätter att modellens y-axel pekar mot norr.
+
 ## Fråga AI om modellen
 
 Knappen *Fråga AI* i modellvyn öppnar en panel i inspektören där du ställer en fråga om den öppna IFC-modellen, till exempel "vilka dörrar

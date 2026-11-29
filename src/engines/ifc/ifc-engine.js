@@ -17,12 +17,15 @@
     'use strict';
     var api = null;
     var starting = null;
+    /** web-ifc's type code of IfcSpace (its constant in the build, this value when the build lacks it). */
+    var SPACE = 3856911033;
     function start() {
       if (starting) return starting;
       // The IIFE build starts with "use strict", so its `var WebIFC` stays inside an eval: take it as the eval's value.
       starting = fetch('dataspatium-asset://web-ifc/web-ifc-api-iife.js').then(function (r) { return r.text(); }).then(function (text) {
         var lib = (0, eval)(text + '\n;WebIFC;');
         api = new lib.IfcAPI();
+        if (typeof lib.IFCSPACE === 'number') SPACE = lib.IFCSPACE;
         api.SetWasmPath('dataspatium-asset://web-ifc/', true);
         return api.Init(undefined, true);
       });
@@ -160,6 +163,44 @@
       return byId;
     }
     /**
+     * The rooms (IfcSpace, which StreamAllMeshes leaves out) as seen from above: per room the triangles of its shape that are not
+     * edge-on, as x, y pairs in IFC's own axes and metres, not moved to the origin (as for clash detection), and its lowest and
+     * highest z. For the light drawing of a storey's plan and the room a point lies in (data/photo-camera).
+     */
+    function spacesOf(bytes) {
+      var model = api.OpenModel(bytes, { COORDINATE_TO_ORIGIN: false });
+      if (model < 0) throw new Error('web-ifc could not open the file');
+      var out = [];
+      api.StreamAllMeshesWithTypes(model, [SPACE], function (mesh) {
+        var tris = []; var low = Infinity; var high = -Infinity;
+        var count = mesh.geometries.size();
+        for (var g = 0; g < count; g++) {
+          var placed = mesh.geometries.get(g);
+          var geom = api.GetGeometry(model, placed.geometryExpressID);
+          var v = api.GetVertexArray(geom.GetVertexData(), geom.GetVertexDataSize());
+          var ix = api.GetIndexArray(geom.GetIndexData(), geom.GetIndexDataSize());
+          var m = placed.flatTransformation;
+          var n = v.length / 6; var xy = new Float64Array(n * 2);
+          for (var i = 0; i < n; i++) {
+            var x = v[i * 6]; var y = v[i * 6 + 1]; var z = v[i * 6 + 2];
+            xy[i * 2] = m[0] * x + m[4] * y + m[8] * z + m[12];
+            xy[i * 2 + 1] = -(m[2] * x + m[6] * y + m[10] * z + m[14]);
+            var up = m[1] * x + m[5] * y + m[9] * z + m[13];
+            if (up < low) low = up; if (up > high) high = up;
+          }
+          for (var k = 0; k < ix.length; k += 3) {
+            var a = ix[k] * 2; var b = ix[k + 1] * 2; var c = ix[k + 2] * 2;
+            var area = (xy[b] - xy[a]) * (xy[c + 1] - xy[a + 1]) - (xy[c] - xy[a]) * (xy[b + 1] - xy[a + 1]);
+            if (area > 1e-6) tris.push(xy[a], xy[a + 1], xy[b], xy[b + 1], xy[c], xy[c + 1]);
+          }
+          geom.delete();
+        }
+        if (tris.length) out.push({ id: mesh.expressID, z: [low, high], tris: tris });
+      });
+      api.CloseModel(model);
+      return out;
+    }
+    /**
      * The core's elements of each file, all moved by one origin (the first vertex read) so that the files line up and the
      * arithmetic keeps its precision. `wantedOf(file)` gives the ids to read from a file, or null for every element.
      */
@@ -239,6 +280,11 @@
         start().then(function () {
           self.postMessage({ id: msg.id, ok: true, result: msg.type === 'clash' ? clashes(msg, report) : duplicateJob(msg, report) });
         }).catch(function (err) { self.postMessage({ id: msg.id, ok: false, error: String((err && err.message) || err) }); });
+        return;
+      }
+      if (msg.type === 'spaces') {
+        start().then(function () { self.postMessage({ id: msg.id, ok: true, result: spacesOf(new Uint8Array(msg.bytes)) }); })
+          .catch(function (err) { self.postMessage({ id: msg.id, ok: false, error: String((err && err.message) || err) }); });
         return;
       }
       if (msg.type !== 'meshes') return;
@@ -330,6 +376,20 @@
         worker.postMessage({ type: 'duplicates', id, files: sent, options: options || {} }, sent.map((f) => f.bytes));
       });
     }
-    return { meshes, clash, duplicates, terminate, release };
+    /**
+     * The rooms of an IFC file seen from above (IfcSpace, which `meshes` leaves out), in the model's own coordinates, Z up, metres.
+     * @param {Uint8Array} bytes the file (a copy is sent to the worker)
+     * @returns {Promise<Array<{id: number, z: number[], tris: number[]}>>} `tris` holds x, y pairs, three per triangle
+     */
+    async function spaces(bytes) {
+      await ensureWorker();
+      const copy = bytes.slice().buffer;
+      return new Promise((resolve, reject) => {
+        const id = ++seq;
+        pending.set(id, { resolve, reject });
+        worker.postMessage({ type: 'spaces', id, bytes: copy }, [copy]);
+      });
+    }
+    return { meshes, spaces, clash, duplicates, terminate, release };
   });
 })();

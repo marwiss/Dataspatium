@@ -9,14 +9,15 @@
  * against other IFC models of the building in the workspace, on the button; ui/kinds/federated-card), and the card Topologi (the rooms the walls
  * enclose per storey, open wall ends and the external walls per compass direction, on the button), and the card IFC-klasser (the
  * model against the right IFC class, on the button; decision B-57.2), and the card Grunduppgifter (the basic requirements of the
- * guidance Praxi in the app's own words, on the button). Other kinds have no checks yet. The inspector shows the chosen finding.
+ * guidance Praxi in the app's own words, on the button), and the card Foto i modellen (a photo of the building placed in the model as a
+ * BCF topic with the model drawn from the photo's camera; ui/kinds/photo-place). Other kinds have no checks yet. The inspector shows the chosen finding.
  * A table of findings from Kontrollera med AI also gets, from the tier BIM och GIS, the card Rapport och underhållsplan, whose
  * buttons open the document generator with the table and the template for findings (docgen/findings).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/kontrollera', ['ui/base', 'data/kinds', 'ui/kinds/insight-cards', 'ui/bearbeta/model-compare', 'ui/kinds/federated-card', 'ui/settings/tier'], (base, kinds, cards, compareModule, federatedModule, tierUi) => {
+  D.define('ui/modes/kontrollera', ['ui/base', 'data/kinds', 'ui/kinds/insight-cards', 'ui/bearbeta/model-compare', 'ui/kinds/federated-card', 'ui/settings/tier', 'ui/kinds/photo-place'], (base, kinds, cards, compareModule, federatedModule, tierUi, photoModule) => {
     const { h, t, i18n, replace } = base;
     /** A table with fewer rows than this is checked as soon as it is chosen; a larger one waits for the button. */
     const AUTO_ROWS = 10000;
@@ -65,6 +66,8 @@
       let compare = null;
       /** The card Dubbletter mellan modeller, while a model is shown. */
       let federated = null;
+      /** The placement of a photo in the model (Foto i modellen), while it is open. */
+      let photo = null;
 
       function activate(s) {
         slots = s;
@@ -72,7 +75,7 @@
         render();
       }
       function deactivate() { slots = null; currentId = null; result = null; error = ''; chosen = null; if (unsubscribe) { unsubscribe(); unsubscribe = null; } dropCompare(); }
-      function dropCompare() { if (compare) { compare.destroy(); compare = null; } federated = null; }
+      function dropCompare() { if (compare) { compare.destroy(); compare = null; } federated = null; if (photo) { photo.destroy(); photo = null; } }
       function current() { const state = store.get(); return state.datasets.find((d) => d.id === state.selectedId) || null; }
       const typeLabel = (type) => (i18n.has('type.' + type) ? t('type.' + type) : String(type || ''));
 
@@ -80,6 +83,8 @@
         if (!slots) return;
         const state = store.get();
         ui.datasetList.render(slots.left, { datasets: state.datasets, selectedId: state.selectedId, onSelect: (id) => store.set({ selectedId: id }) });
+        // The issue a placed photo was just saved as is chosen by the app as every new dataset is; the placement stays open instead.
+        if (photo && currentId && state.selectedId !== currentId && photo.holds(state.selectedId)) { store.set({ selectedId: currentId }); return; }
         const ds = current();
         if (!ds) {
           currentId = null; result = null; error = ''; chosen = null; dropCompare();
@@ -238,8 +243,17 @@
         federated = federatedModule.create(ctx, ds, { inspect: (x) => { if (slots) replace(slots.right, x || hint()); } });
         const openBtn = ui.button({ label: t('import.open.bearbeta'), icon: 'box', title: t('kontrollera.model.open.hint'), onClick: () => { store.set({ selectedId: ds.id }); shell.activate('bearbeta'); } });
         replace(slots.center, head(ds, openBtn), h('p', { class: 'dm-help', text: t('kontrollera.model.help') }),
-          h('div', { class: 'dm-stack', 'data-kontrollera-model': '' }, cards.validationCard(ctx, ds), compare.el, federated.el, topologyCard(ds), classCard(ds), basicsCard(ds)));
+          h('div', { class: 'dm-stack', 'data-kontrollera-model': '' }, cards.validationCard(ctx, ds), compare.el, federated.el, topologyCard(ds), classCard(ds), basicsCard(ds), photoModule.card(ctx, () => openPhoto(ds))));
         replace(slots.right, hint());
+      }
+
+      /** Foto i modellen: the placement takes the work area and the inspector until the person goes back to the checks. */
+      function openPhoto(ds) {
+        if (!slots) return;
+        dropCompare();
+        photo = photoModule.create(ctx, ds, { onClose: () => { if (slots && currentId === ds.id) renderModel(current() || ds); }, inspect: (x) => { if (slots) replace(slots.right, x); } });
+        replace(slots.center, photo.el);
+        return photo;
       }
 
       /**
@@ -376,7 +390,7 @@
         return el;
       }
 
-      return { id: 'kontrollera', activate, deactivate };
+      return { id: 'kontrollera', activate, deactivate, get photo() { return photo; } };
     }
     return { createMode, checkTable, AUTO_ROWS };
   });

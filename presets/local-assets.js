@@ -609,7 +609,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/lagen.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 37376,
+  "size": 37645,
   "library": "dataspatium"
  },
  "docs/sv/soka.md": {
@@ -711,7 +711,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/cad-bim.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 93111,
+  "size": 94854,
   "library": "dataspatium"
  },
  "docs/sv/floden.md": {
@@ -1623,7 +1623,7 @@ Dataspatium.assets.addEntries({
  "docs/en/lagen.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 37056,
+  "size": 37354,
   "library": "dataspatium"
  },
  "docs/en/soka.md": {
@@ -1725,7 +1725,7 @@ Dataspatium.assets.addEntries({
  "docs/en/cad-bim.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 94406,
+  "size": 96308,
   "library": "dataspatium"
  },
  "docs/en/floden.md": {

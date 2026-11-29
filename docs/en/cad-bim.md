@@ -580,6 +580,22 @@ of the building), and it carries the photos without EXIF and the building's fact
 save the findings as a table unless they are saved already and open the inspection report or the maintenance plan with them under
 Export › Documents, in Word, PDF and the other formats (see [dokumentmallar.md](dokumentmallar.md)).
 
+The card **Photo in the model** in Check places a photo of the building in the model afterwards, without AI. *Place a photo* opens the
+placement in the work area. Choose an image file or a picture of an image collection: the focal length in the photo's EXIF (the 35 mm
+equivalent, or the focal length and the size of the sensor) gives the field of view, and without it a phone camera's 26 mm is assumed.
+The storey is suggested from the photo's altitude and the elevation of the site in the model, else the lowest is chosen. The plan of
+the storey is drawn lightly from above, cut 1.2 m above the floor, with the rooms and their names: tap where the photo was taken (the
+name of the room confirms the place), then tap or drag where the camera looked. The tilt, the eye height (1.6 m) and the field of view
+are set with sliders, and the buttons move the camera 10 cm or turn and tilt it one degree at a time; on the plan the arrow keys do the
+same. The model is drawn from the same camera side by side with the photo, on top of it with a slider for how much of the model
+shows, or as separate pictures, and the inspector shows the camera in the model's coordinates (x east, y north, z up). *Save as
+issue* makes a BCF 3.0 issue with a viewpoint with the camera and the photo as its snapshot, a viewpoint with the same camera and
+the picture of the model in the form you chose, and the photo in full resolution as a document, without EXIF, and puts it in the
+workspace as a dataset of issues; *Download BCF* gives the same file. The issue leaves the computer only when you share it under
+Share, and the review then asks about the pictures, which can show people. The rooms are read from the model's IfcSpace, so a model
+without rooms shows the plan without names. A position from GPS is suggested only when it lands on the plan, and the direction from
+EXIF assumes that the model's y axis points north.
+
 ## Ask AI about the model
 
 The button *Ask AI* in the model view opens a panel in the inspector where you ask a question about the open IFC model, for example

@@ -607,6 +607,8 @@
     ] },
     { name: 'kontrollera', needs: ['bearbeta'], scripts: [
       'src/ui/kinds/federated-card.js',
+      'src/data/photo-camera.js',
+      'src/ui/kinds/photo-place.js',
       'src/ui/modes/kontrollera.js',
     ] },
     { name: 'analysera', needs: ['bearbeta', 'engines'], scripts: [

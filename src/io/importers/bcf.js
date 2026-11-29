@@ -24,7 +24,9 @@
       const read = await bcfXml.read(bytes);
       if (!read.topics.length) throw new Error(D.t('bcf.err.empty'));
       const title = name || baseName(file.name);
-      const source = { kind: 'file', fileName: file.name, size: file.size, format: 'bcf', bcf: { version: read.version, project: read.project } };
+      // The pictures the file holds (snapshots, and documents that are pictures), which the review before sharing asks about.
+      const pictures = read.snapshots.length + read.documents.filter((d) => /\.(jpe?g|png|webp|gif|heic)$/i.test(d.filename || '')).length;
+      const source = { kind: 'file', fileName: file.name, size: file.size, format: 'bcf', bcf: { version: read.version, project: read.project, pictures } };
       const t = D.t;
       const topics = opencde.tables.topics(read.topics);
       const columns = (tb) => tb.columns.map((c) => ({ name: c, type: 'text' }));

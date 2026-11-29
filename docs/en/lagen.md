@@ -281,6 +281,9 @@ many rooms the walls enclose, whether the storey is closed, wall ends left open 
 The card *Duplicates between models* tries the model against other IFC models of the same building in the workspace: the same
 GlobalId in several models, the same building part in two models and storeys of the same name at different elevations, with the
 findings as a table, a mark in the model view and BCF issues (see [cad-bim.md](cad-bim.md)).
+The card *Photo in the model* places a photo in the model: you tap where the photo was taken on the plan of the storey and show the
+direction, the model is drawn from the same camera beside or over the photo, and the placement is saved as a BCF issue with the
+photo (see [cad-bim.md](cad-bim.md)).
 
 ## Analyse
 

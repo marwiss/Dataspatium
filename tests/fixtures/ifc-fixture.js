@@ -18,7 +18,9 @@
      * persons gives made-up people for the review before sharing: the header's author, organisation and authorisation, a person with
      * a home address, e-mail and phone as the owner, an organisation with its own address, an actor and an occupant (other people),
      * an e-mail address in a wall's description and an identity number in a property of the type; party gives the model a responsible
-     * party (an organisation with its role assigned to the project; 'contact' with a contact at it)
+     * party (an organisation with its role assigned to the project; 'contact' with a contact at it); spaces gives each storey a room
+     * of 4 × 3 m north of the first wall (101 Kök and 201 Sovrum, 2.5 m high) and the site a place on earth (63°49'30" N, 20°15'46" E,
+     * 12 m above sea level), for the placement of a photo
      */
     function ifcText(options = {}) {
       const walls = Math.max(2, options.walls || 2);
@@ -55,7 +57,7 @@
         return add(`IFCLOCALPLACEMENT(${parent ? '#' + parent : '$'},#${p})`);
       };
       const sitePl = placeAt(0, 0, 0, null);
-      const site = add(`IFCSITE('${G()}',#${owner},'Tomten',$,$,#${sitePl},$,$,.ELEMENT.,$,$,$,$,$)`);
+      const site = add(options.spaces ? `IFCSITE('${G()}',#${owner},'Tomten',$,$,#${sitePl},$,$,.ELEMENT.,(63,49,30,0),(20,15,46,0),12.,$,$)` : `IFCSITE('${G()}',#${owner},'Tomten',$,$,#${sitePl},$,$,.ELEMENT.,$,$,$,$,$)`);
       const buildingPl = placeAt(0, 0, 0, sitePl);
       const building = add(`IFCBUILDING('${G()}',#${owner},'Testhuset',$,$,#${buildingPl},$,$,.ELEMENT.,$,$,$)`);
       add(`IFCRELAGGREGATES('${G()}',#${owner},$,$,#${project},(#${site}))`);
@@ -129,6 +131,10 @@
           }
         }
         add(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${G()}',#${owner},$,$,(${contained.map((c) => '#' + c).join(',')}),#${storey})`);
+        if (options.spaces) {
+          const room = add(`IFCSPACE('${G()}',#${owner},'${si + 1}01',$,$,#${placeAt(0, 2000, 0, storeyPl[si])},#${shapeOf(solid(4000, 3000, 2500))},'${si ? 'Sovrum' : 'K\\X2\\00F6\\X0\\k'}',.ELEMENT.,.SPACE.,$)`);
+          add(`IFCRELAGGREGATES('${G()}',#${owner},$,$,#${storey},(#${room}))`);
+        }
       });
       add(`IFCRELDEFINESBYTYPE('${G()}',#${owner},$,$,(${allWalls.map((c) => '#' + c).join(',')}),#${wallType})`);
       add(`IFCRELASSOCIATESMATERIAL('${G()}',#${owner},$,$,(${allWalls.map((c) => '#' + c).join(',')}),#${usage})`);

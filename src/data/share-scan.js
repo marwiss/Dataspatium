@@ -125,6 +125,10 @@
         const shown = names.filter((n) => tagged.has(n)).concat(names.filter((n) => !tagged.has(n))).slice(0, 5).map((n) => (tagged.has(n) ? `${n} (${tagged.get(n).join(', ')})` : n));
         // A cleaned table beside the untouched original would be no protection at all.
         if (names.length) parts.push({ id: 'originals', kind: 'originals', count: names.length, names: shown, choices: ['keep', 'remove'], start: columns.length || parts.length || names.some((n) => tagged.has(n)) ? 'remove' : 'keep' });
+        // BCF topics whose file holds pictures (a placed photo, snapshots): the pictures can show people, and taking them out takes
+        // the file out of the copy, as for an image collection.
+        const bcf = handle.meta.source && handle.meta.source.format === 'bcf' && handle.meta.source.bcf ? Number(handle.meta.source.bcf.pictures) || 0 : 0;
+        if (names.length && bcf) parts.push({ id: 'pictures', kind: 'pictures', count: bcf, choices: ['keep', 'remove'], start: 'keep' });
       }
       if (tables.includes('_comments')) {
         const r = await engine.exec('select count(*), group_concat(distinct author), sum(dm_has_personal(text)) from _comments');

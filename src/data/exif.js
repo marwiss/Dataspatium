@@ -9,8 +9,9 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('data/exif', [], () => {
-    const TAGS = { 0x010E: 'description', 0x010F: 'make', 0x0110: 'model', 0x0112: 'orientation', 0x0132: 'dateTime', 0x8769: 'exifIfd', 0x8825: 'gpsIfd', 0x9003: 'dateTimeOriginal', 0x9004: 'dateTimeDigitized', 0xA002: 'pixelWidth', 0xA003: 'pixelHeight' };
-    const GPS = { 0x0001: 'latRef', 0x0002: 'lat', 0x0003: 'lonRef', 0x0004: 'lon', 0x0005: 'altRef', 0x0006: 'alt', 0x001D: 'dateStamp' };
+    const TAGS = { 0x010E: 'description', 0x010F: 'make', 0x0110: 'model', 0x0112: 'orientation', 0x0132: 'dateTime', 0x8769: 'exifIfd', 0x8825: 'gpsIfd', 0x9003: 'dateTimeOriginal', 0x9004: 'dateTimeDigitized', 0xA002: 'pixelWidth', 0xA003: 'pixelHeight',
+      0x920A: 'focalLength', 0xA405: 'focalLength35', 0xA20E: 'focalPlaneX', 0xA20F: 'focalPlaneY', 0xA210: 'focalPlaneUnit' };
+    const GPS = { 0x0001: 'latRef', 0x0002: 'lat', 0x0003: 'lonRef', 0x0004: 'lon', 0x0005: 'altRef', 0x0006: 'alt', 0x0010: 'directionRef', 0x0011: 'direction', 0x001D: 'dateStamp' };
     const SIZES = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 };
 
     /** "2024:06:01 12:30:00" -> "2024-06-01 12:30:00" (the app's datetime text). */
@@ -19,11 +20,12 @@
       return m ? `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}:${m[6]}` : null;
     }
     const dms = (v, ref) => (Array.isArray(v) && v.length >= 3 ? (v[0] + v[1] / 60 + v[2] / 3600) * (/[SW]/i.test(ref || '') ? -1 : 1) : null);
+    const positive = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
 
     /**
      * Read the EXIF fields of a JPEG. Returns null when there is no EXIF segment.
      * @param {ArrayBuffer|Uint8Array} input
-     * @returns {{dateTime?: string|null, dateTimeOriginal?: string|null, make?: string|null, model?: string|null, orientation?: number|null, description?: string|null, lat?: number|null, lon?: number|null, altitude?: number|null, pixelWidth?: number|null, pixelHeight?: number|null}|null}
+     * @returns {{dateTime?: string|null, dateTimeOriginal?: string|null, make?: string|null, model?: string|null, orientation?: number|null, description?: string|null, lat?: number|null, lon?: number|null, altitude?: number|null, pixelWidth?: number|null, pixelHeight?: number|null, focalLength?: number|null, focalLength35?: number|null, focalPlaneX?: number|null, focalPlaneY?: number|null, focalPlaneUnit?: number|null, direction?: number|null, directionRef?: string|null}|null}
      */
     function parse(input) {
       const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
@@ -75,6 +77,11 @@
         pixelWidth: typeof out.pixelWidth === 'number' ? out.pixelWidth : null, pixelHeight: typeof out.pixelHeight === 'number' ? out.pixelHeight : null,
         lat: dms(gps.lat, gps.latRef), lon: dms(gps.lon, gps.lonRef),
         altitude: typeof gps.alt === 'number' ? (gps.altRef === 1 ? -gps.alt : gps.alt) : null,
+        // The camera's lens, for the field of view of a photo placed in a model (data/photo-camera): the focal length in mm, its
+        // 35 mm equivalent, and the sensor's pixels per unit (2 inch, 3 cm, 4 mm); and the compass direction the camera faced.
+        focalLength: positive(out.focalLength), focalLength35: positive(out.focalLength35),
+        focalPlaneX: positive(out.focalPlaneX), focalPlaneY: positive(out.focalPlaneY), focalPlaneUnit: typeof out.focalPlaneUnit === 'number' ? out.focalPlaneUnit : null,
+        direction: typeof gps.direction === 'number' && Number.isFinite(gps.direction) ? gps.direction : null, directionRef: gps.directionRef ? String(gps.directionRef).trim() : null,
       };
       return result;
     }
@@ -104,7 +111,7 @@
 
     /**
      * A minimal APP1 Exif segment (little-endian TIFF) with the given fields, as bytes including the marker.
-     * @param {{dateTimeOriginal?: string, make?: string, model?: string, description?: string, lat?: number, lon?: number, altitude?: number}} f
+     * @param {{dateTimeOriginal?: string, make?: string, model?: string, description?: string, lat?: number, lon?: number, altitude?: number, focalLength?: number, focalLength35?: number, direction?: number}} f
      */
     function buildApp1(f) {
       const enc = new TextEncoder();
@@ -118,6 +125,10 @@
       if (f.make) ifd0.push({ tag: 0x010F, type: 2, data: ascii(f.make) });
       if (f.model) ifd0.push({ tag: 0x0110, type: 2, data: ascii(f.model) });
       if (f.dateTimeOriginal) { ifd0.push({ tag: 0x0132, type: 2, data: ascii(toExif(f.dateTimeOriginal)) }); exifIfd.push({ tag: 0x9003, type: 2, data: ascii(toExif(f.dateTimeOriginal)) }); }
+      const short = (v) => { const b = new Uint8Array(2); new DataView(b.buffer).setUint16(0, Math.round(v), true); return b; };
+      if (typeof f.focalLength === 'number') exifIfd.push({ tag: 0x920A, type: 5, data: rationals([[Math.round(f.focalLength * 100), 100]]), count: 1 });
+      if (typeof f.focalLength35 === 'number') exifIfd.push({ tag: 0xA405, type: 3, data: short(f.focalLength35), count: 1 });
+      if (typeof f.direction === 'number') gpsIfd.push({ tag: 0x0010, type: 2, data: ascii('T') }, { tag: 0x0011, type: 5, data: rationals([[Math.round(f.direction * 100), 100]]), count: 1 });
       if (typeof f.lat === 'number' && typeof f.lon === 'number') {
         gpsIfd.push({ tag: 0x0001, type: 2, data: ascii(f.lat < 0 ? 'S' : 'N') }, { tag: 0x0002, type: 5, data: rationals(dmsOf(f.lat)), count: 3 }, { tag: 0x0003, type: 2, data: ascii(f.lon < 0 ? 'W' : 'E') }, { tag: 0x0004, type: 5, data: rationals(dmsOf(f.lon)), count: 3 });
         if (typeof f.altitude === 'number') gpsIfd.push({ tag: 0x0005, type: 1, value: f.altitude < 0 ? 1 : 0 }, { tag: 0x0006, type: 5, data: rationals([[Math.round(Math.abs(f.altitude) * 100), 100]]), count: 1 });
