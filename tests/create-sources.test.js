@@ -283,8 +283,8 @@
       await drawSquare(59.272, 15.202, 0.004);
       await waitFor(async () => (await datasets.get(meta.id)).rowCount === 2, 10000, 'the use area');
       assert.deepEqual(await rowsOf(meta.id, "select beteckning, formulering, katalogreferens from data where objekttyp = 'anvandning'"), [['B', 'Bostäder', B]]);
-      const edit = await waitFor(() => box.right.querySelector('[data-plan-area-edit]'), 10000, 'the use in the inspector');
-      await waitFor(() => edit.querySelector('[data-plan-area-provision]') && edit.querySelector('[data-plan-area-motive]'), 5000, 'its provision and motive');
+      // The inspector may draw again while the step settles, so the card is looked up afresh each time rather than held.
+      const edit = await waitFor(() => { const card = box.right.querySelector('[data-plan-area-edit]'); return card && card.querySelector('[data-plan-area-provision]') && card.querySelector('[data-plan-area-motive]') ? card : null; }, 15000, 'the use in the inspector with its provision and motive');
       assert.ok(edit.querySelector('[data-plan-area-delete]') && edit.querySelector('[data-plan-shape-edit="vertices"]'), 'its shape and Ta bort');
       click(await waitFor(() => { const b = box.center.querySelector('[data-plan-edit-undo] button'); return b && !b.disabled ? b : null; }, 8000, 'Ångra'));
       await waitFor(async () => (await datasets.get(meta.id)).rowCount === 1, 10000, 'the use undone');
