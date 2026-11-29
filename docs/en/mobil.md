@@ -35,9 +35,14 @@ that have already arrived when you connect again.
 
 ## On the phone
 
-- **Received** lists bundles and files with the number of datasets, size and sender. A bundle opens with the list
-  of its datasets; a dataset is shown as a table with a filter and paging, with the first column fixed when the
-  table scrolls sideways.
+- **Received** is a tree of bundles and files, with the number of datasets, size and sender on the second line. A
+  tap on a bundle unfolds it: the datasets are in the same folders as on the computer, each with the symbol of its
+  kind and its number of rows and columns. A tap on a folder unfolds or folds it, and the phone remembers what is
+  unfolded. A tap on a dataset opens it as a table with a filter and paging, with the first column fixed when the
+  table scrolls sideways. A long press on a row, or the *⋯* button on a bundle or a file, gives *Open*, *Forward*,
+  *Send to the computer* and *Delete*; *Open* shows the bundle's page with the sender's message. What waits to be
+  sent to the computer is marked *To send*. With a screen reader each row is read as a button that is expanded or
+  collapsed, and *⋯* as a button of its own.
 - **Forward** sends the bundle or file through the phone's share sheet (e-mail, messages, cloud storage).
 - **Send to a computer** queues the bundle: scan the other computer's QR code and it is sent there once the
   connection is up. That is the courier flow computer → phone → computer, also between two networks.

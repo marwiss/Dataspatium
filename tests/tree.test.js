@@ -419,6 +419,27 @@
     } finally { m.done(); await idb.deleteSetting(KEY).catch(() => {}); }
   });
 
+  test('tree: how a folder starts may depend on its id (Mobil: a bundle folded, the folders in it open), and a fold is kept from there', async (assert) => {
+    const KEY = 'test.tree.starts';
+    await idb.deleteSetting(KEY).catch(() => {});
+    const starts = (id) => id !== 'A';
+    const m = mount({ simple: true, memory: KEY, defaultOpen: starts });
+    try {
+      assert.deepEqual(m.ids(), ['A', 'c'], 'A starts folded');
+      m.main('A').click();
+      assert.deepEqual(m.ids(), ['A', 'a1', 'a2', 'B', 'b1', 'c'], 'and B in it open');
+      m.main('B').click();
+      assert.deepEqual(m.ids(), ['A', 'a1', 'a2', 'B', 'c'], 'B folded');
+      await waitFor(async () => { const v = (await idb.getSetting(KEY, [])) || []; return v.length === 2 && v.includes('A') && v.includes('B'); }, 2000, 'both folds kept, each the other way than it starts');
+      m.main('A').click();
+      assert.deepEqual(m.ids(), ['A', 'c']);
+      await waitFor(async () => { const v = (await idb.getSetting(KEY, [])) || []; return v.length === 1 && v[0] === 'B'; }, 2000, 'A back as it starts: nothing kept for it');
+      const local = mount({ simple: true, defaultOpen: starts });
+      try { assert.deepEqual(local.ids(), ['A', 'c'], 'the same without a key'); } finally { local.done(); }
+      return 'ok';
+    } finally { m.done(); await idb.deleteSetting(KEY).catch(() => {}); }
+  });
+
   test('tree: children load lazily through the caller\'s function, with a row that says so meanwhile', async (assert) => {
     let release = null; const asked = [];
     const nodes = [{ id: 'site', label: 'Plats', lazy: true }, { id: 'x', label: 'Annat' }];
