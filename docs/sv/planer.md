@@ -411,6 +411,50 @@ en ZIP-fil med:
 
 Leveransen kan importeras igen i Inhämta och ger samma områden, avsnitt och kopplingar.
 
+## Öppna i QGIS
+
+En plan eller ett kartlager kan öppnas i QGIS på den egna datorn och ändras där, som en GeoPackage-fil med alla lager. Det går genom
+[databasbryggan](kallor.md#databasbryggan) startad med `--allow-edit` (`-AllowEdit` i PowerShell-bryggan); utan flaggan, eller när
+bryggan inte hittar QGIS, visas ingen knapp. Android och iOS har varken bryggan eller QGIS.
+
+1. Starta bryggan med `python tools/db_bridge.py --allow-edit` och anslut den under Inhämta → Databas via bryggan. Bryggan letar
+   efter QGIS på de vanliga platserna och tar den nyaste när flera finns: i Windows `qgis-bin.exe` (eller `qgis-ltr-bin.exe` för
+   långtidsversionen) under `Program Files\QGIS …\bin`, i macOS `QGIS.app` under Program och i Linux `qgis`. En QGIS på en annan
+   plats anger du med `--qgis <sökväg>`; anger du startfilen `qgis.bat` tar bryggan programmet `qgis-bin.exe` bredvid den, eftersom en
+   bat-fil körs i ett skal.
+2. Öppna planen eller kartlagret i Bearbeta och tryck på **Öppna i QGIS** i verktygsraden. Bryggan skriver GeoPackage-filen i sin egen
+   arbetsmapp och startar QGIS med ett litet startskript som lägger till alla filens lager, också tabellerna utan geometri (till
+   exempel bestämmelserna), i en grupp med filens namn.
+3. Ändra lagren och spara lagerändringarna i QGIS som vanligt. Appen ser efter i bryggan varannan sekund och frågar efter varje
+   sparning om filen ska bli en ny version av datamängden, med hur många objekt den sparade filen har och hur många datamängden har nu.
+
+Det här lämnas till QGIS:
+
+- En plan som kom som GeoPackage-fil, till exempel från RITA PLAN (Rita Detaljplan eller Rita Översiktsplan), får sin egen fil, så
+  länge datamängden fortfarande har det som filen har. Har planen ändrats i appen sedan dess skriver appen i stället planen som
+  GeoPackage, så att ändringarna finns med i QGIS, och säger till.
+- En svensk detaljplan som kom på annat sätt, till exempel som leveransfil till NGP, skrivs i Rita Detaljplans modell med den
+  nationella specifikationens fältnamn: plangränsen i `detaljplan`, ytorna, linjerna och punkterna i `anvandning_yta`,
+  `egenskap_yta`, `egenskap_linje` och `egenskap_punkt` (bestämmelser på samma geometri delar en yta) och bestämmelserna i
+  `bestammelse`, i SWEREF 99 TM. Administrativa bestämmelser och övergångsbestämmelser har ingen plats i den modellen; de lämnas
+  utanför filen och behålls som de är.
+- En översiktsplan skrivs som plankartan i leveransen, i Boverkets ÖP-modell 0.4 (se [Exportera som leverans](#exportera-som-leverans)).
+  Underlag behålls som de är.
+- Ett kartlager som kom som en GeoPackage-fil får sin egen fil, annars en tabell per lager med objektens egna id.
+
+Svarar du **Ta in som ny version** läser appen filen som när den importeras och ersätter datamängdens objekt med filens, som ett steg
+i historiken som du kan ångra; steget står inte i receptet. Ingen sammanfogning görs. Var det planens egen fil som öppnades ersätts
+originalfilen också, så att *Ladda upp till CDE:ns geodata* skickar den nya filen; *Jämför versioner* fungerar som vanligt. Frågan
+varnar när datamängden har ändrats i appen under tiden, när objekt behålls som filen saknar och när en `-wal`-fil med ändringar ligger
+bredvid filen. *Inte nu*, **Ta in senaste sparningen** och **Avsluta redigeringen** fungerar som för [FreeCAD och
+Bonsai](cad-bim.md#öppna-i-freecad-och-bonsai).
+
+QGIS startas med `OGR_SQLITE_JOURNAL=DELETE`, så att en sparning skriver hela GeoPackage-filen och inga ändringar blir kvar i en
+`-wal`-fil bredvid. Boverkets fria QGIS-stil för detaljplaner följer inte med appen; bryggan kan använda en stil per lager (QML) som
+appen skickar, men i dag skickar appen ingen, så lagren visas med QGIS egna färger. Bryggan startar bara QGIS, utan skal, och appen
+kan aldrig ange ett program, ett kommando eller en sökväg; filnamnet rensas och filen hamnar alltid i bryggans arbetsmapp, som tas
+bort när redigeringen avslutas och QGIS är stängt, eller när bryggan stoppas.
+
 ## Koordinatsystem och höjder
 
 Detaljplaner till NGP görs i SWEREF 99 TM eller i kommunens lokala SWEREF 99-zon med höjder i RH 2000, och filen anger

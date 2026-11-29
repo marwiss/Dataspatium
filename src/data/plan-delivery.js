@@ -899,32 +899,49 @@
      * @param {File} file @param {Record<string, any>} [options] @param {string} [name] @param {Function} [progress]
      */
     async function importLayers(file, options = {}, name, progress) {
-      const fil = options.fileName || file.name;
-      const { engine } = await sqliteImp.openFile(file);
       let handle = null;
       try {
-        const layers = await sqliteImp.featureLayers(engine);
-        const shown = layers.filter((l) => l.count > 0);
-        if (!shown.length) throw new Error(t(layers.length ? 'layers.err.empty' : 'layers.err.none'));
-        handle = await datasets.createEmpty({
-          name: name || stemOf(file.name).replace(/[_-]+/g, ' ').trim() || t('datasets.kind.layers'), columns: LAYER_COLUMNS, kind: 'layers',
-          source: { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: 'geopackage' },
-          importOptions: { format: 'sqlite', layers: true },
-        });
-        let order = 0; const lager = [];
-        for (let i = 0; i < shown.length; i++) {
-          const layer = shown[i];
-          if (progress) progress({ step: 'table', done: i, total: shown.length, table: layer.table });
-          const r = await readLayer(engine, layer, (features) => datasets.appendImportRows(handle, features.map((f) => [layer.table, fil, f.id, f.type, f.geometri, f.egenskaper, order++])));
-          lager.push({ namn: layer.table, titel: layer.title, fil, geometrityp: r.geometrityp, antal: r.count, crs: layer.crs });
-        }
-        engine.terminate();
+        const layers = await readLayers(file, {
+          fileName: options.fileName, progress,
+          start: async () => {
+            handle = await datasets.createEmpty({
+              name: name || stemOf(file.name).replace(/[_-]+/g, ' ').trim() || t('datasets.kind.layers'), columns: LAYER_COLUMNS, kind: 'layers',
+              source: { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: 'geopackage' },
+              importOptions: { format: 'sqlite', layers: true },
+            });
+          },
+        }, (rows) => datasets.appendImportRows(handle, rows));
         if (options.keepOriginal !== false) await dsFiles.put(handle, [{ name: file.name, kind: 'original', type: TYPES.gpkg, bytes: new Uint8Array(await file.arrayBuffer()) }]);
-        await setMeta(handle, 'layers', { filer: [fil], lager, tomma: layers.filter((l) => !l.count).map((l) => l.table) });
+        await setMeta(handle, 'layers', layers);
         return await datasets.finishImport(handle, {});
       } catch (err) {
         if (handle) datasets.abortImport(handle);
         throw err;
+      }
+    }
+    /**
+     * Read every feature layer with features of a GeoPackage as the rows of a `layers` dataset ([lager, fil, objektid, geometrityp,
+     * geometri, egenskaper, ordning], handed to `onRows` in batches) and its `_meta.layers`; `start` runs once the file is known to
+     * have a layer with features, before the first rows. Also a GeoPackage saved in QGIS read back into its dataset (data/geo-edit).
+     * @param {File} file @param {{fileName?: string, progress?: Function, start?: () => Promise<void>}} options
+     * @param {(rows: any[][]) => any} onRows @returns {Promise<{filer: string[], lager: any[], tomma: string[]}>}
+     */
+    async function readLayers(file, options, onRows) {
+      const fil = options.fileName || file.name;
+      const { engine } = await sqliteImp.openFile(file);
+      try {
+        const layers = await sqliteImp.featureLayers(engine);
+        const shown = layers.filter((l) => l.count > 0);
+        if (!shown.length) throw new Error(t(layers.length ? 'layers.err.empty' : 'layers.err.none'));
+        if (options.start) await options.start();
+        let order = 0; const lager = [];
+        for (let i = 0; i < shown.length; i++) {
+          const layer = shown[i];
+          if (options.progress) options.progress({ step: 'table', done: i, total: shown.length, table: layer.table });
+          const r = await readLayer(engine, layer, (features) => onRows(features.map((f) => [layer.table, fil, f.id, f.type, f.geometri, f.egenskaper, order++])));
+          lager.push({ namn: layer.table, titel: layer.title, fil, geometrityp: r.geometrityp, antal: r.count, crs: layer.crs });
+        }
+        return { filer: [fil], lager, tomma: layers.filter((l) => !l.count).map((l) => l.table) };
       } finally { engine.terminate(); }
     }
 
@@ -1178,7 +1195,7 @@
     return {
       SECTIONS, LINKS, SECTION_COLUMNS, LINK_COLUMNS, LAYER_COLUMNS, BOOKMARK_NAME,
       sniffHead, rootOf, xmlRole, classify, xmlEvents, bookmarksOf, headingStylesOf, readDocx, fileEntries, readXmlInfo, describeGeoPackage,
-      filesOfZip, readDelivery, candidate, linkUp, joinLinks, linkWarnings, importDelivery, importLayers, addFiles, relink, previewDelivery, sectionsOf, sectionsForObject, objectsForSection,
+      filesOfZip, readDelivery, candidate, linkUp, joinLinks, linkWarnings, importDelivery, importLayers, readLayers, addFiles, relink, previewDelivery, sectionsOf, sectionsForObject, objectsForSection,
     };
   });
 })();

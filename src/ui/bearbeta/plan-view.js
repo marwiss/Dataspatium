@@ -9,7 +9,8 @@
  * of plan objects; the table is one click away.
  *
  * The work area: at the top a bar with the plan's title, kind and status and its actions (Spara som kartvy, Planbestämmelser,
- * Redigera planen, Exportera, Visa som tabell, Fråga AI, and the place of a later Karta/3D switch, F148 b), the map filling the
+ * Redigera planen, Exportera, Öppna i QGIS through the bridge (ui/bearbeta/edit-apps, the edit followed at the top of the
+ * inspector), Visa som tabell, Fråga AI, and the place of a later Karta/3D switch, F148 b), the map filling the
  * area below without margins, and at the bottom the view bar (dm-view-bar, F146) wired to the map through viz/ol-plan's adapter.
  * The background map, its grid and its service stand at the bottom of the left panel as a map layer of their own (F144 a); the
  * plan's own layers, its designations and its provisions (ui/bearbeta/plan-provisions) stand in the inspector, each section
@@ -25,7 +26,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/plan-view', ['ui/base', 'data/datasets', 'data/plan', 'data/plan-catalog', 'data/geo', 'data/plan-links', 'viz/leaflet', 'viz/ol-plan', 'viz/charts', 'viz/data', 'platform/files', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'ui/viz/tiles-dialog', 'platform/tier', 'ui/viz/layer-list', 'ui/bearbeta/plan-layers', 'ui/bearbeta/plan-sections', 'ui/bearbeta/plan-edit', 'ui/collapsible', 'ui/bearbeta/plan-provisions', 'ui/view-bar'], (base, datasets, plan, catalog, geo, planLinks, leaflet, olPlan, charts, vizData, files, basemapChoice, memory, tilesDialog, tier, layerList, planLayers, planSections, planEdit, collapsible, planProvisions, viewBar) => {
+  D.define('ui/bearbeta/plan-view', ['ui/base', 'data/datasets', 'data/plan', 'data/plan-catalog', 'data/geo', 'data/plan-links', 'viz/leaflet', 'viz/ol-plan', 'viz/charts', 'viz/data', 'platform/files', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'ui/viz/tiles-dialog', 'platform/tier', 'ui/viz/layer-list', 'ui/bearbeta/plan-layers', 'ui/bearbeta/plan-sections', 'ui/bearbeta/plan-edit', 'ui/collapsible', 'ui/bearbeta/plan-provisions', 'ui/view-bar', 'ui/bearbeta/edit-apps'], (base, datasets, plan, catalog, geo, planLinks, leaflet, olPlan, charts, vizData, files, basemapChoice, memory, tilesDialog, tier, layerList, planLayers, planSections, planEdit, collapsible, planProvisions, viewBar, editApps) => {
     const { h, t, i18n, replace } = base;
     const MAX_ROWS = 20000;
 
@@ -48,6 +49,10 @@
       let barEl = null; const leftEl = h('div', { class: 'dm-plan-left', 'data-plan-left': '' });
       /** The plan's AI panel (ui/bearbeta/plan-ai, the group of scripts ai), in the inspector while it is open. */
       let ai = null;
+      /** Öppna i QGIS in the head (ui/bearbeta/edit-apps), filled anew when an edit starts or ends or a bridge comes or goes. */
+      const editSlot = h('div', { class: 'dm-row-wrap', 'data-edit-apps': '' });
+      let unEdit = null;
+      function fillEdit() { const open = ds ? editApps.buttons(ctx, ds) : []; replace(editSlot, open); editSlot.hidden = !open.length; }
       const nameOf = (id) => { const r = s.byId.get(planLinks.key(id)); return r ? (s.slag === 'oversiktsplan' ? r.namn || r.innehallstyp : r.beteckning || r.formulering) || '' : ''; };
       /** Editing a plan (ui/bearbeta/plan-edit): its buttons and bar, the map's drawing and the inspector's fields. */
       const editor = planEdit.create(ctx, { state: () => s, dataset: () => ds, pick: (rows) => pick(rows), changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, inspector: () => renderInspector() });
@@ -116,6 +121,7 @@
       async function render(dataset, target) {
         slots = target;
         const my = ++seq;
+        if (!unEdit) unEdit = editApps.subscribe((id) => { if (slots && ds && (id === ds.id || id === '*')) { fillEdit(); renderInspector(); } });
         try { await load(dataset); } catch (err) { replace(target.center, h('p', { class: 'dm-error', text: String((err && err.message) || err) })); return; }
         if (my !== seq || !slots) return;
         // Inhämta hands over a new plan with its description (B-78): the AI panel opens in the mode Bygg från beskrivning with it.
@@ -153,12 +159,14 @@
         const exports = editor.exports().concat(s.slag === 'detaljplan' ? [{ id: 'provisions', label: t('plan.provisions.markdown'), icon: 'file-text', onSelect: exportProvisions }] : []);
         const exportBtn = exports.length ? /** @type {any} */ (h('dm-menu-button', { label: t('common.export'), icon: 'download', size: 'sm', title: t('plan.export.hint'), 'data-plan-export-menu': '' })) : null;
         if (exportBtn) exportBtn.items = exports;
+        fillEdit();
         return h('div', { class: 'dm-toolbar dm-plan-actions' },
           h('div', { class: 'dm-plan-view-switch', 'data-plan-view-switch': '' }),
           tier.shows('chart:map') ? ui.button({ label: t('map.save.chart'), icon: 'save', size: 'sm', title: t('plan.save.chart.hint'), onClick: saveChart }) : null,
           s.slag === 'detaljplan' ? ui.button({ label: t('plan.provisions'), icon: 'list', size: 'sm', title: t('plan.provisions.hint'), 'data-plan-provisions-show': '', onClick: showProvisions }) : null,
           ...editor.buttons(),
           exportBtn,
+          editSlot,
           ui.button({ label: t('bearbeta.view.table'), icon: 'table', size: 'sm', title: t('bearbeta.view.table.hint'), onClick: options.onTable }),
           aiShown() ? ui.button({ label: t('plan.ai.button'), icon: 'cpu', size: 'sm', title: t('plan.ai.button.hint'), pressed: ai ? 'true' : 'false', 'data-plan-ai-toggle': '', onClick: () => { if (ai) { ai.destroy(); ai = null; renderInspector(); syncAi(); } else openAi({}); } }) : null);
       }
@@ -425,6 +433,9 @@
       function renderInspector() {
         if (!slots) return;
         const items = [];
+        // The plan followed in QGIS first: its state, Ta in senaste sparningen and Avsluta redigeringen.
+        const edit = editApps.session(ctx, ds);
+        if (edit) items.push(edit);
         const info = s.info || {};
         const kv = /** @type {any} */ (h('dm-kv'));
         // The plan's identity without braces, and a comprehensive plan's status as its planhändelse with its date (F90 a).
@@ -669,7 +680,7 @@
         }).catch((err) => ctx.shell.partFailed(err));
       }
 
-      function destroy() { seq++; if (ai) { ai.destroy(); ai = null; } if (options.overlays) options.overlays.detach(); editor.destroy(); sections.destroy(); if (handle) { handle.finalize(); handle = null; } layerCtl = null; mapEl = null; slots = null; barEl = null; leftEl.replaceChildren(); }
+      function destroy() { seq++; if (unEdit) { unEdit(); unEdit = null; } if (ai) { ai.destroy(); ai = null; } if (options.overlays) options.overlays.detach(); editor.destroy(); sections.destroy(); if (handle) { handle.finalize(); handle = null; } layerCtl = null; mapEl = null; slots = null; barEl = null; leftEl.replaceChildren(); }
       return { render, destroy, pick, selectBox, setBoxMode, toolbar, renderInspector, leftPanel, fit, state: s, sections, editor, openAi, get ai() { return ai; }, get handle() { return handle; }, get layers() { return layerCtl; }, get viewBar() { return barEl; } };
     }
     return { create };

@@ -71,7 +71,8 @@
     return meta;
   }
   const model = () => D.require('data/model');
-  const fileOf = async (id) => dec.decode((await model().original(id)).bytes);
+  /** The model's file, or '' while a step is replacing it (a look in between finds none). */
+  const fileOf = async (id) => { const own = await model().original(id); return own ? dec.decode(own.bytes) : ''; };
   const topOf = (text) => Math.max(...Array.from(text.matchAll(/^#(\d+)=/gm), (m) => Number(m[1])));
   /** The text with records added at the end of DATA. */
   const withRecords = (text, records) => text.replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, records.join('\n') + '\nENDSEC;\nEND-ISO-10303-21;\n');
@@ -107,7 +108,7 @@
       assert.ok(err && err.status === 403 && err.message === t('bridge.err.noedit'), 'its 403 in the app\'s words: ' + (err && err.message));
       const srv = fakeBridge();
       await connect(srv);
-      assert.deepEqual(bridge.editPrograms(), { freecad: true, bonsai: false }, 'from the description read at connect');
+      assert.deepEqual(bridge.editPrograms(), { freecad: true, bonsai: false, qgis: false }, 'from the description read at connect (a bridge before 2.10.0 names no qgis)');
       const el = editApps.panel(ctx, ds);
       assert.ok(el && el.querySelector('[data-edit-open="freecad"]') && !el.querySelector('[data-edit-open="bonsai"]'), 'only the program the bridge found');
       assert.equal(el.querySelector('[data-edit-open="freecad"]').getAttribute('label'), t('editapp.open', { app: 'FreeCAD' }));

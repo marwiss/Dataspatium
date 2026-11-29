@@ -657,7 +657,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/kallor.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 57963,
+  "size": 58525,
   "library": "dataspatium"
  },
  "docs/sv/snabbstart.md": {
@@ -687,7 +687,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/kartor.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 24422,
+  "size": 24548,
   "library": "dataspatium"
  },
  "docs/sv/raster.md": {
@@ -699,7 +699,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/planer.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 49816,
+  "size": 53897,
   "library": "dataspatium"
  },
  "docs/sv/grafer.md": {
@@ -765,7 +765,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/sakerhet.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 63777,
+  "size": 64483,
   "library": "dataspatium"
  },
  "docs/da/kom-igang.md": {
@@ -1671,7 +1671,7 @@ Dataspatium.assets.addEntries({
  "docs/en/kallor.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 58321,
+  "size": 58896,
   "library": "dataspatium"
  },
  "docs/en/snabbstart.md": {
@@ -1701,7 +1701,7 @@ Dataspatium.assets.addEntries({
  "docs/en/kartor.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 24475,
+  "size": 24609,
   "library": "dataspatium"
  },
  "docs/en/raster.md": {
@@ -1713,7 +1713,7 @@ Dataspatium.assets.addEntries({
  "docs/en/planer.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 50264,
+  "size": 54332,
   "library": "dataspatium"
  },
  "docs/en/grafer.md": {
@@ -1779,7 +1779,7 @@ Dataspatium.assets.addEntries({
  "docs/en/sakerhet.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 63517,
+  "size": 64262,
   "library": "dataspatium"
  }
 });

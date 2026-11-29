@@ -408,6 +408,50 @@ ZIP file with:
 
 The delivery can be imported again in Import and gives the same areas, sections and links.
 
+## Open in QGIS
+
+A plan or map layers can be opened in QGIS on your own computer and changed there, as a GeoPackage with every layer. It goes through
+the [database bridge](kallor.md#the-database-bridge) started with `--allow-edit` (`-AllowEdit` in the PowerShell bridge); without the
+flag, or when the bridge does not find QGIS, no button shows. Android and iOS have neither the bridge nor QGIS.
+
+1. Start the bridge with `python tools/db_bridge.py --allow-edit` and connect it under Inhämta → Database through the bridge. The
+   bridge looks for QGIS in the usual places and takes the newest when there are several: on Windows `qgis-bin.exe` (or
+   `qgis-ltr-bin.exe` for the long-term release) under `Program Files\QGIS …\bin`, on macOS `QGIS.app` in Applications and on Linux
+   `qgis`. A QGIS elsewhere is given with `--qgis <path>`; given the launcher `qgis.bat`, the bridge takes the program `qgis-bin.exe`
+   beside it, since a batch file runs in a shell.
+2. Open the plan or map layers in Bearbeta and press **Open in QGIS** in the toolbar. The bridge writes the GeoPackage into its own
+   work folder and starts QGIS with a small startup script that adds every layer of the file, the tables without geometry too (the
+   provisions, for example), in a group named after the file.
+3. Change the layers and save the layer edits in QGIS as usual. The app looks in the bridge every other second and after each save
+   asks whether the file becomes a new version of the dataset, with how many objects the saved file has and how many the dataset has now.
+
+This is what QGIS gets:
+
+- A plan that came as a GeoPackage, from RITA PLAN for example (Rita Detaljplan or Rita Översiktsplan), gets its own file as long as
+  the dataset still holds what the file holds. When the plan has been changed in the app since, the app writes the plan as a
+  GeoPackage instead, so that the changes are in QGIS too, and says so.
+- A Swedish detailed plan that came another way, as a delivery file to NGP for example, is written in Rita Detaljplan's model with
+  the national specification's field names: the plan boundary in `detaljplan`, the areas, lines and points in `anvandning_yta`,
+  `egenskap_yta`, `egenskap_linje` and `egenskap_punkt` (provisions on the same geometry share one area) and the provisions in
+  `bestammelse`, in SWEREF 99 TM. Administrative and transitional provisions have no place in that model; they are left out of the
+  file and kept as they are.
+- A comprehensive plan is written as the plan map of its delivery, in Boverket's ÖP model 0.4 (see [Export as a
+  delivery](#export-as-a-delivery)). Underlag is kept as it is.
+- Map layers that came as one GeoPackage get their own file, else a table per layer with the features' own ids.
+
+When you answer **Take in as a new version** the app reads the file as an import would and replaces the dataset's objects with the
+file's, as a step in the history that you can undo; the step is not in the recipe. Nothing is merged. When the plan's own file was
+opened, the original file is replaced too, so that *Upload to the CDE's geodata* sends the new file; *Compare versions* works as
+usual. The question warns when the dataset changed in the app meanwhile, when objects the file lacks are kept and when a `-wal`
+file with changes lies beside the file. *Not now*, **Take in the latest save** and **End the edit** work as for [FreeCAD and
+Bonsai](cad-bim.md#open-in-freecad-and-bonsai).
+
+QGIS is started with `OGR_SQLITE_JOURNAL=DELETE`, so that a save writes the whole GeoPackage and no changes stay in a `-wal` file
+beside it. Boverket's free QGIS style for detailed plans does not come with the app; the bridge can apply a style per layer (QML) that
+the app sends, but the app sends none today, so the layers show in QGIS's own colours. The bridge starts only QGIS, without a shell,
+and the app can never name a program, a command or a path; the file name is cleaned and the file always lands in the bridge's work
+folder, which is removed when the edit ends and QGIS is closed, or when the bridge stops.
+
 ## Coordinate and height systems
 
 Detailed development plans to NGP are made in SWEREF 99 TM or in the municipality's local SWEREF 99 zone with heights in

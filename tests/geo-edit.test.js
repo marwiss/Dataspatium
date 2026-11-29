@@ -1,0 +1,288 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Tests for Öppna i QGIS (PLAN 22 a, F160 b) against a fake bridge (api/bridge's transport; no program, no network): the button only
+ * for a plan or map layers when the bridge found QGIS; what goes out (a plan's own GeoPackage from RITA PLAN while the dataset still
+ * holds what it holds, else the plan written in Rita Detaljplan's model, which reads back the same; map layers a table per layer
+ * with their ids); a question after each save with the objects before and after and a -wal warning; a yes as the undoable step
+ * geo_edited with the original replaced, an undo that brings both back, and a plan's rows the file never held kept.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const t = D.require('ui/i18n').t;
+  const i18n = D.require('ui/i18n');
+  const bridge = D.require('api/bridge');
+  const datasets = D.require('data/datasets');
+  const plan = D.require('data/plan');
+  const sqlite = D.require('engines/sqlite');
+  const basic = D.require('ui/basic');
+  const overlays = D.require('ui/overlays');
+  const fixtures = D.require('tests/fixtures/ifc');
+  const TOKEN = 'qgis-token';
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function waitFor(fn, timeoutMs = 8000, label = 'condition') {
+    const t0 = performance.now();
+    for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label); await wait(20); }
+  }
+  const b64 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 0x8000))); return btoa(s); };
+  const unb64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
+  /** tools/db_bridge.py's /edit in memory, with QGIS found: `save` is QGIS saving, `wal` a -wal file left beside it. */
+  function fakeBridge(edit) {
+    const srv = { calls: [], edits: new Map(), seq: 0, edit: edit === undefined ? { freecad: false, bonsai: false, qgis: true } : edit };
+    const json = (status, obj) => ({ ok: status >= 200 && status < 300, status, json: async () => obj });
+    const shown = (e) => ({ id: e.id, app: e.app, name: e.name, path: 'C:\\Temp\\dataspatium-edit-x\\' + e.id + '\\' + e.name, state: e.closedBy ? 'closed' : 'open', closedBy: e.closedBy, saves: e.saves, mtime: e.mtime, size: e.bytes.length });
+    srv.transport = async (url, init) => {
+      const path = new URL(url).pathname;
+      const body = init.body ? JSON.parse(init.body) : null;
+      srv.calls.push({ path, method: init.method, body });
+      if ((init.headers || {}).Authorization !== 'Bearer ' + TOKEN) return json(401, { error: 'Fel eller saknad token' });
+      if (path === '/') return json(200, { name: 'Dataspatium-databasbrygga', version: '2.10.0', platform: 'windows', allowWrite: false, kinds: ['sqlite'], maxRows: 100000, fetch: true, commands: false, edit: srv.edit });
+      if (path.startsWith('/edit')) {
+        if (path === '/edit' && init.method === 'POST') {
+          if (!srv.edit[body.app]) return json(409, { error: 'QGIS hittades inte på datorn. Starta bryggan med --qgis och sökvägen till programmet.' });
+          const id = 'e' + (++srv.seq) + '-0000abcd';
+          const e = { id, app: body.app, name: String(body.name).replace(/[^\w .-]+/g, '_'), bytes: unb64(body.bytes), saves: 0, mtime: null, closedBy: null, wal: 0 };
+          srv.edits.set(id, e);
+          return json(201, shown(e));
+        }
+        const m = /^\/edit\/([^/]+)(\/file|\/close)?$/.exec(path);
+        const e = m ? srv.edits.get(decodeURIComponent(m[1])) : null;
+        if (!e) return json(404, { error: 'Okänd redigering' });
+        if (m[2] === '/close') { e.closedBy = 'app'; return json(200, Object.assign(shown(e), { removed: true })); }
+        if (m[2] === '/file') return json(200, { name: e.name, saves: e.saves, mtime: e.mtime, size: e.bytes.length, wal: e.wal, bytes: b64(e.bytes) });
+        return json(200, shown(e));
+      }
+      return json(404, { error: 'Okänd sökväg ' + path });
+    };
+    srv.save = (id, bytes, wal = 0) => { const e = srv.edits.get(id); e.bytes = bytes; e.wal = wal; e.saves++; e.mtime = '2026-11-29T20:0' + e.saves + ':00'; };
+    return srv;
+  }
+  async function connect(srv) {
+    bridge.setTransport(srv.transport);
+    await bridge.disconnect();
+    await bridge.connect('127.0.0.1:8731', TOKEN);
+  }
+  function context(answers, asked) {
+    return {
+      ui: { button: basic.button, toast: overlays.toast, dialog: { open: async (o) => { asked.push(o); return answers.length ? answers.shift() : false; }, confirm: async () => true } },
+      shell: { log() {} },
+    };
+  }
+
+  /** The real Rita Detaljplan files (tests/fixtures/plan-files): its GeoPackage and its delivery file to NGP. */
+  async function ritaFiles() {
+    const fx = D.require('tests/fixtures/plan-files');
+    const entries = await D.require('platform/storage/zip').readZip(Uint8Array.from(atob(fx.dp.zip), (c) => c.charCodeAt(0)));
+    const pick = (re) => { const [n, b] = Object.entries(entries).find(([k]) => re.test(k)); return new File([b], n.split('/').pop()); };
+    return { gpkg: pick(/content\/[^/]+\.gpkg$/), json: pick(/content\/[^/]+\.json$/) };
+  }
+  /**
+   * A GeoPackage changed with SQL, as QGIS would save it. The spatial index's triggers go first: sql.js has no rtree module, so a
+   * row of a layer QGIS indexed cannot be removed with them (the app only reads such files).
+   */
+  async function changed(bytes, sql) {
+    const engine = new sqlite.SqliteEngine();
+    await engine.start();
+    try {
+      await engine.open(bytes.slice().buffer);
+      const triggers = await engine.exec("select name from sqlite_master where type = 'trigger' and sql like '%rtree%'");
+      for (const [name] of triggers[0] ? triggers[0].values : []) await engine.run(`drop trigger "${String(name).replace(/"/g, '""')}"`);
+      for (const s of sql) await engine.run(s);
+      return new Uint8Array(await engine.export());
+    } finally { engine.terminate(); }
+  }
+  /** The rows a query gives on a GeoPackage. */
+  async function query(bytes, sql) {
+    const engine = new sqlite.SqliteEngine();
+    await engine.start();
+    try { await engine.open(bytes.slice().buffer); const r = await engine.exec(sql); return r[0] ? r[0].values : []; } finally { engine.terminate(); }
+  }
+  const created = [];
+  const rowsOf = async (id) => plan.fromRows((await datasets.columns(id)).map((c) => c.name), await datasets.allRows(id));
+  const sig = (r) => [r.objektid, r.objekttyp, r.beteckning, r.formulering, r.katalogreferens, r.varde].join('|');
+  /** Two GeoJSON places close enough (a round trip through SWEREF 99 TM moves a coordinate by far less than a millimetre). */
+  function near(a, b) {
+    const flat = (g) => JSON.stringify(g.coordinates).match(/-?\d+(\.\d+)?(e-?\d+)?/g).map(Number);
+    const x = flat(geoOf(a)); const y = flat(geoOf(b));
+    return x.length === y.length && x.every((v, i) => Math.abs(v - y[i]) < 1e-7);
+  }
+  const geoOf = (text) => { const g = D.require('data/geo').parseGeometry(text); return /^Multi/.test(g.type) ? g : { type: 'Multi' + g.type, coordinates: [g.coordinates] }; };
+
+  test('qgis: the bridge offers QGIS for a plan and map layers, never for a model, and only when it found QGIS', async (assert) => {
+    await D.ensure(['bearbeta']);
+    const editApps = D.require('ui/bearbeta/edit-apps');
+    const geoEdit = D.require('data/geo-edit');
+    const { gpkg } = await ritaFiles();
+    const ds = await D.require('io/importers/detaljplan').importGeoPackage(gpkg); created.push(ds.id);
+    const model = await D.require('io/import').run(fixtures.ifcFile({ name: 'QGIS modell.ifc' }), { format: 'model' }, null, 'QGIS modell'); created.push(model.id);
+    const ctx = context([], []);
+    try {
+      assert.ok(geoEdit.handles(ds) && !geoEdit.handles(model), 'a plan, not a model');
+      await bridge.disconnect();
+      assert.deepEqual(editApps.buttons(ctx, ds), [], 'no bridge, no button');
+      const old = fakeBridge({ freecad: true, bonsai: true });
+      await connect(old);
+      assert.deepEqual(bridge.editPrograms(), { freecad: true, bonsai: true, qgis: false }, 'a bridge before 2.10.0 names no QGIS');
+      assert.deepEqual(editApps.buttons(ctx, ds), [], 'and offers no QGIS');
+      const srv = fakeBridge({ freecad: true, bonsai: true, qgis: true });
+      await connect(srv);
+      const open = editApps.buttons(ctx, ds);
+      assert.equal(open.length, 1); assert.equal(open[0].getAttribute('data-edit-open'), 'qgis');
+      assert.equal(open[0].getAttribute('label'), t('editapp.open', { app: 'QGIS' })); assert.ok(open[0].getAttribute('title'), 'with a tip');
+      const forModel = editApps.buttons(ctx, model).map((b) => b.getAttribute('data-edit-open'));
+      assert.deepEqual(forModel, ['freecad', 'bonsai'], 'a model keeps FreeCAD and Bonsai');
+      let err = null;
+      try { await editApps.start(ctx, model, 'qgis'); } catch (e) { err = e; }
+      assert.ok(err && err.message === t('editapp.err.app'), 'QGIS is no program for a model');
+      return 'ok';
+    } finally { await bridge.disconnect(); bridge.setTransport(null); }
+  }, 60000);
+
+  test('qgis: a plan from RITA PLAN goes as its own GeoPackage while it holds the same, else written in Rita Detaljplan\'s model, which reads back the same', async (assert) => {
+    await D.ensure(['bearbeta', 'export']);
+    const geoEdit = D.require('data/geo-edit');
+    const { gpkg, json } = await ritaFiles();
+    const own = new Uint8Array(await gpkg.arrayBuffer());
+    const ds = await D.require('io/importers/detaljplan').importGeoPackage(gpkg); created.push(ds.id);
+    let out = await geoEdit.outgoing(ds.id);
+    assert.equal(out.sent, 'original'); assert.equal(out.name, gpkg.name); assert.ok(!out.stale);
+    assert.deepEqual(Array.from(out.bytes), Array.from(own), 'the file as it came');
+    // Changed in the app: the original no longer holds the plan, so the app writes it.
+    const handle = await datasets.ensureOpen(ds.id);
+    await handle.engine.run("update data set beteckning = 'Ändrad' where objekttyp = 'anvandning' and rowid = (select min(rowid) from data where objekttyp = 'anvandning')");
+    out = await geoEdit.outgoing(ds.id);
+    assert.equal(out.sent, 'export'); assert.ok(out.stale, 'told'); assert.ok(/\.gpkg$/.test(out.name));
+    // The plan from its delivery file (GeoJSON): written in Rita Detaljplan's model, read back with the same rows.
+    const fromJson = await D.require('io/importers/detaljplan').importFile(json); created.push(fromJson.id);
+    out = await geoEdit.outgoing(fromJson.id);
+    assert.equal(out.sent, 'export');
+    const { kind, parsed } = await D.require('io/importers/detaljplan').readGeoPackage(new File([out.bytes], out.name));
+    assert.equal(kind, 'detaljplan', 'a GeoPackage in Rita Detaljplan\'s model');
+    const before = await rowsOf(fromJson.id);
+    assert.deepEqual(parsed.rows.map(sig).sort(), before.map(sig).sort(), 'the same objects, kinds, designations, formulations and values');
+    for (const r of before) assert.ok(near(r.geometri, parsed.rows.find((x) => x.objektid === r.objektid).geometri), 'the same place for ' + r.objektid);
+    assert.deepEqual([parsed.plan.namn, parsed.plan.status], [fromJson.plan.namn, fromJson.plan.status]);
+    const found = await geoEdit.check(fromJson.id, out.bytes, { out });
+    assert.deepEqual([found.before, found.after, found.kept, found.warnings], [before.length, before.length, 0, []], 'nothing to warn of');
+    return 'ok';
+  }, 60000);
+
+  test('qgis: each save is asked about with its objects, a yes replaces the plan and its original as an undoable step, the rows the file never held stay', async (assert) => {
+    await D.ensure(['bearbeta', 'recipes']);
+    const editApps = D.require('ui/bearbeta/edit-apps');
+    const recipes = D.require('data/recipes');
+    const dsFiles = D.require('data/dataset-files');
+    const { gpkg } = await ritaFiles();
+    const own = new Uint8Array(await gpkg.arrayBuffer());
+    const ds = await D.require('io/importers/detaljplan').importGeoPackage(gpkg); created.push(ds.id);
+    const srv = fakeBridge();
+    const answers = []; const asked = [];
+    const ctx = context(answers, asked);
+    editApps.setPace({ open: 25, closed: 25 });
+    try {
+      await connect(srv);
+      const s = await editApps.start(ctx, ds, 'qgis');
+      const sent = srv.calls.find((c) => c.path === '/edit' && c.method === 'POST').body;
+      assert.deepEqual([sent.app, sent.name, sent.styles], ['qgis', gpkg.name, undefined], 'QGIS, the file\'s name, no style (Boverket\'s is not in the app)');
+      assert.deepEqual(Array.from(unb64(sent.bytes)), Array.from(own), 'the plan\'s own GeoPackage');
+      assert.ok(editApps.session(ctx, ds).querySelector('[data-edit-state="open"]') && !editApps.buttons(ctx, ds).length, 'followed, and no second button');
+      // QGIS saves: a provision's designation changed, and a provision removed with its area (alone, the area would stay as one
+      // drawn without a provision).
+      const before = await rowsOf(ds.id);
+      const lone = (await query(own, 'select b.objektidentitet, b.tabell, b.yta from bestammelse b where (select count(*) from bestammelse c where c.tabell = b.tabell and c.yta = b.yta) = 1 order by b.rowid desc limit 1'))[0];
+      const gone = { objektid: plan.normId(lone[0]) };
+      const q = (v) => "'" + String(v).replace(/'/g, "''") + "'";
+      const saved = await changed(own, [`update bestammelse set beteckning = 'QGIS' where rowid = (select min(rowid) from bestammelse where objektidentitet <> ${q(lone[0])})`,
+        `delete from "${lone[1]}" where objektidentitet = ${q(lone[2])}`, `delete from bestammelse where objektidentitet = ${q(lone[0])}`]);
+      answers.push(true);
+      srv.save(s.id, saved, 4096);
+      await waitFor(async () => (await datasets.get(ds.id)).rowCount === before.length - 1, 8000, 'the save taken in');
+      assert.equal(asked.length, 1);
+      assert.equal(asked[0].title, t('editapp.ask.title', { app: 'QGIS' })); assert.equal(asked[0].help, 'planer#öppna-i-qgis');
+      const text = asked[0].body.textContent;
+      assert.ok(text.includes(t('editapp.ask.text.geo', { app: 'QGIS', n: 1, size: i18n.formatBytes(saved.length), when: i18n.formatDateTime('2026-11-29T20:01:00'), name: ds.name, after: i18n.formatNumber(before.length - 1), before: i18n.formatNumber(before.length) })), 'with the objects before and after: ' + text);
+      assert.ok(asked[0].body.querySelector('[data-edit-warnings]').textContent.includes(t('editapp.warn.wal')), 'changes left in a -wal file are told');
+      const after = await rowsOf(ds.id);
+      assert.ok(after.some((r) => r.beteckning === 'QGIS') && !after.some((r) => r.objektid === gone.objektid), 'the rows read from the saved file');
+      const entry = (await datasets.log(ds.id)).filter((e) => e.details && e.details.op === 'geo_edited').slice(-1)[0] || {};
+      assert.ok(entry.action === 'refresh' && entry.details.description === t('editapp.step.description', { app: 'QGIS' }), 'in the history');
+      assert.ok(!(await recipes.steps(ds.id)).some((x) => x.op === 'geo_edited'), 'never in the recipe');
+      const file = await dsFiles.read(ds.id, gpkg.name, 'original');
+      assert.deepEqual(Array.from(file.bytes), Array.from(saved), 'the original is the saved file (what Ladda upp till CDE:ns geodata sends as the original)');
+      assert.equal(Object.values((await datasets.get(ds.id)).plan.antal).reduce((n, v) => n + v, 0), before.length - 1, 'the plan\'s counts');
+      await recipes.undo(ds.id);
+      assert.deepEqual((await rowsOf(ds.id)).map(sig).sort(), before.map(sig).sort(), 'undone');
+      assert.deepEqual(Array.from((await dsFiles.read(ds.id, gpkg.name, 'original')).bytes), Array.from(own), 'with its original');
+      await editApps.end(s);
+      assert.equal(editApps.of(ds.id), null);
+      return 'ok';
+    } finally { editApps.reset(); editApps.setPace(null); await bridge.disconnect(); bridge.setTransport(null); }
+  }, 60000);
+
+  test('qgis: a plan written by the app keeps the rows the file has no place for', async (assert) => {
+    await D.ensure(['bearbeta', 'recipes', 'export']);
+    const geoEdit = D.require('data/geo-edit');
+    const { json } = await ritaFiles();
+    const ds = await D.require('io/importers/detaljplan').importFile(json); created.push(ds.id);
+    // An administrative provision, which Rita Detaljplan's model has no layer for.
+    const handle = await datasets.ensureOpen(ds.id);
+    await handle.engine.run("update data set objekttyp = 'administrativ' where rowid = (select max(rowid) from data where objekttyp = 'egenskap' or objekttyp = 'anvandning')");
+    const admin = (await rowsOf(ds.id)).find((r) => r.objekttyp === 'administrativ');
+    const out = await geoEdit.outgoing(ds.id);
+    assert.ok(!out.sentIds.includes(admin.objektid), 'left out of the file');
+    const found = await geoEdit.check(ds.id, out.bytes, { out });
+    assert.equal(found.kept, 1); assert.deepEqual(found.warnings, [t('editapp.warn.kept.one')]);
+    await geoEdit.adopt(ds.id, out.bytes, { app: 'qgis', saves: 1, out });
+    const rows = await rowsOf(ds.id);
+    assert.ok(rows.some((r) => r.objektid === admin.objektid && r.objekttyp === 'administrativ'), 'kept as it was');
+    assert.equal(rows.length, found.after);
+    return 'ok';
+  }, 60000);
+
+  test('qgis: map layers go as their own GeoPackage, or as a table per layer with their ids, and come back into the same layers', async (assert) => {
+    await D.ensure(['bearbeta', 'recipes', 'export']);
+    const geoEdit = D.require('data/geo-edit');
+    const dsFiles = D.require('data/dataset-files');
+    const kinds = D.require('io/export-kinds');
+    const pt = (x, y) => ({ type: 'Point', coordinates: [x, y] });
+    const bytes = await kinds.writeGeoPackage({ srs: 3006, features: [
+      { table: 'brunnar', geometryType: 'POINT', columns: [{ name: 'namn' }, { name: 'djup', type: 'number' }], rows: [{ geometry: pt(16.5, 59.37), values: ['B1', 4.5] }, { geometry: pt(16.51, 59.371), values: ['B2', 6] }] },
+      { table: 'ledningar', geometryType: 'LINESTRING', columns: [{ name: 'dim', type: 'integer' }], rows: [{ geometry: { type: 'LineString', coordinates: [[16.5, 59.37], [16.51, 59.371]] }, values: [200] }] },
+    ] });
+    const file = new File([bytes], 'va.gpkg', { type: 'application/geopackage+sqlite3' });
+    const ds = await D.require('data/plan-delivery').importLayers(file, {}, 'VA'); created.push(ds.id);
+    let out = await geoEdit.outgoing(ds.id);
+    assert.equal(out.sent, 'original');
+    const saved = await changed(out.bytes, ["delete from brunnar where namn = 'B2'", "update ledningar set dim = 250"]);
+    let found = await geoEdit.check(ds.id, saved, { out });
+    assert.deepEqual([found.before, found.after], [3, 2]);
+    await geoEdit.adopt(ds.id, saved, { app: 'qgis', saves: 1, out });
+    let rows = await rowsOf(ds.id);
+    assert.deepEqual(rows.map((r) => r.lager).sort(), ['brunnar', 'ledningar']);
+    assert.equal(JSON.parse(rows.find((r) => r.lager === 'ledningar').egenskaper).dim, 250);
+    assert.equal((await datasets.get(ds.id)).layers.lager.find((l) => l.namn === 'brunnar').antal, 1, 'the layers described anew');
+    assert.deepEqual(Array.from((await dsFiles.read(ds.id, 'va.gpkg', 'original')).bytes), Array.from(saved), 'and the original replaced');
+    // Without its original: a table per layer, the features' ids kept, back into the same layer and file.
+    const handle = await datasets.ensureOpen(ds.id);
+    await handle.engine.run(`delete from ${dsFiles.TABLE}`);
+    const ids = rows.map((r) => r.lager + ':' + r.objektid).sort();
+    out = await geoEdit.outgoing(ds.id);
+    assert.equal(out.sent, 'export'); assert.deepEqual(Object.keys(out.map).sort(), ['brunnar', 'ledningar']);
+    found = await geoEdit.check(ds.id, out.bytes, { out });
+    assert.deepEqual([found.before, found.after, found.warnings], [2, 2, []]);
+    await geoEdit.adopt(ds.id, out.bytes, { app: 'qgis', saves: 2, out });
+    rows = await rowsOf(ds.id);
+    assert.deepEqual(rows.map((r) => r.lager + ':' + r.objektid).sort(), ids, 'the same layers and ids');
+    assert.ok(rows.every((r) => r.fil === 'va.gpkg'), 'in the file they came from');
+    assert.equal(JSON.parse(rows.find((r) => r.lager === 'brunnar').egenskaper).djup, 4.5);
+    return 'ok';
+  }, 60000);
+
+  test('qgis: cleanup', async () => {
+    for (const id of created) await datasets.remove(id).catch(() => {});
+    return 'ok';
+  });
+})();

@@ -8,12 +8,13 @@
  * symbol, and are shown and hidden with the shared list and legend (ui/viz/layer-list), remembered per dataset with the
  * background map (ui/viz/basemap-memory, asked for nothing at start). A clicked feature shows its attributes in the inspector;
  * the table is one button away, and what is done there shows here. As every view with a map (F145 a): the head, the map without
- * margins with *Anpassa till alla lager* beside its zoom, and the view bar (dm-view-bar) at the bottom.
+ * margins with *Anpassa till alla lager* beside its zoom, and the view bar (dm-view-bar) at the bottom. Öppna i QGIS opens
+ * the layers as a GeoPackage in QGIS through the bridge (ui/bearbeta/edit-apps), the edit followed at the top of the inspector.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/layers-view', ['ui/base', 'data/datasets', 'data/geo', 'data/kinds', 'viz/ol', 'viz/ol-map', 'viz/data', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'ui/viz/layer-list', 'platform/tier', 'ui/view-bar'], (base, datasets, geo, kinds, olMod, olMap, vizData, basemapChoice, memory, layerList, tier, viewBar) => {
+  D.define('ui/bearbeta/layers-view', ['ui/base', 'data/datasets', 'data/geo', 'data/kinds', 'viz/ol', 'viz/ol-map', 'viz/data', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'ui/viz/layer-list', 'platform/tier', 'ui/view-bar', 'ui/bearbeta/edit-apps'], (base, datasets, geo, kinds, olMod, olMap, vizData, basemapChoice, memory, layerList, tier, viewBar, editApps) => {
     const { h, t, i18n, replace } = base;
     /** More features than this are left out of the map; the table has them all. */
     const MAX_ROWS = 20000;
@@ -65,6 +66,10 @@
       let ds = null; let slots = null; let mapEl = null; let handle = null; let seq = 0; let groups = []; let ctl = null; let picked = null; let barEl = null;
       /** Sweden's orthophoto: read on the next drawing, because the person chose it. */
       let orthoLoad = false;
+      /** Öppna i QGIS in the head (ui/bearbeta/edit-apps), filled anew when an edit starts or ends or a bridge comes or goes. */
+      const editSlot = h('div', { class: 'dm-row-wrap', 'data-edit-apps': '' });
+      let unEdit = null;
+      function fillEdit() { const open = ds ? editApps.buttons(ctx, ds) : []; replace(editSlot, open); editSlot.hidden = !open.length; }
 
       async function load(dataset) {
         ds = dataset;
@@ -89,6 +94,7 @@
       async function render(dataset, target) {
         slots = target;
         const my = ++seq;
+        if (!unEdit) unEdit = editApps.subscribe((id) => { if (slots && ds && (id === ds.id || id === '*')) { fillEdit(); renderInspector(); } });
         try { await load(dataset); } catch (err) { replace(target.center, h('p', { class: 'dm-error', text: String((err && err.message) || err) })); return; }
         const orthos = await basemapChoice.options();
         if (my !== seq || !slots) return;
@@ -108,11 +114,13 @@
         mapEl = h('div', { class: 'dm-map-view dm-layers-view', 'aria-label': t('layers.view') });
         // A click in the map gives it the keys of the view bar.
         mapEl.addEventListener('pointerdown', () => { if (mapEl && document.activeElement !== mapEl) mapEl.focus({ preventScroll: true }); });
+        fillEdit();
         barEl = viewBar.create({ actions: {}, target: mapEl, state: () => ({ mode: '', chosen: s.selected || (options.overlays && options.overlays.selected) ? 1 : 0 }) });
         replace(slots.center, h('div', { class: 'dm-view-frame', 'data-layers-frame': '' },
           h('div', { class: 'dm-view-head' },
             h('h1', { class: 'dm-view-title' }, ui.icon('layers', 20), h('span', { class: 'dm-truncate', text: dataset.name }), ...kinds.badges(dataset).map((text) => h('dm-badge', { text }))),
             h('div', { class: 'dm-toolbar dm-view-actions' }, ...(tier.shows('map.basemap') ? [basemapSel, orthoBtn] : []),
+              editSlot,
               ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('bearbeta.view.table.hint'), onClick: options.onTable }))),
           mapEl, barEl));
         await draw();
@@ -196,7 +204,8 @@
           files.length ? { label: t('layers.field.files'), value: files.join(', ') } : null,
           crs.length ? { label: t('layers.field.crs'), value: crs.join(', ') } : null,
         ].filter(Boolean);
-        const items = [h('h4', { text: t('datasets.kind.layers') }), facts];
+        const edit = editApps.session(ctx, ds);
+        const items = [edit, h('h4', { text: t('datasets.kind.layers') }), facts];
         if (s.truncated) items.push(h('p', { class: 'dm-help dm-small', 'data-layers-truncated': '', text: t('layers.truncated', { n: i18n.formatNumber(s.rows.length) }) }));
         items.push(h('h4', { text: t('map.layers') }), ctl ? ctl.list() : null);
         if (options.overlays) items.push(options.overlays.block());
@@ -218,7 +227,7 @@
         replace(slots.right, items);
       }
 
-      function destroy() { seq++; if (options.overlays) options.overlays.detach(); if (handle) { handle.finalize(); handle = null; } groups = []; ctl = null; mapEl = null; slots = null; barEl = null; }
+      function destroy() { seq++; if (unEdit) { unEdit(); unEdit = null; } if (options.overlays) options.overlays.detach(); if (handle) { handle.finalize(); handle = null; } groups = []; ctl = null; mapEl = null; slots = null; barEl = null; }
       return { render, destroy, state: s, get handle() { return handle; }, get layers() { return ctl; }, get groups() { return groups; }, get viewBar() { return barEl; } };
     }
     return { create, layersOf, attributesOf };

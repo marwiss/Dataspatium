@@ -147,8 +147,9 @@
     /**
      * A GeoPackage of several tables, written in the browser: feature tables (a `fid` key, the geometry `geom` and their columns,
      * each geometry given in degrees and written in the system `srs`: WGS 84 or SWEREF 99 TM) and attribute tables (their own key,
-     * or none), each listed in gpkg_contents. A geometry type per feature table ('GEOMETRY' takes any); a geometry may be null.
-     * @param {{srs?: number, userVersion?: number, features?: Array<{table: string, identifier?: string, geometryType?: string, columns: Array<{name: string, type?: string}>, rows: Array<{geometry: any, values: any[]}>}>, attributes?: Array<{table: string, identifier?: string, key?: string|null, columns: Array<{name: string, type?: string}>, rows: any[][]}>}} spec
+     * or none), each listed in gpkg_contents. A geometry type per feature table ('GEOMETRY' takes any); a geometry may be null. A
+     * feature table whose rows all have a whole `fid` keeps those (a layer written back with its features' own ids).
+     * @param {{srs?: number, userVersion?: number, features?: Array<{table: string, identifier?: string, geometryType?: string, columns: Array<{name: string, type?: string}>, rows: Array<{geometry: any, values: any[], fid?: number}>}>, attributes?: Array<{table: string, identifier?: string, key?: string|null, columns: Array<{name: string, type?: string}>, rows: any[][]}>}} spec
      * @returns {Promise<Uint8Array>}
      */
     async function writeGeoPackage(spec) {
@@ -171,9 +172,10 @@
           await engine.run('insert into gpkg_contents (table_name, data_type, identifier, min_x, min_y, max_x, max_y, srs_id) values (?, ?, ?, ?, ?, ?, ?, ?)', [table.table, 'features', table.identifier || table.table, bounds.minX, bounds.minY, bounds.maxX, bounds.maxY, srs]);
           await engine.run("insert into gpkg_geometry_columns values (?, 'geom', ?, ?, 0, 0)", [table.table, table.geometryType || 'GEOMETRY', srs]);
           await engine.run(`create table ${q(table.table)} (fid integer primary key autoincrement, geom blob${table.columns.map((c) => `, ${q(c.name)} ${SQL_TYPE(c.type)}`).join('')})`);
-          const names = ['geom'].concat(table.columns.map((c) => c.name));
+          const ids = table.rows.length > 0 && table.rows.every((r) => Number.isInteger(r.fid)) && new Set(table.rows.map((r) => r.fid)).size === table.rows.length;
+          const names = (ids ? ['fid'] : []).concat(['geom'], table.columns.map((c) => c.name));
           for (let i = 0; i < table.rows.length; i += 500) {
-            await engine.insertRows(table.table, names, table.rows.slice(i, i + 500).map((r, k) => [shapes[i + k] ? geoPackageBlob(shapes[i + k], srs) : null].concat(r.values)));
+            await engine.insertRows(table.table, names, table.rows.slice(i, i + 500).map((r, k) => (ids ? [r.fid] : []).concat([shapes[i + k] ? geoPackageBlob(shapes[i + k], srs) : null], r.values)));
             await breathe();
           }
         }

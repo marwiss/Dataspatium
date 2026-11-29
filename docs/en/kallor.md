@@ -177,22 +177,26 @@ you have approved it or five minutes have passed.
 `python tools/check_bridge.py` tries the queue, the command line and MCP without a
 browser.
 
-### Opening models in FreeCAD and Bonsai
+### Opening files in FreeCAD, Bonsai and QGIS
 
-Started with `--allow-edit` (`-AllowEdit`), the bridge can open an IFC model from Bearbeta in FreeCAD or in Blender with Bonsai on the
-computer and hand the file back every time it is saved, which the app takes in as a new version when you say yes (see
-[Open in FreeCAD and Bonsai](cad-bim.md#open-in-freecad-and-bonsai)). The bridge looks for the programs in the usual places on Windows,
-macOS and Linux; a program elsewhere is given with `--freecad <path>` and `--blender <path>` (`-FreeCAD` and `-Blender`). At start the
-bridge says which programs it found and where the work folder is.
+Started with `--allow-edit` (`-AllowEdit`), the bridge can open an IFC model from Bearbeta in FreeCAD or in Blender with Bonsai, and a
+plan or map layers as a GeoPackage in QGIS, on the computer and hand the file back every time it is saved, which the app takes in as a
+new version when you say yes (see [Open in FreeCAD and Bonsai](cad-bim.md#open-in-freecad-and-bonsai) and
+[Open in QGIS](planer.md#open-in-qgis)). The bridge looks for the programs in the usual places on Windows, macOS and Linux and takes
+the newest QGIS when there are several; a program elsewhere is given with `--freecad <path>`, `--blender <path>` and `--qgis <path>`
+(`-FreeCAD`, `-Blender` and `-QGIS`). A batch file is never started: for `qgis.bat` the bridge takes `qgis-bin.exe` beside it. At
+start the bridge says which programs it found and where the work folder is.
 
 ```
 python tools/db_bridge.py --allow-edit
 python tools/db_bridge.py --allow-edit --freecad "D:\Programs\FreeCAD 1.0\bin\FreeCAD.exe"
+python tools/db_bridge.py --allow-edit --qgis "C:\Program Files\QGIS 3.44.15\bin\qgis-ltr-bin.exe"
 ```
 
-`POST /edit` {app: `freecad` or `bonsai`, name, bytes} writes the file into a folder of its own under the work folder and starts the
-program, `GET /edit/<id>` gives the state (open or closed, saved n times with time and size), `GET /edit/<id>/file` the saved file and
-`POST /edit/<id>/close` ends the edit. Without the flag the routes answer 403.
+`POST /edit` {app: `freecad`, `bonsai` or `qgis`, name, bytes, and for QGIS optionally styles: [{layer, qml}]} writes the file into a
+folder of its own under the work folder and starts the program; QGIS gets `OGR_SQLITE_JOURNAL=DELETE` and a startup script (`--code`)
+that adds the file's layers. `GET /edit/<id>` gives the state (open or closed, saved n times with time and size), `GET /edit/<id>/file`
+the saved file (with the size of a `-wal` file beside it, `wal`) and `POST /edit/<id>/close` ends the edit. Without the flag the routes answer 403.
 `python tools/check_bridge.py edits` tries them without starting any program.
 
 ### Security
@@ -206,8 +210,8 @@ program, `GET /edit/<id>` gives the state (open or closed, saved n times with ti
 - Tokens and passwords are kept in the session or encrypted with a passphrase, never in clear text and never in
   shared configurations. A database's password leaves the app only in the call to the bridge on 127.0.0.1 and stays in the
   bridge's process; when a driver repeats it in an error message, both the bridge and the app take it out.
-- With `--allow-edit` the bridge starts only FreeCAD or Blender, without a shell and with a fixed command line; the app only chooses
-  between the two and can never name a program, a command or a path. The file name is cleaned, the file is written only in the
+- With `--allow-edit` the bridge starts only FreeCAD, Blender or QGIS, without a shell and with a fixed command line; the app only
+  chooses between the three and can never name a program, a command or a path. The file name is cleaned, the file is written only in the
   bridge's work folder, and the bridge never closes the program.
 
 ### Troubleshooting

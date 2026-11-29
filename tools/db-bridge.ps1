@@ -35,12 +35,13 @@ Protocol (JSON): GET / (info), GET /sources (DSNs, ODBC drivers, OLE DB provider
   which drivers it found (drivers: {kind: {name, ok, version, via, package}}). A password is never logged, and an error that
   repeats it is answered without it. MongoDB (kind mongodb) needs the Python bridge with PyMongo; this bridge says so in
   drivers (needs: python) and when a MongoDB source is opened.
-  With -AllowEdit (as --allow-edit in the Python bridge): POST /edit {app: freecad|bonsai, name, bytes (base64)} writes the model
-  into the bridge's own work folder under a cleaned name and starts FreeCAD (the BIM workbench, NativeIFC) or Blender with Bonsai
-  with it, without a shell; GET /edit/<id> -> {id, app, name, path, state: open|closed, closedBy, saves, mtime, size},
-  GET /edit/<id>/file -> {name, saves, mtime, size, bytes (base64)}, POST /edit/<id>/close. Only these two programs, found in
-  their usual places or given with -FreeCAD and -Blender; the page never names a program, a command or a path. Without the
-  switch these answer 403.
+  With -AllowEdit (as --allow-edit in the Python bridge): POST /edit {app: freecad|bonsai|qgis, name, bytes (base64), styles
+  (qgis only: [{layer, qml}])} writes the model or GeoPackage into the bridge's own work folder under a cleaned name and starts
+  FreeCAD (the BIM workbench, NativeIFC), Blender with Bonsai or QGIS (with OGR_SQLITE_JOURNAL=DELETE and a startup script that
+  adds every layer) with it, without a shell; GET /edit/<id> -> {id, app, name, path, state: open|closed, closedBy, saves,
+  mtime, size}, GET /edit/<id>/file -> {name, saves, mtime, size, wal, bytes (base64)}, POST /edit/<id>/close. Only these three
+  programs, found in their usual places or given with -FreeCAD, -Blender and -QGIS; the page never names a program, a command
+  or a path. Without the switch these answer 403.
 #>
 param(
   [int]$Port = 0,
@@ -53,10 +54,11 @@ param(
   [switch]$AllowCommands,
   [switch]$AllowEdit,
   [string]$FreeCAD = "",
-  [string]$Blender = ""
+  [string]$Blender = "",
+  [string]$QGIS = ""
 )
 $ErrorActionPreference = "Stop"
-$Version = "2.9.0"
+$Version = "2.10.0"
 # MySQL, MariaDB and PostgreSQL go through the ODBC driver installed for this process's bitness, when there is one.
 $OdbcNames = @()
 try { $OdbcNames = @(Get-OdbcDriver -Platform $(if ([Environment]::Is64BitProcess) { "64-bit" } else { "32-bit" }) | ForEach-Object { [string]$_.Name }) } catch { }
@@ -94,8 +96,9 @@ if ($AllowHosts.Count -gt 0) { Write-Output ("Hämtar via bryggan från: " + ($A
 if ($AllowWrite) { Write-Output "Skrivning TILLÅTEN (-AllowWrite); varje skrivning kräver ändå godkännande i appen." } else { Write-Output "Skrivskyddad: bara SELECT." }
 if ($AllowCommands) { Write-Output "Kommandon TILLÅTNA (-AllowCommands): program på datorn kan köra appens kommandon när Styrning utifrån är på i appen." }
 
-# ---- a model opened in FreeCAD or Blender with Bonsai (-AllowEdit) ----
-# The app names one of the two ("freecad" or "bonsai"), never a program, a command or a path.
+# ---- a model opened in FreeCAD or Blender with Bonsai, a GeoPackage in QGIS (-AllowEdit) ----
+# The app names one of the three ("freecad", "bonsai" or "qgis"), never a program, a command or a path. QGIS is its
+# qgis-bin.exe (qgis-ltr-bin.exe), which reads its own .env beside it, never a qgis*.bat launcher (that would run in cmd.exe).
 function Get-NaturalKey([string]$s) { return [regex]::Replace($s.ToLowerInvariant(), '\d+', { param($m) $m.Value.PadLeft(10, '0') }) }
 # Whether the Blender at a path has Bonsai among its extensions or add-ons, by its version's user folder; a newer Blender may not.
 function Test-Bonsai([string]$exe) {
@@ -104,29 +107,34 @@ function Test-Bonsai([string]$exe) {
   return [bool](@(Get-ChildItem -Path (Join-Path $root 'extensions\*\bonsai') -Directory -ErrorAction SilentlyContinue).Count -or (Test-Path -LiteralPath (Join-Path $root 'scripts\addons\bonsai')))
 }
 function Find-Program([string]$given, [string[]]$places, [string[]]$commands, [switch]$Bonsai) {
-  if ($given) { if (Test-Path -LiteralPath $given -PathType Leaf) { return (Resolve-Path -LiteralPath $given).Path }; return $null }
+  if ($given) {
+    $given = $given -replace '(?i)\.(bat|cmd)$', '-bin.exe'
+    if (Test-Path -LiteralPath $given -PathType Leaf) { return (Resolve-Path -LiteralPath $given).Path }; return $null
+  }
   foreach ($p in $places) {
     $hit = @(Get-ChildItem -Path $p -ErrorAction SilentlyContinue | Sort-Object { Get-NaturalKey $_.FullName } -Descending)
     if ($Bonsai -and $hit.Count -gt 1) { $with = @($hit | Where-Object { Test-Bonsai $_.FullName }); if ($with.Count -gt 0) { $hit = $with } }
     if ($hit.Count -gt 0) { return $hit[0].FullName }
   }
-  foreach ($c in $commands) { $cmd = @(Get-Command $c -CommandType Application -ErrorAction SilentlyContinue); if ($cmd.Count -gt 0) { return $cmd[0].Path } }
+  foreach ($c in $commands) { $cmd = @(Get-Command $c -CommandType Application -ErrorAction SilentlyContinue | Where-Object { $_.Path -notmatch '(?i)\.(bat|cmd)$' }); if ($cmd.Count -gt 0) { return $cmd[0].Path } }
   return $null
 }
 $EditApps = @{
-  freecad = @{ label = "FreeCAD"; flag = "-FreeCAD"; path = $null }
-  bonsai = @{ label = "Blender"; flag = "-Blender"; path = $null }
+  freecad = @{ label = "FreeCAD"; flag = "-FreeCAD"; ext = ".ifc"; path = $null }
+  bonsai = @{ label = "Blender"; flag = "-Blender"; ext = ".ifc"; path = $null }
+  qgis = @{ label = "QGIS"; flag = "-QGIS"; ext = ".gpkg"; path = $null }
 }
 $Edits = @{ Root = $null; Items = @{}; Seq = 0 }
 if ($AllowEdit) {
   $pf = [Environment]::GetFolderPath("ProgramFiles"); $la = [Environment]::GetFolderPath("LocalApplicationData")
   $EditApps.freecad.path = Find-Program $FreeCAD @((Join-Path $pf "FreeCAD*\bin\FreeCAD.exe"), (Join-Path $la "Programs\FreeCAD*\bin\FreeCAD.exe")) @("FreeCAD.exe", "freecad")
   $EditApps.bonsai.path = Find-Program $Blender @((Join-Path $pf "Blender Foundation\Blender*\blender.exe")) @("blender.exe", "blender") -Bonsai
+  $EditApps.qgis.path = Find-Program $QGIS @((Join-Path $pf "QGIS*\bin\qgis*-bin.exe"), "C:\OSGeo4W\bin\qgis*-bin.exe") @("qgis-bin.exe", "qgis.exe")
   $Edits.Root = Join-Path ([IO.Path]::GetTempPath()) ("dataspatium-edit-" + [Guid]::NewGuid().ToString("N").Substring(0, 10))
   [void](New-Item -ItemType Directory -Path $Edits.Root)
   $Edits.Root = (Resolve-Path -LiteralPath $Edits.Root).Path
-  $found = @("freecad", "bonsai" | ForEach-Object { $a = $EditApps[$_]; $a.label + ": " + $(if ($a.path) { $a.path } else { "hittades inte (" + $a.flag + ")" }) }) -join ", "
-  Write-Output ("Redigering TILLÅTEN (-AllowEdit): appen kan öppna en modell i FreeCAD eller Blender med Bonsai. " + $found)
+  $found = @("freecad", "bonsai", "qgis" | ForEach-Object { $a = $EditApps[$_]; $a.label + ": " + $(if ($a.path) { $a.path } else { "hittades inte (" + $a.flag + ")" }) }) -join ", "
+  Write-Output ("Redigering TILLÅTEN (-AllowEdit): appen kan öppna en modell i FreeCAD eller Blender med Bonsai, och en plan eller kartlager i QGIS. " + $found)
   Write-Output ("Arbetsmapp: " + $Edits.Root)
 }
 $FreeCadMacro = @'
@@ -191,16 +199,68 @@ except ImportError as err:
         QtGui.QMessageBox.warning(None, "Dataspatium", "Modellen öppnades inte: " + str(again) + "\n\nÖppna den för hand med Arkiv > Öppna: " + PATH)
 '@
 $BlenderExpr = "import bpy; bpy.app.timers.register(lambda: bpy.ops.bim.load_project(filepath={0}) and None, first_interval=1.0)"
+# QGIS runs this script at start (--code), as the Python bridge writes it: every layer of the GeoPackage in a group named after
+# the file, with a style the app sent for a layer.
+$QgisScript = @'
+# Dataspatium: adds every layer of the GeoPackage to the project (QGIS 3.x and 4.x).
+import os
+from osgeo import ogr
+from qgis.core import QgsProject, QgsVectorLayer, QgsWkbTypes
+from qgis.PyQt.QtCore import QTimer
+from qgis.utils import iface
+PATH = {0}
+STYLES = {1}
+
+
+def dm_layers():
+    ds = ogr.Open(PATH)
+    names = [ds.GetLayer(i).GetName() for i in range(ds.GetLayerCount())] if ds else []
+    ds = None
+    made = []
+    for name in names:
+        layer = QgsVectorLayer(PATH + "|layername=" + name, name, "ogr")
+        if layer.isValid():
+            made.append(layer)
+    made.sort(key=dm_rank)
+    return made
+
+
+def dm_rank(layer):
+    kind = QgsWkbTypes.displayString(layer.wkbType()) if layer.isSpatial() else ""
+    return 0 if ("Polygon" in kind or "Surface" in kind) else 1 if ("Line" in kind or "Curve" in kind) else 2 if "Point" in kind else 3
+
+
+def dm_open():
+    project = QgsProject.instance()
+    made = dm_layers()
+    group = project.layerTreeRoot().insertGroup(0, os.path.splitext(os.path.basename(PATH))[0])
+    for layer in made:
+        qml = STYLES.get(layer.name())
+        if qml and os.path.isfile(qml):
+            layer.loadNamedStyle(qml)
+        project.addMapLayer(layer, False)
+        group.insertLayer(0, layer)
+    spatial = [l for l in made if l.isSpatial()]
+    if spatial:
+        project.setCrs(spatial[0].crs())
+        iface.mapCanvas().setExtent(iface.mapCanvas().fullExtent())
+        iface.mapCanvas().refresh()
+    if not made:
+        iface.messageBar().pushWarning("Dataspatium", "Inga lager i " + PATH)
+
+
+QTimer.singleShot(0, dm_open)
+'@
 # A Python string literal in single quotes, as the Python bridge writes it.
 function ConvertTo-PyLiteral([string]$s) { return "'" + $s.Replace('\', '\\').Replace("'", "\'") + "'" }
-function Get-SafeName([string]$name) {
+function Get-SafeName([string]$name, [string]$ext = '.ifc') {
   $base = (([string]$name) -split '[\\/]')[-1]
-  $base = $base -replace '(?i)\.ifc$', ''
+  $base = $base -replace ('(?i)' + [regex]::Escape($ext) + '$'), ''
   $base = $base -replace '[^\w .-]+', '_'
   $base = ($base -replace '\s+', ' ').Trim(' ', '.')
   if ($base.Length -gt 80) { $base = $base.Substring(0, 80).Trim(' ', '.') }
-  if ($base -eq '' -or ($base.Split('.')[0] -match '^(?i)(con|prn|aux|nul|com\d|lpt\d)$')) { $base = 'modell' }
-  return $base + '.ifc'
+  if ($base -eq '' -or ($base.Split('.')[0] -match '^(?i)(con|prn|aux|nul|com\d|lpt\d)$')) { $base = $(if ($ext -eq '.ifc') { 'modell' } else { 'karta' }) }
+  return $base + $ext
 }
 function Get-EditItem([string]$id) { if ($id -notmatch '^e\d+-[0-9a-f]{8}$') { return $null }; return $Edits.Items[$id] }
 # The program's state and the saves since the last look; a change of the file's time or size that has settled for a second is one save.
@@ -219,16 +279,26 @@ function Get-EditState($it) {
 }
 function Start-Edit($ctx, $body, [string]$fileBytes) {
   $app = [string]$body.app
-  if (@("freecad", "bonsai") -cnotcontains $app) { Send-Json $ctx 400 @{ error = "Okänt program: bryggan öppnar bara freecad eller bonsai" }; return }
+  if (@("freecad", "bonsai", "qgis") -cnotcontains $app) { Send-Json $ctx 400 @{ error = "Okänt program: bryggan öppnar bara freecad, bonsai eller qgis" }; return }
   $spec = $EditApps[$app]
   if (-not $spec.path) { Send-Json $ctx 409 @{ error = ($spec.label + " hittades inte på datorn. Starta bryggan med " + $spec.flag + " och sökvägen till programmet.") }; return }
   $data = $null
   try { $data = [Convert]::FromBase64String($fileBytes) } catch { Send-Json $ctx 400 @{ error = "Filen ska vara base64" }; return }
   if ($data.Length -eq 0) { Send-Json $ctx 400 @{ error = "Filen är tom" }; return }
+  # The styles the app sent for QGIS: [{layer, qml}], a layer named as in the GeoPackage.
+  $styles = @()
+  if ($app -eq "qgis") {
+    $styles = @($body.styles | Where-Object { $null -ne $_ })
+    if ($styles.Count -gt 64) { Send-Json $ctx 400 @{ error = "Högst 64 stilar" }; return }
+    foreach ($st in $styles) {
+      if (-not ([string]$st.layer -match '^[\w .-]{1,80}$') -or -not ($st.qml -is [string]) -or -not ([string]$st.qml).TrimStart().StartsWith("<") -or [Text.Encoding]::UTF8.GetByteCount([string]$st.qml) -gt 2MB) { Send-Json $ctx 400 @{ error = "En stil ska ha ett lagernamn och en QML-text" }; return }
+    }
+    if ($data.Length -lt 16 -or [Text.Encoding]::ASCII.GetString($data, 0, 16) -ne "SQLite format 3`0") { Send-Json $ctx 400 @{ error = "QGIS öppnar här bara en GeoPackage" }; return }
+  }
   $Edits.Seq++
   $id = "e" + $Edits.Seq + "-" + ([Guid]::NewGuid().ToString("N").Substring(0, 8))
   $folder = Join-Path $Edits.Root $id
-  $path = Join-Path $folder (Get-SafeName ([string]$body.name))
+  $path = Join-Path $folder (Get-SafeName ([string]$body.name) $spec.ext)
   if ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($path)) -ne [IO.Path]::GetFullPath($folder)) { Send-Json $ctx 400 @{ error = "Filnamnet går inte att använda" }; return }
   [void](New-Item -ItemType Directory -Path $folder)
   [IO.File]::WriteAllBytes($path, $data)
@@ -238,6 +308,18 @@ function Start-Edit($ctx, $body, [string]$fileBytes) {
     $macro = Join-Path $folder "oppna.FCMacro"
     [IO.File]::WriteAllText($macro, $FreeCadMacro.Replace("{0}", (ConvertTo-PyLiteral $path)), (New-Object Text.UTF8Encoding $false))
     $psi.Arguments = '"' + $macro + '"'
+  } elseif ($app -eq "qgis") {
+    $shown = @(); $i = 0
+    foreach ($st in @($styles | Sort-Object { [string]$_.layer })) {
+      $i++; $qml = Join-Path $folder ("stil-" + $i + ".qml")
+      [IO.File]::WriteAllText($qml, [string]$st.qml, (New-Object Text.UTF8Encoding $false))
+      $shown += (ConvertTo-PyLiteral ([string]$st.layer)) + ": " + (ConvertTo-PyLiteral $qml)
+    }
+    $script = Join-Path $folder "oppna-qgis.py"
+    [IO.File]::WriteAllText($script, $QgisScript.Replace("{0}", (ConvertTo-PyLiteral $path)).Replace("{1}", "{" + ($shown -join ", ") + "}"), (New-Object Text.UTF8Encoding $false))
+    # A save writes the whole GeoPackage (no -wal file beside it), so that the file handed back is all of it.
+    $psi.EnvironmentVariables["OGR_SQLITE_JOURNAL"] = "DELETE"
+    $psi.Arguments = '--code "' + $script + '"'
   } else {
     $psi.Arguments = '--python-expr "' + $BlenderExpr.Replace("{0}", (ConvertTo-PyLiteral $path)) + '"'
   }
@@ -269,9 +351,12 @@ function Invoke-EditRoute($ctx, $method, $path, $body, [string]$fileBytes) {
     Update-EditItem $it
     if ($it.closedBy -eq "app") { Send-Json $ctx 410 @{ error = "Redigeringen är avslutad" }; return }
     $data = [IO.File]::ReadAllBytes($it.path)
+    # A GeoPackage's changes still in a -wal file beside it are not in the file.
+    $walFile = Get-Item -LiteralPath ($it.path + "-wal") -ErrorAction SilentlyContinue
+    $wal = if ($walFile) { $walFile.Length } else { 0 }
     # Written by hand: a large model's base64 is one string, which ConvertTo-Json would only slow down.
     $mtime = if ($it.mtime) { '"' + $it.mtime + '"' } else { "null" }
-    $json = '{"name":' + (ConvertTo-Json ([string]$it.name) -Compress) + ',"saves":' + $it.saves + ',"mtime":' + $mtime + ',"size":' + $data.Length + ',"bytes":"' + [Convert]::ToBase64String($data) + '"}'
+    $json = '{"name":' + (ConvertTo-Json ([string]$it.name) -Compress) + ',"saves":' + $it.saves + ',"mtime":' + $mtime + ',"size":' + $data.Length + ',"wal":' + $wal + ',"bytes":"' + [Convert]::ToBase64String($data) + '"}'
     Send-Text $ctx 200 $json; return
   }
   if ($method -eq "GET") {
@@ -697,8 +782,8 @@ while ($listener.IsListening) {
     if ($auth -ne ("Bearer " + $Token)) { Send-Json $ctx 401 @{ error = "Fel eller saknad token" }; continue }
     $path = $req.Url.AbsolutePath
     $isEdit = ($path -eq "/edit" -or $path -like "/edit/*")
-    if ($isEdit -and -not $AllowEdit) { Send-Json $ctx 403 @{ error = "Bryggan startades utan -AllowEdit: den öppnar inga modeller i andra program" }; continue }
-    if ($isEdit -and $req.ContentLength64 -gt (1024MB * 4 / 3 + 1024)) { Send-Json $ctx 413 @{ error = "Modellen är större än 1024 MB" }; continue }
+    if ($isEdit -and -not $AllowEdit) { Send-Json $ctx 403 @{ error = "Bryggan startades utan -AllowEdit: den öppnar inga filer i andra program" }; continue }
+    if ($isEdit -and $req.ContentLength64 -gt (1024MB * 4 / 3 + 1024)) { Send-Json $ctx 413 @{ error = "Filen är större än 1024 MB" }; continue }
     $body = $null
     $fileBytes = ""
     if ($req.HasEntityBody) {
@@ -714,7 +799,7 @@ while ($listener.IsListening) {
       continue
     }
     switch ($path) {
-      "/" { Send-Json $ctx 200 @{ name = "Dataspatium-databasbrygga"; version = $Version; platform = "windows"; allowWrite = [bool]$AllowWrite; kinds = $Kinds; drivers = $DriverInfo; maxRows = $MaxRows; fetch = $true; commands = [bool]$AllowCommands; allowHosts = $AllowHosts; edit = $(if ($AllowEdit) { @{ freecad = [bool]$EditApps.freecad.path; bonsai = [bool]$EditApps.bonsai.path } } else { $false }) } }
+      "/" { Send-Json $ctx 200 @{ name = "Dataspatium-databasbrygga"; version = $Version; platform = "windows"; allowWrite = [bool]$AllowWrite; kinds = $Kinds; drivers = $DriverInfo; maxRows = $MaxRows; fetch = $true; commands = [bool]$AllowCommands; allowHosts = $AllowHosts; edit = $(if ($AllowEdit) { @{ freecad = [bool]$EditApps.freecad.path; bonsai = [bool]$EditApps.bonsai.path; qgis = [bool]$EditApps.qgis.path } } else { $false }) } }
       "/sources" { Send-Json $ctx 200 (Get-Sources) }
       "/tables" { $cn = Open-Connection $body.source; try { $t = @(if (Get-Dialect $body.source) { Get-DialectTables $cn $body.source } else { Get-Tables $cn }); Send-Json $ctx 200 @{ tables = $t; count = $t.Count } } finally { $cn.Close() } }
       "/columns" { $cn = Open-Connection $body.source; try { $c = @(Get-Columns $cn ([string]$body.table) $body.source); Send-Json $ctx 200 @{ columns = $c } } finally { $cn.Close() } }

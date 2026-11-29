@@ -241,6 +241,8 @@ teckenförklaringen är desamma som i planvyn, se [Planer](planer.md#lagren). Kl
 visar dess egenskaper. Kartan har samma verktygsrader som [kartan i Bearbeta](#kartan-i-bearbeta). Vilka lager som visas sparas per
 datamängd, och tabellen är en knapp bort.
 
+Kartlagren kan öppnas i QGIS genom bryggan och tas tillbaka som en ny version, se [Öppna i QGIS](planer.md#öppna-i-qgis).
+
 ## QGIS-projekt
 
 Släpp en projektfil (`.qgs` eller `.qgz`) i Inhämta, gärna tillsammans med datafilerna (GeoPackage, GeoJSON,

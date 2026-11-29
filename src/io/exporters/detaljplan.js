@@ -16,6 +16,13 @@
  * Geometry is written in the plan's own system (SWEREF 99 TM or a local SWEREF 99 zone, else SWEREF 99 TM) to the millimetre,
  * as Lantmäteriet's geometry descriptions ({typ, position, koordinatsystemPlan, dimension}); a provision limited in height gets
  * its heights in 3D (a body between two heights, else a surface at one) in the plan's height system. The dataset is not changed.
+ *
+ * `toGeoPackage` writes the same plan as a GeoPackage in Rita Detaljplan's model, with the national specification's field names
+ * (the form data/plan's fromDpTables reads, PLAN 22 a: the plan opened in QGIS): `detaljplan` (the plan area), the areas, lines
+ * and points in `anvandning_yta`, `egenskap_yta`, `egenskap_linje` and `egenskap_punkt` (provisions on the same geometry share one; every layer is written, empty too, so that QGIS can draw in it),
+ * `bestammelse` (a row per provision and area: `tabell` + `yta`), `beslutsinformation` and `dokument`, in SWEREF 99 TM. What
+ * that model has no place for (an administrative or transitional provision, a use that is no area, a row without geometry) is
+ * left out and named in `left`.
  */
 (function () {
   'use strict';
@@ -140,6 +147,94 @@
       return new Blob([JSON.stringify(await build(id), null, 1)], { type: 'application/geo+json' });
     }
 
-    return { MEDIA_TYPE, FEATURE_TYPES, handles, build, toBlob };
+    // ---- the GeoPackage in Rita Detaljplan's model -------------------------------------------------------------
+    /** The area table of a row in Rita Detaljplan's model by its kind and geometry, or '' when the model has none for it. */
+    function areaTable(row, g) {
+      const shape = g && g.type ? g.type.replace(/^Multi/, '') : '';
+      if (row.objekttyp === 'anvandning') return shape === 'Polygon' ? 'anvandning_yta' : '';
+      if (row.objekttyp !== 'egenskap') return '';
+      return shape === 'Polygon' ? 'egenskap_yta' : shape === 'LineString' ? 'egenskap_linje' : shape === 'Point' ? 'egenskap_punkt' : '';
+    }
+    /** A geometry as its multi form (Rita's layers are MULTIPOLYGON, MULTILINESTRING and MULTIPOINT). */
+    const multi = (g) => (/^Multi/.test(g.type) ? g : { type: 'Multi' + g.type, coordinates: [g.coordinates] });
+    /** Columns given as names, or [name, type] for a number. */
+    const cols = (list) => list.map((c) => (Array.isArray(c) ? { name: c[0], type: c[1] } : { name: c, type: 'text' }));
+    const PLAN_COLUMNS = cols(['objektidentitet', ['objektversion', 'integer'], 'versionGiltigFran', 'kommun', 'beteckning', 'namn', 'syfte', 'status', 'datumStatusforandring', 'typ', 'anvandbarhet', 'vertikalAvgransning', 'beskrivningAnvandbarhet']);
+    const AREA_COLUMNS = cols(['objektidentitet', 'detaljplan', 'beteckning', 'farg', 'symbol', 'anvandningsform', ['bestammelser', 'integer']]);
+    const PROVISION_COLUMNS = cols(['objektidentitet', ['objektversion', 'integer'], 'versionGiltigFran', 'detaljplan', 'tabell', 'yta', 'beteckning', ['ordning', 'integer'], 'planbestammelsekatalogreferens', 'bestammelsekod',
+      'anvandningsform', 'farg', 'symbol', 'bestammelseformulering', ['avviker', 'integer'], 'ursprungligBestammelseformulering', 'bestammelsevarde', 'motiv', 'vertikalAvgransning', ['hojdUnderkant', 'number'],
+      ['hojdOverkant', 'number'], ['giltighetstid', 'number'], ['borjarGallaEfter', 'number'], ['sekundarEgenskapsgrans', 'integer'], 'reglerarDetaljplan', 'anvandbarhet', 'beskrivningAnvandbarhet']);
+    const DECISION_COLUMNS = cols(['detaljplan', 'instansInomKommunen', 'diarienummerKommun', 'beslutstyp', 'datumPaborjat', 'datumAntagande', 'datumLagakraft', ['genomforandetid', 'number'], 'genomforandetidStartar']);
+    const AREA_TYPES = { anvandning_yta: 'MULTIPOLYGON', egenskap_yta: 'MULTIPOLYGON', egenskap_linje: 'MULTILINESTRING', egenskap_punkt: 'MULTIPOINT' };
+    const blank = (v) => (v === undefined || v === null || v === '' ? null : v);
+    const number = (v) => (known(v) ? Number(v) : null);
+    const truthy = (v) => (v === undefined || v === null || v === '' ? null : v === true || /^(1|true|ja)$/i.test(String(v)) ? 1 : 0);
+    /**
+     * The plan as a GeoPackage in Rita Detaljplan's model (see the head). @param {string} id
+     * @returns {Promise<{bytes: Uint8Array, sent: string[], left: string[]}>} `sent` the rows written by objektid, `left` those left out
+     */
+    async function toGeoPackage(id) {
+      const meta = await datasets.get(id);
+      if (!handles(meta)) throw new Error(D.t('plan.dp.export.err.kind'));
+      const info = meta.plan || {};
+      const names = (await datasets.columns(id)).map((c) => c.name);
+      const handle = await datasets.ensureOpen(id);
+      const r = await handle.engine.exec(`select ${names.map((n) => '"' + n.replace(/"/g, '""') + '"').join(', ')} from data order by ordning, rowid`);
+      const rows = plan.fromRows(names, r[0] ? r[0].values : []);
+      const newId = () => D.require('data/plan-edit').newId();
+      const planId = plan.normId(info.objektid) || newId();
+      const sent = []; const left = [];
+      const plans = [];
+      // The areas: the provisions on the same geometry in the same table share one; a drawn area without a provision keeps its id.
+      const areas = new Map();
+      const provisions = [];
+      for (const row of rows) {
+        const g = geo.parseGeometry(row.geometri);
+        const f = factsOf(row);
+        if (row.objekttyp === 'planomrade') {
+          if (!g || !/Polygon$/.test(g.type)) { left.push(String(row.objektid)); continue; }
+          plans.push({ geometry: multi(g), values: [plan.normId(row.objektid) || planId, blank(f.objektversion), blank(f.versionGiltigFran), blank(str(info.kommunkod) || str(info.kommun)), blank(info.beteckning), blank(info.namn), blank(info.syfte), blank(info.status), blank(info.datumStatusforandring), str(info.typ) || 'detaljplan', blank(f.anvandbarhet || info.anvandbarhet), blank(f.vertikalAvgransning), blank(f.beskrivningAnvandbarhet)] });
+          sent.push(String(row.objektid));
+          continue;
+        }
+        const table = areaTable(row, g);
+        if (!table) { left.push(String(row.objektid)); continue; }
+        const key = table + '\u0000' + row.geometri;
+        if (!areas.has(key)) areas.set(key, { table, geometry: multi(g), id: '', row, count: 0 });
+        const area = areas.get(key);
+        sent.push(String(row.objektid));
+        if (f.utanBestammelse) { area.id = plan.normId(row.objektid); continue; }
+        area.count++;
+        provisions.push({ row, f, area });
+      }
+      const byTable = new Map();
+      for (const a of areas.values()) {
+        if (!a.id) a.id = newId();
+        if (!byTable.has(a.table)) byTable.set(a.table, []);
+        byTable.get(a.table).push({ geometry: a.geometry, values: [a.id, planId, blank(a.row.beteckning), a.table === 'anvandning_yta' ? blank(a.row.farg) : null, blank(factsOf(a.row).symbol), blank(a.row.anvandningsform), a.count] });
+      }
+      const features = [{ table: 'detaljplan', identifier: str(info.namn) || meta.name, geometryType: 'MULTIPOLYGON', columns: PLAN_COLUMNS, rows: plans }]
+        .concat(Object.keys(AREA_TYPES).map((t) => ({ table: t, identifier: t, geometryType: AREA_TYPES[t], columns: AREA_COLUMNS, rows: byTable.get(t) || [] })));
+      // The provisions in the plan's order (`ordning` counts through the plan, which also orders them within an area).
+      const provisionRows = provisions.map(({ row, f, area }, i) => {
+        const template = str(f.formuleringsmall);
+        const values = valuesOf(row, template);
+        return [plan.normId(row.objektid), blank(f.objektversion), blank(f.versionGiltigFran), planId, area.table, area.id, blank(row.beteckning), i + 1, blank(row.katalogreferens), blank(row.kod),
+          blank(row.anvandningsform), blank(row.farg), blank(f.symbol), template || str(row.formulering), f.ursprungligBestammelseformulering ? 1 : null, blank(f.ursprungligBestammelseformulering), values.length ? JSON.stringify(values) : null, blank(row.etikett), blank(f.vertikalAvgransning), number(row.underkant),
+          number(row.overkant), number(f.giltighetstid), number(f.borjarGallaEfter), truthy(f.sekundarEgenskapsgrans), blank(f.reglerarDetaljplan), blank(f.anvandbarhet), blank(f.beskrivningAnvandbarhet)];
+      });
+      const decision = [planId, blank(info.instans), blank(info.diarienummer), blank(info.beslutstyp), blank(info.datumPaborjat), blank(info.datumAntagande), blank(info.datumLagakraft), number(info.genomforandetid), blank(info.genomforandetidStartar)];
+      const documents = (Array.isArray(info.handlingar) ? info.handlingar : []).filter((d) => d && d.namn).map((d) => [planId, blank(d.roll), str(d.namn), blank(d.datum)]);
+      if (info.planbeskrivning && !documents.some((d) => d[1] === 'planbeskrivning')) documents.push([planId, 'planbeskrivning', str(info.planbeskrivning), null]);
+      const attributes = [
+        { table: 'bestammelse', columns: PROVISION_COLUMNS, rows: provisionRows },
+        { table: 'beslutsinformation', columns: DECISION_COLUMNS, rows: decision.slice(1).some((v) => v !== null) ? [decision] : [] },
+        { table: 'dokument', columns: cols(['detaljplan', 'roll', 'namn', 'datum']), rows: documents },
+      ];
+      const bytes = await D.require('io/export-kinds').writeGeoPackage({ srs: 3006, userVersion: 10400, features, attributes });
+      return { bytes, sent, left };
+    }
+
+    return { MEDIA_TYPE, FEATURE_TYPES, handles, build, toBlob, toGeoPackage };
   });
 })();

@@ -18,11 +18,12 @@ its answer (no CORS), but only from the hosts the user names with --allow-host; 
 addresses that resolve to this computer or the local network, connects to the address it checked, sends only a few
 headers (no cookies), follows at most three redirects to allowed hosts and stops at --max-fetch-mb.
 
-With --allow-edit it opens a model from the app in FreeCAD (the BIM workbench, NativeIFC) or in Blender with Bonsai on this
-computer (POST /edit): the file is written into the bridge's own work folder under a cleaned name, the program is started
-without a shell with the file, and the app follows the edit (GET /edit/<id>: open or closed, saved n times) and fetches each
-saved version (GET /edit/<id>/file). Only these two programs, found in their usual places or given with --freecad and
---blender; the page never names a program, a command or a path.
+With --allow-edit it opens a model from the app in FreeCAD (the BIM workbench, NativeIFC) or in Blender with Bonsai, or a
+plan or map layers as a GeoPackage in QGIS, on this computer (POST /edit): the file is written into the bridge's own work
+folder under a cleaned name, the program is started without a shell with the file (QGIS with OGR_SQLITE_JOURNAL=DELETE and a
+startup script that adds every layer of the GeoPackage), and the app follows the edit (GET /edit/<id>: open or closed, saved
+n times) and fetches each saved version (GET /edit/<id>/file). Only these three programs, found in their usual places or given
+with --freecad, --blender and --qgis; the page never names a program, a command or a path.
 
 Usage:
   python tools/db_bridge.py
@@ -31,14 +32,14 @@ Usage:
 Options: --port N (0 = random), --token T (default random), --allow-write, --max-rows N (default 100000),
   --allow-origin O (repeatable; default "null" and https://marwiss.github.io; localhost origins are always allowed),
   --allow-host H (repeatable; the hosts /fetch may reach, none by default), --max-fetch-mb N (default 50),
-  --allow-edit, --freecad PATH, --blender PATH.
+  --allow-edit, --freecad PATH, --blender PATH, --qgis PATH.
 
 Protocol (JSON): GET / (info), GET /sources, POST /tables {source}, POST /columns {source, table},
   POST /rows {source, table, limit, filter, projection}, POST /query {source, sql, limit, approved}, GET /log, GET or POST /stop,
   POST /fetch {url, method, headers, body (base64)} -> {status, statusText, headers, body (base64)}.
-  With --allow-edit: POST /edit {app: freecad|bonsai, name, bytes (base64)} -> the edit's state, GET /edit/<id> -> {id, app,
-  name, path, state: open|closed, closedBy, saves, mtime, size}, GET /edit/<id>/file -> {name, saves, mtime, size, bytes
-  (base64)}, POST /edit/<id>/close. Without the flag these answer 403.
+  With --allow-edit: POST /edit {app: freecad|bonsai|qgis, name, bytes (base64), styles (qgis only: [{layer, qml}])} -> the
+  edit's state, GET /edit/<id> -> {id, app, name, path, state: open|closed, closedBy, saves, mtime, size}, GET /edit/<id>/file
+  -> {name, saves, mtime, size, wal, bytes (base64)}, POST /edit/<id>/close. Without the flag these answer 403.
 A source is {kind: sqlite|dsn|odbc|access|excel, ...} with path, dsn, user, password or connectionString, or
 {kind: mysql|mariadb|postgres|oracle, host, port, database, user, password} with tls (mysql, mariadb: disabled, preferred,
 required, verify_ca, verify_identity; oracle: disabled, verify_identity) or sslmode (postgres: disable, prefer, require,
@@ -77,7 +78,7 @@ try:
 except ImportError:  # pragma: no cover - optional
     pyodbc = None
 
-VERSION = "2.9.0"
+VERSION = "2.10.0"
 
 
 def parse_args():
@@ -90,9 +91,10 @@ def parse_args():
     p.add_argument("--allow-host", action="append", default=None)
     p.add_argument("--max-fetch-mb", type=int, default=50)
     p.add_argument("--allow-commands", action="store_true", help="let programs on this computer run the app's commands through the bridge")
-    p.add_argument("--allow-edit", action="store_true", help="let the app open a model in FreeCAD or Blender with Bonsai on this computer")
+    p.add_argument("--allow-edit", action="store_true", help="let the app open a model in FreeCAD or Blender with Bonsai, or a plan or map layers in QGIS, on this computer")
     p.add_argument("--freecad", default="", help="FreeCAD's program file, when it is not in its usual place")
     p.add_argument("--blender", default="", help="Blender's program file (with Bonsai), when it is not in its usual place")
+    p.add_argument("--qgis", default="", help="QGIS's program file (qgis-bin.exe on Windows), when it is not in its usual place")
     return p.parse_args()
 
 
@@ -845,15 +847,20 @@ class Commands:
                     self.queue.remove(cid)
 
 
-# ---- a model opened in FreeCAD or Blender with Bonsai (--allow-edit) ----
-# The two programs and where they usually are; the app names one of them ("freecad" or "bonsai"), never a program or a command.
+# ---- a model opened in FreeCAD or Blender with Bonsai, a GeoPackage in QGIS (--allow-edit) ----
+# The three programs and where they usually are; the app names one of them ("freecad", "bonsai" or "qgis"), never a program or a
+# command. `ext` is the file's ending; QGIS on Windows is its qgis-bin.exe (qgis-ltr-bin.exe for the long-term release), which
+# reads its own .env beside it, never a qgis*.bat launcher (a batch file runs in cmd.exe, a shell).
 PROGRAMS = {
-    "freecad": {"label": "FreeCAD", "flag": "--freecad", "commands": ("FreeCAD", "freecad"),
+    "freecad": {"label": "FreeCAD", "flag": "--freecad", "ext": ".ifc", "commands": ("FreeCAD", "freecad"),
                 "places": (r"%ProgramFiles%\FreeCAD*\bin\FreeCAD.exe", r"%LOCALAPPDATA%\Programs\FreeCAD*\bin\FreeCAD.exe",
                            "/Applications/FreeCAD.app/Contents/MacOS/FreeCAD", "~/Applications/FreeCAD.app/Contents/MacOS/FreeCAD")},
-    "bonsai": {"label": "Blender", "flag": "--blender", "commands": ("blender",),
+    "bonsai": {"label": "Blender", "flag": "--blender", "ext": ".ifc", "commands": ("blender",),
                "places": (r"%ProgramFiles%\Blender Foundation\Blender*\blender.exe",
                           "/Applications/Blender.app/Contents/MacOS/Blender", "~/Applications/Blender.app/Contents/MacOS/Blender")},
+    "qgis": {"label": "QGIS", "flag": "--qgis", "ext": ".gpkg", "commands": ("qgis-bin", "qgis"),
+             "places": (r"%ProgramFiles%\QGIS*\bin\qgis*-bin.exe", r"C:\OSGeo4W\bin\qgis*-bin.exe",
+                        "/Applications/QGIS*.app/Contents/MacOS/QGIS", "~/Applications/QGIS*.app/Contents/MacOS/QGIS")},
 }
 # FreeCAD runs a macro file given on its command line: it opens the model with the BIM workbench's NativeIFC (FreeCAD 1.x).
 FREECAD_MACRO = """# Dataspatium: opens the model with the BIM workbench (NativeIFC) of FreeCAD 1.x.
@@ -918,6 +925,61 @@ except ImportError as err:
 """
 # Blender runs one Python line at start: Bonsai loads the model as its IFC project once the window is up.
 BLENDER_EXPR = "import bpy; bpy.app.timers.register(lambda: bpy.ops.bim.load_project(filepath=%s) and None, first_interval=1.0)"
+# QGIS runs a script file at start (--code): every layer of the GeoPackage, its tables without geometry too, in a group named
+# after the file, polygons at the bottom and points on top, with a style the app sent for a layer (a QML file beside it), and
+# the map on the layers. QGIS 3.x and 4.x (qgis.PyQt is PyQt5 or PyQt6).
+QGIS_SCRIPT = """# Dataspatium: adds every layer of the GeoPackage to the project (QGIS 3.x and 4.x).
+import os
+from osgeo import ogr
+from qgis.core import QgsProject, QgsVectorLayer, QgsWkbTypes
+from qgis.PyQt.QtCore import QTimer
+from qgis.utils import iface
+PATH = %s
+STYLES = %s
+
+
+def dm_layers():
+    ds = ogr.Open(PATH)
+    names = [ds.GetLayer(i).GetName() for i in range(ds.GetLayerCount())] if ds else []
+    ds = None
+    made = []
+    for name in names:
+        layer = QgsVectorLayer(PATH + "|layername=" + name, name, "ogr")
+        if layer.isValid():
+            made.append(layer)
+    made.sort(key=dm_rank)
+    return made
+
+
+def dm_rank(layer):
+    kind = QgsWkbTypes.displayString(layer.wkbType()) if layer.isSpatial() else ""
+    return 0 if ("Polygon" in kind or "Surface" in kind) else 1 if ("Line" in kind or "Curve" in kind) else 2 if "Point" in kind else 3
+
+
+def dm_open():
+    project = QgsProject.instance()
+    made = dm_layers()
+    group = project.layerTreeRoot().insertGroup(0, os.path.splitext(os.path.basename(PATH))[0])
+    for layer in made:
+        qml = STYLES.get(layer.name())
+        if qml and os.path.isfile(qml):
+            layer.loadNamedStyle(qml)
+        project.addMapLayer(layer, False)
+        group.insertLayer(0, layer)
+    spatial = [l for l in made if l.isSpatial()]
+    if spatial:
+        project.setCrs(spatial[0].crs())
+        iface.mapCanvas().setExtent(iface.mapCanvas().fullExtent())
+        iface.mapCanvas().refresh()
+    if not made:
+        iface.messageBar().pushWarning("Dataspatium", "Inga lager i " + PATH)
+
+
+QTimer.singleShot(0, dm_open)
+"""
+# A style the app may send per layer for QGIS: at most this many, each at most this large.
+MAX_STYLES = 64
+MAX_STYLE_BYTES = 2 * 1024 * 1024
 RESERVED = re.compile(r"(?i)^(con|prn|aux|nul|com\d|lpt\d)$")
 
 
@@ -941,10 +1003,16 @@ def has_bonsai(exe):
     return False
 
 
+BATCH = re.compile(r"(?i)\.(bat|cmd)$")
+
+
 def find_program(app, given=""):
-    """The program's file: the one given at start (when it is a file), else the newest in a usual place (for Bonsai the newest
-    Blender that has it, as a newer Blender may not), else on the PATH."""
+    """The program's file: the one given at start (when it is a file; a QGIS launcher qgis*.bat is its qgis*-bin.exe beside it),
+    else the newest in a usual place (for Bonsai the newest Blender that has it, as a newer Blender may not), else on the PATH.
+    A batch file is never the program: it would run in cmd.exe."""
     if given:
+        if BATCH.search(given):
+            given = BATCH.sub("-bin.exe", given)
         return os.path.abspath(given) if os.path.isfile(given) else None
     spec = PROGRAMS[app]
     for place in spec["places"]:
@@ -955,7 +1023,7 @@ def find_program(app, given=""):
             return hits[0]
     for name in spec["commands"]:
         hit = shutil.which(name)
-        if hit:
+        if hit and not BATCH.search(hit):
             return hit
     return None
 
@@ -965,29 +1033,30 @@ def py_literal(text):
     return "'" + str(text).replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
-def safe_name(name):
+def safe_name(name, ext=".ifc"):
     """The file name to write: the last part of the name, letters, digits, space, dot, dash and underscore, at most 80 characters
-    before .ifc, never a name Windows keeps for a device."""
+    before the ending (.ifc, or .gpkg for QGIS), never a name Windows keeps for a device."""
     base = re.split(r"[\\/]", str(name or ""))[-1]
-    base = re.sub(r"(?i)\.ifc$", "", base)
+    base = re.sub(r"(?i)" + re.escape(ext) + "$", "", base)
     base = re.sub(r"[^\w .-]+", "_", base)
     base = re.sub(r"\s+", " ", base).strip(" .")[:80].strip(" .")
     if not base or RESERVED.match(base.split(".")[0]):
-        base = "modell"
-    return base + ".ifc"
+        base = "modell" if ext == ".ifc" else "karta"
+    return base + ext
 
 
-def start_program(argv, cwd):
-    """Start the program without a shell, its window on its own; the bridge never waits for it."""
-    return subprocess.Popen(argv, cwd=cwd, shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+def start_program(argv, cwd, env=None):
+    """Start the program without a shell, its window on its own, with `env` added to this process's environment; the bridge
+    never waits for it."""
+    return subprocess.Popen(argv, cwd=cwd, env=dict(os.environ, **env) if env else None, shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
 
 
 class Edits:
-    """POST /edit writes the app's model into a folder of its own under the bridge's work folder and starts FreeCAD or Blender with
-    it; GET /edit/<id> tells whether the program is still open and how many times the file has been saved (a change of its time or
+    """POST /edit writes the app's model or GeoPackage into a folder of its own under the bridge's work folder and starts FreeCAD,
+    Blender or QGIS with it; GET /edit/<id> tells whether the program is still open and how many times the file has been saved (a change of its time or
     size that has settled for SETTLE seconds is one save), GET /edit/<id>/file gives the file as saved and POST /edit/<id>/close
     ends the edit, removing its folder once the program has ended (or when the bridge stops). The program is never ended by the
-    bridge. `launch(argv, cwd)` starts it (tools/check_bridge.py puts a stand-in there)."""
+    bridge. `launch(argv, cwd, env)` starts it (tools/check_bridge.py puts a stand-in there)."""
 
     SETTLE = 1.0
     MAX_MB = 1024
@@ -1005,18 +1074,41 @@ class Edits:
     def shown(self):
         return {app: bool(path) for app, path in self.programs.items()}
 
-    def command(self, app, exe, path, folder):
+    def command(self, app, exe, path, folder, styles=None):
+        """The program's command line and the environment it gets besides this process's."""
         if app == "freecad":
             macro = os.path.join(folder, "oppna.FCMacro")
             with open(macro, "w", encoding="utf-8") as fh:
                 fh.write(FREECAD_MACRO % py_literal(path))
-            return [exe, macro]
-        return [exe, "--python-expr", BLENDER_EXPR % py_literal(path)]
+            return [exe, macro], None
+        if app == "qgis":
+            # A save writes the whole GeoPackage (no -wal file beside it), so that the file the bridge hands back is all of it.
+            script = os.path.join(folder, "oppna-qgis.py")
+            shown = "{" + ", ".join("%s: %s" % (py_literal(k), py_literal(v)) for k, v in sorted((styles or {}).items())) + "}"
+            with open(script, "w", encoding="utf-8") as fh:
+                fh.write(QGIS_SCRIPT % (py_literal(path), shown))
+            return [exe, "--code", script], {"OGR_SQLITE_JOURNAL": "DELETE"}
+        return [exe, "--python-expr", BLENDER_EXPR % py_literal(path)], None
+
+    @staticmethod
+    def styles_of(body):
+        """The styles the app sent for QGIS: [{layer, qml}] -> {layer: qml}, or an error. A layer is named as in the GeoPackage."""
+        given = body.get("styles") or []
+        if not isinstance(given, list) or len(given) > MAX_STYLES:
+            return None, "Högst %d stilar" % MAX_STYLES
+        out = {}
+        for item in given:
+            layer = str((item or {}).get("layer") or "") if isinstance(item, dict) else ""
+            qml = (item or {}).get("qml") if isinstance(item, dict) else None
+            if not re.match(r"^[\w .-]{1,80}$", layer) or not isinstance(qml, str) or not qml.lstrip().startswith("<") or len(qml.encode("utf-8")) > MAX_STYLE_BYTES:
+                return None, "En stil ska ha ett lagernamn och en QML-text"
+            out[layer] = qml
+        return out, None
 
     def start(self, body):
         app = str(body.get("app") or "")
         if app not in PROGRAMS:
-            return 400, {"error": "Okänt program: bryggan öppnar bara freecad eller bonsai"}
+            return 400, {"error": "Okänt program: bryggan öppnar bara freecad, bonsai eller qgis"}
         exe = self.programs.get(app)
         spec = PROGRAMS[app]
         if not exe:
@@ -1027,19 +1119,30 @@ class Edits:
             return 400, {"error": "Filen ska vara base64"}
         if not data:
             return 400, {"error": "Filen är tom"}
+        styles, bad = self.styles_of(body) if app == "qgis" else ({}, None)
+        if bad:
+            return 400, {"error": bad}
+        if app == "qgis" and not data.startswith(b"SQLite format 3\x00"):
+            return 400, {"error": "QGIS öppnar här bara en GeoPackage"}
         with self.lock:
             self.seq += 1
             eid = "e%d-%s" % (self.seq, secrets.token_hex(4))
         folder = os.path.join(self.root, eid)
-        path = os.path.join(folder, safe_name(body.get("name")))
+        path = os.path.join(folder, safe_name(body.get("name"), spec["ext"]))
         if os.path.commonpath([os.path.realpath(path), self.root]) != self.root or os.path.dirname(os.path.realpath(path)) != os.path.realpath(folder):
             return 400, {"error": "Filnamnet går inte att använda"}
         os.makedirs(folder)
         with open(path, "wb") as fh:
             fh.write(data)
+        qml = {}
+        for i, (layer, text) in enumerate(sorted(styles.items())):
+            qml[layer] = os.path.join(folder, "stil-%d.qml" % (i + 1))
+            with open(qml[layer], "w", encoding="utf-8") as fh:
+                fh.write(text)
         st = os.stat(path)
         try:
-            proc = self.launch(self.command(app, exe, path, folder), folder)
+            argv, env = self.command(app, exe, path, folder, qml)
+            proc = self.launch(argv, folder, env)
         except OSError as err:
             shutil.rmtree(folder, ignore_errors=True)
             return 500, {"error": "Kunde inte starta %s: %s" % (spec["label"], err)}
@@ -1093,7 +1196,12 @@ class Edits:
             saves, mtime, path = it["saves"], it["mtime"], it["path"]
         with open(path, "rb") as fh:
             data = fh.read()
-        return 200, {"name": os.path.basename(path), "saves": saves, "mtime": mtime, "size": len(data), "bytes": base64.b64encode(data).decode("ascii")}
+        # A GeoPackage's changes still in a -wal file beside it are not in the file (QGIS started elsewhere, or a copy open).
+        try:
+            wal = os.path.getsize(path + "-wal")
+        except OSError:
+            wal = 0
+        return 200, {"name": os.path.basename(path), "saves": saves, "mtime": mtime, "size": len(data), "wal": wal, "bytes": base64.b64encode(data).decode("ascii")}
 
     def close(self, eid):
         with self.lock:
@@ -1126,7 +1234,7 @@ class Bridge:
         self.allow_hosts = sorted({h.strip().lower() for h in (getattr(args, "allow_host", None) or []) if h.strip()})
         self.max_fetch = max(1, int(getattr(args, "max_fetch_mb", 50) or 50)) * 1024 * 1024
         self.commands = Commands() if getattr(args, "allow_commands", False) else None
-        self.edits = Edits({"freecad": getattr(args, "freecad", ""), "bonsai": getattr(args, "blender", "")}) if getattr(args, "allow_edit", False) else None
+        self.edits = Edits({"freecad": getattr(args, "freecad", ""), "bonsai": getattr(args, "blender", ""), "qgis": getattr(args, "qgis", "")}) if getattr(args, "allow_edit", False) else None
         self.log = []
         self.lock = threading.Lock()
 
@@ -1422,7 +1530,7 @@ def make_handler(bridge, token, allow_origins, server_box):
         def edits_allowed(self):
             if bridge.edits:
                 return True
-            self.send_json(403, {"error": "Bryggan startades utan --allow-edit: den öppnar inga modeller i andra program"})
+            self.send_json(403, {"error": "Bryggan startades utan --allow-edit: den öppnar inga filer i andra program"})
             return False
 
         def do_GET(self):
@@ -1470,7 +1578,7 @@ def make_handler(bridge, token, allow_origins, server_box):
                     if not self.edits_allowed():
                         return
                     if int(self.headers.get("Content-Length") or 0) > Edits.MAX_MB * 1024 * 1024 * 4 // 3 + 1024:
-                        self.send_json(413, {"error": "Modellen är större än %d MB" % Edits.MAX_MB})
+                        self.send_json(413, {"error": "Filen är större än %d MB" % Edits.MAX_MB})
                         return
                 b = self.body()
                 limit = min(int(b.get("limit") or bridge.max_rows), bridge.max_rows)
@@ -1547,7 +1655,7 @@ def main():
         print("Kommandon TILLÅTNA (--allow-commands): program på datorn kan köra appens kommandon när Styrning utifrån är på i appen.")
     if bridge.edits:
         found = ", ".join("%s: %s" % (PROGRAMS[app]["label"], path or "hittades inte (%s)" % PROGRAMS[app]["flag"]) for app, path in bridge.edits.programs.items())
-        print("Redigering TILLÅTEN (--allow-edit): appen kan öppna en modell i FreeCAD eller Blender med Bonsai. " + found)
+        print("Redigering TILLÅTEN (--allow-edit): appen kan öppna en modell i FreeCAD eller Blender med Bonsai, och en plan eller kartlager i QGIS. " + found)
         print("Arbetsmapp: " + bridge.edits.root)
     if not pyodbc:
         print("pyodbc saknas: ODBC-källor kräver det (pip install pyodbc).")

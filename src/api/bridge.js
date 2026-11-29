@@ -13,8 +13,9 @@
  * through api/runner like API datasets. As a go-between (F14.1, off until the user turns it on in Internetåtkomst) the
  * bridge fetches an https address for api/http when the service does not let the browser read its answer; the bridge
  * itself decides which hosts it reaches (--allow-host / -AllowHosts). Started with --allow-edit (-AllowEdit) it opens a model in
- * FreeCAD or Blender with Bonsai on the computer (POST /edit), tells how the edit stands (GET /edit/<id>) and hands back the saved
- * file (GET /edit/<id>/file); `editPrograms` reads from the description it gave which of the two it found.
+ * FreeCAD or Blender with Bonsai, or a plan or map layers as a GeoPackage in QGIS, on the computer (POST /edit), tells how the edit
+ * stands (GET /edit/<id>) and hands back the saved file (GET /edit/<id>/file); `editPrograms` reads from the description it gave
+ * which of the three it found.
  */
 (function () {
   'use strict';
@@ -302,21 +303,28 @@
       return new Response(empty ? null : fromBase64(out.body), { status: Number(out.status), statusText: String(out.statusText || ''), headers: out.headers || {} });
     }
 
-    // ---- a model opened in FreeCAD or Blender with Bonsai (--allow-edit) ----
+    // ---- a model opened in FreeCAD or Blender with Bonsai, a GeoPackage in QGIS (--allow-edit) ----
     /**
-     * Which of the two programs the connected bridge can open a model in, from the description it gave when it was connected or last
-     * read: {freecad, bonsai}, or null when no bridge is connected or it was started without --allow-edit. Nothing is asked of it.
-     * @returns {{freecad: boolean, bonsai: boolean}|null}
+     * Which of the three programs the connected bridge can open a file in, from the description it gave when it was connected or
+     * last read: {freecad, bonsai, qgis} (a bridge before 2.10.0 names no qgis), or null when no bridge is connected or it was
+     * started without --allow-edit. Nothing is asked of it.
+     * @returns {{freecad: boolean, bonsai: boolean, qgis: boolean}|null}
      */
     function editPrograms() {
       const e = connection() && infoCache ? infoCache.edit : null;
-      return e && typeof e === 'object' ? { freecad: !!e.freecad, bonsai: !!e.bonsai } : null;
+      return e && typeof e === 'object' ? { freecad: !!e.freecad, bonsai: !!e.bonsai, qgis: !!e.qgis } : null;
     }
     /**
-     * Open a model in a program on the computer: the bridge writes the file into its own work folder and starts the program.
-     * @param {'freecad'|'bonsai'} app @param {string} name the file's name @param {Uint8Array} bytes @returns {Promise<any>} the edit's state
+     * Open a file in a program on the computer: the bridge writes it into its own work folder and starts the program. For QGIS
+     * `styles` are QML styles per layer of the GeoPackage, which its startup script applies.
+     * @param {'freecad'|'bonsai'|'qgis'} app @param {string} name the file's name @param {Uint8Array} bytes
+     * @param {{styles?: Array<{layer: string, qml: string}>}} [extra] @returns {Promise<any>} the edit's state
      */
-    function editStart(app, name, bytes) { return call('/edit', { app, name, bytes: toBase64(bytes) }); }
+    function editStart(app, name, bytes, extra = {}) {
+      const body = { app, name, bytes: toBase64(bytes) };
+      if (app === 'qgis' && Array.isArray(extra.styles) && extra.styles.length) body.styles = extra.styles;
+      return call('/edit', body);
+    }
     /**
      * How an edit stands: {id, app, name, path, state: 'open'|'closed', closedBy, saves, mtime, size}. `ask: false` (the polling,
      * which nobody watches) asks nothing: only the consent for databases kept for good lets it through.
@@ -324,12 +332,13 @@
      */
     function editState(id, options = {}) { return call('/edit/' + encodeURIComponent(id), undefined, options); }
     /**
-     * The file as the program saved it last. @param {string} id @param {{ask?: boolean}} [options]
-     * @returns {Promise<{name: string, saves: number, mtime: string|null, size: number, bytes: Uint8Array}>}
+     * The file as the program saved it last, with `wal` the size of a GeoPackage's -wal file beside it (changes not in the file).
+     * @param {string} id @param {{ask?: boolean}} [options]
+     * @returns {Promise<{name: string, saves: number, mtime: string|null, size: number, wal: number, bytes: Uint8Array}>}
      */
     async function editFile(id, options = {}) {
       const r = await call('/edit/' + encodeURIComponent(id) + '/file', undefined, options);
-      return { name: String(r.name || ''), saves: Number(r.saves) || 0, mtime: r.mtime ? String(r.mtime) : null, size: Number(r.size) || 0, bytes: fromBase64(r.bytes) };
+      return { name: String(r.name || ''), saves: Number(r.saves) || 0, mtime: r.mtime ? String(r.mtime) : null, size: Number(r.size) || 0, wal: Number(r.wal) || 0, bytes: fromBase64(r.bytes) };
     }
     /** End an edit: the bridge forgets it, and removes its file once the program has ended. @param {string} id @param {{ask?: boolean}} [options] */
     function editClose(id, options = {}) { return call('/edit/' + encodeURIComponent(id) + '/close', {}, options); }

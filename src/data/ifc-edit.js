@@ -15,6 +15,8 @@
   D.define('data/ifc-edit', ['data/datasets', 'data/model', 'data/ifc-step'], (datasets, model, step) => {
     /** The two programs, by the names the bridge knows them. */
     const APPS = Object.freeze(['freecad', 'bonsai']);
+    /** True for a model these programs open: IFC, not DXF. @param {any} meta */
+    const handles = (meta) => !!meta && model.isModel(meta) && !model.isDxf(meta);
 
     /** The model dataset (IFC, not DXF) with its file, or the error the person can act on. @param {string} datasetId */
     async function modelFile(datasetId) {
@@ -68,6 +70,6 @@
       return datasets.get(datasetId);
     }
 
-    return { APPS, outgoing, check, adopt };
+    return { APPS, handles, outgoing, check, adopt };
   });
 })();

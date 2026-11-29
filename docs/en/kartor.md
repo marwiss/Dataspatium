@@ -246,6 +246,8 @@ legend are the same as in the plan view, see [Plans](planer.md#the-layers). Clic
 shows its attributes. The map has the same bars as [the map in Process](#the-map-in-process). Which layers show is kept per
 dataset, and the table is one button away.
 
+The map layers can be opened in QGIS through the bridge and taken back as a new version, see [Open in QGIS](planer.md#open-in-qgis).
+
 ## QGIS projects
 
 Drop a project file (`.qgs` or `.qgz`) in Import, preferably together with the data files (GeoPackage, GeoJSON,

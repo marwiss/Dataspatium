@@ -8,12 +8,13 @@ modes, PostGIS geometry as WKT, and the password that reaches the driver but nev
 fake of PyMongo's interface: collections, sampled fields, find with a filter and a projection, JSON commands, JavaScript refused,
 a pipeline that writes refused or approved, nested values as JSON and the address's password kept out of answers and the log.
 No database is started.
-Then the edits of a model in FreeCAD or Blender with Bonsai (--allow-edit) in this process, with the program's start stubbed so
-that no program runs: 403 without the flag, the cleaned file name inside the work folder, the commands the two programs get, the
-saves counted once they have settled, the saved file, the program's end and the close.
+Then the edits of a model in FreeCAD or Blender with Bonsai and of a GeoPackage in QGIS (--allow-edit) in this process, with the
+program's start stubbed so that no program runs: 403 without the flag, the cleaned file name inside the work folder, the commands
+the three programs get (QGIS with OGR_SQLITE_JOURNAL=DELETE and its startup script), the saves counted once they have settled,
+the saved file, the program's end and the close.
 Then it starts a bridge with --allow-commands and --allow-edit, registers a small catalog as the app would, answers the commands
 it is handed, and drives tools/dataspatium.py (list, run, cancel, plan and mcp) against it; its edits start this Python in
-place of FreeCAD and Blender, which ends at once without doing anything, and the check saves the file itself. Standard library
+place of FreeCAD, Blender and QGIS, which ends at once without doing anything, and the check saves the file itself. Standard library
 only.
 
 Usage:
@@ -481,6 +482,10 @@ def b64(data):
     return base64.b64encode(data).decode("ascii")
 
 
+# The head of a GeoPackage (an SQLite file): QGIS is handed nothing else.
+GPKG = b"SQLite format 3\x00" + bytes(84) + b"Dataspatium plan"
+
+
 def check_edits():
     """The edits in this process, through the bridge's HTTP handler, with the program's start stubbed: nothing is run."""
     spec = importlib.util.spec_from_file_location("db_bridge_edits_under_check", str(ROOT / "tools/db_bridge.py"))
@@ -496,7 +501,17 @@ def check_edits():
                 os.makedirs(os.path.join(tree, "pf", "Blender Foundation", "Blender " + v))
                 open(os.path.join(tree, "pf", "Blender Foundation", "Blender " + v, "blender.exe"), "wb").close()
             os.makedirs(os.path.join(tree, "ad", "Blender Foundation", "Blender", "4.5", "extensions", "blender_org", "bonsai"))
+            # Two QGIS: the long-term release 3.44 and 4.2; the newest is found, and a launcher given is its program beside it.
+            for v, exe in (("3.44.15", "qgis-ltr-bin.exe"), ("4.2.3", "qgis-bin.exe")):
+                os.makedirs(os.path.join(tree, "pf", "QGIS " + v, "bin"))
+                for name in (exe, exe.replace("-bin.exe", ".bat"), "qgis_process-qgis.bat"):
+                    open(os.path.join(tree, "pf", "QGIS " + v, "bin", name), "wb").close()
+            ltr = os.path.join(tree, "pf", "QGIS 3.44.15", "bin")
+            assert bridge_mod.find_program("qgis", os.path.join(ltr, "qgis-ltr.bat")) == os.path.join(ltr, "qgis-ltr-bin.exe"), "the launcher's program"
+            assert bridge_mod.find_program("qgis", os.path.join(ltr, "qgis_process-qgis.bat")) is None, "never a batch file"
             if os.name == "nt":
+                found = bridge_mod.find_program("qgis")
+                assert found and found.endswith(os.path.join("QGIS 4.2.3", "bin", "qgis-bin.exe")), ("the newest QGIS", found)
                 found = bridge_mod.find_program("bonsai")
                 assert found and os.path.basename(os.path.dirname(found)) == "Blender 4.5", found
                 os.rename(os.path.join(tree, "ad", "Blender Foundation", "Blender", "4.5"), os.path.join(tree, "ad", "Blender Foundation", "Blender", "4.4"))
@@ -518,24 +533,24 @@ def check_edits():
         def poll(self):
             return self.code
 
-    def launch(argv, cwd):
+    def launch(argv, cwd, env=None):
         if launched and launched[-1] == "fail":
             launched.pop()
             raise OSError("stand-in refused")
         p = FakeProgram()
-        launched.append((argv, cwd, p))
+        launched.append((argv, cwd, p, env))
         return p
 
     programs = tempfile.mkdtemp(prefix="check-edit-programs-")
     fake = {}
-    for app, file_name in (("freecad", "FreeCAD.exe"), ("blender", "blender")):
+    for app, file_name in (("freecad", "FreeCAD.exe"), ("blender", "blender"), ("qgis", "qgis-bin.exe")):
         fake[app] = os.path.join(programs, file_name)
         with open(fake[app], "wb") as fh:
             fh.write(b"not a program")
     servers, bridges = [], []
 
     def serve(**kw):
-        args = argparse.Namespace(allow_write=False, max_rows=1000, allow_host=None, max_fetch_mb=50, allow_commands=False, allow_edit=False, freecad="", blender="")
+        args = argparse.Namespace(allow_write=False, max_rows=1000, allow_host=None, max_fetch_mb=50, allow_commands=False, allow_edit=False, freecad="", blender="", qgis="")
         for k, v in kw.items():
             setattr(args, k, v)
         bridge = bridge_mod.Bridge(args)
@@ -560,17 +575,19 @@ def check_edits():
             assert status == 403 and "--allow-edit" in out["error"], (path, status, out)
         assert not launched, "nothing started"
 
-        bridge, call, base = serve(allow_edit=True, freecad=fake["freecad"], blender=fake["blender"])
+        bridge, call, base = serve(allow_edit=True, freecad=fake["freecad"], blender=fake["blender"], qgis=fake["qgis"])
         root = bridge.edits.root
         status, info = call("GET", "/")
-        assert info["edit"] == {"freecad": True, "bonsai": True}, info
+        assert info["edit"] == {"freecad": True, "bonsai": True, "qgis": True}, info
         # The wrong token, an unknown program, a file that is not base64 or empty: refused, nothing started.
         try:
             urllib.request.urlopen(urllib.request.Request(base + "/edit/e1-00000000", headers={"Authorization": "Bearer nej"}), timeout=5)
             raise AssertionError("no 401")
         except urllib.error.HTTPError as e:
             assert e.code == 401
-        for body, want in (({"app": "notepad", "bytes": b64(IFC)}, "freecad eller bonsai"), ({"app": "freecad", "bytes": "inte base64!"}, "base64"), ({"app": "freecad", "bytes": ""}, "tom")):
+        for body, want in (({"app": "notepad", "bytes": b64(IFC)}, "freecad, bonsai eller qgis"), ({"app": "freecad", "bytes": "inte base64!"}, "base64"), ({"app": "freecad", "bytes": ""}, "tom"),
+                           ({"app": "qgis", "bytes": b64(IFC)}, "GeoPackage"), ({"app": "qgis", "bytes": b64(GPKG), "styles": [{"layer": "../x", "qml": "<qgis/>"}]}, "stil"),
+                           ({"app": "qgis", "bytes": b64(GPKG), "styles": [{"layer": "yta", "qml": "inte xml"}]}, "stil"), ({"app": "qgis", "bytes": b64(GPKG), "styles": "<qgis/>"}, "stilar")):
             status, out = call("POST", "/edit", body)
             assert status == 400 and want in out["error"], (body, status, out)
         assert not launched, "nothing started"
@@ -582,8 +599,8 @@ def check_edits():
         assert os.path.commonpath([os.path.realpath(path), root]) == root and os.path.dirname(os.path.dirname(path)) == root, (path, root)
         with open(path, "rb") as fh:
             assert fh.read() == IFC
-        argv, cwd, program = launched[-1]
-        assert argv[0] == os.path.abspath(fake["freecad"]) and len(argv) == 2 and argv[1].endswith("oppna.FCMacro") and cwd == os.path.dirname(path), launched[-1]
+        argv, cwd, program, env = launched[-1]
+        assert argv[0] == os.path.abspath(fake["freecad"]) and len(argv) == 2 and argv[1].endswith("oppna.FCMacro") and cwd == os.path.dirname(path) and env is None, launched[-1]
         with open(argv[1], encoding="utf-8") as fh:
             macro = fh.read()
         assert 'activateWorkbench("BIMWorkbench")' in macro and "from nativeifc import ifc_import" in macro, macro
@@ -632,14 +649,46 @@ def check_edits():
         # Blender with Bonsai: one Python line that loads the file as Bonsai's project.
         status, st = call("POST", "/edit", {"app": "bonsai", "name": "Hus's modell", "bytes": b64(IFC)})
         assert status == 201 and st["name"] == "Hus_s modell.ifc", st
-        argv, _cwd, program = launched[-1]
-        assert argv[0] == os.path.abspath(fake["blender"]) and argv[1] == "--python-expr" and len(argv) == 3, argv
+        argv, _cwd, program, env = launched[-1]
+        assert argv[0] == os.path.abspath(fake["blender"]) and argv[1] == "--python-expr" and len(argv) == 3 and env is None, argv
         compile(argv[2], "expr", "exec")
         m = re.search(r"bpy\.ops\.bim\.load_project\(filepath=('(?:[^'\\]|\\.)*')\)", argv[2])
         assert m and ast.literal_eval(m.group(1)) == st["path"] and "bpy.app.timers.register" in argv[2], argv[2]
         # Closed while the program is open: the file stays for the program until it ends, then the stop removes it.
         status, out = call("POST", "/edit/%s/close" % st["id"], {})
         assert status == 200 and out["removed"] is False and os.path.exists(st["path"]), out
+        # QGIS: the GeoPackage under its cleaned name, QGIS started with OGR_SQLITE_JOURNAL=DELETE (a save writes the whole file, no
+        # -wal) and --code with a startup script that adds every layer, and a style the app sent for a layer as a QML file beside it.
+        qml = '<!DOCTYPE qgis><qgis version="3.44"><renderer-v2 type="singleSymbol"/></qgis>'
+        status, gq = call("POST", "/edit", {"app": "qgis", "name": "Plan <1>.GPKG", "bytes": b64(GPKG), "styles": [{"layer": "anvandning_yta", "qml": qml}]})
+        assert status == 201 and gq["name"] == "Plan _1_.gpkg" and gq["app"] == "qgis", (status, gq)
+        argv, cwd, qprogram, env = launched[-1]
+        assert argv[0] == os.path.abspath(fake["qgis"]) and argv[1] == "--code" and len(argv) == 3 and argv[2].endswith("oppna-qgis.py") and cwd == os.path.dirname(gq["path"]), argv
+        assert env == {"OGR_SQLITE_JOURNAL": "DELETE"}, env
+        with open(argv[2], encoding="utf-8") as fh:
+            script = fh.read()
+        compile(script, "oppna-qgis.py", "exec")
+        assert ast.literal_eval(re.search(r"^PATH = (.+)$", script, re.M).group(1)) == gq["path"], script
+        styles = ast.literal_eval(re.search(r"^STYLES = (.+)$", script, re.M).group(1))
+        assert list(styles) == ["anvandning_yta"] and os.path.dirname(styles["anvandning_yta"]) == cwd, styles
+        with open(styles["anvandning_yta"], encoding="utf-8") as fh:
+            assert fh.read() == qml
+        assert "ogr.Open(PATH)" in script and '"|layername=" + name' in script and "loadNamedStyle(qml)" in script and "QTimer.singleShot" in script, script
+        with open(gq["path"], "rb") as fh:
+            assert fh.read() == GPKG
+        # A save of the GeoPackage comes back whole; changes still in a -wal file beside it are told (wal: its size).
+        saved(gq["path"], GPKG + b" sparad")
+        status, out = call("GET", "/edit/%s/file" % gq["id"])
+        assert status == 200 and out["saves"] == 1 and base64.b64decode(out["bytes"]) == GPKG + b" sparad" and out["wal"] == 0, out
+        with open(gq["path"] + "-wal", "wb") as fh:
+            fh.write(b"x" * 32)
+        status, out = call("GET", "/edit/%s/file" % gq["id"])
+        assert status == 200 and out["wal"] == 32, out
+        qprogram.code = 0
+        status, out = call("POST", "/edit/%s/close" % gq["id"], {})
+        assert status == 200 and out["removed"] is True and not os.path.exists(cwd), out
+        for name, want in (("CON.gpkg", "karta.gpkg"), ("", "karta.gpkg"), ("Kv Väktaren.gpkg", "Kv Väktaren.gpkg")):
+            assert bridge_mod.safe_name(name, ".gpkg") == want, (name, bridge_mod.safe_name(name, ".gpkg"))
         program.code = 0
         bridge.edits.cleanup()
         assert not os.path.exists(st["path"]), "removed at the stop"
@@ -648,9 +697,11 @@ def check_edits():
         status, out = call("POST", "/edit", {"app": "freecad", "name": "Hus", "bytes": b64(IFC)})
         assert status == 500 and "FreeCAD" in out["error"] and not os.listdir(root), (status, out, os.listdir(root))
         # A program that is not on the computer is named with the flag that gives it.
-        _b, call2, _ = serve(allow_edit=True, freecad=os.path.join(programs, "saknas.exe"), blender=fake["blender"])
+        _b, call2, _ = serve(allow_edit=True, freecad=os.path.join(programs, "saknas.exe"), blender=fake["blender"], qgis=os.path.join(programs, "saknas-qgis.exe"))
         status, info = call2("GET", "/")
-        assert info["edit"] == {"freecad": False, "bonsai": True}, info
+        assert info["edit"] == {"freecad": False, "bonsai": True, "qgis": False}, info
+        status, out = call2("POST", "/edit", {"app": "qgis", "name": "Plan", "bytes": b64(GPKG)})
+        assert status == 409 and "--qgis" in out["error"], (status, out)
         status, out = call2("POST", "/edit", {"app": "freecad", "name": "Hus", "bytes": b64(IFC)})
         assert status == 409 and "--freecad" in out["error"], (status, out)
         _b.edits.cleanup()
@@ -669,23 +720,30 @@ def check_edits():
 
 
 def check_edits_live():
-    """The started bridge's edits, with this Python in place of FreeCAD and Blender: it starts, finds nothing to run and ends;
-    the check then saves the file as the program would, and fetches and closes it."""
+    """The started bridge's edits, with this Python in place of FreeCAD, Blender and QGIS: it starts, finds nothing to run and
+    ends; the check then saves the file as the program would, and fetches and closes it."""
     status, info = call("GET", "/")
-    assert info.get("edit") == {"freecad": True, "bonsai": True}, info
+    assert info.get("edit") == {"freecad": True, "bonsai": True, "qgis": True}, info
     status, out = call("POST", "/edit", {"app": "FreeCAD", "name": "Hus", "bytes": b64(IFC)})
-    assert status == 400 and "freecad eller bonsai" in out["error"], ("the app's names exactly", status, out)
+    assert status == 400 and "freecad, bonsai eller qgis" in out["error"], ("the app's names exactly", status, out)
+    status, out = call("POST", "/edit", {"app": "qgis", "name": "Hus", "bytes": b64(IFC)})
+    assert status == 400 and "GeoPackage" in out["error"], ("QGIS gets a GeoPackage only", status, out)
     seen = 0
-    for app in ("freecad", "bonsai"):
-        status, st = call("POST", "/edit", {"app": app, "name": "Hus <%s>" % app, "bytes": b64(IFC)})
-        assert status == 201 and st["state"] == "open" and st["name"] == "Hus _%s_.ifc" % app and os.path.isfile(st["path"]), (status, st)
+    for app in ("freecad", "bonsai", "qgis"):
+        data = GPKG if app == "qgis" else IFC
+        ext = ".gpkg" if app == "qgis" else ".ifc"
+        status, st = call("POST", "/edit", {"app": app, "name": "Hus <%s>" % app, "bytes": b64(data), "styles": [{"layer": "yta", "qml": "<qgis/>"}] if app == "qgis" else None})
+        assert status == 201 and st["state"] == "open" and st["name"] == "Hus _%s_%s" % (app, ext) and os.path.isfile(st["path"]), (status, st)
+        if app == "qgis":
+            folder = os.path.dirname(st["path"])
+            assert os.path.isfile(os.path.join(folder, "oppna-qgis.py")) and os.path.isfile(os.path.join(folder, "stil-1.qml")), os.listdir(folder)
         for _ in range(150):
             _, st = call("GET", "/edit/" + st["id"])
             if st["state"] == "closed":
                 break
             time.sleep(0.1)
         assert st["state"] == "closed" and st["closedBy"] == "program" and st["saves"] == 0, st
-        one = IFC.replace(b"'Hus'", ("'Hus %s'" % app).encode())
+        one = data + app.encode() if app == "qgis" else IFC.replace(b"'Hus'", ("'Hus %s'" % app).encode())
         saved(st["path"], one)
         _, st = call("GET", "/edit/" + st["id"])
         assert st["saves"] == 1 and st["size"] == len(one), st
@@ -724,16 +782,16 @@ def main():
                     time.sleep(0.2)
             assert status == 403 and "-AllowEdit" in out["error"], (status, out)
             _, info = call_at("http://127.0.0.1:%d" % bare, "GET", "/")
-            assert info["edit"] is False and info["version"] == "2.9.0", info
+            assert info["edit"] is False and info["version"] == "2.10.0", info
         finally:
             try:
                 call_at("http://127.0.0.1:%d" % bare, "POST", "/stop", {})
             except Exception:  # noqa: BLE001 - already gone
                 pass
             plain.wait(timeout=10)
-    # This Python stands in for FreeCAD and Blender: it starts, finds nothing to run and ends.
-    cmd = (ps + ["-Port", str(PORT), "-AllowCommands", "-AllowEdit", "-FreeCAD", sys.executable, "-Blender", sys.executable] if KIND == "ps"
-           else [sys.executable, "-I", str(ROOT / "tools/db_bridge.py"), "--port", str(PORT), "--token", TOKEN, "--allow-commands", "--allow-edit", "--freecad", sys.executable, "--blender", sys.executable])
+    # This Python stands in for FreeCAD, Blender and QGIS: it starts, finds nothing to run and ends.
+    cmd = (ps + ["-Port", str(PORT), "-AllowCommands", "-AllowEdit", "-FreeCAD", sys.executable, "-Blender", sys.executable, "-QGIS", sys.executable] if KIND == "ps"
+           else [sys.executable, "-I", str(ROOT / "tools/db_bridge.py"), "--port", str(PORT), "--token", TOKEN, "--allow-commands", "--allow-edit", "--freecad", sys.executable, "--blender", sys.executable, "--qgis", sys.executable])
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
     seen = []
     try:

@@ -173,22 +173,26 @@ godkänt eller det gått fem minuter.
 är vägen för andra program.
 `python tools/check_bridge.py` prövar kön, kommandoraden och MCP utan webbläsare.
 
-### Öppna modeller i FreeCAD och Bonsai
+### Öppna filer i FreeCAD, Bonsai och QGIS
 
-Startad med `--allow-edit` (`-AllowEdit`) kan bryggan öppna en IFC-modell från Bearbeta i FreeCAD eller i Blender med Bonsai på datorn
-och lämna tillbaka filen varje gång den sparas, som appen tar in som en ny version när du svarar ja (se
-[Öppna i FreeCAD och Bonsai](cad-bim.md#öppna-i-freecad-och-bonsai)). Bryggan letar efter programmen på de vanliga platserna i Windows,
-macOS och Linux; ett program på en annan plats anger du med `--freecad <sökväg>` och `--blender <sökväg>` (`-FreeCAD` och `-Blender`).
+Startad med `--allow-edit` (`-AllowEdit`) kan bryggan öppna en IFC-modell från Bearbeta i FreeCAD eller i Blender med Bonsai, och en
+plan eller ett kartlager som GeoPackage i QGIS, på datorn och lämna tillbaka filen varje gång den sparas, som appen tar in som en ny
+version när du svarar ja (se [Öppna i FreeCAD och Bonsai](cad-bim.md#öppna-i-freecad-och-bonsai) och
+[Öppna i QGIS](planer.md#öppna-i-qgis)). Bryggan letar efter programmen på de vanliga platserna i Windows, macOS och Linux och tar
+den nyaste QGIS när flera finns; ett program på en annan plats anger du med `--freecad <sökväg>`, `--blender <sökväg>` och
+`--qgis <sökväg>` (`-FreeCAD`, `-Blender` och `-QGIS`). En bat-fil startas aldrig: för `qgis.bat` tar bryggan `qgis-bin.exe` bredvid.
 När bryggan startar skriver den vilka program den hittade och var arbetsmappen ligger.
 
 ```
 python tools/db_bridge.py --allow-edit
 python tools/db_bridge.py --allow-edit --freecad "D:\Program\FreeCAD 1.0\bin\FreeCAD.exe"
+python tools/db_bridge.py --allow-edit --qgis "C:\Program Files\QGIS 3.44.15\bin\qgis-ltr-bin.exe"
 ```
 
-`POST /edit` {app: `freecad` eller `bonsai`, name, bytes} skriver filen i en egen mapp under arbetsmappen och startar programmet,
-`GET /edit/<id>` ger läget (öppen eller stängd, sparad n gånger med tid och storlek), `GET /edit/<id>/file` den sparade filen och
-`POST /edit/<id>/close` avslutar redigeringen. Utan flaggan svarar vägarna 403.
+`POST /edit` {app: `freecad`, `bonsai` eller `qgis`, name, bytes, och för QGIS valfritt styles: [{layer, qml}]} skriver filen i en
+egen mapp under arbetsmappen och startar programmet; QGIS får `OGR_SQLITE_JOURNAL=DELETE` och ett startskript (`--code`) som lägger
+till filens lager. `GET /edit/<id>` ger läget (öppen eller stängd, sparad n gånger med tid och storlek), `GET /edit/<id>/file` den
+sparade filen (med storleken på en `-wal`-fil bredvid, `wal`) och `POST /edit/<id>/close` avslutar redigeringen. Utan flaggan svarar vägarna 403.
 `python tools/check_bridge.py edits` prövar dem utan att starta något program.
 
 ### Säkerhet
@@ -202,8 +206,8 @@ python tools/db_bridge.py --allow-edit --freecad "D:\Program\FreeCAD 1.0\bin\Fre
 - Token och lösenord lagras bara i sessionen eller krypterat med lösenfras, aldrig i klartext och aldrig i delade
   konfigurationer. Lösenordet till en databas lämnar appen bara i anropet till bryggan på 127.0.0.1 och stannar i bryggans
   process; om en drivrutin upprepar det i ett felmeddelande tar både bryggan och appen bort det.
-- Med `--allow-edit` startar bryggan bara FreeCAD eller Blender, utan skal och med en fast kommandorad; appen väljer bara mellan de två
-  och kan aldrig ange ett program, ett kommando eller en sökväg. Filnamnet rensas, filen skrivs bara i bryggans arbetsmapp, och
+- Med `--allow-edit` startar bryggan bara FreeCAD, Blender eller QGIS, utan skal och med en fast kommandorad; appen väljer bara mellan de
+  tre och kan aldrig ange ett program, ett kommando eller en sökväg. Filnamnet rensas, filen skrivs bara i bryggans arbetsmapp, och
   bryggan stänger aldrig programmet.
 
 ### Felsökning

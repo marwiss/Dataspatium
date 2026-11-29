@@ -171,25 +171,9 @@
      * @returns {Promise<{files: Array<{name: string, role: string, bytes: Uint8Array}>, title: string}>}
      */
     async function build(id) {
-      const x = /** @type {any} */ (await read(id));
-      const title = str(x.info.namn) || str(x.meta.name);
-      const own = plan.normId(x.info.objektid);
-      x.planId = braced(own || planEdit.newId());
+      const x = await prepare(id);
+      const { title, docSections } = x;
       const byRole = (role) => x.files.filter((f) => f.kind === role).map((f) => f.name);
-      // The documents: every one the sections are in (a name that is not a Word file's gets its ending), the text document first.
-      const counted = new Map();
-      for (const s of x.sections) if (s.dokument) counted.set(s.dokument, (counted.get(s.dokument) || 0) + 1);
-      const asDocx = (name) => (/\.docx$/i.test(name) ? name : name + '.docx');
-      x.mainDoc = asDocx(byRole('textdokument')[0] || Array.from(counted.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] || planEdit.DEFAULT_DOCUMENT);
-      x.docOf = (s) => asDocx(s.dokument || x.mainDoc);
-      const docSections = new Map();
-      for (const s of x.sections) { const d = x.docOf(s); if (!docSections.has(d)) docSections.set(d, []); docSections.get(d).push(s); }
-      // A dokumentreferens for the text document and for every document a link points into (data/plan-delivery gives a document
-      // the role of text document by them, the others are appendices).
-      x.docs = new Map();
-      const linked = new Set(x.links.map((l) => { const s = x.sections.find((q) => q.avsnitt === l.avsnitt && q.dokument === l.dokument) || x.sections.find((q) => q.avsnitt === l.avsnitt); return s ? x.docOf(s) : x.mainDoc; }));
-      const present = new Set(Array.from(docSections.keys()).concat(byRole('textdokument')));
-      for (const d of [x.mainDoc].concat(Array.from(docSections.keys()))) if (present.has(d) && (d === x.mainDoc || linked.has(d)) && !x.docs.has(d)) x.docs.set(d, braced(planEdit.newId()));
       const used = new Set();
       const out = [];
       const lib = docSections.size ? await office.ensureDocx() : null;
@@ -209,6 +193,40 @@
       return { files: out, title };
     }
     /**
+     * The plan map alone, as the delivery's GeoPackage (PLAN 22 a: the plan opened in QGIS), with `sent` the rows it holds by objektid
+     * (an underlag's rows are no part of it). @param {string} id @returns {Promise<{bytes: Uint8Array, sent: string[]}>}
+     */
+    async function planMap(id) {
+      const x = await prepare(id);
+      return { bytes: await geoPackage(x), sent: x.rows.filter((r) => str(r.tema) !== 'underlag').map((r) => str(r.objektid)) };
+    }
+    /**
+     * What `read` gave, with the plan's id in braces, its documents (the text document first) and a dokumentreferens for the text
+     * document and every document a link points into. @param {string} id
+     */
+    async function prepare(id) {
+      const x = /** @type {any} */ (await read(id));
+      const title = str(x.info.namn) || str(x.meta.name);
+      const own = plan.normId(x.info.objektid);
+      x.planId = braced(own || planEdit.newId());
+      const byRole = (role) => x.files.filter((f) => f.kind === role).map((f) => f.name);
+      // The documents: every one the sections are in (a name that is not a Word file's gets its ending), the text document first.
+      const counted = new Map();
+      for (const s of x.sections) if (s.dokument) counted.set(s.dokument, (counted.get(s.dokument) || 0) + 1);
+      const asDocx = (name) => (/\.docx$/i.test(name) ? name : name + '.docx');
+      x.mainDoc = asDocx(byRole('textdokument')[0] || Array.from(counted.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] || planEdit.DEFAULT_DOCUMENT);
+      x.docOf = (s) => asDocx(s.dokument || x.mainDoc);
+      const docSections = new Map();
+      for (const s of x.sections) { const d = x.docOf(s); if (!docSections.has(d)) docSections.set(d, []); docSections.get(d).push(s); }
+      // A dokumentreferens for the text document and for every document a link points into (data/plan-delivery gives a document
+      // the role of text document by them, the others are appendices).
+      x.docs = new Map();
+      const linked = new Set(x.links.map((l) => { const s = x.sections.find((q) => q.avsnitt === l.avsnitt && q.dokument === l.dokument) || x.sections.find((q) => q.avsnitt === l.avsnitt); return s ? x.docOf(s) : x.mainDoc; }));
+      const present = new Set(Array.from(docSections.keys()).concat(byRole('textdokument')));
+      for (const d of [x.mainDoc].concat(Array.from(docSections.keys()))) if (present.has(d) && (d === x.mainDoc || linked.has(d)) && !x.docs.has(d)) x.docs.set(d, braced(planEdit.newId()));
+      return Object.assign(x, { title, docSections });
+    }
+    /**
      * The delivery as a ZIP, its files at the top. @param {string} id @returns {Promise<Blob>}
      */
     async function toZip(id) {
@@ -218,6 +236,6 @@
       return zip.createZip(entries);
     }
 
-    return { build, toZip, braced };
+    return { build, toZip, planMap, braced };
   });
 })();
