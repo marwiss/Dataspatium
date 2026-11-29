@@ -34,6 +34,8 @@
     /** A pointer event at a point [lon, lat] of the map, as a mouse makes it. */
     function pointer(view, type, lonLat, extra = {}) {
       const map = view.handle.map; const vp = map.getViewport();
+      // A frame drawn now: a browser window in the background draws none on its own (no animation frames), and the pixel needs one.
+      if (!map.getPixelFromCoordinate(map.getView().getCenter())) map.renderSync();
       const px = map.getPixelFromCoordinate(view.handle.toMap(lonLat));
       const r = vp.getBoundingClientRect();
       const ev = new PointerEvent(type, Object.assign({ bubbles: true, cancelable: true, composed: true, clientX: r.left + px[0], clientY: r.top + px[1], pointerId: 7, pointerType: 'mouse', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, view: window }, extra));

@@ -33,10 +33,13 @@
         const def = !this.hasAttribute('closed');
         const read = () => (def ? mem.isOpen(id) : !mem.isOpen(id));
         this.details.open = mem ? read() : def;
-        if (mem) mem.ready.then(() => { if (this.details) this.details.open = read(); });
+        // The memory is read from the browser once per key; a fold made before it is read wins over it.
+        let byHand = false;
+        summary.addEventListener('click', () => { byHand = true; });
+        if (mem) mem.ready.then(() => { if (this.details && !byHand) this.details.open = read(); });
         this.details.addEventListener('toggle', () => {
           this.toggleAttribute('data-open', this.details.open);
-          if (mem) mem.setOpen(id, def ? this.details.open : !this.details.open);
+          if (mem && byHand) mem.setOpen(id, def ? this.details.open : !this.details.open);
           this.emit('dm-toggle', { open: this.details.open });
         });
         this.toggleAttribute('data-open', this.details.open);

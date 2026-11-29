@@ -95,7 +95,7 @@
         } finally { pv.close(); }
       });
       assert.equal(workers.length, 0, 'no worker made: ' + workers.join(', '));
-      assert.ok(!requests.some((u) => /maptiler|epsg\.io|\/epsg\//i.test(u)), 'no EPSG lookup: ' + requests.join(', '));
+      assert.ok(!requests.some((u) => /maptiler|epsg\.io|spatialreference|\/epsg\//i.test(u)), 'no lookup of a code: ' + requests.join(', '));
       assert.equal(fromOl.length, 0, 'no request from the code of OpenLayers: ' + fromOl.join(', '));
     } finally { globalThis.Worker = RealWorker; globalThis.fetch = realFetch; XMLHttpRequest.prototype.open = realOpen; }
     return 'ok';

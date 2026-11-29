@@ -5,8 +5,8 @@
  * (vendor/ol/ol.js, global `ol`, BSD-2-Clause) and proj4 loaded on first use, the app's own grids registered with proj4 from the
  * same parameters as data/geo's conversion, and the background maps of viz/leaflet (OpenStreetMap, OGC API – Tiles, a WMS, an
  * orthophoto in the grids its service offers) as OpenLayers layers, after the same consent. The build also holds Blob workers
- * (WebGL, the Raster source) and MapTiler's EPSG lookup over the net; the app uses neither: the lookup is switched off here, no
- * WebGL layer or Raster source is made, and tests/ol-plan.test.js guards both. There is no ol.css in dist/: the controls get the
+ * (WebGL, the Raster source) and lookups of coordinate systems over the net (spatialreference.org, MapTiler); the app uses neither:
+ * the lookups are switched off here, no WebGL layer or Raster source is made, and tests/ol-plan.test.js guards both. There is no ol.css in dist/: the controls get the
  * app's own rules with tokens (ui/shell/shell.css, `.dm-ol`).
  */
 (function () {
@@ -30,8 +30,11 @@
           .then(() => (g.ol && g.ol.Map ? null : D.assets.loadVendorScript(VENDOR)))
           .then(() => {
             if (!g.ol || !g.ol.Map || !g.proj4) throw new Error(D.t('map.err.load.ol'));
-            // No EPSG lookup over the net (MapTiler): a grid the app does not know is not drawn in.
-            if (g.ol.proj.proj4.setEPSGLookup) g.ol.proj.proj4.setEPSGLookup(() => Promise.reject(new Error('no EPSG lookup')));
+            // No lookup of a code over the net: a grid the app does not know is not drawn in.
+            // OpenLayers 10 looks codes up at spatialreference.org (setProjectionCodeLookup) and, before, at MapTiler (setEPSGLookup).
+            const refuse = () => Promise.reject(new Error('no projection lookup'));
+            if (g.ol.proj.proj4.setProjectionCodeLookup) g.ol.proj.proj4.setProjectionCodeLookup(refuse);
+            if (g.ol.proj.proj4.setEPSGLookup) g.ol.proj.proj4.setEPSGLookup(refuse);
             g.ol.proj.proj4.register(g.proj4);
             return g.ol;
           })

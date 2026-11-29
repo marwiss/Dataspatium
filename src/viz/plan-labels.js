@@ -52,16 +52,18 @@
      * @param {Array<{id: string, block: any, px: number[][][], anchor: number[], area: number}>} cands blocks with their area's rings
      *   and pole in screen pixels
      * @param {{w: number, h: number}} view the map's size in CSS pixels
-     * @param {{tol?: number, maxDist?: number, maxFill?: number, pad?: number, maxLeaderShare?: number}} [opt]
+     * @param {{tol?: number, maxDist?: number, maxFill?: number, pad?: number, maxLeaderShare?: number, minArea?: number}} [opt] minArea: an
+     *   area smaller than this on screen (px²) cannot be pointed at, so its designation cannot be read
      * @returns {{ok: boolean, reason?: string, placed: any[], inside: number, leaders: number}}
      */
     function place(cands, view, opt = {}) {
       const tol = opt.tol ?? 0.1; const maxDist = opt.maxDist ?? 60; const maxFill = opt.maxFill ?? 0.45; const pad = opt.pad ?? 1;
-      const maxLeaderShare = opt.maxLeaderShare ?? 0.5;
+      const maxLeaderShare = opt.maxLeaderShare ?? 0.5; const minArea = opt.minArea ?? 36;
       const items = cands.map((c) => { const l = symbols.layout(c.block); return Object.assign({ w: l.w + 2 * pad, h: l.h + 2 * pad }, c); });
       // Blocks that together would cover more than maxFill of the map cannot all be read.
       const fill = items.reduce((s, c) => s + c.w * c.h, 0);
       if (fill > maxFill * view.w * view.h) return { ok: false, reason: 'dense', placed: [], inside: 0, leaders: 0 };
+      if (items.some((c) => c.area < minArea)) return { ok: false, reason: 'small', placed: [], inside: 0, leaders: 0 };
       const CELL = 64; const grid = new Map(); const placed = [];
       const cells = (b, fn) => { for (let gx = Math.floor(b.x0 / CELL); gx <= Math.floor(b.x1 / CELL); gx++) for (let gy = Math.floor(b.y0 / CELL); gy <= Math.floor(b.y1 / CELL); gy++) fn(gx + ':' + gy); };
       const free = (b) => {
@@ -109,9 +111,9 @@
         }
         if (!done) return { ok: false, reason: 'room', placed: [], inside, leaders: placed.length - inside };
       }
-      // A map where most blocks hang on leader lines is not readable either (B-85.1's middle way).
+      // A map where most blocks hang on leader lines is not readable either (B-85.1's middle way); a single block may.
       const leaders = placed.length - inside;
-      if (placed.length > 4 && leaders > maxLeaderShare * placed.length) return { ok: false, reason: 'leaders', placed: [], inside, leaders };
+      if (placed.length > 1 && leaders > maxLeaderShare * placed.length) return { ok: false, reason: 'leaders', placed: [], inside, leaders };
       return { ok: true, placed, inside, leaders };
     }
     /**

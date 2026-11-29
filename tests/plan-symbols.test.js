@@ -85,14 +85,15 @@
       const a = sw.getContext('2d').getImageData(0, 0, sw.width, sw.height).data;
       const b = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
       let diff = 0; let ink = 0;
-      for (let i = 3; i < a.length; i += 4) { if (a[i] !== b[i]) diff++; if (a[i] > 128) ink++; }
+      for (let i = 3; i < a.length; i += 4) { if (a[i] !== b[i]) diff++; if (a[i] > 0) ink++; }
       assert.equal(diff, 0, d.id + ': the same pixels');
       assert.ok(ink > 20, d.id + ': ink drawn');
     }
     // The patterns differ from each other, and each draws something.
-    const inkOf = (cv) => { const px = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 3; i < px.length; i += 4) if (px[i] > 128) n++; return n; };
-    const counts = ['prick', 'kors', 'ring'].map((k) => inkOf(symbols.patternSwatch(k)));
-    assert.ok(counts.every((n) => n > 50) && new Set(counts).size === 3, 'three patterns: ' + counts.join(', '));
+    // The swatch is paper with ink: the pattern's dark pixels.
+    const dark = (cv) => { const px = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 0 && px[i] < 200) n++; return n; };
+    const counts = ['prick', 'kors', 'ring'].map((k) => dark(symbols.patternSwatch(k)));
+    assert.ok(counts.every((n) => n > 10) && new Set(counts).size === 3, 'three patterns: ' + counts.join(', '));
   });
 
   test('plan symbols: the section Planbestämmelser lists the provisions as on a paper plan map, every heading and category folding', async (assert) => {

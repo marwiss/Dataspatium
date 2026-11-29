@@ -198,7 +198,8 @@
       function refreshLabels() {
         labelSource.clear(true);
         const size = map.getSize();
-        if (!state.labels || !size || !size[0]) { message.hidden = true; el.setAttribute('data-plan-labels', '0/0'); return null; }
+        // Not before the map has drawn a frame (no pixels yet), and never after it was taken down.
+        if (!state.labels || !size || !size[0] || !map.getTargetElement() || map.getPixelFromCoordinate(view.getCenter()) === null) { message.hidden = true; el.setAttribute('data-plan-labels', '0/0'); return null; }
         const box = { w: size[0], h: size[1] };
         const ext = view.calculateExtent(size);
         const toPx = (c) => map.getPixelFromCoordinate(c);

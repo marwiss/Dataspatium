@@ -585,8 +585,7 @@
         assert.ok(links.querySelector('[data-plan-links-why]').textContent.includes(t('plan.links.why.notable')), 'and says why');
         assert.ok(links.querySelector('[data-plan-relink]'), 'with Läs kopplingarna igen');
         // A rectangle over all three chooses them; the union is still nothing, and that is said.
-        const L = /** @type {any} */ (globalThis).L;
-        pv.view.selectBox(L.latLngBounds([58.49, 15.99], [58.52, 16.06]));
+        pv.view.selectBox(extentOf(pv.view, [15.99, 58.49], [16.06, 58.52]));
         await waitFor(() => pv.where.right.querySelector('[data-plan-picked="3"]') && pv.where.right.querySelector('[data-plan-object-note="plan.sections.object.nolinks"]'), 3000, 'three chosen, no links');
       } finally { pv.close(); }
     });
