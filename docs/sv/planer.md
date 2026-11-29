@@ -45,7 +45,7 @@ bestämmelse. En geodatakälla med de lagren, och källan *Lantmäteriet geodata
    *Prästbordet* eller *22-HAV-1125*. Listan under rutan visar träffarna medan du skriver: beteckning, namn, status och
    datum (laga kraft, annars påbörjad). Sökningen skickas när du gjort en kort paus, och en ny tangent stoppar sökningen
    före den, så att tjänsten inte får en fråga per tangent. Retur söker direkt, utan text efter de första planerna; hos
-   geodataplattformen kan du också välja en kommun bredvid rutan.
+   geodataplattformen kan du också välja en kommun bredvid rutan; kommunerna står med namn i bokstavsordning.
 2. Välj en plan i listan (piltangenterna och Retur fungerar också). Planens uppgifter visas i **Egenskaper** till höger:
    beteckning, namn, status, datum och kommun. I ett smalt fönster öppnas Egenskaper som ett flak.
 3. **Hämta hela planen** hämtar planområdet och alla bestämmelser och sparar dem som en detaljplan med Boverkets färger och

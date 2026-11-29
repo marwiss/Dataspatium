@@ -387,6 +387,12 @@
       serve('tests/geo/ngp/nedladdning/v1/asset/' + A_ID, () => SPEC());
       secrets.set(connector.id, { clientId: 'konsumentnyckel', clientSecret: 'konsumenthemlighet' });
       assert.equal(ngp.kindOf(connector), 'api'); assert.deepEqual(ngp.municipalities(connector), [{ id: '2882', name: 'Österhamns kommun' }]);
+      // The API names its collections by the municipality's code: the menu shows the name, in name order (2580 Luleå, 0114 Upplands Väsby).
+      await ngp.townNames();
+      const coded = Object.assign({}, connector, { endpoints: connector.endpoints.concat([
+        { id: 'collection-0114', name: '0114', method: 'GET', path: '/collections/0114/items', params: [], response: { format: 'geojson' } },
+        { id: 'collection-2580', name: '2580', method: 'GET', path: '/collections/2580/items', params: [], response: { format: 'geojson' } }]) });
+      assert.deepEqual(ngp.municipalities(coded), [{ id: '2580', name: 'Luleå' }, { id: '0114', name: 'Upplands Väsby' }, { id: '2882', name: 'Österhamns kommun' }], 'by name, the unknown code kept with its own name');
       let message = '';
       try { await ngp.searchApi(connector, '  '); } catch (err) { message = err.message; }
       assert.equal(message, t('plan.whole.need'), 'a term or a municipality');

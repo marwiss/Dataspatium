@@ -172,6 +172,8 @@
       }
       function destroy() { stopSearch(); cancel(); }
       renderList(); renderCard();
+      // The NGP API names its municipalities by code: the names come from the app's own municipality borders, then drawn again.
+      if (kind === 'api') ngp.townNames().then(() => { renderList(); renderCard(); });
       return { MIN_CHARS, PAUSE_MS, state, statusEl, listEl, cardEl, townSelect, schedule, search, setCollection, choose, fetchPlan, cancel, renderList, renderCard, destroy };
     }
     return { create, MIN_CHARS, PAUSE_MS };

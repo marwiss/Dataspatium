@@ -45,7 +45,7 @@ the layers yourself:
    for example *Prästbordet* or *22-HAV-1125*. The list below the box shows the hits as you type: designation, name, status
    and date (in force, else started). The search is sent when you pause briefly, and a new key stops the search before it,
    so the service does not get one request per key. Enter searches at once, without text for the first plans; on the
-   geodata platform you can also choose a municipality beside the box.
+   geodata platform you can also choose a municipality beside the box; the municipalities are listed by name in alphabetical order.
 2. Choose a plan in the list (the arrow keys and Enter work too). The plan's facts appear in **Properties** on the right:
    designation, name, status, date and municipality. In a narrow window Properties opens as a sheet.
 3. **Fetch the whole plan** fetches the plan area and every provision and keeps them as a detailed plan with Boverket's

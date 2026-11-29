@@ -49,9 +49,32 @@
     }
     /** 'wfs', 'api' or '' for a source: whether, and how, it offers whole detailed plans. @param {any} connector */
     function kindOf(connector) { return isApi(connector) ? 'api' : wfsLayers(connector) ? 'wfs' : ''; }
-    /** The municipalities of the NGP API: its collections (one per municipality) as {id, name}. @param {any} connector */
+    /** Municipality code to name, from SCB's municipality borders the app already has (presets/geo/kommuner.geojson); null until read. */
+    let TOWNS = null;
+    /**
+     * Read the municipalities' names once (the NGP API names its collections by the four-digit code). Never rejects: without the
+     * file the codes stay. @returns {Promise<Map<string, string>>}
+     */
+    async function townNames() {
+      if (TOWNS) return TOWNS;
+      const names = new Map();
+      try {
+        const gj = JSON.parse(await D.assets.loadText('presets/geo/kommuner.geojson'));
+        for (const f of (gj && gj.features) || []) { const p = f && f.properties; if (p && /^\d{4}$/.test(str(p.kommunkod)) && p.kommun) names.set(str(p.kommunkod), str(p.kommun)); }
+      } catch (err) { D.log('ngp-plans', 'municipality names not read', err); }
+      TOWNS = names;
+      return TOWNS;
+    }
+    /**
+     * The municipalities of the NGP API: its collections (one per municipality) as {id, name}, named by the municipality when its code
+     * is known (townNames, read first), and then in name order. @param {any} connector
+     */
     function municipalities(connector) {
-      return geodata.layerEndpoints(connector).map((e) => { const m = /^\/collections\/([^/]+)\/items$/.exec(str(e.path)); return m ? { id: decodeURIComponent(m[1]), name: e.name } : null; }).filter(Boolean);
+      const list = geodata.layerEndpoints(connector).map((e) => { const m = /^\/collections\/([^/]+)\/items$/.exec(str(e.path)); return m ? { id: decodeURIComponent(m[1]), name: e.name } : null; }).filter(Boolean);
+      if (!TOWNS || !TOWNS.size) return list;
+      const named = list.map((m) => (TOWNS.has(m.id) ? { id: m.id, name: TOWNS.get(m.id) } : m));
+      const order = new Intl.Collator('sv');
+      return named.sort((a, b) => order.compare(a.name, b.name));
     }
 
     // ---- WFS filters ----------------------------------------------------------------------------------------------
@@ -274,6 +297,6 @@
     /** Search a source for plans: the WFS's plan layer or the API. @param {any} connector @param {string} text @param {{collection?: string, signal?: AbortSignal}} [options] */
     function search(connector, text, options = {}) { return isApi(connector) ? searchApi(connector, text, options) : searchWfs(connector, text, options); }
 
-    return { LIST, CRS84, kindOf, wfsLayers, isApi, municipalities, filterModes, searchValues, idValues, search, searchWfs, searchApi, fetchWfs, fetchApi, fetchPlan, assetOf };
+    return { LIST, CRS84, kindOf, wfsLayers, isApi, municipalities, townNames, filterModes, searchValues, idValues, search, searchWfs, searchApi, fetchWfs, fetchApi, fetchPlan, assetOf };
   });
 })();
