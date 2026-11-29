@@ -97,10 +97,17 @@ if ($AllowCommands) { Write-Output "Kommandon TILLÅTNA (-AllowCommands): progra
 # ---- a model opened in FreeCAD or Blender with Bonsai (-AllowEdit) ----
 # The app names one of the two ("freecad" or "bonsai"), never a program, a command or a path.
 function Get-NaturalKey([string]$s) { return [regex]::Replace($s.ToLowerInvariant(), '\d+', { param($m) $m.Value.PadLeft(10, '0') }) }
-function Find-Program([string]$given, [string[]]$places, [string[]]$commands) {
+# Whether the Blender at a path has Bonsai among its extensions or add-ons, by its version's user folder; a newer Blender may not.
+function Test-Bonsai([string]$exe) {
+  $m = [regex]::Match((Split-Path -Parent $exe), '(\d+\.\d+)'); if (-not $m.Success) { return $false }
+  $root = Join-Path ([Environment]::GetFolderPath('ApplicationData')) ('Blender Foundation\Blender\' + $m.Groups[1].Value)
+  return [bool](@(Get-ChildItem -Path (Join-Path $root 'extensions\*\bonsai') -Directory -ErrorAction SilentlyContinue).Count -or (Test-Path -LiteralPath (Join-Path $root 'scripts\addons\bonsai')))
+}
+function Find-Program([string]$given, [string[]]$places, [string[]]$commands, [switch]$Bonsai) {
   if ($given) { if (Test-Path -LiteralPath $given -PathType Leaf) { return (Resolve-Path -LiteralPath $given).Path }; return $null }
   foreach ($p in $places) {
     $hit = @(Get-ChildItem -Path $p -ErrorAction SilentlyContinue | Sort-Object { Get-NaturalKey $_.FullName } -Descending)
+    if ($Bonsai -and $hit.Count -gt 1) { $with = @($hit | Where-Object { Test-Bonsai $_.FullName }); if ($with.Count -gt 0) { $hit = $with } }
     if ($hit.Count -gt 0) { return $hit[0].FullName }
   }
   foreach ($c in $commands) { $cmd = @(Get-Command $c -CommandType Application -ErrorAction SilentlyContinue); if ($cmd.Count -gt 0) { return $cmd[0].Path } }
@@ -114,7 +121,7 @@ $Edits = @{ Root = $null; Items = @{}; Seq = 0 }
 if ($AllowEdit) {
   $pf = [Environment]::GetFolderPath("ProgramFiles"); $la = [Environment]::GetFolderPath("LocalApplicationData")
   $EditApps.freecad.path = Find-Program $FreeCAD @((Join-Path $pf "FreeCAD*\bin\FreeCAD.exe"), (Join-Path $la "Programs\FreeCAD*\bin\FreeCAD.exe")) @("FreeCAD.exe", "freecad")
-  $EditApps.bonsai.path = Find-Program $Blender @((Join-Path $pf "Blender Foundation\Blender*\blender.exe")) @("blender.exe", "blender")
+  $EditApps.bonsai.path = Find-Program $Blender @((Join-Path $pf "Blender Foundation\Blender*\blender.exe")) @("blender.exe", "blender") -Bonsai
   $Edits.Root = Join-Path ([IO.Path]::GetTempPath()) ("dataspatium-edit-" + [Guid]::NewGuid().ToString("N").Substring(0, 10))
   [void](New-Item -ItemType Directory -Path $Edits.Root)
   $Edits.Root = (Resolve-Path -LiteralPath $Edits.Root).Path
@@ -124,14 +131,38 @@ if ($AllowEdit) {
 }
 $FreeCadMacro = @'
 # Dataspatium: opens the model with the BIM workbench (NativeIFC) of FreeCAD 1.x.
+import sys
 import FreeCAD
 import FreeCADGui
+PATH = {0}
 try:
     FreeCADGui.activateWorkbench("BIMWorkbench")
 except Exception as err:
-    FreeCAD.Console.PrintWarning("Dataspatium: the BIM workbench did not start: %s\n" % err)
-from nativeifc import ifc_import
-ifc_import.open({0})
+    FreeCAD.Console.PrintWarning("Dataspatium: BIM-bänken startade inte: " + str(err) + "\n")
+
+
+def dm_open():
+    from nativeifc import ifc_import
+    ifc_import.open(PATH)
+
+
+try:
+    dm_open()
+except ImportError as err:
+    # FreeCAD's own IfcOpenShell may lack a part NativeIFC needs (FreeCAD 1.0.1: typing_extensions); its update asks before it installs.
+    FreeCAD.Console.PrintWarning("Dataspatium: NativeIFC startade inte: " + str(err) + "\n")
+    from PySide import QtGui
+    QtGui.QMessageBox.warning(None, "Dataspatium", "FreeCAD kunde inte öppna modellen med NativeIFC: " + str(err) + "\n\nFreeCAD:s egen uppdatering av IfcOpenShell kommer nu; efter den öppnas modellen igen. Filen: " + PATH)
+    try:
+        FreeCADGui.runCommand("IFC_UpdateIOS")
+    except Exception as cmd_err:
+        FreeCAD.Console.PrintWarning("Dataspatium: IfcOpenShell update startade inte: " + str(cmd_err) + "\n")
+    for name in [n for n in list(sys.modules) if n in ("ifcopenshell", "nativeifc") or n.startswith(("ifcopenshell.", "nativeifc."))]:
+        del sys.modules[name]
+    try:
+        dm_open()
+    except Exception as again:
+        QtGui.QMessageBox.warning(None, "Dataspatium", "Modellen öppnades inte: " + str(again) + "\n\nÖppna den för hand med Arkiv > Öppna: " + PATH)
 '@
 $BlenderExpr = "import bpy; bpy.app.timers.register(lambda: bpy.ops.bim.load_project(filepath={0}) and None, first_interval=1.0)"
 # A Python string literal in single quotes, as the Python bridge writes it.

@@ -449,8 +449,10 @@ vanliga tabellformaten för `data`. Diagram av modeller exporteras som PNG, SVG 
 - En modell ritas om ur originalfilen i varje ny session. Modellen på 57 MB som appen provats med tar 4–6 sekunder.
 - Den första ritningen av en mycket stor modell kan låsa sidan en stund medan grafikkortet tar emot trianglarna.
 - Mängderna är inte mängdavtagning enligt något regelverk. Kontrollera mot källan innan de används skarpt.
-- *Öppna i FreeCAD* och *Öppna i Bonsai* är provade med en brygga som låtsas vara programmen, ännu inte med FreeCAD 1.x och
-  Blender med Bonsai. Öppnas inte modellen i programmet, öppna filen där för hand ur bryggans arbetsmapp; sparningarna följs ändå.
+- *Öppna i Bonsai* är prövad med Blender 4.5 och Bonsai. Har datorn flera Blender väljer bryggan den nyaste som har Bonsai.
+  *Öppna i FreeCAD* är prövad med FreeCAD 1.0.1, vars egen IfcOpenShell saknar en del som NativeIFC behöver
+  (`typing_extensions`): då visar FreeCAD ett meddelande och sin egen *IfcOpenShell update*, som frågar innan den installerar, och
+  öppnar sedan modellen. Öppnas inte modellen i programmet, öppna filen där för hand ur bryggans arbetsmapp; sparningarna följs ändå.
   Redigeringar följs bara medan sidan är öppen, och ändras modellen i appen under tiden ersätter den nya versionen de ändringarna.
 - DXF läses i två dimensioner. DWG måste först sparas som DXF.
 

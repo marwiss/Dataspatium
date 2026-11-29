@@ -464,8 +464,10 @@ addition to the usual table formats for `data`. Charts of models are exported as
 - A model is drawn again from the original file in each new session. The 57 MB model the app was tried with takes 4–6 seconds.
 - The first drawing of a very large model can lock the page for a moment while the graphics card takes in the triangles.
 - The quantities are not a take-off under any set of rules. Check them against the source before relying on them.
-- *Open in FreeCAD* and *Open in Bonsai* are tried with a bridge that stands in for the programs, not yet with FreeCAD 1.x and
-  Blender with Bonsai. If the model does not open in the program, open the file there by hand from the bridge's work folder; the
+- *Open in Bonsai* is tried with Blender 4.5 and Bonsai. When the computer has several Blenders, the bridge takes the newest that
+  has Bonsai. *Open in FreeCAD* is tried with FreeCAD 1.0.1, whose own IfcOpenShell lacks a part NativeIFC needs
+  (`typing_extensions`): FreeCAD then shows a message and its own *IfcOpenShell update*, which asks before it installs, and then
+  opens the model. If the model does not open in the program, open the file there by hand from the bridge's work folder; the
   saves are followed all the same. Edits are followed only while the page is open, and when the model is changed in the app
   meanwhile, the new version replaces those changes.
 - DXF is read in two dimensions. DWG must first be saved as DXF.

@@ -857,14 +857,38 @@ PROGRAMS = {
 }
 # FreeCAD runs a macro file given on its command line: it opens the model with the BIM workbench's NativeIFC (FreeCAD 1.x).
 FREECAD_MACRO = """# Dataspatium: opens the model with the BIM workbench (NativeIFC) of FreeCAD 1.x.
+import sys
 import FreeCAD
 import FreeCADGui
+PATH = %s
 try:
     FreeCADGui.activateWorkbench("BIMWorkbench")
 except Exception as err:
-    FreeCAD.Console.PrintWarning("Dataspatium: the BIM workbench did not start: %%s\\n" %% err)
-from nativeifc import ifc_import
-ifc_import.open(%s)
+    FreeCAD.Console.PrintWarning("Dataspatium: BIM-bänken startade inte: " + str(err) + "\\n")
+
+
+def dm_open():
+    from nativeifc import ifc_import
+    ifc_import.open(PATH)
+
+
+try:
+    dm_open()
+except ImportError as err:
+    # FreeCAD's own IfcOpenShell may lack a part NativeIFC needs (FreeCAD 1.0.1: typing_extensions); its update asks before it installs.
+    FreeCAD.Console.PrintWarning("Dataspatium: NativeIFC startade inte: " + str(err) + "\\n")
+    from PySide import QtGui
+    QtGui.QMessageBox.warning(None, "Dataspatium", "FreeCAD kunde inte öppna modellen med NativeIFC: " + str(err) + "\\n\\nFreeCAD:s egen uppdatering av IfcOpenShell kommer nu; efter den öppnas modellen igen. Filen: " + PATH)
+    try:
+        FreeCADGui.runCommand("IFC_UpdateIOS")
+    except Exception as cmd_err:
+        FreeCAD.Console.PrintWarning("Dataspatium: IfcOpenShell update startade inte: " + str(cmd_err) + "\\n")
+    for name in [n for n in list(sys.modules) if n in ("ifcopenshell", "nativeifc") or n.startswith(("ifcopenshell.", "nativeifc."))]:
+        del sys.modules[name]
+    try:
+        dm_open()
+    except Exception as again:
+        QtGui.QMessageBox.warning(None, "Dataspatium", "Modellen öppnades inte: " + str(again) + "\\n\\nÖppna den för hand med Arkiv > Öppna: " + PATH)
 """
 # Blender runs one Python line at start: Bonsai loads the model as its IFC project once the window is up.
 BLENDER_EXPR = "import bpy; bpy.app.timers.register(lambda: bpy.ops.bim.load_project(filepath=%s) and None, first_interval=1.0)"
@@ -876,14 +900,32 @@ def natural(path):
     return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", path)]
 
 
+def has_bonsai(exe):
+    """Whether the Blender at exe has Bonsai among its extensions or add-ons, by its version's user folder (Windows, macOS, Linux);
+    None when the version cannot be told from the path."""
+    m = re.search(r"(\d+\.\d+)", os.path.dirname(exe))
+    if not m:
+        return None
+    v = m.group(1)
+    roots = [os.path.join(os.environ.get("APPDATA", ""), "Blender Foundation", "Blender", v),
+             os.path.expanduser("~/Library/Application Support/Blender/" + v), os.path.expanduser("~/.config/blender/" + v)]
+    for root in roots:
+        if glob.glob(os.path.join(root, "extensions", "*", "bonsai")) or os.path.isdir(os.path.join(root, "scripts", "addons", "bonsai")):
+            return True
+    return False
+
+
 def find_program(app, given=""):
-    """The program's file: the one given at start (when it is a file), else the newest in a usual place, else on the PATH."""
+    """The program's file: the one given at start (when it is a file), else the newest in a usual place (for Bonsai the newest
+    Blender that has it, as a newer Blender may not), else on the PATH."""
     if given:
         return os.path.abspath(given) if os.path.isfile(given) else None
     spec = PROGRAMS[app]
     for place in spec["places"]:
-        hits = sorted(glob.glob(os.path.expanduser(os.path.expandvars(place))), key=natural, reverse=True)
-        if hits and "%" not in hits[0]:
+        hits = [h for h in sorted(glob.glob(os.path.expanduser(os.path.expandvars(place))), key=natural, reverse=True) if "%" not in h]
+        if app == "bonsai" and len(hits) > 1:
+            hits = [h for h in hits if has_bonsai(h)] or hits
+        if hits:
             return hits[0]
     for name in spec["commands"]:
         hit = shutil.which(name)

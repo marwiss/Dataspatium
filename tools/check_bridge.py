@@ -487,6 +487,27 @@ def check_edits():
     bridge_mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bridge_mod)
     launched = []
+    # Two Blenders, the newer without Bonsai: the one with Bonsai is found (a newer Blender often lacks it, F156 a).
+    with tempfile.TemporaryDirectory() as tree:
+        saved_env = {k: os.environ.get(k) for k in ("ProgramFiles", "APPDATA")}
+        try:
+            os.environ["ProgramFiles"] = os.path.join(tree, "pf"); os.environ["APPDATA"] = os.path.join(tree, "ad")
+            for v in ("4.5", "5.3"):
+                os.makedirs(os.path.join(tree, "pf", "Blender Foundation", "Blender " + v))
+                open(os.path.join(tree, "pf", "Blender Foundation", "Blender " + v, "blender.exe"), "wb").close()
+            os.makedirs(os.path.join(tree, "ad", "Blender Foundation", "Blender", "4.5", "extensions", "blender_org", "bonsai"))
+            if os.name == "nt":
+                found = bridge_mod.find_program("bonsai")
+                assert found and os.path.basename(os.path.dirname(found)) == "Blender 4.5", found
+                os.rename(os.path.join(tree, "ad", "Blender Foundation", "Blender", "4.5"), os.path.join(tree, "ad", "Blender Foundation", "Blender", "4.4"))
+                found = bridge_mod.find_program("bonsai")
+                assert found and os.path.basename(os.path.dirname(found)) == "Blender 5.3", ("none with Bonsai: the newest", found)
+        finally:
+            for k, v in saved_env.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
 
     class FakeProgram:
         """A started program: running until the check ends it."""
@@ -567,8 +588,10 @@ def check_edits():
             macro = fh.read()
         assert 'activateWorkbench("BIMWorkbench")' in macro and "from nativeifc import ifc_import" in macro, macro
         compile(macro, "oppna.FCMacro", "exec")
-        opened = re.search(r"ifc_import\.open\((.+)\)", macro).group(1)
+        opened = re.search(r"^PATH = (.+)$", macro, re.M).group(1)
         assert ast.literal_eval(opened) == path, (opened, path)
+        # When NativeIFC cannot start (FreeCAD 1.0.1's IfcOpenShell lacks typing_extensions), FreeCAD's own update comes, then a retry.
+        assert "ifc_import.open(PATH)" in macro and 'runCommand("IFC_UpdateIOS")' in macro and "except ImportError" in macro, macro
         eid = st["id"]
         for name, want in (("CON", "modell.ifc"), ("", "modell.ifc"), ("lpt1.backup", "modell.ifc"), ("Ändrad modell.ifc", "Ändrad modell.ifc")):
             assert bridge_mod.safe_name(name) == want, (name, bridge_mod.safe_name(name))
