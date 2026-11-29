@@ -21,7 +21,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   /** Where the script comes from: IfcMerge's commit, the file's SHA-256 and IfcMerge.version (presets/ifcmerge/LICENSE). */
-  const SOURCE = Object.freeze({ asset: 'presets/ifc3way/ifc3way.js', commit: 'b4556935508f4a6d38c12034d14597691e350c2b', sha256: '127a67d7d9838878ca0195345f8b8659f3e7bfbdd2cb2123fd124c865a416388', version: '0.6.0' });
+  const SOURCE = Object.freeze({ asset: 'presets/ifc3way/ifc3way.js', commit: '6e7bd09221e7229db248a6f6e068d9d361758c60', sha256: '48a7396ebb9d99d1f37a09f555761954b153743ca99e4f654c77e1427fd9f7c2', version: '0.6.1' });
 
   /**
    * The worker: IfcMerge loaded from the asset, then one merge per message ({id, base, ours, theirs, idFloor}, the files as
