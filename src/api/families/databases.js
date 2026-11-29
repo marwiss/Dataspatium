@@ -2,22 +2,29 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * HTTP database families: PostgREST/Supabase, OData v4, GraphQL, CouchDB, ClickHouse, Elasticsearch/OpenSearch,
- * SPARQL endpoints, InfluxDB v2, Google Sheets and Airtable. Each family knows its fields (address, key, ...),
+ * SPARQL endpoints, InfluxDB v2, ArangoDB, SurrealDB, Google Sheets and Airtable. Each family knows its fields (address, key, ...),
  * its authentication, how to discover tables or collections, and how to write the endpoints of an ordinary
  * connector (dataspatium-api/1) for them, so that "Lägg till databaskälla" in Inhämta turns an address into a
  * connector with one endpoint per table plus a generic one. Keys go to api/secrets, never into the connector.
- * The service must allow CORS; the note per family lives in the UI texts and in docs/sv/kallor.md.
+ * The service must allow CORS; the note per family lives in the UI texts and in docs/sv/kallor.md. The endpoints that take the
+ * user's own AQL or SurrealQL carry `readOnly`, so that a query that writes is never sent (api/read-only).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('api/families/databases', ['api/http', 'api/auth', 'api/connectors', 'api/secrets', 'api/schema'], (http, auth, connectors, secrets, schema) => {
+  D.define('api/families/databases', ['api/http', 'api/auth', 'api/connectors', 'api/secrets', 'api/schema', 'api/parsers'], (http, auth, connectors, secrets, schema, parsers) => {
     const t = (k, p) => D.t(k, p);
     const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'x';
     const hostOf = (url) => { try { return new URL(url).host || String(url); } catch (_e) { return String(url); } };
     const trimUrl = (u) => String(u || '').trim().replace(/\/+$/, '');
     /** Query parameter with a label. */
     const P = (name, extra) => Object.assign({ name, in: 'query', type: 'string' }, extra || {});
+    /** A name in backticks, as AQL and SurrealQL quote a collection or a table. */
+    const quoted = (name) => '`' + String(name).replace(/[`\\]/g, '\\$&') + '`';
+    /** The ArangoDB database a source reads: the one given, or _system. */
+    const arangoDb = (v) => String(v.database || '').trim() || '_system';
+    /** The headers that choose SurrealDB's namespace and database: Surreal-NS and Surreal-DB, NS and DB in 1.x. */
+    const surrealHeaders = (v) => Object.assign(v.version === '1' ? { NS: v.namespace, DB: v.database } : { 'Surreal-NS': v.namespace, 'Surreal-DB': v.database }, { Accept: 'application/json' });
 
     /** The CSV address of a Google Sheet: a published link (pub?output=csv) or a normal sheet link via gviz. */
     function sheetsCsvUrl(input) {
@@ -154,6 +161,62 @@
         },
       },
       {
+        // ArangoDB's HTTP API: a sign-in at /_open/auth gives a JWT (or Basic on every request), the databases and the collections
+        // are discovered, and AQL runs through POST /_api/cursor with the batches after it (hasMore, PUT /_api/cursor/{id}).
+        id: 'arangodb', name: 'ArangoDB', docs: 'https://docs.arango.ai/arangodb/stable/develop/http-api/queries/aql-queries/',
+        fields: [{ name: 'baseUrl', type: 'url', required: true, placeholder: 'http://localhost:8529' }, { name: 'database', type: 'text', placeholder: '_system' }, { name: 'username', type: 'text' }, { name: 'password', type: 'secret' },
+          { name: 'login', type: 'select', advanced: true, options: [{ value: 'jwt', labelKey: 'families.login.jwt' }, { value: 'basic', labelKey: 'families.login.basic' }] }],
+        auth: (v) => (!v.username ? { type: 'none' } : v.login === 'basic' ? { type: 'basic' } : { type: 'jwt', tokenUrl: trimUrl(v.baseUrl) + '/_open/auth' }),
+        secrets: (v) => (v.username ? { username: v.username, password: v.password || '' } : null),
+        idHint: (v) => hostOf(trimUrl(v.baseUrl)) + '/' + arangoDb(v),
+        async discover(v, connector, get) {
+          const base = trimUrl(v.baseUrl);
+          // The databases the user may open, for the generic query's choice (kept on the values for endpoints); a user who may not
+          // list them still reaches the one given.
+          try { const d = await get(base + '/_api/database/user'); v.databases = d && Array.isArray(d.result) ? d.result.map(String) : []; } catch (_e) { v.databases = []; }
+          const data = await get(base + '/_db/' + encodeURIComponent(arangoDb(v)) + '/_api/collection?excludeSystem=true');
+          return (data && Array.isArray(data.result) ? data.result : []).filter((c) => c && c.name && !c.isSystem).map((c) => ({ id: String(c.name), name: String(c.name), edge: c.type === 3 })).sort((a, b) => a.name.localeCompare(b.name));
+        },
+        endpoints(v, entities) {
+          const db = arangoDb(v);
+          const pagination = { type: 'cursor-id', path: 'id', more: 'hasMore', method: 'PUT', maxPages: 100 };
+          // Documents become rows with their nested values as JSON; an edge collection's _from and _to make it a graph (data/facets).
+          const response = { format: 'json', path: 'result', nested: 'json', drop: ['_rev'] };
+          const aql = (value, example) => ({ name: 'aql', in: 'body', type: 'text', required: true, label: t('families.param.aql'), default: value, example });
+          const ep = (id, name, path, params, description) => Object.assign({ id, name, method: 'POST', path, bodyType: 'json', body: { query: '{aql}', batchSize: 1000 }, params, readOnly: { language: 'aql', param: 'aql' }, pagination, response, dataset: { name } }, description ? { description } : {});
+          const cursor = '/_db/' + encodeURIComponent(db) + '/_api/cursor';
+          const list = entities.map((e) => ep('collection-' + slug(e.id), e.name, cursor, [aql(`FOR d IN ${quoted(e.id)} LIMIT 100000 RETURN d`)], e.edge ? t('families.arangodb.edges') : ''));
+          const dbs = Array.from(new Set([db].concat(v.databases || [])));
+          const database = { name: 'database', in: 'path', type: 'string', required: true, label: t('families.param.database'), default: db, options: dbs.map((n) => ({ value: n })) };
+          list.push(ep('aql', t('families.arangodb.query'), '/_db/{database}/_api/cursor', [database, aql(undefined, `FOR d IN ${quoted(entities[0] ? entities[0].id : 'kommuner')} FILTER d.folkmangd > 10000 RETURN d`)], ''));
+          return list;
+        },
+      },
+      {
+        // SurrealDB 1.x and 2.x over HTTP: SurrealQL through POST /sql with the namespace and the database in headers, INFO FOR DB for
+        // the tables, and the last statement's result as the table.
+        id: 'surrealdb', name: 'SurrealDB', docs: 'https://surrealdb.com/docs/surrealdb/integration/http',
+        fields: [{ name: 'baseUrl', type: 'url', required: true, placeholder: 'http://localhost:8000' }, { name: 'namespace', type: 'text', required: true }, { name: 'database', type: 'text', required: true }, { name: 'username', type: 'text' }, { name: 'password', type: 'secret' }, { name: 'token', type: 'secret', advanced: true },
+          { name: 'version', type: 'select', advanced: true, options: [{ value: '2', labelKey: 'families.surrealdb.v2' }, { value: '1', labelKey: 'families.surrealdb.v1' }] }],
+        auth: (v) => (v.username ? { type: 'basic' } : v.token ? { type: 'bearer' } : { type: 'none' }),
+        secrets: (v) => (v.username ? { username: v.username, password: v.password || '' } : v.token ? { token: v.token } : null),
+        idHint: (v) => [hostOf(trimUrl(v.baseUrl)), v.namespace, v.database].join('/'),
+        async discover(v, connector, get) {
+          const info = parsers.surrealRecords(await get(trimUrl(v.baseUrl) + '/sql', surrealHeaders(v), 'INFO FOR DB;'))[0] || {};
+          // 1.x and 2.x name the tables in an object; later servers may list them.
+          const tables = info.tables || info.tb || {};
+          const names = Array.isArray(tables) ? tables.map((x) => x && x.name).filter(Boolean) : Object.keys(tables);
+          return names.map(String).sort().map((name) => ({ id: name, name }));
+        },
+        endpoints(v, entities) {
+          const headers = surrealHeaders(v);
+          const ep = (id, name, value, example) => ({ id, name, method: 'POST', path: '/sql', headers, bodyType: 'text', body: '{surql}', params: [{ name: 'surql', in: 'body', type: 'text', required: true, label: t('families.param.surql'), default: value, example }], readOnly: { language: 'surrealql', param: 'surql' }, response: { format: 'surrealdb' }, dataset: { name } });
+          const list = entities.map((e) => ep('table-' + slug(e.id), e.name, `SELECT * FROM ${quoted(e.id)} LIMIT 100000;`));
+          list.push(ep('surql', t('families.surrealdb.query'), undefined, `SELECT * FROM ${quoted(entities[0] ? entities[0].id : 'kommun')} WHERE folkmangd > 10000;`));
+          return list;
+        },
+      },
+      {
         id: 'sheets', name: 'Google Sheets', docs: 'https://support.google.com/docs/answer/183965', fixedBase: 'https://docs.google.com',
         fields: [{ name: 'sheetUrl', type: 'url', required: true, placeholder: 'https://docs.google.com/spreadsheets/d/.../edit#gid=0' }],
         auth: () => ({ type: 'none' }),
@@ -195,9 +258,10 @@
       };
     }
 
-    /** GET JSON with the connector's authentication (discovery). */
-    async function getJson(connector, url, headers) {
-      const ask = async (accept) => http.request(Object.assign({}, await auth.apply(connector, { url, method: 'GET', headers: Object.assign({}, headers || {}, { Accept: accept }) }), { retries: 0, rateKey: connector.id, perHost: !!connector.perHost }));
+    /** GET JSON with the connector's authentication (discovery); with a text `body` it is a POST (SurrealDB's INFO FOR DB). */
+    async function getJson(connector, url, headers, body) {
+      const post = typeof body === 'string';
+      const ask = async (accept) => http.request(Object.assign({}, await auth.apply(connector, { url, method: post ? 'POST' : 'GET', headers: Object.assign({}, headers || {}, { Accept: accept }, post ? { 'Content-Type': 'text/plain' } : {}), body: post ? body : undefined }), { retries: 0, rateKey: connector.id, perHost: !!connector.perHost }));
       let res = await ask((headers && headers.Accept) || 'application/json');
       // A 406: the service offers its JSON under another media type (api/families/common does the same).
       if (res.status === 406) res = await ask('*/*');
@@ -225,9 +289,11 @@
       if (fam.family) connector.family = fam.family(v);
       const creds = fam.secrets ? fam.secrets(v) : null;
       if (creds) secrets.set(connector.id, creds);
+      // A source added again with other credentials signs in again, rather than going on with the token of the old ones.
+      auth.clearToken(connector.id);
       let entities = []; let discoveryError = null;
       if (fam.discover && options.discover !== false) {
-        try { entities = (await fam.discover(v, connector, (url, headers) => getJson(connector, url, headers))) || []; }
+        try { entities = (await fam.discover(v, connector, (url, headers, body) => getJson(connector, url, headers, body))) || []; }
         catch (err) { discoveryError = (err && err.message) || String(err); }
       }
       connector.endpoints = fam.endpoints(v, entities);

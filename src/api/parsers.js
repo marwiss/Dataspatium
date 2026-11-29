@@ -43,7 +43,29 @@
       if (spec.explode) records = explode(records, spec.explode);
       if (spec.lift) records = lift(records, spec.lift);
       if (spec.geometry) records = geometryRecords(records, spec.geometry);
+      if (spec.nested === 'json') records = nestedAsJson(records);
       return records;
+    }
+    /** Documents with their nested objects and lists as JSON text, one column each (ArangoDB, SurrealDB). */
+    function nestedAsJson(records) {
+      return records.map((r) => {
+        if (!r || typeof r !== 'object' || Array.isArray(r)) return r;
+        const out = {};
+        for (const [k, v] of Object.entries(r)) out[k] = v && typeof v === 'object' ? JSON.stringify(v) : v;
+        return out;
+      });
+    }
+    /**
+     * SurrealDB's answer to /sql: one entry per statement ({time, status, result}). The last statement's result is the table, and a
+     * statement that failed is the service's error (its text in `result`, or `detail` in older servers).
+     */
+    function surrealRecords(data) {
+      const list = Array.isArray(data) ? data : [data];
+      const failed = list.find((s) => s && typeof s === 'object' && s.status && s.status !== 'OK');
+      if (failed) throw new Error(D.t('api.err.service', { message: String(failed.result !== undefined && failed.result !== null ? failed.result : failed.detail || failed.status) }));
+      const last = list[list.length - 1];
+      const result = last && typeof last === 'object' && 'result' in last ? last.result : last;
+      return Array.isArray(result) ? result : (result === null || result === undefined ? [] : [result]);
     }
 
     /**
@@ -263,6 +285,7 @@
       }
       else if (format === 'sparql') { data = parseJson(); table = sparqlTable(data); }
       else if (format === 'influx-csv') { table = influxTable(text); }
+      else if (format === 'surrealdb') { data = parseJson(); table = jsonImp.tabulate(nestedAsJson(surrealRecords(data))); }
       else if (format === 'entryscape') { data = parseJson(); table = jsonImp.tabulate(entryscapeRecords(data)); table.meta = { total: data.results }; }
       else if (format === 'geonetwork') { data = parseJson(); table = jsonImp.tabulate(geonetworkRecords(data)); table.meta = { total: data && data.hits && data.hits.total ? (typeof data.hits.total === 'object' ? data.hits.total.value : data.hits.total) : undefined }; }
       else { table = { columns: ['text'], rows: [[text]] }; }
@@ -326,6 +349,6 @@
       });
     }
 
-    return { parse, resolvePath, explode, lift, jsonRecords, geometryRecords, geojsonRecords, xmlRecords, entryscapeRecords, geonetworkRecords, postProcess, epochToIso, graphqlPath, sparqlTable, influxTable };
+    return { parse, resolvePath, explode, lift, jsonRecords, geometryRecords, geojsonRecords, xmlRecords, entryscapeRecords, geonetworkRecords, postProcess, epochToIso, graphqlPath, sparqlTable, influxTable, nestedAsJson, surrealRecords };
   });
 })();

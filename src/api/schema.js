@@ -12,11 +12,15 @@
   D.define('api/schema', [], () => {
     const FORMAT_ID = 'dataspatium-api/1';
     // oauth2_pkce: the user signs in through the server's authorization code flow (OpenCDE); the app holds a client id only.
-    const AUTH_TYPES = ['none', 'apiKey', 'basic', 'bearer', 'oauth2_client_credentials', 'oauth2_pkce'];
+    // jwt: a sign-in with user name and password at tokenUrl (ArangoDB's /_open/auth) gives a token sent as Bearer until it expires.
+    const AUTH_TYPES = ['none', 'apiKey', 'basic', 'bearer', 'jwt', 'oauth2_client_credentials', 'oauth2_pkce'];
     const PARAM_TYPES = ['string', 'number', 'boolean', 'enum', 'multi', 'date', 'text', 'querylines', 'bbox'];
     const PARAM_IN = ['path', 'query', 'header', 'body', 'template', 'option'];
-    const PAGINATION_TYPES = ['none', 'page', 'offset', 'next-url', 'cursor', 'link-header', 'link-rel'];
-    const FORMATS = ['json', 'jsonstat', 'sdmx', 'csv', 'geojson', 'gml', 'xml', 'entryscape', 'text', 'graphql', 'sparql', 'influx-csv', 'geonetwork'];
+    // cursor-id: the next batch is asked for at the first address plus the cursor's id (ArangoDB's PUT /_api/cursor/{id}).
+    const PAGINATION_TYPES = ['none', 'page', 'offset', 'next-url', 'cursor', 'cursor-id', 'link-header', 'link-rel'];
+    const FORMATS = ['json', 'jsonstat', 'sdmx', 'csv', 'geojson', 'gml', 'xml', 'entryscape', 'text', 'graphql', 'sparql', 'influx-csv', 'geonetwork', 'surrealdb'];
+    /** The query languages api/read-only checks for an endpoint's `readOnly`. */
+    const READ_ONLY_LANGUAGES = ['aql', 'surrealql'];
     // geodata: a geodata service (family.kind wfs, ogcapi or arcgis) whose layers are discovered on demand; geoportal: a catalogue search.
     // opencde: a buildingSMART OpenCDE server (BCF API, Documents API) browsed after an OAuth2 sign-in.
     const FAMILIES = ['pxweb', 'socialstyrelsen', 'statbank', 'fhi', 'geodata', 'geoportal', 'neo4j', 'opencde'];
@@ -67,9 +71,11 @@
         params: { type: 'array', items: paramSchema },
         body: {},
         bodyType: { type: 'string', enum: ['json', 'form', 'text', 'xml'] },
+        // The parameter that holds the user's own query, which api/read-only checks before the request is built.
+        readOnly: { type: 'object', required: ['language', 'param'], properties: { language: { type: 'string', enum: READ_ONLY_LANGUAGES }, param: { type: 'string' } } },
         pagination: {
           type: 'object', required: ['type'],
-          properties: { type: { type: 'string', enum: PAGINATION_TYPES }, in: { type: 'string', enum: ['query', 'body'] }, param: { type: 'string' }, sizeParam: { type: 'string' }, size: { type: 'number' }, sizeEnd: { type: 'boolean' }, shrink: { type: 'boolean' }, start: { type: 'number' }, path: { type: 'string' }, totalPath: { type: 'string' }, totalPagesPath: { type: 'string' }, rel: { type: 'string' }, maxPages: { type: 'number' } },
+          properties: { type: { type: 'string', enum: PAGINATION_TYPES }, in: { type: 'string', enum: ['query', 'body'] }, param: { type: 'string' }, sizeParam: { type: 'string' }, size: { type: 'number' }, sizeEnd: { type: 'boolean' }, shrink: { type: 'boolean' }, start: { type: 'number' }, path: { type: 'string' }, more: { type: 'string' }, method: { type: 'string', enum: ['GET', 'POST', 'PUT'] }, totalPath: { type: 'string' }, totalPagesPath: { type: 'string' }, rel: { type: 'string' }, maxPages: { type: 'number' } },
         },
         response: {
           type: 'object',
@@ -78,6 +84,8 @@
             path: { type: 'string' },
             explode: { type: 'string' },
             lift: { type: 'string' },
+            // "json": nested objects and lists stay one column each, as JSON text, instead of a column per nested field.
+            nested: { type: 'string', enum: ['json'] },
             constants: { type: 'object' },
             rename: { type: 'object' },
             convert: { type: 'object' },
@@ -177,7 +185,7 @@
       if (errors.length) return errors;
       const auth = obj.auth || { type: 'none' };
       if (auth.type === 'apiKey' && !auth.name) errors.push(D.t('api.schema.auth.name'));
-      if (auth.type === 'oauth2_client_credentials' && !auth.tokenUrl) errors.push(D.t('api.schema.auth.tokenurl'));
+      if ((auth.type === 'oauth2_client_credentials' || auth.type === 'jwt') && !auth.tokenUrl) errors.push(D.t('api.schema.auth.tokenurl'));
       const ids = new Set();
       for (const ep of obj.endpoints || []) {
         if (ids.has(ep.id)) errors.push(D.t('api.schema.endpoint.dup', { id: ep.id }));
@@ -190,13 +198,14 @@
         }
         const pag = ep.pagination;
         if (pag && (pag.type === 'page' || pag.type === 'offset') && !pag.param) errors.push(D.t('api.schema.pagination.param', { id: ep.id }));
-        if (pag && (pag.type === 'next-url' || pag.type === 'cursor' || pag.type === 'link-rel') && !pag.path) errors.push(D.t('api.schema.pagination.path', { id: ep.id }));
+        if (pag && (pag.type === 'next-url' || pag.type === 'cursor' || pag.type === 'cursor-id' || pag.type === 'link-rel') && !pag.path) errors.push(D.t('api.schema.pagination.path', { id: ep.id }));
+        if (ep.readOnly && !(ep.params || []).some((p) => p.name === ep.readOnly.param)) errors.push(D.t('api.schema.readonly.param', { id: ep.id, name: ep.readOnly.param }));
         if (pag && pag.type === 'cursor' && !pag.param) errors.push(D.t('api.schema.pagination.param', { id: ep.id }));
       }
       if (!obj.family && !(obj.endpoints && obj.endpoints.length)) errors.push(D.t('api.schema.need.endpoint'));
       return errors;
     }
 
-    return { schema, validate, FORMAT_ID, AUTH_TYPES, PARAM_TYPES, PARAM_IN, PAGINATION_TYPES, FORMATS, FAMILIES, COUNTRIES };
+    return { schema, validate, FORMAT_ID, AUTH_TYPES, PARAM_TYPES, PARAM_IN, PAGINATION_TYPES, FORMATS, FAMILIES, COUNTRIES, READ_ONLY_LANGUAGES };
   });
 })();

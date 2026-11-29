@@ -176,6 +176,168 @@
     }
   }, 30000);
 
+  /**
+   * A virtual service that sees what api/http sends: the requests to `prefix` are recorded with method, headers and body (the
+   * providers of D.net.virtual get the address only), and `answer(call)` gives {status?, body} for each.
+   */
+  function recordingService(prefix, answer) {
+    const calls = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = function (input, init) {
+      const url = typeof input === 'string' ? input : String((input && input.url) || input);
+      if (url.startsWith(BASE + prefix)) calls.push({ url, path: new URL(url).pathname, method: String((init && init.method) || 'GET').toUpperCase(), headers: Object.assign({}, (init && init.headers) || {}), body: init && init.body !== undefined ? init.body : undefined });
+      return realFetch.call(this, input, init);
+    };
+    const name = 'tests/db' + prefix + '/';
+    D.net.virtual(name, (url) => Promise.resolve().then(() => {
+      const call = calls.slice().reverse().find((c) => c.url === url) || { url, path: new URL(url).pathname, method: 'GET', headers: {}, body: undefined };
+      const out = answer(call);
+      return { kind: 'text', status: out.status || 200, data: typeof out.body === 'string' ? out.body : JSON.stringify(out.body) };
+    }));
+    return { calls, stop() { globalThis.fetch = realFetch; D.net.unvirtual(name); } };
+  }
+  /** A JWT whose payload says when it expires, as ArangoDB's /_open/auth gives one. */
+  const jwtOf = (n) => 'eyJhbGciOiJIUzI1NiJ9.' + btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600, n })).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_') + '.sig' + n;
+
+  test('families: ArangoDB signs in at /_open/auth, lists databases and collections, reads AQL in batches and never sends a query that writes', async (assert) => {
+    const PW = 'arango-Hemligt-4711';
+    const docs = [{ _key: '0180', _id: 'kommuner/0180', _rev: '_a', namn: 'Stockholm', plats: { lat: 59.33, lon: 18.07 } }, { _key: '1280', _id: 'kommuner/1280', _rev: '_b', namn: 'Malmö', plats: null }, { _key: '2580', _id: 'kommuner/2580', _rev: '_c', namn: 'Luleå', taggar: ['norr'] }];
+    const srv = { tokens: 0, current: '', restarted: false };
+    const svc = recordingService('/arango', (c) => {
+      const p = c.path.replace(/^.*\/arango/, '');
+      if (p === '/_open/auth') {
+        const body = JSON.parse(c.body || '{}');
+        if (c.method !== 'POST' || body.username !== 'läsare' || body.password !== PW) return { status: 401, body: { error: true, code: 401, errorNum: 401, errorMessage: 'Wrong credentials' } };
+        srv.tokens++; srv.current = jwtOf(srv.tokens);
+        return { body: { jwt: srv.current } };
+      }
+      // A server that restarted no longer takes the token it gave before.
+      if (srv.restarted && c.headers.Authorization !== 'Bearer ' + srv.current) return { status: 401, body: { error: true, code: 401, errorMessage: 'not authorized' } };
+      if (c.headers.Authorization !== 'Bearer ' + srv.current) return { status: 401, body: { error: true, code: 401, errorMessage: 'not authorized' } };
+      if (p === '/_api/database/user') return { body: { error: false, code: 200, result: ['_system', 'kommun'] } };
+      if (p === '/_db/kommun/_api/collection') return { body: { error: false, code: 200, result: [{ name: '_graphs', isSystem: true, type: 2 }, { name: 'kommuner', isSystem: false, type: 2 }, { name: 'grannar', isSystem: false, type: 3 }] } };
+      if (p === '/_db/kommun/_api/cursor' && c.method === 'POST') {
+        const q = JSON.parse(c.body).query;
+        if (/grannar/.test(q)) return { status: 201, body: { error: false, code: 201, hasMore: false, result: [{ _key: 'a', _id: 'grannar/a', _from: 'kommuner/0180', _to: 'kommuner/1280', _rev: '_x', typ: 'granne' }] } };
+        return { status: 201, body: { error: false, code: 201, hasMore: true, id: '42', result: docs.slice(0, 2) } };
+      }
+      if (p === '/_db/kommun/_api/cursor/42' && c.method === 'PUT') return { body: { error: false, code: 200, hasMore: false, id: '42', result: docs.slice(2) } };
+      return { status: 404, body: { error: true, code: 404, errorMessage: 'unknown path ' + c.method + ' ' + p } };
+    });
+    const ids = [];
+    try {
+      const r = await families.createConnector('arangodb', { baseUrl: BASE + '/arango', database: 'kommun', username: 'läsare', password: PW });
+      const c = r.connector;
+      ids.push(c.id);
+      assert.equal(r.discoveryError, null, 'discovery ok: ' + r.discoveryError);
+      assert.deepEqual(r.entities.map((e) => e.id + (e.edge ? ' (kanter)' : '')), ['grannar (kanter)', 'kommuner'], 'the collections, system ones left out, edges marked');
+      assert.ok(c.auth.type === 'jwt' && c.auth.tokenUrl === BASE + '/arango/_open/auth', 'a sign-in that gives a JWT by default');
+      assert.ok(!JSON.stringify(c).includes(PW) && secrets.get(c.id).password === PW, 'the password in api/secrets, not in the connector');
+      assert.deepEqual(c.endpoints.map((e) => e.id), ['collection-grannar', 'collection-kommuner', 'aql']);
+      assert.ok(c.endpoints.every((e) => e.readOnly && e.readOnly.language === 'aql'), 'every endpoint checks its AQL');
+      const generic = c.endpoints[2];
+      assert.deepEqual(generic.params[0].options.map((o) => o.value), ['kommun', '_system'], 'the databases the user may open, the chosen one first');
+      assert.equal(c.endpoints[0].description, t('families.arangodb.edges'));
+      const signIns = () => svc.calls.filter((x) => x.path.endsWith('/_open/auth'));
+      assert.equal(signIns().length, 1, 'signed in once for the whole discovery');
+      assert.equal(signIns()[0].method, 'POST');
+      // A collection in two batches: POST /_api/cursor, then PUT /_api/cursor/{id} without a body; nested values as JSON, _rev dropped.
+      const t1 = await runner.fetchTable(c, c.endpoints[1], {});
+      assert.equal(t1.rows.length, 3, 'all three documents');
+      assert.equal(t1.meta.pages, 2, 'two batches');
+      assert.deepEqual(t1.columns, ['_key', '_id', 'namn', 'plats', 'taggar']);
+      assert.equal(t1.rows[0][3], '{"lat":59.33,"lon":18.07}', 'a nested object is JSON text');
+      assert.equal(t1.rows[2][4], '["norr"]', 'a list too');
+      const cursor = svc.calls.filter((x) => /_api\/cursor/.test(x.path));
+      assert.deepEqual(cursor.map((x) => x.method + ' ' + x.path.replace(/^.*\/arango/, '')), ['POST /_db/kommun/_api/cursor', 'PUT /_db/kommun/_api/cursor/42']);
+      assert.deepEqual(JSON.parse(cursor[0].body), { query: 'FOR d IN `kommuner` LIMIT 100000 RETURN d', batchSize: 1000 });
+      assert.equal(cursor[1].body, undefined, 'the next batch is asked for without a body');
+      assert.ok(cursor.every((x) => x.headers.Authorization === 'Bearer ' + srv.current), 'the JWT as Bearer');
+      // An edge collection: _from and _to, which Hantera offers as a graph.
+      const t2 = await runner.fetchTable(c, c.endpoints[0], {});
+      assert.deepEqual(t2.columns, ['_key', '_id', '_from', '_to', 'typ']);
+      assert.deepEqual(D.require('data/facets').networkColumns(t2.columns), { from: '_from', to: '_to' }, 'an edge collection reads as a network');
+      // The read-only check: a query that writes is refused before anything is sent.
+      const before = svc.calls.length;
+      for (const [aql, word] of [['FOR d IN kommuner REMOVE d IN kommuner', 'REMOVE'], ['INSERT { namn: "x" } INTO kommuner', 'INSERT'], ['FOR d IN kommuner UPDATE d WITH { namn: "x" } IN kommuner', 'UPDATE']]) {
+        let e = null;
+        try { await runner.fetchTable(c, generic, { aql, database: 'kommun' }); } catch (x) { e = x; }
+        assert.equal(e && e.message, t('families.err.readonly', { word }), aql);
+      }
+      assert.equal(svc.calls.length, before, 'nothing was sent');
+      const t3 = await runner.fetchTable(c, generic, { aql: "FOR d IN kommuner FILTER d.namn != 'UPDATE' RETURN d", database: 'kommun' });
+      assert.equal(t3.rows.length, 3, 'a word in a string is no write');
+      // A server that restarted: the token is fetched again once, and the batch is asked for again.
+      srv.restarted = true; srv.current = 'old-no-more';
+      const t4 = await runner.fetchTable(c, c.endpoints[1], {});
+      assert.equal(t4.rows.length, 3, 'read after signing in again');
+      assert.equal(signIns().length, 2, 'one new sign-in');
+      // Basic instead of the token, and a wrong password in the sign-in.
+      const r2 = await families.createConnector('arangodb', { baseUrl: BASE + '/arango', database: 'kommun', username: 'läsare', password: PW, login: 'basic', name: 'ArangoDB basic' }, { discover: false });
+      ids.push(r2.connector.id);
+      assert.equal(r2.connector.auth.type, 'basic');
+      assert.deepEqual(r2.connector.endpoints.map((e) => e.id), ['aql'], 'without discovery the generic query remains');
+      const r3 = await families.createConnector('arangodb', { baseUrl: BASE + '/arango', database: 'kommun', username: 'läsare', password: 'fel-lösen', name: 'ArangoDB fel' });
+      ids.push(r3.connector.id);
+      assert.ok(r3.discoveryError && r3.discoveryError.includes(t('api.err.token')) && !r3.discoveryError.includes('fel-lösen'), 'a refused sign-in is reported without the password: ' + r3.discoveryError);
+      return 'ok';
+    } finally {
+      svc.stop();
+      for (const id of ids) { await connectors.remove(id).catch(() => {}); await secrets.forget(id).catch(() => {}); D.require('api/auth').clearToken(id); }
+    }
+  }, 30000);
+
+  test('families: SurrealDB lists its tables with INFO FOR DB, reads the last statement through /sql with the namespace in headers, and never sends a query that writes', async (assert) => {
+    const svc = recordingService('/surreal', (c) => {
+      const q = String(c.body || '');
+      if (c.headers.Authorization !== 'Basic ' + btoa('root:root-pw')) return { status: 401, body: { code: 401, details: 'Authentication failed', description: 'Your authentication details are invalid.' } };
+      if (/^INFO FOR DB/i.test(q)) return { body: [{ time: '1ms', status: 'OK', result: { analyzers: {}, functions: {}, params: {}, tables: { person: 'DEFINE TABLE person SCHEMALESS', kommun: 'DEFINE TABLE kommun SCHEMALESS' }, users: {} } }] };
+      if (/trasig/.test(q)) return { body: [{ time: '1ms', status: 'ERR', result: 'The table \'trasig\' does not exist' }] };
+      return { body: [{ time: '1ms', status: 'OK', result: null }, { time: '2ms', status: 'OK', result: [{ id: 'kommun:umea', namn: 'Umeå', plats: { lat: 63.83, lon: 20.26 } }, { id: 'kommun:lulea', namn: 'Luleå', folkmangd: 79000 }] }] };
+    });
+    const ids = [];
+    try {
+      const r = await families.createConnector('surrealdb', { baseUrl: BASE + '/surreal', namespace: 'test', database: 'kommuner', username: 'root', password: 'root-pw' });
+      const c = r.connector;
+      ids.push(c.id);
+      assert.equal(r.discoveryError, null, 'discovery ok: ' + r.discoveryError);
+      assert.deepEqual(r.entities.map((e) => e.id), ['kommun', 'person']);
+      assert.equal(c.auth.type, 'basic');
+      assert.deepEqual(c.endpoints.map((e) => e.id), ['table-kommun', 'table-person', 'surql']);
+      const info = svc.calls[0];
+      assert.ok(info.method === 'POST' && info.body === 'INFO FOR DB;' && info.headers['Surreal-NS'] === 'test' && info.headers['Surreal-DB'] === 'kommuner', 'INFO FOR DB posted with the namespace and database');
+      // A table: the last statement's result, nested values as JSON.
+      const t1 = await runner.fetchTable(c, c.endpoints[0], {});
+      assert.deepEqual(t1.columns, ['id', 'namn', 'plats', 'folkmangd']);
+      assert.deepEqual(t1.rows[0], ['kommun:umea', 'Umeå', '{"lat":63.83,"lon":20.26}', null]);
+      const sent = svc.calls[svc.calls.length - 1];
+      assert.equal(sent.body, 'SELECT * FROM `kommun` LIMIT 100000;');
+      assert.ok(sent.headers['Surreal-NS'] === 'test' && sent.headers.Accept === 'application/json' && /text\/plain/.test(sent.headers['Content-Type']), 'the headers of /sql');
+      // A statement that fails is the service's error.
+      let e = null;
+      try { await runner.fetchTable(c, c.endpoints[2], { surql: 'SELECT * FROM trasig;' }); } catch (x) { e = x; }
+      assert.ok(e && e.message.includes('does not exist'), 'the failed statement: ' + (e && e.message));
+      // The read-only check: nothing that writes is sent.
+      const before = svc.calls.length;
+      for (const [surql, word] of [['DELETE person;', 'DELETE'], ['SELECT * FROM (CREATE person SET namn = "x");', 'CREATE'], ['RELATE kommun:umea->granne->kommun:lulea;', 'RELATE'], ['SELECT fn::rensa() FROM person;', 'FN::'], ['DEFINE TABLE ny;', 'DEFINE']]) {
+        let x = null;
+        try { await runner.fetchTable(c, c.endpoints[2], { surql }); } catch (err) { x = err; }
+        assert.equal(x && x.message, t('families.err.readonly', { word }), surql);
+      }
+      assert.equal(svc.calls.length, before, 'nothing was sent');
+      // 1.x names the namespace and the database NS and DB; a token instead of a password.
+      const r2 = await families.createConnector('surrealdb', { baseUrl: BASE + '/surreal', namespace: 'test', database: 'gammal', token: 'tok', version: '1' }, { discover: false });
+      ids.push(r2.connector.id);
+      assert.equal(r2.connector.auth.type, 'bearer');
+      assert.deepEqual(r2.connector.endpoints[0].headers, { NS: 'test', DB: 'gammal', Accept: 'application/json' });
+      assert.ok(r2.connector.id !== c.id, 'another database is another source');
+      return 'ok';
+    } finally {
+      svc.stop();
+      for (const id of ids) { await connectors.remove(id).catch(() => {}); await secrets.forget(id).catch(() => {}); }
+    }
+  }, 30000);
+
   test('families: the form in the workspace of Inhämta adds a source and opens it, and the same form as a dialog adds one too', async (assert) => {
     const root = document.createElement('div');
     root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';

@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * "Databas via bryggan" in Inhämta: connect to the local database bridge (address and token from its window),
- * describe a source (Access or Excel file, SQL Server, ODBC DSN or connection string, SQLite file, or MySQL, MariaDB,
- * PostgreSQL and Oracle with host, port, database, user, password and encryption), list its tables, preview one and import it
- * with types, or run own SQL and import the result. The bridge tells which of its drivers are installed, and the form says how
- * to install one that is missing. Writes through the bridge are shown and approved statement by statement when the bridge was
- * started with write access.
+ * describe a source (Access or Excel file, SQL Server, ODBC DSN or connection string, SQLite file, MySQL, MariaDB,
+ * PostgreSQL and Oracle with host, port, database, user, password and encryption, or MongoDB with its address and database), list
+ * its tables, preview one and import it with types, or run own SQL (for MongoDB a JSON command) and import the result. The bridge
+ * tells which of its drivers are installed, and the form says how to install one that is missing. Writes through the bridge are
+ * shown and approved statement by statement when the bridge was started with write access.
  */
 (function () {
   'use strict';
@@ -36,7 +36,12 @@
       mariadb: server('3306', TLS.mysql),
       postgres: server('5432', TLS.postgres, 'sslmode'),
       oracle: server('1521', TLS.oracle, 'tls', 'bridge.field.service'),
+      // The password has a field of its own, so that the address need not carry it (an address that does is masked when kept).
+      mongodb: [['uri', 'bridge.field.uri', 'mongodb://localhost:27017'], ['database', 'bridge.field.database', ''], ['user', 'bridge.field.user', ''], ['password', 'bridge.field.password', '']],
     };
+    /** The query card of a kind whose queries are not SQL: MongoDB takes a JSON command (find or aggregate). */
+    const QUERY = { mongodb: { language: 'json', title: 'bridge.mongo.title', hint: 'bridge.mongo.hint', placeholder: 'bridge.mongo.placeholder' } };
+    const SQL_QUERY = { language: 'sql', title: 'bridge.sql.title', hint: 'bridge.sql.hint', placeholder: '' };
     const SECRET = new Set(['password', 'connectionString']);
     /** A new source of a kind, with the first choice of each choice field. */
     const blank = (kind) => { const src = { kind }; for (const [name, , , options] of FIELDS[kind] || []) if (options) src[name] = options[0]; return src; };
@@ -152,9 +157,11 @@
           try { state.sqlResult = await bridge.query(state.source, sql, { approved: true }); } catch (err2) { fail(err2); return; }
         }
         state.busy = '';
-        if (state.sqlResult && state.sqlResult.affected !== undefined) shell.log(t('bridge.sql.affected', { n: i18n.formatNumber(state.sqlResult.affected) }), 'ok');
+        if (state.sqlResult && state.sqlResult.affected !== undefined) shell.log(affected(state.sqlResult.affected), 'ok');
         render();
       }
+      /** What a write changed: the rows, or that it ran when the database does not count them (DDL, a MongoDB pipeline's $out). */
+      const affected = (n) => (Number(n) >= 0 ? t('bridge.sql.affected', { n: i18n.formatNumber(n) }) : t('bridge.sql.done'));
       async function importSql(name) {
         if (!state.sql.trim()) return null;
         state.busy = 'import'; render();
@@ -219,8 +226,9 @@
         if (!d) return null;
         const odbc = d.via === 'odbc';
         const command = 'pip install ' + (d.package || '');
+        // `needs: 'python'`: the PowerShell bridge has no way to the database (MongoDB), only the Python bridge has.
         const text = d.ok ? (odbc ? t('bridge.driver.ok.odbc', { driver: d.version || d.name }) : t('bridge.driver.ok', { name: d.name, version: d.version ? ' ' + d.version : '' }))
-          : t(odbc ? 'bridge.driver.odbc' : 'bridge.driver.pip', { name: d.name, command });
+          : d.needs === 'python' ? t('bridge.driver.python', { name: d.name, command }) : t(odbc ? 'bridge.driver.odbc' : 'bridge.driver.pip', { name: d.name, command });
         return h('p', { class: d.ok ? 'dm-help' : 'dm-warn', 'data-bridge-driver': d.ok ? 'ok' : 'missing', text });
       }
       function sourceCard() {
@@ -228,7 +236,11 @@
         const kindSel = /** @type {any} */ (h('dm-select', { label: t('bridge.kind'), 'data-bridge-kind': '' }));
         kindSel.options = kinds().map((k) => ({ value: k, label: t('bridge.kind.' + k) }));
         kindSel.value = src.kind;
-        kindSel.addEventListener('change', () => { state.source = blank(kindSel.value); state.tables = null; state.preview = null; render(); });
+        kindSel.addEventListener('change', () => {
+          // SQL does not carry over into a JSON command, nor the other way.
+          if ((QUERY[kindSel.value] || SQL_QUERY) !== (QUERY[src.kind] || SQL_QUERY)) { state.sql = ''; state.sqlResult = null; }
+          state.source = blank(kindSel.value); state.tables = null; state.preview = null; render();
+        });
         const inputs = (FIELDS[src.kind] || []).map(([name, labelKey, placeholder, options]) => {
           if (name === 'dsn' && state.sources && state.sources.dsns && state.sources.dsns.length) {
             const sel = /** @type {any} */ (h('dm-select', { label: t(labelKey) }));
@@ -278,22 +290,23 @@
           h('div', { class: 'dm-row-wrap' }, nameIn, basic.button({ label: t('bridge.import'), icon: 'download', variant: 'primary', loading: state.busy === 'import', onClick: () => importSelected(nameIn.value) })));
       }
       function sqlCard() {
-        const editor = /** @type {any} */ (h('dm-code', { language: 'sql', placeholder: 'SELECT * FROM ...' }));
+        const q = QUERY[state.source.kind] || SQL_QUERY;
+        const editor = /** @type {any} */ (h('dm-code', { language: q.language, placeholder: q.placeholder ? t(q.placeholder) : 'SELECT * FROM ...', 'data-bridge-query': q.language }));
         editor.value = state.sql;
         editor.addEventListener('dm-change', () => { state.sql = editor.value; });
         editor.addEventListener('dm-run', () => runSql(editor.value));
         const r = state.sqlResult;
         let out = null;
         if (r && r.cancelled) out = h('p', { class: 'dm-help', text: t('bridge.approve.cancelled') });
-        else if (r && r.affected !== undefined) out = h('p', { class: 'dm-help', text: t('bridge.sql.affected', { n: i18n.formatNumber(r.affected) }) });
+        else if (r && r.affected !== undefined) out = h('p', { class: 'dm-help', text: affected(r.affected) });
         else if (r) {
           const nameIn = /** @type {any} */ (h('dm-input', { label: t('bridge.import.name'), inline: true }));
           nameIn.value = t('bridge.fetched.name');
           out = h('div', { class: 'dm-stack-sm' }, resultTable(r), h('div', { class: 'dm-row-wrap' }, h('span', { class: 'dm-help', text: t('bridge.preview.rows', { n: i18n.formatNumber((r.rows || []).length) }) }), nameIn, basic.button({ label: t('bridge.sql.import'), icon: 'download', loading: state.busy === 'import', onClick: () => importSql(nameIn.value) })));
         }
         return h('div', { class: 'dm-card dm-stack-sm dm-bridge-sql' },
-          h('h2', { text: t('bridge.sql.title') }),
-          h('p', { class: 'dm-help', text: t('bridge.sql.hint') }),
+          h('h2', { text: t(q.title) }),
+          h('p', { class: 'dm-help', text: t(q.hint) }),
           h('div', { class: 'dm-editor-wrap' }, editor),
           h('div', null, basic.button({ label: t('bridge.sql.run'), icon: 'play', loading: state.busy === 'sql', onClick: () => runSql(editor.value) })),
           out);

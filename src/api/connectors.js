@@ -185,6 +185,7 @@
         case 'none': return D.t('api.auth.summary.none');
         case 'apiKey': return D.t('api.auth.summary.apikey', { where: D.t('api.auth.summary.' + (auth.in === 'query' || auth.in === 'body' ? auth.in : 'header')), name: auth.name });
         case 'basic': return D.t('api.auth.summary.basic');
+        case 'jwt': return D.t('api.auth.summary.jwt');
         case 'bearer': return D.t('api.auth.token');
         case 'oauth2_client_credentials': return D.t('api.auth.summary.oauth');
         case 'oauth2_pkce': return D.t('api.auth.summary.oauth.pkce');
@@ -197,7 +198,7 @@
      * The ids of the database families (api/families/databases FAMILIES, with the neo4j and opencde that those modules add),
      * so that the list of sources can mark them without loading the families. tests/api.test.js keeps the two lists the same.
      */
-    const DATABASE_FAMILIES = ['postgrest', 'odata', 'graphql', 'couchdb', 'clickhouse', 'elasticsearch', 'sparql', 'influxdb', 'sheets', 'airtable', 'neo4j', 'opencde'];
+    const DATABASE_FAMILIES = ['postgrest', 'odata', 'graphql', 'couchdb', 'clickhouse', 'elasticsearch', 'sparql', 'influxdb', 'arangodb', 'surrealdb', 'sheets', 'airtable', 'neo4j', 'opencde'];
     /** Whether a connector was made for a database family (its id begins with the family's). @param {{id?: string}} connector */
     const isDatabase = (connector) => DATABASE_FAMILIES.some((f) => String(connector && connector.id).startsWith(f + '-'));
 

@@ -183,7 +183,7 @@
       /** @type {HTMLElement} */ (item).click();
       const view = await waitFor(() => shell.modes.get('inhamta').bridgeView, 5000, 'bridge view');
       await waitFor(() => root.querySelector('.dm-center [data-bridge-pip]'), 3000, 'the drivers to install, before connecting');
-      assert.equal(root.querySelector('.dm-center [data-bridge-pip]').textContent, 'pip install pymysql pg8000 oracledb');
+      assert.equal(root.querySelector('.dm-center [data-bridge-pip]').textContent, 'pip install pymysql pg8000 oracledb pymongo');
       await view.connect('http://127.0.0.1:8731', 'hemlig-token');
       const center = /** @type {HTMLElement} */ (root.querySelector('.dm-center'));
       const kindSel = /** @type {any} */ (await waitFor(() => center.querySelector('[data-bridge-kind]'), 3000, 'the kind of source'));
@@ -251,6 +251,119 @@
       await bridge.disconnect();
       await idb.deleteSetting('api:secretcheck');
       if (check) await idb.setSetting('api:secretcheck', check);
+      if (label) await bridge.forget(label);
+      shell.activate('hantera');
+      for (const id of created) await datasets.remove(id);
+      for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();
+      history.replaceState(null, '', location.pathname + location.search);
+      root.remove();
+    }
+  }, 60000);
+
+  /**
+   * The Python bridge 2.8 with PyMongo installed (or, with `srv.windows`, the PowerShell bridge, which sends MongoDB to the Python
+   * bridge): a MongoDB source whose address holds the password, its collections and a JSON command.
+   */
+  function mongoBridge(password) {
+    const srv = { token: 'hemlig-token', calls: [], windows: false };
+    const json = (status, obj) => ({ ok: status >= 200 && status < 300, status, json: async () => obj });
+    const columns = [{ name: '_id', type: 'String' }, { name: 'namn', type: 'String' }, { name: 'folkmangd', type: 'Int64' }, { name: 'plats', type: 'String' }];
+    const rows = [['65a1b2c3d4e5f60718293a4b', 'Umeå', 130000, '{"lat":63.83,"lon":20.26}'], ['65a1b2c3d4e5f60718293a4c', 'Luleå', 79000, null]];
+    srv.transport = async (url, init) => {
+      const u = new URL(url);
+      const body = init.body ? JSON.parse(init.body) : {};
+      srv.calls.push({ path: u.pathname, body });
+      if ((init.headers || {}).Authorization !== 'Bearer ' + srv.token) return json(401, { error: 'Fel eller saknad token' });
+      if (u.pathname === '/') {
+        const mongodb = srv.windows ? { name: 'PyMongo', ok: false, version: '', via: 'python', package: 'pymongo', needs: 'python' } : { name: 'PyMongo', ok: true, version: '4.10.1', via: 'python', package: 'pymongo' };
+        return json(200, { name: 'Dataspatium-databasbrygga', version: '2.8.0', platform: srv.windows ? 'windows' : 'linux', allowWrite: false, kinds: srv.windows ? ['access', 'excel'] : ['sqlite', 'mongodb'], drivers: { mongodb }, maxRows: 100000 });
+      }
+      const src = body.source || {};
+      // A driver that repeats the address it was given, password and all.
+      if (!String(src.uri || '').includes(':' + password + '@')) return json(500, { error: 'Authentication failed for ' + src.uri });
+      if (u.pathname === '/tables') return json(200, { tables: [{ name: 'kommuner', type: 'TABLE' }, { name: 'lan_vy', type: 'VIEW' }], count: 2 });
+      if (u.pathname === '/rows') return json(200, { columns, rows: rows.slice(0, body.limit || 100000), truncated: false });
+      if (u.pathname === '/query') { const cmd = JSON.parse(body.sql); return json(200, { columns: columns.slice(0, 2), rows: rows.filter((r) => !cmd.filter || r[1] === cmd.filter.namn).map((r) => r.slice(0, 2)), truncated: false }); }
+      return json(404, { error: 'Okänd sökväg ' + u.pathname });
+    };
+    return srv;
+  }
+
+  test('bridge: MongoDB in the form with its address and database; a JSON command in place of SQL; the address\'s password goes only to the bridge and is masked everywhere else; the PowerShell bridge sends MongoDB to the Python bridge', async (assert) => {
+    const PW = 'mongo-Hemligt-4711';
+    const idb = D.require('platform/storage/idb');
+    const secrets = D.require('api/secrets');
+    const root = document.createElement('div');
+    root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
+    document.body.appendChild(root);
+    history.replaceState(null, '', location.pathname + location.search);
+    const shell = await D.require('app').start(root);
+    const srv = mongoBridge(PW);
+    bridge.setTransport(srv.transport);
+    const created = [];
+    let label = '';
+    try {
+      await bridge.disconnect();
+      shell.activate('inhamta');
+      const item = await waitFor(() => Array.from(root.querySelectorAll('.dm-pane-body .dm-list-item')).find((b) => b.textContent.includes(t('bridge.title'))), 5000, 'bridge source in the list');
+      /** @type {HTMLElement} */ (item).click();
+      const view = await waitFor(() => shell.modes.get('inhamta').bridgeView, 5000, 'bridge view');
+      await view.connect('http://127.0.0.1:8731', 'hemlig-token');
+      const center = /** @type {HTMLElement} */ (root.querySelector('.dm-center'));
+      const kindSel = /** @type {any} */ (await waitFor(() => center.querySelector('[data-bridge-kind]'), 3000, 'the kind of source'));
+      assert.ok(kindSel.options.some((o) => o.value === 'mongodb' && o.label === t('bridge.kind.mongodb')), 'MongoDB is offered');
+      kindSel.value = 'mongodb'; kindSel.dispatchEvent(new Event('change'));
+      await waitFor(() => view.state.source.kind === 'mongodb' && center.querySelector('[data-bridge-field="uri"]'), 2000, 'MongoDB chosen');
+      assert.deepEqual(Array.from(center.querySelectorAll('[data-bridge-field]')).map((e) => e.getAttribute('data-bridge-field')), ['uri', 'database', 'user', 'password']);
+      assert.equal(center.querySelector('[data-bridge-driver]').textContent, t('bridge.driver.ok', { name: 'PyMongo', version: ' 4.10.1' }));
+      // The query card takes a JSON command.
+      const card = center.querySelector('.dm-bridge-sql');
+      assert.ok(card.querySelector('[data-bridge-query="json"]') && card.querySelector('h2').textContent === t('bridge.mongo.title'), 'a JSON command in place of SQL');
+      const URI = `mongodb://läsare:${PW}@db.example:27017/kommun?authSource=admin`;
+      const inp = /** @type {any} */ (center.querySelector('[data-bridge-field="uri"]'));
+      inp.value = URI; inp.dispatchEvent(new Event('input'));
+      await view.loadTables();
+      assert.equal(root.querySelectorAll('.dm-center .dm-bridge-tables .dm-list-item').length, 2, 'the collections listed');
+      const sent = srv.calls.filter((c) => c.path === '/tables').pop().body.source;
+      assert.equal(sent.uri, URI, 'the address as typed goes to the bridge');
+      label = bridge.sourceLabel(sent);
+      assert.equal(label, 'db.example:27017/kommun', 'the hosts and the database, without the user and password');
+      const kept = bridge.sanitize(sent);
+      assert.ok(kept.uri === 'mongodb://läsare:***@db.example:27017/kommun?authSource=admin' && kept.hasSecrets, 'the password masked in what is kept: ' + kept.uri);
+      assert.equal(secrets.get(bridge.secretId(sent)).uri, URI, 'the address with its password in api/secrets for the session');
+      await view.selectTable('kommuner');
+      const meta = await view.importSelected('Kommuner i MongoDB');
+      created.push(meta.id);
+      assert.equal(meta.rowCount, 2);
+      assert.ok(meta.source.source.uri.includes(':***@') && meta.source.source.hasSecrets, 'the dataset notes that a password is needed, without it');
+      // A JSON command, imported like own SQL.
+      await view.runSql('{"find": "kommuner", "filter": {"namn": "Umeå"}}');
+      assert.equal(view.state.sqlResult.rows.length, 1, 'the command ran');
+      assert.equal(JSON.parse(srv.calls.filter((c) => c.path === '/query').pop().body.sql).find, 'kommuner');
+      // A wrong password: the driver's message without it.
+      const wrong = 'fel-Lösen-4711';
+      view.state.source.uri = `mongodb://läsare:${wrong}@db.example/kommun`;
+      await view.loadTables();
+      assert.ok(view.state.error.includes('***') && !view.state.error.includes(wrong), 'the error without the password: ' + view.state.error);
+      view.state.source.uri = URI;
+      // Refreshed with the address from the session, and the password nowhere in the app.
+      const res = await runner.refreshDataset(meta.id);
+      assert.equal(res.rows, 2);
+      assert.equal(srv.calls.filter((c) => c.path === '/rows').pop().body.source.uri, URI, 'the address with its password, filled in from api/secrets');
+      const settings = JSON.stringify(await idb.listSettings(''));
+      const everything = [settings, JSON.stringify(await datasets.get(meta.id)), JSON.stringify(await bridge.remembered()), shell.logList.textContent, root.textContent].join('\n');
+      assert.ok(!everything.includes(PW), 'the password is in no setting, dataset, list, log or page');
+      // The PowerShell bridge offers MongoDB only to say that the Python bridge reaches it.
+      srv.windows = true;
+      await view.connect('http://127.0.0.1:8731', 'hemlig-token');
+      const sel = /** @type {any} */ (await waitFor(() => center.querySelector('[data-bridge-kind]'), 3000, 'the kind of source'));
+      sel.value = 'mongodb'; sel.dispatchEvent(new Event('change'));
+      const note = await waitFor(() => view.state.source.kind === 'mongodb' && center.querySelector('[data-bridge-driver]'), 2000, 'the note');
+      assert.ok(note.getAttribute('data-bridge-driver') === 'missing' && note.textContent === t('bridge.driver.python', { name: 'PyMongo', command: 'pip install pymongo' }), 'the Python bridge named: ' + note.textContent);
+      return 'ok';
+    } finally {
+      bridge.setTransport(null);
+      await bridge.disconnect();
       if (label) await bridge.forget(label);
       shell.activate('hantera');
       for (const id of created) await datasets.remove(id);

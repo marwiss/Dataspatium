@@ -493,6 +493,7 @@
     // proposal's life on the server (ui/share/change-proposal) is here for the AI panel and Dela's Till CDE alike.
     { name: 'families', needs: ['import', 'issues', 'recipes', 'api'], scripts: [
       'src/api/websocket.js',
+      'src/api/read-only.js',
       'src/api/request.js',
       'src/api/parsers.js',
       'src/api/pagination.js',
