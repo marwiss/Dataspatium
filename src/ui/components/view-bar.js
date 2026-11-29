@@ -21,25 +21,23 @@
   D.define('ui/view-bar', ['ui/base', 'ui/basic'], (base, basic) => {
     const { h, t, DmElement, define } = base;
     /**
-     * The buttons in their order: action, icon (the first one the app's icon set has), key (as shown and as matched), group.
-     * @type {Array<{id: string, icons: string[], key: string, match: (e: KeyboardEvent) => boolean, group: string}>}
+     * The buttons in their order: action, icon (vendor/lucide), key (as shown and as matched), group.
+     * @type {Array<{id: string, icon: string, key: string, match: (e: KeyboardEvent) => boolean, group: string}>}
      */
     const TOOLS = [
-      { id: 'panLeft', icons: ['chevron-left'], key: '←', match: (e) => e.key === 'ArrowLeft', group: 'pan' },
-      { id: 'panRight', icons: ['chevron-right'], key: '→', match: (e) => e.key === 'ArrowRight', group: 'pan' },
-      { id: 'panUp', icons: ['chevron-up'], key: '↑', match: (e) => e.key === 'ArrowUp', group: 'pan' },
-      { id: 'panDown', icons: ['chevron-down'], key: '↓', match: (e) => e.key === 'ArrowDown', group: 'pan' },
-      { id: 'zoomIn', icons: ['zoom-in', 'plus'], key: '+', match: (e) => e.key === '+' || e.key === '=', group: 'zoom' },
-      { id: 'zoomOut', icons: ['zoom-out', 'minus'], key: '−', match: (e) => e.key === '-' || e.key === '−', group: 'zoom' },
-      { id: 'fit', icons: ['scan-line'], key: 'F', match: (e) => !e.shiftKey && (e.key === 'f' || e.key === 'F'), group: 'zoom' },
-      { id: 'rotate', icons: ['rotate-cw', 'refresh-cw'], key: 'R', match: (e) => !e.shiftKey && (e.key === 'r' || e.key === 'R'), group: 'rotate' },
-      { id: 'rotateBack', icons: ['rotate-ccw', 'history'], key: '⇧R', match: (e) => e.shiftKey && (e.key === 'r' || e.key === 'R'), group: 'rotate' },
-      { id: 'select', icons: ['mouse-pointer-2', 'circle-dot'], key: 'V', match: (e) => e.key === 'v' || e.key === 'V', group: 'choose' },
-      { id: 'selectBox', icons: ['square-dashed', 'square'], key: 'B', match: (e) => e.key === 'b' || e.key === 'B', group: 'choose' },
-      { id: 'deselect', icons: ['x'], key: 'Esc', match: (e) => e.key === 'Escape', group: 'choose' },
+      { id: 'panLeft', icon: 'chevron-left', key: '←', match: (e) => e.key === 'ArrowLeft', group: 'pan' },
+      { id: 'panRight', icon: 'chevron-right', key: '→', match: (e) => e.key === 'ArrowRight', group: 'pan' },
+      { id: 'panUp', icon: 'chevron-up', key: '↑', match: (e) => e.key === 'ArrowUp', group: 'pan' },
+      { id: 'panDown', icon: 'chevron-down', key: '↓', match: (e) => e.key === 'ArrowDown', group: 'pan' },
+      { id: 'zoomIn', icon: 'plus', key: '+', match: (e) => e.key === '+' || e.key === '=', group: 'zoom' },
+      { id: 'zoomOut', icon: 'minus', key: '−', match: (e) => e.key === '-' || e.key === '−', group: 'zoom' },
+      { id: 'fit', icon: 'scan-line', key: 'F', match: (e) => !e.shiftKey && (e.key === 'f' || e.key === 'F'), group: 'zoom' },
+      { id: 'rotate', icon: 'rotate-cw', key: 'R', match: (e) => !e.shiftKey && (e.key === 'r' || e.key === 'R'), group: 'rotate' },
+      { id: 'rotateBack', icon: 'rotate-ccw', key: '⇧R', match: (e) => e.shiftKey && (e.key === 'r' || e.key === 'R'), group: 'rotate' },
+      { id: 'select', icon: 'mouse-pointer-2', key: 'V', match: (e) => e.key === 'v' || e.key === 'V', group: 'choose' },
+      { id: 'selectBox', icon: 'square-dashed', key: 'B', match: (e) => e.key === 'b' || e.key === 'B', group: 'choose' },
+      { id: 'deselect', icon: 'x', key: 'Esc', match: (e) => e.key === 'Escape', group: 'choose' },
     ];
-    /** The first icon of a list that the app ships (an icon not in the set would be an empty button). */
-    const iconOf = (names) => names.find((n) => !D.assets || typeof D.assets.info !== 'function' || !!D.assets.info(`lucide/icons/${n}.svg`)) || '';
     /** A key typed in a field is the field's. */
     const typing = (el) => !!(el && el.closest && el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], dm-input, dm-select, .CodeMirror'));
 
@@ -70,9 +68,8 @@
         for (const x of tools) {
           if (group && x.group !== group) nodes.push(h('span', { class: 'dm-view-bar-sep', 'aria-hidden': 'true' }));
           group = x.group;
-          const icon = iconOf(x.icons);
           const label = t('viewbar.' + x.id);
-          const b = /** @type {any} */ (basic.button({ label: icon ? label : x.key, icon: icon || null, 'icon-only': icon ? true : null, variant: 'ghost', size: 'sm', title: `${label} (${x.key})`, 'data-view-tool': x.id, onClick: () => this.run(x.id) }));
+          const b = /** @type {any} */ (basic.button({ label, icon: x.icon, 'icon-only': true, variant: 'ghost', size: 'sm', title: `${label} (${x.key})`, 'data-view-tool': x.id, onClick: () => this.run(x.id) }));
           this.buttons.set(x.id, b);
           nodes.push(b);
         }

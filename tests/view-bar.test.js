@@ -28,7 +28,10 @@
       assert.equal(bar.getAttribute('role'), 'toolbar');
       const tip = (id) => { const b = bar.querySelector(`[data-view-tool="${id}"] button`); return b ? b.getAttribute('data-tip') : ''; };
       assert.equal(tip('panLeft'), `${t('viewbar.panLeft')} (←)`, 'the tip names the key');
-      assert.ok(Array.from(bar.querySelectorAll('button')).every((b) => b.getAttribute('aria-label') || b.textContent.trim()), 'every button has a name');
+      assert.ok(Array.from(bar.querySelectorAll('button')).every((b) => b.getAttribute('aria-label')), 'every button has a name');
+      const icons = Array.from(bar.querySelectorAll('[data-view-tool]')).map((b) => b.getAttribute('icon'));
+      assert.deepEqual(icons, ['chevron-left', 'chevron-right', 'plus', 'minus', 'scan-line', 'mouse-pointer-2', 'square-dashed', 'x'], 'the icons of the app\'s set');
+      assert.ok(icons.every((n) => D.assets.info(`lucide/icons/${n}.svg`)), 'every icon ships with the app');
       // Keys in the view.
       key(target, 'ArrowLeft'); key(target, '+'); key(target, 'f'); key(field, 'ArrowRight');
       await wait(20);
