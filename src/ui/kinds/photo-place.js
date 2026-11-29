@@ -118,7 +118,10 @@
           const centre = [(st.box.min[0] + st.box.max[0]) / 2, (st.box.min[1] + st.box.max[1]) / 2];
           const wide = Math.max(1, st.box.max[0] - st.box.min[0]); const high = Math.max(1, st.box.max[1] - st.box.min[1]);
           const width = 900; const height = Math.round(Math.max(360, Math.min(900, width * high / wide)));
-          const got = await draw.picture(ds.id, { visible: st.ids, section: [{ location: [centre[0], centre[1], st.floor + 1.2], direction: [0, 0, 1] }], projection: 'orthographic', direction: draw.VIEWS.top }, { width, height, type: 'image/png' });
+          // Straight down from above the storey (a hair to the south, so that north stays up), framing it with a margin.
+          const metres = Math.max(high, wide * height / width) * 1.12;
+          const viewpoint = { orthogonal_camera: { camera_view_point: { x: centre[0], y: centre[1], z: st.box.max[2] + 20 }, camera_direction: { x: 0, y: 0.001, z: -1 }, camera_up_vector: { x: 0, y: 1, z: 0 }, view_to_world_scale: metres, aspect_ratio: width / height } };
+          const got = await draw.picture(ds.id, { visible: st.ids, section: [{ location: [centre[0], centre[1], st.floor + 1.2], direction: [0, 0, 1] }], viewpoint }, { width, height, type: 'image/png' });
           const c = draw.toIfc(s.meshes.coordination, got.view.target);
           return { url: got.url, width: got.width, height: got.height, centre: [c[0], c[1]], metresHigh: Number(got.view.height) || high };
         }

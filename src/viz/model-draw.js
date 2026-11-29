@@ -678,7 +678,7 @@
      * the view in the model's own axes (from what is shown towards the camera). JPEG by default, its quality stepped down until it
      * is at most `maxBytes`; the main thread gets a break between the steps, and the encoding runs where the browser puts it.
      * @param {string} datasetId
-     * @param {{visible?: number[]|null, selected?: number[], section?: Array<{location: number[], direction: number[]}>, projection?: string, direction?: number[]}} shot
+     * @param {{visible?: number[]|null, selected?: number[], section?: Array<{location: number[], direction: number[]}>, projection?: string, direction?: number[], viewpoint?: any}} shot
      * @param {{width?: number, height?: number, type?: string, maxBytes?: number}} [opts]
      * @returns {Promise<{url: string, mediaType: string, bytes: number, width: number, height: number, view: any}>}
      */
