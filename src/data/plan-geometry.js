@@ -146,6 +146,42 @@
       return added;
     }
 
+    /**
+     * Put points into a ring or a line where they lie on one of its edges (within `tol`) and are not already its vertices, in place,
+     * so that a vertex snapped onto a neighbour's edge (a T-junction) becomes a vertex the two share and moves in both later.
+     * @param {number[][]} coords a ring (closed) or a line, changed in place @param {number[][]} points @param {number} [tol]
+     * @returns {number} how many points were put in
+     */
+    function insertOnEdges(coords, points, tol = 1e-3) {
+      if (!Array.isArray(coords) || coords.length < 2 || !points.length) return 0;
+      const have = new Set(coords.map(keyOf));
+      let added = 0;
+      for (let i = 0; i < coords.length - 1; i++) {
+        const a = coords[i]; const b = coords[i + 1];
+        const dx = b[0] - a[0]; const dy = b[1] - a[1]; const len2 = dx * dx + dy * dy;
+        if (!len2) continue;
+        const x0 = Math.min(a[0], b[0]) - tol; const x1 = Math.max(a[0], b[0]) + tol; const y0 = Math.min(a[1], b[1]) - tol; const y1 = Math.max(a[1], b[1]) + tol;
+        const hits = [];
+        for (const p of points) {
+          if (p[0] < x0 || p[0] > x1 || p[1] < y0 || p[1] > y1 || have.has(keyOf(p))) continue;
+          // A point near a vertex is that vertex (Snap put it there), not a new one.
+          if (Math.hypot(p[0] - a[0], p[1] - a[1]) <= tol || Math.hypot(p[0] - b[0], p[1] - b[1]) <= tol) continue;
+          const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2;
+          if (t <= 0 || t >= 1) continue;
+          const qx = a[0] + t * dx - p[0]; const qy = a[1] + t * dy - p[1];
+          if (qx * qx + qy * qy <= tol * tol) hits.push([t, p]);
+        }
+        if (!hits.length) continue;
+        hits.sort((u, v) => u[0] - v[0]);
+        const put = [];
+        for (const [, p] of hits) { const k = keyOf(p); if (have.has(k)) continue; have.add(k); put.push([p[0], p[1]]); }
+        coords.splice(i + 1, 0, ...put);
+        i += put.length;
+        added += put.length;
+      }
+      return added;
+    }
+
     /** The bits of the kinds of boundary that lie on an edge. */
     const BIT = { plan: 1, use: 2, prop: 4, sec: 8 };
     /** The line types, highest first (viz/plan-symbols draws them). */
@@ -319,6 +355,6 @@
       return out;
     }
 
-    return { subscript, patternOf, lineSymbolOf, factsOf, kindOf, heightOf, featuresOf, node, BIT, LINE_ORDER, typeOf, boundaries, keyOf, ringArea, inRing, inPolygon, distance, pole, extentOf, labelBlocks };
+    return { subscript, patternOf, lineSymbolOf, factsOf, kindOf, heightOf, featuresOf, node, insertOnEdges, BIT, LINE_ORDER, typeOf, boundaries, keyOf, ringArea, inRing, inPolygon, distance, pole, extentOf, labelBlocks };
   });
 })();

@@ -39,6 +39,17 @@
     assert.equal(pg.node(t), 2, 'the neighbour\'s corners put into the edge');
   });
 
+  test('plan symbols: a vertex snapped onto a neighbour\'s edge goes into the neighbour, once, in order along the edge', async (assert) => {
+    const ring = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]];
+    assert.equal(pg.insertOnEdges(ring, [[10, 5], [20, 5], [10, 10], [10.0000001, 9.9999999]]), 1, 'only the point on an edge, not one at a vertex or off it');
+    assert.deepEqual(ring, [[0, 0], [10, 0], [10, 5], [10, 10], [0, 10], [0, 0]], 'between the edge\'s ends');
+    assert.equal(pg.insertOnEdges(ring, [[10, 5]]), 0, 'not twice');
+    const line = [[0, 0], [10, 0]];
+    assert.equal(pg.insertOnEdges(line, [[7, 0], [3, 0.0005]]), 2, 'two on one edge, within the tolerance');
+    assert.deepEqual(line.map((p) => p[0]), [0, 3, 7, 10], 'in order along it');
+    assert.equal(pg.insertOnEdges([[0, 0], [10, 0]], [[5, 0.01]]), 0, 'too far off');
+  });
+
   test('plan symbols: the plan\'s rows as areas with patterns, indices below the line, and no dash for a provision without a designation', async (assert) => {
     const g = (type, coordinates) => JSON.stringify({ type, coordinates });
     const rows = [

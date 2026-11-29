@@ -168,6 +168,35 @@
     return 'ok';
   }, 60000);
 
+  test('ol plan: a vertex dropped on an edge two areas share goes into both, so that the next drag moves all three', async (assert) => {
+    const ds = await detailed('OL vinkelhörn');
+    const recipes = D.require('data/recipes');
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds);
+      try {
+        const { center, right } = pv.where;
+        /** @type {any} */ (center.querySelector('[data-plan-edit="start"]')).click();
+        await waitFor(() => center.querySelector('[data-plan-edit="done"]') && center.querySelector('.dm-plan-view[data-plan-layers-drawn]') && pv.view.handle && pv.view.handle.el.isConnected, 10000, 'edit mode');
+        await pv.view.handle.ready;
+        // The property area e lies inside B; its corner is dragged onto the edge B shares with GATA (Snap puts it exactly there).
+        pv.view.pick([pv.view.state.rows.find((r) => r.objektid === 'e')]);
+        /** @type {any} */ (await waitFor(() => right.querySelector('[data-plan-shape-edit="vertices"]'), 5000, 'Redigera formen')).click();
+        const el = /** @type {HTMLElement} */ (center.querySelector('.dm-plan-view'));
+        await waitFor(() => el.getAttribute('data-plan-edit-shape') === 'vertices', 3000, 'Modify on');
+        await olh.drag(pv.view, [15.206, 59.276], [15.21, 59.2765]);
+        const hd = pv.view.handle;
+        const near = (c) => Math.abs(c[0] - 15.21) < 0.0002 && Math.abs(c[1] - 59.2765) < 0.0002;
+        const vertices = (id) => (hd.featureByRow.get(pv.view.state.rows.find((r) => r.objektid === id)) || []).flatMap((f) => f.getGeometry().getCoordinates()[0].map((c) => hd.toLonLat(c)));
+        await waitFor(() => vertices('b').some(near) && vertices('g').some(near), 3000, 'the vertex put into B and GATA too');
+        /** @type {any} */ (await waitFor(() => right.querySelector('[data-plan-shape-save]'), 3000, 'Spara formen')).click();
+        const geom = async (id) => { const h = await datasets.ensureOpen(ds.id); const res = await h.engine.exec('select geometri from data where objektid = ?', [id]); return JSON.parse(res[0].values[0][0]).coordinates[0]; };
+        await waitFor(async () => (await geom('e')).some(near) && (await geom('b')).some(near) && (await geom('g')).some(near), 10000, 'all three kept with the shared vertex');
+        assert.equal(recipes.undoLabel(ds.id), t('op.plan_changeset'), 'one step for the three');
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
   test('ol plan: cleanup', async (assert) => {
     if (datasets.flushSaves) await datasets.flushSaves();
     for (const id of made) await datasets.remove(id).catch(() => {});

@@ -22,7 +22,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/plan-edit', ['ui/base', 'ui/basic', 'data/plan', 'data/plan-edit', 'data/plan-delivery', 'data/plan-links', 'data/plan-catalog', 'data/recipes', 'viz/ol', 'viz/leaflet', 'viz/theme', 'platform/files', 'ui/bearbeta/plan-layers'], (base, basic, plan, planEdit, delivery, planLinks, catalog, recipes, olMod, leaflet, theme, files, planLayers) => {
+  D.define('ui/bearbeta/plan-edit', ['ui/base', 'ui/basic', 'data/plan', 'data/plan-edit', 'data/plan-delivery', 'data/plan-links', 'data/plan-catalog', 'data/recipes', 'data/plan-geometry', 'viz/ol', 'viz/leaflet', 'viz/theme', 'platform/files', 'ui/bearbeta/plan-layers'], (base, basic, plan, planEdit, delivery, planLinks, catalog, recipes, pg, olMod, leaflet, theme, files, planLayers) => {
     const { h, t, i18n, replace } = base;
     /** OpenLayers' types of the shapes drawn, by the kind of geometry. */
     const TYPES = { polygon: 'Polygon', line: 'LineString', point: 'Point' };
@@ -289,9 +289,14 @@
         const draw = new ol.interaction.Draw({ source, type: TYPES[family], style: accent(ol) });
         const snap = new ol.interaction.Snap({ source: handle.areaSource });
         draw.on('drawend', (e) => {
-          const g = geometryOut(e.feature.getGeometry());
+          // A vertex snapped onto a neighbour's edge goes into the neighbour too, and a neighbour's vertex on the new shape's edge
+          // into the shape, so that they share it; the neighbours changed are kept in the same step as the new shape.
+          const geom = e.feature.getGeometry();
+          const neighbours = nodeShape([geom], []);
+          const g = geometryOut(geom);
+          const extra = geometrySteps(neighbours);
           // After Draw's own handling of the event, so that the source can be left behind.
-          setTimeout(() => { stopDrawing(); onCreate(g).catch((err) => { ui.toast.show(String((err && err.message) || err), { kind: 'error', timeout: 9000 }); }); }, 0);
+          setTimeout(() => { stopDrawing(); onCreate(g, extra).catch((err) => { ui.toast.show(String((err && err.message) || err), { kind: 'error', timeout: 9000 }); }); }, 0);
         });
         handle.map.addLayer(layer);
         handle.map.addInteraction(draw);
@@ -312,29 +317,79 @@
         if (!st.shape && handle) handle.setInteractive(true);
         fillBar();
       }
-      /** A shape drawn: a new area in the layer or theme chosen, chosen when the plan is drawn again. @param {any} g GeoJSON */
-      async function onCreate(g) {
+      /**
+       * Put each shape's vertices into the edges of the plan's other features where they lie on one (and their vertices into the
+       * shapes' edges), in place on the map; returns the features of the plan that changed, the shapes' own aside.
+       * @param {any[]} geometries the shapes (OpenLayers geometries) @param {any[]} own the plan's features they belong to
+       */
+      function nodeShape(geometries, own) {
+        const ol = handle.ol;
+        const ext = ol.extent.createEmpty();
+        const verticesOf = (g) => { const flat = g.getFlatCoordinates(); const stride = g.getStride(); const out = []; for (let i = 0; i < flat.length; i += stride) out.push([flat[i], flat[i + 1]]); return out; };
+        const mine = geometries.flatMap(verticesOf);
+        for (const g of geometries) ol.extent.extend(ext, g.getExtent());
+        if (!mine.length || ol.extent.isEmpty(ext)) return [];
+        // Within a millimetre in a metric grid; the tolerance follows the map's units in Web Mercator too.
+        const tol = 1e-3;
+        const near = handle.areaSource.getFeaturesInExtent(ol.extent.buffer(ext, 1)).filter((f) => !own.includes(f) && f.getGeometry());
+        const changed = [];
+        for (const f of near) if (putInto(f.getGeometry(), mine, tol)) changed.push(f);
+        const theirs = near.flatMap((f) => verticesOf(f.getGeometry()));
+        for (const g of geometries) putInto(g, theirs, tol);
+        if (changed.length) handle.syncAreas();
+        return changed;
+      }
+      /** Points into a geometry's edges (data/plan-geometry insertOnEdges); true when it changed. */
+      function putInto(g, points, tol) {
+        const tp = g.getType();
+        const c = g.getCoordinates();
+        let n = 0;
+        if (tp === 'Polygon' || tp === 'MultiLineString') for (const ring of c) n += pg.insertOnEdges(ring, points, tol);
+        else if (tp === 'MultiPolygon') for (const poly of c) for (const ring of poly) n += pg.insertOnEdges(ring, points, tol);
+        else if (tp === 'LineString') n += pg.insertOnEdges(c, points, tol);
+        if (n) g.setCoordinates(c);
+        return n > 0;
+      }
+      /** The rows of features as steps that give them their geometry on the map now. @param {any[]} features */
+      function geometrySteps(features) {
+        const rows = Array.from(new Set(features.map((f) => f.get('row')).filter(Boolean)));
+        return rows.map((r) => ({ op: 'plan_area_geometry', params: { objektid: str(r.objektid), geometri: JSON.stringify(rowGeometry(r)) } }));
+      }
+      /**
+       * A new object as a step of the plan's log, with the neighbours it was put into (as one change set, undone at once).
+       * @param {any} row the new row (data/plan-edit areaRow or provisionRow) @param {any[]} extra the neighbours' geometry steps
+       */
+      async function addWith(row, extra) {
+        const steps = [{ op: 'plan_area_add', params: { row: JSON.stringify(row) } }].concat(extra);
+        await planEdit.applyChanges(ds().id, steps, { tool: 'plan-edit', at: new Date().toISOString() });
+        return row.objektid;
+      }
+
+      /** A shape drawn: a new area in the layer or theme chosen, chosen when the plan is drawn again. @param {any} g GeoJSON @param {any[]} [extra] */
+      async function onCreate(g, extra = []) {
         if (!g) return;
-        if (isDp()) { await createProvision(g); return; }
+        if (isDp()) { await createProvision(g, extra); return; }
         const target = layerOf(st.target);
         const tema = target ? target.tema || 'omrade' : st.target.replace(/^theme:/, '') || 'omrade';
         const types = (st.catalogue && st.catalogue.get(tema)) || [];
         const same = target && target.rows ? target.rows.find((r) => r.innehallstyp) : null;
         const area = { tema, geometry: g, innehallstyp: same ? same.innehallstyp : types[0] || plan.OP_CATEGORIES[tema] || '' };
         if (target) Object.assign(area, { lager: target.lager, fil: target.fil || '' });
-        const objektid = await planEdit.addArea(ds().id, area);
+        const objektid = extra.length ? await addWith(await planEdit.areaRow(ds().id, area), extra) : await planEdit.addArea(ds().id, area);
         st.pending = objektid;
         shell.log(t('plan.edit.area.added', { layer: target ? target.label : planLayers.themeLabel(tema) }), 'ok');
         api.changed();
       }
 
       /** A shape drawn in a detailed plan: the plan boundary (the one there is gets the new shape), or an area with its provision. */
-      async function createProvision(g) {
+      async function createProvision(g, extra = []) {
         const id = ds().id;
         const typ = st.target.replace(/^dp:/, '') || 'anvandning';
         const boundary = typ === 'planomrade' ? view().rows.find((r) => r.objekttyp === 'planomrade') : null;
-        if (boundary) { await planEdit.setGeometry(id, boundary.objektid, g); st.pending = String(boundary.objektid); }
-        else st.pending = await planEdit.addProvision(id, { objekttyp: typ, geometry: g, entry: typ === 'planomrade' ? null : entryOf(typ, st.provision[typ]) });
+        const spec = { objekttyp: typ, geometry: g, entry: typ === 'planomrade' ? null : entryOf(typ, st.provision[typ]) };
+        if (boundary && extra.length) { await planEdit.applyChanges(id, [{ op: 'plan_area_geometry', params: { objektid: str(boundary.objektid), geometri: JSON.stringify(planEdit.checkGeometry(g)) } }].concat(extra.filter((x) => x.params.objektid !== str(boundary.objektid))), { tool: 'plan-edit', at: new Date().toISOString() }); st.pending = String(boundary.objektid); }
+        else if (boundary) { await planEdit.setGeometry(id, boundary.objektid, g); st.pending = String(boundary.objektid); }
+        else st.pending = extra.length ? await addWith(await planEdit.provisionRow(id, spec), extra) : await planEdit.addProvision(id, spec);
         // With its boundary drawn the plan gets its uses next.
         if (typ === 'planomrade') st.target = 'dp:anvandning';
         shell.log(t('plan.edit.area.added', { layer: t('plan.dp.target.' + typ) }), 'ok');
@@ -364,11 +419,18 @@
         const add = (x) => { handle.map.addInteraction(x); shaping.push(x); };
         if (st.shape.mode === 'move') {
           const tr = new ol.interaction.Translate({ features: new ol.Collection(feats) });
-          tr.on('translateend', () => { if (st.shape) st.shape.changed.add(row); handle.syncAreas(); });
+          tr.on('translateend', () => { if (!st.shape) return; st.shape.changed.add(row); for (const f of nodeShape(feats.map((x) => x.getGeometry()), feats)) if (f.get('row')) st.shape.changed.add(f.get('row')); handle.syncAreas(); });
           add(tr);
         } else {
           const mod = new ol.interaction.Modify({ source: handle.areaSource, deleteCondition: (e) => ol.events.condition.altKeyOnly(e) && ol.events.condition.singleClick(e) });
-          mod.on('modifyend', (e) => { if (!st.shape) return; e.features.forEach((f) => { const r = f.get('row'); if (r) st.shape.changed.add(r); }); handle.syncAreas(); });
+          mod.on('modifyend', (e) => {
+            if (!st.shape) return;
+            const moved = e.features.getArray();
+            for (const f of moved) if (f.get('row')) st.shape.changed.add(f.get('row'));
+            // A vertex dropped on a neighbour's edge goes into the neighbour, so that the next drag moves both.
+            for (const f of nodeShape(moved.map((x) => x.getGeometry()), moved)) if (f.get('row')) st.shape.changed.add(f.get('row'));
+            handle.syncAreas();
+          });
           add(mod);
           add(new ol.interaction.Snap({ source: handle.areaSource }));
         }
