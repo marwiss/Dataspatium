@@ -41,7 +41,9 @@ den från de block som redan kommit fram när ni ansluter igen.
   som är utfällt. Ett tryck på en datamängd öppnar den som tabell med filter och bläddring, med första kolumnen
   fast när tabellen rullas i sidled. Ett långt tryck på en rad, eller knappen *⋯* på ett paket eller en fil, ger
   *Öppna*, *Dela vidare*, *Skicka till datorn* och *Ta bort*; *Öppna* visar paketets sida med avsändarens
-  meddelande. Det som väntar på att skickas till datorn är märkt *Att skicka*. Med skärmläsare läses varje rad som
+  meddelande. Det som väntar på att skickas till datorn är märkt *Att skicka*. När telefonen har
+  många rader finns fältet *Sök i det mottagna* över trädet: det visar de paket, mappar, filer och datamängder vars
+  namn innehåller det du skriver, med paketen och mapparna de ligger i, och säger till när inget namn matchar. Med skärmläsare läses varje rad som
   en knapp med utfällt eller infällt läge, och *⋯* som en egen knapp.
 - **Dela vidare** skickar paketet eller filen genom telefonens delningsmeny (e-post, meddelanden, molnlagring).
 - **Skicka till en dator** lägger paketet i kö: skanna den andra datorns QR-kod, så skickas det dit när

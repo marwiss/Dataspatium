@@ -231,6 +231,40 @@
     } finally { await cleanTree(app, root); }
   }, 60000);
 
+  test('mobile: with many rows a search box over the tree shows the names that match with their bundles and folders, and says when none does', async (assert) => {
+    const root = phoneRoot();
+    let app = null;
+    try {
+      const { B } = await keepTreeBundle();
+      app = await mobile.start(root, { hash: '' });
+      await D.require('ui/tree').memory(FOLDS).ready;
+      assert.ok(!root.querySelector('[data-tree-search]'), 'seven rows: no search box');
+      // Two more files make nine rows (F155 a).
+      await mobile.keep(new Blob(['x\n1\n'], { type: 'text/csv' }), 'extra-1.csv', '');
+      await mobile.keep(new Blob(['x\n2\n'], { type: 'text/csv' }), 'extra-2.csv', '');
+      app.state.bundles = await mobile.listBundles();
+      app.render();
+      const box = /** @type {any} */ (root.querySelector('[data-tree-search]'));
+      assert.ok(box, 'nine rows: a search box');
+      const none = /** @type {HTMLElement} */ (root.querySelector('[data-tree-nomatch]'));
+      assert.ok(none.hidden, 'nothing to say before a search');
+      const type = (text) => { box.value = text; box.dispatchEvent(new Event('input', { bubbles: true })); };
+      type('kommun');
+      assert.deepEqual(rowsOf(app).ids(), ['b:' + B, `f:${B}:Mätningar`, `d:${B}:m2`], 'the dataset that matches, inside its bundle and folder, folded out');
+      assert.ok(none.hidden && root.contains(box) && app.treeView.el.isConnected, 'filtered in place: the box stays');
+      type('extra-2');
+      assert.equal(rowsOf(app).ids().length, 1, 'a file by its name');
+      type('zzz');
+      assert.ok(!none.hidden && rowsOf(app).ids().length === 0, 'no match is said in words');
+      app.render();
+      assert.equal(/** @type {any} */ (root.querySelector('[data-tree-search]')).value, 'zzz', 'the search is kept when the page is drawn again');
+      type('');
+      const cleared = rowsOf(app).ids();
+      assert.ok(cleared.length === 4 && cleared.includes('b:' + B) && !cleared.some((id) => !id.startsWith('b:')), 'cleared: the tree as it was, the bundle folded');
+      return 'ok';
+    } finally { await cleanTree(app, root); }
+  }, 60000);
+
   test('mobile: the ⋯ on a row and a long press give the actions, the rows are 48 px high, and the tree has the names and states a screen reader needs', async (assert) => {
     const link = await mobileStyles();
     const root = phoneRoot();

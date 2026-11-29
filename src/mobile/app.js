@@ -27,6 +27,8 @@
       /** The folds of the tree of what the phone holds: received bundles start folded, the folders inside them open. */
       const FOLDS = 'mobile.tree.folds';
       const startsOpen = (id) => !id.startsWith('b:');
+      /** More rows than this (bundles, files, folders and datasets) give the tree a search box (F155 a). */
+      const SEARCH_FROM = 8;
       const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
 
       // ---- storage of received files ----
@@ -229,6 +231,29 @@
           if (x.dataset) { this.state.bundle = x.bundle; this.openDatasetView(x.bundle, x.dataset).catch((err) => this.fail(err)); return true; }
           if (x.bundle && !Array.isArray(node.children)) { this.openBundle(x.bundle.id).catch((err) => this.fail(err)); return true; }
           return false;
+        }
+        /**
+         * A search box over the tree when the phone holds many rows (F155 a): the tree shows the rows whose names match, with the
+         * bundles and folders they are in; the tree is filtered in place, so the box keeps its focus. Null when there are few rows.
+         * @param {any[]} nodes the tree's nodes
+         */
+        treeSearch(nodes) {
+          const s = this.state;
+          const all = [];
+          const walk = (list) => { for (const n of list || []) { all.push(n); walk(n.children); } };
+          walk(nodes);
+          if (all.length <= SEARCH_FROM && !s.treeFilter) return null;
+          const matches = (needle) => !needle || all.some((n) => String(n.label || '').toLowerCase().includes(needle));
+          const none = h('p', { class: 'dm-help', 'data-tree-nomatch': '', text: t('mobile.tree.nomatch') });
+          const box = /** @type {any} */ (h('dm-input', { type: 'search', label: t('mobile.tree.search'), placeholder: t('mobile.tree.search.placeholder'), 'data-tree-search': '' }));
+          box.value = s.treeFilter || '';
+          none.hidden = matches(String(box.value).trim().toLowerCase());
+          box.addEventListener('input', () => {
+            s.treeFilter = String(box.value || '');
+            none.hidden = matches(s.treeFilter.trim().toLowerCase());
+            if (this.treeView) this.treeView.update({ filter: s.treeFilter });
+          });
+          return h('div', { class: 'dm-stack-xs' }, box, none);
         }
         /** A tree of rows of 48 px with guide lines; the one drawn before is dropped. */
         tree(label, nodes, extra) {
@@ -439,10 +464,11 @@
               canScan ? button({ label: t('mobile.scan'), icon: 'scan-line', variant: 'primary', onClick: () => this.scan() }) : null,
               button({ label: t('mobile.paste'), icon: 'clipboard-paste', variant: canScan ? 'default' : 'primary', onClick: () => this.pasteCode() })) : null);
           const kept = s.bundles.filter((b) => b.kind !== 'form');
+          const nodes = kept.length ? this.receivedNodes(kept) : [];
           const list = kept.length
-            ? this.tree(t('mobile.received.title'), this.receivedNodes(kept), { menu: (node) => this.treeMenu(node) })
+            ? this.tree(t('mobile.received.title'), nodes, { menu: (node) => this.treeMenu(node), filter: s.treeFilter || '' })
             : h('p', { class: 'dm-help', text: t('mobile.received.none') });
-          const receivedCard = h('section', { class: 'dm-m-card' }, h('h2', { text: t('mobile.received.title') }), list);
+          const receivedCard = h('section', { class: 'dm-m-card' }, h('h2', { text: t('mobile.received.title') }), this.treeSearch(nodes), list);
           return [this.field.startCard(), connectCard, receivedCard].filter(Boolean);
         }
         connectScreen() {

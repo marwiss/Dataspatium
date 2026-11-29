@@ -41,7 +41,9 @@ that have already arrived when you connect again.
   unfolded. A tap on a dataset opens it as a table with a filter and paging, with the first column fixed when the
   table scrolls sideways. A long press on a row, or the *⋯* button on a bundle or a file, gives *Open*, *Forward*,
   *Send to the computer* and *Delete*; *Open* shows the bundle's page with the sender's message. What waits to be
-  sent to the computer is marked *To send*. With a screen reader each row is read as a button that is expanded or
+  sent to the computer is marked *To send*. When the phone
+  holds many rows, the box *Search what you received* is above the tree: it shows the bundles, folders, files and datasets
+  whose names contain what you type, with the bundles and folders they are in, and says when no name matches. With a screen reader each row is read as a button that is expanded or
   collapsed, and *⋯* as a button of its own.
 - **Forward** sends the bundle or file through the phone's share sheet (e-mail, messages, cloud storage).
 - **Send to a computer** queues the bundle: scan the other computer's QR code and it is sent there once the
