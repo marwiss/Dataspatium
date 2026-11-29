@@ -11,13 +11,16 @@
  * the base version's file (fetched from the server, since each step replaces the model's own) to the model's, in the server's form,
  * through the review and ui/share/change-proposal, as in the AI panel; when the changes cannot carry what changed (new or deleted
  * elements, relationships, shapes) and the server takes files, the whole file goes instead, through the review as an upload
- * (decision F124 a). A 412 of the server's ifcmerge names the branch it keeps the upload on for a while (its phase 5.5): the panel
- * compares it with the latest version in Bearbeta's 3D view, and says so when the branch is gone.
+ * (decision F124 a). When the server has a newer version than the one the model was fetched as, the proposal first merges what came
+ * between into the model in the browser (data/ifc-merge, IfcMerge's rules, PLAN 18): a clean merge becomes the model and the proposal
+ * is made against the latest version, and conflicts are listed here before anything goes; the server still decides at the approval.
+ * A 412 of the server's ifcmerge names the branch it keeps the upload on for a while (its phase 5.5): the panel compares it with the
+ * latest version in Bearbeta's 3D view, and says so when the branch is gone.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/share/cde-send', ['ui/base', 'data/datasets', 'data/kinds', 'data/model', 'data/ifc-ops', 'api/connectors', 'ui/share/review', 'data/share-scan', 'platform/tier', 'ui/settings/tier'], (base, datasets, kinds, model, ifcOps, connectors, review, shareScan, tier, tierUi) => {
+  D.define('ui/share/cde-send', ['ui/base', 'data/datasets', 'data/kinds', 'data/model', 'data/ifc-ops', 'data/ifc-merge', 'api/connectors', 'ui/share/review', 'data/share-scan', 'platform/tier', 'ui/settings/tier'], (base, datasets, kinds, model, ifcOps, ifcMerge, connectors, review, shareScan, tier, tierUi) => {
     const { h, t, i18n, replace } = base;
     /** Tests give a popup of their own; the app opens the server's page in a window. */
     let popup = null;
@@ -35,7 +38,10 @@
       const s = { connectors: [], connector: null, projects: null, projectId: '', what: 'dataset', format: '', how: 'documents', busy: '', error: '', progress: null, done: '', message: '', messageMax: opencde.MESSAGE_MAX, conflict: null,
         // The change proposal (F123 a): whether the server takes them, the model's own steps since it was fetched (for `stepsFor`,
         // read again when `stepsKey` changes), the last proposal computed with its note when it cannot go, and the one sent.
-        takesChanges: false, takesFiles: false, steps: null, stepsKey: '', stepsFor: '', proposal: null, proposalNote: '', cde: null, proposed: null, approvingServer: false };
+        takesChanges: false, takesFiles: false, steps: null, stepsKey: '', stepsFor: '', proposal: null, proposalNote: '', cde: null, proposed: null, approvingServer: false,
+        // The app's own merge with a newer version before a proposal goes (data/ifc-merge): its share done while it runs, then what
+        // it gave (clean, conflicts or failed) for the dataset it was made for.
+        merging: null, merge: null };
       const el = h('div', { class: 'dm-stack' });
       const fail = (err) => { s.error = String((err && err.message) || err); shell.log(s.error, 'error'); };
       const ds = () => hooks.dataset();
@@ -207,7 +213,7 @@
       async function checkSteps(d, key) {
         s.stepsKey = key;
         // Another dataset: what was computed or sent for the last one is not shown under this one.
-        if (s.stepsFor !== d.id) { s.steps = null; s.proposal = null; s.proposalNote = ''; s.proposed = null; s.cde = null; }
+        if (s.stepsFor !== d.id) { s.steps = null; s.proposal = null; s.proposalNote = ''; s.proposed = null; s.cde = null; s.merge = null; }
         let got = null;
         try { got = await ifcOps.stepsSinceFetch(d.id); } catch (err) { D.log('cde', err); }
         if (s.stepsKey !== key) return;
@@ -239,21 +245,63 @@
         return lines;
       }
       /**
+       * The model on the latest version before a proposal goes (PLAN 18): when the server has a newer version than the one the model
+       * was fetched as, that version's file and the base's are fetched and IfcMerge merges what came between with the model's changes,
+       * in a worker (data/ifc-merge, the model's maxId as the floor for new ids). A clean merge becomes the model, as an undoable step,
+       * and the dataset then points at the latest version, so that the proposal is made against it; its fetch time stays, so that the
+       * steps since then are still the person's own. Conflicts are shown here and nothing goes. When the latest version cannot be read
+       * or the merge cannot run, the proposal goes against the base as before, and the server decides with its 412.
+       * @param {any} d @param {any} cde the dataset's source.cde
+       * @returns {Promise<{cde: any, baseBytes: Uint8Array}|null>} what to propose against, or null when the merge has conflicts
+       */
+      async function upToDate(d, cde) {
+        let latest = null;
+        try { latest = await opencde.newerVersion(s.connector, d); } catch (err) { D.log('cde', 'the latest version not read', err); }
+        const from = Number(cde.versionIndex);
+        const to = latest && latest.newer && latest.version ? Number(latest.version.version_index) : 0;
+        const baseBytes = await opencde.baseFile(s.connector, cde);
+        if (!(to > from)) return { cde, baseBytes };
+        let result = null; let theirs = null;
+        s.merging = { to, share: 0 }; render(); renderMerging();
+        try {
+          theirs = await opencde.baseFile(s.connector, { documentId: cde.documentId, versionIndex: to });
+          result = await ifcMerge.mergeModel(d.id, baseBytes, theirs, { onProgress: (share) => { s.merging = { to, share }; renderMerging(); } });
+        } catch (err) {
+          D.log('cde', 'the merge with the latest version', err);
+          s.merge = { datasetId: d.id, from, to, state: 'failed', detail: String((err && err.message) || err) };
+          shell.log(t('cde.merge.failed', { latest: String(to), base: String(from), detail: s.merge.detail }), 'warn');
+          return { cde, baseBytes };
+        } finally { s.merging = null; }
+        s.merge = { datasetId: d.id, from, to, state: result.ok ? 'clean' : 'conflicts', details: ifcMerge.details(result.conflicts, { versionIndex: to }), resolved: ifcMerge.details(result.resolved, { versionIndex: to }), renumbered: result.renumbered.length };
+        if (!result.ok) { shell.log(t('cde.merge.conflict.title', { n: result.conflicts.length, latest: String(to) }), 'warn'); return null; }
+        await ifcMerge.adopt(d.id, result, { version: to, description: t('cde.merge.log', { latest: String(to), base: String(from) }) });
+        const meta = await datasets.get(d.id);
+        const next = Object.assign({}, meta.source.cde, { versionIndex: to, reference: opencde.versionReference(s.connector, latest.version) });
+        await datasets.updateMeta(d.id, { source: Object.assign({}, meta.source, { cde: next }) });
+        await opencde.seedStepIds(s.connector, d.id, String(cde.documentId), to);
+        shell.log(t('cde.merge.log', { latest: String(to), base: String(from) }), 'ok');
+        return { cde: next, baseBytes: theirs };
+      }
+      /**
        * The model's changes since it was fetched as a change proposal on its server: the base version's file is fetched from the
        * server, Python computes the changes from it to the model's file (data/ifc-ops proposalBetween), the person gives the topic's
        * words, the review takes out values with personal data when the person wants, and the proposal goes with the base version, the
-       * signed-in user and the steps that made it as its provenance. The model is neither changed nor published.
+       * signed-in user and the steps that made it as its provenance. The model is not published. When the server has a newer version,
+       * the model is first merged with it (upToDate), and a conflict stops the proposal before anything goes.
        * @param {{title?: string, description?: string}} [given] the words, when the dialog is not to ask
        */
       async function propose(given) {
         const d = ds();
-        const cde = d && d.source && d.source.cde;
-        if (!d || !cde || !cde.documentId || !s.connector || cde.connectorId !== s.connector.id || s.busy || !s.steps || s.stepsFor !== d.id) return;
-        s.busy = 'propose'; s.error = ''; s.done = ''; s.proposalNote = ''; s.conflict = null; render();
+        const start = d && d.source && d.source.cde;
+        if (!d || !start || !start.documentId || !s.connector || start.connectorId !== s.connector.id || s.busy || !s.steps || s.stepsFor !== d.id) return;
+        s.busy = 'propose'; s.error = ''; s.done = ''; s.proposalNote = ''; s.conflict = null; s.merge = null; render();
         try {
           // Dataregium's floor for proposing is the role editor (its F35 a).
-          if (!(await opencde.canPropose(s.connector, cde.projectId).catch(() => true))) throw new Error(t('ai.change.propose.role.none'));
-          const proposal = await ifcOps.proposalBetween(d.id, await opencde.baseFile(s.connector, cde));
+          if (!(await opencde.canPropose(s.connector, start.projectId).catch(() => true))) throw new Error(t('ai.change.propose.role.none'));
+          const fresh = await upToDate(d, start);
+          if (!fresh) return;
+          const cde = fresh.cde;
+          const proposal = await ifcOps.proposalBetween(d.id, fresh.baseBytes);
           s.proposal = proposal;
           const whole = asFile(proposal);
           s.proposalNote = whole ? '' : whyNot(proposal, cde);
@@ -285,10 +333,68 @@
       }
       /** The proposal under the buttons: why it cannot go, what the last one computed carries, and the one sent with its trial. */
       function proposalView() {
+        const d = ds();
+        mergingEl = s.merging !== null ? h('div', { 'data-cde-merging': '' }) : null;
         return h('div', { class: 'dm-stack-sm', 'data-cde-proposal-box': '' },
+          mergingEl,
+          s.merge && d && s.merge.datasetId === d.id ? mergeView(s.merge) : null,
           s.proposalNote ? h('p', { class: 'dm-help dm-small', 'data-cde-propose-note': '', text: s.proposalNote }) : null,
           s.proposal && !s.proposalNote ? h('p', { class: 'dm-help dm-xs', 'data-cde-proposal': String(s.proposal.changes.length), text: proposalLines(s.proposal).join(' ') }) : null,
           ...flow.view());
+      }
+      let mergingEl = null;
+      /** How far the merge with the latest version has come, while it runs in its worker. */
+      function renderMerging() {
+        if (!mergingEl || s.merging === null) return;
+        replace(mergingEl, h('dm-progress', { value: String(Math.round(s.merging.share * 100)), label: t('cde.merge.running', { latest: String(s.merging.to) }) }));
+      }
+      /** A side's name in the merge's words: the model here, the latest version or both. */
+      const sideName = (side, latest) => (side === 'ours' ? t('cde.merge.side.ours') : side === 'theirs' ? t('cde.merge.side.theirs', { latest }) : t('cde.merge.side.both'));
+      const opName = (op) => (op ? t('cde.merge.op.' + op) : '–');
+      /**
+       * One conflict of the app's merge as a line, in the form of the server's conflict_details (key, base, ours, theirs) with what each
+       * side did; a whole file, a duplicated GlobalId and who deleted are said in words. Rendered as text, never as markup.
+       * @param {any} x an entry of data/ifc-merge details @param {string} latest
+       */
+      function mergeLine(x, latest) {
+        const kind = t('cde.merge.kind.' + x.kind);
+        let text;
+        if (x.kind === 'file') {
+          const side = x.ours !== null ? 'ours' : 'theirs';
+          text = `${kind}: ${t('cde.merge.file.' + (x.ours !== null ? x.ours : x.theirs), { side: sideName(side, latest) })}`;
+        } else if (x.kind === 'duplicate-globalid') {
+          text = `${kind}: ${t('cde.merge.duplicate', { guid: String(x.guid || '?'), ref: String(x.ref), id: String(x.step_id), ours: brief(x.ours), theirs: brief(x.theirs) })}`;
+        } else {
+          text = t('cde.merge.row', { kind, key: String(x.key) + (x.entity ? ` (${x.entity})` : ''), base: brief(x.base), ours: brief(x.ours), theirs: brief(x.theirs), ourOp: opName(x.ops.ours), theirOp: opName(x.ops.theirs) });
+          if (x.deletedBy) text += ' ' + (x.kind === 'reference-to-deleted' && x.ref !== null ? t('cde.merge.deleted', { ref: String(x.ref), who: sideName(x.deletedBy, latest) }) : t('cde.merge.deleted.self', { who: sideName(x.deletedBy, latest) }));
+        }
+        return text;
+      }
+      /**
+       * What the app's merge with the latest version gave, under the proposal's buttons: the model merged and now on the latest version,
+       * or the conflicts that stopped the proposal before anything went (as the server lists its own), or why it could not run; and
+       * what was decided automatically (owner histories).
+       * @param {any} m s.merge
+       */
+      function mergeView(m) {
+        const latest = String(m.to); const from = String(m.from);
+        if (m.state === 'failed') return h('p', { class: 'dm-warn dm-small', 'data-cde-merge': 'failed', text: t('cde.merge.failed', { latest, base: from, detail: m.detail }) });
+        const shown = m.details.slice(0, 20);
+        const whole = m.details.some((x) => x.kind === 'file');
+        const resolved = m.resolved.length ? [h('p', { class: 'dm-help dm-xs', text: t('cde.merge.resolved', { n: i18n.formatNumber(m.resolved.length) }) }),
+          h('ul', { class: 'dm-list dm-xs', 'data-cde-merge-resolved': String(m.resolved.length) }, m.resolved.slice(0, 20).map((x) => h('li', { class: 'dm-small', text: t('cde.merge.resolved.row', { key: String(x.key), chosen: sideName(x.chosen, latest) }) })))] : [];
+        if (m.state === 'clean') {
+          return h('div', { class: 'dm-stack-sm', 'data-cde-merge': 'clean' },
+            h('p', { class: 'dm-help dm-small', text: t('cde.merge.done', { latest, base: from }) }),
+            m.renumbered ? h('p', { class: 'dm-help dm-xs', 'data-cde-merge-renumbered': String(m.renumbered), text: t('cde.merge.renumbered', { n: i18n.formatNumber(m.renumbered) }) }) : null,
+            ...resolved);
+        }
+        return h('div', { class: 'dm-card dm-stack-sm', 'data-cde-merge': 'conflicts', 'data-cde-merge-conflicts': String(m.details.length) },
+          h('h4', { text: t('cde.merge.conflict.title', { n: i18n.formatNumber(m.details.length), latest }) }),
+          h('ul', { class: 'dm-list dm-xs' }, shown.map((x, i) => h('li', { class: 'dm-small', 'data-cde-merge-conflict': String(i), 'data-kind': x.kind, text: mergeLine(x, latest) }))),
+          m.details.length > shown.length ? h('p', { class: 'dm-help dm-xs', text: t('compare.more', { n: i18n.formatNumber(m.details.length - shown.length) }) }) : null,
+          h('p', { class: 'dm-help dm-small', text: t(whole ? 'cde.merge.file.hint' : 'cde.merge.conflict.hint', { latest, base: from }) }),
+          ...resolved);
       }
       const isCancelled = (err) => String((err && err.message) || '') === t('opencde.err.cancelled');
       /** While the server's page is open in a popup (sign-in, upload): stop waiting instead of sitting out the five minutes. */
@@ -379,7 +485,7 @@
         if (s.conflict) nodes.push(conflictReport(s.conflict));
         if (s.done) nodes.push(h('p', { class: 'dm-success', 'data-cde-done': '', text: s.done }));
         replace(el, h('div', { class: 'dm-card dm-stack' }, nodes));
-        renderProgress();
+        renderProgress(); renderMerging();
       }
       /** A value of the server's conflict in brief: a typed value, a reference, a list or STEP text (Dataregium's conflict_details). */
       function brief(v) {
@@ -436,7 +542,7 @@
         }
         s.busy = ''; render();
       }
-      function destroy() { progressEl = null; }
+      function destroy() { progressEl = null; mergingEl = null; }
 
       return { el, start, send, propose, compareBranch, approveOnServer: flow.approve, resolveConflicts: flow.resolve, render, destroy, state: s };
     }

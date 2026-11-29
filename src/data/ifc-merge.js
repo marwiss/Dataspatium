@@ -1,0 +1,243 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Three-way merge of IFC versions in the browser (decisions F140 a, F140.1, F150 a), with the same rules as the server's Python
+ * version (IfcMerge's docs/rules.md): IfcMerge's script, copied unchanged from its repository into presets/ifcmerge/ (B-87; the commit
+ * and SHA-256 are SOURCE and the folder's LICENSE), runs in a classic Blob worker of its own without internet. The three files go to
+ * the worker as bytes and are merged as bytes, one character per byte, whatever their encoding, as the Python version does; the
+ * merged file comes back as bytes, transferred. A worker is made for each merge and ended after it, or when `signal` aborts, so that
+ * the three models' memory goes with it.
+ *
+ * `details` gives each conflict in the form of Dataregium's `conflict_details` (key, GlobalId, path, step id, attribute, op, base,
+ * ours, theirs, version index), with what each side did, who deleted (`deletedBy`) and IfcMerge's kinds (`file` with `schema` or
+ * `rewritten`, `duplicate-globalid`) besides. For a model dataset `mergeModel` takes the model's file as ours and the highest STEP id
+ * any version of it has had (`_meta.model.maxId`) as the floor for new ids, and `adopt` makes a clean merge the model: an undoable
+ * step (data/ifc-ops `ifc_stored`, in the history but not the recipe) that moves the comments on ours' renumbered additions to their
+ * new ids, after which the floor is raised to the merge's `stats.maxId` (never lowered). Comments are what the dataset keys by STEP
+ * id; a selection is by row and ends with any change of content, and BCF topics and viewpoints point at GlobalIds, which a merge
+ * keeps.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  /** Where the script comes from: IfcMerge's commit, the file's SHA-256 and IfcMerge.version (presets/ifcmerge/LICENSE). */
+  const SOURCE = Object.freeze({ asset: 'presets/ifcmerge/ifcmerge.js', commit: '4fd1f5c87a43a9f04152899e6b4b7016cb816952', sha256: '7f15da0a6d4725728402232da91d75e3e2b42733bff13eb2ec83bfbcf01d3921', version: '0.2.0' });
+
+  /**
+   * The worker: IfcMerge loaded from the asset, then one merge per message ({id, base, ours, theirs, idFloor}, the files as
+   * ArrayBuffers). It answers {id, progress} while it reads and merges, then {id, ok, result} with the merged file's bytes
+   * transferred, or {id, ok: false, error, code, input, line}. Standalone: no references outside itself.
+   */
+  function dataspatiumIfcMergeWorker() {
+    'use strict';
+    var dm = self.__dataspatium;
+    var loaded = dm.ready.then(function () { importScripts('dataspatium-asset://presets/ifcmerge/ifcmerge.js'); });
+    var SIDES = ['base', 'ours', 'theirs'];
+    var GUID = /^'([0-9A-Za-z_$]{22})'$/;
+    var utf8 = new TextDecoder('utf-8');
+    /** The bytes as text with one character per byte, so that nothing is decoded; a UTF-8 byte order mark is left out. */
+    function textOf(buffer) {
+      var b = new Uint8Array(buffer);
+      var from = b.length >= 3 && b[0] === 0xEF && b[1] === 0xBB && b[2] === 0xBF ? 3 : 0;
+      var parts = [];
+      for (var i = from; i < b.length; i += 0x8000) parts.push(String.fromCharCode.apply(null, b.subarray(i, Math.min(i + 0x8000, b.length))));
+      return parts.join('');
+    }
+    /** The merged text back to its bytes: every character is one byte of the inputs, or ASCII the merge wrote. */
+    function bytesOf(chunks) {
+      var n = 0; var i; var j;
+      for (i = 0; i < chunks.length; i++) n += chunks[i].length;
+      var out = new Uint8Array(n); var k = 0;
+      for (i = 0; i < chunks.length; i++) { var s = chunks[i]; for (j = 0; j < s.length; j++) out[k++] = s.charCodeAt(j); }
+      return out;
+    }
+    /** A value of the report as text to read: its bytes decoded as UTF-8 when it has any above ASCII. */
+    function shown(v) {
+      if (typeof v !== 'string' || !/[\x80-\xff]/.test(v)) return v;
+      var b = new Uint8Array(v.length);
+      for (var i = 0; i < v.length; i++) b[i] = v.charCodeAt(i);
+      return utf8.decode(b);
+    }
+    /** The GlobalId a record begins with (rules 5.1), or null. */
+    function guidOf(record) {
+      if (typeof record !== 'string' || record.charAt(0) === '(') return null;
+      var split = self.IfcMerge.splitRecord(record);
+      var m = split && split.attrs.length ? GUID.exec(split.attrs[0]) : null;
+      return m ? m[1] : null;
+    }
+    /** The conflict as the page reads it, with the GlobalId of its instance where the record begins with one. */
+    function readable(c, models) {
+      var out = {};
+      for (var key in c) out[key] = shown(c[key]);
+      var guid = null;
+      if (c.kind === 'duplicate-globalid') guid = guidOf(c.ours) || guidOf(c.theirs);
+      else if (c.section === 'data' && typeof c.id === 'number') {
+        for (var i = 0; i < 3 && !guid; i++) if (c[SIDES[i]] !== null || i === 0) guid = guidOf(models[i].entities.get(c.id));
+      }
+      out.guid = guid;
+      return out;
+    }
+    self.onmessage = function (ev) {
+      var msg = ev.data || {};
+      var report = function (share) { self.postMessage({ id: msg.id, progress: share }); };
+      loaded.then(function () {
+        var models = [];
+        for (var i = 0; i < 3; i++) {
+          try { models.push(self.IfcMerge.parse(textOf(msg[SIDES[i]]))); } catch (err) { err.input = SIDES[i]; throw err; }
+          msg[SIDES[i]] = null;
+          report(0.2 * (i + 1));
+        }
+        var r = self.IfcMerge.merge(models[0], models[1], models[2], { idFloor: msg.idFloor || 0, chunks: true });
+        report(0.8);
+        var bytes = r.ok && r.chunks ? bytesOf(r.chunks) : null;
+        var result = { ok: r.ok, bytes: bytes ? bytes.buffer : null, renumbered: r.renumbered, stats: r.stats,
+          conflicts: r.conflicts.map(function (c) { return readable(c, models); }), resolved: r.resolved.map(function (c) { return readable(c, models); }) };
+        self.postMessage({ id: msg.id, ok: true, result: result }, bytes ? [bytes.buffer] : []);
+      }).catch(function (err) {
+        self.postMessage({ id: msg.id, ok: false, error: String((err && err.message) || err), code: (err && err.code) || null, input: (err && err.input) || null, line: err && typeof err.line === 'number' ? err.line : null });
+      });
+    };
+  }
+
+  D.define('data/ifc-merge', ['data/datasets', 'data/model'], (datasets, model) => {
+    D.workers.provider('ifc-merge', { initial: async () => [SOURCE.asset] });
+    /** The names of the first four attributes of everything that begins with a GlobalId (IfcRoot), the same in every schema. */
+    const ROOT_ATTRIBUTES = ['GlobalId', 'OwnerHistory', 'Name', 'Description'];
+
+    const abortError = () => new DOMException(D.t('ifcmerge.err.aborted'), 'AbortError');
+    /** A file to send: handed over when `give` and it is a whole buffer, else copied, so that the caller's bytes stay. */
+    function bufferOf(x, give) {
+      if (x instanceof ArrayBuffer) return give ? x : x.slice(0);
+      const v = /** @type {Uint8Array} */ (x);
+      if (!(v instanceof Uint8Array)) throw new TypeError('data/ifc-merge: the files are Uint8Array or ArrayBuffer');
+      if (give && v.byteOffset === 0 && v.byteLength === v.buffer.byteLength && v.buffer instanceof ArrayBuffer) return v.buffer;
+      return v.slice().buffer;
+    }
+    /** What the worker could not do, in words: a file that does not read names its side and line. */
+    function failure(m) {
+      if (m.code === 'IFCMERGE_PARSE' && m.input) {
+        const err = new Error(D.t('ifcmerge.err.parse', { side: D.t('ifcmerge.side.' + m.input), line: String(m.line || '?') }));
+        Object.assign(err, { code: 'ifcmerge_parse', input: m.input, line: m.line, detail: String(m.error || '') });
+        return err;
+      }
+      return Object.assign(new Error(D.t('ifcmerge.err.failed', { detail: String(m.error || '') })), { code: 'ifcmerge_failed' });
+    }
+
+    /**
+     * @param {ArrayBuffer[]} buffers base, ours, theirs @param {{idFloor?: number, signal?: AbortSignal, onProgress?: (share: number) => void}} options
+     * @returns {Promise<any>}
+     */
+    function run(buffers, options) {
+      const signal = options.signal;
+      if (signal && signal.aborted) return Promise.reject(abortError());
+      const worker = D.workers.create({ namespace: 'ifc-merge', source: D.workers.functionSource(dataspatiumIfcMergeWorker), name: 'ifc-merge', net: 'none' });
+      return new Promise((resolve, reject) => {
+        let over = false;
+        const end = () => { over = true; worker.terminate(); if (signal) signal.removeEventListener('abort', onAbort); };
+        const onAbort = () => { if (over) return; end(); reject(abortError()); };
+        if (signal) signal.addEventListener('abort', onAbort);
+        worker.onmessage = (ev) => {
+          const m = ev.data || {};
+          if (over) return;
+          if (m.progress !== undefined) { if (options.onProgress) { try { options.onProgress(Number(m.progress)); } catch (err) { D.log('ifc-merge', err); } } return; }
+          end();
+          if (!m.ok) { reject(failure(m)); return; }
+          const r = m.result;
+          resolve({ ok: !!r.ok, bytes: r.bytes ? new Uint8Array(r.bytes) : null, conflicts: r.conflicts || [], resolved: r.resolved || [], renumbered: r.renumbered || [], stats: r.stats || {} });
+        };
+        worker.onerror = (ev) => { if (over) return; end(); reject(failure({ error: (ev && ev.message) || 'worker' })); };
+        const floor = Math.floor(Number(options.idFloor) || 0);
+        worker.postMessage({ id: 1, base: buffers[0], ours: buffers[1], theirs: buffers[2], idFloor: floor > 0 ? floor : 0 }, Array.from(new Set(buffers)));
+      });
+    }
+
+    /**
+     * Merge ours and theirs, both edits of base, in the worker (IfcMerge's rules): `ok` with the merged file's `bytes`, or the
+     * `conflicts` and no bytes; `resolved` lists what was decided by itself (owner histories), `renumbered` the pairs [old id, new id]
+     * of ours' additions given new ids, and `stats.maxId` the floor for the next merge of the same file. The files are copied, or with
+     * `transfer` handed over (the caller's views are then empty). A file that does not read rejects with its side and line; `signal`
+     * ends the worker and rejects with an AbortError.
+     * @param {Uint8Array|ArrayBuffer} baseBytes @param {Uint8Array|ArrayBuffer} oursBytes @param {Uint8Array|ArrayBuffer} theirsBytes
+     * @param {{idFloor?: number, signal?: AbortSignal, onProgress?: (share: number) => void, transfer?: boolean}} [options] idFloor: the
+     *   highest id any earlier version had, so that no new id is one of those
+     * @returns {Promise<{ok: boolean, bytes: Uint8Array|null, conflicts: any[], resolved: any[], renumbered: number[][], stats: any}>}
+     */
+    function merge(baseBytes, oursBytes, theirsBytes, options = {}) {
+      const give = !!options.transfer;
+      return run([bufferOf(baseBytes, give), bufferOf(oursBytes, give), bufferOf(theirsBytes, give)], options);
+    }
+
+    /**
+     * Merge a model dataset (ours: its file now) with theirs, both from base, with the model's `maxId` as the floor for new ids
+     * (raised to `idFloor` when that is higher). The dataset is not changed; `adopt` makes the result the model.
+     * @param {string} datasetId @param {Uint8Array|ArrayBuffer} baseBytes @param {Uint8Array|ArrayBuffer} theirsBytes
+     * @param {{idFloor?: number, signal?: AbortSignal, onProgress?: (share: number) => void, transfer?: boolean}} [options]
+     * @returns {Promise<any>} as merge, with `fileName` the model's file name
+     */
+    async function mergeModel(datasetId, baseBytes, theirsBytes, options = {}) {
+      const meta = await datasets.get(datasetId);
+      if (!meta || !model.isModel(meta) || model.isDxf(meta)) throw new Error(D.t('op.err.ifc.notmodel'));
+      const own = await model.original(datasetId);
+      if (!own) throw new Error(D.t('op.err.ifc.notmodel'));
+      const floor = Math.max(Number(meta.model && meta.model.maxId) || 0, Number(options.idFloor) || 0);
+      const give = !!options.transfer;
+      // The model's file was read for this merge alone, so it is handed over rather than copied.
+      const result = await run([bufferOf(baseBytes, give), bufferOf(own.bytes, true), bufferOf(theirsBytes, give)], Object.assign({}, options, { idFloor: floor }));
+      return Object.assign(result, { fileName: own.name });
+    }
+
+    /**
+     * A clean merge becomes the model dataset's content: an undoable step in its history (not in its recipe) that rebuilds the
+     * model's tables from the merged file and moves the comments on renumbered elements to their new ids; then the model's `maxId`
+     * is raised to the merge's `stats.maxId`. @param {string} datasetId @param {any} result of mergeModel (or merge, with fileName)
+     * @param {{version?: number, description?: string}} [options] version: the version merged with, for the step's parameters
+     * @returns {Promise<any>} the dataset
+     */
+    async function adopt(datasetId, result, options = {}) {
+      if (!result || !result.ok || !result.bytes) throw new Error(D.t('ifcmerge.err.notmerged'));
+      await D.ensure(['recipes']);
+      D.require('data/ifc-ops').hold(datasetId, result.bytes, result.fileName || 'model.ifc', { renumbered: result.renumbered || [] });
+      await D.require('data/recipes').apply(datasetId, 'ifc_stored', { version: Number(options.version) || 0, renumbered: (result.renumbered || []).length }, { logAction: 'refresh', description: options.description });
+      // Saved either way, so that the dataset's record has the merged model's facts (raiseMaxId saves when it raises).
+      if (!(await model.raiseMaxId(datasetId, result.stats && result.stats.maxId))) await datasets.save(datasetId);
+      return datasets.get(datasetId);
+    }
+
+    /** What a side did with the instance or attribute, from its value and base's (IfcMerge's rules 9.1). */
+    function sideOp(value, base) {
+      if (value === null || value === undefined) return base === null || base === undefined ? null : 'delete';
+      if (base === null || base === undefined) return 'add';
+      return value === base ? 'keep' : 'set';
+    }
+    /** The attribute's name where it is known (the first four of IfcRoot), else its index from 0; null for a whole record. */
+    function attributeOf(c) {
+      if (c.attribute === null || c.attribute === undefined || c.kind === 'duplicate-globalid') return null;
+      return c.section === 'data' && c.guid && c.attribute < ROOT_ATTRIBUTES.length ? ROOT_ATTRIBUTES[c.attribute] : String(c.attribute);
+    }
+    /**
+     * The conflicts (or the resolved items) of a merge in the form of Dataregium's `conflict_details`: `key` ("<GlobalId>.Name" for an
+     * instance that begins with one, "#<step id>.<attribute>" otherwise, the header record's name in the header, "*" for the whole
+     * file), `guid`, `path` ('' for the instance with the GlobalId itself), `step_id` (as written in its own file), `attribute`, `op`
+     * (what ours did) and `ops` {ours, theirs} (set, add, delete or keep), `base`, `ours`, `theirs` (the values as written), and
+     * `version_index`; and besides `kind`, `section`, `entity`, `index` (the attribute's index), `ref`, `deletedBy` and, for a resolved
+     * item, `chosen`. @param {any[]} list @param {{versionIndex?: number|null}} [options] @returns {any[]}
+     */
+    function details(list, options = {}) {
+      return (list || []).map((c) => {
+        const attribute = attributeOf(c);
+        const head = c.kind === 'file' ? '*' : c.section === 'header' ? String(c.id) : c.guid ? String(c.guid) : '#' + c.id;
+        const ops = c.kind === 'file' ? { ours: null, theirs: null } : { ours: sideOp(c.ours, c.base), theirs: sideOp(c.theirs, c.base) };
+        return {
+          key: attribute === null || c.kind === 'file' ? head : head + '.' + attribute,
+          guid: c.guid || null, path: c.guid ? '' : null, step_id: c.section === 'data' && typeof c.id === 'number' ? c.id : null,
+          attribute, op: ops.ours, ops, base: c.base, ours: c.ours, theirs: c.theirs,
+          version_index: options.versionIndex === undefined ? null : options.versionIndex,
+          kind: c.kind, section: c.section, entity: c.entity || null, index: c.attribute === undefined ? null : c.attribute, ref: c.ref === undefined ? null : c.ref,
+          deletedBy: c.deletedBy || null, chosen: c.chosen || null,
+        };
+      });
+    }
+
+    return { SOURCE, merge, mergeModel, adopt, details };
+  });
+})();

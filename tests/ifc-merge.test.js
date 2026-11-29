@@ -1,0 +1,352 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Tests for the merge of IFC versions in the browser (data/ifc-merge, PLAN 18) on cases of IfcMerge's corpus
+ * (tests/fixtures/ifcmerge-fixture.js): the copied script is the file of its commit and stays off the page; the worker merges as
+ * the corpus expects (a clean merge, renumbering above a floor, conflicts of every kind with who deleted, a whole file, a
+ * duplicated GlobalId, an owner history decided by itself), keeps the bytes as they are, reports progress, ends after each merge,
+ * stops on abort and names the side of a file that does not read; a merge becomes a model dataset as an undoable step that moves
+ * the comments on renumbered elements and raises the model's maxId. In Dela's Till CDE against a virtual Dataregium (the wheel
+ * stubbed, nothing on the net): a proposal on a base that is no longer the latest merges first and goes against the latest, and
+ * conflicts are shown before anything goes.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const t = D.require('ui/i18n').t;
+  const corpus = D.require('tests/fixtures/ifcmerge');
+  const ifcMerge = D.require('data/ifc-merge');
+  const importer = D.require('io/import');
+  const datasets = D.require('data/datasets');
+  const recipes = D.require('data/recipes');
+  const comments = D.require('data/comments');
+  const model = D.require('data/model');
+  const basic = D.require('ui/basic');
+  const overlays = D.require('ui/overlays');
+  const opencde = D.require('api/families/opencde');
+  const families = D.require('api/families/databases');
+  const connectors = D.require('api/connectors');
+  const http = D.require('api/http');
+  const { bridge } = D.require('data/python-bridge');
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  const file = (key) => corpus.files[key];
+  const bytes = (key) => enc.encode(file(key));
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function waitFor(fn, timeoutMs = 5000, label = 'condition') {
+    const t0 = performance.now();
+    for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label); await wait(25); }
+  }
+  /** A case of the corpus merged in the worker, with its options. */
+  const run = (name, extra) => { const c = corpus.cases[name]; return ifcMerge.merge(bytes(c.baseFile), bytes(c.oursFile), bytes(c.theirsFile), Object.assign({}, c.options, extra || {})); };
+  /** The report's fields as the corpus states them (the worker adds the GlobalId of the instance). */
+  const asCorpus = (list) => list.map((c) => ({ kind: c.kind, section: c.section, id: c.id, entity: c.entity, attribute: c.attribute, ref: c.ref, base: c.base, ours: c.ours, theirs: c.theirs, deletedBy: c.deletedBy }));
+  const merging = () => D.workers.list().filter((w) => w.dmNamespace === 'ifc-merge').length;
+
+  test('ifc merge: the script is the file of IfcMerge\'s commit, loaded as an asset, and the page has no IfcMerge of its own', async (assert) => {
+    const text = await D.assets.loadText(ifcMerge.SOURCE.asset);
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text)));
+    assert.equal(Array.from(digest).map((b) => b.toString(16).padStart(2, '0')).join(''), ifcMerge.SOURCE.sha256, 'the SHA-256 of the copied file');
+    assert.ok(text.includes(`const VERSION = '${ifcMerge.SOURCE.version}';`), 'IfcMerge ' + ifcMerge.SOURCE.version);
+    assert.equal(ifcMerge.SOURCE.commit, '4fd1f5c87a43a9f04152899e6b4b7016cb816952');
+    assert.equal(corpus.commit, ifcMerge.SOURCE.commit, 'the corpus cases from the same commit');
+    assert.ok(!('IfcMerge' in globalThis), 'no global on the page');
+    return 'ok';
+  });
+
+  test('ifc merge: a clean merge in the worker gives the corpus\' bytes, its renumbering and the floor for the next merge, with progress, and the worker ends', async (assert) => {
+    const shares = [];
+    const r = await run('01-add-wall-each-side', { onProgress: (p) => shares.push(p) });
+    const c = corpus.cases['01-add-wall-each-side'];
+    assert.ok(r.ok, 'merged');
+    assert.ok(r.bytes instanceof Uint8Array, 'bytes back');
+    assert.equal(dec.decode(r.bytes), file(c.expectedFile), 'the expected file, byte for byte');
+    assert.deepEqual(r.renumbered, c.renumbered, 'ours\' additions above base and theirs');
+    assert.equal(r.stats.maxId, 109); assert.equal(r.stats.renumberedSide, 'ours');
+    assert.deepEqual(r.conflicts, []); assert.deepEqual(r.resolved, []);
+    assert.ok(shares.length >= 3 && shares.every((p, i) => p > 0 && p <= 1 && (i === 0 || p >= shares[i - 1])), 'progress while it read and merged: ' + shares.join(','));
+    assert.equal(merging(), 0, 'the worker ended');
+    // The caller's bytes stay: the files are copied unless handed over.
+    const base = bytes(c.baseFile);
+    await ifcMerge.merge(base, bytes(c.oursFile), bytes(c.theirsFile));
+    assert.equal(base.byteLength, file(c.baseFile).length, 'copied');
+    await ifcMerge.merge(base, bytes(c.oursFile), bytes(c.theirsFile), { transfer: true });
+    assert.equal(base.byteLength, 0, 'handed over with transfer');
+    return 'ok';
+  });
+
+  test('ifc merge: the floor moves the new ids above every id an earlier version had, and never renumbers by itself', async (assert) => {
+    const c = corpus.cases['22-id-floor'];
+    assert.equal(c.options.idFloor, 500);
+    const r = await run('22-id-floor');
+    assert.ok(r.ok);
+    assert.equal(dec.decode(r.bytes), file(c.expectedFile), 'the expected file');
+    assert.deepEqual(r.renumbered, c.renumbered, '#501 to #510');
+    assert.equal(r.stats.maxId, 510, 'the next floor');
+    const alone = corpus.cases['05-same-attribute-conflict'];
+    const none = await ifcMerge.merge(bytes(alone.baseFile), bytes(alone.baseFile), bytes(alone.theirsFile), { idFloor: 500 });
+    assert.ok(none.ok && none.renumbered.length === 0, 'a floor without additions on both sides renumbers nothing');
+    return 'ok';
+  });
+
+  test('ifc merge: conflicts of every kind as the corpus states them, in Dataregium\'s form with what each side did and who deleted', async (assert) => {
+    for (const name of ['05-same-attribute-conflict', '07-delete-vs-change', '31-rewritten', '32-schema-change', '34-duplicate-globalid']) {
+      const r = await run(name);
+      assert.ok(!r.ok && r.bytes === null, name + ': no file');
+      assert.deepEqual(asCorpus(r.conflicts), corpus.cases[name].conflicts, name);
+    }
+    const attr = ifcMerge.details((await run('05-same-attribute-conflict')).conflicts, { versionIndex: 3 });
+    assert.deepEqual(attr[0], { key: '1MergeCorpusGuid000010.Name', guid: '1MergeCorpusGuid000010', path: '', step_id: 59, attribute: 'Name', op: 'set', ops: { ours: 'set', theirs: 'set' },
+      base: "'Wall 3'", ours: "'Wall 3 north'", theirs: "'Wall 3 south'", version_index: 3, kind: 'attribute', section: 'data', entity: 'IFCWALL', index: 2, ref: null, deletedBy: null, chosen: null }, 'an attribute by GlobalId and name');
+    const gone = ifcMerge.details((await run('07-delete-vs-change')).conflicts);
+    assert.deepEqual(gone.map((x) => [x.kind, x.key, x.ops.ours, x.ops.theirs, x.deletedBy, x.ref]), [
+      ['delete-modify', '1MergeCorpusGuid000010', 'delete', 'set', 'ours', null],
+      ['reference-to-deleted', '1MergeCorpusGuid000010.5', 'delete', 'keep', 'ours', 52],
+      ['reference-to-deleted', '1MergeCorpusGuid000010.6', 'delete', 'keep', 'ours', 58]], 'deleted on one side, changed or still used on the other');
+    const whole = ifcMerge.details((await run('32-schema-change')).conflicts).concat(ifcMerge.details((await run('31-rewritten')).conflicts));
+    assert.deepEqual(whole.map((x) => [x.kind, x.key, x.ours, x.theirs, x.section]), [['file', '*', 'schema', null, 'header'], ['file', '*', null, 'rewritten', 'data']], 'the whole file, on the side that is no edit in place');
+    const twice = ifcMerge.details((await run('34-duplicate-globalid')).conflicts)[0];
+    assert.deepEqual([twice.kind, twice.key, twice.guid, twice.step_id, twice.ref, twice.ops.ours, twice.ops.theirs], ['duplicate-globalid', '1MergeCorpusGuid000020', '1MergeCorpusGuid000020', 99, 86, 'add', 'add'], 'one GlobalId on two instances');
+    return 'ok';
+  });
+
+  test('ifc merge: an owner history is decided by itself and listed, and the bytes of every encoding stay as they were', async (assert) => {
+    const c = corpus.cases['19-owner-history-conflict'];
+    const r = await run('19-owner-history-conflict');
+    assert.ok(r.ok, 'merged');
+    assert.equal(dec.decode(r.bytes), file(c.expectedFile));
+    const res = ifcMerge.details(r.resolved);
+    assert.deepEqual(res.map((x) => [x.kind, x.key, x.chosen]), [['owner-history', '1MergeCorpusGuid000009.OwnerHistory', 'theirs']], 'the side that keeps its ids');
+    // UTF-8 on one side and a Latin-1 byte on the other: merged as bytes, shown decoded.
+    const base = file('base');
+    const raw = (text) => Uint8Array.from(text, (ch) => ch.charCodeAt(0));
+    const ours = raw(base.replace("'Wall 1'", "'VÃ¤gg 1'"));
+    const theirs = raw(base.replace("'Wall 2'", "'Wall ä'"));
+    const m = await ifcMerge.merge(enc.encode(base), ours, theirs);
+    assert.ok(m.ok);
+    assert.deepEqual(Array.from(m.bytes), Array.from(raw(base.replace("'Wall 1'", "'VÃ¤gg 1'").replace("'Wall 2'", "'Wall ä'"))), 'both changes, byte for byte');
+    const bom = new Uint8Array([0xEF, 0xBB, 0xBF].concat(Array.from(ours)));
+    const clash = await ifcMerge.merge(enc.encode(base), bom, raw(base.replace("'Wall 1'", "'Wall 1 b'")));
+    assert.equal(clash.conflicts[0].ours, "'Vägg 1'", 'a conflict shows the UTF-8 text, the byte order mark left out');
+    return 'ok';
+  });
+
+  test('ifc merge: an abort ends the worker, and a file that does not read names its side and line', async (assert) => {
+    const c = corpus.cases['01-add-wall-each-side'];
+    const ctl = new AbortController();
+    const p = ifcMerge.merge(bytes(c.baseFile), bytes(c.oursFile), bytes(c.theirsFile), { signal: ctl.signal });
+    ctl.abort();
+    let err = null;
+    try { await p; } catch (e) { err = e; }
+    assert.ok(err && err.name === 'AbortError', 'aborted: ' + (err && err.name));
+    assert.equal(merging(), 0, 'the worker ended');
+    let early = null;
+    try { await ifcMerge.merge(bytes(c.baseFile), bytes(c.oursFile), bytes(c.theirsFile), { signal: ctl.signal }); } catch (e) { early = e; }
+    assert.ok(early && early.name === 'AbortError', 'an aborted signal starts nothing');
+    let bad = null;
+    try { await ifcMerge.merge(bytes(c.baseFile), enc.encode('ISO-10303-21;\nHEADER;\nFILE_SCHEMA((\'IFC4\'));\nENDSEC;\nDATA;\n#1=IFCWALL(;\n'), bytes(c.theirsFile)); } catch (e) { bad = e; }
+    assert.ok(bad && bad.code === 'ifcmerge_parse' && bad.input === 'ours' && bad.line > 0, 'the side and line: ' + (bad && bad.message));
+    assert.equal(bad.message, t('ifcmerge.err.parse', { side: t('ifcmerge.side.ours'), line: String(bad.line) }));
+    assert.equal(merging(), 0);
+    return 'ok';
+  });
+
+  // ---- a model dataset ------------------------------------------------------------------------------------------------------------
+  const created = [];
+  /** A table to write into the model, so that the model gets a step of its own (the wheel stubbed). */
+  let table = null;
+  const realApply = bridge.runIfcApply; const realProposal = bridge.runIfcProposal;
+  /**
+   * A model dataset that came from the base version (`cde`) and then became ours by a step after its fetch.
+   * @param {string} oursKey @param {any} [cde] source.cde without the fetch time
+   */
+  async function modelOf(oursKey, cde) {
+    const ds = await importer.run(new File([file('base')], 'model.ifc', { type: 'application/x-step' }), { format: 'model' }, null, 'Sammanfogning ' + oursKey);
+    created.push(ds.id);
+    if (cde) { const meta = await datasets.get(ds.id); await datasets.updateMeta(ds.id, { source: Object.assign({}, meta.source || { kind: 'file' }, { cde: Object.assign({ fetchedAt: new Date().toISOString() }, cde) }) }); }
+    if (!table) { table = await datasets.create({ name: 'Namn', columns: [{ name: 'guid', type: 'text' }, { name: 'namn', type: 'text' }], rows: [['1MergeCorpusGuid000008', 'Wall 1']] }); created.push(table.id); }
+    await wait(5);
+    bridge.runIfcApply = async () => ({ bytes: bytes(oursKey), info: { changed: 1, rows: 1, file: 'model.ifc' }, log: [] });
+    try { await recipes.apply(ds.id, 'ifc_apply_table', { table: table.id, key: 'guid' }); } finally { bridge.runIfcApply = realApply; }
+    await datasets.save(ds.id);
+    return datasets.get(ds.id);
+  }
+  const fileOf = async (id) => dec.decode((await model.original(id)).bytes);
+  const elementComment = async (id) => (await comments.list(id)).find((c) => c.target && /^element:/.test(c.target.key));
+
+  test('ifc merge: a clean merge becomes the model as an undoable step, with its maxId as the floor, the comments moved and the floor raised', async (assert) => {
+    const c = corpus.cases['22-id-floor'];
+    const ds = await modelOf(c.oursFile);
+    assert.equal(await fileOf(ds.id), file(c.oursFile), 'the model is ours');
+    await model.raiseMaxId(ds.id, 500);
+    await comments.add(ds.id, { text: 'Den nya väggen', author: 'Test', target: { key: 'element:86', label: 'Wall 4', open: { openElement: { datasetId: ds.id, id: 86 } } } });
+    const r = await ifcMerge.mergeModel(ds.id, bytes(c.baseFile), bytes(c.theirsFile));
+    assert.ok(r.ok && r.fileName === 'model.ifc', 'merged, with the model\'s file name');
+    assert.deepEqual(r.renumbered, c.renumbered, 'the model\'s maxId 500 was the floor');
+    assert.equal(await fileOf(ds.id), file(c.oursFile), 'mergeModel leaves the dataset as it was');
+    await ifcMerge.adopt(ds.id, r, { version: 3, description: 'Sammanfogad i provet' });
+    assert.equal(await fileOf(ds.id), file(c.expectedFile), 'the merged file is the model');
+    const handle = await datasets.ensureOpen(ds.id);
+    const walls = (await handle.engine.exec("select id from data where typ = 'IfcWall' order by id"))[0].values.map((v) => v[0]);
+    assert.deepEqual(walls, [39, 49, 59, 99, 510], 'the tables rebuilt from it: theirs\' wall kept its id, ours\' got #510');
+    const moved = await elementComment(ds.id);
+    assert.equal(moved.target.key, 'element:510', 'the comment followed its wall'); assert.equal(moved.target.open.openElement.id, 510);
+    assert.equal((await datasets.get(ds.id)).model.maxId, 510, 'the floor raised to the merge\'s maxId');
+    const entry = (await datasets.log(ds.id)).slice(-1)[0];
+    assert.ok(entry.action === 'refresh' && entry.details.op === 'ifc_stored' && entry.details.description === 'Sammanfogad i provet', 'in the history, not the recipe');
+    await recipes.undo(ds.id);
+    assert.equal(await fileOf(ds.id), file(c.oursFile), 'undone');
+    assert.equal((await elementComment(ds.id)).target.key, 'element:86', 'the comment back on the old id');
+    assert.equal((await datasets.get(ds.id)).model.maxId, 510, 'the floor never falls');
+    let refused = null;
+    try { await ifcMerge.adopt(ds.id, { ok: false, bytes: null }); } catch (e) { refused = e; }
+    assert.ok(refused && refused.message === t('ifcmerge.err.notmerged'), 'a merge with conflicts is never adopted');
+    return 'ok';
+  }, 30000);
+
+  // ---- Dela's Till CDE against a virtual Dataregium --------------------------------------------------------------------------------
+  const BASE = 'dataspatium-asset://tests/ifc-merge-cde';
+  const REDIRECT = 'http://127.0.0.1:8080/oauth-callback.html';
+  const json = (data, status) => Object.assign({ kind: 'text', data: JSON.stringify(data) }, status ? { status } : {});
+  /** The server's versions of the document (2 the base, 3 the latest), the latest's highest STEP id, and what it was asked. */
+  const W = { latest: 3, files: /** @type {Record<number, string|null>} */ ({}), maxStep: null, hits: [], sent: {} };
+  D.net.virtual('tests/ifc-merge-cde/', (url) => {
+    const rest = url.startsWith(BASE) ? url.slice(BASE.length) : new URL(url).pathname;
+    const path = rest.split('?')[0];
+    W.hits.push(path);
+    if (path === '/.well-known/dataregium') return Promise.resolve(json({ server: { name: 'Dataregium', version: '3.0.0' }, apis: { foundation: '1.0', bcf: '3.0', documents: '1.0' }, extensions: { ifc_changes: { enabled: true, schema: '/documents/1.0/ifc-changes/schema', snippet_type: 'DataregiumIfcChangeSet', max_changes: 10000, proposal_url: '/bcf/3.0/projects/{project_id}/topics/{topic_guid}/ifc-proposal', approve_url: '/bcf/3.0/projects/{project_id}/topics/{topic_guid}/ifc-proposal/approve', tried: true } } }));
+    if (path === '/foundation/versions') return Promise.resolve(json({ versions: [{ api_id: 'foundation', version_id: '1.0' }, { api_id: 'bcf', version_id: '3.0' }, { api_id: 'documents', version_id: '1.0' }] }));
+    if (path === '/foundation/1.0/auth') return Promise.resolve(json({ oauth2_auth_url: BASE + '/foundation/oauth2/auth', oauth2_token_url: BASE + '/foundation/oauth2/token' }));
+    if (path === '/foundation/oauth2/token') return Promise.resolve(json({ access_token: 'tok', refresh_token: 'r', expires_in: 3600 }));
+    if (path === '/foundation/1.0/current-user') return Promise.resolve(json({ id: 'test', name: 'Test' }));
+    if (path === '/bcf/3.0/projects/p-m') return Promise.resolve(json({ project_id: 'p-m', name: 'Sammanfogning', authorization: { project_actions: ['createTopic', 'createDocument'] } }));
+    if (path === '/bcf/3.0/projects/p-m/extensions') return Promise.resolve(json({ topic_type: ['Issue', 'Change proposal'], topic_status: ['Open'] }));
+    if (path === '/bcf/3.0/projects/p-m/topics') return Promise.resolve(json({ guid: 't-m', title: 'x' }, 201));
+    if (path === '/bcf/3.0/projects/p-m/topics/t-m/snippet') return Promise.resolve({ kind: 'text', data: '' });
+    if (path === '/bcf/3.0/projects/p-m/topics/t-m/ifc-proposal') return Promise.resolve(json({ state: 'clean', change_count: 1, applied: 1, issue_count: 0, error_count: 0, issues: [] }));
+    if (path === '/documents/1.0/document-versions') return Promise.resolve(json({ versions: [{ document_id: 'doc-m', version_index: W.latest, version_number: String(W.latest) }] }));
+    const m = /^\/documents\/1\.0\/documents\/doc-m\/versions\/(\d+)\/(download|metadata)$/.exec(path);
+    if (m && m[2] === 'metadata') return Promise.resolve(json({ metadata: W.maxStep ? [{ name: 'ifc_max_step_id', value: String(W.maxStep) }] : [] }));
+    if (m && typeof W.files[Number(m[1])] === 'string') return Promise.resolve({ kind: 'text', data: W.files[Number(m[1])] });
+    return Promise.resolve(json({ message: 'Not Found' }, 404));
+  });
+  let realRequest = null;
+  const spyRequest = (req) => { const u = String(req.url); if (u.startsWith(BASE) && req.body !== undefined) W.sent[u.slice(BASE.length).split('?')[0]] = { method: req.method, body: String(req.body) }; return realRequest(req); };
+  const snippet = () => JSON.parse(W.sent['/bcf/3.0/projects/p-m/topics/t-m/snippet'].body);
+  const CHANGE = { guid: '1MergeCorpusGuid000008', attribute: 'Name', op: 'set', old: 'Wall 1', new: 'Wall X' };
+  const wheel = { seen: [] };
+  let connector = null; let panel = null; let current = null;
+  const ctx = {
+    ui: { button: basic.button, toast: overlays.toast, dialog: { open: async () => true, confirm: async () => true } }, shell: { log() {} },
+    services: { exporter: D.require('io/export'), files: D.require('platform/files') }, store: { get: () => ({ datasets: [] }), set: () => {} },
+  };
+  /** The panel on a model from version 2 of the document that became ours by a step; the server's latest is the case's theirs. */
+  async function proposing(name, options = {}) {
+    const c = corpus.cases[name];
+    if (!connector) {
+      realRequest = http.request; http.request = spyRequest;
+      connector = (await families.createConnector('opencde', { baseUrl: BASE, clientId: 'dm-test-ifc-merge', clientSecret: '' })).connector;
+      await opencde.login(connector, { popup: (url) => Promise.resolve(`${new URL(url).searchParams.get('redirect_uri')}?code=abc&state=${new URL(url).searchParams.get('state')}`), redirectUri: REDIRECT });
+      bridge.runIfcProposal = async (base, own) => { wheel.seen.push({ base: dec.decode(base), model: dec.decode(own) }); return { changes: [CHANGE], truncated: false, instances: 1, unexpressed: { created: 0, deleted: 0, relations: 0, geometry: 0 } }; };
+    }
+    const ds = await modelOf(c.oursFile, { connectorId: connector.id, connectorName: connector.name, host: 'tests', projectId: 'p-m', projectName: 'Sammanfogning', kind: 'document', documentId: 'doc-m', versionIndex: 2, reference: BASE + '/elsewhere' });
+    if (options.floor) await model.raiseMaxId(ds.id, options.floor);
+    W.files = { 2: file(c.baseFile), 3: options.missing ? null : file(c.theirsFile) };
+    current = await datasets.get(ds.id);
+    if (!panel) {
+      panel = D.require('ui/share/cde-send').create(ctx, { dataset: () => current });
+      document.body.appendChild(panel.el);
+      panel.state.connectors = [connector]; panel.state.connector = connector;
+      panel.state.takesChanges = await opencde.takesChanges(connector);
+    }
+    panel.render();
+    await waitFor(() => panel.state.stepsFor === ds.id && panel.state.steps && panel.state.steps.steps.length, 5000, 'the steps since the fetch');
+    wheel.seen = []; delete W.sent['/bcf/3.0/projects/p-m/topics']; delete W.sent['/bcf/3.0/projects/p-m/topics/t-m/snippet'];
+    return ds;
+  }
+
+  test('ifc merge in Dela: a proposal on a base that is no longer the latest merges first, the model takes the merge, and the proposal goes against the latest', async (assert) => {
+    const c = corpus.cases['22-id-floor'];
+    W.maxStep = 520;
+    const ds = await proposing('22-id-floor', { floor: 500 });
+    await comments.add(ds.id, { text: 'Ny vägg', author: 'Test', target: { key: 'element:86', label: 'Wall 4', open: { openElement: { datasetId: ds.id, id: 86 } } } });
+    await panel.propose({ title: 'Efter sammanfogning', description: 'Väggen.' });
+    assert.equal(panel.state.error, '', 'no error');
+    assert.ok(W.hits.includes('/documents/1.0/documents/doc-m/versions/3/download') && W.hits.includes('/documents/1.0/documents/doc-m/versions/2/download'), 'the base and the latest fetched from the source\'s own server');
+    assert.equal(wheel.seen.length, 1);
+    assert.equal(wheel.seen[0].base, file(c.theirsFile), 'the proposal compares against the latest version');
+    assert.equal(wheel.seen[0].model, file(c.expectedFile), 'with the merged model, renumbered above the model\'s maxId');
+    assert.deepEqual(snippet().base, { document_id: 'doc-m', version_index: 3 }, 'the proposal\'s base is the latest version');
+    assert.deepEqual(snippet().changes, [CHANGE]);
+    const meta = await datasets.get(ds.id);
+    assert.equal(meta.source.cde.versionIndex, 3, 'the dataset points at the latest version');
+    assert.equal(meta.source.cde.fetchedAt, current.source.cde.fetchedAt, 'and keeps its fetch time, so the steps since are still its own');
+    assert.equal(meta.source.cde.reference, BASE + '/documents/1.0/documents/doc-m/versions/3/download', 'the latest version\'s file on its own server');
+    assert.equal(meta.model.maxId, 520, 'the floor raised, also from the version\'s ifc_max_step_id');
+    assert.equal((await elementComment(ds.id)).target.key, 'element:510', 'the comment on the new wall moved with it');
+    const box = panel.el.querySelector('[data-cde-merge="clean"]');
+    assert.ok(box && box.textContent.includes(t('cde.merge.done', { latest: '3', base: '2' })), 'told in Dela: ' + (box && box.textContent));
+    assert.equal(box.querySelector('[data-cde-merge-renumbered]').getAttribute('data-cde-merge-renumbered'), '10', 'with the renumbered ids');
+    assert.ok(!panel.el.querySelector('[data-cde-merging]'), 'the progress gone');
+    assert.ok((await datasets.log(ds.id)).some((e) => e.action === 'refresh' && e.details.op === 'ifc_stored' && e.details.description === t('cde.merge.log', { latest: '3', base: '2' })), 'the merge in the history');
+    W.maxStep = null;
+    return 'ok';
+  }, 60000);
+
+  test('ifc merge in Dela: conflicts with the latest version are shown before anything goes, with who deleted, a whole file and a duplicated GlobalId', async (assert) => {
+    const expect = {
+      '05-same-attribute-conflict': [['attribute', ['1MergeCorpusGuid000010.Name', "'Wall 3 north'", "'Wall 3 south'", t('cde.merge.op.set')]]],
+      '07-delete-vs-change': [['delete-modify', [t('cde.merge.deleted.self', { who: t('cde.merge.side.ours') }), t('cde.merge.op.delete')]],
+        ['reference-to-deleted', [t('cde.merge.deleted', { ref: '52', who: t('cde.merge.side.ours') }), t('cde.merge.op.keep')]], ['reference-to-deleted', ['#58']]],
+      '32-schema-change': [['file', [t('cde.merge.file.schema', { side: t('cde.merge.side.ours') })]]],
+      '31-rewritten': [['file', [t('cde.merge.file.rewritten', { side: t('cde.merge.side.theirs', { latest: '3' }) })]]],
+      '34-duplicate-globalid': [['duplicate-globalid', ['1MergeCorpusGuid000020', '#86', '#99']]],
+    };
+    for (const [name, rows] of Object.entries(expect)) {
+      const ds = await proposing(name);
+      await panel.propose({ title: 'Krock', description: '' });
+      assert.equal(panel.state.error, '', name + ': no error');
+      assert.ok(!W.sent['/bcf/3.0/projects/p-m/topics'] && !W.sent['/bcf/3.0/projects/p-m/topics/t-m/snippet'], name + ': nothing sent');
+      assert.equal(wheel.seen.length, 0, name + ': nothing computed');
+      const box = panel.el.querySelector('[data-cde-merge="conflicts"]');
+      assert.ok(box && box.getAttribute('data-cde-merge-conflicts') === String(rows.length), name + ': the conflicts in Dela');
+      const lines = Array.from(box.querySelectorAll('[data-cde-merge-conflict]'));
+      rows.forEach(([kind, words], i) => {
+        assert.equal(lines[i].getAttribute('data-kind'), kind, name + ' row ' + i);
+        for (const w of words) assert.ok(lines[i].textContent.includes(w), `${name} row ${i} says ${w}: ${lines[i].textContent}`);
+      });
+      assert.ok(box.textContent.includes(t(rows[0][0] === 'file' ? 'cde.merge.file.hint' : 'cde.merge.conflict.hint', { latest: '3', base: '2' })), name + ': what to do');
+      const meta = await datasets.get(ds.id);
+      assert.equal(meta.source.cde.versionIndex, 2, name + ': still on its base');
+      assert.equal(await fileOf(ds.id), file(corpus.cases[name].oursFile), name + ': the model unchanged');
+    }
+    return 'ok';
+  }, 120000);
+
+  test('ifc merge in Dela: an owner history decided by itself is listed, and a latest version that cannot be read leaves the proposal on its base', async (assert) => {
+    await proposing('19-owner-history-conflict');
+    await panel.propose({ title: 'Ägarhistorik', description: '' });
+    assert.equal(panel.state.error, '');
+    const list = panel.el.querySelector('[data-cde-merge="clean"] [data-cde-merge-resolved]');
+    assert.ok(list && list.getAttribute('data-cde-merge-resolved') === '1' && list.textContent.includes(t('cde.merge.resolved.row', { key: '1MergeCorpusGuid000009.OwnerHistory', chosen: t('cde.merge.side.theirs', { latest: '3' }) })), 'the owner history from the latest version: ' + (list && list.textContent));
+    assert.equal(snippet().base.version_index, 3);
+    await proposing('01-add-wall-each-side', { missing: true });
+    await panel.propose({ title: 'Utan den senaste', description: '' });
+    assert.equal(panel.state.error, '', 'no error');
+    const note = panel.el.querySelector('[data-cde-merge="failed"]');
+    assert.ok(note, 'told that the merge could not run');
+    assert.equal(snippet().base.version_index, 2, 'the proposal goes on its base, and the server decides');
+    assert.equal(wheel.seen[0].base, file('base'), 'against the base version');
+    return 'ok';
+  }, 60000);
+
+  test('ifc merge: cleanup', async () => {
+    bridge.runIfcProposal = realProposal; bridge.runIfcApply = realApply;
+    if (realRequest && http.request === spyRequest) http.request = realRequest;
+    if (panel) { panel.destroy(); panel.el.remove(); }
+    if (connector) { await opencde.logout(connector).catch(() => {}); await connectors.remove(connector.id); }
+    for (const id of created) await datasets.remove(id).catch(() => {});
+    return 'ok';
+  });
+})();

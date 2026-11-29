@@ -34,7 +34,7 @@
     for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label); await wait(25); }
   }
   /** What the virtual server answers, set by each test, and what it was asked. */
-  const world = { changes: true, actions: ['createTopic', 'createDocument'], trials: 0, clean: true, approve: 'ok', base: fixtures.ifcText({ walls: 2 }), hits: [], sent: {} };
+  const world = { changes: true, actions: ['createTopic', 'createDocument'], trials: 0, clean: true, approve: 'ok', base: fixtures.ifcText({ walls: 2 }), latest: 2, hits: [], sent: {} };
   D.net.virtual('tests/cde-propose/', (url) => {
     const rest = url.startsWith(BASE) ? url.slice(BASE.length) : new URL(url).pathname;
     const path = rest.split('?')[0];
@@ -52,7 +52,7 @@
     if (path === '/bcf/3.0/projects/p-1/topics') return Promise.resolve(json({ guid: 't-1', title: 'x' }, 201));
     if (path === '/bcf/3.0/projects/p-1/topics/t-1/snippet') return Promise.resolve({ kind: 'text', data: '' });
     if (path === '/documents/1.0/documents/doc-1/versions/2/download') return Promise.resolve({ kind: 'text', data: world.base });
-    if (path === '/documents/1.0/document-versions') return Promise.resolve(json({ versions: [{ document_id: 'doc-1', version_index: 4, version_number: '4' }] }));
+    if (path === '/documents/1.0/document-versions') return Promise.resolve(json({ versions: [{ document_id: 'doc-1', version_index: world.latest, version_number: String(world.latest) }] }));
     if (path === '/bcf/3.0/projects/p-1/topics/t-1/ifc-proposal') { world.trials++; return Promise.resolve(json(world.trials < 2 ? { state: 'queued' } : world.clean ? { state: 'clean', change_count: 2, applied: 2, issue_count: 0, error_count: 0, issues: [] } : { state: 'issues', change_count: 2, applied: 1, issue_count: 1, error_count: 1, issues: [{ kind: 'proposal', severity: 'error', message: 'change 2: the value is no longer EI60' }] })); }
     if (path === '/bcf/3.0/projects/p-1/topics/t-1/ifc-proposal/approve') {
       if (world.approve === 'details') return Promise.resolve(json({ message: 'The document has 2 newer versions and 1 of its changes collide with what came between', code: 'version_conflict', conflicts: ['#1062.NominalValue'], conflict_details: [{ key: '#1062.NominalValue', step_id: 1062, attribute: 'NominalValue', op: 'set', base: { type: 'IfcLabel', value: 'EI60' }, theirs: { type: 'IfcLabel', value: 'EI120' }, ours: { type: 'IfcLabel', value: 'EI90' }, version_index: 4, change_index: 1 }] }, 412));
@@ -215,13 +215,15 @@
     assert.equal(panel.state.error, t('ai.change.approve.server.conflict.choose', { k: '1' }), 'told to choose');
     const row = panel.el.querySelector('[data-ai-conflict="0"]');
     assert.ok(row && row.textContent.includes('EI60') && row.textContent.includes('EI120') && row.textContent.includes('EI90'), 'base, what came between and the proposal: ' + (row && row.textContent));
+    // The document moved on after the proposal went (the app merges before a proposal on a stale base, tests/ifc-merge.test.js).
+    world.latest = 4;
     await panel.resolveConflicts(['ours']);
     assert.equal(panel.state.error, '', 'sent again');
     const again = snippet();
     assert.equal(again.base.version_index, 4, 'against the latest version');
     assert.deepEqual(again.changes.map((c) => [c.attribute, c.old]), [['Name', 'Vägg 1.1'], ['NominalValue', L('EI120')]], 'the kept change with what came between as its old value');
     assert.equal(again.provenance.tool_call, 'ifc_apply_table', 'the provenance kept');
-    world.approve = 'ok';
+    world.approve = 'ok'; world.latest = 2;
     return 'ok';
   }, 30000);
 

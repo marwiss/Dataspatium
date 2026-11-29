@@ -159,7 +159,21 @@ beskrivning, och granskningen visar sedan om något av de nya värdena ser ut at
 ur förslaget men inte pseudonymiseras, eftersom värdet blir modellens på servern när förslaget godkänns. Förslaget bär basversionen,
 ditt namn på servern och vilka steg som gjorde ändringen. Servern prövar förslaget, och en projektansvarig kan godkänna det som
 dokumentets nästa version. Har dokumentet fått nyare versioner avgör du krockarna per krock, på samma sätt som för förslag från
-AI-panelen (se [CAD och BIM](cad-bim.md#ändra-med-ai)). Modellen i appen ändras inte.
+AI-panelen (se [CAD och BIM](cad-bim.md#ändra-med-ai)). Modellen i appen ändras inte, utom när basen redan var inaktuell (se nästa
+stycke).
+
+Har servern fått en nyare version sedan modellen hämtades, sammanfogar appen först det som kommit emellan med dina ändringar, innan
+något skickas. Den hämtar basversionens och den senaste versionens filer och slår ihop dem i webbläsaren med IfcMerge, efter samma
+regler som serverns sammanfogning: instanserna matchas på sitt STEP-id, ändringar av olika attribut i samma instans går ihop, båda
+sidornas nya medlemmar i samma samband behålls, och ägarhistoriken avgörs automatiskt. Dina nya instanser får id över det högsta id
+modellen någonsin haft, så att inget gammalt id kommer tillbaka, och kommentarerna på dem följer med. Går det ihop blir den
+sammanfogade filen modellen här, som ett steg du kan ångra, och förslaget görs mot den senaste versionen och går genom granskningen
+som vanligt. Krockar det visar Dela krockarna innan något skickas, i samma form som serverns: nyckeln (GlobalId och attribut, annars
+STEP-id), basens, ditt och den senaste versionens värde och vad varje sida gjorde, med vem som tog bort en instans som något
+fortfarande hänvisar till. Hela filen krockar när den ena sidan har ett annat schema eller har numrerats om, som efter en ny export,
+och två instanser med samma GlobalId är också en krock. Modellen är då oförändrad: hämta den senaste versionen med *Sök ny version*,
+gör om ändringarna där och föreslå igen. Kan den senaste versionen inte hämtas eller sammanfogas görs förslaget mot basversionen som
+förut, och servern avgör som alltid när förslaget godkänns.
 
 Kan ändringssetet inte bära allt som ändrats, alltså nya eller borttagna element, nya samband, ändrade former eller fler ändringar
 än ett förslag rymmer, och tar servern emot hela filer (Dataregium anger `file_snippet_type`), föreslår appen i stället hela

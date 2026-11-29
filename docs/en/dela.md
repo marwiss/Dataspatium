@@ -163,7 +163,21 @@ taken out of the proposal but not pseudonymised, since the value becomes the mod
 The proposal carries the base version, your name on the server and the steps that made the change. The server tries the proposal,
 and a manager of the project can approve it as the document's next version. When the document has got newer versions you decide
 the collisions one by one, the same way as for proposals from the AI panel (see [CAD and BIM](cad-bim.md#change-with-ai)). The model
-in the app does not change.
+in the app does not change, except when its base was already out of date (see the next paragraph).
+
+When the server has got a newer version since the model was fetched, the app first merges what came between with your changes,
+before anything is sent. It fetches the files of the base version and of the latest version and merges them in the browser with
+IfcMerge, by the same rules as the server's merge: the instances are matched on their STEP ids, changes to different attributes of
+the same instance go together, both sides' new members of the same relationship are kept, and the owner history is decided
+automatically. Your new instances get ids above the highest id the model has ever had, so that no old id comes back, and the
+comments on them come along. When it merges, the merged file becomes the model here, as a step you can undo, and the proposal is made
+against the latest version and goes through the review as usual. When it conflicts, Dela shows the conflicts before anything is sent,
+in the same form as the server's: the key (GlobalId and attribute, otherwise the STEP id), the base's, your and the latest version's
+value and what each side did, with who deleted an instance that something still refers to. The whole file conflicts when one side has
+another schema or has been renumbered, as after a new export, and two instances with the same GlobalId are a conflict too. The model
+is then unchanged: fetch the latest version with *Check for a new version*, redo the changes there and propose again. When the latest
+version cannot be fetched or merged, the proposal is made against the base version as before, and the server decides as always when
+the proposal is approved.
 
 When the change set cannot carry everything that changed, that is new or deleted elements, new relationships, changed shapes or
 more changes than a proposal holds, and the server takes whole files (Dataregium names `file_snippet_type`), the app proposes the

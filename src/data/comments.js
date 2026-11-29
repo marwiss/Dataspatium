@@ -90,6 +90,35 @@
       datasets.scheduleSave(id);
     }
 
-    return { list, add, setResolved, remove, author, setAuthor };
+    /**
+     * Comments on a model's elements follow them to new STEP ids, when a merge gave ours' additions new ids (data/ifc-merge): the
+     * target's key `element:<id>` and its way back (`openElement.id`). Runs on the dataset's own engine inside the step that replaces
+     * the model (data/ifc-ops `ifc_stored`), so that an undo takes it back with the model. The label stays as it was written.
+     * @param {any} engine the open dataset's SQLite engine @param {number[][]} pairs [old id, new id] @returns {Promise<number>} how many moved
+     */
+    async function moveElements(engine, pairs) {
+      if (!pairs || !pairs.length) return 0;
+      const table = await engine.exec("select 1 from sqlite_master where type = 'table' and name = '_comments'");
+      if (!table.length) return 0;
+      const known = await engine.exec('pragma table_info(_comments)');
+      if (!known[0] || !known[0].values.some((r) => r[1] === 'target')) return 0;
+      const to = new Map(pairs.map((p) => [Number(p[0]), Number(p[1])]));
+      const res = await engine.exec("select id, target from _comments where target like '%element:%'");
+      let moved = 0;
+      for (const [id, raw] of res[0] ? res[0].values : []) {
+        const target = parseTarget(raw);
+        const m = target ? /^element:(\d+)$/.exec(String(target.key || '')) : null;
+        if (!m || !to.has(Number(m[1]))) continue;
+        const next = /** @type {number} */ (to.get(Number(m[1])));
+        target.key = `element:${next}`;
+        const open = target.open && target.open.openElement;
+        if (open && Number(open.id) === Number(m[1])) open.id = typeof open.id === 'string' ? String(next) : next;
+        await engine.run('update _comments set target = ? where id = ?', [JSON.stringify(target), id]);
+        moved++;
+      }
+      return moved;
+    }
+
+    return { list, add, setResolved, remove, author, setAuthor, moveElements };
   });
 })();

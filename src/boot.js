@@ -310,11 +310,13 @@
     { name: 'graph', needs: [], scripts: [
       'src/data/graph.js',
     ] },
-    // A model's files (F138 a): IFC (STEP) and DXF read into a model dataset, for the cards, the drawings, the importers and the recipes.
+    // A model's files (F138 a): IFC (STEP) and DXF read into a model dataset, for the cards, the drawings, the importers and the recipes,
+    // and the merge of IFC versions in a worker of its own (IfcMerge, for Dela's Till CDE).
     { name: 'model', needs: [], scripts: [
       'src/data/ifc-step.js',
       'src/data/dxf.js',
       'src/data/model.js',
+      'src/data/ifc-merge.js',
     ] },
     // A digital plan (PLAN 4 step 6, F138 a): the plan with its catalogue, its Nordic kinds and its links, its map, and its delivery
     // (data/plan-delivery) with the two importers it reads through, for Inhämta, the importers and Bearbeta.

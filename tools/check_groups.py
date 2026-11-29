@@ -52,7 +52,7 @@ FORBIDDEN = [
     'src/analysis/notebooks.js', 'src/analysis/climate.js', 'src/analysis/starters.js', 'src/data/flows.js', 'src/data/conditions.js',
     'src/data/commands.js', 'src/ui/flows/',
     # A model's files (model), a plan (plan), the operations and recipes (recipes), the field (field), the review (share), the library.
-    'src/data/ifc-step.js', 'src/data/dxf.js', 'src/data/model.js', 'src/data/plan.js', 'src/data/plan-nordic.js', 'src/data/plan-catalog.js',
+    'src/data/ifc-step.js', 'src/data/dxf.js', 'src/data/model.js', 'src/data/ifc-merge.js', 'src/data/plan.js', 'src/data/plan-nordic.js', 'src/data/plan-catalog.js',
     'src/data/plan-links.js', 'src/viz/plan-map.js', 'src/data/regex-syntax.js', 'src/analysis/regex.js', 'src/data/operations.js',
     'src/data/operations-extra.js', 'src/data/operations-regex.js', 'src/data/operations-timeseries.js', 'src/data/operations-kinds.js',
     'src/data/code-steps.js', 'src/data/ifc-ops.js', 'src/data/models.js', 'src/data/plan-edit.js', 'src/data/recipes.js', 'src/data/derive.js',

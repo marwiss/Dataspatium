@@ -19,7 +19,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/ifc-ops', ['data/operations', 'data/datasets', 'data/model'], (ops, datasets, model) => {
+  D.define('data/ifc-ops', ['data/operations', 'data/datasets', 'data/model', 'data/comments'], (ops, datasets, model, comments) => {
     /** The Python bridge, loaded with the group 'engines' (src/boot.js) by the first step that needs it. */
     const bridge = () => D.ensure(['engines'], () => D.require('data/python-bridge').bridge);
     const lines = (prefix, text) => String(text).split('\n').map((l) => prefix + l);
@@ -119,14 +119,17 @@
     /** Files held for the next `ifc_stored` step on a dataset, by dataset id. */
     const held = new Map();
     /**
-     * Hold the stored version of a model's CDE document for the next `ifc_stored` step on the dataset (api/families/opencde.adoptStored).
-     * @param {string} datasetId @param {Uint8Array} bytes @param {string} fileName
+     * Hold the stored version of a model's CDE document for the next `ifc_stored` step on the dataset (api/families/opencde.adoptStored),
+     * or the app's own merge of the model with a newer version (data/ifc-merge.adopt), whose `renumbered` pairs [old id, new id] move
+     * the comments on those elements in the same step.
+     * @param {string} datasetId @param {Uint8Array} bytes @param {string} fileName @param {{renumbered?: number[][]}} [extra]
      */
-    function hold(datasetId, bytes, fileName) { held.set(datasetId, { bytes, info: null, fileName }); }
+    function hold(datasetId, bytes, fileName, extra = {}) { held.set(datasetId, { bytes, info: null, fileName, renumbered: Array.isArray(extra.renumbered) ? extra.renumbered : [] }); }
     /**
      * The version a CDE stored becomes the model, when it is not the file that went up (Dataregium moved reused ids above the
-     * document's history). Undoable, in the history but never in a recipe (its file comes from the server, not from the step), and
-     * hidden from the assistant's operations.
+     * document's history), and so does the app's own merge with a newer version. Undoable, in the history but never in a recipe (its
+     * file comes from the server or the merge, not from the step), and hidden from the assistant's operations. Comments on elements
+     * whose ids the merge moved follow them (data/comments.moveElements), so that an undo takes them back with the model.
      */
     const stored = ops.define({
       id: 'ifc_stored', group: 'model', manualPreview: true, internal: true,
@@ -138,7 +141,12 @@
         if (!job) throw new Error(D.t('op.err.ifc_stored.nofile'));
         ctx._ifc = job;
       },
-      apply: (ctx) => take(ctx),
+      async apply(ctx) {
+        const pairs = (ctx._ifc && ctx._ifc.renumbered) || [];
+        const out = await take(ctx);
+        if (pairs.length) out.moved = await comments.moveElements(ctx.engine, pairs);
+        return out;
+      },
       toSQL: () => ['-- ' + D.t('op.ifc_stored.note')],
       toR: () => '# ' + D.t('op.ifc_stored.note'),
     });
