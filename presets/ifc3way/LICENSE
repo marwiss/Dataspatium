@@ -4,9 +4,9 @@ IFC Three-Way Merge's script in Dataspatium
 ifc3way.js in this folder is the file src/ifc3way.js of the IFC Three-Way Merge repository
 (github.com/marwiss/ifc-three-way-merge, formerly IfcMerge), copied unchanged, byte for byte:
 
-  commit   db3adb6149fb3c139d584151544680e6c1e78c0c (tag v0.5.0)
-  version  0.5.0 (Ifc3Way.version)
-  SHA-256  840de663e589b134f7a3807ea5fa17f032d9aea10a3c6a3acc8e89fd1841013f
+  commit   b4556935508f4a6d38c12034d14597691e350c2b (tag v0.6.0)
+  version  0.6.0 (Ifc3Way.version)
+  SHA-256  127a67d7d9838878ca0195345f8b8659f3e7bfbdd2cb2123fd124c865a416388
 
 IFC Three-Way Merge is written by Dataspatium's own licensor. Its repository is licensed under AGPL-3.0-or-later, and its
 copyright holder lets Dataspatium use this copy under Dataspatium's own licence (the repository's README). This copy is
