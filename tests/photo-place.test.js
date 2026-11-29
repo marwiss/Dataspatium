@@ -228,4 +228,40 @@
       root.remove();
     }
   }, 120000);
+
+  test('photo place: a picture of an image collection is chosen in the lists, with its lens from the kept file and its time and place', async (assert) => {
+    const root = document.createElement('div');
+    root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:1000px;';
+    document.body.appendChild(root);
+    history.replaceState(null, '', location.pathname + location.search);
+    const shell = await D.require('app').start(root);
+    let model = null; let album = null;
+    try {
+      // A small JPEG keeps its own bytes as the collection's preview, EXIF and all (io/importers/images).
+      album = await importer.runFiles([await photoFile(FIELDS, 'hall.jpg')], { format: 'images' }, 'Fotoalbum');
+      model = await importer.run(fixtures.ifcFile({ walls: 2, spaces: true }), { format: 'model' }, null, 'Fotohuset album');
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === model.id) && shell.store.get().datasets.some((d) => d.id === album.id), 5000, 'both in store');
+      shell.store.set({ selectedId: model.id });
+      shell.activate('kontrollera');
+      const card = await waitFor(() => root.querySelector('.dm-center [data-card="photo"]'), 8000, 'the card');
+      /** @type {HTMLElement} */ (card.querySelector('[data-photo-open] button')).click();
+      const view = await waitFor(() => shell.modes.get('kontrollera').photo, 3000, 'the placement');
+      const which = /** @type {any} */ (await waitFor(() => root.querySelector('.dm-center dm-select[data-photo-collection]'), 3000, 'the collections'));
+      assert.ok(which.options.some((o) => o.value === album.id), 'the collection is offered');
+      which.value = album.id; which.control.dispatchEvent(new Event('change', { bubbles: true }));
+      const picture = /** @type {any} */ (root.querySelector('.dm-center dm-select[data-photo-picture]'));
+      await waitFor(() => picture.options.some((o) => o.value === 'hall.jpg'), 5000, 'its pictures');
+      picture.value = 'hall.jpg'; picture.control.dispatchEvent(new Event('change', { bubbles: true }));
+      const chosen = await waitFor(() => root.querySelector('.dm-center [data-photo-chosen="hall.jpg"]'), 10000, 'the picture chosen');
+      assert.equal(chosen.getAttribute('data-photo-lens'), 'f35', 'the lens from the kept EXIF');
+      assert.ok(view.state.photo.from === 'dataset' && view.state.photo.exif.dateTimeOriginal === '2026-05-03 10:15:00' && near(view.state.photo.exif.altitude, 16.6), 'time and altitude');
+      await waitFor(() => view.state.plan, 15000, 'the plan');
+      assert.equal(view.state.storey, 1, 'the storey from the altitude');
+      return 'ok';
+    } finally {
+      for (const m of [album, model]) if (m) await datasets.remove(m.id).catch(() => {});
+      history.replaceState(null, '', location.pathname + location.search);
+      root.remove();
+    }
+  }, 90000);
 })();

@@ -287,7 +287,7 @@
               const m = camera.middleOf(r);
               if (!m || !r.name) continue;
               const at = px(m[0], m[1]);
-              const label = svg('text', { class: 'dm-photo-room-name', x: at[0].toFixed(1), y: at[1].toFixed(1), 'font-size': String(Math.round(s.plan.width / 45)) });
+              const label = svg('text', { class: 'dm-photo-room-name', x: at[0].toFixed(1), y: at[1].toFixed(1), 'font-size': String(Math.round(s.plan.width / 32)) });
               label.textContent = r.name;
               layer.append(label);
             }
