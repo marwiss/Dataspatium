@@ -13,7 +13,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '0.2.0';
+  const VERSION = '0.3.0';
 
   // Character codes.
   const HASH = 35, QUOTE = 39, OPEN = 40, CLOSE = 41, STAR = 42, COMMA = 44, SLASH = 47, SEMI = 59, EQUALS = 61;
@@ -594,7 +594,7 @@
   // of the IFC 4.3 documentation.
   //   IFC2X3: schema IFC2X3, file IFC2X3_TC1.exp
   //   IFC4: schema IFC4, file IFC4_ADD2_TC1.exp
-  //   IFC4X3: schema IFC4X3_ADD2_DEV_20260526, file IFC4X3_ADD2_DEV_20260526.exp
+  //   IFC4X3: schema IFC4X3_ADD2, file IFC4X3_ADD2.exp
   const SET_TABLES = {
     IFC2X3:
       'IFCACTUATORTYPE:5;IFCAIRTERMINALBOXTYPE:5;IFCAIRTERMINALTYPE:5;IFCAIRTOAIRHEATRECOVERYTYPE:5;' +

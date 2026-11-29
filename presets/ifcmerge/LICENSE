@@ -4,13 +4,14 @@ IfcMerge's merge script in Dataspatium
 ifcmerge.js in this folder is the file src/ifcmerge.js of the IfcMerge repository (github.com/marwiss/IfcMerge), copied
 unchanged, byte for byte:
 
-  commit   eee956b2d21659c389230a7b7d3b95af2d5b7608
-  version  0.2.0 (IfcMerge.version)
-  SHA-256  a729d2b639528f5a5139e94a386a40b6ad54122ff7ec5a00f0f1f35590fcbf99
+  commit   a258c06b38339ad0d332c0ff8bcb56aa4f9245e4 (tag v0.3.0)
+  version  0.3.0 (IfcMerge.version)
+  SHA-256  89309715f19984d0fef98d1df63c03720400419d29662316bb54d0143538d7ea
 
-IfcMerge is written by Dataspatium's own licensor. This copy is Dataspatium's own code and is licensed with the rest of
-Dataspatium under PolyForm Strict 1.0.0 (see LICENSE in the repository root), whatever licence the IfcMerge repository
-itself gets. It is not third-party code. The rules it implements are IfcMerge's docs/rules.md at the same commit; the
+IfcMerge is written by Dataspatium's own licensor. The IfcMerge repository is licensed under AGPL-3.0-or-later, and its
+copyright holder lets Dataspatium use this copy under Dataspatium's own licence (IfcMerge's README). This copy is
+therefore licensed with the rest of Dataspatium under PolyForm Strict 1.0.0 (see LICENSE in the repository root); the
+AGPL does not apply to it. It is not third-party code. The rules it implements are IfcMerge's docs/rules.md at the same commit; the
 method follows the whitepaper of ifcmerge, and no code of ifcmerge was read or taken.
 
 The file is never edited here. To take a newer version, copy it out of the IfcMerge repository at that commit, then
