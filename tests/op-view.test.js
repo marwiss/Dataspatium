@@ -718,6 +718,11 @@
         // A long press adds an area without the switch; a move or a second finger cancels it; no menu of the browser on the map.
         const vp = pv.view.handle.map.getViewport();
         const at = [15.245, 59.275];
+        // The map's size first: finger-sized buttons (a touch screen on the machine) wrap the view bar of this narrow map, and the
+        // map hears its new size a frame later, so a pixel reckoned before would miss the area.
+        pv.view.handle.map.updateSize();
+        pv.view.handle.map.getView().setCenter(pv.view.handle.toMap(at));
+        pv.view.handle.map.renderSync();
         olh.pointer(pv.view, 'pointerdown', at, { pointerType: 'touch' });
         await wait(700);
         olh.pointer(pv.view, 'pointerup', at, { pointerType: 'touch', buttons: 0 });
