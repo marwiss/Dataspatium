@@ -170,6 +170,8 @@
     const res = labels.place(labels.candidates(narrow, (c) => [c[0] * 3, 300 - c[1] * 3], { w: 300, h: 300 }), { w: 300, h: 300 });
     assert.ok(res.ok && res.leaders === 1 && res.placed[0].leader, 'a leader line');
     // B-97: a step further out than before they still show, overlapping a little (A− makes them smaller).
+    // At the map's size 1, whatever another test or A+ left it at: the layout and the placing must agree on it.
+    const keptScale = symbols.getTextScale(); symbols.setTextScale(1);
     const l = D.require('viz/plan-symbols').layout({ rows: ['B'] });
     const side = Math.sqrt(((l.w + 2) * (l.h + 2)) / 0.75);
     const whole = [[[0, 0], [side, 0], [side, side], [0, side], [0, 0]]];
@@ -179,6 +181,7 @@
     const some = labels.place(two(l.w * 0.8), { w: 400, h: 400 });
     assert.ok(some.ok && some.placed.length === 2, 'two blocks overlapping by a fifth both show');
     assert.equal(labels.TOL, 0.35, 'the overlap allowed (F163 b)');
+    symbols.setTextScale(keptScale);
   });
 
   // ---- a comprehensive plan's symbols (viz/op-symbols, B-95) ----------------------------------------------------------------
