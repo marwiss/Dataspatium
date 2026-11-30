@@ -3068,18 +3068,7 @@ Dataspatium.assets.manifest({
     "leaflet.js"
    ],
    "assets": 2,
-   "notes": "Leaflet 1.9 is the last series shipped as a classic script with the global L (2.0 is ES modules only). The map view (viz/leaflet) loads leaflet.js and leaflet.css as plain files; the text copies (leaflet-inline.*) are inlined into published HTML. Points are drawn as circle markers, so the default marker images are not needed."
-  },
-  "leaflet-geoman": {
-   "version": "2.18.3",
-   "license": "MIT",
-   "homepage": "https://geoman.io/",
-   "direct": [
-    "leaflet-geoman.css",
-    "leaflet-geoman.js"
-   ],
-   "assets": 0,
-   "notes": "Drawing and editing of areas, lines and points on a Leaflet 1.x map (L.PM, map.pm, layer.pm): the plan view's edit mode (ui/bearbeta/plan-edit) draws a new area into a theme, edits its vertices and moves it. The free edition only: a classic script (one IIFE) that needs the global L, loaded with its stylesheet on first use; its own toolbar is not shown, the app's buttons call it. The bundle holds parts of lodash, Turf and polyclip-ts, all MIT."
+   "notes": "Leaflet 1.9 is the last series shipped as a classic script with the global L (2.0 is ES modules only). The app's own maps draw with OpenLayers (B-90); Leaflet stays for published HTML, where the text copies (leaflet-inline.*) are inlined. The plain leaflet.js and leaflet.css are no longer loaded by the app. Points are drawn as circle markers, so the default marker images are not needed."
   },
   "proj4": {
    "version": "2.22.0",
@@ -3089,17 +3078,7 @@ Dataspatium.assets.manifest({
     "proj4.js"
    ],
    "assets": 0,
-   "notes": "Coordinate projections for maps drawn in the plan's own grid (viz/leaflet with Proj4Leaflet): SWEREF 99 TM, the local SWEREF 99 zones and the other Nordic grids the app reads. The browser build is UMD with the global proj4; loaded on first use with <script>."
-  },
-  "proj4leaflet": {
-   "version": "1.0.2",
-   "license": "BSD-2-Clause",
-   "homepage": "https://github.com/kartena/Proj4Leaflet",
-   "direct": [
-    "proj4leaflet.js"
-   ],
-   "assets": 0,
-   "notes": "Leaflet coordinate reference systems from proj4 definitions (L.Proj.CRS): a map in SWEREF 99 with WMS backgrounds requested in the same system. Classic script that needs the globals L and proj4; loaded after both on first use."
+   "notes": "Coordinate projections for maps drawn in a grid of their own (viz/ol with ol.proj.proj4): SWEREF 99 TM, the local SWEREF 99 zones and the other Nordic grids the app reads. The browser build is UMD with the global proj4; loaded on first use with <script>."
   },
   "turf": {
    "version": "7.4.0",
@@ -3207,7 +3186,7 @@ Dataspatium.assets.manifest({
     "ol.js"
    ],
    "assets": 0,
-   "notes": "OpenLayers, the map viewer the app's maps move to in steps (B-90): the full classic build (global `ol`, 1.07 MB, 299 kB gzipped), loaded with the lazy group maps. The build also holds Blob workers (WebGL, the Raster source) and MapTiler's EPSG lookup over the net; the app never uses them, and a test guards that. There is no ol.css in dist/; the controls get the app's own rules with tokens."
+   "notes": "OpenLayers, the app's map viewer (B-90): the full classic build (global `ol`, 1.07 MB, 299 kB gzipped), loaded with the lazy group maps; plans are drawn and edited with its Draw, Modify, Translate and Snap. The build also holds Blob workers (WebGL, the Raster source) and MapTiler's EPSG lookup over the net; the app never uses them, and a test guards that. There is no ol.css in dist/; the controls get the app's own rules with tokens."
   },
   "neo4j-driver-lite": {
    "version": "6.3.0",
