@@ -301,6 +301,17 @@
         if (!count || !batch.index.length) continue;
         json.accessors.push({ bufferView: add(positions, ARRAY_BUFFER), componentType: FLOAT, count, type: 'VEC3', min, max });
         const position = json.accessors.length - 1;
+        if (batch.points) {
+          // A point cloud: points (mode 0) with a colour each, as RGBA bytes (glTF's COLOR_0 has no three-byte form that keeps alignment).
+          const rgba = new Uint8Array(count * 4);
+          for (let i = 0; i < count; i++) { rgba[i * 4] = batch.colors[i * 3]; rgba[i * 4 + 1] = batch.colors[i * 3 + 1]; rgba[i * 4 + 2] = batch.colors[i * 3 + 2]; rgba[i * 4 + 3] = 255; }
+          json.accessors.push({ bufferView: add(rgba, ARRAY_BUFFER), componentType: 5121, normalized: true, count, type: 'VEC4' });
+          json.meshes.push({ primitives: [{ attributes: { POSITION: position, COLOR_0: json.accessors.length - 1 }, mode: 0 }] });
+          json.nodes.push({ mesh: json.meshes.length - 1 });
+          json.scenes[0].nodes.push(json.nodes.length - 1);
+          await breathe();
+          continue;
+        }
         json.accessors.push({ bufferView: add(Float32Array.from(batch.normals), ARRAY_BUFFER), componentType: FLOAT, count, type: 'VEC3' });
         const normal = json.accessors.length - 1;
         json.accessors.push({ bufferView: add(Uint32Array.from(batch.index), ELEMENT_ARRAY_BUFFER), componentType: UNSIGNED_INT, count: batch.index.length, type: 'SCALAR' });

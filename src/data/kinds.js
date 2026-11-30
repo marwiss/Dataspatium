@@ -114,7 +114,7 @@
         sideSearch: { table: '_properties', columns: ['uppsattning', 'namn', 'varde'], keys: ['id'], on: 'id' },
         open: { label: 'hantera.view.model', hint: 'hantera.view.model.hint', icon: 'box' },
         protect: (ds) => (isDxf(ds) ? ['id', 'typ', 'lager'] : ['id', 'guid', 'typ']),
-        summary: (ds) => (isDxf(ds) ? t('model.entities.n', { n: n(ds.rowCount) }) : t('model.elements.n', { n: n(ds.model && ds.model.elements ? ds.model.elements : ds.rowCount) })),
+        summary: (ds) => (isDxf(ds) ? t('model.entities.n', { n: n(ds.rowCount) }) : ds.model && ds.model.points ? t('las.summary', { n: n(ds.model.pointsTotal || ds.model.points) }) : t('model.elements.n', { n: n(ds.model && ds.model.elements ? ds.model.elements : ds.rowCount) })),
         hit: (value, id) => ({ label: 'soka.open.element', icon: 'box', store: { openElement: { datasetId: id, id: value('id') } } }),
       },
       raster: {
@@ -242,6 +242,7 @@
         ds.kind === 'model' && ds.model && !isDxf(ds) && ds.model.project ? { label: t('model.field.project'), value: ds.model.project } : null,
         ds.kind === 'model' && ds.model && Array.isArray(ds.model.parties) && ds.model.parties[0] && ds.model.parties[0].organization ? { label: t('model.field.party'), value: ds.model.parties[0].organization } : null,
         ds.kind === 'model' && ds.model && !isDxf(ds) ? { label: t('model.field.elements'), value: i18n.formatNumber(ds.model.elements || 0) } : null,
+        ds.kind === 'model' && ds.model && ds.model.points ? { label: t('las.field.points'), value: pointsText(ds.model) } : null,
         ds.kind === 'model' && ds.model && !isDxf(ds) ? { label: t('model.field.storeys'), value: (ds.model.storeys || []).map((x) => x.name).join(', ') } : null,
         gr ? { label: t('graph.nodes'), value: i18n.formatNumber(ds.rowCount || 0) } : null,
         gr ? { label: t('graph.edges'), value: i18n.formatNumber(gr.edges || 0) } : null,
@@ -266,6 +267,14 @@
       ].filter(Boolean);
     }
 
-    return { PROFILES, RASTER_KEEP, of, isCollection, summary, guarded, badges, facts, idsFacts, isDxf, shown, ownView, ownTab, rasterExtent };
+    /**
+     * What a point cloud's facts say about its points (io/importers/las): all of them, or how they were thinned, in words.
+     * @param {{points?: number, pointsTotal?: number, step?: number, budget?: number}} m @returns {string}
+     */
+    function pointsText(m) {
+      const shown = m.points || 0; const total = m.pointsTotal || shown;
+      return (m.step || 1) > 1 ? t('las.points.thinned', { step: n(m.step), shown: n(shown), total: n(total), max: n(m.budget || 2000000) }) : t('las.points.all', { n: n(total) });
+    }
+    return { PROFILES, RASTER_KEEP, of, isCollection, summary, guarded, badges, facts, idsFacts, pointsText, isDxf, shown, ownView, ownTab, rasterExtent };
   });
 })();

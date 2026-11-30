@@ -204,7 +204,8 @@
       let since = performance.now();
       for (let r = 0; r < m.ranges.length; r += 4) {
         const id = m.ranges[r]; const batch = m.batches[m.ranges[r + 1]]; const first = m.ranges[r + 2]; const count = m.ranges[r + 3];
-        if (count < 3) continue;
+        // Points (a glTF point cloud) make no surface of an element here; a LAS file is read by io/importers/las.
+        if (count < 3 || batch.points) continue;
         const local = new Map(); const positions = []; const index = [];
         for (let k = first; k < first + count; k++) {
           const g = batch.index[k];

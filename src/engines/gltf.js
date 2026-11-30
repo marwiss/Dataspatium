@@ -6,7 +6,8 @@
  * with a mesh is one element: named by its GlobalId, with `extras.step` as the element's id and `extras.class` and
  * `extras.storey` beside it; children with meshes belong to the same element. The server's root turns IFC's Z up into glTF's
  * Y up, which is the view's own frame, so no coordination matrix is needed. No library: the JSON and BIN chunks are read directly,
- * triangles only, and a primitive without normals gets flat ones.
+ * and a primitive of triangles without normals gets flat ones. Primitives of points (mode 0, a point cloud: io/importers/las) go
+ * to one last batch with `points: true` and a colour per point (`colors`, RGB bytes from COLOR_0); lines are not read.
  */
 (function () {
   'use strict';
@@ -72,7 +73,7 @@
     }
     function meshes(buffer, report, sequential) {
       var g = parse(buffer); var gltf = g.json; var bin = g.bin;
-      var byColor = {}; var batches = []; var ranges = []; var stats = {}; var nodes = []; var seq = 0;
+      var byColor = {}; var batches = []; var ranges = []; var stats = {}; var nodes = []; var seq = 0; var pointPrims = [];
       function batchFor(prim) {
         var m = prim.material !== undefined && gltf.materials ? gltf.materials[prim.material] : null;
         var c = (m && m.pbrMetallicRoughness && m.pbrMetallicRoughness.baseColorFactor) || [0.8, 0.8, 0.8, 1];
@@ -87,6 +88,7 @@
         var prims = mesh.primitives || [];
         for (var p = 0; p < prims.length; p++) {
           var prim = prims[p];
+          if (prim.mode === 0 && prim.attributes && prim.attributes.POSITION !== undefined) { pointPrims.push({ prim: prim, m: m, id: id }); continue; }
           if ((prim.mode !== undefined && prim.mode !== 4) || !prim.attributes || prim.attributes.POSITION === undefined) continue;
           var pos = accessor(gltf, bin, prim.attributes.POSITION);
           var nor = prim.attributes.NORMAL !== undefined ? accessor(gltf, bin, prim.attributes.NORMAL) : null;
@@ -151,6 +153,39 @@
         var children = node.children || [];
         for (var i = 0; i < children.length; i++) walk(children[i], world, own);
       }
+      /**
+       * The primitives drawn as points (mode 0), all in one batch with a colour per point from COLOR_0 (grey without), written
+       * straight into typed arrays: a point cloud has millions of them.
+       */
+      function points(list, batchNo) {
+        var total = 0;
+        for (var i = 0; i < list.length; i++) total += gltf.accessors[list[i].prim.attributes.POSITION].count;
+        var P = new Float32Array(total * 3); var C = new Uint8Array(total * 3); var I = new Uint8Array(total * 3); var X = new Uint32Array(total);
+        var at = 0;
+        for (var j = 0; j < list.length; j++) {
+          var it = list[j]; var m = it.m; var id = it.id; var st = stats[id];
+          var pos = accessor(gltf, bin, it.prim.attributes.POSITION);
+          var ci = it.prim.attributes.COLOR_0;
+          var col = ci !== undefined ? accessor(gltf, bin, ci) : null;
+          var ct = ci !== undefined ? gltf.accessors[ci].componentType : 0;
+          var scale = ct === 5121 ? 1 : ct === 5123 ? 1 / 257 : 255;
+          var r = (id >>> 16) & 255; var gr = (id >>> 8) & 255; var bl = id & 255;
+          for (var v = 0; v < pos.count; v++) {
+            var x = pos.data[v * 3], y = pos.data[v * 3 + 1], z = pos.data[v * 3 + 2];
+            var wx = m[0] * x + m[4] * y + m[8] * z + m[12]; var wy = m[1] * x + m[5] * y + m[9] * z + m[13]; var wz = m[2] * x + m[6] * y + m[10] * z + m[14];
+            var o = (at + v) * 3;
+            P[o] = wx; P[o + 1] = wy; P[o + 2] = wz;
+            for (var c = 0; c < 3; c++) C[o + c] = col ? Math.max(0, Math.min(255, Math.round(col.data[v * col.n + c] * scale))) : 204;
+            I[o] = r; I[o + 1] = gr; I[o + 2] = bl;
+            X[at + v] = at + v;
+            if (wx < st.min[0]) st.min[0] = wx; if (wy < st.min[1]) st.min[1] = wy; if (wz < st.min[2]) st.min[2] = wz;
+            if (wx > st.max[0]) st.max[0] = wx; if (wy > st.max[1]) st.max[1] = wy; if (wz > st.max[2]) st.max[2] = wz;
+          }
+          ranges.push(id, batchNo, at, pos.count);
+          at += pos.count;
+        }
+        return { color: [1, 1, 1, 1], points: true, positions: P, normals: new Float32Array(0), colors: C, ids: I, index: X };
+      }
       var scene = gltf.scenes ? gltf.scenes[gltf.scene || 0] : null;
       var roots = scene && scene.nodes ? scene.nodes : (gltf.nodes || []).map(function (_n, i) { return i; });
       for (var r0 = 0; r0 < roots.length; r0++) walk(roots[r0], IDENTITY, null);
@@ -160,6 +195,11 @@
         var one = { color: bb.color, positions: new Float32Array(bb.positions), normals: new Float32Array(bb.normals), ids: new Uint8Array(bb.ids), index: new Uint32Array(bb.index) };
         transfer.push(one.positions.buffer, one.normals.buffer, one.ids.buffer, one.index.buffer);
         out.push(one);
+      }
+      if (pointPrims.length) {
+        var pts = points(pointPrims, out.length);
+        transfer.push(pts.positions.buffer, pts.normals.buffer, pts.colors.buffer, pts.ids.buffer, pts.index.buffer);
+        out.push(pts);
       }
       var statRows = [];
       Object.keys(stats).forEach(function (key) { var st = stats[key]; statRows.push([Number(key), st.area, st.volume, st.min, st.max]); });

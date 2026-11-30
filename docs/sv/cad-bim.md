@@ -31,6 +31,17 @@ verktyg och kollisionskontrollen i appen inte finns. Filen som lästes sparas me
 Koordinater långt från noll (ett koordinatsystems meter) flyttas till närheten av noll innan de ritas, och flytten står i modellens
 fakta (`origin`). Kortet i Hantera visar formatet, till exempel *LandXML 1.2*.
 
+## Punktmoln
+
+LAS-filer (`.las`) blir modeller av punkter i 3D, en del per klass, i stället för en tabell med miljontals rader (se
+[format.md](format.md)). Tabellen har en rad per klass med klassens nummer (kolumnen klassificering) och namn, och egenskaperna
+antal punkter, visade punkter och lägsta och högsta x, y och z i filens koordinatsystem. I 3D-vyn ritas punkterna två pixlar breda
+oavsett avstånd. Ett klick väljer klassen under pekaren, en rad i tabellen markerar klassens punkter, och en klass kan döljas och
+färgas som en byggdel; dubbelklick vrider kring punkten närmast pekaren. Färgen väljs när filen läses: RGB, annars klass, annars
+höjd, och modellens fakta säger vilken. Högst 2 miljoner punkter visas; fler glesas ut jämnt (var n:e punkt), och fakta säger
+hur många som visas av hur många. Punkterna exporteras som glTF med punkter och färger. Mängder, IFC:s verktyg och
+kollisionskontrollen finns inte för punktmoln, och LAZ läses inte.
+
 ## Modellen i Bearbeta
 
 Modellen öppnas som 3D-vy med en tabell över byggdelarna under. Dra för att vrida, rulla för att zooma mot muspekaren och

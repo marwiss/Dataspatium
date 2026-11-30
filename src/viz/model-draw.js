@@ -4,7 +4,8 @@
  * Draws IFC models with three.js, for Bearbeta, Visualisera, dashboards and exports. The meshes of one model at a time
  * are kept in memory. One draw call per surface colour, whatever the number of elements: picking renders the same
  * buffers with element ids as colours into one pixel, highlighting draws the element's index ranges again, and hiding
- * rebuilds the index buffers from the ranges of the visible elements. WebGL may be missing: render() then throws an
+ * rebuilds the index buffers from the ranges of the visible elements. A point cloud's batch (`points`, engines/gltf) is drawn
+ * as points of POINT_SIZE pixels in their own colours, and the same ranges pick, mark, colour and hide its classes. WebGL may be missing: render() then throws an
  * error with a message the view can show, and the tables still work.
  */
 (function () {
@@ -15,6 +16,8 @@
     /** @type {any} */ let three = null;
     /** @type {any} */ let controlsLib = null;
     /** @type {{key: string, meshes: Promise<any>}|null} */ let cache = null;
+    /** The width of a drawn point in CSS pixels (a point cloud, io/importers/las). */
+    const POINT_SIZE = 2;
 
     /** The three.js module and OrbitControls, loaded once. */
     async function ensureThree() {
@@ -60,11 +63,11 @@
         list.push(r[i + 1], r[i + 2], r[i + 3]);
       }
       const statsById = new Map(m.stats.map((s) => [s[0], { area: s[1], volume: s[2], min: s[3], max: s[4] }]));
-      let triangles = 0;
-      for (const b of m.batches) triangles += b.index.length / 3;
+      let triangles = 0; let points = 0;
+      for (const b of m.batches) { if (b.points) points += b.index.length; else triangles += b.index.length / 3; }
       const box = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
       for (const s of statsById.values()) for (let k = 0; k < 3; k++) { if (s.min[k] < box.min[k]) box.min[k] = s.min[k]; if (s.max[k] > box.max[k]) box.max[k] = s.max[k]; }
-      return { batches: m.batches, byElement, stats: statsById, elements: m.elements, triangles, box, focus: focusBox(statsById, box), coordination: m.coordination || null };
+      return { batches: m.batches, byElement, stats: statsById, elements: m.elements, triangles, points, box, focus: focusBox(statsById, box), coordination: m.coordination || null };
     }
     /** What the camera aims at: the elements without the odd one far away (a site marker can be hundreds of metres off). */
     /** The inverse of a column-major 4×4 matrix, or null when it has none. @param {number[]} m @returns {number[]|null} */
@@ -237,20 +240,45 @@
         vertexShader: 'attribute vec3 pickColor; varying vec3 vPick;\n#include <clipping_planes_pars_vertex>\nvoid main() { vPick = pickColor;\n#include <begin_vertex>\n#include <project_vertex>\n#include <clipping_planes_vertex>\n}',
         fragmentShader: 'varying vec3 vPick;\n#include <clipping_planes_pars_fragment>\nvoid main() {\n#include <clipping_planes_fragment>\ngl_FragColor = vec4(vPick, 1.0); }',
       });
+      // Points (a point cloud's batch, engines/gltf) are drawn a few pixels wide whatever the distance, and picked the same way.
+      const ratio = () => renderer.getPixelRatio();
+      const pickPointMaterial = new THREE.ShaderMaterial({
+        clipping: true,
+        uniforms: { size: { value: (POINT_SIZE + 2) * ratio() } },
+        vertexShader: 'uniform float size; attribute vec3 pickColor; varying vec3 vPick;\n#include <clipping_planes_pars_vertex>\nvoid main() { vPick = pickColor;\n#include <begin_vertex>\n#include <project_vertex>\ngl_PointSize = size;\n#include <clipping_planes_vertex>\n}',
+        fragmentShader: pickMaterial.fragmentShader,
+      });
       const parts = meshes.batches.map((b) => {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(b.positions, 3));
-        geometry.setAttribute('normal', new THREE.BufferAttribute(b.normals, 3));
+        if (!b.points) geometry.setAttribute('normal', new THREE.BufferAttribute(b.normals, 3));
+        else geometry.setAttribute('color', new THREE.BufferAttribute(b.colors, 3, true));
         geometry.setAttribute('pickColor', new THREE.BufferAttribute(b.ids, 3, true));
         geometry.setIndex(new THREE.BufferAttribute(b.index, 1));
+        if (b.points) {
+          const material = new THREE.PointsMaterial({ vertexColors: true, size: POINT_SIZE, sizeAttenuation: false });
+          const mesh = new THREE.Points(geometry, material);
+          scene.add(mesh);
+          pickScene.add(new THREE.Points(geometry, pickPointMaterial));
+          return { geometry, material, mesh, points: true };
+        }
         const color = new THREE.Color().setRGB(b.color[0], b.color[1], b.color[2], THREE.SRGBColorSpace);
         const material = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, transparent: b.color[3] < 0.99, opacity: b.color[3], depthWrite: b.color[3] >= 0.99 });
         const mesh = new THREE.Mesh(geometry, material);
         scene.add(mesh);
         pickScene.add(new THREE.Mesh(geometry, pickMaterial));
-        return { geometry, material, mesh };
+        return { geometry, material, mesh, points: false };
       });
       const highlightMaterial = new THREE.MeshLambertMaterial({ color: new THREE.Color(tk.accent), emissive: new THREE.Color(tk.accent), emissiveIntensity: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+      const highlightPoints = new THREE.PointsMaterial({ color: new THREE.Color(tk.accent), size: POINT_SIZE + 1, sizeAttenuation: false });
+      /** A batch's chosen points or triangles (an index of its own over the batch's buffers), drawn in a material. */
+      const drawnPart = (no, index, material, pointMaterial) => {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', parts[no].geometry.getAttribute('position'));
+        if (!parts[no].points) geometry.setAttribute('normal', parts[no].geometry.getAttribute('normal'));
+        geometry.setIndex(new THREE.BufferAttribute(index, 1));
+        return parts[no].points ? new THREE.Points(geometry, pointMaterial) : new THREE.Mesh(geometry, material);
+      };
       // Colour groups: elements drawn again in a colour of their own (an issue's status, a class), under the highlight.
       const colored = new THREE.Group();
       scene.add(colored);
@@ -408,8 +436,8 @@
           new THREE.Vector3().fromArray(fromIfc(meshes.coordination, c.location))));
         const planes = clipPlanes.length ? clipPlanes : null;
         for (const part of parts) part.material.clippingPlanes = planes;
-        highlightMaterial.clippingPlanes = planes;
-        pickMaterial.clippingPlanes = planes;
+        highlightMaterial.clippingPlanes = planes; highlightPoints.clippingPlanes = planes;
+        pickMaterial.clippingPlanes = planes; pickPointMaterial.clippingPlanes = planes;
         for (const m of colorMaterials.values()) m.clippingPlanes = planes;
         schedule();
         if (options.onSection) options.onSection(section.map((c) => ({ location: c.location.slice(), direction: c.direction.slice() })));
@@ -440,12 +468,7 @@
         if (list.length) {
           meshes.batches.forEach((b, no) => {
             const index = indexFor(meshes, no, list);
-            if (!index.length) return;
-            const geometry = new THREE.BufferGeometry();
-            geometry.setAttribute('position', parts[no].geometry.getAttribute('position'));
-            geometry.setAttribute('normal', parts[no].geometry.getAttribute('normal'));
-            geometry.setIndex(new THREE.BufferAttribute(index, 1));
-            highlight.add(new THREE.Mesh(geometry, highlightMaterial));
+            if (index.length) highlight.add(drawnPart(no, index, highlightMaterial, highlightPoints));
           });
         }
         if (opts.fit && list.length) fit(list); else schedule();
@@ -466,14 +489,14 @@
             material = new THREE.MeshLambertMaterial({ color: new THREE.Color(g.color), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, clippingPlanes: clipPlanes.length ? clipPlanes : null });
             colorMaterials.set(g.color, material);
           }
+          let pointMaterial = colorMaterials.get(g.color + ' points');
+          if (!pointMaterial) {
+            pointMaterial = new THREE.PointsMaterial({ color: new THREE.Color(g.color), size: POINT_SIZE, sizeAttenuation: false, clippingPlanes: clipPlanes.length ? clipPlanes : null });
+            colorMaterials.set(g.color + ' points', pointMaterial);
+          }
           meshes.batches.forEach((b, no) => {
             const index = indexFor(meshes, no, ids);
-            if (!index.length) return;
-            const geometry = new THREE.BufferGeometry();
-            geometry.setAttribute('position', parts[no].geometry.getAttribute('position'));
-            geometry.setAttribute('normal', parts[no].geometry.getAttribute('normal'));
-            geometry.setIndex(new THREE.BufferAttribute(index, 1));
-            colored.add(new THREE.Mesh(geometry, material));
+            if (index.length) colored.add(drawnPart(no, index, material, pointMaterial));
           });
         }
         schedule();
@@ -514,8 +537,26 @@
         const ray = raycaster.ray;
         const a = new THREE.Vector3(); const b = new THREE.Vector3(); const c = new THREE.Vector3(); const hit = new THREE.Vector3();
         let best = Infinity; let point = null;
+        // A point counts when the ray passes within a few pixels of it; the nearest such point along the ray wins.
+        const o = ray.origin; const dir = ray.direction;
+        const perPixel = camera === ortho ? (ortho.top - ortho.bottom) / ortho.zoom / height() : 2 * Math.tan(persp.fov * Math.PI / 360) / height();
+        const reach = (POINT_SIZE + 2) * perPixel;
         for (let i = 0; i < list.length; i += 3) {
           const batch = meshes.batches[list[i]]; const pos = batch.positions; const index = batch.index;
+          if (batch.points) {
+            for (let k = list[i + 1], end = list[i + 1] + list[i + 2]; k < end; k++) {
+              const v = index[k] * 3;
+              const dx = pos[v] - o.x; const dy = pos[v + 1] - o.y; const dz = pos[v + 2] - o.z;
+              const along = dx * dir.x + dy * dir.y + dz * dir.z;
+              if (along <= 0 || along * along >= best) continue;
+              const r = camera === ortho ? reach : reach * along;
+              if (dx * dx + dy * dy + dz * dz - along * along > r * r) continue;
+              hit.set(pos[v], pos[v + 1], pos[v + 2]);
+              if (clipPlanes.some((pl) => pl.distanceToPoint(hit) < 0)) continue;
+              best = along * along; point = hit.clone();
+            }
+            continue;
+          }
           for (let k = list[i + 1], end = list[i + 1] + list[i + 2]; k < end; k += 3) {
             a.fromArray(pos, index[k] * 3); b.fromArray(pos, index[k + 1] * 3); c.fromArray(pos, index[k + 2] * 3);
             if (!ray.intersectTriangle(a, b, c, false, hit)) continue;
@@ -607,7 +648,7 @@
 
       return {
         kind: 'model',
-        info: { elements: meshes.elements, triangles: meshes.triangles, colors: meshes.batches.length },
+        info: { elements: meshes.elements, triangles: meshes.triangles, points: meshes.points, colors: meshes.batches.length },
         meshes, renderer, scene,
         /** The camera in use. */
         get camera() { return camera; },
@@ -644,7 +685,7 @@
           controls.dispose();
           while (highlight.children.length) highlight.children.pop().geometry.dispose();
           for (const p of parts) { p.geometry.dispose(); p.material.dispose(); }
-          highlightMaterial.dispose(); pickMaterial.dispose(); pickTarget.dispose();
+          highlightMaterial.dispose(); highlightPoints.dispose(); pickMaterial.dispose(); pickPointMaterial.dispose(); pickTarget.dispose();
           renderer.dispose();
           canvas.remove();
         },

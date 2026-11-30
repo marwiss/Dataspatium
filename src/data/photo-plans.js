@@ -70,8 +70,9 @@
         if (!list || truncated) return 0;
         let count = 0;
         for (let i = 0; i + 2 < list.length; i += 3) {
-          count += Math.floor(list[i + 2] / 3);
           const batch = meshes.batches[list[i]]; const pos = batch.positions; const index = batch.index;
+          if (batch.points) continue;
+          count += Math.floor(list[i + 2] / 3);
           for (let k = list[i + 1]; k + 2 < list[i + 1] + list[i + 2]; k += 3) {
             const p = [0, 1, 2].map((j) => { const v = index[k + j] * 3; return toModel(pos[v], pos[v + 1], pos[v + 2]); });
             const hits = [];

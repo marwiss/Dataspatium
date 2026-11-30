@@ -11,7 +11,7 @@ as files the app does not read.
 
 Under the area are the formats the app reads, grouped by what they are used for:
 
-- **Building models and drawings**: IFC, IFCZIP, DXF, OBJ, STL and glTF (the kind model) BCF issues (a table of issues) and IDS files with information requirements (the kind IDS).
+- **Building models and drawings**: IFC, IFCZIP, DXF, OBJ, STL, glTF and LAS point clouds (the kind model) BCF issues (a table of issues) and IDS files with information requirements (the kind IDS).
 - **Plans**: detailed and comprehensive plans in GeoJSON and GeoPackage, archive packages with a plan and a comprehensive plan in
   several files (the kind plan).
 - **Geodata and maps**: GeoJSON, GeoJSON Lines, TopoJSON, KML, KMZ, GPX, GML, CityGML, CityJSON, LandXML, FlatGeobuf, OpenStreetMap XML, MapInfo MIF/MID, shapefile and GeoPackage (tables with
@@ -120,6 +120,17 @@ material (the `.mtl` file with the colours is not read). OBJ has Y up and STL Z 
 units, so the numbers are kept as they are (STL from 3D printers is often in millimetres). The file is kept with the dataset and
 can be exported as the original or as glTF. See [cad-bim.md](cad-bim.md#3d-meshes-without-ifc).
 
+**LAS point clouds** (kind model; `.las`, versions 1.0 to 1.4, point formats 0 to 10): the points open in 3D, a part per
+class (the ASPRS classes, for example Ground, Building and Water), and the table has a row per class with its number of points and
+lowest and highest x, y and z as properties, not a row per point. The colour is the file's RGB when it has any, else the class's
+colour when the points are classified, else the height. At most 2 million points are shown; a larger file is thinned evenly
+(every nth point), and Import and the model's facts say how many are shown of how many, while the counts and bounds per class
+count every point. The coordinate system is taken from the file's GeoKeys or WKT (also in the extended records of LAS 1.4) and
+kept; in a compound system (for example SWEREF 99 TM + RH 2000) the horizontal part counts. The points are read from the file in
+pieces, so large files can be read without the whole file in memory; the file is kept with the dataset when it is at most 100 MB.
+LAZ (compressed LAS) is not read: unpack it to LAS with laszip, PDAL, QGIS or CloudCompare. Waveforms, intensity, returns and GPS
+time are not read. Recognised by `LASF` at the start of the file. See [cad-bim.md](cad-bim.md#point-clouds).
+
 **glTF 2.0** (kind model): as JSON (`.gltf`) or binary (`.glb`). Each node with a mesh becomes an element; meshes in the node's
 children belong to the same element. The node's name becomes the element's name and a property, and its `extras` become
 properties in the set *extras* (numbers also as numbers); `extras.class` becomes the type, otherwise *Node*. The nodes'
@@ -159,6 +170,7 @@ end), and the file is recognised by its contents when the signature is sure. The
 | IFC, DXF | `ISO-10303-21;` with a `FILE_SCHEMA` that is IFC; `0 SECTION 2 HEADER` (or another section) | `.ifc`, `.dxf` |
 | OBJ, STL | Only OBJ statements (`v`, `f`, `o`, `g`, `usemtl` and the like) with at least three vertices; `solid` followed by `facet normal`; a binary STL by its size (84 bytes and 50 per triangle) | `.obj`, `.stl` |
 | FlatGeobuf | `fgb`, the version and `fgb` again at the start of the file | `.fgb` |
+| LAS | `LASF` at the start of the file (LAZ too, which is not read) | `.las` |
 | glTF | Binary glTF by `glTF` and version 2 at the start of the file; glTF as JSON by an `asset` with a `version` and a list of nodes, meshes, scenes, accessors or buffers | `.glb`, `.gltf` |
 | JSON | `{` or `[` that holds as JSON through the whole start that is read; GeoJSON, TopoJSON, JSON Lines and the app's own formats (the field `format`, for example `dataspatium-viz/1`) | `.json`, `.geojson`, `.topojson`, `.ndjson` |
 | XML, HTML | The root element: KML, GPX, GraphML, GEXF, QGIS, LandXML, OpenStreetMap (`osm`, becomes `.osm`), IDS (`ids` in buildingSMART's IDS namespace, becomes `.ids`), HTML, FODS and Excel 2003 XML; CityGML (a `CityModel` in the CityGML namespace, becomes `.gml`); GML with features (a FeatureCollection or features with `gml:id`); other XML with an XML declaration or a namespace | the format's extension (`.gml` for GML), otherwise `.xml` |

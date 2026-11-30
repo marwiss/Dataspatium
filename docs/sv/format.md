@@ -10,7 +10,7 @@ En shapefil i en mapp läses tillsammans med filerna bredvid den med samma namn:
 
 Under ytan står formaten som appen läser, grupperade efter vad de används till:
 
-- **Byggnadsmodeller och ritningar**: IFC, IFCZIP, DXF, OBJ, STL och glTF (slaget modell) BCF-ärenden (en tabell med ärenden) och IDS-filer med informationskrav (slaget IDS).
+- **Byggnadsmodeller och ritningar**: IFC, IFCZIP, DXF, OBJ, STL, glTF och LAS-punktmoln (slaget modell) BCF-ärenden (en tabell med ärenden) och IDS-filer med informationskrav (slaget IDS).
 - **Planer**: detaljplaner och översiktsplaner i GeoJSON och GeoPackage, arkivpaket med plan och en översiktsplan i flera filer
   (slaget plan).
 - **Geodata och kartor**: GeoJSON, GeoJSON Lines, TopoJSON, KML, KMZ, GPX, GML, CityGML, CityJSON, LandXML, FlatGeobuf, OpenStreetMap XML, MapInfo MIF/MID, shapefile och GeoPackage (tabeller med
@@ -119,6 +119,17 @@ färgerna läses inte). OBJ har Y uppåt och STL Z uppåt, och båda visas så. 
 (STL från 3D-skrivare är ofta i millimeter). Filen sparas med datamängden och kan exporteras som originalet eller som glTF. Se
 [cad-bim.md](cad-bim.md#3d-nät-utan-ifc).
 
+**LAS-punktmoln** (slaget modell; `.las`, version 1.0 till 1.4, punktformat 0 till 10): punkterna öppnas i 3D, en del per
+klass (ASPRS-klasserna, till exempel Mark, Byggnad och Vatten), och tabellen har en rad per klass med antal punkter och lägsta och
+högsta x, y och z som egenskaper, inte en rad per punkt. Färgen är filens RGB när den har någon, annars klassens färg när
+punkterna är klassade, annars höjden. Högst 2 miljoner punkter visas; en större fil glesas ut jämnt (var n:e punkt), och Inhämta
+och modellens fakta säger hur många som visas av hur många, medan antalen och gränserna per klass räknar alla punkter.
+Koordinatsystemet tas ur filens GeoKeys eller WKT (även i de utökade posterna i LAS 1.4) och behålls; i ett sammansatt system
+(till exempel SWEREF 99 TM + RH 2000) gäller den plana delen. Punkterna läses i bitar ur filen, så stora filer går att läsa utan
+att hela filen ligger i minnet; filen sparas med datamängden när den är högst 100 MB. LAZ (komprimerad LAS) läses inte: packa upp
+den till LAS med laszip, PDAL, QGIS eller CloudCompare. Vågformer, intensitet, returer och GPS-tid läses inte. Känns igen på `LASF`
+först i filen. Se [cad-bim.md](cad-bim.md#punktmoln).
+
 **glTF 2.0** (slaget modell): som JSON (`.gltf`) eller binär (`.glb`). Varje nod med ett nät blir en byggdel; nät i nodens barn
 hör till samma byggdel. Nodens namn blir byggdelens namn och egenskap, och dess `extras` blir egenskaper i uppsättningen *extras*
 (tal också som tal); `extras.class` blir typen, annars *Node*. Nodernas flyttningar, vridningar och skalor tillämpas, och
@@ -158,6 +169,7 @@ känns igen på innehållet när kännetecknet är säkert. Formaten prövas i d
 | IFC, DXF | `ISO-10303-21;` med en `FILE_SCHEMA` som är IFC; `0 SECTION 2 HEADER` (eller en annan sektion) | `.ifc`, `.dxf` |
 | OBJ, STL | Bara OBJ-satser (`v`, `f`, `o`, `g`, `usemtl` och liknande) med minst tre hörn; `solid` följt av `facet normal`; en binär STL på sin storlek (84 byte och 50 per triangel) | `.obj`, `.stl` |
 | FlatGeobuf | `fgb`, versionen och `fgb` igen först i filen | `.fgb` |
+| LAS | `LASF` först i filen (även LAZ, som inte läses) | `.las` |
 | glTF | Binär glTF på `glTF` och version 2 först i filen; glTF som JSON på ett `asset` med `version` och en lista med noder, nät, scener, accessorer eller buffertar | `.glb`, `.gltf` |
 | JSON | `{` eller `[` som håller som JSON i hela den lästa början; GeoJSON, TopoJSON, JSON Lines och appens egna format (fältet `format`, till exempel `dataspatium-viz/1`) | `.json`, `.geojson`, `.topojson`, `.ndjson` |
 | XML, HTML | Rotelementet: KML, GPX, GraphML, GEXF, QGIS, LandXML, OpenStreetMap (`osm`, blir `.osm`), IDS (`ids` i buildingSMART:s namnrymd för IDS, blir `.ids`), HTML, FODS och Excel 2003 XML; CityGML (en `CityModel` i CityGML:s namnrymd, blir `.gml`); GML med objekt (en FeatureCollection eller objekt med `gml:id`); annan XML med XML-deklaration eller namnrymd | formatets ändelse (`.gml` för GML), annars `.xml` |

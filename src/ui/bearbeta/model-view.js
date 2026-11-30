@@ -585,7 +585,9 @@
             f.application ? { label: t('model.field.application'), value: f.application } : null,
             { label: t('model.field.elements'), value: i18n.formatNumber(f.elements || 0) },
             f.units && f.units.LENGTHUNIT ? { label: t('model.field.units'), value: f.units.LENGTHUNIT } : null,
-            handle ? { label: t('model.field.triangles'), value: i18n.formatNumber(handle.info.triangles) } : null,
+            f.points ? { label: t('las.field.points'), value: D.require('data/kinds').pointsText(f) } : null,
+            f.colorBy ? { label: t('las.field.colorBy'), value: t('las.colorBy.' + f.colorBy) } : null,
+            handle && !f.points ? { label: t('model.field.triangles'), value: i18n.formatNumber(handle.info.triangles) } : null,
           ].concat(party.facts(ds))));
           // The responsible party is written in the file as a step of the recipe (ui/bearbeta/party); the new version redraws the view.
           if (f.geometry !== 'server') parts.push(h('div', { class: 'dm-row-wrap' }, ui.button({ label: t(party.of(ds) ? 'party.change' : 'party.set'), icon: 'building-2', size: 'sm', title: t('party.button.hint'), 'data-model-party': '',

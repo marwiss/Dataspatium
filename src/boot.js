@@ -495,6 +495,7 @@
       'src/io/importers/graph.js',
       'src/io/importers/model.js',
       'src/io/importers/mesh.js',
+      'src/io/importers/las.js',
       'src/io/importers/qgis.js',
       'src/io/sniff.js',
       'src/io/archive.js',

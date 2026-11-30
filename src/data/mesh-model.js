@@ -7,7 +7,8 @@
  * 3D view, picking and hiding work as for any model. The rows have the IFC columns (data/model IFC_COLUMNS), the attributes go
  * to `_properties`, and `_meta.model` says `geometry: 'mesh'` with the format's name as `schema`. The file read is kept as kind
  * `source`, not `original`, so that nothing that reads an IFC file takes it for one. Coordinates far from zero (a CRS's metres)
- * are moved by `origin` before they become 32-bit floats, and the facts keep the move.
+ * are moved by `origin` before they become 32-bit floats, and the facts keep the move. A point cloud (io/importers/las) comes as
+ * a glTF of points made already (`pointsGlb`, one node per class), given to create() as `glb` with its `origin`.
  */
 (function () {
   'use strict';
@@ -180,6 +181,51 @@
       return out;
     }
 
+    /**
+     * Point groups as a binary glTF of points (mode 0): a node per group (a point cloud's class) named by its `guid` with
+     * `extras.step` and `extras.class`, its positions as 32-bit floats already in glTF's frame (Y up, moved to near zero) and a
+     * colour per point as linear RGBA bytes (COLOR_0, normalised). engines/gltf reads it into one batch of points.
+     * @param {Array<{id: number, guid: string, cls: string, positions: Float32Array, colors: Uint8Array, min?: number[], max?: number[]}>} groups
+     * @returns {Uint8Array}
+     */
+    function pointsGlb(groups) {
+      const json = { asset: { version: '2.0', generator: 'Dataspatium' }, scene: 0, scenes: [{ nodes: /** @type {number[]} */ ([]) }], nodes: [], meshes: [], buffers: [{ byteLength: 0 }], bufferViews: [], accessors: [] };
+      const chunks = []; let offset = 0;
+      const add = (array) => {
+        const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
+        json.bufferViews.push({ buffer: 0, byteOffset: offset, byteLength: bytes.length, target: 34962 });
+        chunks.push(bytes); offset += bytes.length;
+        return json.bufferViews.length - 1;
+      };
+      for (const g of groups) {
+        const count = g.positions.length / 3;
+        if (!count) continue;
+        let min = g.min; let max = g.max;
+        if (!min || !max) {
+          min = [Infinity, Infinity, Infinity]; max = [-Infinity, -Infinity, -Infinity];
+          for (let i = 0; i < g.positions.length; i += 3) for (let k = 0; k < 3; k++) { const v = g.positions[i + k]; if (v < min[k]) min[k] = v; if (v > max[k]) max[k] = v; }
+        }
+        json.accessors.push({ bufferView: add(g.positions), componentType: 5126, count, type: 'VEC3', min, max });
+        json.accessors.push({ bufferView: add(g.colors), componentType: 5121, normalized: true, count, type: 'VEC4' });
+        json.meshes.push({ primitives: [{ attributes: { POSITION: json.accessors.length - 2, COLOR_0: json.accessors.length - 1 }, mode: 0 }] });
+        json.nodes.push({ name: String(g.guid || ''), mesh: json.meshes.length - 1, extras: { step: g.id, class: String(g.cls || '') } });
+        json.scenes[0].nodes.push(json.nodes.length - 1);
+      }
+      json.buffers[0].byteLength = offset;
+      const head = new TextEncoder().encode(JSON.stringify(json));
+      const headLen = head.length + ((4 - (head.length % 4)) % 4);
+      const total = 28 + headLen + offset;
+      const out = new Uint8Array(total);
+      const view = new DataView(out.buffer);
+      view.setUint32(0, 0x46546c67, true); view.setUint32(4, 2, true); view.setUint32(8, total, true);
+      view.setUint32(12, headLen, true); view.setUint32(16, 0x4e4f534a, true);
+      out.set(head, 20); out.fill(0x20, 20 + head.length, 20 + headLen);
+      view.setUint32(20 + headLen, offset, true); view.setUint32(24 + headLen, 0x004e4942, true);
+      let at = 28 + headLen;
+      for (const c of chunks) { out.set(c, at); at += c.length; }
+      return out;
+    }
+
     // ---- the dataset -------------------------------------------------------------------------------------------------------
     /**
      * A row of the IFC columns from what a mesh format has: id, guid (the element's own name or id in the file), typ, namn and the
@@ -193,14 +239,16 @@
     /**
      * A model dataset from mesh parts (see the head of the file).
      * @param {{name: string, format: string, schema: string, fileName: string, bytes?: Uint8Array, type?: string, parts: Part[],
-     *   rows: any[][], properties?: any[][], up?: 'y'|'z', facts?: Record<string, any>, source?: any, importOptions?: any}} input
-     *   rows in the IFC columns (row()), one per part with the part's id; properties as `_properties` rows
+     *   rows: any[][], properties?: any[][], up?: 'y'|'z', facts?: Record<string, any>, source?: any, importOptions?: any,
+     *   glb?: Uint8Array, origin?: number[]}} input
+     *   rows in the IFC columns (row()), one per part with the part's id; properties as `_properties` rows; `glb` a geometry made
+     *   already (a point cloud's, pointsGlb) with the `origin` it was moved by, in place of `parts`
      * @returns {Promise<any>} the dataset's meta
      */
     async function create(input) {
-      if (!input.parts.length || !trianglesOf(input.parts)) throw new Error(D.t('mesh.err.empty'));
-      const origin = originOf(input.parts);
-      const bytes = glb(input.parts, { up: input.up, origin });
+      if (!input.glb && (!input.parts.length || !trianglesOf(input.parts))) throw new Error(D.t('mesh.err.empty'));
+      const origin = input.glb ? input.origin || [0, 0, 0] : originOf(input.parts);
+      const bytes = input.glb || glb(input.parts, { up: input.up, origin });
       const handle = await datasets.createEmpty({ name: input.name, columns: model.IFC_COLUMNS, kind: 'model', source: input.source || null, description: '' });
       try {
         const e = handle.engine;
@@ -219,7 +267,7 @@
         const summary = Object.assign({
           schema: input.schema, format: input.format, geometry: 'mesh', units: {}, entities: input.rows.length, rows: input.rows.length, elements: input.rows.length, rooms: 0,
           types: Array.from(counts, ([name, count]) => ({ name: String(name || ''), count })).sort((a, b) => b.count - a.count).slice(0, 400),
-          storeys: [], properties: input.properties ? input.properties.length : 0, triangles: trianglesOf(input.parts), origin, up: input.up === 'y' ? 'y' : 'z', file: input.fileName,
+          storeys: [], properties: input.properties ? input.properties.length : 0, triangles: input.glb ? 0 : trianglesOf(input.parts), origin, up: input.up === 'y' ? 'y' : 'z', file: input.fileName,
         }, input.facts || {});
         handle.meta.model = summary;
         await e.run('insert or replace into _meta (key, value) values (?, ?)', ['model', JSON.stringify(summary)]);
@@ -236,6 +284,6 @@
       return f ? { name: list[0].name, bytes: f.bytes } : null;
     }
 
-    return { GEOMETRY_FILE, COLORS, triangulate, glb, originOf, row, create, isMesh, source };
+    return { GEOMETRY_FILE, COLORS, FAR, triangulate, glb, pointsGlb, originOf, row, create, isMesh, source };
   });
 })();

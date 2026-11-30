@@ -33,6 +33,17 @@ export to glTF work, while quantities, the IFC tools and the clash check in the 
 dataset and exported as *The original file*. Coordinates far from zero (a coordinate system's metres) are moved near zero before
 they are drawn, and the move is in the model's facts (`origin`). The card in Manage shows the format, for example *LandXML 1.2*.
 
+## Point clouds
+
+LAS files (`.las`) become models of points in 3D, a part per class, instead of a table of millions of rows (see
+[format.md](format.md)). The table has a row per class with the class's number (the column klassificering) and name, and the
+properties number of points, points shown and lowest and highest x, y and z in the file's coordinate system. The 3D view draws the
+points two pixels wide whatever the distance. A click chooses the class under the pointer, a row in the table marks the class's
+points, and a class can be hidden and coloured as an element; a double click turns about the point nearest the pointer. The colour
+is chosen when the file is read: RGB, else class, else height, and the model's facts say which. At most 2 million points are shown;
+more are thinned evenly (every nth point), and the facts say how many are shown of how many. The points export as glTF with points
+and colours. Quantities, the IFC tools and the clash detection are not available for point clouds, and LAZ is not read.
+
 ## The model in Process
 
 The model opens as a 3D view with a table of the building elements below it. Drag to turn, scroll to zoom towards the

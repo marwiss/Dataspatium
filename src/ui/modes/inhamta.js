@@ -15,11 +15,11 @@
     const { h, t, i18n, replace } = base;
     const STEPS = [{ id: 'file', label: t('import.step.file') }, { id: 'options', label: t('import.step.options') }, { id: 'columns', label: t('import.step.columns') }, { id: 'done', label: t('import.step.done') }];
     const DECIMALS = [{ value: 'auto', label: t('import.decimal.auto') }, { value: 'comma', label: t('import.decimal.comma') }, { value: 'point', label: t('import.decimal.point') }];
-    const FORMATS = ['csv', 'fixed', 'excel', 'tables', 'json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'mif', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'ids', 'bcf', 'datapackage', 'r', 'documents', 'images'];
+    const FORMATS = ['csv', 'fixed', 'excel', 'tables', 'json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'mif', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'las', 'ids', 'bcf', 'datapackage', 'r', 'documents', 'images'];
     /** Formats without a header-row switch (structure carries the names). */
-    const NO_HEADER = ['json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'mif', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'ids', 'datapackage', 'r', 'documents', 'images'];
+    const NO_HEADER = ['json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'mif', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'las', 'ids', 'datapackage', 'r', 'documents', 'images'];
     /** Formats whose values are already typed (no decimal-separator choice). */
-    const TYPED = ['sqlite', 'access', 'shapefile', 'mif', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'ids', 'datapackage', 'r', 'documents', 'images'];
+    const TYPED = ['sqlite', 'access', 'shapefile', 'mif', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'las', 'ids', 'datapackage', 'r', 'documents', 'images'];
     /** Formats with fixed columns where one or many files become one dataset (no column step): documents, rasters and pictures. */
     const COLLECTIONS = ['documents', 'raster', 'images'];
     /** What the file picker offers: every extension of the table of formats (io/formats; tests/io.test.js keeps it with the importers). */
@@ -1011,7 +1011,7 @@
         wiz.sorted = sorted; wiz.results = null; wiz.step = 'sort';
         render();
       }
-      const KIND_OF_IMPORTER = { images: 'images', documents: 'document', raster: 'raster', detaljplan: 'plan', planarchive: 'plan', opdelivery: 'plan', graph: 'graph', model: 'model', ids: 'ids' };
+      const KIND_OF_IMPORTER = { images: 'images', documents: 'document', raster: 'raster', detaljplan: 'plan', planarchive: 'plan', opdelivery: 'plan', graph: 'graph', model: 'model', las: 'model', ids: 'ids' };
       /** The groups a sorted choice imports: the delivery as one plan when it is chosen, else the groups that are on. */
       function sortedChoice() {
         const d = wiz.sorted.delivery;
@@ -1374,14 +1374,14 @@
           left.appendChild(h('p', { class: 'dm-help dm-small', text: t('ids.import.hint') }));
         }
         // A building model or drawing: the file's facts and one Import button; the counts per type are the preview table.
-        const modelFile = !!(p && p.kind === 'model' && (wiz.options.format === 'model' || wiz.options.format === 'mesh' || wiz.options.model)) || !!(p && p.kind === 'package');
+        const modelFile = !!(p && p.kind === 'model' && (wiz.options.format === 'model' || wiz.options.format === 'mesh' || wiz.options.format === 'las' || wiz.options.model)) || !!(p && p.kind === 'package');
         if (modelFile) {
           const m = p.model || {};
           const kv = /** @type {any} */ (h('dm-kv'));
           kv.items = (m.geometry === 'mesh' ? [
             { label: t('model.field.format'), value: m.schema || '' },
             { label: t('model.field.elements'), value: i18n.formatNumber(m.elements || 0) },
-            { label: t('model.field.triangles'), value: i18n.formatNumber(m.triangles || 0) },
+            m.points ? { label: t('las.field.points'), value: kinds.pointsText(m) } : { label: t('model.field.triangles'), value: i18n.formatNumber(m.triangles || 0) },
             m.lod ? { label: t('model.field.lod'), value: m.lod } : null,
             m.crs ? { label: t('model.field.crs'), value: D.require('data/geo').crsText(m.crs) } : null,
           ] : m.format === 'dxf' ? [
@@ -1398,7 +1398,8 @@
             { label: t('model.field.entities'), value: i18n.formatNumber(m.entities || 0) },
           ]).filter(Boolean);
           left.appendChild(h('div', { class: 'dm-card' }, kv));
-          left.appendChild(h('p', { class: 'dm-help dm-small', text: t(m.geometry === 'mesh' ? 'mesh.import.hint' : 'model.import.hint') }));
+          left.appendChild(h('p', { class: 'dm-help dm-small', text: t(m.points ? 'las.import.hint' : m.geometry === 'mesh' ? 'mesh.import.hint' : 'model.import.hint') }));
+          if (m.points && m.kept === false) left.appendChild(h('p', { class: 'dm-help dm-small', 'data-import-las-kept': 'false', text: t('las.notKept', { max: i18n.formatBytes(D.require('io/importers/las').KEEP_MAX) }) }));
         }
         // A GeoTIFF: the raster's facts as Hantera will show them (system, resolution, pixels, bands and data type, what becomes
         // of the original, the attribution); several files make one raster, and the first one speaks for them here.
