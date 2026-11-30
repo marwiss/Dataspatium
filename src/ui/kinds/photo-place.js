@@ -186,7 +186,7 @@
       function create(ctx, ds, options = {}) {
         const { ui, store, shell } = ctx;
         const s = {
-          photo: /** @type {any} */ (null), storeys: /** @type {any[]} */ ([]), storey: -1, plan: /** @type {any} */ (null), rooms: /** @type {any[]} */ ([]), allRooms: /** @type {any[]|null} */ (null),
+          photo: /** @type {any} */ (null), collection: '', storeys: /** @type {any[]} */ ([]), storey: -1, plan: /** @type {any} */ (null), rooms: /** @type {any[]} */ ([]), allRooms: /** @type {any[]|null} */ (null),
           cam: /** @type {any} */ ({ x: 0, y: 0, floor: 0, eye: camera.EYE, heading: 0, tilt: 0, fov: 50, aspect: 4 / 3 }), placed: false, tool: 'place', form: 'side', opacity: 50,
           title: '', note: '', busy: '', snapped: false, error: '', saved: /** @type {any} */ (null), from: { storey: '', place: '', heading: '' }, site: /** @type {any} */ (null), names: new Map(), meshes: /** @type {any} */ (null),
         };
@@ -372,13 +372,15 @@
           if (sources.length) {
             const which = /** @type {any} */ (h('dm-select', { label: t('photo.collection'), 'data-photo-collection': '' }));
             which.options = sources.map((d) => ({ value: d.id, label: d.name }));
+            // The collection chosen stays chosen when the view draws again (it did go back to the first one, and its pictures with it).
+            if (s.collection && sources.some((d) => d.id === s.collection)) which.value = s.collection;
             const picture = /** @type {any} */ (h('dm-select', { label: t('photo.picture'), 'data-photo-picture': '' }));
             const fill = async () => {
               const list = await dsFiles.list(which.value, 'preview').catch(() => []);
               picture.options = [{ value: '', label: t('photo.picture.choose') }].concat(list.map((f) => ({ value: f.name, label: f.name })));
               picture.value = '';
             };
-            which.addEventListener('change', fill);
+            which.addEventListener('change', () => { s.collection = which.value; fill(); });
             picture.addEventListener('change', () => { if (picture.value) usePhoto({ datasetId: which.value, name: picture.value }).catch(fail); });
             fill();
             parts.push(h('div', { class: 'dm-form-grid' }, which, picture));
