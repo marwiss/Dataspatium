@@ -667,6 +667,13 @@ body.dm-presenting { overflow: hidden; }
 .dm-plan-title, .dm-view-title { display: flex; align-items: center; gap: var(--dm-s-2); min-width: 0; margin: 0; font-size: var(--dm-text-lg); }
 .dm-plan-actions, .dm-view-actions { flex-wrap: wrap; }
 .dm-plan-view-switch:empty { display: none; }
+.dm-plan-view-switch { gap: var(--dm-s-1); }
+/* The plan in 3D (viz/plan-3d, F148 a): the canvas fills the map's place; a note on the flat ground at the bottom left, the
+   background map's attribution at the bottom right. */
+.dm-plan-3d { position: relative; isolation: isolate; overflow: hidden; background: var(--dm-surface); }
+.dm-plan-3d-note { position: absolute; left: var(--dm-s-2); bottom: var(--dm-s-2); max-width: min(60ch, calc(100% - 2 * var(--dm-s-2))); padding: var(--dm-s-1) var(--dm-s-2); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text-muted); box-shadow: var(--dm-shadow); font-size: var(--dm-text-xs); pointer-events: none; z-index: 1; }
+.dm-plan-3d-attribution { position: absolute; right: 0; bottom: 0; padding: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm) 0 0 0; background: var(--dm-surface); color: var(--dm-text-muted); font-size: var(--dm-text-xs); z-index: 1; }
+@media (max-width: 1099px) { .dm-plan-view-switch dm-button > button { min-height: 44px; } }
 .dm-plan-frame > .dm-plan-edit, .dm-view-frame > .dm-plan-edit { flex: 0 0 auto; padding: var(--dm-s-2) var(--dm-s-4); background: var(--dm-surface); border-bottom: 1px solid var(--dm-border); }
 .dm-plan-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .dm-plan-body > .dm-plan-view, .dm-plan-body > .dm-plan-split { flex: 1 1 auto; min-height: 0; }

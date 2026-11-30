@@ -1,0 +1,233 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Tests for the plan map's 3D view (viz/plan-3d, F148 a): the highest height a provision allows (above the ground, or over the
+ * zero plane, which lies flat until there is a height model), the volumes of a plan with heights, the switch Karta / 3D keeping
+ * the choice and the extent, a click on a volume choosing its area with the inspector showing it, fit and the view bar, the
+ * layers shown, and the background map as the ground's picture through a stubbed tile factory. A guard: no Worker and no lookup
+ * of a code. Own test data only; nothing touches the net.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const t = D.require('ui/i18n').t;
+  const datasets = D.require('data/datasets');
+  const dsFiles = D.require('data/dataset-files');
+  const plan = D.require('data/plan');
+  const plan3d = D.require('viz/plan-3d');
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function waitFor(fn, timeoutMs = 5000, label = 'condition') {
+    const t0 = performance.now();
+    for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label); await wait(40); }
+  }
+  const sq = (x, y, d) => JSON.stringify({ type: 'Polygon', coordinates: [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]] });
+  const blank = (o) => plan.DP_COLUMNS.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : c.name === 'underkant' || c.name === 'overkant' ? null : '') : o[c.name]));
+  /** The plan's rows: its boundary, B and GATA, two volumes in B (12 and 20 metres), prickmark, and a height over the zero plane. */
+  const ROWS = [
+    { objektid: 'dp', objekttyp: 'planomrade', beteckning: 'DP 3D', geometri: sq(15.2, 59.27, 0.02) },
+    { objektid: 'b', objekttyp: 'anvandning', beteckning: 'B', formulering: 'Bostäder', anvandningsform: 'Kvartersmark', farg: 'gul', geometri: JSON.stringify({ type: 'Polygon', coordinates: [[[15.2, 59.27], [15.21, 59.27], [15.21, 59.29], [15.2, 59.29], [15.2, 59.27]]] }) },
+    { objektid: 'g', objekttyp: 'anvandning', beteckning: 'GATA', formulering: 'Gata', anvandningsform: 'Allmän plats', geometri: JSON.stringify({ type: 'Polygon', coordinates: [[[15.21, 59.27], [15.22, 59.27], [15.22, 59.29], [15.21, 59.29], [15.21, 59.27]]] }) },
+    { objektid: 'h1', objekttyp: 'egenskap', beteckning: 'h1', formulering: 'Högsta nockhöjd är 12 meter', kategori: 'Höjd på byggnadsverk', underkategori: 'Högsta höjd på byggnadsverk', varde: '12', vardetyp: 'max', enhet: 'meter', geometri: sq(15.202, 59.2715, 0.003) },
+    { objektid: 'h2', objekttyp: 'egenskap', beteckning: 'h2', formulering: 'Högsta totalhöjd är 20 meter', kategori: 'Höjd på byggnadsverk', varde: '20', vardetyp: 'max', enhet: 'meter', geometri: sq(15.203, 59.282, 0.003) },
+    { objektid: 'p', objekttyp: 'egenskap', formulering: 'Marken får inte förses med byggnad', kategori: 'Begränsning av markens bebyggande', geometri: sq(15.2005, 59.287, 0.002) },
+    { objektid: 'z', objekttyp: 'egenskap', beteckning: 'h3', formulering: 'Högsta totalhöjd är +45,0 meter över nollplanet', kategori: 'Höjd på byggnadsverk', varde: '45', vardetyp: 'max', enhet: 'meter', geometri: sq(15.207, 59.276, 0.002) },
+  ];
+  const made = [];
+  async function detailed(name) {
+    const meta = await dsFiles.createDataset({ name, kind: 'plan', columns: plan.DP_COLUMNS, rows: ROWS.map(blank), meta: { plan: { slag: 'detaljplan', namn: name, crs: 'EPSG:3006' } } });
+    made.push(meta.id);
+    return datasets.get(meta.id);
+  }
+  function target() {
+    const host = document.createElement('div');
+    host.style.cssText = 'position:absolute; left:-10000px; top:0; width:1000px; height:800px; display:flex;';
+    const center = document.createElement('div'); center.style.cssText = 'width:680px; height:700px; display:flex; flex-direction:column;';
+    const right = document.createElement('div'); right.style.cssText = 'width:320px;';
+    host.append(center, right); document.body.appendChild(host);
+    return { host, center, right };
+  }
+  async function withShell(fn) {
+    const root = document.createElement('div');
+    root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
+    document.body.appendChild(root);
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root);
+      await fn(shell);
+    } finally { root.remove(); }
+  }
+  async function planView(shell, ds, tileFactory) {
+    const where = target();
+    const view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, tileFactory: tileFactory || (() => ({})) });
+    await view.render(ds, where);
+    await waitFor(() => view.handle && where.center.querySelector('.dm-plan-view[data-plan-layers-drawn]'), 10000, 'the plan map');
+    await view.handle.ready;
+    return { view, where, close: () => { view.destroy(); where.host.remove(); } };
+  }
+  const rowOf = (view, id) => view.state.rows.find((r) => r.objektid === id);
+  /** A click without a drag on the 3D canvas at a point in CSS pixels from its top left. */
+  function clickAt(canvas, p, shift) {
+    const box = canvas.getBoundingClientRect();
+    // A made-up pointer has no capture to take (OrbitControls asks for one).
+    canvas.setPointerCapture = () => {}; canvas.releasePointerCapture = () => {};
+    const opts = { bubbles: true, clientX: box.left + p[0], clientY: box.top + p[1], pointerId: 1, button: 0, shiftKey: !!shift };
+    canvas.dispatchEvent(new PointerEvent('pointerdown', opts));
+    canvas.dispatchEvent(new PointerEvent('pointerup', opts));
+  }
+
+  test('plan 3d: the highest height a provision allows, and the volumes of a plan with heights', async (assert) => {
+    const h = (o) => plan3d.heightOf(Object.assign({ formulering: '', kategori: '', underkategori: '', varde: '', vardetyp: '', enhet: '', overkant: null }, o));
+    assert.deepEqual(h({ formulering: 'Högsta nockhöjd är 12 meter', varde: '12', vardetyp: 'max', enhet: 'meter' }), { height: 12, absolute: null }, 'nockhöjd in metres');
+    assert.deepEqual(h({ formulering: 'Högsta byggnadshöjd är 7,5 meter' }), { height: 7.5, absolute: null }, 'the value read from the wording');
+    assert.deepEqual(h({ formulering: 'Högsta totalhöjd är +45,0 meter över nollplanet', varde: '45', enhet: 'meter' }), { height: null, absolute: 45 }, 'over the zero plane');
+    assert.deepEqual(h({ formulering: 'Lägsta nockhöjd är 4 meter', varde: '4', enhet: 'meter' }), { height: null, absolute: null }, 'a lowest height is no limit upwards');
+    assert.deepEqual(h({ formulering: 'Största takvinkel är 27 grader', varde: '27', enhet: 'grader' }), { height: null, absolute: null }, 'a roof angle');
+    assert.deepEqual(h({ formulering: 'Markens höjd över nollplanet ska vara 3,5 meter', varde: '3.5', enhet: 'meter' }), { height: null, absolute: null }, 'the ground\'s own height');
+    assert.deepEqual(h({ formulering: 'Största byggnadsarea är 200 m²', varde: '200', enhet: 'kvadratmeter' }), { height: null, absolute: null }, 'an area is no height');
+    assert.deepEqual(h({ formulering: 'Högsta höjd', kategori: 'Höjd på byggnadsverk', overkant: 31.5 }), { height: null, absolute: 31.5 }, 'the top of a 3D provision');
+    // The plan's volumes in the local grid: two with heights, the rest flat; the plan area is not drawn.
+    const rows = ROWS.map((o) => Object.assign({}, o));
+    const grid = plan3d.localGrid(plan3d.middleOf(rows));
+    const vols = plan3d.volumesOf(rows, grid.toLocal);
+    const by = (id) => vols.find((v) => v.row.objektid === id);
+    assert.ok(!by('dp'), 'no volume for the plan area');
+    assert.equal(by('h1').height, 12, 'h1 stands 12 m');
+    assert.equal(by('h2').height, 20, 'h2 stands 20 m');
+    assert.ok(by('b').height === null && by('g').height === null && by('p').height === null, 'the uses and prickmark lie flat');
+    assert.ok(by('z').height === null && by('z').absolute === 45, 'a height over the zero plane lies flat, counted');
+    assert.equal(by('h1').color, plan.fillOf(rows[1]), 'a property area in the colour of the use it lies in');
+    assert.equal(by('g').color, plan.fillOf(rows[2]), 'GATA in its own colour');
+    // Metres: the use B is about 0.01° wide at 59.28° N, some 570 m.
+    const xs = by('b').rings[0].map((p) => p[0]);
+    const w = Math.max(...xs) - Math.min(...xs);
+    assert.ok(Math.abs(w - 569) < 6, 'B some 570 m wide in the local grid: ' + w);
+    const back = grid.toLonLat(...grid.toLocal([15.21, 59.28]));
+    assert.ok(Math.abs(back[0] - 15.21) < 1e-9 && Math.abs(back[1] - 59.28) < 1e-9, 'the grid goes back to degrees');
+    return 'ok';
+  });
+
+  test('plan 3d: the switch Karta / 3D keeps the choice, a click on a volume chooses its area, fit and the view bar, no worker or lookup', async (assert) => {
+    const ds = await detailed('Plan i 3D');
+    const RealWorker = globalThis.Worker; const realFetch = globalThis.fetch; const realOpen = XMLHttpRequest.prototype.open;
+    const workers = []; const requests = [];
+    const inOl = () => /vendor\/ol\/ol\.js/.test(String(new Error().stack || ''));
+    /** @type {any} */ (globalThis).Worker = class extends RealWorker { constructor(url, opts) { const ol = inOl(); super(url, opts); if (ol) workers.push(String(url)); } };
+    globalThis.fetch = function (url) { requests.push(String(url)); return realFetch.apply(this, arguments); };
+    XMLHttpRequest.prototype.open = function (method, url) { requests.push(String(url)); return realOpen.apply(this, arguments); };
+    try {
+      await withShell(async (shell) => {
+        const pv = await planView(shell, ds);
+        try {
+          const { view, where } = pv;
+          const sw = /** @type {HTMLElement} */ (where.center.querySelector('[data-plan-view-switch]'));
+          const buttons = Array.from(sw.querySelectorAll('[data-plan-view]')).map((b) => b.getAttribute('data-plan-view'));
+          assert.deepEqual(buttons, ['map', '3d'], 'Karta and 3D in the head');
+          assert.equal(sw.querySelector('[data-plan-view="map"]').getAttribute('pressed'), 'true', 'the map first');
+          // An area chosen on the map stays chosen in 3D.
+          view.pick([rowOf(view, 'h2')]);
+          /** @type {HTMLElement} */ (sw.querySelector('[data-plan-view="3d"] button')).click();
+          const h3 = await waitFor(() => view.plan3d, 15000, 'the 3D view');
+          const el = /** @type {HTMLElement} */ (where.center.querySelector('.dm-plan-3d'));
+          assert.ok(el && !view.handle && !el.querySelector('.ol-viewport'), 'the 3D view in the map\'s place, the map taken down');
+          assert.equal(sw.querySelector('[data-plan-view="3d"]').getAttribute('pressed'), 'true', 'the switch shows 3D');
+          assert.equal(el.getAttribute('data-plan-3d-volumes'), '2', 'two volumes');
+          assert.equal(el.getAttribute('data-plan-picked'), '1', 'the choice kept');
+          assert.ok(where.right.textContent.includes('Högsta totalhöjd är 20 meter'), 'the inspector shows it');
+          // The volumes' heights, in the geometry itself.
+          const top = (id) => { const it = h3.items.find((x) => x.v.row.objektid === id); it.mesh.geometry.computeBoundingBox(); return it.mesh.geometry.boundingBox.max.z; };
+          assert.ok(Math.abs(top('h1') - 12) < 1e-6 && Math.abs(top('h2') - 20) < 1e-6, 'the volumes 12 and 20 m high');
+          assert.ok(top('b') < 0.01 && top('z') < 0.01, 'flat areas on the ground');
+          const note = /** @type {HTMLElement} */ (el.querySelector('[data-plan-3d-note]'));
+          assert.ok(note && note.textContent.includes(t('plan.3d.absolute', { n: 1 })), 'the flat ground and the height over the zero plane said');
+          // The view bar: pan, zoom, fit, rotate, choose and clear; no rectangle and no text size.
+          const tools = Array.from(where.center.querySelectorAll('dm-view-bar [data-view-tool]')).map((b) => b.getAttribute('data-view-tool'));
+          assert.deepEqual(tools, ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'rotate', 'rotateBack', 'select', 'deselect'], 'the view bar\'s tools in 3D');
+          const bar = /** @type {any} */ (where.center.querySelector('dm-view-bar'));
+          const dist = () => h3.camera.position.distanceTo(h3.controls.target);
+          const azimuth = () => Math.atan2(h3.camera.position.y - h3.controls.target.y, h3.camera.position.x - h3.controls.target.x);
+          bar.run('fit');
+          const fitted = dist();
+          bar.run('zoomIn');
+          assert.ok(dist() < fitted * 0.9, 'zoom in comes closer');
+          const before = azimuth();
+          bar.run('rotate');
+          assert.ok(Math.abs(azimuth() - before) > 0.1, 'rotate turns about the vertical');
+          assert.ok(Math.abs(h3.camera.up.z - 1) < 1e-9, 'Z stays up');
+          const target0 = h3.controls.target.clone();
+          bar.run('panLeft');
+          assert.ok(h3.controls.target.distanceTo(target0) > 1 && Math.abs(h3.controls.target.z - target0.z) < 1e-6, 'pan moves along the ground');
+          bar.run('fit');
+          assert.ok(Math.abs(dist() - fitted) < fitted * 0.02, 'fit frames the plan again');
+          // A click on a volume chooses its area, as on the map; the inspector shows it.
+          await wait(50);
+          const canvas = /** @type {any} */ (el.querySelector('canvas'));
+          const at = h3.screenOf(rowOf(view, 'h1'));
+          assert.ok(h3.rowAt(at[0], at[1]) === rowOf(view, 'h1'), 'h1 under its point');
+          clickAt(canvas, at);
+          await waitFor(() => view.state.selected === rowOf(view, 'h1'), 3000, 'h1 chosen');
+          assert.equal(view.state.picked.length, 1, 'only h1');
+          assert.ok(where.right.textContent.includes('Högsta nockhöjd är 12 meter'), 'the inspector shows h1');
+          clickAt(canvas, h3.screenOf(rowOf(view, 'h2')) || at, true);
+          await waitFor(() => view.state.picked.length === 2, 3000, 'Shift adds h2');
+          bar.run('deselect');
+          assert.ok(view.state.picked.length === 0 && el.getAttribute('data-plan-picked') === '0', 'Avmarkera clears the choice');
+          // The layers shown: hiding the provisions takes their volumes away and they cannot be chosen.
+          h3.setHidden(new Set(['egenskap']));
+          assert.ok(!h3.items.find((x) => x.v.row.objektid === 'h1').group.visible, 'a hidden layer is not drawn');
+          assert.ok(h3.rowAt(at[0], at[1]) !== rowOf(view, 'h1'), 'and not chosen');
+          h3.setHidden(new Set());
+          // Back to the map: the choice and about the part in view.
+          view.pick([rowOf(view, 'h1')]);
+          bar.run('zoomIn'); bar.run('zoomIn');
+          const box = h3.viewBox();
+          /** @type {HTMLElement} */ (sw.querySelector('[data-plan-view="map"] button')).click();
+          const hd = await waitFor(() => view.handle, 10000, 'the map again');
+          await hd.ready;
+          assert.ok(!view.plan3d && !where.center.querySelector('.dm-plan-3d'), 'the 3D view taken down');
+          assert.equal(hd.el.getAttribute('data-plan-picked'), '1', 'the choice on the map');
+          const ol = hd.ol;
+          const shown = ol.proj.transformExtent(hd.viewExtent(), hd.proj, 'EPSG:4326');
+          const mid = (b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+          assert.ok(Math.abs(mid(shown)[0] - mid(box)[0]) < 0.002 && Math.abs(mid(shown)[1] - mid(box)[1]) < 0.002, 'the map shows the part that was in view in 3D');
+        } finally { pv.close(); }
+      });
+      assert.equal(workers.length, 0, 'no worker from OpenLayers: ' + workers.join(', '));
+      assert.ok(!requests.some((u) => /maptiler|epsg\.io|spatialreference|\/epsg\//i.test(u)), 'no lookup of a code: ' + requests.join(', '));
+      assert.ok(!requests.some((u) => /^https?:/i.test(u)), 'nothing over the net: ' + requests.filter((u) => /^https?:/i.test(u)).join(', '));
+    } finally { globalThis.Worker = RealWorker; globalThis.fetch = realFetch; XMLHttpRequest.prototype.open = realOpen; }
+    return 'ok';
+  }, 90000);
+
+  test('plan 3d: the background map lies on the ground through the plan map\'s own layer, with stubbed tiles; editing keeps the map', async (assert) => {
+    const ds = await detailed('Plan i 3D med karta');
+    const asked = [];
+    const factory = (url, opts) => { asked.push(String(url)); return { url, opts }; };
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds, factory);
+      try {
+        const { view, where } = pv;
+        view.state.basemap = 'osm';
+        await view.setView('3d');
+        const h3 = await waitFor(() => view.plan3d, 15000, 'the 3D view');
+        await h3.ready;
+        assert.ok(asked.some((u) => /openstreetmap/.test(u)), 'the same tile addresses as the map, given to the stub: ' + asked.join(', '));
+        assert.equal(h3.info.ground, 'texture', 'the picture on the ground');
+        assert.ok(h3.texture && h3.texture.image && h3.texture.image.width >= 64, 'a texture from the composed canvas');
+        assert.equal(where.center.querySelector('.dm-plan-3d').getAttribute('data-plan-3d-ground'), 'texture', 'said on the element');
+        // Editing the plan is done on the map: the switch goes back and 3D waits.
+        await view.editor.start();
+        await waitFor(() => view.handle && !view.plan3d, 10000, 'the map while editing');
+        const btn = /** @type {any} */ (where.center.querySelector('[data-plan-view="3d"]'));
+        assert.ok(btn && btn.hasAttribute('disabled') && btn.querySelector('button').getAttribute('data-tip') === t('plan.view.3d.editing'), '3D waits while the plan is edited');
+        await view.editor.stop();
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
+  test('plan 3d: cleanup', async () => {
+    for (const id of made.splice(0)) await datasets.remove(id, { quiet: true }).catch(() => {});
+    return 'ok';
+  });
+})();

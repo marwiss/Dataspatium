@@ -10,8 +10,10 @@
  *
  * The work area: at the top a bar with the plan's title, kind and status and its actions (Spara som kartvy, Planbestämmelser,
  * Redigera planen, Exportera, Öppna i QGIS through the bridge (ui/bearbeta/edit-apps, the edit followed at the top of the
- * inspector), Visa som tabell, Fråga AI, and the place of a later Karta/3D switch, F148 b), the map filling the
+ * inspector), Visa som tabell, Fråga AI, and for a detailed plan the switch Karta / 3D, F148), the map filling the
  * area below without margins, and at the bottom the view bar (dm-view-bar, F146) wired to the map through viz/ol-plan's adapter.
+ * In 3D (viz/plan-3d, F148 a) the same area shows the plan's volumes on the ground, with the same choice, the same extent at the
+ * switch, the layers shown and the background map as the ground's picture; the other datasets over the plan show on the map only.
  * The background map, its grid and its service stand at the bottom of the left panel as a map layer of their own (F144 a); the
  * plan's own layers, its designations and its provisions (ui/bearbeta/plan-provisions) stand in the inspector, each section
  * folding (dm-collapsible). A delivery's text and files are beside the map (ui/bearbeta/plan-sections). Choosing a section marks
@@ -28,7 +30,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/plan-view', ['ui/base', 'data/datasets', 'data/plan', 'data/plan-catalog', 'data/geo', 'data/plan-links', 'viz/leaflet', 'viz/ol-plan', 'viz/charts', 'viz/data', 'platform/files', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'ui/viz/tiles-dialog', 'platform/tier', 'ui/viz/layer-list', 'ui/bearbeta/plan-layers', 'ui/bearbeta/plan-sections', 'ui/bearbeta/plan-edit', 'ui/collapsible', 'ui/bearbeta/plan-provisions', 'ui/view-bar', 'ui/bearbeta/edit-apps'], (base, datasets, plan, catalog, geo, planLinks, leaflet, olPlan, charts, vizData, files, basemapChoice, memory, tilesDialog, tier, layerList, planLayers, planSections, planEdit, collapsible, planProvisions, viewBar, editApps) => {
+  D.define('ui/bearbeta/plan-view', ['ui/base', 'data/datasets', 'data/plan', 'data/plan-catalog', 'data/geo', 'data/plan-links', 'viz/leaflet', 'viz/ol-plan', 'viz/plan-3d', 'viz/charts', 'viz/data', 'platform/files', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'ui/viz/tiles-dialog', 'platform/tier', 'ui/viz/layer-list', 'ui/bearbeta/plan-layers', 'ui/bearbeta/plan-sections', 'ui/bearbeta/plan-edit', 'ui/collapsible', 'ui/bearbeta/plan-provisions', 'ui/view-bar', 'ui/bearbeta/edit-apps'], (base, datasets, plan, catalog, geo, planLinks, leaflet, olPlan, plan3d, charts, vizData, files, basemapChoice, memory, tilesDialog, tier, layerList, planLayers, planSections, planEdit, collapsible, planProvisions, viewBar, editApps) => {
     const { h, t, i18n, replace } = base;
     const MAX_ROWS = 20000;
 
@@ -41,10 +43,12 @@
     function create(ctx, options) {
       const { ui, shell, store } = ctx;
       // `selected` is the area chosen last, `picked` every area chosen (Shift-click, a rectangle), `boxMode` true after Markera med rektangel.
-      const s = { id: null, basemap: 'none', wms: null, tiles: null, projection: 'web', labels: true, hidden: new Set(), selected: null, picked: [], boxMode: false, rows: [], byId: new Map(), info: null, slag: 'detaljplan', updatedAt: null, layers: [], marked: [],
+      const s = { id: null, view: 'map', viewBox: /** @type {number[]|null} */ (null), basemap: 'none', wms: null, tiles: null, projection: 'web', labels: true, hidden: new Set(), selected: null, picked: [], boxMode: false, rows: [], byId: new Map(), info: null, slag: 'detaljplan', updatedAt: null, layers: [], marked: [],
         /** The catalogue's entries by UUID (their symbols: prickmark, utfart …), and the boundaries the map drew with every layer shown. */
         entries: /** @type {Map<string, any>|null} */ (null), lineTypes: /** @type {string[]|null} */ (null) };
       let ds = null; let slots = null; let mapEl = null; let handle = null; let seq = 0;
+      /** The plan in 3D (viz/plan-3d) while the switch Karta / 3D is on 3D; then `handle` (the map) is null. */
+      let h3 = null;
       /** The layer list and legend of the plan drawn (ui/viz/layer-list), and the layers' symbols. */
       let layerCtl = null; let symbols = new Map();
       /** The view bar under the map (dm-view-bar), and the background map's part of the left panel. */
@@ -79,7 +83,7 @@
         s.info = dataset.plan || {};
         s.slag = s.info.slag === 'oversiktsplan' ? 'oversiktsplan' : 'detaljplan';
         if (s.id !== dataset.id) {
-          s.id = dataset.id; s.selected = null; s.picked = []; s.boxMode = false; s.hidden = new Set(); s.basemap = 'none'; restored = false;
+          s.id = dataset.id; s.view = 'map'; s.viewBox = null; s.selected = null; s.picked = []; s.boxMode = false; s.hidden = new Set(); s.basemap = 'none'; restored = false;
           if (ai) { ai.destroy(); ai = null; }
           // Another plan starts with the background map and grid it had last (ui/viz/basemap-memory asks nothing); a plan
           // without one keeps the grid shown, as before.
@@ -163,7 +167,7 @@
         if (exportBtn) exportBtn.items = exports;
         fillEdit();
         return h('div', { class: 'dm-toolbar dm-plan-actions' },
-          h('div', { class: 'dm-plan-view-switch', 'data-plan-view-switch': '' }),
+          viewSwitch(),
           tier.shows('chart:map') ? ui.button({ label: t('map.save.chart'), icon: 'save', size: 'sm', title: t('plan.save.chart.hint'), onClick: saveChart }) : null,
           s.slag === 'detaljplan' ? ui.button({ label: t('plan.provisions'), icon: 'list', size: 'sm', title: t('plan.provisions.hint'), 'data-plan-provisions-show': '', onClick: showProvisions }) : null,
           ...editor.buttons(),
@@ -171,6 +175,30 @@
           editSlot,
           ui.button({ label: t('bearbeta.view.table'), icon: 'table', size: 'sm', title: t('bearbeta.view.table.hint'), onClick: options.onTable }),
           aiShown() ? ui.button({ label: t('plan.ai.button'), icon: 'cpu', size: 'sm', title: t('plan.ai.button.hint'), pressed: ai ? 'true' : 'false', 'data-plan-ai-toggle': '', onClick: () => { if (ai) { ai.destroy(); ai = null; renderInspector(); syncAi(); } else openAi({}); } }) : null);
+      }
+      /**
+       * The switch Karta / 3D (F148): a detailed plan's map or its volumes in 3D; 3D waits while the plan is edited. A comprehensive
+       * plan has no heights, so its place stays empty.
+       */
+      function viewSwitch() {
+        const el = h('div', { class: 'dm-plan-view-switch dm-row-wrap', role: 'group', 'aria-label': t('plan.view.switch'), 'data-plan-view-switch': '' });
+        if (s.slag !== 'detaljplan') return el;
+        if (editor.editing) s.view = 'map';
+        const locked = (id) => id === '3d' && editor.editing;
+        const btn = (id, icon) => ui.button({ label: t('plan.view.' + id), icon, size: 'sm', pressed: String(s.view === id), title: t(locked(id) ? 'plan.view.3d.editing' : 'plan.view.' + id + '.hint'), disabled: locked(id) ? '' : null, 'data-plan-view': id, onClick: () => setView(id) });
+        el.append(btn('map', 'map'), btn('3d', 'box'));
+        return el;
+      }
+      /** Change between the map and 3D, with the part of the plan in view carried over. @param {string} next map|3d */
+      function setView(next) {
+        if (next === s.view || (next === '3d' && (editor.editing || s.slag !== 'detaljplan'))) return;
+        if (next === '3d' && handle) { try { s.viewBox = handle.ol.proj.transformExtent(handle.viewExtent(), handle.proj, 'EPSG:4326'); } catch (_e) { s.viewBox = null; } }
+        else if (next === 'map' && h3) s.viewBox = h3.viewBox();
+        s.view = next === '3d' ? '3d' : 'map';
+        if (s.view === '3d') s.boxMode = false;
+        const sw = slots && slots.center ? slots.center.querySelector('[data-plan-view-switch]') : null;
+        if (sw) for (const b of Array.from(sw.querySelectorAll('[data-plan-view]'))) b.setAttribute('pressed', String(b.getAttribute('data-plan-view') === s.view));
+        return draw();
       }
       /** Planbestämmelser: the inspector shown (a sheet in narrow windows) with the plan's provisions open and in view. */
       function showProvisions() {
@@ -244,7 +272,10 @@
         if (!mapEl || !ds) return;
         const my = ++seq;
         if (handle) { handle.finalize(); handle = null; }
+        if (h3) { h3.destroy(); h3 = null; }
         mapEl.replaceChildren();
+        if (editor.editing || s.slag !== 'detaljplan') s.view = 'map';
+        if (s.view === '3d') { await draw3d(my); return; }
         try {
           // One layer per source layer, theme or object type, each with its symbol (ui/viz/layer-list); hidden ones are drawn as hidden.
           symbols = layerList.symbols(s.layers);
@@ -272,6 +303,8 @@
             if (options.overlays.shown.length) fit();
           }
           editor.mapDrawn(hd);
+          // The part of the plan that was in view in 3D.
+          if (s.viewBox) { const box = s.viewBox; s.viewBox = null; try { hd.view.fit(hd.ol.proj.transformExtent(box, 'EPSG:4326', hd.proj), { size: hd.map.getSize(), duration: 0 }); } catch (_e) { /* the map fits the plan */ } }
           // A section's areas stay marked, and the chosen areas chosen, when the map is drawn again (another background map or grid).
           if (s.marked.length) markObjects(s.marked, { fit: true });
           highlightPicked();
@@ -288,9 +321,46 @@
           shell.log(String((err && err.message) || err), 'error');
         }
       }
+      /**
+       * The plan in 3D (viz/plan-3d): its volumes, the areas chosen and the layers shown, the background map as the ground's picture
+       * (the same consent and addresses as the map; Sweden's orthophoto read for the plan's extent), and the view bar wired to it.
+       */
+      async function draw3d(my) {
+        try {
+          const def = { basemap: s.basemap, wms: s.wms || undefined, tiles: s.tiles || undefined, custom: { url: '', attribution: '' } };
+          const hd = await plan3d.create(mapEl, {
+            rows: s.rows, layers: s.layers, hidden: s.hidden, entryOf, basemap: tier.shows('map.basemap') ? def : null, tileFactory: options.tileFactory,
+            box: s.viewBox, label: t('plan.3d.label'), onPick: (rows, opts) => pick(rows, opts),
+            image: (ground) => basemapChoice.drawView(ground, { load: true }),
+          });
+          s.viewBox = null;
+          if (my !== seq) { hd.destroy(); return; }
+          h3 = hd;
+          const note = h('div', { class: 'dm-plan-3d-note', role: 'status', 'data-plan-3d-note': '' }, h('span', { text: t('plan.3d.note', { n: hd.info.volumes }) }), hd.info.absolute ? h('span', { class: 'dm-block', text: t('plan.3d.absolute', { n: hd.info.absolute }) }) : null);
+          mapEl.appendChild(note);
+          if (barEl) barEl.actions = Object.assign({}, hd.adapter, { select: () => {}, deselect: () => pick([]) });
+          symbols = layerList.symbols(s.layers);
+          layerCtl = layerList.create({ layers: s.layers, symbols, hidden: s.hidden, onChange: onLayers });
+          highlightPicked();
+          mapEl.setAttribute('data-plan-layers-drawn', String(s.layers.length));
+          syncBox();
+          openPending();
+          renderInspector();
+          await hd.ready;
+          if (my !== seq || h3 !== hd) return;
+          if (hd.info.basemapDenied) ui.toast.show(t('map.basemap.denied'), { kind: 'warn' });
+          else if (hd.info.ground === 'cors' || hd.info.ground === 'failed') note.appendChild(h('span', { class: 'dm-block', 'data-plan-3d-ground-note': hd.info.ground, text: t('plan.3d.ground.' + hd.info.ground) }));
+          basemapChoice.notifyKey(hd.info, () => draw());
+        } catch (err) {
+          if (my !== seq) return;
+          replace(mapEl, h('p', { class: 'dm-error dm-small', text: String((err && err.message) || err) }));
+          shell.log(String((err && err.message) || err), 'error');
+        }
+      }
       /** The chosen areas drawn with a heavy edge in the error colour, above the others. */
       function highlightPicked() {
         if (handle) handle.highlight(s.picked);
+        else if (h3) h3.highlight(s.picked);
         else if (mapEl) mapEl.setAttribute('data-plan-picked', String(s.picked.length));
         if (barEl) barEl.sync();
       }
@@ -344,13 +414,14 @@
         if (handle) handle.zoomTo([row]);
       }
       /** Fit the map to the plan and the other datasets shown over it. */
-      function fit() { if (handle) handle.fit(options.overlays ? options.overlays.bounds() : null); }
+      function fit() { if (h3) h3.fit(); else if (handle) handle.fit(options.overlays ? options.overlays.bounds() : null); }
       /** The designations shown or not. */
       function updateLabels() { if (handle) handle.setLabels(s.labels); }
       /** The layer list changed what shows: the map and the labels follow, and the plan remembers it. */
       function onLayers(hidden) {
         s.hidden = hidden;
         if (handle) handle.setHidden(hidden);
+        if (h3) h3.setHidden(hidden);
         layerList.remember(s.id, hidden);
       }
       /**
@@ -695,8 +766,8 @@
         }).catch((err) => ctx.shell.partFailed(err));
       }
 
-      function destroy() { seq++; if (unEdit) { unEdit(); unEdit = null; } if (ai) { ai.destroy(); ai = null; } if (options.overlays) options.overlays.detach(); editor.destroy(); sections.destroy(); if (handle) { handle.finalize(); handle = null; } layerCtl = null; mapEl = null; slots = null; barEl = null; leftEl.replaceChildren(); }
-      return { render, destroy, pick, selectBox, setBoxMode, toolbar, renderInspector, leftPanel, fit, state: s, sections, editor, openAi, get ai() { return ai; }, get handle() { return handle; }, get layers() { return layerCtl; }, get viewBar() { return barEl; } };
+      function destroy() { seq++; if (unEdit) { unEdit(); unEdit = null; } if (ai) { ai.destroy(); ai = null; } if (options.overlays) options.overlays.detach(); editor.destroy(); sections.destroy(); if (handle) { handle.finalize(); handle = null; } if (h3) { h3.destroy(); h3 = null; } layerCtl = null; mapEl = null; slots = null; barEl = null; leftEl.replaceChildren(); }
+      return { render, destroy, pick, selectBox, setBoxMode, toolbar, renderInspector, leftPanel, fit, setView, state: s, sections, editor, openAi, get ai() { return ai; }, get handle() { return handle; }, get plan3d() { return h3; }, get layers() { return layerCtl; }, get viewBar() { return barEl; } };
     }
     return { create };
   });

@@ -117,6 +117,7 @@ alla plankartor i webbläsaren. Större beteckningar får plats först när du z
 
 Överst i mittfältet står planens namn med slag och status, och knapparna:
 
+- *Karta* och *3D*, för en detaljplan (se [Planen i 3D](#planen-i-3d));
 - *Spara som kartvy*, för Visualisera, dashboards och Publicera;
 - *Planbestämmelser*, som öppnar planens bestämmelser i egenskapspanelen;
 - *Redigera planen* (se [Redigera planen](#redigera-planen));
@@ -173,6 +174,32 @@ diarienummer, beslutstyp), planbeskrivningens namn och handlingarna, och för de
 giltighetstid, sekundär egenskapsgräns, vilka användningsbestämmelser en egenskap reglerar, sambandsnivå, vad
 innehållet berör och var i planhandlingen det beskrivs. Innehåll som bara beskrivs i text, utan läge i kartan, listas
 under *objekt utan läge i kartan* och kan väljas där.
+
+### Planen i 3D
+
+En detaljplan kan också visas i 3D. Växeln *Karta* och *3D* överst i mittfältet byter mellan plankartan och 3D-vyn i samma
+yta. Varje användnings- och egenskapsområde står som en genomskinlig volym från marken upp till sin högsta tillåtna höjd, i
+färgen för den användning det ligger i. Höjden läses ur bestämmelsen: *Högsta nockhöjd*, *totalhöjd* eller *byggnadshöjd* i
+meter. Ett område utan höjd ligger platt på marken: en användning i Boverkets färg och ett egenskapsområde som en tunn hinna, så
+att det går att klicka på. Planområdet och administrativa bestämmelser ritas inte i 3D.
+
+Valet är detsamma som i kartan. Ett område som är valt i kartan är valt i 3D och tvärtom, och egenskapspanelen visar det. Klicka på
+en volym eller en yta för att välja den, och Skift-klicka för att lägga till eller ta bort. Vyn börjar med samma del av planen som
+kartan visade, och kartan visar den del du tittade på i 3D när du byter tillbaka. Raden under vyn har samma knappar som i kartan:
+panorera, zooma, anpassa till hela planen, rotera kring den lodräta axeln, *Markera* och *Avmarkera*. Dra med musen för att vrida
+och luta vyn, och scrolla för att zooma. Lagren som är avslagna under *Lager* visas inte heller i 3D.
+
+Är en bakgrundskarta vald och godkänd läggs den på marken som en bild. Det är samma tjänst och samma adresser som plankartan
+använder, och inga nya anrop görs utan ditt samtycke. Sveriges ortofoto läses för planens utbredning. En tjänst som inte tillåter
+att bilden läses (CORS) ger en mark utan karta, och vyn säger det.
+
+Begränsningar i det här steget:
+
+- Marken är plan (höjden 0). En höjd över nollplanet, till exempel *+45,0*, kräver markens egen höjd. Sådana områden visas platta,
+  och vyn säger hur många de är. En höjdmodell för marken kommer i ett senare steg.
+- Andra datamängder över planen visas bara i kartan.
+- 3D finns inte medan planen redigeras, och inte för översiktsplaner, som saknar höjder.
+- Att pröva en byggnad mot planen kommer senare, i Kontrollera.
 
 ## En digital översiktsplan: lager, ställningstaganden och filer
 
@@ -610,6 +637,7 @@ Plandata lagrar bestämmelser som koder och tal, inte som löptext.
 
 ## Begränsningar
 
+- 3D-vyn har en plan mark; höjder över nollplanet visas platta tills appen har en höjdmodell (se [Planen i 3D](#planen-i-3d)).
 - Boverkets färger anges i föreskrifterna som namn; nyanserna i appen är egna. Symbolbeteckningar (prickmark,
   korsmark med flera) ritas som konturer med beteckning, inte med Boverkets symboler.
 - Planbestämmelsebeskrivning, planeringsunderlag och beslutshandlingar följer bara med som text (motiv) respektive

@@ -121,6 +121,7 @@ or larger, and the size then holds in every plan map in the browser. Larger desi
 
 At the top of the work area stand the plan's name with its kind and status, and the buttons:
 
+- *Map* and *3D*, for a detailed plan (see [The plan in 3D](#the-plan-in-3d));
 - *Save as map view*, for Visualise, dashboards and Publish;
 - *Plan provisions*, which opens the plan's provisions in the inspector;
 - *Edit the plan* (see [Edit the plan](#edit-the-plan));
@@ -171,6 +172,33 @@ layers in Boverket's colours where the plan gives them and otherwise each in a c
 layers](#the-layers)). The legend in the inspector shows the area per land and water use.
 
 Lines (no-exit lines, fences, development directions) and points (for example the height of the ground) are drawn as they are. A provision limited in height is drawn by its footprint, and the inspector shows the height in the plan's height system (RH 2000 in plans to NGP): lower limit, upper limit or both. The inspector also shows the plan's identity (its objektidentitet, without braces), a comprehensive plan's planhändelse (plan event) with its date, the plan's decision (adopted, legal force, appealed, implementation period, case number, type of decision), the plan description's name and the documents, and for the chosen object other facts such as the period of validity, a secondary property boundary, which use provisions a property provision regulates, the level of connection, what the content touches and where in the plan document it is described. Content described only in text, without a place on the map, is listed under *objects without a place on the map* and can be chosen there.
+
+### The plan in 3D
+
+A detailed plan can also be shown in 3D. The switch *Map* and *3D* at the top of the work area changes between the plan map and
+the 3D view in the same place. Each use and property area stands as a translucent volume from the ground up to its highest allowed
+height, in the colour of the use it lies in. The height is read from the provision: *Högsta nockhöjd* (ridge height), *totalhöjd*
+(total height) or *byggnadshöjd* (building height) in metres. An area without a height lies flat on the ground: a use in
+Boverket's colour and a property area as a thin film, so that it can be clicked. The plan area and administrative provisions are
+not drawn in 3D.
+
+The choice is the same as on the map. An area chosen on the map is chosen in 3D and the other way round, and the inspector shows
+it. Click a volume or an area to choose it, and Shift-click to add or remove one. The view starts with the same part of the plan
+as the map showed, and the map shows the part you looked at in 3D when you change back. The bar under the view has the same
+buttons as on the map: pan, zoom, fit to the whole plan, rotate about the vertical axis, *Choose* and *Clear the choice*. Drag with the
+mouse to turn and tilt the view, and scroll to zoom. Layers switched off under *Layers* are not shown in 3D either.
+
+When a background map is chosen and consented to, it lies on the ground as a picture. It is the same service and the same
+addresses as the plan map uses, and no new requests are made without your consent. Sweden's orthophoto is read for the plan's
+extent. A service that does not allow its picture to be read (CORS) gives a ground without a map, and the view says so.
+
+Limitations in this step:
+
+- The ground is flat (height 0). A height above the zero plane, for example *+45,0*, needs the ground's own height. Such areas are
+  shown flat, and the view says how many there are. A height model of the ground comes in a later step.
+- Other datasets over the plan are shown on the map only.
+- 3D is not available while the plan is being edited, nor for comprehensive plans, which have no heights.
+- Checking a building against the plan comes later, in Check.
 
 ## A digital comprehensive plan: layers, positions and files
 
@@ -602,6 +630,7 @@ provisions as codes and numbers, not as text.
 
 ## Limitations
 
+- The 3D view has a flat ground; heights above the zero plane are shown flat until the app has a height model (see [The plan in 3D](#the-plan-in-3d)).
 - Boverket's colours are named in the regulations; the shades in the app are its own. Symbol designations (dotted
   land, crossed land and others) are drawn as outlines with the designation, not with Boverket's symbols.
 - Provision descriptions, planning materials and decision documents come along only as text (motives) or as facts in

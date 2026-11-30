@@ -699,7 +699,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/planer.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 54360,
+  "size": 56657,
   "library": "dataspatium"
  },
  "docs/sv/grafer.md": {
@@ -1713,7 +1713,7 @@ Dataspatium.assets.addEntries({
  "docs/en/planer.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 54785,
+  "size": 57189,
   "library": "dataspatium"
  },
  "docs/en/grafer.md": {

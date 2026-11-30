@@ -72,8 +72,10 @@
      * (in a grid of its own with WMS 1.1.1, x before y, as the Leaflet maps ask), tiles from a template in Web Mercator, or in the
      * app's tile grid for a projected grid (as viz/leaflet's gridCrs). Attributions are viz/leaflet's escaped HTML.
      * @param {any} proj the view's projection @param {boolean} grid whether it is a grid of its own (not Web Mercator)
+     * @param {string} [crossOrigin] 'anonymous' for a picture read back from its canvas (the 3D view's ground, viz/plan-3d); the
+     *   same addresses, asked with CORS, so that a service without it gives no picture instead of a tainted canvas
      */
-    function layerFactory(proj, grid) {
+    function layerFactory(proj, grid, crossOrigin) {
       const ol = /** @type {any} */ (globalThis).ol;
       return (url, opts) => {
         const attributions = opts.attribution ? [String(opts.attribution)] : undefined;
@@ -81,14 +83,14 @@
         if (opts.layers) {
           const params = { LAYERS: opts.layers, FORMAT: opts.format || 'image/png', TRANSPARENT: !!opts.transparent, VERSION: opts.version || '1.3.0' };
           for (const [k, v] of Object.entries(opts)) if (!OWN.has(k) && v !== undefined && v !== null) params[k] = v;
-          return new ol.layer.Image({ className: 'dm-ol-basemap', opacity, source: new ol.source.ImageWMS({ url, params, projection: proj, attributions, ratio: 1 }) });
+          return new ol.layer.Image({ className: 'dm-ol-basemap', opacity, source: new ol.source.ImageWMS({ url, params, projection: proj, attributions, ratio: 1, crossOrigin }) });
         }
         let template = String(url).replace(/\{s\}/g, 'a').replace(/\{r\}/g, '');
         if (opts.dmkey) template = template.replace('{dmkey}', opts.dmkey);
         const native = { maxZoom: opts.maxNativeZoom || opts.maxZoom || 19, minZoom: opts.minNativeZoom || 0 };
         const source = grid
-          ? new ol.source.XYZ({ url: template, projection: proj, attributions, tileGrid: new ol.tilegrid.TileGrid({ origin: leaflet.GRID_ORIGIN, resolutions: leaflet.GRID_RESOLUTIONS.slice(0, native.maxZoom + 1), tileSize: 256 }) })
-          : new ol.source.XYZ({ url: template, attributions, maxZoom: native.maxZoom, minZoom: native.minZoom });
+          ? new ol.source.XYZ({ url: template, projection: proj, attributions, crossOrigin, tileGrid: new ol.tilegrid.TileGrid({ origin: leaflet.GRID_ORIGIN, resolutions: leaflet.GRID_RESOLUTIONS.slice(0, native.maxZoom + 1), tileSize: 256 }) })
+          : new ol.source.XYZ({ url: template, attributions, crossOrigin, maxZoom: native.maxZoom, minZoom: native.minZoom });
         return new ol.layer.Tile({ className: 'dm-ol-basemap', opacity, source });
       };
     }
@@ -97,7 +99,7 @@
      * OpenStreetMap and tiles in Web Mercator only, an orthophoto in its grids, a missing key, a refusal), or null; `info` gets
      * viz/leaflet's flags (basemapDenied, basemapProjection, basemapKey, basemapView). `options.tileFactory` (tests) is told every
      * layer the map would make and fetches nothing: the layer then has no source, and keeps what the factory gave as `dmMade`.
-     * @param {any} def the map definition {basemap, wms, tiles, custom} @param {{tileFactory?: Function, noTiles?: boolean}} options
+     * @param {any} def the map definition {basemap, wms, tiles, custom} @param {{tileFactory?: Function, noTiles?: boolean, crossOrigin?: string}} options
      * @param {any} info @param {any} proj the view's projection
      */
     async function basemap(def, options, info, proj) {
@@ -110,7 +112,7 @@
       const code = geo.crsCode(proj.getCode()) || 3857;
       const factory = options.tileFactory
         ? (url, opts) => { const made = options.tileFactory(url, opts); const layer = new ol.layer.Image({ className: 'dm-ol-basemap' }); layer.set('dmMade', made); layer.set('dmUrl', url); return layer; }
-        : layerFactory(proj, code !== 3857);
+        : layerFactory(proj, code !== 3857, options.crossOrigin);
       return { code, factory };
     }
     /**

@@ -590,6 +590,7 @@
       'src/ui/bearbeta/plan-edit.js',
       'src/ui/bearbeta/plan-sections.js',
       'src/ui/bearbeta/plan-provisions.js',
+      'src/viz/plan-3d.js',
       'src/ui/bearbeta/plan-view.js',
       'src/ui/bearbeta/layers-view.js',
       'src/ui/viz/map-overlays.js',

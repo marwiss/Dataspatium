@@ -1,0 +1,450 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * A detailed plan in 3D (F148 a, PLAN 19): the plan map's other view, drawn with three.js (loaded on first use through
+ * viz/model-draw). Each use and property area stands as a translucent volume from the ground to its highest allowed height, read
+ * from its provision (Högsta nockhöjd, totalhöjd or byggnadshöjd in metres); an area without such a height lies flat on the ground
+ * in its colour, a use in Boverket's colour and a property area as a thin film, so that it can still be chosen. A height over the
+ * zero plane (+45,0) needs the ground's own height, which this step does not have: the ground is flat at z = 0, and such areas lie
+ * flat and are counted (`info.absolute`).
+ *
+ * The scene has Z up, X east and Y north in metres around the plan's middle, from a local Web Mercator (the scale of the middle's
+ * latitude), so that a background map in Web Mercator lies on the ground as one picture: it is drawn by the plan map's own layers
+ * (viz/ol.basemap, the same consent and addresses, asked with CORS) on a small OpenLayers map off screen, and laid as the ground's
+ * texture; a service without CORS gives a plain ground instead. Sweden's orthophoto read for the view comes through `o.image`
+ * (ui/viz/basemap-choice drawView). No Worker, no WebGL layer of OpenLayers and no lookup of a code are made.
+ *
+ * The plan view talks to the handle: the areas chosen (`highlight`), the layers shown (`setHidden`), `fit`, `viewBox` (the part
+ * of the ground in view, for the plan map when the person goes back), and `adapter`, the callbacks of dm-view-bar.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('viz/plan-3d', ['viz/model-draw', 'viz/ol', 'viz/theme', 'data/geo', 'data/plan', 'data/plan-geometry'], (modelDraw, olMod, theme, geo, plan, pg) => {
+    const R = 6378137;
+    /** The ground's picture: at most this many pixels a side, and never finer than this many metres a pixel. */
+    const GROUND_PX = 2048;
+    const GROUND_RES = 0.25;
+    /** The opacity of a volume, of a chosen one, and of a property area's film on the ground. */
+    const VOLUME_OPACITY = 0.5;
+    const PICKED_OPACITY = 0.78;
+    const FILM_OPACITY = 0.14;
+    const TURN = Math.PI / 12;
+
+    const known = (v) => v !== null && v !== undefined && v !== '';
+    const num = (v) => { if (!known(v) || !String(v).trim()) return null; const n = Number(String(v).trim().replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
+    /** Words of a provision that limit something else than the highest height of a building above the ground. */
+    const NOT_UPPER = /lägsta|minsta|takvinkel|lutning|våning|fri höjd|frihöjd|markens höjd|marknivå|schakt|fyllning/;
+    /**
+     * The highest height a provision allows: `height` in metres above the ground (Högsta nockhöjd är 12 meter), or `absolute`
+     * when it is a height over the zero plane (+45,0, över nollplanet, or the top of a 3D provision), or neither.
+     * @param {any} row a row of a detailed plan @returns {{height: number|null, absolute: number|null}}
+     */
+    function heightOf(row) {
+      const none = { height: null, absolute: null };
+      if (!row) return none;
+      const text = [row.formulering, row.kategori, row.underkategori].filter(Boolean).join(' ').toLowerCase();
+      if (!/höjd/.test(text) || NOT_UPPER.test(text) || /min/i.test(String(row.vardetyp || ''))) return none;
+      const values = String(known(row.varde) ? row.varde : '').split(';').map(num).filter((v) => v !== null);
+      if (!values.length) { const m = text.match(/([+-]?\s?\d+(?:[.,]\d+)?)\s*(?:m\b|meter)/); if (m) values.push(num(m[1])); }
+      const unitOk = !known(row.enhet) || /^(m|meter)$/i.test(String(row.enhet).trim());
+      const absolute = /nollplan|över havet|\+\s?\d/.test(text);
+      if (!values.length || !unitOk) return known(row.overkant) && num(row.overkant) !== null ? { height: null, absolute: num(row.overkant) } : none;
+      const v = Math.max(...values);
+      if (absolute) return { height: null, absolute: v };
+      return v > 0 && v < 1000 ? { height: v, absolute: null } : none;
+    }
+
+    /** Web Mercator in metres of a point in degrees. @param {number[]} p [lon, lat] */
+    const merc = (p) => [R * p[0] * Math.PI / 180, R * Math.log(Math.tan(Math.PI / 4 + (p[1] * Math.PI / 180) / 2))];
+    /**
+     * The scene's local grid around a middle in degrees: metres east and north from it, at the scale of its latitude.
+     * @param {number[]} mid [lon, lat]
+     */
+    function localGrid(mid) {
+      const c = merc(mid); const k = Math.cos(mid[1] * Math.PI / 180);
+      return {
+        k, centre: c,
+        toLocal: (p) => { const m = merc(p); return [(m[0] - c[0]) * k, (m[1] - c[1]) * k]; },
+        toMerc: (x, y) => [c[0] + x / k, c[1] + y / k],
+        toLonLat: (x, y) => { const mx = c[0] + x / k; const my = c[1] + y / k; return [mx / R * 180 / Math.PI, (2 * Math.atan(Math.exp(my / R)) - Math.PI / 2) * 180 / Math.PI]; },
+      };
+    }
+    /** The middle in degrees of the rows' geometries, or null when none has a place. */
+    function middleOf(rows) {
+      let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
+      const walk = (c) => { if (typeof c[0] === 'number') { x0 = Math.min(x0, c[0]); x1 = Math.max(x1, c[0]); y0 = Math.min(y0, c[1]); y1 = Math.max(y1, c[1]); } else for (const x of c) walk(x); };
+      for (const r of rows || []) {
+        const g = geo.parseGeometry(r.geometri);
+        if (!g) continue;
+        for (const part of g.type === 'GeometryCollection' ? g.geometries || [] : [g]) if (part && part.coordinates) walk(part.coordinates);
+      }
+      return Number.isFinite(x0) ? [(x0 + x1) / 2, (y0 + y1) / 2] : null;
+    }
+
+    /**
+     * The plan's areas as the 3D view draws them, in a grid `project([lon, lat])` gives: each use and property area with its
+     * height (heightOf), its colour (a use's own; a property area's is the use it regulates or lies in) and its rings; the plan
+     * area and administrative areas are not drawn. Pure: the tests read it without WebGL.
+     * @param {any[]} rows @param {(p: number[]) => number[]} project @param {(row: any) => any} [entryOf]
+     * @returns {Array<{row: any, kind: string, rings: number[][][], height: number|null, absolute: number|null, color: string|null, pattern: string}>}
+     */
+    function volumesOf(rows, project, entryOf) {
+      const { areas } = pg.featuresOf(rows, project, entryOf);
+      const uses = areas.filter((a) => a.kind === 'use');
+      const byId = new Map((rows || []).map((r) => [String(r.objektid || '').toLowerCase(), r]));
+      const useColour = (a) => {
+        const ids = pg.factsOf(a.row).reglerarAnvandningsbestammelse;
+        for (const id of Array.isArray(ids) ? ids : []) { const u = byId.get(String(id).toLowerCase()); if (u && u.objekttyp === 'anvandning') return plan.fillOf(u); }
+        const p = pg.pole(a.rings, 1);
+        const u = uses.find((x) => pg.inPolygon(p[0], p[1], x.rings));
+        return u ? plan.fillOf(u.row) : null;
+      };
+      const out = [];
+      for (const a of areas) {
+        if (a.kind === 'plan' || a.row.objekttyp === 'administrativ') continue;
+        const hgt = heightOf(a.row);
+        out.push({ row: a.row, kind: a.kind, rings: a.rings, height: hgt.height, absolute: hgt.absolute, color: a.kind === 'use' ? plan.fillOf(a.row) : useColour(a), pattern: a.symbol || '' });
+      }
+      return out;
+    }
+
+    /**
+     * Draw a detailed plan in 3D in an element.
+     * @param {HTMLElement} el
+     * @param {{rows: any[], layers?: any[], hidden?: Set<string>, entryOf?: (row: any) => any, basemap?: any, tileFactory?: Function,
+     *   image?: (ground: any) => Promise<any>, onPick?: (rows: any[], opts: {toggle?: boolean}) => void, box?: number[]|null,
+     *   label?: string}} o `box` [west, south, east, north] in degrees, the part of the plan map in view (the same extent); `image`
+     *   lays a picture read for the ground's view (Sweden's orthophoto)
+     */
+    async function create(el, o) {
+      const THREE = await modelDraw.ensureThree();
+      const controlsLib = await D.assets.importGraph('three');
+      const tk = theme.tokens();
+      const mid = middleOf(o.rows) || [15, 62];
+      const grid = localGrid(mid);
+      const volumes = volumesOf(o.rows, grid.toLocal, o.entryOf);
+      const keyByRow = new Map();
+      for (const l of o.layers || []) for (const r of l.rows || []) keyByRow.set(r, l.key);
+      const info = { volumes: 0, flat: 0, absolute: 0, maxHeight: 0, ground: 'none', attribution: '', basemapDenied: false, basemapKey: '', basemapView: '' };
+
+      let renderer;
+      try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch (_e) { throw new Error(D.t('model.err.webgl')); }
+      const width = () => Math.max(1, el.clientWidth || 800);
+      const height = () => Math.max(1, el.clientHeight || 500);
+      renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
+      renderer.setSize(width(), height());
+      const canvas = renderer.domElement;
+      canvas.classList.add('dm-model-canvas');
+      canvas.tabIndex = 0;
+      canvas.setAttribute('aria-label', o.label || '');
+      el.classList.add('dm-plan-3d');
+      el.appendChild(canvas);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(tk.background);
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 2.0));
+      const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+      sun.position.set(-0.6, -1, 2);
+      scene.add(sun);
+      const camera = new THREE.PerspectiveCamera(45, width() / height(), 0.5, 100000);
+      camera.up.set(0, 0, 1);
+      const controls = new controlsLib.OrbitControls(camera, canvas);
+      controls.enableDamping = false;
+      controls.zoomToCursor = true;
+      controls.screenSpacePanning = false;
+      controls.maxPolarAngle = Math.PI / 2 - 0.03;
+
+      // ---- the areas ------------------------------------------------------------------------------------------------
+      const colour = (c) => new THREE.Color().setStyle(c || tk.muted, THREE.SRGBColorSpace);
+      const ink = tk.text;
+      const withMap = !!(o.basemap && o.basemap.basemap && o.basemap.basemap !== 'none');
+      const shapeOf = (rings) => {
+        const pts = (r) => r.slice(0, -1).map((p) => new THREE.Vector2(p[0], p[1]));
+        const shape = new THREE.Shape(pts(rings[0]));
+        for (const hole of rings.slice(1)) shape.holes.push(new THREE.Path(pts(hole)));
+        return shape;
+      };
+      const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+      /** @type {Array<{v: any, group: any, mesh: any, edges: any, mat: any, edgeMat: any, solid: boolean}>} */
+      const items = [];
+      const byRow = new Map();
+      const areaGroup = new THREE.Group();
+      scene.add(areaGroup);
+      volumes.forEach((v, i) => {
+        for (const p of v.rings[0]) { box.x0 = Math.min(box.x0, p[0]); box.y0 = Math.min(box.y0, p[1]); box.x1 = Math.max(box.x1, p[0]); box.y1 = Math.max(box.y1, p[1]); }
+        const solid = v.height !== null;
+        const shape = shapeOf(v.rings);
+        let geometry; let mat;
+        if (solid) {
+          geometry = new THREE.ExtrudeGeometry(shape, { depth: v.height, bevelEnabled: false });
+          mat = new THREE.MeshLambertMaterial({ color: colour(v.color), transparent: true, opacity: VOLUME_OPACITY, depthWrite: false, side: THREE.DoubleSide });
+          info.volumes++; info.maxHeight = Math.max(info.maxHeight, v.height);
+        } else {
+          geometry = new THREE.ShapeGeometry(shape);
+          const film = v.kind !== 'use';
+          mat = new THREE.MeshBasicMaterial({ color: colour(film ? ink : v.color), transparent: film || withMap, opacity: film ? FILM_OPACITY * (v.pattern ? 1.8 : 1) : 0.82, depthWrite: !film, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: film ? -2 : -1, polygonOffsetUnits: film ? -2 : -1 });
+          info.flat++;
+          if (v.absolute !== null) info.absolute++;
+        }
+        const mesh = new THREE.Mesh(geometry, mat);
+        // Flat areas a hair above the ground, a use under a property area's film.
+        if (!solid) mesh.position.z = v.kind === 'use' ? 0.02 : 0.04;
+        mesh.userData.row = v.row;
+        mesh.renderOrder = solid ? 2 : 1;
+        const edgeMat = new THREE.LineBasicMaterial({ color: colour(ink), transparent: true, opacity: solid ? 0.7 : 0.45 });
+        const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 25), edgeMat);
+        edges.position.z = mesh.position.z + 0.01;
+        edges.renderOrder = 3;
+        const group = new THREE.Group();
+        group.add(mesh, edges);
+        areaGroup.add(group);
+        const item = { v, group, mesh, edges, mat, edgeMat, solid, i };
+        items.push(item);
+        if (!byRow.has(v.row)) byRow.set(v.row, []);
+        byRow.get(v.row).push(item);
+      });
+      if (!Number.isFinite(box.x0)) { box.x0 = -100; box.y0 = -100; box.x1 = 100; box.y1 = 100; }
+
+      // ---- the ground --------------------------------------------------------------------------------------------------
+      const side = Math.max(box.x1 - box.x0, box.y1 - box.y0, 100);
+      const pad = Math.max(side * 0.25, 50);
+      const gx0 = box.x0 - pad; const gy0 = box.y0 - pad; const gx1 = box.x1 + pad; const gy1 = box.y1 + pad;
+      const groundGeom = new THREE.PlaneGeometry(gx1 - gx0, gy1 - gy0);
+      const groundMat = new THREE.MeshBasicMaterial({ color: colour(tk.grid), side: THREE.DoubleSide });
+      const ground = new THREE.Mesh(groundGeom, groundMat);
+      ground.position.set((gx0 + gx1) / 2, (gy0 + gy1) / 2, 0);
+      ground.renderOrder = 0;
+      scene.add(ground);
+      let texture = null;
+
+      let destroyed = false; let scheduled = false;
+      const draw = () => { if (!destroyed) renderer.render(scene, camera); };
+      const schedule = () => { if (scheduled || destroyed) return; scheduled = true; requestAnimationFrame(() => { scheduled = false; draw(); }); };
+      controls.addEventListener('change', schedule);
+
+      // ---- the camera ------------------------------------------------------------------------------------------------
+      /** Aim at a part of the ground (local metres) from the south, leaning, with the heights in it in view. */
+      function frame(x0, y0, x1, y1, top) {
+        const centre = new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, top / 3);
+        const aspect = width() / height();
+        const half = Math.max((x1 - x0) / 2 / Math.max(aspect, 0.2), (y1 - y0) / 2, top / 2, 5);
+        const dir = new THREE.Vector3(0.25, -0.85, 1.0).normalize();
+        const distance = half / Math.tan((camera.fov * Math.PI / 180) / 2) * 1.15;
+        camera.near = Math.max(distance / 2000, 0.1);
+        camera.far = Math.max(distance * 20, (gx1 - gx0 + gy1 - gy0) * 4);
+        camera.position.copy(centre).addScaledVector(dir, distance);
+        camera.updateProjectionMatrix();
+        controls.target.copy(centre);
+        controls.update();
+        schedule();
+      }
+      /** Fit the view to the areas that show. */
+      function fit() {
+        const shown = items.filter((x) => x.group.visible);
+        const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+        let top = 0;
+        for (const x of shown.length ? shown : items) { for (const p of x.v.rings[0]) { b.x0 = Math.min(b.x0, p[0]); b.y0 = Math.min(b.y0, p[1]); b.x1 = Math.max(b.x1, p[0]); b.y1 = Math.max(b.y1, p[1]); } if (x.solid) top = Math.max(top, x.v.height); }
+        if (!Number.isFinite(b.x0)) Object.assign(b, box);
+        frame(b.x0, b.y0, b.x1, b.y1, top);
+      }
+      /** The part of the ground in view, [west, south, east, north] in degrees (for the plan map's view when going back). */
+      function viewBox() {
+        const dist = camera.position.distanceTo(controls.target);
+        const hh = dist * Math.tan((camera.fov * Math.PI / 180) / 2);
+        const hw = hh * (width() / height());
+        const t = controls.target;
+        const sw = grid.toLonLat(t.x - hw, t.y - hh); const ne = grid.toLonLat(t.x + hw, t.y + hh);
+        return [sw[0], sw[1], ne[0], ne[1]];
+      }
+
+      // ---- choosing ----------------------------------------------------------------------------------------------------
+      const raycaster = new THREE.Raycaster();
+      /** The row of the nearest area that shows under a point of the canvas (CSS pixels from its top left), or null. */
+      function rowAt(x, y) {
+        raycaster.setFromCamera(new THREE.Vector2(x / width() * 2 - 1, 1 - y / height() * 2), camera);
+        const hits = raycaster.intersectObjects(items.filter((it) => it.group.visible).map((it) => it.mesh), false);
+        return hits.length ? hits[0].object.userData.row : null;
+      }
+      let downAt = null;
+      const onDown = (ev) => { downAt = [ev.clientX, ev.clientY]; };
+      const onUp = (ev) => {
+        if (!downAt || Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) > 4) { downAt = null; return; }
+        downAt = null;
+        const r = canvas.getBoundingClientRect();
+        const row = rowAt(ev.clientX - r.left, ev.clientY - r.top);
+        if (o.onPick && row) o.onPick([row], { toggle: !!(ev.shiftKey || ev.ctrlKey || ev.metaKey) });
+      };
+      canvas.addEventListener('pointerdown', onDown);
+      canvas.addEventListener('pointerup', onUp);
+      /** The chosen areas: their edges in the error colour over everything, a volume more opaque. @param {any[]} rows */
+      function highlight(rows) {
+        const set = new Set(rows || []);
+        for (const it of items) {
+          const on = set.has(it.v.row);
+          it.edgeMat.color.copy(colour(on ? tk.error : ink));
+          it.edgeMat.opacity = on ? 1 : (it.solid ? 0.7 : 0.45);
+          it.edgeMat.depthTest = !on;
+          it.edges.renderOrder = on ? 5 : 3;
+          if (it.solid) it.mat.opacity = on ? PICKED_OPACITY : VOLUME_OPACITY;
+        }
+        el.setAttribute('data-plan-picked', String(set.size));
+        schedule();
+      }
+      /** The layers shown: an area whose layer is hidden is not drawn and cannot be chosen. @param {Set<string>} hidden */
+      function setHidden(hidden) {
+        const h = new Set(hidden || []);
+        for (const it of items) it.group.visible = !h.has(keyByRow.get(it.v.row) || '');
+        schedule();
+      }
+      setHidden(o.hidden || new Set());
+      /** Where a row's first area stands on the canvas (its middle at half its height), in CSS pixels; for the tests. */
+      function screenOf(row) {
+        const it = (byRow.get(row) || [])[0];
+        if (!it) return null;
+        const p = pg.pole(it.v.rings, 0.5);
+        const v = new THREE.Vector3(p[0], p[1], it.solid ? it.v.height : 0.05).project(camera);
+        return [(v.x + 1) / 2 * width(), (1 - v.y) / 2 * height()];
+      }
+
+      // ---- the view bar's adapter (dm-view-bar): pan, dolly, fit, turn about the vertical -----------------------------------
+      const adapter = {
+        panLeft: () => controls.pan(canvas.clientWidth / 3, 0), panRight: () => controls.pan(-canvas.clientWidth / 3, 0),
+        panUp: () => controls.pan(0, canvas.clientHeight / 3), panDown: () => controls.pan(0, -canvas.clientHeight / 3),
+        zoomIn: () => controls.dollyIn(0.8), zoomOut: () => controls.dollyOut(0.8), fit: () => fit(),
+        rotate: () => controls.rotateLeft(-TURN), rotateBack: () => controls.rotateLeft(TURN),
+      };
+      const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => resize()) : null;
+      function resize() {
+        if (destroyed) return;
+        camera.aspect = width() / height();
+        camera.updateProjectionMatrix();
+        renderer.setSize(width(), height());
+        draw();
+      }
+      if (observer) observer.observe(el);
+
+      // The same extent as the plan map had, else the whole plan.
+      if (o.box && o.box.length === 4 && o.box.every(Number.isFinite)) {
+        const a = grid.toLocal([o.box[0], o.box[1]]); const b = grid.toLocal([o.box[2], o.box[3]]);
+        frame(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]), info.maxHeight);
+      } else fit();
+      draw();
+      el.setAttribute('data-plan-3d-volumes', String(info.volumes));
+      el.setAttribute('data-plan-3d-ground', info.ground);
+
+      // ---- the background map as the ground's picture, after the consent the plan map asks for ---------------------------------
+      const ready = (async () => {
+        if (!withMap) return;
+        const picture = await groundPicture(o, info, grid.toMerc(gx0, gy0), grid.toMerc(gx1, gy1)).catch((err) => { D.log('plan-3d', err); return null; });
+        if (destroyed) return;
+        if (!picture) { if (info.ground === 'none' && !info.basemapDenied) info.ground = 'failed'; }
+        else {
+          texture = new THREE.CanvasTexture(picture);
+          texture.colorSpace = THREE.SRGBColorSpace;
+          texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+          groundMat.map = texture; groundMat.color.set(0xffffff); groundMat.needsUpdate = true;
+          info.ground = 'texture';
+          if (info.attribution) { const a = document.createElement('div'); a.className = 'dm-plan-3d-attribution'; a.textContent = info.attribution; el.appendChild(a); }
+        }
+        el.setAttribute('data-plan-3d-ground', info.ground);
+        schedule();
+      })();
+
+      const handle = {
+        kind: 'plan3d', THREE, renderer, scene, camera, controls, info, volumes, items, grid, ready, adapter,
+        fit, viewBox, highlight, setHidden, rowAt, screenOf, resize, redraw: draw,
+        /** The scene's height at the top of a row's volume (null when it lies flat). */
+        heightOfRow: (row) => { const it = (byRow.get(row) || []).find((x) => x.solid); return it ? it.v.height : null; },
+        /** The texture on the ground, or null. */
+        get texture() { return texture; },
+        alive: () => !destroyed && el.isConnected,
+        destroy() {
+          if (destroyed) return;
+          destroyed = true;
+          if (observer) observer.disconnect();
+          canvas.removeEventListener('pointerdown', onDown);
+          canvas.removeEventListener('pointerup', onUp);
+          controls.dispose();
+          for (const it of items) { it.mesh.geometry.dispose(); it.mat.dispose(); it.edges.geometry.dispose(); it.edgeMat.dispose(); }
+          groundGeom.dispose(); groundMat.dispose(); if (texture) texture.dispose();
+          renderer.dispose();
+          try { renderer.forceContextLoss(); } catch (_e) { /* the context is gone already */ }
+          el.classList.remove('dm-plan-3d');
+          el.replaceChildren();
+          /** @type {any} */ (el)._dmPlan3d = null;
+        },
+      };
+      /** @type {any} */ (el)._dmPlan3d = handle;
+      return handle;
+    }
+
+    /**
+     * The background map over a box in Web Mercator as one picture: an OpenLayers map off screen with the plan map's background
+     * layer (viz/ol.basemap: consent, tier and keys as on the map; tiles and WMS asked with CORS) and, for Sweden's orthophoto,
+     * the picture `o.image` lays on it; its canvases are put together once it has drawn. Null when nothing was drawn or the
+     * picture cannot be read back (a service without CORS). `info` gets the flags of viz/ol.basemap and the attribution.
+     * @param {any} o @param {any} info @param {number[]} sw @param {number[]} ne corners in Web Mercator metres
+     * @returns {Promise<HTMLCanvasElement|null>}
+     */
+    async function groundPicture(o, info, sw, ne) {
+      const ol = await olMod.ensure();
+      const proj = ol.proj.get('EPSG:3857');
+      const layer = await olMod.basemap(o.basemap, { tileFactory: o.tileFactory, crossOrigin: 'anonymous' }, info, proj);
+      if (!layer && !info.basemapView) return null;
+      const ext = [sw[0], sw[1], ne[0], ne[1]];
+      const w = ext[2] - ext[0]; const hgt = ext[3] - ext[1];
+      const res = Math.max(w / GROUND_PX, hgt / GROUND_PX, GROUND_RES);
+      const W = Math.max(64, Math.round(w / res)); const H = Math.max(64, Math.round(hgt / res));
+      const host = document.createElement('div');
+      host.style.cssText = `position:absolute;left:-30000px;top:0;width:${W}px;height:${H}px;`;
+      document.body.appendChild(host);
+      const view = new ol.View({ projection: proj, center: [(ext[0] + ext[2]) / 2, (ext[1] + ext[3]) / 2], resolution: res });
+      const attribution = new ol.control.Attribution({ collapsible: false });
+      const map = new ol.Map({ target: host, layers: layer ? [layer] : [], view, controls: [attribution], interactions: [], pixelRatio: 1 });
+      let alive = true;
+      try {
+        if (info.basemapView && o.image) {
+          // The ground's view as the plan map's handle says its own (ui/viz/basemap-choice drawView lays the picture with showImage).
+          const lonlat = (c) => ol.proj.toLonLat(c, proj);
+          const a = lonlat([ext[0], ext[1]]); const b = lonlat([ext[2], ext[3]]);
+          await o.image({
+            info, map, code: 3857, alive: () => alive,
+            viewBox: () => [a[0], a[1], b[0], b[1]],
+            pixelsOf: () => ({ w: W, h: H }),
+            showImage: (url, bounds, attr) => {
+              const nw = ol.proj.fromLonLat([bounds[0][1], bounds[0][0]], proj); const se = ol.proj.fromLonLat([bounds[1][1], bounds[1][0]], proj);
+              const img = new ol.layer.Image({ source: new ol.source.ImageStatic({ url, imageExtent: [Math.min(nw[0], se[0]), Math.min(nw[1], se[1]), Math.max(nw[0], se[0]), Math.max(nw[1], se[1])], projection: proj, attributions: attr ? [attr] : undefined }) });
+              map.addLayer(img);
+              return img;
+            },
+          });
+        }
+        if (map.getLayers().getLength() === 0) return null;
+        await new Promise((resolve) => { const timer = setTimeout(resolve, 10000); map.once('rendercomplete', () => { clearTimeout(timer); resolve(); }); map.renderSync(); });
+        const out = document.createElement('canvas');
+        out.width = W; out.height = H;
+        const ctx = out.getContext('2d');
+        if (!ctx) return null;
+        for (const c of Array.from(map.getViewport().querySelectorAll('canvas'))) {
+          const cv = /** @type {HTMLCanvasElement} */ (c);
+          if (!cv.width) continue;
+          const parent = /** @type {HTMLElement} */ (cv.parentNode);
+          const op = (parent && parent.style.opacity) || cv.style.opacity;
+          ctx.globalAlpha = op === '' || op === undefined ? 1 : Number(op);
+          const m = String(cv.style.transform || '').match(/^matrix\(([^(]*)\)$/);
+          const k = m ? m[1].split(',').map(Number) : [1, 0, 0, 1, 0, 0];
+          ctx.setTransform(k[0], k[1], k[2], k[3], k[4], k[5]);
+          ctx.drawImage(cv, 0, 0);
+        }
+        ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+        // A picture from a service without CORS cannot be read back: no texture, a plain ground.
+        try { ctx.getImageData(0, 0, 1, 1); } catch (_e) { info.ground = 'cors'; return null; }
+        info.attribution = Array.from(host.querySelectorAll('.ol-attribution li')).map((li) => li.textContent || '').filter(Boolean).join(' · ');
+        return out;
+      } finally { alive = false; map.setTarget(undefined); host.remove(); }
+    }
+
+    return { create, heightOf, volumesOf, localGrid, middleOf, groundPicture };
+  });
+})();
