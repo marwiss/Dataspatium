@@ -113,6 +113,23 @@ structure shows in every mode but Import, but it is changed in Manage only. In M
 *Browser* opens the workspace's page. The data is stored in the browser's database on this computer and does not follow
 you to another computer or another browser, except through a backup, a bundle or a portable folder.
 
+**Places beyond the browser.** A dataset can also lie in a folder on the computer and be read and saved where it lies. Press the
+folder button at *Browser* (or *Add a place: a folder on the computer* in its context menu). In Edge and Chrome you choose the
+folder yourself; the browser remembers it but asks after a reload whether the app may use it again: then press the key at the
+place (*Give access*). Where folder access is missing (Firefox) the bridge's folder is used: start the bridge with `--folder` and
+the folder, connect it under Inhämta › *Database via the bridge* and add the place; the page can never name a path, only file
+names in that folder. The place stands in the tree beside *Browser* with a *Workspace* and a *Trash* of its own.
+
+- Each dataset is a SQLite file in the folder, `<name>__<id>.dataspatium.sqlite`, the same file the app otherwise keeps in the
+  browser, with the original files inside it. The folder can therefore be opened on another computer: add it as a place there,
+  and its datasets are read in where they lie.
+- *Move to …* and *Copy to …* in a dataset's context menu move or copy it between *Browser* and the place. What is moved out of a
+  folder goes into the folder's trash. The versions stay in the browser.
+- *Delete* moves the file to the folder's own trash, the subfolder `Papperskorg`, never to the browser's. Only what lies there is
+  removed for good.
+- *Forget the place* takes the place and its datasets out of the list; the files stay in the folder.
+- The status line says where the chosen dataset lies. Nothing is fetched from the net, and no keys are written to the folder.
+
 **The trash.** *Delete* moves datasets and whole folders with everything in them to the trash, without a question. The
 data stays, marked with when it was deleted and where it lay. The log says what was moved, and *Undo* in the message
 puts it all back in the same place. In the trash stands each deleted folder with what it held and each dataset deleted

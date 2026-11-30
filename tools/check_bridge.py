@@ -22,6 +22,7 @@ Usage:
     python tools/check_bridge.py ps         # the PowerShell bridge (tools/db-bridge.ps1), on Windows
     python tools/check_bridge.py drivers    # only the drivers
     python tools/check_bridge.py edits      # only the edits, with the program's start stubbed
+    python tools/check_bridge.py folder     # only the folder for the app's datasets (--folder)
 """
 import argparse
 import ast
@@ -759,14 +760,94 @@ def call(method, path, body=None, timeout=40):
     return call_at(BRIDGE, method, path, body, timeout)
 
 
+def check_folder():
+    """The folder for the app's datasets (--folder) in this process, through the bridge's HTTP handler: list, write, read, the
+    trash and back, purge only from the trash; names that are paths, a traversal and a file over the limit are refused, and a
+    bridge without the flag answers 403."""
+    spec = importlib.util.spec_from_file_location("db_bridge_folder_under_check", str(ROOT / "tools/db_bridge.py"))
+    bridge_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bridge_mod)
+    with tempfile.TemporaryDirectory() as tree:
+        root = os.path.join(tree, "Mina data")
+        os.makedirs(root)
+        outside = os.path.join(tree, "hemligt.txt")
+        with open(outside, "wb") as fh:
+            fh.write(b"utanfor")
+        servers = []
+
+        def serve(**kw):
+            args = argparse.Namespace(allow_write=False, max_rows=1000, allow_host=None, max_fetch_mb=50, allow_commands=False, allow_edit=False, freecad="", blender="", qgis="", folder="", max_folder_mb=1)
+            for k, v in kw.items():
+                setattr(args, k, v)
+            bridge = bridge_mod.Bridge(args)
+            server = ThreadingHTTPServer(("127.0.0.1", 0), bridge_mod.make_handler(bridge, TOKEN, {"null"}, [None]))
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            servers.append(server)
+            return "http://127.0.0.1:%d" % server.server_address[1]
+
+        try:
+            bare = serve()
+            status, data = call_at(bare, "POST", "/folder/list", {})
+            assert status == 403 and "--folder" in data["error"], (status, data)
+            base = serve(folder=root)
+            status, info = call_at(base, "GET", "/")
+            assert status == 200 and info["folder"]["name"] == "Mina data" and info["folder"]["trash"] == "Papperskorg", info
+            name = "Prov__ds_abc.sqlite"
+            status, data = call_at(base, "POST", "/folder/write", {"name": name, "bytes": b64(b"SQLite format 3\x00prov")})
+            assert status == 200 and data["size"] == 20, (status, data)
+            assert not [f for f in os.listdir(root) if f.startswith(".")], "no temporary file left"
+            status, data = call_at(base, "POST", "/folder/list", {})
+            assert [f["name"] for f in data["files"]] == [name], data
+            status, data = call_at(base, "POST", "/folder/read", {"name": name})
+            assert status == 200 and base64.b64decode(data["bytes"]).startswith(b"SQLite format 3"), data
+            # Never a path: a traversal, a subfolder, an absolute path, a hidden name and the trash itself are refused.
+            for bad in ("../hemligt.txt", "a/b.sqlite", outside, ".dold", "Papperskorg", "..", ""):
+                status, data = call_at(base, "POST", "/folder/read", {"name": bad})
+                assert status == 400, (bad, status, data)
+                status, data = call_at(base, "POST", "/folder/write", {"name": bad, "bytes": b64(b"x")})
+                assert status == 400, (bad, status, data)
+            with open(outside, "rb") as fh:
+                assert fh.read() == b"utanfor", "the file outside is untouched"
+            # Over the limit (1 MB here).
+            status, data = call_at(base, "POST", "/folder/write", {"name": "stor.sqlite", "bytes": b64(b"x" * (1024 * 1024 + 1))})
+            assert status == 413, (status, data)
+            # The trash: purge refuses what is not in it; trash, list it there, restore, trash again and purge.
+            status, data = call_at(base, "POST", "/folder/purge", {"name": name})
+            assert status == 404 and os.path.isfile(os.path.join(root, name)), (status, data)
+            status, data = call_at(base, "POST", "/folder/trash", {"name": name})
+            assert status == 200 and os.path.isfile(os.path.join(root, "Papperskorg", name)) and not os.path.exists(os.path.join(root, name)), data
+            status, data = call_at(base, "POST", "/folder/list", {"trash": True})
+            assert [f["name"] for f in data["files"]] == [name], data
+            status, data = call_at(base, "POST", "/folder/restore", {"name": name})
+            assert status == 200 and os.path.isfile(os.path.join(root, name)), data
+            call_at(base, "POST", "/folder/trash", {"name": name})
+            status, data = call_at(base, "POST", "/folder/purge", {"name": name})
+            assert status == 200 and not os.path.exists(os.path.join(root, "Papperskorg", name)), data
+            # The token is required as for every call.
+            req = urllib.request.Request(base + "/folder/list", data=b"{}", method="POST", headers={"Content-Type": "application/json"})
+            try:
+                urllib.request.urlopen(req, timeout=10)
+                raise AssertionError("no token, yet answered")
+            except urllib.error.HTTPError as err:
+                assert err.code == 401, err.code
+        finally:
+            for server in servers:
+                server.shutdown()
+                server.server_close()
+    print("check_bridge folder: ok")
+
+
 def main():
     if KIND == "drivers":
         return check_drivers()
     if KIND == "edits":
         return check_edits()
+    if KIND == "folder":
+        return check_folder()
     if KIND == "py":
         check_drivers()
         check_edits()
+        check_folder()
     env = dict(os.environ, DATASPATIUM_BRIDGE=BRIDGE, DATASPATIUM_TOKEN=TOKEN, PYTHONIOENCODING="utf-8")
     ps = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools/db-bridge.ps1"), "-Token", TOKEN]
     if KIND == "ps":

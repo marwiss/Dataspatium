@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/datasets', ['engines/sqlite', 'platform/storage/idb', 'data/types', 'platform/sync'], (sqlite, idb, types, sync) => {
+  D.define('data/datasets', ['engines/sqlite', 'platform/storage/idb', 'data/types', 'platform/sync', 'platform/storage/places'], (sqlite, idb, types, sync, places) => {
     /** @type {Map<string, {engine: any, meta: any, columns: any[]}>} */
     const openHandles = new Map();
     const listeners = new Set();
@@ -225,7 +225,9 @@
         const bytes = await handle.engine.export();
         handle.meta.byteSize = bytes.byteLength;
         const record = snapshot();
-        await idb.saveBlob('ds:' + handle.meta.id, bytes);
+        // A dataset that lives in a place (a folder on the computer, platform/storage/places) is written there, never into the browser.
+        if (handle.meta.place) await places.write(handle.meta.place, handle.meta.placeFile, bytes);
+        else await idb.saveBlob('ds:' + handle.meta.id, bytes);
         // Removed meanwhile: the catalogue entry must not come back without its file.
         if (handle.removed) return record;
         await idb.putDataset(record);
@@ -275,8 +277,7 @@
     async function openHandle(id) {
       const record = healRecord(await idb.getDataset(id));
       if (!record) throw new Error('Dataset not found: ' + id);
-      const bytes = await idb.loadBlob('ds:' + id);
-      if (!bytes) throw new Error('Dataset file missing: ' + id);
+      const bytes = await storedFile(record);
       const engine = await newEngine(bytes);
       const columns = await readColumns(engine);
       const handle = { engine, meta: Object.assign({}, record), columns };
@@ -291,9 +292,14 @@
     async function bytesOf(id) {
       const open = openHandles.get(id);
       if (open) return open.engine.export();
-      const bytes = await idb.loadBlob('ds:' + id);
-      if (!bytes) throw new Error('Dataset file missing: ' + id);
-      return bytes;
+      return storedFile(healRecord(await idb.getDataset(id)) || { id });
+    }
+    /** A dataset's stored file: in its place (a folder, read there) or in the browser. @param {any} record */
+    async function storedFile(record) {
+      const got = record.place ? await places.read(record.place, record.placeFile) : await idb.loadBlob('ds:' + record.id);
+      if (!got) throw new Error('Dataset file missing: ' + record.id);
+      // The engine takes an ArrayBuffer of its own (it is transferred to the worker).
+      return got instanceof Uint8Array ? got.buffer.slice(got.byteOffset, got.byteOffset + got.byteLength) : got;
     }
 
     /** The fields of _columns. description and unit came in 1.9 and value_labels in 1.15; older files (and files written
@@ -673,6 +679,14 @@
     }
 
     async function remove(id, options = {}) {
+      // A place's file is removed for good only from the place's own trash; one not in it goes there first.
+      const placed = await idb.getDataset(id);
+      if (placed && placed.place) {
+        try {
+          if (!placed.trashed) await places.trash(placed.place, placed.placeFile);
+          await places.purge(placed.place, placed.placeFile);
+        } catch (err) { D.log('datasets', 'place file not removed', err); }
+      }
       const pending = saveTimers.get(id);
       if (pending) { clearTimeout(pending); saveTimers.delete(id); }
       const handle = openHandles.get(id);
@@ -712,6 +726,7 @@
         if (pending) { clearTimeout(pending); saveTimers.delete(id); await save(id); }
         const record = await get(id);
         if (!record || record.trashed) continue;
+        if (record.place) await places.trash(record.place, record.placeFile);
         const next = await mark(id, { at, batch, folder: record.folder || '', root: normalizeFolder(options.root) });
         if (!next) continue;
         out.push(next);
@@ -726,6 +741,7 @@
       for (const id of ids) {
         const record = await get(id);
         if (!record || !record.trashed) continue;
+        if (record.place) await places.trash(record.place, record.placeFile, true);
         const next = await mark(id, null);
         if (!next) continue;
         out.push(next);
@@ -800,7 +816,11 @@
       for (const required of ['data', '_columns', '_meta', '_log']) if (!names.includes(required)) { engine.terminate(); throw new Error('Not a Dataspatium dataset (missing table ' + required + ')'); }
       const metaRows = await engine.exec('select key, value from _meta');
       const meta = Object.assign(rowsToMeta(metaRows[0] ? metaRows[0].values : []), overrides);
-      if (!meta.id || (await idb.getDataset(meta.id))) meta.id = newId();
+      if (!meta.id || (await idb.getDataset(meta.id))) {
+        // A dataset adopted from a place keeps its id only when it is free; another id needs another file name there.
+        meta.id = newId();
+        if (meta.place) meta.placeFile = places.fileNameFor(meta);
+      }
       await engine.run('insert or replace into _meta (key, value) values (?, ?)', ['id', meta.id]);
       meta.shortName = await uniqueShortName(meta.shortName || meta.name, meta.id);
       await engine.run('insert or replace into _meta (key, value) values (?, ?)', ['shortName', meta.shortName]);
@@ -844,12 +864,78 @@
 
     function close(id) { const h = openHandles.get(id); if (h) { h.engine.terminate(); openHandles.delete(id); } }
 
+    // ---- storage places (F169 c): a dataset that lives in a folder on the computer -------------------------------------------
+    /**
+     * Move a dataset to a place (a folder, platform/storage/places) or back into the browser (null). Its file is written in the
+     * new place first; then the old copy goes: from the browser's store, or into the old place's own trash. Its versions stay in
+     * the browser. @param {string} id @param {string|null} placeId @returns {Promise<any>} the record
+     */
+    async function moveToPlace(id, placeId) {
+      const pending = saveTimers.get(id);
+      if (pending) { clearTimeout(pending); saveTimers.delete(id); await save(id); }
+      const record = await get(id);
+      if (!record) throw new Error('Dataset not found: ' + id);
+      if ((record.place || null) === (placeId || null)) return record;
+      const bytes = await bytesOf(id);
+      return sync.withLock('ds:' + id, async () => {
+        const next = Object.assign({}, record);
+        if (placeId) {
+          next.place = placeId; next.placeFile = places.fileNameFor(record);
+          await places.write(placeId, next.placeFile, bytes);
+        } else {
+          delete next.place; delete next.placeFile;
+          await idb.saveBlob('ds:' + id, bytes);
+        }
+        await idb.putDataset(next);
+        if (record.place) await places.trash(record.place, record.placeFile).catch((err) => D.log('datasets', 'old place file left', err));
+        else await idb.deleteBlob('ds:' + id).catch(() => {});
+        const open = openHandles.get(id);
+        if (open) { if (placeId) { open.meta.place = next.place; open.meta.placeFile = next.placeFile; } else { delete open.meta.place; delete open.meta.placeFile; } }
+        // 'moved': the lists are read again, so that every mode sees where the dataset lives now.
+        notify('moved', next);
+        sync.broadcast('datasets', 'saved', { id });
+        return next;
+      });
+    }
+    /** Forget a place's datasets: they leave the workspace's list, their files stay in the folder. @param {string} placeId */
+    async function forgetPlace(placeId) {
+      for (const d of await idb.listDatasets()) {
+        if (d.place !== placeId) continue;
+        close(d.id);
+        await sync.withLock('ds:' + d.id, () => idb.deleteDataset(d.id));
+        notify('deleted', { id: d.id });
+      }
+    }
+    /** Copy a dataset into a place (or into the browser with null): a copy under a new id, the original left as it is. */
+    async function copyToPlace(id, placeId) {
+      const copy = await duplicate(id);
+      return placeId ? moveToPlace(copy.id, placeId) : copy;
+    }
+    /**
+     * The datasets a place holds that the workspace does not know yet (the folder opened on another computer): each file
+     * `<name>__<id>.dataspatium.sqlite` at its top level, read where it lies (what lies in the folder's trash stays there).
+     * @param {string} placeId @returns {Promise<any[]>} the records added
+     */
+    async function adoptPlace(placeId) {
+      const known = new Set((await idb.listDatasets()).map((d) => d.id));
+      const out = [];
+      for (const f of await places.list(placeId)) {
+        const fileId = places.idOf(f.name);
+        if (!fileId || known.has(fileId)) continue;
+        const u8 = await places.read(placeId, f.name);
+        const meta = await importBytes(u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength), { place: placeId, placeFile: f.name }, { quiet: true });
+        known.add(meta.id); out.push(meta);
+      }
+      if (out.length) notify('created', out[0]);
+      return out;
+    }
+
     return {
       contentMarker, notify, create, list, get, ensureOpen, query, count, columnStats, log, appendLog, writeColumns, refreshCounts, save, scheduleSave, flushSaves, hasPendingSaves,
       replaceBytes, rebuild, snapshot, listVersions, restoreVersion, deleteVersion, compareVersion, createFromQuery, copyInto, appendRows,
       createEmpty, appendImportRows, finishImport, abortImport,
       shortNameFrom, uniqueShortName, validateShortName, ensureShortNames, bytesOf, version, normalizeFolder, normalizeTags, folderPaths, KINDS,
-      updateMeta, remove, trash, restore, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, close, subscribe, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
+      updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, close, subscribe, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
     };
   });
 })();

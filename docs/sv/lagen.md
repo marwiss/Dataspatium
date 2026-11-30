@@ -125,6 +125,23 @@ lägen utom Inhämta, men den ändras bara i Hantera. I Hantera öppnar ett klic
 arbetsytans sida. Datan lagras i webbläsarens databas på den här datorn och följer inte med till en annan dator eller
 en annan webbläsare, utom genom en säkerhetskopia, ett paket eller en portabel mapp.
 
+**Platser utanför webbläsaren.** En datamängd kan också ligga i en mapp på datorn och läsas och sparas där den ligger. Tryck på
+mappknappen vid *Webbläsaren* (eller *Lägg till plats: mapp på datorn* i dess snabbmeny). I Edge och Chrome väljer du mappen
+själv; webbläsaren minns den men frågar efter en omladdning om appen får använda den igen: tryck då på nyckeln vid platsen
+(*Ge åtkomst*). Där mappåtkomst saknas (Firefox) används bryggans mapp: starta bryggan med `--folder` och mappen, anslut den
+under Inhämta › *Databas via bryggan* och lägg till platsen; sidan kan aldrig ange en sökväg, bara filnamn i den mappen. Platsen
+står i trädet bredvid *Webbläsaren* med en egen *Arbetsyta* och en egen *Papperskorg*.
+
+- Varje datamängd är en SQLite-fil i mappen, `<namn>__<id>.dataspatium.sqlite`, samma fil som appen annars har i webbläsaren,
+  med originalfilerna inuti. Mappen kan därför öppnas på en annan dator: lägg till den som plats där, så läses dess
+  datamängder in där de ligger.
+- *Flytta till …* och *Kopiera till …* i en datamängds snabbmeny flyttar eller kopierar den mellan *Webbläsaren* och platsen.
+  Det som flyttas ut ur en mapp läggs i mappens papperskorg. Versionerna ligger kvar i webbläsaren.
+- *Ta bort* flyttar filen till mappens egen papperskorg, undermappen `Papperskorg`, aldrig till webbläsarens. Bara det som
+  ligger där tas bort för gott.
+- *Glöm platsen* tar bort platsen och dess datamängder ur listan; filerna ligger kvar i mappen.
+- Statusraden säger var den valda datamängden ligger. Inget hämtas från nätet, och inga nycklar skrivs i mappen.
+
 **Papperskorgen.** *Ta bort* flyttar datamängder och hela mappar med allt i dem till papperskorgen, utan någon fråga.
 Datan ligger kvar, märkt med när den togs bort och var den låg. Loggen säger vad som flyttades, och *Ångra* i
 meddelandet lägger tillbaka allt på samma plats. I papperskorgen står varje borttagen mapp med det den innehöll och varje

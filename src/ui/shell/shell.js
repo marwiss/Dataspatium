@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/shell', ['ui/components', 'ui/base', 'ui/icons', 'ui/basic', 'ui/overlays', 'ui/theme', 'ui/state', 'ui/dataset-list', 'data/datasets', 'data/workspace', 'io/import', 'io/export', 'platform/files', 'platform/storage/idb', 'ui/command-palette', 'ui/course', 'data/selection', 'platform/tier'], (_components, base, icons, basic, overlays, theme, stateMod, datasetList, datasets, workspace, importer, exporter, files, idb, paletteMod, courseMod, selectionMod, tier) => {
+  D.define('ui/shell', ['ui/components', 'ui/base', 'ui/icons', 'ui/basic', 'ui/overlays', 'ui/theme', 'ui/state', 'ui/dataset-list', 'data/datasets', 'data/workspace', 'io/import', 'io/export', 'platform/files', 'platform/storage/idb', 'ui/command-palette', 'ui/course', 'data/selection', 'platform/tier', 'platform/storage/places'], (_components, base, icons, basic, overlays, theme, stateMod, datasetList, datasets, workspace, importer, exporter, files, idb, paletteMod, courseMod, selectionMod, tier, places) => {
       const { h, t, i18n, replace } = base;
       const MODES = ['inhamta', 'hantera', 'soka', 'bearbeta', 'kontrollera', 'analysera', 'visualisera', 'exportera', 'dela'];
       const MODE_ICONS = { inhamta: 'download', hantera: 'database', soka: 'text-search', bearbeta: 'wand-sparkles', kontrollera: 'list-checks', analysera: 'terminal', visualisera: 'chart-column', exportera: 'file-output', dela: 'share-2' };
@@ -317,7 +317,10 @@
         updateDatasetSummary(state) {
           const ds = state.datasets.find((d) => d.id === state.selectedId);
           // Collections are counted in their own units (documents and pages, pictures), tables in rows.
-          this.datasetEl.textContent = ds ? `${ds.shortName || ds.name} · ${ds.kind === 'document' || ds.kind === 'images' ? datasetList.kindSummary(ds) : t('common.rows', { n: i18n.formatNumber(ds.rowCount || 0) })}` : '';
+          // Where the dataset lives: the browser, or a place beyond it (a folder on the computer, platform/storage/places).
+          const where = ds ? (ds.place ? ((places.get(ds.place) || {}).name || t('places.unknown')) : t('datasets.place.browser')) : '';
+          this.datasetEl.textContent = ds ? `${ds.shortName || ds.name} · ${ds.kind === 'document' || ds.kind === 'images' ? datasetList.kindSummary(ds) : t('common.rows', { n: i18n.formatNumber(ds.rowCount || 0) })} · ${where}` : '';
+          if (ds) this.datasetEl.setAttribute('data-status-place', ds.place || 'browser'); else this.datasetEl.removeAttribute('data-status-place');
           this.datasetEl.hidden = !ds;
         }
 

@@ -32,7 +32,7 @@ Usage:
 Options: --port N (0 = random), --token T (default random), --allow-write, --max-rows N (default 100000),
   --allow-origin O (repeatable; default "null" and https://marwiss.github.io; localhost origins are always allowed),
   --allow-host H (repeatable; the hosts /fetch may reach, none by default), --max-fetch-mb N (default 50),
-  --allow-edit, --freecad PATH, --blender PATH, --qgis PATH.
+  --allow-edit, --freecad PATH, --blender PATH, --qgis PATH, --folder PATH, --max-folder-mb N (default 512).
 
 Protocol (JSON): GET / (info), GET /sources, POST /tables {source}, POST /columns {source, table},
   POST /rows {source, table, limit, filter, projection}, POST /query {source, sql, limit, approved}, GET /log, GET or POST /stop,
@@ -40,6 +40,9 @@ Protocol (JSON): GET / (info), GET /sources, POST /tables {source}, POST /column
   With --allow-edit: POST /edit {app: freecad|bonsai|qgis, name, bytes (base64), styles (qgis only: [{layer, qml}])} -> the
   edit's state, GET /edit/<id> -> {id, app, name, path, state: open|closed, closedBy, saves, mtime, size}, GET /edit/<id>/file
   -> {name, saves, mtime, size, wal, bytes (base64)}, POST /edit/<id>/close. Without the flag these answer 403.
+  With --folder PATH (a storage place for the app's datasets): POST /folder/list {trash}, /folder/read {name, trash},
+  /folder/write {name, bytes (base64)}, /folder/trash {name}, /folder/restore {name}, /folder/purge {name} (only from the
+  trash). A name is a file name in the folder, never a path. Without the flag these answer 403.
 A source is {kind: sqlite|dsn|odbc|access|excel, ...} with path, dsn, user, password or connectionString, or
 {kind: mysql|mariadb|postgres|oracle, host, port, database, user, password} with tls (mysql, mariadb: disabled, preferred,
 required, verify_ca, verify_identity; oracle: disabled, verify_identity) or sslmode (postgres: disable, prefer, require,
@@ -95,6 +98,8 @@ def parse_args():
     p.add_argument("--freecad", default="", help="FreeCAD's program file, when it is not in its usual place")
     p.add_argument("--blender", default="", help="Blender's program file (with Bonsai), when it is not in its usual place")
     p.add_argument("--qgis", default="", help="QGIS's program file (qgis-bin.exe on Windows), when it is not in its usual place")
+    p.add_argument("--folder", default="", help="a folder on this computer where the app may keep datasets (a storage place); the page never names a path")
+    p.add_argument("--max-folder-mb", type=int, default=512, help="the largest file the app may write to the folder")
     return p.parse_args()
 
 
@@ -1227,6 +1232,84 @@ class Edits:
             pass
 
 
+# ---- a folder on this computer as a storage place for the app (--folder) ----
+class Folder:
+    """The folder given with --folder: the app lists, reads and writes its datasets' files at its top level, moves them into its own
+    trash (the subfolder Papperskorg) and back, and removes them for good only from there. A name is a file name only (letters,
+    digits, space, . _ - ( )), never a path; nothing outside the folder is reached, and a file is written whole or not at all."""
+    TRASH = "Papperskorg"
+    NAME = re.compile(r"^[\w .()\-]{1,160}$")
+
+    def __init__(self, root, max_mb):
+        self.root = os.path.realpath(os.path.abspath(root))
+        if not os.path.isdir(self.root):
+            raise SystemExit("--folder: mappen finns inte: " + root)
+        self.max_bytes = max(1, int(max_mb or 512)) * 1024 * 1024
+        self.lock = threading.Lock()
+
+    def shown(self):
+        return {"name": os.path.basename(self.root.rstrip("\\/")) or self.root, "trash": self.TRASH, "maxMb": self.max_bytes // (1024 * 1024)}
+
+    def path(self, name, trash=False):
+        name = str(name or "")
+        if not self.NAME.match(name) or name.startswith(".") or name in (".", "..") or name == self.TRASH:
+            raise Refused(400, "Ogiltigt filnamn: bara ett namn i mappen, ingen sökväg")
+        base = os.path.join(self.root, self.TRASH) if trash else self.root
+        full = os.path.realpath(os.path.join(base, name))
+        if os.path.dirname(full) != os.path.realpath(base):
+            raise Refused(400, "Filen ligger utanför mappen")
+        return full
+
+    def list(self, trash=False):
+        base = os.path.join(self.root, self.TRASH) if trash else self.root
+        out = []
+        if os.path.isdir(base):
+            for name in sorted(os.listdir(base)):
+                full = os.path.join(base, name)
+                if os.path.isfile(full) and not os.path.islink(full) and self.NAME.match(name) and not name.startswith("."):
+                    st = os.stat(full)
+                    out.append({"name": name, "size": st.st_size, "mtime": int(st.st_mtime * 1000)})
+        return 200, {"files": out}
+
+    def read(self, name, trash=False):
+        full = self.path(name, trash)
+        if not os.path.isfile(full):
+            return 404, {"error": "Filen finns inte: " + name}
+        if os.path.getsize(full) > self.max_bytes:
+            return 413, {"error": "Filen är större än %d MB" % (self.max_bytes // (1024 * 1024))}
+        with open(full, "rb") as fh:
+            return 200, {"name": name, "bytes": base64.b64encode(fh.read()).decode("ascii")}
+
+    def write(self, name, data):
+        full = self.path(name)
+        raw = base64.b64decode(str(data or ""), validate=True)
+        if len(raw) > self.max_bytes:
+            return 413, {"error": "Filen är större än %d MB" % (self.max_bytes // (1024 * 1024))}
+        tmp = os.path.join(self.root, "." + os.path.basename(full) + ".skrivs")
+        with self.lock:
+            with open(tmp, "wb") as fh:
+                fh.write(raw)
+            os.replace(tmp, full)
+        return 200, {"name": name, "size": len(raw)}
+
+    def move(self, name, to_trash):
+        src = self.path(name, not to_trash)
+        dst = self.path(name, to_trash)
+        if not os.path.isfile(src):
+            return 404, {"error": "Filen finns inte: " + name}
+        with self.lock:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            os.replace(src, dst)
+        return 200, {"name": name, "trash": to_trash}
+
+    def purge(self, name):
+        full = self.path(name, True)
+        if not os.path.isfile(full):
+            return 404, {"error": "Filen finns inte i papperskorgen: " + name}
+        os.remove(full)
+        return 200, {"name": name, "purged": True}
+
+
 class Bridge:
     def __init__(self, args):
         self.allow_write = args.allow_write
@@ -1235,6 +1318,7 @@ class Bridge:
         self.max_fetch = max(1, int(getattr(args, "max_fetch_mb", 50) or 50)) * 1024 * 1024
         self.commands = Commands() if getattr(args, "allow_commands", False) else None
         self.edits = Edits({"freecad": getattr(args, "freecad", ""), "bonsai": getattr(args, "blender", ""), "qgis": getattr(args, "qgis", "")}) if getattr(args, "allow_edit", False) else None
+        self.folder = Folder(args.folder, getattr(args, "max_folder_mb", 512)) if getattr(args, "folder", "") else None
         self.log = []
         self.lock = threading.Lock()
 
@@ -1302,7 +1386,7 @@ class Bridge:
     def info(self):
         return {"name": "Dataspatium-databasbrygga", "version": VERSION, "platform": sys.platform, "allowWrite": self.allow_write, "kinds": kinds(), "maxRows": self.max_rows, "pyodbc": bool(pyodbc),
                 "drivers": {k: d.describe() for d in DRIVERS + [MONGO] for k in d.kinds}, "commands": bool(self.commands), "fetch": True, "allowHosts": self.allow_hosts,
-                "edit": self.edits.shown() if self.edits else False}
+                "edit": self.edits.shown() if self.edits else False, "folder": self.folder.shown() if self.folder else False}
 
     def fetch(self, request):
         """POST /fetch: the go-between. The log has the host and the path, never the query, headers or body."""
@@ -1580,6 +1664,31 @@ def make_handler(bridge, token, allow_origins, server_box):
                     if int(self.headers.get("Content-Length") or 0) > Edits.MAX_MB * 1024 * 1024 * 4 // 3 + 1024:
                         self.send_json(413, {"error": "Filen är större än %d MB" % Edits.MAX_MB})
                         return
+                if self.path.startswith("/folder/"):
+                    if not bridge.folder:
+                        self.send_json(403, {"error": "Bryggan startades utan --folder: den har ingen mapp för appen"})
+                        return
+                    if int(self.headers.get("Content-Length") or 0) > bridge.folder.max_bytes * 4 // 3 + 4096:
+                        self.send_json(413, {"error": "Filen är större än %d MB" % (bridge.folder.max_bytes // (1024 * 1024))})
+                        return
+                    b = self.body()
+                    action = self.path[len("/folder/"):]
+                    f = bridge.folder
+                    if action == "list":
+                        self.send_json(*f.list(bool(b.get("trash"))))
+                    elif action == "read":
+                        self.send_json(*f.read(b.get("name"), bool(b.get("trash"))))
+                    elif action == "write":
+                        self.send_json(*f.write(b.get("name"), b.get("bytes")))
+                    elif action == "trash":
+                        self.send_json(*f.move(b.get("name"), True))
+                    elif action == "restore":
+                        self.send_json(*f.move(b.get("name"), False))
+                    elif action == "purge":
+                        self.send_json(*f.purge(b.get("name")))
+                    else:
+                        self.send_json(404, {"error": "Okänd sökväg " + self.path})
+                    return
                 b = self.body()
                 limit = min(int(b.get("limit") or bridge.max_rows), bridge.max_rows)
                 if self.path == "/edit":
@@ -1657,6 +1766,8 @@ def main():
         found = ", ".join("%s: %s" % (PROGRAMS[app]["label"], path or "hittades inte (%s)" % PROGRAMS[app]["flag"]) for app, path in bridge.edits.programs.items())
         print("Redigering TILLÅTEN (--allow-edit): appen kan öppna en modell i FreeCAD eller Blender med Bonsai, och en plan eller kartlager i QGIS. " + found)
         print("Arbetsmapp: " + bridge.edits.root)
+    if bridge.folder:
+        print("Lagringsplats (--folder): appen kan spara datamängder i " + bridge.folder.root + " och flytta dem till dess undermapp " + Folder.TRASH + ".")
     if not pyodbc:
         print("pyodbc saknas: ODBC-källor kräver det (pip install pyodbc).")
     missing = [d for d in DRIVERS + [MONGO] if d.load() is None]

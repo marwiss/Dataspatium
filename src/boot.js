@@ -175,6 +175,7 @@
     'src/platform/storage/files.js',
     'src/platform/text.js',
     'src/platform/storage/folder-store.js',
+    'src/platform/storage/places.js',
     'src/platform/storage/github-store.js',
     // Engines
     'src/engines/sqlite/sqlite-worker.js',

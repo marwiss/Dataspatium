@@ -29,7 +29,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/dataset-list', ['ui/base', 'ui/icons', 'ui/basic', 'ui/tree', 'ui/menu', 'platform/storage/idb', 'platform/storage/folder', 'data/kinds', 'data/datasets', 'data/workspace'], (base, icons, basic, treeMod, menuMod, idb, folderStore, kinds, datasets, workspace) => {
+  D.define('ui/dataset-list', ['ui/base', 'ui/icons', 'ui/basic', 'ui/tree', 'ui/menu', 'platform/storage/idb', 'platform/storage/folder', 'data/kinds', 'data/datasets', 'data/workspace', 'platform/storage/places', 'ui/overlays'], (base, icons, basic, treeMod, menuMod, idb, folderStore, kinds, datasets, workspace, places, overlays) => {
     const { h, t, i18n, replace } = base;
     /** The mark of a kind; the kinds themselves are described in data/kinds. */
     function kindIcon(kind) { return kinds.of(kind).icon; }
@@ -46,6 +46,14 @@
     /** How they start: the place and the workspace open, the trash closed. Folders in the trash start closed too. */
     const NODE_DEFAULT = { [PLACE]: true, [WORKSPACE_NODE]: true, [TRASH_NODE]: false };
     const SORTS = ['updated', 'name', 'rows'];
+    /**
+     * Storage places beyond the browser (F169 c): each a node beside Webbläsaren with its own Arbetsyta ('pw:' and the place's id) and
+     * Papperskorg ('pt:'). Whether a folder picked in Chromium may be used now is asked of the browser without a question and kept
+     * here; a bridge's folder is never asked at drawing (that would reach the bridge).
+     */
+    const placeState = new Map();
+    const placeAsking = new Set();
+    places.load().catch(() => {});
     /** Folders the user has collapsed; shared by all modes and kept between sessions. */
     const collapsed = new Set();
     /** Folders made with Ny mapp that hold no dataset yet; a folder exists otherwise only through its datasets' paths. */
@@ -69,7 +77,7 @@
       isOpen: (id) => {
         if (id.startsWith('f:')) return !collapsed.has(id.slice(2));
         if (nodeOpen.has(id)) return nodeOpen.get(id);
-        return id in NODE_DEFAULT ? NODE_DEFAULT[id] : !id.startsWith('r:');
+        return id in NODE_DEFAULT ? NODE_DEFAULT[id] : !id.startsWith('r:') && !id.startsWith('pt:');
       },
       setOpen: (id, open) => {
         if (id.startsWith('f:')) { if (open) collapsed.delete(id.slice(2)); else collapsed.add(id.slice(2)); persistCollapsed(); return; }
@@ -321,9 +329,12 @@
       const selected = state.selected;
       const view = state.view;
       const redraw = () => draw(container, state);
-      const all = options.datasets;
-      const trash = options.trash || [];
-      const byId = new Map(all.map((d) => [d.id, d]));
+      // The browser's workspace and trash hold what lives in the browser; a place's datasets are under its own node.
+      const everything = options.datasets;
+      const all = everything.filter((d) => !d.place);
+      const trash = (options.trash || []).filter((d) => !d.place);
+      const placeTrash = (options.trash || []).filter((d) => d.place);
+      const byId = new Map(everything.map((d) => [d.id, d]));
       const marks = folders.list();
       const full = buildTree(all, marks);
       const knownFolders = new Set(folderPathsOf(full));
@@ -477,7 +488,7 @@
         const bar = rest.indexOf('|');
         return { ids: [], roots: [{ batch: rest.slice(0, bar), path: rest.slice(bar + 1) }] };
       }
-      const inTrash = (key) => key === TRASH_NODE || key.startsWith('x:') || key.startsWith('r:');
+      const inTrash = (key) => key === TRASH_NODE || key.startsWith('x:') || key.startsWith('r:') || key.startsWith('pt:');
       const hasTrash = trash.length > 0 || folders.trashed().length > 0;
       function doRestore(u) { if (actions && actions.restore && u) run(() => actions.restore(u)); }
       function doPurge(u) { if (actions && actions.purge && u) run(() => actions.purge(u)); }
@@ -568,8 +579,12 @@
       }
       /** The snabbmeny: the tools, on the row pressed (or on the checked items when it is one of them). */
       function menuOf(node) {
-        if (!actions || node.id === 'new' || node.id === PLACE) return [];
+        if (!actions || node.id === 'new') return [];
+        if (node.id === PLACE) return [{ id: 'add-place', label: t('places.add.folder'), icon: 'folder-plus', onSelect: doAddPlace }];
         const key = node.id;
+        const placeId = key.startsWith('p:') ? key.slice(2) : key.startsWith('pw:') ? key.slice(3) : '';
+        if (placeId && places.get(placeId)) return [{ id: 'forget-place', label: t('places.forget'), icon: 'x', onSelect: () => doForgetPlace(placeId) }];
+        if (key.startsWith('pt:')) return [];
         if (key === TRASH_NODE) return hasTrash && actions.empty ? [{ id: 'empty-trash', label: t('datasets.trash.empty.action'), icon: 'trash-2', danger: true, onSelect: doEmpty }] : [];
         const tu = trashUnitOf(key);
         if (tu) {
@@ -593,9 +608,62 @@
           { id: 'copy', label: t('common.copy'), icon: 'copy', hint: 'Ctrl+C', onSelect: () => doClip('copy', u) },
           { id: 'paste', label: t('datasets.tree.paste'), icon: 'clipboard-paste', hint: 'Ctrl+V', disabled: !clipboard, onSelect: () => doPaste(key) },
           { id: 'move', label: t('tree.move.to'), icon: 'folder-input', onSelect: () => openMove(u) },
+          ...placeItems(u),
           { separator: true },
           { id: 'delete', label: t('common.delete'), icon: 'trash-2', hint: 'Delete', danger: true, onSelect: () => doRemove(u) },
         ];
+      }
+      /** Move or copy the datasets to another place: the browser or a folder (F169 c). */
+      function placeItems(u) {
+        if (!u.ids.length) return [];
+        const from = new Set(u.ids.map((id) => (byId.get(id) || {}).place || ''));
+        const targets = [{ id: '', name: t('datasets.place.browser') }].concat(places.known());
+        const out = [];
+        for (const pl of targets) {
+          if (from.size === 1 && from.has(pl.id)) continue;
+          out.push({ id: 'place-move-' + (pl.id || 'browser'), label: t('places.move.to', { name: pl.name }), icon: pl.id ? 'hard-drive' : 'globe', onSelect: () => doPlace(u.ids, pl.id || null, false) });
+          out.push({ id: 'place-copy-' + (pl.id || 'browser'), label: t('places.copy.to', { name: pl.name }), icon: 'copy', onSelect: () => doPlace(u.ids, pl.id || null, true) });
+        }
+        return out.length && places.known().length ? [{ separator: true }].concat(out) : [];
+      }
+      function doPlace(ids, placeId, copy) {
+        run(async () => {
+          try {
+            for (const id of ids) { if (copy) await datasets.copyToPlace(id, placeId); else await datasets.moveToPlace(id, placeId); }
+            overlays.toast.show(t(copy ? 'places.copied' : 'places.moved', { n: ids.length, name: placeId ? (places.get(placeId) || {}).name : t('datasets.place.browser') }), { kind: 'ok' });
+          } catch (err) { overlays.toast.show(String((err && err.message) || err), { kind: 'error' }); }
+        });
+      }
+      /** Lägg till plats → Mapp på datorn: a folder picked (Chromium), else the bridge's folder; what the folder holds is read in. */
+      function doAddPlace() {
+        run(async () => {
+          try {
+            const o = await places.offers();
+            if (!o.fsa && !o.bridge) { overlays.toast.show(t(o.reason || 'places.err.none'), { kind: 'warn', timeout: 12000 }); return; }
+            const pl = o.fsa ? await places.addFsa() : await places.addBridge();
+            const added = await datasets.adoptPlace(pl.id);
+            overlays.toast.show(t('places.added', { name: pl.name, n: added.length }), { kind: 'ok' });
+          } catch (err) { if (!(err && err.name === 'AbortError')) overlays.toast.show(String((err && err.message) || err), { kind: 'error' }); }
+        });
+      }
+      /** Access to a folder again after a reload (Chromium asks), then what it holds that is new is read in. */
+      function doAskPlace(id) {
+        run(async () => {
+          try {
+            placeState.set(id, await places.ask(id));
+            if (placeState.get(id) === 'granted') await datasets.adoptPlace(id);
+          } catch (err) { overlays.toast.show(String((err && err.message) || err), { kind: 'error' }); }
+        });
+      }
+      /** Glöm platsen: the place and its datasets leave the list; the files stay in the folder. */
+      function doForgetPlace(id) {
+        run(async () => {
+          const pl = places.get(id);
+          if (!pl || !(await overlays.dialog.confirm(t('places.forget.confirm', { name: pl.name }), { title: t('places.forget') }))) return;
+          await datasets.forgetPlace(id);
+          await places.forget(id);
+          placeState.delete(id);
+        });
       }
 
       // ---- the tree's rows ----
@@ -670,11 +738,32 @@
         trailing: actions && actions.empty && hasTrash ? basic.button({ label: t('datasets.trash.empty.action'), icon: 'trash-2', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('datasets.trash.empty.tip'), 'data-empty-trash': '', disabled: state.busy, onClick: doEmpty }) : null,
       }, fixed);
       const folderPlace = place.kind === 'folder';
+      // The places beyond the browser, each with its own Arbetsyta and Papperskorg.
+      const placeNodes = places.known().map((pl) => {
+        if (pl.kind === 'fsa' && !placeState.has(pl.id) && !placeAsking.has(pl.id)) {
+          placeAsking.add(pl.id);
+          places.state(pl.id).then((st) => { placeState.set(pl.id, st); placeAsking.delete(pl.id); redraw(); }).catch(() => placeAsking.delete(pl.id));
+        }
+        const st = placeState.get(pl.id) || '';
+        const mine = sortDatasets(everything.filter((d) => d.place === pl.id && (!needle || d.name.toLowerCase().includes(needle))), state.sort).map(datasetNode);
+        const bin = placeTrash.filter((d) => d.place === pl.id).map((d) => trashDatasetNode(d, true));
+        const needs = st === 'prompt' || st === 'denied';
+        return Object.assign({
+          id: 'p:' + pl.id, label: pl.name, sub: [t('places.sub.' + pl.kind), needs ? t('places.state.prompt') : st === 'missing' ? t('places.state.missing') : ''].filter(Boolean).join(' · '),
+          icon: 'hard-drive', iconOpen: 'hard-drive', droppable: false, rowAttrs: { 'data-node': 'place', 'data-place': pl.kind, 'data-place-id': pl.id },
+          trailing: needs && actions ? basic.button({ label: t('places.ask'), icon: 'key-round', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('places.ask.tip', { name: pl.name }), 'data-place-ask': pl.id, disabled: state.busy, onClick: () => doAskPlace(pl.id) }) : null,
+          children: [
+            Object.assign({ id: 'pw:' + pl.id, label: workspaceName, icon: 'database', iconOpen: 'database', count: mine.length, children: mine, droppable: false, rowAttrs: { 'data-node': 'place-workspace', 'data-place-id': pl.id } }, fixed),
+            Object.assign({ id: 'pt:' + pl.id, label: t('datasets.trash'), icon: 'trash-2', iconOpen: 'trash-2', children: bin, droppable: false, sub: bin.length ? t('places.trash.sub', { n: i18n.formatNumber(bin.length) }) : t('datasets.trash.none'), rowAttrs: { 'data-node': 'place-trash', 'data-place-id': pl.id } }, fixed),
+          ],
+        }, fixed);
+      });
       const nodes = [Object.assign({
         id: PLACE, label: folderPlace ? place.name : t('datasets.place.browser'), sub: t(folderPlace ? 'datasets.place.folder.sub' : 'datasets.place.browser.sub'),
         icon: folderPlace ? 'hard-drive' : 'globe', iconOpen: folderPlace ? 'hard-drive' : 'globe', children: [workspaceNode, trashNode], droppable: false,
         rowAttrs: { 'data-node': 'place', 'data-place': place.kind }, opens: !!options.workspaceId,
-      }, fixed)];
+        trailing: actions ? basic.button({ label: t('places.add.folder'), icon: 'folder-plus', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('places.add.tip'), 'data-place-add': '', disabled: state.busy, onClick: doAddPlace }) : null,
+      }, fixed)].concat(placeNodes);
 
       items.push(view.el);
       if (status) items.push(status);
@@ -710,6 +799,7 @@
           const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
           const letter = e.key.length === 1 ? e.key.toLowerCase() : '';
           const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+          if (key.startsWith('pt:') || key.startsWith('p:pl_') || key.startsWith('pw:')) return false;
           if (inTrash(key)) {
             if (!(e.key === 'Delete' && plain)) return false;
             if (key === TRASH_NODE) doEmpty(); else doPurge(trashUnitOf(key));
