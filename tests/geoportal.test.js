@@ -167,7 +167,7 @@
         button(0, t('geoportal.map')).click();
         await waitFor(() => tiles.length, 8000, 'the WMS layer made');
         assert.deepEqual(tiles.map((x) => [x.url, x.layers]), [[BASE + '/wms', 'stat:Handelsomraden_2020']]);
-        assert.ok(card(0).querySelector('[data-geoportal-map] .leaflet-container, [data-geoportal-map].leaflet-container'), 'a map in the card');
+        assert.ok(card(0).querySelector('[data-geoportal-map].dm-ol .ol-viewport'), 'a map in the card');
         assert.ok(asked.some((a) => a.purpose === 'basemaps' && a.perHost && a.host === 'tests'), 'the map asks for the host: ' + JSON.stringify(asked));
         // SMHI's WMS shuts the browser out: the bridge's words and a way to the bridge.
         button(3, t('geoportal.map')).click();

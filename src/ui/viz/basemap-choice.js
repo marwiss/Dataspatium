@@ -126,22 +126,6 @@
       images.set(key, result);
       while (images.size > KEEP) { const first = images.keys().next().value; cog.release(images.get(first)); images.delete(first); }
     }
-    /** The image layer on each map, so that a new view replaces the old one. */
-    const layers = new WeakMap();
-    /**
-     * The box to read for a map's view, in degrees [west, south, east, north]: the view, widened around its centre to at least
-     * `minSide` metres a side (the place of a building is read with its surroundings).
-     */
-    function viewBox(map, minSide) {
-      const b = map.getBounds();
-      let box = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
-      if (minSide > 0) {
-        const lat = (box[1] + box[3]) / 2; const lon = (box[0] + box[2]) / 2;
-        const dLat = minSide / 2 / 111320; const dLon = minSide / 2 / (111320 * Math.cos((lat * Math.PI) / 180));
-        box = [Math.min(box[0], lon - dLon), Math.min(box[1], lat - dLat), Math.max(box[2], lon + dLon), Math.max(box[3], lat + dLat)];
-      }
-      return box;
-    }
     const boxKey = (grid, box) => grid + ':' + box.map((v) => v.toFixed(5)).join(',');
 
     /**
@@ -150,7 +134,7 @@
      * person chose the orthophoto or asked for the view). Problems are told in a toast: a missing key with the button that asks
      * for it (then `redraw`), a view that is too large or outside Sweden, a refused consent or file, a file host that wants the
      * Geotorget login (asked in the credentials panel while reading, once a session; then the toast's button asks for it).
-     * @param {any} handle viz/leaflet's handle
+     * @param {any} handle the map's handle in OpenLayers (viz/ol-map, viz/ol-plan: `viewBox`, `pixelsOf`, `showImage`, `alive`)
      * @param {{load?: boolean, minSide?: number, redraw?: () => any, quiet?: boolean}} [opts] quiet: no toasts (the caller says it)
      * @returns {Promise<string>} 'drawn', 'kept', 'idle' (not read without the person's action), 'key', 'large', 'outside', 'none',
      *   'denied', 'login', 'failed', or '' when the map's background is no such orthophoto
@@ -161,10 +145,9 @@
       const preset = await orthophotos.get(id);
       if (!preset) return '';
       const map = handle.map;
-      // A map in OpenLayers (viz/ol-plan) says its view and lays the image itself; a Leaflet map is asked here.
-      const own = typeof handle.showImage === 'function';
-      const grid = (own ? handle.code : handle.crs) === 3006 ? 3006 : 3857;
-      const box = own ? handle.viewBox(opts.minSide || 0) : viewBox(map, opts.minSide || 0);
+      // The map says its view (widened to `minSide` metres a side) and lays the image itself.
+      const grid = handle.code === 3006 ? 3006 : 3857;
+      const box = handle.viewBox(opts.minSide || 0);
       const key = boxKey(grid, box);
       let result = images.get(key) || null;
       let status = result ? 'kept' : 'drawn';
@@ -178,7 +161,7 @@
           return 'key';
         }
         // The output as large as the box on the screen, in the screen's own pixels.
-        const px = own ? handle.pixelsOf(box) : (() => { const nw = map.latLngToContainerPoint([box[3], box[0]]); const se = map.latLngToContainerPoint([box[1], box[2]]); return { w: Math.abs(se.x - nw.x), h: Math.abs(se.y - nw.y) }; })();
+        const px = handle.pixelsOf(box);
         const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
         const busy = opts.quiet ? null : overlays.toast.show(t('ortho.se.loading'), { kind: 'info', timeout: 0 });
         try {
@@ -195,19 +178,11 @@
         remember(key, result);
       }
       // The map may have been closed while the image was read.
-      if (own ? !handle.alive() : (!map._mapPane || !map.getContainer().isConnected)) return status;
+      if (!handle.alive()) return status;
       // Lantmäteriet's terms: the product, © Lantmäteriet, the year, that the image was processed (resampled and placed on the
       // map) and the licence.
       const attribution = orthophotos.attributionHtml(Object.assign({}, preset, { attribution: `${result.attribution}, ${t('ortho.se.processed')}` }));
-      if (own) layers.set(map, handle.showImage(result.url, result.bounds, attribution, t('map.basemap.' + id)));
-      else {
-        const L = /** @type {any} */ (globalThis).L;
-        const old = layers.get(map);
-        if (old) map.removeLayer(old);
-        const layer = L.imageOverlay(result.url, L.latLngBounds(result.bounds[0], result.bounds[1]), { pane: 'tilePane', interactive: false, alt: t('map.basemap.' + id), attribution, className: 'dm-ortho-image' });
-        layer.addTo(map);
-        layers.set(map, layer);
-      }
+      handle.showImage(result.url, result.bounds, attribution, t('map.basemap.' + id));
       shown.set(map, { result, preset });
       handle.info.basemapImage = { years: result.years, resolution: result.resolution, items: result.items.length };
       return status;
@@ -221,7 +196,7 @@
     /**
      * Whether a map shows an orthophoto that can be kept as a raster: the image read for it in Web Mercator (on a map in SWEREF 99
      * TM the image lies in the files' own grid, which a raster's preview is not).
-     * @param {any} handle viz/leaflet's handle @returns {boolean}
+     * @param {any} handle the map's handle @returns {boolean}
      */
     function savable(handle) {
       const x = handle && handle.map ? shown.get(handle.map) : null;
@@ -231,7 +206,7 @@
      * The orthophoto a map shows, kept as a dataset of the kind raster (data/raster fromView): the image already read, with its
      * attribution and licence and without the key, the token or the files' addresses; nothing is read again. Throws
      * `raster.ortho.none` when the map shows none that can be kept.
-     * @param {any} handle viz/leaflet's handle @param {{name?: string}} [opts] @returns {Promise<any>} the new dataset's meta
+     * @param {any} handle the map's handle @param {{name?: string}} [opts] @returns {Promise<any>} the new dataset's meta
      */
     async function saveView(handle, opts = {}) {
       if (!savable(handle)) throw new Error(t('raster.ortho.none'));
@@ -284,6 +259,6 @@
         .sort((a, b) => a.label.localeCompare(b.label));
     }
 
-    return { RASTER, options, ensure, askLogin, keyNotice, notifyKey, isView, drawView, viewBox, savable, saveView, saveButton, rasterChoices };
+    return { RASTER, options, ensure, askLogin, keyNotice, notifyKey, isView, drawView, savable, saveView, saveButton, rasterChoices };
   });
 })();

@@ -167,6 +167,7 @@
       }
       /** The size in screen pixels of a box in degrees. */
       function pixelsOf(box) {
+        if (!map.getPixelFromCoordinate(view.getCenter())) map.renderSync();
         const a = map.getPixelFromCoordinate(toMap([box[0], box[3]])) || [0, 0]; const b = map.getPixelFromCoordinate(toMap([box[2], box[1]])) || [0, 0];
         return { w: Math.abs(b[0] - a[0]), h: Math.abs(b[1] - a[1]) };
       }

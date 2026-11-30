@@ -9,12 +9,13 @@
  * `drawView`, after the consent for API fetches and with the key of the connector lantmateriet-stac); the image shown can be kept
  * as a raster (*Spara ortofotot*). A raster of the workspace that covers the place (a saved orthophoto, a drone's picture) is a
  * background of its own, drawn from its own pictures without the net: nothing is asked or fetched. The background chosen for a
- * place is remembered for its dataset (ui/viz/basemap-memory) and is there again when the person comes back to it.
+ * place is remembered for its dataset (ui/viz/basemap-memory) and is there again when the person comes back to it. The map is
+ * drawn in OpenLayers (viz/ol-map).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/site-map', ['ui/base', 'viz/leaflet', 'data/datasets', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'ui/overlays'], (base, leaflet, datasets, basemapChoice, memory, overlays) => {
+  D.define('ui/bearbeta/site-map', ['ui/base', 'viz/leaflet', 'viz/ol-map', 'data/datasets', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'ui/overlays'], (base, leaflet, olMap, datasets, basemapChoice, memory, overlays) => {
     const { h, t, replace } = base;
     /** Close enough to see a house on an orthophoto. */
     const FIT_ZOOM = 19;
@@ -98,13 +99,15 @@
           // Under the place: a raster's pictures with no background map, or the background map chosen.
           const layers = raster ? [leaflet.rasterLayer(raster), layer] : [layer];
           const chart = { kind: 'map', name: meta.name, map: { layers, basemap: raster ? 'none' : s.basemap, custom: { url: '', attribution: '' }, legend: false, height: HEIGHT } };
-          const hd = await leaflet.render(mapEl, chart, { height: HEIGHT, fitMaxZoom: FIT_ZOOM, tileFactory: options.tileFactory });
+          const hd = await olMap.create(mapEl, chart, { height: HEIGHT, fitMaxZoom: FIT_ZOOM, tileFactory: options.tileFactory });
           if (my !== seq) { hd.finalize(); return; }
           handle = hd;
           // The orthophotos that cover the place (none in Sweden and Norway, whose orthophoto services are not open data), and the
           // rasters of the workspace that do.
-          const b = hd.map.getBounds();
-          const box = { minX: b.getWest(), minY: b.getSouth(), maxX: b.getEast(), maxY: b.getNorth() };
+          // The map measures its box first, so that the view is fitted to the place before it is read.
+          hd.map.updateSize();
+          const [west, south, east, north] = hd.viewBox();
+          const box = { minX: west, minY: south, maxX: east, maxY: north };
           s.orthos = await basemapChoice.options({ box });
           s.rasters = await basemapChoice.rasterChoices(box);
           if (my !== seq) return;

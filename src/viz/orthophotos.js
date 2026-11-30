@@ -114,7 +114,7 @@
     }
     /** The attribution as text: the provider's line and the licence. @param {any} preset */
     function attributionText(preset) { return `${preset.attribution} (${preset.license.name})`; }
-    /** The attribution as HTML for Leaflet's attribution control: escaped text and a link to the licence. @param {any} preset */
+    /** The attribution as HTML for a map's attribution control (OpenLayers, published Leaflet): escaped text and a link to the licence. @param {any} preset */
     function attributionHtml(preset) {
       const esc = text.escapeHtml;
       return `${esc(preset.attribution)} (<a href="${esc(preset.license.url)}" target="_blank" rel="noopener noreferrer">${esc(preset.license.name)}</a>)`;

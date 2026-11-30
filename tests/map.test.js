@@ -34,8 +34,8 @@
   /** The vector layer must really show on the page: as wide on screen as its own width, and with painted pixels. */
   async function assertLayerVisible(assert, canvas, label) {
     const width = canvas.getBoundingClientRect().width;
-    // Leaflet gives its canvas a width of its own; OpenLayers' canvas is as wide as its map.
-    const own = parseFloat(canvas.style.width) || /** @type {HTMLElement} */ (canvas.closest('.dm-ol')).getBoundingClientRect().width;
+    // Leaflet gives its canvas a width of its own; OpenLayers' canvas is as wide as its viewport (the map's box inside its border).
+    const own = parseFloat(canvas.style.width) || /** @type {HTMLElement} */ (canvas.closest('.ol-viewport')).getBoundingClientRect().width;
     assert.ok(Math.abs(width - own) < 1, `${label}: the vector layer is ${Math.round(width)} px wide on screen, its own width is ${own}`);
     const painted = () => { const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data; for (let i = 3; i < data.length; i += 4) if (data[i] > 0) return true; return false; };
     await waitFor(painted, 3000, `${label}: painted features`);
@@ -740,6 +740,16 @@
       const live = await waitFor(() => { const m = /** @type {any} */ (mount.querySelector('.dm-map-preview.dm-ol')); return m && m._dmMap ? m : null; }, 8000, 'the live map');
       assert.equal(live.style.height, '300px', 'the panel\'s map at the chart\'s height');
       await assertLayerVisible(assert, await waitFor(() => live.querySelector('.dm-ol-features canvas'), 5000, 'the features'), 'map panel');
+      // The place of a new building (ui/bearbeta/site-map): in OpenLayers too, at its own height, fitted to the place.
+      const site = D.require('ui/bearbeta/site-map').create({}, { tileFactory: () => { throw new Error('no tiles'); } });
+      mount.appendChild(site.el);
+      site.setDataset(meta.id);
+      /** @type {HTMLDetailsElement} */ (site.el).open = true;
+      await site.draw();
+      const placed = await waitFor(() => site.handle, 8000, 'the place map');
+      assert.ok(placed.map instanceof ol.Map && site.el.querySelector('[data-site-map-view]').style.height === '260px', 'the place map in OpenLayers');
+      assert.ok(olh.inView(placed.map, placed.ownExtent()), 'fitted to the place');
+      site.destroy();
       assert.equal(workers.length, 0, 'no worker made: ' + workers.join(', '));
       assert.ok(!requests.some((u) => /maptiler|epsg\.io|spatialreference|\/epsg\//i.test(u)), 'no lookup of a code: ' + requests.join(', '));
     } finally {

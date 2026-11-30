@@ -11,7 +11,7 @@
  *   to the import wizard (`actions.open`); an INSPIRE ATOM feed is read first and lists its files (and the feeds of its
  *   datasets), each fetched the same way;
  * - *Visa på kartan* for WMS: the service's layers (GetCapabilities, consent for its host) and the chosen one as a WMS layer on
- *   a small map in the card, the way the map views draw WMS overlays (viz/leaflet wmsLayer, consent per host).
+ *   a small map in the card in OpenLayers (viz/ol-map), the way the map views draw WMS overlays (viz/leaflet wmsLayer, consent per host).
  * Posts whose access needs a key or an agreement are marked. A service that does not let the browser read it (CORS) is named,
  * with the bridge's text (api.err.nocors) and a way to the bridge (`actions.bridge`). The hit list itself can be fetched as a
  * table from the Ändpunkter tab.
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/api/geoportal-view', ['ui/base', 'ui/basic', 'ui/overlays', 'api/runner', 'viz/leaflet'], (base, basic, overlays, runner, leaflet) => {
+  D.define('ui/api/geoportal-view', ['ui/base', 'ui/basic', 'ui/overlays', 'api/runner', 'viz/leaflet', 'viz/ol-map'], (base, basic, overlays, runner, leaflet, olMap) => {
     const { h, t, i18n, replace } = base;
     const ABSTRACT_MAX = 280;
     const SERVICES = [
@@ -179,7 +179,7 @@
         // The address came from the catalogue: the map asks for its host (viz/leaflet `received`), not for background maps at large.
         const chart = { map: { basemap: 'none', layers, legend: false, received: true } };
         try {
-          entry.handle = await leaflet.render(entry.el, chart, Object.assign({ height: 280 }, api.tileFactory ? { tileFactory: api.tileFactory } : {}));
+          entry.handle = await olMap.create(entry.el, chart, Object.assign({ height: 280 }, api.tileFactory ? { tileFactory: api.tileFactory } : {}));
           if (entry.handle.info.basemapDenied) { entry.denied = true; render(); }
         } catch (err) { problem(rec, entry.url, err); render(); }
       }

@@ -227,7 +227,7 @@
         }, 3000, 'the choice with the orthophoto'));
         assert.deepEqual(sel.options.map((o) => o.value), ['none', 'osm', 'ortho-is'], 'the orthophoto that covers the place');
         assert.ok(!asked.length && !made.length, 'opening the map asks nothing and fetches nothing');
-        assert.ok(panel.site.handle.map.getZoom() >= 17, 'close enough to see the house: zoom ' + panel.site.handle.map.getZoom());
+        assert.ok(panel.site.handle.map.getView().getZoom() >= 17, 'close enough to see the house: zoom ' + panel.site.handle.map.getView().getZoom());
         assert.equal(await panel.site.choose('ortho-is'), true);
         assert.ok(asked.length === 1 && asked[0].purpose === 'basemaps' && asked[0].host === 'gis.natt.is', JSON.stringify(asked));
         assert.ok(made.length === 1 && made[0].opts.layers === 'grunnkort-loftmynd', 'the orthophoto under the footprint');

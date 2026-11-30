@@ -163,7 +163,17 @@
     document.body.appendChild(el);
     return el;
   }
-  const imageLayers = (map) => { const out = []; map.eachLayer((l) => { if (l instanceof /** @type {any} */ (globalThis).L.ImageOverlay) out.push(l); }); return out; };
+  /** The pictures on a map in OpenLayers (viz/ol-map): Sweden's orthophoto read for the view and a raster's pictures. */
+  const imageLayers = (map) => map.getLayers().getArray().filter((l) => l.getClassName && /dm-ol-ortho|dm-ol-raster/.test(l.getClassName()));
+  /** A picture's place in degrees {west, south, east, north}. */
+  function boundsOf(map, layer) {
+    const ol = /** @type {any} */ (globalThis).ol;
+    const e = ol.proj.transformExtent(layer.get('dmExtent') || layer.getSource().getImageExtent(), map.getView().getProjection(), 'EPSG:4326');
+    return { west: e[0], south: e[1], east: e[2], north: e[3] };
+  }
+  /** A picture's attribution as the map's control shows it. */
+  const attributionOf = (layer) => { const a = layer.getSource().getAttributions(); return [].concat(a ? a({}) : []).join(' '); };
+  const olMap = D.require('viz/ol-map');
 
   test('orthophoto-cog: the search asks the catalogue for the newest colour images over the box, and only COGs in SWEREF 99 TM are drawn, the newest that covers each part', async (assert) => {
     const connector = await connectors.get('lantmateriet-stac');
@@ -270,23 +280,23 @@
     try {
       await withLantmateriet({}, async ({ asked, searched, files }) => {
         const chart = { kind: 'map', name: 'Ortofoto Sverige', map: { layers: [], basemap: 'ortho-se', view: { center: [centre[1], centre[0]], zoom: 19 } } };
-        const hd = await leaflet.render(el, chart, { tileFactory: () => { throw new Error('no tiles'); } });
+        const hd = await olMap.create(el, chart, { tileFactory: () => { throw new Error('no tiles'); } });
         assert.ok(hd.info.basemapView === 'ortho-se' && !hd.info.basemapKey, 'the map knows its background is read per view');
         assert.equal(await choice.drawView(hd, { quiet: true }), 'idle', 'without the person\'s action nothing is read');
         assert.ok(!asked.length && !searched.length && !files.length, 'nothing asked or fetched when the map is drawn');
         assert.equal(await choice.drawView(hd, { load: true, quiet: true }), 'drawn');
         const layers = imageLayers(hd.map);
         assert.equal(layers.length, 1, 'one image');
-        const lb = layers[0].getBounds(); const mb = hd.map.getBounds();
-        assert.ok(Math.abs(lb.getWest() - mb.getWest()) < 1e-6 && Math.abs(lb.getNorth() - mb.getNorth()) < 1e-6, 'the image covers the view');
-        const attribution = layers[0].getAttribution();
+        const lb = boundsOf(hd.map, layers[0]); const mb = hd.viewBox();
+        assert.ok(Math.abs(lb.west - mb[0]) < 1e-6 && Math.abs(lb.north - mb[3]) < 1e-6, 'the image covers the view');
+        const attribution = attributionOf(layers[0]);
         assert.ok(attribution.includes('Ortofoto © Lantmäteriet (2025)') && attribution.includes('CC BY 4.0') && attribution.includes(t('ortho.se.processed')), attribution);
-        assert.ok(layers[0].options.pane === 'tilePane', 'under the features');
+        assert.ok(layers[0].getZIndex() < 100, 'under the features');
         assert.ok(hd.info.basemapImage && hd.info.basemapImage.years[0] === 2025, JSON.stringify(hd.info.basemapImage));
         hd.finalize();
         // The same view drawn again takes the image already read.
         const n = files.length;
-        const hd2 = await leaflet.render(el, chart, { tileFactory: () => { throw new Error('no tiles'); } });
+        const hd2 = await olMap.create(el, chart, { tileFactory: () => { throw new Error('no tiles'); } });
         assert.equal(await choice.drawView(hd2, { quiet: true }), 'kept');
         assert.ok(files.length === n && searched.length === 1 && imageLayers(hd2.map).length === 1, 'nothing fetched again');
         hd2.finalize();
@@ -297,7 +307,7 @@
       });
       // Without the key the map says so, and nothing is read (another view than the one read above).
       await withLantmateriet({ key: false }, async ({ asked, files }) => {
-        const hd = await leaflet.render(el, { kind: 'map', map: { layers: [], basemap: 'ortho-se', view: { center: [centre[1], centre[0]], zoom: 18 } } }, {});
+        const hd = await olMap.create(el, { kind: 'map', map: { layers: [], basemap: 'ortho-se', view: { center: [centre[1], centre[0]], zoom: 18 } } }, {});
         assert.ok(hd.info.basemapKey === 'ortho-se' && choice.keyNotice(hd.info).includes(t('map.basemap.ortho-se')), 'the key is missing');
         assert.equal(await choice.drawView(hd, { load: true, quiet: true }), 'key');
         assert.ok(!asked.length && !files.length, 'nothing asked or fetched');
@@ -326,8 +336,8 @@
         assert.equal(site.state.image, 'drawn');
         const layers = imageLayers(site.handle.map);
         assert.equal(layers.length, 1, 'the image under the footprint');
-        const b = layers[0].getBounds();
-        const wide = (b.getEast() - b.getWest()) * 111320 * Math.cos((b.getCenter().lat * Math.PI) / 180); const high = (b.getNorth() - b.getSouth()) * 111320;
+        const b = boundsOf(site.handle.map, layers[0]);
+        const wide = (b.east - b.west) * 111320 * Math.cos((((b.north + b.south) / 2) * Math.PI) / 180); const high = (b.north - b.south) * 111320;
         assert.ok(wide >= 249 && high >= 249, 'at least 250 m around the place: ' + Math.round(wide) + ' × ' + Math.round(high));
         assert.ok(asked.length === 1, 'one question');
         const note = site.el.querySelector('[data-site-map-note]').textContent;
@@ -346,11 +356,11 @@
     const site = D.require('ui/bearbeta/site-map').create({}, { tileFactory: () => { throw new Error('no tiles'); } });
     const made = [];
     const closeDialogs = () => { for (const d of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (d).close(); };
-    const sameBounds = (lb, b) => [lb.getNorth() - b[0][0], lb.getWest() - b[0][1], lb.getSouth() - b[1][0], lb.getEast() - b[1][1]].every((d) => Math.abs(d) < 1e-9);
+    const sameBounds = (lb, b) => [lb.north - b[0][0], lb.west - b[0][1], lb.south - b[1][0], lb.east - b[1][1]].every((d) => Math.abs(d) < 1e-7);
     try {
       await withLantmateriet({}, async ({ asked, all }) => {
         const chart = { kind: 'map', name: 'Ortofoto att spara', map: { layers: [], basemap: 'ortho-se', view: { center: [centre[1], centre[0]], zoom: 19 } } };
-        const hd = await leaflet.render(el, chart, { tileFactory: () => { throw new Error('no tiles'); } });
+        const hd = await olMap.create(el, chart, { tileFactory: () => { throw new Error('no tiles'); } });
         try {
           assert.ok(!choice.savable(hd), 'nothing to keep before the image is read');
           const none = await choice.saveView(hd).catch((e) => e);
@@ -365,7 +375,7 @@
           const ds = await datasets.get(meta.id);
           const f = ds.raster.files[0];
           assert.ok(ds.kind === 'raster' && f.crs === 'EPSG:3857' && f.placed && f.kept === 'none' && f.skipped === 'view', JSON.stringify(f));
-          assert.ok(sameBounds(layer.getBounds(), f.preview.bounds), 'where the image lay: ' + JSON.stringify(f.preview.bounds));
+          assert.ok(sameBounds(boundsOf(hd.map, layer), f.preview.bounds), 'where the image lay: ' + JSON.stringify(f.preview.bounds));
           assert.ok(ds.raster.attribution.includes('Ortofoto © Lantmäteriet (2025)') && ds.raster.attribution.includes(t('ortho.se.processed')), ds.raster.attribution);
           assert.ok(ds.raster.license && ds.raster.license.name === 'CC BY 4.0', JSON.stringify(ds.raster.license));
           const text = new TextDecoder('latin1').decode(new Uint8Array(await datasets.exportBytes(meta.id)));
@@ -406,7 +416,7 @@
           const fetched = all.length; const before = asked.length;
           assert.equal(await site.choose(value), true);
           const under = imageLayers(site.handle.map);
-          assert.ok(under.length === 1 && /dm-raster-image/.test(under[0].options.className) && sameBounds(under[0].getBounds(), f.preview.bounds), 'the saved picture under the place, where it was shown');
+          assert.ok(under.length === 1 && under[0].getClassName() === 'dm-ol-raster' && sameBounds(boundsOf(site.handle.map, under[0]), f.preview.bounds), 'the saved picture under the place, where it was shown');
           assert.ok(all.length === fetched && asked.length === before, 'nothing asked or fetched');
           const note = site.el.querySelector('[data-site-map-note]').textContent;
           assert.ok(note.includes(meta.name) && note.includes('CC BY 4.0'), 'the note names the background and its licence: ' + note);
