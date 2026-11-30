@@ -128,6 +128,21 @@ and is shown so. The data must be in the file: the GLB file's binary part or `da
 data from a file beside it (`.bin`) is not read, since the app fetches no files; save it again as GLB. Meshes compressed with
 Draco or meshopt and glTF 1.0 are not read either. A glTF saved as `.json` is recognised by its contents.
 
+## ZIP and gzip
+
+A ZIP file that the app does not read as a whole (that is, not a shapefile, a data package, an archive package, an ÖP delivery,
+KMZ, BCF, IFCZIP, a QGIS project or an Office file) is read file by file: Import unpacks the files in the archive that the app
+reads, by their extension or, for a file without one, by their contents, and sorts them as a folder with the archive's name. You
+choose which to fetch, and each file goes through the same reader as if you had chosen it yourself; the parts of a shapefile and of
+a MIF file find one another as in a folder. Files the app does not read are listed. A file larger than 200 MB, more than 500 MB
+unpacked from one archive and more than 2,000 files are skipped with the reason written out, as are encrypted files and files
+packed otherwise than stored or with deflate. ZIP64 (archives larger than 4 GB) is not read. A package or a backup from
+Dataspatium (a `manifest.json` from the app) is received as under Share › Receive.
+
+A gzip file (`.gz`, and `.tgz`) is unpacked and read as the file inside it: `kommuner.csv.gz` as a CSV file and `svar.gz` by its
+contents. The unpacked file may be at most 200 MB. A tar file inside is not read. The unpacking is done by the browser's
+DecompressionStream without holding the page; a browser that lacks it says so, and then you unpack the file on the computer.
+
 ## Files without a known extension
 
 The file extension decides which reader takes a file, as before. When it is missing, or the app does not know it (a file
@@ -137,7 +152,7 @@ end), and the file is recognised by its contents when the signature is sure. The
 | Format | Recognised by | Becomes |
 |---|---|---|
 | SQLite, GeoPackage | `SQLite format 3`; GeoPackage by its application_id `GPKG` | `.sqlite`, `.gpkg` |
-| ZIP | The files in the archive: Excel (`xl/workbook.xml`), Word (`word/document.xml`), ODS and ODT (`mimetype`), data package, archive package and ÖP delivery, shapefiles, BCF, QGIS project, IFC and KML. Another ZIP file is not recognised | `.xlsx`, `.docx`, `.ods`, `.odt`, `.zip`, `.bcfzip`, `.qgz`, `.ifczip`, `.kmz` |
+| ZIP | The files in the archive: Excel (`xl/workbook.xml`), Word (`word/document.xml`), ODS and ODT (`mimetype`), data package, archive package and ÖP delivery, shapefiles, BCF, QGIS project, IFC and KML. Another ZIP file is read file by file (see [ZIP and gzip](#zip-and-gzip)) | `.xlsx`, `.docx`, `.ods`, `.odt`, `.zip`, `.bcfzip`, `.qgz`, `.ifczip`, `.kmz` |
 | PDF, TIFF and pictures | `%PDF-`; `II*` or `MM*` (becomes a raster); PNG, JPEG, GIF, WebP, BMP and AVIF by their first bytes | `.pdf`, `.tif`, the picture's extension |
 | Excel 97–2003, Access, shapefile | An OLE2 file with the stream `Workbook`; `Standard Jet DB` or `Standard ACE DB`; file code 9994 with version 1000 | `.xls`, `.mdb`, `.accdb`, `.shp` |
 | SPSS, Stata, SAS, Parquet, RData | `$FL2`, `<stata_dta>`, the SAS file's signature, `HEADER RECORD` (transport file), `PAR1` at both ends, `RDX3` | the format's extension |

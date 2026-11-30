@@ -127,6 +127,21 @@ binära del eller `data:`-adresser i en `.gltf`. En `.gltf` som hämtar sina dat
 appen inte hämtar några filer; spara om den som GLB. Nät som är komprimerade med Draco eller meshopt och glTF 1.0 läses inte
 heller. En glTF som sparats som `.json` känns igen på innehållet.
 
+## ZIP och gzip
+
+En ZIP-fil som appen inte läser som en helhet (alltså inte en shapefil, ett datapaket, ett arkivpaket, en ÖP-leverans, KMZ, BCF,
+IFCZIP, ett QGIS-projekt eller en Office-fil) läses fil för fil: Inhämta packar upp de filer i arkivet som appen läser, efter
+filändelsen eller, för en fil utan ändelse, efter innehållet, och sorterar dem som en mapp med arkivets namn. Du väljer vilka som
+ska hämtas, och varje fil går genom samma läsare som om du hade valt den själv; en shapefils och en MIF-fils delar hittar
+varandra som i en mapp. Filer som appen inte läser räknas upp. En fil större än 200 MB, mer än 500 MB uppackat ur ett arkiv
+och fler än 2 000 filer hoppas över med skälet utskrivet, liksom krypterade filer och filer som är packade på annat sätt än
+lagrade eller med deflate. ZIP64 (arkiv större än 4 GB) läses inte. Ett paket eller en säkerhetskopia från Dataspatium (en
+`manifest.json` från appen) tas emot som under Dela › Ta emot.
+
+En gzip-fil (`.gz`, och `.tgz`) packas upp och läses som filen i den: `kommuner.csv.gz` som en CSV-fil och `svar.gz` efter sitt
+innehåll. Den uppackade filen får vara högst 200 MB. En tar-fil inuti läses inte. Uppackningen görs av webbläsarens
+DecompressionStream utan att sidan stannar; en webbläsare som saknar den säger det, och då packar du upp filen på datorn.
+
 ## Filer utan känd filändelse
 
 Filändelsen avgör som förut vilken läsare som tar filen. Saknas den, eller känner appen inte till den (en fil som heter
@@ -136,7 +151,7 @@ känns igen på innehållet när kännetecknet är säkert. Formaten prövas i d
 | Format | Känns igen på | Blir |
 |---|---|---|
 | SQLite, GeoPackage | `SQLite format 3`; GeoPackage på sitt application_id `GPKG` | `.sqlite`, `.gpkg` |
-| ZIP | Filerna i arkivet: Excel (`xl/workbook.xml`), Word (`word/document.xml`), ODS och ODT (`mimetype`), datapaket, arkivpaket och ÖP-leverans, shapefiler, BCF, QGIS-projekt, IFC och KML. En annan ZIP-fil känns inte igen | `.xlsx`, `.docx`, `.ods`, `.odt`, `.zip`, `.bcfzip`, `.qgz`, `.ifczip`, `.kmz` |
+| ZIP | Filerna i arkivet: Excel (`xl/workbook.xml`), Word (`word/document.xml`), ODS och ODT (`mimetype`), datapaket, arkivpaket och ÖP-leverans, shapefiler, BCF, QGIS-projekt, IFC och KML. En annan ZIP-fil läses fil för fil (se [ZIP och gzip](#zip-och-gzip)) | `.xlsx`, `.docx`, `.ods`, `.odt`, `.zip`, `.bcfzip`, `.qgz`, `.ifczip`, `.kmz` |
 | PDF, TIFF och bilder | `%PDF-`; `II*` eller `MM*` (blir ett raster); PNG, JPEG, GIF, WebP, BMP och AVIF på sina första byte | `.pdf`, `.tif`, bildens ändelse |
 | Excel 97–2003, Access, shapefil | En OLE2-fil med strömmen `Workbook`; `Standard Jet DB` eller `Standard ACE DB`; filkod 9994 med version 1000 | `.xls`, `.mdb`, `.accdb`, `.shp` |
 | SPSS, Stata, SAS, Parquet, RData | `$FL2`, `<stata_dta>`, SAS-filens kännetecken, `HEADER RECORD` (transportfil), `PAR1` i båda ändar, `RDX3` | formatets ändelse |

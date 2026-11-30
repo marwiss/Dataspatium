@@ -645,7 +645,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/format.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 32587,
+  "size": 33998,
   "library": "dataspatium"
  },
  "docs/sv/api-konfiguration.md": {
@@ -1659,7 +1659,7 @@ Dataspatium.assets.addEntries({
  "docs/en/format.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 33375,
+  "size": 34784,
   "library": "dataspatium"
  },
  "docs/en/api-konfiguration.md": {

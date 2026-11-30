@@ -12,7 +12,7 @@
   const D = globalThis.Dataspatium;
   D.define('io/formats', [], () => {
     /** The groups by purpose, in the order the views list them. */
-    const GROUPS = ['models', 'plans', 'geo', 'tables', 'databases', 'stats', 'documents', 'images', 'graphs'];
+    const GROUPS = ['models', 'plans', 'geo', 'tables', 'databases', 'stats', 'documents', 'images', 'graphs', 'archives'];
     /**
      * @typedef {{id: string, name?: string, nameKey?: string, ext: string[], parts?: string[], group: string, kind: string,
      *   importer: string, text?: boolean, content?: boolean}} Format
@@ -93,6 +93,8 @@
       { id: 'gexf', name: 'GEXF', ext: ['gexf'], group: 'graphs', kind: 'graph', importer: 'graph', text: true },
       { id: 'cypher', name: 'Cypher', ext: ['cypher', 'cql', 'cyp'], group: 'graphs', kind: 'graph', importer: 'graph', text: true },
       { id: 'nodelink', nameKey: 'import.formats.nodelink', ext: ['json'], group: 'graphs', kind: 'graph', importer: 'graph', text: true, content: true },
+      // ZIP and gzip with other files in them (io/archive): their files are read one by one; the ZIPs above are read whole.
+      { id: 'archive', nameKey: 'import.formats.archive', ext: ['zip', 'gz', 'tgz'], group: 'archives', kind: '', importer: 'archive', content: true },
     ];
 
     /** A format's name, in the language shown. @param {Format} f */

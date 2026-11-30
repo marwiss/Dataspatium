@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/import-pipeline', ['io/import', 'io/importers/csv', 'io/importers/excel', 'io/importers/json', 'io/importers/xml', 'io/importers/sqlite', 'io/importers/r-formats', 'io/importers/shapefile', 'io/importers/fixed-width', 'io/importers/tables', 'io/importers/geo', 'io/importers/gml', 'io/importers/cityjson', 'io/importers/landxml', 'io/importers/fgb', 'io/importers/osm', 'io/importers/citygml', 'io/importers/ids', 'io/importers/mif', 'io/importers/access', 'io/importers/documents', 'io/importers/images', 'io/importers/raster', 'io/importers/detaljplan', 'io/importers/graph', 'io/importers/model', 'io/importers/mesh', 'io/importers/plan-delivery', 'io/sniff', 'data/plan-delivery', 'data/plan', 'data/types', 'data/datasets', 'platform/tier'], (thin, csv, excel, json, xml, sqliteImp, rFormats, shapefile, fixedWidth, tables, geo, gml, cityjson, landxml, fgb, osm, citygml, idsImp, mif, access, documents, images, raster, detaljplanImp, graphImp, modelImp, meshImp, deliveryImp, sniffer, delivery, plan, types, datasets, tier) => {
+  D.define('io/import-pipeline', ['io/import', 'io/importers/csv', 'io/importers/excel', 'io/importers/json', 'io/importers/xml', 'io/importers/sqlite', 'io/importers/r-formats', 'io/importers/shapefile', 'io/importers/fixed-width', 'io/importers/tables', 'io/importers/geo', 'io/importers/gml', 'io/importers/cityjson', 'io/importers/landxml', 'io/importers/fgb', 'io/importers/osm', 'io/importers/citygml', 'io/importers/ids', 'io/importers/mif', 'io/importers/access', 'io/importers/documents', 'io/importers/images', 'io/importers/raster', 'io/importers/detaljplan', 'io/importers/graph', 'io/importers/model', 'io/importers/mesh', 'io/importers/plan-delivery', 'io/sniff', 'io/archive', 'io/formats', 'data/plan-delivery', 'data/plan', 'data/types', 'data/datasets', 'platform/tier'], (thin, csv, excel, json, xml, sqliteImp, rFormats, shapefile, fixedWidth, tables, geo, gml, cityjson, landxml, fgb, osm, citygml, idsImp, mif, access, documents, images, raster, detaljplanImp, graphImp, modelImp, meshImp, deliveryImp, sniffer, archive, formats, delivery, plan, types, datasets, tier) => {
     // Documents go before the table-in-document importer: a Word or Markdown file is a document unless "tables" is chosen.
     // A TIFF is a raster before it is a picture (the browsers cannot draw TIFF files).
     // The plan importer never detects by extension (resolveImporter sniffs JSON heads for it); it is listed for forced formats.
@@ -32,6 +32,11 @@
      * @param {File} file @returns {Promise<File>}
      */
     function recognise(file) {
+      // A gzip file is the file inside it, unpacked (io/archive), and recognised as that file.
+      if (file && typeof file.slice === 'function' && /\.(gz|tgz)$/i.test(file.name || '') && !recognised.has(file)) {
+        if (!pending.has(file)) pending.set(file, archive.gunzip(file).then((inner) => recognise(inner)));
+        return pending.get(file);
+      }
       if (!file || typeof file.slice !== 'function' || recognised.has(file) || knownName(file.name)) return Promise.resolve(file);
       if (!pending.has(file)) {
         pending.set(file, (async () => {
@@ -54,6 +59,45 @@
       }
       return pending.get(file);
     }
+    /**
+     * What a .zip is besides the ZIPs the app reads whole (shapefiles, data packages, plan deliveries, KMZ, BCF and the like, which
+     * io/sniff knows by their entries): `bundle` for a Dataspatium bundle or backup (a manifest.json of the app), `unknown` for any
+     * other ZIP, whose files are read one by one (unpack); null for the rest and for a file that is no ZIP.
+     * @param {File} file @returns {Promise<'bundle'|'unknown'|null>}
+     */
+    async function zipKind(file) {
+      if (!file || !/\.zip$/i.test(file.name || '')) return null;
+      let list;
+      try { list = await archive.entries(file); } catch (_err) { return null; }
+      const manifest = list.find((e) => e.path === 'manifest.json');
+      if (manifest && manifest.size < 1048576) {
+        try { if (JSON.parse(await (await archive.entryFile(file, manifest)).text()).app === 'Dataspatium') return 'bundle'; } catch (_err) { /* not the app's */ }
+      }
+      return (await sniffer.sniff(file)) ? null : 'unknown';
+    }
+    /** The extensions of files read beside another (a shapefile's dbf and prj, a MIF's mid). */
+    const PARTS = new Set(formats.FORMATS.flatMap((f) => f.parts || []));
+    /**
+     * A ZIP's files that the app reads (by their name, or by their contents when the name has no extension), unpacked one at a
+     * time, and the others with the reason they are left out (io/archive choose).
+     * @param {File} file @returns {Promise<{files: File[], skipped: Array<{name: string, reason: string}>}>}
+     */
+    async function unpack(file) {
+      const list = await archive.entries(file);
+      const base = String(/** @type {any} */ (file).dmPath || file.name).replace(/\.zip$/i, '');
+      const wanted = (path) => {
+        const name = path.split('/').pop() || '';
+        const ext = (/\.([^./]+)$/.exec(name) || ['', ''])[1].toLowerCase();
+        return !ext || knownName(name) || PARTS.has(ext) || ext === 'gz' || ext === 'tgz';
+      };
+      const { take, left } = archive.choose(list, wanted);
+      const files = [];
+      for (const e of take) {
+        try { files.push(await archive.entryFile(file, e, base)); } catch (err) { D.log('import', err); left.push({ name: e.path, reason: 'error' }); }
+      }
+      return { files, skipped: left };
+    }
+
     /** What a file's contents were recognised as ({ext, format, type}), or null when its name decided. @param {File} file */
     function recognisedAs(file) { const found = recognised.get(file); return found && !found.unknown ? found : null; }
 
@@ -83,6 +127,8 @@
       // MapInfo's binary TAB (a .tab text that starts with !table, with .map, .dat and .id beside it) is not read; MIF is.
       if (!forced && /\.tab$/i.test(file.name) && /^\s*!table/i.test(await file.slice(0, 256).text())) throw new Error(D.t('import.err.mapinfo.tab'));
       if (!forced && /\.zip$/i.test(file.name) && await D.require('io/datapackage').sniff(file)) return D.require('io/datapackage');
+      // A ZIP of other files is read file by file (sortFiles); asked for as one file, it says so.
+      if (!forced && await zipKind(file) === 'unknown') throw new Error(D.t('import.err.zip.many', { name: file.name }));
       // An archive package of a plan (metadata/PREMIS.xml with the plan in content/), zipped as a whole.
       if (forced === 'planarchive' || (!forced && /\.zip$/i.test(file.name) && await D.require('io/importers/plan-archive').sniff(file))) return D.require('io/importers/plan-archive');
       // A digital översiktsplan delivered as a ZIP: GeoPackages with their Word files, a manifest.xml or a metadata.xml.
@@ -173,8 +219,16 @@
      * @returns {Promise<{groups: Array<{importer: string, collection: boolean, files: File[], name?: string}>, skipped: File[], delivery: {importer: string, collection: boolean, files: File[], op: boolean, name: string}|null}>}
      */
     async function sortFiles(files) {
-      files = Array.from(files);
       const collected = new Map(); const singles = []; const skipped = [];
+      // A ZIP of other files is its files (unpack), each sorted as if it lay in a folder of the ZIP's name.
+      const all = [];
+      for (const file of Array.from(files)) {
+        if (await zipKind(file) !== 'unknown') { all.push(file); continue; }
+        const got = await unpack(file);
+        all.push(...got.files);
+        skipped.push(...got.skipped);
+      }
+      files = all;
       // An archive package of a plan (a folder with metadata/PREMIS.xml) is read whole: its files are one plan, not a mix.
       const packages = [];
       const archive = D.require('io/importers/plan-archive');
@@ -372,6 +426,6 @@
       return { kind: 'text', columns, dataRows: table.rows.slice(0, 100), header: table.meta.header, delimiter: table.meta.delimiter, totalRows: table.rows.length, importer: 'csv', inferred: inferred.map((c, i) => Object.assign({ include: true, label: columns[i], sourceName: table.columns[i] }, c)) };
     }
 
-    return { importers, importerFor, resolve: resolveImporter, recognise, recognisedAs, preview, parse, run, runText, runFiles, collectionFor, sortFiles, runSorted, runPreset, previewText };
+    return { importers, importerFor, resolve: resolveImporter, recognise, recognisedAs, zipKind, unpack, preview, parse, run, runText, runFiles, collectionFor, sortFiles, runSorted, runPreset, previewText };
   });
 })();

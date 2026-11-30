@@ -98,6 +98,7 @@
       runPreset: later('runPreset'),
       previewText: later('previewText'),
       sortFiles: later('sortFiles'),
+      zipKind: later('zipKind'),
       runSorted: later('runSorted'),
       /** @param {File} file @param {string} [forced] */
       importerFor: (file, forced) => loaded('importerFor').importerFor(file, forced),

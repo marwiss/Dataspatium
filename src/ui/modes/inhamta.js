@@ -984,6 +984,10 @@
         // A ZIP with a digital översiktsplan (GeoPackages with Word files, manifest.xml or metadata.xml) is sorted like a folder.
         const deliveryImp = D.require('io/importers/plan-delivery');
         if (list.length === 1 && /\.zip$/i.test(list[0].name) && await deliveryImp.sniff(list[0])) { await sortChosen(await deliveryImp.filesOfZip(list[0])); return; }
+        // A Dataspatium bundle or backup goes where bundles go (Dela's Ta emot); any other ZIP of files is sorted as a folder.
+        const zipped = list.length === 1 ? await services.importer.zipKind(list[0]) : null;
+        if (zipped === 'bundle') { await D.require('ui/share/bundle').receiveFile(ctx, list[0]); return; }
+        if (zipped === 'unknown') { await sortChosen(list); return; }
         const collection = services.importer.collectionFor(list);
         if (list.length > 1 && !collection) { await sortChosen(list); return; }
         wiz.answers = {}; wiz.sorted = null; wiz.results = null; wiz.pasted = pasted || null;
@@ -1041,7 +1045,7 @@
           h('p', { class: 'dm-help', text: t('import.sort.help', { n: i18n.formatNumber(chosen.reduce((sum, g) => sum + g.files.length, 0)) }) }),
           whole,
           one ? row(delivery) : groups.map(row),
-          skipped.length && !one ? h('p', { class: 'dm-help dm-small', text: t('import.sort.skipped', { list: skipped.map((f) => f.name).slice(0, 8).join(', ') }) }) : null,
+          skipped.length && !one ? h('p', { class: 'dm-help dm-small', text: t('import.sort.skipped', { list: skipped.map((f) => (f.reason ? t('import.zip.left.' + f.reason, { name: f.name }) : f.name)).slice(0, 8).join(', ') }) }) : null,
           wiz.busy ? progressNode() : null,
           h('div', { class: 'dm-row' },
             ui.button({ label: t('common.back'), icon: 'chevron-left', disabled: wiz.busy, onClick: restart }),

@@ -75,7 +75,7 @@
       assert.ok(zone.textContent.includes(t('import.drop')), 'files and folders can be dropped');
       const list = await waitFor(() => root.querySelector('.dm-center [data-import-formats]'), 3000, 'the formats');
       const groups = formats.grouped();
-      assert.deepEqual(groups.map((g) => g.group), ['models', 'plans', 'geo', 'tables', 'databases', 'stats', 'documents', 'images', 'graphs'], 'by purpose, in order');
+      assert.deepEqual(groups.map((g) => g.group), ['models', 'plans', 'geo', 'tables', 'databases', 'stats', 'documents', 'images', 'graphs', 'archives'], 'by purpose, in order');
       assert.deepEqual(listed(list), expected(groups));
       const shown = listed(list).formats;
       assert.ok(['IFC', 'IFCZIP', 'DXF'].every((n) => shown[0].includes(n)), 'the building models: ' + shown[0]);

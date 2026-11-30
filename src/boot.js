@@ -497,6 +497,7 @@
       'src/io/importers/mesh.js',
       'src/io/importers/qgis.js',
       'src/io/sniff.js',
+      'src/io/archive.js',
       'src/io/datapackage.js',
       'src/io/import-pipeline.js',
       'src/io/file-sense.js',
