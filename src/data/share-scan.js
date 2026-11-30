@@ -445,6 +445,17 @@
       return { who: list.filter((p) => String(p.who || '').trim()).length, texts: hits, pictures: list.filter((p) => p.snapshot).length };
     }
     /**
+     * Which of some typed texts hold personal data (identity numbers, e-mail addresses, phone numbers, as in the review's columns):
+     * the keys of `texts` whose text does. @param {Record<string, string>} texts @returns {Promise<string[]>}
+     */
+    async function personalTexts(texts) {
+      const keys = Object.keys(texts || {}).filter((k) => typeof texts[k] === 'string' && texts[k].trim());
+      if (!keys.length) return [];
+      const e = await scratchEngine();
+      const r = await e.exec('select key, dm_has_personal(value) from json_each(?)', [JSON.stringify(keys.map((k) => texts[k]))]);
+      return (r[0] ? r[0].values : []).filter((row) => Number(row[1])).map((row) => keys[Number(row[0])]);
+    }
+    /**
      * Copies of control points with the review's choices applied; the points themselves are never changed. `who`: keep, hash (the
      * same name gives the same code within one call) or drop; `texts`: keep or mask; `pictures`: keep or remove.
      * @param {any[]} points @param {{who?: string, texts?: string, pictures?: string}} choices @returns {Promise<any[]>}
@@ -534,6 +545,6 @@
     /** Whether a dataset is an IFC model with its file, whose review looks inside the file. @param {string} id */
     async function isIfc(id) { return !!(await ifcOriginal(await datasets.ensureOpen(id))); }
 
-    return { pointFindings, cleanPoints, PHONE_NAME, IFC_PARTS, columnFindings, columnChoices, inspect, changes, copy, exportCopy, extras, cleanJson, personalCount, personalChanges, maskText, pythonRuns, isIfc };
+    return { personalTexts, pointFindings, cleanPoints, PHONE_NAME, IFC_PARTS, columnFindings, columnChoices, inspect, changes, copy, exportCopy, extras, cleanJson, personalCount, personalChanges, maskText, pythonRuns, isIfc };
   });
 })();

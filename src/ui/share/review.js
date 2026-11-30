@@ -250,6 +250,31 @@
       return shareScan.cleanPoints(list, { who: found.who ? choices.who : 'keep', texts: found.texts ? choices.texts : 'keep', pictures: found.pictures ? choices.pictures : 'keep' });
     }
 
+    /**
+     * What the issues panel writes to a CDE server (ui/bearbeta/model-issues: a new issue, a comment, a viewpoint, a new status): the
+     * typed texts with personal data are masked (the default) or kept, and the snapshot of the view, which is not read, goes along or
+     * is left out. Nothing is shown when no text holds personal data and no picture goes, as for a new status, whose words come from
+     * the project's own list. Resolves with the texts to send and whether the snapshot goes, or null when the person cancels.
+     * @param {any} ctx @param {{texts?: Record<string, string>, snapshot?: boolean, server?: string, project?: string}} info
+     * @returns {Promise<{texts: Record<string, string>, snapshot: boolean}|null>}
+     */
+    async function issue(ctx, info) {
+      const texts = Object.assign({}, info.texts || {});
+      const hits = await shareScan.personalTexts(texts);
+      if (!hits.length && !info.snapshot) return { texts, snapshot: false };
+      const choices = { texts: 'mask', snapshot: 'keep' };
+      const dialog = (ctx && ctx.ui && ctx.ui.dialog) || D.require('ui/overlays').dialog;
+      const body = h('div', { class: 'dm-stack', 'data-review-issue': '' },
+        h('p', { text: t('review.issue.help', { server: String(info.server || ''), project: String(info.project || '') }) }),
+        hits.length ? picker(t('review.issue.texts', { n: i18n.formatNumber(hits.length) }), ['mask', 'keep'], choices.texts, (v) => { choices.texts = v; }, { 'data-review-issue-texts': '' }) : null,
+        info.snapshot ? picker(t('review.issue.snapshot'), ['keep', 'remove'], choices.snapshot, (v) => { choices.snapshot = v; }, { 'data-review-issue-snapshot': '' }) : null,
+        info.snapshot ? h('p', { class: 'dm-help dm-small', text: t('review.points.pictures.unread') }) : null);
+      const ok = await dialog.open({ title: t('review.title'), help: 'dela#granskning-före-delning', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true }] });
+      if (ok !== true) return null;
+      if (choices.texts === 'mask') for (const k of hits) texts[k] = await shareScan.maskText(texts[k]);
+      return { texts, snapshot: !!info.snapshot && choices.snapshot === 'keep' };
+    }
+
     /** A short line for the log: what was changed in the copy. */
     function summary(transform) {
       let hash = 0; let drop = 0; let other = 0;
@@ -262,6 +287,6 @@
       return other ? `${t('review.applied', { hash, drop })} ${t('review.applied.more', { n: other })}` : t('review.applied', { hash, drop });
     }
 
-    return { findings, scan, review, warn, material, changeSet, points, summary, PHONE_NAME: shareScan.PHONE_NAME };
+    return { findings, scan, review, warn, material, changeSet, points, issue, summary, PHONE_NAME: shareScan.PHONE_NAME };
   });
 })();

@@ -181,7 +181,14 @@
       /** @type {any} */ (title).value = 'Väggen lutar';
       const typeSel = Array.from(dlg.querySelectorAll('dm-select')).find((x) => x.getAttribute('label') === t('issues.field.topic_type'));
       assert.ok(typeSel && /** @type {any} */ (typeSel).options.length === 2, 'types from the extensions');
+      // The description holds an e-mail address: the review masks it by default, and says the picture of the view goes unread.
+      const description = Array.from(dlg.querySelectorAll('dm-input')).find((x) => x.getAttribute('label') === t('common.description'));
+      /** @type {any} */ (description).value = 'Upptäckt av granskare@example.se';
       buttonIn(dlg, t('issues.new.create')).click();
+      const rev = await waitFor(() => { const d = openDialog(); return d && d.querySelector('[data-review-issue]') ? d : null; }, 5000, 'the review');
+      assert.ok(rev.querySelector('[data-review-issue-texts]') && /** @type {any} */ (rev.querySelector('[data-review-issue-texts]')).value === 'mask', 'the texts masked by default');
+      assert.ok(rev.querySelector('[data-review-issue-snapshot]'), 'the picture is named');
+      buttonIn(rev, t('review.continue')).click();
       await waitFor(() => !openDialog(), 5000, 'dialog closes');
       const item = await waitFor(() => panel.querySelector('[data-issue]'), 8000, 'the new issue in the list');
       assert.ok(item.textContent.includes('Väggen lutar'), item.textContent);
@@ -189,6 +196,7 @@
       assert.equal(posted.title, 'Väggen lutar');
       assert.equal(posted.topic_type, 'Issue');
       assert.equal(posted.topic_status, 'Open');
+      assert.ok(posted.description && !posted.description.includes('granskare@example.se'), 'the address masked: ' + posted.description);
       const vp = spy.requests.filter((r) => (r.method || 'GET') === 'POST' && /\/viewpoints$/.test(r.url)).map(bodyOf).pop();
       assert.ok(vp && vp.snapshot && vp.snapshot.snapshot_type === 'png' && vp.snapshot.snapshot_data.length > 100, 'a snapshot of the view');
       assert.ok(vp.perspective_camera && typeof vp.perspective_camera.camera_view_point.x === 'number' && vp.perspective_camera.field_of_view === 45, JSON.stringify(vp.perspective_camera));
@@ -221,7 +229,19 @@
       buttonIn(panel.querySelector('[data-issue-comment]'), t('issues.comment.send')).click();
       await waitFor(() => panel.textContent.includes('Mätt på plats'), 5000, 'the comment shows');
       const posted = spy.requests.filter((r) => (r.method || 'GET') === 'POST' && /\/comments$/.test(r.url)).map(bodyOf).pop();
-      assert.equal(posted.comment, 'Mätt på plats: 12 mm.');
+      assert.equal(posted.comment, 'Mätt på plats: 12 mm.', 'a comment without personal data goes without a question');
+      // A comment with an e-mail address: the review asks, and kept it stays as written.
+      const box2 = await waitFor(() => panel.querySelector('[data-issue-comment] dm-input'), 5000, 'the comment box again');
+      /** @type {any} */ (box2).value = 'Svara till ka@example.se.';
+      box2.dispatchEvent(new Event('input', { bubbles: true }));
+      buttonIn(panel.querySelector('[data-issue-comment]'), t('issues.comment.send')).click();
+      const rev = await waitFor(() => { const d = openDialog(); return d && d.querySelector('[data-review-issue]') ? d : null; }, 5000, 'the review');
+      assert.ok(!rev.querySelector('[data-review-issue-snapshot]'), 'a comment has no picture');
+      const keep = /** @type {any} */ (rev.querySelector('[data-review-issue-texts]'));
+      keep.value = 'keep'; keep.dispatchEvent(new Event('change'));
+      buttonIn(rev, t('review.continue')).click();
+      await waitFor(() => spy.requests.filter((r) => (r.method || 'GET') === 'POST' && /\/comments$/.test(r.url)).length >= 2, 5000, 'the second comment');
+      assert.equal(spy.requests.filter((r) => (r.method || 'GET') === 'POST' && /\/comments$/.test(r.url)).map(bodyOf).pop().comment, 'Svara till ka@example.se.', 'kept as written');
       const status = await waitFor(() => panel.querySelector('[data-issue-status]'), 3000, 'the status select');
       /** @type {any} */ (status).value = 'In progress';
       status.dispatchEvent(new Event('change', { bubbles: true }));
@@ -260,8 +280,7 @@
     assert.equal(read.topics.length, 1);
     assert.equal(read.topics[0].title, 'Väggen lutar');
     assert.equal(read.topics[0].topic_status, 'In progress');
-    assert.equal(read.comments.length, 1);
-    assert.equal(read.comments[0].comment, 'Mätt på plats: 12 mm.');
+    assert.deepEqual(read.comments.map((c) => c.comment), ['Mätt på plats: 12 mm.', 'Svara till ka@example.se.'], 'both comments, the second kept as written in the review');
     assert.equal(read.viewpoints.length, 1);
     assert.deepEqual(read.components.map((c) => c.ifc_guid), [wallGuids[0]]);
     assert.equal(read.snapshots.length, 1);

@@ -18,6 +18,8 @@
     const badgeKind = issuesLogic.badgeKind;
     /** Fields the server owns; a PUT sends everything else back. */
     const SERVER_FIELDS = ['guid', 'server_assigned_id', 'creation_author', 'creation_date', 'modified_author', 'modified_date', 'authorization'];
+    /** The review before anything leaves (ui/share/review), in the group 'share' (src/boot.js), loaded on the person's press. */
+    const reviewer = () => D.ensure(['share'], () => D.require('ui/share/review'));
 
     /**
      * @param {any} ctx shell context
@@ -192,9 +194,9 @@
 
       // ---- writing ---------------------------------------------------------------------------------------------
       /** The current 3D view as a BCF viewpoint: camera, snapshot and the marked elements as the selection. */
-      async function viewpointFromView(ids) {
+      async function viewpointFromView(ids, withPicture = true) {
         const view = hooks.view ? hooks.view() : null;
-        const picture = hooks.png ? hooks.png() : '';
+        const picture = withPicture && hooks.png ? hooks.png() : '';
         const guids = await guidsOf(ids || []);
         const vp = {};
         // BCF cameras are in the model's own coordinates with Z up, so that Bonsai and other clients show the same place.
@@ -239,12 +241,15 @@
         });
         if (ok !== true) return;
         if (!title.value.trim()) { ui.toast.show(t('issues.err.title'), { kind: 'warn' }); return; }
+        // What leaves goes through the review: the typed texts and the snapshot of the view.
+        const out = await (await reviewer()).issue(ctx, { texts: { title: title.value.trim(), description: description.value.trim() }, snapshot: !!hooks.png, server: s.connector.name, project: projectName() });
+        if (!out) return;
         s.busy = 'write'; s.error = ''; render();
         try {
-          const body = Object.assign({ title: title.value.trim() }, fields.values());
-          if (description.value.trim()) body.description = description.value.trim();
+          const body = Object.assign({ title: out.texts.title }, fields.values());
+          if (out.texts.description) body.description = out.texts.description;
           const topic = await opencde.createTopic(s.connector, s.projectId, body);
-          const vp = await viewpointFromView(marked);
+          const vp = await viewpointFromView(marked, out.snapshot);
           if (vp) await opencde.createViewpoint(s.connector, s.projectId, topic.guid, vp);
           await linkToModel(topic);
           shell.log(t('issues.created', { id: topic.server_assigned_id || topic.guid, title: topic.title }), 'ok');
@@ -255,9 +260,14 @@
           if (made) await choose(made);
         } catch (err) { fail(err); s.busy = ''; render(); }
       }
+      /** The chosen project's name, for the review. */
+      function projectName() { const p = (s.projects || []).find((x) => x.project_id === s.projectId); return p ? p.name : s.projectId; }
       async function sendComment() {
-        const tp = current(); const text = s.comment.trim();
-        if (!tp || !text) return;
+        const tp = current(); const typed = s.comment.trim();
+        if (!tp || !typed) return;
+        const out = await (await reviewer()).issue(ctx, { texts: { comment: typed }, server: s.connector.name, project: projectName() });
+        if (!out) return;
+        const text = out.texts.comment;
         s.busy = 'write'; render();
         try {
           await opencde.createComment(s.connector, s.projectId, tp.guid, Object.assign({ comment: text }, s.replyTo ? { reply_to_comment_guid: s.replyTo } : {}));
@@ -270,6 +280,8 @@
       async function setStatus(value) {
         const tp = current();
         if (!tp || !value || value === tp.topic_status) return;
+        // A new status carries only a word of the project's own list: the review has nothing to ask, and says so by asking nothing.
+        if (!(await (await reviewer()).issue(ctx, { texts: {}, server: s.connector.name, project: projectName() }))) return;
         s.busy = 'write'; render();
         try {
           const body = Object.assign({}, tp, { topic_status: value });
@@ -283,9 +295,11 @@
       async function addViewpoint() {
         const tp = current();
         if (!tp) return;
+        const out = await (await reviewer()).issue(ctx, { texts: {}, snapshot: !!hooks.png, server: s.connector.name, project: projectName() });
+        if (!out) return;
         s.busy = 'write'; render();
         try {
-          const vp = await viewpointFromView(hooks.marked ? hooks.marked() : []);
+          const vp = await viewpointFromView(hooks.marked ? hooks.marked() : [], out.snapshot);
           if (!vp) throw new Error(t('issues.err.noview'));
           await opencde.createViewpoint(s.connector, s.projectId, tp.guid, vp);
           shell.log(t('issues.viewpoint.added', { id: tp.server_assigned_id || tp.title }), 'ok');
