@@ -7,2835 +7,3240 @@ Dataspatium.assets.manifest({
    "encoding": "text",
    "size": 66666,
    "sha256": "5ba0b50b8866fff4e20df9158feffcf34e04be10a29106b4b571cfbabe196d13",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 67622
   },
   "webr/webr-worker.js": {
    "file": "vendor/webr/webr-worker.js.js",
    "encoding": "text",
    "size": 134023,
    "sha256": "ade6fc7b395ec256a3ddd2d07501d7e9747a025d5bd339b3ac42f82570ddbc0f",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 135547
   },
   "webr/R.js": {
    "file": "vendor/webr/R.js.js",
    "encoding": "text",
    "size": 785971,
    "sha256": "c307af303ef8d8d009640fee05297bf2929e8745bcddc84b8d05df2b1e2dbed7",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 794572
   },
   "webr/R.wasm": {
    "file": "vendor/webr/R.wasm.js",
    "encoding": "gzip+base64",
    "size": 18731290,
    "sha256": "1a3a77603397329ce1f74c06df2b3b7000f04baea1c7cdfc3dfe73f68845afe4",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 16113489
   },
   "webr/libRblas.so": {
    "file": "vendor/webr/libRblas.so.js",
    "encoding": "gzip+base64",
    "size": 192720,
    "sha256": "d4e703f3ae2783d2f63464fe49a9db44e4db48adedd042b54a5a2c74b7f67825",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 79366
   },
   "webr/libRlapack.so": {
    "file": "vendor/webr/libRlapack.so.js",
    "encoding": "gzip+base64",
    "size": 1747222,
    "sha256": "aedceeaf3bae382dc242afd9c84f9169c8ebaa8cc8130e0e7e4167be5a2a5244",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 932920
   },
   "webr/vfs/etc/fonts/fonts.conf": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 1089,
    "sha256": "a93efbf9eec83d72a463f1d52f54043a8afa6ae7cc05609deda73232525e7bc0",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/etc/ssl/cert.pem": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 226168,
    "sha256": "b6e66569cc3d438dd5abe514d0df50005d570bfc96c14dca8f768d020cb96171",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/doc.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 3851319,
    "sha256": "9aeacb311544803fe1b04ac7453ff11e87dcce5e79da6bfa47a7c803fdad2dc0",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/doc.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 8701,
    "sha256": "85321ed71f8776da09c409982d3cfd212245c61c8bc228cb59c5d4676f3d4d10",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/base/demo.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 4463,
    "sha256": "e91497f89d5f98133cdf6df701fec0a02271683237d8913cd81755ff4a14732e",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/base/demo.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 263,
    "sha256": "817a60920b30a5cb29e39c4e3fd3778de49c84555c4bd7f5ad6b79da69671653",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/base/help.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 2554208,
    "sha256": "d080d69410387be86738ab76a70d023d7a9b260118ffe1c92e1ccbba9748010b",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/base/help.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 318,
    "sha256": "ec4fc82c33c086b8a722fbd1fc37c6c86b4a4370ff4013f3458d145f5cb118fb",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/base/html.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 20723,
    "sha256": "f9c0a9e72022383f8819a8ecbcb3895aab88d0f5a28dbb171d12ffd5b5dc83de",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/base/html.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 155,
    "sha256": "7ec8375886b13129e2aaa7db73c9e12901c07f15d258534e94b21266d4b9ad9e",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/compiler/help.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 10164,
    "sha256": "bdcdd2f744cccd34acb676e7738cc7de911f7bb53aededd4104ddec1e30d1b8a",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/compiler/help.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 304,
    "sha256": "f939e01a70887408ce8164bddcb0d9198ae50a2d8b8a0808524b51ddba22f3a6",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/compiler/html.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 1103,
    "sha256": "84c752d8eac08a3d551c2cbafd2164fd875888f44dbbc1647f2dca1d79152eb1",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/compiler/html.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 147,
    "sha256": "6f42fbae51421886685ebe850df8790524f0f96d0c0c07a86a145b9779c7bf2e",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/datasets/help.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 246280,
    "sha256": "0765833e47921902fa7b457c3e3b41f3782e3a2e52cf5712b3afb92cc9df3b07",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/datasets/help.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 316,
    "sha256": "e6639c6814fcd62010cb9b5e58455d85df50b683b9fd5d93cc31b8dd11a85505",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/datasets/html.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 4330,
    "sha256": "88c184cb86c617e739ffc8f4426c41b185cd051fd1ceeb5e9ae551dcbcf558d3",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/datasets/html.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 151,
    "sha256": "d4b5aacd8b2a21ea37d3dd08e3a150017017a51c3f9704396f4e1b6c1cc1b525",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/graphics/demo.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 13103,
    "sha256": "cf3619f513b8c10d4e813974d85afbec3813b335b6fba5392a4d30d902ebb991",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/graphics/demo.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 359,
    "sha256": "0aa484bd6c0eb0f9055a7bdd206c6162016cc84147ea1bf3229671cd56f09898",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/graphics/help.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 543606,
    "sha256": "2e130df6309a468f9e88d9ac5094f3a22e5fffc2425f54f2c0dc3089d25be01e",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/graphics/help.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 720,
    "sha256": "57c883a8537ec63d79ae4b84f2b9ac5add8c43b151e3f66972c670610e174fb2",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/graphics/html.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 2853,
    "sha256": "c05009b82826d7c63cd0cc0ea1c1c949fd3d492312806edb77bd31daca52dba5",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/graphics/html.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 151,
    "sha256": "8d19a817255db58f27a72799be256af0ca593575f0290e1d631cf677491a10de",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/grDevices/afm.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 953823,
    "sha256": "1ad135e073f330245241fe09eca41e886acac248e23906dad6f65856e85ff330",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/grDevices/afm.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 6816,
    "sha256": "3e88061dfecc14c6cd1386be85d4fef59fe1f964312db41903e471ed74e7cf02",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/grDevices/demo.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 2513,
    "sha256": "5cccffb9fe759ff5cd06887c21cc3e6e1722e361a6df3639155ac0a28431ad53",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/grDevices/demo.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 149,
    "sha256": "2a51924eaee18cbe41bfe8f11ae70f083748d97ef5cbbb77bd3c3a133eaad471",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/grDevices/enc.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 4263,
    "sha256": "0a1cedd70f616869fcf8a6e9b64bebfd9b520df8618fc8ffebae6487036dd944",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/grDevices/enc.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 960,
    "sha256": "fd6fb479b499da19fe442318ac147bdda2557a087ff19acda5a220fbe6686617",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/grDevices/fonts.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 273155,
    "sha256": "db5727e238152d478a64ac3a349afe1415c5e1229fbca59c9cf8d528131bf992",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/grDevices/fonts.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 352,
    "sha256": "a59f1e81fa5a21f6b6fb91b6a51ad9944cff3283d5891c9427a3702573b6d65c",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/grDevices/help.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 440546,
    "sha256": "d4ff7f3db8aed9381fea3180ccec2e96c4492a7565d6e071b23707238cd72018",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/grDevices/help.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 318,
    "sha256": "a99e271e1a105458622e9a7e8272fa59c3469d85e29f66c4d20c0049e6fb28fd",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/grDevices/html.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 4046,
    "sha256": "43aa05eae296430a9bfc6cf7da5ac99e98ad2c25ae60de5249b8c79c2a6b1c77",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/grDevices/html.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 151,
    "sha256": "c2ee0a61b09077dfdd2298c7ddbde6c70dd9a1a35770d6dba0040bb227f25a6e",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/grDevices/libs.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 1646431,
    "sha256": "63bc13fef09e36a0313601f13f0ea520cc499395153b56fa054f631f9d348ae9",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/grDevices/libs.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 103,
    "sha256": "36bfae7545bc6727d61a91fc7525580e19b4decb16006ba48417ceec7b89a6bf",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/grid/doc.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 584758,
    "sha256": "9ddcdaf8d1c17e49cb8e254c073740356432fc7bbc30bbc3435a2f7805e4c9f9",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/grid/doc.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 896,
    "sha256": "1492f7f6298a84226691eaec51ba29879aec29b23b23c1c9e86b04fd34a98eb9",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/grid/help.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 339330,
    "sha256": "6caeef5d53dc6c4db6c62ab005c31830be794cc0855d5c119b6d523a67c85004",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/grid/help.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 308,
    "sha256": "674da892fe4074453bdf6285abb98568f9ce2edf60db56c6445f1334a58b1f97",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/grid/html.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 4790,
    "sha256": "ca88ee989653ee053230d4964d6583c84ec7a75f8b67e2d1e95e6a6996b6279d",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/grid/html.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 151,
    "sha256": "3dbebe2fffc3f9259aa2cf993df381ae3343d02de63b07404f010ec7114a9868",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/methods/help.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 545437,
    "sha256": "a6f66d36a66f54747c769ff2e16fa820935c94c6ee80c40b7be7faa4d47cc05c",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/methods/help.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 318,
    "sha256": "a284ff3a4afce49cbaa34d97ff4f1f1553c5ce220c2be76e06ad39434920c7a1",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/methods/html.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 5133,
    "sha256": "3b1d73c8ea0a5401c5e577a5c780e3cb52e9bc92745895383dc92a22ee0f1ca3",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/methods/html.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 151,
    "sha256": "4d671864220e6ddf865f5fff0a516884de4c388a2bc1bace13ffef35b281f3f8",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/parallel.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 346807,
    "sha256": "7b9c11b68f0d4ba4fed151124e4cbf45c403a6b2954e973e1bca95b40d74b14a",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/parallel.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 1238,
    "sha256": "959f5296d394217599c381246b8adcf87c0fd187ad31dc3cfdca03df39161b4f",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/splines/help.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 43162,
    "sha256": "dfde554a32273c6627c75c21b1fd17fcf81d6d66d307a27425179f32ed449f8c",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/splines/help.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 302,
    "sha256": "d0be90bd0416b5f0b524ee5865a5e0053b117ce12965604af1244b5a408bc1c8",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/splines/html.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 1425,
    "sha256": "e134a4f9e9e2f417365c86f5c1073489834cbfac6ae03b29951dd3d8b3a1b28d",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/splines/html.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 147,
    "sha256": "6b151ef53f53d0d6e0e290fa5c86291aa75d9e68de0c5d8502e19e49b42702c3",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/stats/demo.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 4061,
    "sha256": "b69325cf37e37125adf592be8a857a64f7c04bc622ecbdfdd8cd49f9a7c1dd4f",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/stats/demo.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 241,
    "sha256": "7e537450a6855a02f5491cf22f48abed526bb1d4d2fd15d3e34725ab3667db5f",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/stats/doc.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 50085,
    "sha256": "b3a6157d624bee9e73993e62719a3f41016ec079dde29893e1c55469004f9b29",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/stats/doc.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 102,
    "sha256": "86cfafaa90cb278f8999e400680ae8e3c358fa756dc4289b6addc9b9a7ea6044",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/stats/help.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 1733714,
    "sha256": "618e11402d5f366f1dc97fb829b799e40b93c797e0c7628bcad19f239382a795",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/stats/help.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 316,
    "sha256": "b0f54f6550f90724ef4040fb491b9ed694a5d510a7b97bf5a8cc9999717e1a0c",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/stats/html.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 11075,
    "sha256": "863c30c84836ab40d2959a71411fde5736dd381a17a1aa8ff62e7e1cabcae055",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/stats/html.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 151,
    "sha256": "54cbad09aa27ec62bd4aa1ba92718a250042fd3b4d1d73726c780c0dbb49ddcc",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/stats4/help.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 37498,
    "sha256": "df1cdd5d331237fa4ed1d3842977efcdecb655a0184ad0ace011724077c068ea",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/stats4/help.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 304,
    "sha256": "6b89d9b7fbd29ab49e2475250aa299ef49a524ce67e5fe5362e03cde8c4b6624",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/stats4/html.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 1398,
    "sha256": "c1bd849fb5a7f0097302666bad4e341dd5a2531c00233643f78f591a20e181c1",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/stats4/html.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 147,
    "sha256": "cf6e0893f5b2189e07809065b918e5741709e3aabe093b614148db8a65e20491",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/tcltk.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 131193,
    "sha256": "cc87e0aae34b256159e00a00a85d22946f03776cee7e1bba450ea8ebe6274d13",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/tcltk.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 2019,
    "sha256": "19bc971c57738984981edc2ee64d968af5eec9b1c8352c076f993b66f243ae65",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/tools/help.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 312300,
    "sha256": "50467a309273f0a6568580376822f14526f19b379b2f50e715a2947a313b78a0",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/tools/help.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 306,
    "sha256": "f576cbfb212a2d626557bcd32a26cd99003f6abf8443ca7ea22673a9d4d64551",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/tools/html.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 4130,
    "sha256": "1c4ba24e70649f186cc1e0f0a6b14d3d237f22492dde06c7428063b5bd63dd87",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/tools/html.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 151,
    "sha256": "8850b7d10a8d246cc6fdaeb7b2457804792ed59318f5f4aa7544601cd7f547fe",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/translations.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 3052759,
    "sha256": "05b692f5e69d8c401994075df56770a3248c13e882f1920d3835b46d1f0bc98c",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/translations.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 35182,
    "sha256": "2f2d577ef206d1fbc43549b8542f6eb45bc4619c1fe41f47ad1bea46f347ff20",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/translations/DESCRIPTION": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 238,
    "sha256": "60572e3af9d3e193ae059f13ff71dfbf2d5df92662d77a9225fe73c6e14e1a5a",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/utils/doc.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 155948,
    "sha256": "be251edf1f21bb4a25ae3ee936cd3281530800d2665397a3a3bb3c8892eefee1",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/utils/doc.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 103,
    "sha256": "14cf4d60dc5883215a640367a659d6f5edd2c33f5f144eff43c34511a19909c4",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/utils/help.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 864775,
    "sha256": "11103c6af88d5c811747003be59eba6e4db28e3dbc4e52724b71116a014ffc83",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/utils/help.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 310,
    "sha256": "90648b188ecabf03e7165be6248e8eb44a4ee7e078ec3fdd5e14b7c97cffb863",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/utils/html.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 6948,
    "sha256": "a1c049fb56a4e125c283226d92d22d88117669970e9f1eb7dc538acead9e25bf",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/utils/html.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 151,
    "sha256": "e0db425a6b58930ad312c46d04ea70849d85660d1409188bcef67064d522d26b",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/utils/misc.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 161,
    "sha256": "41e6dc906b2f8e3763e98e777be5cd8e79ea043890b84c820af6fe649e4ae9d8",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/utils/misc.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 142,
    "sha256": "7e248a6c0ce276772fe22eb83d49128393be9e674e322ab0ce57905e83e6709b",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/webr/help.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 57135,
    "sha256": "99afe8713fee265139190f53bcaf44f92913163ad91f14ac4178c9e768806a7f",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/webr/help.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 357,
    "sha256": "dbd0ceee30149348a0dc66f52cdda6b223a386d4a69c28613411c7cc46559925",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/webr/html.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 1554,
    "sha256": "8fe5d78f4e220c9fced1f39d71d50773b4a0dda41af3c0e2021b322feb3899c7",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/library/webr/html.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 147,
    "sha256": "0b8b600d6efa6ef49765ce7895a6cbb2988aa00b4e4082509573f3eb903089ac",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/share.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 338128,
    "sha256": "33b7555b3cf6b8113d07386ea1732b173dc283510c21d772dd53d3dec26fdd7e",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/lib/R/share.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 44414,
    "sha256": "0aeec810fca7698d8813518a30e02b3b3ee9694c09361ea20132dbecbc14b93f",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/share/fonts/NotoSans-Bold.ttf": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "gzip+base64",
    "size": 432376,
    "sha256": "87cb2d84472a7d66da659ee47b6cdb9552326e8c128245231f191b6ac72529d9",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/share/fonts/NotoSans-BoldItalic.ttf": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "gzip+base64",
    "size": 441936,
    "sha256": "3d367743f371f28671d2764e911a53d7c20ec9b6aa8791d059e7090389fc52a5",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/share/fonts/NotoSans-Italic.ttf": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "gzip+base64",
    "size": 446880,
    "sha256": "678288f868807d4d64a6f3b51466871d117d915780381ce9d0ed4b3bcbd06d37",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/share/fonts/NotoSans-Regular.ttf": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "gzip+base64",
    "size": 431364,
    "sha256": "f3961a9cde016d41a4879aecda1474d3a36d6bf54fa0e4643de029cc2248b0e8",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/share/fonts/NotoSansMono-Bold.ttf": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "gzip+base64",
    "size": 387484,
    "sha256": "1100772b2f79c102402a1011df5e2226517d0f40ac553a25fb12fdbad8c11b85",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/share/fonts/NotoSansMono-Regular.ttf": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "gzip+base64",
    "size": 388660,
    "sha256": "87f8ce0522a6c99b743ee5fc75b4073cfdd575639119672828b7b9944b65b4f4",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/share/fonts/NotoSerif-Bold.ttf": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "gzip+base64",
    "size": 481892,
    "sha256": "24ad531e6b05ddad8c3d89572d2c93eb86a6b74e652ce7ee3c3e171de68e84c3",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/share/fonts/NotoSerif-BoldItalic.ttf": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "gzip+base64",
    "size": 513280,
    "sha256": "1bc4f86502eaa368718f6192bee022ea9a703d5af1c18b7d291212657b63074a",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/share/fonts/NotoSerif-Italic.ttf": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "gzip+base64",
    "size": 513428,
    "sha256": "c4b3c971741ecdb40f5a443bce754e8fe91efe761b6ea10c92be7c3597cdadc4",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/share/fonts/NotoSerif-Regular.ttf": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "gzip+base64",
    "size": 482540,
    "sha256": "a15cfbbc1539d707115111d672d590a3d70d4f74b4c0a315956da20ae19a14e1",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/share/gdal.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 348461,
    "sha256": "89e5e23f80393facbfac8b2ffae741009fd6a2f7639886919c2394f39a3578e3",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/share/gdal.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 10206,
    "sha256": "de403ded38013ab57931a862d14bcdc33b09997c70de1587ec6719f94360ab25",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/share/proj.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 1705325,
    "sha256": "552e4549d945aeb78941125aa468b20ae196004f7aa57396875ab160c63261f1",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/share/proj.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 857,
    "sha256": "adc4c33a8c963b5059402a2132c59811016cc9c48286b6bd43e68b347a5f4c0c",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/share/udunits.data.gz": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "base64",
    "size": 16775,
    "sha256": "49d5d85aff6d5696d6d089f973b890dbce572cbe234fd3ec3726aae4cfa5f2d1",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/usr/share/udunits.js.metadata": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 424,
    "sha256": "9f8ac349f1d68c23e4d2a4790e328ab3ecc38cd84ef993592170b7d19ef1b6a6",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/var/cache/fontconfig/3830d5c3ddfd5cd38a049b759396e72e-le32d8.cache-9": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "gzip+base64",
    "size": 16008,
    "sha256": "09035b3128081a5097d142fb9c050a3369ff0250436e81d8ba47134c0a7b8def",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr/vfs/var/cache/fontconfig/CACHEDIR.TAG": {
    "file": "vendor/webr/vfs.bundle.js",
    "encoding": "text",
    "size": 200,
    "sha256": "05e7633fb31bf1f6f8d89020c16b9f24587fdf7638e951c9745b192f5fc3b682",
-   "library": "webr"
+   "library": "webr",
+   "fileSize": 31891887
   },
   "webr-repo/bin/emscripten/contrib/4.5/PACKAGES": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/PACKAGES.js",
    "encoding": "text",
    "size": 19232,
    "sha256": "14b85f4cefa4f4d292d089b177da63a2534c27703a8f63f538fc5854e79e33b4",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 19939
   },
   "webr-repo/bin/emscripten/contrib/4.5/PACKAGES.gz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/PACKAGES.gz.js",
    "encoding": "base64",
    "size": 5610,
    "sha256": "bd5e9d65a76f8ec82535f0e777c071601d34e2f49d3cea52019c82f35af2e8a4",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 7573
   },
   "webr-repo/bin/emscripten/contrib/4.5/DBI_1.3.0.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/DBI_1.3.0.tgz.js",
    "encoding": "base64",
    "size": 849789,
    "sha256": "56a1c2683bb200f5d60d2183e182c6d70e164a294eb0b0352c2c9f7da23ec4ab",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 1133147
   },
   "webr-repo/bin/emscripten/contrib/4.5/R6_2.6.1.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/R6_2.6.1.tgz.js",
    "encoding": "base64",
    "size": 65151,
    "sha256": "ec53fbd334e2da75cb9df7d01b81c9b7495d93d3627ae89764b9adb4957e28af",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 86962
   },
   "webr-repo/bin/emscripten/contrib/4.5/RColorBrewer_1.1-3.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/RColorBrewer_1.1-3.tgz.js",
    "encoding": "base64",
    "size": 25572,
    "sha256": "0ec3f647dfcf493c491840dea45e921ac854b2e0dd467e0884cee91333d1563a",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 34200
   },
   "webr-repo/bin/emscripten/contrib/4.5/RSQLite_2.4.6.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/RSQLite_2.4.6.tgz.js",
    "encoding": "base64",
    "size": 807758,
    "sha256": "a52bd26605a45482e1cc0cf547b021d84d1b49d7bf20c36909287e3f3efccd2e",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 1077111
   },
   "webr-repo/bin/emscripten/contrib/4.5/Rcpp_1.1.1-1.1.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/Rcpp_1.1.1-1.1.tgz.js",
    "encoding": "base64",
    "size": 2044154,
    "sha256": "ed011570038e88749503fdcff69cff503692e1f759dbcc3f4e9c12f18ab70ff2",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 2725640
   },
   "webr-repo/bin/emscripten/contrib/4.5/S7_0.2.2.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/S7_0.2.2.tgz.js",
    "encoding": "base64",
    "size": 221114,
    "sha256": "5bcad1a4dcfcc61746da27f670aaa116c8661066a5195384b73a08a1c87e791b",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 294914
   },
   "webr-repo/bin/emscripten/contrib/4.5/base64enc_0.1-6.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/base64enc_0.1-6.tgz.js",
    "encoding": "base64",
    "size": 22321,
    "sha256": "d13abac74a924c8e5c7e97efbf141de627ce3177e860dfd1ab56ae055c718143",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 29865
   },
   "webr-repo/bin/emscripten/contrib/4.5/bit_4.6.0.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/bit_4.6.0.tgz.js",
    "encoding": "base64",
    "size": 487504,
    "sha256": "b82d8d0bb369a720f6f3a19323df0402f1a6cfc24aff66aa06745c0cd54d922e",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 650103
   },
   "webr-repo/bin/emscripten/contrib/4.5/bit64_4.8.0.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/bit64_4.8.0.tgz.js",
    "encoding": "base64",
    "size": 357412,
    "sha256": "ba217f81b267f95d88504b53f8926bdb189c5e4f2207131d712f999c46c2f4bc",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 476649
   },
   "webr-repo/bin/emscripten/contrib/4.5/blob_1.3.0.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/blob_1.3.0.tgz.js",
    "encoding": "base64",
    "size": 34644,
    "sha256": "1663d5cfa5c53a94097720ce84dd75c6a9134a73e3f7e5109c3a7392a3d0d7bf",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 46288
   },
   "webr-repo/bin/emscripten/contrib/4.5/cachem_1.1.0.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/cachem_1.1.0.tgz.js",
    "encoding": "base64",
    "size": 41300,
    "sha256": "857a5dfdfb675cd05569b0f4bf22fe21a9f760c26d8169d7119be724a5744232",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 55166
   },
   "webr-repo/bin/emscripten/contrib/4.5/cellranger_1.1.0.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/cellranger_1.1.0.tgz.js",
    "encoding": "base64",
    "size": 75986,
    "sha256": "ab8bdaa1f16a099acecc62b68ed67b3a0f6d498ca1dd9aeda8f630739ec65bae",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 101418
   },
   "webr-repo/bin/emscripten/contrib/4.5/cli_3.6.6.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/cli_3.6.6.tgz.js",
    "encoding": "base64",
    "size": 962689,
    "sha256": "11906f32dbc4341c1407cfd78055f7fc71ff93548329a12aad34e24fae93b201",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 1283683
   },
   "webr-repo/bin/emscripten/contrib/4.5/clipr_0.8.0.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/clipr_0.8.0.tgz.js",
    "encoding": "base64",
    "size": 39895,
    "sha256": "758b5afd43ae67cd9da76b6ad73a6ec027d1b23817f511b35e885958e71cbde6",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 53293
   },
   "webr-repo/bin/emscripten/contrib/4.5/cpp11_0.5.4.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/cpp11_0.5.4.tgz.js",
    "encoding": "base64",
    "size": 283062,
    "sha256": "9b722f3721352612621de878ec826af64348cc0bff0e9255b7f89e8c8728ed3f",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 377513
   },
   "webr-repo/bin/emscripten/contrib/4.5/crayon_1.5.3.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/crayon_1.5.3.tgz.js",
    "encoding": "base64",
    "size": 108153,
    "sha256": "8dacbd3ab02a50dacceae1459140b1799161d6e14198b3d5fb82f5576a32e86c",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 144302
   },
   "webr-repo/bin/emscripten/contrib/4.5/data.table_1.18.2.1.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/data.table_1.18.2.1.tgz.js",
    "encoding": "base64",
    "size": 2400978,
    "sha256": "6f24398df298c6c54f66369f7674221f0a297268f06ad613da7fd193d892880f",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 3201409
   },
   "webr-repo/bin/emscripten/contrib/4.5/dplyr_1.1.4.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/dplyr_1.1.4.tgz.js",
    "encoding": "base64",
    "size": 1080805,
    "sha256": "f5ada05ec1f33fd9b5c478e64fa2272fcebcdba6ff5af938023a16c1baba8b0c",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 1441173
   },
   "webr-repo/bin/emscripten/contrib/4.5/evaluate_1.0.5.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/evaluate_1.0.5.tgz.js",
    "encoding": "base64",
    "size": 70293,
    "sha256": "790ce7e9906c9bae077cbe8fc1f568e18f59b961346de7e994a78852702a3b90",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 93824
   },
   "webr-repo/bin/emscripten/contrib/4.5/farver_2.1.2.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/farver_2.1.2.tgz.js",
    "encoding": "base64",
    "size": 1312032,
    "sha256": "e520d119d69f53fc09a02b753a20905a2cb10a5db2cbbcab9442e42d26512858",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 1749474
   },
   "webr-repo/bin/emscripten/contrib/4.5/fastmap_1.2.0.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/fastmap_1.2.0.tgz.js",
    "encoding": "base64",
    "size": 38844,
    "sha256": "3bfc4decb01bc7c5fd74cd53d5f4103f272bd4bacd7042e7a9a2963d9f32f9a9",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 51891
   },
   "webr-repo/bin/emscripten/contrib/4.5/forcats_1.0.1.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/forcats_1.0.1.tgz.js",
    "encoding": "base64",
    "size": 378767,
    "sha256": "00e2d866c58ea7c6087e0aa058811476692db74a3c3dcdcfa29aa226dca9c134",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 505123
   },
   "webr-repo/bin/emscripten/contrib/4.5/generics_0.1.4.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/generics_0.1.4.tgz.js",
    "encoding": "base64",
    "size": 72107,
    "sha256": "826e2ec9660c6ce52bbad2fc3852438aabfd1fadc9d067f41ebd2f760d59bc46",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 96244
   },
   "webr-repo/bin/emscripten/contrib/4.5/ggplot2_4.0.3.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/ggplot2_4.0.3.tgz.js",
    "encoding": "base64",
    "size": 7476466,
    "sha256": "46ab0f9dea5e957fb8dfb16e31b5012b67a5d4c58e8fb1a02e42489ef04858cc",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 9968723
   },
   "webr-repo/bin/emscripten/contrib/4.5/glue_1.8.1.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/glue_1.8.1.tgz.js",
    "encoding": "base64",
    "size": 148532,
    "sha256": "3e1356f68ef6b3c7f8f41fa872dec796cfc102dd918d83d751cf2458d39f9917",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 198140
   },
   "webr-repo/bin/emscripten/contrib/4.5/gtable_0.3.6.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/gtable_0.3.6.tgz.js",
    "encoding": "base64",
    "size": 179628,
    "sha256": "c473d1962c7cf06705314fabd44234ca323b998d36ef276cde31db9c2e4ca314",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 239602
   },
   "webr-repo/bin/emscripten/contrib/4.5/haven_2.5.5.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/haven_2.5.5.tgz.js",
    "encoding": "base64",
    "size": 244233,
    "sha256": "eb85010e73c9806ec6cf8a7ea04197a142bc12f0f9b1ee8c4a25f273b73790d0",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 325741
   },
   "webr-repo/bin/emscripten/contrib/4.5/highr_0.12.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/highr_0.12.tgz.js",
    "encoding": "base64",
    "size": 28276,
    "sha256": "95f56bdba5db990eeab20bcc89c0def66d45405ad921d31c7847b58d2a1d3759",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 37800
   },
   "webr-repo/bin/emscripten/contrib/4.5/hms_1.1.4.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/hms_1.1.4.tgz.js",
    "encoding": "base64",
    "size": 72904,
    "sha256": "381818b2477f5f15a4ced876e2a5f1c6dd0c45cf47961e7a0af78d018e8143c1",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 97303
   },
   "webr-repo/bin/emscripten/contrib/4.5/isoband_0.3.0.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/isoband_0.3.0.tgz.js",
    "encoding": "base64",
    "size": 1622407,
    "sha256": "194bb1f35564fe845c524575dfa21c332a6c07cfc1b725726d0cd2cf37c1dfab",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 2163311
   },
   "webr-repo/bin/emscripten/contrib/4.5/jsonlite_2.0.0.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/jsonlite_2.0.0.tgz.js",
    "encoding": "base64",
    "size": 1031689,
    "sha256": "7a1764890b93e67a40266f2976c9a859ce78915c5fdc97483a220df3cb4792e4",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 1375688
   },
   "webr-repo/bin/emscripten/contrib/4.5/knitr_1.51.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/knitr_1.51.tgz.js",
    "encoding": "base64",
    "size": 756328,
    "sha256": "dc10f7ab953a56dbaf4344f331e957b2ae7aefca172c049f8ab48dff8a8dccb7",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 1008536
   },
   "webr-repo/bin/emscripten/contrib/4.5/labeling_0.4.3.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/labeling_0.4.3.tgz.js",
    "encoding": "base64",
    "size": 41496,
    "sha256": "92b8df5d6aef4252e2b4ea53ee1ad1888c5f1c044fbba1652de09f0f24d24a74",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 55428
   },
   "webr-repo/bin/emscripten/contrib/4.5/lifecycle_1.0.5.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/lifecycle_1.0.5.tgz.js",
    "encoding": "base64",
    "size": 99783,
    "sha256": "904d21f5f38848a4e35e5abe2afbb70812f62fd2d222fac2c5f302108338d576",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 133145
   },
   "webr-repo/bin/emscripten/contrib/4.5/lubridate_1.9.5.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/lubridate_1.9.5.tgz.js",
    "encoding": "base64",
    "size": 811215,
    "sha256": "b9a6d7c28ff4bd13015f5dd338f8cff3385ac2d23f1edd5c97ffb0a592281bcb",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 1081721
   },
   "webr-repo/bin/emscripten/contrib/4.5/magrittr_2.0.5.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/magrittr_2.0.5.tgz.js",
    "encoding": "base64",
    "size": 213752,
    "sha256": "c9ea8230f1d2447a9cf505d14da39c7cd18479fd0fcb802c271d99a934fdf6e1",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 285104
   },
   "webr-repo/bin/emscripten/contrib/4.5/memoise_2.0.1.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/memoise_2.0.1.tgz.js",
    "encoding": "base64",
    "size": 37816,
    "sha256": "13ecc00e80ee1a7f4abc3bc469dd578626d00750baa028d80d997698e73282e2",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 50523
   },
   "webr-repo/bin/emscripten/contrib/4.5/nanoparquet_0.5.1.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/nanoparquet_0.5.1.tgz.js",
    "encoding": "base64",
    "size": 614267,
    "sha256": "d8dddbddca7c8a027e3677abce8cc26b1c7d0fbf735e8fad36c4f8266af8336a",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 819127
   },
   "webr-repo/bin/emscripten/contrib/4.5/pillar_1.11.1.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/pillar_1.11.1.tgz.js",
    "encoding": "base64",
    "size": 493396,
    "sha256": "a35503b081fa1636dc019ea706da398889c5a19325d6e364f3b0baea4485a934",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 657963
   },
   "webr-repo/bin/emscripten/contrib/4.5/pkgconfig_2.0.3.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/pkgconfig_2.0.3.tgz.js",
    "encoding": "base64",
    "size": 16662,
    "sha256": "b81a553340eaf99efe388b04a2ea5b1e372dc06502cf2cd4221456df34280719",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 22317
   },
   "webr-repo/bin/emscripten/contrib/4.5/plyr_1.8.9.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/plyr_1.8.9.tgz.js",
    "encoding": "base64",
    "size": 700278,
    "sha256": "eaa39705384dde9bec56ca1a18210d6b1a8fb064e79450846fd9853e6a33b108",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 933800
   },
   "webr-repo/bin/emscripten/contrib/4.5/prettyunits_1.2.0.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/prettyunits_1.2.0.tgz.js",
    "encoding": "base64",
    "size": 131069,
    "sha256": "632e7f90f552717969553b069480c4af4bbee9159e2a75bf152449f0234b369d",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 174863
   },
   "webr-repo/bin/emscripten/contrib/4.5/progress_1.2.3.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/progress_1.2.3.tgz.js",
    "encoding": "base64",
    "size": 44414,
    "sha256": "0b17229231d1783cacd8eba9e33f9588313be49db09d6e660a6baa2b23b62fdb",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 59320
   },
   "webr-repo/bin/emscripten/contrib/4.5/purrr_1.2.2.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/purrr_1.2.2.tgz.js",
    "encoding": "base64",
    "size": 445369,
    "sha256": "aa265c458252f3204dd5e0965a4490d63c7b4444326ff414818b1963e921d4d2",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 593925
   },
   "webr-repo/bin/emscripten/contrib/4.5/pxR_0.42.8.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/pxR_0.42.8.tgz.js",
    "encoding": "base64",
    "size": 59492,
    "sha256": "cb90ef13c88da228ed609b8f8d34abac94087f54d3985c163b988b713b0fbfcc",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 79420
   },
   "webr-repo/bin/emscripten/contrib/4.5/readr_2.2.0.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/readr_2.2.0.tgz.js",
    "encoding": "base64",
    "size": 491611,
    "sha256": "bae58460b4046171e20d5eb4957f820a9897fa6495de0b1389903a831b8954c8",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 655581
   },
   "webr-repo/bin/emscripten/contrib/4.5/readxl_1.4.5.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/readxl_1.4.5.tgz.js",
    "encoding": "base64",
    "size": 316622,
    "sha256": "c682f5eaa732e69400a2a70c08fdd8197a2df859f45dcfb45b8c9414622b551d",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 422262
   },
   "webr-repo/bin/emscripten/contrib/4.5/rematch_2.0.0.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/rematch_2.0.0.tgz.js",
    "encoding": "base64",
    "size": 13972,
    "sha256": "650efeeae09356f34101e97fcfe7dbbc72928b9efcd1281ca60f2d12974d257a",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 18731
   },
   "webr-repo/bin/emscripten/contrib/4.5/reshape2_1.4.5.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/reshape2_1.4.5.tgz.js",
    "encoding": "base64",
    "size": 82077,
    "sha256": "db697a3050cc3bf70ae365249e2bef0980edb7d7a899b44e261367c673bd9644",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 109536
   },
   "webr-repo/bin/emscripten/contrib/4.5/rlang_1.2.0.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/rlang_1.2.0.tgz.js",
    "encoding": "base64",
    "size": 1134268,
    "sha256": "4f9e79ebf4502da0df88338efab17e707ea9f9c1698f3863f89fb2315ab1fb90",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 1512457
   },
   "webr-repo/bin/emscripten/contrib/4.5/scales_1.4.0.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/scales_1.4.0.tgz.js",
    "encoding": "base64",
    "size": 615080,
    "sha256": "01783e9e66fad70e74ef178befff8ddacd46d8353762a917dc658f72fb550c3f",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 820206
   },
   "webr-repo/bin/emscripten/contrib/4.5/stringi_1.8.7.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/stringi_1.8.7.tgz.js",
    "encoding": "base64",
    "size": 14077024,
    "sha256": "6e167f443d5e104fcf6ab84ebede560f11f9526685e309752de5d1464b1eeb18",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 18769467
   },
   "webr-repo/bin/emscripten/contrib/4.5/stringr_1.6.0.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/stringr_1.6.0.tgz.js",
    "encoding": "base64",
    "size": 271780,
    "sha256": "3861d76f2a8a0165ae4454e4dc60583bdc487f9ed43b3365226b1ca55bdcbd65",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 362475
   },
   "webr-repo/bin/emscripten/contrib/4.5/svglite_2.2.2.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/svglite_2.2.2.tgz.js",
    "encoding": "base64",
    "size": 259883,
    "sha256": "2a3615c454f2be0d1f9bcbf96d968aa8725f7d1156d7cbadffab204567690cee",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 346611
   },
   "webr-repo/bin/emscripten/contrib/4.5/systemfonts_1.3.2.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/systemfonts_1.3.2.tgz.js",
    "encoding": "base64",
    "size": 1088023,
    "sha256": "4eb1170e74275bd0da955db3455b6a5d1e29b81fd22bdac581f6a258c8224d39",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 1450803
   },
   "webr-repo/bin/emscripten/contrib/4.5/textshaping_1.0.5.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/textshaping_1.0.5.tgz.js",
    "encoding": "base64",
    "size": 573258,
    "sha256": "b0ff0bae36254f5169553ebf766a2102237a8e8423e9d5b8bacafd1c4f1a0a6c",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 764447
   },
   "webr-repo/bin/emscripten/contrib/4.5/tibble_3.3.1.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/tibble_3.3.1.tgz.js",
    "encoding": "base64",
    "size": 530006,
    "sha256": "832fe8f464315402cdf6f666a8ebb30523e92777f7428d79ab220aa777d1b505",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 706774
   },
   "webr-repo/bin/emscripten/contrib/4.5/tidyr_1.3.2.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/tidyr_1.3.2.tgz.js",
    "encoding": "base64",
    "size": 1016208,
    "sha256": "84c60c168c7a996fe08c797d988a55505b715324653328635dfa3857545a4305",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 1355041
   },
   "webr-repo/bin/emscripten/contrib/4.5/tidyselect_1.2.1.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/tidyselect_1.2.1.tgz.js",
    "encoding": "base64",
    "size": 163806,
    "sha256": "48f331593806b6344ffe12574f7596384a959bf52dfa16c7053d31d86359d631",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 218510
   },
   "webr-repo/bin/emscripten/contrib/4.5/timechange_0.4.0.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/timechange_0.4.0.tgz.js",
    "encoding": "base64",
    "size": 98580,
    "sha256": "de752969227bdecd9fdf288f1ab24dd216802ec554aed964899549e2cfd6a5b2",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 131542
   },
   "webr-repo/bin/emscripten/contrib/4.5/tzdb_0.5.0.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/tzdb_0.5.0.tgz.js",
    "encoding": "base64",
    "size": 614281,
    "sha256": "6b28220ef969ba3fd6c849ea8ad83a4fce5a76b19ba37cf4d7b8fa935feb95e6",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 819140
   },
   "webr-repo/bin/emscripten/contrib/4.5/utf8_1.2.6.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/utf8_1.2.6.tgz.js",
    "encoding": "base64",
    "size": 116595,
    "sha256": "75bd089015193c141d8b3661ff5bae07950d493d40cc8ec93fa5e82f87ff55a5",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 155556
   },
   "webr-repo/bin/emscripten/contrib/4.5/vctrs_0.6.5.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/vctrs_0.6.5.tgz.js",
    "encoding": "base64",
    "size": 945353,
    "sha256": "93a88b8da351c21bc82f92c6ff2a798fd48408152ca7040b4d0a991d694a622e",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 1260569
   },
   "webr-repo/bin/emscripten/contrib/4.5/viridisLite_0.4.3.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/viridisLite_0.4.3.tgz.js",
    "encoding": "base64",
    "size": 1294467,
    "sha256": "fe770e721a952d67eeac3660cabe699a264d58e44a80a8b345ebd856d4513155",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 1726059
   },
   "webr-repo/bin/emscripten/contrib/4.5/vroom_1.6.5.9000.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/vroom_1.6.5.9000.tgz.js",
    "encoding": "base64",
    "size": 364356,
    "sha256": "97fdb16ffa72b73187c239e5dc9447f5028df811d5e9db0825222cbdba465e13",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 485910
   },
   "webr-repo/bin/emscripten/contrib/4.5/withr_3.0.2.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/withr_3.0.2.tgz.js",
    "encoding": "base64",
    "size": 181425,
    "sha256": "ca74ea6e4a8be4a8b7425bfaa93213a862aee36c2522e1f5fa97bcc690cc2807",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 241997
   },
   "webr-repo/bin/emscripten/contrib/4.5/writexl_1.5.4.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/writexl_1.5.4.tgz.js",
    "encoding": "base64",
    "size": 111593,
    "sha256": "1a42e1a405270263919f878d053d9da560c1c633f1cf08b76977ac103b265422",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 148891
   },
   "webr-repo/bin/emscripten/contrib/4.5/xfun_0.57.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/xfun_0.57.tgz.js",
    "encoding": "base64",
    "size": 405777,
    "sha256": "6e7fb7b23609dcac59fb5c7c358fecb05d12cb1f8b73c031409a07b7623aa057",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 541131
   },
   "webr-repo/bin/emscripten/contrib/4.5/yaml_2.3.12.tgz": {
    "file": "vendor/webr-repo/bin/emscripten/contrib/4.5/yaml_2.3.12.tgz.js",
    "encoding": "base64",
    "size": 85919,
    "sha256": "ea779289e1eeb0943bcca5f4349a9ee5952a5ad36511aad7545e1d8be385609b",
-   "library": "webr-repo"
+   "library": "webr-repo",
+   "fileSize": 114657
   },
   "sqljs/sql-wasm.js": {
    "file": "vendor/sqljs/sql-wasm.js.js",
    "encoding": "text",
    "size": 47441,
    "sha256": "b46d4bddfdde8a787fc4764bd0a405cdfdf96fbd77e6a4e95446106826ecfa47",
-   "library": "sqljs"
+   "library": "sqljs",
+   "fileSize": 48678
   },
   "sqljs/sql-wasm.wasm": {
    "file": "vendor/sqljs/sql-wasm.wasm.js",
    "encoding": "gzip+base64",
    "size": 685235,
    "sha256": "0dfeecda2070b36da0cd4f6afa250af9453de528a983770f85b13d5d6b667572",
-   "library": "sqljs"
+   "library": "sqljs",
+   "fileSize": 446997
   },
   "geotiff/worker/geotiff.js": {
    "file": "vendor/geotiff/worker/geotiff.js.js",
    "encoding": "text",
    "size": 317520,
    "sha256": "cb5c9731bfee1f8bff1728e54e4436ada81ea3258b178a3d6603c61b58d99e6c",
-   "library": "geotiff"
+   "library": "geotiff",
+   "fileSize": 320506
   },
   "fonts/inter-latin-400-normal.woff2": {
    "file": "vendor/fonts/inter-latin-400-normal.woff2.js",
    "encoding": "base64",
    "size": 23664,
    "sha256": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc",
-   "library": "fonts"
+   "library": "fonts",
+   "fileSize": 31631
   },
   "fonts/inter-latin-500-normal.woff2": {
    "file": "vendor/fonts/inter-latin-500-normal.woff2.js",
    "encoding": "base64",
    "size": 24272,
    "sha256": "f3779f1efccc4bdcdf9c0a02ab95bf6bd092ed09c48c08cedc725889edd1d19f",
-   "library": "fonts"
+   "library": "fonts",
+   "fileSize": 32443
   },
   "fonts/inter-latin-600-normal.woff2": {
    "file": "vendor/fonts/inter-latin-600-normal.woff2.js",
    "encoding": "base64",
    "size": 24452,
    "sha256": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a",
-   "library": "fonts"
+   "library": "fonts",
+   "fileSize": 32683
   },
   "lucide/icons/download.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 397,
    "sha256": "43cce5657df4a6534a522a4c9feb8b8374bc36ad741a6918b74d4925373031fb",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/layout-grid.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 498,
    "sha256": "750c7d191e4febabf2194eb3f63f6ae5b889562a4140d99525f09f16e273b11e",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/trending-up.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 353,
    "sha256": "6d91b60bc5941db33993fc13c839fcf4407a96910c5eec93ea54eb55bafd30ce",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/chart-line.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 362,
    "sha256": "2a2143f5a0d3276a93b92c1e25816ca5126c3d78d94827490063bb8f5efc44f8",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/chart-area.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 493,
    "sha256": "1bc072f6d2591c2ac0cefdb317894e9d4dfbe15355d852ba3921361190d03aeb",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/chart-scatter.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 628,
    "sha256": "a812837dced659b192d7f4f3e1a6c51540c83d63b2e856dfe3c6a6921b6c0cb9",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/chart-pie.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 451,
    "sha256": "808b9be7a5a595af4e29729a4ca005086da62b8347c841b2e6eb9c321f2e0122",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/map-pin.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 437,
    "sha256": "b8e1df866a9cc2d8844c1a36064370c5e93c0e026c7a1745ab11b8a6bde9e2bb",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/languages.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 442,
    "sha256": "7dd77c2be1638b3114bce027e9b942c1e0d6417d24df51d3a88ec3ef47813707",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/graduation-cap.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 497,
    "sha256": "8fe183714eedc32f6fc80631083bb76c315dd788bdb72c2db43181a29132ee8d",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/regex.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 462,
    "sha256": "e8f01ea2843b00ad6c4b08e29cb6f4e34df40ffd14df0c91b5be55e3c5c9c20f",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/text-search.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 426,
    "sha256": "983256b4be76bd8dd21de34aa2943dde85478e782dcd69b45bb18440aaff9d0b",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/share-2.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 496,
    "sha256": "ad11b4351ae4bfd2da612018f6ab0173b82c3ee872200553e2b852b1f1b06f71",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/folder-plus.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 471,
    "sha256": "5817f83f9c38aafda92b58d3f108d42f35c576a4629163532fac5d423e639924",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/tag.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 504,
    "sha256": "124e536fd59d6143c0ce94bed6af9f3d9b67b69daec2f485711eb5df54aa29eb",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/tags.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 581,
    "sha256": "ae6c2c1b42270466e3e156dd093306121f092f063a19010f33e9272aa3a2c4f9",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/activity.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 425,
    "sha256": "655ae1c9f68ccd6be5648ee997cb5a5647488e72fc22fb9f3f30a3bac6e3bcae",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/list-checks.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 418,
    "sha256": "4baeebe19593af834339fdb75ef49dd156742ca8e0d45f095713a3b5cf0a53e4",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/square-check-big.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 407,
    "sha256": "de8ce679546f6b1aa50f490e804f9fc4e6a268933ade58ed96af5e0d3bf217a7",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/square-check.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 378,
    "sha256": "e4210311bad2d640f014e3f35d48192eabd5829a3a88289c9db7d1e99d66397a",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/circle-dot.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 360,
    "sha256": "05da2c5d8955aeffb94e735288dd13c0b93f97e22931b72067c9aec2d13aaa20",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/logs.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 490,
    "sha256": "7c2372fff3130614785771617327135580e93e288bffbd37ed5f4ef36b4eccae",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/map.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 590,
    "sha256": "cf4df1f2ad25b8f2d0b74f03ce308310d773df886b41f6c9e1941b97f8c37457",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/network.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 523,
    "sha256": "a50c3d7043f4d6034823c183420d791cadf520362d050d3b988cab033d799830",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/code.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 341,
    "sha256": "3ac4fe86aeab15c7bbdeab3db5f9a7d50f680838051a9f5f6e2913edf1e5fca9",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/cpu.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 664,
    "sha256": "b2aa3fd7000a5607c99506fe765e091dd869a5ed0746927a43ba0ec297d3fe5e",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/wifi.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 432,
    "sha256": "463c00603f50caa383a975fbc4e72a8c60ffcab7f76bf581857ea2fb81eddbe7",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/wifi-off.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 573,
    "sha256": "1ea189b8f9c326bd6e33529e2b3cdc20009fc950d4e26ef10f434b0ef7171f29",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/arrow-right-left.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 400,
    "sha256": "db3c05680c92ad8b51b3e4e703038678dbaa4305003cce4a8a2cbe518b3247ea",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/smartphone.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 375,
    "sha256": "f9c52d2a5c665e5d862e085e83b123a52d1b3662bbfdc041a0a7b77e0856f0e4",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/qr-code.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 698,
    "sha256": "df02c0dbca9c5676863809ef6c5f6074ce2828245e8f01f2f9032744ce93acfa",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/scan-line.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 470,
    "sha256": "142d23f6f2fe5fbc13ea022fb7270ada6e0da2a2d5a24f3cd751a09ffcb379d8",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/monitor.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 424,
    "sha256": "e268f29d5d23e55cf3631abdb91b363178c91bddc1a6ba73d65f0a4d9182979e",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/message-square.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 424,
    "sha256": "535b1413a4254e3a54cfec0d28a56e60de33188a23ee7dd80ed550636277b7af",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/git-branch.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 394,
    "sha256": "9109e7222531e6f688d19d6bd2c017b2de8c387aec8bdaf3277a46951790aa64",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/grid-2x2.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 388,
    "sha256": "ffc51c5cde92bf0329810c1cae47d58810c08f714aa38b0c0675928ed93274b0",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/chart-candlestick.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 531,
    "sha256": "34a319a2ad7a61f3e745053c4654e34b9630dccf70e035ff1cd21d2db57d4fd7",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/chart-bar-big.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 436,
    "sha256": "9bab7329c9a0eb09638ba189b144dfebadead4457ed88ae2f29ac4fe20b96197",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/list-ordered.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 483,
    "sha256": "d31a5e663dd77ee6657680419eabaefd5da7f756754f75926c5f7caae44b1b4a",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/align-center-vertical.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 549,
    "sha256": "df358690dd081cfc9590b5e24e6d9727d14ec578a02f68d4d6501fee1ea26184",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/upload.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 395,
    "sha256": "acd76e595b761fb7d873e4532cb95648885fc10bb75cf85df2fd76db1cceed0f",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/database.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 408,
    "sha256": "bc4edbaaea7f39131cfcd05dda9f34725c7c3b61eea0f2cd8c4ef2912df6db65",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/table.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 408,
    "sha256": "fa5d563675ce0c1d1bb44c4cd171fc0fdca61a9b1b392cb756739ffafc631367",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/pencil.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 454,
    "sha256": "c1cb374ad0eacb479202429df9fecfdf0aabec3d254c8fb76305ff9637436272",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/wand-sparkles.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 613,
    "sha256": "45461a6167b99f6773cd960fb00c3e5561754dea8be8c7fc921735c76bba2e21",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/chart-column.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 403,
    "sha256": "bb77e0467b6181cf9c1cc5d9ffbf4ba6c86c13a2458c8c00bd9cb6fa45fd3cae",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/file-output.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 524,
    "sha256": "b655f880cc042185cb4172bb59554db9492159aa765a53ac9cab4efd1749cc7c",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/settings.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 665,
    "sha256": "971da964e73b3cb0652b7ab640c5b376b5159b262ff43ca019933bf24bb2e296",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/search.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 352,
    "sha256": "aad1fb44a964c5841a107239b45bfbe6ab08ac62bf3a13377b5412002e8068db",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/plus.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 331,
    "sha256": "8c4a1c1daadd43cabe41603041a608e5c4c082228cb03c2d537caed0e2477ff0",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/trash-2.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 467,
    "sha256": "b0d211b5a6314a87ce857307653631ef64d448234c7809bf251f9dbfaa9a9128",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/x.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 332,
    "sha256": "ddc7615296480f81db85fc5ae666fce70de1a2643160a8ef6db1709529f88b17",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/check.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 315,
    "sha256": "7bb664a727396418e1ddc4f7126dad52a7e686e3293251080787296a0d8aa278",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/chevron-down.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 319,
    "sha256": "21f54984deac62e4be286b4ed04cb84915809abb2078e0736fae52fe9bac8341",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/chevron-right.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 321,
    "sha256": "2b52578742943788abdfb140559fb666be62d8178f233cf936bd2718ab13b9a6",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/chevron-left.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 321,
    "sha256": "f157826f2ae49cb74df90501d0183d84cfe52d5fd4d4ac5a58f8e38ddf49d361",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/chevron-up.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 319,
    "sha256": "c3d38d1f494235bc656e9c8841c1985f8e4578f9242d16076c473adbf6867ed2",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/panel-left.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 365,
    "sha256": "ec601775c0d35c77492f24eeb47352c9821bb89d936502e0f8e1bda1044fb9c4",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/panel-right.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 367,
    "sha256": "0b81e6983e7e08d5b02eb194ca66a304fc910b23c72a2d02baf761bcd09e994e",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/panel-bottom.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 368,
    "sha256": "a76816c92df31c1ce06ce10d0a8356c9751903416709c8efc2e18c5fb8eb7721",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/terminal.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 340,
    "sha256": "18112907c9078357048785432f83f9c4aa826bb0ae0e0cc43c07a6345365558d",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/play.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 381,
    "sha256": "a80d3f2f4de3aa8cb48b42a0f01e5eaad6fbd428773586577e30c2035876aa06",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/repeat.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 424,
    "sha256": "49950bb6c7d8c2c05b19b0c2cb0aac6a4874f303844df1ed4fe7273ba1e9e628",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/octagon-x.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 587,
    "sha256": "97e6a04bf745b104f710b2e0f997f7582fda81d3c829d3fdbeea9a0eb0474d9a",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/square.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 338,
    "sha256": "0e77cfe4f01b8fbaf36f05ba93b618b6bf93f00370ef5641d3a4522eeb8954e6",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/refresh-cw.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 473,
    "sha256": "aca5b435761bf7556421dbf5f1950f1b8486184290501e05480af6395f36dcd1",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/minus.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 308,
    "sha256": "cac2bb143f70338b05d952dec5afd8024f9dae3febe3619589850b8686fa34e3",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/rotate-cw.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 379,
    "sha256": "696f7864503bf086e6b0ae9232b1fb5ea4f99decf4778ad4bde402aa5f7c380f",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/rotate-ccw.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 378,
    "sha256": "723421bc0dfda968c0991089c47ec0f7abdddaa5e8a90749a2974cb2dda9868f",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/mouse-pointer-2.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 442,
    "sha256": "dbb65309764fa1ed1d5c006ab5d760e68156bab6098479af9393952a4e48629e",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/square-dashed.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 616,
    "sha256": "e5790cfec1a8833c4c9e99d2b0397f79511838571533b4320584ac1bde22fe14",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/save.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 492,
    "sha256": "2f5bce714cb7add3eff7bc19df7e107f0729b3c2b14b4e6d1a40cc6f6eae8be6",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/folder.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 419,
    "sha256": "8ca9c1dbd10cb4a357ef039dca0aa65d63e7b008db8e4df3b753f76d179ac1a7",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/folder-open.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 483,
    "sha256": "db7d5c09e978922756538e30352141be7087d67d801599b6ff43bc60808b8385",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/file.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 448,
    "sha256": "1aba571719f195785d099caec2bdbd0594e9fb7e64fe5d28cd8c4e0f68fb030c",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/file-spreadsheet.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 554,
    "sha256": "d993575a1c0c6edc36d77024a02bcbf06764b91f33d1f8bccaddbbbfd6f07427",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/file-json.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 619,
    "sha256": "e1b03c82ed5240d360c09abd8ff8fe18efc8065f8fa2e9e4609bff9a206588b3",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/file-text.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 524,
    "sha256": "26b2c26f298745d0215b105d1599d3ff3e4f13e29a5f5bbcf48718ed4d45861b",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/braces.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 457,
    "sha256": "709e05fb080a51d083356a304828f5dd5cdf9ab088cb4bc33fee3b3bb7f31f31",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/filter.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 447,
    "sha256": "1291ee2930b8e230d8138bc8cc9290bd21a65fae236d1f4af3b30b53fe71a8f8",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/arrow-up-down.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 397,
    "sha256": "ea9626d032014c4065237a2d1749a82f5ef9b4c4383da033265b70a1c5a5bd2c",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/arrow-up.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 340,
    "sha256": "f41766c0580cddc9205c6eac1ce935a052a0d0b44e5c6467a0d564d5a52590f0",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/arrow-down.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 343,
    "sha256": "c2d517ceeb7f2edc142f081563cb2ec0962209efe3b06be909dc1b4846298ff2",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/info.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 369,
    "sha256": "3374d0b5169cf1a6b2454907cbd51448e7e5fde4db68ecf03461fc908bb3b008",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/triangle-alert.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 430,
    "sha256": "456054288ade09e5d0b77d80b75cfb5733bbf32e3eb09a78522e6a6a09def275",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/circle-alert.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 415,
    "sha256": "0d9e1ce02e17b59fa0a469109af33bef465f2e9520fc2c2a14b5f46bc008ec8f",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/circle-check.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 361,
    "sha256": "8060d78fab415a2a84470a845ee29d59f02b8f5361e2a238f8d1cdbf99d2955c",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/loader-circle.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 335,
    "sha256": "df1197726c2e4e421faff80363f4f8cf5ae0b0bd1544e0ed3752f39396e6c961",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/moon.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 409,
    "sha256": "fb3881ebc561007e8eaded60827f2c9365f70d5910794105b8efb1b2cafb0d35",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/sun.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 559,
    "sha256": "456f85acc731d51ed1b2b550f76dca068dea504131ead46a4dbce90e79520c33",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/copy.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 414,
    "sha256": "36a37a38292a9078aedfa5a11666d48cd5a057802fa9f85792421e8c619eb39c",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/external-link.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 416,
    "sha256": "11534bf842a070702d1d97b61e7b6e239e981831141606ef376333f8eaeba623",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/eye.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 434,
    "sha256": "3c145d43a459a61433c34b343c199419ba2b25306832aecd28f45f602cb21ca5",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/eye-off.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 582,
    "sha256": "8d87102d473c185b061e09eabd167ad42b223036141d019fa58297bdf2ea23d5",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/key-round.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 533,
    "sha256": "7717d6bcc01ccea595632ca26dfa88cc66ec6cdc4e6fde79fee18a15f48008f1",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/lock.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 384,
    "sha256": "f29aeb84a1e646ac427ac89e0357d02da736158a10ed33ed42030960b36009fc",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/history.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 402,
    "sha256": "850a8d76afc4bcf883a19c5979d3c166b8fe81312bbf7fff89f6394cb2d05d4e",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/layers.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 587,
    "sha256": "b6693d9e1f7f0858e95f7eb3c01150819a7a80e92e973d6b3b79bfde7fec96d5",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/columns-3.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 388,
    "sha256": "1d7511d47178ce54c00fe075a6fb2f4bf004808ba930a58e5df57a8e506b47b3",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/rows-3.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 385,
    "sha256": "c89cfacb518e88aabdb719f79ae8c5a5ab73301aa25e9ffcec7170eead0f5702",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/list.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 428,
    "sha256": "e597bbc28747b1d4a25b0d8123cc7ddf8fb659b854a57fce0a8871e1b954ccdc",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/grip-vertical.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 497,
    "sha256": "7cab2717fb8f49f950267195a938fae18adb712dcb51043810c4e1bcb19f7f06",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/more-horizontal.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 398,
    "sha256": "3df120c355dc2993f317fd6f8eb9da2f26e143b269e4496c0758760e7a703275",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/sparkles.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 646,
    "sha256": "4dd096584e2b7b9349ec94b104918eddc5a8e687e22ff272c6f2a6ba31813933",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/package.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 524,
    "sha256": "74ca507badc7abc5fcb33bf57b014516266dd1c5295a48df715d67f0af787671",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/globe.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 407,
    "sha256": "a2917fe24ca4aefed772c875dd95bbe07dbd146c2ef6501f5dd3032e0c4cb001",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/link.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 434,
    "sha256": "1ecfcb597e3080501822e6fbf0e439c05ecaeaf3fbc4d7f989f1cf409b962e64",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/hard-drive.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 540,
    "sha256": "1236fd0abcd8072d0932f3e4b20b99df0ca446a7b6d3104ec4e5d4060ce0fe0c",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/clipboard-paste.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 521,
    "sha256": "12194bd933d6a0f3a134be5cccb6f7fff900496fe0f36c4fc74d930479ab34e4",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/circle-help.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 404,
    "sha256": "ffff66b160a6448913edc2dafb7a1d87cd320bf37c22483e3ed93b1818b26b4a",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/image.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 434,
    "sha256": "c4078fd954a98256124c9749b6f9a6a48621e8dcec07ec78236b3ecc26b819c3",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/images.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 522,
    "sha256": "8a826d146b7fc3a3007bcd5352ac1e1bcd747d57f8061f6360becf0e846ccd83",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/book-open.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 467,
    "sha256": "0b7ff1dc787aa4b50271fdcc2d50192067fa43189dfa040d903d70f9e5920fc1",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/box.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 475,
    "sha256": "3b37dc309f5e7dec02898c5b4ee065301555eee512757e536b68c80251ebf135",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/ruler.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 537,
    "sha256": "1d778fc1ceb2f93fa8b19a600472940852c8c80f66a27dcd8e9870f97e126070",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/building-2.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 522,
    "sha256": "1351b6df413b505b589e0e0dcf986f4cf3b996295c92362a92821e90b871b1c7",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/scissors.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 450,
    "sha256": "e314b41c7c95bc65187499a159cba11110e3ba623317b00baf03ed5d5cf6c17f",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "lucide/icons/folder-input.svg": {
    "file": "vendor/lucide/icons.bundle.js",
    "encoding": "text",
    "size": 479,
    "sha256": "b6c85dded1f8543a7a126b6a3cb8c65a8a563366a875a10e11b1c586deeed953",
-   "library": "lucide"
+   "library": "lucide",
+   "fileSize": 66800
   },
   "pdfjs/pdf.worker.min.js": {
    "file": "vendor/pdfjs/pdf.worker.min.js.js",
    "encoding": "text",
    "size": 1087212,
    "sha256": "feabdf309770ed24bba31a5467836cdc8cf639c705af27d52b585b041bb8527b",
-   "library": "pdfjs"
+   "library": "pdfjs",
+   "fileSize": 1108805
   },
   "pdfjs/standard_fonts/FoxitDingbats.pfb": {
    "file": "vendor/pdfjs/standard_fonts.bundle.js",
    "encoding": "gzip+base64",
    "size": 29513,
    "sha256": "845c752392b6c914fb989c75a08b7792b88f542d2499042ef2889f8c814a16ed",
-   "library": "pdfjs"
+   "library": "pdfjs",
+   "fileSize": 717833
   },
   "pdfjs/standard_fonts/FoxitFixed.pfb": {
    "file": "vendor/pdfjs/standard_fonts.bundle.js",
    "encoding": "gzip+base64",
    "size": 17597,
    "sha256": "b6c8fe53f134b8b6d4578cd2d544df4cee9624c4efa8d51a560fb40ea296101b",
-   "library": "pdfjs"
+   "library": "pdfjs",
+   "fileSize": 717833
   },
   "pdfjs/standard_fonts/FoxitFixedBold.pfb": {
    "file": "vendor/pdfjs/standard_fonts.bundle.js",
    "encoding": "gzip+base64",
    "size": 18055,
    "sha256": "f1b7159702973f54fc86254ea38bcf3712b2a736eb3a0995751e9f4bb45ad603",
-   "library": "pdfjs"
+   "library": "pdfjs",
+   "fileSize": 717833
   },
   "pdfjs/standard_fonts/FoxitFixedBoldItalic.pfb": {
    "file": "vendor/pdfjs/standard_fonts.bundle.js",
    "encoding": "gzip+base64",
    "size": 19151,
    "sha256": "8a000945843bd31add06aee63bf9fd41b7578b4f3242a4b7cd46349ad9d24d4d",
-   "library": "pdfjs"
+   "library": "pdfjs",
+   "fileSize": 717833
   },
   "pdfjs/standard_fonts/FoxitFixedItalic.pfb": {
    "file": "vendor/pdfjs/standard_fonts.bundle.js",
    "encoding": "gzip+base64",
    "size": 18746,
    "sha256": "5007faf8320fa1fcc08b8894b356ad976f60b992ba29ee5272578bbdebaf3876",
-   "library": "pdfjs"
+   "library": "pdfjs",
+   "fileSize": 717833
   },
   "pdfjs/standard_fonts/FoxitSerif.pfb": {
    "file": "vendor/pdfjs/standard_fonts.bundle.js",
    "encoding": "gzip+base64",
    "size": 19469,
    "sha256": "4f57d2b9d884af8f907bf22df6019b52d86cbf6214fdbd02b1ae05472a543f35",
-   "library": "pdfjs"
+   "library": "pdfjs",
+   "fileSize": 717833
   },
   "pdfjs/standard_fonts/FoxitSerifBold.pfb": {
    "file": "vendor/pdfjs/standard_fonts.bundle.js",
    "encoding": "gzip+base64",
    "size": 19395,
    "sha256": "0bdf4b04e964139818d51eda03d566ba999fc3ba2421b1c6c51f9dc969022e80",
-   "library": "pdfjs"
+   "library": "pdfjs",
+   "fileSize": 717833
   },
   "pdfjs/standard_fonts/FoxitSerifBoldItalic.pfb": {
    "file": "vendor/pdfjs/standard_fonts.bundle.js",
    "encoding": "gzip+base64",
    "size": 20733,
    "sha256": "a406cac82583bf98175cb62c87ed5e95c45fbb34eece63a10b0a13e793cb2e10",
-   "library": "pdfjs"
+   "library": "pdfjs",
+   "fileSize": 717833
   },
   "pdfjs/standard_fonts/FoxitSerifItalic.pfb": {
    "file": "vendor/pdfjs/standard_fonts.bundle.js",
    "encoding": "gzip+base64",
    "size": 21227,
    "sha256": "610ae0687198045c4db5d1a6650fd5e92536631706382eb8b72e38df578d0ae9",
-   "library": "pdfjs"
+   "library": "pdfjs",
+   "fileSize": 717833
   },
   "pdfjs/standard_fonts/FoxitSymbol.pfb": {
    "file": "vendor/pdfjs/standard_fonts.bundle.js",
    "encoding": "gzip+base64",
    "size": 16729,
    "sha256": "47967d055530e7357088a08403115425643ec2cdfd6201ba8af0fbd7116c1539",
-   "library": "pdfjs"
+   "library": "pdfjs",
+   "fileSize": 717833
   },
   "pdfjs/standard_fonts/LiberationSans-Bold.ttf": {
    "file": "vendor/pdfjs/standard_fonts.bundle.js",
    "encoding": "gzip+base64",
    "size": 137052,
    "sha256": "361c61b82d575c5c35fd9157fda8b0194bcfcd0d88ea8521a4fb5dd53d33dddc",
-   "library": "pdfjs"
+   "library": "pdfjs",
+   "fileSize": 717833
   },
   "pdfjs/standard_fonts/LiberationSans-BoldItalic.ttf": {
    "file": "vendor/pdfjs/standard_fonts.bundle.js",
    "encoding": "gzip+base64",
    "size": 135124,
    "sha256": "a224075ac17495ad0a3af3bc0a419ac0704a8b3fd1095456201fb9b095fc281d",
-   "library": "pdfjs"
+   "library": "pdfjs",
+   "fileSize": 717833
   },
   "pdfjs/standard_fonts/LiberationSans-Italic.ttf": {
    "file": "vendor/pdfjs/standard_fonts.bundle.js",
    "encoding": "gzip+base64",
    "size": 162036,
    "sha256": "832b4406dbef23628800d3aaad21048534ac84d7e3ad955be83b8172ed8ef512",
-   "library": "pdfjs"
+   "library": "pdfjs",
+   "fileSize": 717833
   },
   "pdfjs/standard_fonts/LiberationSans-Regular.ttf": {
    "file": "vendor/pdfjs/standard_fonts.bundle.js",
    "encoding": "gzip+base64",
    "size": 139512,
    "sha256": "f8ace1f892b2bd9dc1792ba7f097fa7588f84fed48321480e04de5390828221f",
-   "library": "pdfjs"
+   "library": "pdfjs",
+   "fileSize": 717833
   },
   "leaflet/leaflet-inline.js": {
    "file": "vendor/leaflet/leaflet-inline.js.js",
    "encoding": "text",
    "size": 147552,
    "sha256": "db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a",
-   "library": "leaflet"
+   "library": "leaflet",
+   "fileSize": 149532
   },
   "leaflet/leaflet-inline.css": {
    "file": "vendor/leaflet/leaflet-inline.css.js",
    "encoding": "text",
    "size": 14806,
    "sha256": "a7837102824184820dfa198d1ebcd109ff6d0ff9a2672a074b9a1b4d147d04c6",
-   "library": "leaflet"
+   "library": "leaflet",
+   "fileSize": 16606
   },
   "mdb-reader/graph/index.json": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 21410,
    "sha256": "2dcdea133b8c3d3e5034564ba57501765a92c734deb70f71b86c5ec39a31f578",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/mdb-reader%403.2.0%2Fes2022%2Fmdb-reader.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 20021,
    "sha256": "9a57950bd96ba1f68342a6e3ce73b3da57a1f339015a42418f48e76058013869",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/create-hash%40%5E1.0.0%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 325,
    "sha256": "c27492067c7a1ca1362ca1d8d99a2c055b3fa146303f2d2d19318a663bd8e2be",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/create-hash%401.2.0%2Fes2022%2Fcreate-hash.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 2004,
    "sha256": "85893462d4984fbc5cd519cb50d328bea6592ee0d28b8409489ba1648d2c1ced",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/cipher-base%40%5E1.0.1%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 309,
    "sha256": "3cccac640728aa6c7318177a1db8f6a75f21f4c5d1feaa44bf8b73b86803aec8",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/cipher-base%401.0.7%2Fes2022%2Fcipher-base.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 3035,
    "sha256": "f10570367466f7c4ff16a77923b0b7dd52b0a4533c5fdd6677ce63e19ee0af25",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/to-buffer%40%5E1.2.2%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 235,
    "sha256": "8d038e426f3f278ce82e86bafc72f3338f37729395c2432ea597c03e1bbaf7bb",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/to-buffer%401.2.2%2Fes2022%2Fto-buffer.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 2506,
    "sha256": "8f0c0b0abcc483433f7b3225e01adbae9bc8653e5d789daf23b52155315bb004",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/isarray%402.0.5%2Fes2022%2Fisarray.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 745,
    "sha256": "99995394a19b90a4f0679cd6c51f188a78da023371ca0b1fc8468cd46bd7b018",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/safe-buffer%40%5E5.2.1%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 188,
    "sha256": "be83399d8967f21a3492f6ab546cb33796c8b6d328b729b83d4424ed526586d5",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/safe-buffer%405.2.1%2Fes2022%2Fsafe-buffer.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 2385,
    "sha256": "ed176797ce043512a0dae228ff5454b802dd08705567be31d962217095abf997",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/node%2Fbuffer.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 28845,
    "sha256": "64fb61aa5f48644d685f9ceabedba60ea6b5d6ce03dac1943e863d00d9e574f3",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/node%2Fstring_decoder.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 239,
    "sha256": "7907f1d6d353c1bfb8aa95974d643c5e21d4eb94110ad84765bb8ec01c292017",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/node%2Fstream.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 1668,
    "sha256": "6c2c188766bc7b23c151ad040a18bc660c73e4a87b765e7480715c89a645895a",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/node%2Fstream%2Fpromises.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 283,
    "sha256": "047e45ab1d2022d1aa9f984ccdffdb6a453b4add3a093e7a51d6bbeb51dfc2e6",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/node%2Fchunk-5WQOGPCV.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 3208,
    "sha256": "5e736f52cd8e59bca724578d8523134235c5e7bad7eeac4e1e3746981eb91a9a",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/node%2Fevents.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 12122,
    "sha256": "4c6150b88c1444aa1fe9331013e3f37eda9836206f629f7f3ae8f3743dd90fa8",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/node%2Fasync_hooks.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 2938,
    "sha256": "b7862dbfba8bbbca956f19e4e08280b529e4b27468779775a9093aef8c92dc1d",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/sha.js%40%5E2.4.0%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 219,
    "sha256": "90c5ece08dbbf50871c98a602c7d5d23b95f6977cc8301eb9a0afeda47752d87",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/sha.js%402.4.12%2Fes2022%2Fsha.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 13269,
    "sha256": "18fac396f4cc133339cb061dfbdaf6591830fe91f10e3ea454c1b9ff6529e2e8",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/to-buffer%40%5E1.2.0%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 235,
    "sha256": "8d038e426f3f278ce82e86bafc72f3338f37729395c2432ea597c03e1bbaf7bb",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/ripemd160%40%5E2.0.1%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 220,
    "sha256": "a37660b6937332c1b7450da26d564d34847b3b8539bda849c04d412f6fcb3ba6",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/ripemd160%402.0.3%2Fes2022%2Fripemd160.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 4214,
    "sha256": "f007dcb19206faf299fbaf6082af92dc984ea747b2ae9345890b8f01f7a5d7a6",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/hash-base%40%5E3.1.2%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 285,
    "sha256": "0c93045fe4cec7488ad3bfca85794a755621564bc045098514d7dfc883960895",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/hash-base%403.1.2%2Fes2022%2Fhash-base.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 3247,
    "sha256": "3a67bdbab6d76ad46fddca98a1a7f52eb4dfd8f66ec41dc4639543165d5d43c4",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/to-buffer%40%5E1.2.1%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 235,
    "sha256": "8d038e426f3f278ce82e86bafc72f3338f37729395c2432ea597c03e1bbaf7bb",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/readable-stream%40%5E2.3.8%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 539,
    "sha256": "95537dd01a92b8c230b96389fdd81d64a4d00d429f1405a6ed17312e725241df",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/readable-stream%402.3.8%2Fes2022%2Freadable-stream.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 26959,
    "sha256": "815723e916623fdb33cf273889a1e125239d2ad770bb253be9673e5325c511f1",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/string_decoder%40%7E1.1.1%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 220,
    "sha256": "76d0ff5870aa9df2e13ad5dea75599f52a5411936fff5410bcc88f8d8d9f4caf",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/string_decoder%401.1.1%2Fes2022%2Fstring_decoder.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 4811,
    "sha256": "d34402b8f01519f3d667e758aa62223526acb3a7ef2c56219e3b4214fd817d85",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/safe-buffer%40%7E5.1.0%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 188,
    "sha256": "c15f3719e92eead8098c375f426955401ac6ea90ba0b2721463dcbda4f9a1c8d",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/safe-buffer%405.1.2%2Fes2022%2Fsafe-buffer.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 2200,
    "sha256": "0360703b300e5e3e908dcadffdbcd3cc36a0393ffcdf2e0ca98d042c1af4e62e",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/node%2Futil.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 4210,
    "sha256": "0cc72bdadc46cf17685e6d9385e3d1536fdc4d6fa783cb18365574d14b74d5e8",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/node%2Futil%2Ftypes.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 3166,
    "sha256": "3f3e225fbce928e7556c759c2426ecafb05e451430e798d9f14e62c61208f2f0",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/isarray%401.0.0%2Fes2022%2Fisarray.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 745,
    "sha256": "0f26133cd58fc8580f99bbfd81f6290718328dc2a683c313c36f6b1e8c174edc",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/safe-buffer%40%7E5.1.1%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 188,
    "sha256": "c15f3719e92eead8098c375f426955401ac6ea90ba0b2721463dcbda4f9a1c8d",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/util-deprecate%401.0.2%2Fes2022%2Futil-deprecate.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 1055,
    "sha256": "8a810d30f77a719363812bb9fe4b1e3f3846a1500bc9449d8855511d887eac6c",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/process-nextick-args%40%7E2.0.0%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 234,
    "sha256": "7b4199aedb905787785b176c77d2d6b142bc8071b1041a8776ab55f750d61fc3",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/process-nextick-args%402.0.1%2Fes2022%2Fprocess-nextick-args.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 1474,
    "sha256": "30d0e277f488865665f6451a081d9ec0c68ba1c62b99cd820d00059521bd3107",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/node%2Fprocess.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 7836,
    "sha256": "79bdd29eef537eee63ba8ef06a00a9579a6a99efc4ba391807e017049ecfe452",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/node%2Ftty.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 685,
    "sha256": "c66ff4b406bad449bfb2ced355f15badf16f4d9e035d2d300e33b5aeee64e3be",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/core-util-is%40%7E1.0.0%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 193,
    "sha256": "d21e00bd6bfd81bf36db19adacc77746c4ebc5b25a7daf72fc7e3ba3460e7227",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/core-util-is%401.0.3%2Fes2022%2Fcore-util-is.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 2553,
    "sha256": "83dd25681b91ad383aebede7d625403bf8f32787df8315226a4455bb84b2e6f4",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/md5.js%40%5E1.3.4%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 216,
    "sha256": "46e06b784f25e45b64d1c779263ab9f686c9774917603ec0146298004093b20a",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/md5.js%401.3.5%2Fes2022%2Fmd5.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 4663,
    "sha256": "1047eddff69d02a2e688e4447c02f30addd6fa7b8bee0d3084b961934ea85038",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/safe-buffer%40%5E5.1.2%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 188,
    "sha256": "be83399d8967f21a3492f6ab546cb33796c8b6d328b729b83d4424ed526586d5",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/hash-base%40%5E3.0.0%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 285,
    "sha256": "0c93045fe4cec7488ad3bfca85794a755621564bc045098514d7dfc883960895",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/pako%402.2.0%2Fes2022%2Fpako.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 47690,
    "sha256": "d37484edfbb2c2c6e45c32a0093c769f2b98f6a1edfed9e7aa482038aea5b118",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/browserify-aes%40%5E1.0.0%2Fbrowser%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 375,
    "sha256": "e227877eb2bd049494b6cc365f2f1bcfc007e7759285b5e3f64aeecaf1f39421",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/browserify-aes%401.2.0%2Fes2022%2Fbrowser.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 17075,
    "sha256": "225f3c29eb531ba2e925aa33ba5532ce39b688f25d495cb1b61d4687c5965f95",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/buffer-xor%40%5E1.0.3%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 183,
    "sha256": "c40aa5e4188e7da718589c7e3d643f8a8e1e8608f23f08b5217fdabed70d41f4",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/buffer-xor%401.0.3%2Fes2022%2Fbuffer-xor.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 834,
    "sha256": "b4fd5b840af03308b095beb9a94f53d7a071c85acdb12ecc15281889d2a81633",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/evp_bytestokey%40%5E1.0.3%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 259,
    "sha256": "5ca4e256bb5c7fcb7ad2bff8e99d2776438193d387f6760d95f4a37a4f8bf957",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/evp_bytestokey%401.0.3%2Fes2022%2Fevp_bytestokey.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 1821,
    "sha256": "8e941da25f8e5e4fcdea00e645b6373dc2572b11224b501759f175b1f2e13d7a",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/safe-buffer%40%5E5.1.1%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 188,
    "sha256": "be83399d8967f21a3492f6ab546cb33796c8b6d328b729b83d4424ed526586d5",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/cipher-base%40%5E1.0.0%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 309,
    "sha256": "3cccac640728aa6c7318177a1db8f6a75f21f4c5d1feaa44bf8b73b86803aec8",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/safe-buffer%40%5E5.0.1%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 188,
    "sha256": "be83399d8967f21a3492f6ab546cb33796c8b6d328b729b83d4424ed526586d5",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/mdb-reader%403.2.0%2Fes2022%2Flib%2Fbrowser%2Fcodec-handler%2Findex.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 9152,
    "sha256": "b3ccabd70f71e114f99e0d315ac8a5e65368ce1733f2e023b296ffd01e7d41aa",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/fast-xml-parser%40%5E4.0.0%2520%7C%7C%2520%5E5.0.0%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 432,
    "sha256": "2cf84d8f2077aebe4e8ca2f13db0841e9065939a280d997d31776b40270c4afb",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/fast-xml-parser%405.12.0%2Fes2022%2Ffast-xml-parser.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 28879,
    "sha256": "d043e651e81efb40ac963bf8fa31bf452a936c579b2fc2c5ed3aae8ceb471e74",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/fast-xml-parser%405.12.0%2Fes2022%2Fsrc%2Fxmlbuilder%2Fjson2xml.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 235,
    "sha256": "3671f445c8d6963afc855fe73e08e73a4e47b881e2f2786641dd0c0eaab286d6",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/fast-xml-builder%40%5E1.3.1%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 285,
    "sha256": "be2ca041b5406e4592e70b292bad622bbc2d587e468c5588bd685eefb6074f53",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/fast-xml-builder%401.3.1%2Fes2022%2Ffast-xml-builder.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 13997,
    "sha256": "fda72d0384b100ab66ee5cf7944e7f9a00d1eee1f5a6a60d646c4f52c7bcfa4d",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/xml-naming%400.3.0%2Fes2022%2Fxml-naming.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 3114,
    "sha256": "91db33feae55f111602ebbadfa70786f0ee0f4fcf15fc50420f8d73ef1185792",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/path-expression-matcher%401.6.2%2Fes2022%2Fpath-expression-matcher.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 8802,
    "sha256": "7289a205c7d2da8866c205b768a164b938c814ced7140dfbf66488b8e222c89a",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/is-unsafe%402.0.3%2Fes2022%2Fis-unsafe.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 18495,
    "sha256": "32efd39d1316c46a2ffb1fbf571d2d0cd11089e585f6cfb6d3e83fb9bc2aacbb",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/strnum%40%5E2.5.1%3Ftarget%3Des2022": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 175,
    "sha256": "41965fd546c475c490bf0efd7b095eb55df7b171f7cd3575ed8c5024d1005409",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/strnum%402.5.1%2Fes2022%2Fstrnum.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 2204,
    "sha256": "3a00727dc0e2c039d4d08097be7d25d28150e31eb4fded8395438c97061089c1",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/anynum%401.0.1%2Fes2022%2Fanynum.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 1540,
    "sha256": "c5976aa93cbfcc2972ee2254649833b8deae733268c295ef2401f6a16de12b88",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "mdb-reader/graph/%40nodable%2Fentities%403.1.0%2Fes2022%2Fentities.mjs": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
    "size": 24433,
    "sha256": "8100130d7d55d4ce9622b8b03f19650816326fee06e69d57539688256d610028",
-   "library": "mdb-reader"
+   "library": "mdb-reader",
+   "fileSize": 385882
   },
   "web-ifc/web-ifc-api-iife.js": {
    "file": "vendor/web-ifc/web-ifc-api-iife.js.js",
    "encoding": "gzip+base64",
    "size": 6089952,
    "sha256": "c6f7ba2b407065eac53a2d47e152f79bc987b120c42a7ea17355f7cc55bfdbf4",
-   "library": "web-ifc"
+   "library": "web-ifc",
+   "fileSize": 667957
   },
   "web-ifc/web-ifc.wasm": {
    "file": "vendor/web-ifc/web-ifc.wasm.js",
    "encoding": "gzip+base64",
    "size": 1595268,
    "sha256": "1fbd30bd5515ff6ad15268e87aa26e41d57b29411c8461618b63bee92735d349",
-   "library": "web-ifc"
+   "library": "web-ifc",
+   "fileSize": 764254
   },
   "three/graph/index.json": {
    "file": "vendor/three/graph.bundle.js",
    "encoding": "text",
    "size": 721,
    "sha256": "34dcaf266e2b7e8c017d45323cc711368380a26f806e6c138a9f9a77414d85d1",
-   "library": "three"
+   "library": "three",
+   "fileSize": 802847
   },
   "three/graph/three%400.187.0%2Fes2022%2Fexamples%2Fjsm%2Fcontrols%2FOrbitControls.mjs": {
    "file": "vendor/three/graph.bundle.js",
    "encoding": "text",
    "size": 20273,
    "sha256": "5b6c49fa075865d6c28b7323e543a509749742feb3c38d77f6a22a822f97dfe5",
-   "library": "three"
+   "library": "three",
+   "fileSize": 802847
   },
   "three/graph/three%400.187.0%2Fes2022%2Fthree.mjs": {
    "file": "vendor/three/graph.bundle.js",
    "encoding": "text",
    "size": 375019,
    "sha256": "2026591f4cd93413ad090a417554ed2404827eb102950ec9a2a6cbe693cd623c",
-   "library": "three"
+   "library": "three",
+   "fileSize": 802847
   },
   "three/graph/three%400.187.0%2Fes2022%2Fbuild%2Fthree.core.mjs": {
    "file": "vendor/three/graph.bundle.js",
    "encoding": "text",
    "size": 393061,
    "sha256": "e721e22493a4a77a45940c756789a2e9281a98392b04a44f1a1fd82e44234dbe",
-   "library": "three"
+   "library": "three",
+   "fileSize": 802847
   },
   "dxf-parser/dxf-parser.js": {
    "file": "vendor/dxf-parser/dxf-parser.js.js",
    "encoding": "text",
    "size": 25384,
    "sha256": "445dd62529369a4ef32520d8b6232031ea8af01f1029b08b2d876ff6b7807b7b",
-   "library": "dxf-parser"
+   "library": "dxf-parser",
+   "fileSize": 25764
   },
   "elementpath/elementpath-5.1.4-py3-none-any.whl": {
    "file": "vendor/elementpath/elementpath-5.1.4-py3-none-any.whl.js",
    "encoding": "base64",
    "size": 261881,
    "sha256": "5ec8d7bb44b16c98414a6a95e20cb150f3cbfc3cac65edc14773288c7a937376",
-   "library": "elementpath"
+   "library": "elementpath",
+   "fileSize": 349267
   },
   "xmlschema/xmlschema-4.3.2-py3-none-any.whl": {
    "file": "vendor/xmlschema/xmlschema-4.3.2-py3-none-any.whl.js",
    "encoding": "base64",
    "size": 504613,
    "sha256": "cf5c970a30f6ebcb3da35260e694704cc0b6794d8ace46125bb2a95e38ed9307",
-   "library": "xmlschema"
+   "library": "xmlschema",
+   "fileSize": 672907
   },
   "ifctester/ifctester-0.9.0-py3-none-any.whl": {
    "file": "vendor/ifctester/ifctester-0.9.0-py3-none-any.whl.js",
    "encoding": "base64",
    "size": 30942,
    "sha256": "06ddff30b5e3fb92be0326f208946c835214e17f2d6a55247904964587371293",
-   "library": "ifctester"
+   "library": "ifctester",
+   "fileSize": 41343
   }
  },
  "libraries": {

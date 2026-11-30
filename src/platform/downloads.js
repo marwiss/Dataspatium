@@ -50,6 +50,8 @@
       },
       update(received) {
         d.received = Number(received) || 0;
+        // More bytes than the total said: the total was wrong, so it is unknown from now on (never "2 MB of 70 kB").
+        if (d.total && d.received > d.total) d.total = null;
         samples.push({ t: Date.now(), received: d.received });
         if (samples.length > 400) samples.splice(1, samples.length - 400);
         const s = speedOf(samples, Date.now());
@@ -69,11 +71,14 @@
     return d;
   }
 
-  /** Everything in flight as one picture: bytes, total, speed and the time left at that speed (null when unknown). */
+  /**
+   * Everything in flight as one picture: bytes, total, speed and the time left at that speed (null when unknown). The total is
+   * known only when every download's is (0 otherwise), so that the received and the total always count the same downloads.
+   */
   function summary() {
     const items = list();
     const received = items.reduce((a, x) => a + x.received, 0);
-    const total = items.reduce((a, x) => a + (x.total || 0), 0);
+    const total = items.every((x) => x.total > 0) ? items.reduce((a, x) => a + x.total, 0) : 0;
     const speed = items.reduce((a, x) => a + x.speed, 0);
     const remaining = total > 0 && speed > 0 ? Math.max(0, (total - received) / speed) : null;
     return { count: items.length, received, total, speed, remaining, items };

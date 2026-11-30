@@ -78,16 +78,27 @@
   // that spies on fetch to prove a tool stays offline must not see them either.
   const nativeFetch = typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null;
 
+  /** Wrapper files being fetched, by URL: the assets of one bundle wait for one download of it, not one each. */
+  const fetching = new Map();
   /**
    * Over http(s): fetch a wrapper file in chunks, so that the download shows its bytes, speed and time left and can be
    * aborted (platform/downloads), then run it as the classic script it is, from a blob: URL. Under file:// the file is on disk
-   * and a script tag is used directly (fetch is blocked there).
-   * @param {string} url @param {{name: string, size: number}} info @param {{fetch?: Function}} [options] a fetch for tests
+   * and a script tag is used directly (fetch is blocked there). The received bytes are the wrapper file's, so the total is the
+   * wrapper file's size too (`fileSize` in the manifests, written by tools/wrap_assets.py and tools/wrap_local.py), never the
+   * asset's own `size`; without it the total is unknown. A file already being fetched is not fetched again.
+   * @param {string} url @param {{name: string, size: number, fileSize?: number}} info @param {{fetch?: Function}} [options] a fetch for tests
    */
-  async function fetchScript(url, info, options = {}) {
+  function fetchScript(url, info, options = {}) {
+    const running = fetching.get(url);
+    if (running) return running;
+    const p = fetchOnce(url, info, options).finally(() => fetching.delete(url));
+    fetching.set(url, p);
+    return p;
+  }
+  async function fetchOnce(url, info, options) {
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
     const downloads = D.downloads;
-    const dl = downloads ? downloads.begin({ name: info.name, label: String(info.name).split('/')[0], total: info.size || null, abort: () => { if (controller) controller.abort(); } }) : null;
+    const dl = downloads ? downloads.begin({ name: info.name, label: String(info.name).split('/')[0], total: info.fileSize || null, abort: () => { if (controller) controller.abort(); } }) : null;
     const doFetch = options.fetch || nativeFetch || globalThis.fetch.bind(globalThis);
     let lastNotify = 0;
     try {
@@ -132,7 +143,7 @@
     if (!entry) throw new Error('Unknown asset: ' + name);
     if (entry.provided) throw new Error('Provided asset ' + name + ' is no longer in memory');
     const url = base() + entry.file;
-    const info = { name, file: entry.file, size: entry.size || 0, received: 0, phase: 'load', at: Date.now() };
+    const info = { name, file: entry.file, size: entry.size || 0, fileSize: entry.fileSize || 0, received: 0, phase: 'load', at: Date.now() };
     inFlight.set(name, info);
     notifyProgress(info);
     try {

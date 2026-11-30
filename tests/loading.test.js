@@ -37,6 +37,50 @@
     return pick;
   });
 
+  test('loading: the received bytes never exceed the total: both count the wrapper file, fetched once for a bundle', async (assert) => {
+    // The manifests give every wrapper file's size as served, the same for every asset in one bundle.
+    const byFile = new Map();
+    for (const n of D.assets.names('')) {
+      const e = D.assets.info(n);
+      if (!e || !e.file || e.provided) continue;
+      assert.ok(e.fileSize > 0, 'a file size for ' + n);
+      if (byFile.has(e.file)) assert.equal(e.fileSize, byFile.get(e.file), 'one size per file: ' + e.file); else byFile.set(e.file, e.fileSize);
+    }
+    const icon = D.assets.names('lucide/').map((n) => D.assets.info(n)).find((e) => e && /\.bundle\.js$/.test(e.file));
+    assert.ok(icon && icon.fileSize > icon.size, 'an icon counts its bundle, not itself');
+    // A wrapper of a bundle with two assets, in chunks; the asset's own size is far smaller than the file.
+    const name = 'tests/loading-bundle-a';
+    const body = 'Dataspatium.assets.register("' + name + '","text","' + 'a'.repeat(3000) + '");Dataspatium.assets.register("tests/loading-bundle-b","text","b");';
+    const bytes = new TextEncoder().encode(body);
+    let calls = 0;
+    const fake = async () => {
+      calls++;
+      const stream = new ReadableStream({ async start(c) { for (let i = 0; i < bytes.length; i += 500) { await wait(15); c.enqueue(bytes.subarray(i, i + 500)); } c.close(); } });
+      return new Response(stream, { status: 200 });
+    };
+    const seen = [];
+    const off = D.downloads.onChange(() => { const s = D.downloads.summary(); const mine = s.items.filter((x) => x.name.startsWith('tests/loading-bundle')); if (mine.length) seen.push([mine.reduce((a, x) => a + x.received, 0), mine.reduce((a, x) => a + (x.total || 0), 0)]); });
+    try {
+      const info = { name, size: 10, fileSize: bytes.length };
+      await Promise.all([D.assets.fetchScript('vendor/fake/loading-bundle.js', info, { fetch: fake }), D.assets.fetchScript('vendor/fake/loading-bundle.js', { name: 'tests/loading-bundle-b', size: 1, fileSize: bytes.length }, { fetch: fake })]);
+    } finally { off(); }
+    assert.equal(calls, 1, 'two assets of one file, one download');
+    assert.ok(seen.length >= 3, 'progress seen: ' + seen.length);
+    assert.ok(seen.every(([r, total]) => total === bytes.length && r <= total), 'received within the total: ' + JSON.stringify(seen.slice(-3)));
+    assert.equal(seen[seen.length - 1][0], bytes.length, 'and all of it at the end');
+    assert.equal(await D.assets.loadText('tests/loading-bundle-b'), 'b', 'the second asset came with the first');
+    // A total that proves too small becomes unknown, and a summary with an unknown total says no total.
+    const dl = D.downloads.begin({ name: 'tests/loading-small-total', total: 100 });
+    const other = D.downloads.begin({ name: 'tests/loading-no-total' });
+    try {
+      dl.update(250);
+      assert.equal(D.downloads.list().find((x) => x.name === 'tests/loading-small-total').total, null, 'more than the total: unknown');
+      const s = D.downloads.summary();
+      assert.ok(s.total === 0 || s.received <= s.total, JSON.stringify({ received: s.received, total: s.total }));
+    } finally { dl.done(); other.done(); }
+    return byFile.size + ' wrapper files';
+  });
+
   test('loading: the status bar names a big load and hides again; the R bridge keeps a progress state', async (assert) => {
     const root = document.createElement('div');
     root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
