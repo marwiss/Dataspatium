@@ -19,7 +19,8 @@
       "method": "GET",
       "path": "/forfattningar/sok",
       "params": [
-        { "name": "text", "in": "query", "label": "Sökord", "type": "string", "required": true, "example": "detaljplan" }
+        { "name": "text", "in": "query", "label": "Sökord", "type": "string", "required": true, "example": "detaljplan" },
+        { "name": "grundforfattning", "in": "query", "label": "Grundförfattning", "type": "string", "example": "BFS 2024:7" }
       ],
       "response": { "format": "json" },
       "dataset": { "name": "Boverkets författningssamling: {text}" }
@@ -56,7 +57,8 @@
       "method": "GET",
       "path": "/forfattningar/{id}/innehall",
       "params": [
-        { "name": "id", "in": "path", "label": "Författningens id", "type": "string", "required": true, "example": "BFS2020-6" }
+        { "name": "id", "in": "path", "label": "Författningens id", "type": "string", "required": true, "example": "BFS2020-6" },
+        { "name": "paragraf", "in": "query", "label": "Paragraf", "type": "string", "example": "2-22" }
       ],
       "response": { "format": "json" },
       "dataset": { "name": "Boverkets författningssamling: {id}, innehåll" }
@@ -69,8 +71,8 @@
       "description": "Boverket's statute book (BFS, and the former BOFS): regulations, amendments and general advice with designation, base regulation, title, abbreviation, decision date, entry into force and a link to the document; all or one kind, the amendments of a base regulation, or one by its id. Open API without a key; name Boverket as the source.",
       "notes": "The address comes from Boverket's API portal (Try it, 2026-11-28; the version in the address is v1) and is checked with curl: the answers are JSON with CORS for every origin. The whole collection is 466 statutes (about 290 kB); the filters typ and grundforfattning work; the search takes the parameter text (at least three characters), and the content is the full text as a tree. The documents are PDFs at rinfo.boverket.se (the link dokumentlank).",
       "endpoints": {
-        "sok": { "name": "Search the statutes", "description": "A free-text search in the statutes' text (at least three characters): the hits with designation, title, kind, an excerpt and the sections where the word stands.", "params": { "text": { "label": "Search word" } } },
-        "innehall": { "name": "Content", "description": "A statute's full text as a tree: headings, sections and blocks of text and tables in HTML (about 0.6 MB for BFS 2011:6). There for the statutes the service has the full text of.", "params": { "id": { "label": "The statute's id" } } },
+        "sok": { "name": "Search the statutes", "description": "A free-text search in the statutes' text (at least three characters): the hits with designation, title, kind, an excerpt and the sections where the word stands.", "params": { "text": { "label": "Search word" }, "grundforfattning": { "label": "Base regulation" } } },
+        "innehall": { "name": "Content", "description": "A statute's full text as a tree: headings, sections and blocks of text and tables in HTML (about 0.6 MB for BFS 2011:6). There for the statutes the service has the full text of.", "params": { "id": { "label": "The statute's id" }, "paragraf": { "label": "Section" } } },
         "forfattningar": { "name": "Statutes", "description": "Every statute, or one kind, or those of one base regulation (for example BFS 2011:6 with its amendments).", "params": { "typ": { "label": "Kind", "options": { "grundforfattning": "Base regulations", "andringsforfattning": "Amending regulations", "allmant_rad": "General advice", "andrat_allmant_rad": "Amended general advice" } }, "grundforfattning": { "label": "Base regulation" } } },
         "forfattning": { "name": "Statute", "description": "One statute by its id (the designation without spaces and with a hyphen, for example BFS2020-6).", "params": { "id": { "label": "The statute's id" } } }
       }

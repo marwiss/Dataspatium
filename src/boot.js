@@ -382,6 +382,7 @@
     { name: 'issues', needs: [], scripts: [
       'src/data/bcf-xml.js',
       'src/data/issues.js',
+      'src/api/bfs.js',
       'src/data/control-plan.js',
       'src/ui/bearbeta/issue-fields.js',
       'src/data/ifc-validation.js',

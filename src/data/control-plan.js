@@ -39,7 +39,7 @@
       `create table if not exists ${INFO} (key text primary key, value text)`,
     ];
     /** Columns added to the first table after KP (a08e774); a plan from then gets them when it is opened. */
-    const ADDED = ['kind', 'properties', 'basis', 'method', 'role', 'documentation', 'related', 'action'];
+    const ADDED = ['kind', 'properties', 'basis', 'method', 'role', 'documentation', 'related', 'action', 'req_ref', 'req_text'];
     /** What a row of the plan is: a control point, a deviation from one, a notice to the committee, a site visit. */
     const KINDS = ['point', 'deviation', 'notice', 'visit'];
     /** The statuses, in the order they are offered: not checked, approved, a deviation, a deviation put right, cancelled. */
@@ -93,12 +93,20 @@
       const n = await handle.engine.exec(`select count(*) from ${TABLE}`);
       return Number(n[0].values[0][0]) > 0;
     }
-    const COLS = 'guid, ts, title, requirement, who, stage, due, status, elements, element_ids, viewpoint, snapshot, snapshot_type, server, modified, kind, properties, basis, method, role, documentation, related, action';
+    const COLS = 'guid, ts, title, requirement, who, stage, due, status, elements, element_ids, viewpoint, snapshot, snapshot_type, server, modified, kind, properties, basis, method, role, documentation, related, action, req_ref, req_text';
     function pointOf(r) {
       return { guid: r[0], ts: r[1], title: r[2] || '', requirement: r[3] || '', who: r[4] || '', stage: r[5] || '', due: r[6] || '', status: STATUSES.includes(r[7]) ? r[7] : 'open',
         elements: json(r[8]) || [], elementIds: json(r[9]) || [], viewpoint: json(r[10]), snapshot: r[11] && r[11].length ? { bytes: r[11], type: r[12] || 'png' } : null, server: json(r[13]), modified: r[14] || r[1],
         kind: KINDS.includes(r[15]) ? r[15] : 'point', properties: (json(r[16]) || []).map(Number).filter((n) => PROPERTIES.includes(n)), basis: r[17] || '', method: r[18] || '', role: r[19] || '',
-        documentation: r[20] || '', related: r[21] || '', action: r[22] || '', verifications: [] };
+        documentation: r[20] || '', related: r[21] || '', action: r[22] || '', requirementRef: refOf(json(r[23])), requirementText: r[24] || '', verifications: [] };
+    }
+    /** The fields of a requirement taken from Boverket's statute book (api/bfs `section`), cleaned; null for none. */
+    function refOf(v) {
+      if (!v || typeof v !== 'object' || !v.regulation) return null;
+      const out = {};
+      for (const k of ['regulation', 'abbreviation', 'id', 'paragraph', 'heading', 'inForce', 'updated', 'link', 'fetched']) out[k] = clip(v[k], k === 'link' ? 500 : 255);
+      if (out.link && !/^https:\/\//i.test(out.link)) out.link = '';
+      return out;
     }
     const VCOLS = 'guid, point, ts, result, value, unit, method, note, who, date, server';
     const verifOf = (r) => ({ guid: r[0], point: r[1], ts: r[2], result: RESULTS.includes(r[3]) ? r[3] : 'pass', value: r[4] || '', unit: r[5] || '', method: r[6] || '', note: r[7] || '', who: r[8] || '', date: r[9] || '', server: json(r[10]), files: [] });
@@ -131,7 +139,8 @@
       const kind = KINDS.includes(input.kind) ? input.kind : 'point';
       const properties = Array.from(new Set((input.properties || []).map(Number).filter((n) => PROPERTIES.includes(n)))).sort((a, b) => a - b);
       return { title, due, kind, properties, requirement: clip(input.requirement), who: clip(input.who, 255), stage: clip(input.stage, 255), basis: clip(input.basis), method: clip(input.method, 255),
-        role: ROLES.includes(input.role) ? input.role : '', documentation: clip(input.documentation, 255), related: clip(input.related, 64), action: clip(input.action) };
+        role: ROLES.includes(input.role) ? input.role : '', documentation: clip(input.documentation, 255), related: clip(input.related, 64), action: clip(input.action),
+        requirementRef: refOf(input.requirementRef), requirementText: clip(input.requirementText) };
     }
     /**
      * A new row: a control point from the model (the elements, their STEP ids and IFC GUIDs, and the view as a BCF viewpoint with its
@@ -146,9 +155,9 @@
       const vp = input.viewpoint ? Object.assign({}, input.viewpoint) : null;
       if (vp) delete vp.snapshot;
       const snap = input.snapshot && input.snapshot.bytes && input.snapshot.bytes.length ? input.snapshot : null;
-      await handle.engine.run(`insert into ${TABLE} (${COLS}) values (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, null, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [guid, now, f.title, f.requirement, f.who, f.stage, f.due || null,
+      await handle.engine.run(`insert into ${TABLE} (${COLS}) values (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, null, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [guid, now, f.title, f.requirement, f.who, f.stage, f.due || null,
         JSON.stringify((input.elements || []).map(String)), JSON.stringify((input.elementIds || []).map(Number)), vp ? JSON.stringify(vp) : null, snap ? snap.bytes : null, snap ? (snap.type === 'jpg' ? 'jpg' : 'png') : null, now,
-        f.kind, JSON.stringify(f.properties), f.basis, f.method, f.role, f.documentation, f.related || null, f.action]);
+        f.kind, JSON.stringify(f.properties), f.basis, f.method, f.role, f.documentation, f.related || null, f.action, f.requirementRef ? JSON.stringify(f.requirementRef) : null, f.requirementText || null]);
       await datasets.appendLog(handle, 'control-plan', { guid, description: tt('controlplan.log.added.' + f.kind, { title: f.title }) });
       datasets.scheduleSave(id);
       return /** @type {any} */ (await get(id, guid));
@@ -201,6 +210,19 @@
       } else if (p.kind === 'point') await setStatus(id, p.guid, result === 'pass' ? 'done' : result === 'fail' ? 'deviation' : p.status);
       else await setStatus(id, p.guid, 'done');
       return guid;
+    }
+    /**
+     * The requirement of a row taken from Boverket's statute book (KPL-3): the reference in words becomes the requirement, and the
+     * section's text and version are kept with it. @param {string} id @param {string} guid @param {any} ref api/bfs `section`
+     */
+    async function setRequirement(id, guid, ref) {
+      const clean = refOf(ref);
+      if (!clean) throw new Error(tt('controlplan.err.requirement'));
+      const handle = await open(id);
+      const label = D.require('api/bfs').label(clean);
+      await handle.engine.run(`update ${TABLE} set requirement = ?, req_ref = ?, req_text = ?, modified = ? where guid = ?`, [clip(label), JSON.stringify(clean), clip(ref.text), new Date().toISOString(), guid]);
+      await datasets.appendLog(handle, 'control-plan', { guid, description: tt('controlplan.log.requirement', { ref: label }) });
+      datasets.scheduleSave(id);
     }
     /** A row's status. @param {string} id @param {string} guid @param {string} status one of STATUSES */
     async function setStatus(id, guid, status) {
@@ -323,7 +345,7 @@
     }
     /** The machine-readable line: the fields BCF has no place for, so that a client that knows them reads them back. */
     function lineOf(p) {
-      const data = { kind: p.kind, properties: p.properties, requirement: p.requirement || undefined, basis: p.basis || undefined, method: p.method || undefined, role: p.role || undefined, documentation: p.documentation || undefined, related: p.related || undefined, action: p.action || undefined };
+      const data = { kind: p.kind, properties: p.properties, requirement: p.requirement || undefined, basis: p.basis || undefined, method: p.method || undefined, role: p.role || undefined, documentation: p.documentation || undefined, related: p.related || undefined, action: p.action || undefined, requirementRef: p.requirementRef || undefined };
       return LINE + ' ' + JSON.stringify(data);
     }
     /** The fields of the machine-readable line in a description, or null. @param {string} description */
@@ -345,6 +367,8 @@
         p.action ? tt('controlplan.bcf.action', { text: p.action }) : '',
         p.properties.length ? tt('controlplan.bcf.properties', { list: p.properties.map((n) => `${n} ${tt('controlplan.property.' + n)}`).join('; ') }) : '',
         p.requirement ? tt('controlplan.bcf.requirement', { text: p.requirement }) : '',
+        p.requirementText ? p.requirementText.slice(0, 1500) : '',
+        p.requirementRef ? tt('bfs.source.line', { link: p.requirementRef.link || 'https://www.boverket.se/sv/lag--ratt/boverkets-forfattningar/', inforce: p.requirementRef.inForce || '–', updated: p.requirementRef.updated || '–' }) : '',
         p.basis ? tt('controlplan.bcf.basis', { text: p.basis }) : '',
         p.method ? tt('controlplan.bcf.method', { text: METHODS.includes(p.method) ? tt('controlplan.method.' + p.method) : p.method }) : '',
         p.who ? tt('controlplan.bcf.who', { who: p.role ? `${p.who} (${tt('controlplan.role.' + p.role)})` : p.who }) : '',
@@ -356,6 +380,7 @@
       if (p.stage) topic.stage = p.stage;
       if (p.due) topic.due_date = p.due;
       if (p.related) topic.related_topics = [{ related_topic_guid: p.related }];
+      if (p.requirementRef && p.requirementRef.link) topic.reference_links = [p.requirementRef.link];
       if (ext) {
         const types = words(ext.topic_type); const statuses = words(ext.topic_status); const labels = words(ext.topic_label); const stages = words(ext.stage); const users = words(ext.users);
         if (types) { const hit = types.find((x) => TYPE_WORDS[p.kind].test(x)) || types.find((x) => TYPE_WORDS.point.test(x)) || types[0]; if (hit) topic.topic_type = hit; else delete topic.topic_type; }
@@ -490,7 +515,7 @@
       return out;
     }
 
-    return { TABLE, VERIF, FILES, INFO, KINDS, STATUSES, RANK, PROPERTIES, METHODS, ROLES, DOCUMENTS, RESULTS, NEW_WORDING, LABEL, TYPES, has, list, get, add, addDeviation, addVerification, setStatus, remove,
+    return { TABLE, VERIF, FILES, INFO, KINDS, STATUSES, RANK, PROPERTIES, METHODS, ROLES, DOCUMENTS, RESULTS, NEW_WORDING, LABEL, TYPES, has, list, get, add, addDeviation, addVerification, setRequirement, setStatus, remove,
       info, setInfo, wordingOf, check, topicOf, commentOf, readLine, viewpointOf, statusOfTopic, toBcf, send, pull };
   });
 })();

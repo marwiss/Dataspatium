@@ -202,6 +202,18 @@ visits the committee should make. The columns follow the municipalities' templat
   from the visit.
 - *Show in the model* opens the model in Process with the point's elements marked, seen from the point's view.
 
+**Requirements from Boverket's statute book.** *Requirement from BFS* on a control point fetches the requirement from Boverket's
+statute book (Boverkets författningssamling, BFS) through its open API, after your consent for the purpose API and the host
+api.boverket.se. The list shows the regulations in force on the day the application or notification was made (today when the day is
+not given under *Project and organisation*), those of the point's property requirements first. A case applied for before 1 October
+2026 therefore gets Boverket's building rules (BBR, BFS 2011:6), and a newer one the new regulations per property requirement, for
+example BFS 2024:7 on fire or BFS 2026:9 on energy economy. The transitional provisions of each regulation decide what may be applied.
+Search for a word, choose the section and read the text, and choose *Use the requirement*. The point gets the regulation and the
+section as its requirement, and the text goes with it as plain text, with the date of entry into force, when the service updated it
+and when it was fetched. The source stands under the text with a link: Boverkets författningssamling. The text in the service has no
+legal force, and the printed regulation applies. In the BCF file and on the server the text and the source are in the description,
+and the link to the regulation's document is a reference link.
+
 *Download BCF* saves the plan as a BCF file with one issue per row: the type Kontrollpunkt, Avvikelse, Anmälan till nämnden or
 Arbetsplatsbesök, the labels Kontrollplan, the property requirements, the method and the role, the view and the picture, the
 verifications as comments and the attachments as documents. A deviation is related to its control point. What BCF has no place

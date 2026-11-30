@@ -18,7 +18,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/control-plan', ['ui/base', 'data/datasets', 'data/control-plan', 'data/bcf-xml', 'data/comments', 'platform/tier'], (base, datasets, plan, bcfXml, comments, tier) => {
+  D.define('ui/kinds/control-plan', ['ui/base', 'data/datasets', 'data/control-plan', 'data/bcf-xml', 'data/comments', 'platform/tier', 'api/bfs'], (base, datasets, plan, bcfXml, comments, tier, bfs) => {
     const { h, t, i18n, replace } = base;
     const message = (err) => String((err && err.message) || err);
     const BADGE = { open: 'warn', deviation: 'error', done: 'ok', fixed: 'ok', void: null };
@@ -60,6 +60,16 @@
         for (const row of r[0] ? r[0].values : []) out.push(Number(row[0]));
       }
       return out;
+    }
+
+    /**
+     * Where a requirement's text comes from, as Boverket's terms ask: the source named with a link, and that the text has no legal
+     * force (the printed regulation applies). Nothing suggests that Boverket stands behind the app. @param {any} [ref]
+     */
+    function sourceLine(ref) {
+      return h('p', { class: 'dm-help dm-xs', 'data-bfs-source': '' }, t('bfs.source') + ' ',
+        h('a', { href: bfs.SOURCE_URL, target: '_blank', rel: 'noopener noreferrer', text: t('bfs.source.name') }),
+        ref ? ' ' + t('bfs.version', { inforce: ref.inForce || '–', updated: ref.updated || '–', fetched: ref.fetched || '–' }) : '', ' ', t('bfs.nolegal'));
     }
 
     // ---- the fields ---------------------------------------------------------------------------------------------------------
@@ -198,6 +208,48 @@
         await plan.addVerification(ds.id, p.guid, { result: result.value, value: value.value, unit: unit.value, method: method.value, note: note.value, who: who.value, date: date.value, files });
         s.done = t('controlplan.verified', { title: p.title });
       });
+      /**
+       * *Krav ur BFS*: a section of a regulation in force on the plan's application date (today without one), the point's property
+       * requirements first; found by words, read, and kept with the point with its version.
+       */
+      const pickRequirement = (p) => work('bfs', async () => {
+        const facts = s.facts || await plan.info(ds.id);
+        const date = facts.project.applied || new Date().toISOString().slice(0, 10);
+        const list = await bfs.inForce(date, { properties: p.properties });
+        if (!list.length) throw new Error(t('bfs.err.none'));
+        const regulation = /** @type {any} */ (h('dm-select', { label: t('bfs.regulation'), 'data-bfs-regulation': '' }));
+        regulation.options = list.map((r) => ({ value: r.id, label: `${r.forfattning}${r.forkortning ? ' (' + r.forkortning + ')' : ''} ${r.titel}`.slice(0, 160) }));
+        regulation.value = list[0].id;
+        const words = /** @type {any} */ (h('dm-input', { label: t('bfs.words'), placeholder: t('bfs.words.placeholder'), 'data-bfs-words': '' }));
+        words.value = p.title.split(/\s+/).find((w) => w.length > 4) || '';
+        const hitsEl = h('div', { class: 'dm-stack-xs', 'data-bfs-hits': '' });
+        const previewEl = h('div', { class: 'dm-stack-xs', 'data-bfs-preview': '' });
+        /** @type {any} */ let chosen = null;
+        const regOf = () => list.find((r) => r.id === regulation.value) || list[0];
+        const find = async () => {
+          replace(hitsEl, h('dm-progress', { indeterminate: true }));
+          try {
+            const hits = await bfs.search(words.value, regOf());
+            replace(hitsEl, hits.length ? hits.slice(0, 30).map((x) => h('button', { type: 'button', class: 'dm-list-item', 'data-bfs-hit': x.paragraf, onclick: () => read(x.paragraf) },
+              h('span', { class: 'dm-list-main' }, h('span', { class: 'dm-truncate', text: `${x.paragraf.replace(/[_-]/g, ':')} ${x.rubrik}` }), h('span', { class: 'dm-list-sub dm-truncate', text: x.utdrag }))))
+              : h('p', { class: 'dm-help dm-small', text: t('bfs.nohits') }));
+          } catch (err) { replace(hitsEl, h('p', { class: 'dm-error dm-small', text: message(err) })); }
+        };
+        const read = async (paragraph) => {
+          replace(previewEl, h('dm-progress', { indeterminate: true }));
+          try {
+            chosen = await bfs.section(regOf(), paragraph);
+            replace(previewEl, h('strong', { text: bfs.label(chosen) }), h('p', { class: 'dm-small dm-pre-wrap', 'data-bfs-text': '', text: chosen.text }), sourceLine(chosen));
+          } catch (err) { chosen = null; replace(previewEl, h('p', { class: 'dm-error dm-small', text: message(err) })); }
+        };
+        words.addEventListener('keydown', (e) => { if (/** @type {KeyboardEvent} */ (e).key === 'Enter') { e.preventDefault(); find(); } });
+        const body = [h('p', { class: 'dm-help', text: t('bfs.help', { date }) }), regulation,
+          h('div', { class: 'dm-row-wrap' }, words, ui.button({ label: t('common.search'), icon: 'search', size: 'sm', 'data-bfs-search': '', onClick: find })), hitsEl, previewEl, sourceLine(null)];
+        if ((await ask(ctx, t('bfs.title'), '', body, t('bfs.use'))) !== true) return;
+        if (!chosen) { s.done = t('bfs.none.chosen'); return; }
+        await plan.setRequirement(ds.id, p.guid, chosen);
+        s.done = t('bfs.saved', { ref: bfs.label(chosen) });
+      });
       /** *Projekt och organisation*: the project's facts and the people, rows added and removed in the dialog. */
       const editFacts = () => work('facts', async () => {
         const facts = s.facts || await plan.info(ds.id);
@@ -283,12 +335,15 @@
           point ? h('p', { class: 'dm-help dm-xs', text: t('controlplan.deviationof', { title: point.title }) }) : null,
           p.properties.length ? h('p', { class: 'dm-help dm-xs', 'data-control-props': '', text: t('controlplan.properties.list', { list: p.properties.join(', ') }) }) : null,
           p.requirement ? h('p', { class: 'dm-small', text: p.requirement }) : null,
+          p.requirementText ? h('p', { class: 'dm-help dm-xs dm-pre-wrap', 'data-control-reqtext': '', text: p.requirementText.length > 400 ? p.requirementText.slice(0, 399) + '…' : p.requirementText }) : null,
+          p.requirementRef ? sourceLine(p.requirementRef) : null,
           p.action ? h('p', { class: 'dm-small', text: t('controlplan.bcf.action', { text: p.action }) }) : null,
           sub ? h('p', { class: 'dm-help dm-xs', text: sub }) : null,
           findings.length ? h('ul', { class: 'dm-control-list dm-stack-xs' }, findings.map((f) => h('li', { class: 'dm-row-wrap dm-xs', 'data-control-check': f.code }, h('dm-badge', { kind: LEVEL[f.level], text: t('controlplan.level.' + f.level) }), h('span', { text: t('controlplan.check.' + f.code, f.params || {}) })))) : null,
           p.verifications.length ? h('ul', { class: 'dm-control-list dm-stack-xs' }, p.verifications.map(verifLine)) : null,
           h('div', { class: 'dm-row-wrap' }, status,
             ui.button({ label: t('controlplan.verify'), icon: 'circle-check', size: 'sm', variant: 'ghost', title: t('controlplan.verify.hint'), 'data-control-verify': p.guid, onClick: () => verify(p) }),
+            p.kind === 'point' ? ui.button({ label: t('bfs.button'), icon: 'book-open', size: 'sm', variant: 'ghost', title: t('bfs.button.hint'), 'data-control-bfs': p.guid, onClick: () => pickRequirement(p) }) : null,
             p.kind === 'point' ? ui.button({ label: t('controlplan.deviation'), icon: 'triangle-alert', size: 'sm', variant: 'ghost', title: t('controlplan.deviation.hint'), 'data-control-deviation': p.guid, onClick: () => addDeviation(p) }) : null,
             p.elements.length || p.viewpoint ? ui.button({ label: t('controlplan.show'), icon: 'box', size: 'sm', variant: 'ghost', title: t('controlplan.show.hint'), 'data-control-show': p.guid, onClick: () => openInModel(p) }) : null,
             ui.button({ label: t('common.delete'), icon: 'trash-2', size: 'sm', variant: 'ghost', 'icon-only': true, title: t('controlplan.remove.hint'), 'data-control-remove': p.guid, onClick: () => work('remove', () => plan.remove(ds.id, p.guid)) })));

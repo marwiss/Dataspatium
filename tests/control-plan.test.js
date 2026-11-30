@@ -324,6 +324,96 @@
     return 'ok';
   }, 120000);
 
+  /** A virtual Boverkets författningssamling (api/bfs): the base regulations, a search, a regulation and the path to one section. */
+  const BFS_BASE = 'dataspatium-asset://tests/bfs';
+  const bfsServed = { list: 0, search: [], content: [] };
+  const REGS = [
+    { id: 'BFS2011-6', forfattning: 'BFS 2011:6', typ: 'grundforfattning', titel: 'Boverkets byggregler (föreskrifter och allmänna råd);', forkortning: 'BBR 18', ikraft: '2011-05-02', upphavdDatum: '2026-10-01', apiHarFulltext: true, dokumentlank: 'https://rinfo.boverket.se/BFS2011-6/pdf/BFS2011-6.pdf' },
+    { id: 'BFS2024-7', forfattning: 'BFS 2024:7', typ: 'grundforfattning', titel: 'Boverkets föreskrifter och allmänna råd om säkerhet i händelse av brand i byggnader;', ikraft: '2025-07-01', apiHarFulltext: true, dokumentlank: 'https://rinfo.boverket.se/BFS2024-7/pdf/BFS2024-7.pdf' },
+    { id: 'BFS2026-9', forfattning: 'BFS 2026:9', typ: 'grundforfattning', titel: 'Boverkets föreskrifter om energihushållning och värmeisolering i byggnader;', ikraft: '2026-10-01', apiHarFulltext: true },
+    { id: 'BFS1993-57', forfattning: 'BFS 1993:57', typ: 'grundforfattning', titel: 'Boverkets byggregler', forkortning: 'BBR 1', ikraft: '1994-01-01', upphavdDatum: '2011-05-02' },
+  ];
+  D.net.virtual('tests/bfs/', (url) => {
+    const u = new URL(url);
+    const path = String(url).slice(BFS_BASE.length).split('?')[0];
+    const ok = (data) => Promise.resolve({ kind: 'text', data: JSON.stringify(data) });
+    if (path === '/forfattningar' && u.searchParams.get('typ') === 'grundforfattning') { bfsServed.list++; return ok(REGS); }
+    if (path === '/forfattningar/sok') {
+      bfsServed.search.push({ text: u.searchParams.get('text'), grund: u.searchParams.get('grundforfattning') });
+      return ok(u.searchParams.get('grundforfattning') === 'BFS 2024:7' ? [{ id: 'BFS2024-7', forfattning: 'BFS 2024:7', typ: 'grundforfattning', utdrag: 'egen brandcell', paragrafer: [{ paragraf: '2-22', rubrik: '22 §', utdrag: 'Brandslussar ska vara utformade som egen brandcell' }] }] : []);
+    }
+    if (path === '/forfattningar/BFS2024-7') return ok(Object.assign({}, REGS[1], { apiUppdaterat: Date.UTC(2026, 7, 28) }));
+    if (path === '/forfattningar/BFS2024-7/innehall') {
+      bfsServed.content.push(u.searchParams.get('paragraf'));
+      return ok({ kategori: 'rubrik', egenskaper: { paragraf: 'regler', rubrik: 'Regler' }, underavsnitt: [{ kategori: 'rubrik', egenskaper: { paragraf: '2', rubrik: '2 kap. Dimensionerande förutsättningar', niva: 1 }, underavsnitt: [{ kategori: 'rubrik', egenskaper: { rubrik: 'Brandsluss', niva: 3 }, underavsnitt: [{ kategori: 'rubrik', egenskaper: { paragraf: '2-22', rubrik: '22 §', niva: 5 }, underavsnitt: [
+        { kategori: 'foreskrift', block: [{ typ: ' text', format: 'html', data: 'Brandslussar ska vara utformade som egen brandcell.' }, { typ: 'listpunkt', format: 'html', data: '2. Med brandgastäthet S<sub>200</sub><img src=x onerror="globalThis.__bfsRan=1">' }] },
+        { kategori: 'allmant_rad', block: [{ typ: 'text', format: 'html', data: 'Dörrar bör vara <b>självstängande</b>.' }] }] }] }] }] });
+    }
+    return Promise.resolve({ kind: 'text', data: '{"message":"Not Found"}', status: 404 });
+  });
+
+  test('control plan (KPL-3): requirements from Boverket\'s statute book, the regulations in force on the application date, the section\'s text as plain text with its version and the source named', async (assert) => {
+    const plan = D.require('data/control-plan');
+    const bfs = D.require('api/bfs');
+    const preset = await D.require('api/connectors').get(bfs.CONNECTOR);
+    assert.ok(preset && preset.baseUrl === 'https://api.boverket.se/forfattningssamling/v1' && (preset.auth || {}).type === 'none', 'the preset, open and without a key');
+    assert.ok(preset.endpoints.find((e) => e.id === 'sok').params.some((x) => x.name === 'grundforfattning') && preset.endpoints.find((e) => e.id === 'innehall').params.some((x) => x.name === 'paragraf'), 'the parameters the plan uses');
+    bfs.setConnector(Object.assign({}, preset, { id: 'test-bfs', baseUrl: BFS_BASE }));
+    try {
+      const after = await bfs.inForce('2026-11-01', { properties: [2] });
+      assert.deepEqual(after.map((r) => r.id), ['BFS2024-7', 'BFS2026-9'], 'after 1 October 2026: the new rules, the fire regulation first, BBR repealed');
+      const before = await bfs.inForce('2026-05-01', { properties: [2] });
+      assert.deepEqual(before.map((r) => r.id), ['BFS2024-7', 'BFS2011-6'], 'a case under the old rules still gets BBR, the energy rules not yet');
+      assert.equal(bfsServed.list, 1, 'the list is fetched once');
+      assert.ok(/** @type {any} */ (await bfs.search('ab', after[0]).catch((e) => e)).message === t('bfs.err.short'));
+      const hits = await bfs.search('brandcell', after[0]);
+      assert.deepEqual(hits.map((x) => x.paragraf), ['2-22']);
+      assert.deepEqual(bfsServed.search.pop(), { text: 'brandcell', grund: 'BFS 2024:7' }, 'searched within the regulation');
+      const sec = await bfs.section(after[0], '2-22');
+      assert.equal(bfsServed.content.pop(), '2-22');
+      assert.equal(sec.heading, 'Brandsluss', 'the heading in words above the section');
+      assert.ok(sec.text.includes('egen brandcell') && sec.text.includes('S200') && sec.text.includes(t('bfs.advice')) && sec.text.includes('självstängande'), sec.text);
+      assert.ok(!/[<>]/.test(sec.text), 'plain text, no HTML: ' + sec.text);
+      await wait(50);
+      assert.ok(!globalThis.__bfsRan, 'nothing in the text ran');
+      assert.equal(sec.inForce, '2025-07-01'); assert.equal(sec.updated, '2026-08-28');
+      assert.equal(bfs.label(sec), 'BFS 2024:7 2:22 Brandsluss');
+      // Kept with a control point, in BCF with the source and the link.
+      const p = await plan.add(model.id, { title: 'Brandsluss vid trapphus', properties: [2], method: 'visual', who: 'E', documentation: 'self' });
+      await plan.setRequirement(model.id, p.guid, sec);
+      const kept = await plan.get(model.id, p.guid);
+      assert.equal(kept.requirement, 'BFS 2024:7 2:22 Brandsluss');
+      assert.ok(kept.requirementText.includes('egen brandcell') && kept.requirementRef.link === 'https://rinfo.boverket.se/BFS2024-7/pdf/BFS2024-7.pdf');
+      const topic = plan.topicOf(kept);
+      assert.ok(topic.description.includes('egen brandcell') && topic.description.includes(t('bfs.source.name')), 'the text and the source in the description');
+      assert.deepEqual(topic.reference_links, ['https://rinfo.boverket.se/BFS2024-7/pdf/BFS2024-7.pdf']);
+      assert.equal(plan.readLine(topic.description).requirementRef.paragraph, '2-22', 'the version in the machine-readable line');
+      // The card: the source named, the text without legal force; the picker on the application date.
+      await plan.setInfo(model.id, { project: { applied: '2026-11-15' } });
+      await withApp(async (shell, root) => {
+        shell.store.set({ selectedId: model.id });
+        shell.activate('kontrollera');
+        const row = await waitFor(() => root.querySelector(`[data-card="control-plan"] [data-control-point="${p.guid}"] [data-bfs-source]`) && root.querySelector(`[data-control-point="${p.guid}"]`), 15000, 'the row with its source');
+        const link = row.querySelector('[data-bfs-source] a');
+        assert.ok(link.getAttribute('href') === bfs.SOURCE_URL && link.getAttribute('rel').includes('noopener') && row.querySelector('[data-bfs-source]').textContent.includes(t('bfs.nolegal')), 'the source with its link and the note');
+        assert.ok(!row.querySelector('[data-bfs-source] img'), 'no logo');
+        /** @type {any} */ (row.querySelector('[data-control-bfs] button')).click();
+        const dlg = await waitFor(() => { const d = openDialog(); return d && d.querySelector('[data-bfs-regulation]') ? d : null; }, 8000, 'the picker');
+        assert.ok(dlg.textContent.includes('2026-11-15'), 'on the application date');
+        assert.equal(/** @type {any} */ (dlg.querySelector('[data-bfs-regulation]')).value, 'BFS2024-7', 'the fire regulation first');
+        /** @type {any} */ (dlg.querySelector('[data-bfs-words]')).value = 'brandcell';
+        /** @type {any} */ (dlg.querySelector('[data-bfs-search] button')).click();
+        /** @type {any} */ (await waitFor(() => dlg.querySelector('[data-bfs-hit="2-22"]'), 5000, 'the hit')).click();
+        await waitFor(() => dlg.querySelector('[data-bfs-text]'), 5000, 'the text');
+        assert.ok(dlg.querySelector('[data-bfs-preview] [data-bfs-source]'), 'the source under the text');
+        buttonIn(dlg, t('bfs.use')).click();
+        await waitFor(() => { const d = root.querySelector('[data-card="control-plan"] [data-control-done]'); return d && d.textContent === t('bfs.saved', { ref: 'BFS 2024:7 2:22 Brandsluss' }); }, 8000, 'saved');
+      });
+      await plan.remove(model.id, p.guid);
+    } finally { bfs.setConnector(null); }
+    return 'ok';
+  }, 60000);
+
   test('control plan: cleanup', async () => {
     if (connector) { const opencde = D.require('api/families/opencde'); await opencde.logout(connector).catch(() => {}); await D.require('api/connectors').remove(connector.id); }
     for (const id of created) await datasets.remove(id).catch(() => {});

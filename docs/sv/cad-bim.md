@@ -199,6 +199,17 @@ göra. Kolumnerna följer kommunernas mallar (till exempel Kalmar, Knivsta och H
   iakttagelserna från besöket.
 - *Visa i modellen* öppnar modellen i Bearbeta med punktens byggdelar markerade, sedda från punktens vy.
 
+**Krav ur Boverkets författningssamling.** *Krav ur BFS* på en kontrollpunkt hämtar kravet ur Boverkets författningssamling (BFS)
+via dess öppna API, efter ditt samtycke för ändamålet API och värden api.boverket.se. Listan visar författningarna som gällde den
+dag ansökan eller anmälan gjordes (i dag om dagen inte är angiven under *Projekt och organisation*), med de som hör till punktens
+egenskapskrav först. Ett ärende som söktes före 1 oktober 2026 får alltså Boverkets byggregler (BBR, BFS 2011:6), och ett nyare de
+nya föreskrifterna per egenskapskrav, till exempel BFS 2024:7 om brand eller BFS 2026:9 om energihushållning. Övergångsbestämmelserna i
+varje författning avgör vad som får tillämpas. Sök på ett ord, välj paragrafen och läs texten, och välj *Använd kravet*. Punkten får
+författningen och paragrafen som krav, och texten följer med som vanlig text, med datum för ikraftträdande, när tjänsten uppdaterade
+den och när den hämtades. Källan står under texten med en länk: Boverkets författningssamling. Texten i tjänsten saknar rättsverkan,
+och den tryckta författningen gäller. I BCF-filen och på servern står texten och källan i beskrivningen, och länken till författningens
+dokument som referenslänk.
+
 *Ladda ned BCF* sparar planen som en BCF-fil med ett ärende per rad: typen Kontrollpunkt, Avvikelse, Anmälan till nämnden eller
 Arbetsplatsbesök, etiketterna Kontrollplan, egenskapskraven, metoden och rollen, vyn och bilden, verifikaten som kommentarer och
 bilagorna som dokument. En avvikelse är kopplad till sin kontrollpunkt. Det BCF saknar plats för står också på en maskinläsbar rad
