@@ -111,7 +111,7 @@
         const m = await modelOf(ds);
         const rooms = await roomsOfModel(ds, m.names);
         const { north } = await northFor(ds);
-        return plansMod.build({ storeys: m.storeys, meshes: m.meshes, rooms, north: { rotation: north.rotation, from: north.from }, toModel: plansMod.affineOf((p) => draw.toIfc(m.meshes.coordination, p)) });
+        return await plansMod.build({ storeys: m.storeys, meshes: m.meshes, rooms, north: { rotation: north.rotation, from: north.from }, toModel: plansMod.affineOf((p) => draw.toIfc(m.meshes.coordination, p)) });
       }
       /** The part of a large IFC file read for its north: the whole file up to 64 MB, else its first 16 MB, where exporters write it. */
       const NORTH_WHOLE = 64 * 1024 * 1024;
@@ -147,6 +147,7 @@
         const { ui, store, shell } = ctx;
         const collect = await D.ensure(['field'], () => D.require('data/field-collect'));
         const fieldForm = D.require('data/field-form');
+        ui.toast.show(t('photo.phone.drawing'), { kind: 'info' });
         const plans = await plansFor(ds);
         const sum = plansMod.summaryOf(plans);
         const body = h('div', { class: 'dm-stack', 'data-photo-phone-review': '' },

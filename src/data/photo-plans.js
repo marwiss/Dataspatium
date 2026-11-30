@@ -16,6 +16,9 @@
     const MAX_SEGMENTS = 20000;
     /** Segments shorter than this (metres) are left out. */
     const SHORTEST = 0.02;
+    /** About this many triangles are cut before the main thread gets a turn (a large model has millions). */
+    const SLICE = 40000;
+    const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
     const cm = (v) => Math.round(v * 100) / 100;
 
     /**
@@ -37,6 +40,22 @@
      * @returns {{segments: number[], truncated: boolean}}
      */
     function sectionOf(meshes, ids, z, toModel) {
+      const c = cutter(meshes, z, toModel);
+      for (const id of ids || []) c.element(id);
+      return c.result();
+    }
+    /** The same section in slices, with a turn for the main thread between them. @returns {Promise<{segments: number[], truncated: boolean}>} */
+    async function sectionAsync(meshes, ids, z, toModel) {
+      const c = cutter(meshes, z, toModel);
+      let since = 0;
+      for (const id of ids || []) {
+        since += c.element(id);
+        if (since >= SLICE) { since = 0; await turn(); }
+      }
+      return c.result();
+    }
+    /** A section being cut, one element at a time; `element` returns the number of triangles it looked at. */
+    function cutter(meshes, z, toModel) {
       const out = []; const seen = new Set(); let truncated = false;
       const add = (a, b) => {
         const s = [cm(a[0]), cm(a[1]), cm(b[0]), cm(b[1])];
@@ -46,10 +65,12 @@
         if (out.length / 4 >= MAX_SEGMENTS) { truncated = true; return; }
         seen.add(key); out.push(s[0], s[1], s[2], s[3]);
       };
-      for (const id of ids || []) {
+      function element(id) {
         const list = meshes.byElement.get(id);
-        if (!list) continue;
+        if (!list || truncated) return 0;
+        let count = 0;
         for (let i = 0; i + 2 < list.length; i += 3) {
+          count += Math.floor(list[i + 2] / 3);
           const batch = meshes.batches[list[i]]; const pos = batch.positions; const index = batch.index;
           for (let k = list[i + 1]; k + 2 < list[i + 1] + list[i + 2]; k += 3) {
             const p = [0, 1, 2].map((j) => { const v = index[k + j] * 3; return toModel(pos[v], pos[v + 1], pos[v + 2]); });
@@ -62,8 +83,9 @@
             if (hits.length >= 2) add(hits[0], hits[1]);
           }
         }
+        return count;
       }
-      return { segments: out, truncated };
+      return { element, result: () => ({ segments: out, truncated }) };
     }
 
     /** The outline of a shape given as triangles (x, y pairs): the edges that only one triangle has, as a flat list of segments. */
@@ -88,16 +110,17 @@
      * The drawings of the storeys for the phone.
      * @param {{storeys: Array<{name: string, floor: number, ids: number[]|null, box: {min: number[], max: number[]}}>, meshes: any,
      *   rooms: Array<{id: number, name?: string, z: number[], tris: number[]}>, toModel: (x: number, y: number, z: number) => number[], north?: any}} model
-     * @returns {{version: 1, cut: number, north: any, storeys: any[]}}
+     * @returns {Promise<{version: 1, cut: number, north: any, storeys: any[]}>}
      */
-    function build(model) {
-      const storeys = model.storeys.map((st) => {
+    async function build(model) {
+      const storeys = [];
+      for (const st of model.storeys) {
         const ids = st.ids || Array.from(model.meshes.byElement.keys());
-        const cut = sectionOf(model.meshes, ids, st.floor + CUT, model.toModel);
+        const cut = await sectionAsync(model.meshes, ids, st.floor + CUT, model.toModel);
         const rooms = (model.rooms || []).filter((r) => r.z[0] <= st.floor + 0.5 && r.z[1] >= st.floor + 0.5)
           .map((r) => ({ id: r.id, name: r.name || '', tris: r.tris.map(cm), outline: outlineOf(r.tris) }));
-        return { name: st.name, floor: cm(st.floor), box: [cm(st.box.min[0]), cm(st.box.min[1]), cm(st.box.max[0]), cm(st.box.max[1])], walls: cut.segments, truncated: cut.truncated, rooms };
-      });
+        storeys.push({ name: st.name, floor: cm(st.floor), box: [cm(st.box.min[0]), cm(st.box.min[1]), cm(st.box.max[0]), cm(st.box.max[1])], walls: cut.segments, truncated: cut.truncated, rooms });
+      }
       return { version: 1, cut: CUT, north: model.north || null, storeys };
     }
 
@@ -110,6 +133,6 @@
       };
     }
 
-    return { CUT, MAX_SEGMENTS, affineOf, sectionOf, outlineOf, build, summaryOf };
+    return { CUT, MAX_SEGMENTS, affineOf, sectionOf, sectionAsync, outlineOf, build, summaryOf };
   });
 })();

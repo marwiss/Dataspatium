@@ -8417,6 +8417,7 @@
     'photo.phone.form': 'Photos in {name}',
     'photo.phone.instructions': 'Choose the storey, press where you stand and drag towards what you photograph. Then take the photo.',
     'photo.phone.sent': 'The form {name} waits for the phone in Devices.',
+    'photo.phone.drawing': 'Drawing the storeys for the phone …',
     'photo.phone.list': 'From the phone',
     'photo.err.placed': 'The photo from the phone is no longer in the image collection.',
     'photo.m.title': 'Place in the model',

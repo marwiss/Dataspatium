@@ -8439,6 +8439,7 @@
     'photo.phone.form': 'Foton i {name}',
     'photo.phone.instructions': 'Välj våning, tryck där du står och dra mot det du fotograferar. Ta sedan fotot.',
     'photo.phone.sent': 'Formuläret {name} väntar på telefonen i Enheter.',
+    'photo.phone.drawing': 'Ritar våningarna för telefonen …',
     'photo.phone.list': 'Från telefonen',
     'photo.err.placed': 'Fotot från telefonen finns inte längre i bildsamlingen.',
     'photo.m.title': 'Plats i modellen',
