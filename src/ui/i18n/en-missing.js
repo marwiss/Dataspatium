@@ -81,6 +81,8 @@
     'import.err.landxml.empty': 'The file has no points (CgPoints), alignments or TIN surfaces to read.',
     'import.err.landxml.nosurface': 'The file has no TIN surfaces to show in 3D.',
     'import.model.switch': 'As a 3D model',
+    'import.model.hint.cityjson': 'On: the file\'s city objects become a model that opens in 3D in Process, one element per object with its attributes as properties and its surfaces at the level of detail (LoD) you choose; {n} objects have surfaces. Off: the file becomes a map layer with the footprints.',
+    'import.model.hint.landxml': 'On: the file\'s {n} TIN surfaces become a model that opens in 3D in Process, one element per surface. Off: the file becomes a map layer with the points, the alignments and the surfaces\' outlines.',
     'import.gml.layer': 'Feature type',
     'import.err.gml': 'The file is not readable GML (an error in the XML).',
     'import.err.gml.empty': 'The file contains no features (GML features).',
