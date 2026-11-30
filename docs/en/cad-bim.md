@@ -161,6 +161,32 @@ Praxis statuses) gives the list the six statuses above and leaves the project's 
 are in *New issue* and under *More options* in the AI check: title, description, status, assignee, responsible party (as a label),
 stage and due date, and the reviewer is the person signed in.
 
+### Control plan
+
+The control plan can be placed in the model as control points, as Boverket proposes in its report on the circular economy
+(proposal B1, a digital control system). Each control point says what is checked, against which requirement, who checks and when,
+and it points at the elements in the model.
+
+1. Open the IFC model in Process, mark the elements in the 3D view and set the view as it should show.
+2. Choose *Control point* in the toolbar. Write what is checked, the requirement (for example BBR 6:5), who checks, when (the stage,
+   for example before casting) and preferably a date, and choose *Add*.
+3. The point is kept in the model's dataset with the marked elements, the camera, any section and a picture of the view.
+
+In Check the card *Control plan* shows the points with their status: *Not checked*, *No remarks* or *Deviation*. Change the status
+in the list when the check is done. *Show in the model* opens the model in Process with the point's elements marked, seen from the
+point's view. *Download BCF* saves the plan as a BCF file with one issue per control point, with its view and picture and the label
+Kontrollplan.
+
+*Send to CDE* sends the points to an OpenCDE server, for example Dataregium, as BCF issues with their views and pictures. Before
+anything is sent, the app shows how many points go, to which server and project, and which names stand under Who. The issue's type,
+status, label, stage and assigned person come from the project's own lists: the type is one whose name says control, and the status
+one with the same meaning (a deviation counts as in progress). What the lists lack is written in the description instead. A point
+already on the server gets only its new status, and the server keeps its own fields. *Fetch status* reads the issues' status on the
+server and gives it to the points. When the model came from the same project, the issues are linked to the model's file.
+
+The names under Who are kept only in the model's dataset. When the dataset is shared, the review before sharing shows the control
+plan as a table with personal data, which you can keep, mask or remove in the copy.
+
 ## The tables
 
 | Table | Contents |

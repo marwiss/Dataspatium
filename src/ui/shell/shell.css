@@ -460,6 +460,7 @@ dialog.dm-palette { width: min(640px, calc(100vw - 32px)); margin-top: 10vh; pad
 .dm-help-table th, .dm-help-table td { text-align: left; padding: var(--dm-s-1) var(--dm-s-2); border-bottom: 1px solid var(--dm-border); vertical-align: top; }
 .dm-help-table th { color: var(--dm-text-muted); font-weight: 600; }
 .dm-help-table .dm-num { text-align: right; font-variant-numeric: tabular-nums; }
+.dm-control-list { list-style: none; margin: 0; padding: 0; }
 .dm-help-hits { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--dm-s-1); }
 .dm-help-hit { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: var(--dm-s-2); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: inherit; font: inherit; cursor: pointer; }
 .dm-help-hit:hover { background: var(--dm-surface-hover); }

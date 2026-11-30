@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/model-view', ['ui/base', 'data/datasets', 'data/model', 'viz/model-draw', 'viz/charts', 'ui/bearbeta/party', 'platform/tier', 'ui/view-bar', 'ui/bearbeta/edit-apps'], (base, datasets, model, draw, charts, party, tier, viewBar, editApps) => {
+  D.define('ui/bearbeta/model-view', ['ui/base', 'data/datasets', 'data/model', 'viz/model-draw', 'viz/charts', 'ui/bearbeta/party', 'platform/tier', 'ui/view-bar', 'ui/bearbeta/edit-apps', 'ui/kinds/control-plan'], (base, datasets, model, draw, charts, party, tier, viewBar, editApps, controlPlan) => {
     const { h, t, i18n, replace } = base;
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
 
@@ -107,6 +107,9 @@
           s.filter = { typ: '', vaning: '', lager: '', search: '' };
           s.selected = Number(pending.id);
           s.showSelected = true;
+          // A control point (ui/kinds/control-plan): all its elements marked, seen from its own camera.
+          s.pendingIds = Array.isArray(pending.ids) && pending.ids.length ? pending.ids.map(Number) : null;
+          if (pending.viewpoint) s.pendingViewpoint = pending.viewpoint;
         }
         const dxfView = isDxf();
         const selects = [];
@@ -141,6 +144,7 @@
               isDxf() || !bcfShown() ? null : ui.button({ label: t('issues.title'), icon: 'message-square', title: t('issues.button.hint'), 'data-model-issues-toggle': '', onClick: toggleIssues }),
               isDxf() ? null : ui.button({ label: t('ai.button'), icon: 'cpu', title: t('ai.button.hint'), 'data-model-ai-toggle': '', onClick: toggleAi }),
               isDxf() ? null : ui.button({ label: t('compare.button'), icon: 'history', title: t('compare.button.hint'), 'data-model-compare-toggle': '', onClick: toggleCompare }),
+              isDxf() ? null : ui.button({ label: t('controlplan.new'), icon: 'square-check', title: t('controlplan.new.hint'), 'data-model-control-point': '', onClick: () => newControlPoint().catch((err) => shell.log(String((err && err.message) || err), 'error')) }),
               selects, search,
               // The 3D view fits from its view bar; a DXF drawing keeps the button.
               dxfView ? ui.button({ label: t('map.fit'), icon: 'scan-line', 'icon-only': true, title: t('model.fit.hint'), onClick: fitAll }) : null,
@@ -176,17 +180,23 @@
         issues = D.require('ui/bearbeta/model-issues').create(ctx, ds, {
           select: (ids, fit) => { if (handle) handle.select(ids, { fit }); if (barEl) barEl.sync(); },
           camera: (vp) => { if (handle) return handle.setViewpoint(vp); s.pendingViewpoint = vp; return true; },
-          view: () => {
-            if (!handle) return null;
-            const v = handle.view();
-            // The camera also in the model's own coordinates, for BCF: other clients put it where the view had it.
-            return Object.assign(v, { fov: handle.camera && handle.camera.fov ? handle.camera.fov : 45, aspect: handle.camera ? Math.round(handle.camera.aspect * 100) / 100 : 1.6 }, handle.toIfc ? { ifc: { position: handle.toIfc(v.position), target: handle.toIfc(v.target) } } : {});
-          },
+          view: bcfView,
           png: () => (handle ? handle.png() : ''),
           marked: () => (handle ? handle.marked() : (s.selected ? [s.selected] : [])),
           setColors: (groups) => { if (handle) handle.setColors(groups || []); },
         });
         issues.start().catch((err) => shell.log(String((err && err.message) || err), 'error'));
+      }
+      /** The 3D view's camera for BCF: also in the model's own coordinates, so that other clients put it where the view had it. */
+      function bcfView() {
+        if (!handle) return null;
+        const v = handle.view();
+        return Object.assign(v, { fov: handle.camera && handle.camera.fov ? handle.camera.fov : 45, aspect: handle.camera ? Math.round(handle.camera.aspect * 100) / 100 : 1.6 }, handle.toIfc ? { ifc: { position: handle.toIfc(v.position), target: handle.toIfc(v.target) } } : {});
+      }
+      /** Kontrollpunkt: a point of the control plan from what is marked and the view (ui/kinds/control-plan). */
+      async function newControlPoint() {
+        if (!ds || !handle) return null;
+        return controlPlan.newPoint(ctx, ds, { view: bcfView, png: () => (handle ? handle.png() : ''), marked: () => (handle ? handle.marked() : (s.selected ? [s.selected] : [])) });
       }
       function toggleIssues() {
         if (issues) { issues.destroy(); issues = null; if (handle) handle.setColors([]); } else openIssues();
@@ -408,6 +418,7 @@
           if (my !== seq || !host) { hd.destroy(); return; }
           host.querySelector('.dm-model-loading')?.remove();
           handle = hd;
+          const fromViewpoint = !!s.pendingViewpoint;
           if (s.pendingViewpoint) { hd.setViewpoint(s.pendingViewpoint); s.pendingViewpoint = null; }
           if (orthoBtn) orthoBtn.toggleAttribute('active', hd.projection() === 'orthographic');
           // A new drawing of the same model (a preview) keeps the section.
@@ -430,7 +441,12 @@
             const r = await engine.exec(`select id from data where ${chosen.sql}`);
             hd.select((r[0] ? r[0].values : []).map((row) => Number(row[0])), { fit: true });
           }
-          if (s.showSelected && s.selected) { s.showSelected = false; hd.select([s.selected], { fit: true }); selectElement(s.selected, 'draw').catch((err) => D.log('model', err)); }
+          if (s.showSelected && s.selected) {
+            s.showSelected = false;
+            hd.select(s.pendingIds || [s.selected], { fit: !fromViewpoint });
+            s.pendingIds = null;
+            selectElement(s.selected, 'draw').catch((err) => D.log('model', err));
+          }
           // The view bar answers for the camera; Markera gives the view the keys, Avmarkera clears the choice.
           if (barEl) {
             barEl.actions = Object.assign({}, hd.adapter, {

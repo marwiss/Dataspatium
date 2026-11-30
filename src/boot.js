@@ -382,6 +382,7 @@
     { name: 'issues', needs: [], scripts: [
       'src/data/bcf-xml.js',
       'src/data/issues.js',
+      'src/data/control-plan.js',
       'src/ui/bearbeta/issue-fields.js',
       'src/data/ifc-validation.js',
     ] },
@@ -609,6 +610,7 @@
       'src/ui/viz/map-overlays.js',
       'src/ui/bearbeta/graph-view.js',
       'src/ui/bearbeta/model-compare.js',
+      'src/ui/kinds/control-plan.js',
       'src/ui/bearbeta/model-view.js',
       'src/ui/bearbeta/proposals-card.js',
       'src/data/media.js',

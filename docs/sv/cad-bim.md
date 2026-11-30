@@ -158,6 +158,32 @@ ovan och lämnar projektets övriga listor som de är. Fälten för ett granskni
 alternativ* i AI-kontrollen: rubrik, beskrivning, status, tilldelad, ansvarig part (som etikett), skede och förfallodatum, och
 granskaren är den som är inloggad.
 
+### Kontrollplan
+
+Kontrollplanen kan läggas i modellen som kontrollpunkter, så som Boverket föreslår i sin rapport om cirkulär ekonomi (förslag B1,
+ett digitalt kontrollsystem). Varje kontrollpunkt säger vad som kontrolleras, mot vilket krav, vem som kontrollerar och när, och
+den pekar på byggdelarna i modellen.
+
+1. Öppna IFC-modellen i Bearbeta, markera byggdelarna i 3D-vyn och ställ vyn som den ska visas.
+2. Välj *Kontrollpunkt* i verktygsraden. Skriv vad som kontrolleras, kravet (till exempel BBR 6:5), vem som kontrollerar, när
+   (skedet, till exempel före gjutning) och gärna ett datum, och välj *Lägg till*.
+3. Punkten sparas i modellens datamängd med de markerade byggdelarna, kameran, en eventuell sektion och en bild av vyn.
+
+I Kontrollera visar kortet *Kontrollplan* punkterna med status: *Ej kontrollerad*, *Utan anmärkning* eller *Avvikelse*. Ändra
+statusen i listan när kontrollen är gjord. *Visa i modellen* öppnar modellen i Bearbeta med punktens byggdelar markerade, sedda
+från punktens vy. *Ladda ned BCF* sparar planen som en BCF-fil med ett ärende per kontrollpunkt, med vyn och bilden, och
+etiketten Kontrollplan.
+
+*Skicka till CDE* skickar punkterna till en OpenCDE-server, till exempel Dataregium, som BCF-ärenden med vyn och bilden. Innan
+något skickas visar appen hur många punkter som går, till vilken server och vilket projekt, och vilka namn som står under Vem.
+Ärendets typ, status, etikett, skede och tilldelade person tas ur projektets egna listor: typen blir en som heter något med
+kontroll, och statusen en med samma betydelse (en avvikelse räknas som pågående). Det som listorna saknar skrivs i beskrivningen i
+stället. En punkt som redan finns på servern får bara sin nya status, och servern behåller sina egna fält. *Hämta status* läser
+ärendenas status på servern och ger punkterna den. Kommer modellen från samma projekt kopplas ärendena till modellens fil.
+
+Namnen under Vem lagras bara i modellens datamängd. Delas datamängden visar granskningen före delning kontrollplanen som en tabell
+med personuppgifter, som du kan behålla, maskera eller ta bort i kopian.
+
 ## Tabellerna
 
 | Tabell | Innehåll |
