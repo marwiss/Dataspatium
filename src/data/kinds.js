@@ -49,7 +49,8 @@
      * what its `_files` hold, its picture in Hantera, the export that carries it whole, what a table export of it loses, the columns
      * its view cannot do without (`protect`) and how a hit in its table is found again in its own view (`hit`; `value` reads a
      * column of the hit). `derived` names the sorts of `_files` the app made itself, which a copy without the originals keeps;
-     * `mapLayer` says how viz/leaflet draws the kind on maps; `checks: 'table'` has Kontrollera check it as a table.
+     * `mapLayer` says how viz/leaflet draws the kind on maps; `checks: 'table'` has Kontrollera check it as a table, `checks: 'kind'`
+     * with its own checks (`checker`, data/kind-checks), `checks: 'ids'` checks a model against it.
      */
     const PROFILES = {
       table: {
@@ -58,6 +59,8 @@
         hit: null,
       },
       document: {
+        // Kontrollera's checks of the kind (data/kind-checks): pages without text.
+        checks: 'kind', checker: 'document',
         icon: 'file-text', view: 'document', tab: 'text', chart: null, sideTables: [], files: 'originals', loses: 'export.loses.document',
         picture: 'page', wholeFormat: 'document-originals',
         // What it takes to make one collection of several: the column that names a file, and the sorts of files kept.
@@ -69,6 +72,7 @@
         hit: (value, id) => ({ label: 'soka.open.document', icon: 'book-open', store: { openDocument: { datasetId: id, document: value('dokument'), page: value('sida') } } }),
       },
       images: {
+        checks: 'kind', checker: 'images',
         icon: 'images', view: 'images', tab: 'images', chart: null, sideTables: [], files: 'pictures', loses: 'export.loses.images',
         // The page in Hantera shows the pictures themselves.
         picture: 'none', wholeFormat: 'images-zip',
@@ -81,6 +85,7 @@
       },
       plan: {
         // A delivered översiktsplan (data/plan-delivery) has its Word files' bookmarks and their links to the objects beside the rows.
+        checks: 'kind', checker: 'plan',
         icon: 'layers', view: 'plan', tab: 'plan', chart: 'map', sideTables: ['_sections', '_section_links'], files: 'originals', picture: 'map', wholeFormat: 'geojson',
         open: { label: 'hantera.view.plan', hint: 'hantera.view.plan.hint', icon: 'layers' },
         protect: () => ['objektid', 'objekttyp', 'geometri', 'tema'],
@@ -89,6 +94,7 @@
       },
       // Kartlager: GeoPackages with many layers kept as one dataset, a row per feature; the layers are chosen for display in its view.
       layers: {
+        checks: 'kind', checker: 'layers',
         icon: 'layers', view: 'layers', tab: 'sql', chart: 'map', sideTables: [], files: 'originals', picture: 'map', wholeFormat: 'geojson',
         open: { label: 'hantera.view.layers', hint: 'hantera.view.layers.hint', icon: 'layers' },
         protect: () => ['lager', 'geometri'],
@@ -96,6 +102,7 @@
         hit: (value, id) => ({ label: 'soka.open.layers', icon: 'layers', store: { openLayerObject: { datasetId: id, lager: value('lager'), objektid: value('objektid') } } }),
       },
       graph: {
+        checks: 'kind', checker: 'graph',
         icon: 'share-2', view: 'graph', tab: 'graph', chart: 'graph', sideTables: ['_edges', '_layout'], chartTables: ['_edges'], files: 'originals', cypher: true, noStats: true, loses: 'export.loses.graph',
         picture: 'network', wholeFormat: 'graphml',
         versionDiff: [{ label: 'versions.own.nodes', table: 'data', column: 'id' }, { label: 'versions.own.edges', table: '_edges', column: 'id' }],

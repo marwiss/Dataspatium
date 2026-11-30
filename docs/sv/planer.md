@@ -729,6 +729,20 @@ För en plan finns fliken **Plan** efter Regex:
 - **Sök i katalogen**: fritextsökning bland katalogens 3 700 bestämmelser med filter på typ, användningsform och
   gällande; resultatet kan sparas som datamängd.
 
+## Kontrollera planen
+
+I läget Kontrollera prövas planen direkt när du väljer den. Fynden står på kort, och ett valt fynd visar sina objekt i inspektören;
+ett objekt öppnas i planvyn.
+
+- **Detaljplan, Planbestämmelsekatalogen:** bestämmelser utan katalogreferens, med en referens som inte finns, som är ersatta eller
+  har upphört, och formuleringar som inte följer katalogens mall (samma kontroll som fliken Plan i Analysera).
+- **Detaljplan, uppbyggnad enligt BFS 2020:6:** användningsområden utanför plangränsen, delar av planområdet utan användning,
+  användningsområden som överlappar, egenskapsområden utanför användningsområdena, bestämmelser utan område och en beteckning som
+  står för två olika formuleringar. Ytorna jämförs i SWEREF 99 TM med 5 cm tolerans vid gränser; luckor och överlapp räknas på ett
+  rutnät av punkter över planområdet.
+- **Översiktsplan:** vart och ett av temana i Boverkets föreskrifter (BFS 2024:2, tabell 1–14), med antal objekt eller sagt saknat,
+  objekt utan kategori och objekt utanför planens gräns.
+
 ## Planbestämmelsekatalogen
 
 Appen har en inbäddad kopia av Boverkets Planbestämmelsekatalog (öppna data; release 20251201) så att uppslag,

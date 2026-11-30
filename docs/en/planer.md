@@ -728,6 +728,20 @@ A plan gets the tab **Plan** after Regex:
 - **Search the catalogue**: free-text search among the catalogue's 3,700 provisions filtered by type, use form and
   validity; the result can be saved as a dataset.
 
+## Check the plan
+
+In the mode Check the plan is checked as soon as you choose it. The findings are on cards, and a chosen finding shows its objects in
+the inspector; an object opens in the plan view.
+
+- **Detailed plan, Planbestämmelsekatalogen:** provisions without a catalogue reference, with a reference that does not exist, that
+  are replaced or have ended, and wordings that do not follow the catalogue's template (the same check as the tab Plan in Analyse).
+- **Detailed plan, structure per BFS 2020:6:** use areas outside the plan boundary, parts of the plan area without a use, use areas
+  that overlap, property areas outside the use areas, provisions without an area and a designation that stands for two different
+  wordings. The areas are compared in SWEREF 99 TM with a 5 cm tolerance at borders; gaps and overlaps are counted on a grid of
+  points over the plan area.
+- **Comprehensive plan:** each of the themes of Boverket's regulations (BFS 2024:2, tables 1–14), with its number of objects or said
+  missing, objects without a category and objects outside the plan's boundary.
+
 ## The catalogue of plan provisions
 
 The app ships an embedded copy of Boverket's Planbestämmelsekatalogen (open data; release 20251201) so that lookups,

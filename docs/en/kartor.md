@@ -280,6 +280,14 @@ local municipal system, Import says so and the map does not draw the places rath
 convert the file to SWEREF 99 first, for example in QGIS. The maps here are drawn in Web Mercator with north up; a plan can
 also be shown in its own system (see [planer.md](planer.md#coordinate-and-height-systems)).
 
+## Check map layers
+
+In the mode Check a map layer dataset (the kind *Map layers*) is checked for its geometries: objects without geometry, broken
+geometries (an open ring or too few points), areas that cross themselves and coordinates outside ±180° and ±90° (most often a wrong
+coordinate system), the same geometry twice in a layer and layers without a coordinate system. An outer ring running clockwise is
+said as a note: GeoJSON asks for counter-clockwise, but most programs read both. A chosen finding shows its objects, and an object
+opens in the map layers' view.
+
 ## Limitations
 
 - Background maps and published HTML with a background map need the net; the app itself makes no requests without

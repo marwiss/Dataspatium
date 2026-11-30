@@ -1,0 +1,316 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * The checks of the kinds that are not tables or IFC models (F169 b, PLAN 8 b), for Kontrollera: data/kinds gives a kind
+ * `checks: 'kind'` and `checker` (the set below); `run(ds)` reads the dataset and gives its sections, each a list of findings.
+ * A finding has its status (fail, warn, info, ok), an i18n key with its numbers, and the objects it is about as their values
+ * (the columns the kind's `hit` reads), so that the mode opens each in the kind's own view.
+ *
+ * - plan, a detailed plan: the catalogue check (data/plan.checkCatalog, as the tab Plan in Analysera has it), and the structure of
+ *   BFS 2020:6 as far as the data shows it: every use area inside the plan boundary, the plan area covered by uses without gaps
+ *   or overlaps, every property area inside a use, provisions without an area, a designation used for two wordings in one kind.
+ * - plan, a comprehensive plan: the themes of BFS 2024:2 (tables 1–14) present or missing, objects without a category, and
+ *   geometry outside the plan's boundary.
+ * - layers: geometry that is empty, broken (an open or too short ring), crossing itself, or outside the degrees' range; the
+ *   outer rings' winding (said, not an error); the same geometry twice in a layer; layers without a coordinate system.
+ * - graph: edges whose end is no node, nodes without edges, ids used twice, and nodes that look alike (data/graph-ops.duplicates).
+ * - document: pages without text (to be read with OCR) and documents without any. - images: pictures without place or time.
+ *
+ * Areas are compared in SWEREF 99 TM by points: the vertices of the area checked, or a grid of at most SAMPLES points over the
+ * plan area, with a tolerance of 5 cm at borders.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('data/kind-checks', ['data/datasets', 'data/geo', 'data/plan', 'data/plan-geometry', 'viz/op-symbols'], (datasets, geo, plan, pg, opSymbols) => {
+    const SAMPLES = 4000;
+    /** Metres within which a vertex counts as on a border. */
+    const TOLERANCE = 0.05;
+    /** At most this many objects are named per finding. */
+    const NAMED = 200;
+    const str = (v) => (v === null || v === undefined ? '' : String(v));
+    const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    /** The dataset's rows as objects. @param {string} id */
+    async function rowsOf(id) {
+      const names = (await datasets.columns(id)).map((c) => c.name);
+      return plan.fromRows(names, await datasets.allRows(id));
+    }
+    /** A finding. @param {string} status @param {string} key @param {any} [params] @param {any[]} [objects] */
+    const finding = (status, key, params, objects) => ({ status, key, params: params || {}, objects: (objects || []).slice(0, NAMED), count: (objects || []).length });
+
+    // ---- geometry in metres ------------------------------------------------------------------------------------------
+    /** A row's polygons in SWEREF 99 TM with their box, or null. */
+    function polygonsOf(row) {
+      const g = geo.parseGeometry(row.geometri);
+      if (!g || !/Polygon$/.test(g.type)) return null;
+      const polys = (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).map((rings) => rings.map((ring) => ring.map((p) => geo.wgs84ToSweref(p[0], p[1]))));
+      const box = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const rings of polys) for (const p of rings[0]) { box[0] = Math.min(box[0], p[0]); box[1] = Math.min(box[1], p[1]); box[2] = Math.max(box[2], p[0]); box[3] = Math.max(box[3], p[1]); }
+      return { row, polys, box };
+    }
+    const inBox = (a, x, y, tol) => x >= a.box[0] - tol && x <= a.box[2] + tol && y >= a.box[1] - tol && y <= a.box[3] + tol;
+    const inside = (a, x, y) => inBox(a, x, y, 0) && a.polys.some((rings) => pg.inRing(x, y, rings[0]) && !rings.slice(1).some((h) => pg.inRing(x, y, h)));
+    /** Distance from a point to a ring's edges. */
+    function edgeDistance(x, y, ring) {
+      let best = Infinity;
+      for (let i = 0; i + 1 < ring.length; i++) {
+        const [ax, ay] = ring[i]; const [bx, by] = ring[i + 1];
+        const dx = bx - ax; const dy = by - ay; const l = dx * dx + dy * dy;
+        const t = l ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l)) : 0;
+        best = Math.min(best, Math.hypot(x - (ax + t * dx), y - (ay + t * dy)));
+      }
+      return best;
+    }
+    /** Whether a point lies in any of the areas, or on one's border. */
+    const covered = (areas, x, y) => areas.some((a) => inBox(a, x, y, TOLERANCE) && (inside(a, x, y) || a.polys.some((rings) => rings.some((ring) => edgeDistance(x, y, ring) <= TOLERANCE))));
+    /** The vertices of an area that lie in none of the others (outer rings and holes). */
+    const outsideOf = (a, others) => a.polys.some((rings) => rings[0].some(([x, y]) => !covered(others, x, y)));
+    /** Points on a grid over areas, at most about `max`. */
+    function gridOver(areas, max) {
+      const box = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const a of areas) { box[0] = Math.min(box[0], a.box[0]); box[1] = Math.min(box[1], a.box[1]); box[2] = Math.max(box[2], a.box[2]); box[3] = Math.max(box[3], a.box[3]); }
+      if (!Number.isFinite(box[0])) return [];
+      const step = Math.max(0.5, Math.sqrt(((box[2] - box[0]) * (box[3] - box[1])) / max));
+      const out = [];
+      for (let x = box[0] + step / 2; x < box[2]; x += step) for (let y = box[1] + step / 2; y < box[3]; y += step) if (areas.some((a) => inside(a, x, y))) out.push([x, y]);
+      return out;
+    }
+    /** The values the plan's `hit` reads for a row. */
+    const planObject = (r) => ({ objektid: str(r.objektid), label: [pg.subscript(r.beteckning), str(r.formulering || r.namn || r.innehallstyp)].filter(Boolean).join(' ') || str(r.objektid) });
+
+    // ---- detailed plan ------------------------------------------------------------------------------------------------
+    async function detailedPlan(rows, meta) {
+      const sections = [];
+      // The catalogue: as the tab Plan in Analysera checks it; Swedish plans only.
+      const land = meta && meta.plan ? str(meta.plan.land) : '';
+      const cat = land && land !== 'SE' ? null : await plan.checkCatalog(rows).catch(() => null);
+      if (cat) {
+        const by = (state) => cat.items.filter((i) => i.state === state).map((i) => planObject(i.row));
+        const mismatch = cat.items.filter((i) => i.state === 'ok' && i.formulationMatches === false).map((i) => planObject(i.row));
+        const list = [];
+        if (by('saknas').length) list.push(finding('warn', 'kindcheck.plan.catalog.missing', { n: by('saknas').length }, by('saknas')));
+        if (by('okand').length) list.push(finding('fail', 'kindcheck.plan.catalog.unknown', { n: by('okand').length }, by('okand')));
+        if (by('ersatt').length) list.push(finding('warn', 'kindcheck.plan.catalog.replaced', { n: by('ersatt').length }, by('ersatt')));
+        if (by('upphord').length) list.push(finding('warn', 'kindcheck.plan.catalog.ended', { n: by('upphord').length }, by('upphord')));
+        if (mismatch.length) list.push(finding('warn', 'kindcheck.plan.catalog.wording', { n: mismatch.length }, mismatch));
+        if (!list.length) list.push(finding('ok', 'kindcheck.plan.catalog.ok', { n: cat.items.length, release: cat.release || '' }));
+        sections.push({ id: 'catalog', title: 'kindcheck.plan.catalog', findings: list });
+      }
+      // The structure of BFS 2020:6.
+      const list = [];
+      const boundary = rows.filter((r) => r.objekttyp === 'planomrade').map(polygonsOf).filter(Boolean);
+      const uses = rows.filter((r) => r.objekttyp === 'anvandning').map(polygonsOf).filter(Boolean);
+      const props = rows.filter((r) => r.objekttyp === 'egenskap').map(polygonsOf).filter(Boolean);
+      const placeless = rows.filter((r) => (r.objekttyp === 'anvandning' || r.objekttyp === 'egenskap') && !geo.parseGeometry(r.geometri)).map(planObject);
+      if (!boundary.length) list.push(finding('warn', 'kindcheck.plan.noboundary'));
+      else {
+        const out = uses.filter((a) => outsideOf(a, boundary)).map((a) => planObject(a.row));
+        list.push(out.length ? finding('fail', 'kindcheck.plan.use.outside', { n: out.length }, out) : finding('ok', 'kindcheck.plan.use.inside', { n: uses.length }));
+        // Gaps and overlaps: points over the plan area in no use, or in two.
+        const pts = gridOver(boundary, SAMPLES);
+        let gaps = 0; const pairs = new Map();
+        for (const [x, y] of pts) {
+          const hit = uses.filter((a) => inside(a, x, y));
+          if (!hit.length) gaps++;
+          if (hit.length > 1) { const k = hit.slice(0, 2).map((a) => str(a.row.objektid)).sort().join('\u0000'); pairs.set(k, { a: hit[0].row, b: hit[1].row, n: (pairs.has(k) ? pairs.get(k).n : 0) + 1 }); }
+        }
+        const share = pts.length ? Math.round((gaps / pts.length) * 1000) / 10 : 0;
+        if (share >= 0.5) list.push(finding('fail', 'kindcheck.plan.gaps', { share }));
+        else if (uses.length) list.push(finding('ok', 'kindcheck.plan.nogaps'));
+        const overlaps = Array.from(pairs.values()).filter((p) => p.n >= 2);
+        if (overlaps.length) list.push(finding('fail', 'kindcheck.plan.overlaps', { n: overlaps.length }, overlaps.flatMap((p) => [planObject(p.a), planObject(p.b)])));
+      }
+      if (uses.length) {
+        const out = props.filter((a) => outsideOf(a, uses)).map((a) => planObject(a.row));
+        list.push(out.length ? finding('fail', 'kindcheck.plan.prop.outside', { n: out.length }, out) : finding('ok', 'kindcheck.plan.prop.inside', { n: props.length }));
+      }
+      if (placeless.length) list.push(finding('warn', 'kindcheck.plan.placeless', { n: placeless.length }, placeless));
+      // A designation is one provision in its kind: the same one for two wordings is a mistake.
+      const words = new Map();
+      for (const r of rows) {
+        const k = str(r.beteckning).trim();
+        if (!k || !(r.objekttyp === 'anvandning' || r.objekttyp === 'egenskap')) continue;
+        const key = r.objekttyp + '\u0000' + k;
+        if (!words.has(key)) words.set(key, new Map());
+        const w = words.get(key); const text = str(r.formulering).trim().toLowerCase();
+        if (!w.has(text)) w.set(text, r);
+      }
+      const twice = Array.from(words.entries()).filter(([, w]) => w.size > 1);
+      if (twice.length) list.push(finding('fail', 'kindcheck.plan.designation', { n: twice.length, names: twice.map(([k]) => pg.subscript(k.split('\u0000')[1])).slice(0, 8).join(', ') }, twice.flatMap(([, w]) => Array.from(w.values()).map(planObject))));
+      else list.push(finding('ok', 'kindcheck.plan.designation.ok'));
+      sections.push({ id: 'structure', title: 'kindcheck.plan.structure', findings: list });
+      return sections;
+    }
+
+    // ---- comprehensive plan -------------------------------------------------------------------------------------------
+    async function comprehensivePlan(rows) {
+      const op = opSymbols;
+      const sections = [];
+      const groupOf = (r) => (op ? op.groupOf(r) : str(r.tema));
+      if (op) {
+        // The themes of BFS 2024:2, tables 1–14, in their order: present with their count, or missing.
+        const counts = new Map();
+        for (const r of rows) { const g = groupOf(r); counts.set(g, (counts.get(g) || 0) + 1); }
+        const list = op.GROUPS.filter((g) => g.law).map((g) => (counts.get(g.id)
+          ? finding('ok', 'kindcheck.op.theme.present', { theme: op.groupLabel(g.id), law: g.law, n: counts.get(g.id) })
+          : finding('info', 'kindcheck.op.theme.missing', { theme: op.groupLabel(g.id), law: g.law })));
+        sections.push({ id: 'themes', title: 'kindcheck.op.themes', findings: list });
+      }
+      const list = [];
+      const uncategorised = rows.filter((r) => { const g = groupOf(r); return g !== 'plangeometri' && g !== 'underlag' && (!str(r.innehallstyp).trim() || g === 'annan'); }).map(planObject);
+      list.push(uncategorised.length ? finding('warn', 'kindcheck.op.nocategory', { n: uncategorised.length }, uncategorised) : finding('ok', 'kindcheck.op.category.ok'));
+      const boundary = rows.filter((r) => groupOf(r) === 'plangeometri').map(polygonsOf).filter(Boolean);
+      if (!boundary.length) list.push(finding('warn', 'kindcheck.op.noboundary'));
+      else {
+        const out = [];
+        for (const r of rows) {
+          if (groupOf(r) === 'plangeometri' || str(r.tema) === 'underlag') continue;
+          const g = geo.parseGeometry(r.geometri);
+          if (!g) continue;
+          const pts = [];
+          const walk = (c) => { if (typeof c[0] === 'number') pts.push(geo.wgs84ToSweref(c[0], c[1])); else for (const x of c) walk(x); };
+          walk(g.coordinates || []);
+          if (pts.some(([x, y]) => !covered(boundary, x, y))) out.push(planObject(r));
+        }
+        list.push(out.length ? finding('fail', 'kindcheck.op.outside', { n: out.length }, out) : finding('ok', 'kindcheck.op.inside'));
+      }
+      sections.push({ id: 'content', title: 'kindcheck.op.content', findings: list });
+      return sections;
+    }
+
+    // ---- geometry of map layers ---------------------------------------------------------------------------------------
+    /** Whether two segments cross (not just touch at shared ends). */
+    function crosses(a, b, c, d) {
+      const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+      return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+    }
+    /** Whether a ring crosses itself (rings over 2000 vertices are not checked). */
+    function selfCrossing(ring) {
+      const n = ring.length - 1;
+      if (n > 2000) return false;
+      for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) { if (i === 0 && j === n - 1) continue; if (crosses(ring[i], ring[i + 1], ring[j], ring[j + 1])) return true; }
+      return false;
+    }
+    /**
+     * What is wrong with a GeoJSON geometry in degrees: 'empty', 'broken' (an open ring, a ring under four points, a line under two),
+     * 'range' (a coordinate outside ±180, ±90 or not a number), 'crossing' (a ring that crosses itself), or '' — and whether an outer
+     * ring winds clockwise (RFC 7946 asks counter-clockwise). @param {any} g @returns {{problem: string, clockwise: boolean}}
+     */
+    function geometryProblem(g) {
+      if (!g || !g.type) return { problem: 'empty', clockwise: false };
+      let problem = ''; let clockwise = false;
+      const pts = [];
+      const walk = (c) => { if (!Array.isArray(c)) return; if (typeof c[0] === 'number' || c[0] === null) pts.push(c); else for (const x of c) walk(x); };
+      walk(g.coordinates);
+      if (g.type === 'GeometryCollection') return { problem: (g.geometries || []).length ? '' : 'empty', clockwise: false };
+      if (!pts.length) return { problem: 'empty', clockwise: false };
+      if (pts.some((p) => !Number.isFinite(p[0]) || !Number.isFinite(p[1]) || Math.abs(p[0]) > 180 || Math.abs(p[1]) > 90)) return { problem: 'range', clockwise: false };
+      const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+      for (const rings of polys) {
+        for (const ring of rings) {
+          const closed = ring.length > 0 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1];
+          if (ring.length < 4 || !closed) problem = problem || 'broken';
+          else if (selfCrossing(ring)) problem = problem || 'crossing';
+        }
+        if (rings[0] && rings[0].length >= 4 && pg.ringArea(rings[0]) < 0) clockwise = true;
+      }
+      if (/LineString$/.test(g.type)) { const lines = g.type === 'LineString' ? [g.coordinates] : g.coordinates; if (lines.some((l) => l.length < 2)) problem = problem || 'broken'; }
+      return { problem, clockwise };
+    }
+    async function layers(meta, rows) {
+      const obj = (r) => ({ lager: str(r.lager), objektid: str(r.objektid), label: `${str(r.lager)}: ${str(r.objektid)}` });
+      const by = { empty: [], broken: [], range: [], crossing: [] };
+      const clockwise = [];
+      const seen = new Map(); const dup = [];
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        const g = r.geometri ? geo.parseGeometry(r.geometri) : null;
+        const res = geometryProblem(g);
+        if (res.problem) by[res.problem].push(obj(r));
+        if (res.clockwise) clockwise.push(obj(r));
+        if (r.geometri) { const k = str(r.lager) + '\u0000' + str(r.geometri); if (seen.has(k)) dup.push(obj(r), seen.get(k)); else seen.set(k, obj(r)); }
+        if (i % 2000 === 1999) await turn();
+      }
+      const list = [];
+      for (const k of ['empty', 'broken', 'crossing', 'range']) if (by[k].length) list.push(finding(k === 'empty' ? 'warn' : 'fail', 'kindcheck.layers.' + k, { n: by[k].length }, by[k]));
+      if (!list.length) list.push(finding('ok', 'kindcheck.layers.valid', { n: rows.length }));
+      if (clockwise.length) list.push(finding('info', 'kindcheck.layers.clockwise', { n: clockwise.length }, clockwise));
+      if (dup.length) list.push(finding('warn', 'kindcheck.layers.duplicates', { n: dup.length / 2 }, dup));
+      const info = meta.layers && Array.isArray(meta.layers.lager) ? meta.layers.lager : [];
+      const nocrs = info.filter((l) => !str(l.crs).trim());
+      if (nocrs.length) list.push(finding('warn', 'kindcheck.layers.nocrs', { n: nocrs.length, names: nocrs.map((l) => l.titel || l.namn).slice(0, 8).join(', ') }));
+      return [{ id: 'geometry', title: 'kindcheck.layers.geometry', findings: list }];
+    }
+
+    // ---- graph --------------------------------------------------------------------------------------------------------
+    async function graph(id, rows) {
+      const handle = await datasets.ensureOpen(id);
+      let edges = [];
+      try { const r = await handle.engine.exec('select id, kalla, mal from _edges'); edges = r[0] ? r[0].values : []; } catch (_e) { edges = []; }
+      const node = (r) => ({ id: str(r.id), etikett: str(r.etikett), namn: str(r.namn), egenskaper: str(r.egenskaper), label: str(r.namn || r.id) });
+      const ids = new Map(); const twice = [];
+      for (const r of rows) { const k = str(r.id); if (ids.has(k)) twice.push(node(r)); else ids.set(k, r); }
+      const touched = new Set(); const dangling = []; const edgeIds = new Set(); const edgeTwice = [];
+      for (const [eid, a, b] of edges) {
+        touched.add(str(a)); touched.add(str(b));
+        if (!ids.has(str(a)) || !ids.has(str(b))) dangling.push({ label: `${str(eid)}: ${str(a)} → ${str(b)}`, id: ids.has(str(a)) ? str(a) : ids.has(str(b)) ? str(b) : '' });
+        if (edgeIds.has(str(eid))) edgeTwice.push({ label: str(eid) }); else edgeIds.add(str(eid));
+      }
+      const isolated = Array.from(ids.values()).filter((r) => !touched.has(str(r.id))).map(node);
+      const list = [];
+      list.push(dangling.length ? finding('fail', 'kindcheck.graph.dangling', { n: dangling.length }, dangling.filter((d) => d.id).map((d) => Object.assign(node(ids.get(d.id)), { label: d.label }))) : finding('ok', 'kindcheck.graph.edges.ok', { n: edges.length }));
+      if (dangling.some((d) => !d.id)) list.push(finding('fail', 'kindcheck.graph.nowhere', { n: dangling.filter((d) => !d.id).length, names: dangling.filter((d) => !d.id).slice(0, 6).map((d) => d.label).join('; ') }));
+      if (isolated.length) list.push(finding('info', 'kindcheck.graph.isolated', { n: isolated.length }, isolated));
+      if (twice.length) list.push(finding('fail', 'kindcheck.graph.ids', { n: twice.length }, twice));
+      if (edgeTwice.length) list.push(finding('fail', 'kindcheck.graph.edgeids', { n: edgeTwice.length, names: edgeTwice.slice(0, 8).map((e) => e.label).join(', ') }));
+      const alike = await D.require('data/graph-ops').duplicates(id).catch(() => []);
+      if (alike.length) list.push(finding('info', 'kindcheck.graph.alike', { n: alike.length, names: alike.slice(0, 6).map((g) => `${g.name} (${g.ids.length})`).join(', ') }, alike.flatMap((g) => g.ids.map((x) => ids.get(x)).filter(Boolean).map(node))));
+      return [{ id: 'graph', title: 'kindcheck.graph.title', findings: list }];
+    }
+
+    // ---- documents and pictures --------------------------------------------------------------------------------------
+    function documents(meta, rows) {
+      const withText = new Map();
+      for (const r of rows) if (str(r.text).trim()) { const d = str(r.dokument); if (!withText.has(d)) withText.set(d, new Set()); withText.get(d).add(Number(r.sida) || 0); }
+      const noText = []; const pagesWithout = [];
+      for (const d of Array.isArray(meta.documents) ? meta.documents : []) {
+        const name = str(d.name); const pages = Number(d.pages) || 0;
+        const got = withText.get(name);
+        if (!got || !got.size) { noText.push({ dokument: name, sida: 1, label: name }); continue; }
+        for (let p = 1; p <= pages; p++) if (!got.has(p)) pagesWithout.push({ dokument: name, sida: p, label: `${name}, ${p}` });
+      }
+      const list = [];
+      if (noText.length) list.push(finding('warn', 'kindcheck.document.notext', { n: noText.length }, noText));
+      if (pagesWithout.length) list.push(finding('info', 'kindcheck.document.pages', { n: pagesWithout.length }, pagesWithout));
+      if (!list.length) list.push(finding('ok', 'kindcheck.document.ok', { n: (meta.documents || []).length }));
+      return [{ id: 'text', title: 'kindcheck.document.title', findings: list }];
+    }
+    function images(rows) {
+      const obj = (r) => ({ fil: str(r.fil), label: str(r.fil) });
+      const noPlace = rows.filter((r) => !(Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lon)) && str(r.lat) !== '' && str(r.lon) !== '')).map(obj);
+      const noTime = rows.filter((r) => !str(r.datum).trim()).map(obj);
+      const list = [];
+      if (noPlace.length) list.push(finding('info', 'kindcheck.images.noplace', { n: noPlace.length }, noPlace));
+      if (noTime.length) list.push(finding('info', 'kindcheck.images.notime', { n: noTime.length }, noTime));
+      if (!list.length) list.push(finding('ok', 'kindcheck.images.ok', { n: rows.length }));
+      return [{ id: 'pictures', title: 'kindcheck.images.title', findings: list }];
+    }
+
+    /**
+     * The checks of a dataset's kind (data/kinds' `checker`): its sections of findings.
+     * @param {any} meta the dataset @param {string} checker plan, layers, graph, document or images
+     * @returns {Promise<Array<{id: string, title: string, findings: any[]}>>}
+     */
+    async function run(meta, checker) {
+      const rows = await rowsOf(meta.id);
+      if (checker === 'plan') return meta.plan && meta.plan.slag === 'oversiktsplan' ? comprehensivePlan(rows) : detailedPlan(rows, meta);
+      if (checker === 'layers') return layers(meta, rows);
+      if (checker === 'graph') return graph(meta.id, rows);
+      if (checker === 'document') return documents(meta, rows);
+      if (checker === 'images') return images(rows);
+      return [];
+    }
+    return { run, geometryProblem, selfCrossing, detailedPlan, comprehensivePlan, layers, graph, documents, images, SAMPLES };
+  });
+})();

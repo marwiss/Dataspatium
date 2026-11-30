@@ -213,6 +213,12 @@ visning (översikt, fokus med sökta noder, hela grafen), layout och etiketter. 
 PDF (egen SVG-ritning från nodernas positioner), ingår i dashboards och i publicerade sidor som inbäddad SVG, och i
 batchkörningar och dokumentmallar som andra diagram.
 
+## Kontrollera grafen
+
+I läget Kontrollera prövas grafen: kanter vars ände inte är en nod, noder utan kanter, nod- och kant-id som används mer än en gång,
+och noder som liknar varandra (samma etikett och samma namn när skiftläge och tecken bortses från, som *Hitta dubbletter* i
+grafvyn). En nod i ett fynd öppnas i grafvyn.
+
 ## Begränsningar
 
 - Cypher saknar `WITH`, `UNWIND` och `shortestPath` i den egna delmängden (*Kör på servern* har dem för en graf från en server); Neo4j-källan är läsande (skrivning sker i appens egna grafer).

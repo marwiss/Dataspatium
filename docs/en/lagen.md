@@ -274,7 +274,7 @@ takes you there to correct it. An IFC model shows the card *Validate the model* 
 [cad-bim.md](cad-bim.md)). A raster's table of files is checked as a table (see [raster.md](raster.md)). An IDS file (the kind IDS, see
 [format.md](format.md#supported-file-formats)) shows its facts and the card *Check a model against the IDS file*: choose an IFC
 model in the workspace and press *Check the model*, and the IDS check opens in Analyse for the model with the file chosen; the
-result shows there and on the card *Validate the model* (see [cad-bim.md](cad-bim.md)). Other kinds have no checks yet. The AI panel's fourth mode, *Check*, tries the model against photos of
+result shows there and on the card *Validate the model* (see [cad-bim.md](cad-bim.md)). The other kinds have their own checks, as cards with findings: a detailed plan against Planbestämmelsekatalogen and against how the plan is to be built up, a comprehensive plan against the themes of Boverket's regulations, map layers for valid geometries, a graph for edges and ids, documents for text and pictures for place and time. Choose a finding and the inspector shows its objects, and an object opens in its view in Bearbeta (see [planer.md](planer.md#check-the-plan), [kartor.md](kartor.md#check-map-layers), [grafer.md](grafer.md#check-the-graph) and [dokument.md](dokument.md#check-documents-and-pictures)). The AI panel's fourth mode, *Check*, tries the model against photos of
 damage and saves the findings as a table (see [cad-bim.md](cad-bim.md)). Such a table of findings gets the card *Report and
 maintenance plan*, whose buttons *Make a report* and *Make a maintenance plan* open the inspection report and the maintenance plan
 under Export › Documents (see [dokumentmallar.md](dokumentmallar.md)).

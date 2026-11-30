@@ -217,6 +217,13 @@ IFC-DB then leaves out the examples that need points, such as *Products near a p
 drawing from the node positions), joins dashboards and published pages as inline SVG, and batch runs and document
 templates like other charts.
 
+## Check the graph
+
+In the mode Check the graph is checked: edges whose end is no node, nodes without edges, node and edge ids used more than once, and
+nodes that look alike (the same label and the same name when case and signs are set aside, as *Find duplicates* in the
+graph view).
+A node in a finding opens in the graph view.
+
 ## Limitations
 
 - Cypher lacks `WITH`, `UNWIND` and `shortestPath` in the local subset (*Run on the server* has them for a graph from a server); the Neo4j source is read-only (writing happens in the app's own graphs).

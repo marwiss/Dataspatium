@@ -275,6 +275,13 @@ lokalt kommunsystem, säger Inhämta till och kartan ritar inte platserna, i st�
 till SWEREF 99 först, till exempel i QGIS. Kartorna här ritas i Web Mercator med norr uppåt; en plan kan också visas i sitt
 eget system (se [planer.md](planer.md#koordinatsystem-och-höjder)).
 
+## Kontrollera kartlager
+
+I läget Kontrollera prövas ett kartlager (slaget *Kartlager*) på sina geometrier: objekt utan geometri, trasiga geometrier (en öppen
+ring eller för få punkter), ytor som korsar sig själva och koordinater utanför ±180° och ±90° (oftast fel koordinatsystem), samma
+geometri två gånger i ett lager och lager utan koordinatsystem. Att den yttre ringen går medurs sägs som en upplysning: GeoJSON
+vill ha den moturs, men de flesta program läser båda. Ett valt fynd visar sina objekt, och ett objekt öppnas i kartlagrens vy.
+
 ## Begränsningar
 
 - Bakgrundskartor och publicerad HTML med bakgrundskarta kräver nät; appen själv gör inga anrop utan samtycke.

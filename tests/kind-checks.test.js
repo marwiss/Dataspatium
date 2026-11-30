@@ -1,0 +1,152 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Tests for Kontrollera's checks of the kinds that are not tables or IFC models (data/kind-checks, F169 b): a detailed plan's
+ * catalogue and structure (outside the boundary, gaps, overlaps, property areas outside a use, provisions without an area, a
+ * designation for two wordings), a comprehensive plan's themes of BFS 2024:2, objects without a category and outside the plan,
+ * map layers' geometry (empty, broken, crossing itself, outside the range, clockwise, twice, no CRS), a graph's edges and ids,
+ * documents without text and pictures without place or time; then the cards in Kontrollera with a finding opening its object.
+ * Own small fixtures only.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function waitFor(fn, timeoutMs = 8000, label = 'condition') {
+    const t0 = performance.now();
+    for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label); await wait(40); }
+  }
+  const E0 = 674000; const N0 = 6580000;
+  /** A rectangle in metres from the origin as GeoJSON in degrees. */
+  function rect(x0, y0, x1, y1) {
+    const geo = D.require('data/geo');
+    const ll = (x, y) => geo.swerefToWgs84(E0 + x, N0 + y).map((v) => Math.round(v * 1e9) / 1e9);
+    return JSON.stringify({ type: 'Polygon', coordinates: [[ll(x0, y0), ll(x1, y0), ll(x1, y1), ll(x0, y1), ll(x0, y0)]] });
+  }
+  const made = [];
+  async function planDataset(name, rows, slag = 'detaljplan') {
+    const plan = D.require('data/plan');
+    const cols = slag === 'oversiktsplan' ? plan.OP_COLUMNS : plan.DP_COLUMNS;
+    const meta = await D.require('data/dataset-files').createDataset({ name, kind: 'plan', columns: cols, rows: rows.map((o) => cols.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : null) : o[c.name]))), meta: { plan: { slag, namn: name, crs: 'EPSG:3006' } } });
+    made.push(meta.id);
+    return D.require('data/datasets').get(meta.id);
+  }
+  const keys = (sections) => sections.flatMap((s) => s.findings.map((f) => f.key.replace(/^kindcheck\./, '') + ':' + f.status));
+  const findingOf = (sections, key) => sections.flatMap((s) => s.findings).find((f) => f.key === 'kindcheck.' + key);
+  const BROKEN = [
+    { objektid: 'dp', objekttyp: 'planomrade', beteckning: 'DP', geometri: rect(0, 0, 100, 100) },
+    { objektid: 'b', objekttyp: 'anvandning', beteckning: 'B', formulering: 'Bostäder', geometri: rect(-10, 0, 55, 100) },
+    { objektid: 'c', objekttyp: 'anvandning', beteckning: 'C', formulering: 'Centrum', geometri: rect(50, 0, 62, 100) },
+    { objektid: 'g', objekttyp: 'anvandning', beteckning: 'GATA', formulering: 'Gata', geometri: rect(70, 0, 100, 100) },
+    { objektid: 'e1', objekttyp: 'egenskap', beteckning: 'e1', formulering: 'Största byggnadsarea är 200 m²', geometri: rect(10, 10, 30, 30) },
+    { objektid: 'e2', objekttyp: 'egenskap', beteckning: 'e1', formulering: 'Största byggnadsarea är 300 m²', geometri: rect(110, 10, 120, 20) },
+    { objektid: 'x', objekttyp: 'egenskap', beteckning: 'n1', formulering: 'Marklov krävs', geometri: null },
+  ];
+
+  test('kind checks: a detailed plan outside its boundary, with a gap, an overlap, a property area outside, a provision without area, a designation twice and no catalogue references', async (assert) => {
+    const ds = await planDataset('Prov struktur', BROKEN);
+    const res = await D.require('data/kind-checks').run(ds, 'plan');
+    const k = keys(res);
+    for (const want of ['plan.catalog.missing:warn', 'plan.use.outside:fail', 'plan.gaps:fail', 'plan.overlaps:fail', 'plan.prop.outside:fail', 'plan.placeless:warn', 'plan.designation:fail']) assert.ok(k.includes(want), want + ' in ' + k.join(', '));
+    assert.deepEqual(findingOf(res, 'plan.use.outside').objects.map((o) => o.objektid), ['b'], 'B goes outside');
+    assert.deepEqual(findingOf(res, 'plan.prop.outside').objects.map((o) => o.objektid), ['e2'], 'the second e1 outside the uses');
+    assert.ok(findingOf(res, 'plan.gaps').params.share > 5, 'the gap between C and GATA: ' + findingOf(res, 'plan.gaps').params.share);
+    assert.deepEqual(findingOf(res, 'plan.overlaps').objects.map((o) => o.objektid).sort(), ['b', 'c'], 'B and C overlap');
+    assert.deepEqual(findingOf(res, 'plan.designation').objects.map((o) => o.objektid).sort(), ['e1', 'e2'], 'e1 for two wordings');
+    // The same plan put right passes the structure.
+    const good = await planDataset('Prov rätt', [BROKEN[0], Object.assign({}, BROKEN[1], { geometri: rect(0, 0, 60, 100) }), Object.assign({}, BROKEN[3], { geometri: rect(60, 0, 100, 100) }), BROKEN[4]]);
+    const ok = keys(await D.require('data/kind-checks').run(good, 'plan'));
+    for (const want of ['plan.use.inside:ok', 'plan.nogaps:ok', 'plan.prop.inside:ok', 'plan.designation.ok:ok']) assert.ok(ok.includes(want), want + ' in ' + ok.join(', '));
+    assert.ok(!ok.some((x) => /:fail$/.test(x)), 'nothing fails');
+    return 'ok';
+  }, 30000);
+
+  test('kind checks: a comprehensive plan\'s themes of BFS 2024:2, an object without category and one outside the plan', async (assert) => {
+    const ds = await planDataset('Prov ÖP', [
+      { objektid: 'pg', tema: 'plangeometri', innehallstyp: 'Plangeometri', geometri: rect(0, 0, 100, 100) },
+      { objektid: 'u', tema: 'markochvattenanvandning', innehallstyp: 'Bostadsbebyggelse', geometri: rect(10, 10, 50, 50) },
+      { objektid: 'o', tema: 'omrade', innehallstyp: '', namn: 'Utan kategori', geometri: rect(60, 60, 70, 70) },
+      { objektid: 'r', tema: 'riksintressen', innehallstyp: 'Naturvård', geometri: rect(80, 80, 140, 140) },
+    ], 'oversiktsplan');
+    const res = await D.require('data/kind-checks').run(ds, 'plan');
+    const themes = res.find((s) => s.id === 'themes').findings;
+    assert.equal(themes.length, 15, 'the fifteen themes of the regulation\'s tables');
+    assert.ok(themes.some((f) => f.key === 'kindcheck.op.theme.present' && f.params.n === 1 && f.params.law === '3 kap. 3 §'), 'land use present');
+    assert.ok(themes.some((f) => f.key === 'kindcheck.op.theme.missing' && f.status === 'info' && f.params.law === '3 kap. 2 §'), 'utvecklingsinriktning said missing');
+    assert.deepEqual(findingOf(res, 'op.nocategory').objects.map((o) => o.objektid), ['o'], 'the object without category');
+    assert.deepEqual(findingOf(res, 'op.outside').objects.map((o) => o.objektid), ['r'], 'the national interest outside the plan');
+    return 'ok';
+  }, 30000);
+
+  test('kind checks: map layers\' geometries, the same twice, a layer without coordinate system; a graph\'s edges and ids; documents and pictures', async (assert) => {
+    const kc = D.require('data/kind-checks');
+    const sq = (x, y, d, cw) => { const r = [[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]; return JSON.stringify({ type: 'Polygon', coordinates: [cw ? r.slice().reverse() : r] }); };
+    const rows = [
+      { lager: 'a', objektid: '1', geometri: sq(15, 59, 0.01) },
+      { lager: 'a', objektid: '2', geometri: JSON.stringify({ type: 'Polygon', coordinates: [[[15, 59], [15.01, 59.01], [15.01, 59], [15, 59.01], [15, 59]]] }) },
+      { lager: 'a', objektid: '3', geometri: JSON.stringify({ type: 'Polygon', coordinates: [[[15, 59], [15.01, 59], [15.01, 59.01]]] }) },
+      { lager: 'a', objektid: '4', geometri: '' },
+      { lager: 'b', objektid: '5', geometri: JSON.stringify({ type: 'Point', coordinates: [674000, 6580000] }) },
+      { lager: 'b', objektid: '6', geometri: sq(16, 60, 0.01, true) },
+      { lager: 'a', objektid: '7', geometri: sq(15, 59, 0.01) },
+    ];
+    const res = await kc.layers({ layers: { lager: [{ namn: 'a', titel: 'Ytor', crs: 'EPSG:3006' }, { namn: 'b', titel: 'Punkter', crs: '' }] } }, rows);
+    const ids = (key) => findingOf(res, key).objects.map((o) => o.objektid).sort();
+    assert.deepEqual(ids('layers.crossing'), ['2'], 'a bow tie');
+    assert.deepEqual(ids('layers.broken'), ['3'], 'an open ring of three points');
+    assert.deepEqual(ids('layers.empty'), ['4'], 'no geometry');
+    assert.deepEqual(ids('layers.range'), ['5'], 'metres where degrees belong');
+    assert.deepEqual(ids('layers.clockwise'), ['6'], 'clockwise, as a note');
+    assert.equal(findingOf(res, 'layers.clockwise').status, 'info');
+    assert.deepEqual(ids('layers.duplicates'), ['1', '7'], 'the same square twice in a');
+    assert.ok(findingOf(res, 'layers.nocrs').params.names === 'Punkter', 'the layer without coordinate system');
+    // A graph: an edge to a node that is not there, a node without edges, an id twice.
+    const meta = await D.require('data/dataset-files').createDataset({ name: 'Prov graf', kind: 'graph', columns: [{ name: 'id', type: 'text' }, { name: 'etikett', type: 'text' }, { name: 'namn', type: 'text' }, { name: 'egenskaper', type: 'text' }],
+      rows: [['a', 'Person', 'Anna', '{}'], ['b', 'Person', 'Bo', '{}'], ['c', 'Person', 'Ensam', '{}'], ['b', 'Person', 'Bo igen', '{}']] });
+    made.push(meta.id);
+    const handle = await D.require('data/datasets').ensureOpen(meta.id);
+    await handle.engine.run('create table if not exists _edges (id text, kalla text, mal text, typ text, egenskaper text)');
+    await handle.engine.run("insert into _edges values ('e1', 'a', 'b', 'KÄNNER', '{}'), ('e2', 'a', 'z', 'KÄNNER', '{}')");
+    const g = await kc.run(await D.require('data/datasets').get(meta.id), 'graph');
+    assert.deepEqual(findingOf(g, 'graph.dangling').objects.map((o) => o.id), ['a'], 'the edge to z, from a');
+    assert.deepEqual(findingOf(g, 'graph.isolated').objects.map((o) => o.id), ['c'], 'the lonely node');
+    assert.deepEqual(findingOf(g, 'graph.ids').objects.map((o) => o.id), ['b'], 'b twice');
+    // Documents: a page without text and a document without any; pictures without place or time.
+    const docs = kc.documents({ documents: [{ name: 'a.pdf', pages: 3 }, { name: 'b.pdf', pages: 1 }] }, [{ dokument: 'a.pdf', sida: 1, text: 'Hej' }, { dokument: 'a.pdf', sida: 3, text: 'Då' }]);
+    assert.deepEqual(findingOf(docs, 'document.pages').objects.map((o) => o.label), ['a.pdf, 2'], 'page 2');
+    assert.deepEqual(findingOf(docs, 'document.notext').objects.map((o) => o.dokument), ['b.pdf'], 'b without text');
+    const pics = kc.images([{ fil: 'a.jpg', lat: 59.3, lon: 18, datum: '2026-05-01T10:00:00' }, { fil: 'b.jpg', lat: null, lon: null, datum: '' }]);
+    assert.deepEqual([findingOf(pics, 'images.noplace').objects.map((o) => o.fil), findingOf(pics, 'images.notime').objects.map((o) => o.fil)], [['b.jpg'], ['b.jpg']]);
+    return 'ok';
+  }, 30000);
+
+  test('kind checks: Kontrollera shows a plan\'s checks as cards, a chosen finding in the inspector, and its object opens in the plan view', async (assert) => {
+    const ds = await planDataset('Prov kort', BROKEN);
+    const root = document.createElement('div');
+    root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
+    document.body.appendChild(root);
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root);
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === ds.id), 5000, 'the plan in the store');
+      shell.store.set({ selectedId: ds.id });
+      shell.activate('kontrollera');
+      const box = await waitFor(() => root.querySelector('.dm-center [data-kontrollera-kind="plan"]'), 20000, 'the plan\'s checks');
+      assert.ok(box.querySelector('[data-card="kind-catalog"]') && box.querySelector('[data-card="kind-structure"]'), 'a card for the catalogue and one for the structure');
+      /** @type {any} */ (box.querySelector('[data-kindcheck-finding="kindcheck.plan.use.outside"]')).click();
+      const chosen = await waitFor(() => root.querySelector('.dm-right [data-kindcheck-chosen="kindcheck.plan.use.outside"]'), 5000, 'the finding in the inspector');
+      const obj = /** @type {any} */ (chosen.querySelector('[data-kindcheck-object]'));
+      assert.ok(obj && /B/.test(obj.textContent), 'its object: ' + (obj && obj.textContent));
+      obj.click();
+      await waitFor(() => shell.store.get().mode === 'bearbeta' && shell.store.get().selectedId === ds.id, 5000, 'the plan in Bearbeta');
+      await waitFor(() => root.querySelector('.dm-plan-view[data-plan-picked="1"]'), 20000, 'B chosen on the plan map');
+      return 'ok';
+    } finally { root.remove(); }
+  }, 60000);
+
+  test('kind checks: cleanup', async () => {
+    for (const id of made.splice(0)) await D.require('data/datasets').remove(id).catch(() => {});
+    return 'ok';
+  });
+})();

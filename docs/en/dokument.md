@@ -135,6 +135,12 @@ another device with the files intact. The review before sharing applies to the t
 descriptions) as for other datasets. Export to CSV, Excel and the other table formats gives the paragraph or picture
 table without the files; Dataspatium's SQLite file and the bundles carry the files.
 
+## Check documents and pictures
+
+In the mode Check a document collection is checked for text: documents without any text and pages without text, which need to be
+read with OCR. A picture collection is checked for place and time: pictures without a position and without a time in EXIF. A finding
+opens the document at the page or the picture in the gallery.
+
 ## Limitations
 
 - Machine-read text can contain errors, especially in tables, handwriting and poor scans.

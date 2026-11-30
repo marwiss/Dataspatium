@@ -135,12 +135,12 @@
       // The clash check is linked: its button opens the tool in Analysera.
       press(box.querySelector('[data-validation-clash]'));
       await waitFor(() => shell.store.get().mode === 'analysera', 3000, 'Analysera opened');
-      // A document collection has no checks yet.
+      // A document collection has the checks of its kind (F169 b).
       doc = await datasets.create({ name: 'Kontroll dokument', kind: 'document', columns: [{ name: 'text', type: 'text' }], rows: [['x']] });
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === doc.id), 3000, 'document in store');
       shell.store.set({ selectedId: doc.id });
       shell.activate('kontrollera');
-      await waitFor(() => root.querySelector('.dm-center [data-kontrollera-none]'), 5000, 'no checks for the kind');
+      await waitFor(() => root.querySelector('.dm-center [data-kontrollera-kind="document"]'), 5000, 'the checks of the document');
       return 'ok';
     } finally { for (const m of [model, doc]) if (m) await datasets.remove(m.id); stop(root); }
   }, 60000);

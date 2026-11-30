@@ -131,6 +131,12 @@ enhet med filerna intakta. Granskningen före delning gäller tabellen (texten i
 datamängder. Export till CSV, Excel och de andra tabellformaten ger stycke- respektive bildtabellen utan filerna;
 Dataspatiums SQLite-fil och paketen tar filerna med.
 
+## Kontrollera dokument och bilder
+
+I läget Kontrollera prövas en dokumentsamling på text: dokument utan någon text och sidor utan text, som behöver läsas med OCR. En
+bildsamling prövas på plats och tid: bilder utan position och utan tidpunkt i EXIF. Ett fynd öppnar dokumentet vid sidan eller
+bilden i galleriet.
+
 ## Begränsningar
 
 - Maskinläst text kan innehålla fel, särskilt i tabeller, handskrift och dåliga skanningar.

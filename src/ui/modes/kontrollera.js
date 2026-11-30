@@ -97,7 +97,7 @@
         // The work area is drawn anew for another dataset, or when the dataset's content has changed; otherwise it stays, and the
         // card Dubbletter mellan modeller follows the models in the workspace.
         if (currentId === ds.id && ds.updatedAt === lastUpdated) { if (federated) federated.refresh(); return; }
-        currentId = ds.id; lastUpdated = ds.updatedAt; result = null; error = ''; chosen = null; dropCompare();
+        currentId = ds.id; lastUpdated = ds.updatedAt; result = null; error = ''; chosen = null; kindResult = null; kindChosen = null; dropCompare();
         renderMain(ds);
       }
 
@@ -105,7 +105,8 @@
 
       /**
        * The checks of the dataset's kind: rules for a table and for a kind that is checked as its table (a raster's table of
-       * files), the model's cards for an IFC model, nothing yet for the rest.
+       * files), the model's cards for an IFC model, an IDS file's model check, and the kind's own checks for the rest (data/kinds'
+       * `checks: 'kind'` with its `checker`, data/kind-checks: a plan, map layers, a graph, documents, pictures).
        */
       function renderMain(ds) {
         const profile = kinds.of(ds);
@@ -114,6 +115,7 @@
         if (profile === kinds.PROFILES.model && !kinds.isDxf(ds) && !kinds.shown(ds)) { replace(slots.center, head(ds), tierUi.notice(ctx, 'kind:model', { empty: true })); replace(slots.right, h('p', { class: 'dm-help', text: t('tier.hint') })); return; }
         if (profile === kinds.PROFILES.model && !kinds.isDxf(ds)) { renderModel(ds); return; }
         if (profile.checks === 'ids') { renderIds(ds); return; }
+        if (profile.checks === 'kind') { renderKind(ds, profile); return; }
         replace(slots.center, head(ds), h('dm-empty-state', { icon: ICON, heading: t('kontrollera.none'), text: t('kontrollera.none.hint'), 'data-kontrollera-none': '' }));
         replace(slots.right, h('p', { class: 'dm-help', text: t('kontrollera.none.hint') }));
       }
@@ -234,6 +236,68 @@
           h('p', { class: 'dm-help dm-small', text: t(col ? 'kontrollera.rule.empty.help' : 'kontrollera.rule.duplicates.help') }),
           col ? null : h('p', { class: 'dm-help dm-small', text: t('kontrollera.select') }),
           h('div', null, ui.button({ label: t('import.open.bearbeta'), icon: 'wand-sparkles', size: 'sm', title: t('kontrollera.open.bearbeta.hint'), onClick: () => { store.set({ selectedId: ds.id }); shell.activate('bearbeta'); } }))));
+      }
+
+      // ---- the other kinds (F169 b) ------------------------------------------------------------------------------
+      /** The checks of a kind run for the dataset now shown, and the finding chosen in it. */
+      let kindResult = null; let kindChosen = null;
+      const STATUS = { fail: 'error', warn: 'warn', info: 'accent', ok: 'ok' };
+      /**
+       * A kind's checks (data/kind-checks) as cards: one per section with its findings, each chosen to show it in the inspector with
+       * its objects, which open in the kind's own view (its `hit`). Run at once, as the table's check of a small table is.
+       */
+      function renderKind(ds, profile) {
+        if (!slots) return;
+        const busy = running.has(ds.id);
+        const runBtn = ui.button({ label: t('kontrollera.run'), icon: 'play', variant: 'primary', title: t('kontrollera.run.hint'), loading: busy, 'data-kontrollera-run': '', onClick: () => runKind(ds, profile) });
+        const parts = [head(ds, runBtn), h('p', { class: 'dm-help', text: t('kindcheck.help.' + profile.checker) })];
+        if (busy) parts.push(h('dm-progress', { indeterminate: true, label: t('kontrollera.running') }));
+        else if (error) parts.push(h('p', { class: 'dm-error dm-small', text: error }));
+        else if (kindResult) parts.push(h('div', { class: 'dm-stack', 'data-kontrollera-kind': profile.checker }, kindResult.map((sec) => kindCard(ds, sec))));
+        replace(slots.center, ...parts);
+        renderKindInspector(ds, profile);
+        if (!kindResult && !busy && !error) runKind(ds, profile);
+      }
+      async function runKind(ds, profile) {
+        if (running.has(ds.id)) return;
+        running.add(ds.id); error = ''; kindResult = null; kindChosen = null;
+        if (currentId === ds.id) renderKind(ds, profile);
+        try { kindResult = await D.require('data/kind-checks').run(ds, profile.checker); } catch (err) { error = String((err && err.message) || err); D.log('kontrollera', err); }
+        running.delete(ds.id);
+        if (slots && currentId === ds.id) renderKind(ds, profile);
+      }
+      const findingText = (f) => t(f.key, f.params);
+      /** A section's card: its title, how many findings need a look, and the findings to choose. */
+      function kindCard(ds, sec) {
+        const open = sec.findings.filter((f) => f.status === 'fail' || f.status === 'warn').length;
+        return h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'kind-' + sec.id },
+          h('div', { class: 'dm-row' }, h('h3', { class: 'dm-grow', text: t(sec.title) }), h('dm-badge', { kind: open ? 'warn' : 'ok', text: open ? t('kindcheck.open', { n: open }) : t('kindcheck.none') })),
+          h('ul', { class: 'dm-stack-xs dm-kindcheck-findings' }, sec.findings.map((f, i) => h('li', null,
+            h('button', { type: 'button', class: 'dm-plan-provision', 'aria-pressed': String(kindChosen === sec.id + ':' + i), 'data-kindcheck-finding': f.key, 'data-kindcheck-status': f.status, onclick: () => { kindChosen = sec.id + ':' + i; renderKind(ds, kinds.of(ds)); } },
+              h('span', { class: 'dm-plan-provision-swatch' }, h('dm-badge', { kind: STATUS[f.status] || null, text: t('kindcheck.status.' + f.status) })),
+              h('span', { class: 'dm-plan-provision-text', text: findingText(f) }))))));
+      }
+      /** The finding chosen: its words and its objects, each opening in the kind's own view (data/kinds' `hit`). */
+      function renderKindInspector(ds, profile) {
+        if (!slots) return;
+        const [secId, idx] = String(kindChosen || '').split(':');
+        const sec = kindResult ? kindResult.find((s) => s.id === secId) : null;
+        const f = sec ? sec.findings[Number(idx)] : null;
+        if (!f) { replace(slots.right, h('p', { class: 'dm-help', text: t('kindcheck.inspector.hint') })); return; }
+        const open = (o) => {
+          const hit = profile.hit ? profile.hit((col) => o[col], ds.id) : null;
+          if (!hit) return;
+          store.set(Object.assign({ selectedId: ds.id }, hit.store));
+          shell.activate('bearbeta');
+        };
+        replace(slots.right, h('div', { class: 'dm-stack-sm', 'data-kindcheck-chosen': f.key },
+          h('h4', { text: t(sec.title) }),
+          h('div', null, h('dm-badge', { kind: STATUS[f.status] || null, text: t('kindcheck.status.' + f.status) })),
+          h('p', { class: 'dm-small', text: findingText(f) }),
+          f.objects.length ? h('ul', { class: 'dm-stack-xs' }, f.objects.map((o) => h('li', null, profile.hit
+            ? h('button', { type: 'button', class: 'dm-plan-provision', title: t('kindcheck.open.hint'), 'data-kindcheck-object': o.label, onclick: () => open(o) }, h('span', { class: 'dm-plan-provision-text', text: o.label }))
+            : h('span', { class: 'dm-small', text: o.label })))) : null,
+          f.count > f.objects.length ? h('p', { class: 'dm-help dm-small', text: t('plan.select.more', { n: f.count - f.objects.length }) }) : null));
       }
 
       // ---- IDS files -------------------------------------------------------------------------------------------
