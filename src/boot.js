@@ -286,7 +286,7 @@
       'src/data/r-bridge.js',
       'src/data/python-bridge.js',
     ] },
-    // Maps (F138 a): Leaflet's views and pictures of a dataset's places, the orthophotos, the facets of a table, the search by place,
+    // Maps (F138 a): the map charts' rules and the OpenLayers maps of a dataset's places, the orthophotos, the facets of a table, the search by place,
     // and the guard of protected columns, which the recipes check before every step.
     { name: 'maps', needs: [], scripts: [
       'src/viz/orthophotos.js',

@@ -3216,7 +3216,6 @@
     'viz.kind.map.help': 'En kartvy med ett eller flera lager från datamängder med geometri eller koordinater och de medföljande gränserna, färg efter kategori eller klass, och bakgrundskarta efter samtycke. Interaktiv i dashboards och publicerad HTML.',
     'viz.kind.badge.map': 'Karta',
     'map.attribution.osm': '© OpenStreetMap-bidragsgivare',
-    'map.err.load': 'Kartbiblioteket (Leaflet) kunde inte laddas.',
     'map.err.nogeometry': 'Datamängden {name} har ingen geometrikolumn och inga koordinatkolumner.',
     'map.legend.empty': '(tomt)',
     'map.basemap': 'Bakgrundskarta',

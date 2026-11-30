@@ -2928,7 +2928,6 @@
     'viz.kind.map.help': 'Ei kartvising med eitt eller fleire lag frå datasett med geometri eller koordinatar og grensene som følgjer med, farge etter kategori eller klasse, og bakgrunnskart etter samtykke. Interaktiv i dashbord og publisert HTML.',
     'viz.kind.badge.map': 'Kart',
     'map.attribution.osm': '© OpenStreetMap-bidragsytarar',
-    'map.err.load': 'Kartbiblioteket (Leaflet) kunne ikkje lastast.',
     'map.err.nogeometry': 'Datasettet {name} har ingen geometrikolonne og ingen koordinatkolonnar.',
     'map.legend.empty': '(tom)',
     'map.basemap': 'Bakgrunnskart',

@@ -687,7 +687,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/kartor.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 24789,
+  "size": 24821,
   "library": "dataspatium"
  },
  "docs/sv/raster.md": {
@@ -759,7 +759,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/licenser.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 12954,
+  "size": 12777,
   "library": "dataspatium"
  },
  "docs/sv/sakerhet.md": {
@@ -927,7 +927,7 @@ Dataspatium.assets.addEntries({
  "docs/da/licenser.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
-  "size": 10257,
+  "size": 10198,
   "library": "dataspatium"
  },
  "docs/da/sakerhet.md": {
@@ -1095,7 +1095,7 @@ Dataspatium.assets.addEntries({
  "docs/nb/licenser.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
-  "size": 10179,
+  "size": 10120,
   "library": "dataspatium"
  },
  "docs/nb/sakerhet.md": {
@@ -1263,7 +1263,7 @@ Dataspatium.assets.addEntries({
  "docs/nn/licenser.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
-  "size": 10501,
+  "size": 10442,
   "library": "dataspatium"
  },
  "docs/nn/sakerhet.md": {
@@ -1431,7 +1431,7 @@ Dataspatium.assets.addEntries({
  "docs/fi/licenser.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
-  "size": 11209,
+  "size": 11150,
   "library": "dataspatium"
  },
  "docs/fi/sakerhet.md": {
@@ -1599,7 +1599,7 @@ Dataspatium.assets.addEntries({
  "docs/is/licenser.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
-  "size": 10759,
+  "size": 10700,
   "library": "dataspatium"
  },
  "docs/is/sakerhet.md": {
@@ -1701,7 +1701,7 @@ Dataspatium.assets.addEntries({
  "docs/en/kartor.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 24863,
+  "size": 24897,
   "library": "dataspatium"
  },
  "docs/en/raster.md": {
@@ -1773,7 +1773,7 @@ Dataspatium.assets.addEntries({
  "docs/en/licenser.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 13299,
+  "size": 13111,
   "library": "dataspatium"
  },
  "docs/en/sakerhet.md": {

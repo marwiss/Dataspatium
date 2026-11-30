@@ -12,6 +12,7 @@
   const { test } = D.require('tests/harness');
   const ogc = D.require('api/ogc-tiles');
   const leaflet = D.require('viz/leaflet');
+  const olMap = D.require('viz/ol-map');
   const consent = D.require('platform/consent');
   const t = D.require('ui/i18n').t;
   const B = 'dataspatium-asset://tests/geo/ogt/api';
@@ -155,10 +156,10 @@
         const chart = { kind: 'map', name: 'Rutor', map: { layers: [layer], basemap: 'tiles', tiles: background, custom: { url: '', attribution: '' }, legend: true, height: 400 } };
         const made = [];
         const factory = (url, opts) => { made.push({ url, opts }); return { addTo: () => {} }; };
-        const hd = await leaflet.render(el, chart, { tileFactory: factory });
+        const hd = await olMap.create(el, chart, { tileFactory: factory });
         assert.deepEqual(made.map((m) => [m.url, m.opts.minNativeZoom, m.opts.maxNativeZoom, m.opts.opacity, m.opts.attribution, m.opts.layers]),
           [[background.template, 5, 12, undefined, '&lt;b&gt;Test&lt;/b&gt;', undefined], [layer.tiles.template, 2, 4, 1, '', undefined]], 'background first, then the layer, as plain tile layers');
-        assert.equal(hd.legend.length, 0, 'no legend for tiles'); assert.equal(hd.overlays.length, 1);
+        assert.equal(hd.legend.length, 0, 'no legend for tiles'); assert.equal(hd.imagery.length, 1);
         assert.ok(asked.length >= 1 && asked.every((a) => a === 'basemaps:tests'), asked.join(','));
         hd.finalize();
         // Published HTML carries both; the export draws no tiles.
@@ -168,13 +169,13 @@
         assert.ok((await leaflet.toBlob(chart, 'svg', { width: 200, height: 120 })).size > 0);
         // In a grid of its own (SWEREF 99 TM) neither is drawn, and the map says so.
         made.length = 0;
-        const grid = await leaflet.render(el, Object.assign({}, chart, { map: Object.assign({}, chart.map, { crs: 3006 }) }), { tileFactory: factory });
+        const grid = await olMap.create(el, Object.assign({}, chart, { map: Object.assign({}, chart.map, { crs: 3006 }) }), { tileFactory: factory });
         assert.equal(made.length, 0, 'no tiles in another grid'); assert.ok(grid.info.basemapProjection);
         grid.finalize();
         // Refused consent: nothing is created.
         setAllow(false);
-        const denied = await leaflet.render(el, chart, { tileFactory: () => { throw new Error('must not be created'); } });
-        assert.ok(denied.info.basemapDenied); assert.equal(denied.overlays.length, 0);
+        const denied = await olMap.create(el, chart, { tileFactory: () => { throw new Error('must not be created'); } });
+        assert.ok(denied.info.basemapDenied); assert.equal(denied.imagery.length, 0);
         denied.finalize();
       });
     } finally { el.remove(); }

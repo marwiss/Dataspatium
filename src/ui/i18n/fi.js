@@ -2928,7 +2928,6 @@
     'viz.kind.map.help': 'Karttanäkymä, jossa on yksi tai useampi taso aineistoista, joissa on geometria tai koordinaatit, sekä mukana tulevat rajat, väri luokan tai luokkavälin mukaan ja taustakartta suostumuksen jälkeen. Vuorovaikutteinen koontinäytöissä ja julkaistussa HTML:ssä.',
     'viz.kind.badge.map': 'Kartta',
     'map.attribution.osm': '© OpenStreetMapin tekijät',
-    'map.err.load': 'Karttakirjastoa (Leaflet) ei voitu ladata.',
     'map.err.nogeometry': 'Aineistossa {name} ei ole geometriasaraketta eikä koordinaattisarakkeita.',
     'map.legend.empty': '(tyhjä)',
     'map.basemap': 'Taustakartta',

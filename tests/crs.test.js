@@ -3,7 +3,7 @@
 /**
  * Tests for coordinate systems: the app's conversions against PROJ, names and codes as files give them, systems the app cannot
  * convert (no place rather than a wrong one, and a warning), the dataset's own system on maps, height systems in plans, and the
- * plan map in the plan's own grid (proj4js and Proj4Leaflet). The reference points were computed outside the app with
+ * maps in the plan's own grid (proj4js through OpenLayers). The reference points were computed outside the app with
  * PROJ 9.8.1 (GDAL 3.13.3, scratch `300/proj_reference.py`). Nothing touches the net: tiles come from stub factories.
  */
 (function () {
@@ -118,9 +118,9 @@
     return 'ok';
   });
 
-  test('crs: a map in the plan\'s grid puts every object where the conversion does (proj4js and Proj4Leaflet)', async (assert) => {
-    const leaflet = D.require('viz/leaflet');
-    const L = await leaflet.ensureProj();
+  test('crs: a map in the plan\'s grid puts every object where the conversion does (proj4js through OpenLayers)', async (assert) => {
+    const olMod = D.require('viz/ol');
+    const ol = await olMod.ensure();
     const proj4 = /** @type {any} */ (globalThis).proj4;
     const grids = [3006, 3007, 3008, 3009, 3010, 3011, 3012, 3013, 3014, 3015, 3016, 3017, 3018, 3021, 25832, 25833, 3067, 3879, 3057];
     for (const code of grids) {
@@ -128,18 +128,18 @@
       const g = geo.toWgs84({ type: 'Point', coordinates: [x, y] }, code);
       const back = proj4(geo.proj4Def(code)).forward(g.coordinates);
       assert.ok(Math.abs(back[0] - x) < 0.001 && Math.abs(back[1] - y) < 0.001, `EPSG:${code} with proj4js: ${back[0].toFixed(4)}, ${back[1].toFixed(4)}`);
-      const crs = leaflet.gridCrs(code);
-      const p = crs.project(L.latLng(g.coordinates[1], g.coordinates[0]));
-      assert.ok(Math.abs(p.x - x) < 0.001 && Math.abs(p.y - y) < 0.001, `EPSG:${code} in the Leaflet CRS: ${p.x.toFixed(4)}, ${p.y.toFixed(4)}`);
-      assert.equal(crs.code, 'EPSG:' + code);
+      const proj = olMod.projection(code);
+      const p = ol.proj.fromLonLat(g.coordinates, proj);
+      assert.ok(Math.abs(p[0] - x) < 0.001 && Math.abs(p[1] - y) < 0.001, `EPSG:${code} in OpenLayers: ${p[0].toFixed(4)}, ${p[1].toFixed(4)}`);
+      assert.equal(proj.getCode(), 'EPSG:' + code);
     }
-    assert.equal(leaflet.gridCrs(3857), null, 'Web Mercator is Leaflet\'s own');
-    assert.equal(leaflet.gridCrs('EPSG:3152'), null, 'no grid for an unknown system');
+    assert.equal(olMod.projection(3857).getCode(), 'EPSG:3857', 'Web Mercator is OpenLayers\' own');
+    assert.equal(olMod.projection('EPSG:3152'), null, 'no grid for an unknown system');
     return 'ok';
   });
 
   test('crs: a map in SWEREF 99 takes a WMS background in the same grid (WMS 1.1.1) but not OpenStreetMap', async (assert) => {
-    const leaflet = D.require('viz/leaflet');
+    const olMap = D.require('viz/ol-map');
     const consent = D.require('platform/consent');
     const el = document.createElement('div');
     el.style.cssText = 'position:absolute; left:-10000px; width:800px; height:500px;';
@@ -150,19 +150,19 @@
       const made = [];
       const factory = (url, opts) => { made.push({ url, opts }); return { addTo: () => {} }; };
       const wms = { url: 'dataspatium-asset://tests/geo/wms', layers: 'grundkarta', format: 'image/png', transparent: false, attribution: 'Test', version: '1.3.0' };
-      const hd = await leaflet.render(el, { kind: 'map', map: { layers: [], basemap: 'wms', wms, crs: 3010 } }, { tileFactory: factory });
+      const hd = await olMap.create(el, { kind: 'map', map: { layers: [], basemap: 'wms', wms, crs: 3010 } }, { tileFactory: factory });
       assert.equal(hd.crs, 3010, 'the map is in SWEREF 99 16 30');
-      assert.equal(hd.map.options.crs.code, 'EPSG:3010');
+      assert.equal(hd.proj.getCode(), 'EPSG:3010');
       assert.equal(made.length, 1, 'one WMS layer');
       assert.equal(made[0].opts.version, '1.1.1', 'asked for with WMS 1.1.1 (x before y in SWEREF 99)');
       assert.equal(made[0].opts.layers, 'grundkarta');
       hd.finalize();
       made.length = 0;
-      const hd2 = await leaflet.render(el, { kind: 'map', map: { layers: [], basemap: 'osm', crs: 3006 } }, { tileFactory: factory });
+      const hd2 = await olMap.create(el, { kind: 'map', map: { layers: [], basemap: 'osm', crs: 3006 } }, { tileFactory: factory });
       assert.ok(hd2.info.basemapProjection, 'OpenStreetMap has no tiles in SWEREF 99');
       assert.equal(made.length, 0, 'no tile layer');
       hd2.finalize();
-      const hd3 = await leaflet.render(el, { kind: 'map', map: { layers: [], basemap: 'wms', wms } }, { tileFactory: factory });
+      const hd3 = await olMap.create(el, { kind: 'map', map: { layers: [], basemap: 'wms', wms } }, { tileFactory: factory });
       assert.equal(hd3.crs, 3857, 'without a grid the map is Web Mercator');
       assert.equal(made[0].opts.version, '1.3.0', 'and the WMS version stays as given');
       hd3.finalize();

@@ -15,6 +15,7 @@
   const datasets = D.require('data/datasets');
   const charts = D.require('viz/charts');
   const leaflet = D.require('viz/leaflet');
+  const olMap = D.require('viz/ol-map');
   const orthophotos = D.require('viz/orthophotos');
   const consent = D.require('platform/consent');
   const secrets = D.require('api/secrets');
@@ -94,7 +95,7 @@
       await withConsent({ allow: false, remember: false }, async (asked) => {
         const made = [];
         const factory = (url, opts) => { made.push({ url, opts }); return { addTo: () => {} }; };
-        const hd = await leaflet.render(el, { kind: 'map', map: { layers: [], basemap: 'ortho-is' } }, { tileFactory: factory });
+        const hd = await olMap.create(el, { kind: 'map', map: { layers: [], basemap: 'ortho-is' } }, { tileFactory: factory });
         assert.equal(asked.length, 1, 'asked once');
         assert.ok(asked[0].purpose === 'basemaps' && asked[0].host === 'gis.natt.is' && asked[0].label.includes('Náttúrufræðistofnun') && asked[0].label.includes('CC BY 4.0'), JSON.stringify(asked[0]));
         assert.ok(hd.info.basemapDenied && !made.length, 'refused: no tile layer');
@@ -103,19 +104,19 @@
       await withConsent({ allow: true, remember: false }, async (asked) => {
         const made = [];
         const factory = (url, opts) => { made.push({ url, opts }); return { addTo: () => {} }; };
-        const hd = await leaflet.render(el, { kind: 'map', map: { layers: [], basemap: 'ortho-is' } }, { tileFactory: factory });
+        const hd = await olMap.create(el, { kind: 'map', map: { layers: [], basemap: 'ortho-is' } }, { tileFactory: factory });
         assert.ok(made.length === 1 && made[0].url === 'https://gis.natt.is/mapcache/web-mercator/wms' && made[0].opts.layers === 'grunnkort-loftmynd' && made[0].opts.version === '1.3.0', JSON.stringify(made[0]));
         assert.ok(/Náttúrufræðistofnun/.test(made[0].opts.attribution) && /CC BY 4\.0/.test(made[0].opts.attribution), 'the provider\'s attribution on the map: ' + made[0].opts.attribution);
         assert.equal(asked.length, 1);
         hd.finalize();
         // In Iceland's own grid the service has its own address, asked for with WMS 1.1.1.
         made.length = 0;
-        const hd2 = await leaflet.render(el, { kind: 'map', map: { layers: [], basemap: 'ortho-is', crs: 3057 } }, { tileFactory: factory });
+        const hd2 = await olMap.create(el, { kind: 'map', map: { layers: [], basemap: 'ortho-is', crs: 3057 } }, { tileFactory: factory });
         assert.ok(hd2.crs === 3057 && made.length === 1 && made[0].url === 'https://gis.natt.is/mapcache/isn93/wms' && made[0].opts.version === '1.1.1', JSON.stringify(made[0]));
         hd2.finalize();
         // A grid the service does not offer gets no tiles and no question.
         made.length = 0; asked.length = 0;
-        const hd3 = await leaflet.render(el, { kind: 'map', map: { layers: [], basemap: 'ortho-is', crs: 3006 } }, { tileFactory: factory });
+        const hd3 = await olMap.create(el, { kind: 'map', map: { layers: [], basemap: 'ortho-is', crs: 3006 } }, { tileFactory: factory });
         assert.ok(hd3.info.basemapProjection && !made.length && !asked.length, 'no orthophoto of Iceland in SWEREF 99 TM');
         hd3.finalize();
       });
@@ -132,12 +133,12 @@
         const made = [];
         const factory = (url, opts) => { made.push({ url, opts }); return { addTo: () => {} }; };
         const chart = { kind: 'map', name: 'Nyckelprov', map: { layers: [], basemap: 'ortho-dk' } };
-        const hd = await leaflet.render(el, chart, { tileFactory: factory });
+        const hd = await olMap.create(el, chart, { tileFactory: factory });
         assert.ok(hd.info.basemapKey === 'ortho-dk' && !made.length && !asked.length, 'no key: no question and no tiles');
         assert.ok(D.require('ui/viz/basemap-choice').keyNotice(hd.info).includes(t('map.basemap.ortho-dk')), 'the notice names the orthophoto');
         hd.finalize();
         secrets.set('basemap:ortho-dk', { apiKey: KEY_DK });
-        const hd2 = await leaflet.render(el, chart, { tileFactory: factory });
+        const hd2 = await olMap.create(el, chart, { tileFactory: factory });
         assert.ok(made.length === 1 && made[0].url === 'https://wms.datafordeler.dk/GeoDanmarkOrto/orto_foraar/1.0.0/WMS' && made[0].opts.apikey === KEY_DK && made[0].opts.layers === 'orto_foraar', 'the key as the WMS parameter apikey');
         assert.ok(asked.length === 1 && asked[0].host === 'wms.datafordeler.dk' && !JSON.stringify(asked).includes(KEY_DK), 'the consent names the host, without the key');
         hd2.finalize();
@@ -147,16 +148,16 @@
         // Finland's tiles are an XYZ template: the key is a parameter that Leaflet fills in per tile, encoded.
         made.length = 0;
         secrets.set('basemap:ortho-fi', { apiKey: KEY_FI });
-        const hd3 = await leaflet.render(el, { kind: 'map', map: { layers: [], basemap: 'ortho-fi' } }, { tileFactory: factory });
+        const hd3 = await olMap.create(el, { kind: 'map', map: { layers: [], basemap: 'ortho-fi' } }, { tileFactory: factory });
         assert.ok(made.length === 1 && made[0].url.endsWith('/ortokuva/default/WGS84_Pseudo-Mercator/{z}/{y}/{x}.jpg?api-key={dmkey}') && made[0].opts.dmkey === encodeURIComponent(KEY_FI) && made[0].opts.maxNativeZoom === 16, JSON.stringify(made[0]));
         assert.ok(!made[0].url.includes('fi/test'), 'the key is not in the template');
         hd3.finalize();
         // Denmark's own grid (UTM 32N) is offered; Finland's ETRS-TM35FIN is not, so a Finnish plan map gets no orthophoto.
         made.length = 0;
-        const hd4 = await leaflet.render(el, { kind: 'map', map: { layers: [], basemap: 'ortho-dk', crs: 25832 } }, { tileFactory: factory });
+        const hd4 = await olMap.create(el, { kind: 'map', map: { layers: [], basemap: 'ortho-dk', crs: 25832 } }, { tileFactory: factory });
         assert.ok(made.length === 1 && made[0].opts.version === '1.1.1' && made[0].opts.apikey === KEY_DK, 'Denmark in UTM 32N');
         hd4.finalize();
-        const hd5 = await leaflet.render(el, { kind: 'map', map: { layers: [], basemap: 'ortho-fi', crs: 3067 } }, { tileFactory: factory });
+        const hd5 = await olMap.create(el, { kind: 'map', map: { layers: [], basemap: 'ortho-fi', crs: 3067 } }, { tileFactory: factory });
         assert.ok(hd5.info.basemapProjection && made.length === 1, 'no Finnish orthophoto in ETRS-TM35FIN');
         hd5.finalize();
       });
@@ -187,7 +188,7 @@
         assert.ok(labels.includes(t('map.basemap.ortho-is')), labels.join(', '));
         assert.equal(await choice.ensure('ortho-is'), true, 'a keyless orthophoto is ready without a dialog');
         assert.equal(await choice.ensure('osm'), true, 'other background maps pass');
-        const hd = await leaflet.render(el, { kind: 'map', map: { layers: [], basemap: 'none' } }, { tileFactory: () => { throw new Error('no tiles'); } });
+        const hd = await olMap.create(el, { kind: 'map', map: { layers: [], basemap: 'none' } }, { tileFactory: () => { throw new Error('no tiles'); } });
         assert.ok(!asked.length && !hd.info.basemapDenied, 'nothing asked');
         hd.finalize();
       });

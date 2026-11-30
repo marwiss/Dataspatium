@@ -466,8 +466,8 @@
     el.style.cssText = 'position:absolute; left:-10000px; top:0; width:600px; height:400px;';
     document.body.appendChild(el);
     try {
-      const hd = await leaflet.render(el, { kind: 'map', name: 'Tabellen styr', map: leaflet.defaultMap(await datasets.columns(meta.id), ds) }, { tileFactory: () => { throw new Error('no tiles'); } });
-      assert.deepEqual(Array.from(el.querySelectorAll('img.dm-raster-image')).map((img) => img.getAttribute('alt')).sort(), ['tabell-a.tif', 'tabell-c.tif']);
+      const hd = await D.require('viz/ol-map').create(el, { kind: 'map', name: 'Tabellen styr', map: leaflet.defaultMap(await datasets.columns(meta.id), ds) }, { tileFactory: () => { throw new Error('no tiles'); } });
+      assert.deepEqual(hd.rasters.flatMap((r) => r.images).map((im) => im.get('alt')).sort(), ['tabell-a.tif', 'tabell-c.tif']);
       assert.equal(hd.info.rasters, 2);
       hd.finalize();
     } finally { el.remove(); }

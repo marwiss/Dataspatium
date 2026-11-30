@@ -1,23 +1,23 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Map view with Leaflet 1.9 (vendored, BSD-2-Clause): a chart of kind "map" is a list of layers, each a dataset
+ * Map charts and their rules (the live maps draw with OpenLayers through viz/ol-map, B-90): a chart of kind "map" is a list of layers, each a dataset
  * with a geometry column (GeoJSON or WKT text) or longitude/latitude columns, or one of the bundled boundary sets,
  * drawn with the app's palette (one colour, by category or graduated) over an optional background map, and pictures from a
  * WMS or an OGC API – Tiles service as background or as layers under the features. Tiles come
  * from the net only after consent for the purpose "basemaps"; without a background map nothing leaves the browser. The
  * orthophotos (viz/orthophotos) are background maps too, each with its provider's attribution and, where asked, a key; Sweden's,
  * read from files for a view, is drawn by ui/viz/basemap-choice once the map is there (`info.basemapView`). A raster (the kind
- * raster, B-64) is a layer of its own: each file's preview from the dataset's `_files`, at its place in the tile pane above the
+ * raster, B-64) is a layer of its own: each file's preview from the dataset's `_files`, at its place above the
  * background maps and the service layers and under the features, with its attribution; nothing is fetched for it.
- * Export (SVG, PNG, PDF) is drawn headless in Web Mercator by this module, without tiles or rasters; published HTML gets the
- * library inlined and the features as GeoJSON with their styles.
+ * Export (SVG, PNG, PDF) is drawn headless in Web Mercator by this module, without tiles or rasters; published HTML gets Leaflet
+ * 1.9 (vendored, BSD-2-Clause) inlined and the features as GeoJSON with their styles. The background maps, the service layers and
+ * the rasters are made through a factory that viz/ol gives (`tileFactory`, `make`).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('viz/leaflet', ['viz/theme', 'viz/export', 'viz/data', 'data/datasets', 'data/geo', 'data/boundaries', 'platform/consent', 'viz/orthophotos', 'platform/tier', 'data/dataset-files'], (theme, vizExport, vizData, datasets, geo, boundaries, consent, orthophotos, tier, dsFiles) => {
-    const VENDOR = 'vendor/leaflet/';
     const BASEMAPS = ['none', 'osm', 'custom', 'wms', 'tiles'];
     const WMS_DEFAULTS = { url: '', layers: '', format: 'image/png', transparent: false, attribution: '', version: '1.3.0' };
     const OSM = { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attributionKey: 'map.attribution.osm', maxZoom: 19 };
@@ -30,71 +30,13 @@
     const LON_TOKENS = new Set(['lon', 'long', 'lng', 'longitude', 'longitud', 'east', 'easting', 'ost', 'öst']);
     const LAT_TOKENS = new Set(['lat', 'latitude', 'latitud', 'north', 'northing', 'nord', 'norr']);
     const hasToken = (name, set) => String(name).replace(/([a-zåäöæø])([A-ZÅÄÖÆØ])/g, '$1 $2').toLowerCase().split(/[^a-zåäöæø0-9]+/).some((word) => set.has(word));
-    /** @type {Promise<any>|null} */ let loading = null;
-    let cssLinked = false;
     const newId = () => 'ly_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
-    // ---- library ------------------------------------------------------------------------------------------
-    function available() { return !!globalThis.L; }
-    /**
-     * Leaflet's canvas renderer can be asked to draw after its map is gone (a layer removed after the renderer, a move that ends
-     * late) and then throws on the deleted context. The vendored file stays as it is; the renderer's prototype skips drawing
-     * without a context.
-     */
-    function guardCanvas(L) {
-      const proto = L && L.Canvas && L.Canvas.prototype;
-      if (!proto || proto._dmGuarded) return;
-      for (const name of ['_redraw', '_update', '_updatePaths', '_draw', '_clear']) {
-        const original = proto[name];
-        if (typeof original !== 'function') continue;
-        proto[name] = function (...args) { if (!this._ctx) { if (name === '_redraw') this._redrawRequest = null; return undefined; } return original.apply(this, args); };
-      }
-      proto._dmGuarded = true;
-    }
-    /** Load leaflet.js and leaflet.css from the vendored files (classic script and stylesheet). */
-    function ensure() {
-      if (!cssLinked && typeof document !== 'undefined') {
-        document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: (globalThis.DATASPATIUM_BASE || '') + VENDOR + 'leaflet.css' }));
-        cssLinked = true;
-      }
-      if (globalThis.L) return Promise.resolve(globalThis.L);
-      if (!loading) {
-        loading = D.assets.loadVendorScript(VENDOR + 'leaflet.js').then(() => {
-          if (!globalThis.L) throw new Error(D.t('map.err.load'));
-          guardCanvas(globalThis.L);
-          return globalThis.L;
-        }).catch((err) => { loading = null; throw err; });
-      }
-      return loading;
-    }
-    /** @type {Promise<any>|null} */ let projLoading = null;
-    /** Load proj4 and Proj4Leaflet (vendored classic scripts) for a map in a grid of its own, on first use. */
-    function ensureProj() {
-      const g = /** @type {any} */ (globalThis);
-      if (g.L && g.L.Proj && g.proj4) return Promise.resolve(g.L);
-      if (!projLoading) {
-        projLoading = ensure()
-          .then(() => (g.proj4 ? null : D.assets.loadVendorScript('vendor/proj4/proj4.js')))
-          .then(() => (g.L.Proj ? null : D.assets.loadVendorScript('vendor/proj4leaflet/proj4leaflet.js')))
-          .then(() => { if (!g.L.Proj || !g.proj4) throw new Error(D.t('map.err.load')); return g.L; })
-          .catch((err) => { projLoading = null; throw err; });
-      }
-      return projLoading;
-    }
+    // ---- grids and the published page's library ------------------------------------------------------------
     /** Zoom levels of a map in a projected grid: 8192 metres per pixel down to an eighth of a metre, one level per halving. */
     const GRID_RESOLUTIONS = Array.from({ length: 17 }, (_, i) => 8192 / 2 ** i);
     /** The grid's origin (top left), west and north of every coordinate in the Nordic grids the app reads. */
     const GRID_ORIGIN = [-5000000, 10000000];
-    /**
-     * A Leaflet CRS (L.Proj.CRS) for a projected system the app reads (SWEREF 99 TM and its zones, RT 90 2,5 gon V, the Nordic
-     * grids), built from the same parameters as the app's own conversion; null for Web Mercator, degrees and unknown systems.
-     * Needs `ensureProj()` first.
-     */
-    function gridCrs(crs) {
-      const def = geo.proj4Def(crs);
-      if (!def) return null;
-      return new (/** @type {any} */ (globalThis)).L.Proj.CRS('EPSG:' + geo.crsCode(crs), def, { resolutions: GRID_RESOLUTIONS, origin: GRID_ORIGIN });
-    }
     /** The library's script and stylesheet as text, for standalone HTML (Publicera). */
     async function source() {
       return { js: await D.assets.loadText('leaflet/leaflet-inline.js'), css: await D.assets.loadText('leaflet/leaflet-inline.css') };
@@ -199,7 +141,7 @@
     const imagery = (layer) => layer.kind === 'wms' || layer.kind === 'tiles';
     /**
      * A layer with a raster's pictures (the kind raster, data/raster): each file's preview in Web Mercator at its place, in the
-     * tile pane above the background maps and the service layers and under the features. Like a WMS layer it has no features:
+     * map above the background maps and the service layers and under the features. Like a WMS layer it has no features:
      * nothing to click, no legend, and it is left out of SVG/PNG/PDF export, thumbnails and published HTML. Nothing is fetched.
      * @param {{id: string, name: string, shortName?: string}} dataset
      */
@@ -377,8 +319,8 @@
     }
     /**
      * Tile parameters of a WMS definition {url, layers, format, transparent, version, attribution}, or null when the
-     * address or the layer list is missing. The result's `wms` holds the GetMap parameters for L.tileLayer.wms; the attribution
-     * is escaped (Leaflet shows it as HTML).
+     * address or the layer list is missing. The result's `wms` holds the GetMap parameters; the attribution is escaped (OpenLayers
+     * and the published page's Leaflet show it as HTML).
      */
     function wmsSource(w) {
       if (!w || !/^(https?|dataspatium-asset):\/\//i.test(String(w.url || '')) || !String(w.layers || '').trim()) return null;
@@ -390,8 +332,8 @@
      */
     const received = (def) => !!(def && def.received === true);
     const hostOf = (url) => { try { return new URL(String(url).replace(/\{[sxyzr-]+\}/g, '0')).host; } catch (_e) { return String(url); } };
-    /** Leaflet's tile layer, or its WMS layer when the options carry WMS parameters (the shape the test factories get). */
-    const defaultFactory = (url, opts) => (opts.layers ? globalThis.L.tileLayer.wms(url, opts) : globalThis.L.tileLayer(url, opts));
+    /** The map's factory of layers (viz/ol.layerFactory, or a test's): nothing is made without one. */
+    const factoryOf = (options) => { if (typeof options.tileFactory !== 'function') throw new Error('viz/leaflet: no tileFactory'); return options.tileFactory; };
     const tileOptions = (src, extra) => Object.assign({ attribution: src.attribution, maxZoom: src.maxZoom || 19 }, src.wms || {}, src.native || {}, extra || {});
     /**
      * The tile layer after consent, or null when there is none or consent was refused (info.basemapDenied is set). On a map in a
@@ -410,7 +352,7 @@
         if (err && err.name === 'ConsentError') { info.basemapDenied = true; return null; }
         throw err;
       }
-      const factory = options.tileFactory || defaultFactory;
+      const factory = factoryOf(options);
       return factory(src.url, tileOptions(src, grid ? { version: '1.1.1' } : null));
     }
     /**
@@ -432,7 +374,7 @@
         if (err && err.name === 'ConsentError') { info.basemapDenied = true; return null; }
         throw err;
       }
-      const factory = options.tileFactory || defaultFactory;
+      const factory = factoryOf(options);
       const opts = { attribution: orthophotos.attributionHtml(preset), maxZoom: preset.maxZoom || 19 };
       if (src.maxNativeZoom) opts.maxNativeZoom = src.maxNativeZoom;
       if (src.service === 'wms') {
@@ -460,7 +402,7 @@
           if (err && err.name === 'ConsentError') { info.basemapDenied = true; continue; }
           throw err;
         }
-        const factory = options.tileFactory || defaultFactory;
+        const factory = factoryOf(options);
         out.push({ layer, tiles: factory(src.url, tileOptions(src, Object.assign({ opacity: layer.style && layer.style.opacity !== undefined ? layer.style.opacity : 0.8 }, grid ? { version: '1.1.1' } : {}))) });
       }
       return out;
@@ -484,18 +426,16 @@
     /**
      * The pictures of a definition's visible raster layers as image overlays, not yet on the map: every file of the dataset's
      * `_meta.raster` that its table still lists and that has a place, its preview read from the dataset's own file (an object URL;
-     * nothing is fetched and no consent is asked). The `i`-th raster layer of the list lies at z-index `zBase` + i in the tile pane (2
+     * nothing is fetched and no consent is asked). The `i`-th raster layer of the list lies at z-index `zBase` + i (2
      * by default), above the background maps and the service layers (all at 1); a raster drawn over another dataset's map
      * (ui/viz/map-overlays) starts higher. Files without a place are named in `info.rasterUnplaced`; a map in a grid of its own draws none
      * (`info.rasterProjection`), and neither does a tier below BIM och GIS (platform/tier, `kind:raster`). `make(url, bounds, opts)` makes
-     * the picture's layer for the map's library (bounds [[lat, lon], [lat, lon]], opts {zIndex, opacity, alt, attribution}); Leaflet's
-     * L.imageOverlay when it is the Leaflet object, viz/ol.imageMaker for OpenLayers.
+     * the picture's layer (bounds [[lat, lon], [lat, lon]], opts {zIndex, opacity, alt, attribution}): viz/ol.imageMaker.
      * @param {any} make @param {any} def @param {any} info @param {boolean} grid @param {number} [zBase]
      * @returns {Promise<Array<{layer: any, images: any[]}>>}
      */
     async function rasterImages(make, def, info, grid, zBase = 2) {
       const out = [];
-      if (typeof make !== 'function') { const L = make; make = (url, b, o) => L.imageOverlay(url, L.latLngBounds(b[0], b[1]), Object.assign({ pane: 'tilePane', interactive: false, className: 'dm-raster-image' }, o)); }
       const layers = (def.layers || []).filter((l) => l.kind === 'raster');
       if (!layers.some((l) => l.visible !== false)) return out;
       if (grid) { info.rasterProjection = true; return out; }
@@ -556,113 +496,6 @@
     }
 
     // ---- live map -----------------------------------------------------------------------------------------
-    /**
-     * Draw a map chart into an element. Options: interactive (default true), height, extraFilters, onSelect(feature),
-     * tileFactory (tests), noTiles, fitMaxZoom (the closest zoom when the map fits its features; 14 by default). `def.crs` (an
-     * EPSG code or name of a projected system the app reads) draws the map in that grid instead of Web Mercator, with a WMS or
-     * orthophoto background in the same grid (and without rasters, which are in Web Mercator). Returns a handle with the Leaflet
-     * map, legend, info (`rasters` is the number of raster pictures drawn), the rasters' pictures per layer with
-     * setRasterOpacity(), the map's EPSG code, fit(more) (to its own place and other bounds), export functions and finalize().
-     */
-    async function render(el, chart, options = {}) {
-      const def = chart.map || {};
-      const L = def.crs && geo.proj4Def(def.crs) ? await ensureProj() : await ensure();
-      const grid = def.crs ? gridCrs(def.crs) : null;
-      const prepared = await prepare(chart, options);
-      el.classList.add('dm-map');
-      if (options.height) el.style.height = heightOf(options.height) + 'px';
-      else if (def.height && !el.style.height) el.style.height = heightOf(def.height) + 'px';
-      const interactive = options.interactive !== false;
-      const map = L.map(el, Object.assign({ preferCanvas: true, zoomControl: interactive, dragging: interactive, scrollWheelZoom: interactive, doubleClickZoom: interactive, boxZoom: interactive, keyboard: interactive, touchZoom: interactive, attributionControl: true },
-        grid ? { crs: grid, minZoom: 0, maxZoom: GRID_RESOLUTIONS.length - 1 } : {}));
-      // The map on its element, for the tests (as Cytoscape's graphs carry theirs).
-      /** @type {any} */ (el)._dmMap = map;
-      // A scale bar in metres on every interactive map: plans and maps are read to scale.
-      if (interactive) L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
-      const info = { rows: prepared.rows, layers: prepared.layers.length, total: prepared.layers.reduce((n, l) => n + l.total, 0), truncated: prepared.layers.some((l) => l.truncated), basemapDenied: false, basemapProjection: false, basemapKey: '', basemapView: '', crsUnknown: Array.from(new Set(prepared.layers.map((l) => l.crsUnknown).filter(Boolean))), rasters: 0, rasterUnplaced: [], rasterProjection: false };
-      // The grid's EPSG code (0 for Web Mercator): a background map is asked for in that grid, or left out when its service has none.
-      const gridCode = grid ? geo.crsCode(def.crs) || -1 : 0;
-      const tiles = await tileLayer(def, options, info, gridCode);
-      if (tiles) tiles.addTo(map);
-      // WMS and tile overlays live in the tile pane: under every feature, whatever their place in the layer list.
-      const overlays = await overlayLayers(def, options, info, gridCode);
-      for (const o of overlays) o.tiles.addTo(map);
-      // A raster's pictures as well, above those (z-index 2 and up) and under the features.
-      const rasters = await rasterImages(L, def, info, !!grid);
-      for (const r of rasters) for (const image of r.images) image.addTo(map);
-      info.rasters = rasters.reduce((n, r) => n + r.images.length, 0);
-      const groups = [];
-      for (const item of prepared.layers) {
-        const group = L.geoJSON({ type: 'FeatureCollection', features: item.features }, {
-          style: (f) => { const s = item.styleOf(f.properties || {}); return { color: s.color, fillColor: s.fillColor, weight: s.weight, opacity: s.opacity, fillOpacity: s.fillOpacity }; },
-          pointToLayer: (f, latlng) => { const s = item.styleOf(f.properties || {}); return L.circleMarker(latlng, { radius: s.radius, color: s.color, fillColor: s.fillColor, weight: s.weight, opacity: s.opacity, fillOpacity: Math.max(0.6, s.fillOpacity) }); },
-          onEachFeature: (f, lyr) => {
-            const label = item.layer.label ? (f.properties || {})[item.layer.label] : null;
-            // Leaflet writes a string tooltip as HTML; the label is the dataset's value, so it goes in as a text node, made when
-            // the tooltip opens.
-            if (label !== null && label !== undefined && label !== '') lyr.bindTooltip(() => document.createTextNode(String(label)), { sticky: true, direction: 'top' });
-            if (options.onSelect) lyr.on('click', () => options.onSelect({ layer: item.layer, properties: f.properties || {}, geometry: f.geometry }));
-          },
-        });
-        group.addTo(map);
-        groups.push({ layer: item.layer, group, legend: item.legend });
-      }
-      /** The union of the rasters' places, or null. */
-      const rasterBounds = () => {
-        let box = null;
-        for (const r of rasters) for (const image of r.images) { const b = image.getBounds(); box = box ? box.extend(b) : L.latLngBounds(b.getSouthWest(), b.getNorthEast()); }
-        return box;
-      };
-      /** The map's own place: its features' bounds, else its rasters' (the features decide), or null. */
-      const ownBounds = () => { const b = prepared.bounds; return b ? L.latLngBounds([b.minY, b.minX], [b.maxY, b.maxX]) : rasterBounds(); };
-      /**
-       * Fit the map to its own place and to `more` (other datasets drawn over it, ui/viz/map-overlays), when that is Leaflet bounds.
-       * @param {any} [more]
-       */
-      const fit = (more) => {
-        // A saved view is in Web Mercator's zoom levels; a map in a grid of its own fits its features instead.
-        if (!grid && def.view && def.view.center && def.view.zoom) { map.setView(def.view.center, def.view.zoom); return; }
-        const maxZoom = options.fitMaxZoom || (grid ? 12 : 14);
-        let box = ownBounds();
-        if (more && typeof more.isValid === 'function' && more.isValid()) box = box ? box.extend(more) : L.latLngBounds(more.getSouthWest(), more.getNorthEast());
-        if (box) map.fitBounds(box, { padding: [16, 16], maxZoom });
-        else map.setView(DEFAULT_VIEW.center, grid ? 2 : DEFAULT_VIEW.zoom);
-      };
-      fit();
-      const legend = prepared.layers.filter((l) => l.layer.visible !== false).map((l) => ({ name: l.layer.name, entries: l.legend }));
-      return {
-        kind: 'map', map, groups, legend, info, overlays, rasters, crs: grid ? geo.crsCode(def.crs) : 3857,
-        fit, refresh: () => map.invalidateSize(),
-        /**
-         * The opacity of a raster layer's pictures, at once and without drawing the map again; the caller keeps it in the
-         * definition. @param {string} layerId @param {number} value 0 to 1 @returns {number} the pictures changed
-         */
-        setRasterOpacity: (layerId, value) => {
-          const v = opacityOf(value, NaN);
-          if (Number.isNaN(v)) return 0;
-          let n = 0;
-          for (const r of rasters) if (r.layer.id === layerId) for (const image of r.images) { image.setOpacity(v); n++; }
-          return n;
-        },
-        view: () => ({ center: [round(map.getCenter().lat), round(map.getCenter().lng)], zoom: map.getZoom() }),
-        svg: async () => drawSvg(prepared, def, { width: el.clientWidth || 800, height: el.clientHeight || 480 }),
-        png: async (scale = 2) => drawPng(prepared, def, { width: el.clientWidth || 800, height: el.clientHeight || 480, scale }),
-        // The layers go first, while the canvas renderer is still there: a layer removed after it would ask for a redraw on a
-        // context that is gone (Leaflet's clearRect error when a map is closed right after a pan).
-        finalize: () => {
-          try {
-            map.stop();
-            // Leaflet 1.9 ends a zoom animation from a 250 ms timer that remove() does not clear; after remove() that timer moves a
-            // map whose panes are gone and throws (_leaflet_pos of undefined). End the animation now, while the panes still exist.
-            if (/** @type {any} */ (map)._animatingZoom) /** @type {any} */ (map)._onZoomTransitionEnd();
-            const layers = []; map.eachLayer((l) => layers.push(l));
-            for (const l of layers) map.removeLayer(l);
-            map.remove();
-          } catch (_err) { /* already gone */ }
-        },
-      };
-    }
-    const round = (v) => Math.round(v * 1e5) / 1e5;
 
     // ---- headless drawing (Web Mercator, no tiles) --------------------------------------------------------
     const R = 6378137;
@@ -874,6 +707,6 @@
       return nums.some((c) => /^(lon|long|lng|longitude|longitud|lon_wgs84|longitude_wgs84)$/i.test(c.name)) && nums.some((c) => /^(lat|latitude|latitud|lat_wgs84|latitude_wgs84)$/i.test(c.name));
     }
 
-    return { BASEMAPS, OSM, VENDOR, MAX_ROWS, GRID_RESOLUTIONS, GRID_ORIGIN, basemapLayer: tileLayer, overlayLayers, available, ensure, ensureProj, gridCrs, source, geometryColumn, coordinateColumns, mappable, mapDefault, drawable, drawableByValues, layerFor, boundaryLayer, wmsLayer, wmsSource, wmsLayers, tilesLayer, tilesSource, rasterLayer, rasterAttribution, rasterImages, defaultMap, styling, swatchColor, featuresOf, prepare, tileSource, render, toBlob, thumbnail, drawSvg, drawPng, heightOf, tableSvg, htmlFor, htmlCss, project };
+    return { BASEMAPS, OSM, MAX_ROWS, GRID_RESOLUTIONS, GRID_ORIGIN, basemapLayer: tileLayer, overlayLayers, source, geometryColumn, coordinateColumns, mappable, mapDefault, drawable, drawableByValues, layerFor, boundaryLayer, wmsLayer, wmsSource, wmsLayers, tilesLayer, tilesSource, rasterLayer, rasterAttribution, rasterImages, defaultMap, styling, swatchColor, featuresOf, prepare, tileSource, toBlob, thumbnail, drawSvg, drawPng, heightOf, tableSvg, htmlFor, htmlCss, project };
   });
 })();

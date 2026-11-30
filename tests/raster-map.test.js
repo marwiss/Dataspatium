@@ -1,7 +1,7 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Tests for the kind raster on maps and in the modes (decision B-64): the preview in the tile pane above the background and under
+ * Tests for the kind raster on maps and in the modes (decision B-64): the preview above the background and under
  * the features, at its place, with its attribution escaped and its opacity live; the fit, no raster in a grid of its own or below
  * BIM och GIS, and saved map views that keep the layer; Bearbeta's own map with the facts and the opacity, a hit in Söka that opens
  * its file, Visualisera's raster layers and suggestion, Hantera's picture and facts, Kontrollera's table, Mobil's pictures with the
@@ -17,6 +17,8 @@
   const datasets = D.require('data/datasets');
   const charts = D.require('viz/charts');
   const leaflet = D.require('viz/leaflet');
+  const olMap = D.require('viz/ol-map');
+  const olh = D.require('tests/ol-helpers');
   const consent = D.require('platform/consent');
   const tier = D.require('platform/tier');
   const kinds = D.require('data/kinds');
@@ -83,8 +85,8 @@
   }
   const buttonIn = (el, text) => Array.from(el.querySelectorAll('dm-button')).find((b) => b.textContent.trim() === text);
 
-  test('raster map: the preview lies in the tile pane above the background and under the features, at its place, with its attribution escaped and its opacity live, and nothing is fetched', async (assert) => {
-    const L = await leaflet.ensure();
+  test('raster map: the preview lies above the background and under the features, at its place, with its attribution escaped and its opacity live, and nothing is fetched', async (assert) => {
+    const ol = await D.require('viz/ol').ensure();
     const bounds = [[59.335, 18.05], [59.325, 18.07]];
     const meta = await raster({ name: 'Rasterkarta', files: [{ name: 'ruta.tif', bounds, width: 300, height: 200, color: '#3a6ea5' }], attribution: '<img src=x onerror="globalThis.__dmRasterXss=1"> Flygbild', license: LICENSE });
     const chart = { kind: 'map', name: 'Rasterkarta', map: leaflet.defaultMap(await datasets.columns(meta.id), meta) };
@@ -95,43 +97,40 @@
     try {
       await withConsent({ allow: true, remember: false }, (asked) => noFetch(async (calls) => {
         // Without a background map nothing is asked or fetched: the pictures are in the dataset's own file.
-        const hd = await leaflet.render(el, chart, { tileFactory: () => { throw new Error('no tiles without a background map'); } });
+        const hd = await olMap.create(el, chart, { tileFactory: () => { throw new Error('no tiles without a background map'); } });
         assert.equal(asked.length, 0, 'no consent asked for the raster');
         assert.equal(hd.info.rasters, 1, 'one picture drawn');
-        const img = /** @type {HTMLImageElement} */ (el.querySelector('.leaflet-tile-pane > img.dm-raster-image'));
-        assert.ok(img && img.src.startsWith('blob:') && img.alt === 'ruta.tif', 'the preview from the dataset\'s own file, in the tile pane');
-        await waitFor(() => img.naturalWidth > 0, 3000, 'the preview decoded');
-        assert.ok(hd.rasters[0].images[0].getBounds().equals(L.latLngBounds(bounds[0], bounds[1])), 'at the place its preview names');
-        const nw = hd.map.latLngToLayerPoint(bounds[0]); const se = hd.map.latLngToLayerPoint(bounds[1]);
-        assert.ok(Math.abs(parseFloat(img.style.width) - (se.x - nw.x)) < 1 && Math.abs(parseFloat(img.style.height) - (se.y - nw.y)) < 1, `as large as its place on the map: ${img.style.width} × ${img.style.height}`);
-        assert.ok(hd.info.rows === 1 && el.querySelector('.leaflet-overlay-pane canvas'), 'the outline of the file is a feature over it');
+        const image = hd.rasters[0].images[0];
+        assert.ok(image.getClassName() === 'dm-ol-raster' && image.getSource().getUrl().startsWith('blob:') && image.get('alt') === 'ruta.tif', 'the preview from the dataset\'s own file');
+        const a = ol.proj.fromLonLat([bounds[0][1], bounds[0][0]], hd.proj); const b = ol.proj.fromLonLat([bounds[1][1], bounds[1][0]], hd.proj);
+        const want = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+        const got = image.getSource().getImageExtent();
+        assert.ok(got.every((v, i) => Math.abs(v - want[i]) < 0.01), 'at the place its preview names: ' + got.map((v) => v.toFixed(1)).join(', '));
+        assert.ok(hd.info.rows === 1 && hd.groups[0].count === 1, 'the outline of the file is a feature over it');
         hd.finalize();
-        // Over a background map (a stub grid layer, z-index 1 in the same pane) the picture lies above it, under the features.
+        // Over a background map (a stub layer at z-index 0) the picture lies above it, under the features.
         chart.map.basemap = 'osm';
-        const hd2 = await leaflet.render(el, chart, { tileFactory: () => L.gridLayer() });
+        const hd2 = await olMap.create(el, chart, { tileFactory: () => ({}) });
         assert.ok(asked.length === 1 && asked[0].purpose === 'basemaps' && asked[0].host === 'tile.openstreetmap.org', 'asked for the background map only: ' + JSON.stringify(asked));
-        const pane = /** @type {HTMLElement} */ (el.querySelector('.leaflet-tile-pane'));
-        const grid = /** @type {HTMLElement} */ (pane.querySelector(':scope > .leaflet-layer'));
-        const picture = /** @type {HTMLElement} */ (pane.querySelector(':scope > img.dm-raster-image'));
-        assert.ok(grid && picture, 'the background and the raster share the tile pane');
-        assert.ok(Number(picture.style.zIndex) >= 2 && Number(picture.style.zIndex) > Number(grid.style.zIndex || 1), `the raster above the background (${picture.style.zIndex} over ${grid.style.zIndex})`);
-        const z = (sel) => Number(getComputedStyle(/** @type {Element} */ (el.querySelector(sel))).zIndex);
-        await waitFor(() => z('.leaflet-overlay-pane') > z('.leaflet-tile-pane'), 3000, 'the features above the tile pane');
+        const picture = hd2.rasters[0].images[0];
+        assert.ok(hd2.basemap && picture.getZIndex() >= 2 && picture.getZIndex() > hd2.basemap.getZIndex(), `the raster above the background (${picture.getZIndex()} over ${hd2.basemap && hd2.basemap.getZIndex()})`);
+        assert.ok(hd2.groups.every((g) => g.group.getZIndex() > picture.getZIndex()), 'the features above the raster');
         // The attribution is the file's text as text, with the licence linked.
-        const credit = /** @type {HTMLElement} */ (el.querySelector('.leaflet-control-attribution'));
+        hd2.map.renderSync();
+        const credit = /** @type {HTMLElement} */ (await waitFor(() => { const c = el.querySelector('.ol-attribution ul'); return c && c.textContent.includes('Flygbild') ? c : null; }, 3000, 'the attribution'));
         assert.ok(credit.textContent.includes('<img src=x onerror="globalThis.__dmRasterXss=1"> Flygbild'), 'the text shown as text: ' + credit.textContent);
         assert.ok(!credit.querySelector('img') && !(/** @type {any} */ (globalThis)).__dmRasterXss, 'no element made from it');
         const link = credit.querySelector('a[href="https://creativecommons.org/licenses/by/4.0/"]');
         assert.ok(link && link.textContent === 'CC BY 4.0', 'the licence linked');
         // The opacity changes at once, without drawing the map again.
         assert.equal(hd2.setRasterOpacity(chart.map.layers[0].id, 0.35), 1, 'one picture changed');
-        assert.equal(picture.style.opacity, '0.35');
+        assert.equal(picture.getOpacity(), 0.35);
         assert.equal(hd2.setRasterOpacity('another', 0.2), 0, 'another layer\'s pictures are not touched');
         hd2.finalize();
         // The definition's opacity is the one drawn.
         chart.map.basemap = 'none'; chart.map.layers[0].style.opacity = 0.6;
-        const hd3 = await leaflet.render(el, chart, { tileFactory: () => { throw new Error('no tiles'); } });
-        assert.equal(/** @type {HTMLElement} */ (el.querySelector('img.dm-raster-image')).style.opacity, '0.6', 'drawn with its own opacity');
+        const hd3 = await olMap.create(el, chart, { tileFactory: () => { throw new Error('no tiles'); } });
+        assert.equal(hd3.rasters[0].images[0].getOpacity(), 0.6, 'drawn with its own opacity');
         hd3.finalize();
         assert.deepEqual(calls, [], 'nothing fetched');
       }));
@@ -143,7 +142,7 @@
   }, 40000);
 
   test('raster map: the map fits a raster without features, draws none in a grid of its own or below BIM och GIS, and a saved map view keeps the raster layer by name', async (assert) => {
-    const L = await leaflet.ensure();
+    const ol = await D.require('viz/ol').ensure();
     const bounds = [[63.835, 20.25], [63.825, 20.27]];
     // A name of its own, so that the saved map view can only find this raster by it.
     const meta = await raster({ name: 'Rasterpassning ' + Date.now().toString(36), files: [{ name: 'umea.tif', bounds }], attribution: 'Prov' });
@@ -153,22 +152,23 @@
     const el = host();
     let saved = null;
     const noTiles = { tileFactory: () => { throw new Error('no tiles'); } };
+    const pictures = (hd) => hd.map.getLayers().getArray().filter((l) => l.getClassName && l.getClassName() === 'dm-ol-raster');
     try {
       await noFetch(async (calls) => {
-        const hd = await leaflet.render(el, chart, noTiles);
+        const hd = await olMap.create(el, chart, noTiles);
         assert.ok(hd.info.rows === 0 && hd.info.rasters === 1, 'no features, one picture');
-        const box = L.latLngBounds(bounds[0], bounds[1]);
-        assert.ok(hd.map.getBounds().contains(box) && hd.map.getZoom() >= 12, `fitted to the raster: zoom ${hd.map.getZoom()}, ${hd.map.getBounds().toBBoxString()}`);
+        const box = ol.proj.transformExtent([bounds[0][1], bounds[1][0], bounds[1][1], bounds[0][0]], 'EPSG:4326', hd.proj);
+        assert.ok(olh.inView(hd.map, box) && hd.view().zoom >= 12, `fitted to the raster: zoom ${hd.view().zoom}`);
         hd.finalize();
         // A map in a grid of its own (a plan's) draws no raster, which is in Web Mercator, and says so.
-        const inGrid = await leaflet.render(el, Object.assign({}, chart, { map: Object.assign({}, chart.map, { crs: 3006 }) }), noTiles);
-        assert.ok(inGrid.info.rasterProjection && !inGrid.info.rasters && !el.querySelector('img.dm-raster-image'), 'none in SWEREF 99 TM\'s grid');
+        const inGrid = await olMap.create(el, Object.assign({}, chart, { map: Object.assign({}, chart.map, { crs: 3006 }) }), noTiles);
+        assert.ok(inGrid.info.rasterProjection && !inGrid.info.rasters && !pictures(inGrid).length, 'none in SWEREF 99 TM\'s grid');
         inGrid.finalize();
         // Below BIM och GIS a raster is its table: the map draws none of its pictures.
         await tier.set(1);
         try {
-          const low = await leaflet.render(el, chart, noTiles);
-          assert.ok(!low.info.rasters && !el.querySelector('img.dm-raster-image'), 'none in Dokument');
+          const low = await olMap.create(el, chart, noTiles);
+          assert.ok(!low.info.rasters && !pictures(low).length, 'none in Dokument');
           low.finalize();
         } finally { await tier.set(3); }
         // Exports and published HTML leave the raster out (tonight's scope).
@@ -182,7 +182,7 @@
         saved = await charts.importJson(JSON.stringify(moved));
         const layer = saved.map.layers[0];
         assert.ok(layer.kind === 'raster' && layer.datasetId === meta.id && layer.datasetName === meta.name, 'the raster layer kept and matched: ' + JSON.stringify(layer));
-        const again = await leaflet.render(el, saved, noTiles);
+        const again = await olMap.create(el, saved, noTiles);
         assert.equal(again.info.rasters, 1, 'and it draws');
         again.finalize();
         assert.deepEqual(calls, [], 'nothing fetched');

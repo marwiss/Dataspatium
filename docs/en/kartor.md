@@ -2,7 +2,7 @@
 
 A dataset with geometry or coordinates is a map. In Process it opens as a map to zoom and pan in, in Visualise it
 becomes a saved **map view** with several layers for dashboards, presentations and publishing, and in Analyse the tab
-**Geo** offers geographic tools without code. Maps in the app are drawn with OpenLayers, exports and published HTML with Leaflet; geometry is computed with Turf. Nothing is
+**Geo** offers geographic tools without code. Maps in the app are drawn with OpenLayers, exports (SVG, PNG, PDF) by the app itself and published HTML with Leaflet; geometry is computed with Turf. Nothing is
 fetched from the net until you choose a background map and give your consent.
 
 ## What counts as geodata

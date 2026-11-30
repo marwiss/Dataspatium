@@ -1219,7 +1219,7 @@
       "license": "BSD-2-Clause",
       "homepage": "https://leafletjs.com/",
       "licenseUrl": "https://raw.githubusercontent.com/Leaflet/Leaflet/v1.9.4/LICENSE",
-      "notes": "Leaflet 1.9 is the last series shipped as a classic script with the global L (2.0 is ES modules only). The map view (viz/leaflet) loads leaflet.js and leaflet.css as plain files; the text copies (leaflet-inline.*) are inlined into published HTML. Points are drawn as circle markers, so the default marker images are not needed.",
+      "notes": "Leaflet 1.9 is the last series shipped as a classic script with the global L (2.0 is ES modules only). The app's own maps draw with OpenLayers (B-90); Leaflet stays for published HTML, where the text copies (leaflet-inline.*) are inlined. The plain leaflet.js and leaflet.css are no longer loaded by the app. Points are drawn as circle markers, so the default marker images are not needed.",
       "files": [
         {
           "path": "dist/leaflet.js",
@@ -1243,51 +1243,17 @@
         }
       ]
     },
-    "leaflet-geoman": {
-      "version": "2.18.3",
-      "npm": "@geoman-io/leaflet-geoman-free",
-      "license": "MIT",
-      "homepage": "https://geoman.io/",
-      "notes": "Drawing and editing of areas, lines and points on a Leaflet 1.x map (L.PM, map.pm, layer.pm): the plan view's edit mode (ui/bearbeta/plan-edit) draws a new area into a theme, edits its vertices and moves it. The free edition only: a classic script (one IIFE) that needs the global L, loaded with its stylesheet on first use; its own toolbar is not shown, the app's buttons call it. The bundle holds parts of lodash, Turf and polyclip-ts, all MIT.",
-      "files": [
-        {
-          "path": "dist/leaflet-geoman.js",
-          "as": "leaflet-geoman.js",
-          "wrap": false
-        },
-        {
-          "path": "dist/leaflet-geoman.css",
-          "as": "leaflet-geoman.css",
-          "wrap": false
-        }
-      ]
-    },
     "proj4": {
       "version": "2.22.0",
       "npm": "proj4",
       "license": "MIT",
       "homepage": "https://github.com/proj4js/proj4js",
       "licenseUrl": "https://raw.githubusercontent.com/proj4js/proj4js/v2.22.0/LICENSE.md",
-      "notes": "Coordinate projections for maps drawn in the plan's own grid (viz/leaflet with Proj4Leaflet): SWEREF 99 TM, the local SWEREF 99 zones and the other Nordic grids the app reads. The browser build is UMD with the global proj4; loaded on first use with <script>.",
+      "notes": "Coordinate projections for maps drawn in a grid of their own (viz/ol with ol.proj.proj4): SWEREF 99 TM, the local SWEREF 99 zones and the other Nordic grids the app reads. The browser build is UMD with the global proj4; loaded on first use with <script>.",
       "files": [
         {
           "path": "dist/proj4.js",
           "as": "proj4.js",
-          "wrap": false
-        }
-      ]
-    },
-    "proj4leaflet": {
-      "version": "1.0.2",
-      "npm": "proj4leaflet",
-      "license": "BSD-2-Clause",
-      "homepage": "https://github.com/kartena/Proj4Leaflet",
-      "licenseUrl": "https://raw.githubusercontent.com/kartena/Proj4Leaflet/1.0.2/LICENSE",
-      "notes": "Leaflet coordinate reference systems from proj4 definitions (L.Proj.CRS): a map in SWEREF 99 with WMS backgrounds requested in the same system. Classic script that needs the globals L and proj4; loaded after both on first use.",
-      "files": [
-        {
-          "path": "src/proj4leaflet.js",
-          "as": "proj4leaflet.js",
           "wrap": false
         }
       ]
@@ -1444,7 +1410,7 @@
       "license": "BSD-2-Clause",
       "homepage": "https://openlayers.org/",
       "licenseUrl": "https://raw.githubusercontent.com/openlayers/openlayers/v10.11.0/LICENSE.md",
-      "notes": "OpenLayers, the map viewer the app's maps move to in steps (B-90): the full classic build (global `ol`, 1.07 MB, 299 kB gzipped), loaded with the lazy group maps. The build also holds Blob workers (WebGL, the Raster source) and MapTiler's EPSG lookup over the net; the app never uses them, and a test guards that. There is no ol.css in dist/; the controls get the app's own rules with tokens.",
+      "notes": "OpenLayers, the app's map viewer (B-90): the full classic build (global `ol`, 1.07 MB, 299 kB gzipped), loaded with the lazy group maps; plans are drawn and edited with its Draw, Modify, Translate and Snap. The build also holds Blob workers (WebGL, the Raster source) and MapTiler's EPSG lookup over the net; the app never uses them, and a test guards that. There is no ol.css in dist/; the controls get the app's own rules with tokens.",
       "files": [
         {
           "path": "dist/ol.js",

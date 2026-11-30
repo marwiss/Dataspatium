@@ -176,10 +176,10 @@
       chart.map.basemap = 'wms'; chart.map.wms = { url: BASE + '/wms', layers: 'topo', format: 'image/jpeg', transparent: false, attribution: 'Test' };
       chart.map.layers.unshift(leaflet.wmsLayer({ url: BASE + '/wms?service=WMS&request=GetCapabilities', layers: 'orto' }, 'Orto'));
       const made = [];
-      const hd = await leaflet.render(el, chart, { tileFactory: (url, opts) => { made.push({ url, opts }); return { addTo: () => {} }; } });
+      const hd = await D.require('viz/ol-map').create(el, chart, { tileFactory: (url, opts) => { made.push({ url, opts }); return { addTo: () => {} }; } });
       assert.deepEqual(made.map((m) => [m.url, m.opts.layers, m.opts.format, m.opts.transparent, m.opts.opacity]), [[BASE + '/wms', 'topo', 'image/jpeg', false, undefined], [BASE + '/wms', 'orto', 'image/png', true, 0.8]], 'background first, then the overlay with its opacity');
       assert.equal(hd.legend.length, 1, 'the WMS overlay has no legend entry'); assert.equal(hd.info.layers, 1); assert.ok(!hd.info.basemapDenied);
-      assert.ok(el.querySelector('.leaflet-overlay-pane canvas'), 'the features are drawn');
+      assert.ok(hd.groups.length === 1 && hd.groups[0].count > 0, 'the features are drawn');
       hd.finalize();
       // Published HTML carries both WMS layers; export draws only the features.
       const html = await leaflet.htmlFor('m1', chart);
@@ -189,8 +189,8 @@
       assert.ok(blob.size > 0, 'export without tiles');
       // Refused consent: no WMS layer is created, the denial is reported.
       consent.setAsker(async () => ({ allow: false, remember: false }));
-      const hd2 = await leaflet.render(el, chart, { tileFactory: () => { throw new Error('must not be created'); } });
-      assert.ok(hd2.info.basemapDenied, 'denied reported'); assert.equal(hd2.overlays.length, 0);
+      const hd2 = await D.require('viz/ol-map').create(el, chart, { tileFactory: () => { throw new Error('must not be created'); } });
+      assert.ok(hd2.info.basemapDenied, 'denied reported'); assert.equal(hd2.imagery.length, 0);
       hd2.finalize();
     } finally {
       consent.setAsker(null);

@@ -26,9 +26,9 @@
 
       /**
        * @param {any} ctx shell context
-       * @param {{datasetId: string, mode?: string, brief?: string, view?: () => any, sources?: () => any[], rows?: () => any[], map?: () => ({map: any, L: any}|null), pick?: (ids: string[]) => void, onApproved?: () => void}} options
+       * @param {{datasetId: string, mode?: string, brief?: string, view?: () => any, sources?: () => any[], rows?: () => any[], map?: () => any, pick?: (ids: string[]) => void, onApproved?: () => void}} options
        *   `view` what the person has chosen ({picked, marked, feature}), `sources` the other datasets on the map (ui/viz/map-overlays
-       *   features), `rows` the plan's rows as the view read them, `map` its Leaflet map, `pick` chooses areas by objektid, `onApproved`
+       *   features), `rows` the plan's rows as the view read them, `map` its plan map (viz/ol-plan's handle, with drawShapes and fitShapes), `pick` chooses areas by objektid, `onApproved`
        *   draws the plan again
        */
       function create(ctx, options) {

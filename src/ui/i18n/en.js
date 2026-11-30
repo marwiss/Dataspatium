@@ -3194,7 +3194,6 @@
     'viz.kind.map.help': 'A map view with one or more layers from datasets with geometry or coordinates and the bundled boundaries, colour by category or class, and a background map after consent. Interactive in dashboards and published HTML.',
     'viz.kind.badge.map': 'Map',
     'map.attribution.osm': '© OpenStreetMap contributors',
-    'map.err.load': 'The map library (Leaflet) could not be loaded.',
     'map.err.nogeometry': 'The dataset {name} has no geometry column and no coordinate columns.',
     'map.legend.empty': '(empty)',
     'map.basemap': 'Background map',

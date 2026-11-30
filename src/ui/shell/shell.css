@@ -545,17 +545,7 @@ body.dm-presenting { overflow: hidden; }
 .dm-photo-model { position: absolute; inset: 0; }
 .dm-photo-model canvas { display: block; pointer-events: none; }
 
-/* Maps (viz/leaflet): the Leaflet container in Bearbeta, Visualisera, dashboards and the presentation */
-.dm-map { width: 100%; min-height: 240px; border-radius: var(--dm-radius-md); background: var(--dm-surface-2); font-family: var(--dm-font-sans); }
-.dm-map .leaflet-container { font-family: var(--dm-font-sans); font-size: var(--dm-text-sm); background: var(--dm-surface-2); }
-.dm-map .leaflet-control-attribution { font-size: var(--dm-text-xs); color: var(--dm-text-muted); background: var(--dm-surface); }
-.dm-map .leaflet-control-scale-line { font-size: var(--dm-text-xs); color: var(--dm-text); background: var(--dm-surface); border-color: var(--dm-text-muted); }
-.dm-map .leaflet-tooltip { font-family: var(--dm-font-sans); border-color: var(--dm-border); color: var(--dm-text); background: var(--dm-surface); }
-/* base.css caps every canvas at the width of its parent, and Leaflet's panes have no width: the vector layer would be 0 px wide. */
-.leaflet-pane > canvas { max-width: none; }
-/* Leaflet's panes and controls carry z-index 400-1000; without a stacking context of its own a map would rise above the floating
-   panels (the AI assistant, the course), the sheets and the drawers. isolation keeps them inside the map, wherever it is drawn. */
-.leaflet-container { isolation: isolate; }
+/* Maps (viz/ol-map in OpenLayers; the rules of .dm-ol below) in Bearbeta, Visualisera, dashboards and the presentation */
 .dm-map-view { flex: 1 1 auto; min-height: 320px; }
 .dm-map-preview { padding: 0; min-height: 420px; height: 520px; overflow: hidden; }
 .dm-map-preview .dm-map { height: 100%; border-radius: 0; }
@@ -684,7 +674,8 @@ body.dm-presenting { overflow: hidden; }
 .dm-plan-left { margin-top: var(--dm-s-3); padding-top: var(--dm-s-2); border-top: 1px solid var(--dm-border); }
 .dm-plan-left dm-select { display: block; }
 /* OpenLayers' controls with the app's tokens (the build has no ol.css, LD-104). */
-.dm-ol { position: relative; background: var(--dm-plan-paper); outline: none; }
+/* isolation: the map's layers and controls stay under the floating panels (the AI assistant, the course), the sheets and the drawers. */
+.dm-ol { position: relative; isolation: isolate; background: var(--dm-plan-paper); outline: none; }
 .dm-ol:focus-visible { box-shadow: inset 0 0 0 2px var(--dm-focus); }
 .dm-ol .ol-viewport { touch-action: none; }
 .dm-ol .ol-control { position: absolute; display: flex; flex-direction: column; gap: 1px; background: var(--dm-border); border-radius: var(--dm-radius-sm); box-shadow: var(--dm-shadow); overflow: hidden; }

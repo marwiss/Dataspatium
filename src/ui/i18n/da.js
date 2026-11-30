@@ -2928,7 +2928,6 @@
     'viz.kind.map.help': 'En kortvisning med et eller flere lag fra datasæt med geometri eller koordinater og de medfølgende grænser, farve efter kategori eller klasse, og baggrundskort efter samtykke. Interaktiv i dashboards og publiceret HTML.',
     'viz.kind.badge.map': 'Kort',
     'map.attribution.osm': '© OpenStreetMap-bidragydere',
-    'map.err.load': 'Kortbiblioteket (Leaflet) kunne ikke indlæses.',
     'map.err.nogeometry': 'Datasættet {name} har ingen geometrikolonne og ingen koordinatkolonner.',
     'map.legend.empty': '(tom)',
     'map.basemap': 'Baggrundskort',

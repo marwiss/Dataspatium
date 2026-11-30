@@ -2,7 +2,7 @@
 
 En datamängd med geometri eller koordinater är en karta. I Bearbeta öppnas den som en karta att zooma och panorera
 i, i Visualisera blir den en sparad **kartvy** med flera lager för dashboards, presentationer och publicering, och i
-Analysera finns fliken **Geo** med geoverktyg utan kod. Kartorna i appen ritas med OpenLayers, exporten och publicerad HTML med Leaflet; geometrin räknas med Turf. Inget
+Analysera finns fliken **Geo** med geoverktyg utan kod. Kartorna i appen ritas med OpenLayers, exporten (SVG, PNG, PDF) av appen själv och publicerad HTML med Leaflet; geometrin räknas med Turf. Inget
 hämtas från nätet förrän du väljer en bakgrundskarta och ger ditt samtycke.
 
 ## Vad som räknas som geodata

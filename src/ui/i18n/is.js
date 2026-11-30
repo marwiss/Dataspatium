@@ -2928,7 +2928,6 @@
     'viz.kind.map.help': 'Kortasýn með einu eða fleiri lögum úr gagnasöfnum með rúmfræði eða hnitum og meðfylgjandi mörkum, lit eftir flokki eða bili, og bakgrunnskorti eftir samþykki. Gagnvirk í stjórnborðum og birtu HTML.',
     'viz.kind.badge.map': 'Kort',
     'map.attribution.osm': '© Þátttakendur OpenStreetMap',
-    'map.err.load': 'Ekki var hægt að hlaða kortasafninu (Leaflet).',
     'map.err.nogeometry': 'Gagnasafnið {name} hefur engan rúmfræðidálk og enga hnitadálka.',
     'map.legend.empty': '(tómt)',
     'map.basemap': 'Bakgrunnskort',

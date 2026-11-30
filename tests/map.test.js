@@ -1,7 +1,8 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Tests for the map view (viz/leaflet with the vendored Leaflet, and Bearbeta's map in OpenLayers through viz/ol-map with its
+ * Tests for the map view (the map charts' rules in viz/leaflet, its export and published HTML with Leaflet, and the maps in
+ * OpenLayers through viz/ol-map with its
  * guard against workers and lookups over the net), the Geo tools (analysis/geo with Turf), the QGIS project importer and the
  * views in Bearbeta, Visualisera and Analysera. Nothing here touches the net: background
  * maps are refused by a stubbed consent asker and verified not to be added.
@@ -13,6 +14,7 @@
   const olh = D.require('tests/ol-helpers');
   const datasets = D.require('data/datasets');
   const leaflet = D.require('viz/leaflet');
+  const olMap = D.require('viz/ol-map');
   const geoAnalysis = D.require('analysis/geo');
   const qgis = D.require('io/importers/qgis');
   const charts = D.require('viz/charts');
@@ -34,8 +36,8 @@
   /** The vector layer must really show on the page: as wide on screen as its own width, and with painted pixels. */
   async function assertLayerVisible(assert, canvas, label) {
     const width = canvas.getBoundingClientRect().width;
-    // Leaflet gives its canvas a width of its own; OpenLayers' canvas is as wide as its viewport (the map's box inside its border).
-    const own = parseFloat(canvas.style.width) || /** @type {HTMLElement} */ (canvas.closest('.ol-viewport')).getBoundingClientRect().width;
+    // OpenLayers' canvas is as wide as its viewport (the map's box inside its border).
+    const own = /** @type {HTMLElement} */ (canvas.closest('.ol-viewport')).getBoundingClientRect().width;
     assert.ok(Math.abs(width - own) < 1, `${label}: the vector layer is ${Math.round(width)} px wide on screen, its own width is ${own}`);
     const painted = () => { const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data; for (let i = 3; i < data.length; i += 4) if (data[i] > 0) return true; return false; };
     await waitFor(painted, 3000, `${label}: painted features`);
@@ -53,7 +55,7 @@
     return meta;
   }
 
-  test('map: Leaflet loads from the vendored files and draws polygons by category and points over a boundary layer, with clicks and a legend', async (assert) => {
+  test('map: OpenLayers draws polygons by category and points over a boundary layer, with clicks, a scale and a legend', async (assert) => {
     const areas = await makeAreas(); const points = await makePoints();
     const areaCols = await datasets.columns(areas.id); const pointCols = await datasets.columns(points.id);
     assert.equal(leaflet.geometryColumn(areaCols), 'geometry'); assert.deepEqual(leaflet.coordinateColumns(pointCols), { lon: 'lon', lat: 'lat' });
@@ -67,31 +69,29 @@
     const el = host();
     const selected = [];
     try {
-      const L = await leaflet.ensure();
-      assert.ok(L && L.version && L.version.startsWith('1.9'), 'Leaflet ' + (L && L.version));
-      const hd = await leaflet.render(el, chart, { onSelect: (sel) => selected.push(sel) });
-      assert.ok(el.classList.contains('leaflet-container'), 'the element became the map container');
-      assert.ok(el.querySelector('.leaflet-overlay-pane canvas'), 'canvas renderer for the vector layers');
-      await assertLayerVisible(assert, el.querySelector('.leaflet-overlay-pane canvas'), 'render');
-      assert.ok(!el.querySelector('.leaflet-tile-pane img'), 'no tiles without a background map');
-      const scale = el.querySelector('.leaflet-control-scale-line');
-      assert.ok(scale && /\d\s*k?m$/.test(scale.textContent.trim()), 'a scale bar in metres: ' + (scale && scale.textContent));
+      const ol = await D.require('viz/ol').ensure();
+      const hd = await olMap.create(el, chart, { onSelect: (sel) => selected.push(sel) });
+      await hd.ready;
+      assert.ok(/** @type {any} */ (el)._dmMap instanceof ol.Map && el.classList.contains('dm-ol-map'), 'the element became the map');
+      await assertLayerVisible(assert, await waitFor(() => el.querySelector('.dm-ol-features canvas'), 3000, 'the vector layers'), 'create');
+      assert.ok(!hd.basemap, 'no tiles without a background map');
+      const scale = await waitFor(() => { const s = el.querySelector('.ol-scale-line-inner'); return s && s.textContent.trim() ? s : null; }, 3000, 'the scale');
+      assert.ok(/\d\s*k?m$/.test(scale.textContent.trim()), 'a scale bar in metres: ' + scale.textContent);
       assert.equal(hd.info.rows, 3 + 4 + 21, 'three areas, four points and the 21 counties');
       assert.equal(hd.legend.length, 3);
       const areaLegend = hd.legend.find((l) => l.name === 'Testområden');
       assert.deepEqual(areaLegend.entries.map((e) => e.label), ['A', 'B'], 'categories in order of appearance');
       assert.ok(areaLegend.entries[0].color !== areaLegend.entries[1].color, 'different colours');
-      const z = hd.map.getZoom();
+      const z = hd.view().zoom;
       assert.ok(z >= 3 && z <= 14, 'fitted to the layers, zoom ' + z);
       // A click on a feature reports its attributes.
       const group = hd.groups.find((g) => g.layer.name === 'Testområden').group;
-      const first = group.getLayers()[0];
-      first.fire('click');
+      olh.pick(group, olh.featuresOf(group).find((f) => f.get('dm').properties.namn === 'Norr'));
       assert.equal(selected.length, 1); assert.equal(selected[0].properties.namn, 'Norr'); assert.equal(selected[0].layer.name, 'Testområden');
-      hd.map.setZoom(z + 1, { animate: false });
+      hd.map.getView().setZoom(z + 1);
       assert.deepEqual(hd.view().zoom, z + 1, 'view follows the map');
       hd.finalize();
-      assert.ok(!el.querySelector('.leaflet-map-pane'), 'finalize removes the map panes');
+      assert.ok(!el.querySelector('.ol-viewport'), 'finalize takes the map down');
     } finally { el.remove(); }
     return 'ok';
   }, 30000);
@@ -135,20 +135,20 @@
     const el = host();
     try {
       const factory = (url, opts) => { throw new Error('tile layer must not be created: ' + url); };
-      const hd = await leaflet.render(el, chart, { tileFactory: factory });
+      const hd = await olMap.create(el, chart, { tileFactory: factory });
       assert.deepEqual(asked, [{ purpose: 'basemaps', host: 'tile.openstreetmap.org' }], 'asked once for the OSM host');
       assert.ok(hd.info.basemapDenied, 'denied is reported');
-      assert.ok(!el.querySelector('.leaflet-tile-pane img'), 'no tiles');
+      assert.ok(!hd.basemap, 'no tiles');
       hd.finalize();
       // With consent the (stubbed) tile layer is created; nothing is fetched because the factory is ours.
       consent.setAsker(async () => ({ allow: true, remember: false }));
       let made = null;
-      const hd2 = await leaflet.render(el, chart, { tileFactory: (url, opts) => { made = { url, opts }; return { addTo: () => {} }; } });
+      const hd2 = await olMap.create(el, chart, { tileFactory: (url, opts) => { made = { url, opts }; return { addTo: () => {} }; } });
       assert.ok(made && made.url.includes('openstreetmap') && /OpenStreetMap/.test(made.opts.attribution), 'tile layer created after consent');
       assert.ok(!hd2.info.basemapDenied);
       hd2.finalize();
       chart.map.basemap = 'none';
-      const hd3 = await leaflet.render(el, chart, { tileFactory: factory });
+      const hd3 = await olMap.create(el, chart, { tileFactory: factory });
       assert.ok(!hd3.info.basemapDenied, 'no question without a background map');
       hd3.finalize();
     } finally {
@@ -183,21 +183,21 @@
       await consent.set('basemaps', 'granted');
       await consent.setHost('basemaps', 'wms.example.invalid', null);
       consent.setAsker(async (purpose, info) => { asked.push({ purpose, host: info.host, perHost: !!info.perHost }); return { allow: false, remember: true }; });
-      const mine = await leaflet.render(el, own, { tileFactory: factory });
+      const mine = await olMap.create(el, own, { tileFactory: factory });
       assert.equal(asked.length, 0, 'the person\'s own WMS is covered by the purpose');
       assert.ok(made.length === 1 && !mine.info.basemapDenied, 'and drawn');
       mine.finalize();
-      const theirs = await leaflet.render(el, received, { tileFactory: factory });
+      const theirs = await olMap.create(el, received, { tileFactory: factory });
       assert.deepEqual(asked, [{ purpose: 'basemaps', host: 'wms.example.invalid', perHost: true }], 'the received map asks for its host although the purpose is allowed');
       assert.ok(theirs.info.basemapDenied && made.length === 1, 'and leaves the background out when refused');
       theirs.finalize();
       assert.equal(await consent.hostState('basemaps', 'wms.example.invalid'), 'denied', 'the refusal is kept for that host');
-      const again = await leaflet.render(el, received, { tileFactory: factory });
+      const again = await olMap.create(el, received, { tileFactory: factory });
       assert.equal(asked.length, 1, 'and not asked again');
       again.finalize();
       // OpenStreetMap is the app's own layer, also in a received map.
       const osm = Object.assign({}, received, { map: Object.assign({}, received.map, { basemap: 'osm' }) });
-      const drawn = await leaflet.render(el, osm, { tileFactory: factory });
+      const drawn = await olMap.create(el, osm, { tileFactory: factory });
       assert.equal(asked.length, 1, 'OpenStreetMap is covered by the purpose');
       assert.ok(!drawn.info.basemapDenied, 'and drawn');
       drawn.finalize();
@@ -271,20 +271,27 @@
     consent.setAsker(async () => ({ allow: true, remember: false }));
     const el = host(600, 400);
     try {
-      // The tiles are a data: picture, so the attribution control is Leaflet's own and nothing is fetched.
-      const L = await leaflet.ensure();
       const made = [];
-      const hd = await leaflet.render(el, chart, { tileFactory: (url, opts) => { made.push(opts.attribution); return L.tileLayer(GIF, { attribution: opts.attribution }); } });
+      const hd = await olMap.create(el, chart, { tileFactory: (url, opts) => { made.push(opts.attribution); return null; } });
       assert.deepEqual(made, [ESCAPED, ESCAPED], 'the background map and the WMS layer get the escaped attribution');
-      const credit = el.querySelector('.leaflet-control-attribution');
-      assert.ok(credit && credit.textContent.includes('<img src="https://img.example.invalid/attr.png"'), 'the attribution is shown as text: ' + (credit && credit.textContent));
+      // OpenLayers writes an attribution as HTML: a layer the map's factory makes, from a data: picture so that nothing is
+      // fetched, shows the escaped text as text.
+      hd.map.addLayer(D.require('viz/ol').layerFactory(hd.proj, false)(GIF, { attribution: ESCAPED }));
+      hd.map.renderSync();
+      const credit = await waitFor(() => { const c = el.querySelector('.ol-attribution ul'); return c && c.textContent.includes('attr.png') ? c : null; }, 3000, 'the attribution');
+      assert.ok(credit.textContent.includes('<img src="https://img.example.invalid/attr.png"'), 'the attribution is shown as text: ' + credit.textContent);
       assert.equal(credit.querySelector('img, [onerror]'), null, 'no element from the attribution');
-      const point = hd.groups[0].group.getLayers().find((l) => l.feature.properties.namn === LABEL);
-      point.openTooltip();
-      const tip = await waitFor(() => el.querySelector('.leaflet-tooltip'), 3000, 'the tooltip');
+      const group = hd.groups[0].group;
+      const point = olh.featuresOf(group).find((f) => f.get('dm').properties.namn === LABEL);
+      const at = [17.1, 60.1];
+      hd.fitExtent(hd.toMap(at).concat(hd.toMap(at)), { maxZoom: 12 });
+      hd.map.renderSync();
+      olh.pointer({ handle: hd }, 'pointermove', at, { buttons: 0 });
+      const tip = /** @type {HTMLElement} */ (await waitFor(() => { const x = el.querySelector('.dm-ol-tooltip'); return x && !x.hidden ? x : null; }, 3000, 'the tooltip'));
       assert.equal(tip.querySelector('img, style'), null, 'no element from the label');
       assert.equal(tip.textContent, LABEL, 'the label as text');
-      assert.ok(theme.cssColor(point.options.color) && theme.cssColor(point.options.fillColor) && typeof point.options.weight === 'number', 'the live layer is drawn in colours and numbers: ' + JSON.stringify([point.options.color, point.options.fillColor, point.options.weight]));
+      const drawn = olh.colorsOf(group, point);
+      assert.ok(theme.cssColor(drawn.stroke) && theme.cssColor(drawn.fill) && typeof drawn.width === 'number' && drawn.width > 0, 'the live layer is drawn in colours and numbers: ' + JSON.stringify(drawn));
       assert.ok(Array.from(hd.legend[0].entries).every((e) => theme.cssColor(e.color)), 'the legend in colours');
       hd.finalize();
       // The exported SVG: colours and numbers only, no element from a colour.
@@ -332,7 +339,7 @@
     return ran ? 'ok' : 'ok (the page ran its own scripts; its tooltip was not opened)';
   }, 60000);
 
-  test('map: a floating panel such as the AI assistant stays above a map under it, with its controls and popups', async (assert) => {
+  test('map: a floating panel such as the AI assistant stays above a map under it, with its controls', async (assert) => {
     const overlays = D.require('ui/overlays');
     const meta = await datasets.create({ name: 'Under panelen', columns: [{ name: 'id', type: 'integer' }, { name: 'geometry', type: 'text' }], rows: [[1, JSON.stringify(square(17, 59, 1))]] });
     created.push(meta.id);
@@ -344,9 +351,9 @@
     document.body.appendChild(el);
     const panel = overlays.floating({});
     try {
-      const hd = await leaflet.render(el, chart, {});
+      const hd = await olMap.create(el, chart, {});
+      await hd.ready;
       panel.update({ title: 'Panel', body: [Object.assign(document.createElement('p'), { textContent: 'över kartan' })] });
-      hd.map.openPopup('popup', hd.map.getCenter());
       const box = panel.el.getBoundingClientRect();
       assert.ok(box.width > 0 && box.height > 0, 'the panel is drawn');
       const points = [[box.left + box.width / 2, box.top + box.height / 2], [box.right - 4, box.bottom - 4], [box.left + 4, box.top + 4]];
@@ -354,7 +361,7 @@
         const hit = document.elementFromPoint(x, y);
         assert.ok(hit && panel.el.contains(hit), `the panel is on top at ${Math.round(x)},${Math.round(y)}: ${hit && hit.className}`);
       }
-      assert.equal(getComputedStyle(el.querySelector('.leaflet-container') || el).isolation, 'isolate', 'the map keeps its z-indexes inside');
+      assert.equal(getComputedStyle(el).isolation, 'isolate', 'the map keeps its z-indexes inside');
       hd.finalize();
     } finally { panel.close(); el.remove(); }
     return 'ok';
@@ -370,9 +377,9 @@
     const onError = (ev) => { errors.push(String((ev && (ev.message || (ev.error && ev.error.message))) || ev)); };
     window.addEventListener('error', onError);
     try {
-      const hd = await leaflet.render(el, chart, {});
-      // An animated zoom, as a fit in a narrow layout starts, and the map taken down before its 250 ms timer ends it.
-      hd.map.setZoom(hd.map.getZoom() + 1, { animate: true });
+      const hd = await olMap.create(el, chart, {});
+      // An animated zoom, as the view bar starts, and the map taken down before it ends.
+      hd.map.getView().animate({ zoom: hd.map.getView().getZoom() + 1, duration: 250 });
       await new Promise((r) => requestAnimationFrame(() => r(null)));
       hd.finalize();
       await wait(400);
@@ -392,13 +399,15 @@
     const el = host(900, 700);
     try {
       const t0 = performance.now();
-      const hd = await leaflet.render(el, chart, {});
+      const hd = await olMap.create(el, chart, {});
+      hd.map.renderSync();
       const ms = performance.now() - t0;
       assert.equal(hd.info.rows, 10000);
       assert.ok(ms < 5000, `rendered in ${Math.round(ms)} ms`);
       const t1 = performance.now();
-      for (let k = 0; k < 10; k++) hd.map.panBy([20, 10], { animate: false });
-      hd.map.zoomIn(1, { animate: false });
+      const view = hd.map.getView();
+      for (let k = 0; k < 10; k++) { const c = view.getCenter(); view.setCenter([c[0] + 20 * view.getResolution(), c[1] - 10 * view.getResolution()]); hd.map.renderSync(); }
+      view.setZoom(view.getZoom() + 1); hd.map.renderSync();
       const pan = performance.now() - t1;
       assert.ok(pan < 3000, `ten pans and a zoom in ${Math.round(pan)} ms`);
       hd.finalize();
@@ -551,7 +560,7 @@
     const el = host();
     try {
       const chart = charts.create('map', areas, 'QGIS'); chart.map = leaflet.defaultMap([], null); chart.map.layers = result.layers;
-      const hd = await leaflet.render(el, chart, {});
+      const hd = await olMap.create(el, chart, {});
       assert.deepEqual(hd.legend[0].entries.map((e) => [e.label, e.color]), [['A', '#1f78b4'], ['B', '#33a02c']], 'QGIS colours in the legend');
       hd.finalize();
     } finally { el.remove(); }
