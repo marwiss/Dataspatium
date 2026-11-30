@@ -117,7 +117,9 @@ moved a short way out with a leader line to the area, and a little overlap is to
 designation does not fit, none is shown, and the map says *Zoom in to see the plan's designations*. A provision that holds in the
 whole plan area has no designation on the map. A comprehensive plan's labels show one by one where they fit. The designations
 keep their size on the screen when you zoom; **A−** and **A+** in the bar under the map (the keys < and >) make them a step smaller
-or larger, and the size then holds in every plan map in the browser. Larger designations fit only when you zoom in further.
+or larger, and the size then holds in every plan map in the browser. Larger designations fit only when you zoom in further. The
+designations show even when the map is zoomed out a little and they overlap somewhat; if it gets too crowded, make them smaller
+with **A−**. When the map is zoomed out too far they are still hidden.
 
 At the top of the work area stand the plan's name with its kind and status, and the buttons:
 

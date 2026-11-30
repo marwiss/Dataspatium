@@ -113,7 +113,9 @@ hänvisningslinje till ytan, och lite överlappning tolereras så länge texten 
 och kartan säger *Zooma in för att se planens beteckningar*. En bestämmelse som gäller hela planområdet har ingen beteckning på
 kartan. En översiktsplans etiketter visas var för sig där de får plats. Beteckningarna behåller sin storlek på skärmen när du zoomar;
 **A−** och **A+** i raden under kartan (tangenterna < och >) gör dem ett steg mindre eller större, och storleken gäller sedan i
-alla plankartor i webbläsaren. Större beteckningar får plats först när du zoomar in mer.
+alla plankartor i webbläsaren. Större beteckningar får plats först när du zoomar in mer. Beteckningarna visas även när kartan är
+en bit utzoomad och de överlappar varandra något; blir det för trångt gör du dem mindre med **A−**. Är kartan alltför utzoomad
+döljs de fortfarande.
 
 Överst i mittfältet står planens namn med slag och status, och knapparna:
 

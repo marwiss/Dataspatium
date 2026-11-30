@@ -154,6 +154,16 @@
     const narrow = [{ id: 'u', ids: ['u'], block: { rows: ['u₁'] }, rings: sq(50, 0, 52, 100), anchor: [51, 50], area: 200, box: [50, 0, 52, 100] }];
     const res = labels.place(labels.candidates(narrow, (c) => [c[0] * 3, 300 - c[1] * 3], { w: 300, h: 300 }), { w: 300, h: 300 });
     assert.ok(res.ok && res.leaders === 1 && res.placed[0].leader, 'a leader line');
+    // B-97: a step further out than before they still show, overlapping a little (A− makes them smaller).
+    const l = D.require('viz/plan-symbols').layout({ rows: ['B'] });
+    const side = Math.sqrt(((l.w + 2) * (l.h + 2)) / 0.6);
+    const whole = [[[0, 0], [side, 0], [side, side], [0, side], [0, 0]]];
+    const crowded = labels.place([{ id: 'c', block: { rows: ['B'] }, px: whole, anchor: [side / 2, side / 2], area: side * side }], { w: side, h: side });
+    assert.ok(crowded.ok, 'a block over 60 % of the map is shown (was hidden over 45 %): ' + crowded.reason);
+    const two = (dx) => [0, 1].map((i) => ({ id: 'o' + i, block: { rows: ['B'] }, px: [[[0, 0], [400, 0], [400, 400], [0, 400], [0, 0]]], anchor: [200 + i * dx, 200], area: 160000 }));
+    const some = labels.place(two(l.w * 0.8), { w: 400, h: 400 });
+    assert.ok(some.ok && some.placed.length === 2, 'two blocks overlapping by a fifth both show');
+    assert.equal(labels.TOL, 0.3, 'the overlap allowed');
   });
 
   // ---- a comprehensive plan's symbols (viz/op-symbols, B-95) ----------------------------------------------------------------

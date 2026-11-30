@@ -4,8 +4,8 @@
  * Placing a detailed plan's designations all or none (B-85, B-85.1), in screen pixels, for any map library. A detailed plan is
  * legally binding, so either every designation in view is shown or none: each block (data/plan-geometry labelBlocks) is tried
  * inside its area at the area's pole, then a little off the pole along the area; a block that does not fit is moved out a short way
- * with a leader line to its area, as on a paper plan map; a small overlap between blocks is tolerated (`tol`, a share of the
- * smaller block). When any block finds no place within `maxDist` pixels, none is shown and the map says *Zooma in för att se
+ * with a leader line to its area, as on a paper plan map; some overlap between blocks is tolerated (`tol`, a share of the
+ * smaller block), since A− under the map makes them smaller when they crowd (B-97). When any block finds no place within `maxDist` pixels, none is shown and the map says *Zooma in för att se
  * planens beteckningar*. A comprehensive plan's labels are not placed here (FU-3235: each is shown where it fits).
  */
 (function () {
@@ -13,6 +13,8 @@
   const D = globalThis.Dataspatium;
   D.define('viz/plan-labels', ['data/plan-geometry', 'viz/plan-symbols'], (pg, symbols) => {
     const DIRS = [45, 135, 315, 225, 90, 270, 0, 180].map((d) => (d * Math.PI) / 180);
+    /** The share of the smaller of two labels that may lie under the other (B-97). */
+    const TOL = 0.3;
 
     /** Whether segment a–b crosses the open box. */
     function segmentHitsBox(ax, ay, bx, by, x0, y0, x1, y1) {
@@ -57,8 +59,10 @@
      * @returns {{ok: boolean, reason?: string, placed: any[], inside: number, leaders: number}}
      */
     function place(cands, view, opt = {}) {
-      const tol = opt.tol ?? 0.1; const maxDist = opt.maxDist ?? 60; const maxFill = opt.maxFill ?? 0.45; const pad = opt.pad ?? 1;
-      const maxLeaderShare = opt.maxLeaderShare ?? 0.5; const minArea = opt.minArea ?? 36;
+      // B-97: shown a step further out than before (tol 0.1, maxDist 60, maxFill 0.45, maxLeaderShare 0.5, minArea 36), overlapping
+      // a little, since the user sizes them with A− and A+; a map zoomed far out still shows none.
+      const tol = opt.tol ?? TOL; const maxDist = opt.maxDist ?? 90; const maxFill = opt.maxFill ?? 0.7; const pad = opt.pad ?? 1;
+      const maxLeaderShare = opt.maxLeaderShare ?? 0.65; const minArea = opt.minArea ?? 20;
       const items = cands.map((c) => { const l = symbols.layout(c.block); return Object.assign({ w: l.w + 2 * pad, h: l.h + 2 * pad }, c); });
       // Blocks that together would cover more than maxFill of the map cannot all be read.
       const fill = items.reduce((s, c) => s + c.w * c.h, 0);
@@ -138,6 +142,6 @@
       }
       return out;
     }
-    return { place, candidates, boxInside, clipRing, segmentHitsBox };
+    return { TOL, place, candidates, boxInside, clipRing, segmentHitsBox };
   });
 })();

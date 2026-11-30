@@ -243,7 +243,7 @@
         el.toggleAttribute('data-plan-labels-hidden', !message.hidden);
         return res || null;
       }
-      /** A comprehensive plan's labels at their areas' poles where they fit inside and over no other, the larger areas first. */
+      /** A comprehensive plan's labels at their areas' poles where they fit inside, overlapping another by at most placer.TOL (B-97), the larger areas first. */
       function opLabels(ext, toPx, box) {
         const cands = [];
         for (const f of areaSource.getFeatures()) {
@@ -273,7 +273,8 @@
           const l = symbols.layout(c.block);
           const b = { x0: c.at[0] - l.w / 2, y0: c.at[1] - l.h / 2, x1: c.at[0] + l.w / 2, y1: c.at[1] + l.h / 2 };
           if (c.px && !placer.boxInside(b, c.px)) continue;
-          if (items.some((q) => b.x0 < q.b.x1 && b.x1 > q.b.x0 && b.y0 < q.b.y1 && b.y1 > q.b.y0)) continue;
+          const over = (q) => { const ix = Math.min(b.x1, q.b.x1) - Math.max(b.x0, q.b.x0); const iy = Math.min(b.y1, q.b.y1) - Math.max(b.y0, q.b.y0); return ix > 0 && iy > 0 && ix * iy > placer.TOL * Math.min((b.x1 - b.x0) * (b.y1 - b.y0), (q.b.x1 - q.b.x0) * (q.b.y1 - q.b.y0)); };
+          if (items.some(over)) continue;
           items.push({ b, at: c.at, block: c.block });
         }
         return { items, total: cands.length };
