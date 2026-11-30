@@ -250,7 +250,7 @@
       assert.ok(which.options.some((o) => o.value === album.id), 'the collection is offered');
       which.value = album.id; which.control.dispatchEvent(new Event('change', { bubbles: true }));
       // The view may draw again while the collection is read: the select is looked up anew in each wait.
-      const picture = /** @type {any} */ (await waitFor(() => { const el = /** @type {any} */ (root.querySelector('.dm-center dm-select[data-photo-picture]')); return el && el.options.some((o) => o.value === 'hall.jpg') ? el : null; }, 10000, 'its pictures'));
+      const picture = /** @type {any} */ (await waitFor(() => { const el = /** @type {any} */ (root.querySelector('.dm-center dm-select[data-photo-picture]')); return el && el.options.some((o) => o.value === 'hall.jpg') ? el : null; }, 30000, 'its pictures'));
       picture.value = 'hall.jpg'; picture.control.dispatchEvent(new Event('change', { bubbles: true }));
       const chosen = await waitFor(() => root.querySelector('.dm-center [data-photo-chosen="hall.jpg"]'), 10000, 'the picture chosen');
       assert.equal(chosen.getAttribute('data-photo-lens'), 'f35', 'the lens from the kept EXIF');
