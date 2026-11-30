@@ -14,7 +14,7 @@
   D.define('viz/plan-labels', ['data/plan-geometry', 'viz/plan-symbols'], (pg, symbols) => {
     const DIRS = [45, 135, 315, 225, 90, 270, 0, 180].map((d) => (d * Math.PI) / 180);
     /** The share of the smaller of two labels that may lie under the other (B-97). */
-    const TOL = 0.3;
+    const TOL = 0.35;
 
     /** Whether segment a–b crosses the open box. */
     function segmentHitsBox(ax, ay, bx, by, x0, y0, x1, y1) {
@@ -60,9 +60,10 @@
      */
     function place(cands, view, opt = {}) {
       // B-97: shown a step further out than before (tol 0.1, maxDist 60, maxFill 0.45, maxLeaderShare 0.5, minArea 36), overlapping
-      // a little, since the user sizes them with A− and A+; a map zoomed far out still shows none.
-      const tol = opt.tol ?? TOL; const maxDist = opt.maxDist ?? 90; const maxFill = opt.maxFill ?? 0.7; const pad = opt.pad ?? 1;
-      const maxLeaderShare = opt.maxLeaderShare ?? 0.65; const minArea = opt.minArea ?? 20;
+      // a little, since the user sizes them with A− and A+; a map zoomed far out still shows none. F163 b: a step further again
+      // (from tol 0.3, maxDist 90, maxFill 0.7, maxLeaderShare 0.65, minArea 20).
+      const tol = opt.tol ?? TOL; const maxDist = opt.maxDist ?? 110; const maxFill = opt.maxFill ?? 0.8; const pad = opt.pad ?? 1;
+      const maxLeaderShare = opt.maxLeaderShare ?? 0.7; const minArea = opt.minArea ?? 16;
       const items = cands.map((c) => { const l = symbols.layout(c.block); return Object.assign({ w: l.w + 2 * pad, h: l.h + 2 * pad }, c); });
       // Blocks that together would cover more than maxFill of the map cannot all be read.
       const fill = items.reduce((s, c) => s + c.w * c.h, 0);
