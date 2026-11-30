@@ -24,8 +24,9 @@ the app and the export of the original, is missing; the server's clash test and 
 
 ## 3D meshes without IFC
 
-Terrain models from LandXML also become models in 3D, without an IFC file: switch on *As a 3D model* in the import step, and each
-TIN surface becomes an element with its points, triangles and lowest and highest height as properties. The surfaces are kept as
+3D meshes from OBJ and STL become models in 3D without an IFC file, one element per object (see [format.md](format.md)). Terrain
+models from LandXML do too when you switch on *As a 3D model* in the import step: each TIN surface becomes an element with its
+points, triangles and lowest and highest height as properties. The surfaces are kept as
 binary glTF with the dataset and drawn as a model from the server: the 3D view, highlighting, selections, hidden elements and the
 export to glTF work, while quantities, the IFC tools and the clash check in the app are not there. The file read is kept with the
 dataset and exported as *The original file*. Coordinates far from zero (a coordinate system's metres) are moved near zero before

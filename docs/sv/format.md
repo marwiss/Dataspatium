@@ -10,7 +10,7 @@ En shapefil i en mapp läses tillsammans med filerna bredvid den med samma namn:
 
 Under ytan står formaten som appen läser, grupperade efter vad de används till:
 
-- **Byggnadsmodeller och ritningar**: IFC, IFCZIP och DXF (slaget modell) och BCF-ärenden (en tabell med ärenden).
+- **Byggnadsmodeller och ritningar**: IFC, IFCZIP, DXF, OBJ och STL (slaget modell) och BCF-ärenden (en tabell med ärenden).
 - **Planer**: detaljplaner och översiktsplaner i GeoJSON och GeoPackage, arkivpaket med plan och en översiktsplan i flera filer
   (slaget plan).
 - **Geodata och kartor**: GeoJSON, GeoJSON Lines, TopoJSON, KML, KMZ, GPX, GML, CityJSON, LandXML, shapefile och GeoPackage (tabeller med
@@ -107,6 +107,13 @@ reguleringsplaner/kommuneplaner som GeoPackage (Rp-/Kp-tabeller). Känns igen p�
 **Byggnadsmodeller och ritningar** (slaget modell): IFC (`.ifc`, `.ifczip`; IFC2X3, IFC4, IFC4X3) och DXF. Originalfilen
 sparas; byggdelar, egenskaper och mängder blir tabeller, och DXF-ritningen blir SVG. Se [cad-bim.md](cad-bim.md).
 
+**3D-nät** (slaget modell): Wavefront OBJ (`.obj`) och STL (`.stl`, ASCII och binär) öppnas i 3D som modeller utan IFC, en byggdel
+per objekt: i OBJ per `o`, eller per grupp (`g`) när filen inte har objekt; i STL per `solid` (en binär fil är en byggdel). Ytor med
+fler än tre hörn delas i trianglar i sitt plan, och materialen som `usemtl` nämner står i kolumnen material (filen `.mtl` med
+färgerna läses inte). OBJ har Y uppåt och STL Z uppåt, och båda visas så. Formaten har inga enheter, så talen behålls som de är
+(STL från 3D-skrivare är ofta i millimeter). Filen sparas med datamängden och kan exporteras som originalet eller som glTF. Se
+[cad-bim.md](cad-bim.md#3d-nät-utan-ifc).
+
 ## Filer utan känd filändelse
 
 Filändelsen avgör som förut vilken läsare som tar filen. Saknas den, eller känner appen inte till den (en fil som heter
@@ -121,6 +128,7 @@ känns igen på innehållet när kännetecknet är säkert. Formaten prövas i d
 | Excel 97–2003, Access, shapefil | En OLE2-fil med strömmen `Workbook`; `Standard Jet DB` eller `Standard ACE DB`; filkod 9994 med version 1000 | `.xls`, `.mdb`, `.accdb`, `.shp` |
 | SPSS, Stata, SAS, Parquet, RData | `$FL2`, `<stata_dta>`, SAS-filens kännetecken, `HEADER RECORD` (transportfil), `PAR1` i båda ändar, `RDX3` | formatets ändelse |
 | IFC, DXF | `ISO-10303-21;` med en `FILE_SCHEMA` som är IFC; `0 SECTION 2 HEADER` (eller en annan sektion) | `.ifc`, `.dxf` |
+| OBJ, STL | Bara OBJ-satser (`v`, `f`, `o`, `g`, `usemtl` och liknande) med minst tre hörn; `solid` följt av `facet normal`; en binär STL på sin storlek (84 byte och 50 per triangel) | `.obj`, `.stl` |
 | JSON | `{` eller `[` som håller som JSON i hela den lästa början; GeoJSON, TopoJSON, JSON Lines och appens egna format (fältet `format`, till exempel `dataspatium-viz/1`) | `.json`, `.geojson`, `.topojson`, `.ndjson` |
 | XML, HTML | Rotelementet: KML, GPX, GraphML, GEXF, QGIS, LandXML, HTML, FODS och Excel 2003 XML; GML med objekt (en FeatureCollection eller objekt med `gml:id`); annan XML med XML-deklaration eller namnrymd (IDS nämns vid namn) | formatets ändelse (`.gml` för GML), annars `.xml` |
 | SQL, LaTeX, PC-Axis, Cypher | `CREATE TABLE` (efter `PRAGMA`, `BEGIN` och liknande), `\documentclass`, `CHARSET=` med `STUB=` eller `HEADING=`, `CREATE (:…)` | `.sql`, `.tex`, `.px`, `.cypher` |
@@ -141,7 +149,7 @@ Under *Klistra in* i Inhämta går det att klistra in vilken text som helst. For
 filändelse (se ovan), och vyn räknar upp vad appen känner igen, grupperat som listan under filytan och ur samma tabell som
 igenkänningen använder:
 
-- **Byggnadsmodeller och ritningar**: IFC (STEP-text med en `FILE_SCHEMA` som är IFC) och DXF.
+- **Byggnadsmodeller och ritningar**: IFC (STEP-text med en `FILE_SCHEMA` som är IFC), DXF, OBJ och STL (ASCII).
 - **Planer**: detaljplaner och översiktsplaner i GeoJSON.
 - **Geodata och kartor**: GeoJSON, TopoJSON, CityJSON, LandXML, KML, GPX, GML och QGIS-projekt.
 - **Tabeller**: CSV, TSV, FODS, Excel 2003 XML, JSON, JSON Lines, XML (också IDS, som läses som XML), tabeller i HTML och

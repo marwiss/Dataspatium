@@ -11,7 +11,7 @@ as files the app does not read.
 
 Under the area are the formats the app reads, grouped by what they are used for:
 
-- **Building models and drawings**: IFC, IFCZIP and DXF (the kind model) and BCF issues (a table of issues).
+- **Building models and drawings**: IFC, IFCZIP, DXF, OBJ and STL (the kind model) and BCF issues (a table of issues).
 - **Plans**: detailed and comprehensive plans in GeoJSON and GeoPackage, archive packages with a plan and a comprehensive plan in
   several files (the kind plan).
 - **Geodata and maps**: GeoJSON, GeoJSON Lines, TopoJSON, KML, KMZ, GPX, GML, CityJSON, LandXML, shapefile and GeoPackage (tables with
@@ -108,6 +108,13 @@ get the choice *The whole plan as a plan*. See [planer.md](planer.md).
 **Building models and drawings** (kind model): IFC (`.ifc`, `.ifczip`; IFC2X3, IFC4, IFC4X3) and DXF. The original file is
 kept; elements, properties and quantities become tables, and the DXF drawing becomes SVG. See [cad-bim.md](cad-bim.md).
 
+**3D meshes** (kind model): Wavefront OBJ (`.obj`) and STL (`.stl`, ASCII and binary) open in 3D as models without IFC, one element
+per object: in OBJ per `o`, or per group (`g`) when the file has no objects; in STL per `solid` (a binary file is one element).
+Faces with more than three corners are split into triangles in their plane, and the materials `usemtl` names are in the column
+material (the `.mtl` file with the colours is not read). OBJ has Y up and STL Z up, and both are shown so. The formats have no
+units, so the numbers are kept as they are (STL from 3D printers is often in millimetres). The file is kept with the dataset and
+can be exported as the original or as glTF. See [cad-bim.md](cad-bim.md#3d-meshes-without-ifc).
+
 ## Files without a known extension
 
 The file extension decides which reader takes a file, as before. When it is missing, or the app does not know it (a file
@@ -122,6 +129,7 @@ end), and the file is recognised by its contents when the signature is sure. The
 | Excel 97–2003, Access, shapefile | An OLE2 file with the stream `Workbook`; `Standard Jet DB` or `Standard ACE DB`; file code 9994 with version 1000 | `.xls`, `.mdb`, `.accdb`, `.shp` |
 | SPSS, Stata, SAS, Parquet, RData | `$FL2`, `<stata_dta>`, the SAS file's signature, `HEADER RECORD` (transport file), `PAR1` at both ends, `RDX3` | the format's extension |
 | IFC, DXF | `ISO-10303-21;` with a `FILE_SCHEMA` that is IFC; `0 SECTION 2 HEADER` (or another section) | `.ifc`, `.dxf` |
+| OBJ, STL | Only OBJ statements (`v`, `f`, `o`, `g`, `usemtl` and the like) with at least three vertices; `solid` followed by `facet normal`; a binary STL by its size (84 bytes and 50 per triangle) | `.obj`, `.stl` |
 | JSON | `{` or `[` that holds as JSON through the whole start that is read; GeoJSON, TopoJSON, JSON Lines and the app's own formats (the field `format`, for example `dataspatium-viz/1`) | `.json`, `.geojson`, `.topojson`, `.ndjson` |
 | XML, HTML | The root element: KML, GPX, GraphML, GEXF, QGIS, LandXML, HTML, FODS and Excel 2003 XML; GML with features (a FeatureCollection or features with `gml:id`); other XML with an XML declaration or a namespace (IDS is named) | the format's extension (`.gml` for GML), otherwise `.xml` |
 | SQL, LaTeX, PC-Axis, Cypher | `CREATE TABLE` (after `PRAGMA`, `BEGIN` and the like), `\documentclass`, `CHARSET=` with `STUB=` or `HEADING=`, `CREATE (:…)` | `.sql`, `.tex`, `.px`, `.cypher` |
@@ -143,7 +151,7 @@ Under *Paste* in Import any text can be pasted. The format is recognised in the 
 above), and the view lists what the app recognises, grouped as the list under the file area and from the same table that the
 recognition uses:
 
-- **Building models and drawings**: IFC (STEP text with a `FILE_SCHEMA` that is IFC) and DXF.
+- **Building models and drawings**: IFC (STEP text with a `FILE_SCHEMA` that is IFC), DXF, OBJ and STL (ASCII).
 - **Plans**: detailed and comprehensive plans in GeoJSON.
 - **Geodata and maps**: GeoJSON, TopoJSON, CityJSON, LandXML, KML, GPX, GML and QGIS projects.
 - **Tables**: CSV, TSV, FODS, Excel 2003 XML, JSON, JSON Lines, XML (IDS too, which is read as XML), tables in HTML and

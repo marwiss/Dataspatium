@@ -485,6 +485,7 @@
       'src/io/importers/plan-delivery.js',
       'src/io/importers/graph.js',
       'src/io/importers/model.js',
+      'src/io/importers/mesh.js',
       'src/io/importers/qgis.js',
       'src/io/sniff.js',
       'src/io/datapackage.js',

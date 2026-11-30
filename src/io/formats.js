@@ -27,6 +27,8 @@
       { id: 'ifc', name: 'IFC', ext: ['ifc'], group: 'models', kind: 'model', importer: 'model', text: true },
       { id: 'ifczip', name: 'IFCZIP', ext: ['ifczip'], group: 'models', kind: 'model', importer: 'model' },
       { id: 'dxf', name: 'DXF', ext: ['dxf'], group: 'models', kind: 'model', importer: 'model', text: true },
+      { id: 'obj', name: 'OBJ', ext: ['obj'], group: 'models', kind: 'model', importer: 'mesh', text: true },
+      { id: 'stl', name: 'STL', ext: ['stl'], group: 'models', kind: 'model', importer: 'mesh', text: true },
       { id: 'bcf', nameKey: 'import.formats.bcf', ext: ['bcf', 'bcfzip'], group: 'models', kind: 'table', importer: 'bcf' },
       { id: 'planjson', nameKey: 'import.formats.planjson', ext: ['geojson', 'json'], group: 'plans', kind: 'plan', importer: 'detaljplan', text: true, content: true },
       { id: 'plangpkg', nameKey: 'import.formats.plangpkg', ext: ['gpkg'], group: 'plans', kind: 'plan', importer: 'sqlite', content: true },

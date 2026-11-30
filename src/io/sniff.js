@@ -7,8 +7,8 @@
  *
  * Only sure signatures count. The order: binary signatures at fixed places first (SQLite and GeoPackage, ZIP by its entries,
  * PDF, TIFF, PNG, JPEG, GIF, WebP, BMP, AVIF, OLE2 with a workbook, Access, shapefile, SPSS, Stata, SAS, SAS transport,
- * Parquet, RData), then text (IFC with its FILE_SCHEMA, DXF, JSON that parses on the head with GeoJSON, TopoJSON and the
- * app's own `format`, XML and HTML by the root element, SQL script, LaTeX, PC-Axis, Cypher, Markdown) and last a table with the
+ * Parquet, RData, binary STL by its size), then text (IFC with its FILE_SCHEMA, DXF, JSON that parses on the head with GeoJSON, TopoJSON and the
+ * app's own `format`, XML and HTML by the root element, ASCII STL, Wavefront OBJ, SQL script, LaTeX, PC-Axis, Cypher, Markdown) and last a table with the
  * same number of delimiters on every line. Anything else gives null, and the file keeps today's way. A pasted text in Inhämta is
  * recognised the same way (TEXT lists what a text can be).
  */
@@ -137,6 +137,8 @@
       if (/^HEADER RECORD\*{7}LIB(RARY|V8) HEADER RECORD!{7}/.test(ascii(b, 0, 48))) return hit('xpt', 'SAS XPORT');
       if (ascii(b, 0, 4) === 'PAR1' && file.size >= 12) return ascii(await bytesOf(file, file.size - 4, file.size), 0, 4) === 'PAR1' ? hit('parquet', 'Parquet') : null;
       if (/^RD[AX][23]\n/.test(ascii(b, 0, 5))) return hit('rdata', 'RData');
+      // A binary STL: a header of 80 bytes, a count, and 50 bytes per triangle (its header may begin with "solid" as an ASCII one).
+      if (file.size >= 134 && file.size === 84 + 50 * u32(b, 80)) return hit('stl', 'STL', 'model/stl');
       return undefined;
     }
 
@@ -258,6 +260,19 @@
       return hit('xml', `XML (${root.local})`, 'application/xml');
     }
 
+    /** A Wavefront OBJ: only its statements on the lines read, among them at least three vertices of three numbers. */
+    function objKind(t, complete) {
+      const lines = t.split(/\r\n|\n|\r/);
+      if (!complete) lines.pop();
+      let vertices = 0;
+      for (const raw of lines.slice(0, 2000)) {
+        const line = raw.trim();
+        if (!line || line[0] === '#') continue;
+        if (!/^(v|vt|vn|vp|f|l|p|o|g|s|usemtl|mtllib)(\s|$)/.test(line)) return null;
+        if (/^v\s+[-+]?[\d.]+(e[-+]?\d+)?\s+[-+]?[\d.]+(e[-+]?\d+)?\s+[-+]?[\d.]+/i.test(line)) vertices++;
+      }
+      return vertices >= 3 ? hit('obj', 'OBJ', 'model/obj') : null;
+    }
     const SQL_LEAD = /\s+|--[^\n]*(\n|$)|\/\*[\s\S]*?\*\/;?|(PRAGMA|SET|DROP\s+TABLE|BEGIN(\s+TRANSACTION)?)\b[^;]*;/iy;
     /** A SQL script (a database dump): statements the importer passes over, then CREATE TABLE, VIEW or INDEX. */
     function sqlKind(t) {
@@ -325,6 +340,9 @@
       if (/^(999\r?\n[^\r\n]*\r?\n\s*)*0\r?\n\s*SECTION\s*\r?\n\s*2\r?\n\s*(HEADER|CLASSES|TABLES|BLOCKS|ENTITIES|OBJECTS)\s*\r?\n/.test(s)) return hit('dxf', 'DXF');
       if (s[0] === '{' || s[0] === '[') { const json = jsonKind(s, complete); if (json) return json; }
       if (s[0] === '<') { const xml = xmlKind(s); if (xml) return xml; }
+      if (/^solid\b[^\n]*\r?\n\s*(facet\s+normal|endsolid)\b/i.test(s)) return hit('stl', 'STL', 'model/stl');
+      const obj = objKind(s, complete);
+      if (obj) return obj;
       const sql = sqlKind(s);
       if (sql) return sql;
       if (/^(%[^\n]*\n\s*)*\\documentclass\b/.test(s)) return hit('tex', 'LaTeX', 'application/x-tex');
@@ -360,7 +378,7 @@
      * names the formats of io/formats that a text is recognised as (pasted), and tests/sniff.test.js keeps the two the same. IDS
      * is XML here.
      */
-    const TEXT = ['ifc', 'dxf', 'ndjson', 'topojson', 'geojson', 'json', 'html', 'kml', 'gpx', 'graphml', 'gexf', 'qgs', 'landxml', 'fods', 'excelxml', 'gml', 'xml', 'sql', 'tex', 'px', 'cypher', 'md', 'csv', 'tsv'];
+    const TEXT = ['ifc', 'dxf', 'ndjson', 'topojson', 'geojson', 'json', 'html', 'kml', 'gpx', 'graphml', 'gexf', 'qgs', 'landxml', 'fods', 'excelxml', 'gml', 'xml', 'stl', 'obj', 'sql', 'tex', 'px', 'cypher', 'md', 'csv', 'tsv'];
 
     return { sniff, isText, HEAD, TEXT };
   });
