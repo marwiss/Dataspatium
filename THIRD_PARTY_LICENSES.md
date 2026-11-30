@@ -2196,7 +2196,7 @@ SOFTWARE.
 
 - Licens: BSD-2-Clause
 - Webbplats: https://leafletjs.com/
-- Not: Leaflet 1.9 is the last series shipped as a classic script with the global L (2.0 is ES modules only). The app's own maps draw with OpenLayers (B-90); Leaflet stays for published HTML, where the text copies (leaflet-inline.*) are inlined. The plain leaflet.js and leaflet.css are no longer loaded by the app. Points are drawn as circle markers, so the default marker images are not needed.
+- Not: Leaflet 1.9 is the last series shipped as a classic script with the global L (2.0 is ES modules only). The app's own maps draw with OpenLayers (B-90); Leaflet stays only for published HTML, where the text copies (leaflet-inline.*) are inlined. The plain leaflet.js and leaflet.css were removed (F161 a). Points are drawn as circle markers, so the default marker images are not needed.
 
 ```text
 BSD 2-Clause License
