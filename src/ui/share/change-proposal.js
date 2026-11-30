@@ -196,9 +196,7 @@
         if (mine.kind === 'file') {
           return h('div', { class: 'dm-stack-sm', 'data-ai-conflicts': String(mine.details.length), 'data-ai-conflicts-file': '' },
             h('strong', { class: 'dm-small', text: t('ai.change.conflict.title') }),
-            h('ul', { class: 'dm-list dm-xs' }, mine.details.slice(0, 100).map((d, i) => h('li', { class: 'dm-small', 'data-ai-conflict': String(i), text: t('ai.change.conflict.line', { key: String(d.key || ''), base: conflictValue(d.base), theirs: conflictValue(d.theirs), ours: conflictValue(d.ours), n: String(d.version_index || '–') })
-              // The server's ifc3way engine: kept, the changed instance would share its GlobalId with what the deleting side added (SA-257).
-              + (Array.isArray(d.duplicate_if_kept) && d.duplicate_if_kept.length ? ' ' + t('cde.merge.duplicate.kept', { guid: String(d.duplicate_if_kept[0].guid || ''), ids: d.duplicate_if_kept.map((x) => '#' + x.step_id).join(', '), who: t(d.duplicate_if_kept[0].side === 'ours' ? 'cde.merge.side.ours' : 'cde.merge.side.theirs', { latest: String(d.version_index || '–') }) }) : '') }))),
+            h('ul', { class: 'dm-list dm-xs' }, mine.details.slice(0, 100).map((d, i) => h('li', { class: 'dm-small', 'data-ai-conflict': String(i), text: conflictLine(d) }))),
             h('p', { class: 'dm-help dm-xs', text: t('ai.change.conflict.file') }));
         }
         return h('div', { class: 'dm-stack-sm', 'data-ai-conflicts': String(mine.details.length) },
@@ -209,7 +207,7 @@
             pick.value = mine.picks[i] || 'ours';
             pick.addEventListener('change', () => { mine.picks[i] = pick.value === 'theirs' ? 'theirs' : 'ours'; });
             return h('div', { class: 'dm-row-wrap', 'data-ai-conflict': String(i) },
-              h('span', { class: 'dm-small dm-grow', text: t('ai.change.conflict.line', { key: String(d.key || ''), base: conflictValue(d.base), theirs: conflictValue(d.theirs), ours: conflictValue(d.ours), n: String(d.version_index || '–') }) }), pick,
+              h('span', { class: 'dm-small dm-grow', text: conflictLine(d) }), pick,
               wholeConflict(d) ? h('span', { class: 'dm-help dm-xs', 'data-ai-conflict-whole': String(i), text: t('ai.change.conflict.whole') }) : null);
           }),
           h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('ai.change.conflict.resend'), icon: 'refresh-cw', size: 'sm', loading: s.approvingServer, disabled: busy(), title: t('ai.change.conflict.resend.hint'), 'data-ai-conflict-resend': '', onClick: () => resolve() })));
@@ -246,6 +244,17 @@
         return JSON.stringify(v).slice(0, 60);
       }
       return String(v);
+    }
+    /**
+     * A collision of the server in words: the key with base's, the latest version's and the proposal's value, and under Dataregium's
+     * ifc3way engine (SA-257) the deleting side's instances the changed one would share its GlobalId with if it were kept.
+     * @param {any} d an entry of conflict_details
+     */
+    function conflictLine(d) {
+      let text = t('ai.change.conflict.line', { key: String(d.key || ''), base: conflictValue(d.base), theirs: conflictValue(d.theirs), ours: conflictValue(d.ours), n: String(d.version_index || '–') });
+      const twins = Array.isArray(d.duplicate_if_kept) ? d.duplicate_if_kept.filter((x) => x && x.step_id !== undefined) : [];
+      if (twins.length) text += ' ' + t('cde.merge.duplicate.kept', { guid: String(twins[0].guid || ''), ids: twins.map((x) => '#' + x.step_id).join(', '), who: t(twins[0].side === 'ours' ? 'cde.merge.side.ours' : 'cde.merge.side.theirs', { latest: String(d.version_index || '–') }) });
+      return text;
     }
     /**
      * A collision on a whole instance (Dataregium's `#<step>` without an attribute): it was deleted or changed class in the latest
