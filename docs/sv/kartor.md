@@ -140,7 +140,8 @@ koordinatsystem, till exempel SWEREF 99 TM, listas men kan inte visas, och dialo
 i och visas i kartans hörn som ren text. Tjänster som kräver inloggning eller nyckel stöds inte än. I en plan som visas i
 sitt eget system kan bakgrunden bara komma från en WMS-tjänst.
 
-Inspektören visar teckenförklaringen och det objekt du klickat på. Kartvyn exporteras till SVG, PNG och PDF, körs i
+Kartan till höger har samma kontroller som kartan i Bearbeta: zoomknapparna med *Anpassa till alla lager* bredvid, norrpilen,
+skalstocken och etiketten när pekaren vilar på ett objekt. Inspektören visar teckenförklaringen och det objekt du klickat på. Kartvyn exporteras till SVG, PNG och PDF, körs i
 batch per grupp, blir PowerPoint och kan läggas in i dokumentmallar med `{{diagram "Namn"}}`. Exporten ritar lagren
 utan bakgrundskarta. I dashboards, presentationer och publicerad HTML är kartan interaktiv; publicerad HTML får
 Leaflet inbäddat och objekten som GeoJSON, och bakgrundskartan hämtas då av läsarens webbläsare.

@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * A map chart (viz/leaflet's definition `chart.map`) drawn live in OpenLayers (B-90 step 2): the map views of Bearbeta, for
- * geodata (ui/bearbeta/map-view) and for the kind `layers` (ui/bearbeta/layers-view). The layers are read and styled by viz/leaflet
+ * geodata (ui/bearbeta/map-view) and for the kind `layers` (ui/bearbeta/layers-view), Visualisera's map views (ui/viz/map-panel,
+ * and viz/render for the gallery, dashboards and presentations) and the small maps elsewhere (the place of a new building,
+ * Geodataportalen's WMS). The layers are read and styled by viz/leaflet
  * (`prepare`: features in WGS 84, colours from the tokens), drawn in Web Mercator or in a grid the app reads (`def.crs`), over the
  * background map, the service layers (WMS, OGC API – Tiles) and a raster's pictures, each after the consent viz/leaflet asks
  * (viz/ol). Large layers are VectorImage. The map has viz/ol's controls (zoom with *Anpassa till alla lager*, the north arrow, the
@@ -10,7 +12,8 @@
  *
  * Clicks and tooltips go through one place: a layer that carries `dmPick(feature, event, layer)` is clicked, one that carries
  * `dmLabel(feature)` shows that text as a tooltip (as text, never as markup); the map's own layers, the views' layers and the other
- * datasets drawn over the map (ui/viz/map-overlays) use the same. Export, thumbnails and published HTML stay with viz/leaflet.
+ * datasets drawn over the map (ui/viz/map-overlays) use the same. Export, thumbnails and published HTML stay with viz/leaflet: the
+ * handle's `svg` and `png` draw the layers headless there, without tiles.
  */
 (function () {
   'use strict';
@@ -45,8 +48,10 @@
      * @param {HTMLElement} el
      * @param {any} chart a chart of kind map
      * @param {{interactive?: boolean, extraFilters?: any[], onSelect?: (sel: {layer: any, properties: any, geometry: any}) => void,
-     *   onFit?: () => void, tileFactory?: Function, noTiles?: boolean, fitMaxZoom?: number}} [options] `onFit` is what the fit button
-     *   and the view bar do (the view's fit, with the datasets over the map); `fitMaxZoom` the closest a fit comes (Web Mercator's zoom)
+     *   onFit?: () => void, tileFactory?: Function, noTiles?: boolean, fitMaxZoom?: number, height?: number|string, sized?: boolean}} [options]
+     *   `onFit` is what the fit button and the view bar do (the view's fit, with the datasets over the map); `fitMaxZoom` the closest
+     *   a fit comes (Web Mercator's zoom); `height` the element's height in pixels, else the definition's when `sized` (a chart in
+     *   Visualisera), else the element's own (a map view that fills its place)
      */
     async function create(el, chart, options = {}) {
       const ol = await olMod.ensure();
@@ -65,6 +70,8 @@
 
       el.classList.add('dm-ol', 'dm-ol-map');
       el.tabIndex = 0;
+      if (options.height) el.style.height = leaflet.heightOf(options.height) + 'px';
+      else if (options.sized && def.height) el.style.height = leaflet.heightOf(def.height) + 'px';
       const view = new ol.View({ projection: proj, center: toMap([15, 62]), resolution: grid ? 2048 : 9783.94, constrainResolution: false, enableRotation: false, maxResolution: grid ? 8192 : MERCATOR_MAX, minResolution: 0.05 });
       const onFit = () => (options.onFit ? options.onFit() : fit());
       const ctl = olMod.controls(el, view, { fit: onFit, attr: 'map' });
@@ -226,6 +233,9 @@
           return n;
         },
         /** The view as Leaflet keeps one ({center: [lat, lon], zoom}), for a chart saved from the map. */
+        /** The layers as SVG or PNG at the element's size, drawn headless by viz/leaflet (no tiles). */
+        svg: async () => leaflet.drawSvg(prepared, def, { width: el.clientWidth || 800, height: el.clientHeight || 480 }),
+        png: async (scale = 2) => leaflet.drawPng(prepared, def, { width: el.clientWidth || 800, height: el.clientHeight || 480, scale }),
         view: () => { const c = ol.proj.toLonLat(view.getCenter(), proj); return { center: [Math.round(c[1] * 1e5) / 1e5, Math.round(c[0] * 1e5) / 1e5], zoom: Math.round(grid ? Math.log2(8192 / view.getResolution()) : view.getZoom()) }; },
         finalize() { map.setTarget(undefined); el.classList.remove('dm-ol', 'dm-ol-map'); el.replaceChildren(); el.style.cursor = ''; /** @type {any} */ (el)._dmMap = null; },
       };

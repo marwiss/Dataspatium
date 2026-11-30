@@ -627,7 +627,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/visualisera.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 16625,
+  "size": 16686,
   "library": "dataspatium"
  },
  "docs/sv/anteckningsbok.md": {
@@ -687,7 +687,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/kartor.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 24548,
+  "size": 24736,
   "library": "dataspatium"
  },
  "docs/sv/raster.md": {
@@ -1641,7 +1641,7 @@ Dataspatium.assets.addEntries({
  "docs/en/visualisera.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 16463,
+  "size": 16530,
   "library": "dataspatium"
  },
  "docs/en/anteckningsbok.md": {
@@ -1701,7 +1701,7 @@ Dataspatium.assets.addEntries({
  "docs/en/kartor.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 24609,
+  "size": 24808,
   "library": "dataspatium"
  },
  "docs/en/raster.md": {

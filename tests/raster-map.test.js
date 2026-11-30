@@ -256,14 +256,16 @@
       const card = /** @type {HTMLElement} */ (await waitFor(() => mount.querySelector('[data-map-layer-raster]'), 3000, 'the raster\'s card'));
       assert.ok(chart.map.layers.length === 1 && chart.map.layers[0].kind === 'raster' && chart.map.layers[0].datasetId === meta.id, JSON.stringify(chart.map.layers));
       assert.ok(card.textContent.includes(t('map.layer.raster.note')), 'what the raster is and where it goes');
-      const img = /** @type {HTMLElement} */ (await waitFor(() => mount.querySelector('.dm-map-preview .leaflet-tile-pane img.dm-raster-image'), 8000, 'the picture on the live map'));
+      // The raster's picture on the live map (OpenLayers, viz/ol-map): an image layer under the features.
+      const rasterLayers = () => { const m = /** @type {any} */ (mount.querySelector('.dm-map-preview.dm-ol')); return m && m._dmMap ? m._dmMap.getLayers().getArray().filter((l) => l.getClassName && l.getClassName() === 'dm-ol-raster') : []; };
+      const img = (await waitFor(() => rasterLayers()[0], 8000, 'the picture on the live map'));
       const opacity = /** @type {any} */ (Array.from(card.querySelectorAll('dm-input')).find((i) => i.getAttribute('label') === t('map.style.opacity')));
       const field = opacity.querySelector('input');
       assert.equal(field.value, '1', 'opaque at first');
       field.value = '0.4';
       field.dispatchEvent(new Event('change', { bubbles: true }));
       assert.equal(chart.map.layers[0].style.opacity, 0.4, 'kept in the map view');
-      assert.ok(img.isConnected && img.style.opacity === '0.4', 'the live map follows without being drawn again');
+      assert.ok(rasterLayers()[0] === img && img.getOpacity() === 0.4, 'the live map follows without being drawn again');
     } finally { made.destroy(); mount.remove(); }
     // The suggestion for a raster is its own map: its pictures and the outlines of its files.
     const list = await suggest.forDataset(await datasets.get(meta.id));
@@ -279,7 +281,7 @@
         shell.store.set({ openChartId: record.id });
         shell.activate('visualisera');
         await waitFor(() => root.querySelector('[data-map-layer-raster]'), 8000, 'the raster layer in the map view');
-        await waitFor(() => root.querySelector('.dm-map-preview .leaflet-tile-pane img.dm-raster-image'), 8000, 'the picture in the map view');
+        await waitFor(() => { const m = /** @type {any} */ (root.querySelector('.dm-map-preview.dm-ol')); return m && m._dmMap && m._dmMap.getLayers().getArray().some((l) => l.getClassName && l.getClassName() === 'dm-ol-raster'); }, 8000, 'the picture in the map view');
       });
     } finally { await charts.remove(record.id).catch(() => {}); }
     return 'ok';

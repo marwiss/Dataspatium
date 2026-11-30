@@ -4,14 +4,14 @@
  * Map charts in Visualisera: layers from datasets with geometry or coordinates and from the bundled boundaries,
  * colours by category or class, labels, a background map after consent (OpenStreetMap, an orthophoto, an XYZ template,
  * a WMS or OGC API – Tiles), WMS and tile layers and rasters' pictures under the features, the saved view; the live map on the right
- * with a click showing a feature's attributes in the inspector. Export and thumbnails are drawn headless by
+ * in OpenLayers (viz/ol-map) with a click showing a feature's attributes in the inspector. Export and thumbnails are drawn headless by
  * viz/leaflet (no tiles). Sweden's orthophoto is read for the map's view when the person chooses it or asks for the view,
  * never when a saved map view is opened; the image is not part of the map view, but it can be kept as a raster.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/viz/map-panel', ['ui/base', 'ui/basic', 'viz/leaflet', 'data/datasets', 'data/boundaries', 'data/kinds', 'ui/viz/basemap-choice', 'ui/viz/tiles-dialog', 'platform/tier'], (base, basic, leaflet, datasets, boundaries, kinds, basemapChoice, tilesDialog, tier) => {
+  D.define('ui/viz/map-panel', ['ui/base', 'ui/basic', 'viz/leaflet', 'viz/ol-map', 'data/datasets', 'data/boundaries', 'data/kinds', 'ui/viz/basemap-choice', 'ui/viz/tiles-dialog', 'platform/tier'], (base, basic, leaflet, olMap, datasets, boundaries, kinds, basemapChoice, tilesDialog, tier) => {
     const { h, t, i18n, replace } = base;
     const MODES = ['none', 'category', 'graduated'];
 
@@ -73,7 +73,7 @@
         preview.replaceChildren();
         preview.classList.add('dm-rendering');
         try {
-          const hd = await leaflet.render(preview, chart, { onSelect: (sel) => { selected = sel; if (options.onInspect) options.onInspect(); } });
+          const hd = await olMap.create(preview, chart, { sized: true, onSelect: (sel) => { selected = sel; if (options.onInspect) options.onInspect(); } });
           if (my !== seq) { hd.finalize(); return; }
           handle = hd; legend = hd.legend;
           const parts = [t('viz.rows.used', { rows: i18n.formatNumber(hd.info.rows), total: i18n.formatNumber(hd.info.total) })];

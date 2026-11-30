@@ -600,7 +600,7 @@
       chartId = (await charts.save(chart)).id;
       shell.store.set({ openChartId: chartId });
       shell.activate('visualisera');
-      await assertLayerVisible(assert, await waitFor(() => root.querySelector('.dm-map-preview.leaflet-container .leaflet-overlay-pane canvas'), 8000, 'map in Visualisera'), 'Visualisera');
+      await assertLayerVisible(assert, await waitFor(() => root.querySelector('.dm-map-preview.dm-ol .dm-ol-features canvas'), 8000, 'map in Visualisera'), 'Visualisera');
       assert.ok(root.querySelector('.dm-map-layer'), 'layer card');
       await waitFor(() => root.querySelectorAll('.dm-right .dm-map-legend-list li').length === 2, 5000, 'legend with two categories in the inspector');
       // Inhämta: a QGIS project with its data file becomes a map view.
@@ -697,6 +697,55 @@
       globalThis.Worker = RealWorker; globalThis.fetch = realFetch; XMLHttpRequest.prototype.open = realOpen;
       if (view) view.destroy();
       box.remove(); root.remove();
+    }
+    return 'ok';
+  }, 60000);
+
+  test('map chart: Visualisera draws its map views in OpenLayers without a Blob worker or a lookup over the net, at the chart\'s height, with a click in the inspector, and the export stays headless', async (assert) => {
+    const meta = await datasets.create({ name: 'OL-karta i Visualisera', columns: [{ name: 'namn', type: 'text' }, { name: 'geometry', type: 'text' }], rows: [['Ruta', JSON.stringify(square(17, 59, 0.5))]] });
+    created.push(meta.id);
+    const chart = charts.create('map', meta, 'OL-kartvy');
+    chart.map = leaflet.defaultMap(await datasets.columns(meta.id), meta);
+    chart.map.height = 300;
+    const ol = await D.require('viz/ol').ensure();
+    const RealWorker = globalThis.Worker; const realFetch = globalThis.fetch; const realOpen = XMLHttpRequest.prototype.open;
+    const workers = []; const requests = [];
+    const inOl = () => /vendor\/ol\/ol\.js/.test(String(new Error().stack || ''));
+    /** @type {any} */ (globalThis).Worker = class extends RealWorker { constructor(url, opts) { const own = inOl(); super(url, opts); if (own) workers.push(String(url)); } };
+    globalThis.fetch = function (url) { requests.push(String(url)); return realFetch.apply(this, arguments); };
+    XMLHttpRequest.prototype.open = function (method, url) { requests.push(String(url)); return realOpen.apply(this, arguments); };
+    const el = host(600, 400);
+    el.style.height = '';
+    const mount = document.createElement('div');
+    mount.style.cssText = 'position:absolute; left:-10000px; width:1000px; height:800px;';
+    document.body.appendChild(mount);
+    let panel = null;
+    try {
+      // viz/render (the gallery, dashboards, presentations): an OpenLayers map at the chart's height, its export drawn headless.
+      const picked = [];
+      const hd = await D.require('viz/render').renderInto(chart, el, { onSelect: (sel) => picked.push(sel) });
+      assert.ok(el._dmMap instanceof ol.Map && el.classList.contains('dm-ol'), 'an OpenLayers map');
+      assert.equal(el.style.height, '300px', 'at the chart\'s height');
+      assert.ok(hd.legend.length === 1 && hd.info.rows === 1, 'its legend and facts');
+      const svg = await hd.svg();
+      assert.ok(/<svg[^>]*width="600"/.test(svg) && /<path/.test(svg) && !/<image/.test(svg), 'the export is the layers, drawn headless');
+      const layer = el._dmMap.getLayers().getArray().find((l) => l.getClassName && l.getClassName() === 'dm-ol-features');
+      olh.pick(layer, olh.featuresOf(layer)[0]);
+      assert.equal(picked.length === 1 && picked[0].properties.namn, 'Ruta', 'a click tells the chart\'s view');
+      hd.finalize();
+      assert.ok(!el._dmMap && !el.querySelector('.ol-viewport'), 'taken down');
+      // The map panel: its live map in OpenLayers, at the chart's height.
+      panel = D.require('ui/viz/map-panel').create({ chart, columns: await datasets.columns(meta.id), onChange() {}, log() {}, onInspect() {} });
+      mount.appendChild(panel.el);
+      const live = await waitFor(() => { const m = /** @type {any} */ (mount.querySelector('.dm-map-preview.dm-ol')); return m && m._dmMap ? m : null; }, 8000, 'the live map');
+      assert.equal(live.style.height, '300px', 'the panel\'s map at the chart\'s height');
+      await assertLayerVisible(assert, await waitFor(() => live.querySelector('.dm-ol-features canvas'), 5000, 'the features'), 'map panel');
+      assert.equal(workers.length, 0, 'no worker made: ' + workers.join(', '));
+      assert.ok(!requests.some((u) => /maptiler|epsg\.io|spatialreference|\/epsg\//i.test(u)), 'no lookup of a code: ' + requests.join(', '));
+    } finally {
+      globalThis.Worker = RealWorker; globalThis.fetch = realFetch; XMLHttpRequest.prototype.open = realOpen;
+      if (panel) panel.destroy();
+      el.remove(); mount.remove();
     }
     return 'ok';
   }, 60000);

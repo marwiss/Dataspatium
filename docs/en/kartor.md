@@ -142,7 +142,8 @@ listed but cannot be shown, and the dialog says why. The service's attribution i
 as plain text. Services that need a login or a key are not supported yet. On a plan shown in its own system the background
 can only come from a WMS service.
 
-The inspector shows the legend and the feature you clicked. A map view exports to SVG, PNG and PDF, runs in batch per
+The map on the right has the same controls as the map in Process: the zoom buttons with *Fit to all layers* beside them, the
+north arrow, the scale and the label when the pointer rests on a feature. The inspector shows the legend and the feature you clicked. A map view exports to SVG, PNG and PDF, runs in batch per
 group, becomes PowerPoint and can be placed in document templates with `{{diagram "Name"}}`. Exports draw the layers
 without the background map. In dashboards, presentations and published HTML the map is interactive; published HTML
 gets Leaflet embedded and the features as GeoJSON, and the background map is then fetched by the reader's browser.

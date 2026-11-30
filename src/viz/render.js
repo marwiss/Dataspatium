@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/render', ['viz/vega-builder', 'viz/vega-render', 'viz/d3-templates', 'viz/data', 'viz/export', 'viz/theme', 'data/boundaries', 'data/datasets', 'viz/leaflet', 'viz/graph-draw', 'viz/model-draw', 'platform/tier'], (builder, vegaRender, d3t, vizData, vizExport, theme, basemaps, datasets, leaflet, graphDraw, modelDraw, tier) => {
+  D.define('viz/render', ['viz/vega-builder', 'viz/vega-render', 'viz/d3-templates', 'viz/data', 'viz/export', 'viz/theme', 'data/boundaries', 'data/datasets', 'viz/leaflet', 'viz/ol-map', 'viz/graph-draw', 'viz/model-draw', 'platform/tier'], (builder, vegaRender, d3t, vizData, vizExport, theme, basemaps, datasets, leaflet, olMap, graphDraw, modelDraw, tier) => {
     /** Data for a Vega chart: rows plus the spec built for them. */
     async function prepareVega(chart, options = {}) {
       const meta = await datasets.get(chart.datasetId);
@@ -75,9 +75,9 @@
         return { kind: 'd3', info: { rows: prep.data.rows.length, total: prep.data.total, truncated: prep.data.truncated }, svg: async () => text(), png: async (scale = 2) => vizExport.svgToPng(text(), { scale }), finalize: () => {} };
       }
       if (chart.kind === 'map') {
-        // An interactive Leaflet map; its export functions draw the layers headless.
+        // An interactive map in OpenLayers (viz/ol-map); its export functions draw the layers headless (viz/leaflet).
         container.replaceChildren();
-        const hd = await leaflet.render(container, chart, { height: options.height, extraFilters: options.extraFilters, onSelect: options.onSelect });
+        const hd = await olMap.create(container, chart, { height: options.height, sized: true, extraFilters: options.extraFilters, onSelect: options.onSelect });
         return { kind: 'map', info: hd.info, svg: hd.svg, png: hd.png, finalize: hd.finalize, map: hd.map, legend: hd.legend };
       }
       if (chart.kind === 'graph') {
