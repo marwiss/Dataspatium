@@ -226,13 +226,36 @@
     }
     if (out.hasCache) assert.ok(out.fetches.cacheAdd === text('Cache.add') && out.refusedUrls.includes('http://127.0.0.1:9/cache'), 'Cache.add refused: ' + out.fetches.cacheAdd);
     assert.deepEqual(out.refusedBy, Object.assign({ XMLHttpRequest: 3, importScripts: 2, fetch: 5 }, out.hasCache ? { 'Cache.add': 1 } : {}), 'the refusals are recorded');
-    const plain = await askWorker({ namespace: 'tests-net', source: D.workers.functionSource(dataspatiumNetProbeWorker) });
+    const plain = await askWorker({ namespace: 'tests-net', source: D.workers.functionSource(dataspatiumNetProbeWorker), net: 'open' });
     assert.ok(plain.types.WebSocket === 'function' && plain.types.Worker === 'function' && plain.types.indexedDB === 'object' && plain.assigned === 'function', 'without net the constructors and IndexedDB stay: ' + JSON.stringify(plain.types));
     assert.ok(/^string false false/.test(plain.navigator), 'without net the real navigator stays: ' + plain.navigator);
     assert.equal(plain.nativeFetches, plain.fetchLevels - 1, 'without net only self.fetch is the shim\'s');
     assert.equal(plain.asset, '200 hej');
-    assert.deepEqual(plain.refusedBy, {}, 'nothing refused without net');
+    assert.deepEqual(plain.refusedBy, {}, 'nothing refused with net open');
     return 'none refuses ' + out.refusedUrls.length + '; fetch found on ' + plain.fetchLevels + ' levels, indexedDB on ' + plain.under.indexedDB.split(' ').length + ' (plain)';
+  }, 30000);
+
+  test('workers: a worker without a net of its own is closed from the start (IB-01): the same refusals as net none, in the app\'s words, and every worker of the app that runs is closed or asks', async (assert) => {
+    D.workers.provider('tests-net', { initial: async () => [{ name: 'tests-net/a.txt', kind: 'text', data: 'hej' }] });
+    let policy = '';
+    const out = await askWorker({ namespace: 'tests-net', source: D.workers.functionSource(dataspatiumNetProbeWorker) }, () => { policy = D.workers.list().map((w) => w.dmNetPolicy).pop(); });
+    assert.equal(policy, 'none', 'the worker says it is closed');
+    for (const k of Object.keys(out.types)) assert.equal(out.types[k], 'undefined', 'by default: ' + k);
+    assert.equal(out.asset, '200 hej', 'its assets still load');
+    assert.equal(out.sync, D.t('workers.net.blocked').replace('{api}', 'XMLHttpRequest'), 'refused in the app\'s words');
+    assert.ok(out.refusedBy.fetch >= 5 && out.refusedBy.importScripts === 2, 'fetch and importScripts refused: ' + JSON.stringify(out.refusedBy));
+    const odd = await askWorker({ namespace: 'tests-net', source: D.workers.functionSource(dataspatiumNetProbeWorker), net: /** @type {any} */ ('anything') }, () => { policy = D.workers.list().map((w) => w.dmNetPolicy).pop(); });
+    assert.equal(policy, 'none', 'an unknown net closes too');
+    assert.equal(odd.types.WebSocket, 'undefined');
+    // The app's own workers that run in the suite (SQLite for every dataset, and what the tests before this one started).
+    const sqlite = new (D.require('engines/sqlite').SqliteEngine)();
+    await sqlite.start();
+    try {
+      const running = D.workers.list().filter((w) => w.dmNetPolicy !== undefined);
+      assert.ok(running.includes(sqlite.worker) && sqlite.worker.dmNetPolicy === 'none', 'SQLite runs closed');
+      for (const w of running) assert.ok(w.dmNetPolicy === 'none' || (w.dmNetPolicy === 'fetch' && (w.dmNamespace || 'pyodide') === 'pyodide'), `${w.dmNamespace || '?'} is closed: ${w.dmNetPolicy}`);
+      return running.map((w) => `${w.dmNamespace}:${w.dmNetPolicy}`).join(', ');
+    } finally { sqlite.terminate(); }
   }, 30000);
 
   /** Runs under net 'fetch': tries to answer its own question about the internet, and to ask about another address. */

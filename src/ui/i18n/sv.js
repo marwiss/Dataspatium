@@ -2157,6 +2157,7 @@
     'analysera.stopping': 'Avbryter R-koden …',
     'analysera.restart.hint': 'Startar en ny R-session. När appen öppnas från en mapp (file://) går R-kod inte att avbryta; kör appen från en webbserver för att kunna avbryta i stället för att starta om.',
     'r.interrupted': 'Avbrutet.',
+    'workers.net.blocked': 'Den här delen av appen har ingen internetåtkomst ({api}).',
     'r.net.blocked': 'R i Dataspatium har ingen internetåtkomst; hämta data under Inhämta.',
     'r.js.blocked': 'R i Dataspatium kör inte JavaScript i sidan (webr::eval_js med await = TRUE).',
     'mode.soka': 'Söka',

@@ -162,16 +162,23 @@
   }
   globalThis.Worker = /** @type {any} */ (DataspatiumWorker);
 
+  /** The internet of a worker: closed ('none') unless it is asked about per address ('fetch') or, explicitly, left open ('open'). */
+  const NETS = ['none', 'fetch', 'open'];
   /**
    * Create one of Dataspatium's own shimmed workers; `net`, `netText` and `redirectText` go to the shim (see platform/worker-shim).
-   * @param {{namespace: string, source: string, name?: string, net?: 'none'|'fetch', netText?: string, redirectText?: string}} options
+   * A worker has no internet unless it says so (IB-01): `net` is 'none' by default, and 'fetch' (Python) asks the main thread about
+   * each address. The worker carries its policy as `dmNetPolicy`, so that what runs can be listed.
+   * @param {{namespace: string, source: string, name?: string, net?: 'none'|'fetch'|'open', netText?: string, redirectText?: string}} options
    */
   function create(options) {
-    const config = { namespace: options.namespace, name: options.name || options.namespace, net: options.net, netText: options.netText, redirectText: options.redirectText };
+    const net = NETS.includes(String(options.net)) ? String(options.net) : 'none';
+    const netText = options.netText || (D.t ? D.t('workers.net.blocked') : undefined);
+    const config = { namespace: options.namespace, name: options.name || options.namespace, net, netText, redirectText: options.redirectText };
     const text = D.workerShim.buildWorkerSource(config, options.source);
     const url = URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
     const worker = /** @type {any} */ (new DataspatiumWorker(url, { name: options.name || options.namespace }));
     worker.dmBlobUrl = url;
+    worker.dmNetPolicy = net;
     return worker;
   }
 

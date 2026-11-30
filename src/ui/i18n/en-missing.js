@@ -136,6 +136,7 @@
     'github.merge.file.hint': 'The files cannot be merged instance by instance. The model here is unchanged and nothing was sent to GitHub. Fetch the file as it is on {branch}, make your changes there again and propose again.',
     'github.merge.failed': 'The model could not be merged with {branch} ({detail}), so nothing was sent to GitHub.',
     'github.merge.unknown': 'There is a file at {path} in {branch} already, and the app does not know which version of it the model builds on, so it was not merged. Check in the pull request\'s changes that nothing others have done is lost.',
+    'workers.net.blocked': 'This part of the app has no internet access ({api}).',
     'r.net.blocked': 'R in Dataspatium has no internet access; bring data in under Import.',
     'r.js.blocked': 'R in Dataspatium does not run JavaScript in the page (webr::eval_js with await = TRUE).',
     'datasets.tree.tools': 'Tools for datasets and folders',

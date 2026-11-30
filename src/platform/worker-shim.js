@@ -165,17 +165,19 @@ function dataspatiumMakeXHR(RealXHR, lookupSync, lookupAsync, assetName, mimeFor
 
 /**
  * Install the asset shim inside a worker. Standalone: safe to stringify.
- * `config.net` takes the internet away from the hosted code. With 'none' (R) fetch, XMLHttpRequest and importScripts refuse
+ * `config.net` takes the internet away from the hosted code, and 'none' is the default (IB-01): a worker without a `net` is closed
+ * from the start, and only 'fetch' (Python) or 'open' opens it. With 'none' fetch, XMLHttpRequest and importScripts refuse
  * every URL that is not an asset, a blob or a data URL (XMLHttpRequest serves assets only), and Cache.add refuses every URL;
  * WebSocket, WebSocketStream, WebTransport, EventSource, Worker, SharedWorker, BroadcastChannel, Notification, caches, indexedDB
  * and the legacy file system read as undefined, ignoring assignments, and navigator is a frozen copy of what the engines read.
  * 'fetch' (Python) is the same, except that fetch asks the main thread first, which asks for the user's consent
  * (platform/workers, the namespace's `net`), and that Worker and SharedWorker are stand-ins that start nothing.
  * `config.netText` is the message, in the user's language, with {api} for the refused interface, and `config.redirectText` the one
- * for a redirect that net 'fetch' does not follow, with {url}. Without `net` nothing changes.
+ * for a redirect that net 'fetch' does not follow, with {url}. Only with net 'open' does nothing change; no worker of the app's
+ * own uses it.
  * The checks call only built-ins taken before the hosted code runs, and fetch and importScripts replace the native ones on the
  * prototype too, so that code in the worker can neither bend a check nor reach around it.
- * @param {{namespace: string, name?: string, net?: 'none'|'fetch', netText?: string, redirectText?: string}} config
+ * @param {{namespace: string, name?: string, net?: 'none'|'fetch'|'open', netText?: string, redirectText?: string}} config
  * @param {typeof dataspatiumMakeXHR} makeXHR
  */
 function dataspatiumWorkerShim(config, makeXHR) {
@@ -198,7 +200,7 @@ function dataspatiumWorkerShim(config, makeXHR) {
   var messageData = getter(MessageEvent.prototype, 'data');
   // isTrusted is an own, unforgeable property of each event; its getter refuses anything that is not a genuine event.
   var isTrusted = getter(new Event('message'), 'isTrusted') || getter(Event.prototype, 'isTrusted');
-  var policy = config.net === 'none' || config.net === 'fetch' ? config.net : null;
+  var policy = config.net === 'open' ? null : config.net === 'fetch' ? 'fetch' : 'none';
   var assets = new Map();
   var pending = new Map();
   var queued = [];

@@ -2135,6 +2135,7 @@
     'analysera.stopping': 'Stopping the R code …',
     'analysera.restart.hint': 'Starts a new R session. When the app is opened from a folder (file://), R code cannot be stopped; run the app from a web server to stop code instead of restarting.',
     'r.interrupted': 'Stopped.',
+    'workers.net.blocked': 'This part of the app has no internet access ({api}).',
     'r.net.blocked': 'R in Dataspatium has no internet access; bring data in under Import.',
     'r.js.blocked': 'R in Dataspatium does not run JavaScript in the page (webr::eval_js with await = TRUE).',
     'mode.soka': 'Search',
