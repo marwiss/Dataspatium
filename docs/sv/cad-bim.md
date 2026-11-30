@@ -632,12 +632,20 @@ modellen som syns, eller som separata bilder, och inspektören visar kameran i m
 bild i den form du valt, och fotot i full upplösning som dokument, utan EXIF, och lägger det i arbetsytan som en datamängd med
 ärenden; *Ladda ned BCF* ger samma fil. Ärendet lämnar datorn först när du delar det under Dela, och granskningen frågar då om
 bilderna, som kan visa människor. Rummen läses ur modellens IfcSpace, så en modell utan rum visar planen utan namn. En position ur
-GPS föreslås bara när den hamnar på planen, och riktningen ur EXIF förutsätter att modellens y-axel pekar mot norr.
+GPS föreslås bara när den hamnar på planen. Riktningen ur EXIF och positionen ur GPS vrids efter modellens norr: ur IfcMapConversion
+när filen har en (x-axelns riktning, som går före TrueNorth), annars ur nordpilen TrueNorth i modellens geometriska sammanhang, annars
+pekar y-axeln mot norr; inspektören visar vilket. Med en kartkonvertering i SWEREF 99 (också med RH 2000) räknas GPS-positionen om
+till kartans koordinater och vidare in i modellen; annars räknas den från tomtens referenspunkt, som då antas vara modellens origo.
+I en IFC-fil över 64 MB läses norr bara ur de första 16 MB, där programmen brukar skriva det.
 
 **Från telefonen.** *Till telefonen* på kortet skickar ett formulär för modellens foton till telefonen genom Enheter i Dela. Först
 visas vad som lämnar datorn: lätta ritningar av våningarna (linjerna där väggar och annat skärs 1,2 m över golvet, och rummen med
 konturer och namn), aldrig modellen själv. På telefonen väljer du våning, trycker där du står och drar mot det du fotograferar
 (knapparna vrider pilen 5° i taget), och tar fotot; fotots EXIF ger synfältet som på datorn, och raden sparas inte utan en plats.
+*Kompass* föreslår riktning och lutning ur telefonens rörelsesensorer när du håller telefonen som när du fotograferar (på iPhone
+frågar Safari först om lov), och fotots egen riktning i EXIF föreslår riktningen tills du visar en annan. Båda vrids efter
+modellens norr, och ett litet N i planens hörn visar var norr ligger. Kompassen visar magnetisk nord, som kan skilja några grader
+från kartans; justera då med vridknapparna.
 Raderna kommer tillbaka som fältrader (se [insamling.md](insamling.md)) till tabellen *Foton i <modell>* med våning, plats (`x_m`,
 `y_m`), riktning, lutning och synfält, och fotona blir en bildsamling som behåller originalen. När de tas emot erbjuds *Öppna i Foto i
 modellen*, och senare väljer du dem i listan *Från telefonen* i placeringens första steg: fotot öppnas placerat, i full upplösning

@@ -653,14 +653,22 @@ issue* makes a BCF 3.0 issue with a viewpoint with the camera and the photo as i
 the picture of the model in the form you chose, and the photo in full resolution as a document, without EXIF, and puts it in the
 workspace as a dataset of issues; *Download BCF* gives the same file. The issue leaves the computer only when you share it under
 Share, and the review then asks about the pictures, which can show people. The rooms are read from the model's IfcSpace, so a model
-without rooms shows the plan without names. A position from GPS is suggested only when it lands on the plan, and the direction from
-EXIF assumes that the model's y axis points north.
+without rooms shows the plan without names. A position from GPS is suggested only when it lands on the plan. The direction from EXIF
+and the position from GPS are turned by the model's north: from IfcMapConversion when the file has one (the direction of its x axis,
+which goes before TrueNorth), else from the north arrow TrueNorth in the model's geometric context, else the y axis points north;
+the inspector shows which. With a map conversion in SWEREF 99 (also with RH 2000) the GPS position is converted to the map's
+coordinates and on into the model; otherwise it is counted from the site's reference point, which is then taken to be the model's
+origin. In an IFC file over 64 MB the north is read only from its first 16 MB, where programs usually write it.
 
 **From the phone.** *To the phone* on the card sends a form for the model's photos to the phone through Devices in Share. First you
 see what leaves the computer: light drawings of the storeys (the lines where walls and other elements are cut 1.2 m above the floor,
 and the rooms with their outlines and names), never the model itself. On the phone you choose the storey, press where you stand and
 drag towards what you photograph (the buttons turn the arrow 5° at a time), and take the photo; its EXIF gives the field of view as on
-the computer, and the row is not kept without a place. The rows come back as field rows (see [insamling.md](insamling.md)) into the
+the computer, and the row is not kept without a place. *Compass* proposes the direction and the tilt from the phone's motion sensors
+when you hold the phone as when you take the photo (on an iPhone Safari asks for permission first), and the photo's own direction in
+EXIF proposes the direction until you show another. Both are turned by the model's north, and a small N in the corner of the plan
+shows where north lies. The compass shows magnetic north, which can differ by a few degrees from the map's; adjust with the turning
+buttons then. The rows come back as field rows (see [insamling.md](insamling.md)) into the
 table *Photos in <model>* with the storey, the place (`x_m`, `y_m`), the heading, the tilt and the field of view, and the photos
 become an image collection that keeps the originals. When they arrive you are offered *Open in Photo in the model*, and later you
 choose them in the list *From the phone* in the placement's first step: the photo opens placed, in full resolution and with its focal

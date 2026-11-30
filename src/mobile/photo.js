@@ -6,7 +6,10 @@
  * where they stand on its plan and drags towards where they look (or turns the arrow with the buttons), and takes or chooses the
  * photo, whose EXIF gives the field of view as on the computer (data/photo-camera). The place, the direction and the field of view
  * travel with the row (`place`) back to the computer like every field row, where Kontrollera's Foto i modellen opens it placed.
- * Nothing here uses the network; the drawing is SVG in the model's own metres with north up (the project's north, +Y).
+ * *Kompass* proposes the direction and the tilt from DeviceOrientation (on iOS after its permission, asked on the press); the
+ * photo's EXIF direction does so too. Both are bearings from north, turned into the model by its north (the drawings' `north`, from
+ * IfcMapConversion or TrueNorth on the computer). Nothing here uses the network; the drawing is SVG in the model's own metres with
+ * the project's north (+Y) up, and a small arrow shows where north on the earth lies.
  */
 (function () {
   'use strict';
@@ -23,6 +26,59 @@
     const AIM_FROM = 0.2;
     const num = (v, n = 1) => i18n.formatNumber(Number(v) || 0, { maximumFractionDigits: n });
     const wrap = (a) => ((a % 360) + 360) % 360;
+    const DEG = Math.PI / 180;
+    /** How long the compass is listened to, in milliseconds, and how many readings are enough. */
+    const COMPASS_WAIT = 2500;
+    const COMPASS_READINGS = 3;
+
+    /**
+     * Where the back camera looks from a DeviceOrientation reading: the device's -Z axis turned by alpha (about Z, here from north
+     * as an absolute reading has it), beta (about X) and gamma (about Y) as the W3C specification orders them, as a bearing
+     * (degrees clockwise from north) and a tilt (degrees above the horizon). The screen's own turning does not matter, since the
+     * camera's axis is the same in portrait and landscape.
+     * @param {number} alpha @param {number} beta @param {number} gamma @returns {{bearing: number, tilt: number}}
+     */
+    function cameraBearing(alpha, beta, gamma) {
+      const a = alpha * DEG; const b = beta * DEG; const g = gamma * DEG;
+      const x = -Math.cos(a) * Math.sin(g) - Math.sin(a) * Math.sin(b) * Math.cos(g);
+      const y = -Math.sin(a) * Math.sin(g) + Math.cos(a) * Math.sin(b) * Math.cos(g);
+      const z = -Math.cos(b) * Math.cos(g);
+      return { bearing: Math.round(wrap(Math.atan2(x, y) / DEG) * 10) / 10, tilt: Math.round(Math.asin(Math.max(-1, Math.min(1, z))) / DEG * 10) / 10 };
+    }
+    /**
+     * A few readings of the compass, the last one kept: an absolute reading (deviceorientationabsolute, or `absolute` set), or iOS's
+     * webkitCompassHeading with its alpha. On iOS the permission is asked first, so this must run from a press.
+     * @param {EventTarget} target @param {{wait?: number}} [options] @returns {Promise<{bearing: number, tilt: number}>}
+     */
+    function readCompass(target, options = {}) {
+      const Ev = /** @type {any} */ (globalThis).DeviceOrientationEvent;
+      const asked = Ev && typeof Ev.requestPermission === 'function' ? Ev.requestPermission() : Promise.resolve('granted');
+      return Promise.resolve(asked).then((answer) => {
+        if (answer !== 'granted') throw new Error(t('photo.m.compass.denied'));
+        return new Promise((resolve, reject) => {
+          let last = null; let count = 0; let timer = 0;
+          const done = () => {
+            clearTimeout(timer);
+            target.removeEventListener('deviceorientationabsolute', on);
+            target.removeEventListener('deviceorientation', on);
+            if (last) resolve(last); else reject(new Error(t('photo.m.compass.none')));
+          };
+          function on(ev) {
+            const e = /** @type {any} */ (ev);
+            if (typeof e.beta !== 'number' || typeof e.gamma !== 'number') return;
+            let alpha = null;
+            if (typeof e.webkitCompassHeading === 'number') alpha = wrap(360 - e.webkitCompassHeading);
+            else if ((ev.type === 'deviceorientationabsolute' || e.absolute === true) && typeof e.alpha === 'number') alpha = e.alpha;
+            if (alpha === null) return;
+            last = cameraBearing(alpha, e.beta, e.gamma);
+            if (++count >= COMPASS_READINGS) done();
+          }
+          target.addEventListener('deviceorientationabsolute', on);
+          target.addEventListener('deviceorientation', on);
+          timer = setTimeout(done, options.wait || COMPASS_WAIT);
+        });
+      });
+    }
 
     /**
      * The frame of a storey's drawing: its box with a margin, as an SVG view box in metres where y is turned so that north is up.
@@ -49,7 +105,7 @@
       } catch (err) { D.log('photo', 'exif', err); }
       try { const bitmap = await createImageBitmap(file); width = bitmap.width; height = bitmap.height; bitmap.close(); } catch (_e) { /* the size from EXIF or the default */ }
       const lens = camera.fovOf(ex, width, height);
-      return Object.assign(lens, { aspect: width / height, direction: ex && typeof ex.direction === 'number' ? wrap(ex.direction) : null });
+      return Object.assign(lens, { aspect: width / height, direction: ex && ex.direction !== null && Number.isFinite(Number(ex.direction)) ? wrap(Number(ex.direction)) : null });
     }
 
     class PhotoPlace {
@@ -64,6 +120,27 @@
       /** Whether the form brings drawings of a model. */
       active() { const f = this.field.form; return !!(f && f.plans && Array.isArray(f.plans.storeys) && f.plans.storeys.length); }
       storeys() { return this.field.form.plans.storeys; }
+      /** The model's north as the computer read it (IfcMapConversion, TrueNorth or +Y). */
+      north() { return this.field.form.plans.north || { rotation: 0, from: 'model' }; }
+      /**
+       * Kompass: the direction and the tilt from the phone's sensors, turned into the model. Runs from the press, which iOS needs
+       * for its permission. @returns {Promise<boolean>} whether a reading was had
+       */
+      async compass() {
+        const e = this.field.edit;
+        if (!e || !e.place) { this.showNote(t('photo.m.compass.first')); return false; }
+        if (!('DeviceOrientationEvent' in globalThis) && !this.field.app.options.compassTarget) { this.showNote(t('photo.m.compass.none')); return false; }
+        this.showNote(t('photo.m.compass.busy'));
+        try {
+          const r = await readCompass(this.field.app.options.compassTarget || globalThis, { wait: this.field.app.options.compassWait });
+          if (this.field.edit !== e || !e.place) return false;
+          e.place.tilt = Math.max(-camera.LIMITS.tilt, Math.min(camera.LIMITS.tilt, r.tilt));
+          this.setHeading(camera.headingFromBearing(r.bearing, this.north()), 'compass');
+          this.showNote('');
+          return true;
+        } catch (err) { this.showNote(String((err && err.message) || err)); return false; }
+      }
+      showNote(text) { if (this.els && this.els.note) { this.els.note.textContent = text; this.els.note.hidden = !text; } }
       /** The storey of the row being filled in: its place's, else the one chosen last, else the first. */
       storeyIndex(e) {
         const list = this.storeys();
@@ -81,8 +158,10 @@
         if (!e) return;
         const st = this.storeys()[this.storeyIndex(e)];
         const lens = e.lens || {};
-        e.place = Object.assign({ heading: 0, tilt: 0, from: 'plan' }, e.place || {}, { storey: st.name, x, y, fov: typeof lens.fov === 'number' ? lens.fov : (e.place && e.place.fov) || camera.fovOf(null, 4, 3).fov });
+        const proposed = !e.place && typeof lens.direction === 'number' ? { heading: camera.headingFromBearing(lens.direction, this.north()), from: 'exif' } : {};
+        e.place = Object.assign({ heading: 0, tilt: 0, from: 'plan' }, proposed, e.place || {}, { storey: st.name, x, y, fov: typeof lens.fov === 'number' ? lens.fov : (e.place && e.place.fov) || camera.fovOf(null, 4, 3).fov });
         this.tool = 'aim';
+        this.drawTools();
         this.changed();
       }
       /** Turn the arrow towards a point of the storey. */
@@ -119,7 +198,11 @@
         const e = this.field.edit;
         if (!e) return;
         e.lens = await lensOf(file);
-        if (e.place) e.place.fov = e.lens.fov;
+        if (e.place) {
+          e.place.fov = e.lens.fov;
+          // The photo's own direction, when it has one and the person has not set another yet.
+          if (typeof e.lens.direction === 'number' && e.place.from !== 'plan' && e.place.from !== 'compass') { e.place.heading = camera.headingFromBearing(e.lens.direction, this.north()); e.place.from = 'exif'; }
+        }
         this.update();
       }
       changed() { this.update(); this.field.changed(); }
@@ -128,7 +211,7 @@
       /** The card of the place: the storey, its drawing, the tools and what the place says. @param {any} e */
       section(e) {
         this.prepare(e);
-        const els = { plan: h('div', { class: 'dm-m-plan-host' }), info: h('p', { class: 'dm-help', 'data-photo-m-info': '', 'aria-live': 'polite' }), error: h('p', { class: 'dm-field-error', role: 'alert', hidden: '' }), tools: h('div', { class: 'dm-m-plan-tools' }) };
+        const els = { plan: h('div', { class: 'dm-m-plan-host' }), info: h('p', { class: 'dm-help', 'data-photo-m-info': '', 'aria-live': 'polite' }), error: h('p', { class: 'dm-field-error', role: 'alert', hidden: '' }), tools: h('div', { class: 'dm-m-plan-tools' }), note: h('p', { class: 'dm-help', 'data-photo-m-note': '', hidden: '' }) };
         this.els = els;
         const list = this.storeys();
         const storey = /** @type {any} */ (h('dm-select', { label: t('photo.m.storey'), 'data-photo-m-storey': '' }));
@@ -137,7 +220,7 @@
         storey.addEventListener('change', () => this.setStorey(Number(storey.value)));
         this.draw();
         return h('section', { class: 'dm-m-card', 'data-photo-m': '' }, h('h2', { text: t('photo.m.title') }), h('p', { class: 'dm-help', text: t('photo.m.help') }),
-          list.length > 1 ? storey : null, els.plan, els.tools, els.info, els.error);
+          list.length > 1 ? storey : null, els.plan, els.tools, els.note, els.info, els.error);
       }
       draw() {
         const e = this.field.edit; const els = this.els;
@@ -165,6 +248,17 @@
           label.textContent = r.name;
           plan.append(label);
         }
+        // North on the earth, in the corner: the model's +Y unless the model says otherwise.
+        const n = this.north();
+        const nd = camera.directionOf(camera.headingFromBearing(0, n), 0);
+        const at = [f.x + f.w - 1.5 * size, f.y + 1.5 * size];
+        const tip = [at[0] + nd[0] * size, at[1] - nd[1] * size];
+        const northMark = svg('g', { class: 'dm-m-plan-north', 'data-photo-m-north': n.from });
+        northMark.append(svg('path', { d: `M${at[0] - nd[0] * size} ${at[1] + nd[1] * size}L${tip[0]} ${tip[1]}` }));
+        const nText = svg('text', { x: tip[0] + nd[0] * size * 0.6, y: tip[1] - nd[1] * size * 0.6, 'font-size': size });
+        nText.textContent = t('photo.m.north');
+        northMark.append(nText);
+        plan.append(northMark);
         this.marker = svg('g', { class: 'dm-m-plan-marker' });
         plan.append(this.marker);
         let dragging = false;
@@ -191,7 +285,8 @@
         if (!els || !e) return;
         const tool = (id, ic) => button({ label: t('photo.tool.' + id), icon: ic, pressed: String(this.tool === id), title: t('photo.m.tool.' + id + '.hint'), 'data-photo-m-tool': id, onClick: () => { this.tool = id; this.drawTools(); } });
         const turn = (sign, ic) => button({ label: t(sign < 0 ? 'photo.m.turn.left' : 'photo.m.turn.right'), icon: ic, 'icon-only': true, disabled: !e.place, 'data-photo-m-turn': String(sign), onClick: () => this.turn(sign) });
-        replace(els.tools, tool('place', 'map-pin'), tool('aim', 'rotate-cw'), turn(-1, 'rotate-ccw'), turn(1, 'rotate-cw'));
+        const compass = button({ label: t('photo.m.compass'), icon: 'smartphone', disabled: !e.place, title: t('photo.m.compass.hint'), 'data-photo-m-compass': '', onClick: () => { this.compass().catch((err) => D.log('photo', 'compass', err)); } });
+        replace(els.tools, tool('place', 'map-pin'), tool('aim', 'rotate-cw'), turn(-1, 'rotate-ccw'), turn(1, 'rotate-cw'), compass);
       }
       /** What follows the place: the cone on the drawing, the room and the values. */
       update() {
@@ -216,13 +311,14 @@
         const room = camera.roomAt(st.rooms || [], p.x, p.y);
         els.info.setAttribute('data-photo-m-room', room ? room.name || String(room.id) : '');
         els.info.textContent = [room ? t('photo.room', { name: room.name || '#' + room.id }) : (st.rooms || []).length ? t('photo.room.none') : '',
-          t('photo.m.value', { heading: num(p.heading), fov: num(p.fov) }), t('photo.m.from.' + (p.from === 'compass' ? 'compass' : 'plan'))].filter(Boolean).join(' · ');
+          t('photo.m.value', { heading: num(p.heading), fov: num(p.fov) }) + (p.tilt ? ' ' + t('photo.m.tilt', { tilt: num(p.tilt) }) : ''),
+          t('photo.m.from.' + (p.from === 'compass' || p.from === 'exif' ? p.from : 'plan'))].filter(Boolean).join(' · ');
       }
       /** The message of a row without a place, from the form's check. @param {string} message */
       showError(message) { if (this.els) { this.els.error.textContent = message; this.els.error.hidden = !message; } }
       leave() { this.els = null; this.marker = null; }
     }
 
-    return { PhotoPlace, frameOf, toModel, lensOf, TURN };
+    return { PhotoPlace, frameOf, toModel, lensOf, cameraBearing, readCompass, TURN };
   });
 })();

@@ -70,6 +70,102 @@
     return 'ok';
   });
 
+  test('photo phone: the model\'s north comes from IfcMapConversion or TrueNorth, and turns bearings and GPS positions into the model', async (assert) => {
+    const camera = D.require('data/photo-camera');
+    const mphoto = D.require('mobile/photo');
+    // The map conversion turns the model's X axis to the north (abscissa 0, ordinate 1): it wins over TrueNorth.
+    const mapped = "#1=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#4,#5);\n#5=IFCDIRECTION((0.,1.));\n#6=IFCPROJECTEDCRS('EPSG:3008',$,$,$,$,$,$);\n#7=IFCMAPCONVERSION(#1,#6,100000.,6400000.,0.,0.,1.,$);\n";
+    const n1 = camera.northOf(mapped);
+    assert.ok(n1.from === 'map' && near(n1.rotation, 90) && n1.crs === 'EPSG:3008' && n1.eastings === 100000 && n1.northings === 6400000 && n1.scale === 1, JSON.stringify(n1));
+    assert.ok(near(camera.headingFromBearing(0, n1), 90) && near(camera.bearingFromHeading(90, n1), 0), 'north is the model\'s +X');
+    // 10 m east of the origin on the map is 10 m along the model's -Y.
+    const p = camera.pointOf(null, 63, 20, n1, () => [100010, 6400000]);
+    assert.ok(near(p[0], 0, 0.01) && near(p[1], -10, 0.01), 'the GPS point through the conversion: ' + p);
+    // Without a conversion, TrueNorth of the model context (a subcontext does not count).
+    const trueNorth = "#2=IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body','Model',*,*,*,*,#1,$,.MODEL_VIEW.,$);\n#1=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#4,#5);\n#5=IFCDIRECTION((-1.,0.));\n";
+    const n2 = camera.northOf(trueNorth);
+    assert.ok(n2.from === 'true_north' && near(n2.rotation, -90), JSON.stringify(n2));
+    assert.ok(near(camera.headingFromBearing(0, n2), 270), 'north is the model\'s -X');
+    const local = camera.pointOf({ lat: 63, lon: 20, elevation: 0 }, 63, 20 + 10 / (111320 * Math.cos(63 * Math.PI / 180)), n2, null);
+    assert.ok(near(local[0], 0, 0.05) && near(local[1], 10, 0.05), 'east of the site is the model\'s +Y: ' + local);
+    assert.equal(camera.northOf("#1=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#4,$);").from, 'model', 'no north: +Y');
+    // The back camera's direction from DeviceOrientation: upright looking east, and leaning back looking down to the north.
+    const east = mphoto.cameraBearing(270, 90, 0);
+    assert.ok(near(east.bearing, 90, 0.1) && near(east.tilt, 0, 0.1), JSON.stringify(east));
+    const down = mphoto.cameraBearing(0, 60, 0);
+    assert.ok(near(down.bearing, 0, 0.1) && near(down.tilt, -30, 0.1), JSON.stringify(down));
+    return 'ok';
+  });
+
+  test('photo phone: the compass and the photo\'s EXIF propose the direction on the phone, turned by the model\'s north', async (assert) => {
+    const mobile = D.require('mobile/app');
+    const root = document.createElement('div');
+    root.style.cssText = 'position:absolute; left:-10000px; top:0; width:360px; height:800px;';
+    document.body.appendChild(root);
+    const sensors = new EventTarget();
+    const storey = { name: 'Plan 1', floor: 0, box: [0, 0, 10, 8], walls: [0, 0, 10, 0, 10, 0, 10, 8, 10, 8, 0, 8, 0, 8, 0, 0], rooms: [] };
+    const form = { id: 'form_kompass', title: 'Kompassprov', datasetId: 'x', datasetName: 'x', position: 'off', photo: 'required', maxPhotos: 1, photoMaxSide: 0, photoModel: { id: 'm', name: 'M' },
+      plans: { version: 1, cut: 1.2, north: { rotation: 90, from: 'true_north' }, storeys: [storey] }, fields: [{ name: 'anteckning', type: 'text', label: 'Anteckning' }], rules: [] };
+    let app = null;
+    try {
+      app = await mobile.start(root, { hash: '', compassTarget: sensors, compassWait: 1500 });
+      const pack = await fieldForm.packForm(form);
+      const kept = await mobile.keep(pack.blob, pack.name, 'Datorn');
+      app.state.bundles = await mobile.listBundles();
+      await app.field.adopt(kept);
+      await app.field.open((await mobile.listBundles()).find((b) => b.kind === 'form' && b.form.id === form.id));
+      press(root, t('field.row.add'));
+      const plan = await waitFor(() => root.querySelector('svg[data-photo-m-plan]'), 3000, 'the drawing');
+      assert.equal(plan.querySelector('[data-photo-m-north]').getAttribute('data-photo-m-north'), 'true_north', 'the north arrow from the model');
+      // The compass waits for a place.
+      const compassBtn = () => /** @type {any} */ (root.querySelector('[data-photo-m-compass] button'));
+      assert.ok(compassBtn().disabled, 'no compass before the place');
+      app.field.photo.placeAt(5, 4);
+      await waitFor(() => !compassBtn().disabled, 2000, 'the compass button');
+      compassBtn().click();
+      // Upright, leaning a little forward, the camera to the east on the earth: east is the model's heading 180 when north is +X.
+      for (let i = 0; i < 3; i++) {
+        await wait(30);
+        const ev = new Event('deviceorientationabsolute');
+        Object.defineProperties(ev, { alpha: { value: 270 }, beta: { value: 100 }, gamma: { value: 0 }, absolute: { value: true } });
+        sensors.dispatchEvent(ev);
+      }
+      await waitFor(() => app.field.edit.place.from === 'compass', 3000, 'the compass reading');
+      const place = app.field.edit.place;
+      assert.ok(near(place.heading, 180, 0.2) && near(place.tilt, 10, 0.2), JSON.stringify(place));
+      assert.ok(root.querySelector('[data-photo-m-info]').textContent.includes(t('photo.m.from.compass')), 'it says where the direction came from');
+      // Without readings the compass says so, and the direction stays.
+      compassBtn().click();
+      await waitFor(() => { const n = root.querySelector('[data-photo-m-note]'); return n && !n.hidden && n.textContent === t('photo.m.compass.none') ? n : null; }, 4000, 'no compass');
+      assert.ok(near(app.field.edit.place.heading, 180, 0.2), 'the direction kept');
+      // A new row: the photo's EXIF direction (north on the earth) proposes the heading until the person sets another.
+      const discarding = app.field.discardRow();
+      lastAction(await waitFor(() => document.querySelector('dialog[open]'), 3000, 'the question'));
+      await discarding;
+      await waitFor(() => app.state.screen === 'field', 3000, 'back on the form');
+      press(root, t('field.row.add'));
+      await waitFor(() => root.querySelector('svg[data-photo-m-plan]'), 3000, 'the drawing again');
+      const canvas = document.createElement('canvas'); canvas.width = 300; canvas.height = 400;
+      canvas.getContext('2d').fillRect(0, 0, 300, 400);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.8));
+      const bytes = exif.insertApp1(new Uint8Array(await blob.arrayBuffer()), exif.buildApp1({ focalLength35: 26, direction: 0 }));
+      await app.field.addPhotos([new File([bytes], 'nord.jpg', { type: 'image/jpeg' })]);
+      app.field.photo.placeAt(2, 2);
+      assert.ok(app.field.edit.place.from === 'exif' && near(app.field.edit.place.heading, 90, 0.2), 'north on the earth is the model\'s +X: ' + JSON.stringify(app.field.edit.place));
+      assert.ok(near(app.field.edit.lens.aspect, 0.75, 0.01) && app.field.edit.lens.fov > 60, 'a portrait photo has the wider vertical field of view: ' + JSON.stringify(app.field.edit.lens));
+      return 'ok';
+    } finally {
+      for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();
+      for (const r of await idb.getSetting('mobile.field.rows.' + form.id, []) || []) for (const ph of r.photos || []) await idb.deleteBlob('mfield:' + ph.name);
+      const draft = await idb.getSetting('mobile.field.draft.' + form.id, null);
+      if (draft) for (const ph of draft.photos || []) await idb.deleteBlob('mfield:' + ph.name);
+      await idb.setSetting('mobile.field.rows.' + form.id, []); await idb.setSetting('mobile.field.draft.' + form.id, null);
+      if (app) app.destroy();
+      for (const b of await mobile.listBundles()) await mobile.removeBundle(b.id);
+      root.remove();
+    }
+  }, 30000);
+
   test('photo phone: the model\'s storeys go to the phone, a photo is placed there, and it opens placed in Kontrollera with its original', async (assert) => {
     const photoPlace = D.require('ui/kinds/photo-place');
     const mobile = D.require('mobile/app');
@@ -179,6 +275,7 @@
       assert.equal(view.state.photo.lens.from, 'f35', 'the lens read from the original, not the preview');
       assert.ok(view.state.photo.width === 400 && view.state.note === 'Fuktfläck vid fönstret', 'the original and the note');
       assert.ok(view.roomNow() && view.roomNow().name === '101 Kök', 'in the kitchen');
+      assert.equal(view.state.north.from, 'model', 'a model without north keeps its +Y');
       await waitFor(() => desk.querySelector('.dm-center dm-select[data-photo-placed]'), 5000, 'the list Från telefonen');
       // A copy for sharing without the positions has the originals without EXIF too (their GPS would give the place away). Last,
       // since the app chooses every new dataset (LD-112).

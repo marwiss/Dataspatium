@@ -165,13 +165,60 @@
       const out = { lat: angleOf(a[9]), lon: angleOf(a[10]), elevation: a[11] !== '$' && Number.isFinite(elevation) ? elevation : null };
       return out.lat === null && out.elevation === null ? null : out;
     }
+    /** The model's own north when nothing says otherwise: its +Y. */
+    const MODEL_NORTH = { rotation: 0, from: 'model' };
     /**
-     * A GPS position as a point of the model: metres east and north of the site's reference point, which is taken to be the
-     * model's origin with its Y axis to the north. Null without a site position.
+     * The model's north from its STEP text (PLAN 13): IfcMapConversion's XAxisAbscissa and XAxisOrdinate when the file has one (they
+     * take precedence over TrueNorth, as IFC 4.3 says, and python/dataspatium.py `_topo_north` reads them the same way), else the
+     * model context's TrueNorth, else +Y. `rotation` is the angle in degrees from grid (or true) east to the model's X axis,
+     * counter-clockwise; a bearing b is the model heading b + rotation. With a map conversion it also gives the CRS, the eastings and
+     * northings of the model's origin and the scale, which place a GPS position in the model (pointOf).
+     * @param {string} text the file, or its start @returns {{rotation: number, from: 'map'|'true_north'|'model', crs?: string, eastings?: number, northings?: number, scale?: number}}
      */
-    function pointOf(site, lat, lon) {
-      if (!site || site.lat === null || site.lon === null || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-      return [round((lon - site.lon) * 111320 * Math.cos(site.lat * DEG), 2), round((lat - site.lat) * 110574, 2)];
+    function northOf(text) {
+      const s = String(text || '');
+      const entity = (re) => { const m = re.exec(s); return m ? argsOf(m[1]) : null; };
+      const byId = (ref, type) => { const id = /^#(\d+)$/.exec(String(ref || '').trim()); return id ? entity(new RegExp('#' + id[1] + '\\s*=\\s*' + type + '\\s*\\(([^;]*)\\)\\s*;', 'i')) : null; };
+      const conversion = entity(/=\s*IFCMAPCONVERSION\s*\(([^;]*)\)\s*;/i);
+      if (conversion) {
+        const n = (i, d) => { const v = Number(conversion[i]); return conversion[i] !== '$' && conversion[i] !== undefined && Number.isFinite(v) ? v : d; };
+        const a = n(5, 1); const b = n(6, 0);
+        if (Math.hypot(a, b) > 0) {
+          const crs = byId(conversion[1], 'IFCPROJECTEDCRS');
+          const name = crs && crs[0] ? crs[0].replace(/^'|'$/g, '') : '';
+          return { rotation: round(Math.atan2(b, a) / DEG, 6), from: 'map', crs: name, eastings: n(2, 0), northings: n(3, 0), scale: n(7, 1) || 1 };
+        }
+      }
+      const contexts = [];
+      const re = /=\s*IFCGEOMETRICREPRESENTATIONCONTEXT\s*\(([^;]*)\)\s*;/ig;
+      for (let m = re.exec(s); m; m = re.exec(s)) contexts.push(argsOf(m[1]));
+      const context = contexts.find((c) => /'model'/i.test(String(c[1]))) || contexts[0];
+      const dir = context ? byId(context[5], 'IFCDIRECTION') : null;
+      const ratios = dir ? /^\(([^)]*)\)$/.exec(String(dir[0]).trim()) : null;
+      if (ratios) {
+        const v = ratios[1].split(',').map(Number);
+        if (v.length >= 2 && v.every(Number.isFinite) && Math.hypot(v[0], v[1]) > 0) return { rotation: round(Math.atan2(v[0], v[1]) / DEG, 6), from: 'true_north' };
+      }
+      return Object.assign({}, MODEL_NORTH);
+    }
+    /** A compass bearing (degrees clockwise from north) as a heading in the model, and back. @param {any} [north] */
+    const headingFromBearing = (bearing, north) => round(wrap(Number(bearing) + ((north && Number(north.rotation)) || 0)), 2);
+    const bearingFromHeading = (heading, north) => round(wrap(Number(heading) - ((north && Number(north.rotation)) || 0)), 2);
+    /**
+     * A GPS position as a point of the model. With a map conversion and `project` (lat, lon → eastings and northings in its CRS) it
+     * is the conversion turned back; otherwise metres east and north of the site's reference point, taken to be the model's origin,
+     * turned by the model's north. Null without either.
+     * @param {any} site @param {number} lat @param {number} lon @param {any} [north] northOf
+     * @param {((lat: number, lon: number) => number[]|null)|null} [project]
+     */
+    function pointOf(site, lat, lon, north, project) {
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+      const r = ((north && Number(north.rotation)) || 0) * DEG;
+      const turn = (e, n, k) => [round((Math.cos(r) * e + Math.sin(r) * n) / k, 2), round((-Math.sin(r) * e + Math.cos(r) * n) / k, 2)];
+      const en = north && north.from === 'map' && project ? project(lat, lon) : null;
+      if (en) return turn(en[0] - (north.eastings || 0), en[1] - (north.northings || 0), north.scale || 1);
+      if (!site || site.lat === null || site.lon === null) return null;
+      return turn((lon - site.lon) * 111320 * Math.cos(site.lat * DEG), (lat - site.lat) * 110574, 1);
     }
     /**
      * The storey a photo was taken on: from its GPS altitude above the site's elevation when both are known (the highest storey
@@ -190,6 +237,6 @@
       return { index: 0, from: 'lowest' };
     }
 
-    return { fovOf, directionOf, headingOf, horizontalOf, cameraOf, nudged, toModel, toPlan, roomAt, roomsOn, middleOf, argsOf, siteOf, pointOf, storeyFor, EYE, DEFAULT_F35, LIMITS, STEPS };
+    return { fovOf, directionOf, headingOf, horizontalOf, cameraOf, nudged, toModel, toPlan, roomAt, roomsOn, middleOf, argsOf, siteOf, northOf, headingFromBearing, bearingFromHeading, pointOf, storeyFor, EYE, DEFAULT_F35, LIMITS, STEPS, MODEL_NORTH };
   });
 })();

@@ -63,6 +63,8 @@
 .dm-m-plan-cone { fill: var(--dm-accent); fill-opacity: 0.25; stroke: var(--dm-accent); vector-effect: non-scaling-stroke; }
 .dm-m-plan-arrow { stroke: var(--dm-accent); stroke-width: 3; fill: none; vector-effect: non-scaling-stroke; }
 .dm-m-plan-spot { fill: var(--dm-accent); stroke: var(--dm-surface); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.dm-m-plan-north path { stroke: var(--dm-text-muted); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.dm-m-plan-north text { fill: var(--dm-text-muted); text-anchor: middle; dominant-baseline: middle; font-family: var(--dm-font-sans); font-weight: 600; }
 .dm-m-plan-tools { display: flex; flex-wrap: wrap; gap: var(--dm-s-2); }
 .dm-m-plan-tools dm-button > button { min-height: 48px; min-width: 48px; }
 .dm-m-pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--dm-s-12) * 2), 1fr)); gap: var(--dm-s-2); margin-block: var(--dm-s-3); }

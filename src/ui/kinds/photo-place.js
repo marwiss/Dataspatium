@@ -22,8 +22,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/photo-place', ['ui/base', 'data/datasets', 'data/kinds', 'data/model', 'data/dataset-files', 'data/exif', 'data/bcf-xml', 'data/photo-camera', 'data/photo-plans', 'viz/model-draw', 'engines/ifc', 'data/comments'],
-    (base, datasets, kinds, model, dsFiles, exif, bcfXml, camera, plansMod, draw, ifc, comments) => {
+  D.define('ui/kinds/photo-place', ['ui/base', 'data/datasets', 'data/kinds', 'data/model', 'data/dataset-files', 'data/exif', 'data/bcf-xml', 'data/photo-camera', 'data/photo-plans', 'viz/model-draw', 'engines/ifc', 'data/comments', 'data/geo'],
+    (base, datasets, kinds, model, dsFiles, exif, bcfXml, camera, plansMod, draw, ifc, comments, geo) => {
       const { h, t, i18n, replace } = base;
       /** The forms of the comparison: side by side, on top of each other, or as pictures of their own. */
       const FORMS = ['side', 'overlay', 'separate'];
@@ -110,7 +110,28 @@
       async function plansFor(ds) {
         const m = await modelOf(ds);
         const rooms = await roomsOfModel(ds, m.names);
-        return plansMod.build({ storeys: m.storeys, meshes: m.meshes, rooms, toModel: plansMod.affineOf((p) => draw.toIfc(m.meshes.coordination, p)) });
+        const { north } = await northFor(ds);
+        return plansMod.build({ storeys: m.storeys, meshes: m.meshes, rooms, north: { rotation: north.rotation, from: north.from }, toModel: plansMod.affineOf((p) => draw.toIfc(m.meshes.coordination, p)) });
+      }
+      /** The part of a large IFC file read for its north: the whole file up to 64 MB, else its first 16 MB, where exporters write it. */
+      const NORTH_WHOLE = 64 * 1024 * 1024;
+      const NORTH_HEAD = 16 * 1024 * 1024;
+      /**
+       * The model's north (data/photo-camera northOf) from its IFC file, and a projection of GPS positions into its map conversion's
+       * CRS when the app can convert it (SWEREF 99 and the compound codes with RH 2000); +Y and no projection for a model without one.
+       * @param {any} ds @returns {Promise<{north: any, project: ((lat: number, lon: number) => number[])|null}>}
+       */
+      async function northFor(ds) {
+        try {
+          const file = await model.original(ds.id);
+          if (!file) return { north: Object.assign({}, camera.MODEL_NORTH), project: null };
+          const bytes = file.bytes.length > NORTH_WHOLE ? file.bytes.subarray(0, NORTH_HEAD) : file.bytes;
+          const north = camera.northOf(new TextDecoder('latin1').decode(bytes));
+          let code = north.from === 'map' ? geo.crsCode(north.crs) : null;
+          if (code && code >= 5845 && code <= 5857) code = code === 5845 ? 3006 : code - 5846 + 3007;
+          const project = code && geo.SWEREF_ZONES[code] ? (lat, lon) => geo.wgs84ToSweref(lon, lat, code) : null;
+          return { north, project };
+        } catch (err) { D.log('photo-place', 'north', err); return { north: Object.assign({}, camera.MODEL_NORTH), project: null }; }
       }
       /** The tables that photos of this model come back into from the phone (their form's `photoModel`). */
       async function phoneTables(modelId) {
@@ -177,6 +198,8 @@
           if (s.storeys.length) return;
           const m = await modelOf(ds);
           s.meshes = m.meshes; s.storeys = m.storeys; s.site = m.site; s.names = m.names;
+          const n = await northFor(ds);
+          s.north = n.north; s.project = n.project;
         }
         /** The rooms of the model, read once. */
         const roomsOf = () => roomsOfModel(ds, s.names);
@@ -225,8 +248,9 @@
           s.saved = null; s.placed = false; s.tool = 'place';
           s.cam = Object.assign({}, s.cam, { fov: lens.fov, aspect: bitmap.width / bitmap.height, tilt: 0 });
           s.from.heading = '';
-          if (typeof ex.direction === 'number') { s.cam.heading = ((ex.direction % 360) + 360) % 360; s.from.heading = 'exif'; }
           await loadModel();
+          // EXIF's direction is a bearing from north; the model's north turns it (IfcMapConversion or TrueNorth, else +Y).
+          if (typeof ex.direction === 'number') { s.cam.heading = camera.headingFromBearing(ex.direction, s.north); s.from.heading = 'exif'; }
           const pick = camera.storeyFor(s.storeys.map((st) => ({ elevation: st.floor })), ex, s.site);
           s.from.storey = pick.from;
           drawAll();
@@ -250,7 +274,7 @@
             s.plan = plan;
             s.rooms = camera.roomsOn(s.allRooms, st.floor);
             if (!s.placed) {
-              const p = opts.gps && s.photo ? camera.pointOf(s.site, Number(s.photo.exif.lat), Number(s.photo.exif.lon)) : null;
+              const p = opts.gps && s.photo ? camera.pointOf(s.site, Number(s.photo.exif.lat), Number(s.photo.exif.lon), s.north, s.project) : null;
               const on = p && p[0] >= st.box.min[0] && p[0] <= st.box.max[0] && p[1] >= st.box.min[1] && p[1] <= st.box.max[1];
               const at = on ? p : [(st.box.min[0] + st.box.max[0]) / 2, (st.box.min[1] + st.box.max[1]) / 2];
               s.cam.x = at[0]; s.cam.y = at[1]; s.from.place = on ? 'gps' : '';
@@ -549,6 +573,7 @@
             { label: t('photo.kv.room'), value: r ? r.name || '#' + r.id : '–' },
             { label: t('photo.kv.position'), value: `${num(p.x)}; ${num(p.y)}; ${num(p.z)} m` + (s.from.place ? ` (${t('photo.from.' + s.from.place)})` : '') },
             { label: t('photo.kv.heading'), value: `${num(s.cam.heading, 1)}°` + (s.from.heading ? ` (${t('photo.from.' + s.from.heading)})` : '') },
+            { label: t('photo.kv.north'), value: t('photo.north.' + ((s.north && s.north.from) || 'model'), { deg: num(s.north ? s.north.rotation : 0, 1) }) },
             { label: t('photo.tilt'), value: `${num(s.cam.tilt, 1)}°` },
             { label: t('photo.fov'), value: `${num(cam.field_of_view, 1)}° (${t('photo.lens.short.' + s.photo.lens.from, { f35: num(s.photo.lens.f35, 1) })})` },
             { label: t('photo.kv.taken'), value: s.photo.exif.dateTimeOriginal ? String(s.photo.exif.dateTimeOriginal) : '–' },
