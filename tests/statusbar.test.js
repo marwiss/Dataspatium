@@ -17,6 +17,20 @@
     return { root, shell };
   }
 
+  test('shell: the skeleton is as tall as the part the browser leaves free (dvh), so its bars never hide the top or the status bar', async (assert) => {
+    if (!(globalThis.CSS && CSS.supports('height', '100dvh'))) return 'skipped: no dvh';
+    /** @type {CSSStyleRule|null} */
+    let rule = null;
+    for (const sheet of Array.from(document.styleSheets)) {
+      let rules = [];
+      try { rules = Array.from(sheet.cssRules); } catch { continue; }
+      for (const r of rules) if (r instanceof CSSStyleRule && r.selectorText === '.dm-shell') rule = r;
+    }
+    assert.ok(rule, 'the shell rule');
+    assert.equal(rule && rule.style.height, '100dvh', 'the dynamic viewport height wins over 100vh');
+    return 'ok';
+  });
+
   test('shell: the status bar holds save state, storage, engine and network; the top bar only the global controls', async (assert) => {
     const { root, shell } = await startApp();
     try {

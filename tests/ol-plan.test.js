@@ -213,6 +213,24 @@
     return 'ok';
   }, 60000);
 
+  test('ol plan: the canvas is not shrunk by the page rules, so a screen with two pixels per point fills the whole map', async (assert) => {
+    const ds = await detailed('OL pixlar');
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds);
+      try {
+        const el = /** @type {HTMLElement} */ (pv.where.center.querySelector('.dm-plan-view'));
+        const canvas = /** @type {HTMLCanvasElement} */ (await waitFor(() => el.querySelector('.ol-viewport canvas'), 5000, 'a canvas'));
+        assert.equal(getComputedStyle(canvas).maxWidth, 'none', 'no max-width on the map canvas');
+        const probe = document.createElement('canvas');
+        probe.width = 4000; probe.height = 3000;
+        probe.style.position = 'absolute'; probe.style.transformOrigin = 'top left'; probe.style.transform = 'scale(0.5)';
+        canvas.parentElement.appendChild(probe);
+        try { assert.ok(probe.getBoundingClientRect().width >= 1999, 'a canvas twice the size, scaled by half, keeps its full width'); } finally { probe.remove(); }
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
   test('ol plan: cleanup', async (assert) => {
     if (datasets.flushSaves) await datasets.flushSaves();
     for (const id of made) await datasets.remove(id).catch(() => {});

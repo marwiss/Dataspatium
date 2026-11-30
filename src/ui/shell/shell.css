@@ -7,6 +7,7 @@
 .dm-shell {
   display: grid;
   height: 100vh;
+  height: 100dvh; /* the height the browser's own bars leave free (tablets, phones); 100vh hid the top and the status bar */
   grid-template-columns: var(--dm-panel-w) minmax(0, 1fr) var(--dm-inspector-w);
   grid-template-rows: var(--dm-topbar-h) minmax(0, 1fr) auto var(--dm-statusbar-h);
   grid-template-areas: "top top top" "left center right" "drawer drawer drawer" "status status status";
@@ -62,7 +63,7 @@ dm-splitter:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-
 /* A long list scrolls by itself: in the work area it takes the window's height when its content needs it, in a
    dialog or a panel the least height. */
 .dm-fill { max-height: var(--dm-fill-min-h); overflow: auto; }
-.dm-center .dm-fill { max-height: max(var(--dm-fill-min-h), calc(100vh - var(--dm-fill-reserve-h))); }
+.dm-center .dm-fill { max-height: max(var(--dm-fill-min-h), calc(100vh - var(--dm-fill-reserve-h))); max-height: max(var(--dm-fill-min-h), calc(100dvh - var(--dm-fill-reserve-h))); }
 /* A column that fills the work area (or the column it sits in): its parts keep their height, and the part marked .dm-fill-rest
    takes what is left and is the only one that scrolls, so that a long list never makes the work area scroll too (F137 c). Every
    part keeps flex-shrink 0, since one that may shrink and hides its overflow shrinks to nothing (LD-93). */
@@ -346,7 +347,7 @@ dm-table .dm-cell-editor { width: 100%; height: 28px; margin: 0; padding: 0 var(
 
 /* Visualisera: builder layout, previews, gallery */
 .dm-viz-layout { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: var(--dm-s-4); align-items: start; }
-.dm-viz-side { display: flex; flex-direction: column; gap: var(--dm-s-3); max-height: calc(100vh - 220px); overflow: auto; padding-right: var(--dm-s-1); }
+.dm-viz-side { display: flex; flex-direction: column; gap: var(--dm-s-3); max-height: calc(100vh - 220px); max-height: calc(100dvh - 220px); overflow: auto; padding-right: var(--dm-s-1); }
 .dm-viz-main { display: flex; flex-direction: column; gap: var(--dm-s-2); min-width: 0; position: sticky; top: 0; }
 .dm-chart-preview { min-height: 240px; padding: var(--dm-s-3); background: var(--dm-surface); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); overflow: auto; }
 .dm-chart-preview.dm-rendering { opacity: 0.6; }
@@ -685,6 +686,9 @@ body.dm-presenting { overflow: hidden; }
 .dm-ol { position: relative; isolation: isolate; background: var(--dm-plan-paper); outline: none; }
 .dm-ol:focus-visible { box-shadow: inset 0 0 0 2px var(--dm-focus); }
 .dm-ol .ol-viewport { touch-action: none; }
+/* OpenLayers sizes its canvases in device pixels and scales them down with a transform: the base rule's max-width would shrink
+   them first, so on a screen with more than one pixel per point (tablets, phones) the map filled only part of its place. */
+.dm-ol .ol-viewport canvas { max-width: none; }
 .dm-ol .ol-control { position: absolute; display: flex; flex-direction: column; gap: 1px; background: var(--dm-border); border-radius: var(--dm-radius-sm); box-shadow: var(--dm-shadow); overflow: hidden; }
 .dm-ol .ol-control button { display: flex; align-items: center; justify-content: center; width: var(--dm-s-8); height: var(--dm-s-8); padding: 0; border: 0; background: var(--dm-surface); color: var(--dm-text); font: var(--dm-weight-semibold) var(--dm-text-lg) var(--dm-font-sans); cursor: pointer; }
 .dm-ol .ol-control button:hover { background: var(--dm-surface-hover); color: var(--dm-accent); }

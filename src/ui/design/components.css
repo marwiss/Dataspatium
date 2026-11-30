@@ -365,7 +365,7 @@ dm-input input[type="range"].dm-field { padding: 0; border: none; background: no
 /* Menu (ui/menu): the tree's snabbmeny and Fler alternativ */
 .dm-menu {
   position: fixed; z-index: var(--dm-z-menu); display: flex; flex-direction: column; min-width: 200px; max-width: min(320px, calc(100vw - 2 * var(--dm-s-2)));
-  max-height: calc(100vh - 2 * var(--dm-s-2)); overflow-y: auto; padding: var(--dm-s-1); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md);
+  max-height: calc(100vh - 2 * var(--dm-s-2)); max-height: calc(100dvh - 2 * var(--dm-s-2)); overflow-y: auto; padding: var(--dm-s-1); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md);
   background: var(--dm-surface); color: var(--dm-text); box-shadow: var(--dm-shadow-lg);
 }
 .dm-menu:focus { outline: none; }
