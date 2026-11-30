@@ -155,9 +155,11 @@
       const before = shownLabels();
       const zoomOut = /** @type {HTMLElement} */ (root.querySelector('.dm-plan-view .ol-zoom-out'));
       const zoomIn = /** @type {HTMLElement} */ (root.querySelector('.dm-plan-view .ol-zoom-in'));
-      for (let i = 0; i < 5; i++) { zoomOut.click(); await new Promise((r) => setTimeout(r, 350)); }
+      // Out until none can be read (B-97 and F163 b show them a step further out; a click under load may land in an animation).
+      let outs = 0;
+      for (let i = 0; i < 12 && (i < 5 || shownLabels() > 0); i++) { zoomOut.click(); outs++; await new Promise((r) => setTimeout(r, 350)); }
       await waitFor(() => shownLabels() === 0 && !root.querySelector('.dm-plan-view [data-plan-labels-zoom]').hidden, 5000, 'no designations when they cannot all be read: ' + mapNode.getAttribute('data-plan-labels'));
-      for (let i = 0; i < 5; i++) { zoomIn.click(); await new Promise((r) => setTimeout(r, 350)); }
+      for (let i = 0; i < outs; i++) { zoomIn.click(); await new Promise((r) => setTimeout(r, 350)); }
       await waitFor(() => shownLabels() === before && root.querySelector('.dm-plan-view [data-plan-labels-zoom]').hidden, 5000, 'all designations back when zoomed in: ' + mapNode.getAttribute('data-plan-labels'));
       await waitFor(() => root.querySelectorAll('.dm-right [data-plan-provisions-part^="use."] .dm-plan-provision').length === 2, 5000, 'two uses in the plan provisions');
       const swatch = /** @type {HTMLCanvasElement} */ (root.querySelector('.dm-right [data-plan-provisions-part="use.kvarter"] canvas.dm-plan-swatch'));
