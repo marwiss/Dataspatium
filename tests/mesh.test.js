@@ -5,7 +5,9 @@
  * holes and concave corners triangulated in their plane, the binary glTF read back by engines/gltf, an OBJ with two objects
  * (quads, a concave face with negative indices, a material), OBJ by groups and without either, an ASCII STL with two solids and
  * a binary STL whose header begins with "solid". The datasets open in 3D through viz/model-draw, keep the file read as the
- * original for the export, and convert to glTF. Files without a name are recognised by their contents.
+ * original for the export, and convert to glTF. Files without a name are recognised by their contents. glTF as JSON with a data:
+ * URI and as GLB, built here byte by byte: an element per node with a mesh, a child's mesh in its parent's element, the
+ * transforms applied, names and extras as properties; a buffer in a file of its own, glTF 1.0 and Draco are refused.
  */
 (function () {
   'use strict';
@@ -49,6 +51,49 @@
     const dv = new DataView(out.buffer);
     dv.setUint32(80, 2, true);
     [[[0, 0, 0], [1, 0, 0], [1, 1, 0]], [[0, 0, 0], [1, 1, 0], [0, 1, 0]]].forEach((tri, i) => tri.forEach((p, k) => p.forEach((v, c) => dv.setFloat32(84 + i * 50 + 12 + k * 12 + c * 4, v, true))));
+    return out;
+  }
+
+  /**
+   * A small glTF: a triangle moved ten metres along x by its node (Vägg, with extras), and a red square of two triangles (Golv)
+   * whose child node draws the triangle again, one metre up. As JSON with the buffer in a data: URI, or as GLB.
+   * @param {{glb?: boolean, json?: Record<string, any>}} [options]
+   */
+  function gltfFile(options = {}) {
+    const pos = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, /* square */ 0, 0, 0, 2, 0, 0, 2, 0, 2, 0, 0, 2]);
+    const idx = new Uint16Array([0, 1, 2, /* square */ 0, 1, 2, 0, 2, 3]);
+    const bin = new Uint8Array(pos.byteLength + idx.byteLength);
+    bin.set(new Uint8Array(pos.buffer), 0); bin.set(new Uint8Array(idx.buffer), pos.byteLength);
+    const json = Object.assign({
+      asset: { version: '2.0', generator: 'handskriven' }, scene: 0, scenes: [{ nodes: [0, 1] }],
+      nodes: [
+        { name: 'Vägg', mesh: 0, translation: [10, 0, 0], extras: { class: 'Wall', brandklass: 'EI60', antal: 3, lager: ['gips', 'regel'] } },
+        { name: 'Golv', mesh: 1, children: [2] }, { mesh: 0, translation: [0, 1, 0] },
+      ],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 2 }] }, { primitives: [{ attributes: { POSITION: 1 }, indices: 3, material: 0 }] }],
+      materials: [{ pbrMetallicRoughness: { baseColorFactor: [1, 0, 0, 1] } }],
+      accessors: [
+        { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] },
+        { bufferView: 0, byteOffset: 36, componentType: 5126, count: 4, type: 'VEC3', min: [0, 0, 0], max: [2, 0, 2] },
+        { bufferView: 1, componentType: 5123, count: 3, type: 'SCALAR' },
+        { bufferView: 1, byteOffset: 6, componentType: 5123, count: 6, type: 'SCALAR' },
+      ],
+      bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: pos.byteLength }, { buffer: 0, byteOffset: pos.byteLength, byteLength: idx.byteLength }],
+      buffers: [{ byteLength: bin.length }],
+    }, options.json || {});
+    if (!options.glb) {
+      if (!options.json || !options.json.buffers) json.buffers = [{ byteLength: bin.length, uri: 'data:application/octet-stream;base64,' + btoa(String.fromCharCode(...bin)) }];
+      return new TextEncoder().encode(JSON.stringify(json));
+    }
+    let head = new TextEncoder().encode(JSON.stringify(json));
+    const headLen = Math.ceil(head.length / 4) * 4; const binLen = Math.ceil(bin.length / 4) * 4;
+    const out = new Uint8Array(28 + headLen + binLen).fill(0x20, 20, 20 + headLen);
+    const dv = new DataView(out.buffer);
+    dv.setUint32(0, 0x46546c67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true);
+    dv.setUint32(12, headLen, true); dv.setUint32(16, 0x4e4f534a, true); out.set(head, 20);
+    dv.setUint32(20 + headLen, binLen, true); dv.setUint32(24 + headLen, 0x004e4942, true); out.set(bin, 28 + headLen);
+    for (let i = 28 + headLen + bin.length; i < out.length; i++) out[i] = 0;
+    head = null;
     return out;
   }
 
@@ -153,6 +198,53 @@
     assert.equal(await found(asciiStl()), 'stl');
     assert.equal(await found(binaryStl()), 'stl');
     assert.ok(await found('v är en bokstav\noch detta är text\nsom inte är en modell\n') !== 'obj', 'text that is not OBJ');
+    return 'ok';
+  });
+
+  test('mesh: a glTF with its buffer in a data: URI is a model of an element per node with a mesh, names and extras as properties', async (assert) => {
+    const file = () => new File([gltfFile()], 'rum.gltf');
+    const p = await importer.preview(file(), {});
+    assert.ok(p.importer === 'mesh' && p.model.format === 'gltf' && p.model.schema === 'glTF 2.0' && p.model.triangles === 4, JSON.stringify(p.model));
+    assert.deepEqual(p.dataRows, [['Wall', 'Vägg', 1], ['Node', 'Golv', 3]], 'the child node\'s triangle belongs to Golv');
+    const meta = await importer.run(file(), {}, null, 'Rum');
+    created.push(meta.id);
+    assert.ok(meta.model.up === 'y' && meta.model.binary === false && meta.model.generator === 'handskriven', JSON.stringify(meta.model));
+    const cols = (await datasets.columns(meta.id)).map((c) => c.name);
+    const rows = await datasets.query(meta.id);
+    const pick = (r, n) => r[cols.indexOf(n)];
+    assert.deepEqual(rows.map((r) => [pick(r, 'id'), pick(r, 'guid'), pick(r, 'typ'), pick(r, 'namn')]), [[1, 'Vägg', 'Wall', 'Vägg'], [2, 'Golv', 'Node', 'Golv']]);
+    const props = await (await datasets.ensureOpen(meta.id)).engine.exec("select uppsattning, namn, varde, tal from _properties where id = 1 and uppsattning = 'extras' order by namn");
+    assert.deepEqual(props.length ? props[0].values : [], [['extras', 'antal', '3', 3], ['extras', 'brandklass', 'EI60', null], ['extras', 'class', 'Wall', null], ['extras', 'lager', '["gips","regel"]', null]]);
+    const draw = D.require('viz/model-draw');
+    const drawn = await draw.meshesOf(meta.id);
+    const wall = drawn.stats.get(1); const floor = drawn.stats.get(2);
+    assert.deepEqual([wall.min.map(r3), wall.max.map(r3)], [[10, 0, 0], [11, 1, 0]], 'the node\'s translation applied, Y up kept');
+    assert.ok(Math.abs(floor.area - 4.5) < 1e-6, 'the square and the child\'s triangle: ' + floor.area);
+    assert.deepEqual(floor.max.map(r3), [2, 2, 2], 'the child is a metre up');
+    assert.ok(drawn.batches.some((b) => r3(b.color[0]) === 1 && r3(b.color[1]) === 0), 'the material\'s red');
+    const original = await D.require('io/export').exportDataset(meta.id, 'model-original');
+    assert.equal(original.filename, 'rum.gltf', 'the file kept as the original');
+    draw.clearCache();
+    return 'ok';
+  });
+
+  test('mesh: GLB by its magic, a glTF in a .json and a GLB of the app\'s own read back; what cannot be read is refused', async (assert) => {
+    const found = async (content) => { const f = await importer.recognise(new File([content], t('import.paste.file'))); return (importer.recognisedAs(f) || {}).id || ''; };
+    assert.equal(await found(gltfFile({ glb: true })), 'glb');
+    assert.equal(await found(gltfFile()), 'gltf');
+    const glb = await importer.preview(new File([gltfFile({ glb: true })], t('import.paste.file')), {});
+    assert.ok(glb.importer === 'mesh' && glb.model.format === 'glb' && glb.model.triangles === 4, JSON.stringify(glb.model));
+    const asJson = await importer.preview(new File([gltfFile()], 'modell.json'), {});
+    assert.ok(asJson.importer === 'mesh' && asJson.model.format === 'gltf', 'a glTF saved as .json: ' + asJson.importer);
+    const own = mesh.glb([{ id: 7, guid: '2O2Fr$t4X7Zf8NOew3FLOH', cls: 'IfcWall', pieces: [{ positions: [0, 0, 0, 1, 0, 0, 1, 0, 1], index: [0, 1, 2] }] }], { up: 'z' });
+    const back = await importer.preview(new File([own], 'export.glb'), {});
+    assert.deepEqual(back.dataRows, [['IfcWall', '2O2Fr$t4X7Zf8NOew3FLOH', 1]], 'name and class of the app\'s own export');
+    const refused = async (bytes, name) => { try { await importer.preview(new File([bytes], name), {}); return ''; } catch (err) { return err.message; } };
+    assert.equal(await refused(gltfFile({ json: { buffers: [{ byteLength: 84, uri: 'rum.bin' }] } }), 'rum.gltf'), t('mesh.err.gltfExternal', { uri: 'rum.bin' }), 'a .bin beside it is not fetched');
+    assert.equal(await refused(gltfFile({ json: { asset: { version: '1.0' } } }), 'gammal.gltf'), t('mesh.err.gltfVersion', { version: '1.0' }));
+    assert.equal(await refused(gltfFile({ json: { extensionsRequired: ['KHR_draco_mesh_compression'] } }), 'packad.gltf'), t('mesh.err.gltfPacked', { names: 'KHR_draco_mesh_compression' }));
+    assert.equal(await refused('{"asset": ', 'trasig.gltf'), t('import.err.gltf'));
+    assert.equal(await refused(gltfFile({ json: { nodes: [{ name: 'tom' }], scenes: [{ nodes: [0] }] } }), 'tom.gltf'), t('mesh.err.empty'), 'a node without a mesh draws nothing');
     return 'ok';
   });
 

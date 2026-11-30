@@ -70,7 +70,7 @@
       if (!json) throw new Error('glTF without a JSON chunk');
       return { json: json, bin: bin || new ArrayBuffer(0) };
     }
-    function meshes(buffer, report) {
+    function meshes(buffer, report, sequential) {
       var g = parse(buffer); var gltf = g.json; var bin = g.bin;
       var byColor = {}; var batches = []; var ranges = []; var stats = {}; var nodes = []; var seq = 0;
       function batchFor(prim) {
@@ -142,8 +142,8 @@
         var own = elementId;
         if (own === null && node.mesh !== undefined) {
           var given = Number(extras.step);
-          own = Number.isFinite(given) && given > 0 ? Math.floor(given) : 10000000 + (++seq);
-          nodes.push({ id: own, guid: String(node.name || ''), cls: String(extras.class || ''), storey: String(extras.storey || '') });
+          own = sequential ? ++seq : Number.isFinite(given) && given > 0 ? Math.floor(given) : 10000000 + (++seq);
+          nodes.push({ id: own, node: index, guid: String(node.name || ''), cls: String(extras.class || ''), storey: String(extras.storey || '') });
           stats[own] = { area: 0, volume: 0, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
           if (report && nodes.length % 200 === 0) report(nodes.length);
         }
@@ -171,7 +171,7 @@
       var msg = ev.data || {};
       if (msg.type !== 'meshes') return;
       try {
-        var done = meshes(msg.bytes, function (n) { self.postMessage({ id: msg.id, progress: n }); });
+        var done = meshes(msg.bytes, function (n) { self.postMessage({ id: msg.id, progress: n }); }, !!msg.sequential);
         self.postMessage({ id: msg.id, ok: true, result: done.result }, done.transfer);
       } catch (err) { self.postMessage({ id: msg.id, ok: false, error: String((err && err.message) || err) }); }
     };
@@ -203,9 +203,11 @@
     function terminate() { if (worker) { worker.terminate(); worker = null; ready = null; } }
     /**
      * The meshes of a binary glTF, in the form engines/ifc gives: batches by colour with each vertex's element id, the index
-     * ranges per element, the stats per element (area, volume, box) and the nodes (id, guid, cls, storey).
-     * @param {Uint8Array|ArrayBuffer} bytes @param {{onProgress?: (elements: number) => void}} [options]
-     * @returns {Promise<{batches: any[], ranges: Uint32Array, stats: any[], elements: number, coordination: null, nodes: Array<{id: number, guid: string, cls: string, storey: string}>}>}
+     * ranges per element, the stats per element (area, volume, box) and the nodes (id, the glTF node's index, guid, cls, storey).
+     * `sequential` numbers the elements 1, 2, 3 in the order they are met instead of by `extras.step` (a file from elsewhere,
+     * whose extras may say anything).
+     * @param {Uint8Array|ArrayBuffer} bytes @param {{onProgress?: (elements: number) => void, sequential?: boolean}} [options]
+     * @returns {Promise<{batches: any[], ranges: Uint32Array, stats: any[], elements: number, coordination: null, nodes: Array<{id: number, node: number, guid: string, cls: string, storey: string}>}>}
      */
     async function meshes(bytes, options = {}) {
       await ensureWorker();
@@ -213,7 +215,7 @@
       return new Promise((resolve, reject) => {
         const id = ++seq;
         pending.set(id, { resolve, reject, onProgress: options.onProgress });
-        worker.postMessage({ type: 'meshes', id, bytes: copy }, [copy]);
+        worker.postMessage({ type: 'meshes', id, bytes: copy, sequential: !!options.sequential }, [copy]);
       });
     }
     return { meshes, terminate };

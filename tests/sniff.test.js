@@ -103,6 +103,9 @@
     ['OBJ', () => '# kub\nmtllib kub.mtl\no Kub\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nusemtl Trä\nf 1 2 3 4\n', 'obj', 'OBJ'],
     ['ASCII STL', () => 'solid del\n  facet normal 0 0 1\n    outer loop\n      vertex 0 0 0\n      vertex 1 0 0\n      vertex 0 1 0\n    endloop\n  endfacet\nendsolid del\n', 'stl', 'STL'],
     ['binary STL, by its size', () => { const b = new Uint8Array(84 + 50); b.set(utf8('solid binär'), 0); b[80] = 1; return b; }, 'stl', 'STL'],
+    ['glTF, by its asset and nodes', () => '{"asset": {"version": "2.0"}, "scene": 0, "nodes": [{"mesh": 0}], "meshes": []}', 'gltf', 'glTF'],
+    ['a JSON with an asset but no model is JSON', () => '{"asset": {"version": "2.0", "namn": "dator"}, "pris": 1200}', 'json', 'JSON'],
+    ['GLB, by its magic and version', () => { const b = new Uint8Array(28); b.set(utf8('glTF'), 0); b[4] = 2; b[8] = 28; return b; }, 'glb', 'GLB'],
     ['a list that starts with v is no OBJ', () => 'v 1 2 3\nv 4 5 6\nv 7 8 9\nsumma 45\n', null, ''],
     ['a JSON object', () => '{"rader": [{"a": 1}, {"a": 2}]}', 'json', 'JSON'],
     ['a JSON list, after a byte order mark and space', () => '﻿  \n[{"a": 1}, {"a": null}, {"a": true}]', 'json', 'JSON'],
@@ -167,7 +170,7 @@
     assert.deepEqual(pasted.filter((f) => !sniffer.TEXT.includes(f.id) && !(f.content && f.ext.includes('json'))).map((f) => f.id), [], 'named but recognised by nothing');
     const sample = (what) => { const c = CASES.find((x) => x[0] === what); return /** @type {string} */ (c[1]()); };
     const TEXTS = {
-      ifc: sample('IFC with its FILE_SCHEMA'), dxf: sample('DXF'), obj: sample('OBJ'), stl: sample('ASCII STL'), ndjson: sample('JSON Lines'), topojson: TOPOJSON, geojson: GEOJSON,
+      ifc: sample('IFC with its FILE_SCHEMA'), dxf: sample('DXF'), obj: sample('OBJ'), stl: sample('ASCII STL'), gltf: sample('glTF, by its asset and nodes'), ndjson: sample('JSON Lines'), topojson: TOPOJSON, geojson: GEOJSON,
       json: sample('a JSON object'), html: sample('HTML'), kml: sample('KML'), gpx: sample('GPX'), graphml: sample('GraphML'), gexf: sample('GEXF'),
       qgs: sample('a QGIS project'), landxml: sample('LandXML'), fods: sample('FODS'), excelxml: sample('Excel 2003 XML'), gml: sample('GML'), xml: sample('XML by its declaration'),
       sql: sample('a SQL script'), tex: sample('LaTeX'), px: sample('PC-Axis'), cypher: sample('Cypher'), md: sample('Markdown with a heading and a paragraph'),

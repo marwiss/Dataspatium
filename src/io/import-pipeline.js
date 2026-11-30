@@ -88,6 +88,8 @@
       const importer = importerFor(file, forced);
       if (forced || (importer !== json && importer !== xml && importer !== geo)) return importer;
       const head = await file.slice(0, 65536).text();
+      // A glTF saved as .json is a mesh model.
+      if (importer === json && sniffer.gltfJson(head)) return meshImp;
       // A CityJSON city model saved as .json goes to its own reader.
       if (importer === json && cityjson.sniff(head)) return cityjson;
       // Digital plans (national specification, NGP reference objects, ÖP exchange model) are GeoJSON with markers; NGP reference

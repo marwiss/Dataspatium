@@ -11,7 +11,7 @@ as files the app does not read.
 
 Under the area are the formats the app reads, grouped by what they are used for:
 
-- **Building models and drawings**: IFC, IFCZIP, DXF, OBJ and STL (the kind model) and BCF issues (a table of issues).
+- **Building models and drawings**: IFC, IFCZIP, DXF, OBJ, STL and glTF (the kind model) and BCF issues (a table of issues).
 - **Plans**: detailed and comprehensive plans in GeoJSON and GeoPackage, archive packages with a plan and a comprehensive plan in
   several files (the kind plan).
 - **Geodata and maps**: GeoJSON, GeoJSON Lines, TopoJSON, KML, KMZ, GPX, GML, CityJSON, LandXML, shapefile and GeoPackage (tables with
@@ -115,6 +115,14 @@ material (the `.mtl` file with the colours is not read). OBJ has Y up and STL Z 
 units, so the numbers are kept as they are (STL from 3D printers is often in millimetres). The file is kept with the dataset and
 can be exported as the original or as glTF. See [cad-bim.md](cad-bim.md#3d-meshes-without-ifc).
 
+**glTF 2.0** (kind model): as JSON (`.gltf`) or binary (`.glb`). Each node with a mesh becomes an element; meshes in the node's
+children belong to the same element. The node's name becomes the element's name and a property, and its `extras` become
+properties in the set *extras* (numbers also as numbers); `extras.class` becomes the type, otherwise *Node*. The nodes'
+translations, rotations and scales are applied, and the materials' base colour comes along (textures are not read). glTF has Y up
+and is shown so. The data must be in the file: the GLB file's binary part or `data:` URIs in a `.gltf`. A `.gltf` that takes its
+data from a file beside it (`.bin`) is not read, since the app fetches no files; save it again as GLB. Meshes compressed with
+Draco or meshopt and glTF 1.0 are not read either. A glTF saved as `.json` is recognised by its contents.
+
 ## Files without a known extension
 
 The file extension decides which reader takes a file, as before. When it is missing, or the app does not know it (a file
@@ -130,6 +138,7 @@ end), and the file is recognised by its contents when the signature is sure. The
 | SPSS, Stata, SAS, Parquet, RData | `$FL2`, `<stata_dta>`, the SAS file's signature, `HEADER RECORD` (transport file), `PAR1` at both ends, `RDX3` | the format's extension |
 | IFC, DXF | `ISO-10303-21;` with a `FILE_SCHEMA` that is IFC; `0 SECTION 2 HEADER` (or another section) | `.ifc`, `.dxf` |
 | OBJ, STL | Only OBJ statements (`v`, `f`, `o`, `g`, `usemtl` and the like) with at least three vertices; `solid` followed by `facet normal`; a binary STL by its size (84 bytes and 50 per triangle) | `.obj`, `.stl` |
+| glTF | Binary glTF by `glTF` and version 2 at the start of the file; glTF as JSON by an `asset` with a `version` and a list of nodes, meshes, scenes, accessors or buffers | `.glb`, `.gltf` |
 | JSON | `{` or `[` that holds as JSON through the whole start that is read; GeoJSON, TopoJSON, JSON Lines and the app's own formats (the field `format`, for example `dataspatium-viz/1`) | `.json`, `.geojson`, `.topojson`, `.ndjson` |
 | XML, HTML | The root element: KML, GPX, GraphML, GEXF, QGIS, LandXML, HTML, FODS and Excel 2003 XML; GML with features (a FeatureCollection or features with `gml:id`); other XML with an XML declaration or a namespace (IDS is named) | the format's extension (`.gml` for GML), otherwise `.xml` |
 | SQL, LaTeX, PC-Axis, Cypher | `CREATE TABLE` (after `PRAGMA`, `BEGIN` and the like), `\documentclass`, `CHARSET=` with `STUB=` or `HEADING=`, `CREATE (:…)` | `.sql`, `.tex`, `.px`, `.cypher` |
@@ -151,7 +160,7 @@ Under *Paste* in Import any text can be pasted. The format is recognised in the 
 above), and the view lists what the app recognises, grouped as the list under the file area and from the same table that the
 recognition uses:
 
-- **Building models and drawings**: IFC (STEP text with a `FILE_SCHEMA` that is IFC), DXF, OBJ and STL (ASCII).
+- **Building models and drawings**: IFC (STEP text with a `FILE_SCHEMA` that is IFC), DXF, OBJ, STL (ASCII) and glTF (JSON).
 - **Plans**: detailed and comprehensive plans in GeoJSON.
 - **Geodata and maps**: GeoJSON, TopoJSON, CityJSON, LandXML, KML, GPX, GML and QGIS projects.
 - **Tables**: CSV, TSV, FODS, Excel 2003 XML, JSON, JSON Lines, XML (IDS too, which is read as XML), tables in HTML and

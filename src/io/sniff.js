@@ -137,6 +137,8 @@
       if (/^HEADER RECORD\*{7}LIB(RARY|V8) HEADER RECORD!{7}/.test(ascii(b, 0, 48))) return hit('xpt', 'SAS XPORT');
       if (ascii(b, 0, 4) === 'PAR1' && file.size >= 12) return ascii(await bytesOf(file, file.size - 4, file.size), 0, 4) === 'PAR1' ? hit('parquet', 'Parquet') : null;
       if (/^RD[AX][23]\n/.test(ascii(b, 0, 5))) return hit('rdata', 'RData');
+      // A binary glTF: the magic `glTF` and version 2.
+      if (ascii(b, 0, 4) === 'glTF' && u32(b, 4) === 2) return hit('glb', 'GLB', 'model/gltf-binary');
       // A binary STL: a header of 80 bytes, a count, and 50 bytes per triangle (its header may begin with "solid" as an ASCII one).
       if (file.size >= 134 && file.size === 84 + 50 * u32(b, 80)) return hit('stl', 'STL', 'model/stl');
       return undefined;
@@ -214,11 +216,19 @@
       }
       return tokens > 1 || state === 'end' ? { lines } : null;
     }
+    /**
+     * Whether a JSON text is a glTF: an `asset` with a `version` (glTF's only required property) and one of the arrays a model has.
+     * @param {string} t @returns {boolean}
+     */
+    function gltfJson(t) {
+      return /"asset"\s*:\s*\{[^{}]*"version"\s*:\s*"\d/.test(t) && /"(nodes|meshes|scenes|accessors|buffers)"\s*:\s*\[/.test(t);
+    }
     function jsonKind(t, complete) {
       const r = jsonCheck(t, complete);
       if (!r) return null;
       if (r.lines) return hit('ndjson', 'NDJSON', 'application/x-ndjson');
       if (/^\{[\s\S]*?"type"\s*:\s*"Topology"/.test(t)) return hit('topojson', 'TopoJSON', 'application/json');
+      if (gltfJson(t)) return hit('gltf', 'glTF', 'model/gltf+json');
       if (/"type"\s*:\s*"(FeatureCollection|Feature)"/.test(t)) return hit('geojson', 'GeoJSON', 'application/geo+json');
       const own = /"format"\s*:\s*"(dataspatium-[a-z-]+\/\d+)"/.exec(t);
       return hit('json', own ? `JSON (${own[1]})` : 'JSON', 'application/json');
@@ -378,8 +388,8 @@
      * names the formats of io/formats that a text is recognised as (pasted), and tests/sniff.test.js keeps the two the same. IDS
      * is XML here.
      */
-    const TEXT = ['ifc', 'dxf', 'ndjson', 'topojson', 'geojson', 'json', 'html', 'kml', 'gpx', 'graphml', 'gexf', 'qgs', 'landxml', 'fods', 'excelxml', 'gml', 'xml', 'stl', 'obj', 'sql', 'tex', 'px', 'cypher', 'md', 'csv', 'tsv'];
+    const TEXT = ['ifc', 'dxf', 'ndjson', 'topojson', 'gltf', 'geojson', 'json', 'html', 'kml', 'gpx', 'graphml', 'gexf', 'qgs', 'landxml', 'fods', 'excelxml', 'gml', 'xml', 'stl', 'obj', 'sql', 'tex', 'px', 'cypher', 'md', 'csv', 'tsv'];
 
-    return { sniff, isText, HEAD, TEXT };
+    return { sniff, isText, gltfJson, HEAD, TEXT };
   });
 })();

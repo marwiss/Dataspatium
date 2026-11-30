@@ -8,12 +8,19 @@
  * drawn as it is. STL: an element per `solid` of an ASCII file, one for a binary file (whose size is 84 bytes and 50 per
  * triangle, whatever its header says); STL has Z up. Neither format has units: the numbers are kept as they are (STL from
  * 3D printing is often in millimetres). Normals, texture coordinates, lines and points are not read.
+ * glTF 2.0, as JSON (`.gltf`) or binary (`.glb`): an element per node with a mesh (its children's meshes belong to it), named by
+ * the node's name, with its `extras` as properties and its class from `extras.class` when it has one. The file's buffers are the
+ * GLB's own chunk or `data:` URIs inside the file; a buffer in a file of its own (a `.bin` beside it) is refused, since the app
+ * fetches nothing for a file. Meshes compressed by Draco or meshopt are refused too. The nodes' transforms are applied by
+ * engines/gltf in its worker, glTF has Y up as the view, and the colours are the materials' base colours; textures are not read.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('io/importers/mesh', ['data/mesh-model'], (mesh) => {
-    const EXT = /\.(obj|stl)$/i;
+    const EXT = /\.(obj|stl|gltf|glb)$/i;
+    /** Extensions that change how a mesh's numbers are stored, which engines/gltf does not read. */
+    const PACKED = ['KHR_draco_mesh_compression', 'EXT_meshopt_compression', 'KHR_meshopt_compression'];
     const SLICE_MS = 25;
     const breathe = () => new Promise((resolve) => setTimeout(resolve, 0));
     /** @type {WeakMap<File, Promise<any>>} */
@@ -108,12 +115,127 @@
       return { parts: parts.filter((p) => p.index.length), binary: false, name: parts[0] ? parts[0].guid : '' };
     }
 
+    // ---- glTF --------------------------------------------------------------------------------------------------------------
+    /** Whether bytes are a binary glTF (the magic `glTF`, version 2). @param {Uint8Array} b */
+    const isGlb = (b) => b.length >= 20 && b[0] === 0x67 && b[1] === 0x6c && b[2] === 0x54 && b[3] === 0x46 && (b[4] | (b[5] << 8)) === 2;
+    /** The bytes of a `data:` URI, base64 or percent-encoded. @param {string} uri @returns {Uint8Array} */
+    function dataUri(uri) {
+      const comma = uri.indexOf(',');
+      const head = uri.slice(0, comma); const body = uri.slice(comma + 1);
+      if (/;base64$/i.test(head)) {
+        const bin = atob(body.replace(/\s+/g, ''));
+        const out = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+        return out;
+      }
+      const out = [];
+      for (let i = 0; i < body.length; i++) {
+        if (body[i] === '%' && /^[0-9a-f]{2}$/i.test(body.slice(i + 1, i + 3))) { out.push(parseInt(body.slice(i + 1, i + 3), 16)); i += 2; } else out.push(body.charCodeAt(i) & 255);
+      }
+      return Uint8Array.from(out);
+    }
+    /** A glTF JSON and its one binary buffer packed as a GLB. @param {any} json @param {Uint8Array} bin */
+    function pack(json, bin) {
+      const head = new TextEncoder().encode(JSON.stringify(json));
+      const headLen = head.length + ((4 - (head.length % 4)) % 4); const binLen = bin.length + ((4 - (bin.length % 4)) % 4);
+      const total = 28 + headLen + binLen;
+      const out = new Uint8Array(total); const view = new DataView(out.buffer);
+      view.setUint32(0, 0x46546c67, true); view.setUint32(4, 2, true); view.setUint32(8, total, true);
+      view.setUint32(12, headLen, true); view.setUint32(16, 0x4e4f534a, true);
+      out.set(head, 20); out.fill(0x20, 20 + head.length, 20 + headLen);
+      view.setUint32(20 + headLen, binLen, true); view.setUint32(24 + headLen, 0x004e4942, true);
+      out.set(bin, 28 + headLen);
+      return out;
+    }
+    /**
+     * A glTF file (JSON or GLB) as its JSON and one GLB with every buffer in its BIN chunk, which engines/gltf reads; refused when
+     * it is not glTF 2.0, when a buffer lies in a file of its own and when its meshes are compressed (see the head of the file).
+     * @param {Uint8Array} bytes @returns {{json: any, glb: Uint8Array, binary: boolean}}
+     */
+    function gltfOf(bytes) {
+      const binary = isGlb(bytes);
+      let json = null; let bin = null;
+      try {
+        if (binary) {
+          const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+          const length = Math.min(dv.getUint32(8, true), bytes.length);
+          for (let at = 12; at + 8 <= length;) {
+            const len = dv.getUint32(at, true); const type = dv.getUint32(at + 4, true);
+            if (type === 0x4e4f534a && !json) json = JSON.parse(new TextDecoder('utf-8').decode(bytes.subarray(at + 8, at + 8 + len)));
+            else if (type === 0x004e4942 && !bin) bin = bytes.subarray(at + 8, at + 8 + len);
+            at += 8 + len;
+          }
+        } else json = JSON.parse(new TextDecoder('utf-8').decode(bytes).replace(/^\uFEFF/, ''));
+      } catch (_err) { json = null; }
+      if (!json || typeof json !== 'object' || !json.asset || typeof json.asset !== 'object') throw new Error(D.t('import.err.gltf'));
+      const version = String(json.asset.version || '');
+      if (!/^2\./.test(version)) throw new Error(D.t('mesh.err.gltfVersion', { version: version || '?' }));
+      const packed = (Array.isArray(json.extensionsRequired) ? json.extensionsRequired : []).filter((n) => PACKED.includes(n));
+      if (packed.length) throw new Error(D.t('mesh.err.gltfPacked', { names: packed.join(', ') }));
+      const buffers = (Array.isArray(json.buffers) ? json.buffers : []).map((b, i) => {
+        if (b && b.uri === undefined && i === 0 && bin) return bin;
+        const uri = String((b && b.uri) || '');
+        if (!/^data:/i.test(uri)) throw new Error(D.t('mesh.err.gltfExternal', { uri: uri.slice(0, 120) || '?' }));
+        return dataUri(uri);
+      });
+      const starts = []; let total = 0;
+      for (const b of buffers) { starts.push(total); total += b.length + ((4 - (b.length % 4)) % 4); }
+      const all = new Uint8Array(total);
+      buffers.forEach((b, i) => all.set(b, starts[i]));
+      // Only what engines/gltf reads goes to the worker: the images (perhaps large data URIs) are left out.
+      const shaped = Object.assign({}, json, { buffers: [{ byteLength: total }], images: undefined, textures: undefined, samplers: undefined,
+        bufferViews: (json.bufferViews || []).map((v) => Object.assign({}, v, { buffer: 0, byteOffset: (v.byteOffset || 0) + (starts[v.buffer || 0] || 0) })) });
+      return { json, glb: pack(shaped, all), binary };
+    }
+    /** A property's value as text (an object or a list as JSON). */
+    const valueOf = (v) => (v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v));
+    /**
+     * A glTF file as parts: an element per node with a mesh, its triangles taken out of engines/gltf's batches in the view's
+     * frame (Y up, the nodes' transforms applied), with the node's name, class and extras.
+     * @param {Uint8Array} bytes @returns {Promise<{parts: any[], binary: boolean, version: string, generator: string}>}
+     */
+    async function readGltf(bytes) {
+      const got = gltfOf(bytes);
+      // engines/gltf loads with the group 'families' (src/boot.js), as it does for a model from the server.
+      const gltf = await D.ensure(['families'], () => D.require('engines/gltf'));
+      const m = await gltf.meshes(got.glb, { sequential: true });
+      /** @type {Map<number, any[]>} */
+      const pieces = new Map();
+      let since = performance.now();
+      for (let r = 0; r < m.ranges.length; r += 4) {
+        const id = m.ranges[r]; const batch = m.batches[m.ranges[r + 1]]; const first = m.ranges[r + 2]; const count = m.ranges[r + 3];
+        if (count < 3) continue;
+        const local = new Map(); const positions = []; const index = [];
+        for (let k = first; k < first + count; k++) {
+          const g = batch.index[k];
+          let l = local.get(g);
+          if (l === undefined) { l = positions.length / 3; local.set(g, l); positions.push(batch.positions[g * 3], batch.positions[g * 3 + 1], batch.positions[g * 3 + 2]); }
+          index.push(l);
+        }
+        if (!pieces.has(id)) pieces.set(id, []);
+        pieces.get(id).push({ color: Array.from(batch.color), positions, index });
+        if (performance.now() - since > SLICE_MS) { await breathe(); since = performance.now(); }
+      }
+      const nodes = Array.isArray(got.json.nodes) ? got.json.nodes : [];
+      const parts = m.nodes.filter((n) => pieces.has(n.id)).map((n) => {
+        const node = nodes[n.node] || {};
+        const extras = node.extras && typeof node.extras === 'object' && !Array.isArray(node.extras) ? node.extras : {};
+        const name = typeof node.name === 'string' ? node.name : '';
+        return { id: n.id, guid: name || String(n.id), name, cls: typeof extras.class === 'string' && extras.class ? extras.class : 'Node', extras, materials: new Set(), pieces: pieces.get(n.id) };
+      });
+      return { parts, binary: got.binary, version: String(got.json.asset.version), generator: String(got.json.asset.generator || '') };
+    }
+
     /** The file read once: its format, its parts and its facts. @param {File} file */
     function read(file) {
       let p = cache.get(file);
       if (!p) {
         p = (async () => {
           const bytes = new Uint8Array(await file.arrayBuffer());
+          if (isGlb(bytes) || /\.(gltf|glb)$/i.test(file.name) || (/\.json$/i.test(file.name) && D.require('io/sniff').gltfJson(new TextDecoder('utf-8').decode(bytes.subarray(0, 65536))))) {
+            const got = await readGltf(bytes);
+            return { format: got.binary ? 'glb' : 'gltf', schema: 'glTF ' + got.version, binary: got.binary, generator: got.generator, up: /** @type {'y'} */ ('y'), parts: got.parts, bytes, type: got.binary ? 'model/gltf-binary' : 'model/gltf+json' };
+          }
           if (/\.obj$/i.test(file.name)) {
             const got = await readObj(new TextDecoder('utf-8').decode(bytes));
             return { format: 'obj', schema: 'OBJ', up: /** @type {'y'} */ ('y'), parts: got.parts, bytes, type: 'model/obj' };
@@ -125,7 +247,7 @@
       }
       return p;
     }
-    const trianglesOf = (part) => Math.floor(part.index.length / 3);
+    const trianglesOf = (part) => (part.pieces ? part.pieces.reduce((n, x) => n + Math.floor(x.index.length / 3), 0) : Math.floor(part.index.length / 3));
     const baseName = (name) => String(name || D.t('model.name.default')).replace(/\.[^.]+$/, '');
 
     /** Preview for Inhämta: the facts, and a row per element (type, name, triangles). @param {File} file */
@@ -148,13 +270,19 @@
       const got = await read(file);
       const rows = got.parts.map((p) => mesh.row({ id: p.id, guid: p.guid, typ: p.cls, namn: p.guid, material: Array.from(p.materials).join(', ') }));
       const properties = got.parts.map((p) => [p.id, got.schema, 'trianglar', String(trianglesOf(p)), trianglesOf(p), null, got.format.toUpperCase()]);
+      // glTF: the node's name and its extras, a property each (numbers also as numbers).
+      for (const p of got.parts) {
+        if (p.name) properties.push([p.id, got.schema, 'namn', p.name, null, null, got.format.toUpperCase()]);
+        for (const [key, v] of Object.entries(p.extras || {})) if (v !== null && v !== undefined) properties.push([p.id, 'extras', key, valueOf(v), typeof v === 'number' && Number.isFinite(v) ? v : null, null, got.format.toUpperCase()]);
+      }
       return mesh.create({
         name: name || baseName(file.name), format: got.format, schema: got.schema, fileName: file.name, bytes: got.bytes, type: got.type,
-        parts: got.parts.map((p) => ({ id: p.id, guid: p.guid, cls: p.cls, pieces: [{ positions: p.positions, index: p.index }] })), rows, properties, up: got.up, facts: got.format === 'stl' ? { binary: !!got.binary } : {},
+        parts: got.parts.map((p) => ({ id: p.id, guid: p.guid, cls: p.cls, pieces: p.pieces || [{ positions: p.positions, index: p.index }] })), rows, properties, up: got.up,
+        facts: got.format === 'stl' ? { binary: !!got.binary } : got.format === 'glb' || got.format === 'gltf' ? { binary: !!got.binary, generator: got.generator } : {},
         source: { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: got.format },
       });
     }
 
-    return { id: 'mesh', kind: 'model', detect, preview, parse, importFile, readObj, readStl, isBinaryStl };
+    return { id: 'mesh', kind: 'model', detect, preview, parse, importFile, readObj, readStl, readGltf, isBinaryStl, isGlb };
   });
 })();
