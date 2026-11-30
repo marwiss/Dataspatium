@@ -245,12 +245,25 @@
       c.setAttribute('data-plan-line', id);
       return c;
     }
+    /**
+     * The designations in a legend are drawn at the legend's own text size, whatever A− and A+ have made them on the map, and
+     * the swatch grows with its text, so that GATA or TORG always fits in its box.
+     */
+    const LEGEND_SCALE = 0.85;
+    /** Run `fn` with the legend's text size. @template T @param {() => T} fn @returns {T} */
+    function atLegendSize(fn) {
+      const kept = textScale; textScale = LEGEND_SCALE;
+      try { return fn(); } finally { textScale = kept; }
+    }
     /** A use's swatch: its colour with its designation, as on the map. @param {string} color @param {string} code */
     function useSwatch(color, code) {
-      return swatch(W, H, (ctx, p, w, h) => {
-        ctx.fillStyle = color; ctx.fillRect(0, 0, w * p, h * p);
-        ctx.strokeStyle = INK; ctx.lineWidth = 1 * p; ctx.strokeRect(0.5 * p, 0.5 * p, (w - 1) * p, (h - 1) * p);
-        if (code) drawBlock(ctx, (w / 2) * p, (h / 2) * p, p, { big: code });
+      return atLegendSize(() => {
+        const l = code ? layout({ big: code }) : { w: 0, h: 0 };
+        return swatch(Math.max(W, Math.ceil(l.w) + 12), Math.max(H, Math.ceil(l.h) + 6), (ctx, p, w, h) => {
+          ctx.fillStyle = color; ctx.fillRect(0, 0, w * p, h * p);
+          ctx.strokeStyle = INK; ctx.lineWidth = 1 * p; ctx.strokeRect(0.5 * p, 0.5 * p, (w - 1) * p, (h - 1) * p);
+          if (code) drawBlock(ctx, (w / 2) * p, (h / 2) * p, p, { big: code });
+        });
       });
     }
     /** A pattern's swatch: the pattern with an egenskapsgräns around it. @param {string} kind */
@@ -266,8 +279,10 @@
     }
     /** A property's designation as on the map (e₁, a height in its romb). @param {any} block */
     function blockSwatch(block) {
-      const l = layout(block);
-      return swatch(Math.max(W, l.w + 4), Math.max(H, l.h + 4), (ctx, p, w, h) => drawBlock(ctx, (w / 2) * p, (h / 2) * p, p, block));
+      return atLegendSize(() => {
+        const l = layout(block);
+        return swatch(Math.max(W, Math.ceil(l.w) + 6), Math.max(H, Math.ceil(l.h) + 4), (ctx, p, w, h) => drawBlock(ctx, (w / 2) * p, (h / 2) * p, p, block));
+      });
     }
     /** A symbol line's or point's swatch. @param {string} id @param {string} [text] */
     function symbolSwatch(id, text) {

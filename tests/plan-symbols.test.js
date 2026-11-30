@@ -140,6 +140,21 @@
     } finally { el.remove(); }
   });
 
+  test('plan symbols: a designation in the legend keeps the legend\'s size whatever A+ is, and its box grows with its text', async (assert) => {
+    const kept = symbols.getTextScale();
+    try {
+      symbols.setTextScale(symbols.TEXT_STEPS[0]);
+      const small = symbols.useSwatch('#ffffce', 'NATUR');
+      symbols.setTextScale(symbols.TEXT_STEPS[symbols.TEXT_STEPS.length - 1]);
+      const large = symbols.useSwatch('#ffffce', 'NATUR');
+      assert.equal(large.style.width, small.style.width, 'the same width at the smallest and the largest map size');
+      assert.equal(symbols.getTextScale(), symbols.TEXT_STEPS[symbols.TEXT_STEPS.length - 1], 'the map\'s size is kept');
+      const inner = symbols.useSwatch('#ffffce', 'GATA');
+      assert.ok(parseFloat(inner.style.width) >= 56, 'never narrower than before');
+    } finally { symbols.setTextScale(kept); }
+    return 'ok';
+  });
+
   test('plan symbols: designations all or none, inside their areas or moved out with a leader line, and none when they do not fit', async (assert) => {
     const blocks = pg.labelBlocks(fixture().concat([{ id: 'e2', kind: 'prop', block: { rows: ['e₂'], height: '+12,0' }, rings: sq(55, 10, 95, 90) }]));
     const j2 = blocks.find((b) => b.id === 'j2');
