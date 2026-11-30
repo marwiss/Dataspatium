@@ -50,7 +50,8 @@ En IFC-modell kan också föreslås som ett ändringsförslag (en pull request p
 - Har filen på grenen ändrats sedan modellens bas, det vill säga filen den kom från eller den som fanns på grenen när den föreslogs
   första gången, sammanfogas ändringarna med dina först, som i *Till CDE*. Går sammanfogningen rent blir modellen här den
   sammanfogade och det är den som föreslås; sammanfogningen går att ångra. Finns det krockar listas de, och ingenting skickas.
-  Vet appen inte vilken version modellen bygger på görs ingen sammanfogning, och kortet säger det.
+  Vet appen inte vilken version modellen bygger på görs ingen sammanfogning, och kortet säger det. Byte som skulle gå förlorade och
+  kodningen per fil hanteras som i *Till CDE*.
 - Ändras grenen medan förslaget görs, görs det om en gång mot den nya versionen.
 - Allt går bara till api.github.com, efter samtycket för GitHub, och nyckeln hämtas ur appens hemligheter. Saknas nyckeln eller
   behörigheten, finns grenen redan eller är filen större än 100 MB, säger kortet vad du kan göra.
@@ -193,6 +194,14 @@ fortfarande hänvisar till. Hela filen krockar när den ena sidan har ett annat 
 och två instanser med samma GlobalId är också en krock (men inte två som redan delade GlobalId i basen). Har den ena sidan tagit bort en instans och lagt till en ny med samma GlobalId medan den andra ändrade den, säger raden vilken ny instans den ändrade skulle dela GlobalId med om den behölls. Modellen är då oförändrad: hämta den senaste versionen med *Sök ny version*,
 gör om ändringarna där och föreslå igen. Kan den senaste versionen inte hämtas eller sammanfogas görs förslaget mot basversionen som
 förut, och servern avgör som alltid när förslaget godkänns.
+
+Dela säger också hur filerna lästes när det är värt ett ord: en annan kodning än ASCII eller UTF-8, en gissad eller blandad kodning,
+och byte som inte gick att läsa. Skulle byte gå förlorade, så att de blir ersättningstecken i den sammanfogade filen, frågar appen
+innan modellen ändras eller något skickas, och säger hur många byte och i vilken fil. *Skicka ändå* går vidare; *Välj kodning* stannar
+med modellen oförändrad. När modellen inte blev den sammanfogade (krockar, eller du stannade) och en fils kodning var en gissning eller
+byte gick förlorade, kan du under *Fler alternativ* ange filens kodning (UTF-8, Windows-1252, -1250, -1257, -1254, -1251, KOI8-R,
+Windows-1253 eller ISO 8859-2, -5 eller -7) och välja *Sammanfoga igen*. En gissad kodning i en sammanfogning som gick ihop utan
+förlorade byte står bara som en rad; kontrollera då tecken som å, ä och ö, och ångra sammanfogningen om de blev fel.
 
 Kan ändringssetet inte bära allt som ändrats, alltså nya eller borttagna element, nya samband, ändrade former eller fler ändringar
 än ett förslag rymmer, och tar servern emot hela filer (Dataregium anger `file_snippet_type`), föreslår appen i stället hela

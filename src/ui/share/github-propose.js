@@ -10,7 +10,8 @@
  * When the file on the base branch has changed since the model's base (the blob it came from, the base branch's file when it was
  * first proposed, or what it was last merged with), the model is first merged with it in the browser (data/ifc-merge): base the
  * base blob, ours the model, theirs the base branch's file. A clean merge becomes the model, as an undoable step, and is what goes;
- * conflicts are listed as in Till CDE (ui/share/cde-send `mergeView`) and nothing goes. Without a known base the merge is skipped
+ * conflicts are listed as in Till CDE (ui/share/cde-send `mergeView`) and nothing goes; bytes that would be lost are asked about
+ * first, and a file's encoding can be named for the merge (`encodings`), as there. Without a known base the merge is skipped
  * and the card says so. A base branch that moves while the commit is made is tried once more on its new head. Every request goes
  * through platform/storage/github-store: consent for the purpose github, api.github.com alone, the token from api/secrets.
  */
@@ -27,7 +28,7 @@
     const live = new Set();
     const refresh = () => { for (const fn of live) { try { fn(); } catch (err) { D.log('github', err); } } };
     const stateOf = (id) => {
-      if (!states.has(id)) states.set(id, { busy: false, error: '', notes: [], done: null, merge: null, merging: null });
+      if (!states.has(id)) states.set(id, { busy: false, error: '', notes: [], done: null, merge: null, merging: null, encodings: null, words: null });
       return states.get(id);
     };
 
@@ -95,14 +96,19 @@
       let result = null;
       s.merging = 0; refresh();
       try {
-        result = await ifcMerge.mergeModel(id, baseBytes, theirsBytes, { transfer: true, onProgress: (share) => { s.merging = share; refresh(); } });
+        result = await ifcMerge.mergeModel(id, baseBytes, theirsBytes, { transfer: true, encodings: s.encodings || {}, onProgress: (share) => { s.merging = share; refresh(); } });
       } catch (err) {
         D.log('github', 'the merge with the base branch', err);
         s.merge = { state: 'failed', branch: where.base, detail: message(err) };
         return false;
       } finally { s.merging = null; }
-      s.merge = { state: result.ok ? 'clean' : 'conflicts', branch: where.base, details: ifcMerge.details(result.conflicts), resolved: ifcMerge.details(result.resolved), renumbered: result.renumbered.length, reading: ifcMerge.reading(result.stats) };
+      s.merge = { state: result.ok ? 'clean' : 'conflicts', branch: where.base, details: ifcMerge.details(result.conflicts), resolved: ifcMerge.details(result.resolved), renumbered: result.renumbered.length, reading: ifcMerge.reading(result.stats), encodings: s.encodings || {} };
       if (!result.ok) { ctx.shell.log(t('github.merge.conflict.title', { n: i18n.formatNumber(result.conflicts.length), branch: where.base }), 'warn'); return false; }
+      if (s.merge.reading.lost > 0) {
+        const ask = await cdeSend.confirmLoss(ctx.ui, s.merge, mergeWords(s.merge).theirs);
+        if (ask !== true) { s.merge.state = 'held'; s.merge.open = ask === 'choose'; ctx.shell.log(t('cde.merge.held'), 'warn'); return false; }
+      }
+      s.encodings = null;
       const what = t('github.merge.log', { branch: where.base, commit: theirs.commit.slice(0, 7) });
       await ifcMerge.adopt(id, result, { description: what });
       const after = await datasets.get(id);
@@ -137,6 +143,7 @@
         const branch = branchName(d.name, options.now ? options.now() : new Date());
         const words = options.words || await askWords(ctx, d, { repo: repoName(repo), base, branch, path });
         if (!words) return;
+        s.words = words;
         // Nothing leaves before the review: the copy it decides on is what goes.
         const reviewed = await review.review(ctx, [d.id]);
         if (!reviewed) return;
@@ -205,7 +212,7 @@
           repo && !(values && values.token) ? h('p', { class: 'dm-help dm-small', 'data-github-propose-token': '', text: t('github.propose.needs.token') }) : null,
           h('div', { class: 'dm-row-wrap' }, ctx.ui.button({ label: t('github.propose'), icon: 'share-2', loading: s.busy, disabled: !repo, title: t('github.propose.button.hint'), 'data-github-propose': '', onClick: () => run(d) })),
           s.merging !== null ? h('dm-progress', { value: String(Math.round(s.merging * 100)), label: t('github.merge.running', { branch: base }), 'data-github-merging': '' }) : null,
-          s.merge ? h('div', { 'data-github-merge': s.merge.state }, cdeSend.mergeView(s.merge, mergeWords(s.merge))) : null,
+          s.merge ? h('div', { 'data-github-merge': s.merge.state }, cdeSend.mergeView(s.merge, mergeWords(s.merge), { again: (map) => { s.encodings = map; run(d, s.words || undefined); } })) : null,
           s.notes.map((text) => h('p', { class: 'dm-help dm-small', 'data-github-propose-note': '', text })),
           s.error ? h('p', { class: 'dm-error', 'data-github-propose-error': '', text: s.error }) : null,
           s.done ? h('p', { class: 'dm-success', 'data-github-propose-done': String(s.done.number) },

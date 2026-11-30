@@ -183,6 +183,39 @@
     return 'ok';
   }, 60000);
 
+  test('github propose: bytes that would be lost stop the proposal with Choose encoding, and the encoding named merges again and goes', async (assert) => {
+    await ready();
+    const c = corpus.cases['01-add-wall-each-side'];
+    const raw = (text) => Uint8Array.from(text, (ch) => ch.charCodeAt(0));
+    const meta = await modelOf(c.oursFile, 'Kodning på GitHub');
+    const gh = fake();
+    const path = `dataspatium/datasets/${meta.id}.ifc`;
+    await gh.commitTo('main', { [path]: file(c.baseFile) }, 'Basen');
+    await datasets.updateMeta(meta.id, { source: Object.assign({}, meta.source || {}, { github: { repo: 'test/data', branch: 'main', path, blob: await github.blobSha(enc.encode(file(c.baseFile))) } }) });
+    await gh.commitTo('main', { [path]: raw(file('base').replace("'Wall 2'", "'V\u00e4ggen \u00e4r p\u00e5 \u00f6n f\u00f6r \u00e4lgen och r\u00f6kg\u00e5ngen\u0081'")) }, 'I Windows-1252');
+    const panel = panelFor(await datasets.get(meta.id), gh);
+    const asked = [];
+    const open = ctx.ui.dialog.open;
+    ctx.ui.dialog.open = async (o) => { if (o.body && o.body.matches && o.body.matches('[data-cde-merge-loss]')) { asked.push(o.body.textContent); return 'choose'; } return open(o); };
+    try {
+      await panel.propose(WORDS);
+      assert.equal(panel.state(meta.id).error, '', 'no error');
+      assert.ok(asked.length === 1 && asked[0].includes(t('cde.merge.lost.side', { n: '1', side: t('github.merge.side.theirs', { branch: 'main' }), encoding: 'windows-1252' })), 'asked first: ' + asked[0]);
+      assert.deepEqual(gh.pulls, [], 'no pull request');
+      assert.equal(await fileOf(meta.id), file(c.oursFile), 'the model unchanged');
+      const held = panel.el.querySelector('[data-github-merge="held"] [data-cde-merge="held"]');
+      const choice = /** @type {any} */ (held && held.querySelector('[data-cde-merge-encoding-choice="theirs"]'));
+      assert.ok(choice, 'the choice in the card');
+      choice.value = 'iso-8859-2'; choice.dispatchEvent(new Event('change'));
+      held.querySelector('[data-cde-merge-again]').click();
+      await waitFor(() => gh.pulls.length === 1 && !panel.state(meta.id).busy, 30000, 'the pull request after merging again');
+      assert.equal(asked.length, 1, 'not asked again');
+      assert.ok(gh.fileOn(proposing.branchName(meta.name, NOW()), path).includes("'V\\X2\\00E4\\X0\\ggen "), 'merged');
+      assert.ok(gh.fileOn(proposing.branchName(meta.name, NOW()), path).includes("\\X2\\0081\\X0\\'"), 'as ISO 8859-2, its 0x81 kept');
+    } finally { ctx.ui.dialog.open = open; }
+    return 'ok';
+  }, 60000);
+
   test('github propose: the review\'s choices are applied to the copy that goes, and the model stays as it was', async (assert) => {
     await ready();
     const meta = await importer.run(fixtures.ifcFile({ persons: true, name: 'personhus.ifc' }), { format: 'model' }, null, 'Personhuset på GitHub');

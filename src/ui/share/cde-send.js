@@ -14,13 +14,15 @@
  * (decision F124 a). When the server has a newer version than the one the model was fetched as, the proposal first merges what came
  * between into the model in the browser (data/ifc-merge, IfcMerge's rules, PLAN 18): a clean merge becomes the model and the proposal
  * is made against the latest version, and conflicts are listed here before anything goes; the server still decides at the approval.
+ * When bytes of a file would be lost (read as replacement characters), the proposal asks before it goes, with *Choose encoding* as
+ * the way out; a file whose encoding was a guess can be named one under *More options* and the merge run again (`encodings`).
  * A 412 of the server's ifcmerge names the branch it keeps the upload on for a while (its phase 5.5): the panel compares it with the
  * latest version in Bearbeta's 3D view, and says so when the branch is gone.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/share/cde-send', ['ui/base', 'data/datasets', 'data/kinds', 'data/model', 'data/ifc-ops', 'data/ifc-merge', 'api/connectors', 'ui/share/review', 'data/share-scan', 'platform/tier', 'ui/settings/tier'], (base, datasets, kinds, model, ifcOps, ifcMerge, connectors, review, shareScan, tier, tierUi) => {
+  D.define('ui/share/cde-send', ['ui/base', 'ui/basic', 'data/datasets', 'data/kinds', 'data/model', 'data/ifc-ops', 'data/ifc-merge', 'api/connectors', 'ui/share/review', 'data/share-scan', 'platform/tier', 'ui/settings/tier'], (base, basic, datasets, kinds, model, ifcOps, ifcMerge, connectors, review, shareScan, tier, tierUi) => {
     const { h, t, i18n, replace } = base;
     /** A value of a conflict in brief: a typed value, a reference, a list or STEP text (Dataregium's conflict_details). */
     function brief(v) {
@@ -38,7 +40,7 @@
       return parts.length ? ' ' + parts.join(' ') : '';
     }
     /** A side's name in the merge's words: the model here, theirs (as the place names it) or both. */
-    const sideName = (side, theirs) => (side === 'ours' ? t('cde.merge.side.ours') : side === 'theirs' ? theirs : t('cde.merge.side.both'));
+    const sideName = (side, theirs) => (side === 'ours' ? t('cde.merge.side.ours') : side === 'theirs' ? theirs : side === 'base' ? t('cde.merge.side.base') : t('cde.merge.side.both'));
     const opName = (op) => (op ? t('cde.merge.op.' + op) : '–');
     /**
      * One conflict of the app's merge as a line, in the form of the server's conflict_details (key, base, ours, theirs) with what each
@@ -64,13 +66,52 @@
       return text;
     }
     /**
+     * The files of a merge whose bytes would be lost, as sentences: how many bytes, in which file, read as what.
+     * @param {any} m the merge's state (its `reading`) @param {string} theirs the other side's name @returns {string[]}
+     */
+    const lossLines = (m, theirs) => ((m.reading && m.reading.sides) || []).filter((x) => x.replaced > 0)
+      .map((x) => t('cde.merge.lost.side', { n: i18n.formatNumber(x.replaced), side: sideName(x.side, theirs), encoding: x.encoding || '?' }));
+    /**
+     * Before a clean merge whose bytes would be lost becomes the model and goes: the person sends anyway (true), or chooses an
+     * encoding ('choose'), or cancels (anything else); nothing is changed until then.
+     * @param {any} ui ctx.ui @param {any} m the merge's state @param {string} theirs the other side's name
+     * @returns {Promise<true|'choose'|null>}
+     */
+    async function confirmLoss(ui, m, theirs) {
+      const got = await ui.dialog.open({ title: t('cde.merge.lost.title'), help: 'dela#till-cde',
+        body: h('div', { class: 'dm-stack-sm', 'data-cde-merge-loss': '' }, lossLines(m, theirs).map((text) => h('p', { text })), h('p', { class: 'dm-help', text: t('cde.merge.lost.hint') })),
+        actions: [{ label: t('common.cancel'), value: false }, { label: t('cde.merge.lost.send'), value: 'send' }, { label: t('cde.merge.lost.choose'), variant: 'primary', value: 'choose', primary: true }] });
+      return got === 'send' || got === true ? true : got === 'choose' ? 'choose' : null;
+    }
+    /**
+     * Under *More options*, when the merge did not become the model and a file's encoding was a guess or lost bytes: an encoding per
+     * such file (the guess by default) and *Merge again*, which runs the proposal again with them.
+     * @param {any} m @param {string} theirs @param {(encodings: Record<string, string>) => void} again
+     */
+    function encodingChoice(m, theirs, again) {
+      const sides = ((m.reading && m.reading.sides) || []).filter((x) => !x.certain || x.replaced > 0);
+      if (!sides.length) return null;
+      const chosen = Object.assign({}, m.encodings || {});
+      const names = D.require('data/ifc-merge').ENCODINGS;
+      return h('details', { class: 'dm-more', 'data-cde-merge-encodings': '', open: !!m.open }, h('summary', { text: t('common.more') }),
+        h('div', { class: 'dm-stack-sm' },
+          h('p', { class: 'dm-help dm-xs', text: t('cde.merge.encoding.hint') }),
+          sides.map((x) => basic.select(t('cde.merge.encoding.choose', { side: sideName(x.side, theirs) }),
+            [{ value: '', label: t('cde.merge.encoding.guessed', { encoding: x.encoding || '?' }) }].concat(names.map((e) => ({ value: e, label: e }))),
+            chosen[x.side] || '', (v) => { if (v) chosen[x.side] = v; else delete chosen[x.side]; }, { 'data-cde-merge-encoding-choice': x.side })),
+          h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('cde.merge.again'), icon: 'refresh-cw', size: 'sm', title: t('cde.merge.again.hint'), 'data-cde-merge-again': '', onClick: () => again(Object.assign({}, chosen)) }))));
+    }
+    /**
      * What the app's merge gave before a proposal goes, in Dela (Till CDE and GitHub alike): the model merged, or the conflicts that
-     * stopped the proposal before anything went, or why it could not run; and what was decided automatically (owner histories).
-     * @param {{state: string, details?: any[], resolved?: any[], renumbered?: number}} m
+     * stopped the proposal before anything went, or the bytes that would be lost when the person stopped there (`held`), or why it
+     * could not run; and what was decided automatically (owner histories). With `again`, a merge that did not become the model offers
+     * an encoding for each file that was a guess or lost bytes (encodingChoice).
+     * @param {{state: string, details?: any[], resolved?: any[], renumbered?: number, reading?: any, encodings?: any, open?: boolean}} m
      * @param {{theirs: string, done: string, failed: string, title: string, hint: string, fileHint: string}} words the other side's
      *   name and the sentences of the place
+     * @param {{again?: (encodings: Record<string, string>) => void}} [actions]
      */
-    function mergeView(m, words) {
+    function mergeView(m, words, actions = {}) {
       if (m.state === 'failed') return h('p', { class: 'dm-warn dm-small', 'data-cde-merge': 'failed', text: words.failed });
       const details = m.details || [];
       const done = m.resolved || [];
@@ -92,11 +133,20 @@
           m.renumbered ? h('p', { class: 'dm-help dm-xs', 'data-cde-merge-renumbered': String(m.renumbered), text: t('cde.merge.renumbered', { n: i18n.formatNumber(m.renumbered) }) }) : null,
           ...resolved);
       }
+      const choice = actions.again ? encodingChoice(m, words.theirs, actions.again) : null;
+      if (m.state === 'held') {
+        return h('div', { class: 'dm-card dm-stack-sm', 'data-cde-merge': 'held' },
+          h('p', { class: 'dm-warn dm-small', text: t('cde.merge.held') }),
+          lossLines(m, words.theirs).map((text) => h('p', { class: 'dm-help dm-xs', text })),
+          choice);
+      }
       return h('div', { class: 'dm-card dm-stack-sm', 'data-cde-merge': 'conflicts', 'data-cde-merge-conflicts': String(details.length) },
         h('h4', { text: words.title }),
         h('ul', { class: 'dm-list dm-xs' }, shown.map((x, i) => h('li', { class: 'dm-small', 'data-cde-merge-conflict': String(i), 'data-kind': x.kind, text: mergeLine(x, words.theirs) }))),
         details.length > shown.length ? h('p', { class: 'dm-help dm-xs', text: t('compare.more', { n: i18n.formatNumber(details.length - shown.length) }) }) : null,
         h('p', { class: 'dm-help dm-small', text: whole ? words.fileHint : words.hint }),
+        ...readingLines,
+        choice,
         ...resolved);
     }
     /** Tests give a popup of their own; the app opens the server's page in a window. */
@@ -118,7 +168,9 @@
         takesChanges: false, takesFiles: false, steps: null, stepsKey: '', stepsFor: '', proposal: null, proposalNote: '', cde: null, proposed: null, approvingServer: false,
         // The app's own merge with a newer version before a proposal goes (data/ifc-merge): its share done while it runs, then what
         // it gave (clean, conflicts or failed) for the dataset it was made for.
-        merging: null, merge: null };
+        merging: null, merge: null,
+        // The encodings the person named for a merge's files ({datasetId, map}), and the words the proposal was given, for *Merge again*.
+        encodings: null, words: undefined };
       const el = h('div', { class: 'dm-stack' });
       const fail = (err) => { s.error = String((err && err.message) || err); shell.log(s.error, 'error'); };
       const ds = () => hooks.dataset();
@@ -341,18 +393,25 @@
         const baseBytes = await opencde.baseFile(s.connector, cde);
         if (!(to > from)) return { cde, baseBytes };
         let result = null; let theirs = null;
+        const encodings = s.encodings && s.encodings.datasetId === d.id ? s.encodings.map : {};
         s.merging = { to, share: 0 }; render(); renderMerging();
         try {
           theirs = await opencde.baseFile(s.connector, { documentId: cde.documentId, versionIndex: to });
-          result = await ifcMerge.mergeModel(d.id, baseBytes, theirs, { onProgress: (share) => { s.merging = { to, share }; renderMerging(); } });
+          result = await ifcMerge.mergeModel(d.id, baseBytes, theirs, { encodings, onProgress: (share) => { s.merging = { to, share }; renderMerging(); } });
         } catch (err) {
           D.log('cde', 'the merge with the latest version', err);
           s.merge = { datasetId: d.id, from, to, state: 'failed', detail: String((err && err.message) || err) };
           shell.log(t('cde.merge.failed', { latest: String(to), base: String(from), detail: s.merge.detail }), 'warn');
           return { cde, baseBytes };
         } finally { s.merging = null; }
-        s.merge = { datasetId: d.id, from, to, state: result.ok ? 'clean' : 'conflicts', details: ifcMerge.details(result.conflicts, { versionIndex: to }), resolved: ifcMerge.details(result.resolved, { versionIndex: to }), renumbered: result.renumbered.length, reading: ifcMerge.reading(result.stats) };
+        s.merge = { datasetId: d.id, from, to, state: result.ok ? 'clean' : 'conflicts', details: ifcMerge.details(result.conflicts, { versionIndex: to }), resolved: ifcMerge.details(result.resolved, { versionIndex: to }), renumbered: result.renumbered.length, reading: ifcMerge.reading(result.stats), encodings };
         if (!result.ok) { shell.log(t('cde.merge.conflict.title', { n: result.conflicts.length, latest: String(to) }), 'warn'); return null; }
+        // Bytes that would be lost: the person decides before the merge becomes the model and anything goes.
+        if (s.merge.reading.lost > 0) {
+          const ask = await confirmLoss(ui, s.merge, mergeWords(s.merge).theirs);
+          if (ask !== true) { s.merge.state = 'held'; s.merge.open = ask === 'choose'; shell.log(t('cde.merge.held'), 'warn'); return null; }
+        }
+        s.encodings = null;
         await ifcMerge.adopt(d.id, result, { version: to, description: t('cde.merge.log', { latest: String(to), base: String(from) }) });
         const meta = await datasets.get(d.id);
         const next = Object.assign({}, meta.source.cde, { versionIndex: to, reference: opencde.versionReference(s.connector, latest.version) });
@@ -373,7 +432,7 @@
         const d = ds();
         const start = d && d.source && d.source.cde;
         if (!d || !start || !start.documentId || !s.connector || start.connectorId !== s.connector.id || s.busy || !s.steps || s.stepsFor !== d.id) return;
-        s.busy = 'propose'; s.error = ''; s.done = ''; s.proposalNote = ''; s.conflict = null; s.merge = null; render();
+        s.busy = 'propose'; s.error = ''; s.done = ''; s.proposalNote = ''; s.conflict = null; s.merge = null; s.words = given; render();
         try {
           // Dataregium's floor for proposing is the role editor (its F35 a).
           if (!(await opencde.canPropose(s.connector, start.projectId).catch(() => true))) throw new Error(t('ai.change.propose.role.none'));
@@ -416,7 +475,7 @@
         mergingEl = s.merging !== null ? h('div', { 'data-cde-merging': '' }) : null;
         return h('div', { class: 'dm-stack-sm', 'data-cde-proposal-box': '' },
           mergingEl,
-          s.merge && d && s.merge.datasetId === d.id ? mergeView(s.merge, mergeWords(s.merge)) : null,
+          s.merge && d && s.merge.datasetId === d.id ? mergeView(s.merge, mergeWords(s.merge), { again: (map) => { s.encodings = { datasetId: d.id, map }; propose(s.words); } }) : null,
           s.proposalNote ? h('p', { class: 'dm-help dm-small', 'data-cde-propose-note': '', text: s.proposalNote }) : null,
           s.proposal && !s.proposalNote ? h('p', { class: 'dm-help dm-xs', 'data-cde-proposal': String(s.proposal.changes.length), text: proposalLines(s.proposal).join(' ') }) : null,
           ...flow.view());
@@ -581,6 +640,6 @@
     /** Loads what the panel needs and the start does without: the group 'families' with the OpenCDE family. Call it before create. */
     const load = () => D.ensure(['families']);
 
-    return { create, load, mergeView, setPopup: (fn, redirect) => { popup = fn; redirectOverride = redirect || null; } };
+    return { create, load, mergeView, confirmLoss, setPopup: (fn, redirect) => { popup = fn; redirectOverride = redirect || null; } };
   });
 })();

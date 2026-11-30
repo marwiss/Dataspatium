@@ -50,7 +50,8 @@ and write*.
 - If the file on the branch has changed since the model's base, that is the file it came from or the one on the branch when it
   was first proposed, the changes are merged with yours first, as in *To the CDE*. When the merge is clean, the model here becomes
   the merged one and that is what is proposed; the merge can be undone. When there are conflicts they are listed, and nothing is
-  sent. When the app does not know which version the model builds on, no merge is made, and the card says so.
+  sent. When the app does not know which version the model builds on, no merge is made, and the card says so. Bytes that would be
+  lost and the encoding per file are handled as in *To the CDE*.
 - If the branch changes while the proposal is made, it is made once more against the new version.
 - Everything goes to api.github.com alone, after the consent for GitHub, and the token comes from the app's secrets. When the
   token or the permission is missing, the branch is there already or the file is larger than 100 MB, the card says what you can do.
@@ -197,6 +198,14 @@ another schema or has been renumbered, as after a new export, and two instances 
 is then unchanged: fetch the latest version with *Check for a new version*, redo the changes there and propose again. When the latest
 version cannot be fetched or merged, the proposal is made against the base version as before, and the server decides as always when
 the proposal is approved.
+
+Dela also says how the files were read when it is worth a word: another encoding than ASCII or UTF-8, a guessed or mixed encoding,
+and bytes that could not be read. When bytes would be lost, so that they become replacement characters in the merged file, the app
+asks before the model changes or anything is sent, and says how many bytes and in which file. *Send anyway* goes on; *Choose encoding*
+stops with the model unchanged. When the model did not become the merged one (conflicts, or you stopped) and a file's encoding was a
+guess or bytes were lost, you can give the file its encoding under *More options* (UTF-8, Windows-1252, -1250, -1257, -1254, -1251,
+KOI8-R, Windows-1253 or ISO 8859-2, -5 or -7) and choose *Merge again*. A guessed encoding in a merge that went together without lost
+bytes is only a line; check characters such as å, ä and ö then, and undo the merge if they came out wrong.
 
 When the change set cannot carry everything that changed, that is new or deleted elements, new relationships, changed shapes or
 more changes than a proposal holds, and the server takes whole files (Dataregium names `file_snippet_type`), the app proposes the

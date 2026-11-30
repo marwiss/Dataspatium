@@ -8,7 +8,8 @@
  * stops on abort and names the side of a file that does not read; a merge becomes a model dataset as an undoable step that moves
  * the comments on renumbered elements and raises the model's maxId. In Dela's Till CDE against a virtual Dataregium (the wheel
  * stubbed, nothing on the net): a proposal on a base that is no longer the latest merges first and goes against the latest, and
- * conflicts are shown before anything goes.
+ * conflicts are shown before anything goes; bytes that would be lost (a Windows-1252 file with a byte it does not define) are asked
+ * about first, and the file's encoding named under More options merges again without loss.
  */
 (function () {
   'use strict';
@@ -154,6 +155,21 @@
     return 'ok';
   });
 
+  test('ifc merge: every encoding Dela offers is one the script takes, and a guess that lacks a byte counts it as lost', async (assert) => {
+    const base = file('base');
+    const raw = (text) => Uint8Array.from(text, (ch) => ch.charCodeAt(0));
+    const theirs = raw(base.replace("'Wall 2'", "'V\u00e4ggen \u00e4r p\u00e5 \u00f6n f\u00f6r \u00e4lgen och r\u00f6kg\u00e5ngen\u0081'"));
+    const guessed = ifcMerge.reading((await ifcMerge.merge(enc.encode(base), enc.encode(base), theirs)).stats);
+    assert.deepEqual(guessed.sides.map((x) => [x.side, x.encoding, x.certain, x.replaced]), [['theirs', 'windows-1252', false, 1]], 'guessed as Windows-1252, whose 0x81 is no character');
+    assert.equal(guessed.lost, 1);
+    for (const name of ifcMerge.ENCODINGS) {
+      const m = await ifcMerge.merge(enc.encode(base), enc.encode(base), theirs, { encodings: { theirs: name } });
+      const e = m.stats.encodings.theirs;
+      assert.ok(m.ok && e.encoding === name && e.certain !== false, name + ': ' + JSON.stringify(e));
+    }
+    return ifcMerge.ENCODINGS.length + ' encodings';
+  }, 30000);
+
   test('ifc merge: an abort ends the worker, and a file that does not read names its side and line', async (assert) => {
     const c = corpus.cases['01-add-wall-each-side'];
     const ctl = new AbortController();
@@ -232,7 +248,7 @@
   const REDIRECT = 'http://127.0.0.1:8080/oauth-callback.html';
   const json = (data, status) => Object.assign({ kind: 'text', data: JSON.stringify(data) }, status ? { status } : {});
   /** The server's versions of the document (2 the base, 3 the latest), the latest's highest STEP id, and what it was asked. */
-  const W = { latest: 3, files: /** @type {Record<number, string|null>} */ ({}), maxStep: null, hits: [], sent: {} };
+  const W = { latest: 3, files: /** @type {Record<number, string|Uint8Array|null>} */ ({}), maxStep: null, hits: [], sent: {} };
   D.net.virtual('tests/ifc-merge-cde/', (url) => {
     const rest = url.startsWith(BASE) ? url.slice(BASE.length) : new URL(url).pathname;
     const path = rest.split('?')[0];
@@ -250,6 +266,7 @@
     if (path === '/documents/1.0/document-versions') return Promise.resolve(json({ versions: [{ document_id: 'doc-m', version_index: W.latest, version_number: String(W.latest) }] }));
     const m = /^\/documents\/1\.0\/documents\/doc-m\/versions\/(\d+)\/(download|metadata)$/.exec(path);
     if (m && m[2] === 'metadata') return Promise.resolve(json({ metadata: W.maxStep ? [{ name: 'ifc_max_step_id', value: String(W.maxStep) }] : [] }));
+    if (m && W.files[Number(m[1])] instanceof Uint8Array) return Promise.resolve({ kind: 'binary', data: W.files[Number(m[1])] });
     if (m && typeof W.files[Number(m[1])] === 'string') return Promise.resolve({ kind: 'text', data: W.files[Number(m[1])] });
     return Promise.resolve(json({ message: 'Not Found' }, 404));
   });
@@ -274,7 +291,7 @@
     }
     const ds = await modelOf(c.oursFile, { connectorId: connector.id, connectorName: connector.name, host: 'tests', projectId: 'p-m', projectName: 'Sammanfogning', kind: 'document', documentId: 'doc-m', versionIndex: 2, reference: BASE + '/elsewhere' });
     if (options.floor) await model.raiseMaxId(ds.id, options.floor);
-    W.files = { 2: file(c.baseFile), 3: options.missing ? null : file(c.theirsFile) };
+    W.files = { 2: file(c.baseFile), 3: options.missing ? null : options.theirs || file(c.theirsFile) };
     current = await datasets.get(ds.id);
     if (!panel) {
       panel = D.require('ui/share/cde-send').create(ctx, { dataset: () => current });
@@ -365,6 +382,49 @@
     assert.equal(wheel.seen[0].base, file('base'), 'against the base version');
     return 'ok';
   }, 60000);
+
+  test('ifc merge in Dela: bytes that would be lost are asked about before anything goes, and the file\'s encoding named merges again', async (assert) => {
+    const raw = (text) => Uint8Array.from(text, (ch) => ch.charCodeAt(0));
+    // The latest version renames Wall 2 in Windows-1252 (å, ä, ö, enough for the guess) with a byte Windows-1252 does not define (0x81).
+    const latest = raw(file('base').replace("'Wall 2'", "'V\u00e4ggen \u00e4r p\u00e5 \u00f6n f\u00f6r \u00e4lgen och r\u00f6kg\u00e5ngen\u0081'"));
+    const asked = [];
+    let answer = 'choose';
+    const open = ctx.ui.dialog.open;
+    ctx.ui.dialog.open = async (o) => { if (o.body && o.body.matches && o.body.matches('[data-cde-merge-loss]')) { asked.push(o.body.textContent); return answer; } return open(o); };
+    try {
+      const ds = await proposing('01-add-wall-each-side', { theirs: latest });
+      await panel.propose({ title: 'Kodning', description: '' });
+      assert.equal(panel.state.error, '', 'no error');
+      const lost = t('cde.merge.lost.side', { n: '1', side: t('cde.merge.side.theirs', { latest: '3' }), encoding: 'windows-1252' });
+      assert.ok(asked.length === 1 && asked[0].includes(lost), 'asked first, with the bytes and the file: ' + asked[0]);
+      assert.ok(!W.sent['/bcf/3.0/projects/p-m/topics'] && wheel.seen.length === 0, 'nothing computed or sent');
+      assert.equal((await datasets.get(ds.id)).source.cde.versionIndex, 2, 'still on its base');
+      assert.equal(await fileOf(ds.id), file(corpus.cases['01-add-wall-each-side'].oursFile), 'the model unchanged');
+      const held = panel.el.querySelector('[data-cde-merge="held"]');
+      assert.ok(held && held.textContent.includes(t('cde.merge.held')) && held.textContent.includes(lost), 'told in Dela: ' + (held && held.textContent));
+      const more = /** @type {any} */ (held.querySelector('[data-cde-merge-encodings]'));
+      assert.ok(more && more.open, 'More options open after Choose encoding');
+      const choice = /** @type {any} */ (more.querySelector('[data-cde-merge-encoding-choice="theirs"]'));
+      assert.deepEqual(choice.options.map((o) => o.value), [''].concat(ifcMerge.ENCODINGS), 'the guess and the encodings the merge knows');
+      // ISO 8859-2 defines 0x81 (a control character), so no byte is lost: the merge becomes the model and the proposal goes.
+      choice.value = 'iso-8859-2'; choice.dispatchEvent(new Event('change'));
+      more.querySelector('[data-cde-merge-again]').click();
+      await waitFor(() => !panel.state.busy && W.sent['/bcf/3.0/projects/p-m/topics/t-m/snippet'], 30000, 'the proposal after merging again');
+      assert.equal(asked.length, 1, 'not asked again');
+      assert.equal(snippet().base.version_index, 3, 'proposed against the latest');
+      const line = panel.el.querySelector('[data-cde-merge="clean"] [data-cde-merge-encoding="theirs"]');
+      assert.ok(line && line.textContent.includes('iso-8859-2') && !line.textContent.includes(t('cde.merge.encoding.unsure')), 'read as named, no guess: ' + (line && line.textContent));
+      assert.ok(!panel.el.querySelector('[data-cde-merge-encodings]'), 'no choice once the merge is the model');
+      // Send anyway: the byte becomes a replacement character and the proposal goes.
+      answer = 'send';
+      await proposing('01-add-wall-each-side', { theirs: latest });
+      await panel.propose({ title: 'Ändå', description: '' });
+      assert.equal(asked.length, 2, 'asked again for another merge');
+      assert.equal(snippet().base.version_index, 3, 'sent anyway');
+      assert.ok(wheel.seen[0].model.includes('\\X2\\FFFD'), 'with the replacement character in the merged model');
+    } finally { ctx.ui.dialog.open = open; }
+    return 'ok';
+  }, 90000);
 
   test('ifc merge: cleanup', async () => {
     bridge.runIfcProposal = realProposal; bridge.runIfcApply = realApply;
