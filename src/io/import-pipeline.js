@@ -69,6 +69,8 @@
       if (!file || !/\.zip$/i.test(file.name || '')) return null;
       let list;
       try { list = await archive.entries(file); } catch (_err) { return null; }
+      // An empty ZIP has nothing to sort; the shapefile reader says what it lacks, as before.
+      if (!list.length) return null;
       const manifest = list.find((e) => e.path === 'manifest.json');
       if (manifest && manifest.size < 1048576) {
         try { if (JSON.parse(await (await archive.entryFile(file, manifest)).text()).app === 'Dataspatium') return 'bundle'; } catch (_err) { /* not the app's */ }
