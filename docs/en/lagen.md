@@ -271,8 +271,10 @@ Try data against requirements. A table is tried against simple rules: every colu
 only spaces) and the number of duplicate rows. A small table is checked as soon as it is chosen, a table with 10,000 rows or more
 only when you press *Run the check*. The inspector shows the chosen finding with its share of the rows, and *Open in Process*
 takes you there to correct it. An IFC model shows the card *Validate the model* and the panel *Compare versions* (see
-[cad-bim.md](cad-bim.md)). A raster's table of files is checked as a table (see [raster.md](raster.md)); other kinds have no
-checks yet. The AI panel's fourth mode, *Check*, tries the model against photos of
+[cad-bim.md](cad-bim.md)). A raster's table of files is checked as a table (see [raster.md](raster.md)). An IDS file (the kind IDS, see
+[format.md](format.md#supported-file-formats)) shows its facts and the card *Check a model against the IDS file*: choose an IFC
+model in the workspace and press *Check the model*, and the IDS check opens in Analyse for the model with the file chosen; the
+result shows there and on the card *Validate the model* (see [cad-bim.md](cad-bim.md)). Other kinds have no checks yet. The AI panel's fourth mode, *Check*, tries the model against photos of
 damage and saves the findings as a table (see [cad-bim.md](cad-bim.md)). Such a table of findings gets the card *Report and
 maintenance plan*, whose buttons *Make a report* and *Make a maintenance plan* open the inspection report and the maintenance plan
 under Export › Documents (see [dokumentmallar.md](dokumentmallar.md)).

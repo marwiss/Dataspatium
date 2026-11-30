@@ -131,7 +131,7 @@
     ['CityGML, by its CityModel', () => '<?xml version="1.0"?><core:CityModel xmlns:core="http://www.opengis.net/citygml/2.0" xmlns:bldg="http://www.opengis.net/citygml/building/2.0" xmlns:gml="http://www.opengis.net/gml"><core:cityObjectMember><bldg:Building gml:id="b1"/></core:cityObjectMember></core:CityModel>', 'gml', 'CityGML'],
     ['GML', () => '<?xml version="1.0"?><wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:gml="http://www.opengis.net/gml/3.2"></wfs:FeatureCollection>', 'gml', 'GML'],
     ['WFS capabilities are XML, not GML', () => '<?xml version="1.0"?><wfs:WFS_Capabilities xmlns:wfs="http://www.opengis.net/wfs/2.0" version="2.0.0"></wfs:WFS_Capabilities>', 'xml', 'XML (WFS_Capabilities)'],
-    ['IDS', () => '<?xml version="1.0"?><ids:ids xmlns:ids="http://standards.buildingsmart.org/IDS"></ids:ids>', 'xml', 'IDS'],
+    ['IDS', () => '<?xml version="1.0"?><ids:ids xmlns:ids="http://standards.buildingsmart.org/IDS"></ids:ids>', 'ids', 'IDS'],
     ['SVG is no table', () => '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"></svg>', null, ''],
     ['a tag without declaration or namespace is not sure', () => '<b>fet</b> text', null, ''],
     ['a SQL script', () => 'PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE TABLE t(a INTEGER, b TEXT);\nINSERT INTO t VALUES(1,\'x\');\nCOMMIT;\n', 'sql', 'SQL'],
@@ -175,7 +175,7 @@
     const TEXTS = {
       ifc: sample('IFC with its FILE_SCHEMA'), dxf: sample('DXF'), obj: sample('OBJ'), stl: sample('ASCII STL'), gltf: sample('glTF, by its asset and nodes'), ndjson: sample('JSON Lines'), topojson: TOPOJSON, geojson: GEOJSON,
       json: sample('a JSON object'), html: sample('HTML'), kml: sample('KML'), gpx: sample('GPX'), graphml: sample('GraphML'), gexf: sample('GEXF'),
-      qgs: sample('a QGIS project'), landxml: sample('LandXML'), osm: sample('OpenStreetMap XML'), fods: sample('FODS'), excelxml: sample('Excel 2003 XML'), citygml: sample('CityGML, by its CityModel'), gml: sample('GML'), xml: sample('XML by its declaration'),
+      qgs: sample('a QGIS project'), landxml: sample('LandXML'), osm: sample('OpenStreetMap XML'), ids: sample('IDS'), fods: sample('FODS'), excelxml: sample('Excel 2003 XML'), citygml: sample('CityGML, by its CityModel'), gml: sample('GML'), xml: sample('XML by its declaration'),
       sql: sample('a SQL script'), tex: sample('LaTeX'), px: sample('PC-Axis'), cypher: sample('Cypher'), md: sample('Markdown with a heading and a paragraph'),
       csv: CSV, tsv: sample('TSV'),
       planjson: JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { 'feature:typ': 'detaljplan', beteckning: 'DP 1' }, geometry: null }] }),

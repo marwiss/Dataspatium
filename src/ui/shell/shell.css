@@ -715,3 +715,6 @@ body.dm-presenting { overflow: hidden; }
   .dm-ol .dm-ol-fit-wrap { top: calc(var(--dm-s-2) * 2 + 88px + 1px); }
   .dm-plan-head, .dm-view-head { padding: var(--dm-s-2) var(--dm-s-3); }
 }
+/* IDS files in Bearbeta (ui/bearbeta/ids-view): a facet per line, the specification asked for from Söka marked. */
+.dm-ids-facets { margin: 0; padding-left: var(--dm-s-5); }
+.dm-ids-spec[aria-current="true"] { border-color: var(--dm-accent); }

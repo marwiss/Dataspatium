@@ -19,6 +19,18 @@
     const PREVIEW_ROWS = 2000;
     const IFC_TOOLS = ['summary', 'quantities', 'list', 'climate', 'inventory', 'properties', 'entities', 'issues', 'validate', 'ids', 'clash', 'structure', 'psets', 'select', 'geometry'];
     const DXF_TOOLS = ['summary', 'quantities', 'entities'];
+    /** The prefix of an IDS dataset's id among the IDS files offered. */
+    const DS = 'ds:';
+    /**
+     * The IDS file of a dataset of the kind ids (its original), as a picked file ({name, bytes}), or null.
+     * @param {string} id @returns {Promise<{name: string, bytes: Uint8Array}|null>}
+     */
+    async function idsOf(id) {
+      const dsFiles = D.require('data/dataset-files');
+      const first = (await dsFiles.list(id, 'original'))[0];
+      const got = first ? await dsFiles.read(id, first.name) : null;
+      return got ? { name: first.name, bytes: got.bytes } : null;
+    }
 
     /** @param {any} ctx shell context @param {{rerenderRight?: () => void}} [options] */
     function create(ctx, options = {}) {
@@ -45,6 +57,8 @@
         if (asked) {
           store.set({ openModelTool: null });
           if (selected() && asked.datasetId === selected().id && list.includes(asked.tool)) s.tool = asked.tool;
+          // An IDS dataset (Kontrollera) is checked as a picked file once its file is read.
+          if (s.tool === 'ids' && asked.ids) { s.ids = null; s.idsPreset = DS + asked.ids; choosePreset(s.idsPreset).then(() => { renderFields(); run(); }); }
         }
         if (!list.includes(s.tool)) s.tool = 'summary';
         tabs.tabs = list.map((id) => ({ id, label: t('model.tool.' + id) }));
@@ -103,7 +117,8 @@
             s.idsPreset = '';
             renderFields(); run();
           });
-          const presets = await idsPresets.list().catch(() => []);
+          // The app's IDS files, then the IDS datasets of the workspace (kind ids, io/importers/ids).
+          const presets = (await idsPresets.list().catch(() => [])).concat(store.get().datasets.filter((d) => d.kind === 'ids').map((d) => ({ name: DS + d.id, title: d.name })));
           if (!fieldsEl || s.tool !== 'ids') return;
           if (presets.length) {
             parts.push(h('div', { class: 'dm-row-wrap' },
@@ -456,6 +471,12 @@
       async function choosePreset(name) {
         if (!name) { s.idsPreset = ''; s.ids = null; return; }
         try {
+          if (name.startsWith(DS)) {
+            const file = await idsOf(name.slice(DS.length));
+            if (!file) throw new Error(t('ids.err.nofile'));
+            s.ids = file; s.idsPreset = name;
+            return;
+          }
           const p = await idsPresets.load(name);
           s.ids = { name: p.name, bytes: p.bytes };
           s.idsPreset = name;

@@ -15,11 +15,11 @@
     const { h, t, i18n, replace } = base;
     const STEPS = [{ id: 'file', label: t('import.step.file') }, { id: 'options', label: t('import.step.options') }, { id: 'columns', label: t('import.step.columns') }, { id: 'done', label: t('import.step.done') }];
     const DECIMALS = [{ value: 'auto', label: t('import.decimal.auto') }, { value: 'comma', label: t('import.decimal.comma') }, { value: 'point', label: t('import.decimal.point') }];
-    const FORMATS = ['csv', 'fixed', 'excel', 'tables', 'json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'bcf', 'datapackage', 'r', 'documents', 'images'];
+    const FORMATS = ['csv', 'fixed', 'excel', 'tables', 'json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'ids', 'bcf', 'datapackage', 'r', 'documents', 'images'];
     /** Formats without a header-row switch (structure carries the names). */
-    const NO_HEADER = ['json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'datapackage', 'r', 'documents', 'images'];
+    const NO_HEADER = ['json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'ids', 'datapackage', 'r', 'documents', 'images'];
     /** Formats whose values are already typed (no decimal-separator choice). */
-    const TYPED = ['sqlite', 'access', 'shapefile', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'datapackage', 'r', 'documents', 'images'];
+    const TYPED = ['sqlite', 'access', 'shapefile', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'ids', 'datapackage', 'r', 'documents', 'images'];
     /** Formats with fixed columns where one or many files become one dataset (no column step): documents, rasters and pictures. */
     const COLLECTIONS = ['documents', 'raster', 'images'];
     /** What the file picker offers: every extension of the table of formats (io/formats; tests/io.test.js keeps it with the importers). */
@@ -1007,7 +1007,7 @@
         wiz.sorted = sorted; wiz.results = null; wiz.step = 'sort';
         render();
       }
-      const KIND_OF_IMPORTER = { images: 'images', documents: 'document', raster: 'raster', detaljplan: 'plan', planarchive: 'plan', opdelivery: 'plan', graph: 'graph', model: 'model' };
+      const KIND_OF_IMPORTER = { images: 'images', documents: 'document', raster: 'raster', detaljplan: 'plan', planarchive: 'plan', opdelivery: 'plan', graph: 'graph', model: 'model', ids: 'ids' };
       /** The groups a sorted choice imports: the delivery as one plan when it is chosen, else the groups that are on. */
       function sortedChoice() {
         const d = wiz.sorted.delivery;
@@ -1353,6 +1353,14 @@
           left.appendChild(h('div', { class: 'dm-card' }, kv));
           left.appendChild(h('p', { class: 'dm-help dm-small', text: t('graph.import.hint') }));
         }
+        // An IDS file: its info and one Import button; the specifications are the preview table.
+        const idsFile = !!(p && p.kind === 'ids' && wiz.options.format === 'ids');
+        if (idsFile) {
+          const kv = /** @type {any} */ (h('dm-kv'));
+          kv.items = kinds.idsFacts(p.ids || {});
+          left.appendChild(h('div', { class: 'dm-card', 'data-import-ids': '' }, kv));
+          left.appendChild(h('p', { class: 'dm-help dm-small', text: t('ids.import.hint') }));
+        }
         // A building model or drawing: the file's facts and one Import button; the counts per type are the preview table.
         const modelFile = !!(p && p.kind === 'model' && (wiz.options.format === 'model' || wiz.options.format === 'mesh' || wiz.options.model)) || !!(p && p.kind === 'package');
         if (modelFile) {
@@ -1413,9 +1421,9 @@
           left.appendChild(header);
         }
         if (!TYPED.includes(wiz.options.format)) left.appendChild(select(t('import.decimal'), DECIMALS, wiz.options.decimal, (v) => { wiz.options.decimal = v; schedulePreview(); }));
-        if (viaR || collection || planFile || opPlan || graphFile || modelFile) {
+        if (viaR || collection || planFile || opPlan || graphFile || modelFile || idsFile) {
           // No column step: R reads the file and dm_write() sets the types; documents, pictures and plans have fixed columns.
-          if ((planFile || opPlan || graphFile || modelFile) && !wiz.nameFromPlan && p && p.datasetName) { wiz.name = p.datasetName; wiz.nameFromPlan = true; }
+          if ((planFile || opPlan || graphFile || modelFile || idsFile) && !wiz.nameFromPlan && p && p.datasetName) { wiz.name = p.datasetName; wiz.nameFromPlan = true; }
           const name = /** @type {any} */ (h('dm-input', { label: t('import.name'), value: wiz.name }));
           name.addEventListener('input', () => { wiz.name = name.value; });
           left.appendChild(name);
@@ -1429,7 +1437,7 @@
         if (wiz.error) left.appendChild(h('p', { class: 'dm-error dm-small', text: wiz.error }));
         left.appendChild(h('div', { class: 'dm-row' },
           ui.button({ label: t('common.back'), icon: 'chevron-left', disabled: wiz.busy, onClick: restart }),
-          (viaR || collection || planFile || opPlan || graphFile || modelFile) ? ui.button({ label: t('common.import'), icon: 'check', variant: 'primary', loading: wiz.busy, onClick: runImport })
+          (viaR || collection || planFile || opPlan || graphFile || modelFile || idsFile) ? ui.button({ label: t('common.import'), icon: 'check', variant: 'primary', loading: wiz.busy, onClick: runImport })
             : ui.button({ label: t('common.next'), icon: 'chevron-right', variant: 'primary', disabled: !p || !p.columns.length || wiz.busy, onClick: () => { wiz.step = 'columns'; render(); } })));
         const right = h('div', { class: 'dm-table-wrap' },
           p ? kindPreview(p) : null,

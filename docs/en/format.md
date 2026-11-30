@@ -11,7 +11,7 @@ as files the app does not read.
 
 Under the area are the formats the app reads, grouped by what they are used for:
 
-- **Building models and drawings**: IFC, IFCZIP, DXF, OBJ, STL and glTF (the kind model) and BCF issues (a table of issues).
+- **Building models and drawings**: IFC, IFCZIP, DXF, OBJ, STL and glTF (the kind model) BCF issues (a table of issues) and IDS files with information requirements (the kind IDS).
 - **Plans**: detailed and comprehensive plans in GeoJSON and GeoPackage, archive packages with a plan and a comprehensive plan in
   several files (the kind plan).
 - **Geodata and maps**: GeoJSON, GeoJSON Lines, TopoJSON, KML, KMZ, GPX, GML, CityGML, CityJSON, LandXML, FlatGeobuf, OpenStreetMap XML, shapefile and GeoPackage (tables with
@@ -61,6 +61,7 @@ table below says more about each format.
 | Images: JPEG, PNG, WebP, GIF, BMP, AVIF | Yes | No | Becomes an image collection with one row per picture (dimensions, size, date, camera and position from EXIF); a preview and a thumbnail are stored, not the originals. See [dokument.md](dokument.md) |
 | GeoTIFF and cloud-optimised GeoTIFF (tif, tiff) | Yes | Yes | Becomes a raster with one row per file (pixels, bands, data type, resolution, coordinate system and extent); a preview in Web Mercator and a thumbnail are stored, and the originals when each is at most 32 MB and all together at most 40 MB. Exported as the original file or as the image on the map in Web Mercator with `kreditering.txt`. See [raster.md](raster.md) |
 | BCF (bcf, bcfzip) | Yes | Yes | BCF-XML 3.0 and 2.1, also from other programs. The issues become a table, comments and viewpoint components tables beside it, and the file is kept with the issues so that viewpoints, snapshots and documents stay. Export as BCF 3.0 of a project's issues from the Issues panel of the model view, of clashes and of the AI check's findings; see [cad-bim.md](cad-bim.md#bcf-files) |
+| IDS (`.ids`, buildingSMART IDS 1.0 and 0.9) | Yes | Yes | Information requirements for IFC models. The file becomes a dataset of the kind IDS with a row per specification: number (`nr`), name, identifier, IFC versions, cardinality (`required`, `optional` or `prohibited`, the words of IDS, from the applicability's minOccurs and maxOccurs), what it applies to (`tillampning`) and what it requires (`krav`), a line per facet (class and type, attribute, property with property set, value and data type, classification, material and part of) in the language the app shows at the import, the number of requirements, description and instructions. Values are written as they are, choices as `a | b`, patterns, bounds and lengths in words. The file's title, version, author, date, purpose and milestone show in Manage and Process. The file is kept as it came and exported back as `.ids`; in Check you check an IFC model against it (see [lagen.md](lagen.md#check)). An IDS file larger than 20 MB is not read. Recognised by its contents even when the file is named .xml |
 | QGIS project (qgs, qgz) | Yes | No | Becomes a map view in Visualise with the project's layer order, visibility and symbols (colours, line widths, point sizes); the layers are matched to datasets with the same file name and bundled data files are imported. See [kartor.md](kartor.md) |
 | SPSS sav, zsav, por | Yes | sav | Through the R package haven. Variable labels become column labels and value labels column metadata (see below) |
 | Stata dta | Yes | dta | Through haven. Value labels as for SPSS. At export the column names are shortened to Stata's rules (32 characters, ASCII) |
@@ -144,7 +145,7 @@ end), and the file is recognised by its contents when the signature is sure. The
 | FlatGeobuf | `fgb`, the version and `fgb` again at the start of the file | `.fgb` |
 | glTF | Binary glTF by `glTF` and version 2 at the start of the file; glTF as JSON by an `asset` with a `version` and a list of nodes, meshes, scenes, accessors or buffers | `.glb`, `.gltf` |
 | JSON | `{` or `[` that holds as JSON through the whole start that is read; GeoJSON, TopoJSON, JSON Lines and the app's own formats (the field `format`, for example `dataspatium-viz/1`) | `.json`, `.geojson`, `.topojson`, `.ndjson` |
-| XML, HTML | The root element: KML, GPX, GraphML, GEXF, QGIS, LandXML, OpenStreetMap (`osm`, becomes `.osm`), HTML, FODS and Excel 2003 XML; CityGML (a `CityModel` in the CityGML namespace, becomes `.gml`); GML with features (a FeatureCollection or features with `gml:id`); other XML with an XML declaration or a namespace (IDS is named) | the format's extension (`.gml` for GML), otherwise `.xml` |
+| XML, HTML | The root element: KML, GPX, GraphML, GEXF, QGIS, LandXML, OpenStreetMap (`osm`, becomes `.osm`), IDS (`ids` in buildingSMART's IDS namespace, becomes `.ids`), HTML, FODS and Excel 2003 XML; CityGML (a `CityModel` in the CityGML namespace, becomes `.gml`); GML with features (a FeatureCollection or features with `gml:id`); other XML with an XML declaration or a namespace | the format's extension (`.gml` for GML), otherwise `.xml` |
 | SQL, LaTeX, PC-Axis, Cypher | `CREATE TABLE` (after `PRAGMA`, `BEGIN` and the like), `\documentclass`, `CHARSET=` with `STUB=` or `HEADING=`, `CREATE (:…)` | `.sql`, `.tex`, `.px`, `.cypher` |
 | Markdown | A table with pipes and a line of dashes, a code block within three backticks, a heading (`# …`) first with an empty line or another mark of Markdown after it, or three kinds of marks (headings, lists, quotes, links, bold text) | `.md` |
 | CSV, TSV (last) | The same number of one delimiter (tab, semicolon, comma or pipe) on every line, on at least three lines or with at least two delimiters; with tabs two lines are enough | `.csv`, `.tsv` |
@@ -164,10 +165,10 @@ Under *Paste* in Import any text can be pasted. The format is recognised in the 
 above), and the view lists what the app recognises, grouped as the list under the file area and from the same table that the
 recognition uses:
 
-- **Building models and drawings**: IFC (STEP text with a `FILE_SCHEMA` that is IFC), DXF, OBJ, STL (ASCII) and glTF (JSON).
+- **Building models and drawings**: IFC (STEP text with a `FILE_SCHEMA` that is IFC), DXF, OBJ, STL (ASCII), glTF (JSON) and IDS.
 - **Plans**: detailed and comprehensive plans in GeoJSON.
 - **Geodata and maps**: GeoJSON, TopoJSON, CityJSON, CityGML, LandXML, OpenStreetMap XML, KML, GPX, GML and QGIS projects.
-- **Tables**: CSV, TSV, FODS, Excel 2003 XML, JSON, JSON Lines, XML (IDS too, which is read as XML), tables in HTML and
+- **Tables**: CSV, TSV, FODS, Excel 2003 XML, JSON, JSON Lines, XML, tables in HTML and
   LaTeX.
 - **Databases**: SQL scripts.
 - **Statistics**: PC-Axis (PX), JSON-stat and SDMX-JSON.

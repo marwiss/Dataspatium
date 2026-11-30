@@ -31,6 +31,7 @@
       { id: 'stl', name: 'STL', ext: ['stl'], group: 'models', kind: 'model', importer: 'mesh', text: true },
       { id: 'gltf', name: 'glTF', ext: ['gltf'], group: 'models', kind: 'model', importer: 'mesh', text: true },
       { id: 'glb', name: 'GLB', ext: ['glb'], group: 'models', kind: 'model', importer: 'mesh' },
+      { id: 'ids', name: 'IDS', ext: ['ids'], group: 'models', kind: 'ids', importer: 'ids', text: true },
       { id: 'bcf', nameKey: 'import.formats.bcf', ext: ['bcf', 'bcfzip'], group: 'models', kind: 'table', importer: 'bcf' },
       { id: 'planjson', nameKey: 'import.formats.planjson', ext: ['geojson', 'json'], group: 'plans', kind: 'plan', importer: 'detaljplan', text: true, content: true },
       { id: 'plangpkg', nameKey: 'import.formats.plangpkg', ext: ['gpkg'], group: 'plans', kind: 'plan', importer: 'sqlite', content: true },

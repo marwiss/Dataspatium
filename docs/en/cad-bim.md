@@ -213,7 +213,8 @@ browser. Nothing is sent anywhere; the model does not leave the computer.
   or not applicable and the reason, plus a tally. The file stays in the browser. ifctester travels with the app without its web
   app, so nothing is fetched beyond Python itself.
   Under *IDS in the app* you choose one of the app's own IDS files instead, for instance *Avfallshantering* (see *Material inventory
-  for the waste management plan*), which is checked the same way; *Save the IDS file* saves the chosen one on the computer.
+  for the waste management plan*), which is checked the same way; *Save the IDS file* saves the chosen one on the computer. An IDS file imported in Import (the
+  kind IDS) is in the same list, and Check opens the tool with it chosen.
 
 **In Process** the model has two actions under *Actions* (the button is in the model view and in the table view), in the group
 *Model*:

@@ -10,7 +10,7 @@ En shapefil i en mapp läses tillsammans med filerna bredvid den med samma namn:
 
 Under ytan står formaten som appen läser, grupperade efter vad de används till:
 
-- **Byggnadsmodeller och ritningar**: IFC, IFCZIP, DXF, OBJ, STL och glTF (slaget modell) och BCF-ärenden (en tabell med ärenden).
+- **Byggnadsmodeller och ritningar**: IFC, IFCZIP, DXF, OBJ, STL och glTF (slaget modell) BCF-ärenden (en tabell med ärenden) och IDS-filer med informationskrav (slaget IDS).
 - **Planer**: detaljplaner och översiktsplaner i GeoJSON och GeoPackage, arkivpaket med plan och en översiktsplan i flera filer
   (slaget plan).
 - **Geodata och kartor**: GeoJSON, GeoJSON Lines, TopoJSON, KML, KMZ, GPX, GML, CityGML, CityJSON, LandXML, FlatGeobuf, OpenStreetMap XML, shapefile och GeoPackage (tabeller med
@@ -60,6 +60,7 @@ säger mer om varje format.
 | Bilder: JPEG, PNG, WebP, GIF, BMP, AVIF | Ja | Nej | Blir en bildsamling med en rad per bild (mått, storlek, datum, kamera och position ur EXIF); en förhandsvisning och en miniatyr sparas, inte originalen. Se [dokument.md](dokument.md) |
 | GeoTIFF och molnoptimerad GeoTIFF (tif, tiff) | Ja | Ja | Blir ett raster med en rad per fil (bildpunkter, band, datatyp, upplösning, koordinatsystem och utbredning); en förhandsvisning i Web Mercator och en miniatyr sparas, och originalen när vart och ett är högst 32 MB och alla tillsammans högst 40 MB. Exporteras som originalfilen eller som bilden på kartan i Web Mercator med `kreditering.txt`. Se [raster.md](raster.md) |
 | BCF (bcf, bcfzip) | Ja | Ja | BCF-XML 3.0 och 2.1, även från andra program. Ärendena blir en tabell, kommentarer och viewpoint-komponenter tabeller bredvid, och filen sparas med ärendena så att viewpoints, ögonblicksbilder och dokument finns kvar. Export enligt BCF 3.0 av ett projekts ärenden från modellvyns panel Ärenden, av kollisioner och av AI-kontrollens fynd; se [cad-bim.md](cad-bim.md#bcf-filer) |
+| IDS (`.ids`, buildingSMART IDS 1.0 och 0.9) | Ja | Ja | Informationskrav för IFC-modeller. Filen blir en datamängd av slaget IDS med en rad per specifikation: nummer (`nr`), namn, identifierare, IFC-versioner, kardinalitet (`required`, `optional` eller `prohibited`, IDS egna ord, ur tillämpningens minOccurs och maxOccurs), vad den gäller (`tillampning`) och vad den kräver (`krav`), en rad per faset (klass och typ, attribut, egenskap med egenskapsuppsättning, värde och datatyp, klassifikation, material och del av) i det språk appen visar vid importen, antal krav, beskrivning och instruktioner. Värden skrivs som de är, val som `a | b`, mönster, gränser och längder i ord. Filens titel, version, författare, datum, syfte och skede visas i Hantera och Bearbeta. Filen sparas som den kom och exporteras tillbaka som `.ids`; i Kontrollera prövar du en IFC-modell mot den (se [lagen.md](lagen.md#kontrollera)). En IDS-fil större än 20 MB läses inte. Känns igen på innehållet även om filen heter .xml |
 | QGIS-projekt (qgs, qgz) | Ja | Nej | Blir en kartvy i Visualisera med projektets lagerordning, synlighet och symboler (färger, linjebredder, punktstorlekar); lagren kopplas till datamängder med samma filnamn och medföljande datafiler importeras. Se [kartor.md](kartor.md) |
 | SPSS sav, zsav, por | Ja | sav | Via R-paketet haven. Variabeletiketter blir kolumnetiketter och värdeetiketter kolumnmetadata (se nedan) |
 | Stata dta | Ja | dta | Via haven. Värdeetiketter som för SPSS. Vid export kortas kolumnnamnen till Statas regler (32 tecken, ASCII) |
@@ -143,7 +144,7 @@ känns igen på innehållet när kännetecknet är säkert. Formaten prövas i d
 | FlatGeobuf | `fgb`, versionen och `fgb` igen först i filen | `.fgb` |
 | glTF | Binär glTF på `glTF` och version 2 först i filen; glTF som JSON på ett `asset` med `version` och en lista med noder, nät, scener, accessorer eller buffertar | `.glb`, `.gltf` |
 | JSON | `{` eller `[` som håller som JSON i hela den lästa början; GeoJSON, TopoJSON, JSON Lines och appens egna format (fältet `format`, till exempel `dataspatium-viz/1`) | `.json`, `.geojson`, `.topojson`, `.ndjson` |
-| XML, HTML | Rotelementet: KML, GPX, GraphML, GEXF, QGIS, LandXML, OpenStreetMap (`osm`, blir `.osm`), HTML, FODS och Excel 2003 XML; CityGML (en `CityModel` i CityGML:s namnrymd, blir `.gml`); GML med objekt (en FeatureCollection eller objekt med `gml:id`); annan XML med XML-deklaration eller namnrymd (IDS nämns vid namn) | formatets ändelse (`.gml` för GML), annars `.xml` |
+| XML, HTML | Rotelementet: KML, GPX, GraphML, GEXF, QGIS, LandXML, OpenStreetMap (`osm`, blir `.osm`), IDS (`ids` i buildingSMART:s namnrymd för IDS, blir `.ids`), HTML, FODS och Excel 2003 XML; CityGML (en `CityModel` i CityGML:s namnrymd, blir `.gml`); GML med objekt (en FeatureCollection eller objekt med `gml:id`); annan XML med XML-deklaration eller namnrymd | formatets ändelse (`.gml` för GML), annars `.xml` |
 | SQL, LaTeX, PC-Axis, Cypher | `CREATE TABLE` (efter `PRAGMA`, `BEGIN` och liknande), `\documentclass`, `CHARSET=` med `STUB=` eller `HEADING=`, `CREATE (:…)` | `.sql`, `.tex`, `.px`, `.cypher` |
 | Markdown | En tabell med lodstreck och en rad med streck, ett kodblock inom tre grav-accenter, en rubrik (`# …`) först med en tom rad eller ett annat Markdown-tecken efter, eller tre slags tecken (rubriker, listor, citat, länkar, fetstil) | `.md` |
 | CSV, TSV (sist) | Samma antal av en avgränsare (tabb, semikolon, komma eller lodstreck) på varje rad, på minst tre rader eller med minst två avgränsare; med tabb räcker två rader | `.csv`, `.tsv` |
@@ -162,10 +163,10 @@ Under *Klistra in* i Inhämta går det att klistra in vilken text som helst. For
 filändelse (se ovan), och vyn räknar upp vad appen känner igen, grupperat som listan under filytan och ur samma tabell som
 igenkänningen använder:
 
-- **Byggnadsmodeller och ritningar**: IFC (STEP-text med en `FILE_SCHEMA` som är IFC), DXF, OBJ, STL (ASCII) och glTF (JSON).
+- **Byggnadsmodeller och ritningar**: IFC (STEP-text med en `FILE_SCHEMA` som är IFC), DXF, OBJ, STL (ASCII), glTF (JSON) och IDS.
 - **Planer**: detaljplaner och översiktsplaner i GeoJSON.
 - **Geodata och kartor**: GeoJSON, TopoJSON, CityJSON, CityGML, LandXML, OpenStreetMap XML, KML, GPX, GML och QGIS-projekt.
-- **Tabeller**: CSV, TSV, FODS, Excel 2003 XML, JSON, JSON Lines, XML (också IDS, som läses som XML), tabeller i HTML och
+- **Tabeller**: CSV, TSV, FODS, Excel 2003 XML, JSON, JSON Lines, XML, tabeller i HTML och
   LaTeX.
 - **Databaser**: SQL-skript.
 - **Statistik**: PC-Axis (PX), JSON-stat och SDMX-JSON.

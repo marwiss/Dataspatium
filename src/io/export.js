@@ -56,6 +56,8 @@
       // Rasters: the original GeoTIFF files, and the image on the map as a GeoTIFF in Web Mercator with its attribution beside it.
       { id: 'raster-original', key: 'export.format.raster-original', ext: 'tif', kind: 'raster', original: true },
       { id: 'raster-image', key: 'export.format.raster-image', ext: 'zip', kind: 'raster' },
+      // IDS files (kind ids): the file itself, as it came.
+      { id: 'ids-original', key: 'export.format.ids-original', ext: 'ids', kind: 'ids', original: true },
     ];
     /** A raster's formats as its files allow: the originals in a ZIP when there are several, and what each needs when it cannot work. */
     function rasterFormat(f, meta) {
@@ -339,6 +341,13 @@
         return { blob: out.blob, filename: options.filename || out.filename || filename };
       }
       if (fmt.kind === 'raster') return toRaster(id, fmt, meta, options);
+      if (fmt.id === 'ids-original') {
+        const dsFiles = D.require('data/dataset-files');
+        const first = (await dsFiles.list(id, 'original'))[0];
+        const got = first ? await dsFiles.read(id, first.name) : null;
+        if (!got) throw new Error(D.t('ids.err.nofile'));
+        return { blob: new Blob([got.bytes], { type: 'application/xml' }), filename: options.filename || first.name };
+      }
       if (fmt.id === 'graph-csv') blob = await toGraphCsv(id, options);
       else if (fmt.id === 'document-originals') blob = await toFilesZip(id, 'original');
       else if (fmt.id === 'plan-original') blob = await toPlanFiles(id);

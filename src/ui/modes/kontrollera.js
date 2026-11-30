@@ -112,6 +112,7 @@
         // The model's cards belong to the tier BIM och GIS (platform/tier); below it the page says so and how to raise the tier.
         if (profile === kinds.PROFILES.model && !kinds.isDxf(ds) && !kinds.shown(ds)) { replace(slots.center, head(ds), tierUi.notice(ctx, 'kind:model', { empty: true })); replace(slots.right, h('p', { class: 'dm-help', text: t('tier.hint') })); return; }
         if (profile === kinds.PROFILES.model && !kinds.isDxf(ds)) { renderModel(ds); return; }
+        if (profile.checks === 'ids') { renderIds(ds); return; }
         replace(slots.center, head(ds), h('dm-empty-state', { icon: ICON, heading: t('kontrollera.none'), text: t('kontrollera.none.hint'), 'data-kontrollera-none': '' }));
         replace(slots.right, h('p', { class: 'dm-help', text: t('kontrollera.none.hint') }));
       }
@@ -232,6 +233,35 @@
           h('p', { class: 'dm-help dm-small', text: t(col ? 'kontrollera.rule.empty.help' : 'kontrollera.rule.duplicates.help') }),
           col ? null : h('p', { class: 'dm-help dm-small', text: t('kontrollera.select') }),
           h('div', null, ui.button({ label: t('import.open.bearbeta'), icon: 'wand-sparkles', size: 'sm', title: t('kontrollera.open.bearbeta.hint'), onClick: () => { store.set({ selectedId: ds.id }); shell.activate('bearbeta'); } }))));
+      }
+
+      // ---- IDS files -------------------------------------------------------------------------------------------
+      /**
+       * An IDS file (kind ids): its specifications counted by cardinality, and a model of the workspace checked against it. The check
+       * is IDS-kontroll in Analysera (ifctester in Python), opened on the chosen model with this file as a picked one, so that its
+       * result shows there and on the card Validera modellen as every IDS check does. The model tools belong to BIM och GIS.
+       */
+      function renderIds(ds) {
+        const models = store.get().datasets.filter((d) => kinds.of(d) === kinds.PROFILES.model && !kinds.isDxf(d));
+        const info = ds.ids || {};
+        const kv = /** @type {any} */ (h('dm-kv'));
+        kv.items = kinds.idsFacts(info);
+        const parts = [head(ds, ui.button({ label: t('import.open.bearbeta'), icon: 'list-checks', title: t('kontrollera.ids.open.hint'), onClick: () => { store.set({ selectedId: ds.id }); shell.activate('bearbeta'); } })),
+          h('p', { class: 'dm-help', text: t('kontrollera.ids.help') }), h('div', { class: 'dm-card' }, kv)];
+        if (!kinds.shown('model')) parts.push(tierUi.notice(ctx, 'kind:model'));
+        else if (!models.length) parts.push(h('p', { class: 'dm-help', 'data-kontrollera-ids-none': '', text: t('kontrollera.ids.nomodel') }));
+        else {
+          const sel = /** @type {any} */ (h('dm-select', { label: t('kontrollera.ids.model'), 'data-kontrollera-ids-model': '' }));
+          sel.options = models.map((m) => ({ value: m.id, label: m.name }));
+          sel.value = models[0].id;
+          const run = () => { const id = sel.value || models[0].id; store.set({ selectedId: id, openModelTool: { datasetId: id, tool: 'ids', ids: ds.id } }); shell.activate('analysera'); };
+          parts.push(h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'ids' },
+            h('h3', { text: t('kontrollera.ids.title') }),
+            h('p', { class: 'dm-help dm-small', text: t('kontrollera.ids.card.help') }),
+            h('div', { class: 'dm-row-wrap' }, sel, ui.button({ label: t('kontrollera.ids.run'), icon: 'play', variant: 'primary', title: t('kontrollera.ids.run.hint'), 'data-kontrollera-ids-run': '', onClick: run }))));
+        }
+        replace(slots.center, ...parts);
+        replace(slots.right, h('p', { class: 'dm-help', text: t('kontrollera.ids.inspector') }));
       }
 
       // ---- IFC models ------------------------------------------------------------------------------------------

@@ -132,6 +132,14 @@
         summary: (ds) => rasterParts(ds).join(' · '),
         hit: (value, id) => ({ label: 'soka.open.raster', icon: 'map', store: { openRaster: { datasetId: id, name: value('fil') } } }),
       },
+      // An IDS file (io/importers/ids): a row per specification, the file itself kept; Kontrollera checks a model against it.
+      ids: {
+        icon: 'list-checks', view: 'ids', tab: 'sql', chart: null, sideTables: [], files: 'originals', checks: 'ids', wholeFormat: 'ids-original',
+        open: { label: 'hantera.view.ids', hint: 'hantera.view.ids.hint', icon: 'list-checks' },
+        protect: () => ['nr', 'namn'],
+        summary: (ds) => t('ids.specs.n', { n: n(ds.rowCount) }),
+        hit: (value, id) => ({ label: 'soka.open.ids', icon: 'list-checks', store: { openIdsSpec: { datasetId: id, nr: value('nr') } } }),
+      },
     };
 
     /** @param {{kind?: string}|string|null|undefined} ds a dataset or the name of a kind @returns {any} its profile */
@@ -166,6 +174,7 @@
         case PROFILES.model: return [summary(ds)];
         case PROFILES.raster: return rasterParts(ds);
         case PROFILES.layers: return [t('layers.count', { n: n(layerCount(ds)) }), t('layers.objects.n', { n: n(ds.rowCount) })];
+        case PROFILES.ids: return [summary(ds)];
         default: return [t('common.rows', { n: n(ds.rowCount) }), t('common.columns', { n: ds.columnCount || 0 })];
       }
     }
@@ -205,6 +214,18 @@
     }
 
     /**
+     * An IDS file's info from `_meta.ids` (io/importers/ids): title, version, author, date, purpose, milestone, the IFC versions and
+     * the specifications, for Hantera, Inhämta's preview and the view in Bearbeta.
+     * @param {Record<string, any>} info @returns {Array<{label: string, value: string}>}
+     */
+    function idsFacts(info) {
+      const field = (key) => (info[key] ? { label: t('ids.field.' + key), value: String(info[key]) } : null);
+      return [field('title'), field('version'), field('author'), field('date'), field('purpose'), field('milestone'),
+        Array.isArray(info.ifcVersions) && info.ifcVersions.length ? { label: t('ids.field.ifc'), value: info.ifcVersions.join(', ') } : null,
+        { label: t('ids.field.specifications'), value: n(info.specifications) }].filter(Boolean);
+    }
+
+    /**
      * The facts about a dataset that only make sense for its kind, for the overview in Hantera.
      * @param {any} ds @returns {Array<{label: string, value: any}>}
      */
@@ -241,9 +262,10 @@
         ...(ds.kind === 'raster' ? rasterFacts(ds) : []),
         ds.kind === 'layers' ? { label: t('layers.field.layers'), value: n(layerCount(ds)) } : null,
         ds.kind === 'layers' && ds.layers && Array.isArray(ds.layers.filer) && ds.layers.filer.length ? { label: t('layers.field.files'), value: ds.layers.filer.map((f) => String((f && (f.namn || f.name)) || f)).join(', ') } : null,
+        ...(ds.kind === 'ids' ? idsFacts(ds.ids || {}) : []),
       ].filter(Boolean);
     }
 
-    return { PROFILES, RASTER_KEEP, of, isCollection, summary, guarded, badges, facts, isDxf, shown, ownView, ownTab, rasterExtent };
+    return { PROFILES, RASTER_KEEP, of, isCollection, summary, guarded, badges, facts, idsFacts, isDxf, shown, ownView, ownTab, rasterExtent };
   });
 })();

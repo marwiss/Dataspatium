@@ -208,7 +208,8 @@ sedan i webbläsaren. Inget skickas någonstans; modellen lämnar inte datorn.
   ej tillämpligt och orsaken, samt en sammanräkning. Filen stannar i webbläsaren. ifctester följer med appen utan sin webbapp,
   så inget hämtas utöver Python självt.
   Under *IDS i appen* väljer du i stället en av appens egna IDS-filer, till exempel *Avfallshantering* (se *Materialinventering för
-  avfallshanteringsplanen*), som prövas på samma sätt; *Spara IDS-filen* sparar den valda på datorn.
+  avfallshanteringsplanen*), som prövas på samma sätt; *Spara IDS-filen* sparar den valda på datorn. En IDS-fil som hämtats i Inhämta (slaget IDS) står i
+  samma lista, och Kontrollera öppnar verktyget med den vald.
 
 **I Bearbeta** har modellen två åtgärder under *Åtgärder* (knappen finns i modellvyn och i tabellvyn), i gruppen *Modell*:
 

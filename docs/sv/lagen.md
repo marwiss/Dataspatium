@@ -284,8 +284,10 @@ Pröva data mot krav. En tabell prövas mot enkla regler: varje kolumns typ och 
 och antalet dubbletter bland raderna. En liten tabell kontrolleras så fort den väljs, en tabell med 10 000 rader eller fler först
 när du trycker på *Kör kontrollen*. Inspektören visar det valda fyndet med dess andel av raderna, och *Öppna i Bearbeta* tar dig
 dit för att rätta det. En IFC-modell visar kortet *Validera modellen* och panelen *Jämför versioner* (se
-[cad-bim.md](cad-bim.md)). Ett rasters tabell över filerna prövas som en tabell (se [raster.md](raster.md)); andra slag har inga
-kontroller än. AI-panelens fjärde läge, *Kontrollera*, prövar modellen mot foton av
+[cad-bim.md](cad-bim.md)). Ett rasters tabell över filerna prövas som en tabell (se [raster.md](raster.md)). En IDS-fil (slaget IDS, se
+[format.md](format.md#filformat-som-stöds)) visar sina uppgifter och kortet *Pröva en modell mot IDS-filen*: välj en IFC-modell i
+arbetsytan och tryck på *Kontrollera modellen*, så öppnas IDS-kontroll i Analysera för modellen med filen vald, och resultatet
+visas där och på kortet *Validera modellen* (se [cad-bim.md](cad-bim.md)). Andra slag har inga kontroller än. AI-panelens fjärde läge, *Kontrollera*, prövar modellen mot foton av
 skador och sparar fynden som tabell (se [cad-bim.md](cad-bim.md)). En sådan fyndtabell får kortet *Rapport och underhållsplan*,
 vars knappar *Gör rapport* och *Gör underhållsplan* öppnar besiktningsrapporten och underhållsplanen under Exportera › Dokument
 (se [dokumentmallar.md](dokumentmallar.md)).
