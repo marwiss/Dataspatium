@@ -73,7 +73,7 @@
     'preset.grannar.description': 'Sweden\'s 290 municipalities as nodes and the 690 pairs that share a border, not just a point, as the relationship GRANSAR_TILL with the border\'s length in kilometres, as a Cypher script in APOC\'s export form that also runs in Neo4j. Computed by Dataspatium from SCB\'s simplified municipal boundaries; municipalities made up of islands only (Ekerö, Gotland, Lidingö, Tjörn and Öckerö) get no neighbours.',
     'preset.grannar.attribution': 'Neighbours computed by Dataspatium',
     'import.format.gml': 'GML (geodata, for example from WFS)',
-    'import.format.cityjson': 'CityJSON (3D city model as a map layer)',
+    'import.format.cityjson': 'CityJSON (3D city model as a map layer or in 3D)',
     'import.err.cityjson': 'The file is not readable CityJSON (JSON with "type": "CityJSON" and CityObjects).',
     'import.err.cityjson.empty': 'The file has no city objects (CityObjects).',
     'import.format.landxml': 'LandXML (survey points, alignments and terrain models)',

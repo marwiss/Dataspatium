@@ -7,12 +7,15 @@
  * as GeoJSON: the surfaces marked GroundSurface, else the lowest surface that is not vertical when it covers at least half of
  * the object's extent, else the convex hull of its vertices. The `transform` (scale and translate) is applied, and the system of
  * `metadata.referenceSystem` (an EPSG URL or URN) is kept as the dataset's, as the GeoJSON and GML importers keep theirs, so
- * that the map converts the coordinates. The 3D geometry itself, templates, textures and materials are not read.
+ * that the map converts the coordinates. With `options.model` (Inhämta's switch) the file becomes a model dataset in 3D instead
+ * (data/mesh-model): an element per CityObject with its surfaces at the level of detail chosen (`options.lod`, the highest by
+ * default; an object without it gets the nearest below, else above), triangulated with their holes and coloured by their
+ * semantic surfaces, templates placed, and the attributes as properties. Textures and materials are not read.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/importers/cityjson', ['data/encoding'], (encoding) => {
+  D.define('io/importers/cityjson', ['data/encoding', 'data/model', 'data/mesh-model'], (encoding, model, mesh) => {
     const EXT = /\.city\.json$/i;
     /** The row's own columns, before and after the attributes; an attribute with one of these names is `attributes.<name>`. */
     const HEAD = ['id', 'type', 'parents', 'lod', 'z_min', 'z_max'];
@@ -135,6 +138,101 @@
       return { columns, rows: objects.map((o) => columns.map((c) => (o[c] === undefined ? null : o[c]))), crs: crsOf(cj), version: cj.version === undefined ? '' : String(cj.version) };
     }
 
+    // ---- 3D (PLAN 12 c): the CityObjects as a model dataset (data/mesh-model) ----------------------------------------------
+    /** A level of detail as text ("2.2"), or '' when the geometry has none. */
+    const lodText = (g) => (g && g.lod !== undefined && g.lod !== null ? String(g.lod) : '');
+    /**
+     * A template placed: its geometry with the template's vertices moved by the instance's matrix (row-major 4 × 4) to the
+     * reference point, as an ordinary geometry over vertices of its own (`own`).
+     */
+    function instanceOf(g, cj, V) {
+      const tpl = cj['geometry-templates'];
+      const geometry = tpl && Array.isArray(tpl.templates) ? tpl.templates[g.template] : null;
+      const ref = Array.isArray(g.boundaries) ? V[g.boundaries[0]] : null;
+      if (!geometry || !Array.isArray(ref) || !Array.isArray(tpl['vertices-templates'])) return null;
+      const m = Array.isArray(g.transformationMatrix) && g.transformationMatrix.length === 16 ? g.transformationMatrix.map(Number) : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+      const own = tpl['vertices-templates'].map((p) => [0, 1, 2].map((r) => m[r * 4] * p[0] + m[r * 4 + 1] * p[1] + m[r * 4 + 2] * (p[2] || 0) + m[r * 4 + 3] + (ref[r] || 0)));
+      return Object.assign({}, geometry, { lod: geometry.lod !== undefined ? geometry.lod : g.lod, own });
+    }
+    /** The geometries of an object that have surfaces, a template instance as the geometry it places. */
+    function solidsOf(o, cj, V) {
+      const list = (Array.isArray(o.geometry) ? o.geometry : []).filter((g) => g && typeof g === 'object');
+      return list.map((g) => (g.type === 'GeometryInstance' ? instanceOf(g, cj, V) : g)).filter((g) => g && surfacesOf(g).length);
+    }
+    /** Every level of detail with surfaces in the file, lowest first. */
+    function lodsOf(cj, V = verticesOf(cj)) {
+      const seen = new Set();
+      for (const o of Object.values(cj.CityObjects || {})) if (o && typeof o === 'object') for (const g of solidsOf(o, cj, V)) seen.add(lodText(g));
+      return Array.from(seen).sort((a, b) => (Number(a) || 0) - (Number(b) || 0) || a.localeCompare(b));
+    }
+    /** The geometry drawn of an object at a level of detail: that one, else the highest below it, else the lowest above it. */
+    function geometryAt(o, cj, V, lod) {
+      const list = solidsOf(o, cj, V);
+      if (!list.length) return null;
+      const n = (g) => { const v = Number(lodText(g)); return Number.isFinite(v) ? v : 0; };
+      const want = Number(lod);
+      return list.find((g) => lodText(g) === lod) || list.filter((g) => n(g) <= want).sort((a, b) => n(b) - n(a))[0] || list.slice().sort((a, b) => n(a) - n(b))[0];
+    }
+    /** The colour of a surface: its semantic type, else the object's type. */
+    function colorOf(surfaceType, objectType, colors) {
+      const s = String(surfaceType || ''); const o = String(objectType || '');
+      if (/Roof/.test(s)) return colors.roof;
+      if (/Wall|Closure|Door|Window/.test(s)) return colors.wall;
+      if (/Ground|Floor/.test(s)) return colors.ground;
+      if (/Water/.test(s) || /Water/.test(o)) return colors.water;
+      if (/TINRelief|LandUse|PlantCover|Vegetation|Road|Railway|TransportSquare/.test(o)) return colors.terrain;
+      return /Building|Bridge|Tunnel/.test(o) ? colors.wall : colors.default;
+    }
+    /**
+     * The file as a model: an element per CityObject (also those without a geometry of their own, as rows), its surfaces at the
+     * level of detail asked for, triangulated with their holes, coloured by their semantics, and its attributes as properties.
+     * @param {any} cj @param {string} [lod] the level asked for; the highest in the file by default
+     */
+    function modelOf(cj, lod) {
+      const V = verticesOf(cj);
+      const lods = lodsOf(cj, V);
+      const chosen = lod && lods.includes(String(lod)) ? String(lod) : lods[lods.length - 1] || '';
+      const parts = []; const rows = []; const properties = [];
+      let id = 0;
+      for (const [key, o] of Object.entries(cj.CityObjects || {})) {
+        if (!o || typeof o !== 'object') continue;
+        id += 1;
+        const g = geometryAt(o, cj, V, chosen);
+        const attrs = o.attributes && typeof o.attributes === 'object' ? o.attributes : {};
+        rows.push(mesh.row({ id, guid: key, typ: o.type === undefined ? null : String(o.type), namn: attrs.name === undefined ? null : String(attrs.name), objekttyp: g ? 'LoD ' + lodText(g) : null,
+          tagg: Array.isArray(o.parents) && o.parents.length ? o.parents.join(', ') : null, egenskaper: Object.keys(attrs).length ? JSON.stringify({ attributes: attrs }) : null }));
+        for (const [name, v] of Object.entries(attrs)) {
+          const text = v === null || v === undefined ? null : typeof v === 'object' ? JSON.stringify(v) : String(v);
+          properties.push([id, 'attributes', name, text, typeof v === 'number' && Number.isFinite(v) ? v : null, null, 'CityJSON']);
+        }
+        if (!g) continue;
+        const own = Array.isArray(g.own) ? g.own : V;
+        /** @type {Map<number[], {color: number[], positions: number[], index: number[]}>} */ const byColor = new Map();
+        for (const s of surfacesOf(g)) {
+          if (!s.rings[0].every((i) => Array.isArray(own[i]))) continue;
+          const rings = s.rings.filter((r) => Array.isArray(r) && r.length >= 3 && r.every((i) => Array.isArray(own[i]))).map((r) => r.map((i) => own[i]));
+          const tri = mesh.triangulate(rings);
+          if (!tri.length) continue;
+          const color = colorOf(s.type, o.type, mesh.COLORS);
+          let piece = byColor.get(color);
+          if (!piece) { piece = { color, positions: [], index: [] }; byColor.set(color, piece); }
+          const base = piece.positions.length / 3;
+          for (const r of rings) for (const p of r) piece.positions.push(p[0], p[1], p[2] || 0);
+          for (const k of tri) piece.index.push(base + k);
+        }
+        if (byColor.size) parts.push({ id, guid: key, cls: String(o.type || ''), pieces: Array.from(byColor.values()) });
+      }
+      return { parts, rows, properties, lod: chosen, lods };
+    }
+    /** What Inhämta offers in 3D: the objects with surfaces, the levels of detail and the one shown by default (the highest). */
+    function modelAbleOf(cj) {
+      const V = verticesOf(cj);
+      const lods = lodsOf(cj, V);
+      const count = Object.values(cj.CityObjects || {}).filter((o) => o && typeof o === 'object' && solidsOf(o, cj, V).length).length;
+      return count ? { count, lods, lod: lods[lods.length - 1] || '' } : null;
+    }
+    const schemaOf = (t) => 'CityJSON' + (t.version ? ' ' + t.version : '');
+
     /** The file read once for its preview and its import. @param {File} file */
     function read(file) {
       let p = cache.get(file);
@@ -143,17 +241,26 @@
           const { text } = await encoding.readText(file);
           let cj;
           try { cj = JSON.parse(text.replace(/^﻿/, '')); } catch (_e) { throw new Error(D.t('import.err.cityjson')); }
-          return tableOf(cj);
+          return Object.assign(tableOf(cj), { cj });
         })();
         cache.set(file, p);
       }
       return p;
     }
 
-    /** @param {File} file @param {{previewRows?: number}} [options] */
+    /** @param {File} file @param {{previewRows?: number, model?: boolean, lod?: string}} [options] */
     async function preview(file, options = {}) {
       const t = await read(file);
-      return { kind: 'cityjson', header: true, columns: t.columns, dataRows: t.rows.slice(0, options.previewRows || 100), totalRows: t.rows.length, crs: t.crs, version: t.version };
+      const modelAble = modelAbleOf(t.cj);
+      if (options.model && modelAble) {
+        const m = modelOf(t.cj, options.lod);
+        const triangles = m.parts.reduce((n, p) => n + p.pieces.reduce((k, x) => k + x.index.length / 3, 0), 0);
+        const at = (name) => model.IFC_COLUMNS.findIndex((c) => c.name === name);
+        return { kind: 'model', format: 'cityjson', modelAble, model: { schema: schemaOf(t), format: 'cityjson', geometry: 'mesh', elements: m.rows.length, triangles, lod: m.lod, crs: t.crs },
+          header: true, columns: ['typ', 'guid', 'namn', 'lod'], declaredTypes: ['text', 'text', 'text', 'text'], totalRows: m.rows.length, crs: t.crs,
+          dataRows: m.rows.slice(0, options.previewRows || 100).map((r) => [r[at('typ')], r[at('guid')], r[at('namn')], r[at('objekttyp')]]) };
+      }
+      return { kind: 'cityjson', header: true, columns: t.columns, dataRows: t.rows.slice(0, options.previewRows || 100), totalRows: t.rows.length, crs: t.crs, version: t.version, modelAble };
     }
 
     /** @param {File} file */
@@ -162,6 +269,19 @@
       return { columns: t.columns, rows: t.rows, meta: Object.assign({ format: 'cityjson', version: t.version }, t.crs ? { crs: t.crs } : {}) };
     }
 
-    return { id: 'cityjson', detect, sniff, preview, parse, tableOf, footprint };
+    /** The city model in 3D (`options.model` in Inhämta, with `options.lod`): a model dataset with the file kept. */
+    async function importFile(file, options = {}, name, progress) {
+      if (progress) progress({ step: 'read', file: file.name });
+      const t = await read(file);
+      const m = modelOf(t.cj, options.lod);
+      return mesh.create({
+        name: name || String(file.name || 'CityJSON').replace(/(\.city)?\.json$/i, ''), format: 'cityjson', schema: schemaOf(t), fileName: file.name,
+        bytes: new Uint8Array(await file.arrayBuffer()), type: 'application/city+json', parts: m.parts, rows: m.rows, properties: m.properties, up: 'z',
+        facts: Object.assign({ lod: m.lod, lods: m.lods, units: { LENGTHUNIT: 'metre' } }, t.crs ? { crs: t.crs } : {}),
+        source: { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: 'cityjson' },
+      });
+    }
+
+    return { id: 'cityjson', detect, sniff, preview, parse, importFile, tableOf, footprint, modelOf, lodsOf };
   });
 })();

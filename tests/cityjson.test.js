@@ -101,6 +101,70 @@
     return 'ok';
   });
 
+  /**
+   * A file for 3D: a house in LoD 1 (a box) and LoD 2 (the same box with ground, roof and walls, and a window as a hole in the
+   * front wall), a part of it without geometry, a tree placed from a template at twice its size (LoD 2) and a terrain in LoD 1.
+   */
+  const CITY3D = {
+    type: 'CityJSON', version: '2.0',
+    transform: { scale: [0.001, 0.001, 0.001], translate: [674000, 6580000, 0] },
+    metadata: { referenceSystem: 'https://www.opengis.net/def/crs/EPSG/0/3006' },
+    CityObjects: {
+      hus: { type: 'Building', attributes: { name: 'Huset', yearOfConstruction: 1965, measures: { floors: 3 } }, children: ['hus-del'], geometry: [
+        { type: 'Solid', lod: 1, boundaries: box(0, 1, 2, 3, 4, 5, 6, 7) },
+        { type: 'Solid', lod: 2, boundaries: [[[[0, 3, 2, 1]], [[4, 5, 6, 7]], [[0, 1, 5, 4], [8, 9, 10, 11]], [[1, 2, 6, 5]], [[2, 3, 7, 6]], [[3, 0, 4, 7]]]],
+          semantics: { surfaces: [{ type: 'GroundSurface' }, { type: 'RoofSurface' }, { type: 'WallSurface' }], values: [[0, 1, 2, 2, 2, 2]] } },
+      ] },
+      'hus-del': { type: 'BuildingPart', parents: ['hus'] },
+      trad: { type: 'SolitaryVegetationObject', geometry: [{ type: 'GeometryInstance', template: 0, boundaries: [12], transformationMatrix: [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1] }] },
+      mark: { type: 'TINRelief', geometry: [{ type: 'CompositeSurface', lod: 1, boundaries: [[[13, 14, 17]], [[14, 15, 17]], [[15, 16, 17]], [[16, 13, 17]]] }] },
+    },
+    'geometry-templates': { templates: [{ type: 'MultiSurface', lod: 2, boundaries: [[[0, 1, 2]]] }], 'vertices-templates': [[0, 0, 0], [1, 0, 0], [0, 0, 1]] },
+    vertices: [
+      [0, 0, 0], [10000, 0, 0], [10000, 20000, 0], [0, 20000, 0], [0, 0, 9000], [10000, 0, 9000], [10000, 20000, 9000], [0, 20000, 9000],
+      [2000, 0, 3000], [2000, 0, 5000], [4000, 0, 5000], [4000, 0, 3000],
+      [30000, 0, 0],
+      [40000, 0, 0], [60000, 0, 0], [60000, 20000, 0], [40000, 20000, 0], [50000, 10000, 1000],
+    ],
+  };
+
+  test('cityjson: as a 3D model, each CityObject is an element with its attributes, at the highest level of detail by default', async (assert) => {
+    const file = () => new File([JSON.stringify(CITY3D)], 'kvarter3d.city.json');
+    const p = await importer.preview(file(), {});
+    assert.deepEqual(p.modelAble, { count: 3, lods: ['1', '2'], lod: '2' }, 'three objects with surfaces, in LoD 1 and 2');
+    const pm = await importer.preview(file(), { model: true });
+    assert.ok(pm.kind === 'model' && pm.model.lod === '2' && pm.model.elements === 4 && pm.model.schema === 'CityJSON 2.0', JSON.stringify(pm.model));
+    assert.deepEqual(pm.dataRows[0], ['Building', 'hus', 'Huset', 'LoD 2']);
+    const meta = await importer.run(file(), { model: true }, null, 'Kvarter i 3D');
+    created.push(meta.id);
+    assert.ok(meta.kind === 'model' && meta.model.geometry === 'mesh' && meta.model.crs === 'EPSG:3006' && meta.model.lod === '2', JSON.stringify(meta.model));
+    const cols = (await datasets.columns(meta.id)).map((c) => c.name);
+    const rows = await datasets.query(meta.id);
+    const pick = (r, n) => r[cols.indexOf(n)];
+    assert.deepEqual(rows.map((r) => [pick(r, 'id'), pick(r, 'guid'), pick(r, 'typ'), pick(r, 'objekttyp'), pick(r, 'tagg')]),
+      [[1, 'hus', 'Building', 'LoD 2', null], [2, 'hus-del', 'BuildingPart', null, 'hus'], [3, 'trad', 'SolitaryVegetationObject', 'LoD 2', null], [4, 'mark', 'TINRelief', 'LoD 1', null]], 'the terrain has only LoD 1, and is drawn in it');
+    assert.deepEqual(JSON.parse(pick(rows[0], 'egenskaper')), { attributes: CITY3D.CityObjects.hus.attributes });
+    const props = await (await datasets.ensureOpen(meta.id)).engine.exec('select namn, varde, tal from _properties where id = 1 order by namn');
+    assert.deepEqual(props[0].values, [['measures', '{"floors":3}', null], ['name', 'Huset', null], ['yearOfConstruction', '1965', 1965]]);
+    const draw = D.require('viz/model-draw');
+    const drawn = await draw.meshesOf(meta.id);
+    assert.ok(drawn.elements === 3 && !drawn.byElement.has(2), 'the part without geometry is a row, not a mesh');
+    assert.ok(Math.abs(drawn.stats.get(1).area - 936) < 1e-3, 'the walls, the roof and the ground, less the window: ' + drawn.stats.get(1).area);
+    assert.equal(drawn.byElement.get(1).length / 3, 3, 'ground, roof and walls in their own colours');
+    const tree = drawn.stats.get(3);
+    assert.ok(Math.abs(tree.area - 2) < 1e-6 && Math.abs(tree.max[0] - tree.min[0] - 2) < 1e-6 && Math.abs(tree.max[1] - tree.min[1] - 2) < 1e-6, 'the template at twice its size, standing up');
+    const low = await importer.run(file(), { model: true, lod: '1' }, null, 'Kvarter i LoD 1');
+    created.push(low.id);
+    assert.equal(low.model.lod, '1');
+    const lowDrawn = await draw.meshesOf(low.id);
+    assert.ok(Math.abs(lowDrawn.stats.get(1).area - 940) < 1e-3 && lowDrawn.byElement.get(1).length / 3 === 1, 'the box of LoD 1 in one colour: ' + lowDrawn.stats.get(1).area);
+    assert.ok(lowDrawn.stats.has(3), 'the tree has no LoD 1 and is drawn in the lowest it has');
+    const out = await D.require('io/export').exportDataset(low.id, 'model-original');
+    assert.equal(out.filename, 'kvarter3d.city.json');
+    draw.clearCache();
+    return 'ok';
+  });
+
   test('cityjson: cleanup', async () => {
     for (const id of created) await datasets.remove(id).catch(() => {});
     return 'ok';

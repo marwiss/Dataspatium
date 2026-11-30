@@ -645,7 +645,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/format.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 25056,
+  "size": 25468,
   "library": "dataspatium"
  },
  "docs/sv/api-konfiguration.md": {
@@ -711,7 +711,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/cad-bim.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 100185,
+  "size": 100336,
   "library": "dataspatium"
  },
  "docs/sv/floden.md": {
@@ -1659,7 +1659,7 @@ Dataspatium.assets.addEntries({
  "docs/en/format.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 25671,
+  "size": 26105,
   "library": "dataspatium"
  },
  "docs/en/api-konfiguration.md": {
@@ -1725,7 +1725,7 @@ Dataspatium.assets.addEntries({
  "docs/en/cad-bim.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 101739,
+  "size": 101900,
   "library": "dataspatium"
  },
  "docs/en/floden.md": {
