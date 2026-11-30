@@ -480,6 +480,7 @@
       'src/io/importers/gml.js',
       'src/io/importers/cityjson.js',
       'src/io/importers/landxml.js',
+      'src/io/importers/fgb.js',
       'src/io/importers/access.js',
       'src/io/importers/documents.js',
       'src/io/importers/images.js',

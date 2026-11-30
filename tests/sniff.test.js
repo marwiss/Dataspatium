@@ -105,6 +105,7 @@
     ['binary STL, by its size', () => { const b = new Uint8Array(84 + 50); b.set(utf8('solid binär'), 0); b[80] = 1; return b; }, 'stl', 'STL'],
     ['glTF, by its asset and nodes', () => '{"asset": {"version": "2.0"}, "scene": 0, "nodes": [{"mesh": 0}], "meshes": []}', 'gltf', 'glTF'],
     ['a JSON with an asset but no model is JSON', () => '{"asset": {"version": "2.0", "namn": "dator"}, "pris": 1200}', 'json', 'JSON'],
+    ['FlatGeobuf, by its magic bytes', () => { const b = new Uint8Array(64); b.set([0x66, 0x67, 0x62, 3, 0x66, 0x67, 0x62, 0, 40], 0); return b; }, 'fgb', 'FlatGeobuf'],
     ['GLB, by its magic and version', () => { const b = new Uint8Array(28); b.set(utf8('glTF'), 0); b[4] = 2; b[8] = 28; return b; }, 'glb', 'GLB'],
     ['a list that starts with v is no OBJ', () => 'v 1 2 3\nv 4 5 6\nv 7 8 9\nsumma 45\n', null, ''],
     ['a JSON object', () => '{"rader": [{"a": 1}, {"a": 2}]}', 'json', 'JSON'],

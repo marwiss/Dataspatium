@@ -7,7 +7,7 @@
  *
  * Only sure signatures count. The order: binary signatures at fixed places first (SQLite and GeoPackage, ZIP by its entries,
  * PDF, TIFF, PNG, JPEG, GIF, WebP, BMP, AVIF, OLE2 with a workbook, Access, shapefile, SPSS, Stata, SAS, SAS transport,
- * Parquet, RData, binary STL by its size), then text (IFC with its FILE_SCHEMA, DXF, JSON that parses on the head with GeoJSON, TopoJSON and the
+ * Parquet, RData, FlatGeobuf, binary STL by its size), then text (IFC with its FILE_SCHEMA, DXF, JSON that parses on the head with GeoJSON, TopoJSON and the
  * app's own `format`, XML and HTML by the root element, ASCII STL, Wavefront OBJ, SQL script, LaTeX, PC-Axis, Cypher, Markdown) and last a table with the
  * same number of delimiters on every line. Anything else gives null, and the file keeps today's way. A pasted text in Inhämta is
  * recognised the same way (TEXT lists what a text can be).
@@ -137,6 +137,8 @@
       if (/^HEADER RECORD\*{7}LIB(RARY|V8) HEADER RECORD!{7}/.test(ascii(b, 0, 48))) return hit('xpt', 'SAS XPORT');
       if (ascii(b, 0, 4) === 'PAR1' && file.size >= 12) return ascii(await bytesOf(file, file.size - 4, file.size), 0, 4) === 'PAR1' ? hit('parquet', 'Parquet') : null;
       if (/^RD[AX][23]\n/.test(ascii(b, 0, 5))) return hit('rdata', 'RData');
+      // FlatGeobuf: `fgb`, the major version, `fgb` and the patch version.
+      if (ascii(b, 0, 3) === 'fgb' && ascii(b, 4, 7) === 'fgb') return hit('fgb', 'FlatGeobuf');
       // A binary glTF: the magic `glTF` and version 2.
       if (ascii(b, 0, 4) === 'glTF' && u32(b, 4) === 2) return hit('glb', 'GLB', 'model/gltf-binary');
       // A binary STL: a header of 80 bytes, a count, and 50 bytes per triangle (its header may begin with "solid" as an ASCII one).
