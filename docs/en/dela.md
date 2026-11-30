@@ -219,6 +219,11 @@ When the model does not differ from the base version the app says so at the butt
 app also says so when the changes are only new elements, when nothing that changed can be expressed, or when the changes are more
 than a proposal can carry. Use *Send as version* then, and the server merges the whole file with what came between.
 
+From Dataregium 0.4.0 the server always merges with IFC Three-Way Merge. When the file was written anew with new ids, for example
+exported again from a modelling program, the server first pairs its records with the version it was built on and then merges. After
+the upload the app then says how many records were paired and how many could not be (they count as deleted or added), and how many
+owner-history conflicts the merge settled in favour of the latest version.
+
 When a new version collides with what came between since the base version, and the server merges with ifcmerge, the panel lists the
 collisions. From Dataregium's phase 5.5 the server keeps your upload for a while on a conflict branch, and the panel says until when.
 *Compare in 3D* has the server compare the conflict branch with the latest version and opens *Compare versions* in Bearbeta, where

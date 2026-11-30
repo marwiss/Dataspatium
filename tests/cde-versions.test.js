@@ -77,6 +77,12 @@
         JSON.stringify({ side: 'ours', encoding: 'ascii', certain: true, mixed: false, replaced: 0 }),
         JSON.stringify({ side: 'theirs', encoding: 'windows-1252', certain: false, mixed: false, replaced: 2 }), 'not json'] },
       { name: 'ifc_merge_reencoded', value: '5' }]);
+    // Dataregium 0.4.0: an upload written anew aligned to its base, and the owner-history conflicts the merge settled (SA-259, SA-265).
+    assert.equal(opencde.alignmentOf([{ name: 'ifc_renumbered', value: ['5>9'] }]), null, 'neither said: nothing shown');
+    assert.deepEqual(opencde.alignmentOf([{ name: 'ifc_merge_aligned', value: JSON.stringify({ pairs: { globalId: 40, references: 7, loose: 3 }, unpaired: { base: 2, side: 1 }, blocked: { base: 0, side: 1 } }) }, { name: 'ifc_merge_resolved', value: '4' }]),
+      { aligned: { paired: 50, unpaired: 3, blocked: 1 }, resolved: 4 }, 'pairs, the lone and the blocked summed, and the settled');
+    assert.deepEqual(opencde.alignmentOf([{ name: 'ifc_merge_resolved', value: 2 }]), { aligned: null, resolved: 2 }, 'settled without alignment');
+    assert.equal(opencde.alignmentOf([{ name: 'ifc_merge_aligned', value: 'not json' }, { name: 'ifc_merge_resolved', value: '0' }]), null, 'unreadable and zero: nothing');
     assert.deepEqual(rd, { sides: [{ side: 'theirs', encoding: 'windows-1252', certain: false, mixed: false, replaced: 2 }], reencoded: 5, lost: 2 }, 'only the side worth a word, the strings written again and the bytes lost');
     return 'ok';
   });
@@ -162,11 +168,14 @@
     created.push(meta.id);
     await datasets.updateMeta(meta.id, { source: Object.assign({}, meta.source || { kind: 'file' }, { cde: { connectorId: connector.id, connectorName: connector.name, host: 'tests', projectId: PROJECT, kind: 'document', documentId: 'doc-r', versionIndex: 1, reference: BASE + '/x' } }) });
     world.stored = fixtures.ifcText({ walls: 3 });
-    world.metadata = [{ name: 'base_version_index', value: ['1'], data_type: 'integer32' }, { name: 'merged_with_version_index', value: ['1'], data_type: 'integer32' }, { name: 'git_commit', value: ['3f2a9c1d0e8b'], data_type: 'string' }];
+    world.metadata = [{ name: 'base_version_index', value: ['1'], data_type: 'integer32' }, { name: 'merged_with_version_index', value: ['1'], data_type: 'integer32' }, { name: 'git_commit', value: ['3f2a9c1d0e8b'], data_type: 'string' },
+      { name: 'ifc_merge_aligned', value: [JSON.stringify({ pairs: { globalId: 12, references: 2, loose: 0 }, unpaired: { base: 1, side: 0 }, blocked: { base: 0, side: 0 } })], data_type: 'string' },
+      { name: 'ifc_merge_resolved', value: ['1'], data_type: 'integer32' }];
     world.completion = version2();
     const version = await upload(new File([local], 'hus.ifc'), { documentId: 'doc-r', baseVersionIndex: 1 });
     assert.deepEqual(version.merged, { withVersion: 1 }, 'the merge is read from the version metadata');
     assert.equal(version.renumbered, null, 'and nothing was renumbered');
+    assert.deepEqual(version.alignment, { aligned: { paired: 14, unpaired: 1, blocked: 0 }, resolved: 1 }, 'the alignment and the settled conflict are read too');
     await opencde.adoptStored(connector, meta.id, version);
     assert.equal(new TextDecoder().decode((await model.original(meta.id)).bytes), world.stored, 'the merged version is the model');
     const entry = (await datasets.log(meta.id)).find((e) => e.action === 'refresh');

@@ -39,6 +39,20 @@
       if (rd.reencoded) parts.push(t('cde.merge.reencoded', { n: i18n.formatNumber(rd.reencoded) }));
       return parts.length ? ' ' + parts.join(' ') : '';
     }
+    /**
+     * The alignment and the settled owner-history conflicts of a merge in a few words after the done line.
+     * @param {{aligned: {paired: number, unpaired: number, blocked: number}|null, resolved: number}} al
+     */
+    function alignmentWords(al) {
+      const parts = [];
+      if (al.aligned) {
+        parts.push(t('cde.merge.aligned', { n: i18n.formatNumber(al.aligned.paired) }));
+        const lone = al.aligned.unpaired + al.aligned.blocked;
+        if (lone) parts.push(t('cde.merge.aligned.unpaired', { n: i18n.formatNumber(lone) }));
+      }
+      if (al.resolved) parts.push(t('cde.merge.resolved', { n: i18n.formatNumber(al.resolved) }));
+      return parts.length ? ' ' + parts.join(' ') : '';
+    }
     /** A side's name in the merge's words: the model here, theirs (as the place names it) or both. */
     const sideName = (side, theirs) => (side === 'ours' ? t('cde.merge.side.ours') : side === 'theirs' ? theirs : side === 'base' ? t('cde.merge.side.base') : t('cde.merge.side.both'));
     const opName = (op) => (op ? t('cde.merge.op.' + op) : '–');
@@ -288,6 +302,8 @@
                   // Under the server's ifc3way engine: what the files were read as, and the strings written again (SA-257).
                   if (version.merged && version.reading) s.done += readingWords(version.reading, t('cde.merge.side.theirs', { latest: String(version.merged.withVersion) }));
                   if (version.renumbered) s.done += ' ' + t('cde.send.renumbered', { n: version.renumbered.count });
+                  // A file written anew (new ids) aligned to its base before the merge, and the owner-history conflicts settled (SA-259, SA-265).
+                  if (version.merged && version.alignment) s.done += alignmentWords(version.alignment);
                 } catch (err) {
                   D.log('cde', err);
                   s.error = version.merged ? t('cde.send.merged.failed', { other: String(version.merged.withVersion), detail: String((err && err.message) || err) }) : t('cde.send.renumbered.failed', { n: version.renumbered.count, detail: String((err && err.message) || err) });

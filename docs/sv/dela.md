@@ -215,6 +215,11 @@ igen.
 ändringarna bara är nya element, när inget av det som ändrats kan uttryckas eller när ändringarna är fler än ett förslag kan bära.
 Använd då *Skicka som version*, så sammanfogar servern hela filen med det som kommit emellan.
 
+Från Dataregium 0.4.0 sammanfogar servern alltid med IFC Three-Way Merge. Är filen skriven på nytt med nya id, till exempel exporterad
+på nytt ur ett modelleringsprogram, parar servern först dess poster med versionen den byggde på och slår sedan samman. Appen säger då
+efter uppladdningen hur många poster som parades och hur många som inte gick att para (de räknas som borttagna eller tillagda), och
+hur många krockar i ägarhistoriken som sammanfogningen avgjorde till förmån för den senaste versionen.
+
 Krockar en ny version med det som kommit emellan sedan basversionen, och sammanfogar servern med ifcmerge, listar panelen krockarna.
 Från Dataregiums fas 5.5 sparar servern din uppladdning en tid på en konfliktgren, och panelen säger till när. *Jämför i 3D* låter
 servern jämföra konfliktgrenen med den senaste versionen och öppnar *Jämför versioner* i Bearbeta, där skillnaderna färgas i modellen.
