@@ -15,7 +15,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/geo-edit', ['data/datasets', 'data/dataset-files', 'data/plan', 'data/geo', 'data/operations'], (datasets, dsFiles, plan, geo, ops) => {
+  D.define('data/geo-edit', ['data/datasets', 'data/dataset-files', 'data/plan', 'data/geo', 'data/operations', 'data/plan-catalog', 'viz/plan-qml'], (datasets, dsFiles, plan, geo, ops, catalog, planQml) => {
     const t = (k, p) => D.t(k, p);
     /** The program, by the name the bridge knows it. */
     const APPS = Object.freeze(['qgis']);
@@ -50,8 +50,9 @@
 
     /**
      * The GeoPackage to open in QGIS: {name, bytes, sent, file (the original's name and kind), sentIds (an exported plan's rows in
-     * the file by objektid), map (an exported layer's table → its layer and file), styles (QML per layer; none yet: Boverket's style
-     * is not in the repo), stale (the original was there but no longer holds the dataset)}. @param {string} datasetId @returns {Promise<any>}
+     * the file by objektid), map (an exported layer's table → its layer and file), styles (QML per layer, a plan's in the app's own
+     * symbols, viz/plan-qml, F168 a; none for layers of the kind layers), stale (the original was there but no longer holds the
+     * dataset)}. @param {string} datasetId @returns {Promise<any>}
      */
     async function outgoing(datasetId) {
       const meta = await datasets.get(datasetId);
@@ -62,6 +63,7 @@
         const got = await dsFiles.read(datasetId, own.name, own.kind);
         if (got && new TextDecoder().decode(got.bytes.subarray(0, 16)) === SQLITE) {
           const out = { name: own.name, bytes: got.bytes, sent: 'original', file: { name: own.name, kind: own.kind }, sentIds: null, map: null, styles: [], stale: false };
+          if (meta.kind === 'plan') out.styles = await stylesFor(datasetId, meta, true);
           if (await holdsNow(datasetId, meta, out)) return out;
           stale = true;
         }
@@ -76,7 +78,34 @@
       }
       const info = meta.plan || {};
       const out = info.slag === 'oversiktsplan' ? await D.require('io/exporters/plan-delivery').planMap(datasetId) : await D.require('io/exporters/detaljplan').toGeoPackage(datasetId);
-      return { name, bytes: out.bytes, sent: 'export', file: null, sentIds: out.sent, map: null, styles: [], stale };
+      return { name, bytes: out.bytes, sent: 'export', file: null, sentIds: out.sent, map: null, styles: await stylesFor(datasetId, meta, false), stale };
+    }
+    /**
+     * A Swedish plan's layer styles for QGIS in the app's own symbols (viz/plan-qml): a detailed plan's five layers, or a
+     * comprehensive plan's tables as the export names them (its own layers when the original file goes). None for a Nordic plan,
+     * whose file has other layers, and none when the plan cannot be read: QGIS then draws its own.
+     * @param {string} id @param {any} meta @param {boolean} original @returns {Promise<Array<{layer: string, qml: string}>>}
+     */
+    async function stylesFor(id, meta, original) {
+      const info = meta.plan || {};
+      if (info.land && info.land !== 'SE') return [];
+      try {
+        const names = (await datasets.columns(id)).map((c) => c.name);
+        const handle = await datasets.ensureOpen(id);
+        const r = await handle.engine.exec(`select ${names.map((n) => '"' + n.replace(/"/g, '""') + '"').join(', ')} from data order by ordning, rowid`);
+        const rows = plan.fromRows(names, r[0] ? r[0].values : []);
+        if (info.slag === 'oversiktsplan') {
+          await D.ensure(['export']);
+          const delivery = D.require('io/exporters/plan-delivery');
+          const tableOf = (row) => (original && str(row.lager)) || delivery.tableOf(row, geo.parseGeometry(row.geometri));
+          return planQml.comprehensivePlan(rows, tableOf);
+        }
+        const cat = await catalog.load().catch(() => null);
+        return planQml.detailedPlan(rows, (row) => (row.katalogreferens && cat ? cat.byId.get(String(row.katalogreferens).toLowerCase()) || null : null));
+      } catch (err) {
+        D.log('geo-edit', 'styles', err);
+        return [];
+      }
     }
     /** What a row is, for telling whether the dataset still holds what its original file holds (the order and `fil` aside). */
     const signature = (meta, r) => JSON.stringify((meta.kind === 'layers' ? ['lager', 'objektid', 'geometri', 'egenskaper'] : ['objektid', 'objekttyp', 'beteckning', 'formulering', 'katalogreferens', 'varde', 'underkant', 'overkant', 'egenskaper', 'geometri']).map((k) => str(r[k])));

@@ -560,10 +560,27 @@ file with changes lies beside the file. *Not now*, **Take in the latest save** a
 Bonsai](cad-bim.md#open-in-freecad-and-bonsai).
 
 QGIS is started with `OGR_SQLITE_JOURNAL=DELETE`, so that a save writes the whole GeoPackage and no changes stay in a `-wal` file
-beside it. Boverket's free QGIS style for detailed plans does not come with the app; the bridge can apply a style per layer (QML) that
-the app sends, but the app sends none today, so the layers show in QGIS's own colours. The bridge starts only QGIS, without a shell,
+beside it. The bridge starts only QGIS, without a shell,
 and the app can never name a program, a command or a path; the file name is cleaned and the file always lands in the bridge's work
 folder, which is removed when the edit ends and QGIS is closed, or when the bridge stops.
+
+### The same look in QGIS
+
+The app sends a layer style (QML) with each layer of the plan's GeoPackage, written from the app's own symbols, so that the plan
+looks the same in QGIS as in the app:
+
+- **Detailed plan:** the plan's boundary with the plan map's dashes and dots, the uses filled with the app's shades of Boverket's
+  colours (a rule per colour name in the field `farg`) and the use boundary's dash, prickmark, korsmark and ringmark as point
+  patterns as dense as in the app (by the field `symbol` or the designation), the property boundary's dash, utfart and stängsel as
+  circles along the line and the cross of the zero level. The designations are written as in the app, a use's in bold 15 px and
+  the properties' in 12 px with a white halo. Boundary types that follow only from how areas meet (the secondary property boundary,
+  the two property boundaries together and a lower boundary hidden under a higher one) and indices below the line show only in the
+  app.
+- **Comprehensive plan:** each table of the ÖP model gets the same fills, hatches (line patterns with the same angle, spacing and
+  width as the app's), dashed edges and point shapes as the plan view, with a rule per category on the table's fields
+  `innehallstyp_varde` and `anvandningsstatus`. A layer in another model gets the symbol most of its objects have.
+- The measures are screen pixels (QGIS's unit *Pixel*), as in the app, so that the map looks the same at every scale on the screen.
+- Map layers of the kind *Map layers* and Nordic plans get no style; QGIS shows them in its own colours.
 
 ## Coordinate and height systems
 

@@ -60,6 +60,30 @@
       ctx.lineWidth = width; ctx.strokeStyle = INK; ctx.lineCap = 'butt'; ctx.stroke();
     }
 
+    // ---- the measures, the one definition the drawing functions and the QGIS styles (viz/plan-qml) read ------------------
+    /**
+     * Every measure of the symbols in CSS px at the map's scale on screen: the boundary lines (width, dash, and the dots, plus
+     * signs or ticks along them: offset and interval along the line, radius or length), the patterns' tiles, the circles of
+     * utfart and stängsel and the cross of nollplan.
+     */
+    const SPEC = {
+      line: {
+        plan: { width: 3, dash: [16, 4, 16, 13], dot: { offset: 16 + 4 + 16 + 6.5, interval: 49, r: 2.4 } },
+        use: { width: 2, dash: [14, 3.5, 2, 3.5] },
+        prop: { width: 1.2, dash: [13, 3, 1.3, 2, 1.3, 3] },
+        sec: { width: 1.2, dash: [13, 11], plus: { offset: 18.5, interval: 24, len: 6 } },
+        both: { width: 1.2, dash: [13, 3, 1.3, 2, 1.3, 3], tick: { offset: 6.5, interval: 23.6, len: 6 } },
+      },
+      pattern: {
+        prick: { size: 7, r: 0.9 },
+        kors: { size: 10, arm: 2.5, width: 0.9 },
+        ring: { size: 10, r: 1.6, width: 0.8 },
+      },
+      circles: { offset: 20, interval: 50, r: 4, width: 1, line: 1 },
+      nollplan: { half: 3.5, width: 1 },
+    };
+    const L = SPEC.line;
+
     // ---- the boundary line types ----------------------------------------------------------------------------------------
     /**
      * The line types of BFS 2020:6 3.1–3.4, highest first: {id, rank, labelKey, draw(ctx, coords, p)}, coords in device pixels.
@@ -67,21 +91,21 @@
      */
     const LINE_TYPES = [
       { id: 'plan', rank: 0, labelKey: 'plan.line.plan', draw(ctx, coords, p) {
-        ctx.save(); dashed(ctx, coords, p, 3, [16, 4, 16, 13]);
+        const d = L.plan; ctx.save(); dashed(ctx, coords, p, d.width, d.dash);
         ctx.fillStyle = INK;
-        along(coords, (16 + 4 + 16 + 6.5) * p, 49 * p, (x, y) => { ctx.beginPath(); ctx.arc(x, y, 2.4 * p, 0, Math.PI * 2); ctx.fill(); });
+        along(coords, d.dot.offset * p, d.dot.interval * p, (x, y) => { ctx.beginPath(); ctx.arc(x, y, d.dot.r * p, 0, Math.PI * 2); ctx.fill(); });
         ctx.restore();
       } },
-      { id: 'use', rank: 1, labelKey: 'plan.line.use', draw(ctx, coords, p) { ctx.save(); dashed(ctx, coords, p, 2, [14, 3.5, 2, 3.5]); ctx.restore(); } },
-      { id: 'prop', rank: 2, labelKey: 'plan.line.prop', draw(ctx, coords, p) { ctx.save(); dashed(ctx, coords, p, 1.2, [13, 3, 1.3, 2, 1.3, 3]); ctx.restore(); } },
+      { id: 'use', rank: 1, labelKey: 'plan.line.use', draw(ctx, coords, p) { ctx.save(); dashed(ctx, coords, p, L.use.width, L.use.dash); ctx.restore(); } },
+      { id: 'prop', rank: 2, labelKey: 'plan.line.prop', draw(ctx, coords, p) { ctx.save(); dashed(ctx, coords, p, L.prop.width, L.prop.dash); ctx.restore(); } },
       { id: 'sec', rank: 2, labelKey: 'plan.line.sec', draw(ctx, coords, p) {
-        ctx.save(); dashed(ctx, coords, p, 1.2, [13, 11]);
-        along(coords, 18.5 * p, 24 * p, (x, y, ux, uy) => { alongStroke(ctx, x, y, ux, uy, 6 * p, 1.2 * p); across(ctx, x, y, ux, uy, 6 * p, 1.2 * p); });
+        const d = L.sec; ctx.save(); dashed(ctx, coords, p, d.width, d.dash);
+        along(coords, d.plus.offset * p, d.plus.interval * p, (x, y, ux, uy) => { alongStroke(ctx, x, y, ux, uy, d.plus.len * p, d.width * p); across(ctx, x, y, ux, uy, d.plus.len * p, d.width * p); });
         ctx.restore();
       } },
       { id: 'both', rank: 2, labelKey: 'plan.line.both', draw(ctx, coords, p) {
-        ctx.save(); dashed(ctx, coords, p, 1.2, [13, 3, 1.3, 2, 1.3, 3]);
-        along(coords, 6.5 * p, 23.6 * p, (x, y, ux, uy) => across(ctx, x, y, ux, uy, 6 * p, 1.2 * p));
+        const d = L.both; ctx.save(); dashed(ctx, coords, p, d.width, d.dash);
+        along(coords, d.tick.offset * p, d.tick.interval * p, (x, y, ux, uy) => across(ctx, x, y, ux, uy, d.tick.len * p, d.width * p));
         ctx.restore();
       } },
     ];
@@ -90,9 +114,9 @@
     // ---- the patterns of property areas ---------------------------------------------------------------------------------
     /** The pattern tiles {size, draw(c, p)} in CSS px: prickmark, korsmark, ringmark. */
     const PATTERNS = {
-      prick: { labelKey: 'plan.pattern.prick', size: 7, draw(c, p) { c.fillStyle = INK; c.beginPath(); c.arc(3.5 * p, 3.5 * p, 0.9 * p, 0, Math.PI * 2); c.fill(); } },
-      kors: { labelKey: 'plan.pattern.kors', size: 10, draw(c, p) { c.strokeStyle = INK; c.lineWidth = 0.9 * p; c.beginPath(); c.moveTo(5 * p, 2.5 * p); c.lineTo(5 * p, 7.5 * p); c.moveTo(2.5 * p, 5 * p); c.lineTo(7.5 * p, 5 * p); c.stroke(); } },
-      ring: { labelKey: 'plan.pattern.ring', size: 10, draw(c, p) { c.strokeStyle = INK; c.lineWidth = 0.8 * p; c.beginPath(); c.arc(5 * p, 5 * p, 1.6 * p, 0, Math.PI * 2); c.stroke(); } },
+      prick: { labelKey: 'plan.pattern.prick', size: SPEC.pattern.prick.size, draw(c, p) { const d = SPEC.pattern.prick; const m = d.size / 2; c.fillStyle = INK; c.beginPath(); c.arc(m * p, m * p, d.r * p, 0, Math.PI * 2); c.fill(); } },
+      kors: { labelKey: 'plan.pattern.kors', size: SPEC.pattern.kors.size, draw(c, p) { const d = SPEC.pattern.kors; const m = d.size / 2; c.strokeStyle = INK; c.lineWidth = d.width * p; c.beginPath(); c.moveTo(m * p, (m - d.arm) * p); c.lineTo(m * p, (m + d.arm) * p); c.moveTo((m - d.arm) * p, m * p); c.lineTo((m + d.arm) * p, m * p); c.stroke(); } },
+      ring: { labelKey: 'plan.pattern.ring', size: SPEC.pattern.ring.size, draw(c, p) { const d = SPEC.pattern.ring; const m = d.size / 2; c.strokeStyle = INK; c.lineWidth = d.width * p; c.beginPath(); c.arc(m * p, m * p, d.r * p, 0, Math.PI * 2); c.stroke(); } },
     };
     const patterns = new Map();
     /**
@@ -117,10 +141,11 @@
     /** Circles on the line, `filled` or open, every 50 px from 20 px in (utfart får inte finnas, stängsel ska finnas). */
     function circles(ctx, coords, p, filled) {
       ctx.save();
-      path(ctx, coords); ctx.lineWidth = 1 * p; ctx.strokeStyle = INK; ctx.setLineDash([]); ctx.stroke();
-      along(coords, 20 * p, 50 * p, (x, y) => {
-        ctx.beginPath(); ctx.arc(x, y, 4 * p, 0, Math.PI * 2);
-        ctx.fillStyle = filled ? INK : PAPER; ctx.fill(); ctx.lineWidth = 1 * p; ctx.strokeStyle = INK; ctx.stroke();
+      const d = SPEC.circles;
+      path(ctx, coords); ctx.lineWidth = d.line * p; ctx.strokeStyle = INK; ctx.setLineDash([]); ctx.stroke();
+      along(coords, d.offset * p, d.interval * p, (x, y) => {
+        ctx.beginPath(); ctx.arc(x, y, d.r * p, 0, Math.PI * 2);
+        ctx.fillStyle = filled ? INK : PAPER; ctx.fill(); ctx.lineWidth = d.width * p; ctx.strokeStyle = INK; ctx.stroke();
       });
       ctx.restore();
     }
@@ -130,8 +155,9 @@
       stangsel: { labelKey: 'plan.symbol.stangsel', draw(ctx, coords, p) { circles(ctx, coords, p, true); } },
       nollplan: { labelKey: 'plan.symbol.nollplan', draw(ctx, coords, p, text) {
         const [x, y] = coords[0];
-        ctx.save(); ctx.strokeStyle = INK; ctx.lineWidth = 1 * p;
-        ctx.beginPath(); ctx.moveTo(x - 3.5 * p, y - 3.5 * p); ctx.lineTo(x + 3.5 * p, y + 3.5 * p); ctx.moveTo(x - 3.5 * p, y + 3.5 * p); ctx.lineTo(x + 3.5 * p, y - 3.5 * p); ctx.stroke();
+        const k = SPEC.nollplan.half;
+        ctx.save(); ctx.strokeStyle = INK; ctx.lineWidth = SPEC.nollplan.width * p;
+        ctx.beginPath(); ctx.moveTo(x - k * p, y - k * p); ctx.lineTo(x + k * p, y + k * p); ctx.moveTo(x - k * p, y + k * p); ctx.lineTo(x + k * p, y - k * p); ctx.stroke();
         if (text) { ctx.font = `${11 * textScale * p}px ${font()}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; halo(ctx, text, x + 6 * p, y, p); }
         ctx.restore();
       } },
@@ -292,6 +318,6 @@
       return c;
     }
 
-    return { INK, HALO, along, LINE_TYPES, LINE, PATTERNS, pattern, SYMBOLS, PLAIN_LINE, TEXT_STEPS, setTextScale, stepTextScale, getTextScale, layout, drawBlock, drawLeader, swatch, lineSwatch, useSwatch, patternSwatch, blockSwatch, symbolSwatch };
+    return { INK, HALO, PAPER, SPEC, SIZE_BIG, SIZE_ROW, along, LINE_TYPES, LINE, PATTERNS, pattern, SYMBOLS, PLAIN_LINE, TEXT_STEPS, setTextScale, stepTextScale, getTextScale, layout, drawBlock, drawLeader, swatch, lineSwatch, useSwatch, patternSwatch, blockSwatch, symbolSwatch };
   });
 })();

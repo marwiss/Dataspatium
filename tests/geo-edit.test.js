@@ -159,6 +159,7 @@
     const fromJson = await D.require('io/importers/detaljplan').importFile(json); created.push(fromJson.id);
     out = await geoEdit.outgoing(fromJson.id);
     assert.equal(out.sent, 'export');
+    assert.deepEqual(out.styles.map((x) => x.layer), ['detaljplan', 'anvandning_yta', 'egenskap_yta', 'egenskap_linje', 'egenskap_punkt'], 'its layers\' styles');
     const { kind, parsed } = await D.require('io/importers/detaljplan').readGeoPackage(new File([out.bytes], out.name));
     assert.equal(kind, 'detaljplan', 'a GeoPackage in Rita Detaljplan\'s model');
     const before = await rowsOf(fromJson.id);
@@ -186,7 +187,8 @@
       await connect(srv);
       const s = await editApps.start(ctx, ds, 'qgis');
       const sent = srv.calls.find((c) => c.path === '/edit' && c.method === 'POST').body;
-      assert.deepEqual([sent.app, sent.name, sent.styles], ['qgis', gpkg.name, undefined], 'QGIS, the file\'s name, no style (Boverket\'s is not in the app)');
+      assert.deepEqual([sent.app, sent.name], ['qgis', gpkg.name], 'QGIS, the file\'s name');
+      assert.deepEqual((sent.styles || []).map((x) => x.layer).sort(), ['anvandning_yta', 'detaljplan', 'egenskap_linje', 'egenskap_punkt', 'egenskap_yta'], 'a style in the app\'s symbols for each of the plan\'s layers (F168 a)');
       assert.deepEqual(Array.from(unb64(sent.bytes)), Array.from(own), 'the plan\'s own GeoPackage');
       assert.ok(editApps.session(ctx, ds).querySelector('[data-edit-state="open"]') && !editApps.buttons(ctx, ds).length, 'followed, and no second button');
       // QGIS saves: a provision's designation changed, and a provision removed with its area (alone, the area would stay as one
@@ -278,6 +280,99 @@
     assert.deepEqual(rows.map((r) => r.lager + ':' + r.objektid).sort(), ids, 'the same layers and ids');
     assert.ok(rows.every((r) => r.fil === 'va.gpkg'), 'in the file they came from');
     assert.equal(JSON.parse(rows.find((r) => r.lager === 'brunnar').egenskaper).djup, 4.5);
+    return 'ok';
+  }, 60000);
+
+  // ---- the app's own symbols as QGIS layer styles (viz/plan-qml, F168 a) -------------------------------------------------
+  const MAX_STYLE_BYTES = 2 * 1024 * 1024;
+  /** A QML text parsed, with the bridge's own checks (tools/db_bridge.py styles_of): a layer's name, an XML text, the size. */
+  function parsedStyle(assert, st) {
+    assert.ok(/^[\w .-]{1,80}$/.test(st.layer) && st.qml.trimStart().startsWith('<') && new TextEncoder().encode(st.qml).length < MAX_STYLE_BYTES, 'as the bridge takes it: ' + st.layer);
+    const doc = new DOMParser().parseFromString(st.qml, 'application/xml');
+    assert.ok(!doc.querySelector('parsererror'), 'well formed: ' + st.layer);
+    return doc;
+  }
+  const opt = (el, name) => { const o = el.querySelector(`:scope > Option > Option[name="${name}"]`); return o ? o.getAttribute('value') : null; };
+
+  test('qgis: a detailed plan\'s layer styles are written from the app\'s symbols: a rule per colour, the patterns, the boundaries\' dashes, the circles of utfart and the designations', async (assert) => {
+    const qml = D.require('viz/plan-qml');
+    const symbols = D.require('viz/plan-symbols');
+    const C = D.require('data/plan-catalog').COLORS;
+    const rows = [
+      { objektid: 'a', objekttyp: 'anvandning', beteckning: 'B', farg: 'Gul', formulering: 'Bostäder' },
+      { objektid: 'b', objekttyp: 'anvandning', beteckning: 'GATA', farg: 'Ljusgrå', formulering: 'Gata' },
+      { objektid: 'c', objekttyp: 'egenskap', beteckning: '', formulering: 'Marken får inte förses med byggnad.' },
+      { objektid: 'd', objekttyp: 'egenskap', beteckning: 'e1', formulering: 'Marken får endast förses med komplementbyggnad.' },
+      { objektid: 'e', objekttyp: 'egenskap', beteckning: 'n1', formulering: 'Utfart får inte finnas.' },
+      { objektid: 'f', objekttyp: 'egenskap', beteckning: 'k\'s <&>', formulering: 'Marken får inte förses med byggnad.' },
+    ];
+    const styles = qml.detailedPlan(rows, () => null);
+    assert.deepEqual(styles.map((x) => x.layer), ['detaljplan', 'anvandning_yta', 'egenskap_yta', 'egenskap_linje', 'egenskap_punkt']);
+    const doc = Object.fromEntries(styles.map((x) => [x.layer, parsedStyle(assert, x)]));
+    // The plan boundary: its dash and the dots along it, in pixels.
+    const planLine = doc.detaljplan.querySelector('layer[class="SimpleLine"]');
+    assert.equal(opt(planLine, 'customdash'), symbols.SPEC.line.plan.dash.join(';'), 'the plan boundary\'s dash');
+    assert.equal(opt(planLine, 'customdash_unit'), 'Pixel');
+    const dots = doc.detaljplan.querySelector('layer[class="MarkerLine"]');
+    assert.deepEqual([opt(dots, 'interval'), opt(dots, 'offset_along_line')], [String(symbols.SPEC.line.plan.dot.interval), String(symbols.SPEC.line.plan.dot.offset)], 'the dots along it');
+    // Uses: a rule per colour, filled with the app's shades; the use boundary; the designation in bold 15 px.
+    const rules = Array.from(doc.anvandning_yta.querySelectorAll('rule[filter]')).filter((r) => r.getAttribute('filter') !== 'ELSE');
+    assert.deepEqual(rules.map((r) => r.getAttribute('filter')), [`"farg" = 'Gul'`, `"farg" = 'Ljusgrå'`], 'a rule per colour');
+    const fills = Array.from(doc.anvandning_yta.querySelectorAll('symbols > symbol')).map((sy) => opt(sy.querySelector('layer[class="SimpleFill"]'), 'color'));
+    assert.equal(fills[0], qml.rgba(C.gul), 'B yellow as the app draws it');
+    assert.equal(opt(doc.anvandning_yta.querySelector('layer[class="SimpleLine"]'), 'customdash'), symbols.SPEC.line.use.dash.join(';'), 'the use boundary\'s dash');
+    const text = doc.anvandning_yta.querySelector('text-style');
+    assert.deepEqual([text.getAttribute('fieldName'), text.getAttribute('fontSize'), text.getAttribute('fontSizeUnit'), text.getAttribute('fontWeight')], ['beteckning', String(symbols.SIZE_BIG), 'Pixel', '75']);
+    // Property areas: prickmark and korsmark as point patterns with the tiles' sizes; a designation with signs is escaped.
+    const props = Array.from(doc.egenskap_yta.querySelectorAll('rule[filter]')).map((r) => r.getAttribute('filter'));
+    assert.ok(props.some((f) => f.includes(`"symbol" ILIKE '%prickmark%'`) && f.includes(`"beteckning" = 'k''s <&>'`)), 'prickmark by the symbol or a designation, quoted: ' + props.join(' | '));
+    assert.ok(props.some((f) => f.includes('korsmark') && f.includes(`"beteckning" = 'e1'`)), 'korsmark');
+    const patterns = Array.from(doc.egenskap_yta.querySelectorAll('layer[class="PointPatternFill"]')).map((l) => opt(l, 'distance_x'));
+    assert.deepEqual(patterns.sort(), [String(symbols.SPEC.pattern.kors.size), String(symbols.SPEC.pattern.prick.size)].sort(), 'the tiles\' sizes');
+    assert.ok(new XMLSerializer().serializeToString(doc.egenskap_yta).includes('k&apos;s &lt;&amp;&gt;') || styles[2].qml.includes('k&apos;&apos;s &lt;&amp;&gt;'), 'escaped in the XML');
+    // utfart: open circles every 50 px from 20 px in, on the line.
+    const utfart = doc.egenskap_linje.querySelector('layer[class="MarkerLine"]');
+    assert.deepEqual([opt(utfart, 'interval'), opt(utfart, 'offset_along_line')], [String(symbols.SPEC.circles.interval), String(symbols.SPEC.circles.offset)], 'utfart\'s circles');
+    return 'ok';
+  });
+
+  test('qgis: a comprehensive plan\'s layer styles carry the plan view\'s fills, hatches, dashes and shapes, a rule per category on the table\'s own columns, and go to QGIS with the plan', async (assert) => {
+    const qml = D.require('viz/plan-qml');
+    const op = D.require('viz/op-symbols');
+    const sq = (x) => JSON.stringify({ type: 'Polygon', coordinates: [[[x, 59], [x + 0.01, 59], [x + 0.01, 59.01], [x, 59.01], [x, 59]]] });
+    const T = (tema) => `innehall_op_${tema}_polygon`;
+    const rows = [
+      { objektid: 'u1', tema: 'markochvattenanvandning', innehallstyp: 'Bostadsbebyggelse', anvandningsstatus: 'Pågående', lager: T('markochvattenanvandning'), geometrityp: 'Polygon', geometri: sq(15) },
+      { objektid: 'u2', tema: 'markochvattenanvandning', innehallstyp: 'Bostadsbebyggelse', anvandningsstatus: 'Ny', lager: T('markochvattenanvandning'), geometrityp: 'Polygon', geometri: sq(15.02) },
+      { objektid: 'u3', tema: 'markochvattenanvandning', innehallstyp: 'Grönområde', anvandningsstatus: '', lager: T('markochvattenanvandning'), geometrityp: 'Polygon', geometri: sq(15.04) },
+      { objektid: 'r1', tema: 'riksintressen', innehallstyp: 'Naturvård', lager: T('riksintressen'), geometrityp: 'Polygon', geometri: sq(15.06) },
+      { objektid: 'p0', tema: 'plangeometri', innehallstyp: 'Plangeometri', lager: 'innehall_op_plangeometri', geometrityp: 'Polygon', geometri: sq(14.9) },
+    ];
+    const styles = qml.comprehensivePlan(rows, (r) => r.lager);
+    assert.deepEqual(styles.map((x) => x.layer).sort(), [T('markochvattenanvandning'), T('riksintressen'), 'innehall_op_plangeometri'].sort());
+    const doc = Object.fromEntries(styles.map((x) => [x.layer, parsedStyle(assert, x)]));
+    const use = doc[T('markochvattenanvandning')];
+    const filters = Array.from(use.querySelectorAll('rule[filter]')).map((r) => r.getAttribute('filter')).filter((f) => f !== 'ELSE');
+    assert.equal(filters.length, 3, 'a rule per category: housing, new housing, green: ' + filters.join(' | '));
+    assert.ok(filters.every((f) => f.includes('"innehallstyp_varde"') && f.includes('"anvandningsstatus"')), 'on the table\'s own columns');
+    const housing = op.symbolOf(rows[0], 'polygon');
+    assert.equal(opt(use.querySelector('symbols > symbol layer[class="SimpleFill"]'), 'color'), qml.rgba(housing.fill), 'housing filled as in the app');
+    const newHousing = use.querySelectorAll('symbols > symbol')[1];
+    const hatch = newHousing.querySelector('layer[class="LinePatternFill"]');
+    assert.deepEqual([opt(hatch, 'angle'), opt(hatch, 'distance_unit'), opt(hatch, 'line_width')], ['135', 'Pixel', '1.1'], 'new use hatched as the app\'s tile');
+    assert.ok(Math.abs(Number(opt(hatch, 'distance')) - op.TILE / Math.SQRT2) < 0.01, 'the tile\'s spacing');
+    const ri = doc[T('riksintressen')];
+    assert.ok(ri.querySelector('renderer-v2[type="singleSymbol"] layer[class="LinePatternFill"]'), 'one symbol for one category');
+    const edge = doc.innehall_op_plangeometri.querySelector('layer[class="SimpleLine"]');
+    assert.equal(opt(edge, 'customdash'), op.THEME.plangeometri.dash.join(';'), 'the boundary\'s dash');
+    // Through Öppna i QGIS: the export's tables, each layer's style named as the GeoPackage names it.
+    const dsFiles = D.require('data/dataset-files');
+    const cols = plan.OP_COLUMNS;
+    const meta = await dsFiles.createDataset({ name: 'ÖP stil', kind: 'plan', columns: cols, rows: rows.map((o) => cols.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : '') : o[c.name]))), files: [], meta: { plan: { slag: 'oversiktsplan', namn: 'ÖP stil', crs: 'EPSG:3006' } } });
+    created.push(meta.id);
+    const out = await D.require('data/geo-edit').outgoing(meta.id);
+    const tables = (await query(out.bytes, "select table_name from gpkg_contents where data_type = 'features'")).map((r) => r[0]);
+    assert.ok(out.styles.length >= 3 && out.styles.every((x) => tables.includes(x.layer)), 'styles for the file\'s layers: ' + out.styles.map((x) => x.layer).join(', ') + ' in ' + tables.join(', '));
     return 'ok';
   }, 60000);
 

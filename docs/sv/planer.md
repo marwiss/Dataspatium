@@ -559,10 +559,26 @@ bredvid filen. *Inte nu*, **Ta in senaste sparningen** och **Avsluta redigeringe
 Bonsai](cad-bim.md#öppna-i-freecad-och-bonsai).
 
 QGIS startas med `OGR_SQLITE_JOURNAL=DELETE`, så att en sparning skriver hela GeoPackage-filen och inga ändringar blir kvar i en
-`-wal`-fil bredvid. Boverkets fria QGIS-stil för detaljplaner följer inte med appen; bryggan kan använda en stil per lager (QML) som
-appen skickar, men i dag skickar appen ingen, så lagren visas med QGIS egna färger. Bryggan startar bara QGIS, utan skal, och appen
+`-wal`-fil bredvid. Bryggan startar bara QGIS, utan skal, och appen
 kan aldrig ange ett program, ett kommando eller en sökväg; filnamnet rensas och filen hamnar alltid i bryggans arbetsmapp, som tas
 bort när redigeringen avslutas och QGIS är stängt, eller när bryggan stoppas.
+
+### Samma utseende i QGIS
+
+Appen skickar med en lagerstil (QML) för varje lager i planens GeoPackage-fil, skriven ur appens egna symboler, så att planen ser
+likadan ut i QGIS som i appen:
+
+- **Detaljplan:** planens gräns med plankartans streck och prickar, användningarna fyllda med appens nyanser av Boverkets färger
+  (en regel per färgnamn i fältet `farg`) och användningsgränsens streck, prickmark, korsmark och ringmark som punktmönster med
+  samma täthet som i appen (efter fältet `symbol` eller beteckningen), egenskapsgränsens streck, utfart och stängsel som ringar
+  längs linjen och nollplanets kryss. Beteckningarna skrivs som i appen, användningens fet i 15 px och egenskapernas i 12 px med
+  vit kant. Gränstyper som bara framgår av hur ytorna möts (sekundär egenskapsgräns, de två egenskapsgränserna tillsammans och att
+  en lägre gräns döljs under en högre) och index under linjen visas bara i appen.
+- **Översiktsplan:** varje tabell i ÖP-modellen får samma fyllningar, skrafferingar (linjemönster med samma vinkel, avstånd och
+  bredd som appens), streckade kanter och punktformer som i planvyn, med en regel per kategori på tabellens fält
+  `innehallstyp_varde` och `anvandningsstatus`. Ett lager i en annan modell får den symbol som de flesta av dess objekt har.
+- Måtten är skärmpixlar (QGIS enhet *Pixel*), som i appen, så att kartan ser likadan ut i alla skalor på skärmen.
+- Kartlager av slaget *Kartlager* och nordiska planer får ingen stil; QGIS visar dem med sina egna färger.
 
 ## Koordinatsystem och höjder
 

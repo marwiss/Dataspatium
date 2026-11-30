@@ -236,6 +236,6 @@
       return zip.createZip(entries);
     }
 
-    return { build, toZip, planMap, braced };
+    return { build, toZip, planMap, braced, tableOf };
   });
 })();
