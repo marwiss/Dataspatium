@@ -92,6 +92,25 @@
 
       // ---- the features ----
       const cache = new Map();
+      /**
+       * A feature's style: a comprehensive plan's in the plan view's own symbols (viz/op-symbols: fill, hatch, dash, shape, drawn
+       * land use first and the boundary last, lighter over a background map), any other from styleOf's colours and numbers.
+       */
+      const patternCtx = document.createElement('canvas').getContext('2d');
+      const featureStyle = (s) => {
+        const op = s.opSym ? leaflet.opSymbols() : null;
+        if (!op) return styleFrom(ol, s, cache);
+        const ratio = map.getPixelRatio ? map.getPixelRatio() : 1;
+        const key = ['op', s.opSym.key, s.opSym.hatch, ratio, !!basemapLayer].join('|');
+        let st = cache.get(key);
+        if (!st) {
+          const rank = (op.GROUPS.find((g) => g.id === s.opSym.group) || { rank: 2 }).rank;
+          st = op.olStyles(ol, s.opSym, { ctx: patternCtx, ratio, basemap: !!basemapLayer });
+          for (const x of st) x.setZIndex(rank);
+          cache.set(key, st);
+        }
+        return st;
+      };
       const groups = [];
       prepared.layers.forEach((item, i) => {
         const source = new ol.source.Vector();
@@ -107,7 +126,7 @@
         }
         source.addFeatures(feats);
         const Kind = feats.length > IMAGE_FROM ? ol.layer.VectorImage : ol.layer.Vector;
-        const layer = new Kind({ className: 'dm-ol-features', source, zIndex: FEATURES_Z + i, style: (f) => styleFrom(ol, item.styleOf(f.get('dm').properties), cache) });
+        const layer = new Kind({ className: 'dm-ol-features', source, zIndex: FEATURES_Z + i, style: (f) => featureStyle(item.styleOf(f.get('dm').properties, f.get('dm').geometry)) });
         if (item.layer.label) layer.set('dmLabel', (f) => { const v = f.get('dm').properties[item.layer.label]; return v === null || v === undefined ? '' : String(v); });
         if (options.onSelect) layer.set('dmPick', (f) => { const d = f.get('dm'); options.onSelect({ layer: d.layer, properties: d.properties, geometry: d.geometry }); });
         map.addLayer(layer);

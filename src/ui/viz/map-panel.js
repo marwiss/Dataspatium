@@ -14,6 +14,8 @@
   D.define('ui/viz/map-panel', ['ui/base', 'ui/basic', 'viz/leaflet', 'viz/ol-map', 'data/datasets', 'data/boundaries', 'data/kinds', 'ui/viz/basemap-choice', 'ui/viz/tiles-dialog', 'platform/tier'], (base, basic, leaflet, olMap, datasets, boundaries, kinds, basemapChoice, tilesDialog, tier) => {
     const { h, t, i18n, replace } = base;
     const MODES = ['none', 'category', 'graduated'];
+    /** A comprehensive plan's own symbols (viz/op-symbols), offered where a layer has them (a saved plan map, PLAN 23 b). */
+    const OP_MODE = 'op';
 
     const select = basic.select;
     function toggle(label, checked, onChange) {
@@ -238,7 +240,7 @@
             }
             parts.push(h('div', { class: 'dm-row-wrap' },
               select(t('map.colorby'), none.concat(names), by.column || '', (v) => { by.column = v || null; if (!v) by.mode = 'none'; else if (by.mode === 'none') by.mode = numeric(cols.find((c) => c.name === v)) ? 'graduated' : 'category'; changed(); renderSide(); }),
-              by.column ? select(t('map.colorby.mode'), MODES.filter((m) => m !== 'none').map((m) => ({ value: m, label: t('map.colorby.' + m) })), by.mode === 'none' ? 'category' : by.mode, (v) => { by.mode = v; changed(); renderSide(); }) : null,
+              by.column ? select(t('map.colorby.mode'), MODES.filter((m) => m !== 'none').concat(by.mode === OP_MODE || cols.some((c) => c.name === 'tema') && cols.some((c) => c.name === 'innehallstyp') ? [OP_MODE] : []).map((m) => ({ value: m, label: t('map.colorby.' + m) })), by.mode === 'none' ? 'category' : by.mode, (v) => { by.mode = v; changed(); renderSide(); }) : null,
               by.column && by.mode === 'graduated' ? input(t('map.colorby.classes'), by.classes || 5, (v) => { by.classes = Math.max(2, Math.min(9, Number(v) || 5)); changed(); }, { type: 'number', min: '2', max: '9' }) : null));
             parts.push(select(t('map.label'), none.concat(names), layer.label || '', (v) => { layer.label = v || null; changed(); }));
             parts.push(input(t('map.maxrows'), layer.maxRows || leaflet.MAX_ROWS, (v) => { layer.maxRows = Math.max(100, Number(v) || leaflet.MAX_ROWS); changed(); }, { type: 'number', min: '100', step: '1000' }));
@@ -296,12 +298,25 @@
         return leaflet.toBlob(chart, format, { width: Number(opts.width) || 960, height: Number(opts.height) || Math.round((Number(opts.width) || 960) * 0.6), extraFilters, title: chart.name });
       }
       async function thumbnail() { return leaflet.thumbnail(chart).catch(() => chart.thumbnail || null); }
+      /**
+       * A layer's legend: its entries with their colour, or a comprehensive plan's in the order of BFS 2024:2 under their groups, each
+       * with the swatch the plan view paints (viz/op-symbols).
+       */
+      function legendBlock(l) {
+        const op = l.entries.some((e) => e.sym) ? leaflet.opSymbols() : null;
+        const items = []; let group = null;
+        for (const e of l.entries.slice(0, op ? 60 : 24)) {
+          if (op && e.group && e.group !== group) { group = e.group; items.push(h('li', { class: 'dm-map-legend-group', 'data-map-legend-group': e.group }, h('strong', { class: 'dm-small', text: e.group }))); }
+          items.push(h('li', { 'data-map-legend-entry': e.sym ? e.sym.key : null }, op && e.sym ? op.swatch(e.sym, 28, 14) : h('span', { class: 'dm-map-legend-swatch', style: { background: e.color } }), h('span', { class: 'dm-truncate', text: e.label })));
+        }
+        return h('div', { class: 'dm-map-legend-block' }, h('strong', { class: 'dm-small', text: l.name }), h('ul', { class: 'dm-map-legend-list' }, items));
+      }
       /** The inspector: the legend and the clicked feature. */
       function inspector() {
         const items = [];
         if (legend.length) {
           items.push(h('h4', { text: t('map.legend') }));
-          for (const l of legend) items.push(h('div', { class: 'dm-map-legend-block' }, h('strong', { class: 'dm-small', text: l.name }), h('ul', { class: 'dm-map-legend-list' }, l.entries.slice(0, 24).map((e) => h('li', null, h('span', { class: 'dm-map-legend-swatch', style: { background: e.color } }), h('span', { class: 'dm-truncate', text: e.label }))))));
+          for (const l of legend) items.push(legendBlock(l));
         }
         if (selected) {
           const props = selected.properties || {};

@@ -292,6 +292,17 @@ regulations. So the legend follows the regulations, and the symbols follow good 
 
 The colour values are the app's own and can change when Boverket or Lantmäteriet publish a symbology.
 
+#### The same symbols outside the plan view
+
+A comprehensive plan looks the same wherever the app draws it: *Save as map view* saves the plan as one layer in the
+comprehensive plan's symbols (in the layer's settings under *Colour by* the division is called *The comprehensive plan's
+symbols*), and the map is drawn with the same fills, hatches, dashed edges and point shapes and the same legend in the order of
+BFS 2024:2 in Visualisera, in dashboards and presentations, in exports as SVG, PNG and PDF, in the plan's map sheet (Export) and
+in the documents' maps. Land and water use is drawn under the other themes and the plan's boundary on top, as in the plan view.
+
+A published page draws the map with Leaflet on a canvas, which cannot hatch. There a hatched area is shown instead with a dashed
+edge in the hatch's colour and a light fill, and the legend says so. A detailed plan is drawn as before.
+
 ### The plan description beside the map
 
 When the plan has the plan description's sections or the delivery's files, the map and the plan description share the work

@@ -750,6 +750,62 @@
     return 'ok';
   }, 60000);
 
+  test('op view: a saved plan map, its export as SVG, PNG and PDF, the published page and the live chart draw the plan view\'s symbols and its legend in the order of BFS 2024:2', async (assert) => {
+    const ds = await deliveredPlan('ÖP kartvy');
+    const leaflet = D.require('viz/leaflet');
+    const opSymbols = D.require('viz/op-symbols');
+    const cols = await datasets.columns(ds.id);
+    // The saved map: one layer in the plan's own symbols.
+    const def = D.require('viz/plan-map').defOf(ds, cols);
+    assert.ok(def.layers.length === 1 && def.layers[0].colorBy.mode === 'op', 'one layer coloured by the plan\'s symbols');
+    const chart = D.require('viz/charts').create('map', ds, ds.name);
+    chart.map = def;
+    const prepared = await leaflet.prepare(chart);
+    const item = prepared.layers[0];
+    assert.equal(item.features.length, 8, 'every object');
+    const ranks = item.features.map((f) => opSymbols.rankOf(f.properties));
+    assert.deepEqual(ranks, ranks.slice().sort((a, b) => a - b), 'land use first, the boundary last');
+    const groupsInLegend = Array.from(new Set(item.legend.map((e) => e.group)));
+    assert.deepEqual(groupsInLegend, ['utvecklingsinriktning', 'markochvattenanvandning', 'riksintressen', 'plangeometri'].map((g) => opSymbols.groupLabel(g)), 'the legend\'s groups in the regulation\'s order');
+    const WHO = { 'o-1': (p) => p.innehallstyp === 'Bostadsbebyggelse', 'r-1': (p) => p.namn === 'Slottet', 'p-0': (p) => p.tema === 'plangeometri' };
+    const feature = (id) => item.features.find((f) => WHO[id](f.properties));
+    const styleOf = (id) => item.styleOf(feature(id).properties, feature(id).geometry);
+    assert.deepEqual([styleOf('o-1').fillColor, styleOf('o-1').hatch, styleOf('o-1').fillOpacity], [plan.OP_USE_COLORS.bostadsbebyggelse, null, 1], 'housing filled');
+    assert.ok(styleOf('r-1').hatch === 'back' && styleOf('r-1').fillOpacity === 0, 'a national interest hatched');
+    assert.ok(styleOf('p-0').dashArray && styleOf('p-0').color === '#000000', 'the boundary dash-dot');
+    // SVG (and the PDF made from it): the hatch as a pattern, the dash, the groups as headings.
+    const svg = leaflet.drawSvg(prepared, def, { width: 800, height: 480 });
+    assert.ok(/<pattern id="dmh\d+"/.test(svg) && /fill="url\(#dmh\d+\)"/.test(svg), 'hatches as patterns');
+    assert.ok(svg.includes(`stroke-dasharray="${opSymbols.THEME.plangeometri.dash.join(' ')}"`), 'the boundary\'s dash');
+    const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    assert.ok(!doc.querySelector('parsererror'), 'well formed');
+    const texts = Array.from(doc.querySelectorAll('text')).map((x) => x.textContent);
+    const at = (g) => texts.indexOf(opSymbols.groupLabel(g));
+    assert.ok(at('utvecklingsinriktning') >= 0 && at('utvecklingsinriktning') < at('markochvattenanvandning') && at('markochvattenanvandning') < at('riksintressen'), 'headings in order: ' + texts.join(' | '));
+    assert.ok(doc.querySelectorAll('g defs pattern').length >= 1, 'the legend\'s swatches hatched too');
+    const png = await leaflet.drawPng(prepared, def, { width: 400, height: 240, scale: 1 });
+    assert.equal(png.type, 'image/png');
+    const pdf = await leaflet.toBlob(chart, 'pdf', { width: 800, height: 480 });
+    assert.equal(await pdf.slice(0, 4).text(), '%PDF');
+    // The published page draws on Leaflet's canvas: no pattern, the hatch as a dashed edge, and the legend says so.
+    const html = await leaflet.htmlFor('m-op', chart);
+    assert.ok(!html.includes('url(#') && html.includes('"dashArray"') && html.includes('<h6>'), 'dashed edges and the groups');
+    assert.ok(html.includes(t('map.legend.nohatch').replace(/&/g, '&amp;')), 'the note on hatches');
+    // The live chart (Visualisera, dashboards, presentations) in OpenLayers: the same styles as the plan view.
+    const host = document.createElement('div');
+    host.style.cssText = 'position:absolute; left:-10000px; top:0; width:640px; height:400px;';
+    document.body.appendChild(host);
+    const hd = await D.require('viz/ol-map').create(host, chart, { interactive: false, height: 400 });
+    try {
+      const layer = hd.groups[0].group;
+      const f = layer.getSource().getFeatures().find((x) => x.get('dm').properties.namn === 'Slottet');
+      const st = layer.getStyleFunction()(f, 1);
+      assert.ok(Array.isArray(st) && st.length === 2 && st[1].getFill().getColor() instanceof CanvasPattern, 'hatched on the live map');
+      assert.ok(hd.legend[0].entries.every((e) => e.sym && e.group), 'its legend with symbols and groups');
+    } finally { hd.finalize(); host.remove(); }
+    return 'ok';
+  }, 60000);
+
   test('op view: cleanup', async (assert) => {
     for (const id of created) await datasets.remove(id).catch(() => {});
     assert.ok(true);

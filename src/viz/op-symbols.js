@@ -372,6 +372,31 @@
      * @typedef {{key: string, group: string, label: string, category: string, planned: boolean, mark: string, fill: string|null,
      *   stroke: string, width: number, dash: number[]|null, hatch: string|null, hatchColor: string|null, shape: string, edgeOnly: boolean}} OpSymbol
      */
-    return { GROUPS, USE_ORDER, THEME, groupOf, groupLabel, useOf, isPlanned, symbolOf, markOf, pattern, paint, swatch, olStyles, legend, rankOf, orderOf, darken, fillOpacity };
+    /**
+     * A hatch as an SVG <pattern> with the canvas tile's lines (same size, width and angle), for the exported maps (viz/leaflet's
+     * SVG, and the PDF made from it). `id` and `color` come from the app (an id it makes, a colour of THEME or the catalogue).
+     * @param {string} id @param {string} kind @param {string} color @returns {string}
+     */
+    function svgPattern(id, kind, color) {
+      const s = TILE; const h2 = s / 2;
+      const d = {
+        fwd: `M0 ${s}L${s} 0M${-h2} ${h2}L${h2} ${-h2}M${h2} ${s + h2}L${s + h2} ${h2}`,
+        back: `M0 0L${s} ${s}M${-h2} ${h2}L${h2} ${s + h2}M${h2} ${-h2}L${s + h2} ${h2}`,
+        horiz: `M0 ${h2}H${s}`, vert: `M${h2} 0V${s}`,
+      };
+      d.cross = d.fwd + d.back;
+      const safe = /^#[0-9a-f]{6}$/i.test(String(color)) ? color : '#000000';
+      const body = kind === 'dots' ? `<circle cx="${h2}" cy="${h2}" r="1.2" fill="${safe}"/>` : `<path d="${d[kind] || ''}" stroke="${safe}" stroke-width="1.1" stroke-linecap="square" fill="none"/>`;
+      return `<pattern id="${String(id).replace(/[^\w-]/g, '')}" patternUnits="userSpaceOnUse" width="${s}" height="${s}">${body}</pattern>`;
+    }
+    /** A point's shape as an SVG element at x, y with radius r, as shapePath draws it on a canvas. */
+    function svgShape(shape, x, y, r, attrs) {
+      const n = (v) => Math.round(v * 10) / 10;
+      if (shape === 'square') return `<rect x="${n(x - r * 0.85)}" y="${n(y - r * 0.85)}" width="${n(r * 1.7)}" height="${n(r * 1.7)}" ${attrs}/>`;
+      if (shape === 'triangle') return `<polygon points="${n(x)},${n(y - r)} ${n(x + r * 0.95)},${n(y + r * 0.7)} ${n(x - r * 0.95)},${n(y + r * 0.7)}" ${attrs}/>`;
+      if (shape === 'diamond') return `<polygon points="${n(x)},${n(y - r * 1.1)} ${n(x + r * 1.1)},${n(y)} ${n(x)},${n(y + r * 1.1)} ${n(x - r * 1.1)},${n(y)}" ${attrs}/>`;
+      return `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" ${attrs}/>`;
+    }
+    return { GROUPS, USE_ORDER, THEME, TILE, POINT_R, groupOf, groupLabel, useOf, isPlanned, symbolOf, markOf, pattern, svgPattern, shapePath, svgShape, paint, swatch, olStyles, legend, rankOf, orderOf, darken, fillOpacity };
   });
 })();

@@ -1,8 +1,10 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * The map of a plan as a chart definition: land use in Boverket's colours, and the rest as outlines or themes. The plan view
- * saves it as a map view and the export draws it on a sheet.
+ * The map of a plan as a chart definition: a detailed plan's uses in Boverket's colours and the rest as outlines; a comprehensive
+ * plan as one layer in the plan view's own symbols (colorBy mode 'op', viz/op-symbols through viz/leaflet: fills, hatches, dashes
+ * and the legend in the order of BFS 2024:2, PLAN 23 b). The plan view saves it as a map view (Visualisera, dashboards,
+ * presentations, published pages) and the export and the documents draw it.
  */
 (function () {
   'use strict';
@@ -22,9 +24,9 @@
         const outlines = leaflet.layerFor(cols, ds, 1); outlines.name = D.t('plan.layer.outlines'); outlines.filters = [{ field: 'objekttyp', op: '!=', value: 'anvandning' }]; outlines.colorBy = { column: 'objekttyp', mode: 'category', values: { planomrade: '#111111', egenskap: '#1f6fb2', administrativ: '#8a3ffc', overgang: '#777c84' } }; outlines.label = 'beteckning'; outlines.popup = ['beteckning', 'formulering', 'kategori']; outlines.style = Object.assign(outlines.style, { weight: 1.5, fillOpacity: 0.05 });
         def.layers = [uses, outlines];
       } else {
-        const uses = leaflet.layerFor(cols, ds, 0); uses.name = D.t('plan.theme.markochvattenanvandning'); uses.filters = [{ field: 'tema', op: '=', value: 'markochvattenanvandning' }]; uses.colorBy = { column: 'innehallstyp', mode: 'category', values: plan.OP_USE_COLORS }; uses.label = 'innehallstyp'; uses.popup = ['innehallstyp', 'namn', 'precisering'];
-        const rest = leaflet.layerFor(cols, ds, 1); rest.name = D.t('plan.layer.themes'); rest.filters = [{ field: 'tema', op: '!=', value: 'markochvattenanvandning' }]; rest.colorBy = { column: 'tema', mode: 'category', values: plan.OP_THEME_COLORS }; rest.label = 'namn'; rest.popup = ['tema', 'innehallstyp', 'namn']; rest.style = Object.assign(rest.style, { fillOpacity: 0.25 });
-        def.layers = [uses, rest];
+        // One layer: the symbols are per row, land use drawn first and the boundary last (viz/leaflet sorts them).
+        const all = leaflet.layerFor(cols, ds, 0); all.name = ds.name || D.t('plan.slag.oversiktsplan'); all.colorBy = { column: 'tema', mode: 'op' }; all.label = 'innehallstyp'; all.popup = ['tema', 'innehallstyp', 'namn', 'precisering', 'anvandningsstatus']; all.style = Object.assign(all.style, { weight: 1, fillOpacity: 1 });
+        def.layers = [all];
       }
       return def;
     }

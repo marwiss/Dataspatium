@@ -196,6 +196,7 @@
       };
       const base = (fill) => ({ color: st.color, fillColor: fill || st.fillColor || st.color, weight: st.weight, opacity: st.opacity, fillOpacity: st.fillOpacity, radius: st.radius });
       const by = layer.colorBy || {};
+      if (by.mode === 'op' && D.has('viz/op-symbols')) return opStyling(features);
       if (!by.column || by.mode === 'none' || !by.mode) return { styleOf: () => base(null), legend: [{ color: st.fillColor || st.color, label: layer.name || '' }] };
       const values = features.map((f) => (f.properties || {})[by.column]);
       if (by.mode === 'graduated') {
@@ -224,6 +225,35 @@
       return { styleOf: (props) => { const v = props[by.column]; return base(colors.get(v === null || v === undefined ? '' : String(v)) || tk.grid); }, legend: order.map((k) => ({ color: colors.get(k), label: k === '' ? D.t('map.legend.empty') : k })) };
     }
 
+    /** viz/op-symbols once the group plan is loaded (prepare loads it for a layer that needs it), else null. */
+    const opSymbols = () => (D.has('viz/op-symbols') ? D.require('viz/op-symbols') : null);
+    /** The columns a comprehensive plan's symbols read (viz/op-symbols), fetched with a layer coloured by them. */
+    const OP_FIELDS = ['tema', 'innehallstyp', 'anvandningsstatus', 'farg', 'lager', 'egenskaper', 'namn', 'geometrityp'];
+    /** A feature's properties as a plan row, with its geometry's type for its mark. */
+    const opRow = (props, geometry) => Object.assign({}, props, { geometrityp: geometry && geometry.type ? geometry.type : (props && props.geometrityp) || '' });
+    /**
+     * A comprehensive plan's layer in the plan view's own symbols (B-95, PLAN 23 b; colorBy mode 'op'): each feature's fill,
+     * hatch, dash, edge and point shape from viz/op-symbols, and the legend in the order of BFS 2024:2 with the group of each entry
+     * and its symbol, so that a saved, exported or published plan map looks like the plan view. `styleOf(props, geometry)` gives
+     * `opSym` (the symbol) beside the usual numbers; a renderer that cannot hatch draws `fillColor` and the dash instead.
+     * @param {any[]} features
+     */
+    function opStyling(features) {
+      const op = D.require('viz/op-symbols');
+      const kept = new WeakMap();
+      const symOf = (props, geometry) => { let sym = kept.get(props); if (!sym) { sym = op.symbolOf(opRow(props, geometry)); kept.set(props, sym); } return sym; };
+      for (const f of features) symOf(f.properties || {}, f.geometry);
+      const groups = op.legend(features.map((f) => opRow(f.properties || {}, f.geometry)));
+      const legend = groups.flatMap((g) => g.entries.map((e) => ({ color: e.sym.fill || e.sym.stroke, label: e.label, group: g.label, sym: e.sym, count: e.rows.length })));
+      return {
+        styleOf: (props, geometry) => {
+          const sym = symOf(props || {}, geometry);
+          return { color: sym.stroke, fillColor: sym.fill || sym.stroke, weight: sym.width, opacity: 1, fillOpacity: sym.fill ? 1 : 0, radius: op.POINT_R, dashArray: sym.dash ? sym.dash.join(' ') : null, hatch: sym.hatch, hatchColor: sym.hatchColor, shape: sym.shape, opSym: sym };
+        },
+        legend,
+      };
+    }
+
     // ---- data ----------------------------------------------------------------------------------------------
     /**
      * Features of a layer as GeoJSON (WGS 84), with the row's other columns as properties.
@@ -239,7 +269,7 @@
       const columns = await datasets.columns(layer.datasetId);
       const names = new Set(columns.map((c) => c.name));
       const popup = Array.isArray(layer.popup) && layer.popup.length ? layer.popup : columns.filter((c) => c.name !== layer.geometry).map((c) => c.name).slice(0, 12);
-      const fields = Array.from(new Set([layer.geometry, layer.lon, layer.lat, layer.label, layer.colorBy && layer.colorBy.column].concat(popup).filter((n) => n && names.has(n))));
+      const fields = Array.from(new Set([layer.geometry, layer.lon, layer.lat, layer.label, layer.colorBy && layer.colorBy.column].concat(popup, layer.colorBy && layer.colorBy.mode === 'op' ? OP_FIELDS : []).filter((n) => n && names.has(n))));
       // Shared filters (dashboards, batch groups) apply to the layers that have the column.
       const extra = (options.extraFilters || []).filter((f) => f && names.has(f.field));
       const data = await vizData.fetchRows(layer.datasetId, { fields, filters: (layer.filters || []).concat(extra), listId: layer.listId || undefined, limit: layer.maxRows || MAX_ROWS, rowid: !!layer.withRowid });
@@ -268,10 +298,14 @@
     async function prepare(chart, options = {}) {
       const def = chart.map || {};
       const out = []; let rows = 0;
+      // A comprehensive plan in its own symbols needs them (the group plan, loaded the first time).
+      if ((def.layers || []).some((l) => l && l.colorBy && l.colorBy.mode === 'op') && !D.has('viz/op-symbols')) await D.loadGroup('plan');
       for (const layer of def.layers || []) {
         // Pictures from services and rasters have no features: they are drawn on the live map only.
         if (layer.visible === false || imagery(layer) || layer.kind === 'raster') continue;
         const data = await featuresOf(layer, options);
+        // A plan's land use under its overlays, the boundary on top, as in the plan view.
+        if (layer.colorBy && layer.colorBy.mode === 'op' && D.has('viz/op-symbols')) { const op = D.require('viz/op-symbols'); data.features.sort((a, b) => op.rankOf(a.properties || {}) - op.rankOf(b.properties || {})); }
         const st = styling(layer, data.features);
         out.push({ layer, features: data.features, styleOf: st.styleOf, legend: st.legend, truncated: data.truncated, total: data.total, crsUnknown: data.crsUnknown || '' });
         rows += data.features.length;
@@ -538,16 +572,46 @@
       return out;
     }
     const num = (v) => (Math.round(v * 10) / 10).toString();
+    /** A legend's entries: a layer's own (with a comprehensive plan's group headings), or the layer's name. */
+    const legendEntries = (prepared) => prepared.layers.flatMap((l) => (l.legend.length > 1 || (l.legend[0] && l.legend[0].sym) ? l.legend : l.legend.map((e) => Object.assign({}, e, { label: e.label || l.layer.name }))));
+    /**
+     * The legend as SVG in the top right corner: entries with their swatch, and for a comprehensive plan the groups as headings
+     * and each swatch with its fill, hatch and dash (its own <defs>, so that the PNG can draw it alone).
+     */
     function legendSvg(prepared, def, width, tk) {
       if (def.legend === false) return '';
-      const entries = prepared.layers.flatMap((l) => (l.legend.length > 1 ? l.legend : l.legend.map((e) => Object.assign({}, e, { label: e.label || l.layer.name })))).slice(0, 24);
-      if (!entries.length) return '';
-      const lineH = 18; const boxW = Math.min(260, 24 + Math.max(...entries.map((e) => e.label.length)) * 7); const boxH = entries.length * lineH + 12;
+      const rows = [];
+      let group = null;
+      for (const e of legendEntries(prepared)) {
+        if (e.group && e.group !== group) { group = e.group; rows.push({ head: e.group }); }
+        rows.push(e);
+        if (rows.length >= 32) break;
+      }
+      if (!rows.length) return '';
+      const op = rows.some((e) => e.sym) && D.has('viz/op-symbols') ? D.require('viz/op-symbols') : null;
+      const lineH = 18; const boxW = Math.min(300, 40 + Math.max(...rows.map((e) => String(e.head || e.label).length)) * 7); const boxH = rows.length * lineH + 12;
       const x = width - boxW - 12; const y = 12;
       const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-      return `<g font-family="${esc(tk.font)}" font-size="12" fill="${tk.text}"><rect x="${x}" y="${y}" width="${boxW}" height="${boxH}" rx="4" fill="${tk.background}" fill-opacity="0.92" stroke="${tk.border}"/>`
-        + entries.map((e, i) => `<rect x="${x + 8}" y="${y + 8 + i * lineH}" width="12" height="12" rx="2" fill="${escAttr(e.color)}" stroke="${tk.border}"/><text x="${x + 26}" y="${y + 18 + i * lineH}">${esc(e.label.length > 34 ? e.label.slice(0, 33) + '…' : e.label)}</text>`).join('')
-        + '</g>';
+      const cut = (s) => (s.length > 38 ? s.slice(0, 37) + '…' : s);
+      const defs = [];
+      const swatch = (e, sx, sy) => {
+        const sym = e.sym;
+        if (!sym || !op) return `<rect x="${sx}" y="${sy}" width="12" height="12" rx="2" fill="${escAttr(e.color)}" stroke="${tk.border}"/>`;
+        const dash = sym.dash ? ` stroke-dasharray="${sym.dash.join(' ')}"` : '';
+        if (sym.mark === 'line') return `<line x1="${sx}" y1="${sy + 6}" x2="${sx + 22}" y2="${sy + 6}" stroke="${escAttr(sym.stroke)}" stroke-width="${Math.min(4, sym.width)}"${dash}/>`;
+        if (sym.mark === 'point') return op.svgShape(sym.shape, sx + 11, sy + 6, 5, `fill="${escAttr(sym.fill || sym.stroke)}" stroke="${escAttr(op.darken(sym.stroke, 0.4))}" stroke-width="1"`);
+        let out = `<rect x="${sx}" y="${sy}" width="22" height="12" fill="${sym.fill ? escAttr(sym.fill) : 'none'}" stroke="${escAttr(sym.stroke)}" stroke-width="${Math.min(2.5, Math.max(0.8, sym.width))}"${dash}/>`;
+        if (sym.hatch) { const id = 'dmlh' + defs.length; defs.push(op.svgPattern(id, sym.hatch, sym.hatchColor || sym.stroke)); out += `<rect x="${sx}" y="${sy}" width="22" height="12" fill="url(#${id})"/>`; }
+        return out;
+      };
+      const body = rows.map((e, i) => {
+        const ry = y + 8 + i * lineH;
+        if (e.head) return `<text x="${x + 8}" y="${ry + 10}" font-weight="bold">${esc(cut(e.head))}</text>`;
+        const sx = x + (op ? 14 : 8);
+        return swatch(e, sx, ry) + `<text x="${sx + (e.sym && op ? 30 : 18)}" y="${ry + 10}">${esc(cut(String(e.label)))}</text>`;
+      }).join('');
+      return `<g font-family="${esc(tk.font)}" font-size="12" fill="${tk.text}">${defs.length ? `<defs>${defs.join('')}</defs>` : ''}<rect x="${x}" y="${y}" width="${boxW}" height="${boxH}" rx="4" fill="${tk.background}" fill-opacity="0.92" stroke="${tk.border}"/>`
+        + body + '</g>';
     }
     /** The layers as an SVG document (no tiles). */
     function drawSvg(prepared, def, size) {
@@ -555,18 +619,32 @@
       const width = size.width || 800; const height = size.height || 480;
       const tr = transform(prepared, def, width, height);
       const parts = [`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`, `<rect width="${width}" height="${height}" fill="${tk.background}"/>`];
+      // A comprehensive plan's hatches as patterns, one per kind and colour (viz/op-symbols draws the same lines on a canvas).
+      const op = D.has('viz/op-symbols') ? D.require('viz/op-symbols') : null;
+      const patterns = new Map();
+      const patternOf = (kind, color) => { const k = kind + color; if (!patterns.has(k)) patterns.set(k, { id: 'dmh' + patterns.size, kind, color }); return patterns.get(k).id; };
       for (const item of prepared.layers) {
         for (const f of item.features) {
-          const s = item.styleOf(f.properties || {});
+          const s = item.styleOf(f.properties || {}, f.geometry);
           const sh = shapes(f.geometry, tr);
           // styling() gives colours and numbers only; the attributes are escaped as well, so that nothing else can enter.
           const fill = escAttr(s.fillColor); const stroke = escAttr(s.color);
           const a = { fo: Number(s.fillOpacity), o: Number(s.opacity), w: Number(s.weight), r: Number(s.radius) };
-          for (const poly of sh.rings) parts.push(`<path d="${poly.map((ring) => 'M' + ring.map((p) => num(p[0]) + ' ' + num(p[1])).join('L') + 'Z').join('')}" fill="${fill}" fill-opacity="${a.fo}" stroke="${stroke}" stroke-opacity="${a.o}" stroke-width="${a.w}" fill-rule="evenodd"/>`);
-          for (const line of sh.lines) parts.push(`<path d="M${line.map((p) => num(p[0]) + ' ' + num(p[1])).join('L')}" fill="none" stroke="${stroke}" stroke-opacity="${a.o}" stroke-width="${a.w}"/>`);
-          for (const p of sh.points) parts.push(`<circle cx="${num(p[0])}" cy="${num(p[1])}" r="${a.r}" fill="${fill}" fill-opacity="${Math.max(0.6, a.fo)}" stroke="${stroke}" stroke-width="${a.w}"/>`);
+          const dash = s.dashArray ? ` stroke-dasharray="${escAttr(String(s.dashArray).replace(/[^0-9. ]/g, ''))}"` : '';
+          const hatch = s.hatch && op ? patternOf(s.hatch, s.hatchColor || s.color) : '';
+          for (const poly of sh.rings) {
+            const d = poly.map((ring) => 'M' + ring.map((p) => num(p[0]) + ' ' + num(p[1])).join('L') + 'Z').join('');
+            parts.push(`<path d="${d}" fill="${a.fo > 0 ? fill : 'none'}" fill-opacity="${a.fo}" stroke="${hatch ? 'none' : stroke}" stroke-opacity="${a.o}" stroke-width="${a.w}"${dash} fill-rule="evenodd"/>`);
+            if (hatch) parts.push(`<path d="${d}" fill="url(#${hatch})" stroke="${stroke}" stroke-opacity="${a.o}" stroke-width="${a.w}"${dash} fill-rule="evenodd"/>`);
+          }
+          for (const line of sh.lines) parts.push(`<path d="M${line.map((p) => num(p[0]) + ' ' + num(p[1])).join('L')}" fill="none" stroke="${stroke}" stroke-opacity="${a.o}" stroke-width="${a.w}"${dash}/>`);
+          for (const p of sh.points) {
+            if (s.opSym && op) parts.push(op.svgShape(s.shape, p[0], p[1], a.r, `fill="${fill}" stroke="${escAttr(op.darken(s.color, 0.4))}" stroke-width="1"`));
+            else parts.push(`<circle cx="${num(p[0])}" cy="${num(p[1])}" r="${a.r}" fill="${fill}" fill-opacity="${Math.max(0.6, a.fo)}" stroke="${stroke}" stroke-width="${a.w}"/>`);
+          }
         }
       }
+      if (patterns.size) parts.splice(1, 0, `<defs>${Array.from(patterns.values()).map((x) => op.svgPattern(x.id, x.kind, x.color)).join('')}</defs>`);
       parts.push(legendSvg(prepared, def, width, tk), '</svg>');
       return parts.join('\n');
     }
@@ -581,16 +659,26 @@
       const alpha = (color, a) => { const h6 = hex(color); return h6 ? h6 + Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0') : color; };
       for (const item of prepared.layers) {
         for (const f of item.features) {
-          const s = item.styleOf(f.properties || {});
+          const s = item.styleOf(f.properties || {}, f.geometry);
           const sh = shapes(f.geometry, tr);
+          const op = s.opSym && D.has('viz/op-symbols') ? D.require('viz/op-symbols') : null;
           ctx.lineWidth = s.weight; ctx.strokeStyle = alpha(s.color, s.opacity);
+          ctx.setLineDash(s.dashArray ? String(s.dashArray).split(/\s+/).map(Number).filter((x) => x >= 0) : []);
           for (const poly of sh.rings) {
             ctx.beginPath();
             for (const ring of poly) { ring.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); }
-            ctx.fillStyle = alpha(s.fillColor, s.fillOpacity); ctx.fill('evenodd'); ctx.stroke();
+            if (s.fillOpacity > 0) { ctx.fillStyle = alpha(s.fillColor, s.fillOpacity); ctx.fill('evenodd'); }
+            // A comprehensive plan's hatch from the plan view's own tile, scaled with the canvas.
+            const pat = op && s.hatch ? op.pattern(ctx, s.hatch, s.hatchColor || s.color, 1) : null;
+            if (pat) { ctx.fillStyle = pat; ctx.fill('evenodd'); }
+            ctx.stroke();
           }
           for (const line of sh.lines) { ctx.beginPath(); line.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); }
-          for (const p of sh.points) { ctx.beginPath(); ctx.arc(p[0], p[1], s.radius, 0, Math.PI * 2); ctx.fillStyle = alpha(s.fillColor, Math.max(0.6, s.fillOpacity)); ctx.fill(); ctx.stroke(); }
+          ctx.setLineDash([]);
+          for (const p of sh.points) {
+            if (op) { op.shapePath(ctx, s.shape, p[0], p[1], s.radius); ctx.fillStyle = s.fillColor; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = op.darken(s.color, 0.4); ctx.stroke(); continue; }
+            ctx.beginPath(); ctx.arc(p[0], p[1], s.radius, 0, Math.PI * 2); ctx.fillStyle = alpha(s.fillColor, Math.max(0.6, s.fillOpacity)); ctx.fill(); ctx.stroke();
+          }
         }
       }
       if (def.legend !== false) {
@@ -641,19 +729,52 @@
       const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
       const data = prepared.layers.map((item) => ({
         type: 'FeatureCollection',
-        features: item.features.map((f) => { const s = item.styleOf(f.properties || {}); const label = item.layer.label ? (f.properties || {})[item.layer.label] : null; return { type: 'Feature', geometry: f.geometry, properties: { __style: { color: s.color, fillColor: s.fillColor, weight: s.weight, opacity: s.opacity, fillOpacity: s.fillOpacity, radius: s.radius }, __label: label === null || label === undefined ? '' : String(label) } }; }),
+        features: item.features.map((f) => { const s = publishedStyle(item.styleOf(f.properties || {}, f.geometry), !!def.basemap && def.basemap !== 'none'); const label = item.layer.label ? (f.properties || {})[item.layer.label] : null; return { type: 'Feature', geometry: f.geometry, properties: { __style: s, __label: label === null || label === undefined ? '' : String(label) } }; }),
       }));
       // Background maps and imagery from services belong to the tier BIM och GIS (platform/tier), as on screen (tileLayer, overlayLayers).
       const services = tier.shows('map.basemap');
       const src = services && def.basemap && def.basemap !== 'none' ? (orthophotos.isPreset(def.basemap) ? await publishedPreset(def.basemap) : tileSource(def)) : null;
       const tileJs = (s, extra) => (s.wms ? `L.tileLayer.wms(${json(s.url)},${json(tileOptions(s, extra))}).addTo(m);` : `L.tileLayer(${json(s.url)},${json(tileOptions(s, extra))}).addTo(m);`);
       const overlays = services ? (def.layers || []).filter((l) => imagery(l) && l.visible !== false).map((l) => ({ src: overlaySource(l), opacity: l.style && l.style.opacity !== undefined ? l.style.opacity : 0.8 })).filter((o) => o.src) : [];
-      const legend = def.legend === false ? '' : `<div class="dm-map-legend">${prepared.layers.flatMap((l) => (l.legend.length > 1 ? l.legend : l.legend.map((e) => Object.assign({}, e, { label: e.label || l.layer.name })))).slice(0, 24).map((e) => `<div><span style="background:${escAttr(e.color)}"></span>${String(e.label).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>`).join('')}</div>`;
+      const legend = def.legend === false ? '' : publishedLegend(prepared);
       const view = def.view && def.view.center && def.view.zoom ? `m.setView(${json(def.view.center)}, ${json(def.view.zoom)});` : `if (b) m.fitBounds(b, {padding: [16, 16], maxZoom: 14}); else m.setView(${json(DEFAULT_VIEW.center)}, ${DEFAULT_VIEW.zoom});`;
       // The label is a dataset's value: the page gives it to Leaflet as a text node, never as a string Leaflet writes as HTML.
       return `<div class="dm-map-wrap"><div id="${escAttr(id)}" class="dm-map" style="height:${heightOf(options.height || def.height)}px"></div>${legend}</div>`
         + `<script>(function(){var m=L.map(${json(id)},{preferCanvas:true});${src ? tileJs(src) : ''}${overlays.map((o) => tileJs(o.src, { opacity: o.opacity })).join('')}`
         + `var data=${json(data)};var b=null;data.forEach(function(fc){var g=L.geoJSON(fc,{style:function(f){return f.properties.__style},pointToLayer:function(f,ll){return L.circleMarker(ll,f.properties.__style)},onEachFeature:function(f,l){if(f.properties.__label)l.bindTooltip(function(){return document.createTextNode(f.properties.__label)},{sticky:true})}}).addTo(m);var bb=g.getBounds();if(bb.isValid())b=b?b.extend(bb):bb});${view}})();</script>`;
+    }
+    /**
+     * A feature's style in published HTML, as numbers and colours only. Leaflet draws on a canvas there, which cannot hatch: a
+     * comprehensive plan's hatched area gets its colour as a light fill (or keeps its own) and a dashed edge in the hatch's
+     * colour, and the legend says so (publishedLegend).
+     * @param {any} s styleOf's answer @param {boolean} tiles a background map under the features
+     */
+    function publishedStyle(s, tiles) {
+      const out = { color: s.color, fillColor: s.fillColor, weight: s.weight, opacity: s.opacity, fillOpacity: s.fillOpacity, radius: s.radius };
+      if (!s.opSym) return out;
+      if (s.dashArray) out.dashArray = String(s.dashArray).replace(/[^0-9. ]/g, '');
+      if (s.fillOpacity > 0 && tiles) out.fillOpacity = 0.65;
+      if (s.hatch) {
+        out.color = s.hatchColor || s.color; out.dashArray = out.dashArray || '6 4'; out.weight = Math.max(1.5, s.weight);
+        if (!(s.fillOpacity > 0)) { out.fillColor = s.hatchColor || s.color; out.fillOpacity = 0.15; }
+      }
+      return out;
+    }
+    /** The legend in published HTML: entries with their swatch, a comprehensive plan's groups as headings and the note on hatches. */
+    function publishedLegend(prepared) {
+      const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      const out = []; let group = null; let hatched = false; let n = 0;
+      for (const e of legendEntries(prepared)) {
+        if (n++ >= 32) break;
+        if (e.group && e.group !== group) { group = e.group; out.push(`<h6>${esc(e.group)}</h6>`); }
+        const sym = e.sym || null;
+        if (sym && sym.hatch) hatched = true;
+        const border = sym ? `;border-color:${escAttr(sym.stroke)}${sym.dash || sym.hatch ? ';border-style:dashed' : ''}` : '';
+        const bg = sym && !sym.fill ? (sym.hatch ? escAttr(sym.hatchColor || sym.stroke) + ';opacity:.45' : 'transparent') : escAttr(e.color);
+        out.push(`<div><span style="background:${bg}${border}"></span>${esc(e.label)}</div>`);
+      }
+      if (hatched) out.push(`<p>${esc(D.t('map.legend.nohatch'))}</p>`);
+      return `<div class="dm-map-legend">${out.join('')}</div>`;
     }
     /**
      * The tile source of an orthophoto in published HTML (Web Mercator), or null for one that needs a key: a key is the
@@ -667,7 +788,7 @@
     }
     /** CSS for maps in standalone HTML (the library's stylesheet is inlined separately). */
     function htmlCss() {
-      return '.dm-map{width:100%;border-radius:6px;overflow:hidden}.dm-map-wrap{position:relative}.dm-map-legend{position:absolute;right:12px;top:12px;z-index:800;background:rgba(255,255,255,.92);padding:6px 10px;border-radius:4px;font-size:12px;box-shadow:0 1px 4px rgba(0,0,0,.2)}.dm-map-legend div{display:flex;align-items:center;gap:6px;line-height:18px}.dm-map-legend span{display:inline-block;width:12px;height:12px;border-radius:2px;border:1px solid rgba(0,0,0,.2)}';
+      return '.dm-map{width:100%;border-radius:6px;overflow:hidden}.dm-map-wrap{position:relative}.dm-map-legend{position:absolute;right:12px;top:12px;z-index:800;background:rgba(255,255,255,.92);padding:6px 10px;border-radius:4px;font-size:12px;box-shadow:0 1px 4px rgba(0,0,0,.2)}.dm-map-legend div{display:flex;align-items:center;gap:6px;line-height:18px}.dm-map-legend span{display:inline-block;width:12px;height:12px;border-radius:2px;border:1px solid rgba(0,0,0,.2)}.dm-map-legend h6{margin:6px 0 2px;font-size:12px}.dm-map-legend p{margin:4px 0 0;max-width:22em;font-size:11px;opacity:.8}';
     }
 
     /**
@@ -707,6 +828,6 @@
       return nums.some((c) => /^(lon|long|lng|longitude|longitud|lon_wgs84|longitude_wgs84)$/i.test(c.name)) && nums.some((c) => /^(lat|latitude|latitud|lat_wgs84|latitude_wgs84)$/i.test(c.name));
     }
 
-    return { BASEMAPS, OSM, MAX_ROWS, GRID_RESOLUTIONS, GRID_ORIGIN, basemapLayer: tileLayer, overlayLayers, source, geometryColumn, coordinateColumns, mappable, mapDefault, drawable, drawableByValues, layerFor, boundaryLayer, wmsLayer, wmsSource, wmsLayers, tilesLayer, tilesSource, rasterLayer, rasterAttribution, rasterImages, defaultMap, styling, swatchColor, featuresOf, prepare, tileSource, toBlob, thumbnail, drawSvg, drawPng, heightOf, tableSvg, htmlFor, htmlCss, project };
+    return { BASEMAPS, OSM, MAX_ROWS, GRID_RESOLUTIONS, GRID_ORIGIN, basemapLayer: tileLayer, overlayLayers, source, geometryColumn, coordinateColumns, mappable, mapDefault, drawable, drawableByValues, layerFor, boundaryLayer, wmsLayer, wmsSource, wmsLayers, tilesLayer, tilesSource, rasterLayer, rasterAttribution, rasterImages, defaultMap, styling, swatchColor, featuresOf, prepare, opStyling, opSymbols, publishedStyle, tileSource, toBlob, thumbnail, drawSvg, drawPng, heightOf, tableSvg, htmlFor, htmlCss, project };
   });
 })();

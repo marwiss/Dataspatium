@@ -290,6 +290,17 @@ Därför följer teckenförklaringen föreskrifterna, och symbolerna följer god
 
 Färgvärdena är appens egna och kan ändras när Boverket eller Lantmäteriet ger ut en symbolik.
 
+#### Samma symboler utanför planvyn
+
+En översiktsplan ser likadan ut överallt där appen ritar den: *Spara som kartvy* sparar planen som ett lager med
+översiktsplanens symboler (i lagrets inställningar under *Färg efter* heter indelningen *Översiktsplanens symboler*), och kartan
+ritas med samma fyllningar, skrafferingar, streckade kanter och punktformer och samma teckenförklaring i BFS-ordning i
+Visualisera, i dashboards och presentationer, i export som SVG, PNG och PDF, i planens kartblad (Exportera) och i dokumentens
+kartor. Mark- och vattenanvändningen ritas under de andra temana och planens gräns överst, som i planvyn.
+
+En publicerad sida ritar kartan med Leaflet på en canvas, som inte kan skraffera. Där visas en skrafferad yta i stället med
+streckad kant i skrafferingens färg och en ljus fyllning, och teckenförklaringen säger det. En detaljplan ritas som förut.
+
 ### Planbeskrivningen bredvid kartan
 
 När planen har planbeskrivningens avsnitt eller leveransens filer delar kartan och planbeskrivningen på arbetsytan: kartan till
