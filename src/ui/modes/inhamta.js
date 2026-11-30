@@ -15,11 +15,11 @@
     const { h, t, i18n, replace } = base;
     const STEPS = [{ id: 'file', label: t('import.step.file') }, { id: 'options', label: t('import.step.options') }, { id: 'columns', label: t('import.step.columns') }, { id: 'done', label: t('import.step.done') }];
     const DECIMALS = [{ value: 'auto', label: t('import.decimal.auto') }, { value: 'comma', label: t('import.decimal.comma') }, { value: 'point', label: t('import.decimal.point') }];
-    const FORMATS = ['csv', 'fixed', 'excel', 'tables', 'json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'ids', 'bcf', 'datapackage', 'r', 'documents', 'images'];
+    const FORMATS = ['csv', 'fixed', 'excel', 'tables', 'json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'mif', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'ids', 'bcf', 'datapackage', 'r', 'documents', 'images'];
     /** Formats without a header-row switch (structure carries the names). */
-    const NO_HEADER = ['json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'ids', 'datapackage', 'r', 'documents', 'images'];
+    const NO_HEADER = ['json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'mif', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'ids', 'datapackage', 'r', 'documents', 'images'];
     /** Formats whose values are already typed (no decimal-separator choice). */
-    const TYPED = ['sqlite', 'access', 'shapefile', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'ids', 'datapackage', 'r', 'documents', 'images'];
+    const TYPED = ['sqlite', 'access', 'shapefile', 'mif', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'ids', 'datapackage', 'r', 'documents', 'images'];
     /** Formats with fixed columns where one or many files become one dataset (no column step): documents, rasters and pictures. */
     const COLLECTIONS = ['documents', 'raster', 'images'];
     /** What the file picker offers: every extension of the table of formats (io/formats; tests/io.test.js keeps it with the importers). */
@@ -973,7 +973,7 @@
         // A file whose name has no extension the app knows is recognised by its contents first (io/import recognise, F83 a), after
         // a shapefile's parts have gone with its .shp (io/importers/shapefile bundle: a .prj is no text document); the files of an
         // archive package keep their paths, which its checksums name (io/import sortFiles reads the rest).
-        if (!D.require('io/importers/plan-archive').isPackage(list)) list = await Promise.all(D.require('io/importers/shapefile').bundle(Array.from(list)).map((f) => services.importer.recognise(f)));
+        if (!D.require('io/importers/plan-archive').isPackage(list)) list = await Promise.all(D.require('io/importers/mif').bundle(D.require('io/importers/shapefile').bundle(Array.from(list))).map((f) => services.importer.recognise(f)));
         // A form or rows from the field are not a table to read: they go where bundles go.
         if (list.length === 1 && /\.(insamling|formular)\.zip$/i.test(list[0].name)) { await D.require('ui/share/bundle').receiveFile(ctx, list[0]); return; }
         // A QGIS project (with or without its data files) becomes a map view, not a dataset; the map view belongs to BIM och GIS.
@@ -1246,6 +1246,14 @@
         if (sense) left.appendChild(sense);
         // A coordinate system the app cannot convert: said before the import (the places would otherwise land in the wrong place).
         if (p && p.crsUnknown) left.appendChild(h('p', { class: 'dm-error dm-small', 'data-import-crs-unknown': '', text: t('import.crs.unknown', { crs: p.crsUnknown }) }));
+        // A file whose coordinate system the app does not know by its name (a MIF's CoordSys): the person says which it is.
+        if (p && p.crsAsk) {
+          const sel = /** @type {any} */ (h('dm-select', { label: t('import.crs.ask'), help: t('import.crs.ask.help', { text: p.crsAsk.text || '–' }), 'data-import-crs-ask': '' }));
+          sel.options = [{ value: '4326', label: 'WGS 84', group: 'WGS 84' }].concat(D.require('data/geo').SYSTEMS);
+          sel.value = String(wiz.options.crs || '3006');
+          sel.addEventListener('change', () => { wiz.options.crs = sel.value; schedulePreview(); });
+          left.appendChild(sel);
+        }
         // Lantmäteriet's reference objects of several plans are a map of the plans, not one plan (as an API answer of many, FU-3230).
         if (p && p.planMany) left.appendChild(h('p', { class: 'dm-help dm-small', 'data-plan-many-file': String(p.planMany), text: t('plan.many.file', { n: i18n.formatNumber(p.planMany) }) }));
         const collection = COLLECTIONS.includes(wiz.options.format);

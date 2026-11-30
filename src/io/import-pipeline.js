@@ -8,11 +8,11 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/import-pipeline', ['io/import', 'io/importers/csv', 'io/importers/excel', 'io/importers/json', 'io/importers/xml', 'io/importers/sqlite', 'io/importers/r-formats', 'io/importers/shapefile', 'io/importers/fixed-width', 'io/importers/tables', 'io/importers/geo', 'io/importers/gml', 'io/importers/cityjson', 'io/importers/landxml', 'io/importers/fgb', 'io/importers/osm', 'io/importers/citygml', 'io/importers/ids', 'io/importers/access', 'io/importers/documents', 'io/importers/images', 'io/importers/raster', 'io/importers/detaljplan', 'io/importers/graph', 'io/importers/model', 'io/importers/mesh', 'io/importers/plan-delivery', 'io/sniff', 'data/plan-delivery', 'data/plan', 'data/types', 'data/datasets', 'platform/tier'], (thin, csv, excel, json, xml, sqliteImp, rFormats, shapefile, fixedWidth, tables, geo, gml, cityjson, landxml, fgb, osm, citygml, idsImp, access, documents, images, raster, detaljplanImp, graphImp, modelImp, meshImp, deliveryImp, sniffer, delivery, plan, types, datasets, tier) => {
+  D.define('io/import-pipeline', ['io/import', 'io/importers/csv', 'io/importers/excel', 'io/importers/json', 'io/importers/xml', 'io/importers/sqlite', 'io/importers/r-formats', 'io/importers/shapefile', 'io/importers/fixed-width', 'io/importers/tables', 'io/importers/geo', 'io/importers/gml', 'io/importers/cityjson', 'io/importers/landxml', 'io/importers/fgb', 'io/importers/osm', 'io/importers/citygml', 'io/importers/ids', 'io/importers/mif', 'io/importers/access', 'io/importers/documents', 'io/importers/images', 'io/importers/raster', 'io/importers/detaljplan', 'io/importers/graph', 'io/importers/model', 'io/importers/mesh', 'io/importers/plan-delivery', 'io/sniff', 'data/plan-delivery', 'data/plan', 'data/types', 'data/datasets', 'platform/tier'], (thin, csv, excel, json, xml, sqliteImp, rFormats, shapefile, fixedWidth, tables, geo, gml, cityjson, landxml, fgb, osm, citygml, idsImp, mif, access, documents, images, raster, detaljplanImp, graphImp, modelImp, meshImp, deliveryImp, sniffer, delivery, plan, types, datasets, tier) => {
     // Documents go before the table-in-document importer: a Word or Markdown file is a document unless "tables" is chosen.
     // A TIFF is a raster before it is a picture (the browsers cannot draw TIFF files).
     // The plan importer never detects by extension (resolveImporter sniffs JSON heads for it); it is listed for forced formats.
-    const importers = [excel, documents, raster, images, tables, geo, gml, cityjson, landxml, fgb, osm, citygml, idsImp, json, xml, sqliteImp, access, shapefile, rFormats, fixedWidth, csv, detaljplanImp, graphImp, modelImp, meshImp];
+    const importers = [excel, documents, raster, images, tables, geo, gml, cityjson, landxml, fgb, osm, citygml, idsImp, mif, json, xml, sqliteImp, access, shapefile, rFormats, fixedWidth, csv, detaljplanImp, graphImp, modelImp, meshImp];
     /** Importers that turn one or several files into one dataset of their own kind (documents, rasters, images). */
     const collections = [documents, raster, images];
 
@@ -80,6 +80,8 @@
         tier.guard('import:bcf');
         return D.ensure(['families'], () => D.require('io/importers/bcf'));
       }
+      // MapInfo's binary TAB (a .tab text that starts with !table, with .map, .dat and .id beside it) is not read; MIF is.
+      if (!forced && /\.tab$/i.test(file.name) && /^\s*!table/i.test(await file.slice(0, 256).text())) throw new Error(D.t('import.err.mapinfo.tab'));
       if (!forced && /\.zip$/i.test(file.name) && await D.require('io/datapackage').sniff(file)) return D.require('io/datapackage');
       // An archive package of a plan (metadata/PREMIS.xml with the plan in content/), zipped as a whole.
       if (forced === 'planarchive' || (!forced && /\.zip$/i.test(file.name) && await D.require('io/importers/plan-archive').sniff(file))) return D.require('io/importers/plan-archive');
@@ -184,11 +186,12 @@
       }
       // A shapefile's parts go with its .shp (io/importers/shapefile bundle). The other files by their contents where their names
       // say nothing; a package keeps its paths for its checksums.
-      files = await Promise.all(shapefile.bundle(files).map(recognise));
+      files = await Promise.all(mif.bundle(shapefile.bundle(files)).map(recognise));
       for (const file of files) {
         if (JUNK.test(file.name)) continue;
         if (!importers.some((i) => i.detect(file)) && !(await D.require('io/datapackage').sniff(file))) { skipped.push(file); continue; }
-        const importer = await resolveImporter(file);
+        let importer;
+        try { importer = await resolveImporter(file); } catch (err) { D.log('import', err); skipped.push(file); continue; }
         if (importer.collection) {
           if (!collected.has(importer.id)) collected.set(importer.id, { importer: importer.id, collection: true, files: [] });
           collected.get(importer.id).files.push(file);
