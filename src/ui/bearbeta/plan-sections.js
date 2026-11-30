@@ -67,10 +67,12 @@
     /**
      * The plan view's text and files.
      * @param {any} ctx shell context
-     * @param {{mark: (ids: string[], section: any|null) => void, shown: () => void, changed: () => void, nameOf?: (id: string) => string, editor?: any}} options
+     * @param {{mark: (ids: string[], section: any|null) => void, shown: () => void, changed: () => void, nameOf?: (id: string) => string, editor?: any,
+     *   themeOf?: (ids: string[]) => ({id: string, label: string, order: number, swatch?: Element}|null)}} options
      *   `mark` marks the objects on the map and fits the view to them, `shown` tells that the map's size changed, `changed` that
      *   the plan changed, `nameOf` an object's name for the lists; `editor` (ui/bearbeta/plan-edit) adds its buttons to the
-     *   sections in edit mode and keeps the plan description when the plan has no sections yet
+     *   sections in edit mode and keeps the plan description when the plan has no sections yet; `themeOf` the theme most of the
+     *   objects belong to, under which the text lists a ställningstagande
      */
     function create(ctx, options) {
       const { ui } = ctx;
@@ -168,13 +170,39 @@
         const rest = st.sections.filter((s) => !whole.has(s.avsnitt));
         const statements = rest.filter(isStatement);
         const others = rest.filter((s) => !isStatement(s));
-        const block = (k, list, attrs) => (list.length ? h('section', Object.assign({ class: 'dm-stack-sm dm-plan-sections-block' }, attrs), h('h3', { text: `${t(k)} (${i18n.formatNumber(list.length)})` }), list.map(article)) : null);
+        const block = (k, list, attrs, body) => (list.length ? h('section', Object.assign({ class: 'dm-stack-sm dm-plan-sections-block' }, attrs), h('h3', { text: `${t(k)} (${i18n.formatNumber(list.length)})` }), body || list.map(article)) : null);
         return h('div', { class: 'dm-plan-text', 'data-plan-text': '' },
           editor ? editor.textHead() : null,
           !st.sections.length ? h('p', { class: 'dm-help', text: t('plan.edit.section.empty') }) : null,
           st.whole.length ? h('section', { class: 'dm-card dm-stack-sm', 'data-plan-whole': '' }, h('h3', { text: t('plan.sections.whole') }), st.whole.map(article)) : null,
-          block('plan.sections.statements', statements, { 'data-plan-statements': '' }),
+          block('plan.sections.statements', statements, { 'data-plan-statements': '' }, byTheme(statements)),
           block('plan.sections.others', others, { 'data-plan-others': '' }));
+      }
+      /**
+       * The ställningstaganden under the themes of their areas (B-95), in the legend's order, when the view tells the themes
+       * (`themeOf`): each under the theme most of its areas belong to, those without areas last; null keeps them in one list.
+       * @param {any[]} list @returns {HTMLElement[]|null}
+       */
+      function byTheme(list) {
+        if (!options.themeOf || !list.length) return null;
+        const groups = new Map();
+        for (const s of list) {
+          const th = options.themeOf(st.objects.get(s.avsnitt) || []);
+          const k = th ? th.id : '';
+          if (!groups.has(k)) groups.set(k, { th, items: [] });
+          groups.get(k).items.push(s);
+        }
+        if (!Array.from(groups.keys()).some(Boolean)) return null;
+        const ordered = Array.from(groups.values()).sort((a, b) => (a.th ? a.th.order : 1e9) - (b.th ? b.th.order : 1e9));
+        return ordered.map((g) => h('div', { class: 'dm-stack-sm dm-plan-theme', 'data-plan-theme': g.th ? g.th.id : '' },
+          h('p', { class: 'dm-plan-theme-head', role: 'heading', 'aria-level': '4' }, g.th && g.th.swatch ? g.th.swatch : null, h('span', { text: g.th ? g.th.label : t('op.text.unthemed') })),
+          g.items.map(article)));
+      }
+      /** The ställningstaganden that concern rows, each once, in document order (the legend lists them per theme). @param {any[]} rows */
+      function statementsFor(rows) {
+        const found = new Map();
+        for (const r of rows || []) for (const e of st.byObject.get(key(r && r.objektid)) || []) if (isStatement(e.s)) found.set(e.s.dokument + '\u0000' + e.s.avsnitt, e.s);
+        return Array.from(found.values()).sort((a, b) => (a.ordning || 0) - (b.ordning || 0));
       }
       /** Mark a section as the current one in the text. */
       function markCurrent(avsnitt) {
@@ -328,7 +356,7 @@
       }
 
       function destroy() { seq++; tabs = null; panes = null; split = null; }
-      return { mount, showTab, reveal, choose, clear, forObject, forObjects, chosenBlock, textPane, add, relink: relinkPlan, destroy, state: st, get tab() { return st.tab; }, get split() { return split; } };
+      return { mount, showTab, reveal, choose, clear, forObject, forObjects, statementsFor, chosenBlock, textPane, add, relink: relinkPlan, destroy, state: st, get tab() { return st.tab; }, get split() { return split; } };
     }
 
     return { STATEMENT_UUID, ROLES, SPLIT_SETTING, delivery, isStatement, openFile, create };

@@ -74,7 +74,7 @@
     const OP_USE_COLORS = {
       'bostadsbebyggelse': '#ffffce', 'funktionsblandad bebyggelse': '#dabf8c', 'service': '#ffbce1', 'verksamheter': '#d1b6e1', 'teknisk infrastruktur': '#d9d9d9',
       'grönområde': '#b2ec40', 'natur- och kulturlandskap': '#deffce', 'friluftsliv och rekreation': '#8dc88b', 'jordbruk': '#e8dac0', 'skogsbruk': '#5a9c6e', 'renskötsel': '#d7c3a4',
-      'landsbygd': '#efe3c8', 'vatten': '#a5dafb', 'vattenbruk': '#80c3bd', 'fiske': '#6aa5cf', 'sjöfart': '#5f8fbf', 'energiproduktion': '#ffcb83', 'vägtrafik': '#e9e9e9', 'järnväg': '#8c8f94',
+      'landsbygd': '#efe3c8', 'vatten': '#a5dafb', 'vattenbruk': '#80c3bd', 'fiske': '#6aa5cf', 'yrkesfiske': '#6aa5cf','sjöfart': '#5f8fbf', 'energiproduktion': '#ffcb83', 'vägtrafik': '#e9e9e9', 'järnväg': '#8c8f94',
       'luftfart': '#c4c7cb', 'annan mark- och vattenanvändning': '#f0b9d0',
     };
 

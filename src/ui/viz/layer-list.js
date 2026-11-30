@@ -30,7 +30,8 @@
      * @typedef {{mark: Mark, color: string, fill: string|null, dash: string|null, shape: string, weight: number, fillOpacity: number,
      *   colors?: string[], byRow?: (row: any) => (string|null), planMap?: boolean}} LayerSymbol
      * @typedef {{key: string, group: string, groupLabel: string, label: string, count: number, mark: Mark, title?: string,
-     *   symbol?: Partial<LayerSymbol>, categories?: Array<{label: string, color: string}>, rows?: any[]}} LayerInfo
+     *   symbol?: Partial<LayerSymbol>, categories?: Array<{label: string, color: string}>, rows?: any[], swatch?: () => Element}} LayerInfo
+     * `swatch` makes a layer's own swatch for the list (a comprehensive plan's, painted as its map paints it: viz/op-symbols).
      */
 
     /**
@@ -269,7 +270,7 @@
         sw.addEventListener('change', () => setVisible([l.key], sw.checked));
         const sym = syms.get(l.key);
         return h('li', { class: 'dm-layer-item', 'data-layer-key': l.key },
-          sym ? swatch(sym) : h('span', { class: 'dm-layer-swatch' }), sw,
+          l.swatch ? l.swatch() : sym ? swatch(sym) : h('span', { class: 'dm-layer-swatch' }), sw,
           h('span', { class: 'dm-layer-count', text: i18n.formatNumber(l.count) }),
           btn(t('layers.only'), 'eye', t('layers.only.hint', { name: l.label }), { 'icon-only': true, variant: 'ghost', 'data-layer-only': l.key }, () => only(l.key)));
       }

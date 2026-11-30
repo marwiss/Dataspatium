@@ -3,20 +3,18 @@
 /**
  * The layers of a plan for its map and its list (ui/viz/layer-list): a comprehensive plan delivered as GeoPackages has one layer
  * per source layer, grouped per file (the rows' `lager` and `fil`); an older plan without them has one per theme, and a detailed
- * plan one per object type, in one group named after the dataset. Boverket's colours go first wherever it gives one (F108, by
- * data/plan.boverketColor): a layer whose rows all have one is drawn row by row with a legend entry per category and colour (land
- * use with its area per use), a layer where only some rows have one draws those in their colour and the rest as the layer, and a
- * layer without any keeps its own symbol. The plan boundary and the areas are outlines, a detailed plan's object types are drawn
- * as on the plan map (dpSymbol), and every other layer gets its own colour from the palette there.
+ * plan one per object type, in one group named after the dataset. A comprehensive plan's layers are listed in the legend's order
+ * (BFS 2024:2) with the swatch of viz/op-symbols that most of their rows are drawn in; the map and the legend draw each row in its
+ * own (B-95), a colour name it carries first (F108). A detailed plan's object types are drawn as on the plan map (dpSymbol), its
+ * uses in Boverket's colours row by row (data/plan.boverketColor) with a legend entry per category and colour.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/plan-layers', ['ui/base', 'data/plan', 'data/geo', 'ui/viz/layer-list', 'viz/theme'], (base, plan, geo, layerList, theme) => {
+  D.define('ui/bearbeta/plan-layers', ['ui/base', 'data/plan', 'data/geo', 'ui/viz/layer-list', 'viz/theme', 'viz/op-symbols'], (base, plan, geo, layerList, theme, opSymbols) => {
     const { t, i18n } = base;
     /** Between a file's name and its layer's name in a layer's key. */
     const SEP = '::';
-    const USE = 'markochvattenanvandning';
     /** The plan map's outlines of a detailed plan's object types other than use (as drawn before the layer list). */
     const OUTLINE_STYLES = {
       planomrade: { color: '#111111', weight: 3, dashArray: null, fillOpacity: 0 },
@@ -47,16 +45,21 @@
     const fileName = (fil) => String(fil || '').split(/[\\/]/).pop() || String(fil || '');
 
     /**
-     * The symbols a comprehensive plan's layers bring: Boverket's colours per row for land use, the plan boundary and the areas
-     * as outlines in the text's colours; null for a layer that takes its colour from the palette.
-     * @param {string} tema
+     * The symbol a comprehensive plan's layer shows in the list: the one of viz/op-symbols that most of its rows are drawn in (the
+     * map and the legend draw each row in its own), with its swatch painted as the map paints it.
+     * @param {any[]} rows @param {string} mark
      */
-    function opSymbol(tema) {
-      const tk = theme.tokens();
-      if (tema === USE) return { mark: 'polygon', color: tk.muted, weight: 1, fill: null, fillOpacity: 0.6, byRow: (r) => plan.opFillOf(r) };
-      if (tema === 'plangeometri') return { mark: 'polygon', color: tk.text, weight: 2.5, fill: null, fillOpacity: 0, edgeOnly: true };
-      if (tema === 'omrade') return { mark: 'polygon', color: tk.muted, weight: 1, dash: '6 4', fill: null, fillOpacity: 0 };
-      return null;
+    function opLayerSymbol(rows, mark) {
+      const count = new Map();
+      let best = null;
+      for (const r of rows) {
+        const sym = opSymbols.symbolOf(r, mark);
+        const n = (count.get(sym.key) || 0) + 1;
+        count.set(sym.key, n);
+        if (!best || n > best.n) best = { sym, n };
+      }
+      const sym = best ? best.sym : opSymbols.symbolOf({ tema: 'annan' }, mark);
+      return { sym, symbol: { mark, color: sym.stroke, fill: sym.fill, fillOpacity: sym.fill ? 1 : 0, weight: sym.width, dash: sym.dash ? sym.dash.join(' ') : null, shape: sym.shape, edgeOnly: sym.edgeOnly } };
     }
     /**
      * A detailed plan's object type drawn as on the plan map: uses filled with Boverket's colours, the rest as outlines, strokes
@@ -136,18 +139,17 @@
         layers = Array.from(byKey.values()).map((l) => {
           const tema = l.fil !== null ? themeOf(l.rows, l.lager) : l.key;
           const mark = layerList.markOfRows(l.rows, geometryOf);
-          const out = { key: l.key, group: l.fil !== null ? l.fil : '', groupLabel: l.fil !== null && l.fil ? fileName(l.fil) : options.name, label: (tema && themeLabel(tema)) || l.lager || l.key, title: l.lager || '', count: l.rows.length, mark, rows: l.rows, tema, symbol: opSymbol(tema) || undefined };
-          if (tema === USE) out.categories = plan.areasByUse(l.rows, 'oversiktsplan').map((e) => ({ label: `${e.label} · ${i18n.formatNumber(Math.round(e.area / 10000))} ha`, color: e.color }));
-          return out;
+          const own = opLayerSymbol(l.rows, mark);
+          return { key: l.key, group: l.fil !== null ? l.fil : '', groupLabel: l.fil !== null && l.fil ? fileName(l.fil) : options.name, label: (tema && themeLabel(tema)) || l.lager || l.key, title: l.lager || '', count: l.rows.length, mark, rows: l.rows, tema, opGroup: own.sym.group, symbol: own.symbol, swatch: () => opSymbols.swatch(own.sym, 24, 16) };
         });
         // Two layers of one file with the same theme (a theme's areas, lines and points) say which they are.
         const twice = layers.filter((l) => layers.some((x) => x !== l && x.group === l.group && x.label === l.label));
         for (const l of twice) l.label = `${l.label} (${t('layers.mark.' + l.mark)})`;
-        // Files in the order they come; in each, land use first, then areas, lines and points, by name.
+        // Files in the order they come; in each, the legend's order of BFS 2024:2 (viz/op-symbols), then areas, lines and points, by name.
         const files = Array.from(new Set(layers.map((l) => l.group)));
-        layers.sort((a, b) => files.indexOf(a.group) - files.indexOf(b.group) || (a.tema === USE ? -1 : 0) - (b.tema === USE ? -1 : 0) || RANK[a.mark] - RANK[b.mark] || a.label.localeCompare(b.label, 'sv'));
+        layers.sort((a, b) => files.indexOf(a.group) - files.indexOf(b.group) || opSymbols.orderOf(a.opGroup) - opSymbols.orderOf(b.opGroup) || RANK[a.mark] - RANK[b.mark] || a.label.localeCompare(b.label, 'sv'));
       }
-      for (const l of layers) boverket(l, slag);
+      if (slag === 'detaljplan') for (const l of layers) boverket(l, slag);
       return layers;
     }
 

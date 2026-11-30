@@ -3,7 +3,8 @@
 /**
  * Tests for a detailed plan's map symbols after BFS 2020:6 (B-90, PLAN 19): the boundaries with their hierarchy (data/plan-geometry),
  * the line types, patterns and blocks drawn by one function for the map and the list (viz/plan-symbols), and the designations
- * placed all or none with leader lines (viz/plan-labels, B-85, B-85.1). No map library; own test data only.
+ * placed all or none with leader lines (viz/plan-labels, B-85, B-85.1), and a comprehensive plan's symbols and legend groups
+ * (viz/op-symbols, B-95). Own test data only.
  */
 (function () {
   'use strict';
@@ -153,5 +154,88 @@
     const narrow = [{ id: 'u', ids: ['u'], block: { rows: ['u₁'] }, rings: sq(50, 0, 52, 100), anchor: [51, 50], area: 200, box: [50, 0, 52, 100] }];
     const res = labels.place(labels.candidates(narrow, (c) => [c[0] * 3, 300 - c[1] * 3], { w: 300, h: 300 }), { w: 300, h: 300 });
     assert.ok(res.ok && res.leaders === 1 && res.placed[0].leader, 'a leader line');
+  });
+
+  // ---- a comprehensive plan's symbols (viz/op-symbols, B-95) ----------------------------------------------------------------
+  const op = D.require('viz/op-symbols');
+  const planData = D.require('data/plan');
+  const C = D.require('data/plan-catalog').COLORS;
+  const box = (x) => JSON.stringify({ type: 'Polygon', coordinates: [[[x, 59], [x + 0.01, 59], [x + 0.01, 59.01], [x, 59.01], [x, 59]]] });
+  const row = (o) => Object.assign({ objektid: '', tema: '', innehallstyp: '', namn: '', anvandningsstatus: '', farg: '', lager: '', egenskaper: '', geometrityp: 'Polygon', geometri: box(15) }, o);
+
+  test('op symbols: each category of the ÖP model gets its group and symbol: land use filled and hatched when new, national interests hatched by kind, the themes as overlays, the boundary as an edge', async (assert) => {
+    const use = op.symbolOf(row({ tema: 'markochvattenanvandning', innehallstyp: 'Bostadsbebyggelse', anvandningsstatus: 'Pågående' }));
+    assert.deepEqual([use.group, use.fill, use.hatch, use.planned], ['markochvattenanvandning', planData.OP_USE_COLORS.bostadsbebyggelse, null, false], 'housing in its colour, solid');
+    const nu = op.symbolOf(row({ tema: 'markochvattenanvandning', innehallstyp: 'Bostadsbebyggelse', anvandningsstatus: 'Ny' }));
+    assert.ok(nu.fill === use.fill && nu.hatch === 'back' && nu.planned && nu.key !== use.key && nu.label.endsWith(t('op.legend.planned')), 'new housing hatched over the same colour, its own entry');
+    const natur = op.symbolOf(row({ tema: 'riksintressen', innehallstyp: 'Naturvård' }));
+    const kultur = op.symbolOf(row({ tema: 'riksintressen', innehallstyp: 'Kulturmiljövård' }));
+    assert.ok(natur.hatch === 'back' && !natur.fill && natur.stroke !== kultur.stroke && natur.hatchColor === natur.stroke, 'national interests hatched, a colour per kind');
+    const own = op.symbolOf(row({ tema: 'riksintressenop', innehallstyp: 'Naturvård' }));
+    assert.ok(own.hatch === 'fwd' && own.dash && own.stroke === natur.stroke, 'the municipality\'s position on it: the other hatch, a dashed edge, the same colour');
+    assert.equal(op.symbolOf(row({ tema: 'lis', innehallstyp: 'LIS' })).hatch, 'cross', 'LIS cross-hatched');
+    const flood = op.symbolOf(row({ tema: 'klimatrelateradrisk', innehallstyp: 'Risk för översvämning' }));
+    const slide = op.symbolOf(row({ tema: 'klimatrelateradrisk', innehallstyp: 'Risk för skred' }));
+    assert.ok(flood.hatch === 'horiz' && slide.hatch === 'back' && flood.stroke !== slide.stroke, 'flooding and landslides apart');
+    const edge = op.symbolOf(row({ tema: 'plangeometri' }));
+    assert.ok(edge.edgeOnly && !edge.fill && !edge.hatch && edge.stroke === '#000000' && edge.dash, 'the plan boundary a black dash-dot edge');
+    // A colour name the row carries goes first (F108); lines and points take the colour, points their group's shape.
+    assert.equal(op.symbolOf(row({ tema: 'riksintressen', innehallstyp: 'Naturvård', farg: 'Gul' })).stroke, C.gul, 'farg first');
+    const line = op.symbolOf(row({ tema: 'utvecklingsinriktning', innehallstyp: 'Grön- och blåstruktur', geometrityp: 'LineString' }));
+    assert.ok(line.mark === 'line' && !line.hatch && line.width >= 2.5, 'a development line');
+    const pt = op.symbolOf(row({ tema: 'riksintressen', innehallstyp: 'Friluftsliv', geometrityp: 'Point' }));
+    assert.ok(pt.mark === 'point' && pt.shape === 'square' && pt.fill === pt.stroke, 'a national interest point as a square');
+    return 'ok';
+  });
+
+  test('op symbols: layers of other names are mapped to the ÖP model by their words, and what stays unknown is an outline of its own', async (assert) => {
+    const props = (o) => JSON.stringify(o);
+    const g = (o) => { const s = op.symbolOf(row(o)); return [s.group, s.category]; };
+    assert.deepEqual(g({ tema: 'sammanhangandebostadsbebyggelse', lager: 'sammanhangande_bostadsbebyggelse', innehallstyp: 'sammanhangande_bostadsbebyggelse' }), ['markochvattenanvandning', 'bostadsbebyggelse']);
+    assert.deepEqual(g({ tema: 'mangfunktionellbebyggelse', lager: 'mangfunktionell_bebyggelse' }), ['markochvattenanvandning', 'funktionsblandad bebyggelse']);
+    assert.deepEqual(g({ tema: 'verksamheter', lager: 'verksamheter', egenskaper: props({ kategori: 'Verksamheter' }) }), ['markochvattenanvandning', 'verksamheter']);
+    assert.deepEqual(g({ tema: 'vatten', lager: 'vatten' }), ['markochvattenanvandning', 'vatten']);
+    assert.equal(g({ tema: 'riskklimat', lager: 'risk_klimat', egenskaper: props({ kategori: 'Översvämning' }) })[0], 'klimatrelateradrisk');
+    assert.equal(op.symbolOf(row({ tema: 'riskklimat', lager: 'risk_klimat', egenskaper: props({ kategori: 'Översvämning' }) })).hatch, 'horiz', 'flooding from its category');
+    assert.equal(g({ tema: 'riksintresse', lager: 'riksintresse', innehallstyp: 'Riksintresse naturvård' })[0], 'riksintressen');
+    assert.equal(g({ tema: 'utvecklingsinriktning', lager: 'utvecklingsinriktning' })[0], 'utvecklingsinriktning');
+    assert.equal(op.groupOf(row({ tema: 'xyz', lager: 'lager_xyz' })), 'annan', 'unknown');
+    assert.equal(op.symbolOf(row({ tema: 'markochvattenanvandning', innehallstyp: 'Fiske' })).category, 'yrkesfiske', 'the catalogue 2.3 name of fiske');
+    return 'ok';
+  });
+
+  test('op symbols: the legend groups in the order of BFS 2024:2, land uses built-up to water, and its swatch paints what the map draws', async (assert) => {
+    const rows = [
+      row({ tema: 'konsekvenser', innehallstyp: 'Miljökonsekvenser' }),
+      row({ tema: 'markochvattenanvandning', innehallstyp: 'Vatten' }),
+      row({ tema: 'markochvattenanvandning', innehallstyp: 'Bostadsbebyggelse' }),
+      row({ tema: 'markochvattenanvandning', innehallstyp: 'Bostadsbebyggelse', anvandningsstatus: 'Ny' }),
+      row({ tema: 'markochvattenanvandning', innehallstyp: 'Grönområde' }),
+      row({ tema: 'riksintressen', innehallstyp: 'Naturvård' }),
+      row({ tema: 'utvecklingsinriktning', innehallstyp: 'Bebyggelsestruktur' }),
+      row({ tema: 'lansstyrelsensinvandning', innehallstyp: 'Invändning riksintresse' }),
+      row({ tema: 'plangeometri' }),
+      row({ tema: 'markochvattenanvandning', innehallstyp: 'Bostadsbebyggelse' }),
+    ];
+    const lg = op.legend(rows);
+    assert.deepEqual(lg.map((g) => g.id), ['utvecklingsinriktning', 'markochvattenanvandning', 'riksintressen', 'lansstyrelsensinvandning', 'konsekvenser', 'plangeometri'], 'the regulation\'s order, the boundary last');
+    const uses = lg[1].entries;
+    assert.deepEqual(uses.map((e) => e.sym.category + (e.sym.planned ? ' ny' : '')), ['bostadsbebyggelse', 'bostadsbebyggelse ny', 'grönområde', 'vatten'], 'built-up first, new after the same use, water last');
+    assert.equal(uses[0].rows.length, 2, 'one entry for the two housing areas');
+    assert.equal(lg[1].law, '3 kap. 3 §');
+    // The swatch paints the fill the map fills with, and the hatch the map hatches with (the same tile).
+    const sw = op.swatch(uses[0].sym);
+    const px = sw.getContext('2d').getImageData(Math.round(sw.width / 2), Math.round(sw.height / 2), 1, 1).data;
+    const hex = '#' + [px[0], px[1], px[2]].map((x) => x.toString(16).padStart(2, '0')).join('');
+    assert.equal(hex, uses[0].sym.fill, 'the swatch\'s fill');
+    assert.equal(op.swatch(uses[1].sym).getAttribute('data-op-hatch'), 'back', 'the new use hatched');
+    const ol = await D.require('viz/ol').ensure();
+    const ctx = document.createElement('canvas').getContext('2d');
+    const styles = op.olStyles(ol, uses[1].sym, { ctx, ratio: 1, basemap: false });
+    assert.ok(styles.length === 2 && styles[1].getFill().getColor() instanceof CanvasPattern && styles[1].getStroke().getColor() === uses[1].sym.stroke, 'the map: the fill, then the hatch with the edge');
+    assert.equal(styles[0].getFill().getColor(), 'rgba(' + [1, 3, 5].map((i) => parseInt(uses[1].sym.fill.slice(i, i + 2), 16)).join(',') + ',1)', 'solid on the paper');
+    const edge = op.olStyles(ol, lg[5].entries[0].sym, { ctx, ratio: 1, basemap: false });
+    assert.ok(!edge[0].getFill(), 'the boundary has no fill to be clicked');
+    return 'ok';
   });
 })();

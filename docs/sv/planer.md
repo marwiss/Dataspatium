@@ -162,9 +162,9 @@ beteckningarna.
 
 Varje rubrik och varje kategori fälls ut och in för sig. Klicka på en bestämmelse, så markeras dess områden på kartan.
 
-En översiktsplan ritas lager för lager: mark- och vattenanvändningen fylld per innehållstyp med Boverkets färger, övriga
-lager i Boverkets färger där planen anger dem och annars med var sin färg (se [Lagren](#lagren)). Teckenförklaringen i
-inspektören visar arean per mark- och vattenanvändning.
+En översiktsplan ritas med översiktsplanens egna symboler: mark- och vattenanvändningen fylld per användning, ny eller ändrad
+användning skrafferad, riksintressen och övriga teman som skrafferade eller streckade ytor ovanpå, och planens gräns överst (se
+[Teckenförklaringen och kartans symboler](#teckenförklaringen-och-kartans-symboler)).
 
 Linjer (utfartsförbud, stängsel, utvecklingsinriktningar) och punkter (till exempel markens höjd) ritas som de är. En
 bestämmelse som är begränsad i höjd ritas med sitt fotavtryck, och inspektören visar höjden i planens höjdsystem (RH 2000 i planer till NGP): underkant,
@@ -220,17 +220,66 @@ källagret har ett lager per tema. Varje lager har en växel, sitt antal objekt 
 - Har planen fler än tolv lager finns ett filter som smalnar av listan på lagrets eller filens namn.
 - Vilka lager som är dolda sparas per datamängd och gäller igen när du kommer tillbaka till planen, också efter en omladdning.
 
-Symbolerna skiljer lagren åt. Boverkets färger går alltid först, i nya och äldre planer och för alla teman och objekttyper:
-mark- och vattenanvändningen behåller Boverkets färger per användning, så att markanvändningskartan ser ut som Boverkets,
-och ett objekt vars rad anger en färg (kolumnen `farg`, med Planbestämmelsekatalogens färgnamn) ritas i den. Har alla objekt
-i ett lager en färg ritas lagret objekt för objekt och teckenförklaringen visar en rad per kategori och färg; har bara några
-en färg ritas de i sin färg och resten i lagrets egen. Ytor fylls med färgen, linjer och konturer ritas i den. En detaljplan
-ritas som förut: användningarna i Boverkets färger och övriga bestämmelser som plankartans konturer. Planens gräns är en
-mörk kontur och områdena en streckad. Övriga lager får var sin färg ur appens färgblindsäkra palett: ytor fylls och har
-kontur, linjer ritas som linjer (streckade när två linjelager annars skulle få samma färg) och punkter med en egen
-markörform (cirkel, kvadrat, triangel eller romb). Teckenförklaringen i inspektören visar bara de lager som visas,
-grupperade som listan och med samma symboler, och mark- och vattenanvändningen med sina användningar och deras area i
-hektar.
+Lagren står i samma ordning som teckenförklaringen, fil för fil, och symbolen vid ett lager är den som de flesta av dess objekt
+ritas med. Varje objekt ritas med sin egen kategoris symbol.
+
+### Teckenförklaringen och kartans symboler
+
+*Teckenförklaring* i inspektören är uppställd som på en tryckt plankarta. Grupperna står i den ordning som Boverkets föreskrifter
+om översiktsplan har (BFS 2024:2 med ändringen BFS 2025:15, 3 kap. 2–7 §§): utvecklingsinriktning, mark- och vattenanvändning,
+riksintressen (och kommunens ställningstagande till dem), miljökvalitetsnormer, övriga förhållanden av väsentlig betydelse,
+bostadsförsörjning, mål, planer och program, LIS, särskilt värdefulla byggnadsverk och bebyggelseområden, klimatrelaterade
+risker, avvikelse från regionplan, mellankommunala och regionala intressen, länsstyrelsens invändningar och konsekvenser.
+Därefter kommer områden, underlag, övrigt och planens gräns.
+
+- Varje kategori har samma symbol som i kartan: rutan i teckenförklaringen ritas av samma funktion och med samma mönster som
+  kartan. Antalet står efter namnet, och för mark- och vattenanvändning även arean i hektar.
+- Mark- och vattenanvändningen står i ordningen bebyggelse, infrastruktur, grönt, landsbygd och vatten. Ny eller ändrad
+  användning (fältet användningsstatus) står efter samma användning.
+- Klicka på en kategori för att välja dess områden i kartan. Inspektören visar då områdenas ställningstaganden.
+- Under varje grupp listas de ställningstaganden som gäller gruppens områden. Klicka på ett, så markeras dess områden i kartan och
+  texten visas bredvid.
+- Bara det som visas i kartan står i teckenförklaringen. Döljer du ett lager försvinner dess kategorier.
+- Varje grupp fälls ut och in för sig, och det sparas i webbläsaren.
+
+Symbolerna:
+
+| Innehåll | Symbol |
+|---|---|
+| Mark- och vattenanvändning | Fylld yta per användning: bostäder gult, funktionsblandad bebyggelse brunt, service rosa, verksamheter lila, teknisk infrastruktur och vägar grått, grönområden och natur grönt, jordbruk och landsbygd beige, vatten blått. Samma nyanser som detaljplanernas användningar där de motsvarar varandra. Tunn grå gräns. |
+| Ny eller ändrad användning | Samma färg med diagonal skraffering i en mörkare ton. |
+| Utvecklingsinriktning | Skrafferad yta eller kraftig linje: bebyggelsestruktur tegelröd, grön- och blåstruktur grön, kommunikation mörkgrå. |
+| Riksintressen | Skraffering snett nedåt med heldragen kant, en färg per slag: naturvård grön, Natura 2000 blågrön, friluftsliv gulgrön, kulturmiljövård brun, kommunikationer blågrå, energi orange, totalförsvaret mörkröd och så vidare. Punkter som kvadrater. |
+| Kommunens ställningstagande till riksintresse | Samma färg, skraffering snett uppåt och streckad kant. |
+| Övriga teman | Var sitt mönster och sin färg: miljökvalitetsnormer vågrätt, övriga förhållanden prickar, bostadsförsörjning lodrätt, LIS korsskraffering, särskilt värdefulla miljöer brun skraffering, översvämning blå vågrät, ras, skred och erosion röd och orange. Mål, planer och program, avvikelse från regionplan, mellankommunala intressen och konsekvenser som streckade kanter. |
+| Länsstyrelsens invändningar | Röd korsskraffering med kraftig kant. |
+| Planens gräns | Svart streck-punktlinje överst. |
+
+Bär ett objekt ett färgnamn (kolumnen `farg`, med Planbestämmelsekatalogens färgnamn) ritas det i den färgen med sin kategoris
+mönster. Planer i en annan modell, med lager som `sammanhangande_bostadsbebyggelse`, `risk_klimat` eller `riksintresse`, får
+sina kategorier ur orden i lagrets namn, innehållstypen och ett fält `kategori`. Det som inte känns igen ritas som en streckad
+kontur under *Övrigt*. Plankartan är papper: symbolerna har samma färger i ljust och mörkt tema och vid utskrift, och över en
+bakgrundskarta görs fyllningarna halvgenomskinliga.
+
+#### Varför symbolerna ser ut så här
+
+Boverket har inga färger eller symboler för översiktsplaner. ÖP-katalogen och GIS-databasmodellen innehåller inga, och den första
+ÖP-modellen sa att färgerna bara var exempel. Det som är bestämt är innehållet och ordningen: tabellerna i Boverkets föreskrifter.
+Därför följer teckenförklaringen föreskrifterna, och symbolerna följer god kartografi och vad kommunerna brukar göra:
+
+- **Officiellt:** innehållet och dess ordning i BFS 2024:2 och BFS 2025:15
+  ([Boverkets författningssamling](https://forfattningssamling.boverket.se/detaljer/BFS2024-2)), kategorierna och användningarna i
+  ÖP-katalogen ([opkatalog.boverket.se](https://opkatalog.boverket.se/), version 2.3), och att grunddragen ska framgå av en karta
+  och kommunens ställningstaganden av texten (plan- och bygglagen 3 kap. 3–5 §§, [PBL Kunskapsbanken: Översiktsplanens
+  innehåll](https://www.boverket.se/sv/PBL-kunskapsbanken/oversiktsplan/innehall/) och [Digital översiktsplan](https://www.boverket.se/sv/PBL-kunskapsbanken/oversiktsplan/digital-oversiktsplan/)).
+- **Rekommendationer:** Lantmäteriets HMK – Kartografi (utkast 2025): färger som man förknippar med det de visar, blått för vatten
+  och grönt för växtlighet, mönster som komplement till färg för läsbarhetens och tillgänglighetens skull, skraffering för planerad
+  markanvändning, linjemönster nära 45 grader och mellanrum som är bredare än linjerna.
+- **Praxis:** kommunernas digitala översiktsplaner i webbkartor, till exempel Sjöbos och Ystads (fyllda ytor för markanvändningen,
+  skraffering för ny användning och för riksintressen med en färg per slag, streckade gränser) och Kalmars (mark- och
+  vattenanvändningen med sina ställningstaganden i samma vy, ställningstagandena ämnesvis).
+
+Färgvärdena är appens egna och kan ändras när Boverket eller Lantmäteriet ger ut en symbolik.
 
 ### Planbeskrivningen bredvid kartan
 
@@ -242,7 +291,9 @@ kartan. Planbeskrivningen och *Filer* är flikar ovanför texten. Panelerna runt
 Planbeskrivningen visar avsnitten med rubrik och text:
 
 - *Gäller hela planen* överst: avsnitt som är kopplade till planen som helhet.
-- Därefter ställningstagandena (avsnittstypen Ställningstagande) och sist övriga avsnitt, som beskrivningar och konsekvenser.
+- Därefter ställningstagandena (avsnittstypen Ställningstagande), för en översiktsplan under det tema som de flesta av deras
+  områden hör till och i teckenförklaringens ordning, med temats symbol. Ställningstaganden utan områden i kartan står sist.
+- Sist övriga avsnitt, som beskrivningar och konsekvenser.
 - Texten visas alltid som text, aldrig som HTML.
 - *Visa 3 områden i kartan* (med avsnittets antal) markerar alla områden som avsnittet gäller, i accentfärgen och även om
   deras lager är dolda, och zoomar kartan till dem. Avsnittet markeras i texten, och inspektören visar det med sina områden,

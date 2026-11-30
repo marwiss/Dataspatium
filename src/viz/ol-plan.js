@@ -6,8 +6,9 @@
  * areas carry prickmark, korsmark or ringmark, and its boundaries are the BFS 2020:6 line types where data/plan-geometry puts them
  * (a lower boundary never where a higher one lies), drawn by viz/plan-symbols' own functions, the ones the list of provisions
  * draws with; the designations are placed all or none with leader lines (viz/plan-labels, B-85, B-85.1), and *Zooma in för att se
- * planens beteckningar* when they do not fit. A comprehensive plan's layers keep their symbols (ui/viz/layer-list) and its labels
- * show where they fit (FU-3235). The map has the zoom buttons with *Anpassa till alla lager* beside them, a scale, the
+ * planens beteckningar* when they do not fit. A comprehensive plan is drawn in the symbols of viz/op-symbols, the ones its legend
+ * paints (land use filled, new use hatched, national interests and the other themes as hatched or dashed overlays, the boundary on
+ * top, B-95), and its labels show where they fit (FU-3235). The map has the zoom buttons with *Anpassa till alla lager* beside them, a scale, the
  * attribution and a north arrow that turns with the map (a press turns north up again).
  *
  * The plan view talks to the handle only: choosing (a click, Shift-click, a rectangle), the layers shown, the designations, the
@@ -17,7 +18,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/ol-plan', ['viz/ol', 'viz/theme', 'data/geo', 'data/plan', 'data/plan-geometry', 'viz/plan-symbols', 'viz/plan-labels', 'ui/i18n'], (olMod, theme, geo, plan, pg, symbols, placer, i18n) => {
+  D.define('viz/ol-plan', ['viz/ol', 'viz/theme', 'data/geo', 'data/plan', 'data/plan-geometry', 'viz/plan-symbols', 'viz/plan-labels', 'viz/op-symbols', 'ui/i18n'], (olMod, theme, geo, plan, pg, symbols, placer, opSymbols, i18n) => {
     /** The setting that keeps the designations' size between maps and sessions (A− and A+ in the view bar). */
     const TEXT_SETTING = 'plan.textScale';
     const { t } = i18n;
@@ -116,6 +117,27 @@
           return noted(new ol.style.Style({ stroke, fill: filled ? new ol.style.Fill({ color: rgba(fillColor, sym.fillOpacity) }) : clear }), filled ? fillColor : null, stroke.getColor());
         })()));
       }
+      /** A comprehensive plan's symbol per row (viz/op-symbols, the legend's), kept per row and mark. */
+      const opSyms = new WeakMap();
+      function opSymOf(row, type) {
+        let m = opSyms.get(row);
+        if (!m) { m = {}; opSyms.set(row, m); }
+        return m[type] || (m[type] = opSymbols.symbolOf(row, type));
+      }
+      /**
+       * A comprehensive plan's feature in its symbol: land use lowest, the overlays above in the order of their groups, the plan's
+       * boundary on top, and within a group by layer; its hatch from the legend's own tile.
+       */
+      function opStyle(f, ratio) {
+        const row = f.get('row');
+        const sym = opSymOf(row, geomType(f));
+        const zz = opSymbols.rankOf(row) * 1000 + (layerIndex.get(f.get('layer')) || 0);
+        return cached(['op', sym.key, sym.hatch, ratio, state.basemapShown, zz].join('|'), () => {
+          const list = opSymbols.olStyles(ol, sym, { ctx: patternCtx, ratio, basemap: state.basemapShown }).map((st) => withZ(zz, st));
+          noted(list[0], sym.fill, sym.stroke);
+          return list;
+        });
+      }
       /** A style drawn at a place in the layer's order. */
       const withZ = (z, style) => { style.setZIndex(z); return style; };
       const geomType = (f) => { const g = f.getGeometry(); const tp = g ? g.getType() : ''; return /Point/.test(tp) ? 'point' : /Line/.test(tp) ? 'line' : 'polygon'; };
@@ -125,9 +147,10 @@
         const a = f.get('area');
         if (a) return a.kind === 'plan' ? cached('plan', () => withZ(0, noted(new ol.style.Style({ stroke: planEdge }), null, null))) : cached('area:' + a.kind + ':' + (a.kind === 'use' ? plan.fillOf(a.row) : a.symbol) + ':' + ratio + ':' + state.basemapShown, () => withZ(KIND_Z[a.kind] || 2, noted(new ol.style.Style({ fill: dpFill(a, ratio) }), a.kind === 'use' ? plan.fillOf(a.row) : a.symbol || null, null)));
         if (f.get('symbol') !== undefined) return symbolStyle(f.get('symbol') || '', f.get('text') || '');
-        const sym = o.symbols.get(f.get('layer')) || { color: tk.muted, weight: 1, fillOpacity: 0 };
         void resolution;
-        return layerStyle(sym, f.get('row'), geomType(f), isDp ? 3 : layerIndex.get(f.get('layer')) || 0);
+        if (!isDp) return opStyle(f, ratio);
+        const sym = o.symbols.get(f.get('layer')) || { color: tk.muted, weight: 1, fillOpacity: 0 };
+        return layerStyle(sym, f.get('row'), geomType(f), 3);
       }
       /** The boundary line types, each drawn by its own function from viz/plan-symbols (the list of provisions draws with it). */
       const lineStyle = (type) => cached('line:' + type, () => new ol.style.Style({ renderer: (coords, st) => symbols.LINE[type].draw(st.context, /** @type {any} */ (coords), st.pixelRatio) }));

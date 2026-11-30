@@ -30,7 +30,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/plan-view', ['ui/base', 'data/datasets', 'data/plan', 'data/plan-catalog', 'data/geo', 'data/plan-links', 'viz/leaflet', 'viz/ol-plan', 'viz/plan-3d', 'viz/charts', 'viz/data', 'platform/files', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'ui/viz/tiles-dialog', 'platform/tier', 'ui/viz/layer-list', 'ui/bearbeta/plan-layers', 'ui/bearbeta/plan-sections', 'ui/bearbeta/plan-edit', 'ui/collapsible', 'ui/bearbeta/plan-provisions', 'ui/view-bar', 'ui/bearbeta/edit-apps'], (base, datasets, plan, catalog, geo, planLinks, leaflet, olPlan, plan3d, charts, vizData, files, basemapChoice, memory, tilesDialog, tier, layerList, planLayers, planSections, planEdit, collapsible, planProvisions, viewBar, editApps) => {
+  D.define('ui/bearbeta/plan-view', ['ui/base', 'data/datasets', 'data/plan', 'data/plan-catalog', 'data/geo', 'data/plan-links', 'viz/leaflet', 'viz/ol-plan', 'viz/plan-3d', 'viz/charts', 'viz/data', 'platform/files', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'ui/viz/tiles-dialog', 'platform/tier', 'ui/viz/layer-list', 'ui/bearbeta/plan-layers', 'ui/bearbeta/plan-sections', 'ui/bearbeta/plan-edit', 'ui/collapsible', 'ui/bearbeta/plan-provisions', 'ui/view-bar', 'ui/bearbeta/edit-apps', 'ui/bearbeta/op-legend', 'viz/op-symbols'], (base, datasets, plan, catalog, geo, planLinks, leaflet, olPlan, plan3d, charts, vizData, files, basemapChoice, memory, tilesDialog, tier, layerList, planLayers, planSections, planEdit, collapsible, planProvisions, viewBar, editApps, opLegend, opSymbols) => {
     const { h, t, i18n, replace } = base;
     const MAX_ROWS = 20000;
 
@@ -51,6 +51,8 @@
       let h3 = null;
       /** The layer list and legend of the plan drawn (ui/viz/layer-list), and the layers' symbols. */
       let layerCtl = null; let symbols = new Map();
+      /** A comprehensive plan's legend in the inspector (ui/bearbeta/op-legend), kept to follow the layers shown. */
+      let legendCtl = null;
       /** The view bar under the map (dm-view-bar), and the background map's part of the left panel. */
       let barEl = null; const leftEl = h('div', { class: 'dm-plan-left', 'data-plan-left': '' });
       /** The plan's AI panel (ui/bearbeta/plan-ai, the group of scripts ai), in the inspector while it is open. */
@@ -63,7 +65,28 @@
       /** Editing a plan (ui/bearbeta/plan-edit): its buttons and bar, the map's drawing and the inspector's fields. */
       const editor = planEdit.create(ctx, { state: () => s, dataset: () => ds, pick: (rows) => pick(rows), changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, inspector: () => renderInspector() });
       /** The plan's text and files beside the map. */
-      const sections = planSections.create(ctx, { mark: (ids) => markObjects(ids), nameOf, shown: () => { if (handle) { handle.map.updateSize(); if (s.marked.length) handle.fitMarks(); } }, changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, editor });
+      const sections = planSections.create(ctx, { mark: (ids) => markObjects(ids), nameOf, themeOf: (ids) => themeOf(ids), shown: () => { if (handle) { handle.map.updateSize(); if (s.marked.length) handle.fitMarks(); } }, changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, editor });
+      /**
+       * The theme most of a comprehensive plan's objects belong to (viz/op-symbols' groups, the plan's boundary aside), with the swatch
+       * most of them are drawn in, for the ställningstaganden beside the map; null for a detailed plan or without objects.
+       * @param {string[]} ids
+       */
+      function themeOf(ids) {
+        if (s.slag !== 'oversiktsplan') return null;
+        const by = new Map();
+        for (const id of ids || []) {
+          const r = s.byId.get(planLinks.key(id));
+          if (!r) continue;
+          const g = opSymbols.groupOf(r);
+          if (g === 'plangeometri') continue;
+          if (!by.has(g)) by.set(g, []);
+          by.get(g).push(r);
+        }
+        let best = null;
+        for (const [g, rows] of by) if (!best || rows.length > best.rows.length || (rows.length === best.rows.length && opSymbols.orderOf(g) < opSymbols.orderOf(best.g))) best = { g, rows };
+        if (!best) return null;
+        return { id: best.g, label: opSymbols.groupLabel(best.g), order: opSymbols.orderOf(best.g), swatch: opSymbols.swatch(opSymbols.symbolOf(best.rows[0]), 24, 14) };
+      }
       /** Sweden's orthophoto: read on the next drawing, because the person chose it (for the plan's extent, at most a square kilometre). */
       let orthoLoad = false;
       /** A background map remembered for the plan, checked against the choices once they are known. */
@@ -422,6 +445,7 @@
         s.hidden = hidden;
         if (handle) handle.setHidden(hidden);
         if (h3) h3.setHidden(hidden);
+        if (legendCtl) legendCtl.update(hidden);
         layerList.remember(s.id, hidden);
       }
       /**
@@ -591,8 +615,12 @@
           // The plan's provisions as on a paper plan map (BFS 2020:6), with the map's own symbols (ui/bearbeta/plan-provisions).
           items.push(planProvisions.create({ rows: s.rows, info, lineTypes: s.lineTypes, entryOf: (r) => (r.katalogreferens && s.entries ? s.entries.get(String(r.katalogreferens).toLowerCase()) || null : null), pick: (rows) => pick(rows) }));
         } else {
-          // The legend of the layers that show, land use with Boverket's colours and its area per use.
-          items.push(fold('legend', t('map.legend'), [layerCtl ? layerCtl.legend() : null, h('p', { class: 'dm-help', text: t('plan.help.op') })]));
+          // The legend as on a printed plan map (B-95): the groups of BFS 2024:2 in order, each category in the map's own symbol,
+          // and the ställningstaganden of each group's areas; only what shows.
+          const layerOf = new Map();
+          for (const l of s.layers) for (const r of l.rows || []) layerOf.set(r, l.key);
+          legendCtl = opLegend.create({ rows: s.rows, hidden: s.hidden, layerOf: (r) => layerOf.get(r) || '', pick: (rows) => pick(rows), statementsFor: (rows) => sections.statementsFor(rows), showStatement: (st) => { sections.reveal(st.avsnitt); sections.choose(st); } });
+          items.push(legendCtl.el, h('p', { class: 'dm-help dm-small', text: t('plan.help.op') }));
         }
         if (!s.selected) { const unplaced = withoutPlace(); if (unplaced) items.push(unplaced); }
         replace(slots.right, items);
@@ -766,8 +794,8 @@
         }).catch((err) => ctx.shell.partFailed(err));
       }
 
-      function destroy() { seq++; if (unEdit) { unEdit(); unEdit = null; } if (ai) { ai.destroy(); ai = null; } if (options.overlays) options.overlays.detach(); editor.destroy(); sections.destroy(); if (handle) { handle.finalize(); handle = null; } if (h3) { h3.destroy(); h3 = null; } layerCtl = null; mapEl = null; slots = null; barEl = null; leftEl.replaceChildren(); }
-      return { render, destroy, pick, selectBox, setBoxMode, toolbar, renderInspector, leftPanel, fit, setView, state: s, sections, editor, openAi, get ai() { return ai; }, get handle() { return handle; }, get plan3d() { return h3; }, get layers() { return layerCtl; }, get viewBar() { return barEl; } };
+      function destroy() { seq++; if (unEdit) { unEdit(); unEdit = null; } if (ai) { ai.destroy(); ai = null; } if (options.overlays) options.overlays.detach(); editor.destroy(); sections.destroy(); if (handle) { handle.finalize(); handle = null; } if (h3) { h3.destroy(); h3 = null; } layerCtl = null; legendCtl = null; mapEl = null; slots = null; barEl = null; leftEl.replaceChildren(); }
+      return { render, destroy, pick, selectBox, setBoxMode, toolbar, renderInspector, leftPanel, fit, setView, state: s, sections, editor, openAi, get ai() { return ai; }, get handle() { return handle; }, get plan3d() { return h3; }, get layers() { return layerCtl; }, get legend() { return legendCtl; }, get viewBar() { return barEl; } };
     }
     return { create };
   });

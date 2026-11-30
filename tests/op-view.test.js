@@ -120,14 +120,18 @@
     return { view, where, close: () => { view.destroy(); where.host.remove(); } };
   }
   const switchesIn = (el) => Array.from(el.querySelectorAll('[data-layer-switch]'));
-  const legendKeys = (el) => Array.from(el.querySelectorAll('[data-layer-legend] > .dm-map-legend-block > ul > li[data-layer-key]')).map((li) => li.getAttribute('data-layer-key'));
+  /** The legend's entries (ui/bearbeta/op-legend) and the groups they stand in. */
+  const legendKeys = (el) => Array.from(el.querySelectorAll('[data-op-legend] [data-op-entry]')).map((b) => b.getAttribute('data-op-entry'));
+  /** The legend of ui/viz/layer-list (the kind layers). */
+  const layerLegendKeys = (el) => Array.from(el.querySelectorAll('[data-layer-legend] > .dm-map-legend-block > ul > li[data-layer-key]')).map((li) => li.getAttribute('data-layer-key'));
+  const legendGroups = (el) => Array.from(el.querySelectorAll('[data-op-legend-group]')).map((g) => g.getAttribute('data-op-legend-group'));
   const signature = (s) => [s.mark, s.color, s.dash || '', s.mark === 'point' ? s.shape : '', s.byRow ? 'rows' : ''].join('|');
   /** The features drawn for a plan object (tests/ol-helpers), extents and drags on the plan map in OpenLayers. */
   const { drawnFor, contains, extentOf, drag } = D.require('tests/ol-helpers');
   const olh = D.require('tests/ol-helpers');
   const tab = (where, label) => /** @type {HTMLElement} */ (Array.from(where.center.querySelectorAll('[data-plan-tabs] [role="tab"]')).find((b) => b.textContent.trim() === label));
 
-  test('op view: layers per GeoPackage with distinct symbols; Visa alla, Dölj alla and Visa bara detta; the legend shows only what shows; remembered', async (assert) => {
+  test('op view: layers per GeoPackage in the legend\'s order with distinct symbols; Visa alla, Dölj alla and Visa bara detta; the legend shows only what shows; remembered', async (assert) => {
     const ds = await deliveredPlan('ÖP lagerprov');
     await withApp(async (shell, _root, asked) => {
       const { made, factory } = tiles();
@@ -138,18 +142,19 @@
         assert.equal(switchesIn(right).length, 6, 'one switch per layer');
         assert.ok(switchesIn(right).every((s) => /** @type {any} */ (s).checked), 'every layer shows at the start');
         assert.equal(pv.where.center.querySelector('.dm-plan-view').getAttribute('data-plan-layers-drawn'), '6', 'six layers drawn');
-        // Distinct symbols: each its own colour, dash or shape; land use keeps Boverket's colours row by row.
+        // Distinct symbols: each its own colour, dash or shape; the layers in the order of BFS 2024:2 within each file (B-95).
         const syms = layerList.symbols(pv.view.state.layers);
         assert.equal(new Set(pv.view.state.layers.map((l) => signature(syms.get(l.key)))).size, 6, 'six distinct symbols');
         const useLayer = pv.view.state.layers.find((l) => l.tema === 'markochvattenanvandning');
-        assert.equal(pv.view.state.layers[0], useLayer, 'land use first');
+        assert.deepEqual(pv.view.state.layers.map((l) => l.tema), ['utvecklingsinriktning', 'utvecklingsinriktning', 'markochvattenanvandning', 'plangeometri', 'riksintressen', 'riksintressen'], 'utvecklingsinriktning, land use, the boundary; then the second file');
         const usePaths = drawnFor(pv.view, 'o-1');
         assert.equal(usePaths[0].options.fillColor, plan.opFillOf({ tema: 'markochvattenanvandning', innehallstyp: 'Bostadsbebyggelse' }), 'Boverket\'s colour for housing');
         const ri = pv.view.state.layers.find((l) => l.label.startsWith(t('plan.theme.riksintressen')) && l.mark === 'polygon');
-        assert.equal(drawnFor(pv.view, 'r-1')[0].options.color, syms.get(ri.key).color, 'a theme layer in its palette colour');
-        assert.ok(right.querySelector(`[data-layer-key="${useLayer.key}"] svg.dm-layer-swatch[data-mark="polygon"]`) && right.querySelector('svg.dm-layer-swatch[data-mark="point"]') && right.querySelector('svg.dm-layer-swatch[data-mark="line"]'), 'swatches for areas, lines and points');
-        assert.equal(legendKeys(right).length, 6, 'the legend lists all six');
-        assert.ok(right.querySelectorAll('.dm-layer-legend-categories li').length === 3, 'land use by its three uses');
+        assert.equal(drawnFor(pv.view, 'r-1')[0].options.color, syms.get(ri.key).color, 'a theme layer in the colour its list swatch shows');
+        assert.ok(right.querySelector(`[data-layer-key="${useLayer.key}"] canvas.dm-op-swatch[data-op-mark="polygon"]`) && right.querySelector('[data-layer-key] canvas[data-op-mark="point"]') && right.querySelector('[data-layer-key] canvas[data-op-mark="line"]'), 'swatches for areas, lines and points, painted as the map');
+        assert.equal(legendKeys(right).length, 8, 'the legend lists every category: three uses, the development area and line, two national interests, the boundary');
+        assert.deepEqual(legendGroups(right), ['utvecklingsinriktning', 'markochvattenanvandning', 'riksintressen', 'plangeometri'], 'in the order of BFS 2024:2');
+        assert.equal(right.querySelectorAll('[data-op-legend-group="markochvattenanvandning"] [data-op-entry]').length, 3, 'land use by its three uses');
         // The plan's own facts: its identity without braces and its planhändelse with the date (F90 a).
         const about = right.querySelector('dm-kv').textContent;
         assert.ok(about.includes(t('plan.field.objektid') + PLAN_ID) && !about.includes('{'), 'the plan\'s identity without braces: ' + about);
@@ -159,14 +164,14 @@
         /** @type {any} */ (right.querySelector('[data-layer-hide-all]')).click();
         assert.ok(switchesIn(right).every((s) => !/** @type {any} */ (s).checked) && onMap() === 0, 'none shows');
         assert.equal(legendKeys(right).length, 0, 'an empty legend');
-        assert.ok(right.querySelector('[data-layer-legend]').textContent.includes(t('layers.legend.none')));
+        assert.ok(right.querySelector('[data-op-legend]').textContent.includes(t('layers.legend.none')));
         /** @type {any} */ (right.querySelector('[data-layer-show-all]')).click();
         assert.equal(onMap(), 6, 'all show again');
         const pointLayer = pv.view.state.layers.find((l) => l.mark === 'point');
         /** @type {any} */ (right.querySelector(`[data-layer-only="${pointLayer.key}"]`)).click();
         assert.equal(onMap(), 1, 'only the points');
         assert.ok(drawnFor(pv.view, 'r-2').length === 1, 'the point shows');
-        assert.deepEqual(legendKeys(right), [pointLayer.key], 'the legend lists only the layer that shows');
+        assert.deepEqual(legendKeys(right), [D.require('viz/op-symbols').symbolOf(pointLayer.rows[0]).key], 'the legend lists only what shows');
         // A group's own Dölj alla and Visa alla.
         /** @type {any} */ (right.querySelector(`[data-layer-group-show="${A}"]`)).click();
         assert.equal(onMap(), 5, 'the first file\'s four and the point');
@@ -373,7 +378,7 @@
         assert.equal(count(), 4, 'four features');
         /** @type {any} */ (where.right.querySelector('[data-layer-only="vag.gpkg::vagar"]')).click();
         assert.equal(count(), 2, 'only the roads');
-        assert.deepEqual(legendKeys(where.right), ['vag.gpkg::vagar']);
+        assert.deepEqual(layerLegendKeys(where.right), ['vag.gpkg::vagar']);
         /** @type {any} */ (where.right.querySelector('[data-layer-show-all]')).click();
         assert.equal(count(), 4);
         // A feature's attributes from egenskaper, as text.
@@ -399,9 +404,10 @@
     return 'ok';
   }, 60000);
 
-  test('op view: Boverket\'s colours go first in every layer: a theme whose rows all carry one is drawn row by row with a legend per colour, a layer without keeps its palette colour, a mixed layer draws both, and a detailed plan looks as before', async (assert) => {
+  test('op view: a colour name a row carries goes first (F108), otherwise each theme in its own symbol, and a detailed plan looks as before', async (assert) => {
     const ol = await D.require('viz/ol').ensure();
     const planLayers = D.require('ui/bearbeta/plan-layers');
+    const opSymbols = D.require('viz/op-symbols');
     const catalog = D.require('data/plan-catalog');
     const C = catalog.COLORS;
     let n = 0;
@@ -409,38 +415,23 @@
     const rows = [
       op({ objektid: 'u-1', tema: 'markochvattenanvandning', innehallstyp: 'Bostadsbebyggelse', geometrityp: 'Polygon', geometri: square(15.2, 59.27) }),
       op({ objektid: 'r-1', tema: 'riksintressen', innehallstyp: 'Kulturmiljövården', farg: 'Gul', geometrityp: 'Polygon', geometri: square(15.24, 59.27) }),
-      op({ objektid: 'r-2', tema: 'riksintressen', innehallstyp: 'Naturvården', farg: 'Ljusgrön', geometrityp: 'Polygon', geometri: square(15.26, 59.27) }),
+      op({ objektid: 'r-2', tema: 'riksintressen', innehallstyp: 'Naturvården', geometrityp: 'Polygon', geometri: square(15.26, 59.27) }),
       op({ objektid: 'l-1', tema: 'lis', innehallstyp: 'LIS-område', geometrityp: 'Polygon', geometri: square(15.28, 59.27) }),
       op({ objektid: 'v-1', tema: 'utvecklingsinriktning', innehallstyp: 'Stråk', farg: 'Blå', geometrityp: 'LineString', geometri: line(15.2, 59.29) }),
-      op({ objektid: 'v-2', tema: 'utvecklingsinriktning', innehallstyp: 'Led', geometrityp: 'LineString', geometri: line(15.22, 59.29) }),
       op({ objektid: 'm-1', tema: 'miljokvalitetsnormer', innehallstyp: 'Vatten', farg: 'Röd', geometrityp: 'Point', geometri: point(15.2, 59.3) }),
       op({ objektid: 'm-2', tema: 'miljokvalitetsnormer', innehallstyp: 'Luft', farg: 'Ofärgad', geometrityp: 'Point', geometri: point(15.21, 59.3) }),
     ];
+    const sym = (id) => opSymbols.symbolOf(rows.find((r) => r.objektid === id));
+    assert.equal(sym('u-1').fill, plan.OP_USE_COLORS.bostadsbebyggelse, 'land use in its colour');
+    assert.deepEqual([sym('r-1').stroke, sym('r-1').hatch], [C.gul, 'back'], 'a national interest in the colour it names, hatched');
+    assert.ok(sym('r-2').stroke !== C.gul && sym('r-2').hatch === 'back', 'another in its kind\'s colour');
+    assert.equal(sym('v-1').stroke, C.blå, 'a line in the colour it names');
+    assert.equal(sym('m-1').fill, C.röd, 'a point in the colour it names');
+    assert.equal(sym('m-2').fill, opSymbols.THEME.miljokvalitetsnormer.color, '"Ofärgad" is no colour, so the theme\'s');
+    // The layers list them with the symbol most of their rows are drawn in, and no layer brings colours per row any more.
     const layers = planLayers.of(rows, { slag: 'oversiktsplan', name: 'Färgprov' });
-    const syms = layerList.symbols(layers);
-    const layer = (k) => layers.find((l) => l.key === k);
-    const row = (id) => rows.find((r) => r.objektid === id);
-    const style = (k, id) => layerList.styleOf(syms.get(k), row(id));
-    const fromPalette = (c) => D.require('viz/theme').tokens().palette.includes(c);
-    // A theme other than land use whose rows all carry a colour name: each row in its colour, a legend entry per colour.
-    assert.deepEqual([style('riksintressen', 'r-1').fillColor, style('riksintressen', 'r-2').fillColor], [C.gul, C.ljusgrön], 'national interests in Boverket\'s colours');
-    assert.ok(!fromPalette(syms.get('riksintressen').color), 'not a palette colour');
-    assert.deepEqual(layer('riksintressen').categories, [{ label: 'Kulturmiljövården', color: C.gul }, { label: 'Naturvården', color: C.ljusgrön }], 'a legend per colour');
-    // Land use as before; a layer without colours keeps its palette colour and has no categories.
-    assert.equal(style('markochvattenanvandning', 'u-1').fillColor, plan.OP_USE_COLORS.bostadsbebyggelse);
-    assert.ok(fromPalette(syms.get('lis').color) && style('lis', 'l-1').fillColor === syms.get('lis').color && !layer('lis').categories, 'LIS in its palette colour');
-    // Mixed layers: the row with a colour in it, the rest in the layer's palette colour (lines by stroke, points by fill).
-    const lines = syms.get('utvecklingsinriktning');
-    assert.ok(fromPalette(lines.color), 'the line layer has a palette colour');
-    assert.deepEqual([style('utvecklingsinriktning', 'v-1').color, style('utvecklingsinriktning', 'v-2').color], [C.blå, lines.color], 'a line in Boverket\'s colour, the other in the palette\'s');
-    assert.deepEqual(layer('utvecklingsinriktning').categories, [{ label: 'Stråk', color: C.blå }], 'the legend names the colour drawn');
-    const pts = syms.get('miljokvalitetsnormer');
-    const fill = (id) => olh.hexOf(layerList.olStyle(ol, pts, row(id)).getImage().getFill().getColor());
-    assert.deepEqual([fill('m-1'), fill('m-2')], [olh.hexOf(C.röd), olh.hexOf(pts.fill)], 'a point in its colour; "Ofärgad" is no colour, so the palette\'s');
-    // The legend shows the categories under their layers.
-    const legend = layerList.create({ layers, symbols: syms, hidden: new Set(), onChange() {} }).legend();
-    assert.equal(legend.querySelectorAll('li[data-layer-key="riksintressen"] .dm-layer-legend-categories li').length, 2, 'two colours in the legend');
-    assert.equal(legend.querySelectorAll('li[data-layer-key="lis"] .dm-layer-legend-categories').length, 0, 'none for LIS');
+    assert.ok(layers.every((l) => l.swatch && !(l.symbol && l.symbol.byRow)), 'a swatch of their own');
+    assert.equal(layers.find((l) => l.key === 'lis').symbol.color, opSymbols.THEME.lis.color, 'LIS in its colour');
     // A detailed plan is drawn as before the layer list: uses in Boverket's colours, outlines in the plan map's, strokes at full opacity.
     const dp = [
       { _i: 0, objektid: 'a', objekttyp: 'planomrade', farg: '', geometrityp: 'Polygon', geometri: square(16, 58, 0.05) },
@@ -598,6 +589,62 @@
     assert.ok(pl.boxHits(sq, [2, 2, 3, 3]) && pl.boxHits(sq, [-1, -1, 1, 1]) && pl.boxHits(sq, [-5, 4, 15, 5]) && pl.boxHits(sq, [-1, -1, 11, 11]) && !pl.boxHits(sq, [11, 11, 12, 12]));
     assert.ok(!pl.boxHits(holed, [4, 4, 5, 5]) && pl.boxHits(holed, [1, 1, 3, 3]), 'a box in a hole meets nothing');
     assert.ok(pl.boxHits({ type: 'LineString', coordinates: [[-5, 5], [15, 5]] }, [4, 4, 6, 6]) && !pl.boxHits({ type: 'Point', coordinates: [1, 1] }, [2, 2, 3, 3]));
+    return 'ok';
+  }, 60000);
+
+  test('op view: the legend in the order of BFS 2024:2 draws each category as the map does, chooses its areas, and lists the ställningstaganden of its themes, which are grouped the same way beside the map and linked both ways', async (assert) => {
+    const ds = await deliveredPlan('ÖP teckenförklaring');
+    const hd = await datasets.ensureOpen(ds.id);
+    await hd.engine.run('insert into _sections values (?, ?, ?, ?, ?, ?)', ['op_s3', 'planbeskrivning.docx', 'Slottets kulturmiljö', 'Riksintresset tillgodoses.', 'Ställningstagande', 5]);
+    await hd.engine.run('insert into _section_links values (?, ?, ?, ?)', ['op_s3', 'r-1', 'planbeskrivning.docx', '']);
+    await datasets.save(ds.id);
+    const opSymbols = D.require('viz/op-symbols');
+    await withApp(async (shell) => {
+      const pv = await planView(shell, await datasets.get(ds.id), tiles().factory);
+      try {
+        const { center, right } = pv.where;
+        const mapEl = /** @type {HTMLElement} */ (center.querySelector('.dm-plan-view'));
+        // Every object on the map stands in one entry, and each is drawn in its entry's colours; the swatch is the entry's symbol.
+        const groups = pv.view.legend.groups();
+        const inLegend = groups.flatMap((g) => g.entries.flatMap((e) => e.rows));
+        assert.equal(inLegend.length, pv.view.state.rows.filter((r) => r.geometri).length, 'every object once');
+        for (const g of groups) for (const e of g.entries) {
+          const btn = right.querySelector(`[data-op-legend-group="${g.id}"] [data-op-entry="${CSS.escape(e.key)}"]`);
+          assert.ok(btn && btn.querySelector(`canvas[data-op-symbol="${CSS.escape(e.key)}"]`), 'the entry and its swatch: ' + e.key);
+          for (const r of e.rows) {
+            const drawn = drawnFor(pv.view, r.objektid)[0].options;
+            assert.deepEqual([drawn.color, drawn.fillColor], [e.sym.stroke, e.sym.fill], `${r.objektid} drawn as its entry`);
+            assert.equal(opSymbols.symbolOf(r).key, e.key);
+          }
+        }
+        // A category chooses its areas; the inspector then lists the area's ställningstagande (area → text).
+        const housing = groups.find((g) => g.id === 'markochvattenanvandning').entries.find((e) => e.sym.category === 'bostadsbebyggelse');
+        /** @type {any} */ (right.querySelector(`[data-op-entry="${CSS.escape(housing.key)}"]`)).click();
+        await waitFor(() => mapEl.getAttribute('data-plan-picked') === '1', 3000, 'housing chosen');
+        assert.equal(pv.view.state.picked[0].objektid, 'o-1');
+        const listed = await waitFor(() => { const l = Array.from(right.querySelectorAll('[data-plan-object-sections] [data-plan-object-section]')).map((li) => li.getAttribute('data-plan-object-section')); return l.length ? l : null; }, 3000, 'its sections');
+        assert.ok(listed.includes('op_s1'), 'its ställningstagande: ' + listed.join(', '));
+        // Each group lists the ställningstaganden of its areas.
+        const statementsIn = (id) => Array.from(right.querySelectorAll(`[data-op-statements="${id}"] [data-op-statement]`)).map((b) => b.getAttribute('data-op-statement'));
+        assert.deepEqual(statementsIn('markochvattenanvandning'), ['op_s1', 'op_s2'], 'land use\'s');
+        assert.deepEqual(statementsIn('riksintressen'), ['op_s3'], 'the national interests\'');
+        assert.deepEqual(statementsIn('utvecklingsinriktning'), ['op_s1'], 'a ställningstagande under every theme it concerns');
+        // Text → map: a ställningstagande in the legend marks its areas and opens its text beside the map.
+        /** @type {any} */ (right.querySelector('[data-op-statement="op_s3"]')).click();
+        await waitFor(() => mapEl.getAttribute('data-plan-marked') === '1', 3000, 'its area marked');
+        const text = /** @type {HTMLElement} */ (center.querySelector('[data-plan-text]'));
+        assert.ok(text.querySelector('[data-plan-section="op_s3"]').classList.contains('dm-plan-section-current'), 'its text the current one');
+        // Beside the map the ställningstaganden stand under the theme most of their areas belong to, in the legend's order.
+        assert.deepEqual(Array.from(text.querySelectorAll('[data-plan-statements] [data-plan-theme]')).map((g) => g.getAttribute('data-plan-theme')), ['markochvattenanvandning', 'riksintressen']);
+        assert.deepEqual(Array.from(text.querySelectorAll('[data-plan-theme="riksintressen"] [data-plan-section]')).map((a) => a.getAttribute('data-plan-section')), ['op_s3']);
+        assert.ok(text.querySelector('[data-plan-theme="riksintressen"] .dm-plan-theme-head').textContent.includes(t('plan.theme.riksintressen')), 'under its theme\'s name');
+        // Hidden layers leave the legend, with their ställningstaganden.
+        const ri = pv.view.state.layers.filter((l) => l.tema === 'riksintressen');
+        for (const l of ri) /** @type {any} */ (right.querySelector(`[data-layer-switch="${l.key}"]`)).querySelector('input').click();
+        await waitFor(() => !right.querySelector('[data-op-legend-group="riksintressen"]'), 3000, 'the national interests out of the legend');
+        assert.ok(right.querySelector('[data-op-legend-group="markochvattenanvandning"]'), 'the rest stays');
+      } finally { pv.close(); }
+    });
     return 'ok';
   }, 60000);
 

@@ -656,6 +656,10 @@ body.dm-presenting { overflow: hidden; }
 .dm-plan-provision-text { min-width: 0; overflow-wrap: anywhere; }
 .dm-plan-swatch { display: block; background: var(--dm-plan-paper); }
 @media (max-width: 1099px) { .dm-plan-provision { min-height: 44px; } }
+/* A comprehensive plan's legend (ui/bearbeta/op-legend) and its ställningstaganden under their themes beside the map (B-95): the
+   swatches are the map's own symbols on paper. */
+.dm-op-statements { margin-top: var(--dm-s-1); }
+.dm-plan-theme-head { display: flex; align-items: center; gap: var(--dm-s-2); margin: var(--dm-s-2) 0 0; color: var(--dm-text); font-weight: var(--dm-weight-semibold); }
 /* The plan view (ui/bearbeta/plan-view, PLAN 19) and the graph view (.dm-view-frame): a head with the title and the actions, the
    map or graph filling the area below without margins, and the view bar at the bottom, both bars bordered as the panels; the
    work area's padding gives way to it. */

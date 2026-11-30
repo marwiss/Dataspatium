@@ -167,9 +167,9 @@ switches the designations on and off.
 
 Every heading and every category folds in and out on its own. Click a provision and its areas are chosen on the map.
 
-A comprehensive plan is drawn layer by layer: land and water use filled per content type in Boverket's colours, the other
-layers in Boverket's colours where the plan gives them and otherwise each in a colour of its own (see [The
-layers](#the-layers)). The legend in the inspector shows the area per land and water use.
+A comprehensive plan is drawn in its own symbols: land and water use filled per use, new or changed use hatched, national
+interests and the other themes as hatched or dashed areas on top, and the plan's boundary uppermost (see [The legend and the
+map's symbols](#the-legend-and-the-maps-symbols)).
 
 Lines (no-exit lines, fences, development directions) and points (for example the height of the ground) are drawn as they are. A provision limited in height is drawn by its footprint, and the inspector shows the height in the plan's height system (RH 2000 in plans to NGP): lower limit, upper limit or both. The inspector also shows the plan's identity (its objektidentitet, without braces), a comprehensive plan's planhändelse (plan event) with its date, the plan's decision (adopted, legal force, appealed, implementation period, case number, type of decision), the plan description's name and the documents, and for the chosen object other facts such as the period of validity, a secondary property boundary, which use provisions a property provision regulates, the level of connection, what the content touches and where in the plan document it is described. Content described only in text, without a place on the map, is listed under *objects without a place on the map* and can be chosen there.
 
@@ -220,17 +220,68 @@ source layers has one layer per theme. Each layer has a switch, its number of ob
 - A plan with more than twelve layers has a filter that narrows the list by the layer's or the file's name.
 - Which layers are hidden is kept per dataset and applies again when you come back to the plan, also after a reload.
 
-The symbols tell the layers apart. Boverket's colours always come first, in new and older plans and for every theme and
-object type: land and water use keeps Boverket's colours per use, so that the land use map looks like Boverket's, and an
-object whose row gives a colour (the column `farg`, with the colour names of Planbestämmelsekatalogen) is drawn in it. When
-every object in a layer has a colour the layer is drawn object by object and the legend shows one line per category and
-colour; when only some have one they are drawn in their colour and the rest in the layer's own. Areas are filled with the
-colour, lines and outlines are drawn in it. A detailed plan is drawn as before: the uses in Boverket's colours and the other
-provisions as the plan map's outlines. The plan boundary is a dark outline and the areas a dashed one. The other layers each
-get a colour from the app's colour-blind safe palette: areas are filled with an outline, lines are drawn as lines (dashed
-when two line layers would otherwise share a colour) and points with a marker shape of their own (circle, square, triangle
-or diamond). The legend in the inspector lists only the layers that show, grouped as the list and with the same symbols, and
-land and water use with its uses and their area in hectares.
+The layers stand in the legend's order, file by file, and the symbol beside a layer is the one most of its objects are drawn
+in. Each object is drawn in the symbol of its own category.
+
+### The legend and the map's symbols
+
+*Legend* in the inspector is laid out as on a printed plan map. The groups stand in the order of Boverket's regulations on
+comprehensive plans (BFS 2024:2 as amended by BFS 2025:15, chapter 3 sections 2–7): development direction (utvecklingsinriktning),
+land and water use, national interests (and the municipality's position on them), environmental quality standards, other
+conditions of significance, housing provision, goals, plans and programmes, LIS (rural development in shoreline areas),
+particularly valuable buildings and built-up areas, climate-related risks, deviation from the regional plan, inter-municipal
+and regional interests, the county administrative board's objections and consequences. Then come areas, supporting material,
+other and the plan's boundary.
+
+- Each category has the same symbol as on the map: the legend's swatch is drawn by the same function with the same pattern as
+  the map. The count follows the name, and for land and water use also the area in hectares.
+- Land and water use stands in the order built-up, infrastructure, green, rural and water. New or changed use (the field
+  användningsstatus) follows the same use.
+- Click a category to choose its areas on the map. The inspector then shows the areas' positions.
+- Under each group the positions (ställningstaganden) that concern the group's areas are listed. Click one, and its areas are
+  marked on the map and its text shows beside it.
+- Only what shows on the map is in the legend. Hide a layer and its categories leave it.
+- Each group folds in and out on its own, and this is kept in the browser.
+
+The symbols:
+
+| Content | Symbol |
+|---|---|
+| Land and water use | A filled area per use: housing yellow, mixed-use development brown, services pink, businesses lilac, technical infrastructure and roads grey, green areas and nature green, agriculture and countryside beige, water blue. The same shades as a detailed plan's uses where they correspond. A thin grey edge. |
+| New or changed use | The same colour hatched diagonally in a darker tone. |
+| Development direction | A hatched area or a heavy line: settlement structure brick red, green and blue structure green, communications dark grey. |
+| National interests | Hatching downwards with a solid edge, one colour per kind: nature conservation green, Natura 2000 blue-green, outdoor recreation yellow-green, cultural heritage brown, communications blue-grey, energy orange, total defence dark red and so on. Points as squares. |
+| The municipality's position on a national interest | The same colour, hatching upwards and a dashed edge. |
+| Other themes | A pattern and colour each: environmental quality standards horizontal, other conditions dots, housing provision vertical, LIS cross-hatched, particularly valuable environments brown hatching, flooding blue horizontal, landslides and erosion red and orange. Goals, plans and programmes, deviation from the regional plan, inter-municipal interests and consequences as dashed edges. |
+| The county administrative board's objections | Red cross-hatching with a heavy edge. |
+| The plan's boundary | A black dash-dot line on top. |
+
+An object that carries a colour name (the column `farg`, with the colour names of Planbestämmelsekatalogen) is drawn in that
+colour with its category's pattern. Plans in another model, with layers such as `sammanhangande_bostadsbebyggelse`, `risk_klimat`
+or `riksintresse`, get their categories from the words of the layer's name, the content type and a field `kategori`. What is not
+recognised is drawn as a dashed outline under *Other*. The plan map is paper: the symbols keep their colours in the light and
+dark themes and when printed, and over a background map the fills are made semi-transparent.
+
+#### Why the symbols look like this
+
+Boverket gives no colours or symbols for comprehensive plans. The ÖP catalogue and the GIS database model contain none, and the
+first ÖP model said its colours were only examples. What is laid down is the content and its order: the tables of Boverket's
+regulations. So the legend follows the regulations, and the symbols follow good cartography and what municipalities usually do:
+
+- **Official:** the content and its order in BFS 2024:2 and BFS 2025:15
+  ([Boverket's code of statutes](https://forfattningssamling.boverket.se/detaljer/BFS2024-2)), the categories and uses of the ÖP
+  catalogue ([opkatalog.boverket.se](https://opkatalog.boverket.se/), version 2.3), and that the main features are shown on a map
+  and the municipality's positions in the text (Planning and Building Act chapter 3 sections 3–5, [PBL Kunskapsbanken:
+  Översiktsplanens innehåll](https://www.boverket.se/sv/PBL-kunskapsbanken/oversiktsplan/innehall/) and [Digital
+  översiktsplan](https://www.boverket.se/sv/PBL-kunskapsbanken/oversiktsplan/digital-oversiktsplan/)).
+- **Recommendations:** Lantmäteriet's HMK – Kartografi (draft 2025): colours associated with what they show, blue for water and
+  green for vegetation, patterns as a complement to colour for legibility and accessibility, hatching for planned land use, line
+  patterns near 45 degrees and gaps wider than the lines.
+- **Practice:** municipal digital comprehensive plans in web maps, for example Sjöbo's and Ystad's (filled areas for land use,
+  hatching for new use and for national interests with a colour per kind, dashed boundaries) and Kalmar's (land and water use with
+  its positions in the same view, the positions by subject).
+
+The colour values are the app's own and can change when Boverket or Lantmäteriet publish a symbology.
 
 ### The plan description beside the map
 
@@ -242,7 +293,9 @@ is below the map. The plan description and *Files* are tabs above the text. The 
 The plan description shows the sections with heading and text:
 
 - *Applies to the whole plan* at the top: sections linked to the plan as a whole.
-- Then the positions (the section type Ställningstagande) and last the other sections, such as descriptions and consequences.
+- Then the positions (the section type Ställningstagande), for a comprehensive plan under the theme most of their areas belong
+  to, in the legend's order and with the theme's symbol. Positions without areas on the map come last.
+- Last the other sections, such as descriptions and consequences.
 - The text always shows as text, never as HTML.
 - *Show 3 areas on the map* (with the section's number) marks every area the section concerns, in the accent colour and even
   when their layers are hidden, and zooms the map to them. The section is marked in the text, and the inspector shows it with its
