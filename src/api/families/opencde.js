@@ -1070,6 +1070,7 @@
           const metadata = await versionMetadata(connector, String(finished.document_id), Number(finished.version_index));
           finished.renumbered = renumberedOf(metadata);
           finished.merged = mergedOf(metadata);
+          finished.reading = readingOf(metadata);
         } catch (err) { D.log('opencde', 'version metadata after the upload not read', err); }
       }
       return finished;
@@ -1122,6 +1123,40 @@
       const counted = metadata.find((x) => x && x.name === 'ifc_renumbered_count');
       const n = counted ? Number(Array.isArray(counted.value) ? counted.value[0] : counted.value) : NaN;
       return { pairs, count: Number.isFinite(n) && n > pairs.length ? Math.floor(n) : pairs.length };
+    }
+    /**
+     * What a merged version's metadata says of the files' text under Dataregium's ifc3way engine: `ifc_merge_encodings`, one JSON
+     * object per input {side, encoding, certain, mixed, replaced}, and `ifc_merge_reencoded`, the strings written in another form.
+     * Only the sides worth a word are kept (not ASCII or UTF-8, a guess, mixed, or bytes lost), as data/ifc-merge.reading does;
+     * null when the metadata has neither. @param {any[]} metadata
+     * @returns {{sides: {side: string, encoding: string, certain: boolean, mixed: boolean, replaced: number}[], reencoded: number, lost: number}|null}
+     */
+    function readingOf(metadata) {
+      const list = metadata || [];
+      const enc = list.find((x) => x && x.name === 'ifc_merge_encodings');
+      const re = list.find((x) => x && x.name === 'ifc_merge_reencoded');
+      if (!enc && !re) return null;
+      const values = enc ? (Array.isArray(enc.value) ? enc.value : [enc.value]) : [];
+      const sides = [];
+      for (const v of values) {
+        let o = null;
+        try { o = typeof v === 'string' ? JSON.parse(v) : v; } catch (_e) { o = null; }
+        if (!o || typeof o !== 'object' || !['base', 'ours', 'theirs'].includes(o.side)) continue;
+        const x = { side: o.side, encoding: String(o.encoding || ''), certain: o.certain !== false, mixed: !!o.mixed, replaced: Math.max(0, Math.floor(Number(o.replaced) || 0)) };
+        if ((x.encoding && !/^(ascii|utf-8)$/i.test(x.encoding)) || !x.certain || x.mixed || x.replaced > 0) sides.push(x);
+      }
+      const n = re ? Number(Array.isArray(re.value) ? re.value[0] : re.value) : 0;
+      const reencoded = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+      return { sides, reencoded, lost: sides.reduce((s, x) => s + x.replaced, 0) };
+    }
+    /**
+     * The merge engine the server says it runs (`extensions.git.merge_engine`): 'ifcmerge', 'ifc3way', or '' when it does not say.
+     * @param {any} caps
+     */
+    function mergeEngine(caps) {
+      const g = caps && caps.extensions && caps.extensions.git;
+      const e = g && typeof g.merge_engine === 'string' ? g.merge_engine : '';
+      return e === 'ifcmerge' || e === 'ifc3way' ? e : '';
     }
     /**
      * The version an upload was merged with, when Dataregium's ifcmerge took in what came between its base and the latest (version
@@ -1598,7 +1633,7 @@
     }
 
     const tables = { topics: topicsTable, comments: commentsTable, components: componentsTable, events: eventsTable };
-    return { history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, createDocumentReference,
+    return { readingOf, mergeEngine, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, createDocumentReference,
       topicMay, projectMay, topicFiles, filesBody, setTopicFiles, modelFile, linkTopic, attachDocument, identity };
   });
 })();

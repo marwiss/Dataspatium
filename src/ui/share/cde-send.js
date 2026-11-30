@@ -28,6 +28,15 @@
       if (typeof v === 'object') { const s = JSON.stringify(v); return s.length > 80 ? s.slice(0, 77) + '…' : s; }
       const s = String(v); return s.length > 80 ? s.slice(0, 77) + '…' : s;
     }
+    /**
+     * The reading of a merge in a few words after the done line: each side's encoding worth a word and the strings written again.
+     * @param {{sides: any[], reencoded: number}} rd @param {string} theirs
+     */
+    function readingWords(rd, theirs) {
+      const parts = rd.sides.map((x) => t('cde.merge.encoding', { side: sideName(x.side, theirs), encoding: x.encoding || '?' }) + (x.certain ? '' : ' ' + t('cde.merge.encoding.unsure')) + (x.mixed ? ' ' + t('cde.merge.encoding.mixed') : '') + (x.replaced ? ' ' + t('cde.merge.encoding.lost', { n: i18n.formatNumber(x.replaced) }) : ''));
+      if (rd.reencoded) parts.push(t('cde.merge.reencoded', { n: i18n.formatNumber(rd.reencoded) }));
+      return parts.length ? ' ' + parts.join(' ') : '';
+    }
     /** A side's name in the merge's words: the model here, theirs (as the place names it) or both. */
     const sideName = (side, theirs) => (side === 'ours' ? t('cde.merge.side.ours') : side === 'theirs' ? theirs : t('cde.merge.side.both'));
     const opName = (op) => (op ? t('cde.merge.op.' + op) : '–');
@@ -224,6 +233,8 @@
                   await opencde.adoptStored(s.connector, d.id, version);
                   adopted = true;
                   if (version.merged) s.done += ' ' + t('cde.send.merged', { other: String(version.merged.withVersion) });
+                  // Under the server's ifc3way engine: what the files were read as, and the strings written again (SA-257).
+                  if (version.merged && version.reading) s.done += readingWords(version.reading, t('cde.merge.side.theirs', { latest: String(version.merged.withVersion) }));
                   if (version.renumbered) s.done += ' ' + t('cde.send.renumbered', { n: version.renumbered.count });
                 } catch (err) {
                   D.log('cde', err);

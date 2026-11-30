@@ -67,6 +67,20 @@
   const version2 = () => ({ document_id: 'doc-r', version_index: 2, version_number: '2', title: 'Hus', file_description: { name: 'hus.ifc', size_in_bytes: 10 }, links: { document_version_download: { url: BASE + '/documents/1.0/documents/doc-r/versions/2/download' } } });
   const stepIds = (text) => Array.from(String(text).matchAll(/^#(\d+)\s*=/gm)).map((m) => Number(m[1]));
 
+  test('cde versions: the server\'s merge engine and what a merged version says of the files\' text (ifc3way)', async (assert) => {
+    assert.equal(opencde.mergeEngine({ extensions: { git: { merge_engine: 'ifc3way' } } }), 'ifc3way');
+    assert.equal(opencde.mergeEngine({ extensions: { git: { merge_engine: 'other' } } }), '', 'an unknown engine is none');
+    assert.equal(opencde.mergeEngine({}), '');
+    assert.equal(opencde.readingOf([{ name: 'merged_with_version_index', value: '3' }]), null, 'nothing said: nothing shown');
+    const rd = opencde.readingOf([
+      { name: 'ifc_merge_encodings', value: [JSON.stringify({ side: 'base', encoding: 'utf-8', certain: true, mixed: false, replaced: 0 }),
+        JSON.stringify({ side: 'ours', encoding: 'ascii', certain: true, mixed: false, replaced: 0 }),
+        JSON.stringify({ side: 'theirs', encoding: 'windows-1252', certain: false, mixed: false, replaced: 2 }), 'not json'] },
+      { name: 'ifc_merge_reencoded', value: '5' }]);
+    assert.deepEqual(rd, { sides: [{ side: 'theirs', encoding: 'windows-1252', certain: false, mixed: false, replaced: 2 }], reencoded: 5, lost: 2 }, 'only the side worth a word, the strings written again and the bytes lost');
+    return 'ok';
+  });
+
   test('cde versions: a refusal at 200 after the keep-alive decides by its code, version_conflict as 412 with its conflicts', async (assert) => {
     await signedIn();
     world.completion = { message: 'The document has a newer version', code: 'version_conflict', conflicts: ['#1012.Name', 'abc/Pset_WallCommon.FireRating'] };

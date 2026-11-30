@@ -312,7 +312,7 @@
         if (approveAnswer === 'team') return Promise.resolve(json({ message: 'Only the responsible of the team Stomme approves a change that touches only its part', code: 'forbidden' }, 403));
         if (approveAnswer === 'conflict') return Promise.resolve(json({ message: 'The document has 2 newer versions and 1 of its changes collide with what came between', code: 'version_conflict', conflicts: ['#170.NominalValue'] }, 412));
         if (approveAnswer === 'stale') { cleanTrial = false; trials = 0; return Promise.resolve(json({ message: 'On version 4 the trial is issues; see the trial' }, 409)); }
-        if (approveAnswer === 'details') return Promise.resolve(json({ message: 'The document has 2 newer versions and 1 of its changes collide with what came between', code: 'version_conflict', conflicts: ['#170.NominalValue'], conflict_details: [{ key: '#170.NominalValue', step_id: 170, attribute: 'NominalValue', op: 'set', base: { type: 'IfcLabel', value: 'EI60' }, theirs: { type: 'IfcLabel', value: 'EI120' }, ours: { type: 'IfcLabel', value: 'EI90' }, version_index: 4 }] }, 412));
+        if (approveAnswer === 'details') return Promise.resolve(json({ message: 'The document has 2 newer versions and 1 of its changes collide with what came between', code: 'version_conflict', conflicts: ['#170.NominalValue'], conflict_details: [{ key: '#170.NominalValue', step_id: 170, attribute: 'NominalValue', op: 'set', base: { type: 'IfcLabel', value: 'EI60' }, theirs: { type: 'IfcLabel', value: 'EI120' }, ours: { type: 'IfcLabel', value: 'EI90' }, version_index: 4, duplicate_if_kept: [{ step_id: 77, side: 'theirs', guid: '2DuplicateKeptGuid0001' }] }] }, 412));
         return Promise.resolve(json({ version_index: 3, version_number: '3', title: 'Hus', file_name: 'hus.ifc', metadata: { base_version_index: 2, change_set_id: 't-1', proposed_by: 'anna', approved_by: 'anna' } }, 201));
       }
       return Promise.resolve(json({ message: 'Not Found' }, 404));
@@ -402,6 +402,7 @@
           assert.equal(panel.state.error, t('ai.change.approve.server.conflict.choose', { k: '1' }), 'told to choose');
           const row = panel.el.querySelector('[data-ai-conflict="0"]');
           assert.ok(row && row.textContent.includes('EI60') && row.textContent.includes('EI120') && row.textContent.includes('EI90') && row.textContent.includes('4'), 'base, what came between and the proposal: ' + (row && row.textContent));
+          assert.ok(row.textContent.includes(t('cde.merge.duplicate.kept', { guid: '2DuplicateKeptGuid0001', ids: '#77', who: t('cde.merge.side.theirs', { latest: '4' }) })), 'the server\'s duplicate_if_kept said in words (ifc3way)');
           assert.ok(panel.el.querySelector('[data-ai-conflict-pick="0"]') && panel.el.querySelector('[data-ai-conflict-resend]'), 'a choice and the button');
           await panel.resolveConflicts(['ours']);
           assert.equal(panel.state.error, '', 'sent again without error');

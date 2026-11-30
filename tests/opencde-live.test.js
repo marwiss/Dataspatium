@@ -1212,8 +1212,12 @@
     return `version ${L + 2} merged with ${L + 1}`;
   }, 600000);
 
-  test('opencde live VIII: two proposals each give a wall the same new GlobalId; the merged file has a new finding and the approval answers 409', async (assert) => {
+  test('opencde live VIII: two proposals each give a wall the same new GlobalId; the merged file has a new finding and the approval answers 409 (412 on both walls under ifc3way)', async (assert) => {
     if (!pair.on) return 'skipped: ' + (pair.why || 'no pair model (see the test before)');
+    // The server's merge engine (extensions.git.merge_engine, SA-257): ifc3way reads a changed GlobalId as another record, so the
+    // second approval is refused at the merge with 412 and a whole-record conflict (op class) on each wall; ifcmerge lets it through to
+    // the trial, which finds the duplicate (409).
+    const engine = opencde.mergeEngine(await opencde.capabilities(shared.connector, { force: true }));
     const now = await pairLatest();
     const L = now.index;
     for (const g of PAIR_WALLS) PAIR_NAMES.set(g, nameIn(now.text, g));
@@ -1226,6 +1230,15 @@
     const v5 = await timed('approve P5', () => opencde.approveProposal(shared.connector, p5.approveUrl));
     assert.equal(Number(v5 && v5.version_index), L + 1, 'P5 is the next version');
     const { version, err } = await timed('approve P6 (409)', () => refused(() => opencde.approveProposal(shared.connector, p6.approveUrl)));
+    if (engine === 'ifc3way') {
+      assert.ok(!version && err && err.status === 412, 'refused at the merge with 412: ' + (err ? `${err.status} ${err.code} ${err.message}` : JSON.stringify(version)));
+      const details = (err && err.conflictDetails) || [];
+      const ops = details.map((d) => d.op);
+      assert.ok(ops.filter((o) => o === 'class').length >= 2, 'a whole-record conflict on each wall: ' + JSON.stringify(details).slice(0, 400));
+      const kept = await pairLatest();
+      assert.equal(kept.index, L + 1, 'no version after the refused one');
+      return `412 at the merge with version ${L + 1} (ifc3way)`;
+    }
     assert.ok(!version && err && err.status === 409, 'refused with 409: ' + (err ? `${err.status} ${err.code} ${err.message}` : JSON.stringify(version)));
     assert.ok(new RegExp('merged with version ' + (L + 1), 'i').test(String(err.detail || err.message)), 'the server\'s words name the merge: ' + (err.detail || err.message));
     const trial = await opencde.proposalTrial(shared.connector, p6.proposalUrl);

@@ -196,7 +196,9 @@
         if (mine.kind === 'file') {
           return h('div', { class: 'dm-stack-sm', 'data-ai-conflicts': String(mine.details.length), 'data-ai-conflicts-file': '' },
             h('strong', { class: 'dm-small', text: t('ai.change.conflict.title') }),
-            h('ul', { class: 'dm-list dm-xs' }, mine.details.slice(0, 100).map((d, i) => h('li', { class: 'dm-small', 'data-ai-conflict': String(i), text: t('ai.change.conflict.line', { key: String(d.key || ''), base: conflictValue(d.base), theirs: conflictValue(d.theirs), ours: conflictValue(d.ours), n: String(d.version_index || '–') }) }))),
+            h('ul', { class: 'dm-list dm-xs' }, mine.details.slice(0, 100).map((d, i) => h('li', { class: 'dm-small', 'data-ai-conflict': String(i), text: t('ai.change.conflict.line', { key: String(d.key || ''), base: conflictValue(d.base), theirs: conflictValue(d.theirs), ours: conflictValue(d.ours), n: String(d.version_index || '–') })
+              // The server's ifc3way engine: kept, the changed instance would share its GlobalId with what the deleting side added (SA-257).
+              + (Array.isArray(d.duplicate_if_kept) && d.duplicate_if_kept.length ? ' ' + t('cde.merge.duplicate.kept', { guid: String(d.duplicate_if_kept[0].guid || ''), ids: d.duplicate_if_kept.map((x) => '#' + x.step_id).join(', '), who: t(d.duplicate_if_kept[0].side === 'ours' ? 'cde.merge.side.ours' : 'cde.merge.side.theirs', { latest: String(d.version_index || '–') }) }) : '') }))),
             h('p', { class: 'dm-help dm-xs', text: t('ai.change.conflict.file') }));
         }
         return h('div', { class: 'dm-stack-sm', 'data-ai-conflicts': String(mine.details.length) },
