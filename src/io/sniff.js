@@ -267,6 +267,8 @@
       if (name === 'workbook' && /urn:schemas-microsoft-com:office:spreadsheet/.test(t)) return hit('xml', 'Excel 2003 XML', 'application/xml', 'excelxml');
       // A tag with neither the XML declaration nor a namespace is not sure to be XML.
       if (!/^<\?xml\s/.test(t) && !root.ns) return null;
+      // A CityGML city model: the root CityModel in a CityGML namespace.
+      if (root.local === 'CityModel' && /opengis\.net\/citygml\//.test(t.slice(0, 8192))) return hit('gml', 'CityGML', 'application/gml+xml', 'citygml');
       // GML with features (a WFS answer, a .gml file); a WFS's capabilities and other OGC documents stay XML.
       if (/opengis\.net\/(gml|wfs)/.test(t.slice(0, 4096)) && (/FeatureCollection$/.test(root.local) || /featureMembers?\b|<wfs:member\b|\bgml:id=/.test(t.slice(0, 8192)))) return hit('gml', 'GML', 'application/gml+xml');
       if (/buildingsmart\.org\/ids/i.test(root.ns)) return hit('xml', 'IDS', 'application/xml');
@@ -391,7 +393,7 @@
      * names the formats of io/formats that a text is recognised as (pasted), and tests/sniff.test.js keeps the two the same. IDS
      * is XML here.
      */
-    const TEXT = ['ifc', 'dxf', 'ndjson', 'topojson', 'gltf', 'geojson', 'json', 'html', 'kml', 'gpx', 'graphml', 'gexf', 'qgs', 'landxml', 'osm', 'fods', 'excelxml', 'gml', 'xml', 'stl', 'obj', 'sql', 'tex', 'px', 'cypher', 'md', 'csv', 'tsv'];
+    const TEXT = ['ifc', 'dxf', 'ndjson', 'topojson', 'gltf', 'geojson', 'json', 'html', 'kml', 'gpx', 'graphml', 'gexf', 'qgs', 'landxml', 'osm', 'fods', 'excelxml', 'citygml', 'gml', 'xml', 'stl', 'obj', 'sql', 'tex', 'px', 'cypher', 'md', 'csv', 'tsv'];
 
     return { sniff, isText, gltfJson, HEAD, TEXT };
   });

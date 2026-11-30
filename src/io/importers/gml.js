@@ -446,6 +446,6 @@
       return { columns, rows, meta: Object.assign({ format: 'gml', layer: layer.label, layers: got.layers.map((l) => l.label) }, got.crs ? { crs: got.crs } : {}) };
     }
 
-    return { id: 'gml', detect, sniff, preview, parse, read, records, tabulate, srsInfo };
+    return { id: 'gml', detect, sniff, preview, parse, read, records, tabulate, srsInfo, plausible };
   });
 })();

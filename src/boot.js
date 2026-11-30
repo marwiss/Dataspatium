@@ -483,6 +483,7 @@
       'src/io/importers/fgb.js',
       'src/io/xml-scan.js',
       'src/io/importers/osm.js',
+      'src/io/importers/citygml.js',
       'src/io/importers/access.js',
       'src/io/importers/documents.js',
       'src/io/importers/images.js',

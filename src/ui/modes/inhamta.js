@@ -15,9 +15,9 @@
     const { h, t, i18n, replace } = base;
     const STEPS = [{ id: 'file', label: t('import.step.file') }, { id: 'options', label: t('import.step.options') }, { id: 'columns', label: t('import.step.columns') }, { id: 'done', label: t('import.step.done') }];
     const DECIMALS = [{ value: 'auto', label: t('import.decimal.auto') }, { value: 'comma', label: t('import.decimal.comma') }, { value: 'point', label: t('import.decimal.point') }];
-    const FORMATS = ['csv', 'fixed', 'excel', 'tables', 'json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'cityjson', 'landxml', 'osm', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'bcf', 'datapackage', 'r', 'documents', 'images'];
+    const FORMATS = ['csv', 'fixed', 'excel', 'tables', 'json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'bcf', 'datapackage', 'r', 'documents', 'images'];
     /** Formats without a header-row switch (structure carries the names). */
-    const NO_HEADER = ['json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'cityjson', 'landxml', 'osm', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'datapackage', 'r', 'documents', 'images'];
+    const NO_HEADER = ['json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'citygml', 'cityjson', 'landxml', 'osm', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'datapackage', 'r', 'documents', 'images'];
     /** Formats whose values are already typed (no decimal-separator choice). */
     const TYPED = ['sqlite', 'access', 'shapefile', 'fgb', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'datapackage', 'r', 'documents', 'images'];
     /** Formats with fixed columns where one or many files become one dataset (no column step): documents, rasters and pictures. */
@@ -1302,8 +1302,8 @@
             if (!wiz.options.plan && !wiz.options.layers && p.tables && p.tables.length) left.appendChild(select(t('import.table'), p.tables.map((s) => ({ value: s, label: s })), wiz.options.table || p.table, (v) => { wiz.options.table = v; schedulePreview(); }));
           }
         }
-        // CityJSON and LandXML in 3D (data/mesh-model): a switch, and the level of detail when the CityJSON file has several.
-        if (p && p.modelAble && (wiz.options.format === 'cityjson' || wiz.options.format === 'landxml')) {
+        // CityJSON, CityGML and LandXML in 3D (data/mesh-model): a switch, and the level of detail when the city model has several.
+        if (p && p.modelAble && (wiz.options.format === 'cityjson' || wiz.options.format === 'citygml' || wiz.options.format === 'landxml')) {
           const sw = /** @type {any} */ (h('dm-switch', { label: t('import.model.switch'), 'data-import-model': '' }));
           sw.checked = !!wiz.options.model;
           sw.addEventListener('change', () => { wiz.options.model = sw.checked; schedulePreview(); });

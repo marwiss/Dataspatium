@@ -645,7 +645,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/format.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 28484,
+  "size": 30065,
   "library": "dataspatium"
  },
  "docs/sv/api-konfiguration.md": {
@@ -687,7 +687,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/kartor.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 24852,
+  "size": 24861,
   "library": "dataspatium"
  },
  "docs/sv/raster.md": {
@@ -711,7 +711,7 @@ Dataspatium.assets.addEntries({
  "docs/sv/cad-bim.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 102514,
+  "size": 102538,
   "library": "dataspatium"
  },
  "docs/sv/floden.md": {
@@ -1659,7 +1659,7 @@ Dataspatium.assets.addEntries({
  "docs/en/format.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 29127,
+  "size": 30774,
   "library": "dataspatium"
  },
  "docs/en/api-konfiguration.md": {
@@ -1701,7 +1701,7 @@ Dataspatium.assets.addEntries({
  "docs/en/kartor.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 24928,
+  "size": 24937,
   "library": "dataspatium"
  },
  "docs/en/raster.md": {
@@ -1725,7 +1725,7 @@ Dataspatium.assets.addEntries({
  "docs/en/cad-bim.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 104285,
+  "size": 104309,
   "library": "dataspatium"
  },
  "docs/en/floden.md": {

@@ -282,6 +282,6 @@
       });
     }
 
-    return { id: 'cityjson', detect, sniff, preview, parse, importFile, tableOf, footprint, modelOf, lodsOf };
+    return { id: 'cityjson', detect, sniff, preview, parse, importFile, tableOf, footprint, modelOf, lodsOf, modelAbleOf };
   });
 })();

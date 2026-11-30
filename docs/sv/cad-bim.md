@@ -22,8 +22,8 @@ och frågor går som vanligt. Kortet i Hantera visar *Geometri: Från servern*.
 
 ## 3D-nät utan IFC
 
-3D-nät ur OBJ, STL och glTF blir modeller i 3D utan IFC-fil, en byggdel per objekt (i glTF per nod med ett nät) (se [format.md](format.md)). Stadsmodeller ur CityJSON
-och terrängmodeller ur LandXML blir det också när du slår på *Som 3D-modell* i importsteget: i CityJSON blir varje stadsobjekt en
+3D-nät ur OBJ, STL och glTF blir modeller i 3D utan IFC-fil, en byggdel per objekt (i glTF per nod med ett nät) (se [format.md](format.md)). Stadsmodeller ur CityJSON och CityGML
+och terrängmodeller ur LandXML blir det också när du slår på *Som 3D-modell* i importsteget: i CityJSON och CityGML blir varje stadsobjekt en
 byggdel med attributen som egenskaper, i den detaljnivå (LoD) du väljer, och i LandXML varje TIN-yta en byggdel med punkter,
 trianglar och lägsta och högsta höjd som egenskaper. Ytorna sparas som binär glTF med datamängden och
 ritas som en modell från servern: 3D-vyn, markering, urval, dolda byggdelar och export till glTF fungerar, medan mängder, IFC:s

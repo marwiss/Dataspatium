@@ -44,6 +44,7 @@
       { id: 'gpx', name: 'GPX', ext: ['gpx'], group: 'geo', kind: 'table', importer: 'geo', text: true },
       { id: 'gml', name: 'GML', ext: ['gml'], group: 'geo', kind: 'table', importer: 'gml', text: true },
       { id: 'landxml', name: 'LandXML', ext: ['xml', 'landxml'], group: 'geo', kind: 'table', importer: 'landxml', text: true, content: true },
+      { id: 'citygml', name: 'CityGML', ext: ['gml', 'xml'], group: 'geo', kind: 'table', importer: 'citygml', text: true, content: true },
       { id: 'cityjson', name: 'CityJSON', ext: ['json'], group: 'geo', kind: 'table', importer: 'cityjson', text: true, content: true },
       { id: 'osm', name: 'OpenStreetMap XML', ext: ['osm'], group: 'geo', kind: 'table', importer: 'osm', text: true },
       { id: 'fgb', name: 'FlatGeobuf', ext: ['fgb'], group: 'geo', kind: 'table', importer: 'fgb' },

@@ -25,7 +25,7 @@ the app and the export of the original, is missing; the server's clash test and 
 ## 3D meshes without IFC
 
 3D meshes from OBJ, STL and glTF become models in 3D without an IFC file, one element per object (in glTF per node with a mesh) (see [format.md](format.md)). City
-models from CityJSON and terrain models from LandXML do too when you switch on *As a 3D model* in the import step: in CityJSON each
+models from CityJSON and CityGML and terrain models from LandXML do too when you switch on *As a 3D model* in the import step: in CityJSON and CityGML each
 city object becomes an element with its attributes as properties, at the level of detail (LoD) you choose, and in LandXML each TIN
 surface an element with its points, triangles and lowest and highest height as properties. The surfaces are kept as
 binary glTF with the dataset and drawn as a model from the server: the 3D view, highlighting, selections, hidden elements and the
