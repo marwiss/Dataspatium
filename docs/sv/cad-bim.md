@@ -174,12 +174,17 @@ statusen i listan när kontrollen är gjord. *Visa i modellen* öppnar modellen 
 från punktens vy. *Ladda ned BCF* sparar planen som en BCF-fil med ett ärende per kontrollpunkt, med vyn och bilden, och
 etiketten Kontrollplan.
 
-*Skicka till CDE* skickar punkterna till en OpenCDE-server, till exempel Dataregium, som BCF-ärenden med vyn och bilden. Innan
-något skickas visar appen hur många punkter som går, till vilken server och vilket projekt, och vilka namn som står under Vem.
+*Skicka till CDE* skickar punkterna till en OpenCDE-server, till exempel Dataregium, som BCF-ärenden med vyn och bilden.
 Ärendets typ, status, etikett, skede och tilldelade person tas ur projektets egna listor: typen blir en som heter något med
 kontroll, och statusen en med samma betydelse (en avvikelse räknas som pågående). Det som listorna saknar skrivs i beskrivningen i
 stället. En punkt som redan finns på servern får bara sin nya status, och servern behåller sina egna fält. *Hämta status* läser
 ärendenas status på servern och ger punkterna den. Kommer modellen från samma projekt kopplas ärendena till modellens fil.
+
+Innan något lämnar appen, till servern eller i BCF-filen, går punkterna genom granskningen före delning. Den visar hur många
+punkter som går och vart, och låter dig välja för kopian: namnen under Vem pseudonymiseras (förval), tas bort eller behålls,
+personuppgifter i texterna maskeras (förval) eller behålls, och bilderna av vyerna följer med eller tas bort. Bilderna granskas
+inte. Valen gäller bara kopian; kontrollplanen i modellen ändras inte. Ett pseudonymiserat namn finns inte i projektets
+användarlista och skrivs därför i beskrivningen.
 
 Namnen under Vem lagras bara i modellens datamängd. Delas datamängden visar granskningen före delning kontrollplanen som en tabell
 med personuppgifter, som du kan behålla, maskera eller ta bort i kopian.

@@ -427,6 +427,42 @@
       for (const row of (r[0] ? r[0].values : [])) if (Number(row[1])) hit.add(owner[Number(row[0])]);
       return Array.from(hit).sort((a, b) => a - b);
     }
+    /** The free texts of a control point (data/control-plan) that the review reads for personal data. */
+    const POINT_TEXTS = ['title', 'requirement', 'stage'];
+    /**
+     * What a control plan would bring out of the app (ui/share/review `points`): the points with a name under "who" (every one,
+     * since a name alone is not recognised as personal data), the points whose free texts hold personal data, and the pictures, which
+     * are not read. @param {any[]} points @returns {Promise<{who: number, texts: number, pictures: number}>}
+     */
+    async function pointFindings(points) {
+      const list = points || [];
+      const texts = list.map((p) => POINT_TEXTS.map((k) => String(p[k] || '')).join('\n'));
+      let hits = 0;
+      if (texts.some(Boolean)) {
+        const e = await scratchEngine();
+        hits = number(await e.exec('select coalesce(sum(dm_has_personal(value)), 0) from json_each(?)', [JSON.stringify(texts)]));
+      }
+      return { who: list.filter((p) => String(p.who || '').trim()).length, texts: hits, pictures: list.filter((p) => p.snapshot).length };
+    }
+    /**
+     * Copies of control points with the review's choices applied; the points themselves are never changed. `who`: keep, hash (the
+     * same name gives the same code within one call) or drop; `texts`: keep or mask; `pictures`: keep or remove.
+     * @param {any[]} points @param {{who?: string, texts?: string, pictures?: string}} choices @returns {Promise<any[]>}
+     */
+    async function cleanPoints(points, choices) {
+      const e = await scratchEngine();
+      const salt = randomSalt();
+      const out = [];
+      for (const p of points || []) {
+        const c = Object.assign({}, p);
+        if (c.who && choices.who === 'drop') c.who = '';
+        else if (c.who && choices.who === 'hash') { const r = await e.exec('select dm_hash(?, ?, 16)', [String(c.who), salt]); c.who = String(r[0].values[0][0]); }
+        if (choices.texts === 'mask') for (const k of POINT_TEXTS) if (c[k]) c[k] = await maskText(c[k], e);
+        if (choices.pictures === 'remove') c.snapshot = null;
+        out.push(c);
+      }
+      return out;
+    }
     /**
      * A JSON text with the review's choice applied: `mask` puts [***] where personal data was, `strip` also empties a notebook's
      * saved outputs. Returns the new text.
@@ -498,6 +534,6 @@
     /** Whether a dataset is an IFC model with its file, whose review looks inside the file. @param {string} id */
     async function isIfc(id) { return !!(await ifcOriginal(await datasets.ensureOpen(id))); }
 
-    return { PHONE_NAME, IFC_PARTS, columnFindings, columnChoices, inspect, changes, copy, exportCopy, extras, cleanJson, personalCount, personalChanges, maskText, pythonRuns, isIfc };
+    return { pointFindings, cleanPoints, PHONE_NAME, IFC_PARTS, columnFindings, columnChoices, inspect, changes, copy, exportCopy, extras, cleanJson, personalCount, personalChanges, maskText, pythonRuns, isIfc };
   });
 })();

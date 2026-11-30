@@ -15,6 +15,8 @@
     const { h, t, i18n, replace } = base;
     const message = (err) => String((err && err.message) || err);
     const BADGE = { open: 'warn', deviation: 'error', done: 'ok' };
+    /** The review before anything leaves (ui/share/review), in the group 'share' (src/boot.js), loaded on the person's press. */
+    const reviewer = () => D.ensure(['share'], () => D.require('ui/share/review'));
 
     /**
      * The view of the 3D drawing as a BCF viewpoint: the camera in the model's own coordinates, the section as clipping planes and the
@@ -116,8 +118,11 @@
         ctx.shell.activate('bearbeta');
       });
       const download = () => work('bcf', async () => {
+        // What leaves goes through the review: the copies of the points, never the stored ones.
+        const out = await (await reviewer()).points(ctx, { points: s.points || [] });
+        if (!out) { s.done = t('controlplan.send.cancelled'); return; }
         const meta = await datasets.get(ds.id);
-        const blob = await plan.toBcf(meta || ds, s.points || [], { author: await comments.author() });
+        const blob = await plan.toBcf(meta || ds, out, { author: await comments.author() });
         ctx.services.files.download(blob, ctx.services.files.safeName(t('controlplan.file', { model: ds.name }), 'bcfzip'));
         s.done = t('controlplan.bcf.saved', { n: i18n.formatNumber((s.points || []).length) });
       });
@@ -135,32 +140,16 @@
         if (!s.projectId) throw new Error(t('controlplan.err.noproject'));
         return opencde;
       }
-      /**
-       * What goes to the server, said before it goes (the points are typed by the person, but "who" can name people): the number of
-       * points, the server and project, and the names; nothing is sent without the yes.
-       */
-      async function confirmSend() {
-        const points = s.points || [];
-        const names = Array.from(new Set(points.map((p) => p.who).filter(Boolean)));
-        const project = (s.projects || []).find((p) => p.project_id === s.projectId);
-        const ok = await ui.dialog.open({
-          title: t('controlplan.send'), size: 'sm', help: 'cad-bim#kontrollplan',
-          body: h('div', { class: 'dm-stack', 'data-control-confirm': '' },
-            h('p', { text: t('controlplan.send.confirm', { n: i18n.formatNumber(points.length), name: s.connector.name, project: project ? project.name : s.projectId }) }),
-            h('p', { class: 'dm-help', text: t('controlplan.send.confirm.what') }),
-            names.length ? h('p', { class: 'dm-help', 'data-control-confirm-who': '', text: t('controlplan.send.confirm.who', { names: names.join(', ') }) }) : null),
-          actions: [{ label: t('common.cancel'), value: false }, { label: t('controlplan.send'), variant: 'primary', value: true, primary: true }],
-        });
-        return ok === true;
-      }
       const sendAll = () => work('send', async () => {
         const opencde = await ready();
-        if (!(await confirmSend())) { s.done = t('controlplan.send.cancelled'); return; }
+        const project = (s.projects || []).find((p) => p.project_id === s.projectId);
+        const out = await (await reviewer()).points(ctx, { points: s.points || [], server: s.connector.name, project: project ? project.name : s.projectId });
+        if (!out) { s.done = t('controlplan.send.cancelled'); return; }
         const fromHere = cde.connectorId === s.connector.id && cde.projectId === s.projectId;
         const link = fromHere ? async (topic, ext) => {
           try { const file = await opencde.modelFile(s.connector, s.projectId, cde, bcfXml.headerOf(ds)[0]); await opencde.linkTopic(s.connector, s.projectId, topic, ext, file); } catch (err) { shell.log(t('issues.files.failed', { message: message(err) }), 'warn'); }
         } : undefined;
-        const r = await plan.send(s.connector, s.projectId, ds.id, { link });
+        const r = await plan.send(s.connector, s.projectId, ds.id, { link, points: out });
         s.done = t('controlplan.sent', { created: i18n.formatNumber(r.created), updated: i18n.formatNumber(r.updated), same: i18n.formatNumber(r.same) });
         shell.log(s.done, 'ok');
       });

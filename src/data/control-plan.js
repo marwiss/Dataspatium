@@ -168,13 +168,14 @@
      * when the model came from that project and `link` is given), and a point already there gets its status when it has changed. The
      * server's own fields of an existing topic are kept. The caller has asked the person (consent goes through opencde's requests).
      * @param {any} connector @param {string} projectId @param {string} id the model dataset
-     * @param {{link?: (topic: any, ext: any) => Promise<any>}} [options]
+     * `points` are the copies the review let go (ui/share/review `points`); without them the stored points go as they are.
+     * @param {{link?: (topic: any, ext: any) => Promise<any>, points?: any[]}} [options]
      * @returns {Promise<{created: number, updated: number, same: number}>}
      */
     async function send(connector, projectId, id, options = {}) {
       const opencde = await D.ensure(['families'], () => D.require('api/families/opencde'));
       const ext = await opencde.extensions(connector, projectId);
-      const points = await list(id);
+      const points = options.points || await list(id);
       const there = new Map();
       if (points.some((p) => p.server && p.server.projectId === projectId && p.server.connectorId === connector.id)) for (const tp of await opencde.allTopics(connector, projectId)) there.set(tp.guid, tp);
       const out = { created: 0, updated: 0, same: 0 };

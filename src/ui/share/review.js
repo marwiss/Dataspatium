@@ -223,6 +223,33 @@
       return { changes: out, dropped: changes.length - out.length };
     }
 
+    /**
+     * A control plan on its way out of the app (ui/kinds/control-plan), to a CDE server or as a BCF file: what leaves, the names
+     * under "who" (pseudonymised by default), personal data in the free texts (masked by default) and the pictures of the views,
+     * which go along unread (kept or removed). The choices apply to copies of the points; the stored points are never changed.
+     * Resolves with the copies to send, or null when the person cancels.
+     * @param {any} ctx @param {{points: any[], server?: string, project?: string}} info
+     * @returns {Promise<any[]|null>}
+     */
+    async function points(ctx, info) {
+      const list = info.points || [];
+      const found = await shareScan.pointFindings(list);
+      const choices = { who: 'hash', texts: 'mask', pictures: 'keep' };
+      const sel = (key, label, offer, attr) => { const s = picker(label, offer, choices[key], (v) => { choices[key] = v; }, { 'data-review-points': attr }); return s; };
+      const dialog = (ctx && ctx.ui && ctx.ui.dialog) || D.require('ui/overlays').dialog;
+      const names = Array.from(new Set(list.map((p) => String(p.who || '').trim()).filter(Boolean)));
+      const body = h('div', { class: 'dm-stack', 'data-review-controlplan': '' },
+        h('p', { text: info.server ? t('review.points.help.cde', { n: i18n.formatNumber(list.length), server: String(info.server), project: String(info.project || '') }) : t('review.points.help.file', { n: i18n.formatNumber(list.length) }) }),
+        found.who ? sel('who', t('review.points.who', { n: i18n.formatNumber(found.who), names: names.slice(0, 5).join(', ') }), ['hash', 'drop', 'keep'], 'who') : null,
+        found.texts ? sel('texts', t('review.points.texts', { n: i18n.formatNumber(found.texts) }), ['mask', 'keep'], 'texts') : null,
+        found.pictures ? sel('pictures', t('review.points.pictures', { n: i18n.formatNumber(found.pictures) }), ['keep', 'remove'], 'pictures') : null,
+        found.pictures ? h('p', { class: 'dm-help dm-small', 'data-review-points-unread': '', text: t('review.points.pictures.unread') }) : null,
+        h('p', { class: 'dm-help dm-small', text: t('review.points.note') }));
+      const ok = await dialog.open({ title: t('review.title'), help: 'dela#granskning-före-delning', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true }] });
+      if (ok !== true) return null;
+      return shareScan.cleanPoints(list, { who: found.who ? choices.who : 'keep', texts: found.texts ? choices.texts : 'keep', pictures: found.pictures ? choices.pictures : 'keep' });
+    }
+
     /** A short line for the log: what was changed in the copy. */
     function summary(transform) {
       let hash = 0; let drop = 0; let other = 0;
@@ -235,6 +262,6 @@
       return other ? `${t('review.applied', { hash, drop })} ${t('review.applied.more', { n: other })}` : t('review.applied', { hash, drop });
     }
 
-    return { findings, scan, review, warn, material, changeSet, summary, PHONE_NAME: shareScan.PHONE_NAME };
+    return { findings, scan, review, warn, material, changeSet, points, summary, PHONE_NAME: shareScan.PHONE_NAME };
   });
 })();

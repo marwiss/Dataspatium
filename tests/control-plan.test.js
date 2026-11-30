@@ -4,8 +4,8 @@
  * Tests for the control plan (data/control-plan, ui/kinds/control-plan; Boverket's proposal B1, UL-66) against a mocked OpenCDE server
  * (a virtual provider and a spy on api/http, no network): a point made in the 3D view keeps the marked elements, the camera and a
  * snapshot in the model's file; the card in Kontrollera lists it, sets its status and opens it in the model; the plan as a BCF file
- * reads back; Skicka till CDE says what goes, names included, and sends one topic per point with its viewpoint in the server's own
- * words, then only the status; Hämta status reads it back; the review before sharing sees the names.
+ * reads back; what leaves is a copy through the review (names pseudonymised or dropped, texts masked, pictures kept or removed);
+ * Skicka till CDE sends one topic per point with its viewpoint in the server's own words, then only the status; Hämta status reads it back; the review before sharing sees the names.
  */
 (function () {
   'use strict';
@@ -125,6 +125,22 @@
     // The review before anything leaves sees the name under "who".
     const scan = await D.require('data/share-scan').inspect(model.id);
     assert.ok(scan.parts.some((x) => x.id === 'side:' + plan.TABLE), 'the plan\'s names are reviewed: ' + JSON.stringify(scan.parts.map((x) => x.id)));
+    // What leaves is a reviewed copy: the name pseudonymised (the same code for the same name) or dropped, personal data in the texts
+    // masked, the pictures removed; the stored points stay as they are.
+    const shareScan = D.require('data/share-scan');
+    const stored = await plan.list(model.id);
+    const two = stored.concat([Object.assign({}, stored[0], { guid: 'x', requirement: 'Ring 070-123 45 67 eller skriv till ka@example.se' })]);
+    const found = await shareScan.pointFindings(two);
+    assert.deepEqual(found, { who: 2, texts: 1, pictures: 2 }, JSON.stringify(found));
+    const hashed = await shareScan.cleanPoints(two, { who: 'hash', texts: 'mask', pictures: 'remove' });
+    assert.ok(hashed[0].who && hashed[0].who !== 'ka@example.se' && hashed[0].who === hashed[1].who, 'pseudonymised, the same code for the same name: ' + hashed[0].who);
+    assert.ok(!hashed[1].requirement.includes('ka@example.se'), 'the text masked: ' + hashed[1].requirement);
+    assert.ok(hashed.every((x) => x.snapshot === null), 'the pictures removed');
+    assert.equal((await shareScan.cleanPoints(two, { who: 'drop' }))[0].who, '', 'the name dropped');
+    assert.equal((await plan.list(model.id))[0].who, 'ka@example.se', 'the stored point is unchanged');
+    const noPictures = await bcfXml.read(new Uint8Array(await (await plan.toBcf(await datasets.get(model.id), hashed.slice(0, 1))).arrayBuffer()));
+    assert.equal(noPictures.snapshots.length, 0, 'a file without the pictures');
+    assert.ok(!JSON.stringify(noPictures.topics).includes('ka@example.se'), 'nor the name');
     await plan.remove(model.id, p.guid);
     assert.equal((await plan.list(model.id)).length, 0);
     return 'ok';
@@ -159,15 +175,20 @@
         shell.activate('kontrollera');
         const card = await waitFor(() => root.querySelector('[data-card="control-plan"] [data-control-point]') && root.querySelector('[data-card="control-plan"]'), 15000, 'the card');
         assert.ok(card.textContent.includes('Fuktsäkerhet') && card.textContent.includes(t('controlplan.status.open')), card.textContent.slice(0, 300));
-        // Skicka till CDE: what goes is said first, the name included; then one topic with its viewpoint.
+        // Skicka till CDE: the review first (the name pseudonymised by default, the pictures said to go unread); then one topic with
+        // its viewpoint, made from the reviewed copy.
         /** @type {any} */ (card.querySelector('[data-control-send] button')).click();
-        const confirm = await waitFor(openDialog, 5000, 'the confirmation');
-        assert.ok(confirm.querySelector('[data-control-confirm-who]').textContent.includes('ka@example.se'), 'the names are named');
-        buttonIn(confirm, t('controlplan.send')).click();
+        const reviewDlg = await waitFor(() => { const d = openDialog(); return d && d.querySelector('[data-review-controlplan]') ? d : null; }, 5000, 'the review');
+        const whoSel = /** @type {any} */ (reviewDlg.querySelector('[data-review-points="who"]'));
+        assert.ok(whoSel && whoSel.value === 'hash' && whoSel.getAttribute('label').includes('ka@example.se'), 'the name, pseudonymised by default');
+        assert.ok(reviewDlg.querySelector('[data-review-points="pictures"]') && reviewDlg.querySelector('[data-review-points-unread]'), 'the pictures go along unread');
+        buttonIn(reviewDlg, t('review.continue')).click();
         await waitFor(() => world.topics.length === 1, 8000, 'the topic sent');
         const posted = world.topics[0];
         assert.equal(posted.title, 'Fuktsäkerhet'); assert.equal(posted.topic_type, 'Kontrollpunkt'); assert.equal(posted.topic_status, 'Ny kommentar');
-        assert.deepEqual(posted.labels, ['Kontrollplan']); assert.equal(posted.stage, 'Före gjutning'); assert.equal(posted.assigned_to, 'ka@example.se'); assert.equal(posted.due_date, '2026-12-20');
+        assert.deepEqual(posted.labels, ['Kontrollplan']); assert.equal(posted.stage, 'Före gjutning'); assert.ok(!posted.assigned_to, 'a code is no user of the project'); assert.equal(posted.due_date, '2026-12-20');
+        assert.ok(!JSON.stringify(spy.requests.map((r) => r.body || '')).includes('ka@example.se'), 'the name never left');
+        assert.equal((await plan.list(model.id))[0].who, 'ka@example.se', 'the stored point keeps it');
         const vp = (world.viewpoints.get(posted.guid) || [])[0];
         assert.ok(vp && vp.snapshot && vp.snapshot.snapshot_data.length > 100 && vp.perspective_camera, 'the viewpoint with its snapshot');
         assert.deepEqual(vp.components.selection.map((c) => c.ifc_guid), [walls[1].guid]);
@@ -181,7 +202,7 @@
         await waitFor(() => { const b = card.querySelector('[data-control-point] dm-badge'); return b && b.textContent === t('controlplan.status.deviation'); }, 5000, 'the card redrawn');
         const sendBtn = card.querySelector('[data-control-send] button');
         /** @type {any} */ (sendBtn).click();
-        buttonIn(await waitFor(openDialog, 5000, 'confirm again'), t('controlplan.send')).click();
+        buttonIn(await waitFor(() => { const d = openDialog(); return d && d.querySelector('[data-review-controlplan]') ? d : null; }, 5000, 'the review again'), t('review.continue')).click();
         await waitFor(() => world.topics[0].topic_status === 'Ska åtgärdas', 8000, 'the status on the server');
         assert.equal(world.topics.length, 1, 'no second topic');
         assert.equal(world.topics[0].server_assigned_id, 'KP-1');

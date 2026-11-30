@@ -177,12 +177,17 @@ in the list when the check is done. *Show in the model* opens the model in Proce
 point's view. *Download BCF* saves the plan as a BCF file with one issue per control point, with its view and picture and the label
 Kontrollplan.
 
-*Send to CDE* sends the points to an OpenCDE server, for example Dataregium, as BCF issues with their views and pictures. Before
-anything is sent, the app shows how many points go, to which server and project, and which names stand under Who. The issue's type,
+*Send to CDE* sends the points to an OpenCDE server, for example Dataregium, as BCF issues with their views and pictures. The issue's type,
 status, label, stage and assigned person come from the project's own lists: the type is one whose name says control, and the status
 one with the same meaning (a deviation counts as in progress). What the lists lack is written in the description instead. A point
 already on the server gets only its new status, and the server keeps its own fields. *Fetch status* reads the issues' status on the
 server and gives it to the points. When the model came from the same project, the issues are linked to the model's file.
+
+Before anything leaves the app, to the server or in the BCF file, the points go through the review before sharing. It shows how
+many points go and where, and lets you choose for the copy: the names under Who are pseudonymised (the default), removed or kept,
+personal data in the texts is masked (the default) or kept, and the pictures of the views go along or are removed. The pictures
+are not reviewed. The choices apply only to the copy; the control plan in the model is not changed. A pseudonymised name is not in
+the project's list of users and is therefore written in the description.
 
 The names under Who are kept only in the model's dataset. When the dataset is shared, the review before sharing shows the control
 plan as a table with personal data, which you can keep, mask or remove in the copy.
