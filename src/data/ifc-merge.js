@@ -26,7 +26,7 @@
    * among (its rules 2.6), in its order. The script knows ISO 8859-1, -4 and -9 too, for STEP's \S\ and \P\ directives.
    */
   const ENCODINGS = Object.freeze(['utf-8', 'windows-1252', 'windows-1250', 'windows-1257', 'windows-1254', 'windows-1251', 'koi8-r', 'windows-1253', 'iso-8859-2', 'iso-8859-5', 'iso-8859-7']);
-  const SOURCE = Object.freeze({ asset: 'presets/ifc3way/ifc3way.js', commit: '6e7bd09221e7229db248a6f6e068d9d361758c60', sha256: '48a7396ebb9d99d1f37a09f555761954b153743ca99e4f654c77e1427fd9f7c2', version: '0.6.1' });
+  const SOURCE = Object.freeze({ asset: 'presets/ifc3way/ifc3way.js', commit: '54fc4296d8e818c2fb0f0a85f90195aaafd0cc9c', sha256: '5398400a91f866b88df55f922c1d630e84b73776aa1d4775dd05d2f3ce12a695', version: '0.8.1' });
 
   /**
    * The worker: IfcMerge loaded from the asset, then one merge per message ({id, base, ours, theirs, idFloor}, the files as

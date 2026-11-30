@@ -50,7 +50,7 @@
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text)));
     assert.equal(Array.from(digest).map((b) => b.toString(16).padStart(2, '0')).join(''), ifcMerge.SOURCE.sha256, 'the SHA-256 of the copied file');
     assert.ok(text.includes(`const VERSION = '${ifcMerge.SOURCE.version}';`), 'IfcMerge ' + ifcMerge.SOURCE.version);
-    assert.equal(ifcMerge.SOURCE.commit, '6e7bd09221e7229db248a6f6e068d9d361758c60');
+    assert.equal(ifcMerge.SOURCE.commit, '54fc4296d8e818c2fb0f0a85f90195aaafd0cc9c');
     assert.ok(text.includes('attributeName: nameOf('), 'the version that names the attributes (IfcMerge F408 a)');
     assert.equal(corpus.commit, ifcMerge.SOURCE.commit, 'the corpus cases from the same commit');
     assert.ok(!('Ifc3Way' in globalThis) && !('IfcMerge' in globalThis), 'no global on the page');

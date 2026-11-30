@@ -17,9 +17,9 @@ Dataspatium.assets.addEntries({
  "presets/ifc3way/ifc3way.js": {
   "file": "presets/ifc3way/ifc3way.js.js",
   "encoding": "text",
-  "size": 243550,
+  "size": 256181,
   "library": "dataspatium",
-  "fileSize": 247450
+  "fileSize": 260337
  },
  "presets/exempeldata/befolkning-kommuner-2024.csv": {
   "file": "presets/exempeldata/befolkning-kommuner-2024.csv.js",
