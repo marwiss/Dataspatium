@@ -428,23 +428,28 @@
       return Array.from(hit).sort((a, b) => a - b);
     }
     /** The free texts of a control point (data/control-plan) that the review reads for personal data. */
-    const POINT_TEXTS = ['title', 'requirement', 'stage'];
+    const POINT_TEXTS = ['title', 'requirement', 'stage', 'basis', 'action'];
+    /** The verifications of a point (data/control-plan), none for a point from before they existed. */
+    const verifsOf = (p) => (Array.isArray(p.verifications) ? p.verifications : []);
     /**
-     * What a control plan would bring out of the app (ui/share/review `points`): the points with a name under "who" (every one,
-     * since a name alone is not recognised as personal data), the points whose free texts hold personal data, and the pictures, which
-     * are not read. @param {any[]} points @returns {Promise<{who: number, texts: number, pictures: number}>}
+     * What a control plan would bring out of the app (ui/share/review `points`): the names under "who" of the points and of their
+     * verifications (every one, since a name alone is not recognised as personal data), the points whose free texts or verification
+     * notes hold personal data, and the pictures and attachments, which are not read.
+     * @param {any[]} points @returns {Promise<{who: number, texts: number, pictures: number}>}
      */
     async function pointFindings(points) {
       const list = points || [];
-      const texts = list.map((p) => POINT_TEXTS.map((k) => String(p[k] || '')).join('\n'));
+      const texts = list.map((p) => POINT_TEXTS.map((k) => String(p[k] || '')).concat(verifsOf(p).map((v) => String(v.note || ''))).join('\n'));
       let hits = 0;
       if (texts.some(Boolean)) {
         const e = await scratchEngine();
         hits = number(await e.exec('select coalesce(sum(dm_has_personal(value)), 0) from json_each(?)', [JSON.stringify(texts)]));
       }
-      return { who: list.filter((p) => String(p.who || '').trim()).length, texts: hits, pictures: list.filter((p) => p.snapshot).length };
+      const named = (x) => !!String(x.who || '').trim();
+      return { who: list.filter((p) => named(p) || verifsOf(p).some(named)).length, texts: hits, pictures: list.filter((p) => p.snapshot || verifsOf(p).some((v) => (v.files || []).length)).length };
     }
     /**
+<<<<<<< HEAD
      * Which of some typed texts hold personal data (identity numbers, e-mail addresses, phone numbers, as in the review's columns):
      * the keys of `texts` whose text does. @param {Record<string, string>} texts @returns {Promise<string[]>}
      */
@@ -458,18 +463,36 @@
     /**
      * Copies of control points with the review's choices applied; the points themselves are never changed. `who`: keep, hash (the
      * same name gives the same code within one call) or drop; `texts`: keep or mask; `pictures`: keep or remove.
+=======
+     * Copies of control points with the review's choices applied, their verifications too; the points themselves are never changed.
+     * `who`: keep, hash (the same name gives the same code within one call) or drop; `texts`: keep or mask; `pictures`: keep or remove
+     * (the snapshots and the attachments).
+>>>>>>> 7404b476 (Give the control plan what the law and the municipal templates ask: property requirements, method, role, deviations, verifications, notices, site visits and checks of the plan)
      * @param {any[]} points @param {{who?: string, texts?: string, pictures?: string}} choices @returns {Promise<any[]>}
      */
     async function cleanPoints(points, choices) {
       const e = await scratchEngine();
       const salt = randomSalt();
+      const who = async (name) => {
+        if (!name) return name;
+        if (choices.who === 'drop') return '';
+        if (choices.who === 'hash') { const r = await e.exec('select dm_hash(?, ?, 16)', [String(name), salt]); return String(r[0].values[0][0]); }
+        return name;
+      };
       const out = [];
       for (const p of points || []) {
         const c = Object.assign({}, p);
-        if (c.who && choices.who === 'drop') c.who = '';
-        else if (c.who && choices.who === 'hash') { const r = await e.exec('select dm_hash(?, ?, 16)', [String(c.who), salt]); c.who = String(r[0].values[0][0]); }
+        c.who = await who(c.who);
         if (choices.texts === 'mask') for (const k of POINT_TEXTS) if (c[k]) c[k] = await maskText(c[k], e);
         if (choices.pictures === 'remove') c.snapshot = null;
+        const verifs = [];
+        for (const v of verifsOf(p)) {
+          const x = Object.assign({}, v, { who: await who(v.who) });
+          if (choices.texts === 'mask' && x.note) x.note = await maskText(x.note, e);
+          x.files = choices.pictures === 'remove' ? [] : (v.files || []).slice();
+          verifs.push(x);
+        }
+        c.verifications = verifs;
         out.push(c);
       }
       return out;

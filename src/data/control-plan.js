@@ -1,42 +1,91 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * The control plan of a model (kontrollplan, PBL 10 kap. 6 §; Boverket's proposal B1 in report 2024:26, UL-66): control points placed
- * in the model, each with what is checked, the requirement it is checked against, who checks and when, the elements it is about and
- * the view it was made from (camera, section and a snapshot), and a status. The points are kept in the model's own SQLite file (table
- * `_control_plan`), so they travel with the dataset, its backups and packages; the names typed under "who" stay there and go through
- * the review before anything leaves (data/share-scan reads the table). A point is a BCF topic in all but storage: the plan is written
- * as a BCF file (`toBcf`) and sent to an OpenCDE server's BCF API (`send`) as one topic per point with its viewpoint; statuses come back
- * with `pull`. The server's own lists decide the type, status, label, stage and user a topic may carry; what a list lacks goes in the
- * description instead. Nothing here touches the DOM, and the network only through api/families/opencde when the caller sends or pulls.
+ * The control plan of a model (kontrollplan, PBL 10 kap. 6 § as from 1 July 2026, SFS 2026:712; Boverket's proposal B1 in report
+ * 2024:26, UL-66; the municipal templates of Kalmar, Knivsta and Haninge, KPL-1). It holds:
+ * - control points placed in the model: what is checked (the critical moment), the technical property requirements of PBL 8 kap. 4 §
+ *   (1–11) it concerns, the requirement it is checked against, the basis (drawing, AMA code, instructions), the method, who checks in
+ *   which role, the stage and date, the documentation to be made, the elements and the view (camera, section, snapshot), and a status;
+ * - deviations, each a point of its own linked to the control point, with the action and who puts it right;
+ * - the notices to the building committee and the site visits it should make (10 kap. 6 § points 3 and 4);
+ * - verifications (verifikat) of each: the result, a measured value with its unit, the method used, a note, who and when, and attachments
+ *   (photos, protocols, certificates);
+ * - the plan's facts: the project (property, case number, action, the date of the application, which decides whether the wording
+ *   before or after 1 July 2026 applies, start and end) and the organisation (roles, names, initials, company, certificate, what each
+ *   designed).
+ * `check` tries the plan: points without who, method or requirement, the property requirements, the controlling official
+ * (kontrollansvarig) checking work they designed, no notices or site visits, and the wording that applies.
+ * Everything is kept in the model's own SQLite file (tables `_control_plan`, `_control_verif`, `_control_files`, `_control_plan_info`),
+ * so it travels with the dataset; the names in it go through the review before anything leaves (data/share-scan reads the tables). A
+ * point is a BCF topic in all but storage: the plan is written as a BCF file (`toBcf`: verifications as comments, attachments as
+ * documents, a deviation related to its point, the fields BCF lacks in a machine-readable line of the description) and sent to an
+ * OpenCDE server's BCF API (`send`); statuses come back with `pull`. The server's own lists decide the type, status, labels, stage and
+ * user a topic may carry; what a list lacks goes in the description. Nothing here touches the DOM, and the network only through
+ * api/families/opencde when the caller sends or pulls.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('data/control-plan', ['data/datasets', 'data/bcf-xml', 'data/issues'], (datasets, bcfXml, issues) => {
     const TABLE = '_control_plan';
-    const SCHEMA = `create table if not exists ${TABLE} (guid text primary key, ts text, title text, requirement text, who text, stage text, due text,
-      status text, elements text, element_ids text, viewpoint text, snapshot blob, snapshot_type text, server text, modified text)`;
-    /** The statuses of a point, in the order they are offered: not yet checked, checked without remark, a deviation to put right. */
-    const STATUSES = ['open', 'done', 'deviation'];
-    /** What each status means as a BCF status (data/issues ranks): open 0, a deviation is work in progress 1, done 2. */
-    const RANK = { open: 0, deviation: 1, done: 2 };
-    /** The label and topic type a point carries where the server's lists have them. */
+    const VERIF = '_control_verif';
+    const FILES = '_control_files';
+    const INFO = '_control_plan_info';
+    const SCHEMA = [
+      `create table if not exists ${TABLE} (guid text primary key, ts text, title text, requirement text, who text, stage text, due text,
+        status text, elements text, element_ids text, viewpoint text, snapshot blob, snapshot_type text, server text, modified text)`,
+      `create table if not exists ${VERIF} (guid text primary key, point text, ts text, result text, value text, unit text, method text, note text, who text, date text, server text)`,
+      `create table if not exists ${FILES} (guid text primary key, verif text, name text, type text, bytes blob)`,
+      `create table if not exists ${INFO} (key text primary key, value text)`,
+    ];
+    /** Columns added to the first table after KP (a08e774); a plan from then gets them when it is opened. */
+    const ADDED = ['kind', 'properties', 'basis', 'method', 'role', 'documentation', 'related', 'action'];
+    /** What a row of the plan is: a control point, a deviation from one, a notice to the committee, a site visit. */
+    const KINDS = ['point', 'deviation', 'notice', 'visit'];
+    /** The statuses, in the order they are offered: not checked, approved, a deviation, a deviation put right, cancelled. */
+    const STATUSES = ['open', 'done', 'deviation', 'fixed', 'void'];
+    /** What each status means as a BCF status (data/issues ranks): open 0, a deviation is work in progress 1, the rest done 2. */
+    const RANK = { open: 0, deviation: 1, done: 2, fixed: 2, void: 2 };
+    /** The technical property requirements of PBL 8 kap. 4 §, by number (the words are the app's, `controlplan.property.<n>`). */
+    const PROPERTIES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    /** The methods of the templates and of Boverket's checklist. */
+    const METHODS = ['visual', 'measure', 'test', 'pressure', 'photo', 'inspection', 'standard', 'self'];
+    /** The roles of the organisation; `ka` is the controlling official (kontrollansvarig). */
+    const ROLES = ['client', 'ka', 'designer', 'contractor', 'expert', 'ventilation', 'body', 'assessor'];
+    /** The documentation a point says will be made (Boverket's checklist). */
+    const DOCUMENTS = ['photo', 'self', 'inspection', 'certificate', 'test', 'measure', 'protocol'];
+    /** The results of a verification: approved, not approved, or (a notice, a site visit) carried out. */
+    const RESULTS = ['pass', 'fail', 'held'];
+    /** The day the new wording of 10 kap. 6 § applies to (the application or notification made then or later). */
+    const NEW_WORDING = '2026-07-01';
+    /** The label and the topic types a row carries where the server's lists have them (plan 3.1). */
     const LABEL = 'Kontrollplan';
+    const TYPES = { point: 'Kontrollpunkt', deviation: 'Avvikelse', notice: 'Anmälan till nämnden', visit: 'Arbetsplatsbesök' };
+    const TYPE_WORDS = { point: /kontrollpunkt|kontroll|inspect|control/i, deviation: /avvik|deviation|non.?conform/i, notice: /anmäl|notif/i, visit: /besök|visit/i };
+    /** The prefix of the machine-readable line in a topic's description: the fields BCF has no place for. */
+    const LINE = 'dataspatium-kontrollplan:';
     const MAX_TEXT = 4000;
     const clip = (v, n = MAX_TEXT) => String(v === null || v === undefined ? '' : v).trim().slice(0, n);
     const json = (v) => { if (!v) return null; try { return JSON.parse(v); } catch (_e) { return null; } };
+    const dateOk = (v) => !v || /^\d{4}-\d{2}-\d{2}$/.test(v);
+    const tt = (k, p) => D.t(k, p);
 
     const preparing = new WeakMap();
-    /** The open dataset with its table made ready. @param {string} id */
+    async function prepare(handle) {
+      for (const sql of SCHEMA) await handle.engine.run(sql);
+      const r = await handle.engine.exec(`pragma table_info(${TABLE})`);
+      const have = new Set((r[0] ? r[0].values : []).map((row) => String(row[1])));
+      for (const col of ADDED) if (!have.has(col)) await handle.engine.run(`alter table ${TABLE} add column ${col} text`);
+    }
+    /** The open dataset with its tables made ready. @param {string} id */
     async function open(id) {
       const handle = await datasets.ensureOpen(id);
       let step = preparing.get(handle);
-      if (!step) { step = handle.engine.run(SCHEMA).finally(() => preparing.delete(handle)); preparing.set(handle, step); }
+      if (!step) { step = prepare(handle).finally(() => preparing.delete(handle)); preparing.set(handle, step); }
       await step;
       return handle;
     }
-    /** Whether a dataset has a control plan, without making the table. @param {string} id */
+    /** Whether a dataset has a control plan, without making the tables. @param {string} id */
     async function has(id) {
       const handle = await datasets.ensureOpen(id);
       const r = await handle.engine.exec(`select count(*) from sqlite_master where type = 'table' and name = '${TABLE}'`);
@@ -44,65 +93,130 @@
       const n = await handle.engine.exec(`select count(*) from ${TABLE}`);
       return Number(n[0].values[0][0]) > 0;
     }
-    const COLS = 'guid, ts, title, requirement, who, stage, due, status, elements, element_ids, viewpoint, snapshot, snapshot_type, server, modified';
+    const COLS = 'guid, ts, title, requirement, who, stage, due, status, elements, element_ids, viewpoint, snapshot, snapshot_type, server, modified, kind, properties, basis, method, role, documentation, related, action';
     function pointOf(r) {
       return { guid: r[0], ts: r[1], title: r[2] || '', requirement: r[3] || '', who: r[4] || '', stage: r[5] || '', due: r[6] || '', status: STATUSES.includes(r[7]) ? r[7] : 'open',
-        elements: json(r[8]) || [], elementIds: json(r[9]) || [], viewpoint: json(r[10]), snapshot: r[11] && r[11].length ? { bytes: r[11], type: r[12] || 'png' } : null, server: json(r[13]), modified: r[14] || r[1] };
+        elements: json(r[8]) || [], elementIds: json(r[9]) || [], viewpoint: json(r[10]), snapshot: r[11] && r[11].length ? { bytes: r[11], type: r[12] || 'png' } : null, server: json(r[13]), modified: r[14] || r[1],
+        kind: KINDS.includes(r[15]) ? r[15] : 'point', properties: (json(r[16]) || []).map(Number).filter((n) => PROPERTIES.includes(n)), basis: r[17] || '', method: r[18] || '', role: r[19] || '',
+        documentation: r[20] || '', related: r[21] || '', action: r[22] || '', verifications: [] };
     }
+    const VCOLS = 'guid, point, ts, result, value, unit, method, note, who, date, server';
+    const verifOf = (r) => ({ guid: r[0], point: r[1], ts: r[2], result: RESULTS.includes(r[3]) ? r[3] : 'pass', value: r[4] || '', unit: r[5] || '', method: r[6] || '', note: r[7] || '', who: r[8] || '', date: r[9] || '', server: json(r[10]), files: [] });
 
     /**
-     * The points of a model's control plan, oldest first.
-     * @param {string} id @returns {Promise<Array<{guid: string, ts: string, title: string, requirement: string, who: string, stage: string, due: string, status: string, elements: string[], elementIds: number[], viewpoint: any, snapshot: {bytes: Uint8Array, type: string}|null, server: any, modified: string}>>}
+     * The rows of a model's control plan, oldest first, each with its verifications and their attachments.
+     * @param {string} id @returns {Promise<any[]>}
      */
     async function list(id) {
       const handle = await open(id);
       const r = await handle.engine.exec(`select ${COLS} from ${TABLE} order by ts, rowid`);
-      return (r[0] ? r[0].values : []).map(pointOf);
+      const points = (r[0] ? r[0].values : []).map(pointOf);
+      const byGuid = new Map(points.map((p) => [p.guid, p]));
+      const v = await handle.engine.exec(`select ${VCOLS} from ${VERIF} order by ts, rowid`);
+      const verifs = new Map();
+      for (const row of v[0] ? v[0].values : []) { const x = verifOf(row); verifs.set(x.guid, x); const p = byGuid.get(x.point); if (p) p.verifications.push(x); }
+      const f = await handle.engine.exec(`select guid, verif, name, type, bytes from ${FILES} order by rowid`);
+      for (const row of f[0] ? f[0].values : []) { const x = verifs.get(row[1]); if (x) x.files.push({ guid: row[0], name: row[2] || '', type: row[3] || 'application/octet-stream', bytes: row[4] }); }
+      return points;
     }
-    /** One point, or null. @param {string} id @param {string} guid */
-    async function get(id, guid) {
-      const handle = await open(id);
-      const r = await handle.engine.exec(`select ${COLS} from ${TABLE} where guid = ?`, [guid]);
-      return r[0] && r[0].values[0] ? pointOf(r[0].values[0]) : null;
-    }
+    /** One row, or null. @param {string} id @param {string} guid */
+    async function get(id, guid) { return (await list(id)).find((p) => p.guid === guid) || null; }
 
+    /** The fields a row may be given, cleaned and checked. */
+    function fieldsOf(input) {
+      const title = clip(input.title, 255);
+      if (!title) throw new Error(tt('controlplan.err.title'));
+      const due = clip(input.due, 10);
+      if (!dateOk(due)) throw new Error(tt('controlplan.err.due'));
+      const kind = KINDS.includes(input.kind) ? input.kind : 'point';
+      const properties = Array.from(new Set((input.properties || []).map(Number).filter((n) => PROPERTIES.includes(n)))).sort((a, b) => a - b);
+      return { title, due, kind, properties, requirement: clip(input.requirement), who: clip(input.who, 255), stage: clip(input.stage, 255), basis: clip(input.basis), method: clip(input.method, 255),
+        role: ROLES.includes(input.role) ? input.role : '', documentation: clip(input.documentation, 255), related: clip(input.related, 64), action: clip(input.action) };
+    }
     /**
-     * A new point from the model: what, the requirement, who and when as the person wrote them, the elements (their STEP ids and IFC
-     * GUIDs) and the view as a BCF viewpoint (camera, clipping planes, the elements as its selection) with its snapshot. It is noted
-     * in the dataset's history.
-     * @param {string} id the model dataset
-     * @param {{title: string, requirement?: string, who?: string, stage?: string, due?: string, elementIds?: number[], elements?: string[], viewpoint?: any, snapshot?: {bytes: Uint8Array, type?: string}|null}} input
+     * A new row: a control point from the model (the elements, their STEP ids and IFC GUIDs, and the view as a BCF viewpoint with its
+     * snapshot), or a notice or a site visit. It is noted in the dataset's history.
+     * @param {string} id the model dataset @param {any} input the fields of `fieldsOf`, `elementIds`, `elements`, `viewpoint`, `snapshot`
      */
     async function add(id, input) {
-      const title = clip(input.title, 255);
-      if (!title) throw new Error(D.t('controlplan.err.title'));
-      const due = clip(input.due, 10);
-      if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) throw new Error(D.t('controlplan.err.due'));
+      const f = fieldsOf(input);
       const handle = await open(id);
       const now = new Date().toISOString();
       const guid = bcfXml.newGuid();
       const vp = input.viewpoint ? Object.assign({}, input.viewpoint) : null;
       if (vp) delete vp.snapshot;
       const snap = input.snapshot && input.snapshot.bytes && input.snapshot.bytes.length ? input.snapshot : null;
-      await handle.engine.run(`insert into ${TABLE} (${COLS}) values (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, null, ?)`, [guid, now, title, clip(input.requirement), clip(input.who, 255), clip(input.stage, 255), due || null,
-        JSON.stringify((input.elements || []).map(String)), JSON.stringify((input.elementIds || []).map(Number)), vp ? JSON.stringify(vp) : null, snap ? snap.bytes : null, snap ? (snap.type === 'jpg' ? 'jpg' : 'png') : null, now]);
-      await datasets.appendLog(handle, 'control-plan', { guid, description: D.t('controlplan.log.added', { title }) });
+      await handle.engine.run(`insert into ${TABLE} (${COLS}) values (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, null, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [guid, now, f.title, f.requirement, f.who, f.stage, f.due || null,
+        JSON.stringify((input.elements || []).map(String)), JSON.stringify((input.elementIds || []).map(Number)), vp ? JSON.stringify(vp) : null, snap ? snap.bytes : null, snap ? (snap.type === 'jpg' ? 'jpg' : 'png') : null, now,
+        f.kind, JSON.stringify(f.properties), f.basis, f.method, f.role, f.documentation, f.related || null, f.action]);
+      await datasets.appendLog(handle, 'control-plan', { guid, description: tt('controlplan.log.added.' + f.kind, { title: f.title }) });
       datasets.scheduleSave(id);
       return /** @type {any} */ (await get(id, guid));
     }
-    /** A point's status. @param {string} id @param {string} guid @param {string} status one of STATUSES */
+    /**
+     * A deviation from a control point: a row of its own, related to the point, about the same elements and seen from the same view,
+     * with what is to be done and who does it. The point takes the status deviation.
+     * @param {string} id @param {string} pointGuid @param {{title?: string, action?: string, who?: string, due?: string}} input
+     */
+    async function addDeviation(id, pointGuid, input) {
+      const p = await get(id, pointGuid);
+      if (!p) throw new Error(tt('controlplan.err.nopoint'));
+      const made = await add(id, { kind: 'deviation', related: p.guid, title: input.title || tt('controlplan.deviation.title', { title: p.title }), action: input.action, who: input.who, due: input.due,
+        properties: p.properties, requirement: p.requirement, elements: p.elements, elementIds: p.elementIds, viewpoint: p.viewpoint, snapshot: p.snapshot });
+      if (p.status !== 'deviation') await setStatus(id, p.guid, 'deviation');
+      return made;
+    }
+    /**
+     * A verification (verifikat) of a row: the result, a measured value and its unit, the method used, a note, who and when, and the
+     * attachments. The row's status follows: approved, a deviation, or for a deviation put right (and its point, when it has no other
+     * open deviation); a notice or a site visit carried out is done.
+     * @param {string} id @param {string} pointGuid
+     * @param {{result: string, value?: string, unit?: string, method?: string, note?: string, who?: string, date?: string, files?: Array<{name: string, type?: string, bytes: Uint8Array}>}} input
+     */
+    async function addVerification(id, pointGuid, input) {
+      const p = await get(id, pointGuid);
+      if (!p) throw new Error(tt('controlplan.err.nopoint'));
+      const result = RESULTS.includes(input.result) ? input.result : '';
+      if (!result) throw new Error(tt('controlplan.err.result'));
+      const date = clip(input.date, 10) || new Date().toISOString().slice(0, 10);
+      if (!dateOk(date)) throw new Error(tt('controlplan.err.due'));
+      const handle = await open(id);
+      const guid = bcfXml.newGuid();
+      await handle.engine.run(`insert into ${VERIF} (${VCOLS}) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null)`, [guid, p.guid, new Date().toISOString(), result, clip(input.value, 255), clip(input.unit, 40), clip(input.method, 255), clip(input.note), clip(input.who, 255), date]);
+      for (const file of input.files || []) {
+        if (!file || !file.bytes) continue;
+        await handle.engine.run(`insert into ${FILES} (guid, verif, name, type, bytes) values (?, ?, ?, ?, ?)`, [bcfXml.newGuid(), guid, clip(file.name, 255) || 'bilaga', clip(file.type, 120) || 'application/octet-stream', file.bytes]);
+      }
+      await datasets.appendLog(handle, 'control-plan', { guid: p.guid, description: tt('controlplan.log.verified', { title: p.title, result: tt('controlplan.result.' + result) }) });
+      datasets.scheduleSave(id);
+      // The status the result leaves.
+      if (p.kind === 'deviation') {
+        if (result === 'pass') {
+          await setStatus(id, p.guid, 'fixed');
+          const all = await list(id);
+          const open = all.filter((x) => x.kind === 'deviation' && x.related === p.related && x.guid !== p.guid && !['fixed', 'void'].includes(x.status));
+          const point = all.find((x) => x.guid === p.related);
+          if (point && !open.length && point.status === 'deviation') await setStatus(id, point.guid, 'fixed');
+        }
+      } else if (p.kind === 'point') await setStatus(id, p.guid, result === 'pass' ? 'done' : result === 'fail' ? 'deviation' : p.status);
+      else await setStatus(id, p.guid, 'done');
+      return guid;
+    }
+    /** A row's status. @param {string} id @param {string} guid @param {string} status one of STATUSES */
     async function setStatus(id, guid, status) {
-      if (!STATUSES.includes(status)) throw new Error(D.t('controlplan.err.status'));
+      if (!STATUSES.includes(status)) throw new Error(tt('controlplan.err.status'));
       const handle = await open(id);
       await handle.engine.run(`update ${TABLE} set status = ?, modified = ? where guid = ?`, [status, new Date().toISOString(), guid]);
-      await datasets.appendLog(handle, 'control-plan', { guid, status, description: D.t('controlplan.log.status', { status: D.t('controlplan.status.' + status) }) });
+      await datasets.appendLog(handle, 'control-plan', { guid, status, description: tt('controlplan.log.status', { status: tt('controlplan.status.' + status) }) });
       datasets.scheduleSave(id);
     }
-    /** Remove a point (the topic on a server stays). @param {string} id @param {string} guid */
+    /** Remove a row with its verifications and their attachments (a topic on a server stays). @param {string} id @param {string} guid */
     async function remove(id, guid) {
       const handle = await open(id);
+      await handle.engine.run(`delete from ${FILES} where verif in (select guid from ${VERIF} where point = ?)`, [guid]);
+      await handle.engine.run(`delete from ${VERIF} where point = ?`, [guid]);
       await handle.engine.run(`delete from ${TABLE} where guid = ?`, [guid]);
-      await datasets.appendLog(handle, 'control-plan', { guid, description: D.t('controlplan.log.removed') });
+      await datasets.appendLog(handle, 'control-plan', { guid, description: tt('controlplan.log.removed') });
       datasets.scheduleSave(id);
     }
     async function setServer(id, guid, server, status) {
@@ -111,40 +225,159 @@
       else await handle.engine.run(`update ${TABLE} set server = ? where guid = ?`, [JSON.stringify(server), guid]);
       datasets.scheduleSave(id);
     }
+    async function setVerifServer(id, guid, server) {
+      const handle = await open(id);
+      await handle.engine.run(`update ${VERIF} set server = ? where guid = ?`, [JSON.stringify(server), guid]);
+      datasets.scheduleSave(id);
+    }
+
+    // ---- the plan's facts -----------------------------------------------------------------------------------------------
+    /**
+     * The project and the organisation. @param {string} id
+     * @returns {Promise<{project: {property: string, caseNumber: string, action: string, applied: string, start: string, end: string}, organisation: Array<{role: string, name: string, initials: string, company: string, phone: string, email: string, certificate: string, designed: string}>}>}
+     */
+    async function info(id) {
+      const handle = await open(id);
+      const r = await handle.engine.exec(`select key, value from ${INFO}`);
+      const map = new Map((r[0] ? r[0].values : []).map((row) => [String(row[0]), json(row[1])]));
+      const project = Object.assign({ property: '', caseNumber: '', action: '', applied: '', start: '', end: '' }, map.get('project') || {});
+      const organisation = (map.get('organisation') || []).filter((p) => p && typeof p === 'object');
+      return { project, organisation };
+    }
+    /**
+     * Keep the project and the organisation, cleaned: dates as YYYY-MM-DD, roles from ROLES, a person without a name left out.
+     * @param {string} id @param {{project?: any, organisation?: any[]}} input
+     */
+    async function setInfo(id, input) {
+      const handle = await open(id);
+      if (input.project) {
+        const p = input.project;
+        const project = { property: clip(p.property, 255), caseNumber: clip(p.caseNumber, 120), action: clip(p.action, 255), applied: clip(p.applied, 10), start: clip(p.start, 10), end: clip(p.end, 10) };
+        if (![project.applied, project.start, project.end].every(dateOk)) throw new Error(tt('controlplan.err.due'));
+        await handle.engine.run(`insert or replace into ${INFO} (key, value) values ('project', ?)`, [JSON.stringify(project)]);
+      }
+      if (input.organisation) {
+        const org = input.organisation.map((x) => ({ role: ROLES.includes(x.role) ? x.role : '', name: clip(x.name, 255), initials: clip(x.initials, 20), company: clip(x.company, 255), phone: clip(x.phone, 60), email: clip(x.email, 255),
+          certificate: clip(x.certificate, 120), designed: clip(x.designed, 1000) })).filter((x) => x.name || x.initials);
+        await handle.engine.run(`insert or replace into ${INFO} (key, value) values ('organisation', ?)`, [JSON.stringify(org)]);
+      }
+      await datasets.appendLog(handle, 'control-plan', { description: tt('controlplan.log.info') });
+      datasets.scheduleSave(id);
+    }
+    /** Which wording of 10 kap. 6 § applies: 'new' from 1 July 2026, 'old' for an application made before, '' when not known. */
+    const wordingOf = (project) => (project && project.applied ? (project.applied >= NEW_WORDING ? 'new' : 'old') : '');
+
+    // ---- the checks of the plan -------------------------------------------------------------------------------------------
+    const norm = (s) => String(s || '').trim().toLowerCase();
+    /** Whether a "who" names a person of the organisation: the name or the initials. */
+    const names = (who, person) => { const w = norm(who); return !!w && (w === norm(person.name) || (!!person.initials && w === norm(person.initials)) || w.split(/[\s,;/]+/).includes(norm(person.initials))); };
+    /**
+     * The plan tried against the law and Boverket's checklist. Each finding has a level (error, warn, info), a code (its text is
+     * `controlplan.check.<code>`), the row it is about and the words for the text.
+     * @param {any[]} points from `list` @param {{project: any, organisation: any[]}} facts from `info`
+     * @returns {Array<{level: 'error'|'warn'|'info', code: string, guid?: string, params?: any}>}
+     */
+    function check(points, facts) {
+      const out = [];
+      const wording = wordingOf(facts.project);
+      const strict = wording !== 'old';
+      if (!wording) out.push({ level: 'info', code: 'wording.unknown' });
+      else out.push({ level: 'info', code: 'wording.' + wording });
+      const controls = points.filter((p) => p.kind === 'point' && p.status !== 'void');
+      if (!controls.length) out.push({ level: 'warn', code: 'nopoints' });
+      // The controlling official may not check what they designed (10 kap., the new wording).
+      const kas = facts.organisation.filter((p) => p.role === 'ka');
+      const designers = facts.organisation.filter((p) => p.role === 'designer');
+      const own = kas.filter((ka) => designers.some((d) => (norm(d.name) && norm(d.name) === norm(ka.name)) || (norm(d.initials) && norm(d.initials) === norm(ka.initials))) || !!ka.designed);
+      for (const ka of own) out.push({ level: 'warn', code: 'ka.designer', params: { name: ka.name || ka.initials } });
+      for (const p of controls) {
+        const label = { title: p.title };
+        if (!p.who) out.push({ level: 'error', code: 'who', guid: p.guid, params: label });
+        if (!p.method) out.push({ level: strict ? 'error' : 'warn', code: 'method', guid: p.guid, params: label });
+        if (!p.requirement) out.push({ level: strict ? 'error' : 'warn', code: 'requirement', guid: p.guid, params: label });
+        if (!p.properties.length) out.push({ level: 'warn', code: 'properties', guid: p.guid, params: label });
+        if (!p.documentation) out.push({ level: 'warn', code: 'documentation', guid: p.guid, params: label });
+        const ka = own.find((k) => names(p.who, k));
+        if (ka) out.push({ level: 'error', code: 'ka.own', guid: p.guid, params: { title: p.title, name: ka.name || ka.initials } });
+      }
+      if (!points.some((p) => p.kind === 'notice')) out.push({ level: 'warn', code: 'nonotice' });
+      if (!points.some((p) => p.kind === 'visit')) out.push({ level: 'warn', code: 'novisit' });
+      const covered = new Set(controls.flatMap((p) => p.properties));
+      if (controls.length) out.push({ level: 'info', code: 'covered', params: { list: Array.from(covered).sort((a, b) => a - b).join(', ') || '–' } });
+      const open = points.filter((p) => p.kind === 'deviation' && !['fixed', 'void'].includes(p.status));
+      if (open.length) out.push({ level: 'info', code: 'deviations', params: { n: open.length } });
+      if (!facts.organisation.some((p) => p.role === 'client')) out.push({ level: 'warn', code: 'noclient' });
+      return out;
+    }
 
     // ---- BCF ------------------------------------------------------------------------------------------------------------
-    /** The status of a point from a BCF status's words. @param {any} words */
-    function statusOfTopic(words) { const r = issues.rank(words); return r === 2 ? 'done' : r === 1 ? 'deviation' : 'open'; }
+    /** The status of a row from a BCF status's words. @param {any} w */
+    function statusOfTopic(w) { const r = issues.rank(w); return r === 2 ? 'done' : r === 1 ? 'deviation' : 'open'; }
     /** A list of the server's (strings, or objects with a name), as plain words. */
     const words = (v) => (Array.isArray(v) ? v.map((x) => (x && typeof x === 'object' ? x.name || x.id || '' : String(x || ''))).filter(Boolean) : null);
     /** The first of a server's list whose words mean the rank, or null. */
     const ofRank = (list, rank) => (list || []).find((x) => issues.rank(x) === rank) || null;
+    /** The labels a row carries: the plan's, each property requirement's, the method's and the role's (plan 3.1). */
+    function labelsOf(p) {
+      return [LABEL].concat(p.properties.map((n) => tt('controlplan.label.property', { n })), p.method && METHODS.includes(p.method) ? [tt('controlplan.method.' + p.method)] : [], p.role ? [tt('controlplan.role.' + p.role)] : []);
+    }
+    /** The machine-readable line: the fields BCF has no place for, so that a client that knows them reads them back. */
+    function lineOf(p) {
+      const data = { kind: p.kind, properties: p.properties, requirement: p.requirement || undefined, basis: p.basis || undefined, method: p.method || undefined, role: p.role || undefined, documentation: p.documentation || undefined, related: p.related || undefined, action: p.action || undefined };
+      return LINE + ' ' + JSON.stringify(data);
+    }
+    /** The fields of the machine-readable line in a description, or null. @param {string} description */
+    function readLine(description) {
+      const at = String(description || '').lastIndexOf(LINE);
+      if (at < 0) return null;
+      return json(String(description).slice(at + LINE.length).split('\n')[0].trim());
+    }
     /**
-     * A point as a BCF topic. Without `ext` (a file) every field is the point's own; with a project's extensions, the type, status,
-     * label, stage and user are those the server's lists allow, and what they do not hold is said in the description.
-     * @param {any} p a point @param {any} [ext] the project's extensions @returns {any} the topic's fields
+     * A row as a BCF topic. Without `ext` (a file) every field is the row's own; with a project's extensions, the type, status, labels,
+     * stage and user are those the server's lists allow, and what they do not hold is said in the description.
+     * @param {any} p a row @param {any} [ext] the project's extensions @param {any[]} [all] the plan's rows, for a deviation's point
+     * @returns {any} the topic's fields
      */
-    function topicOf(p, ext) {
-      const tt = D.t;
-      const lines = [p.requirement ? tt('controlplan.bcf.requirement', { text: p.requirement }) : '', p.who ? tt('controlplan.bcf.who', { who: p.who }) : '', p.stage ? tt('controlplan.bcf.stage', { stage: p.stage }) : ''];
-      const topic = { guid: p.guid, title: p.title, topic_type: 'Inspection', topic_status: p.status === 'done' ? 'Closed' : p.status === 'deviation' ? 'In progress' : 'Open', labels: [LABEL] };
+    function topicOf(p, ext, all) {
+      const point = p.related && all ? all.find((x) => x.guid === p.related) : null;
+      const lines = [
+        point ? tt('controlplan.bcf.deviationof', { title: point.title }) : '',
+        p.action ? tt('controlplan.bcf.action', { text: p.action }) : '',
+        p.properties.length ? tt('controlplan.bcf.properties', { list: p.properties.map((n) => `${n} ${tt('controlplan.property.' + n)}`).join('; ') }) : '',
+        p.requirement ? tt('controlplan.bcf.requirement', { text: p.requirement }) : '',
+        p.basis ? tt('controlplan.bcf.basis', { text: p.basis }) : '',
+        p.method ? tt('controlplan.bcf.method', { text: METHODS.includes(p.method) ? tt('controlplan.method.' + p.method) : p.method }) : '',
+        p.who ? tt('controlplan.bcf.who', { who: p.role ? `${p.who} (${tt('controlplan.role.' + p.role)})` : p.who }) : '',
+        p.stage ? tt('controlplan.bcf.stage', { stage: p.stage }) : '',
+        p.documentation ? tt('controlplan.bcf.documentation', { text: DOCUMENTS.includes(p.documentation) ? tt('controlplan.doc.' + p.documentation) : p.documentation }) : '',
+      ];
+      const topic = { guid: p.guid, title: p.title, topic_type: TYPES[p.kind] || TYPES.point, topic_status: p.status === 'open' ? 'Open' : RANK[p.status] === 1 ? 'In progress' : 'Closed', labels: labelsOf(p) };
       if (p.who) topic.assigned_to = p.who;
       if (p.stage) topic.stage = p.stage;
       if (p.due) topic.due_date = p.due;
+      if (p.related) topic.related_topics = [{ related_topic_guid: p.related }];
       if (ext) {
         const types = words(ext.topic_type); const statuses = words(ext.topic_status); const labels = words(ext.topic_label); const stages = words(ext.stage); const users = words(ext.users);
-        if (types) { const hit = types.find((x) => /kontroll|inspect|control/i.test(x)) || types[0]; if (hit) topic.topic_type = hit; else delete topic.topic_type; }
+        if (types) { const hit = types.find((x) => TYPE_WORDS[p.kind].test(x)) || types.find((x) => TYPE_WORDS.point.test(x)) || types[0]; if (hit) topic.topic_type = hit; else delete topic.topic_type; }
         if (statuses) { const hit = ofRank(statuses, RANK[p.status]) || (p.status === 'open' ? statuses[0] : null); if (hit) topic.topic_status = hit; else delete topic.topic_status; }
-        if (labels) { if (labels.includes(LABEL)) topic.labels = [LABEL]; else delete topic.labels; }
+        if (labels) { const kept = topic.labels.filter((l) => labels.includes(l)); if (kept.length) topic.labels = kept; else delete topic.labels; }
         if (stages && p.stage && !stages.includes(p.stage)) delete topic.stage;
         if (users && p.who && !users.includes(p.who)) delete topic.assigned_to;
+        delete topic.related_topics;
       }
-      const description = lines.filter(Boolean).join('\n');
-      if (description) topic.description = description;
+      topic.description = lines.filter(Boolean).concat([lineOf(p)]).join('\n');
       if (p.ts) topic.creation_date = p.ts;
       return topic;
     }
-    /** A point's viewpoint as BCF wants it: the stored camera and selection, and the snapshot. */
+    /** A verification as a BCF comment: the result, the value, the method, the note, who and when, and the attachments by name. */
+    function commentOf(v) {
+      const parts = [tt('controlplan.bcf.verif', { result: tt('controlplan.result.' + v.result) }), v.value ? tt('controlplan.bcf.value', { value: v.value, unit: v.unit || '' }).trim() : '',
+        v.method ? tt('controlplan.bcf.method', { text: METHODS.includes(v.method) ? tt('controlplan.method.' + v.method) : v.method }) : '', v.note || '',
+        v.who ? tt('controlplan.bcf.verifiedby', { who: v.who, date: v.date }) : tt('controlplan.bcf.date', { date: v.date }),
+        v.files.length ? tt('controlplan.bcf.files', { names: v.files.map((f) => f.name).join(', ') }) : ''];
+      return parts.filter(Boolean).join('\n');
+    }
+    /** A row's viewpoint as BCF wants it: the stored camera and selection, and the snapshot. */
     function viewpointOf(p) {
       const vp = Object.assign({ guid: bcfXml.newGuid() }, p.viewpoint || {});
       if (!vp.components && p.elements.length) vp.components = { selection: p.elements.map((g) => ({ ifc_guid: g, originating_system: 'Dataspatium' })), visibility: { default_visibility: true } };
@@ -152,60 +385,90 @@
     }
     /** Bytes as base64, in pieces (a snapshot is up to some hundred kB). @param {Uint8Array} bytes */
     function base64Of(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 0x8000))); return btoa(s); }
+    const hasView = (p) => !!(p.viewpoint || p.elements.length || p.snapshot);
 
     /**
-     * The plan as a BCF 3.0 file: one topic per point (or per point of `only`) with its viewpoint and snapshot, the model's file in
-     * the header. @param {any} meta the model's record @param {any[]} points @param {{author?: string}} [options] @returns {Promise<Blob>}
+     * The plan as a BCF 3.0 file: one topic per row with its viewpoint and snapshot, the verifications as comments, their attachments
+     * as documents, and a deviation related to its point; the model's file in the header.
+     * @param {any} meta the model's record @param {any[]} points @param {{author?: string}} [options] @returns {Promise<Blob>}
      */
     async function toBcf(meta, points, options = {}) {
       const header = bcfXml.headerOf(meta);
-      const items = points.map((p) => ({ topic: topicOf(p), header, viewpoints: [{ viewpoint: viewpointOf(p), snapshot: p.snapshot ? { bytes: p.snapshot.bytes, type: p.snapshot.type === 'jpg' ? 'image/jpeg' : 'image/png' } : null }] }));
-      return bcfXml.write(items, { projectName: D.t('controlplan.bcf.project', { model: meta ? meta.name : '' }), author: options.author });
+      const items = points.map((p) => ({
+        topic: topicOf(p, null, points), header,
+        comments: p.verifications.map((v) => ({ guid: v.guid, date: v.ts, author: v.who || options.author || '', comment: commentOf(v) })),
+        documents: p.verifications.flatMap((v) => v.files.map((f) => ({ guid: f.guid, filename: f.name, description: tt('controlplan.bcf.attachment', { title: p.title }), bytes: f.bytes }))),
+        viewpoints: hasView(p) ? [{ viewpoint: viewpointOf(p), snapshot: p.snapshot ? { bytes: p.snapshot.bytes, type: p.snapshot.type === 'jpg' ? 'image/jpeg' : 'image/png' } : null }] : [],
+      }));
+      return bcfXml.write(items, { projectName: tt('controlplan.bcf.project', { model: meta ? meta.name : '' }), author: options.author });
     }
 
     /**
-     * Send the plan to an OpenCDE server's BCF API: a point not yet there becomes a topic with its viewpoint (linked to the model's file
-     * when the model came from that project and `link` is given), and a point already there gets its status when it has changed. The
-     * server's own fields of an existing topic are kept. The caller has asked the person (consent goes through opencde's requests).
+     * Send the plan to an OpenCDE server's BCF API: a row not yet there becomes a topic with its viewpoint (linked to the model's file
+     * when the model came from that project and `link` is given); a row already there gets its status when it has changed. Each
+     * verification not yet sent becomes a comment, and its attachments documents of the project referred to from the topic. The
+     * server's own fields of an existing topic are kept. The caller has asked the person, and the copies come from the review
+     * (ui/share/review `points`); without them the stored rows go as they are.
      * @param {any} connector @param {string} projectId @param {string} id the model dataset
-     * `points` are the copies the review let go (ui/share/review `points`); without them the stored points go as they are.
      * @param {{link?: (topic: any, ext: any) => Promise<any>, points?: any[]}} [options]
-     * @returns {Promise<{created: number, updated: number, same: number}>}
+     * @returns {Promise<{created: number, updated: number, same: number, comments: number}>}
      */
     async function send(connector, projectId, id, options = {}) {
       const opencde = await D.ensure(['families'], () => D.require('api/families/opencde'));
       const ext = await opencde.extensions(connector, projectId);
       const points = options.points || await list(id);
+      const mineOf = (p) => (p.server && p.server.projectId === projectId && p.server.connectorId === connector.id ? p.server : null);
       const there = new Map();
-      if (points.some((p) => p.server && p.server.projectId === projectId && p.server.connectorId === connector.id)) for (const tp of await opencde.allTopics(connector, projectId)) there.set(tp.guid, tp);
-      const out = { created: 0, updated: 0, same: 0 };
+      if (points.some(mineOf)) for (const tp of await opencde.allTopics(connector, projectId)) there.set(tp.guid, tp);
+      const out = { created: 0, updated: 0, same: 0, comments: 0 };
       const SERVER_FIELDS = ['guid', 'server_assigned_id', 'creation_author', 'creation_date', 'modified_author', 'modified_date', 'authorization'];
-      for (const p of points) {
-        const mine = p.server && p.server.projectId === projectId && p.server.connectorId === connector.id ? there.get(p.server.guid) : null;
+      // Points before their deviations, so that a deviation can name its point's topic.
+      const ordered = points.filter((p) => p.kind !== 'deviation').concat(points.filter((p) => p.kind === 'deviation'));
+      const topicGuid = new Map();
+      for (const p of ordered) {
+        const known = mineOf(p);
+        const mine = known ? there.get(known.guid) : null;
         if (mine) {
-          const want = topicOf(p, ext).topic_status;
-          if (!want || want === mine.topic_status || issues.rank(mine.topic_status) === RANK[p.status]) { out.same++; continue; }
-          const body = Object.assign({}, mine, { topic_status: want });
-          for (const k of SERVER_FIELDS) delete body[k];
-          await opencde.updateTopic(connector, projectId, mine.guid, body);
-          out.updated++;
-          continue;
+          topicGuid.set(p.guid, mine.guid);
+          const want = topicOf(p, ext, points).topic_status;
+          if (!want || want === mine.topic_status || issues.rank(mine.topic_status) === RANK[p.status]) out.same++;
+          else {
+            const body = Object.assign({}, mine, { topic_status: want });
+            for (const k of SERVER_FIELDS) delete body[k];
+            await opencde.updateTopic(connector, projectId, mine.guid, body);
+            out.updated++;
+          }
+        } else {
+          const body = topicOf(p, ext, points);
+          delete body.guid; delete body.creation_date;
+          const topic = await opencde.createTopic(connector, projectId, body);
+          topicGuid.set(p.guid, topic.guid);
+          if (hasView(p)) {
+            const vp = viewpointOf(p);
+            delete vp.guid;
+            if (p.snapshot) vp.snapshot = { snapshot_type: p.snapshot.type === 'jpg' ? 'jpg' : 'png', snapshot_data: base64Of(p.snapshot.bytes) };
+            await opencde.createViewpoint(connector, projectId, topic.guid, opencde.viewpointFor(connector, vp));
+          }
+          if (options.link && p.elements.length) await options.link(topic, ext);
+          await setServer(id, p.guid, { connectorId: connector.id, projectId, guid: topic.guid, id: topic.server_assigned_id || null, sent: new Date().toISOString() });
+          out.created++;
         }
-        const body = topicOf(p, ext);
-        delete body.guid; delete body.creation_date;
-        const topic = await opencde.createTopic(connector, projectId, body);
-        const vp = viewpointOf(p);
-        delete vp.guid;
-        if (p.snapshot) vp.snapshot = { snapshot_type: p.snapshot.type === 'jpg' ? 'jpg' : 'png', snapshot_data: base64Of(p.snapshot.bytes) };
-        await opencde.createViewpoint(connector, projectId, topic.guid, opencde.viewpointFor(connector, vp));
-        if (options.link) await options.link(topic, ext);
-        await setServer(id, p.guid, { connectorId: connector.id, projectId, guid: topic.guid, id: topic.server_assigned_id || null, sent: new Date().toISOString() });
-        out.created++;
+        const tg = /** @type {string} */ (topicGuid.get(p.guid));
+        for (const v of p.verifications) {
+          if (v.server && v.server.projectId === projectId && v.server.connectorId === connector.id) continue;
+          for (const f of v.files) {
+            const doc = await opencde.uploadBcfDocument(connector, projectId, new File([f.bytes], f.name, { type: f.type }));
+            if (doc && doc.guid) await opencde.createDocumentReference(connector, projectId, tg, { document_guid: doc.guid, description: f.name });
+          }
+          const c = await opencde.createComment(connector, projectId, tg, { comment: commentOf(v) });
+          await setVerifServer(id, v.guid, { connectorId: connector.id, projectId, guid: c && c.guid ? c.guid : null, sent: new Date().toISOString() });
+          out.comments++;
+        }
       }
       return out;
     }
     /**
-     * The statuses from the server: each point sent to this project takes the status its topic has there, read from the words.
+     * The statuses from the server: each row sent to this project takes the status its topic has there, read from the words.
      * @param {any} connector @param {string} projectId @param {string} id @returns {Promise<{changed: number, missing: number}>}
      */
     async function pull(connector, projectId, id) {
@@ -216,7 +479,10 @@
         if (!p.server || p.server.projectId !== projectId || p.server.connectorId !== connector.id) continue;
         const tp = topics.get(p.server.guid);
         if (!tp) { out.missing++; continue; }
-        const status = statusOfTopic(tp.topic_status);
+        let status = statusOfTopic(tp.topic_status);
+        // A deviation that is done on the server is put right; a cancelled row keeps its own word.
+        if (status === 'done' && p.kind === 'deviation') status = 'fixed';
+        if (p.status === 'void' || (p.status === 'fixed' && status === 'done')) status = p.status;
         const server = Object.assign({}, p.server, { status: tp.topic_status || '', pulled: new Date().toISOString() });
         await setServer(id, p.guid, server, status !== p.status ? status : null);
         if (status !== p.status) out.changed++;
@@ -224,6 +490,7 @@
       return out;
     }
 
-    return { TABLE, STATUSES, RANK, LABEL, has, list, get, add, setStatus, remove, topicOf, viewpointOf, statusOfTopic, toBcf, send, pull };
+    return { TABLE, VERIF, FILES, INFO, KINDS, STATUSES, RANK, PROPERTIES, METHODS, ROLES, DOCUMENTS, RESULTS, NEW_WORDING, LABEL, TYPES, has, list, get, add, addDeviation, addVerification, setStatus, remove,
+      info, setInfo, wordingOf, check, topicOf, commentOf, readLine, viewpointOf, statusOfTopic, toBcf, send, pull };
   });
 })();

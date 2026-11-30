@@ -48,7 +48,7 @@
   const bodyOf = (req) => { try { return typeof req.body === 'string' ? JSON.parse(req.body) : null; } catch (_e) { return null; } };
   const json = (data) => ({ kind: 'text', data: JSON.stringify(data) });
   const uuid = (n) => `${String(n).padStart(8, '0')}-0000-4000-8000-00000000c0c0`;
-  const world = { tokens: 0, topics: [], viewpoints: new Map() };
+  const world = { tokens: 0, topics: [], viewpoints: new Map(), comments: new Map(), references: [], documents: [] };
   D.net.virtual('tests/controlplan/', (url) => {
     const u = new URL(url);
     const rest = url.startsWith(BASE) ? url.slice(BASE.length) : u.pathname;
@@ -73,6 +73,16 @@
       if (method === 'PUT' && tp) { Object.assign(tp, body); return Promise.resolve(json(tp)); }
       return Promise.resolve(tp ? json(tp) : { kind: 'text', data: '{"message":"Not Found"}', status: 404 });
     }
+    if ((r = /^\/bcf\/3\.0\/projects\/[^/]+\/topics\/([^/]+)\/comments$/.exec(path))) {
+      const list = world.comments.get(r[1]) || [];
+      if (method === 'POST') { const c = Object.assign({ guid: uuid(900 + list.length), topic_guid: r[1] }, body); list.push(c); world.comments.set(r[1], list); return Promise.resolve(json(c)); }
+      return Promise.resolve(json(list));
+    }
+    if ((r = /^\/bcf\/3\.0\/projects\/[^/]+\/topics\/([^/]+)\/document_references$/.exec(path))) {
+      if (method === 'POST') { world.references.push(Object.assign({ topic: r[1] }, body)); return Promise.resolve(json(body)); }
+      return Promise.resolve(json(world.references.filter((x) => x.topic === r[1])));
+    }
+    if (path === `${p}/documents`) { const doc = { guid: uuid(950 + world.documents.length), filename: /filename="([^"]+)"/.exec(String((req.headers || {})['Content-Disposition'] || ''))?.[1] || 'document' }; world.documents.push(doc); return Promise.resolve(json(doc)); }
     if ((r = /^\/bcf\/3\.0\/projects\/[^/]+\/topics\/([^/]+)\/viewpoints$/.exec(path))) {
       const list = world.viewpoints.get(r[1]) || [];
       if (method === 'POST') { const vp = Object.assign({ guid: uuid(700 + list.length) }, body); list.push(vp); world.viewpoints.set(r[1], list); return Promise.resolve(json({ guid: vp.guid })); }
@@ -217,6 +227,99 @@
         /** @type {any} */ (show).click();
         await waitFor(() => shell.store.get().mode === 'bearbeta' || root.querySelector('[data-model-control-point]'), 8000, 'Bearbeta');
       });
+    } finally { http.request = realRequest; }
+    return 'ok';
+  }, 120000);
+
+  test('control plan (KPL-1): property requirements, method and role, deviations, verifications with attachments, notices and site visits, the checks of the plan, and all of it in BCF and to the CDE', async (assert) => {
+    const plan = D.require('data/control-plan');
+    const id = model.id;
+    realRequest = http.request; http.request = spyRequest;
+    try {
+    for (const p of await plan.list(id)) await plan.remove(id, p.guid);
+    const a = await plan.add(id, { title: 'Armering före gjutning', properties: [1, 2, 99], requirement: 'EKS 12', basis: 'K-20-1-001', method: 'measure', who: 'E', role: 'contractor', stage: 'Före gjutning', documentation: 'measure', elements: [walls[0].guid], elementIds: [walls[0].id] });
+    assert.deepEqual(a.properties, [1, 2], 'only the requirements 1–11');
+    assert.equal(a.kind, 'point'); assert.equal(a.method, 'measure'); assert.equal(a.role, 'contractor');
+    const b = await plan.add(id, { title: 'Brandtätning', properties: [2] });
+    let facts = await plan.info(id);
+    let codes = (f) => plan.check(f.points, f.facts).map((x) => `${x.level}:${x.code}${x.guid === b.guid ? '@b' : x.guid === a.guid ? '@a' : ''}`);
+    let found = codes({ points: await plan.list(id), facts });
+    for (const c of ['info:wording.unknown', 'warn:nonotice', 'warn:novisit', 'warn:noclient', 'error:who@b', 'error:method@b', 'error:requirement@b', 'warn:documentation@b']) assert.ok(found.includes(c), c + ' in ' + found.join(' '));
+    assert.ok(!found.some((c) => c.endsWith('@a')), 'the complete point passes: ' + found.join(' '));
+    // An application before 1 July 2026: the older wording, where how and against what are not yet required.
+    await plan.setInfo(id, { project: { property: 'Kvarnen 1', caseNumber: 'BN 2026-123', action: 'Nybyggnad', applied: '2026-05-04' }, organisation: [
+      { role: 'client', name: 'Byggherren AB' }, { role: 'ka', name: 'Kim Karlsson', initials: 'KK' }, { role: 'designer', name: 'Kim Karlsson', initials: 'KK', designed: 'Konstruktion' }, { role: 'contractor', name: 'Erik Entreprenör', initials: 'E' }, { role: 'x', name: '' }] });
+    facts = await plan.info(id);
+    assert.equal(facts.organisation.length, 4, 'a person without a name is left out');
+    assert.equal(plan.wordingOf(facts.project), 'old');
+    await plan.add(id, { title: 'Bärande vägg', properties: [1], requirement: 'EKS', method: 'visual', who: 'KK', documentation: 'self' });
+    found = codes({ points: await plan.list(id), facts });
+    assert.ok(found.includes('info:wording.old') && found.includes('warn:method@b') && found.includes('warn:requirement@b'), 'the older wording warns: ' + found.join(' '));
+    assert.ok(found.includes('warn:ka.designer') && found.includes('error:ka.own'), 'the controlling official checking own design: ' + found.join(' '));
+    assert.ok(!found.includes('warn:noclient'));
+    // A failed verification, a deviation, and the deviation put right with an attachment.
+    await plan.addVerification(id, a.guid, { result: 'fail', value: '18', unit: 'mm', method: 'measure', note: 'Täckskiktet för tunt', who: 'E', date: '2026-12-01' });
+    assert.equal((await plan.get(id, a.guid)).status, 'deviation', 'a failed check is a deviation');
+    const dev = await plan.addDeviation(id, a.guid, { action: 'Komplettera distanser', who: 'E', due: '2026-12-03' });
+    assert.ok(dev.kind === 'deviation' && dev.related === a.guid && dev.elements[0] === walls[0].guid, 'a deviation of its own, linked, about the same elements');
+    await plan.addVerification(id, dev.guid, { result: 'pass', value: '32', unit: 'mm', who: 'KK', files: [{ name: 'matning.jpg', type: 'image/jpeg', bytes: new Uint8Array([255, 216, 255, 217]) }] });
+    assert.equal((await plan.get(id, dev.guid)).status, 'fixed'); assert.equal((await plan.get(id, a.guid)).status, 'fixed', 'the point is put right with its deviation');
+    assert.ok(/** @type {any} */ (await plan.addVerification(id, a.guid, { result: 'maybe' }).catch((e) => e)) instanceof Error, 'a result is required');
+    // Notices and site visits.
+    const notice = await plan.add(id, { kind: 'notice', title: 'Anmälan om färdig grund', who: 'Byggherren AB', due: '2027-01-10' });
+    const visit = await plan.add(id, { kind: 'visit', title: 'Besök när stommen är rest', stage: 'Stomme' });
+    await plan.addVerification(id, visit.guid, { result: 'held', note: 'Inga anmärkningar', who: 'Inspektören' });
+    assert.equal((await plan.get(id, visit.guid)).status, 'done');
+    found = codes({ points: await plan.list(id), facts });
+    assert.ok(!found.includes('warn:nonotice') && !found.includes('warn:novisit'), 'notices and visits are there');
+    // The plan as BCF: the types, the deviation related to its point, verifications as comments, the attachment as a document, the line.
+    const all = await plan.list(id);
+    const read = await bcfXml.read(new Uint8Array(await (await plan.toBcf(await datasets.get(id), all)).arrayBuffer()));
+    const byTitle = (x) => read.topics.find((tp) => tp.title === x);
+    assert.equal(byTitle('Armering före gjutning').topic_type, 'Kontrollpunkt');
+    assert.ok(byTitle('Armering före gjutning').labels.includes('Kontrollplan') && byTitle('Armering före gjutning').labels.includes(t('controlplan.label.property', { n: 1 })), 'labels: ' + byTitle('Armering före gjutning').labels.join(', '));
+    const devTopic = byTitle(dev.title);
+    assert.equal(devTopic.topic_type, 'Avvikelse');
+    assert.deepEqual((devTopic.related_topics || []).map((r) => r.related_topic_guid), [a.guid], 'related to its point');
+    assert.equal(byTitle(notice.title).topic_type, 'Anmälan till nämnden'); assert.equal(byTitle(visit.title).topic_type, 'Arbetsplatsbesök');
+    assert.equal(read.comments.length, 3, 'three verifications as comments');
+    assert.ok(read.comments.some((c) => c.comment.includes('18 mm')), 'with the measured value');
+    assert.ok(read.documents.some((d) => d.filename === 'matning.jpg'), 'the attachment as a document');
+    const line = plan.readLine(byTitle('Armering före gjutning').description);
+    assert.ok(line && line.kind === 'point' && line.properties.join() === '1,2' && line.method === 'measure' && line.basis === 'K-20-1-001', 'the machine-readable line: ' + JSON.stringify(line));
+    // The review sees the names of the verifications and the attachment.
+    const shareScan = D.require('data/share-scan');
+    const findings = await shareScan.pointFindings(all);
+    assert.ok(findings.who >= 4 && findings.pictures >= 1, JSON.stringify(findings));
+    const bare = await shareScan.cleanPoints(all, { who: 'drop', pictures: 'remove' });
+    assert.ok(bare.every((x) => !x.who && x.verifications.every((v) => !v.who && !v.files.length)), 'names and attachments out of the copy');
+    // To the CDE: topics, verifications as comments, the attachment as a document referred to from its topic.
+    world.topics = []; world.comments = new Map(); world.references = []; world.documents = [];
+    const sent = await plan.send(connector, PROJECT, id, { points: await shareScan.cleanPoints(all, { who: 'keep', pictures: 'keep' }) });
+    assert.equal(sent.created, all.length); assert.equal(sent.comments, 3);
+    assert.ok(world.documents.some((d) => d.filename === 'matning.jpg') && world.references.length === 1, 'the attachment went as a document with a reference');
+    const devPosted = world.topics.find((x) => x.title === dev.title);
+    assert.ok(devPosted.description.includes(a.title), 'the deviation names its point');
+    const again = await plan.send(connector, PROJECT, id);
+    assert.equal(again.comments, 0, 'a verification goes once'); assert.equal(again.created, 0);
+    // The card: the checks, a notice added and carried out.
+    await withApp(async (shell, root) => {
+      shell.store.set({ selectedId: id });
+      shell.activate('kontrollera');
+      const card = await waitFor(() => root.querySelector('[data-card="control-plan"] [data-control-checks]') && root.querySelector('[data-card="control-plan"]'), 15000, 'the card with its checks');
+      assert.ok(card.querySelector('[data-control-check="ka.designer"]'), 'the controlling official named');
+      assert.ok(card.querySelector(`[data-control-point="${b.guid}"] [data-control-check="who"]`), 'the point\'s own findings under it');
+      assert.ok(card.querySelector(`[data-control-point="${a.guid}"] [data-control-props]`).textContent.includes('1, 2'));
+      /** @type {any} */ (card.querySelector('[data-control-add="notice"] button')).click();
+      const dlg = await waitFor(openDialog, 5000, 'the notice dialog');
+      /** @type {any} */ (dlg.querySelector('[data-control-field="title"]')).value = 'Anmälan om färdig stomme';
+      buttonIn(dlg, t('controlplan.new.create')).click();
+      const row = await waitFor(() => Array.from(card.querySelectorAll('[data-control-kind="notice"]')).find((x) => x.textContent.includes('färdig stomme')), 8000, 'the notice row');
+      /** @type {any} */ (row.querySelector('[data-control-verify] button')).click();
+      const vd = await waitFor(openDialog, 5000, 'the verification dialog');
+      buttonIn(vd, t('controlplan.verify.save')).click();
+      await waitFor(async () => (await plan.list(id)).some((x) => x.title === 'Anmälan om färdig stomme' && x.status === 'done'), 8000, 'the notice carried out');
+    });
     } finally { http.request = realRequest; }
     return 'ok';
   }, 120000);

@@ -1,12 +1,19 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * The control plan in the interface (data/control-plan; Boverket's proposal B1, UL-66). *Kontrollpunkt* in the 3D view of an IFC
- * model (Bearbeta) asks what is checked, against which requirement, who checks and when, and keeps the point with the marked elements
- * and the view (camera, section, snapshot). The card *Kontrollplan* in Kontrollera lists the points with their status, which the
- * person sets; *Visa i modellen* opens the model in Bearbeta with the point's elements marked from its camera; *Ladda ned BCF* writes the
- * plan as a BCF file; *Skicka till CDE* sends the points to an OpenCDE server's BCF API as topics with their viewpoints, and *Hämta
- * status* reads their statuses back. Nothing is sent without the person's press, and the requests go through the consent for the server.
+ * The control plan in the interface (data/control-plan; PBL 10 kap. 6 §, Boverket's proposal B1, UL-66, KPL-1). *Kontrollpunkt* in the
+ * 3D view of an IFC model (Bearbeta) asks for what is checked, the property requirements of PBL 8 kap. 4 § (1–11), the requirement, the
+ * basis, the method, who checks in which role, the stage and date and the documentation, and keeps the point with the marked elements
+ * and the view (camera, section, snapshot). The card *Kontrollplan* in Kontrollera holds the rest:
+ * - *Projekt och organisation*: the property, the case number, the action, the date of the application (which decides the wording of
+ *   10 kap. 6 § that applies), start and end, and the people with their roles, initials, company, certificate and what they designed;
+ * - *Kontroller av planen*: what the plan lacks (data/control-plan `check`);
+ * - the rows with their status, which the person sets: control points, deviations, notices to the committee and site visits; each gets
+ *   *Verifikat* (result, measured value, method, note, who, when, attachments), a control point *Avvikelse*, and *Visa i modellen* opens
+ *   the model in Bearbeta with the elements marked from its camera;
+ * - *Anmälan till nämnden* and *Arbetsplatsbesök* add those rows;
+ * - *Ladda ned BCF* and *Skicka till CDE* (with *Hämta status*), both through the review before sharing.
+ * Nothing is sent without the person's press, and the requests go through the consent for the server.
  */
 (function () {
   'use strict';
@@ -14,7 +21,8 @@
   D.define('ui/kinds/control-plan', ['ui/base', 'data/datasets', 'data/control-plan', 'data/bcf-xml', 'data/comments', 'platform/tier'], (base, datasets, plan, bcfXml, comments, tier) => {
     const { h, t, i18n, replace } = base;
     const message = (err) => String((err && err.message) || err);
-    const BADGE = { open: 'warn', deviation: 'error', done: 'ok' };
+    const BADGE = { open: 'warn', deviation: 'error', done: 'ok', fixed: 'ok', void: null };
+    const LEVEL = { error: 'error', warn: 'warn', info: 'accent' };
     /** The review before anything leaves (ui/share/review), in the group 'share' (src/boot.js), loaded on the person's press. */
     const reviewer = () => D.ensure(['share'], () => D.require('ui/share/review'));
 
@@ -54,6 +62,45 @@
       return out;
     }
 
+    // ---- the fields ---------------------------------------------------------------------------------------------------------
+    const input = (key, value, attrs) => { const el = /** @type {any} */ (h('dm-input', Object.assign({ label: t('controlplan.field.' + key), 'data-control-field': key }, attrs || {}))); el.value = value || ''; return el; };
+    const select = (key, values, prefix, value, empty = true) => {
+      const el = /** @type {any} */ (h('dm-select', { label: t('controlplan.field.' + key), 'data-control-field': key }));
+      el.options = (empty ? [{ value: '', label: '–' }] : []).concat(values.map((v) => ({ value: v, label: t(prefix + v) })));
+      el.value = value || (empty ? '' : values[0]);
+      return el;
+    };
+    /**
+     * The fields of a row of the plan, for its kind: a control point has them all; a notice or a site visit what, who, when.
+     * @param {string} kind @param {any} [initial] @returns {{nodes: HTMLElement[], values: () => any, title: any}}
+     */
+    function rowFields(kind, initial = {}) {
+      const f = {
+        title: input('title', initial.title, { placeholder: t(kind === 'point' ? 'controlplan.field.title.placeholder' : 'controlplan.field.title.placeholder.' + kind) }),
+        requirement: input('requirement', initial.requirement, { type: 'textarea', rows: '2', placeholder: t('controlplan.field.requirement.placeholder') }),
+        basis: input('basis', initial.basis, { placeholder: t('controlplan.field.basis.placeholder') }),
+        method: select('method', plan.METHODS, 'controlplan.method.', initial.method),
+        who: input('who', initial.who, { placeholder: t('controlplan.field.who.placeholder') }),
+        role: select('role', plan.ROLES, 'controlplan.role.', initial.role),
+        stage: input('stage', initial.stage, { placeholder: t('controlplan.field.stage.placeholder') }),
+        due: input('due', initial.due, { type: 'date' }),
+        documentation: select('documentation', plan.DOCUMENTS, 'controlplan.doc.', initial.documentation),
+      };
+      const switches = plan.PROPERTIES.map((n) => { const sw = /** @type {any} */ (h('dm-switch', { label: `${n}. ${t('controlplan.property.' + n)}`, 'data-control-property': String(n) })); sw.checked = (initial.properties || []).includes(n); return sw; });
+      const properties = h('div', { class: 'dm-stack-xs', 'data-control-properties': '' }, h('p', { class: 'dm-help dm-small', text: t('controlplan.field.properties') }), h('div', { class: 'dm-stack-xs' }, switches));
+      const nodes = kind === 'point'
+        ? [f.title, properties, f.requirement, f.basis, h('div', { class: 'dm-row-wrap' }, f.method, f.documentation), h('div', { class: 'dm-row-wrap' }, f.who, f.role), h('div', { class: 'dm-row-wrap' }, f.stage, f.due)]
+        : [f.title, h('div', { class: 'dm-row-wrap' }, f.who, f.role), h('div', { class: 'dm-row-wrap' }, f.stage, f.due)];
+      const values = () => ({ kind, title: f.title.value, requirement: f.requirement.value, basis: f.basis.value, method: f.method.value, who: f.who.value, role: f.role.value, stage: f.stage.value, due: f.due.value,
+        documentation: f.documentation.value, properties: switches.filter((sw) => sw.checked).map((sw) => Number(sw.getAttribute('data-control-property'))) });
+      return { nodes, values, title: f.title };
+    }
+    /** A dialog with the fields; resolves with true when the person goes on. */
+    function ask(ctx, title, help, nodes, create) {
+      return ctx.ui.dialog.open({ title, size: 'md', help: 'cad-bim#kontrollplan', body: h('div', { class: 'dm-stack', 'data-control-dialog': '' }, help ? h('p', { class: 'dm-help', text: help }) : null, ...nodes),
+        actions: [{ label: t('common.cancel'), value: false }, { label: create || t('controlplan.new.create'), variant: 'primary', value: true, primary: true }] });
+    }
+
     /**
      * *Kontrollpunkt*: the dialog for a new point from the 3D view, and the point kept. Null when the person cancels.
      * @param {any} ctx @param {any} ds the model @param {{view: () => any, png: () => string, marked: () => number[]}} hooks
@@ -61,23 +108,14 @@
     async function newPoint(ctx, ds, hooks) {
       const { ui, shell } = ctx;
       const marked = hooks.marked() || [];
-      const input = (key, attrs) => /** @type {any} */ (h('dm-input', Object.assign({ label: t('controlplan.field.' + key), 'data-control-field': key }, attrs || {})));
-      const title = input('title', { placeholder: t('controlplan.field.title.placeholder') });
-      const requirement = input('requirement', { type: 'textarea', rows: '2', placeholder: t('controlplan.field.requirement.placeholder') });
-      const who = input('who', { placeholder: t('controlplan.field.who.placeholder') });
-      const stage = input('stage', { placeholder: t('controlplan.field.stage.placeholder') });
-      const due = input('due', { type: 'date' });
-      const ok = await ui.dialog.open({
-        title: t('controlplan.new'), size: 'md', help: 'cad-bim#kontrollplan',
-        body: h('div', { class: 'dm-stack', 'data-control-dialog': '' }, h('p', { class: 'dm-help', text: marked.length ? t('controlplan.new.marked', { n: i18n.formatNumber(marked.length) }) : t('controlplan.new.unmarked') }),
-          title, requirement, who, h('div', { class: 'dm-row-wrap' }, stage, due)),
-        actions: [{ label: t('common.cancel'), value: false }, { label: t('controlplan.new.create'), variant: 'primary', value: true, primary: true }],
-      });
+      const fields = rowFields('point');
+      const ok = await ask(ctx, t('controlplan.new'), marked.length ? t('controlplan.new.marked', { n: i18n.formatNumber(marked.length) }) : t('controlplan.new.unmarked'), fields.nodes);
       if (ok !== true) return null;
-      if (!String(title.value || '').trim()) { ui.toast.show(t('controlplan.err.title'), { kind: 'warn' }); return null; }
+      const values = fields.values();
+      if (!String(values.title || '').trim()) { ui.toast.show(t('controlplan.err.title'), { kind: 'warn' }); return null; }
       const guids = await guidsOf(ds.id, marked);
       const shot = await viewpointOf(hooks.view(), hooks.png(), guids);
-      const point = await plan.add(ds.id, { title: title.value, requirement: requirement.value, who: who.value, stage: stage.value, due: due.value, elementIds: marked, elements: guids, viewpoint: shot.viewpoint, snapshot: shot.snapshot });
+      const point = await plan.add(ds.id, Object.assign(values, { elementIds: marked, elements: guids, viewpoint: shot.viewpoint, snapshot: shot.snapshot }));
       const msg = t('controlplan.created', { title: point.title });
       shell.log(msg, 'ok');
       ui.toast.show(msg, { kind: 'ok' });
@@ -92,11 +130,15 @@
       const { ui, shell, store } = ctx;
       const el = /** @type {any} */ (h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'control-plan' }));
       const cde = (ds.source && ds.source.cde) || {};
-      const s = { points: null, busy: '', error: '', done: '', connectors: [], connector: null, projects: null, projectId: cde.projectId || '' };
+      const s = { points: null, facts: null, findings: [], busy: '', error: '', done: '', connectors: [], connector: null, projects: null, projectId: cde.projectId || '' };
       const fail = (err) => { s.error = message(err); shell.log(s.error, 'error'); };
 
       async function refresh() {
-        try { s.points = await plan.list(ds.id); } catch (err) { fail(err); s.points = []; }
+        try {
+          s.points = await plan.list(ds.id);
+          s.facts = await plan.info(ds.id);
+          s.findings = plan.check(s.points, s.facts);
+        } catch (err) { fail(err); s.points = s.points || []; }
         if (!s.connectors.length) {
           // The OpenCDE sources whose tier holds the BCF API (as api/families/opencde isOpenCde reads them, without loading the family).
           s.connectors = (await D.require('api/connectors').list()).filter((c) => c.family && c.family.type === 'opencde' && tier.shows('cde.bcf', { server: c.id }));
@@ -116,6 +158,70 @@
         const use = ids.length ? ids : p.elementIds;
         store.set({ selectedId: ds.id, openElement: { datasetId: ds.id, id: use[0] || null, ids: use, viewpoint: p.viewpoint && (p.viewpoint.perspective_camera || p.viewpoint.orthogonal_camera) ? p.viewpoint : null } });
         ctx.shell.activate('bearbeta');
+      });
+      /** *Anmälan till nämnden*, *Arbetsplatsbesök*: a row without elements. */
+      const addRow = (kind) => work('add', async () => {
+        const fields = rowFields(kind);
+        if ((await ask(ctx, t('controlplan.new.' + kind), t('controlplan.new.' + kind + '.help'), fields.nodes)) !== true) return;
+        const made = await plan.add(ds.id, fields.values());
+        s.done = t('controlplan.created.' + kind, { title: made.title });
+      });
+      /** *Avvikelse*: what deviates, what is to be done, who does it and by when. */
+      const addDeviation = (p) => work('deviation', async () => {
+        const title = input('title', t('controlplan.deviation.title', { title: p.title }));
+        const action = input('action', '', { type: 'textarea', rows: '3', placeholder: t('controlplan.field.action.placeholder') });
+        const who = input('who', ''); const due = input('due', '', { type: 'date' });
+        if ((await ask(ctx, t('controlplan.deviation'), t('controlplan.deviation.help', { title: p.title }), [title, action, h('div', { class: 'dm-row-wrap' }, who, due)])) !== true) return;
+        await plan.addDeviation(ds.id, p.guid, { title: title.value, action: action.value, who: who.value, due: due.value });
+        s.done = t('controlplan.deviation.made', { title: p.title });
+      });
+      /** *Verifikat*: the result and what shows it. */
+      const verify = (p) => work('verify', async () => {
+        const results = p.kind === 'notice' || p.kind === 'visit' ? ['held'] : ['pass', 'fail'];
+        const result = select('result', results, 'controlplan.result.', results[0], false);
+        const value = input('value', ''); const unit = input('unit', '');
+        const method = select('method', plan.METHODS, 'controlplan.method.', p.method);
+        const note = input('note', '', { type: 'textarea', rows: '3', placeholder: t('controlplan.field.note.placeholder.' + (p.kind === 'visit' ? 'visit' : 'point')) });
+        const who = input('who', ''); const date = input('date', new Date().toISOString().slice(0, 10), { type: 'date' });
+        /** @type {Array<{name: string, type: string, bytes: Uint8Array}>} */
+        const files = [];
+        const listEl = h('p', { class: 'dm-help dm-small', 'data-control-files': '' });
+        const showFiles = () => { listEl.textContent = files.length ? files.map((f) => f.name).join(', ') : t('controlplan.files.none'); };
+        showFiles();
+        const attach = ui.button({ label: t('controlplan.files.add'), icon: 'file', size: 'sm', variant: 'ghost', title: t('controlplan.files.add.hint'), 'data-control-attach': '', onClick: async () => {
+          for (const file of await ctx.services.files.pick({ multiple: true, accept: 'image/*,application/pdf,.pdf,.docx,.xlsx,.txt' })) files.push({ name: file.name, type: file.type || 'application/octet-stream', bytes: new Uint8Array(await file.arrayBuffer()) });
+          showFiles();
+        } });
+        const fields = p.kind === 'notice' || p.kind === 'visit' ? [result, note, h('div', { class: 'dm-row-wrap' }, who, date), h('div', { class: 'dm-row-wrap' }, attach), listEl]
+          : [result, h('div', { class: 'dm-row-wrap' }, value, unit, method), note, h('div', { class: 'dm-row-wrap' }, who, date), h('div', { class: 'dm-row-wrap' }, attach), listEl];
+        if ((await ask(ctx, t('controlplan.verify'), t('controlplan.verify.help', { title: p.title }), fields, t('controlplan.verify.save'))) !== true) return;
+        await plan.addVerification(ds.id, p.guid, { result: result.value, value: value.value, unit: unit.value, method: method.value, note: note.value, who: who.value, date: date.value, files });
+        s.done = t('controlplan.verified', { title: p.title });
+      });
+      /** *Projekt och organisation*: the project's facts and the people, rows added and removed in the dialog. */
+      const editFacts = () => work('facts', async () => {
+        const facts = s.facts || await plan.info(ds.id);
+        const pr = facts.project;
+        const fields = { property: input('property', pr.property), caseNumber: input('caseNumber', pr.caseNumber), action: input('action.project', pr.action), applied: input('applied', pr.applied, { type: 'date', help: t('controlplan.field.applied.help') }), start: input('start', pr.start, { type: 'date' }), end: input('end', pr.end, { type: 'date' }) };
+        const people = facts.organisation.map((x) => Object.assign({}, x));
+        const peopleEl = h('div', { class: 'dm-stack-sm', 'data-control-people': '' });
+        const drawPeople = () => {
+          replace(peopleEl, people.map((x, i) => {
+            const role = select('role', plan.ROLES, 'controlplan.role.', x.role);
+            role.addEventListener('change', () => { x.role = role.value; });
+            const field = (key, k) => { const f = input(key, x[k]); f.addEventListener('input', () => { x[k] = f.value; }); return f; };
+            return h('div', { class: 'dm-stack-xs', 'data-control-person': String(i) },
+              h('div', { class: 'dm-row-wrap' }, role, field('name', 'name'), field('initials', 'initials')),
+              h('div', { class: 'dm-row-wrap' }, field('company', 'company'), field('certificate', 'certificate')),
+              field('designed', 'designed'),
+              h('div', null, ui.button({ label: t('controlplan.person.remove'), icon: 'trash-2', size: 'sm', variant: 'ghost', onClick: () => { people.splice(i, 1); drawPeople(); } })));
+          }), ui.button({ label: t('controlplan.person.add'), icon: 'plus', size: 'sm', variant: 'ghost', 'data-control-person-add': '', onClick: () => { people.push({ role: '', name: '', initials: '', company: '', certificate: '', designed: '' }); drawPeople(); } }));
+        };
+        drawPeople();
+        const ok = await ask(ctx, t('controlplan.facts'), t('controlplan.facts.help'), [fields.property, h('div', { class: 'dm-row-wrap' }, fields.caseNumber, fields.action), h('div', { class: 'dm-row-wrap' }, fields.applied, fields.start, fields.end), h('h4', { text: t('controlplan.organisation') }), peopleEl], t('common.save'));
+        if (ok !== true) return;
+        await plan.setInfo(ds.id, { project: { property: fields.property.value, caseNumber: fields.caseNumber.value, action: fields.action.value, applied: fields.applied.value, start: fields.start.value, end: fields.end.value }, organisation: people });
+        s.done = t('controlplan.facts.saved');
       });
       const download = () => work('bcf', async () => {
         // What leaves goes through the review: the copies of the points, never the stored ones.
@@ -150,7 +256,7 @@
           try { const file = await opencde.modelFile(s.connector, s.projectId, cde, bcfXml.headerOf(ds)[0]); await opencde.linkTopic(s.connector, s.projectId, topic, ext, file); } catch (err) { shell.log(t('issues.files.failed', { message: message(err) }), 'warn'); }
         } : undefined;
         const r = await plan.send(s.connector, s.projectId, ds.id, { link, points: out });
-        s.done = t('controlplan.sent', { created: i18n.formatNumber(r.created), updated: i18n.formatNumber(r.updated), same: i18n.formatNumber(r.same) });
+        s.done = t('controlplan.sent', { created: i18n.formatNumber(r.created), updated: i18n.formatNumber(r.updated), same: i18n.formatNumber(r.same) }) + (r.comments ? ' ' + t('controlplan.sent.comments', { n: i18n.formatNumber(r.comments) }) : '');
         shell.log(s.done, 'ok');
       });
       const pullAll = () => work('pull', async () => {
@@ -160,18 +266,31 @@
         shell.log(s.done, 'ok');
       });
 
+      function verifLine(v) {
+        const parts = [v.value ? `${v.value} ${v.unit}`.trim() : '', v.who, v.date, v.files.length ? t('controlplan.files.n', { n: i18n.formatNumber(v.files.length) }) : ''].filter(Boolean).join(' · ');
+        return h('li', { class: 'dm-row-wrap dm-xs', 'data-control-verif': v.guid }, h('dm-badge', { kind: v.result === 'fail' ? 'error' : 'ok', text: t('controlplan.result.' + v.result) }), h('span', { class: 'dm-help', text: [parts, v.note].filter(Boolean).join(' – ') }));
+      }
       function pointRow(p) {
         const status = /** @type {any} */ (h('dm-select', { 'aria-label': t('controlplan.status'), inline: true, 'data-control-status': p.guid }));
         status.options = plan.STATUSES.map((v) => ({ value: v, label: t('controlplan.status.' + v) }));
         status.value = p.status;
         status.addEventListener('change', () => work('status', () => plan.setStatus(ds.id, p.guid, status.value)));
-        const sub = [p.who, p.stage, p.due, p.elements.length ? t('issues.elements.n', { n: i18n.formatNumber(p.elements.length) }) : '', p.server ? t('controlplan.onserver', { id: p.server.id || p.server.guid }) : ''].filter(Boolean).join(' · ');
-        return h('li', { class: 'dm-stack-xs', 'data-control-point': p.guid },
-          h('div', { class: 'dm-row-wrap' }, h('dm-badge', { kind: BADGE[p.status], text: t('controlplan.status.' + p.status) }), h('strong', { text: p.title })),
+        const point = p.related ? (s.points || []).find((x) => x.guid === p.related) : null;
+        const sub = [p.who ? (p.role ? `${p.who} (${t('controlplan.role.' + p.role)})` : p.who) : '', p.method ? t('controlplan.method.' + p.method) : '', p.stage, p.due, p.elements.length ? t('issues.elements.n', { n: i18n.formatNumber(p.elements.length) }) : '', p.server ? t('controlplan.onserver', { id: p.server.id || p.server.guid }) : ''].filter(Boolean).join(' · ');
+        const findings = s.findings.filter((f) => f.guid === p.guid);
+        return h('li', { class: 'dm-stack-xs', 'data-control-point': p.guid, 'data-control-kind': p.kind },
+          h('div', { class: 'dm-row-wrap' }, p.kind !== 'point' ? h('dm-badge', { kind: 'accent', text: t('controlplan.kind.' + p.kind) }) : null, h('dm-badge', Object.assign({ text: t('controlplan.status.' + p.status) }, BADGE[p.status] ? { kind: BADGE[p.status] } : {})), h('strong', { text: p.title })),
+          point ? h('p', { class: 'dm-help dm-xs', text: t('controlplan.deviationof', { title: point.title }) }) : null,
+          p.properties.length ? h('p', { class: 'dm-help dm-xs', 'data-control-props': '', text: t('controlplan.properties.list', { list: p.properties.join(', ') }) }) : null,
           p.requirement ? h('p', { class: 'dm-small', text: p.requirement }) : null,
+          p.action ? h('p', { class: 'dm-small', text: t('controlplan.bcf.action', { text: p.action }) }) : null,
           sub ? h('p', { class: 'dm-help dm-xs', text: sub }) : null,
+          findings.length ? h('ul', { class: 'dm-control-list dm-stack-xs' }, findings.map((f) => h('li', { class: 'dm-row-wrap dm-xs', 'data-control-check': f.code }, h('dm-badge', { kind: LEVEL[f.level], text: t('controlplan.level.' + f.level) }), h('span', { text: t('controlplan.check.' + f.code, f.params || {}) })))) : null,
+          p.verifications.length ? h('ul', { class: 'dm-control-list dm-stack-xs' }, p.verifications.map(verifLine)) : null,
           h('div', { class: 'dm-row-wrap' }, status,
-            ui.button({ label: t('controlplan.show'), icon: 'box', size: 'sm', variant: 'ghost', title: t('controlplan.show.hint'), 'data-control-show': p.guid, onClick: () => openInModel(p) }),
+            ui.button({ label: t('controlplan.verify'), icon: 'circle-check', size: 'sm', variant: 'ghost', title: t('controlplan.verify.hint'), 'data-control-verify': p.guid, onClick: () => verify(p) }),
+            p.kind === 'point' ? ui.button({ label: t('controlplan.deviation'), icon: 'triangle-alert', size: 'sm', variant: 'ghost', title: t('controlplan.deviation.hint'), 'data-control-deviation': p.guid, onClick: () => addDeviation(p) }) : null,
+            p.elements.length || p.viewpoint ? ui.button({ label: t('controlplan.show'), icon: 'box', size: 'sm', variant: 'ghost', title: t('controlplan.show.hint'), 'data-control-show': p.guid, onClick: () => openInModel(p) }) : null,
             ui.button({ label: t('common.delete'), icon: 'trash-2', size: 'sm', variant: 'ghost', 'icon-only': true, title: t('controlplan.remove.hint'), 'data-control-remove': p.guid, onClick: () => work('remove', () => plan.remove(ds.id, p.guid)) })));
       }
       function serverRow() {
@@ -196,6 +315,21 @@
           ui.button({ label: t('controlplan.pull'), icon: 'refresh-cw', size: 'sm', variant: 'ghost', loading: s.busy === 'pull', disabled: none || !(s.points || []).some((p) => p.server), title: t('controlplan.pull.hint'), 'data-control-pull': '', onClick: pullAll }));
         return h('div', { class: 'dm-row-wrap' }, ...nodes);
       }
+      function factsLine() {
+        const f = s.facts;
+        if (!f) return null;
+        const pr = f.project;
+        const wording = plan.wordingOf(pr);
+        const text = [pr.property, pr.caseNumber ? t('controlplan.case', { n: pr.caseNumber }) : '', pr.action, wording ? t('controlplan.wording.' + wording) : t('controlplan.wording.unknown'), f.organisation.length ? t('controlplan.people.n', { n: i18n.formatNumber(f.organisation.length) }) : ''].filter(Boolean).join(' · ');
+        return h('div', { class: 'dm-row-wrap', 'data-control-facts': '' }, h('span', { class: 'dm-help dm-small', text }),
+          ui.button({ label: t('controlplan.facts'), icon: 'building-2', size: 'sm', variant: 'ghost', title: t('controlplan.facts.hint'), 'data-control-facts-edit': '', onClick: editFacts }));
+      }
+      function checksBlock() {
+        const plain = s.findings.filter((f) => !f.guid);
+        if (!plain.length) return null;
+        return h('div', { class: 'dm-stack-xs', 'data-control-checks': '' }, h('h4', { text: t('controlplan.checks') }),
+          h('ul', { class: 'dm-control-list dm-stack-xs' }, plain.map((f) => h('li', { class: 'dm-row-wrap dm-small', 'data-control-check': f.code }, h('dm-badge', { kind: LEVEL[f.level], text: t('controlplan.level.' + f.level) }), h('span', { text: t('controlplan.check.' + f.code, f.params || {}) })))));
+      }
       function render() {
         const points = s.points || [];
         const counts = plan.STATUSES.map((v) => [v, points.filter((p) => p.status === v).length]).filter((x) => x[1]);
@@ -203,11 +337,15 @@
           h('h3', { text: t('controlplan.title') }),
           h('p', { class: 'dm-help', text: t('controlplan.help') }),
           s.points === null ? h('dm-progress', { indeterminate: true }) : null,
+          factsLine(),
+          checksBlock(),
           s.points && !points.length ? h('p', { class: 'dm-help dm-small', 'data-control-empty': '', text: t('controlplan.none') }) : null,
-          counts.length ? h('div', { class: 'dm-row-wrap' }, counts.map(([v, n]) => h('dm-badge', { kind: BADGE[v], text: `${t('controlplan.status.' + v)}: ${i18n.formatNumber(n)}` }))) : null,
+          counts.length ? h('div', { class: 'dm-row-wrap' }, counts.map(([v, n]) => h('dm-badge', Object.assign({ text: `${t('controlplan.status.' + v)}: ${i18n.formatNumber(n)}` }, BADGE[v] ? { kind: BADGE[v] } : {})))) : null,
           points.length ? h('ul', { class: 'dm-stack-sm dm-control-list', 'data-control-list': '' }, points.map(pointRow)) : null,
           h('div', { class: 'dm-row-wrap' },
             ui.button({ label: t('controlplan.new.open'), icon: 'square-check', size: 'sm', title: t('controlplan.new.open.hint'), 'data-control-new': '', onClick: () => { store.set({ selectedId: ds.id }); ctx.shell.activate('bearbeta'); } }),
+            ui.button({ label: t('controlplan.new.notice'), icon: 'file-output', size: 'sm', variant: 'ghost', title: t('controlplan.new.notice.hint'), 'data-control-add': 'notice', onClick: () => addRow('notice') }),
+            ui.button({ label: t('controlplan.new.visit'), icon: 'map-pin', size: 'sm', variant: 'ghost', title: t('controlplan.new.visit.hint'), 'data-control-add': 'visit', onClick: () => addRow('visit') }),
             ui.button({ label: t('controlplan.bcf'), icon: 'download', size: 'sm', variant: 'ghost', loading: s.busy === 'bcf', disabled: !points.length, title: t('controlplan.bcf.hint'), 'data-control-bcf': '', onClick: download })),
           serverRow(),
           s.error ? h('p', { class: 'dm-error dm-small', text: s.error }) : null,
@@ -219,6 +357,6 @@
       return el;
     }
 
-    return { newPoint, card, viewpointOf, guidsOf, idsOf };
+    return { newPoint, card, rowFields, viewpointOf, guidsOf, idsOf };
   });
 })();

@@ -166,34 +166,61 @@ stage and due date, and the reviewer is the person signed in.
 
 ### Control plan
 
-The control plan can be placed in the model as control points, as Boverket proposes in its report on the circular economy
-(proposal B1, a digital control system). Each control point says what is checked, against which requirement, who checks and when,
-and it points at the elements in the model.
+The control plan can be placed in the model, as the Planning and Building Act requires it from 1 July 2026 (chapter 10 section 6)
+and as Boverket proposes in its report on the circular economy (proposal B1, a digital control system). The plan says which checks
+are made and which requirements they concern, who makes them and how, which notices go to the building committee and which site
+visits the committee should make. The columns follow the municipalities' templates (Kalmar, Knivsta and Haninge, for example).
+
+**A control point** is made in the 3D view:
 
 1. Open the IFC model in Process, mark the elements in the 3D view and set the view as it should show.
-2. Choose *Control point* in the toolbar. Write what is checked, the requirement (for example BBR 6:5), who checks, when (the stage,
-   for example before casting) and preferably a date, and choose *Add*.
-3. The point is kept in the model's dataset with the marked elements, the camera, any section and a picture of the view.
+2. Choose *Control point* in the toolbar and fill in:
+   - what is checked (the critical moment);
+   - which property requirements of PBL 8:4 (1–11) the check concerns, for example 1 load-bearing capacity or 2 fire;
+   - the requirement, for example BBR 6:5 or EKS, and the basis, for example a drawing number or an AMA code;
+   - the method: visual, measurement, testing, pressure test, photo, inspection, comparison with a standard or self-inspection;
+   - who checks and in which role, the stage and the date;
+   - the documentation to be made, for example a measurement report or an inspection certificate.
+3. Choose *Add*. The point is kept in the model's dataset with the marked elements, the camera, any section and a picture of the
+   view.
 
-In Check the card *Control plan* shows the points with their status: *Not checked*, *No remarks* or *Deviation*. Change the status
-in the list when the check is done. *Show in the model* opens the model in Process with the point's elements marked, seen from the
-point's view. *Download BCF* saves the plan as a BCF file with one issue per control point, with its view and picture and the label
-Kontrollplan.
+**The card Control plan** in Check holds the rest:
 
-*Send to CDE* sends the points to an OpenCDE server, for example Dataregium, as BCF issues with their views and pictures. The issue's type,
-status, label, stage and assigned person come from the project's own lists: the type is one whose name says control, and the status
-one with the same meaning (a deviation counts as in progress). What the lists lack is written in the description instead. A point
-already on the server gets only its new status, and the server keeps its own fields. *Fetch status* reads the issues' status on the
-server and gives it to the points. When the model came from the same project, the issues are linked to the model's file.
+- *Project and organisation*: property, case number, action, when the application or notification was made, start and finish, and
+  the people with their role, initials, company, certificate and what they designed. The date of the application decides whether
+  the wording before or after 1 July 2026 applies.
+- *Checks of the plan* say what is missing: control points without who, how, requirement, property requirement or documentation, no
+  notices or site visits, no client, and whether the controlling official has also designed. A controlling official may not check
+  the execution of what they designed themselves, so a control point they are to check is marked. Under the older wording how and
+  requirement are warnings, under the new one errors.
+- The rows with their status: *Not checked*, *Approved*, *Deviation*, *Deviation put right* or *Cancelled*.
+- *Verification* records the result: approved or not, measured value and unit, method, remark, who and when, and attachments such as
+  photos, protocols or certificates. An approved verification makes the point approved, a failed one makes it a deviation.
+- *Deviation* makes an issue of its own linked to the control point, with the same elements and view, the action, who puts it right
+  and when. When the deviation's verification is approved it is put right, and the control point with it.
+- *Notice to the committee* and *Site visit* add those, and a verification of them says they were carried out, with the observations
+  from the visit.
+- *Show in the model* opens the model in Process with the point's elements marked, seen from the point's view.
 
-Before anything leaves the app, to the server or in the BCF file, the points go through the review before sharing. It shows how
-many points go and where, and lets you choose for the copy: the names under Who are pseudonymised (the default), removed or kept,
-personal data in the texts is masked (the default) or kept, and the pictures of the views go along or are removed. The pictures
-are not reviewed. The choices apply only to the copy; the control plan in the model is not changed. A pseudonymised name is not in
-the project's list of users and is therefore written in the description.
+*Download BCF* saves the plan as a BCF file with one issue per row: the type Kontrollpunkt, Avvikelse, Anmälan till nämnden or
+Arbetsplatsbesök, the labels Kontrollplan, the property requirements, the method and the role, the view and the picture, the
+verifications as comments and the attachments as documents. A deviation is related to its control point. What BCF has no place
+for is also on a machine-readable line at the end of the description.
 
-The names under Who are kept only in the model's dataset. When the dataset is shared, the review before sharing shows the control
-plan as a table with personal data, which you can keep, mask or remove in the copy.
+*Send to CDE* sends the rows to an OpenCDE server, for example Dataregium, as BCF issues with their views and pictures, the
+verifications as comments and the attachments as the project's documents referred to from the issue. The issue's type, status,
+labels, stage and assigned person come from the project's own lists; what the lists lack is written in the description instead. A
+row already on the server gets only its new status, and a verification is sent once. *Fetch status* reads the issues' status on the
+server and gives it to the rows. When the model came from the same project, the issues are linked to the model's file.
+
+Before anything leaves the app, to the server or in the BCF file, the rows go through the review before sharing. It shows how many
+go and where, and lets you choose for the copy: the names under Who and in the verifications are pseudonymised (the default),
+removed or kept, personal data in the texts and remarks is masked (the default) or kept, and the pictures and attachments go along
+or are removed. The pictures and attachments are not reviewed. The choices apply only to the copy; the control plan in the model is
+not changed. A pseudonymised name is not in the project's list of users and is therefore written in the description.
+
+The names, verifications and attachments are kept only in the model's dataset. When the dataset is shared, the review before
+sharing shows the control plan's tables with personal data, which you can keep, mask or remove in the copy.
 
 ## The tables
 

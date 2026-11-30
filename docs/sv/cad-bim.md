@@ -163,34 +163,61 @@ granskaren är den som är inloggad.
 
 ### Kontrollplan
 
-Kontrollplanen kan läggas i modellen som kontrollpunkter, så som Boverket föreslår i sin rapport om cirkulär ekonomi (förslag B1,
-ett digitalt kontrollsystem). Varje kontrollpunkt säger vad som kontrolleras, mot vilket krav, vem som kontrollerar och när, och
-den pekar på byggdelarna i modellen.
+Kontrollplanen kan läggas i modellen, så som plan- och bygglagen kräver den från 1 juli 2026 (10 kap. 6 §) och så som Boverket
+föreslår i sin rapport om cirkulär ekonomi (förslag B1, ett digitalt kontrollsystem). Planen anger vilka kontroller som görs och
+vilka krav de avser, vem som gör dem och hur, vilka anmälningar som görs till byggnadsnämnden och vilka arbetsplatsbesök nämnden bör
+göra. Kolumnerna följer kommunernas mallar (till exempel Kalmar, Knivsta och Haninge).
+
+**En kontrollpunkt** görs i 3D-vyn:
 
 1. Öppna IFC-modellen i Bearbeta, markera byggdelarna i 3D-vyn och ställ vyn som den ska visas.
-2. Välj *Kontrollpunkt* i verktygsraden. Skriv vad som kontrolleras, kravet (till exempel BBR 6:5), vem som kontrollerar, när
-   (skedet, till exempel före gjutning) och gärna ett datum, och välj *Lägg till*.
-3. Punkten sparas i modellens datamängd med de markerade byggdelarna, kameran, en eventuell sektion och en bild av vyn.
+2. Välj *Kontrollpunkt* i verktygsraden och fyll i:
+   - vad som kontrolleras (det kritiska momentet);
+   - vilka egenskapskrav i 8 kap. 4 § PBL (1–11) kontrollen avser, till exempel 1 bärförmåga eller 2 brand;
+   - kravet, till exempel BBR 6:5 eller EKS, och underlaget, till exempel ett ritningsnummer eller en AMA-kod;
+   - metoden: okulärt, mätning, provning, provtryckning, foto, besiktning, jämförelse med standard eller egenkontroll;
+   - vem som kontrollerar och i vilken roll, skedet och datumet;
+   - dokumentationen som tas fram, till exempel mätprotokoll eller kontrollintyg.
+3. Välj *Lägg till*. Punkten sparas i modellens datamängd med de markerade byggdelarna, kameran, en eventuell sektion och en bild av
+   vyn.
 
-I Kontrollera visar kortet *Kontrollplan* punkterna med status: *Ej kontrollerad*, *Utan anmärkning* eller *Avvikelse*. Ändra
-statusen i listan när kontrollen är gjord. *Visa i modellen* öppnar modellen i Bearbeta med punktens byggdelar markerade, sedda
-från punktens vy. *Ladda ned BCF* sparar planen som en BCF-fil med ett ärende per kontrollpunkt, med vyn och bilden, och
-etiketten Kontrollplan.
+**Kortet Kontrollplan** i Kontrollera samlar resten:
 
-*Skicka till CDE* skickar punkterna till en OpenCDE-server, till exempel Dataregium, som BCF-ärenden med vyn och bilden.
-Ärendets typ, status, etikett, skede och tilldelade person tas ur projektets egna listor: typen blir en som heter något med
-kontroll, och statusen en med samma betydelse (en avvikelse räknas som pågående). Det som listorna saknar skrivs i beskrivningen i
-stället. En punkt som redan finns på servern får bara sin nya status, och servern behåller sina egna fält. *Hämta status* läser
-ärendenas status på servern och ger punkterna den. Kommer modellen från samma projekt kopplas ärendena till modellens fil.
+- *Projekt och organisation*: fastighet, diarienummer, åtgärd, när ansökan eller anmälan gjordes, start och klart, och personerna
+  med roll, initialer, företag, certifikat och vad de projekterat. Datumet för ansökan avgör om lydelsen före eller efter 1 juli
+  2026 gäller.
+- *Kontroller av planen* säger vad som saknas: kontrollpunkter utan vem, hur, krav, egenskapskrav eller dokumentation, att det inte
+  finns några anmälningar eller arbetsplatsbesök, att byggherren saknas, och om kontrollansvarig också har projekterat. En
+  kontrollansvarig får inte kontrollera utförandet av det hen själv projekterat, så en kontrollpunkt som hen ska kontrollera
+  markeras. Med den äldre lydelsen är hur och krav varningar, med den nya fel.
+- Raderna med status: *Ej kontrollerad*, *Godkänd*, *Avvikelse*, *Avvikelse åtgärdad* eller *Utgår*.
+- *Verifikat* antecknar resultatet: godkänt eller inte, mätvärde och enhet, metod, anmärkning, vem och när, och bilagor som foton,
+  protokoll eller intyg. Ett godkänt verifikat gör punkten godkänd, ett underkänt gör den till en avvikelse.
+- *Avvikelse* gör ett eget ärende kopplat till kontrollpunkten, med samma byggdelar och vy, åtgärden, vem som rättar och när. När
+  avvikelsens verifikat är godkänt är den åtgärdad, och kontrollpunkten med den.
+- *Anmälan till nämnden* och *Arbetsplatsbesök* lägger till dem, och ett verifikat på dem säger att de är genomförda, med
+  iakttagelserna från besöket.
+- *Visa i modellen* öppnar modellen i Bearbeta med punktens byggdelar markerade, sedda från punktens vy.
 
-Innan något lämnar appen, till servern eller i BCF-filen, går punkterna genom granskningen före delning. Den visar hur många
-punkter som går och vart, och låter dig välja för kopian: namnen under Vem pseudonymiseras (förval), tas bort eller behålls,
-personuppgifter i texterna maskeras (förval) eller behålls, och bilderna av vyerna följer med eller tas bort. Bilderna granskas
-inte. Valen gäller bara kopian; kontrollplanen i modellen ändras inte. Ett pseudonymiserat namn finns inte i projektets
-användarlista och skrivs därför i beskrivningen.
+*Ladda ned BCF* sparar planen som en BCF-fil med ett ärende per rad: typen Kontrollpunkt, Avvikelse, Anmälan till nämnden eller
+Arbetsplatsbesök, etiketterna Kontrollplan, egenskapskraven, metoden och rollen, vyn och bilden, verifikaten som kommentarer och
+bilagorna som dokument. En avvikelse är kopplad till sin kontrollpunkt. Det BCF saknar plats för står också på en maskinläsbar rad
+sist i beskrivningen.
 
-Namnen under Vem lagras bara i modellens datamängd. Delas datamängden visar granskningen före delning kontrollplanen som en tabell
-med personuppgifter, som du kan behålla, maskera eller ta bort i kopian.
+*Skicka till CDE* skickar raderna till en OpenCDE-server, till exempel Dataregium, som BCF-ärenden med vyn och bilden, verifikaten
+som kommentarer och bilagorna som projektets dokument med en hänvisning från ärendet. Ärendets typ, status, etiketter, skede och
+tilldelade person tas ur projektets egna listor; det som listorna saknar skrivs i beskrivningen i stället. En rad som redan finns på
+servern får bara sin nya status, och ett verifikat skickas en gång. *Hämta status* läser ärendenas status på servern och ger raderna
+den. Kommer modellen från samma projekt kopplas ärendena till modellens fil.
+
+Innan något lämnar appen, till servern eller i BCF-filen, går raderna genom granskningen före delning. Den visar hur många som går
+och vart, och låter dig välja för kopian: namnen under Vem och i verifikaten pseudonymiseras (förval), tas bort eller behålls,
+personuppgifter i texterna och anmärkningarna maskeras (förval) eller behålls, och bilderna och bilagorna följer med eller tas bort.
+Bilderna och bilagorna granskas inte. Valen gäller bara kopian; kontrollplanen i modellen ändras inte. Ett pseudonymiserat namn
+finns inte i projektets användarlista och skrivs därför i beskrivningen.
+
+Namnen, verifikaten och bilagorna lagras bara i modellens datamängd. Delas datamängden visar granskningen före delning
+kontrollplanens tabeller med personuppgifter, som du kan behålla, maskera eller ta bort i kopian.
 
 ## Tabellerna
 
