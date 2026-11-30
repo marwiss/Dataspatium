@@ -665,7 +665,7 @@ body.dm-presenting { overflow: hidden; }
 .dm-op-entry-off > .dm-plan-provision { opacity: 0.55; cursor: default; }
 .dm-op-entry > .dm-plan-provision[aria-pressed="true"] { background: var(--dm-accent-soft); box-shadow: inset 3px 0 0 var(--dm-accent); }
 .dm-op-entry > dm-button[pressed="false"] > button, .dm-op-entry-off > dm-button > button { color: var(--dm-text-faint); }
-@media (max-width: 1099px), (pointer: coarse) {
+@media (max-width: 1099px), (any-pointer: coarse) {
   .dm-op-entry > .dm-plan-provision, .dm-op-statements > .dm-plan-provision { min-height: 44px; }
   .dm-op-entry > dm-button > button { min-width: 44px; min-height: 44px; }
 }
