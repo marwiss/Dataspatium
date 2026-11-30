@@ -267,6 +267,7 @@
       const bar = await waitFor(() => box.center.querySelector('[data-plan-edit-bar]') && view.handle ? box.center.querySelector('[data-plan-edit-bar]') : null, 10000, 'the edit bar');
       const olh = D.require('tests/ol-helpers');
       assert.equal(/** @type {any} */ (bar.querySelector('[data-plan-edit-target]')).value, 'dp:planomrade', 'the boundary first');
+      assert.ok(!box.center.querySelector('[data-plan-text]'), 'no pane of ställningstaganden beside a detaljplan being edited');
       assert.ok(bar.querySelector('[data-plan-draw="line"] button').disabled, 'a boundary is an area');
       // A square drawn with clicks on the map (OpenLayers' Draw), the place in view first.
       const drawSquare = async (lat, lon, d) => {

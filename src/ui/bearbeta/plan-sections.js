@@ -82,6 +82,8 @@
       /** The plan's editor (ui/bearbeta/plan-edit), when the view has one. */
       const editor = options.editor || null;
       const editing = () => !!(editor && editor.editing);
+      /** Editing that writes the plan description: ställningstaganden belong to a comprehensive plan, a detaljplan has none. */
+      const writing = () => editing() && st.plan.slag !== 'detaljplan';
 
       /**
        * The centre below the page's head: the map alone when the plan has neither sections nor a delivery's files, else the map
@@ -96,7 +98,7 @@
         index(sections);
         st.files = list.filter(listedFile);
         st.filesShown = !!st.plan.leverans || list.some((f) => ROLES.includes(f.kind));
-        const ids = (sections.length || editing() ? ['text'] : []).concat(st.filesShown ? ['files'] : []);
+        const ids = (sections.length || writing() ? ['text'] : []).concat(st.filesShown ? ['files'] : []);
         if (!ids.includes(st.tab)) st.tab = ids[0] || 'text';
         if (!ids.length) { tabs = null; panes = null; split = null; return mapEl; }
         tabs = null;
@@ -107,7 +109,7 @@
           tabs.active = st.tab;
           tabs.addEventListener('dm-change', (e) => showTab(/** @type {any} */ (e).detail.id));
         }
-        panes = { text: sections.length || editing() ? textPane() : null, files: st.filesShown ? filesPane() : null };
+        panes = { text: sections.length || writing() ? textPane() : null, files: st.filesShown ? filesPane() : null };
         const splitter = h('dm-splitter', { for: 'pane', 'aria-label': t('plan.split') });
         split = h('div', { class: 'dm-plan-split', 'data-plan-split': '' }, mapEl, splitter,
           h('section', { class: 'dm-plan-side', 'aria-label': t('plan.text.pane'), 'data-plan-side': '' }, tabs, panes.text, panes.files));
