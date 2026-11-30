@@ -261,6 +261,7 @@
       if (name === 'gexf') return hit('gexf', 'GEXF');
       if (name === 'qgis') return hit('qgs', 'QGIS');
       if (name === 'landxml') return hit('xml', 'LandXML', 'application/xml', 'landxml');
+      if (name === 'osm') return hit('osm', 'OpenStreetMap XML', 'application/vnd.openstreetmap.data+xml');
       if (name === 'svg') return null;
       if (name === 'document' && /opendocument\.spreadsheet/.test(root.attrs)) return hit('fods', 'FODS', 'application/vnd.oasis.opendocument.spreadsheet');
       if (name === 'workbook' && /urn:schemas-microsoft-com:office:spreadsheet/.test(t)) return hit('xml', 'Excel 2003 XML', 'application/xml', 'excelxml');
@@ -390,7 +391,7 @@
      * names the formats of io/formats that a text is recognised as (pasted), and tests/sniff.test.js keeps the two the same. IDS
      * is XML here.
      */
-    const TEXT = ['ifc', 'dxf', 'ndjson', 'topojson', 'gltf', 'geojson', 'json', 'html', 'kml', 'gpx', 'graphml', 'gexf', 'qgs', 'landxml', 'fods', 'excelxml', 'gml', 'xml', 'stl', 'obj', 'sql', 'tex', 'px', 'cypher', 'md', 'csv', 'tsv'];
+    const TEXT = ['ifc', 'dxf', 'ndjson', 'topojson', 'gltf', 'geojson', 'json', 'html', 'kml', 'gpx', 'graphml', 'gexf', 'qgs', 'landxml', 'osm', 'fods', 'excelxml', 'gml', 'xml', 'stl', 'obj', 'sql', 'tex', 'px', 'cypher', 'md', 'csv', 'tsv'];
 
     return { sniff, isText, gltfJson, HEAD, TEXT };
   });

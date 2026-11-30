@@ -9,7 +9,7 @@ fetched from the net until you choose a background map and give your consent.
 
 | Geodata | Recognised by |
 |---|---|
-| Geometry column | A text column with GeoJSON or WKT, usually `geometry` (the importers for GeoJSON, Shapefile, GeoPackage, KML, GPX, TopoJSON, CityJSON and FlatGeobuf produce it) |
+| Geometry column | A text column with GeoJSON or WKT, usually `geometry` (the importers for GeoJSON, Shapefile, GeoPackage, KML, GPX, TopoJSON, CityJSON, FlatGeobuf and OpenStreetMap XML produce it) |
 | Coordinate columns | Two numeric columns for longitude and latitude (`lon`/`lat`, `longitude`/`latitude`, `x`/`y` and others) |
 | Projected coordinates | Converted to WGS 84 by the file's coordinate system, or as SWEREF 99 TM when the file names none (see [Coordinate systems](#coordinate-systems)) |
 

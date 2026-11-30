@@ -481,6 +481,8 @@
       'src/io/importers/cityjson.js',
       'src/io/importers/landxml.js',
       'src/io/importers/fgb.js',
+      'src/io/xml-scan.js',
+      'src/io/importers/osm.js',
       'src/io/importers/access.js',
       'src/io/importers/documents.js',
       'src/io/importers/images.js',

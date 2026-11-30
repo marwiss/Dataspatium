@@ -123,6 +123,7 @@
     ['GraphML', () => '<?xml version="1.0"?><graphml xmlns="http://graphml.graphdrawing.org/xmlns"><graph/></graphml>', 'graphml', 'GraphML'],
     ['GEXF', () => '<?xml version="1.0"?><gexf xmlns="http://gexf.net/1.3" version="1.3"><graph/></gexf>', 'gexf', 'GEXF'],
     ['a QGIS project', () => '<!DOCTYPE qgis PUBLIC \'http://mrcc.com/qgis.dtd\' \'SYSTEM\'>\n<qgis version="3.34.0" projectname="">', 'qgs', 'QGIS'],
+    ['OpenStreetMap XML', () => '<?xml version="1.0" encoding="UTF-8"?>\n<osm version="0.6" generator="test"><node id="1" lat="59.3" lon="18.0"><tag k="amenity" v="cafe"/></node></osm>', 'osm', 'OpenStreetMap XML'],
     ['LandXML', () => '<?xml version="1.0"?>\n<LandXML xmlns="http://www.landxml.org/schema/LandXML-1.2" version="1.2"><CgPoints><CgPoint name="1">6580000 674000 1</CgPoint></CgPoints></LandXML>', 'xml', 'LandXML'],
     ['HTML', () => '<!DOCTYPE html>\n<html lang="sv"><body><table><tr><td>1</td></tr></table></body></html>', 'html', 'HTML'],
     ['Excel 2003 XML', () => '<?xml version="1.0"?>\n<?mso-application progid="Excel.Sheet"?>\n<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"></Workbook>', 'xml', 'Excel 2003 XML'],
@@ -173,7 +174,7 @@
     const TEXTS = {
       ifc: sample('IFC with its FILE_SCHEMA'), dxf: sample('DXF'), obj: sample('OBJ'), stl: sample('ASCII STL'), gltf: sample('glTF, by its asset and nodes'), ndjson: sample('JSON Lines'), topojson: TOPOJSON, geojson: GEOJSON,
       json: sample('a JSON object'), html: sample('HTML'), kml: sample('KML'), gpx: sample('GPX'), graphml: sample('GraphML'), gexf: sample('GEXF'),
-      qgs: sample('a QGIS project'), landxml: sample('LandXML'), fods: sample('FODS'), excelxml: sample('Excel 2003 XML'), gml: sample('GML'), xml: sample('XML by its declaration'),
+      qgs: sample('a QGIS project'), landxml: sample('LandXML'), osm: sample('OpenStreetMap XML'), fods: sample('FODS'), excelxml: sample('Excel 2003 XML'), gml: sample('GML'), xml: sample('XML by its declaration'),
       sql: sample('a SQL script'), tex: sample('LaTeX'), px: sample('PC-Axis'), cypher: sample('Cypher'), md: sample('Markdown with a heading and a paragraph'),
       csv: CSV, tsv: sample('TSV'),
       planjson: JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { 'feature:typ': 'detaljplan', beteckning: 'DP 1' }, geometry: null }] }),
