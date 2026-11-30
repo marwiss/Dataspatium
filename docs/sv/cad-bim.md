@@ -20,6 +20,15 @@ Geometrin sparas med datamängden, så 3D-vyn, markering, urval och ärenden fun
 följer inte med, och det som behöver IFC-filen, som kollisionskontrollen i appen och export av originalet, saknas; serverns krocktest
 och frågor går som vanligt. Kortet i Hantera visar *Geometri: Från servern*.
 
+## 3D-nät utan IFC
+
+Terrängmodeller ur LandXML blir också modeller i 3D, utan IFC-fil: slå på *Som 3D-modell* i importsteget, så blir varje TIN-yta
+en byggdel med punkter, trianglar och lägsta och högsta höjd som egenskaper. Ytorna sparas som binär glTF med datamängden och
+ritas som en modell från servern: 3D-vyn, markering, urval, dolda byggdelar och export till glTF fungerar, medan mängder, IFC:s
+verktyg och kollisionskontrollen i appen inte finns. Filen som lästes sparas med datamängden och exporteras som *Originalfilen*.
+Koordinater långt från noll (ett koordinatsystems meter) flyttas till närheten av noll innan de ritas, och flytten står i modellens
+fakta (`origin`). Kortet i Hantera visar formatet, till exempel *LandXML 1.2*.
+
 ## Modellen i Bearbeta
 
 Modellen öppnas som 3D-vy med en tabell över byggdelarna under. Dra för att vrida, rulla för att zooma mot muspekaren och

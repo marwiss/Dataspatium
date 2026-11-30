@@ -22,6 +22,15 @@ work as for a model from a file. Properties and quantities do not come along, an
 the app and the export of the original, is missing; the server's clash test and queries work as usual. The card in Manage shows
 *Geometry: From the server*.
 
+## 3D meshes without IFC
+
+Terrain models from LandXML also become models in 3D, without an IFC file: switch on *As a 3D model* in the import step, and each
+TIN surface becomes an element with its points, triangles and lowest and highest height as properties. The surfaces are kept as
+binary glTF with the dataset and drawn as a model from the server: the 3D view, highlighting, selections, hidden elements and the
+export to glTF work, while quantities, the IFC tools and the clash check in the app are not there. The file read is kept with the
+dataset and exported as *The original file*. Coordinates far from zero (a coordinate system's metres) are moved near zero before
+they are drawn, and the move is in the model's facts (`origin`). The card in Manage shows the format, for example *LandXML 1.2*.
+
 ## The model in Process
 
 The model opens as a 3D view with a table of the building elements below it. Drag to turn, scroll to zoom towards the

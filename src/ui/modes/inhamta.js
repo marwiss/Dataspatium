@@ -15,11 +15,11 @@
     const { h, t, i18n, replace } = base;
     const STEPS = [{ id: 'file', label: t('import.step.file') }, { id: 'options', label: t('import.step.options') }, { id: 'columns', label: t('import.step.columns') }, { id: 'done', label: t('import.step.done') }];
     const DECIMALS = [{ value: 'auto', label: t('import.decimal.auto') }, { value: 'comma', label: t('import.decimal.comma') }, { value: 'point', label: t('import.decimal.point') }];
-    const FORMATS = ['csv', 'fixed', 'excel', 'tables', 'json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'cityjson', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'bcf', 'datapackage', 'r', 'documents', 'images'];
+    const FORMATS = ['csv', 'fixed', 'excel', 'tables', 'json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'cityjson', 'landxml', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'bcf', 'datapackage', 'r', 'documents', 'images'];
     /** Formats without a header-row switch (structure carries the names). */
-    const NO_HEADER = ['json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'cityjson', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'datapackage', 'r', 'documents', 'images'];
+    const NO_HEADER = ['json', 'xml', 'sqlite', 'access', 'shapefile', 'geo', 'gml', 'cityjson', 'landxml', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'datapackage', 'r', 'documents', 'images'];
     /** Formats whose values are already typed (no decimal-separator choice). */
-    const TYPED = ['sqlite', 'access', 'shapefile', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'datapackage', 'r', 'documents', 'images'];
+    const TYPED = ['sqlite', 'access', 'shapefile', 'raster', 'detaljplan', 'planarchive', 'opdelivery', 'graph', 'model', 'mesh', 'datapackage', 'r', 'documents', 'images'];
     /** Formats with fixed columns where one or many files become one dataset (no column step): documents, rasters and pictures. */
     const COLLECTIONS = ['documents', 'raster', 'images'];
     /** What the file picker offers: every extension of the table of formats (io/formats; tests/io.test.js keeps it with the importers). */
@@ -989,7 +989,7 @@
         wiz.answers = {}; wiz.sorted = null; wiz.results = null; wiz.pasted = pasted || null;
         wiz.files = collection && list.length > 1 ? list : [];
         wiz.file = list[0]; wiz.handle = null; wiz.text = pasted ? wiz.text : ''; wiz.name = '';
-        wiz.options.format = wiz.files.length ? collection.id : ''; wiz.options.sheet = ''; wiz.options.recordTag = ''; wiz.options.table = ''; wiz.options.header = undefined; wiz.options.plan = undefined; wiz.options.layers = undefined; wiz.nameFromPlan = false;
+        wiz.options.format = wiz.files.length ? collection.id : ''; wiz.options.sheet = ''; wiz.options.recordTag = ''; wiz.options.table = ''; wiz.options.header = undefined; wiz.options.plan = undefined; wiz.options.layers = undefined; wiz.options.model = undefined; wiz.options.lod = ''; wiz.nameFromPlan = false;
         if (wiz.files.length) wiz.name = services.importer.folderOf(list) || t('import.collection.' + collection.id, { n: list.length });
         await runPreview();
       }
@@ -1166,7 +1166,7 @@
         try {
           const { handle, file } = await linked.pick();
           if (!(await importersReady())) return;
-          wiz.file = await services.importer.recognise(file); wiz.files = []; wiz.handle = handle; wiz.text = ''; wiz.pasted = null; wiz.options.format = ''; wiz.options.sheet = ''; wiz.options.recordTag = ''; wiz.options.table = ''; wiz.options.header = undefined; wiz.options.plan = undefined; wiz.options.layers = undefined; wiz.nameFromPlan = false;
+          wiz.file = await services.importer.recognise(file); wiz.files = []; wiz.handle = handle; wiz.text = ''; wiz.pasted = null; wiz.options.format = ''; wiz.options.sheet = ''; wiz.options.recordTag = ''; wiz.options.table = ''; wiz.options.header = undefined; wiz.options.plan = undefined; wiz.options.layers = undefined; wiz.options.model = undefined; wiz.options.lod = ''; wiz.nameFromPlan = false;
           await runPreview();
         } catch (err) { if (!err || err.name !== 'AbortError') { wiz.error = (err && err.message) || String(err); render(); } }
       }
@@ -1302,6 +1302,16 @@
             if (!wiz.options.plan && !wiz.options.layers && p.tables && p.tables.length) left.appendChild(select(t('import.table'), p.tables.map((s) => ({ value: s, label: s })), wiz.options.table || p.table, (v) => { wiz.options.table = v; schedulePreview(); }));
           }
         }
+        // CityJSON and LandXML in 3D (data/mesh-model): a switch, and the level of detail when the CityJSON file has several.
+        if (p && p.modelAble && (wiz.options.format === 'cityjson' || wiz.options.format === 'landxml')) {
+          const sw = /** @type {any} */ (h('dm-switch', { label: t('import.model.switch'), 'data-import-model': '' }));
+          sw.checked = !!wiz.options.model;
+          sw.addEventListener('change', () => { wiz.options.model = sw.checked; schedulePreview(); });
+          left.appendChild(sw);
+          left.appendChild(h('p', { class: 'dm-help dm-small', text: t('import.model.hint.' + wiz.options.format, { n: i18n.formatNumber(p.modelAble.count || 0) }) }));
+          const lods = p.modelAble.lods || [];
+          if (wiz.options.model && lods.length > 1) left.appendChild(select(t('model.field.lod'), lods.map((l) => ({ value: l, label: l })), wiz.options.lod || p.modelAble.lod, (v) => { wiz.options.lod = v; schedulePreview(); }));
+        }
         // A plan file or an archive package (a ZIP with metadata/PREMIS.xml): the plan's facts and Import without the column step.
         const planFile = !!(p && p.kind === 'plan' && (wiz.options.format === 'detaljplan' || wiz.options.format === 'planarchive' || wiz.options.format === 'opdelivery'));
         if (planFile) {
@@ -1344,11 +1354,17 @@
           left.appendChild(h('p', { class: 'dm-help dm-small', text: t('graph.import.hint') }));
         }
         // A building model or drawing: the file's facts and one Import button; the counts per type are the preview table.
-        const modelFile = !!(p && p.kind === 'model' && wiz.options.format === 'model') || !!(p && p.kind === 'package');
+        const modelFile = !!(p && p.kind === 'model' && (wiz.options.format === 'model' || wiz.options.format === 'mesh' || wiz.options.model)) || !!(p && p.kind === 'package');
         if (modelFile) {
           const m = p.model || {};
           const kv = /** @type {any} */ (h('dm-kv'));
-          kv.items = (m.format === 'dxf' ? [
+          kv.items = (m.geometry === 'mesh' ? [
+            { label: t('model.field.format'), value: m.schema || '' },
+            { label: t('model.field.elements'), value: i18n.formatNumber(m.elements || 0) },
+            { label: t('model.field.triangles'), value: i18n.formatNumber(m.triangles || 0) },
+            m.lod ? { label: t('model.field.lod'), value: m.lod } : null,
+            m.crs ? { label: t('model.field.crs'), value: D.require('data/geo').crsText(m.crs) } : null,
+          ] : m.format === 'dxf' ? [
             { label: t('model.field.format'), value: 'DXF' + (m.version ? ' · ' + m.version : '') },
             m.units ? { label: t('model.field.units'), value: m.units } : null,
             { label: t('model.field.entities'), value: i18n.formatNumber(m.entities || 0) },
@@ -1362,7 +1378,7 @@
             { label: t('model.field.entities'), value: i18n.formatNumber(m.entities || 0) },
           ]).filter(Boolean);
           left.appendChild(h('div', { class: 'dm-card' }, kv));
-          left.appendChild(h('p', { class: 'dm-help dm-small', text: t('model.import.hint') }));
+          left.appendChild(h('p', { class: 'dm-help dm-small', text: t(m.geometry === 'mesh' ? 'mesh.import.hint' : 'model.import.hint') }));
         }
         // A GeoTIFF: the raster's facts as Hantera will show them (system, resolution, pixels, bands and data type, what becomes
         // of the original, the attribution); several files make one raster, and the first one speaks for them here.

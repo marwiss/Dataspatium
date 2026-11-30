@@ -78,6 +78,8 @@
       const own = kinds.shown(meta);
       return FORMATS.filter((f) => !f.kind || (meta && meta.kind === f.kind && (!f.modelFormat || f.modelFormat === (dxf ? 'dxf' : 'ifc')) && (!f.planSlag || (meta.plan && meta.plan.slag === f.planSlag)) && (!f.planLand || !meta.plan || !meta.plan.land || meta.plan.land === f.planLand) && (own || f.original)))
         .map((f) => (f.id === 'model-original' && dxf ? Object.assign({}, f, { ext: 'dxf' }) : f))
+        // A mesh model (data/mesh-model: OBJ, STL, CityJSON, LandXML) keeps the file it was read from, under its own extension.
+        .map((f) => (f.id === 'model-original' && meta.model && meta.model.geometry === 'mesh' ? Object.assign({}, f, { ext: (/\.([^.]+)$/.exec(String(meta.model.file || '')) || ['', 'bin'])[1].toLowerCase() }) : f))
         .map((f) => rasterFormat(f, meta))
         // A format that cannot work stays visible and says what it needs.
         .map((f) => (f.places && facts.geometry === false ? Object.assign({}, f, { unavailable: 'export.needs.geometry' }) : f));
@@ -176,7 +178,7 @@
       // A model's files are read by data/model, the group 'model' (src/boot.js).
       const model = await D.ensure(['model'], () => D.require('data/model'));
       if (format === 'model-original') {
-        const file = await model.original(id);
+        const file = (await model.original(id)) || (await D.require('data/mesh-model').source(id));
         if (!file) throw new Error(D.t('model.err.nofile'));
         return { blob: new Blob([file.bytes], { type: 'application/octet-stream' }), filename: file.name };
       }
