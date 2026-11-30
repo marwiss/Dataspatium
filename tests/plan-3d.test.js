@@ -142,7 +142,7 @@
           assert.ok(note && note.textContent.includes(t('plan.3d.absolute', { n: 1 })), 'the flat ground and the height over the zero plane said');
           // The view bar: pan, zoom, fit, rotate, choose and clear; no rectangle and no text size.
           const tools = Array.from(where.center.querySelectorAll('dm-view-bar [data-view-tool]')).map((b) => b.getAttribute('data-view-tool'));
-          assert.deepEqual(tools, ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'rotate', 'rotateBack', 'select', 'deselect'], 'the view bar\'s tools in 3D');
+          assert.deepEqual(tools, ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'rotate', 'rotateBack', 'select', 'selectMany', 'deselect'], 'the view bar\'s tools in 3D');
           const bar = /** @type {any} */ (where.center.querySelector('dm-view-bar'));
           const dist = () => h3.camera.position.distanceTo(h3.controls.target);
           const azimuth = () => Math.atan2(h3.camera.position.y - h3.controls.target.y, h3.camera.position.x - h3.controls.target.x);

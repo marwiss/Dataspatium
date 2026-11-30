@@ -43,7 +43,7 @@
     function create(ctx, options) {
       const { ui, shell, store } = ctx;
       // `selected` is the area chosen last, `picked` every area chosen (Shift-click, a rectangle), `boxMode` true after Markera med rektangel.
-      const s = { id: null, view: 'map', viewBox: /** @type {number[]|null} */ (null), basemap: 'none', wms: null, tiles: null, projection: 'web', labels: true, hidden: new Set(), selected: null, picked: [], boxMode: false, rows: [], byId: new Map(), info: null, slag: 'detaljplan', updatedAt: null, layers: [], marked: [],
+      const s = { id: null, view: 'map', viewBox: /** @type {number[]|null} */ (null), basemap: 'none', wms: null, tiles: null, projection: 'web', labels: true, hidden: new Set(), selected: null, picked: [], boxMode: false, many: false, hiddenCats: /** @type {Set<string>} */ (new Set()), rows: [], byId: new Map(), info: null, slag: 'detaljplan', updatedAt: null, layers: [], marked: [],
         /** The catalogue's entries by UUID (their symbols: prickmark, utfart …), and the boundaries the map drew with every layer shown. */
         entries: /** @type {Map<string, any>|null} */ (null), lineTypes: /** @type {string[]|null} */ (null) };
       let ds = null; let slots = null; let mapEl = null; let handle = null; let seq = 0;
@@ -106,7 +106,7 @@
         s.info = dataset.plan || {};
         s.slag = s.info.slag === 'oversiktsplan' ? 'oversiktsplan' : 'detaljplan';
         if (s.id !== dataset.id) {
-          s.id = dataset.id; s.view = 'map'; s.viewBox = null; s.selected = null; s.picked = []; s.boxMode = false; s.hidden = new Set(); s.basemap = 'none'; restored = false;
+          s.id = dataset.id; s.view = 'map'; s.viewBox = null; s.selected = null; s.picked = []; s.boxMode = false; s.many = false; s.hiddenCats = new Set(); s.hidden = new Set(); s.basemap = 'none'; restored = false;
           if (ai) { ai.destroy(); ai = null; }
           // Another plan starts with the background map and grid it had last (ui/viz/basemap-memory asks nothing); a plan
           // without one keeps the grid shown, as before.
@@ -165,7 +165,7 @@
         // The map alone, or beside the plan description and Filer of a delivered plan (ui/bearbeta/plan-sections).
         const body = await sections.mount(dataset, mapEl);
         if (my !== seq || !slots) return;
-        barEl = viewBar.create({ actions: {}, target: mapEl, state: () => ({ mode: s.boxMode ? 'box' : 'select', chosen: s.picked.length + (s.boxMode ? 1 : 0) + (options.overlays && options.overlays.selected ? 1 : 0) }) });
+        barEl = viewBar.create({ actions: {}, target: mapEl, state: () => ({ mode: s.boxMode ? 'box' : 'select', many: s.many, chosen: s.picked.length + (s.boxMode ? 1 : 0) + (options.overlays && options.overlays.selected ? 1 : 0) }) });
         replace(slots.center, h('div', { class: 'dm-plan-frame', 'data-plan-frame': '' }, head(dataset), editor.bar(), h('div', { class: 'dm-plan-body' }, body), barEl));
         if (options.onLeft) options.onLeft();
         await draw();
@@ -306,18 +306,18 @@
           const hd = await olPlan.create(mapEl, {
             crs: s.projection === 'plan' ? planGrid() : 3857, rows: s.rows, slag: s.slag, layers: s.layers, symbols, hidden: s.hidden, entryOf,
             basemap: tier.shows('map.basemap') ? def : null, tileFactory: options.tileFactory, labels: s.labels, labelText,
-            onPick: (rows, opts) => pick(rows, opts), onBox: (rows, add) => { setBoxMode(false); pick(rows, { add }); }, boxMode: () => s.boxMode, onFit: fit,
+            onPick: (rows, opts) => mapPick(rows, opts), onBox: (rows, add) => { setBoxMode(false); pick(rows, { add }); }, boxMode: () => s.boxMode, onFit: fit, hiddenCats: s.hiddenCats,
           });
           if (my !== seq) { hd.finalize(); return; }
           handle = hd;
           if (hd.info.basemapDenied) ui.toast.show(t('map.basemap.denied'), { kind: 'warn' });
           basemapChoice.notifyKey(hd.info, () => { orthoLoad = true; draw(); });
           if (hd.info.basemapProjection) ui.toast.show(t('map.projection.osm', { crs: geo.crsLabel(planGrid()) }), { kind: 'info', timeout: 9000 });
-          layerCtl = layerList.create({ layers: s.layers, symbols, hidden: s.hidden, onChange: onLayers });
+          layerCtl = layerList.create({ layers: s.layers, symbols, hidden: s.hidden, onChange: onLayers, onAll });
           // The boundaries the plan has, for the list of provisions (when every layer shows the map drew them all).
           s.lineTypes = s.hidden.size ? null : hd.lineTypes.slice();
           // Avmarkera (Esc) ends Markera med rektangel first, then clears the choice.
-          if (barEl) barEl.actions = Object.assign({}, hd.adapter, { select: () => setBoxMode(false), selectBox: () => setBoxMode(true), deselect: () => { if (s.boxMode) setBoxMode(false); else pick([]); } });
+          if (barEl) barEl.actions = Object.assign({}, hd.adapter, { select: () => setBoxMode(false), selectBox: () => setBoxMode(true), selectMany, deselect: () => { if (s.boxMode) setBoxMode(false); else pick([]); } });
           // The other datasets shown over the plan (ui/viz/map-overlays), before the map fits them all; a feature chosen on one
           // lets go of the plan's areas chosen.
           if (options.overlays) {
@@ -353,7 +353,7 @@
           const def = { basemap: s.basemap, wms: s.wms || undefined, tiles: s.tiles || undefined, custom: { url: '', attribution: '' } };
           const hd = await plan3d.create(mapEl, {
             rows: s.rows, layers: s.layers, hidden: s.hidden, entryOf, basemap: tier.shows('map.basemap') ? def : null, tileFactory: options.tileFactory,
-            box: s.viewBox, label: t('plan.3d.label'), onPick: (rows, opts) => pick(rows, opts),
+            box: s.viewBox, label: t('plan.3d.label'), onPick: (rows, opts) => mapPick(rows, opts),
             image: (ground) => basemapChoice.drawView(ground, { load: true }),
           });
           s.viewBox = null;
@@ -361,9 +361,9 @@
           h3 = hd;
           const note = h('div', { class: 'dm-plan-3d-note', role: 'status', 'data-plan-3d-note': '' }, h('span', { text: t('plan.3d.note', { n: hd.info.volumes }) }), hd.info.absolute ? h('span', { class: 'dm-block', text: t('plan.3d.absolute', { n: hd.info.absolute }) }) : null);
           mapEl.appendChild(note);
-          if (barEl) barEl.actions = Object.assign({}, hd.adapter, { select: () => {}, deselect: () => pick([]) });
+          if (barEl) barEl.actions = Object.assign({}, hd.adapter, { select: () => {}, selectMany, deselect: () => pick([]) });
           symbols = layerList.symbols(s.layers);
-          layerCtl = layerList.create({ layers: s.layers, symbols, hidden: s.hidden, onChange: onLayers });
+          layerCtl = layerList.create({ layers: s.layers, symbols, hidden: s.hidden, onChange: onLayers, onAll });
           highlightPicked();
           mapEl.setAttribute('data-plan-layers-drawn', String(s.layers.length));
           syncBox();
@@ -397,12 +397,44 @@
         if (opts.toggle) { next = s.picked.slice(); for (const r of rows) { const i = next.indexOf(r); if (i >= 0) next.splice(i, 1); else next.push(r); } }
         else if (opts.add) next = s.picked.concat(rows.filter((r) => !s.picked.includes(r)));
         else next = rows.slice();
+        // A category hidden by the legend's eye is never chosen.
+        if (s.hiddenCats.size) next = next.filter((r) => !categoryHidden(r));
         // A choice on the plan lets go of the feature chosen on another dataset over it.
         if (options.overlays) options.overlays.clear();
         s.picked = next;
         s.selected = next[next.length - 1] || null;
         highlightPicked();
         renderInspector();
+      }
+      /** Whether a row's category is hidden by the legend's eye (a comprehensive plan's; viz/op-symbols' keys). @param {any} r */
+      const categoryHidden = (r) => s.slag === 'oversiktsplan' && s.hiddenCats.has(opSymbols.symbolOf(r).key);
+      /**
+       * A choice made on the map: a tap or click chooses the area alone and a tap on the area that is chosen alone lets it go;
+       * with Markera flera on (the view bar, for fingers), a long press, Shift or Ctrl it is added or taken away instead.
+       * @param {any[]} rows @param {{toggle?: boolean, tap?: boolean}} [opts]
+       */
+      function mapPick(rows, opts = {}) {
+        const toggle = !!opts.toggle || s.many;
+        if (!toggle && opts.tap && rows.length === 1 && s.picked.length === 1 && s.picked[0] === rows[0]) { pick([]); return; }
+        pick(rows, { toggle });
+      }
+      /** Markera flera on or off (the view bar): every tap on an area then adds it or takes it away. */
+      function selectMany() {
+        s.many = !s.many;
+        syncBox();
+        if (s.many) ui.toast.show(t('plan.select.many.on'), { kind: 'info' });
+      }
+      /** Show or hide one category of a comprehensive plan (the legend's eye); its areas are let go when it is hidden. @param {string} key */
+      function toggleCategory(key) {
+        if (s.hiddenCats.has(key)) s.hiddenCats.delete(key); else s.hiddenCats.add(key);
+        if (handle) handle.setHiddenCategories(s.hiddenCats);
+        pick(s.picked, { add: false });
+      }
+      /** Visa alla in the layer list shows every category again too. @param {boolean} visible */
+      function onAll(visible) {
+        if (!visible || !s.hiddenCats.size) return;
+        s.hiddenCats.clear();
+        if (handle) handle.setHiddenCategories(s.hiddenCats);
       }
       /**
        * Choose every shown area that a rectangle meets, the plan boundary aside.
@@ -424,7 +456,7 @@
       /** The view bar and the map show whether Markera med rektangel is on. */
       function syncBox() {
         if (barEl) barEl.sync();
-        if (mapEl) mapEl.toggleAttribute('data-plan-box-mode', s.boxMode);
+        if (mapEl) { mapEl.toggleAttribute('data-plan-box-mode', s.boxMode); mapEl.toggleAttribute('data-plan-many', s.many); }
       }
       /** A search hit: the plan object chosen and in view. */
       function openPending() {
@@ -619,11 +651,20 @@
           // and the ställningstaganden of each group's areas; only what shows.
           const layerOf = new Map();
           for (const l of s.layers) for (const r of l.rows || []) layerOf.set(r, l.key);
-          legendCtl = opLegend.create({ rows: s.rows, hidden: s.hidden, layerOf: (r) => layerOf.get(r) || '', pick: (rows) => pick(rows), statementsFor: (rows) => sections.statementsFor(rows), showStatement: (st) => { sections.reveal(st.avsnitt); sections.choose(st); } });
-          items.push(legendCtl.el, h('p', { class: 'dm-help dm-small', text: t('plan.help.op') }));
+          legendCtl = opLegend.create({ rows: s.rows, hidden: s.hidden, layerOf: (r) => layerOf.get(r) || '', state: () => ({ hiddenCats: s.hiddenCats, picked: s.picked }),
+            toggleCategory, mark: (rows, on) => (on ? pick(rows, { add: true }) : pick(s.picked.filter((r) => !rows.includes(r)))), clear: () => pick([]), statementsFor: (rows) => sections.statementsFor(rows), showStatement: (st) => { sections.reveal(st.avsnitt); sections.choose(st); } });
+          items.push(legendCtl.el, h('p', { class: 'dm-help dm-small', 'data-plan-select-hint': '', text: t('plan.select.hint') }), h('p', { class: 'dm-help dm-small', text: t('plan.help.op') }));
         }
         if (!s.selected) { const unplaced = withoutPlace(); if (unplaced) items.push(unplaced); }
+        // The focus stays on the legend's eye or category pressed with a key, though the inspector is built anew.
+        const act = /** @type {any} */ (document.activeElement);
+        const was = act && slots.right.contains(act) ? act.closest('[data-op-eye], [data-op-entry]') : null;
+        const again = was ? (was.hasAttribute('data-op-eye') ? ['data-op-eye', was.getAttribute('data-op-eye')] : ['data-op-entry', was.getAttribute('data-op-entry')]) : null;
         replace(slots.right, items);
+        if (again) {
+          const el = /** @type {any} */ (slots.right.querySelector(`[${again[0]}="${CSS.escape(again[1])}"]`));
+          if (el) (el.tagName === 'DM-BUTTON' ? el.querySelector('button') || el : el).focus();
+        }
       }
       /** Several areas chosen: their names (each chooses that one alone) and the way to clear the choice. */
       function pickedBlock() {

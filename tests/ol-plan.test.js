@@ -117,7 +117,7 @@
         assert.ok(head && head.textContent.includes('OL plankarta') && head.textContent.includes(t('plan.slag.detaljplan')), 'the title with its kind');
         assert.ok(head.querySelector('[data-plan-provisions-show]') && head.querySelector('[data-plan-export-menu]') && head.querySelector('[data-plan-view-switch]'), 'Planbestämmelser, Exportera and the place of Karta / 3D');
         const tools = Array.from(center.querySelectorAll('dm-view-bar [data-view-tool]')).map((b) => b.getAttribute('data-view-tool'));
-        assert.deepEqual(tools, ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'rotate', 'rotateBack', 'select', 'selectBox', 'deselect', 'textSmaller', 'textLarger'], 'the view bar\'s tools for a map');
+        assert.deepEqual(tools, ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'rotate', 'rotateBack', 'select', 'selectBox', 'selectMany', 'deselect', 'textSmaller', 'textLarger'], 'the view bar\'s tools for a map');
         // A+ and A−: the designations one step larger or smaller, kept for the next map; the sizes stay within the steps.
         const symbols = D.require('viz/plan-symbols'); const idb = D.require('platform/storage/idb');
         const before = symbols.layout({ rows: ['e1'] }).h;

@@ -12,8 +12,8 @@
  *   parent.appendChild(bar);   bar.sync();   // after the view's mode or choice changed
  *
  * `state()` gives {mode: 'select'|'box'|'' (the choice tool pressed), chosen: number (the deselect button is off at 0),
- * rotation: radians}. Keys: the arrows pan, + and − zoom, F fits, R rotates (Shift+R the other way), V chooses, B chooses with a
- * rectangle, Escape clears the choice, < and > make the view's text smaller and larger (A− and A+, where the view has text).
+ * many: boolean (Markera flera pressed), rotation: radians}. Keys: the arrows pan, + and − zoom, F fits, R rotates (Shift+R the other way), V chooses, B chooses with a
+ * rectangle, M turns Markera flera on and off, Escape clears the choice, < and > make the view's text smaller and larger (A− and A+, where the view has text).
  */
 (function () {
   'use strict';
@@ -36,6 +36,8 @@
       { id: 'rotateBack', icon: 'rotate-ccw', key: '⇧R', match: (e) => e.shiftKey && (e.key === 'r' || e.key === 'R'), group: 'rotate' },
       { id: 'select', icon: 'mouse-pointer-2', key: 'V', match: (e) => e.key === 'v' || e.key === 'V', group: 'choose' },
       { id: 'selectBox', icon: 'square-dashed', key: 'B', match: (e) => e.key === 'b' || e.key === 'B', group: 'choose' },
+      // Markera flera: a switch under which a click or a tap adds an area or takes it away, for a tablet without Shift.
+      { id: 'selectMany', icon: 'list-checks', key: 'M', match: (e) => e.key === 'm' || e.key === 'M', group: 'choose' },
       { id: 'deselect', icon: 'x', key: 'Esc', match: (e) => e.key === 'Escape', group: 'choose' },
       // The size of a view's text (a plan's designations): small buttons with a letter, since the icons have no such sign.
       { id: 'textSmaller', text: 'A−', key: '<', match: (e) => e.key === '<', group: 'text' },
@@ -97,6 +99,8 @@
         if (!this.buttons) return;
         const st = this._state ? this._state() || {} : {};
         for (const id of ['select', 'selectBox']) { const b = this.buttons.get(id); if (b) b.setAttribute('pressed', String(st.mode === (id === 'select' ? 'select' : 'box'))); }
+        const many = this.buttons.get('selectMany');
+        if (many) many.setAttribute('pressed', String(!!st.many));
         const clear = this.buttons.get('deselect');
         if (clear) clear.disabled = st.chosen === 0;
         this.setAttribute('data-mode', st.mode || '');

@@ -659,6 +659,18 @@ body.dm-presenting { overflow: hidden; }
 /* A comprehensive plan's legend (ui/bearbeta/op-legend) and its ställningstaganden under their themes beside the map (B-95): the
    swatches are the map's own symbols on paper. */
 .dm-op-statements { margin-top: var(--dm-s-1); }
+/* A category: its eye and the category itself, two targets side by side (B-96); a hidden one dimmed as a disabled button, a marked
+   one in the accent's soft colour. Fingers get 44 px targets in every width. */
+.dm-op-entry { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--dm-s-1); }
+.dm-op-entry-off > .dm-plan-provision { opacity: 0.55; cursor: default; }
+.dm-op-entry > .dm-plan-provision[aria-pressed="true"] { background: var(--dm-accent-soft); box-shadow: inset 3px 0 0 var(--dm-accent); }
+.dm-op-entry > dm-button[pressed="false"] > button, .dm-op-entry-off > dm-button > button { color: var(--dm-text-faint); }
+@media (max-width: 1099px), (pointer: coarse) {
+  .dm-op-entry > .dm-plan-provision, .dm-op-statements > .dm-plan-provision { min-height: 44px; }
+  .dm-op-entry > dm-button > button { min-width: 44px; min-height: 44px; }
+}
+/* A long press on the plan map chooses: no text selection and no callout under the finger. */
+.dm-plan-view .ol-viewport { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .dm-plan-theme-head { display: flex; align-items: center; gap: var(--dm-s-2); margin: var(--dm-s-2) 0 0; color: var(--dm-text); font-weight: var(--dm-weight-semibold); }
 /* The plan view (ui/bearbeta/plan-view, PLAN 19) and the graph view (.dm-view-frame): a head with the title and the actions, the
    map or graph filling the area below without margins, and the view bar at the bottom, both bars bordered as the panels; the

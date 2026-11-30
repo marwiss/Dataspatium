@@ -648,6 +648,103 @@
     return 'ok';
   }, 60000);
 
+  test('op view: every legend category is shown and hidden by its eye and marks and unmarks its areas; a tap on an area marks it alone and again unmarks it; Markera flera and a long press add areas without a key; Avmarkera clears', async (assert) => {
+    const ds = await deliveredPlan('ÖP markera');
+    const opSymbols = D.require('viz/op-symbols');
+    await withApp(async (shell) => {
+      const pv = await planView(shell, ds, tiles().factory);
+      try {
+        const { center, right } = pv.where;
+        const mapEl = /** @type {HTMLElement} */ (center.querySelector('.dm-plan-view'));
+        const rowOf = (id) => pv.view.state.rows.find((r) => r.objektid === id);
+        const keyOf = (id) => opSymbols.symbolOf(rowOf(id)).key;
+        const picked = () => pv.view.state.picked.map((r) => r.objektid).sort();
+        const entry = (id) => /** @type {HTMLElement} */ (right.querySelector(`[data-op-entry="${CSS.escape(keyOf(id))}"]`));
+        const eye = (id) => /** @type {any} */ (right.querySelector(`[data-op-eye="${CSS.escape(keyOf(id))}"]`));
+        const press = (el) => /** @type {HTMLElement} */ (el.tagName === 'DM-BUTTON' ? el.querySelector('button') : el).click();
+        // The eye hides only its category; the entry stays, dimmed and off, and shows it again. Both are buttons with a label.
+        assert.ok(eye('o-1').querySelector('button').getAttribute('aria-label') && eye('o-1').querySelector('button').getAttribute('aria-pressed') === 'true', 'an eye with its label, pressed while shown');
+        assert.equal(entry('o-1').tagName, 'BUTTON', 'the category a button of its own');
+        eye('o-1').querySelector('button').focus();
+        press(eye('o-1'));
+        await waitFor(() => drawnFor(pv.view, 'o-1').length === 0, 3000, 'housing hidden');
+        assert.ok(drawnFor(pv.view, 'o-2').length === 1 && drawnFor(pv.view, 'o-3').length === 1, 'the other uses still show');
+        assert.ok(entry('o-1') && entry('o-1').disabled && entry('o-1').closest('[data-op-off]'), 'the entry stays, dimmed and off');
+        assert.equal(eye('o-1').querySelector('button').getAttribute('aria-pressed'), 'false');
+        assert.equal(document.activeElement, eye('o-1').querySelector('button'), 'the focus stays on the eye');
+        // A hidden category is never chosen.
+        pv.view.pick([rowOf('o-1'), rowOf('o-2')], { add: true });
+        assert.deepEqual(picked(), ['o-2'], 'only what shows');
+        pv.view.pick([]);
+        press(eye('o-1'));
+        await waitFor(() => drawnFor(pv.view, 'o-1').length === 1, 3000, 'housing again');
+        // Visa alla in Lager shows the hidden categories again.
+        press(eye('o-2'));
+        await waitFor(() => drawnFor(pv.view, 'o-2').length === 0, 3000, 'green hidden');
+        /** @type {any} */ (right.querySelector('[data-layer-show-all]')).click();
+        await waitFor(() => drawnFor(pv.view, 'o-2').length === 1 && !right.querySelector('[data-op-off]'), 3000, 'Visa alla shows it');
+        // A category marks its areas and unmarks them; categories add up; Avmarkera clears.
+        press(entry('o-1'));
+        await waitFor(() => mapEl.getAttribute('data-plan-picked') === '1', 3000, 'housing marked');
+        assert.equal(entry('o-1').getAttribute('aria-pressed'), 'true');
+        press(entry('o-2'));
+        await waitFor(() => mapEl.getAttribute('data-plan-picked') === '2', 3000, 'and green');
+        assert.deepEqual(picked(), ['o-1', 'o-2'], 'added, not replaced');
+        press(entry('o-1'));
+        await waitFor(() => mapEl.getAttribute('data-plan-picked') === '1', 3000, 'housing unmarked');
+        assert.deepEqual(picked(), ['o-2']);
+        assert.equal(entry('o-1').getAttribute('aria-pressed'), 'false');
+        press(/** @type {any} */ (right.querySelector('[data-op-clear]')));
+        await waitFor(() => mapEl.getAttribute('data-plan-picked') === '0' && !right.querySelector('[data-op-clear]'), 3000, 'cleared');
+        // On the map: a tap marks one area alone, a tap on it again unmarks it.
+        drawnFor(pv.view, 'o-1')[0].fire('click');
+        assert.deepEqual(picked(), ['o-1']);
+        drawnFor(pv.view, 'o-2')[0].fire('click');
+        assert.deepEqual(picked(), ['o-2'], 'another tap chooses another alone');
+        drawnFor(pv.view, 'o-2')[0].fire('click');
+        assert.deepEqual(picked(), [], 'the same again unmarks it');
+        // Markera flera in the bar under the map: every tap adds or takes away.
+        const many = /** @type {HTMLElement} */ (center.querySelector('dm-view-bar [data-view-tool="selectMany"] button'));
+        assert.ok(many && many.getAttribute('aria-label'), 'Markera flera in the view bar');
+        many.click();
+        await waitFor(() => many.getAttribute('aria-pressed') === 'true' && mapEl.hasAttribute('data-plan-many'), 3000, 'on');
+        drawnFor(pv.view, 'o-1')[0].fire('click');
+        drawnFor(pv.view, 'o-2')[0].fire('click');
+        assert.deepEqual(picked(), ['o-1', 'o-2'], 'two by taps');
+        drawnFor(pv.view, 'o-1')[0].fire('click');
+        assert.deepEqual(picked(), ['o-2'], 'a tap takes one away');
+        many.click();
+        await waitFor(() => many.getAttribute('aria-pressed') === 'false', 3000, 'off');
+        // A long press adds an area without the switch; a move or a second finger cancels it; no menu of the browser on the map.
+        const vp = pv.view.handle.map.getViewport();
+        const at = [15.245, 59.275];
+        olh.pointer(pv.view, 'pointerdown', at, { pointerType: 'touch' });
+        await wait(700);
+        olh.pointer(pv.view, 'pointerup', at, { pointerType: 'touch', buttons: 0 });
+        await waitFor(() => picked().includes('o-3'), 3000, 'the long press added');
+        assert.deepEqual(picked(), ['o-2', 'o-3'], 'added to what was marked');
+        olh.pointer(pv.view, 'pointerdown', at, { pointerType: 'touch' });
+        olh.pointer(pv.view, 'pointermove', [at[0] + 0.03, at[1]], { pointerType: 'touch' });
+        await wait(700);
+        olh.pointer(pv.view, 'pointerup', [at[0] + 0.03, at[1]], { pointerType: 'touch', buttons: 0 });
+        assert.deepEqual(picked(), ['o-2', 'o-3'], 'a drag is no long press');
+        olh.pointer(pv.view, 'pointerdown', at, { pointerType: 'touch' });
+        olh.pointer(pv.view, 'pointerdown', [15.205, 59.275], { pointerType: 'touch', pointerId: 8, isPrimary: false });
+        await wait(700);
+        olh.pointer(pv.view, 'pointerup', at, { pointerType: 'touch', buttons: 0 });
+        olh.pointer(pv.view, 'pointerup', [15.205, 59.275], { pointerType: 'touch', pointerId: 8, buttons: 0 });
+        assert.deepEqual(picked(), ['o-2', 'o-3'], 'a pinch is no long press');
+        const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+        vp.dispatchEvent(menu);
+        assert.ok(menu.defaultPrevented, 'no context menu over the map');
+        // The inspector lists the marked areas and says how to mark several with fingers.
+        assert.equal(right.querySelector('[data-plan-picked]').getAttribute('data-plan-picked'), '2');
+        assert.ok(right.querySelector('[data-plan-select-hint]').textContent === t('plan.select.hint'), 'the hint for fingers');
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
   test('op view: cleanup', async (assert) => {
     for (const id of created) await datasets.remove(id).catch(() => {});
     assert.ok(true);

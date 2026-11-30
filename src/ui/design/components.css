@@ -408,4 +408,4 @@ dm-collapsible[data-level="2"] > details > .dm-collapsible-head { font-weight: v
 dm-view-bar { display: flex; align-items: center; gap: var(--dm-s-1); flex-wrap: wrap; flex: 0 0 auto; padding: var(--dm-s-1) var(--dm-s-3); background: var(--dm-surface); border-top: 1px solid var(--dm-border); }
 dm-view-bar[hidden] { display: none; }
 .dm-view-bar-sep { width: 1px; align-self: stretch; margin: var(--dm-s-1); background: var(--dm-border); }
-@media (max-width: 1099px) { dm-view-bar dm-button > button { min-width: 44px; min-height: 44px; } }
+@media (max-width: 1099px), (pointer: coarse) { dm-view-bar dm-button > button { min-width: 44px; min-height: 44px; } }

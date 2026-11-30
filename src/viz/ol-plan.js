@@ -37,7 +37,8 @@
      * @param {{crs: number, rows: any[], slag: string, layers: any[], symbols: Map<string, any>, hidden: Set<string>,
      *   entryOf?: (row: any) => any, basemap?: any, tileFactory?: Function, labels?: boolean, labelText?: (row: any) => string,
      *   onPick?: (rows: any[], opts: {toggle?: boolean}) => void, onBox?: (rows: any[], add: boolean) => void, boxMode?: () => boolean,
-     *   onMoved?: () => void, onFit?: () => void}} o `onFit` is what the fit button and the view bar do (the plan view's fit, with
+     *   onMoved?: () => void, onFit?: () => void, hiddenCats?: Iterable<string>}} o `hiddenCats` a comprehensive plan's categories hidden
+     *   (the legend's eyes); `onPick` gets `tap` for a click and `toggle` for Shift, Ctrl or a long press `onFit` is what the fit button and the view bar do (the plan view's fit, with
      *   the other datasets over the plan)
      */
     async function create(el, o) {
@@ -56,7 +57,7 @@
       /** Drawing order: a detailed plan's uses under its property areas, under its lines and points; a comprehensive plan by layer. */
       const layerIndex = new Map(o.layers.map((l, i) => [l.key, i]));
       const KIND_Z = { plan: 0, use: 1, prop: 2, sec: 2 };
-      const state = { labels: o.labels !== false, hidden: new Set(o.hidden || []), basemapShown: false, interactive: true, lineTypes: /** @type {string[]} */ ([]), placed: 0, candidates: 0 };
+      const state = { labels: o.labels !== false, hidden: new Set(o.hidden || []), basemapShown: false, interactive: true, lineTypes: /** @type {string[]} */ ([]), placed: 0, candidates: 0, hiddenCats: new Set(o.hiddenCats || []) };
 
       // ---- the plan's features ---------------------------------------------------------------------------------
       const areaSource = new ol.source.Vector();
@@ -80,7 +81,11 @@
       } else {
         for (const r of o.rows) { const g = readGeometry(geo.parseGeometry(r.geometri)); if (g) addFeature(new ol.Feature({ geometry: g }), r); }
       }
-      const shown = (f) => !state.hidden.has(f.get('layer'));
+      /** A comprehensive plan's category of a row (viz/op-symbols' legend entry), kept per row. */
+      const catKeys = new WeakMap();
+      const catOf = (row) => { if (!catKeys.has(row)) catKeys.set(row, opSymbols.symbolOf(row).key); return catKeys.get(row); };
+      /** Whether a feature shows: its layer shown, and for a comprehensive plan its category too (the legend's eye). */
+      const shown = (f) => !state.hidden.has(f.get('layer')) && (isDp || !state.hiddenCats.size || !state.hiddenCats.has(catOf(f.get('row'))));
 
       // ---- styles ----------------------------------------------------------------------------------------------
       const cache = new Map();
@@ -293,10 +298,43 @@
           if (!o.onPick) return;
           const row = rowAt(e.pixel);
           const oe = e.originalEvent || {};
-          if (row) o.onPick([row], { toggle: !!(oe.shiftKey || oe.ctrlKey || oe.metaKey) });
+          if (row) o.onPick([row], { toggle: !!(oe.shiftKey || oe.ctrlKey || oe.metaKey), tap: true });
         },
         hover: (pixel) => !!rowAt(pixel),
       });
+      // A long press on an area (about half a second, one finger or the mouse held still) adds it to the areas chosen or takes it
+      // away, without a key: the way to choose several on a tablet. A second finger (a pinch) or a move of more than a few pixels
+      // (a drag) cancels it, and the click that ends a long press chooses nothing more.
+      const PRESS_MS = 500; const PRESS_SLOP = 6;
+      const vp = map.getViewport();
+      const pointers = new Set();
+      let press = null;
+      const cancelPress = () => { if (press) { clearTimeout(press.timer); press = null; } };
+      vp.addEventListener('pointerdown', (e) => {
+        // A first finger starts afresh (a lift outside the map may never have reached it).
+        if (e.isPrimary) pointers.clear();
+        pointers.add(e.pointerId);
+        cancelPress();
+        if (pointers.size > 1 || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0) || !state.interactive || !o.onPick) return;
+        const r = vp.getBoundingClientRect();
+        const pixel = [e.clientX - r.left, e.clientY - r.top];
+        press = { x: e.clientX, y: e.clientY, timer: setTimeout(() => {
+          const row = press ? rowAt(pixel) : null;
+          press = null;
+          if (!row) return;
+          noClickUntil = Date.now() + 700;
+          el.setAttribute('data-plan-long-press', String(Date.now()));
+          o.onPick([row], { toggle: true });
+        }, PRESS_MS) };
+      });
+      vp.addEventListener('pointermove', (e) => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > PRESS_SLOP) cancelPress(); });
+      const lift = (e) => { pointers.delete(e.pointerId); cancelPress(); };
+      // A finger may be lifted outside the map: the document hears it (and lets go of it when the map is taken down).
+      document.addEventListener('pointerup', lift);
+      document.addEventListener('pointercancel', lift);
+      vp.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') cancelPress(); });
+      // The browser's own menu of a long touch (or a right click) is never shown over the plan map: a long press chooses.
+      vp.addEventListener('contextmenu', (e) => e.preventDefault());
       // A rectangle: Shift and drag, or any drag after Markera område; it chooses every area that shows and meets it.
       const isBoundary = (r) => r.objekttyp === 'planomrade' || r.tema === 'plangeometri';
       const dragBox = new ol.interaction.DragBox({ className: 'dm-ol-dragbox', condition: (e) => state.interactive && ol.events.condition.primaryAction(e) && (ol.events.condition.shiftKeyOnly(e) || !!(o.boxMode && o.boxMode())) });
@@ -355,6 +393,8 @@
         view.fit(e, { padding: [24, 24, 24, 24], minResolution: FIT_RESOLUTION, duration: 0 });
       }
       function setHidden(hidden) { state.hidden = new Set(hidden || []); areaLayer.changed(); rebuild(); refreshLabels(); }
+      /** The categories of a comprehensive plan hidden by the legend's eyes (keys of viz/op-symbols). @param {Iterable<string>} keys */
+      function setHiddenCategories(keys) { state.hiddenCats = new Set(keys || []); areaLayer.changed(); refreshLabels(); }
       function setLabels(on) { state.labels = !!on; refreshLabels(); }
       const geometriesOf = (rows) => rows.flatMap((r) => featureByRow.get(r) || []).map((f) => f.getGeometry()).filter(Boolean);
       /** The areas chosen, drawn with a heavy edge in the error colour above the others. @param {any[]} rows */
@@ -458,13 +498,13 @@
         get lineTypes() { return state.lineTypes; },
         get basemap() { return basemapLayer; },
         hasBasemap: (made) => !!(basemapLayer && basemapLayer.get('dmMade') === made),
-        fit, setHidden, setLabels, refreshLabels, highlight, mark, fitMarks, zoomTo, drawShapes, fitShapes, rowsIn, rowAt, extentOf,
+        fit, setHidden, setHiddenCategories, setLabels, refreshLabels, highlight, mark, fitMarks, zoomTo, drawShapes, fitShapes, rowsIn, rowAt, extentOf,
         /** The boundaries and designations again from the areas as the map has them now (after Modify or Translate). */
         syncAreas: () => { for (const f of areaSource.getFeatures()) { const a = f.get('area'); if (a) a.rings = f.getGeometry().getCoordinates(); } rebuild(); refreshLabels(); },
         /** Whether a feature shows (its layer is not hidden). */
         isShown: (f) => shown(f),
         /** A feature chosen as a click on it chooses it (Shift adds or removes it). */
-        clickFeature: (f, opts = {}) => { if (o.onPick && f && f.get('row')) o.onPick([f.get('row')], { toggle: !!opts.shift }); },
+        clickFeature: (f, opts = {}) => { if (o.onPick && f && f.get('row')) o.onPick([f.get('row')], { toggle: !!opts.shift, tap: true }); },
         /** The colours a feature is drawn in: {fill, stroke} (CSS colours, or null). */
         styleOf: (f) => { const st = areaStyle(f, view.getResolution()); const one = Array.isArray(st) ? st[0] : st; return (one && colours.get(one)) || { fill: null, stroke: null }; },
         /** The designations shown, as their text (the use, then the rows, then the height). */
@@ -483,7 +523,7 @@
         /** The view as Leaflet keeps one ({center: [lat, lon], zoom}) for a chart in Web Mercator. */
         viewLeaflet: () => { const c = ol.proj.toLonLat(view.getCenter(), proj); return { center: [Math.round(c[1] * 1e6) / 1e6, Math.round(c[0] * 1e6) / 1e6], zoom: Math.round(olMod.zoomOf(view.getResolution())) }; },
         toMap, toLonLat: (c) => ol.proj.toLonLat(c, proj),
-        finalize() { if (frame) cancelAnimationFrame(frame); map.setTarget(undefined); el.classList.remove('dm-ol'); el.replaceChildren(); /** @type {any} */ (el)._dmPlan = null; },
+        finalize() { cancelPress(); document.removeEventListener('pointerup', lift); document.removeEventListener('pointercancel', lift); if (frame) cancelAnimationFrame(frame); map.setTarget(undefined); el.classList.remove('dm-ol'); el.replaceChildren(); /** @type {any} */ (el)._dmPlan = null; },
       };
       // The handle on its element, for the tests (as the Leaflet maps carry theirs).
       /** @type {any} */ (el)._dmPlan = handle;

@@ -132,11 +132,11 @@ Längst ned i mittfältet finns en smal rad med samma knappar i alla kartvyer:
 
 - panorera åt vänster, höger, uppåt och nedåt;
 - zooma in och ut, och anpassa till allt;
-- rotera medurs och moturs;
+- *Markera*, *Markera med rektangel*, *Markera flera* och *Avmarkera*.
 - *Markera*, *Markera med rektangel* och *Avmarkera*.
 
 Varje knapp har ett tips med sitt kortkommando. Kortkommandona gäller när kartan har fokus: piltangenterna panorerar, + och − zoomar,
-F anpassar, R roterar (Skift+R åt andra hållet), V markerar, B markerar med rektangel och Esc avmarkerar.
+F anpassar, R roterar (Skift+R åt andra hållet), V markerar, B markerar med rektangel, M slår på och av Markera flera och Esc avmarkerar.
 
 Bakgrundskartan står underst i vänsterpanelen som ett eget kartlager. Där väljs kartans koordinatsystem (webbkarta eller planens
 eget, med norr uppåt som på plankartan) och tjänsten. Bakgrundskartan visas först efter samtycke.
@@ -236,9 +236,16 @@ Därefter kommer områden, underlag, övrigt och planens gräns.
   kartan. Antalet står efter namnet, och för mark- och vattenanvändning även arean i hektar.
 - Mark- och vattenanvändningen står i ordningen bebyggelse, infrastruktur, grönt, landsbygd och vatten. Ny eller ändrad
   användning (fältet användningsstatus) står efter samma användning.
-- Klicka på en kategori för att välja dess områden i kartan. Inspektören visar då områdenas ställningstaganden.
-- Under varje grupp listas de ställningstaganden som gäller gruppens områden. Klicka på ett, så markeras dess områden i kartan och
-  texten visas bredvid.
+- Tryck på en kategori för att markera alla dess områden i kartan, och tryck på den igen för att avmarkera dem. Flera kategorier
+  kan vara markerade samtidigt: en ny läggs till det som redan är markerat. En markerad kategori har accentfärgens bakgrund, och
+  inspektören visar områdenas ställningstaganden. *Avmarkera* överst i teckenförklaringen tar bort all markering.
+- Ögat framför kategorin visar och döljer just den kategorin i kartan, oberoende av lagren. En dold kategori står kvar nedtonad i
+  teckenförklaringen så att du kan visa den igen, och dess områden går inte att markera. *Visa alla* under *Lager* visar också
+  alla dolda kategorier igen. Vilka kategorier som är dolda gäller tills du öppnar en annan plan.
+- Ögat och kategorin är två egna knappar, minst 44 px stora på pekskärm och i smala fönster. Med tangentbordet nås de med Tab
+  och trycks med Enter eller mellanslag.
+- Under varje grupp listas de ställningstaganden som gäller gruppens synliga områden. Tryck på ett, så markeras dess områden i
+  kartan och texten visas bredvid.
 - Bara det som visas i kartan står i teckenförklaringen. Döljer du ett lager försvinner dess kategorier.
 - Varje grupp fälls ut och in för sig, och det sparas i webbläsaren.
 
@@ -301,10 +308,16 @@ Planbeskrivningen visar avsnitten med rubrik och text:
 
 ### Områden och deras ställningstaganden
 
-Klicka på ett område i kartan så listar inspektören överst under *I planbeskrivningen* de ställningstaganden och andra avsnitt
-som gäller området, ställningstagandena först. Flera områden väljs på två sätt:
+Tryck på ett område i kartan så markeras just det området, och inspektören listar överst under *I planbeskrivningen* de
+ställningstaganden och andra avsnitt som gäller det, ställningstagandena först. Tryck på samma område igen så avmarkeras det.
+Allt går med fingrarna på en surfplatta. Flera områden markeras så här:
 
-- **Skift-klick** lägger till ett område eller tar bort det igen.
+- **Tryck länge** (ungefär en halv sekund) på ett område: det läggs till det som redan är markerat, eller tas bort om det redan
+  var markerat. Rör du fingret mer än några pixlar, eller sätter ett andra finger på skärmen för att nypa och zooma, blir det
+  inget långt tryck. Webbläsarens egen meny och textmarkering visas inte i kartan.
+- **Markera flera** i verktygsraden under kartan (tangenten M): när knappen är intryckt lägger varje tryck på ett område till det
+  eller tar bort det. Tryck på knappen igen för att stänga av.
+- **Skift-klick** eller Ctrl-klick gör detsamma med mus och tangentbord på en dator.
 - **Markera område** i verktygsraden: dra sedan en rektangel i kartan, så väljs alla områden som visas och som rektangeln rör.
   Planens gräns räknas inte. Skift och dra gör detsamma utan knappen och lägger till områdena till dem som redan är valda.
   Esc avbryter.

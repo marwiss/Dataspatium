@@ -138,10 +138,10 @@ At the bottom of the work area is a slim bar with the same buttons in every map 
 - pan left, right, up and down;
 - zoom in and out, and fit to all;
 - rotate clockwise and anticlockwise;
-- *Choose*, *Choose with a rectangle* and *Clear the choice*.
+- *Choose*, *Choose with a rectangle*, *Mark several* and *Clear the choice*.
 
 Every button has a tip with its shortcut. The shortcuts work while the map has the focus: the arrow keys pan, + and − zoom, F fits,
-R rotates (Shift+R the other way), V chooses, B chooses with a rectangle and Esc clears the choice.
+R rotates (Shift+R the other way), V chooses, B chooses with a rectangle, M turns Mark several on and off and Esc clears the choice.
 
 The background map stands at the bottom of the left panel as a map layer of its own. There the map's coordinate system (web map or
 the plan's own, with north up as on the plan map) and the service are chosen. The background map shows only after consent.
@@ -237,9 +237,16 @@ other and the plan's boundary.
   the map. The count follows the name, and for land and water use also the area in hectares.
 - Land and water use stands in the order built-up, infrastructure, green, rural and water. New or changed use (the field
   användningsstatus) follows the same use.
-- Click a category to choose its areas on the map. The inspector then shows the areas' positions.
-- Under each group the positions (ställningstaganden) that concern the group's areas are listed. Click one, and its areas are
-  marked on the map and its text shows beside it.
+- Tap a category to mark all its areas on the map, and tap it again to unmark them. Several categories can be marked at once: a
+  new one is added to what is already marked. A marked category has the accent's background, and the inspector shows the areas'
+  positions. *Clear the marking* at the top of the legend removes all marking.
+- The eye in front of a category shows and hides just that category on the map, regardless of the layers. A hidden category
+  stays in the legend, dimmed, so that you can show it again, and its areas cannot be marked. *Show all* under *Layers* also
+  shows every hidden category again. Which categories are hidden holds until you open another plan.
+- The eye and the category are two buttons of their own, at least 44 px on a touch screen and in narrow windows. With the
+  keyboard they are reached with Tab and pressed with Enter or Space.
+- Under each group the positions (ställningstaganden) that concern the group's shown areas are listed. Tap one, and its areas
+  are marked on the map and its text shows beside it.
 - Only what shows on the map is in the legend. Hide a layer and its categories leave it.
 - Each group folds in and out on its own, and this is kept in the browser.
 
@@ -303,10 +310,16 @@ The plan description shows the sections with heading and text:
 
 ### Areas and their positions
 
-Click an area on the map and the inspector lists at the top, under *In the plan description*, the positions and other sections
-that concern the area, the positions first. Several areas are chosen in two ways:
+Tap an area on the map and just that area is marked, and the inspector lists at the top, under *In the plan description*, the
+positions and other sections that concern it, the positions first. Tap the same area again and it is unmarked. All of it works
+with fingers on a tablet. Several areas are marked like this:
 
-- **Shift-click** adds an area, or removes it again.
+- **Press and hold** an area (about half a second): it is added to what is already marked, or taken away if it was marked. If
+  your finger moves more than a few pixels, or a second finger touches the screen to pinch and zoom, it is no long press. The
+  browser's own menu and text selection are not shown on the map.
+- **Mark several** in the toolbar under the map (the key M): while it is pressed, every tap on an area adds it or takes it away.
+  Tap the button again to turn it off.
+- **Shift-click** or Ctrl-click does the same with a mouse and keyboard on a computer.
 - **Select area** in the toolbar: then drag a rectangle on the map, and every shown area the rectangle touches is chosen. The
   plan boundary does not count. Shift and drag does the same without the button and adds the areas to those already chosen.
   Esc cancels.

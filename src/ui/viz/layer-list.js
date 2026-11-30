@@ -246,7 +246,9 @@
     /**
      * The list of layers and their legend for one map, kept in step: `list()` and `legend()` build their elements (the latest of
      * each follows every change), the switches change `hidden` and tell `onChange`. All layers show unless `hidden` names them.
-     * @param {{layers: LayerInfo[], symbols: Map<string, LayerSymbol>, hidden: Set<string>, onChange: (hidden: Set<string>) => void}} options
+     * @param {{layers: LayerInfo[], symbols: Map<string, LayerSymbol>, hidden: Set<string>, onChange: (hidden: Set<string>) => void,
+     *   onAll?: (visible: boolean) => void}} options `onAll` hears Visa alla and Dölj alla before the layers change (a plan's legend
+     *   shows its hidden categories again)
      */
     function create(options) {
       const { layers, hidden } = options;
@@ -285,8 +287,8 @@
         const el = h('div', { class: 'dm-layer-list', 'data-layer-list': '' },
           filter,
           h('div', { class: 'dm-row-wrap dm-layer-actions' },
-            btn(t('layers.show.all'), 'eye', t('layers.show.all.hint'), { 'data-layer-show-all': '' }, () => setVisible(shown(), true)),
-            btn(t('layers.hide.all'), 'eye-off', t('layers.hide.all.hint'), { 'data-layer-hide-all': '' }, () => setVisible(shown(), false))),
+            btn(t('layers.show.all'), 'eye', t('layers.show.all.hint'), { 'data-layer-show-all': '' }, () => { if (options.onAll) options.onAll(true); setVisible(shown(), true); }),
+            btn(t('layers.hide.all'), 'eye-off', t('layers.hide.all.hint'), { 'data-layer-hide-all': '' }, () => { if (options.onAll) options.onAll(false); setVisible(shown(), false); })),
           body);
         if (filter) {
           filter.value = st.filter;
