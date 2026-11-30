@@ -398,7 +398,7 @@ restrict to local models. Comments and bundles carry the name you give yourself.
 
 ## Next
 
-0.3.0 is the third beta, made together with Dataregium 0.3.0, and new releases follow as the app grows. The direction is that
+0.4.0 is the fourth beta, made together with Dataregium 0.4.0, and new releases follow as the app grows. The direction is that
 models can be created and changed by describing what you want, while a human always reviews and approves and the server keeps the
 versions in order. This section says what is decided, for whoever, human or AI agent, carries part of it further; the server's side is
 in Dataregium's README under the same heading.
