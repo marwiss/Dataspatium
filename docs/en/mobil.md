@@ -67,6 +67,8 @@ included.
 
 A form from the computer lands at the top of the start page. The phone fills in rows without a network, with photo and position, and checks them at once against
 the form and the dataset's rules. *Send to the computer* carries them back over the same connection. See [insamling.md](insamling.md).
+A form for photos in a model brings the plans of its storeys: you show on the plan where you stand and where you look, and the photo
+opens placed on the computer (see [cad-bim.md](cad-bim.md#photo-in-the-model)).
 
 ## Requirements and limitations
 

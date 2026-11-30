@@ -66,6 +66,8 @@ under *Kod från enheten*. Därefter fungerar allt som mellan dator och telefon,
 
 Ett formulär från datorn hamnar överst på startsidan. Telefonen fyller i rader utan nät, med foto och position, och kontrollerar dem direkt mot
 formuläret och datamängdens regler. *Skicka till datorn* för dem tillbaka över samma anslutning. Se [insamling.md](insamling.md).
+Ett formulär för foton i en modell har våningarnas planer med sig: du visar på planen var du står och vart du tittar, och fotot öppnas
+placerat på datorn (se [cad-bim.md](cad-bim.md#foto-i-modellen)).
 
 ## Krav och begränsningar
 

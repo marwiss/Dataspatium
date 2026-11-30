@@ -5,13 +5,14 @@
  * checked at once against the form and its rules, and carried back to the computer. A phone may drop the page when the
  * camera opens, so a row being filled in is a draft in IndexedDB from the first change and its photos are stored as soon
  * as they are taken. Rows stay on the phone until the user clears them; a row that has been sent can no longer be changed
- * here, because the computer recognises rows by their id and would skip a second copy.
+ * here, because the computer recognises rows by their id and would skip a second copy. A form made for a model's photos brings
+ * drawings of its storeys, and each row is then a photo placed on one of them (mobile/photo).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('mobile/field', ['ui/base', 'ui/icons', 'ui/overlays', 'ui/basic', 'platform/storage/idb', 'platform/files', 'engines/sqlite', 'data/field-form'],
-    (base, icons, overlays, basic, idb, files, sqlite, fieldForm) => {
+  D.define('mobile/field', ['ui/base', 'ui/icons', 'ui/overlays', 'ui/basic', 'platform/storage/idb', 'platform/files', 'engines/sqlite', 'data/field-form', 'mobile/photo'],
+    (base, icons, overlays, basic, idb, files, sqlite, fieldForm, photoMod) => {
       const { h, t, i18n, replace } = base;
       const { dialog, toast } = overlays;
       const icon = icons.icon;
@@ -94,6 +95,8 @@
           this.offline = null;
           this.urls = [];
           this.els = null;
+          /** The place of a photo on a storey's drawing, for a form made for a model. */
+          this.photo = new photoMod.PhotoPlace(this);
         }
         forms() { return this.app.state.bundles.filter((b) => b.kind === 'form'); }
         async refresh() {
@@ -166,14 +169,14 @@
         newRow(previous) {
           const raw = {};
           for (const f of this.form.fields) raw[f.name] = previous && f.sticky ? previous[f.name] : '';
-          this.startEdit({ id: fieldForm.newId('rad'), createdAt: new Date().toISOString(), raw, position: null, photos: [], isNew: true });
+          this.startEdit({ id: fieldForm.newId('rad'), createdAt: new Date().toISOString(), raw, position: null, photos: [], place: null, isNew: true });
           if (this.form.position !== 'off') this.getPosition();
         }
         openRow(row) {
           if (row.sentAt) { toast.show(t('field.row.locked'), { kind: 'info' }); return; }
           const raw = {};
           for (const f of this.form.fields) { const v = row.values[f.name]; raw[f.name] = v === null || v === undefined ? '' : v; }
-          this.startEdit({ id: row.id, createdAt: row.createdAt, raw, position: row.position, photos: (row.photos || []).slice(), isNew: false });
+          this.startEdit({ id: row.id, createdAt: row.createdAt, raw, position: row.position, photos: (row.photos || []).slice(), place: row.place ? Object.assign({}, row.place) : null, lens: row.lens || null, isNew: false });
         }
         resumeDraft() { if (this.draft) this.startEdit(this.draft); }
         startEdit(state) {
@@ -185,7 +188,7 @@
         async saveDraft() {
           const e = this.edit;
           if (!e) return;
-          this.draft = { id: e.id, createdAt: e.createdAt, raw: e.raw, position: e.position, photos: e.photos, isNew: e.isNew };
+          this.draft = { id: e.id, createdAt: e.createdAt, raw: e.raw, position: e.position, photos: e.photos, place: e.place || null, lens: e.lens || null, storeyName: e.storeyName || '', isNew: e.isNew };
           await idb.setSetting(draftKey(this.form.id), this.draft);
         }
         async clearDraft() { this.draft = null; await idb.setSetting(draftKey(this.form.id), null); }
@@ -239,6 +242,7 @@
           if (!e) return;
           for (const file of picked) {
             if (e.photos.length >= (this.form.maxPhotos || 5)) { toast.show(t('field.photo.max', { n: this.form.maxPhotos || 5 }), { kind: 'warn' }); break; }
+            if (this.photo.active()) await this.photo.usePhoto(file);
             const scaled = await scalePhoto(file, this.form.photoMaxSide === undefined ? 2048 : this.form.photoMaxSide);
             const taken = (e.photoSeq = (e.photoSeq || 0) + 1);
             const name = `${e.id}-${e.photos.length + 1}-${taken}.jpg`;
@@ -272,7 +276,7 @@
         }
         check() {
           const e = this.edit;
-          return fieldForm.validate(this.form, e.raw, { position: e.position, photos: e.photos.length });
+          return fieldForm.validate(this.form, e.raw, { position: e.position, photos: e.photos.length, place: this.photo.active() ? e.place || null : undefined });
         }
         showErrors() {
           const e = this.edit; const els = this.els;
@@ -288,6 +292,7 @@
           }
           if (els.positionError) { const m = e.showAll ? res.errors.__position || '' : ''; els.positionError.textContent = m; els.positionError.hidden = !m; }
           if (els.photoError) { const m = e.showAll ? res.errors.__photo || '' : ''; els.photoError.textContent = m; els.photoError.hidden = !m; }
+          if (this.photo.active()) this.photo.showError(e.showAll ? res.errors.__place || '' : '');
           if (els.rules) {
             const other = e.broken.filter((r) => !(r.columns && r.columns.some((c) => this.form.fields.some((f) => f.name === c))));
             replace(els.rules, other.map((r) => h('p', { class: 'dm-field-error', role: 'alert', text: r.text })));
@@ -309,6 +314,7 @@
             this.showErrors();
             if (!res.ok) { toast.show(t('field.err.fix'), { kind: 'warn' }); return; }
             const row = { id: e.id, createdAt: e.createdAt, updatedAt: new Date().toISOString(), values: res.values, position: e.position, photos: e.photos.slice(), warnings: [] };
+            if (this.photo.active() && e.place) { row.place = Object.assign({}, e.place); row.lens = e.lens || null; }
             const broken = await this.checkRules(res.values, row);
             if (broken.length && !e.accept) {
               e.broken = broken; e.accept = true;
@@ -441,6 +447,7 @@
         rowSub(row) {
           const parts = [i18n.formatDateTime(row.createdAt)];
           if (row.position) parts.push(t('field.row.position'));
+          if (row.place) parts.push(row.place.storey);
           if (row.photos && row.photos.length) parts.push(t('field.row.photos', { n: row.photos.length }));
           if (row.warnings && row.warnings.length) parts.push(t('field.row.warnings'));
           parts.push(row.sentAt ? t('field.row.sent') : t('field.row.unsent'));
@@ -536,7 +543,10 @@
           const form = this.form;
           const els = { inputs: {}, errors: {}, rules: h('div', { class: 'dm-stack-xs' }), acceptNote: h('p', { class: 'dm-m-queue', hidden: '', text: t('field.rules.accept') }) };
           this.els = els;
-          const sections = [h('section', { class: 'dm-m-card' }, form.fields.map((f) => this.inputFor(f, els)), els.rules, els.acceptNote)];
+          const fieldsCard = h('section', { class: 'dm-m-card' }, form.fields.map((f) => this.inputFor(f, els)), els.rules, els.acceptNote);
+          // A photo in a model: the place on the storey first, then the photo, then the note.
+          const placed = this.photo.active();
+          const sections = placed ? [this.photo.section(e)] : [fieldsCard];
           if (form.position !== 'off') {
             els.position = h('p', { class: 'dm-help', 'data-position': '', text: this.positionText() });
             els.positionError = h('p', { class: 'dm-field-error', role: 'alert', hidden: '' });
@@ -550,6 +560,7 @@
             sections.push(h('section', { class: 'dm-m-card' }, h('h2', { text: t('field.photos') }), els.photos, els.photoError, h('div', { class: 'dm-m-actions' }, els.photoButton)));
             this.showPhotos().catch((err) => D.log('field', 'photos', err));
           }
+          if (placed) sections.push(fieldsCard);
           sections.push(h('section', { class: 'dm-m-card' }, h('div', { class: 'dm-m-actions' },
             button({ label: t('field.save.next'), icon: 'plus', variant: 'primary', onClick: () => this.saveRow(true).catch((err) => this.app.fail(err)) }),
             button({ label: t('common.save'), icon: 'check', onClick: () => this.saveRow(false).catch((err) => this.app.fail(err)) }),
@@ -561,6 +572,7 @@
         /** Leaving a row keeps the draft; the form page offers to carry on. */
         back() {
           this.els = null;
+          this.photo.leave();
           if (this.app.state.screen === 'fieldrow') {
             const keep = this.edit;
             this.clearUrls();

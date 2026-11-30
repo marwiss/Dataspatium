@@ -638,6 +638,8 @@ of the building), and it carries the photos without EXIF and the building's fact
 save the findings as a table unless they are saved already and open the inspection report or the maintenance plan with them under
 Export › Documents, in Word, PDF and the other formats (see [dokumentmallar.md](dokumentmallar.md)).
 
+### Photo in the model
+
 The card **Photo in the model** in Check places a photo of the building in the model afterwards, without AI. *Place a photo* opens the
 placement in the work area. Choose an image file or a picture of an image collection: the focal length in the photo's EXIF (the 35 mm
 equivalent, or the focal length and the size of the sensor) gives the field of view, and without it a phone camera's 26 mm is assumed.
@@ -653,6 +655,17 @@ workspace as a dataset of issues; *Download BCF* gives the same file. The issue 
 Share, and the review then asks about the pictures, which can show people. The rooms are read from the model's IfcSpace, so a model
 without rooms shows the plan without names. A position from GPS is suggested only when it lands on the plan, and the direction from
 EXIF assumes that the model's y axis points north.
+
+**From the phone.** *To the phone* on the card sends a form for the model's photos to the phone through Devices in Share. First you
+see what leaves the computer: light drawings of the storeys (the lines where walls and other elements are cut 1.2 m above the floor,
+and the rooms with their outlines and names), never the model itself. On the phone you choose the storey, press where you stand and
+drag towards what you photograph (the buttons turn the arrow 5° at a time), and take the photo; its EXIF gives the field of view as on
+the computer, and the row is not kept without a place. The rows come back as field rows (see [insamling.md](insamling.md)) into the
+table *Photos in <model>* with the storey, the place (`x_m`, `y_m`), the heading, the tilt and the field of view, and the photos
+become an image collection that keeps the originals. When they arrive you are offered *Open in Photo in the model*, and later you
+choose them in the list *From the phone* in the placement's first step: the photo opens placed, in full resolution and with its focal
+length, and the note goes with it into the issue. The photos and the places are personal data: the originals' EXIF holds GPS, and the
+review before sharing removes it when you remove the positions.
 
 ## Ask AI about the model
 

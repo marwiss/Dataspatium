@@ -12,7 +12,7 @@
   D.define('data/field-collect', ['data/datasets', 'data/rules', 'data/field-form', 'data/operations', 'data/dataset-files', 'data/types', 'viz/leaflet'],
     (datasets, rules, fieldForm, ops, dsFiles, types, leaflet) => {
       const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
-      const SYSTEM = new Set([fieldForm.ID_COLUMN, 'noggrannhet_m', 'foto', 'insamlad', 'insamlad_av']);
+      const SYSTEM = new Set([fieldForm.ID_COLUMN, 'noggrannhet_m', 'foto', 'insamlad', 'insamlad_av'].concat(fieldForm.PLACE_COLUMNS.map((c) => c[0])));
       const LONG_TEXT = /anteckn|kommentar|beskriv|notering|note|comment|descr/i;
       const KNOWN_TYPES = ['text', 'integer', 'number', 'date', 'datetime', 'boolean'];
       /** Rules about the whole table cannot say anything about one row; a reference rule needs another dataset. */
@@ -172,7 +172,7 @@
       }
 
       /** One row per photo in the format of an image collection, with the position and time of the row it belongs to. */
-      async function photoEntry(images, row, photo, bytes, device) {
+      async function photoEntry(images, row, photo, bytes, device, original) {
         const file = new File([bytes], photo.name, { type: photo.type || 'image/jpeg' });
         const img = await images.readImage(file);
         const at = (name) => images.COLUMNS.findIndex((c) => c.name === name);
@@ -182,7 +182,8 @@
         if (row.position && (out[at('lon')] === null || out[at('lon')] === undefined)) { out[at('lon')] = row.position.lon; out[at('lat')] = row.position.lat; }
         return {
           row: out,
-          files: [{ name: photo.name, kind: 'preview', type: img.preview.type, bytes: img.preview.bytes }, { name: photo.name, kind: 'thumb', type: img.thumb.type, bytes: img.thumb.bytes }],
+          files: [{ name: photo.name, kind: 'preview', type: img.preview.type, bytes: img.preview.bytes }, { name: photo.name, kind: 'thumb', type: img.thumb.type, bytes: img.thumb.bytes }]
+            .concat(original ? [{ name: photo.name, kind: 'original', type: photo.type || 'image/jpeg', bytes }] : []),
         };
       }
       /** The rows' photos as a new image collection, or added to the one earlier deliveries made. */
@@ -192,6 +193,8 @@
         // The image importer loads with the group 'import' (src/boot.js) when a package brings photos.
         const images = await D.ensure(['import'], () => D.require('io/importers/images'));
         const device = manifest.device || '';
+        // A photo placed in a model keeps its original beside the preview: its lens and full resolution go into the BCF issue (PLAN 13).
+        const original = !!(manifest.form && manifest.form.photoModel);
         const collected = []; const skipped = [];
         let index = 0; const total = result.photos.length;
         for (const row of rows) {
@@ -199,7 +202,7 @@
             const bytes = pack.entries[fieldForm.PHOTO_DIR + photo.name];
             if (!bytes) continue;
             if (onProgress) onProgress({ index: index++, total });
-            try { collected.push(await photoEntry(images, row, photo, bytes, device)); }
+            try { collected.push(await photoEntry(images, row, photo, bytes, device, original)); }
             catch (err) { D.log('field', 'photo not read', photo.name, err); skipped.push(photo.name); }
           }
         }

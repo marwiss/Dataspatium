@@ -143,7 +143,10 @@
     'src/ui/components/index.js',
     'src/ui/share/qr.js',
     'src/data/field-form.js',
+    'src/data/exif.js',
+    'src/data/photo-camera.js',
     'src/mobile/kind-views.js',
+    'src/mobile/photo.js',
     'src/mobile/field.js',
     'src/mobile/app.js',
   ]);
@@ -619,6 +622,7 @@
     { name: 'kontrollera', needs: ['bearbeta'], scripts: [
       'src/ui/kinds/federated-card.js',
       'src/data/photo-camera.js',
+      'src/data/photo-plans.js',
       'src/ui/kinds/photo-place.js',
       'src/ui/modes/kontrollera.js',
     ] },
@@ -675,8 +679,9 @@
       'src/ai/assistant.js',
       'src/ui/assistant/assistant-panel.js',
     ] },
-    { name: 'mobile', needs: ['dela'], scripts: [
+    { name: 'mobile', needs: ['dela', 'kontrollera'], scripts: [
       'src/mobile/kind-views.js',
+      'src/mobile/photo.js',
       'src/mobile/field.js',
       'src/mobile/app.js',
     ] },

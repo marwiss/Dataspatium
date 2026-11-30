@@ -243,8 +243,16 @@
         federated = federatedModule.create(ctx, ds, { inspect: (x) => { if (slots) replace(slots.right, x || hint()); } });
         const openBtn = ui.button({ label: t('import.open.bearbeta'), icon: 'box', title: t('kontrollera.model.open.hint'), onClick: () => { store.set({ selectedId: ds.id }); shell.activate('bearbeta'); } });
         replace(slots.center, head(ds, openBtn), h('p', { class: 'dm-help', text: t('kontrollera.model.help') }),
-          h('div', { class: 'dm-stack', 'data-kontrollera-model': '' }, cards.validationCard(ctx, ds), compare.el, federated.el, topologyCard(ds), classCard(ds), basicsCard(ds), photoModule.card(ctx, () => openPhoto(ds))));
+          h('div', { class: 'dm-stack', 'data-kontrollera-model': '' }, cards.validationCard(ctx, ds), compare.el, federated.el, topologyCard(ds), classCard(ds), basicsCard(ds),
+            photoModule.card(ctx, () => openPhoto(ds), () => { photoModule.sendToPhone(ctx, ds).catch((err) => { shell.log(String((err && err.message) || err), 'error'); ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }); })));
         replace(slots.right, hint());
+        // A photo placed on the phone that has just arrived (ui/field/receive) opens placed.
+        const pending = store.get().photoPending;
+        if (pending && pending.modelId === ds.id) {
+          store.set({ photoPending: null });
+          const view = openPhoto(ds);
+          if (view) view.openPlaced(pending).catch((err) => { shell.log(String((err && err.message) || err), 'error'); });
+        }
       }
 
       /** Foto i modellen: the placement takes the work area and the inspector until the person goes back to the checks. */

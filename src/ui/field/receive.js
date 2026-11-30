@@ -61,6 +61,21 @@
       ui.toast.show(text, { kind: 'ok' });
       if (res.photosSkipped.length) shell.log(t('field.receive.photos.skipped', { names: res.photosSkipped.join(', ') }), 'warn');
       if (res.broken) shell.log(t('field.receive.broken', { n: i18n.formatNumber(res.broken) }), 'warn');
+      // Photos placed in a model on the phone (PLAN 13): the newest can open placed in Kontrollera's Foto i modellen.
+      const photoModel = m.form && m.form.photoModel;
+      const placed = photoModel ? result.rows.filter((r) => r.place && (r.photos || []).length) : [];
+      const target = placed.length ? await D.require('data/datasets').get(photoModel.id) : null;
+      if (target && res.imagesId) {
+        const go = await ui.dialog.open({ title: t('field.receive.placed.title'), help: 'cad-bim#foto-i-modellen', body: h('p', { text: t('field.receive.placed', { n: i18n.formatNumber(placed.length), name: target.name }) }),
+          actions: [{ label: t('common.close'), value: false }, { label: t('field.receive.placed.open'), variant: 'primary', value: true, primary: true }] });
+        if (go === true) {
+          const newest = placed.slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0];
+          store.set({ photoPending: { modelId: target.id, tableId: res.datasetId, rowId: newest.id } });
+          store.set({ selectedId: target.id });
+          shell.activate('kontrollera');
+          return res;
+        }
+      }
       store.set({ selectedId: res.datasetId });
       return res;
     }

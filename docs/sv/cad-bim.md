@@ -618,6 +618,8 @@ bär fotona utan EXIF och byggnadens uppgifter. *Gör rapport* och *Gör underh�
 sparade och öppnar besiktningsrapporten eller underhållsplanen med dem under Exportera › Dokument, i Word, PDF och de andra formaten
 (se [dokumentmallar.md](dokumentmallar.md)).
 
+### Foto i modellen
+
 Kortet **Foto i modellen** i Kontrollera placerar ett foto av byggnaden i modellen i efterhand, utan AI. *Placera ett foto* öppnar
 placeringen i arbetsytan. Välj en bildfil eller en bild ur en bildsamling: brännvidden i fotots EXIF (35 mm-ekvivalent, eller
 brännvidden och sensorns storlek) ger synfältet, och utan den antas en mobilkameras 26 mm. Våningen föreslås ur fotots höjd över havet
@@ -631,6 +633,16 @@ bild i den form du valt, och fotot i full upplösning som dokument, utan EXIF, o
 ärenden; *Ladda ned BCF* ger samma fil. Ärendet lämnar datorn först när du delar det under Dela, och granskningen frågar då om
 bilderna, som kan visa människor. Rummen läses ur modellens IfcSpace, så en modell utan rum visar planen utan namn. En position ur
 GPS föreslås bara när den hamnar på planen, och riktningen ur EXIF förutsätter att modellens y-axel pekar mot norr.
+
+**Från telefonen.** *Till telefonen* på kortet skickar ett formulär för modellens foton till telefonen genom Enheter i Dela. Först
+visas vad som lämnar datorn: lätta ritningar av våningarna (linjerna där väggar och annat skärs 1,2 m över golvet, och rummen med
+konturer och namn), aldrig modellen själv. På telefonen väljer du våning, trycker där du står och drar mot det du fotograferar
+(knapparna vrider pilen 5° i taget), och tar fotot; fotots EXIF ger synfältet som på datorn, och raden sparas inte utan en plats.
+Raderna kommer tillbaka som fältrader (se [insamling.md](insamling.md)) till tabellen *Foton i <modell>* med våning, plats (`x_m`,
+`y_m`), riktning, lutning och synfält, och fotona blir en bildsamling som behåller originalen. När de tas emot erbjuds *Öppna i Foto i
+modellen*, och senare väljer du dem i listan *Från telefonen* i placeringens första steg: fotot öppnas placerat, i full upplösning
+och med sin brännvidd, och anteckningen följer med till ärendet. Fotona och platserna är personuppgifter: originalens EXIF har GPS,
+och granskningen före delning tar bort den när du tar bort positionerna.
 
 ## Fråga AI om modellen
 

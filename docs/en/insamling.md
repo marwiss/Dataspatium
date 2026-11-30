@@ -66,6 +66,9 @@ The phone shows *Works without a network on this phone* when it has all it needs
 more, do that while you have a network. Install the page on the home screen if you can. Browsers may otherwise clear the storage of pages
 that are not used, and on an iPhone that can happen after a week without use.
 
+A form for photos in a model (*To the phone* on the card Photo in the model in Check, see [cad-bim.md](cad-bim.md#photo-in-the-model))
+first shows the storey's plan: press where you stand and drag towards what you photograph, then take the photo and write a note.
+
 Rows stay on the phone until you choose *Clear sent*. A sent row cannot be changed on the phone, only on the computer.
 
 If you have no connection to the computer you can use *Share as a file* and send the file another way. It is received under **Receive** in Share.

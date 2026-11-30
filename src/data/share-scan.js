@@ -263,7 +263,8 @@
 
     /** Metadata removed from the pictures that keep their bytes (scaled copies were drawn anew and hold none). */
     async function stripPictures(engine) {
-      const ids = await engine.exec(`select rowid from ${FILES} where kind = 'preview'`);
+      // The originals too: a photo placed in a model keeps its original (data/field-collect), whose EXIF holds the GPS position.
+      const ids = await engine.exec(`select rowid from ${FILES} where kind in ('preview', 'original')`);
       for (const row of (ids[0] ? ids[0].values : [])) {
         const r = await engine.exec(`select bytes from ${FILES} where rowid = ?`, [row[0]]);
         const bytes = r[0] ? r[0].values[0][0] : null;

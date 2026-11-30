@@ -65,6 +65,9 @@ Telefonen visar *Fungerar utan nät på den här telefonen* när den har allt de
 det medan du har nät. Installera gärna sidan på hemskärmen. Webbläsare kan annars rensa lagringen för sidor som inte används, och på
 iPhone kan det ske efter en vecka utan användning.
 
+Ett formulär för foton i en modell (*Till telefonen* på kortet Foto i modellen i Kontrollera, se [cad-bim.md](cad-bim.md#foto-i-modellen))
+visar först våningens plan: tryck där du står och dra mot det du fotograferar, ta sedan fotot och skriv en anteckning.
+
 Rader finns kvar på telefonen tills du väljer *Rensa skickade*. En skickad rad kan inte ändras på telefonen, utan ändras på datorn.
 
 Saknar du anslutning till datorn kan du använda *Dela som fil* och skicka filen på annat sätt. Den tas emot under **Ta emot** i Dela.

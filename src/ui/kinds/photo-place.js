@@ -12,12 +12,18 @@
  * model's picture (in the form chosen), and the photo in full resolution as a document, all without EXIF, and imports it as a local
  * issue (io/importers/bcf); the file can also be downloaded. Nothing leaves the computer here: the issue goes to a CDE through Dela
  * as every dataset does, through the review (ui/share/review), which offers the choices for its pictures.
+ *
+ * *Till telefonen* (PLAN 13, the phone's part) sends a field form for the model's photos to the phone through Enheter: light drawings
+ * of the storeys (data/photo-plans: what is cut 1.2 m above each floor and the rooms, never the model), shown before they leave. The
+ * phone places each photo on a storey (mobile/photo) and sends the rows back as field rows into the table *Foton i <modell>*, with the
+ * photos as an image collection that keeps their originals; *Från telefonen* in the photo step, or the dialog when they arrive
+ * (ui/field/receive), opens one of them here already placed (`openPlaced`).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/photo-place', ['ui/base', 'data/datasets', 'data/kinds', 'data/model', 'data/dataset-files', 'data/exif', 'data/bcf-xml', 'data/photo-camera', 'viz/model-draw', 'engines/ifc', 'data/comments'],
-    (base, datasets, kinds, model, dsFiles, exif, bcfXml, camera, draw, ifc, comments) => {
+  D.define('ui/kinds/photo-place', ['ui/base', 'data/datasets', 'data/kinds', 'data/model', 'data/dataset-files', 'data/exif', 'data/bcf-xml', 'data/photo-camera', 'data/photo-plans', 'viz/model-draw', 'engines/ifc', 'data/comments'],
+    (base, datasets, kinds, model, dsFiles, exif, bcfXml, camera, plansMod, draw, ifc, comments) => {
       const { h, t, i18n, replace } = base;
       /** The forms of the comparison: side by side, on top of each other, or as pictures of their own. */
       const FORMS = ['side', 'overlay', 'separate'];
@@ -55,14 +61,99 @@
       }
 
       /**
-       * The card in Kontrollera's model page: what the placement does and its button.
-       * @param {any} ctx @param {() => void} onOpen
+       * The card in Kontrollera's model page: what the placement does and its buttons.
+       * @param {any} ctx @param {() => void} onOpen @param {() => void} [onPhone] Till telefonen
        */
-      function card(ctx, onOpen) {
+      function card(ctx, onOpen, onPhone) {
         return h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'photo' },
           h('h3', { text: t('photo.title') }),
           h('p', { class: 'dm-help', text: t('photo.card.help') }),
-          h('div', { class: 'dm-row-wrap' }, ctx.ui.button({ label: t('photo.open'), icon: 'image', size: 'sm', title: t('photo.open.hint'), 'data-photo-open': '', onClick: onOpen })));
+          h('div', { class: 'dm-row-wrap' }, ctx.ui.button({ label: t('photo.open'), icon: 'image', size: 'sm', title: t('photo.open.hint'), 'data-photo-open': '', onClick: onOpen }),
+            onPhone ? ctx.ui.button({ label: t('photo.phone'), icon: 'smartphone', size: 'sm', variant: 'ghost', title: t('photo.phone.hint'), 'data-photo-phone': '', onClick: onPhone }) : null));
+      }
+
+      // ---- the model: storeys, site, room names and rooms -------------------------------------------------------
+      /** A storey: its elements with geometry, their box and the floor (its elevation when the elements agree, else their lowest point). */
+      function storeyOf(meshes, name, elevation, ids) {
+        const box = extentOf(meshes, ids);
+        const floor = typeof elevation === 'number' && elevation >= box.min[2] - 1 && elevation <= box.max[2] ? elevation : box.min[2];
+        return { name, elevation, ids, box, floor };
+      }
+      /**
+       * What the placement and the phone's drawings read of a model: its meshes, its storeys with their elements, the site and the
+       * rooms' names. @param {any} ds
+       */
+      async function modelOf(ds) {
+        const meta = await datasets.get(ds.id);
+        const meshes = await draw.meshesOf(ds.id);
+        const engine = (await datasets.ensureOpen(ds.id)).engine;
+        const rows = async (sql, params) => { try { const r = await engine.exec(sql, params); return r[0] ? r[0].values : []; } catch (_e) { return []; } };
+        const storeys = [];
+        for (const st of (meta && meta.model && Array.isArray(meta.model.storeys) ? meta.model.storeys : [])) {
+          const ids = (await rows('select id from data where lower(vaning) = lower(?)', [String(st.name)])).map((r) => Number(r[0])).filter((id) => meshes.byElement.has(id));
+          if (ids.length) storeys.push(storeyOf(meshes, String(st.name), st.elevation, ids));
+        }
+        if (!storeys.length) storeys.push(storeyOf(meshes, t('photo.storey.whole'), null, null));
+        const site = await rows("select attribut from _entities where typ = 'IfcSite' limit 1");
+        const names = new Map((await rows("select id, namn, tagg from data where typ = 'IfcSpace'")).map((r) => [Number(r[0]), [r[1], r[2]].filter(Boolean).join(' ')]));
+        return { meshes, storeys, site: site.length ? camera.siteOf(String(site[0][0])) : null, names };
+      }
+      /** The rooms of the model (web-ifc does not draw them in 3D), with their names; none for a model without its file. */
+      async function roomsOfModel(ds, names) {
+        try {
+          const file = await model.original(ds.id);
+          if (!file) return [];
+          return (await ifc.spaces(file.bytes)).map((r) => Object.assign(r, { name: names.get(r.id) || '' }));
+        } catch (err) { D.log('photo-place', 'rooms', err); return []; }
+      }
+      /** The light drawings of the model's storeys for the phone (data/photo-plans). @param {any} ds */
+      async function plansFor(ds) {
+        const m = await modelOf(ds);
+        const rooms = await roomsOfModel(ds, m.names);
+        return plansMod.build({ storeys: m.storeys, meshes: m.meshes, rooms, toModel: plansMod.affineOf((p) => draw.toIfc(m.meshes.coordination, p)) });
+      }
+      /** The tables that photos of this model come back into from the phone (their form's `photoModel`). */
+      async function phoneTables(modelId) {
+        return (await datasets.list()).filter((d) => d.field && d.field.form && d.field.form.photoModel && d.field.form.photoModel.id === modelId);
+      }
+
+      /**
+       * Till telefonen: the form for the model's photos with the drawings of its storeys, shown before it leaves, then handed to
+       * Enheter in Dela as Insamling i fält hands its forms. The table the rows come back into is made the first time.
+       * @param {any} ctx @param {any} ds the model @returns {Promise<any|null>} the package, or null when cancelled
+       */
+      async function sendToPhone(ctx, ds) {
+        const { ui, store, shell } = ctx;
+        const collect = await D.ensure(['field'], () => D.require('data/field-collect'));
+        const fieldForm = D.require('data/field-form');
+        const plans = await plansFor(ds);
+        const sum = plansMod.summaryOf(plans);
+        const body = h('div', { class: 'dm-stack', 'data-photo-phone-review': '' },
+          h('p', { text: t('photo.phone.review.text', { name: ds.name }) }),
+          h('ul', null,
+            h('li', { text: t('photo.phone.review.storeys', { n: i18n.formatNumber(sum.storeys), names: plans.storeys.map((s) => s.name).join(', ') }) }),
+            h('li', { text: t('photo.phone.review.walls', { n: i18n.formatNumber(sum.segments) }) }),
+            h('li', { text: t('photo.phone.review.rooms', { n: i18n.formatNumber(sum.rooms) }) })),
+          sum.names.length ? h('p', { class: 'dm-help', text: t('photo.phone.review.names', { names: sum.names.slice(0, 30).join(', ') + (sum.names.length > 30 ? ' …' : '') }) }) : null,
+          h('p', { class: 'dm-help', text: t('photo.phone.review.back') }));
+        const ok = await ui.dialog.open({ title: t('photo.phone.review.title'), help: 'cad-bim#foto-i-modellen', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('field.review.go'), variant: 'primary', value: true, primary: true }] });
+        if (ok !== true) return null;
+        let table = (await phoneTables(ds.id))[0] || null;
+        if (!table) table = await collect.createEmpty(t('photo.phone.table', { name: ds.name }), 'anteckning', { source: { kind: 'field', format: 'photo', modelId: ds.id } });
+        const stored = await collect.formFor(table.id);
+        const form = Object.assign(stored, {
+          title: t('photo.phone.form', { name: ds.name }), instructions: stored.instructions || t('photo.phone.instructions'),
+          photo: 'required', maxPhotos: 1, photoMaxSide: 0, position: 'off', photoModel: { id: ds.id, name: ds.name },
+          fields: stored.fields.map((f) => Object.assign({}, f, f.name === 'anteckning' ? { include: true, long: true, label: f.label === f.name ? t('photo.note') : f.label } : {})),
+        });
+        await collect.save(table.id, form);
+        const compiled = Object.assign(await collect.compile(table.id, form), { plans });
+        const pack = await fieldForm.packForm(compiled);
+        store.set({ devicesPending: { name: pack.name, label: compiled.title, blob: pack.blob, kind: 'field-form' } });
+        shell.log(t('photo.phone.sent', { name: compiled.title }), 'ok');
+        store.set({ delaTab: 'devices' });
+        shell.activate('dela');
+        return { pack, form: compiled, tableId: table.id };
       }
 
       /**
@@ -84,35 +175,11 @@
         // ---- the model: storeys, site, room names and rooms -------------------------------------------------------
         async function loadModel() {
           if (s.storeys.length) return;
-          const meta = await datasets.get(ds.id);
-          s.meshes = await draw.meshesOf(ds.id);
-          const engine = (await datasets.ensureOpen(ds.id)).engine;
-          const rows = async (sql, params) => { try { const r = await engine.exec(sql, params); return r[0] ? r[0].values : []; } catch (_e) { return []; } };
-          const out = [];
-          for (const st of (meta && meta.model && Array.isArray(meta.model.storeys) ? meta.model.storeys : [])) {
-            const ids = (await rows('select id from data where lower(vaning) = lower(?)', [String(st.name)])).map((r) => Number(r[0])).filter((id) => s.meshes.byElement.has(id));
-            if (ids.length) out.push(storeyOf(String(st.name), st.elevation, ids));
-          }
-          if (!out.length) out.push(storeyOf(t('photo.storey.whole'), null, null));
-          s.storeys = out;
-          const site = await rows("select attribut from _entities where typ = 'IfcSite' limit 1");
-          s.site = site.length ? camera.siteOf(String(site[0][0])) : null;
-          s.names = new Map((await rows("select id, namn, tagg from data where typ = 'IfcSpace'")).map((r) => [Number(r[0]), [r[1], r[2]].filter(Boolean).join(' ')]));
+          const m = await modelOf(ds);
+          s.meshes = m.meshes; s.storeys = m.storeys; s.site = m.site; s.names = m.names;
         }
-        /** A storey: its elements with geometry, their box and the floor (its elevation when the elements agree, else their lowest point). */
-        function storeyOf(name, elevation, ids) {
-          const box = extentOf(s.meshes, ids);
-          const floor = typeof elevation === 'number' && elevation >= box.min[2] - 1 && elevation <= box.max[2] ? elevation : box.min[2];
-          return { name, elevation, ids, box, floor };
-        }
-        /** The rooms of the model (web-ifc does not draw them in 3D), read once; none for a model without its file. */
-        async function roomsOf() {
-          try {
-            const file = await model.original(ds.id);
-            if (!file) return [];
-            return (await ifc.spaces(file.bytes)).map((r) => Object.assign(r, { name: s.names.get(r.id) || '' }));
-          } catch (err) { D.log('photo-place', 'rooms', err); return []; }
-        }
+        /** The rooms of the model, read once. */
+        const roomsOf = () => roomsOfModel(ds, s.names);
         /** The storey's plan: its elements from above with north up, cut 1.2 m above the floor, and where the picture lies. */
         async function planOf(st) {
           const centre = [(st.box.min[0] + st.box.max[0]) / 2, (st.box.min[1] + st.box.max[1]) / 2];
@@ -130,8 +197,9 @@
         /** The images datasets of the workspace, for the choice of a picture. */
         const collections = () => store.get().datasets.filter((d) => kinds.of(d) === kinds.PROFILES.images);
         /**
-         * Use a photo: a file, or a picture of an image collection ({datasetId, name}; its preview, with the row's position and time
-         * when the preview has lost its EXIF). The storey, the place and the direction are suggested from it.
+         * Use a photo: a file, or a picture of an image collection ({datasetId, name}; its original when the collection keeps one, as
+         * one from the phone does, else its preview, with the row's position and time when the preview has lost its EXIF). The storey,
+         * the place and the direction are suggested from it.
          * @param {File|Blob|{datasetId: string, name: string}} input
          */
         async function usePhoto(input) {
@@ -139,7 +207,7 @@
           let bytes; let type; let name; let row = null;
           if (input instanceof Blob) { bytes = new Uint8Array(await input.arrayBuffer()); type = input.type || 'image/jpeg'; name = /** @type {any} */ (input).name || 'foto.jpg'; }
           else {
-            const f = await dsFiles.read(input.datasetId, input.name, 'preview');
+            const f = (await dsFiles.read(input.datasetId, input.name, 'original').catch(() => null)) || await dsFiles.read(input.datasetId, input.name, 'preview');
             if (!f) throw new Error(t('photo.err.image', { name: input.name }));
             bytes = f.bytes; type = f.type; name = input.name;
             const engine = (await datasets.ensureOpen(input.datasetId)).engine;
@@ -195,6 +263,43 @@
         function placeAt(x, y) { s.cam.x = x; s.cam.y = y; s.placed = true; s.from.place = 'plan'; s.tool = 'aim'; drawTools(); update(); }
         /** Turn the camera towards a point of the plan. */
         function aimAt(x, y) { if (x === s.cam.x && y === s.cam.y) return; s.cam.heading = camera.headingOf(x - s.cam.x, y - s.cam.y); s.from.heading = 'plan'; update(); }
+        /**
+         * A photo placed on the phone (a row of a table its form fills, mobile/photo): its photo from the table's image collection,
+         * its storey, place, direction, tilt and field of view, and its note.
+         * @param {{tableId: string, rowId: string}} entry
+         */
+        async function openPlaced(entry) {
+          const handle = await datasets.ensureOpen(entry.tableId);
+          const r = await handle.engine.exec('select foto, vaning, x_m, y_m, riktning, lutning, synfalt, anteckning, riktning_fran from data where falt_id = ? limit 1', [entry.rowId]);
+          const row = r[0] && r[0].values[0];
+          const imagesId = handle.meta.field && handle.meta.field.imagesId;
+          if (!row || !row[0] || !imagesId) throw new Error(t('photo.err.placed'));
+          await usePhoto({ datasetId: imagesId, name: String(row[0]).split('; ')[0] });
+          const index = s.storeys.findIndex((st) => st.name === String(row[1]));
+          if (index >= 0 && index !== s.storey) await setStorey(index);
+          if (Number.isFinite(Number(row[2])) && Number.isFinite(Number(row[3])) && row[2] !== null && row[3] !== null) placeAt(Number(row[2]), Number(row[3]));
+          s.from.place = 'phone';
+          const patch = {};
+          if (row[4] !== null) patch.heading = row[4];
+          if (row[5] !== null) patch.tilt = row[5];
+          if (row[6] !== null) patch.fov = row[6];
+          set(patch);
+          if (row[4] !== null) s.from.heading = row[8] === 'compass' ? 'compass' : 'phone';
+          s.note = row[7] ? String(row[7]) : '';
+          s.placedFrom = entry;
+          drawSave(); update();
+          return s.photo;
+        }
+        /** The photos placed on the phone for this model, newest first. @returns {Promise<Array<{tableId: string, rowId: string, label: string}>>} */
+        async function placedList() {
+          const out = [];
+          for (const d of await phoneTables(ds.id)) {
+            const handle = await datasets.ensureOpen(d.id);
+            const r = await handle.engine.exec('select falt_id, foto, vaning, anteckning, insamlad from data where foto is not null and x_m is not null order by insamlad desc limit 200').catch(() => []);
+            for (const v of (r[0] ? r[0].values : [])) out.push({ tableId: d.id, rowId: String(v[0]), label: [v[3] || String(v[1]).split('; ')[0], v[2], v[4] ? i18n.formatDateTime(String(v[4])) : ''].filter(Boolean).join(' · ') });
+          }
+          return out;
+        }
         /** Change some of the camera's values (heading, tilt, eye, fov, x, y). */
         function set(patch) {
           const L = camera.LIMITS;
@@ -253,6 +358,17 @@
             fill();
             parts.push(h('div', { class: 'dm-form-grid' }, which, picture));
           }
+          // The photos placed on the phone, once they are there.
+          const phoneBox = h('div', { class: 'dm-form-grid', 'data-photo-phone-list': '' });
+          parts.push(phoneBox);
+          placedList().then((list) => {
+            if (!list.length || !phoneBox.isConnected) return;
+            const placed = /** @type {any} */ (h('dm-select', { label: t('photo.phone.list'), 'data-photo-placed': '' }));
+            placed.options = [{ value: '', label: t('photo.picture.choose') }].concat(list.map((x, i) => ({ value: String(i), label: x.label })));
+            placed.value = '';
+            placed.addEventListener('change', () => { const x = list[Number(placed.value)]; if (placed.value !== '' && x) openPlaced(x).catch(fail); });
+            replace(phoneBox, placed);
+          }).catch((err) => D.log('photo-place', 'placed', err));
           const p = s.photo;
           if (p) {
             const lens = t('photo.lens.' + p.lens.from, { f35: num(p.lens.f35, 1), fov: num(p.lens.fov, 1) });
@@ -544,8 +660,8 @@
         }
 
         drawAll();
-        return { el, state: s, usePhoto, setStorey, placeAt, aimAt, set, nudge, cameraNow, roomNow, bcfFile, saveIssue, downloadBcf, holds, destroy, get view() { return hd; } };
+        return { el, state: s, usePhoto, openPlaced, placedList, setStorey, placeAt, aimAt, set, nudge, cameraNow, roomNow, bcfFile, saveIssue, downloadBcf, holds, destroy, get view() { return hd; } };
       }
-      return { card, create, FORMS };
+      return { card, create, sendToPhone, plansFor, phoneTables, FORMS };
     });
 })();

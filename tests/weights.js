@@ -40,6 +40,7 @@
     'soka.test.js': 0.4,
     'kontrollera.test.js': 1.2,
     'photo-place.test.js': 1,
+    'photo-phone.test.js': 1,
     'topology.test.js': 0.2,
     'ai-spaces.test.js': 0.0,
     'ifc-class.test.js': 0.2,

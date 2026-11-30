@@ -16,6 +16,11 @@
     const MANIFEST = 'manifest.json';
     const PHOTO_DIR = 'foton/';
     const ID_COLUMN = 'falt_id';
+    /**
+     * The columns of a photo placed on a storey's plan on the phone (PLAN 13), for a form made for a model (`form.photoModel`):
+     * the column, its type and the key of the row's `place` it holds.
+     */
+    const PLACE_COLUMNS = [['vaning', 'text', 'storey'], ['x_m', 'number', 'x'], ['y_m', 'number', 'y'], ['riktning', 'number', 'heading'], ['lutning', 'number', 'tilt'], ['synfalt', 'number', 'fov'], ['riktning_fran', 'text', 'from']];
     /** One package of rows and photos at most; a larger collection travels as several packages. */
     const MAX_PACKAGE_BYTES = 150 * 1024 * 1024;
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
@@ -40,6 +45,7 @@
         out.push({ name: p.lat, type: 'number' }, { name: p.lon, type: 'number' }, { name: 'noggrannhet_m', type: 'number' });
       }
       if (form.photo !== 'off') out.push({ name: 'foto', type: 'text' });
+      if (form.photoModel) for (const [name, type] of PLACE_COLUMNS) out.push({ name, type });
       out.push({ name: 'insamlad', type: 'datetime' }, { name: 'insamlad_av', type: 'text' });
       return out;
     }
@@ -85,7 +91,8 @@
 
     /**
      * Check a row against the form: types, required fields, position and photos. Rules are checked by createChecker.
-     * @param {any} form @param {Record<string, any>} raw @param {{position?: any, photos?: number}} [extras]
+     * @param {any} form @param {Record<string, any>} raw @param {{position?: any, photos?: number, place?: any}} [extras] `place` is
+     *   null when the form has plans and the row has no place on them yet
      * @returns {{ok: boolean, values: Record<string, any>, errors: Record<string, string>}}
      */
     function validate(form, raw, extras = {}) {
@@ -98,6 +105,7 @@
       }
       if (form.position === 'required' && !extras.position) errors.__position = D.t('field.err.position');
       if (form.photo === 'required' && !extras.photos) errors.__photo = D.t('field.err.photo');
+      if (form.plans && extras.place === null) errors.__place = D.t('field.err.place');
       return { ok: !Object.keys(errors).length, values, errors };
     }
 
@@ -142,7 +150,7 @@
 
     /** What a package of rows says about its form; the rules stay behind, the computer has its own. */
     function formSummary(form) {
-      return Object.assign({}, form, { rules: undefined, fields: form.fields.map((f) => ({ name: f.name, type: f.type, label: f.label })) });
+      return Object.assign({}, form, { rules: undefined, plans: undefined, fields: form.fields.map((f) => ({ name: f.name, type: f.type, label: f.label })) });
     }
 
     /**
@@ -223,12 +231,14 @@
         if (name === 'foto') return (row.photos || []).map((x) => x.name).join('; ') || null;
         if (name === 'insamlad') return row.createdAt || null;
         if (name === 'insamlad_av') return manifest.device || null;
+        const placed = form.photoModel ? PLACE_COLUMNS.find((c) => c[0] === name) : null;
+        if (placed) return row.place && row.place[placed[2]] !== undefined ? row.place[placed[2]] : null;
         const v = row.values ? row.values[name] : null;
         return v === undefined ? null : v;
       };
       return { columns, rows: rows.map((row) => columns.map((name) => cell(row, name))) };
     }
 
-    return { FORM_KIND, ROWS_KIND, MANIFEST, PHOTO_DIR, ID_COLUMN, MAX_PACKAGE_BYTES, newId, positionNames, systemColumns, coerce, validate, createChecker, packForm, packRows, batches, readPackage, fromEntries, toTable };
+    return { FORM_KIND, ROWS_KIND, MANIFEST, PHOTO_DIR, ID_COLUMN, PLACE_COLUMNS, MAX_PACKAGE_BYTES, newId, positionNames, systemColumns, coerce, validate, createChecker, packForm, packRows, batches, readPackage, fromEntries, toTable };
   });
 })();
