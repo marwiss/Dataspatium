@@ -200,7 +200,8 @@
       assert.ok(!asked[0].body.querySelector('[data-edit-warnings]'), 'and nothing to warn of');
       assert.equal(asked[0].help, 'cad-bim#öppna-i-freecad-och-bonsai');
       // The step's own entry: another entry may come after it (the save, written a moment later), so it is looked for, not taken last.
-      const entry = (await datasets.log(ds.id)).filter((e) => e.details && e.details.op === 'ifc_edited').slice(-1)[0] || {};
+      // The step's entry is written a moment after the question is answered under load: it is waited for, not read at once.
+      const entry = await waitFor(async () => (await datasets.log(ds.id)).filter((e) => e.details && e.details.op === 'ifc_edited').slice(-1)[0], 8000, 'the step in the history');
       assert.ok(entry.action === 'refresh' && entry.details.op === 'ifc_edited' && entry.details.description === t('editapp.step.description', { app: 'FreeCAD' }), 'in the history, not the recipe');
       assert.ok(!(await recipes.steps(ds.id)).some((x) => x.op === 'ifc_edited'), 'never in the recipe');
       assert.ok((await ifcOps.stepsSinceFetch(ds.id)).steps.includes('ifc_edited'), 'a change of the model\'s own, which a proposal carries');
