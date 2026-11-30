@@ -20,16 +20,8 @@
     const FORMS = ['allman', 'kvarter', 'vatten'];
     const str = (v) => (v === null || v === undefined ? '' : String(v));
 
-    /** The use form of a row (BFS 2020:6: allmän plats, kvartersmark, vattenområde), from the file or its designation. */
-    function formOf(row) {
-      const f = str(row.anvandningsform).toLowerCase();
-      if (/allm/.test(f)) return 'allman';
-      if (/vatten/.test(f)) return 'vatten';
-      if (/kvarter|bygg/.test(f)) return 'kvarter';
-      const code = str(row.beteckning).replace(/[#\d\s]/g, '');
-      if (/^W/.test(code) && row.objekttyp === 'anvandning') return 'vatten';
-      return /^[A-ZÅÄÖ-]{2,}$/.test(code) ? 'allman' : 'kvarter';
-    }
+    /** The use form of a row (BFS 2020:6: allmän plats, kvartersmark, vattenområde): data/plan-geometry's, shared with the check of a building. */
+    const formOf = pg.formOf;
     /** The boundaries a plan has (data/plan-geometry), its rows projected to SWEREF 99 TM when the map has not told them. */
     function lineTypesOf(rows) {
       const { areas } = pg.featuresOf(rows, (p) => geo.wgs84ToSweref(p[0], p[1]));

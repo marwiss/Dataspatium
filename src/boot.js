@@ -636,7 +636,9 @@
       'src/ui/kinds/federated-card.js',
       'src/data/photo-camera.js',
       'src/data/photo-plans.js',
+      'src/data/plan-check.js',
       'src/ui/kinds/photo-place.js',
+      'src/ui/kinds/plan-check-card.js',
       'src/ui/modes/kontrollera.js',
     ] },
     { name: 'analysera', needs: ['bearbeta', 'engines'], scripts: [

@@ -1,0 +1,149 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Tests for a building checked against a detailed plan (data/plan-check, ui/kinds/plan-check-card, F169 d): the model's place from
+ * IfcMapConversion or IfcSite, the footprint as a convex hull, and the checks of placement (kvartersmark, allmän plats, prickmark,
+ * outside the plan), height (over the ground, over the zero plane) and building area, passing and failing; then a small IFC model
+ * with a map conversion checked in Kontrollera's card and shown in the plan's 3D view. Own test data only; nothing is fetched.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function waitFor(fn, timeoutMs = 8000, label = 'condition') {
+    const t0 = performance.now();
+    for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label); await wait(40); }
+  }
+  /** The plan's origin in SWEREF 99 TM. */
+  const E0 = 674000; const N0 = 6580000;
+  /** A rectangle in metres from the origin as a GeoJSON polygon in degrees. */
+  function rect(x0, y0, x1, y1) {
+    const geo = D.require('data/geo');
+    const ll = (x, y) => geo.swerefToWgs84(E0 + x, N0 + y).map((v) => Math.round(v * 1e9) / 1e9);
+    return JSON.stringify({ type: 'Polygon', coordinates: [[ll(x0, y0), ll(x1, y0), ll(x1, y1), ll(x0, y1), ll(x0, y0)]] });
+  }
+  /** The plan: B on kvartersmark (0–60), GATA (60–100), nockhöjd 8 m and byggnadsarea 200 m² in B, prickmark (30–60), +20,0. */
+  const ROWS = () => [
+    { objektid: 'dp', objekttyp: 'planomrade', beteckning: 'DP', geometri: rect(0, 0, 100, 100) },
+    { objektid: 'b', objekttyp: 'anvandning', beteckning: 'B', formulering: 'Bostäder', anvandningsform: 'Kvartersmark', farg: 'gul', geometri: rect(0, 0, 60, 100) },
+    { objektid: 'g', objekttyp: 'anvandning', beteckning: 'GATA', formulering: 'Gata', anvandningsform: 'Allmän plats', geometri: rect(60, 0, 100, 100) },
+    { objektid: 'h', objekttyp: 'egenskap', beteckning: 'h1', formulering: 'Högsta nockhöjd är 8 meter', kategori: 'Höjd på byggnadsverk', varde: '8', vardetyp: 'max', enhet: 'meter', geometri: rect(0, 0, 60, 100) },
+    { objektid: 'e', objekttyp: 'egenskap', beteckning: 'e1', formulering: 'Största byggnadsarea är 200 m²', kategori: 'Utnyttjandegrad', varde: '200', enhet: 'kvadratmeter', geometri: rect(0, 0, 30, 50) },
+    { objektid: 'p', objekttyp: 'egenskap', beteckning: '', formulering: 'Marken får inte förses med byggnad', kategori: 'Begränsning av markens bebyggande', geometri: rect(30, 0, 60, 100) },
+    { objektid: 'z', objekttyp: 'egenskap', beteckning: 'h2', formulering: 'Högsta totalhöjd är +20,0 meter över nollplanet', kategori: 'Höjd på byggnadsverk', varde: '20', enhet: 'meter', geometri: rect(0, 0, 60, 100) },
+  ].map((o) => Object.assign({ objekttyp: '', beteckning: '', formulering: '', katalogreferens: '', kategori: '', underkategori: '', anvandningsform: '', varde: '', vardetyp: '', enhet: '', underkant: null, overkant: null, farg: '' }, o));
+  /** A box's eight corners [x0..x1] × [y0..y1] × [0..h] as flat points. */
+  const box = (x0, y0, x1, y1, h) => [x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y1, 0, x0, y0, h, x1, y0, h, x1, y1, h, x0, y1, h];
+  const place = (z0) => ({ toTM: (x, y) => [E0 + x, N0 + y], z0 });
+  const status = (res, check, id) => { const f = res.findings.find((x) => x.check === check && (!id || (x.rows[0] && x.rows[0].objektid === id))); return f ? f.status : 'none'; };
+
+  test('plan check: the model\'s place from IfcMapConversion (turned and scaled) or IfcSite, and the footprint as a convex hull', async (assert) => {
+    const pc = D.require('data/plan-check');
+    const conv = (a, b, h) => `#1=IFCPROJECTEDCRS('EPSG:3006',$,$,$,$,$,$);\n#2=IFCMAPCONVERSION(#9,#1,${E0}.,${N0}.,${h},${a},${b},1.);`;
+    const p = pc.placementOf(conv('1.', '0.', '12.5'));
+    assert.deepEqual([p.from, p.toTM(3, 4), p.z0], ['map', [E0 + 3, N0 + 4], 12.5], 'eastings and northings plus the model\'s point, and the height of Z = 0');
+    const turned = pc.placementOf(conv('0.', '1.', '$'));
+    const q = turned.toTM(1, 0);
+    assert.ok(Math.abs(q[0] - E0) < 1e-6 && Math.abs(q[1] - (N0 + 1)) < 1e-6 && turned.z0 === null, 'the X axis to the north: ' + q);
+    const site = pc.placementOf("#5=IFCSITE('x',$,'Tomten',$,$,$,$,$,.ELEMENT.,(59,20,0,0),(18,0,0,0),14.,$,$);");
+    const o = site.toTM(0, 0); const geo = D.require('data/geo');
+    const back = geo.swerefToWgs84(o[0], o[1]);
+    assert.ok(site.from === 'site' && site.z0 === 14 && Math.abs(back[0] - 18) < 1e-6 && Math.abs(back[1] - (59 + 20 / 60)) < 1e-6, 'the site\'s latitude, longitude and elevation');
+    assert.equal(pc.placementOf("#5=IFCSITE('x',$,'Tomten',$,$,$,$,$,.ELEMENT.,$,$,$,$,$);"), null, 'no georeference');
+    const hull = pc.hull([[0, 0], [4, 0], [4, 3], [0, 3], [2, 1], [1, 2]]);
+    assert.equal(Math.abs(D.require('data/plan-geometry').ringArea(hull)), 12, 'the hull of a rectangle with points inside');
+    const b = pc.buildingOf(box(10, 10, 22, 18, 9), place(10));
+    assert.deepEqual([b.area, b.height, b.baseAbs, b.topAbs], [96, 9, 10, 19], 'area, height and absolute heights');
+    return 'ok';
+  });
+
+  test('plan check: on kvartersmark, too high, on prickmark, on allmän plats, outside the plan, over the zero plane and the building area, passing and failing', async (assert) => {
+    const pc = D.require('data/plan-check');
+    const rows = ROWS();
+    // In B, 9 m against nockhöjd 8 m, 96 m² against 200 m², +19 against +20.
+    let res = pc.check(pc.buildingOf(box(10, 10, 22, 18, 9), place(10)), rows);
+    assert.deepEqual([status(res, 'use', 'b'), status(res, 'height', 'h'), status(res, 'area', 'e'), status(res, 'absolute', 'z'), status(res, 'prick'), status(res, 'outside')], ['ok', 'fail', 'ok', 'ok', 'none', 'none'], 'too high, the rest passes');
+    const h = res.findings.find((f) => f.check === 'height');
+    assert.deepEqual([h.value, h.limit, h.ground, h.text], [9, 8, 'model', 'h₁ Högsta nockhöjd är 8 meter'], 'the numbers, the ground assumed and the provision');
+    assert.equal(res.ground.from, 'model');
+    // A lower building passes the height; 7 m from a terrain at +5 under a model at +10 is 12 m over the ground and fails.
+    res = pc.check(pc.buildingOf(box(10, 10, 22, 18, 7), place(10)), rows);
+    assert.equal(status(res, 'height', 'h'), 'ok', '7 m passes');
+    res = pc.check(pc.buildingOf(box(10, 10, 22, 18, 7), place(10)), rows, { groundAt: () => 5 });
+    assert.deepEqual([status(res, 'height', 'h'), res.ground.from, res.findings.find((f) => f.check === 'height').value], ['fail', 'terrain', 12], 'counted from the terrain');
+    // Over the zero plane: +21 fails, a model without its height is unknown.
+    res = pc.check(pc.buildingOf(box(10, 10, 22, 18, 7), place(14)), rows);
+    assert.equal(status(res, 'absolute', 'z'), 'fail', '+21 over +20');
+    res = pc.check(pc.buildingOf(box(10, 10, 22, 18, 7), place(null)), rows);
+    assert.equal(status(res, 'absolute', 'z'), 'unknown', 'no height above the sea');
+    // Partly on prickmark.
+    res = pc.check(pc.buildingOf(box(25, 10, 40, 18, 5), place(10)), rows);
+    assert.equal(status(res, 'prick', 'p'), 'fail', 'on prickmark');
+    assert.ok(Math.abs(res.findings.find((f) => f.check === 'prick').share - 2 / 3) < 0.05, 'two thirds on it');
+    // On GATA (allmän plats), and outside the plan.
+    res = pc.check(pc.buildingOf(box(70, 10, 80, 18, 5), place(10)), rows);
+    assert.deepEqual([status(res, 'use', 'g'), res.findings.find((f) => f.check === 'use').form], ['fail', 'allman'], 'on allmän plats');
+    res = pc.check(pc.buildingOf(box(150, 10, 160, 18, 5), place(10)), rows);
+    assert.equal(status(res, 'outside'), 'fail', 'outside the plan');
+    // Too large for e1: 20 × 12 = 240 m² against 200 m².
+    res = pc.check(pc.buildingOf(box(2, 2, 22, 14, 5), place(10)), rows);
+    assert.deepEqual([status(res, 'area', 'e'), res.findings.find((f) => f.check === 'area').value], ['fail', 240], 'the building area');
+    assert.deepEqual(pc.buildingAreaLimit({ formulering: 'Största byggnadsarea är 30 % av fastighetsarean', varde: '', enhet: '' }), { percent: 30 }, 'a share');
+    return 'ok';
+  });
+
+  test('plan check: an IFC model with a map conversion checked in Kontrollera\'s card against a plan of the workspace, and shown on the plan in 3D', async (assert) => {
+    const datasets = D.require('data/datasets');
+    const dsFiles = D.require('data/dataset-files');
+    const plan = D.require('data/plan');
+    const fixtures = D.require('tests/fixtures/ifc');
+    // The test house (walls 0–14 m along X, two storeys, 5.5 m high from its slab at −0.3) placed at E0 + 10, N0 + 10, Z = 0 at +12,0.
+    const text = fixtures.ifcText({ walls: 3 }).replace('ENDSEC;\nEND-ISO-10303-21;', `#990001=IFCPROJECTEDCRS('EPSG:3006',$,$,$,$,$,$);\n#990002=IFCMAPCONVERSION(#1,#990001,${E0 + 10}.,${N0 + 10}.,12.,1.,0.,1.);\nENDSEC;\nEND-ISO-10303-21;`);
+    assert.ok(/IFCMAPCONVERSION/.test(text), 'the map conversion in the file');
+    const root = document.createElement('div');
+    root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
+    document.body.appendChild(root);
+    const made = [];
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root);
+      const meta = await D.require('io/import').run(new File([text], 'provhus.ifc'), { format: 'model' }, null, 'Provhus');
+      made.push(meta.id);
+      const rows = ROWS().map((o) => plan.DP_COLUMNS.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : null) : o[c.name])));
+      const p = await dsFiles.createDataset({ name: 'Provplan', kind: 'plan', columns: plan.DP_COLUMNS, rows, meta: { plan: { slag: 'detaljplan', namn: 'Provplan', crs: 'EPSG:3006' } } });
+      made.push(p.id);
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id) && shell.store.get().datasets.some((d) => d.id === p.id), 5000, 'both in the store');
+      shell.store.set({ selectedId: meta.id });
+      shell.activate('kontrollera');
+      const card = await waitFor(() => root.querySelector('[data-card="plan-check"]'), 20000, 'the card');
+      const sel = /** @type {any} */ (card.querySelector('[data-plancheck-plan]'));
+      sel.value = p.id; sel.dispatchEvent(new Event('change'));
+      /** @type {any} */ (root.querySelector('[data-card="plan-check"] [data-plancheck-run] button')).click();
+      const result = await waitFor(() => root.querySelector('[data-plancheck-result]'), 60000, 'the result');
+      const findings = Array.from(root.querySelectorAll('[data-plancheck-finding]')).map((li) => li.getAttribute('data-plancheck-finding') + ':' + li.getAttribute('data-plancheck-status'));
+      // The house stands in B at +12: about 5.8 m high, under nockhöjd 8 m; its top at about +17.5 under +20.
+      assert.ok(findings.includes('use:ok') && findings.includes('height:ok') && findings.includes('absolute:ok') && !findings.some((f) => /prick|outside/.test(f)), 'passes: ' + findings.join(', '));
+      assert.equal(result.getAttribute('data-plancheck-result'), 'ok');
+      assert.ok(root.querySelector('[data-plancheck-assumption]'), 'the ground assumed from the model, said so');
+      const check = shell.store.get().planCheck;
+      assert.ok(check && check.planId === p.id && check.height > 5 && check.height < 6.5 && check.ring.length >= 4 && !check.failed, 'the building kept for the 3D view: ' + JSON.stringify(check && { h: check.height, n: check.ring.length }));
+      // Visa i planen: the plan map at the provision's area; Visa i 3D: the plan in 3D with the building on it.
+      /** @type {any} */ (root.querySelector('[data-plancheck-show="b"] button')).click();
+      await waitFor(() => shell.store.get().selectedId === p.id && root.querySelector('.dm-plan-view[data-plan-picked="1"]'), 20000, 'the area chosen on the plan map');
+      shell.store.set({ selectedId: meta.id });
+      shell.activate('kontrollera');
+      await waitFor(() => root.querySelector('[data-card="plan-check"]'), 20000, 'the card again');
+      const sel2 = /** @type {any} */ (root.querySelector('[data-plancheck-plan]'));
+      sel2.value = p.id; sel2.dispatchEvent(new Event('change'));
+      /** @type {any} */ (root.querySelector('[data-plancheck-run] button')).click();
+      await waitFor(() => root.querySelector('[data-plancheck-3d] button'), 60000, 'Visa i 3D');
+      /** @type {any} */ (root.querySelector('[data-plancheck-3d] button')).click();
+      await waitFor(() => root.querySelector('.dm-plan-3d[data-plan-3d-building="ok"]'), 30000, 'the building in 3D');
+      return 'ok';
+    } finally {
+      root.remove();
+      for (const id of made) await datasets.remove(id).catch(() => {});
+    }
+  }, 180000);
+})();

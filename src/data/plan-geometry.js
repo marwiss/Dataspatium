@@ -256,6 +256,20 @@
     }
 
     // ---- areas and anchors -----------------------------------------------------------------------------------------------
+    /**
+     * The use form of a row (BFS 2020:6: allmän plats 'allman', kvartersmark 'kvarter', vattenområde 'vatten'), from the file or its
+     * designation: a designation in capitals of two letters or more (GATA, PARK) is allmän plats, W a water area, the rest kvartersmark.
+     * @param {any} row @returns {'allman'|'kvarter'|'vatten'}
+     */
+    function formOf(row) {
+      const f = String(row.anvandningsform || '').toLowerCase();
+      if (/allm/.test(f)) return 'allman';
+      if (/vatten/.test(f)) return 'vatten';
+      if (/kvarter|bygg/.test(f)) return 'kvarter';
+      const code = String(row.beteckning || '').replace(/[#\d\s]/g, '');
+      if (/^W/.test(code) && row.objekttyp === 'anvandning') return 'vatten';
+      return /^[A-ZÅÄÖ-]{2,}$/.test(code) ? 'allman' : 'kvarter';
+    }
     function ringArea(r) { let a = 0; for (let i = 0; i < r.length - 1; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return a / 2; }
     function inRing(x, y, r) {
       let inside = false;
@@ -355,6 +369,6 @@
       return out;
     }
 
-    return { subscript, patternOf, lineSymbolOf, factsOf, kindOf, heightOf, featuresOf, node, insertOnEdges, BIT, LINE_ORDER, typeOf, boundaries, keyOf, ringArea, inRing, inPolygon, distance, pole, extentOf, labelBlocks };
+    return { subscript, formOf, patternOf, lineSymbolOf, factsOf, kindOf, heightOf, featuresOf, node, insertOnEdges, BIT, LINE_ORDER, typeOf, boundaries, keyOf, ringArea, inRing, inPolygon, distance, pole, extentOf, labelBlocks };
   });
 })();

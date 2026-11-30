@@ -159,6 +159,9 @@
         // Inhämta hands over a new detailed plan to draw (Ny detaljplan > Rita planen): the plan opens in edit mode.
         const askedDraw = ctx.store.get().openDrawing;
         if (askedDraw && askedDraw.datasetId === dataset.id) { ctx.store.set({ openDrawing: null }); await editor.begin().catch((err) => shell.log(String((err && err.message) || err), 'error')); if (my !== seq || !slots) return; }
+        // Kontrollera hands over a building checked against the plan: the plan opens in 3D with the building in it.
+        const asked3d = ctx.store.get().openPlan3d;
+        if (asked3d && asked3d === dataset.id) { ctx.store.set({ openPlan3d: null }); if (s.slag === 'detaljplan') s.view = '3d'; }
         await fillLeft(dataset, target);
         if (my !== seq || !slots) return;
         mapEl = h('div', { class: 'dm-map-view dm-plan-view', 'aria-label': t('plan.view') });
@@ -353,7 +356,7 @@
           const def = { basemap: s.basemap, wms: s.wms || undefined, tiles: s.tiles || undefined, custom: { url: '', attribution: '' } };
           const hd = await plan3d.create(mapEl, {
             rows: s.rows, layers: s.layers, hidden: s.hidden, entryOf, basemap: tier.shows('map.basemap') ? def : null, tileFactory: options.tileFactory,
-            box: s.viewBox, label: t('plan.3d.label'), onPick: (rows, opts) => mapPick(rows, opts),
+            box: s.viewBox, label: t('plan.3d.label'), onPick: (rows, opts) => mapPick(rows, opts), groundKey: ds.id, building: checkedBuilding(),
             image: (ground) => basemapChoice.drawView(ground, { load: true }),
           });
           s.viewBox = null;
@@ -399,6 +402,14 @@
           replace(mapEl, h('p', { class: 'dm-error dm-small', text: String((err && err.message) || err) }));
           shell.log(String((err && err.message) || err), 'error');
         }
+      }
+      /**
+       * A building checked against this plan in Kontrollera (data/plan-check, F169 d): its footprint, height and whether a check
+       * failed, for the 3D view; null when none was. @returns {{ring: number[][], height: number, failed: boolean}|null}
+       */
+      function checkedBuilding() {
+        const c = ctx.store.get().planCheck;
+        return c && ds && c.planId === ds.id && Array.isArray(c.ring) ? { ring: c.ring, height: Number(c.height) || 0, failed: !!c.failed } : null;
       }
       /** The chosen areas drawn with a heavy edge in the error colour, above the others. */
       function highlightPicked() {

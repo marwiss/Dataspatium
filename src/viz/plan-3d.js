@@ -57,6 +57,20 @@
       return v > 0 && v < 1000 ? { height: v, absolute: null } : none;
     }
 
+    /** The colours of a building checked against the plan: neutral, and red where a check failed (data colours, as the plan's). */
+    const BUILDING_OK = '#9e9e9e';
+    const BUILDING_FAILED = '#d32f2f';
+    /** The terrain read for a plan in its 3D view, by the plan's key, while the app runs. */
+    const grounds = new Map();
+    /**
+     * The absolute ground height (RH 2000) at a point in degrees from the terrain a plan's 3D view read, or null when it has read
+     * none (it is never fetched for this). @param {string} key @returns {((lon: number, lat: number) => number|null)|null}
+     */
+    function groundOf(key) {
+      const g = grounds.get(key);
+      if (!g) return null;
+      return (lon, lat) => { const p = g.grid.toLocal([lon, lat]); return Math.round((g.base + g.groundAt(p[0], p[1])) * 100) / 100; };
+    }
     /** Web Mercator in metres of a point in degrees. @param {number[]} p [lon, lat] */
     const merc = (p) => [R * p[0] * Math.PI / 180, R * Math.log(Math.tan(Math.PI / 4 + (p[1] * Math.PI / 180) / 2))];
     /**
@@ -116,8 +130,11 @@
      * @param {HTMLElement} el
      * @param {{rows: any[], layers?: any[], hidden?: Set<string>, entryOf?: (row: any) => any, basemap?: any, tileFactory?: Function,
      *   image?: (ground: any) => Promise<any>, onPick?: (rows: any[], opts: {toggle?: boolean}) => void, box?: number[]|null,
-     *   label?: string}} o `box` [west, south, east, north] in degrees, the part of the plan map in view (the same extent); `image`
-     *   lays a picture read for the ground's view (Sweden's orthophoto)
+     *   label?: string, building?: {ring: number[][], height: number, failed: boolean}|null, groundKey?: string}} o `box` [west, south,
+     *   east, north] in degrees, the part of the plan map in view (the same extent); `image` lays a picture read for the ground's view
+     *   (Sweden's orthophoto); `building` a building checked against the plan (data/plan-check: its footprint in degrees and its
+     *   height), drawn as its footprint raised to its height, neutral grey, red when a check failed; `groundKey` names the plan
+     *   whose terrain, once read, the check of a building may use (groundOf)
      */
     async function create(el, o) {
       const THREE = await modelDraw.ensureThree();
@@ -206,6 +223,24 @@
         if (!byRow.has(v.row)) byRow.set(v.row, []);
         byRow.get(v.row).push(item);
       });
+      // ---- a building checked against the plan (F169 d): its footprint raised to its height, on the ground at its middle ----
+      let building = null;
+      if (o.building && Array.isArray(o.building.ring) && o.building.ring.length >= 4 && o.building.height > 0) {
+        const local = o.building.ring.map((p) => grid.toLocal(p));
+        for (const p of local) { box.x0 = Math.min(box.x0, p[0]); box.y0 = Math.min(box.y0, p[1]); box.x1 = Math.max(box.x1, p[0]); box.y1 = Math.max(box.y1, p[1]); }
+        const geometry = new THREE.ExtrudeGeometry(shapeOf([local]), { depth: o.building.height, bevelEnabled: false });
+        const mat = new THREE.MeshLambertMaterial({ color: colour(o.building.failed ? BUILDING_FAILED : BUILDING_OK), transparent: true, opacity: 0.92, side: THREE.DoubleSide });
+        const mesh = new THREE.Mesh(geometry, mat);
+        mesh.renderOrder = 4;
+        const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 25), new THREE.LineBasicMaterial({ color: colour(ink) }));
+        const group = new THREE.Group();
+        group.add(mesh, edges);
+        scene.add(group);
+        const mid = local.slice(0, -1).reduce((m, p) => [m[0] + p[0], m[1] + p[1]], [0, 0]).map((v) => v / (local.length - 1));
+        building = { group, mid };
+        info.maxHeight = Math.max(info.maxHeight, o.building.height);
+        el.setAttribute('data-plan-3d-building', o.building.failed ? 'fail' : 'ok');
+      }
       if (!Number.isFinite(box.x0)) { box.x0 = -100; box.y0 = -100; box.x1 = 100; box.y1 = 100; }
 
       // ---- the ground --------------------------------------------------------------------------------------------------
@@ -409,6 +444,9 @@
           if (it.solid) top = Math.max(top, g + it.v.height);
         }
         info.maxHeight = Math.max(info.maxHeight, top);
+        if (building) building.group.position.z = groundAt(building.mid[0], building.mid[1]);
+        // The terrain stays known for the plan, so that a building checked against it stands on it (data/plan-check).
+        if (o.groundKey) grounds.set(o.groundKey, { grid, base, groundAt });
         info.terrain = { base, relief: Math.max(...z), absolute };
         el.setAttribute('data-plan-3d-terrain', String(Math.round(info.terrain.relief * 10) / 10));
         schedule();
@@ -509,6 +547,6 @@
       } finally { alive = false; map.setTarget(undefined); host.remove(); }
     }
 
-    return { create, heightOf, volumesOf, localGrid, middleOf, groundPicture };
+    return { create, heightOf, volumesOf, localGrid, middleOf, groundPicture, groundOf, BUILDING_OK, BUILDING_FAILED };
   });
 })();

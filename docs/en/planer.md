@@ -200,7 +200,35 @@ Limitations in this step:
   shown flat, and the view says how many there are. A height model of the ground comes in a later step.
 - Other datasets over the plan are shown on the map only.
 - 3D is not available while the plan is being edited, nor for comprehensive plans, which have no heights.
-- Checking a building against the plan comes later, in Check.
+- A building is checked against the plan in Check, see below.
+
+### Check a building against the plan
+
+In Check an IFC model has the card **Check against the detailed plan**. Choose a detailed plan in the workspace and press *Check*:
+
+- **The placement** is read from the model's georeference: IfcMapConversion (easting and northing, direction, scale and height in a
+  SWEREF 99 system), or else IfcSite (latitude, longitude and elevation, with the model's north). A model without a georeference
+  cannot be checked, and the card says so.
+- **The footprint** is the convex hull of the building's parts seen from above (rooms, openings, the site and the terrain do not
+  count). A building with courtyards or wings therefore gets a somewhat larger footprint, which gives rather one finding too many
+  than one too few.
+- **The height** is the highest point of the building's parts. With the model's elevation (IfcMapConversion or IfcSite) it is also a
+  height above sea level (RH 2000, as the plan's heights).
+
+The checks, each *Passes*, *Fails* or *Unknown*, with the provision's text, the numbers and *Show in the plan*:
+
+- **Use:** the building is to stand on kvartersmark, not on a public place or a water area and not outside the plan's uses.
+- **Prickmark:** the land may not have buildings.
+- **Highest height:** the building's height above the ground against the area's highest ridge height, total height or building
+  height. If you have read the terrain in the plan's 3D view the height is counted from the ground there, otherwise from the
+  building's lowest point, and the card says it is an assumption. The app never fetches the terrain for the check.
+- **Height above the zero level:** the building's highest point against a height such as *+20,0*; *Unknown* when the model does not
+  give its height above sea level.
+- **Largest building area:** the part of the footprint in the area against the value in m². A share in per cent is counted on the
+  provision's area, since the property is not in the plan.
+
+A share below one per cent of the footprint counts as the building only touching the border. *Show in 3D* opens the plan in 3D with
+the building as its footprint raised to its height, grey when everything passes and red when some check fails.
 
 ## A digital comprehensive plan: layers, positions and files
 

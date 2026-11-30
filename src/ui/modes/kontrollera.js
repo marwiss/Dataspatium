@@ -10,14 +10,15 @@
  * enclose per storey, open wall ends and the external walls per compass direction, on the button), and the card IFC-klasser (the
  * model against the right IFC class, on the button; decision B-57.2), and the card Grunduppgifter (the basic requirements of the
  * guidance Praxi in the app's own words, on the button), and the card Foto i modellen (a photo of the building placed in the model as a
- * BCF topic with the model drawn from the photo's camera; ui/kinds/photo-place). Other kinds have no checks yet. The inspector shows the chosen finding.
+ * BCF topic with the model drawn from the photo's camera; ui/kinds/photo-place), and the card Pröva mot detaljplanen (the building against a
+ * detailed plan of the workspace: placement, height and building area; ui/kinds/plan-check-card). Other kinds have no checks yet. The inspector shows the chosen finding.
  * A table of findings from Kontrollera med AI also gets, from the tier BIM och GIS, the card Rapport och underhållsplan, whose
  * buttons open the document generator with the table and the template for findings (docgen/findings).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/kontrollera', ['ui/base', 'data/kinds', 'ui/kinds/insight-cards', 'ui/bearbeta/model-compare', 'ui/kinds/federated-card', 'ui/settings/tier', 'ui/kinds/photo-place'], (base, kinds, cards, compareModule, federatedModule, tierUi, photoModule) => {
+  D.define('ui/modes/kontrollera', ['ui/base', 'data/kinds', 'ui/kinds/insight-cards', 'ui/bearbeta/model-compare', 'ui/kinds/federated-card', 'ui/settings/tier', 'ui/kinds/photo-place', 'ui/kinds/plan-check-card'], (base, kinds, cards, compareModule, federatedModule, tierUi, photoModule, planCheckCard) => {
     const { h, t, i18n, replace } = base;
     /** A table with fewer rows than this is checked as soon as it is chosen; a larger one waits for the button. */
     const AUTO_ROWS = 10000;
@@ -273,7 +274,7 @@
         federated = federatedModule.create(ctx, ds, { inspect: (x) => { if (slots) replace(slots.right, x || hint()); } });
         const openBtn = ui.button({ label: t('import.open.bearbeta'), icon: 'box', title: t('kontrollera.model.open.hint'), onClick: () => { store.set({ selectedId: ds.id }); shell.activate('bearbeta'); } });
         replace(slots.center, head(ds, openBtn), h('p', { class: 'dm-help', text: t('kontrollera.model.help') }),
-          h('div', { class: 'dm-stack', 'data-kontrollera-model': '' }, cards.validationCard(ctx, ds), compare.el, federated.el, topologyCard(ds), classCard(ds), basicsCard(ds),
+          h('div', { class: 'dm-stack', 'data-kontrollera-model': '' }, cards.validationCard(ctx, ds), compare.el, federated.el, topologyCard(ds), classCard(ds), basicsCard(ds), planCheckCard.card(ctx, ds),
             photoModule.card(ctx, () => openPhoto(ds), () => { photoModule.sendToPhone(ctx, ds).catch((err) => { shell.log(String((err && err.message) || err), 'error'); ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }); })));
         replace(slots.right, hint());
         // A photo placed on the phone that has just arrived (ui/field/receive) opens placed.

@@ -1,0 +1,155 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * The card *Pröva mot detaljplanen* in Kontrollera for an IFC model (F169 d, PLAN 19): the building checked against a detailed
+ * plan of the workspace, chosen in the card. On the person's press the model's georeference is read from its file, its elements
+ * (rooms, openings, the site and the terrain left out) are read from the 3D view's meshes in the model's own coordinates, and
+ * data/plan-check gives the footprint, the height and the findings. Each finding has its status, the provision's text and the
+ * numbers; *Visa i planen* opens the plan map in Bearbeta at the provision's area, and *Visa i 3D* the plan in 3D with the building
+ * raised on it, red when a check failed. Nothing is fetched: the terrain is used only when the plan's 3D view has read it.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('ui/kinds/plan-check-card', ['ui/base', 'data/datasets', 'data/model', 'data/plan', 'data/plan-catalog', 'data/plan-check', 'data/photo-plans', 'viz/model-draw', 'viz/plan-3d', 'data/geo'], (base, datasets, model, plan, catalog, planCheck, photoPlans, draw, plan3d, geo) => {
+    const { h, t, i18n, replace } = base;
+    /** The kinds of element that are no part of the building's body. */
+    const LEFT_OUT = ['IfcSite', 'IfcSpace', 'IfcOpeningElement', 'IfcGeographicElement', 'IfcAnnotation', 'IfcGrid', 'IfcVirtualElement'];
+    /** The file read for the georeference: the whole up to 64 MB, else its first 16 MB, where exporters write it. */
+    const WHOLE = 64 * 1024 * 1024; const HEAD = 16 * 1024 * 1024;
+    const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const num = (v, d = 1) => i18n.formatNumber(Number(v) || 0, { maximumFractionDigits: d });
+
+    /** The detailed plans of the workspace that the check reads (Swedish ones). @param {any[]} list */
+    const plansIn = (list) => list.filter((d) => d.kind === 'plan' && !(d.plan && d.plan.slag === 'oversiktsplan') && (!d.plan || !d.plan.land || d.plan.land === 'SE'));
+
+    /**
+     * The building of a model dataset: its placement and its points, read for the check. Throws with words a person can act on
+     * when the model has no file or no georeference. @param {string} id @returns {Promise<any>}
+     */
+    async function buildingOf(id) {
+      const file = await model.original(id);
+      if (!file) throw new Error(t('plancheck.err.file'));
+      const bytes = file.bytes.length > WHOLE ? file.bytes.subarray(0, HEAD) : file.bytes;
+      const place = planCheck.placementOf(new TextDecoder('latin1').decode(bytes));
+      if (!place) throw new Error(t('plancheck.err.place'));
+      const meshes = await draw.meshesOf(id);
+      const engine = (await datasets.ensureOpen(id)).engine;
+      const r = await engine.exec('select id, typ from data');
+      const skip = new Set(((r[0] && r[0].values) || []).filter((row) => LEFT_OUT.includes(String(row[1]))).map((row) => Number(row[0])));
+      const toModel = photoPlans.affineOf((p) => draw.toIfc(meshes.coordination, p));
+      const xyz = [];
+      let n = 0;
+      for (const [el, list] of meshes.byElement) {
+        if (skip.has(el)) continue;
+        for (let k = 0; k < list.length; k += 3) {
+          const b = meshes.batches[list[k]];
+          if (!b || b.points) continue;
+          const pos = b.positions; const index = b.index;
+          for (let i = list[k + 1]; i < list[k + 1] + list[k + 2]; i++) {
+            const v = index[i] * 3;
+            const q = toModel(pos[v], pos[v + 1], pos[v + 2]);
+            xyz.push(q[0], q[1], q[2]);
+          }
+          if (++n % 200 === 0) await turn();
+        }
+      }
+      if (!xyz.length) throw new Error(t('plancheck.err.empty'));
+      return Object.assign(planCheck.buildingOf(xyz, place), { from: place.from, crs: place.crs });
+    }
+    /** A plan's rows and the catalogue's entries (their symbols). @param {string} id */
+    async function planOf(id) {
+      const names = (await datasets.columns(id)).map((c) => c.name);
+      const handle = await datasets.ensureOpen(id);
+      const r = await handle.engine.exec(`select ${names.map((n) => '"' + n.replace(/"/g, '""') + '"').join(', ')} from data order by ordning, rowid`);
+      const rows = plan.fromRows(names, r[0] ? r[0].values : []);
+      const cat = await catalog.load().catch(() => null);
+      return { rows, entryOf: (row) => (row.katalogreferens && cat ? cat.byId.get(String(row.katalogreferens).toLowerCase()) || null : null) };
+    }
+    /**
+     * Check a model against a plan: the building, the findings and the ground used. The terrain only when the plan's 3D view has
+     * read it (viz/plan-3d.groundOf), else the model's own lowest point.
+     * @param {string} modelId @param {string} planId
+     */
+    async function run(modelId, planId) {
+      const building = await buildingOf(modelId);
+      const { rows, entryOf } = await planOf(planId);
+      const ground = plan3d.groundOf(planId);
+      const groundAt = ground ? (e, n) => { const ll = geo.swerefToWgs84(e, n); return ground(ll[0], ll[1]); } : null;
+      return Object.assign({ building }, planCheck.check(building, rows, { entryOf, groundAt }));
+    }
+
+    /**
+     * The card. @param {any} ctx shell context @param {any} ds the model @returns {HTMLElement}
+     */
+    function card(ctx, ds) {
+      const { ui, store, shell } = ctx;
+      const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'plan-check' });
+      const st = { busy: false, error: '', result: /** @type {any} */ (null), planId: '' };
+      const plans = () => plansIn(store.get().datasets || []);
+      async function go() {
+        if (st.busy || !st.planId) return;
+        st.busy = true; st.error = ''; st.result = null; drawCard();
+        try {
+          st.result = await run(ds.id, st.planId);
+          const failed = st.result.findings.some((f) => f.status === 'fail');
+          store.set({ planCheck: { planId: st.planId, modelId: ds.id, ring: st.result.building.ringLonLat, height: st.result.building.height, failed } });
+        } catch (err) { st.error = String((err && err.message) || err); D.log('plan-check', err); }
+        st.busy = false; drawCard();
+      }
+      const showInPlan = (row) => { store.set({ selectedId: st.planId, openPlanObject: row ? { datasetId: st.planId, objektid: row.objektid } : null }); shell.activate('bearbeta'); };
+      const show3d = () => { store.set({ selectedId: st.planId, openPlan3d: st.planId }); shell.activate('bearbeta'); };
+      const KIND = { ok: 'ok', fail: 'error', unknown: 'warn' };
+      /** A finding: its status, what was checked, the provision's text and the numbers, and the way to its area. */
+      function finding(f) {
+        const words = {
+          outside: t('plancheck.outside', { share: num(f.share * 100, 0) }),
+          use: t(f.form === 'kvarter' ? 'plancheck.use.ok' : 'plancheck.use.' + f.form, { share: num(f.share * 100, 0) }),
+          prick: t('plancheck.prick', { share: num(f.share * 100, 0) }),
+          height: t('plancheck.height.value', { value: num(f.value), limit: num(f.limit) }) + ' ' + t(f.ground === 'terrain' ? 'plancheck.ground.terrain' : 'plancheck.ground.model'),
+          absolute: f.value === null ? t('plancheck.absolute.unknown', { limit: num(f.limit) }) : t('plancheck.absolute.value', { value: num(f.value), limit: num(f.limit) }),
+          area: t(f.percent === null ? 'plancheck.area.value' : 'plancheck.area.percent', { value: num(f.value, 0), limit: num(f.limit, 0), percent: num(f.percent) }),
+        };
+        return h('li', { class: 'dm-stack-xs', 'data-plancheck-finding': f.check, 'data-plancheck-status': f.status },
+          h('div', { class: 'dm-row-wrap' }, h('dm-badge', { kind: KIND[f.status] || null, text: t('plancheck.status.' + f.status) }), h('strong', { text: t('plancheck.check.' + f.check) })),
+          f.text ? h('p', { class: 'dm-small', text: f.text }) : null,
+          h('p', { class: 'dm-help dm-small', text: words[f.check] || '' }),
+          f.rows && f.rows.length ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('plancheck.show'), icon: 'map', size: 'sm', title: t('plancheck.show.hint'), 'data-plancheck-show': String(f.rows[0].objektid || ''), onClick: () => showInPlan(f.rows[0]) })) : null);
+      }
+      function drawCard() {
+        const list = plans();
+        if (!list.some((p) => p.id === st.planId)) st.planId = list[0] ? list[0].id : '';
+        const sel = /** @type {any} */ (h('dm-select', { label: t('plancheck.plan'), 'data-plancheck-plan': '' }));
+        sel.options = list.map((p) => ({ value: p.id, label: p.name }));
+        sel.value = st.planId;
+        sel.addEventListener('change', () => { st.planId = sel.value; st.result = null; drawCard(); });
+        const r = st.result;
+        const b = r ? r.building : null;
+        const kv = /** @type {any} */ (h('dm-kv'));
+        if (b) kv.items = [
+          { label: t('plancheck.footprint'), value: `${num(b.area, 0)} m²` },
+          { label: t('plancheck.top'), value: b.topAbs !== null ? `+${num(b.topAbs)} (${t('plancheck.height.over', { value: num(b.height) })})` : t('plancheck.height.over', { value: num(b.height) }) },
+          { label: t('plancheck.place'), value: t('plancheck.place.' + b.from) },
+        ];
+        const fails = r ? r.findings.filter((f) => f.status === 'fail').length : 0;
+        replace(el,
+          h('h3', { text: t('plancheck.title') }),
+          h('p', { class: 'dm-help', text: t('plancheck.help') }),
+          list.length ? sel : h('p', { class: 'dm-help dm-small', 'data-plancheck-none': '', text: t('plancheck.noplan') }),
+          list.length ? h('div', { class: 'dm-row-wrap' },
+            ui.button({ label: t('plancheck.run'), icon: 'scan-line', size: 'sm', loading: st.busy, title: t('plancheck.run.hint'), 'data-plancheck-run': '', onClick: go }),
+            r ? ui.button({ label: t('plancheck.show3d'), icon: 'box', size: 'sm', title: t('plancheck.show3d.hint'), 'data-plancheck-3d': '', onClick: show3d }) : null) : null,
+          st.error ? h('p', { class: 'dm-error dm-small', 'data-plancheck-error': '', text: st.error }) : null,
+          r ? h('div', { class: 'dm-stack-sm', 'data-plancheck-result': fails ? 'fail' : 'ok' },
+            h('p', { class: fails ? 'dm-error dm-small' : 'dm-small', text: fails ? t('plancheck.fails', { n: fails }) : t('plancheck.passes') }),
+            kv,
+            r.findings.length ? h('ul', { class: 'dm-stack-sm dm-plancheck-findings' }, r.findings.map(finding)) : h('p', { class: 'dm-help dm-small', text: t('plancheck.nothing') }),
+            r.ground.from === 'model' ? h('p', { class: 'dm-help dm-xs', 'data-plancheck-assumption': '', text: t('plancheck.assume.ground') }) : null,
+            h('p', { class: 'dm-help dm-xs', text: t('plancheck.assume.hull') })) : null);
+      }
+      drawCard();
+      return el;
+    }
+    return { card, run, buildingOf, plansIn, LEFT_OUT };
+  });
+})();

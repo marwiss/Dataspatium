@@ -186,7 +186,7 @@
         if (Math.hypot(a, b) > 0) {
           const crs = byId(conversion[1], 'IFCPROJECTEDCRS');
           const name = crs && crs[0] ? crs[0].replace(/^'|'$/g, '') : '';
-          return { rotation: round(Math.atan2(b, a) / DEG, 6), from: 'map', crs: name, eastings: n(2, 0), northings: n(3, 0), scale: n(7, 1) || 1 };
+          return { rotation: round(Math.atan2(b, a) / DEG, 6), from: 'map', crs: name, eastings: n(2, 0), northings: n(3, 0), height: n(4, null), scale: n(7, 1) || 1 };
         }
       }
       const contexts = [];
