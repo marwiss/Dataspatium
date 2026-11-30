@@ -199,6 +199,46 @@
     return 'ok';
   }, 90000);
 
+  test('plan 3d: Mark ur höjdmodellen lays the ground on the terrain model, the volumes stand on it, and a height over the zero plane becomes a volume', async (assert) => {
+    const ds = await detailed('Plan på höjdmodellen');
+    await D.ensure(['api']);
+    const heights = D.require('api/heights');
+    const realAt = heights.at;
+    const asked = [];
+    // The terrain model stubbed: 30 m in the west, rising 500 m a degree of longitude to the east.
+    heights.at = async (pts) => { asked.push(pts.length); return { heights: pts.map((q) => 30 + (q[0] - 15.19) * 500), tiles: 1 }; };
+    try {
+      await withShell(async (shell) => {
+        const pv = await planView(shell, ds);
+        try {
+          const { view, where } = pv;
+          /** @type {HTMLElement} */ (where.center.querySelector('[data-plan-view-switch] [data-plan-view="3d"] button')).click();
+          const h3 = await waitFor(() => view.plan3d, 15000, 'the 3D view');
+          const el = /** @type {HTMLElement} */ (where.center.querySelector('.dm-plan-3d'));
+          const press = /** @type {HTMLElement} */ (await waitFor(() => el.querySelector('[data-plan-3d-terrain-button] button'), 5000, 'Mark ur höjdmodellen'));
+          assert.equal(asked.length, 0, 'nothing asked before the press');
+          press.click();
+          await waitFor(() => el.hasAttribute('data-plan-3d-terrain'), 8000, 'the ground on the terrain model');
+          assert.equal(asked[0], 48 * 48, 'one grid of heights over the ground');
+          assert.ok(h3.info.terrain.relief > 5, 'a relief: ' + h3.info.terrain.relief);
+          const item = (id) => h3.items.find((x) => x.v.row.objektid === id);
+          const middle = (it) => { const r = it.v.rings[0]; return [r.reduce((s, q) => s + q[0], 0) / r.length, r.reduce((s, q) => s + q[1], 0) / r.length]; };
+          for (const id of ['h1', 'h2', 'b']) { const it = item(id); const m = middle(it); assert.ok(Math.abs(it.group.position.z - h3.groundAt(m[0], m[1])) < 1e-6 && it.group.position.z > 0, id + ' stands on the ground'); }
+          const east = item('h2').group.position.z; const west = item('h1').group.position.z;
+          assert.ok(east > west, 'the ground rises to the east');
+          const z = item('z');
+          assert.ok(z.solid, 'the height over the zero plane is a volume now');
+          z.mesh.geometry.computeBoundingBox();
+          assert.ok(Math.abs(h3.info.terrain.base + z.group.position.z + z.mesh.geometry.boundingBox.max.z - 45) < 0.01, 'up to +45,0');
+          const note = /** @type {HTMLElement} */ (el.querySelector('[data-plan-3d-note]'));
+          assert.ok(note.textContent.includes(t('plan.3d.terrain.absolute', { n: 1 })) && !note.textContent.includes(t('plan.3d.absolute', { n: 1 })), 'the note says so');
+          assert.ok(!el.querySelector('[data-plan-3d-terrain-button]'), 'the button is gone');
+        } finally { pv.close(); }
+      });
+    } finally { heights.at = realAt; }
+    return 'ok';
+  }, 90000);
+
   test('plan 3d: the background map lies on the ground through the plan map\'s own layer, with stubbed tiles; editing keeps the map', async (assert) => {
     const ds = await detailed('Plan i 3D med karta');
     const asked = [];

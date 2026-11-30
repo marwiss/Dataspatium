@@ -360,6 +360,26 @@
           if (my !== seq) { hd.destroy(); return; }
           h3 = hd;
           const note = h('div', { class: 'dm-plan-3d-note', role: 'status', 'data-plan-3d-note': '' }, h('span', { text: t('plan.3d.note', { n: hd.info.volumes }) }), hd.info.absolute ? h('span', { class: 'dm-block', text: t('plan.3d.absolute', { n: hd.info.absolute }) }) : null);
+          // The ground from Lantmäteriet's terrain model, on the person's press only (its consent and key, api/heights).
+          const relief = ui.button({ label: t('plan.3d.terrain'), icon: 'chart-area', size: 'sm', title: t('plan.3d.terrain.hint'), 'data-plan-3d-terrain-button': '',
+            onClick: async () => {
+              relief.disabled = true;
+              try {
+                await D.ensure(['api']);
+                const r = await hd.setTerrain((pts) => D.require('api/heights').at(pts));
+                if (h3 !== hd) return;
+                if (!r.ok) { ui.toast.show(t('plan.3d.terrain.none'), { kind: 'warn' }); relief.disabled = false; return; }
+                lead.textContent = t('plan.3d.terrain.done', { relief: i18n.formatNumber(Math.round(r.relief * 10) / 10), base: i18n.formatNumber(Math.round(r.base * 10) / 10) }) + (r.absolute ? ' ' + t('plan.3d.terrain.absolute', { n: r.absolute }) : '');
+                if (absNote) absNote.remove();
+                relief.remove();
+              } catch (err) {
+                relief.disabled = false;
+                ui.toast.show(String((err && err.message) || err), { kind: 'error' });
+              }
+            } });
+          const lead = /** @type {HTMLElement} */ (note.firstChild);
+          const absNote = hd.info.absolute ? /** @type {HTMLElement} */ (note.children[1]) : null;
+          note.appendChild(h('span', { class: 'dm-block' }, relief));
           mapEl.appendChild(note);
           if (barEl) barEl.actions = Object.assign({}, hd.adapter, { select: () => {}, selectMany, deselect: () => pick([]) });
           symbols = layerList.symbols(s.layers);

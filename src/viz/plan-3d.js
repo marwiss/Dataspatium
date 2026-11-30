@@ -25,6 +25,8 @@
     /** The ground's picture: at most this many pixels a side, and never finer than this many metres a pixel. */
     const GROUND_PX = 2048;
     const GROUND_RES = 0.25;
+    /** The grid of the terrain model's heights over the ground, points a side (at most api/heights' 5000 in all). */
+    const TERRAIN_N = 48;
     /** The opacity of a volume, of a chosen one, and of a property area's film on the ground. */
     const VOLUME_OPACITY = 0.5;
     const PICKED_OPACITY = 0.78;
@@ -210,7 +212,7 @@
       const side = Math.max(box.x1 - box.x0, box.y1 - box.y0, 100);
       const pad = Math.max(side * 0.25, 50);
       const gx0 = box.x0 - pad; const gy0 = box.y0 - pad; const gx1 = box.x1 + pad; const gy1 = box.y1 + pad;
-      const groundGeom = new THREE.PlaneGeometry(gx1 - gx0, gy1 - gy0);
+      let groundGeom = new THREE.PlaneGeometry(gx1 - gx0, gy1 - gy0);
       const groundMat = new THREE.MeshBasicMaterial({ color: colour(tk.grid), side: THREE.DoubleSide });
       const ground = new THREE.Mesh(groundGeom, groundMat);
       ground.position.set((gx0 + gx1) / 2, (gy0 + gy1) / 2, 0);
@@ -351,9 +353,71 @@
         schedule();
       })();
 
+      // ---- the ground's heights (PLAN 19, F169 d) ----------------------------------------------------------------------------
+      let terrain = null;
+      /** The ground's height in the scene (metres over its lowest point) at a local point, bilinear in the grid; 0 without heights. */
+      function groundAt(x, y) {
+        if (!terrain) return 0;
+        const n = terrain.n;
+        const fx = Math.min(n - 1, Math.max(0, (x - gx0) / (gx1 - gx0) * (n - 1)));
+        const fy = Math.min(n - 1, Math.max(0, (gy1 - y) / (gy1 - gy0) * (n - 1)));
+        const i = Math.min(n - 2, Math.floor(fx)); const j = Math.min(n - 2, Math.floor(fy));
+        const u = fx - i; const w = fy - j; const z = terrain.z;
+        return (z[j * n + i] * (1 - u) + z[j * n + i + 1] * u) * (1 - w) + (z[(j + 1) * n + i] * (1 - u) + z[(j + 1) * n + i + 1] * u) * w;
+      }
+      /**
+       * Lay the ground on the terrain model: `sample` gives heights in metres (RH 2000) at points [lon, lat] (api/heights.at), on a
+       * grid of TERRAIN_N × TERRAIN_N over the ground. The ground follows them from its lowest point; each area stands on the ground
+       * at its middle, and an area whose highest height is over the zero plane (+45,0) becomes a volume up to that height. A point
+       * without a height takes the lowest known. @param {(points: number[][]) => Promise<{heights: Array<number|null>}>} sample
+       * @returns {Promise<{ok: boolean, base?: number, relief?: number, absolute?: number}>}
+       */
+      async function setTerrain(sample) {
+        const n = TERRAIN_N; const pts = [];
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) pts.push(grid.toLonLat(gx0 + (gx1 - gx0) * i / (n - 1), gy1 - (gy1 - gy0) * j / (n - 1)));
+        const got = await sample(pts);
+        if (destroyed) return { ok: false };
+        const hs = (got && got.heights) || [];
+        const known = hs.filter((v) => Number.isFinite(v));
+        if (!known.length) return { ok: false };
+        const base = Math.min(...known);
+        const z = pts.map((_p, k) => (Number.isFinite(hs[k]) ? hs[k] - base : 0));
+        terrain = { n, z, base };
+        // PlaneGeometry's vertices run row by row from the top (north) and left to right, as the grid above.
+        const next = new THREE.PlaneGeometry(gx1 - gx0, gy1 - gy0, n - 1, n - 1);
+        const pos = next.attributes.position;
+        for (let k = 0; k < pos.count; k++) pos.setZ(k, z[k]);
+        pos.needsUpdate = true; next.computeVertexNormals();
+        ground.geometry.dispose(); ground.geometry = next; groundGeom = next;
+        let absolute = 0; let top = 0;
+        for (const it of items) {
+          let mx = 0; let my = 0; const ring = it.v.rings[0];
+          for (const p of ring) { mx += p[0]; my += p[1]; }
+          const g = groundAt(mx / ring.length, my / ring.length);
+          it.group.position.z = g;
+          // Over the zero plane: a volume from the ground up to that height, when it is above the ground.
+          if (!it.solid && it.v.absolute !== null && it.v.absolute - base - g > 0.5) {
+            const depth = it.v.absolute - base - g;
+            it.mesh.geometry.dispose(); it.edges.geometry.dispose();
+            it.mesh.geometry = new THREE.ExtrudeGeometry(shapeOf(it.v.rings), { depth, bevelEnabled: false });
+            it.mat.dispose();
+            it.mat = new THREE.MeshLambertMaterial({ color: colour(it.v.color), transparent: true, opacity: VOLUME_OPACITY, depthWrite: false, side: THREE.DoubleSide });
+            it.mesh.material = it.mat; it.mesh.position.z = 0; it.mesh.renderOrder = 2;
+            it.edges.geometry = new THREE.EdgesGeometry(it.mesh.geometry, 25); it.edges.position.z = 0.01;
+            it.solid = true; it.v.height = depth; absolute++; info.volumes++; info.flat--;
+          }
+          if (it.solid) top = Math.max(top, g + it.v.height);
+        }
+        info.maxHeight = Math.max(info.maxHeight, top);
+        info.terrain = { base, relief: Math.max(...z), absolute };
+        el.setAttribute('data-plan-3d-terrain', String(Math.round(info.terrain.relief * 10) / 10));
+        schedule();
+        return { ok: true, base, relief: info.terrain.relief, absolute };
+      }
+
       const handle = {
         kind: 'plan3d', THREE, renderer, scene, camera, controls, info, volumes, items, grid, ready, adapter,
-        fit, viewBox, highlight, setHidden, rowAt, screenOf, resize, redraw: draw,
+        fit, viewBox, highlight, setHidden, rowAt, screenOf, resize, redraw: draw, setTerrain, groundAt,
         /** The scene's height at the top of a row's volume (null when it lies flat). */
         heightOfRow: (row) => { const it = (byRow.get(row) || []).find((x) => x.solid); return it ? it.v.height : null; },
         /** The texture on the ground, or null. */
