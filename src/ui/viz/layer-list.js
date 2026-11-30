@@ -30,7 +30,8 @@
      * @typedef {{mark: Mark, color: string, fill: string|null, dash: string|null, shape: string, weight: number, fillOpacity: number,
      *   colors?: string[], byRow?: (row: any) => (string|null), planMap?: boolean}} LayerSymbol
      * @typedef {{key: string, group: string, groupLabel: string, label: string, count: number, mark: Mark, title?: string,
-     *   symbol?: Partial<LayerSymbol>, categories?: Array<{label: string, color: string}>, rows?: any[], swatch?: () => Element}} LayerInfo
+     *   rowStyle?: (ol: any, row: any, feature: any) => any,
+     *   symbol?: Partial<LayerSymbol>, categories?: Array<{label: string, color: string, swatch?: () => Element}>, rows?: any[], swatch?: () => Element}} LayerInfo
      * `swatch` makes a layer's own swatch for the list (a comprehensive plan's, painted as its map paints it: viz/op-symbols).
      */
 
@@ -182,14 +183,16 @@
      * when it will hold many, above everything drawn before it. A click on a feature tells `onClick` its row (the feature's
      * `row`), the feature, OpenLayers' event (its originalEvent says whether Shift was held) and the layer; `label` gives a
      * feature's tooltip text. @param {any} handle @param {LayerSymbol} sym
-     * @param {{count?: number, onClick?: (row: any, feature: any, e: any, layer: any) => void, label?: (row: any) => string}} [opts]
+     * @param {{count?: number, onClick?: (row: any, feature: any, e: any, layer: any) => void, label?: (row: any) => string,
+     *   rowStyle?: (ol: any, row: any, feature: any) => any}} [opts] `rowStyle` draws each row in a style of its own (a comprehensive
+     *   plan's symbols, ui/bearbeta/plan-layers) instead of the layer's symbol
      * @returns {{layer: any, source: any}}
      */
     function layerFor(handle, sym, opts = {}) {
       const ol = handle.ol;
       const source = new ol.source.Vector();
       const Kind = (opts.count || 0) > olMap.IMAGE_FROM ? ol.layer.VectorImage : ol.layer.Vector;
-      const layer = new Kind({ className: 'dm-ol-layers', source, zIndex: handle.nextZ(), style: (f) => olStyle(ol, sym, f.get('row')) });
+      const layer = new Kind({ className: 'dm-ol-layers', source, zIndex: handle.nextZ(), style: (f) => (opts.rowStyle ? opts.rowStyle(ol, f.get('row'), f) : olStyle(ol, sym, f.get('row'))) });
       if (opts.onClick) layer.set('dmPick', (f, e, l) => opts.onClick(f.get('row'), f, e, l));
       if (opts.label) layer.set('dmLabel', (f) => opts.label(f.get('row')));
       return { layer, source };
@@ -219,7 +222,7 @@
         const features = [];
         for (const row of info.rows || []) { const f = row ? featureOf(handle, row, options.geometryOf(row)) : null; if (f) features.push(f); }
         if (!features.length) continue;
-        const { layer, source } = layerFor(handle, sym, { count: features.length, onClick: options.onClick });
+        const { layer, source } = layerFor(handle, sym, { count: features.length, onClick: options.onClick, rowStyle: info.rowStyle });
         source.addFeatures(features);
         layer.setVisible(!hidden.has(info.key));
         handle.map.addLayer(layer);
@@ -318,7 +321,7 @@
           h('ul', { class: 'dm-map-legend-list' }, ls.map((l) => h('li', { 'data-layer-key': l.key },
             syms.get(l.key) ? swatch(/** @type {LayerSymbol} */ (syms.get(l.key))) : null,
             h('span', { class: 'dm-layer-legend-text' }, h('span', { class: 'dm-truncate', text: l.label }),
-              l.categories && l.categories.length ? h('ul', { class: 'dm-map-legend-list dm-layer-legend-categories' }, l.categories.slice(0, 30).map((c) => h('li', null, h('span', { class: 'dm-map-legend-swatch', style: { background: c.color } }), h('span', { class: 'dm-truncate', text: c.label })))) : null)))))));
+              l.categories && l.categories.length ? h('ul', { class: 'dm-map-legend-list dm-layer-legend-categories' }, l.categories.slice(0, 30).map((c) => h('li', null, c.swatch ? c.swatch() : h('span', { class: 'dm-map-legend-swatch', style: { background: c.color } }), h('span', { class: 'dm-truncate', text: c.label })))) : null)))))));
       }
       /** Bring the latest list and legend in step with `hidden`. */
       function sync() {

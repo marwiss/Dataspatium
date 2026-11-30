@@ -787,10 +787,12 @@
     assert.equal(png.type, 'image/png');
     const pdf = await leaflet.toBlob(chart, 'pdf', { width: 800, height: 480 });
     assert.equal(await pdf.slice(0, 4).text(), '%PDF');
-    // The published page draws on Leaflet's canvas: no pattern, the hatch as a dashed edge, and the legend says so.
+    // The published page hatches as the app does (F166 b): the plan view's tile and shapes as code, the hatch in the data, and the
+    // legend with the exports' hatched swatches; no note of a fallback.
     const html = await leaflet.htmlFor('m-op', chart);
-    assert.ok(!html.includes('url(#') && html.includes('"dashArray"') && html.includes('<h6>'), 'dashed edges and the groups');
-    assert.ok(html.includes(t('map.legend.nohatch').replace(/&/g, '&amp;')), 'the note on hatches');
+    assert.ok(html.includes('function drawTile(') && html.includes('function shapePath(') && html.includes('"hatch":"back"'), 'the hatch drawn by the plan view\'s own tile');
+    assert.ok(/<pattern id="dmphm-op-\d+-\d+"/.test(html) && /fill="url\(#dmphm-op-\d+-\d+\)"/.test(html) && html.includes('<h6>'), 'hatched swatches and the groups in the legend');
+    assert.ok(!/l[äa]tt fyllning|light fill/.test(html), 'no fallback');
     // The live chart (Visualisera, dashboards, presentations) in OpenLayers: the same styles as the plan view.
     const host = document.createElement('div');
     host.style.cssText = 'position:absolute; left:-10000px; top:0; width:640px; height:400px;';
@@ -805,6 +807,69 @@
     } finally { hd.finalize(); host.remove(); }
     return 'ok';
   }, 60000);
+
+  test('op view: a published comprehensive plan hatches on its canvas as the app does, also with some 5 000 areas, and the plan over another map lists and draws the plan view\'s symbols', async (assert) => {
+    const leaflet = D.require('viz/leaflet');
+    const opSymbols = D.require('viz/op-symbols');
+    // A plan of 5 000 areas in a grid: land use, national interests (hatched) and new housing (filled and hatched).
+    const N = 5000; const side = Math.ceil(Math.sqrt(N)); const d = 0.002;
+    const kinds = [{ tema: 'markochvattenanvandning', innehallstyp: 'Bostadsbebyggelse' }, { tema: 'riksintressen', innehallstyp: 'Naturvård' }, { tema: 'markochvattenanvandning', innehallstyp: 'Bostadsbebyggelse', anvandningsstatus: 'Ny' }, { tema: 'markochvattenanvandning', innehallstyp: 'Grönområde' }];
+    const rows = Array.from({ length: N }, (_, i) => {
+      const o = Object.assign({ objektid: 'a-' + i, namn: 'Område ' + i, geometrityp: 'Polygon', geometri: square(13 + (i % side) * d, 55.5 + Math.floor(i / side) * d, d * 0.9) }, kinds[i % kinds.length]);
+      return plan.OP_COLUMNS.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : '') : o[c.name]));
+    });
+    const meta = await dsFiles.createDataset({ name: 'ÖP 5000', kind: 'plan', columns: plan.OP_COLUMNS, rows, files: [], meta: { plan: { slag: 'oversiktsplan', namn: 'ÖP 5000' } } });
+    created.push(meta.id);
+    const ds = await datasets.get(meta.id);
+    const chart = D.require('viz/charts').create('map', ds, ds.name);
+    chart.map = D.require('viz/plan-map').defOf(ds, await datasets.columns(ds.id));
+    let t0 = performance.now();
+    const html = await leaflet.htmlFor('m-big', chart, { height: 480 });
+    const made = performance.now() - t0;
+    assert.ok(made < 20000, 'the page made in ' + Math.round(made) + ' ms');
+    // The page itself, in a frame, with the inlined library: drawn, and the hatch's colour on its canvas.
+    const lib = await leaflet.source();
+    const frame = document.createElement('iframe');
+    frame.style.cssText = 'position:absolute; left:-10000px; top:0; width:900px; height:600px;';
+    document.body.appendChild(frame);
+    const urls = [];
+    try {
+      t0 = performance.now();
+      const loaded = new Promise((resolve) => { frame.onload = resolve; });
+      // As viz/dashboards writes a published page: the library inlined, its closing tags broken.
+      // The frame inherits the test page's policy, which runs no inline script: each of the page's scripts is given to it as a
+      // blob: script instead (the policy allows blob:), the code itself unchanged.
+      const blobbed = (text) => text.replace(/<script>([\s\S]*?)<\/script>/g, (_m, code) => { const u = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })); urls.push(u); return `<script src="${u}"></script>`; });
+      frame.srcdoc = blobbed(`<!doctype html><html><head><meta charset="utf-8"><script>window.dmErrors=[];window.onerror=function(m){window.dmErrors.push(String(m))}</script><style>${lib.css.replace(/<\/style/gi, '<\\/style')}${leaflet.htmlCss()}</style><script>${lib.js.replace(/<\/script/gi, '<\\/script')}</script></head><body>${html}</body></html>`);
+      await loaded;
+      // The frame's first load can be its empty page: the page is read from the frame each time.
+      const canvas = await waitFor(() => frame.contentDocument && frame.contentDocument.querySelector('#m-big canvas'), 20000, 'the canvas').catch((err) => { const w = /** @type {any} */ (frame.contentWindow); throw new Error(err.message + ': ' + (w.dmErrors || []).join(' | ') + ' L=' + typeof w.L + ' url=' + (frame.contentDocument && frame.contentDocument.URL) + ' body=' + (frame.contentDocument && frame.contentDocument.body ? frame.contentDocument.body.innerHTML.slice(0, 200) : '')); });
+      await new Promise((r) => frame.contentWindow.requestAnimationFrame(() => r(undefined)));
+      const drawn = performance.now() - t0;
+      const doc = frame.contentDocument;
+      assert.ok(drawn < 20000, 'the page drawn in ' + Math.round(drawn) + ' ms');
+      const nature = opSymbols.symbolOf({ tema: 'riksintressen', innehallstyp: 'Naturvård' }).hatchColor;
+      const want = [1, 3, 5].map((i) => parseInt(nature.slice(i, i + 2), 16));
+      const px = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+      let hits = 0;
+      for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 200 && Math.abs(px[i] - want[0]) < 12 && Math.abs(px[i + 1] - want[1]) < 12 && Math.abs(px[i + 2] - want[2]) < 12) hits++;
+      assert.ok(hits > 50, 'the hatch\'s lines on the published canvas: ' + hits + ' pixels');
+      assert.ok(doc.querySelector('.dm-map-legend pattern') && doc.querySelector('.dm-map-legend [fill^="url(#"]'), 'the legend\'s hatched swatches');
+      // Over another map (ui/viz/map-overlays): each row in its symbol, the list with the plan view's swatches.
+      const ol = await D.require('viz/ol').ensure();
+      const planLayers = D.require('ui/bearbeta/plan-layers');
+      const layers = planLayers.of(ds.id ? (await D.require('viz/data').fetchRows(ds.id, { fields: plan.OP_COLUMNS.map((c) => c.name), limit: 8 })).rows : [], { slag: 'oversiktsplan', name: ds.name });
+      const nat = layers.flatMap((l) => l.rows).find((r) => r.tema === 'riksintressen');
+      const info = layers.find((l) => l.rows.includes(nat));
+      const st = info.rowStyle(ol, nat, new ol.Feature({ geometry: new ol.geom.Polygon([[[0, 0], [1, 0], [1, 1], [0, 0]]]) }));
+      assert.ok(Array.isArray(st) && st[1].getFill().getColor() instanceof CanvasPattern, 'hatched over another map');
+      const list = layerList.create({ layers: [Object.assign({}, info, { categories: [{ label: 'Naturvård', color: nature, swatch: () => opSymbols.swatch(opSymbols.symbolOf(nat)) }] })], symbols: layerList.symbols([info]), hidden: new Set(), onChange() {} });
+      const legendEl = list.legend();
+      const listEl = list.list();
+      assert.ok(legendEl.querySelector('canvas.dm-op-swatch') && listEl.querySelector('canvas.dm-op-swatch'), 'the plan view\'s swatches in the list and its legend');
+      return `ok (page ${Math.round(made)} ms, drawn ${Math.round(drawn)} ms, ${N} areas)`;
+    } finally { frame.remove(); for (const u of urls) URL.revokeObjectURL(u); }
+  }, 120000);
 
   test('op view: cleanup', async (assert) => {
     for (const id of created) await datasets.remove(id).catch(() => {});

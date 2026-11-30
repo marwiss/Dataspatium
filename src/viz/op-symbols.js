@@ -243,19 +243,26 @@
         tile = document.createElement('canvas');
         const s = Math.max(2, Math.round(TILE * p));
         tile.width = s; tile.height = s;
-        const c = tile.getContext('2d');
-        c.strokeStyle = color; c.fillStyle = color; c.lineWidth = 1.1 * p; c.lineCap = 'square';
-        const line = (x0, y0, x1, y1) => { c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); };
-        if (kind === 'fwd' || kind === 'cross') { line(0, s, s, 0); line(-s / 2, s / 2, s / 2, -s / 2); line(s / 2, s * 1.5, s * 1.5, s / 2); }
-        if (kind === 'back' || kind === 'cross') { line(0, 0, s, s); line(-s / 2, s / 2, s / 2, s * 1.5); line(s / 2, -s / 2, s * 1.5, s / 2); }
-        if (kind === 'horiz') line(0, s / 2, s, s / 2);
-        if (kind === 'vert') line(s / 2, 0, s / 2, s);
-        if (kind === 'dots') { c.beginPath(); c.arc(s / 2, s / 2, 1.2 * p, 0, Math.PI * 2); c.fill(); }
+        drawTile(tile.getContext('2d'), kind, color, s, p);
         tiles.set(k, tile);
       }
       return ctx.createPattern(tile, 'repeat');
     }
-    /** A point's shape as a path at x, y with radius r (circle, square, triangle, diamond). */
+    /**
+     * Draw a hatch's tile, s device pixels a side at pixel ratio p. A standalone function without outer references: the published
+     * page (viz/leaflet.htmlFor) carries its source, so that the page hatches with the very same lines.
+     * @param {CanvasRenderingContext2D} c @param {string} kind @param {string} color @param {number} s @param {number} p
+     */
+    function drawTile(c, kind, color, s, p) {
+      c.strokeStyle = color; c.fillStyle = color; c.lineWidth = 1.1 * p; c.lineCap = 'square';
+      const line = (x0, y0, x1, y1) => { c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); };
+      if (kind === 'fwd' || kind === 'cross') { line(0, s, s, 0); line(-s / 2, s / 2, s / 2, -s / 2); line(s / 2, s * 1.5, s * 1.5, s / 2); }
+      if (kind === 'back' || kind === 'cross') { line(0, 0, s, s); line(-s / 2, s / 2, s / 2, s * 1.5); line(s / 2, -s / 2, s * 1.5, s / 2); }
+      if (kind === 'horiz') line(0, s / 2, s, s / 2);
+      if (kind === 'vert') line(s / 2, 0, s / 2, s);
+      if (kind === 'dots') { c.beginPath(); c.arc(s / 2, s / 2, 1.2 * p, 0, Math.PI * 2); c.fill(); }
+    }
+    /** A point's shape as a path at x, y with radius r (circle, square, triangle, diamond); standalone, the published page carries it. */
     function shapePath(ctx, shape, x, y, r) {
       ctx.beginPath();
       if (shape === 'square') ctx.rect(x - r * 0.85, y - r * 0.85, r * 1.7, r * 1.7);
@@ -397,6 +404,6 @@
       if (shape === 'diamond') return `<polygon points="${n(x)},${n(y - r * 1.1)} ${n(x + r * 1.1)},${n(y)} ${n(x)},${n(y + r * 1.1)} ${n(x - r * 1.1)},${n(y)}" ${attrs}/>`;
       return `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" ${attrs}/>`;
     }
-    return { GROUPS, USE_ORDER, THEME, TILE, POINT_R, groupOf, groupLabel, useOf, isPlanned, symbolOf, markOf, pattern, svgPattern, shapePath, svgShape, paint, swatch, olStyles, legend, rankOf, orderOf, darken, fillOpacity };
+    return { GROUPS, USE_ORDER, THEME, TILE, POINT_R, groupOf, groupLabel, useOf, isPlanned, symbolOf, markOf, pattern, drawTile, svgPattern, shapePath, svgShape, paint, swatch, olStyles, legend, rankOf, orderOf, darken, fillOpacity };
   });
 })();

@@ -300,8 +300,9 @@ symbols*), and the map is drawn with the same fills, hatches, dashed edges and p
 BFS 2024:2 in Visualisera, in dashboards and presentations, in exports as SVG, PNG and PDF, in the plan's map sheet (Export) and
 in the documents' maps. Land and water use is drawn under the other themes and the plan's boundary on top, as in the plan view.
 
-A published page draws the map with Leaflet on a canvas, which cannot hatch. There a hatched area is shown instead with a dashed
-edge in the hatch's colour and a light fill, and the legend says so. A detailed plan is drawn as before.
+A published page (Share > Publish) draws the plan the same way: it hatches with the same patterns as the app, and its legend has
+the same swatches. When the plan is shown over another map in Bearbeta, the list of its layers has the same swatches. A detailed
+plan is drawn as before.
 
 ### The plan description beside the map
 

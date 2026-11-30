@@ -298,8 +298,8 @@ ritas med samma fyllningar, skrafferingar, streckade kanter och punktformer och 
 Visualisera, i dashboards och presentationer, i export som SVG, PNG och PDF, i planens kartblad (Exportera) och i dokumentens
 kartor. Mark- och vattenanvändningen ritas under de andra temana och planens gräns överst, som i planvyn.
 
-En publicerad sida ritar kartan med Leaflet på en canvas, som inte kan skraffera. Där visas en skrafferad yta i stället med
-streckad kant i skrafferingens färg och en ljus fyllning, och teckenförklaringen säger det. En detaljplan ritas som förut.
+Också en publicerad sida (Dela > Publicera) ritar planen så: den skrafferar med samma mönster som appen, och teckenförklaringen
+har samma rutor. Visas planen över en annan karta i Bearbeta har listan över dess lager samma rutor. En detaljplan ritas som förut.
 
 ### Planbeskrivningen bredvid kartan
 

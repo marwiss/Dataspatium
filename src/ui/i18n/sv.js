@@ -3239,7 +3239,6 @@
     'map.attribution.osm': '© OpenStreetMap-bidragsgivare',
     'map.err.nogeometry': 'Datamängden {name} har ingen geometrikolumn och inga koordinatkolumner.',
     'map.legend.empty': '(tomt)',
-    'map.legend.nohatch': 'Skrafferade ytor visas här med streckad kant och ljus fyllning. I appen och i exporterade kartor (SVG, PNG, PDF) är de skrafferade.',
     'map.basemap': 'Bakgrundskarta',
     'map.basemap.none': 'Ingen',
     'map.basemap.osm': 'OpenStreetMap',

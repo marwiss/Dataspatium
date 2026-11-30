@@ -572,6 +572,19 @@
       return out;
     }
     const num = (v) => (Math.round(v * 10) / 10).toString();
+    /**
+     * A comprehensive plan's legend swatch as SVG at sx, sy (22 × 12): an area's fill, hatch and dashed edge, a line, or a point's
+     * shape, as the plan view paints it; a hatch's <pattern> goes into `defs` with an id from `prefix`.
+     * @param {any} op viz/op-symbols @param {any} sym @param {number} sx @param {number} sy @param {string[]} defs @param {string} prefix
+     */
+    function opSwatchSvg(op, sym, sx, sy, defs, prefix) {
+      const dash = sym.dash ? ` stroke-dasharray="${sym.dash.join(' ')}"` : '';
+      if (sym.mark === 'line') return `<line x1="${sx}" y1="${sy + 6}" x2="${sx + 22}" y2="${sy + 6}" stroke="${escAttr(sym.stroke)}" stroke-width="${Math.min(4, sym.width)}"${dash}/>`;
+      if (sym.mark === 'point') return op.svgShape(sym.shape, sx + 11, sy + 6, 5, `fill="${escAttr(sym.fill || sym.stroke)}" stroke="${escAttr(op.darken(sym.stroke, 0.4))}" stroke-width="1"`);
+      let out = `<rect x="${sx}" y="${sy}" width="22" height="12" fill="${sym.fill ? escAttr(sym.fill) : 'none'}" stroke="${escAttr(sym.stroke)}" stroke-width="${Math.min(2.5, Math.max(0.8, sym.width))}"${dash}/>`;
+      if (sym.hatch) { const id = prefix + defs.length; defs.push(op.svgPattern(id, sym.hatch, sym.hatchColor || sym.stroke)); out += `<rect x="${sx}" y="${sy}" width="22" height="12" fill="url(#${id})"/>`; }
+      return out;
+    }
     /** A legend's entries: a layer's own (with a comprehensive plan's group headings), or the layer's name. */
     const legendEntries = (prepared) => prepared.layers.flatMap((l) => (l.legend.length > 1 || (l.legend[0] && l.legend[0].sym) ? l.legend : l.legend.map((e) => Object.assign({}, e, { label: e.label || l.layer.name }))));
     /**
@@ -594,16 +607,7 @@
       const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
       const cut = (s) => (s.length > 38 ? s.slice(0, 37) + '…' : s);
       const defs = [];
-      const swatch = (e, sx, sy) => {
-        const sym = e.sym;
-        if (!sym || !op) return `<rect x="${sx}" y="${sy}" width="12" height="12" rx="2" fill="${escAttr(e.color)}" stroke="${tk.border}"/>`;
-        const dash = sym.dash ? ` stroke-dasharray="${sym.dash.join(' ')}"` : '';
-        if (sym.mark === 'line') return `<line x1="${sx}" y1="${sy + 6}" x2="${sx + 22}" y2="${sy + 6}" stroke="${escAttr(sym.stroke)}" stroke-width="${Math.min(4, sym.width)}"${dash}/>`;
-        if (sym.mark === 'point') return op.svgShape(sym.shape, sx + 11, sy + 6, 5, `fill="${escAttr(sym.fill || sym.stroke)}" stroke="${escAttr(op.darken(sym.stroke, 0.4))}" stroke-width="1"`);
-        let out = `<rect x="${sx}" y="${sy}" width="22" height="12" fill="${sym.fill ? escAttr(sym.fill) : 'none'}" stroke="${escAttr(sym.stroke)}" stroke-width="${Math.min(2.5, Math.max(0.8, sym.width))}"${dash}/>`;
-        if (sym.hatch) { const id = 'dmlh' + defs.length; defs.push(op.svgPattern(id, sym.hatch, sym.hatchColor || sym.stroke)); out += `<rect x="${sx}" y="${sy}" width="22" height="12" fill="url(#${id})"/>`; }
-        return out;
-      };
+      const swatch = (e, sx, sy) => (!e.sym || !op ? `<rect x="${sx}" y="${sy}" width="12" height="12" rx="2" fill="${escAttr(e.color)}" stroke="${tk.border}"/>` : opSwatchSvg(op, e.sym, sx, sy, defs, 'dmlh'));
       const body = rows.map((e, i) => {
         const ry = y + 8 + i * lineH;
         if (e.head) return `<text x="${x + 8}" y="${ry + 10}" font-weight="bold">${esc(cut(e.head))}</text>`;
@@ -729,51 +733,65 @@
       const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
       const data = prepared.layers.map((item) => ({
         type: 'FeatureCollection',
-        features: item.features.map((f) => { const s = publishedStyle(item.styleOf(f.properties || {}, f.geometry), !!def.basemap && def.basemap !== 'none'); const label = item.layer.label ? (f.properties || {})[item.layer.label] : null; return { type: 'Feature', geometry: f.geometry, properties: { __style: s, __label: label === null || label === undefined ? '' : String(label) } }; }),
+        features: item.features.flatMap((f) => {
+          const label = item.layer.label ? (f.properties || {})[item.layer.label] : null;
+          const text = label === null || label === undefined ? '' : String(label);
+          return publishedStyles(item.styleOf(f.properties || {}, f.geometry), !!def.basemap && def.basemap !== 'none').map((st, i, all) => ({ type: 'Feature', geometry: f.geometry, properties: { __style: st, __label: i === all.length - 1 ? text : '' } }));
+        }),
       }));
+      const op = opSymbols();
+      const hatches = data.some((fc) => fc.features.some((f) => f.properties.__style.hatch));
+      const shaped = data.some((fc) => fc.features.some((f) => f.properties.__style.shape));
       // Background maps and imagery from services belong to the tier BIM och GIS (platform/tier), as on screen (tileLayer, overlayLayers).
       const services = tier.shows('map.basemap');
       const src = services && def.basemap && def.basemap !== 'none' ? (orthophotos.isPreset(def.basemap) ? await publishedPreset(def.basemap) : tileSource(def)) : null;
       const tileJs = (s, extra) => (s.wms ? `L.tileLayer.wms(${json(s.url)},${json(tileOptions(s, extra))}).addTo(m);` : `L.tileLayer(${json(s.url)},${json(tileOptions(s, extra))}).addTo(m);`);
       const overlays = services ? (def.layers || []).filter((l) => imagery(l) && l.visible !== false).map((l) => ({ src: overlaySource(l), opacity: l.style && l.style.opacity !== undefined ? l.style.opacity : 0.8 })).filter((o) => o.src) : [];
-      const legend = def.legend === false ? '' : publishedLegend(prepared);
+      const legend = def.legend === false ? '' : publishedLegend(prepared, id);
       const view = def.view && def.view.center && def.view.zoom ? `m.setView(${json(def.view.center)}, ${json(def.view.zoom)});` : `if (b) m.fitBounds(b, {padding: [16, 16], maxZoom: 14}); else m.setView(${json(DEFAULT_VIEW.center)}, ${DEFAULT_VIEW.zoom});`;
       // The label is a dataset's value: the page gives it to Leaflet as a text node, never as a string Leaflet writes as HTML.
       return `<div class="dm-map-wrap"><div id="${escAttr(id)}" class="dm-map" style="height:${heightOf(options.height || def.height)}px"></div>${legend}</div>`
         + `<script>(function(){var m=L.map(${json(id)},{preferCanvas:true});${src ? tileJs(src) : ''}${overlays.map((o) => tileJs(o.src, { opacity: o.opacity })).join('')}`
-        + `var data=${json(data)};var b=null;data.forEach(function(fc){var g=L.geoJSON(fc,{style:function(f){return f.properties.__style},pointToLayer:function(f,ll){return L.circleMarker(ll,f.properties.__style)},onEachFeature:function(f,l){if(f.properties.__label)l.bindTooltip(function(){return document.createTextNode(f.properties.__label)},{sticky:true})}}).addTo(m);var bb=g.getBounds();if(bb.isValid())b=b?b.extend(bb):bb});${view}})();</script>`;
+        // A comprehensive plan's hatches and point shapes: the plan view's own functions (viz/op-symbols drawTile and shapePath)
+        // as their source, filling Leaflet's canvas with the tile's pattern at the screen's pixel ratio. No data in this code.
+        + (hatches && op ? `var R=window.devicePixelRatio||1,T={},dt=${op.drawTile.toString()};function pat(k,c){var key=k+c;if(T[key])return T[key];var s=Math.max(2,Math.round(${op.TILE}*R)),t=document.createElement('canvas');t.width=s;t.height=s;dt(t.getContext('2d'),k,c,s,R);var p=t.getContext('2d').createPattern(t,'repeat');if(p.setTransform&&window.DOMMatrix)p.setTransform(new DOMMatrix().scale(1/R));return T[key]=p}` : '')
+        + (shaped && op ? `var sp=${op.shapePath.toString()};var Shape=L.CircleMarker.extend({_updatePath:function(){var r=this._renderer;if(!r._drawing||this._empty())return;var p=this._point;sp(r._ctx,this.options.shape,p.x,p.y,this._radius);r._fillStroke(r._ctx,this)}});` : '')
+        + `var data=${json(data)};var b=null;data.forEach(function(fc){var g=L.geoJSON(fc,{style:function(f){var s=f.properties.__style;${hatches && op ? 'if(s.hatch){s=L.extend({},s,{fillColor:pat(s.hatch,s.hatchColor),fillOpacity:1})}' : ''}return s},pointToLayer:function(f,ll){var s=f.properties.__style;return ${shaped && op ? 's.shape?new Shape(ll,s):' : ''}L.circleMarker(ll,s)},onEachFeature:function(f,l){if(f.properties.__label)l.bindTooltip(function(){return document.createTextNode(f.properties.__label)},{sticky:true});else if(f.properties.__style.under)l.options.interactive=false}}).addTo(m);var bb=g.getBounds();if(bb.isValid())b=b?b.extend(bb):bb});${view}})();</script>`;
     }
     /**
-     * A feature's style in published HTML, as numbers and colours only. Leaflet draws on a canvas there, which cannot hatch: a
-     * comprehensive plan's hatched area gets its colour as a light fill (or keeps its own) and a dashed edge in the hatch's
-     * colour, and the legend says so (publishedLegend).
-     * @param {any} s styleOf's answer @param {boolean} tiles a background map under the features
+     * A feature's styles in published HTML, as numbers, colours and names only (the page's script turns `hatch` into the plan view's
+     * own pattern): one style, or for a comprehensive plan's hatched area two, the fill under (not clicked) and the hatch with the
+     * edge over it, as viz/op-symbols draws it in the app. A fill is lighter over a background map, as in the app.
+     * @param {any} s styleOf's answer @param {boolean} tiles a background map under the features @returns {any[]}
      */
-    function publishedStyle(s, tiles) {
+    function publishedStyles(s, tiles) {
       const out = { color: s.color, fillColor: s.fillColor, weight: s.weight, opacity: s.opacity, fillOpacity: s.fillOpacity, radius: s.radius };
-      if (!s.opSym) return out;
+      if (!s.opSym) return [out];
+      const op = opSymbols();
+      const color = (c) => (/^#[0-9a-f]{6}$/i.test(String(c)) ? c : '#000000');
       if (s.dashArray) out.dashArray = String(s.dashArray).replace(/[^0-9. ]/g, '');
-      if (s.fillOpacity > 0 && tiles) out.fillOpacity = 0.65;
-      if (s.hatch) {
-        out.color = s.hatchColor || s.color; out.dashArray = out.dashArray || '6 4'; out.weight = Math.max(1.5, s.weight);
-        if (!(s.fillOpacity > 0)) { out.fillColor = s.hatchColor || s.color; out.fillOpacity = 0.15; }
-      }
-      return out;
+      if (s.fillOpacity > 0 && tiles) out.fillOpacity = op ? op.fillOpacity(true) : 0.65;
+      if (s.opSym.mark === 'point') return [Object.assign(out, { shape: String(s.shape || 'circle').replace(/[^a-z]/g, ''), color: color(op ? op.darken(s.color, 0.4) : s.color), weight: 1, fillOpacity: 1, dashArray: null })];
+      if (!s.hatch || s.opSym.mark !== 'polygon') return [out];
+      const hatch = Object.assign({}, out, { hatch: String(s.hatch).replace(/[^a-z]/g, ''), hatchColor: color(s.hatchColor || s.color), fillOpacity: 1 });
+      if (!(s.fillOpacity > 0)) return [hatch];
+      return [Object.assign({}, out, { stroke: false, under: true }), hatch];
     }
-    /** The legend in published HTML: entries with their swatch, a comprehensive plan's groups as headings and the note on hatches. */
-    function publishedLegend(prepared) {
+    /** The legend in published HTML: entries with the exports' swatches (hatch, dash, shape) and a comprehensive plan's groups as headings. */
+    function publishedLegend(prepared, mapId) {
       const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-      const out = []; let group = null; let hatched = false; let n = 0;
+      const op = opSymbols();
+      const prefix = 'dmph' + String(mapId || '').replace(/[^\w-]/g, '') + '-';
+      const out = []; let group = null; let n = 0;
       for (const e of legendEntries(prepared)) {
         if (n++ >= 32) break;
         if (e.group && e.group !== group) { group = e.group; out.push(`<h6>${esc(e.group)}</h6>`); }
-        const sym = e.sym || null;
-        if (sym && sym.hatch) hatched = true;
-        const border = sym ? `;border-color:${escAttr(sym.stroke)}${sym.dash || sym.hatch ? ';border-style:dashed' : ''}` : '';
-        const bg = sym && !sym.fill ? (sym.hatch ? escAttr(sym.hatchColor || sym.stroke) + ';opacity:.45' : 'transparent') : escAttr(e.color);
-        out.push(`<div><span style="background:${bg}${border}"></span>${esc(e.label)}</div>`);
+        if (e.sym && op) {
+          const defs = [];
+          const body = opSwatchSvg(op, e.sym, 1, 1, defs, prefix + n + '-');
+          out.push(`<div><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true">${defs.length ? `<defs>${defs.join('')}</defs>` : ''}${body}</svg>${esc(e.label)}</div>`);
+        } else out.push(`<div><span style="background:${escAttr(e.color)}"></span>${esc(e.label)}</div>`);
       }
-      if (hatched) out.push(`<p>${esc(D.t('map.legend.nohatch'))}</p>`);
       return `<div class="dm-map-legend">${out.join('')}</div>`;
     }
     /**
@@ -788,7 +806,7 @@
     }
     /** CSS for maps in standalone HTML (the library's stylesheet is inlined separately). */
     function htmlCss() {
-      return '.dm-map{width:100%;border-radius:6px;overflow:hidden}.dm-map-wrap{position:relative}.dm-map-legend{position:absolute;right:12px;top:12px;z-index:800;background:rgba(255,255,255,.92);padding:6px 10px;border-radius:4px;font-size:12px;box-shadow:0 1px 4px rgba(0,0,0,.2)}.dm-map-legend div{display:flex;align-items:center;gap:6px;line-height:18px}.dm-map-legend span{display:inline-block;width:12px;height:12px;border-radius:2px;border:1px solid rgba(0,0,0,.2)}.dm-map-legend h6{margin:6px 0 2px;font-size:12px}.dm-map-legend p{margin:4px 0 0;max-width:22em;font-size:11px;opacity:.8}';
+      return '.dm-map{width:100%;border-radius:6px;overflow:hidden}.dm-map-wrap{position:relative}.dm-map-legend{position:absolute;right:12px;top:12px;z-index:800;background:rgba(255,255,255,.92);padding:6px 10px;border-radius:4px;font-size:12px;box-shadow:0 1px 4px rgba(0,0,0,.2)}.dm-map-legend div{display:flex;align-items:center;gap:6px;line-height:18px}.dm-map-legend span{display:inline-block;width:12px;height:12px;border-radius:2px;border:1px solid rgba(0,0,0,.2)}.dm-map-legend h6{margin:6px 0 2px;font-size:12px}.dm-map-legend svg{flex:none}';
     }
 
     /**
@@ -828,6 +846,6 @@
       return nums.some((c) => /^(lon|long|lng|longitude|longitud|lon_wgs84|longitude_wgs84)$/i.test(c.name)) && nums.some((c) => /^(lat|latitude|latitud|lat_wgs84|latitude_wgs84)$/i.test(c.name));
     }
 
-    return { BASEMAPS, OSM, MAX_ROWS, GRID_RESOLUTIONS, GRID_ORIGIN, basemapLayer: tileLayer, overlayLayers, source, geometryColumn, coordinateColumns, mappable, mapDefault, drawable, drawableByValues, layerFor, boundaryLayer, wmsLayer, wmsSource, wmsLayers, tilesLayer, tilesSource, rasterLayer, rasterAttribution, rasterImages, defaultMap, styling, swatchColor, featuresOf, prepare, opStyling, opSymbols, publishedStyle, tileSource, toBlob, thumbnail, drawSvg, drawPng, heightOf, tableSvg, htmlFor, htmlCss, project };
+    return { BASEMAPS, OSM, MAX_ROWS, GRID_RESOLUTIONS, GRID_ORIGIN, basemapLayer: tileLayer, overlayLayers, source, geometryColumn, coordinateColumns, mappable, mapDefault, drawable, drawableByValues, layerFor, boundaryLayer, wmsLayer, wmsSource, wmsLayers, tilesLayer, tilesSource, rasterLayer, rasterAttribution, rasterImages, defaultMap, styling, swatchColor, featuresOf, prepare, opStyling, opSymbols, publishedStyles, tileSource, toBlob, thumbnail, drawSvg, drawPng, heightOf, tableSvg, htmlFor, htmlCss, project };
   });
 })();

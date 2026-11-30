@@ -3217,7 +3217,6 @@
     'map.attribution.osm': '© OpenStreetMap contributors',
     'map.err.nogeometry': 'The dataset {name} has no geometry column and no coordinate columns.',
     'map.legend.empty': '(empty)',
-    'map.legend.nohatch': 'Hatched areas are shown here with a dashed edge and a light fill. In the app and in exported maps (SVG, PNG, PDF) they are hatched.',
     'map.basemap': 'Background map',
     'map.basemap.none': 'None',
     'map.basemap.osm': 'OpenStreetMap',

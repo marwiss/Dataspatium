@@ -274,10 +274,17 @@
           return { group: g.group, info: {
             key: host.dataset.id + SEP + 'own' + SEP + i, group: host.dataset.id, groupLabel: host.dataset.name, label: g.layer.name || host.dataset.name,
             count: g.count, mark, symbol: { mark, color, fill: mark === 'line' || !(fillOpacity > 0) ? null : leaflet.swatchColor(g.layer) || color, fillOpacity, weight: 1.5 },
-            categories: legend.length > 1 ? legend.map((e) => ({ label: e.label, color: e.color })) : undefined,
+            categories: legend.length > 1 ? legend.map((e) => ({ label: e.label, color: e.color, swatch: opSwatch(e) })) : undefined,
+            // A comprehensive plan's map lists the plan view's own swatch, as everywhere it is drawn (viz/op-symbols).
+            swatch: opSwatch(legend[0]),
           } };
         });
         return host.listed;
+      }
+      /** The swatch of a comprehensive plan's legend entry (viz/op-symbols, as the plan view paints it), or undefined. */
+      function opSwatch(e) {
+        const op = e && e.sym ? leaflet.opSymbols() : null;
+        return op ? () => op.swatch(e.sym, 24, 14) : undefined;
       }
       /**
        * The symbols of the overlays' layers: their palette colours go on after the map's own (its `hostLayers`, or one colour per

@@ -297,7 +297,6 @@
     'plotly.link.body': 'The link in the chart leads out of the app to {host}. Open it only if you trust the site. Do you want to open it in a new tab?',
     'plotly.link.address': 'Address',
     'plotly.link.open': 'Open the link',
-    'map.legend.nohatch': 'Hatched areas are shown here with a dashed edge and a light fill. In the app and in exported maps (SVG, PNG, PDF) they are hatched.',
     'map.colorby.op': 'The comprehensive plan\'s symbols',
     'overlay.show': 'Show on the map: {name}',
     'overlay.show.hint': 'Shows {name} on the map over this dataset',
