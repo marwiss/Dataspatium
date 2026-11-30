@@ -189,7 +189,9 @@ before anything is sent. It fetches the files of the base version and of the lat
 IFC Three-Way Merge (formerly IfcMerge), by the same rules as the server's merge: the instances are matched on their STEP ids, changes to different attributes of
 the same instance go together, both sides' new members of the same relationship are kept, and the owner history is decided
 automatically. Your new instances get ids above the highest id the model has ever had, so that no old id comes back, and the
-comments on them come along. When it merges, the merged file becomes the model here, as a step you can undo, and the proposal is made
+comments on them come along. When your model was written anew with new ids, for example exported again from a modelling program,
+its records are first paired with the base version, as the server does. When it merges, the merged file becomes the model here,
+as a step you can undo, and the proposal is made
 against the latest version and goes through the review as usual. When it conflicts, Dela shows the conflicts before anything is sent,
 in the same form as the server's: the key (GlobalId and the attribute's name in the schema, such as `ObjectType`, otherwise the STEP
 id; in the header the record and the attribute, such as `FILE_DESCRIPTION.description`), the base's, your and the latest version's

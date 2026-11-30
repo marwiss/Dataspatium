@@ -79,10 +79,37 @@
           msg[SIDES[i]] = null;
           report(0.2 * (i + 1));
         }
-        var r = self.Ifc3Way.merge(models[0], models[1], models[2], { idFloor: msg.idFloor || 0, chunks: true });
+        var floor = msg.idFloor || 0;
+        var r = self.Ifc3Way.merge(models[0], models[1], models[2], { idFloor: floor, chunks: true });
+        // A side written anew (a new export: its GlobalIds at other ids, rules 9.5) is aligned to base and merged again (rules 14),
+        // as Dataregium does with an upload. Merge and align leave their input models unchanged, so the parsed models serve again.
+        var aligned = null;
+        var whole = r.ok ? [] : r.conflicts.filter(function (c) { return c.kind === 'file' && c.section === 'data' && (c.ours === 'rewritten' || c.theirs === 'rewritten'); });
+        var onOurs = whole.some(function (c) { return c.ours === 'rewritten'; });
+        var onTheirs = whole.some(function (c) { return c.theirs === 'rewritten'; });
+        // Only ours, as the server aligns only the upload: theirs (the latest version, or the model in the app) keeps its ids.
+        if (msg.align !== false && whole.length && whole.length === r.conflicts.length && onOurs && !onTheirs) {
+          report(0.7);
+          var k = 1;
+          var a = self.Ifc3Way.align(models[0], models[k], { asModel: true, withMap: true, idFloor: floor });
+          models[k] = a.model;
+          r = self.Ifc3Way.merge(models[0], models[1], models[2], { idFloor: floor, chunks: true });
+          var sum = function (g) { var s = 0; for (var key in g || {}) s += Number(g[key]) || 0; return s; };
+          aligned = { side: SIDES[k], paired: sum(a.stats.pairs), unpaired: sum(a.stats.unpaired), blocked: sum(a.stats.blocked) };
+          if (onOurs) {
+            // Ours' own ids through the alignment and the merge's renumbering: [original id, final id] for each record that moved.
+            var after = new Map(r.renumbered.map(function (p) { return [p[0], p[1]]; }));
+            var moved = [];
+            for (var j = 0; j < a.map.length; j++) {
+              var to = after.has(a.map[j][1]) ? after.get(a.map[j][1]) : a.map[j][1];
+              if (to !== a.map[j][0]) moved.push([a.map[j][0], to]);
+            }
+            r.renumbered = moved;
+          }
+        }
         report(0.8);
         var bytes = r.ok && r.chunks ? joined(r.chunks) : null;
-        var result = { ok: r.ok, bytes: bytes ? bytes.buffer : null, renumbered: r.renumbered, stats: r.stats,
+        var result = { ok: r.ok, bytes: bytes ? bytes.buffer : null, renumbered: r.renumbered, stats: r.stats, aligned: aligned,
           conflicts: r.conflicts.map(function (c) { return readable(c, models); }), resolved: r.resolved.map(function (c) { return readable(c, models); }) };
         self.postMessage({ id: msg.id, ok: true, result: result }, bytes ? [bytes.buffer] : []);
       }).catch(function (err) {
@@ -114,7 +141,7 @@
     }
 
     /**
-     * @param {ArrayBuffer[]} buffers base, ours, theirs @param {{idFloor?: number, signal?: AbortSignal, onProgress?: (share: number) => void}} options
+     * @param {ArrayBuffer[]} buffers base, ours, theirs @param {{idFloor?: number, signal?: AbortSignal, onProgress?: (share: number) => void, align?: boolean}} options
      * @returns {Promise<any>}
      */
     function run(buffers, options) {
@@ -133,12 +160,12 @@
           end();
           if (!m.ok) { reject(failure(m)); return; }
           const r = m.result;
-          resolve({ ok: !!r.ok, bytes: r.bytes ? new Uint8Array(r.bytes) : null, conflicts: r.conflicts || [], resolved: r.resolved || [], renumbered: r.renumbered || [], stats: r.stats || {} });
+          resolve({ ok: !!r.ok, bytes: r.bytes ? new Uint8Array(r.bytes) : null, conflicts: r.conflicts || [], resolved: r.resolved || [], renumbered: r.renumbered || [], stats: r.stats || {}, aligned: r.aligned || null });
         };
         worker.onerror = (ev) => { if (over) return; end(); reject(failure({ error: (ev && ev.message) || 'worker' })); };
         const floor = Math.floor(Number(options.idFloor) || 0);
         const encodings = options.encodings && typeof options.encodings === 'object' ? options.encodings : null;
-        worker.postMessage({ id: 1, base: buffers[0], ours: buffers[1], theirs: buffers[2], idFloor: floor > 0 ? floor : 0, encodings }, Array.from(new Set(buffers)));
+        worker.postMessage({ id: 1, base: buffers[0], ours: buffers[1], theirs: buffers[2], idFloor: floor > 0 ? floor : 0, encodings, align: options.align !== false }, Array.from(new Set(buffers)));
       });
     }
 
@@ -152,8 +179,11 @@
      * @param {{idFloor?: number, signal?: AbortSignal, onProgress?: (share: number) => void, transfer?: boolean, encodings?: {base?: string, ours?: string, theirs?: string}}} [options]
      *   idFloor: the highest id any earlier version had, so that no new id is one of those; encodings: a file's encoding instead of
      *   the one the script decides (its rules 2.6); `stats.encodings` says what each file was read as, and `stats.reencoded` how many
-     *   strings were written again (raw characters as \X2\ in an output of edition 1 or 2)
-     * @returns {Promise<{ok: boolean, bytes: Uint8Array|null, conflicts: any[], resolved: any[], renumbered: number[][], stats: any}>}
+     *   strings were written again (raw characters as \X2\ in an output of edition 1 or 2). Ours written anew (a new export with
+     *   new ids, the conflict `rewritten` on the whole file) is aligned to base and merged again (IFC Three-Way Merge's rules 14),
+     *   unless `align: false`; `aligned` then says which side and how many records were paired, could not be or were blocked, and
+     *   `renumbered` maps ours' own ids to their final ones. A record may still be missing from the result (theirs deleted it).
+     * @returns {Promise<{ok: boolean, bytes: Uint8Array|null, conflicts: any[], resolved: any[], renumbered: number[][], stats: any, aligned: {side: string, paired: number, unpaired: number, blocked: number}|null}>}
      */
     function merge(baseBytes, oursBytes, theirsBytes, options = {}) {
       const give = !!options.transfer;

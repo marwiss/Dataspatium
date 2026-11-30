@@ -57,6 +57,20 @@
     return 'ok';
   });
 
+  test('ifc merge: a side written anew is aligned to base and merged again, as the corpus says; without align it is a conflict on the file', async (assert) => {
+    const c = corpus.cases['56-align-written-anew'];
+    assert.ok(c && c.align === 'ours', 'the corpus case of a new export');
+    const r = await run('56-align-written-anew');
+    assert.ok(r.ok && r.conflicts.length === 0, 'merged after the alignment: ' + JSON.stringify(r.conflicts).slice(0, 200));
+    assert.equal(dec.decode(r.bytes), corpus.files[c.expectedFile], 'the corpus\' expected.ifc');
+    const sum = (g) => Object.values(g).reduce((s, v) => s + v, 0);
+    assert.deepEqual(r.aligned, { side: 'ours', paired: sum(c.alignStats.pairs), unpaired: sum(c.alignStats.unpaired), blocked: sum(c.alignStats.blocked) }, 'which side was aligned and how');
+    assert.ok(r.renumbered.length > 0 && r.renumbered.every((p) => p[0] !== p[1]), 'ours\' own ids to their final ones, the moved only');
+    const off = await run('56-align-written-anew', { align: false });
+    assert.ok(!off.ok && off.conflicts.length === 1 && off.conflicts[0].kind === 'file' && off.conflicts[0].ours === 'rewritten' && off.aligned === null, 'align: false leaves the conflict on the file');
+    return 'ok';
+  });
+
   test('ifc merge: a clean merge in the worker gives the corpus\' bytes, its renumbering and the floor for the next merge, with progress, and the worker ends', async (assert) => {
     const shares = [];
     const r = await run('01-add-wall-each-side', { onProgress: (p) => shares.push(p) });

@@ -453,7 +453,12 @@ Innan filen lämnas till programmet skriver appen in id-vakten (se [Ändra med A
 högsta som modellen har haft, så att programmet numrerar nya instanser över alla id som modellen har haft. På det som kommer tillbaka
 prövar appen id:na mot modellen, och frågan varnar när nya instanser har fått id som modellen redan har haft (IFC Three-Way Merge läser dem som
 ändringar av det som togs bort), när ett id har fått ett annat GlobalId eller inget, när filen har tappat vakten (appen minns det
-högsta id:t ändå) och när modellen har ändrats i appen under tiden (den nya versionen ersätter då de ändringarna).
+högsta id:t ändå).
+
+Har modellen ändrats i appen under tiden slår appen ihop programmets sparning med ändringarna i appen med IFC Three-Way Merge, från
+filen som programmet senast hade, och frågan säger det. Modellen i appen behåller sina id, och programmets nya instanser får id över
+alla som modellen har haft. Har programmet skrivit filen på nytt med nya id paras dess poster först med filen det fick. Krockar
+ändringarna, eller går de inte att slå ihop, säger frågan det, och den nya versionen ersätter då ändringarna i appen.
 
 Ett förslag till CDE:n eller GitHub skickar du sedan som vanligt under Dela: genom granskningen, och när servern har fått en nyare
 version sammanfogar appen först med IFC Three-Way Merge. Bryggan startar bara de två programmen, utan skal, och appen kan aldrig ange ett program,
@@ -478,7 +483,7 @@ vanliga tabellformaten för `data`. Diagram av modeller exporteras som PNG, SVG 
   ska installeras från PyPI i FreeCAD:s användarmapp (den som Addon Manager använder) och öppnar sedan modellen. Bara paket på en
   fast lista installeras så; annat går till FreeCAD:s egen uppdatering. Byten av namn sparas, men FreeCAD 1.0.1 skriver ett fel om
   egenskapen Name i rapportvyn. Öppnas inte modellen i programmet, öppna filen där för hand ur bryggans arbetsmapp; sparningarna följs ändå.
-  Redigeringar följs bara medan sidan är öppen, och ändras modellen i appen under tiden ersätter den nya versionen de ändringarna.
+  Redigeringar följs bara medan sidan är öppen. Ändringar i appen under tiden slås ihop med programmets sparning när de inte krockar.
 - DXF läses i två dimensioner. DWG måste först sparas som DXF.
 
 ## Ny modell

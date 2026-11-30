@@ -108,7 +108,9 @@
       const st = await bridge.editStart(app, out.name, out.bytes, { styles: out.styles });
       const meta = await datasets.get(ds.id);
       const s = { ctx, kind, out, datasetId: ds.id, name: ds.name, app, id: String(st.id), path: String(st.path || ''), state: 'open', closedBy: null, saves: 0, handled: 0,
-        mtime: null, size: 0, asking: false, paused: false, error: '', timer: 0, updatedAt: meta ? meta.updatedAt : null, guarded: out.guarded };
+        mtime: null, size: 0, asking: false, paused: false, error: '', timer: 0, updatedAt: meta ? meta.updatedAt : null, guarded: out.guarded,
+        // The file the program has now: the base of a merge with what changes in the app meanwhile.
+        base: out.bytes };
       update(s, st);
       s.handled = s.saves;
       sessions.set(ds.id, s);
@@ -137,7 +139,15 @@
         const meta = await datasets.get(s.datasetId);
         if (!meta) { forget(s); return false; }
         const warnings = found.warnings.slice();
-        if (s.updatedAt && meta.updatedAt !== s.updatedAt) warnings.unshift(tk(s.kind, 'editapp.warn.changed', { name: meta.name }));
+        const changed = !!(s.updatedAt && meta.updatedAt !== s.updatedAt);
+        // Changed in the app meanwhile: a model is merged with the program's save, so that neither side's changes are lost (PLAN 21).
+        let merged = null;
+        if (changed && s.kind.module.mergeWith && s.base) {
+          try { merged = await s.kind.module.mergeWith(s.datasetId, s.base, file.bytes); } catch (err) { D.log('edit', 'the merge with the app\'s changes failed', err); merged = { ok: false, conflicts: [], failed: String((err && err.message) || err) }; }
+        }
+        if (merged && merged.ok) warnings.unshift(t('editapp.merge.ok', { name: meta.name, app: appName(s.app) }) + (merged.aligned ? ' ' + t('editapp.merge.aligned', { n: i18n.formatNumber(merged.aligned.paired) }) : ''));
+        else if (merged) warnings.unshift(t(merged.conflicts.length ? 'editapp.merge.conflicts' : 'editapp.merge.failed', { name: meta.name, n: merged.conflicts.length }));
+        else if (changed) warnings.unshift(tk(s.kind, 'editapp.warn.changed', { name: meta.name }));
         const when = file.mtime ? i18n.formatDateTime(file.mtime) : '–';
         const counts = found.after !== undefined ? { after: i18n.formatNumber(found.after), before: i18n.formatNumber(found.before) } : {};
         const lead = tk(s.kind, 'editapp.ask.text', Object.assign({ app: appName(s.app), n: file.saves, size: i18n.formatBytes(file.size), when, name: meta.name }, counts));
@@ -150,7 +160,11 @@
           actions: [{ label: t('editapp.ask.no'), value: false }, { label: t('editapp.ask.yes'), variant: 'primary', value: true, primary: true }],
         });
         if (yes !== true) return false;
-        const after = await s.kind.module.adopt(s.datasetId, file.bytes, { app: s.app, saves: file.saves, out: s.out });
+        const useMerge = !!(merged && merged.ok && merged.bytes);
+        const after = await s.kind.module.adopt(s.datasetId, useMerge ? merged.bytes : file.bytes, { app: s.app, saves: file.saves, out: s.out,
+          maxId: useMerge && merged.stats ? merged.stats.maxId : 0 });
+        // The program's save is what it has now, so it is the base of the next merge.
+        s.base = file.bytes;
         s.updatedAt = after ? after.updatedAt : null;
         s.ctx.ui.toast.show(t('editapp.taken', { name: meta.name, app: appName(s.app) }), { kind: 'ok' });
         return true;

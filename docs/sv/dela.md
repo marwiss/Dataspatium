@@ -185,7 +185,9 @@ Har servern fått en nyare version sedan modellen hämtades, sammanfogar appen f
 något skickas. Den hämtar basversionens och den senaste versionens filer och slår ihop dem i webbläsaren med IFC Three-Way Merge (tidigare IfcMerge), efter samma
 regler som serverns sammanfogning: instanserna matchas på sitt STEP-id, ändringar av olika attribut i samma instans går ihop, båda
 sidornas nya medlemmar i samma samband behålls, och ägarhistoriken avgörs automatiskt. Dina nya instanser får id över det högsta id
-modellen någonsin haft, så att inget gammalt id kommer tillbaka, och kommentarerna på dem följer med. Går det ihop blir den
+modellen någonsin haft, så att inget gammalt id kommer tillbaka, och kommentarerna på dem följer med. Är din modell skriven på nytt
+med nya id, till exempel exporterad på nytt ur ett modelleringsprogram, paras dess poster först med basversionen, som servern gör.
+Går det ihop blir den
 sammanfogade filen modellen här, som ett steg du kan ångra, och förslaget görs mot den senaste versionen och går genom granskningen
 som vanligt. Krockar det visar Dela krockarna innan något skickas, i samma form som serverns: nyckeln (GlobalId och attributets namn
 i schemat, till exempel `ObjectType`, annars STEP-id; i filhuvudet posten och attributet, till exempel `FILE_DESCRIPTION.description`),

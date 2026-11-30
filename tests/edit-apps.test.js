@@ -215,12 +215,21 @@
       srv.save(s.id, enc.encode(first.replace("'Vägg 1.2'", "'Vägg två'")));
       await waitFor(() => asked.length === 2 && !s.asking, 8000, 'the second question');
       const warned = asked[1].body.querySelector('[data-edit-warnings]');
-      assert.ok(warned && textOf(warned).includes(t('editapp.warn.changed', { name: ds.name })), 'the model changed in the app meanwhile');
+      assert.ok(warned && textOf(warned).includes(t('editapp.merge.ok', { name: ds.name, app: 'FreeCAD' })), 'the model changed in the app meanwhile: merged with the save (PLAN 21)');
       await wait(150);
       assert.equal(asked.length, 2, 'a no is not asked again until the next save');
       assert.equal(await fileOf(ds.id), own, 'and leaves the model');
       el = editApps.panel(ctx, ds);
       assert.ok(textOf(el).includes(t('editapp.state.saves', { n: 2 })) && el.querySelector('[data-edit-take]'), 'saved twice, and the latest can be taken in');
+      // Ta in senaste sparningen, and a yes: the app's change (the undo, Vägg 1.1 again) and the program's (Vägg två) are both kept.
+      answers.push(true);
+      const take = /** @type {HTMLElement} */ (el.querySelector('[data-edit-take] button') || el.querySelector('[data-edit-take]'));
+      take.click();
+      await waitFor(() => asked.length === 3 && !s.asking, 8000, 'asked again on Ta in senaste sparningen');
+      const names2 = async () => { const h2 = await datasets.ensureOpen(ds.id); return (await h2.engine.exec("select namn from data where typ = 'IfcWall' order by id"))[0].values.map((v) => v[0]); };
+      await waitFor(async () => (await names2()).includes('Vägg två'), 8000, 'the merge taken in: ' + JSON.stringify(s.error));
+      const both = await names2();
+      assert.ok(both.includes('Vägg 1.1') && both.includes('Vägg två') && !both.includes('Vägg ett'), 'the undo in the app and the rename in the program are both kept: ' + JSON.stringify(both));
       // The program ends: the edit says so; Avsluta redigeringen closes it in the bridge.
       srv.end(s.id);
       await waitFor(() => s.state === 'closed', 8000, 'the program closed');

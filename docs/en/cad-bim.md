@@ -467,8 +467,13 @@ Before the file goes to the program, the app writes the id guard into it (see [C
 highest id is below the highest the model has had, so that the program numbers new instances above every id the model has had. On
 what comes back the app checks the ids against the model, and the question warns when new instances have got ids the model has
 already had (IFC Three-Way Merge reads them as changes of what was deleted), when an id has got a different GlobalId or none, when the file has
-lost the guard (the app remembers the highest id anyway) and when the model has changed in the app meanwhile (the new version then
-replaces those changes).
+lost the guard (the app remembers the highest id anyway).
+
+When the model has changed in the app meanwhile, the app merges the program's save with the changes in the app with IFC Three-Way
+Merge, from the file the program last had, and the question says so. The model in the app keeps its ids, and the program's new
+instances get ids above every id the model has had. When the program wrote the file anew with new ids, its records are first paired
+with the file it was given. When the changes conflict, or cannot be merged, the question says so, and the new version then
+replaces the changes in the app.
 
 You then send a proposal to the CDE or GitHub as usual under Dela: through the review, and when the server has a newer version the
 app first merges with IFC Three-Way Merge. The bridge starts only the two programs, without a shell, and the app can never name a program, a
@@ -493,8 +498,8 @@ addition to the usual table formats for `data`. Charts of models are exported as
   one package is to be installed from PyPI in FreeCAD's user folder (the one its Addon Manager uses), and then opens the model.
   Only packages on a fixed list are installed so; anything else goes to FreeCAD's own update. Renames are saved, but FreeCAD 1.0.1
   writes an error about the property Name in its report view. If the model does not open in the program, open the file there by hand from the bridge's work folder; the
-  saves are followed all the same. Edits are followed only while the page is open, and when the model is changed in the app
-  meanwhile, the new version replaces those changes.
+  saves are followed all the same. Edits are followed only while the page is open. Changes in the app meanwhile are merged with
+  the program's save when they do not conflict.
 - DXF is read in two dimensions. DWG must first be saved as DXF.
 
 ## New model
