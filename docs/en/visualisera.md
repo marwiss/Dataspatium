@@ -124,6 +124,11 @@ the manifest. The PowerPoint format gives a single presentation with one slide p
 ## Maps
 Besides the choropleth and point maps below there is the chart kind **Map**: a map view with several layers, a background map and zoom, drawn with OpenLayers (the export and published HTML are drawn as before). It is described in [kartor.md](kartor.md).
 
+Under a map view, a graph and a 3D model is the **view bar**, the same narrow row as in Process. It shows only what the view can do:
+the map pans, zooms and fits to all; the graph can also *Choose*, *Choose with a rectangle* and *Clear the choice*; the model can
+also be rotated, and the camera the bar leaves is kept in the chart (*Fit to all* forgets it). The keys work when the view has
+focus: the arrows, + and −, F, R and Shift+R, B and Esc. A chart from the chart builder, D3, R or Python has no view bar.
+
 Two chart types draw maps, both without a map server: **Map** (choropleth: areas coloured by a value) and **Point
 map** (points at coordinates, with size and colour by values). Municipality and region boundaries for Sweden,
 Denmark, Norway and Finland ship with the app, so a map of their municipalities or regions needs no download.

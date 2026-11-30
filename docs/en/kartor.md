@@ -32,6 +32,9 @@ If the coordinates are in another system than SWEREF 99 TM, you choose it when y
 
 ## The map in Process
 
+The map, the layers of a geodata set, the graph and the plan map share one head: the kind's icon, the dataset's name, the badges
+and the toolbar, and under the view the same narrow view bar. The bar shows only the tools the view can use.
+
 The map shows the dataset's features in the app's colour. At the top are the dataset's name and the toolbar, the map fills the
 rest of the work area, and at the bottom is the slim bar with pan, zoom, *Fit to all* and *Clear the choice* (the arrows, + and −,
 F and Esc while the map has focus). Zoom with the wheel or the buttons, pan by dragging (the scale bar at the bottom left gives the
@@ -112,6 +115,9 @@ The values can also be filled in in the table. The drawing tools apply to layers
 the tier BIM and GIS, as the map view does.
 
 ## Map views in Visualise
+
+Under the map view is the same view bar as in Process: pan, zoom, *Fit to all* and *Clear the choice* (with the arrows, + and −, F
+and Esc when the map has focus). The map does not turn, so the bar has no buttons to rotate.
 
 *New chart → Map* creates a map view with the selected dataset as its first layer. The settings on the left:
 

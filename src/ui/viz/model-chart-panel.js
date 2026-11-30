@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/viz/model-chart-panel', ['ui/base', 'ui/basic', 'viz/model-draw', 'data/model', 'data/datasets'], (base, basic, draw, model, datasets) => {
+  D.define('ui/viz/model-chart-panel', ['ui/base', 'ui/basic', 'viz/model-draw', 'data/model', 'data/datasets', 'ui/view-bar'], (base, basic, draw, model, datasets, viewBar) => {
     const { h, t, i18n, replace } = base;
     const select = basic.select;
 
@@ -23,13 +23,18 @@
       const side = h('div', { class: 'dm-viz-side dm-stack' });
       const preview = h('div', { class: 'dm-chart-preview dm-model-host dm-model-preview' });
       const info = h('p', { class: 'dm-help' });
-      replace(el, side, h('div', { class: 'dm-viz-main' }, preview, info));
+      // The view bar under the model (dm-view-bar, PLAN 19), wired to viz/model-draw's adapter.
+      preview.tabIndex = 0;
+      preview.addEventListener('pointerdown', () => { if (document.activeElement !== preview) preview.focus({ preventScroll: true }); });
+      const bar = viewBar.create({ actions: {}, target: preview, label: t('viewbar.label'), state: () => ({ mode: '', chosen: 0 }) });
+      replace(el, side, h('div', { class: 'dm-viz-main' }, preview, bar, info));
       let handle = null; let seq = 0; let meta = null; let models = [];
       const changed = () => options.onChange(def);
 
       async function drawNow() {
         const my = ++seq;
         if (handle) { handle.destroy(); handle = null; }
+        bar.actions = {};
         if (!def.datasetId) { replace(preview, h('p', { class: 'dm-help', text: t('model.chart.pick') })); return; }
         meta = await datasets.get(def.datasetId);
         if (my !== seq) return;
@@ -53,6 +58,9 @@
           if (my !== seq) { hd.destroy(); return; }
           preview.querySelector('dm-progress')?.remove();
           handle = hd;
+          // The camera is part of the chart: a step of the bar keeps the view as a drag does, Anpassa till allt forgets it.
+          const keep = (id, fn) => () => { const r = fn(); requestAnimationFrame(() => { if (handle !== hd) return; def.view = id === 'fit' ? null : hd.view(); changed(); }); return r; };
+          bar.actions = Object.fromEntries(Object.entries(hd.adapter || {}).map(([id, fn]) => [id, keep(id, fn)]));
           info.textContent = `${t('model.field.triangles')}: ${i18n.formatNumber(hd.info.triangles)}`;
           // The camera is part of the chart: it is kept when the user looks around.
           hd.renderer.domElement.addEventListener('pointerup', () => { def.view = hd.view(); changed(); });

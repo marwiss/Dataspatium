@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/viz/map-panel', ['ui/base', 'ui/basic', 'viz/leaflet', 'viz/ol-map', 'data/datasets', 'data/boundaries', 'data/kinds', 'ui/viz/basemap-choice', 'ui/viz/tiles-dialog', 'platform/tier'], (base, basic, leaflet, olMap, datasets, boundaries, kinds, basemapChoice, tilesDialog, tier) => {
+  D.define('ui/viz/map-panel', ['ui/base', 'ui/basic', 'viz/leaflet', 'viz/ol-map', 'data/datasets', 'data/boundaries', 'data/kinds', 'ui/viz/basemap-choice', 'ui/viz/tiles-dialog', 'platform/tier', 'ui/view-bar'], (base, basic, leaflet, olMap, datasets, boundaries, kinds, basemapChoice, tilesDialog, tier, viewBar) => {
     const { h, t, i18n, replace } = base;
     const MODES = ['none', 'category', 'graduated'];
     /** A comprehensive plan's own symbols (viz/op-symbols), offered where a layer has them (a saved plan map, PLAN 23 b). */
@@ -46,7 +46,11 @@
       const side = h('div', { class: 'dm-viz-side dm-stack' });
       const preview = h('div', { class: 'dm-chart-preview dm-map-preview' });
       const info = h('p', { class: 'dm-help' });
-      const main = h('div', { class: 'dm-viz-main' }, preview, info);
+      // The view bar under the map (dm-view-bar, PLAN 19): pan, zoom and fit to all through viz/ol-map's adapter, and Avmarkera.
+      preview.tabIndex = 0;
+      preview.addEventListener('pointerdown', () => { if (document.activeElement !== preview) preview.focus({ preventScroll: true }); });
+      const bar = viewBar.create({ actions: {}, target: preview, label: t('viewbar.label'), state: () => ({ mode: '', chosen: selected ? 1 : 0 }) });
+      const main = h('div', { class: 'dm-viz-main' }, preview, bar, info);
       replace(el, side, main);
       let handle = null; let seq = 0; let timer = 0; let selected = null; let legend = [];
       /** @type {Map<string, Promise<any[]>>} */
@@ -72,12 +76,14 @@
       async function draw() {
         const my = ++seq;
         if (handle) { handle.finalize(); handle = null; }
+        bar.actions = {};
         preview.replaceChildren();
         preview.classList.add('dm-rendering');
         try {
-          const hd = await olMap.create(preview, chart, { sized: true, onSelect: (sel) => { selected = sel; if (options.onInspect) options.onInspect(); } });
+          const hd = await olMap.create(preview, chart, { sized: true, onSelect: (sel) => { selected = sel; bar.sync(); if (options.onInspect) options.onInspect(); } });
           if (my !== seq) { hd.finalize(); return; }
           handle = hd; legend = hd.legend;
+          bar.actions = Object.assign({}, hd.adapter, { deselect: () => { selected = null; bar.sync(); if (options.onInspect) options.onInspect(); } });
           const parts = [t('viz.rows.used', { rows: i18n.formatNumber(hd.info.rows), total: i18n.formatNumber(hd.info.total) })];
           if (hd.info.truncated) parts.push(t('map.truncated', { n: i18n.formatNumber(Math.max(...def.layers.map((l) => l.maxRows || leaflet.MAX_ROWS))) }));
           if (hd.info.basemapDenied) parts.push(t('map.basemap.denied'));

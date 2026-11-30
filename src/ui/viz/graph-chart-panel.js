@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/viz/graph-chart-panel', ['ui/base', 'ui/basic', 'viz/graph-draw', 'data/graph', 'data/datasets', 'viz/export'], (base, basic, draw, graph, datasets, vizExport) => {
+  D.define('ui/viz/graph-chart-panel', ['ui/base', 'ui/basic', 'viz/graph-draw', 'data/graph', 'data/datasets', 'viz/export', 'ui/view-bar'], (base, basic, draw, graph, datasets, vizExport, viewBar) => {
     const { h, t, i18n, replace } = base;
 
     const select = basic.select;
@@ -26,7 +26,11 @@
       const side = h('div', { class: 'dm-viz-side dm-stack' });
       const preview = h('div', { class: 'dm-chart-preview dm-graph-view dm-graph-preview' });
       const info = h('p', { class: 'dm-help' });
-      replace(el, side, h('div', { class: 'dm-viz-main' }, preview, info));
+      // The view bar under the graph (dm-view-bar, PLAN 19), wired to viz/graph-draw's adapter as in Bearbeta.
+      preview.tabIndex = 0;
+      preview.addEventListener('pointerdown', () => { if (document.activeElement !== preview) preview.focus({ preventScroll: true }); });
+      const bar = viewBar.create({ actions: {}, target: preview, state: () => ({ mode: handle && handle.boxMode && handle.boxMode() ? 'box' : 'select', chosen: selected ? 1 : 0 }) });
+      replace(el, side, h('div', { class: 'dm-viz-main' }, preview, bar, info));
       let handle = null; let seq = 0; let timer = 0; let selected = null; let search = ''; let hits = [];
       let graphs = [];
       datasets.list().then((list) => { graphs = list.filter((d) => d.kind === 'graph'); renderSide(); }).catch(() => {});
@@ -36,12 +40,14 @@
       async function drawNow() {
         const my = ++seq;
         if (handle) { handle.destroy(); handle = null; }
+        bar.actions = {};
         if (!def.datasetId) { replace(preview, h('p', { class: 'dm-help', text: t('graph.chart.pick') })); return; }
         preview.replaceChildren();
         try {
-          const hd = await draw.render(preview, def, { onSelect: (sel) => { selected = sel; if (options.onInspect) options.onInspect(); }, onFocus: (ids) => { def.focus = ids; def.mode = 'focus'; changed(); } });
+          const hd = await draw.render(preview, def, { onSelect: (sel) => { selected = sel; bar.sync(); if (options.onInspect) options.onInspect(); }, onFocus: (ids) => { def.focus = ids; def.mode = 'focus'; changed(); } });
           if (my !== seq) { hd.destroy(); return; }
           handle = hd;
+          bar.actions = hd.adapter || {};
           info.textContent = `${t('graph.nodes.n', { n: i18n.formatNumber(hd.info.nodes || 0) })} · ${t('graph.edges.n', { n: i18n.formatNumber(hd.info.edges || 0) })}`;
           if (options.onInspect) options.onInspect();
         } catch (err) { replace(preview, h('p', { class: 'dm-error', text: String((err && err.message) || err) })); options.log(String((err && err.message) || err), 'error'); }

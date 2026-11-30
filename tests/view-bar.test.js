@@ -164,4 +164,103 @@
       draw.clearCache();
     }
   }, 120000);
+
+  test('view bar: the geodata layers view and the map view share the plan map\'s head', async (assert) => {
+    const head = viewBar.head({ icon: 'map', title: 'Lager', badges: ['3 rader', { kind: 'accent', text: 'EPSG:3006' }, null], actions: [document.createElement('button'), null], attrs: { class: 'x-own', 'data-own-head': '' }, titleClass: 'x-title' });
+    assert.ok(head.matches('.dm-view-head.x-own[data-own-head]'), 'the head with its own class and attribute');
+    assert.ok(head.querySelector('h1.dm-view-title.x-title > svg, h1.dm-view-title.x-title > span'), 'the title with its icon');
+    assert.deepEqual(Array.from(head.querySelectorAll('dm-badge')).map((b) => b.getAttribute('kind') || b.textContent), ['3 rader', 'accent'], 'the badges, empty ones left out');
+    assert.equal(head.querySelectorAll('.dm-toolbar.dm-view-actions > button').length, 1, 'the row of actions');
+    const body = document.createElement('div'); const bar = viewBar.create({ actions: { fit() {} } });
+    const frame = viewBar.frame({ head, between: [null], body, bar, attrs: { 'data-x-frame': '' } });
+    assert.deepEqual(Array.from(frame.children), [head, body, bar], 'the frame: head, view, bar');
+    assert.ok(frame.matches('.dm-view-frame[data-x-frame]'));
+    // The layers of a geodata set (ui/bearbeta/layers-view) in that frame.
+    const datasets = D.require('data/datasets');
+    let meta = null;
+    try {
+      await withApp(async (shell, root) => {
+        meta = await datasets.create({ name: 'Vyradslager', columns: [{ name: 'namn', type: 'text' }, { name: 'geometry', type: 'text' }], rows: [['Ruta', JSON.stringify({ type: 'Polygon', coordinates: [[[17, 59], [17.5, 59], [17.5, 59.5], [17, 59.5], [17, 59]]] })]] });
+        await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 5000, 'dataset in the store');
+        shell.activate('bearbeta');
+        shell.store.set({ selectedId: meta.id });
+        const own = await waitFor(() => root.querySelector('.dm-center > .dm-view-frame[data-map-frame], .dm-center > .dm-view-frame[data-layers-frame]'), 20000, 'the map frame');
+        assert.ok(own.querySelector(':scope > .dm-view-head > h1.dm-view-title dm-badge') && own.querySelector(':scope > .dm-view-head > .dm-view-actions'), 'the head as on the plan map');
+        const mapBar = await barIn(root, '.dm-center > .dm-view-frame > dm-view-bar');
+        assert.deepEqual(toolsOf(mapBar).slice(0, 7), ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit'], 'the bar under it');
+        assert.ok(!toolsOf(mapBar).includes('rotate'), 'no turn on a map (F146 b)');
+      });
+    } finally { if (meta) await datasets.remove(meta.id).catch(() => {}); }
+    return 'ok';
+  }, 60000);
+
+  test('view bar: Visualisera\'s map, graph and model have the bar under the view, with the tools each can do, and the tools act', async (assert) => {
+    const datasets = D.require('data/datasets');
+    const charts = D.require('viz/charts');
+    const created = [];
+    const mount = document.createElement('div');
+    mount.style.cssText = 'position:fixed; left:0; top:0; width:1000px; height:800px; z-index:9000; background:white;';
+    document.body.appendChild(mount);
+    let panel = null;
+    const open = (p) => { panel = p; mount.replaceChildren(p.el); return p; };
+    const close = () => { if (panel) panel.destroy(); panel = null; mount.replaceChildren(); };
+    try {
+      // The map: pan, zoom and fit, Avmarkera; no turn (F146 b).
+      const geo = await datasets.create({ name: 'Vyrad i Visualisera', columns: [{ name: 'namn', type: 'text' }, { name: 'geometry', type: 'text' }], rows: [['Ruta', JSON.stringify({ type: 'Polygon', coordinates: [[[17, 59], [17.5, 59], [17.5, 59.5], [17, 59.5], [17, 59]]] })]] });
+      created.push(geo.id);
+      const mapChart = charts.create('map', geo, 'Vyradskarta');
+      mapChart.map = D.require('viz/leaflet').defaultMap(await datasets.columns(geo.id), geo);
+      mapChart.map.basemap = 'none'; mapChart.map.height = 300;
+      open(D.require('ui/viz/map-panel').create({ chart: mapChart, columns: await datasets.columns(geo.id), onChange() {}, log() {}, onInspect() {} }));
+      const live = await waitFor(() => { const m = /** @type {any} */ (mount.querySelector('.dm-map-preview.dm-ol')); return m && m._dmMap ? m : null; }, 8000, 'the live map');
+      let bar = await barIn(mount, '.dm-viz-main > dm-view-bar');
+      assert.equal(bar.previousElementSibling, live, 'the bar right under the map');
+      assert.deepEqual(toolsOf(bar), ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'deselect'], 'the map\'s tools');
+      assert.ok(clearOff(bar), 'Avmarkera off with nothing chosen');
+      const zoom = live._dmMap.getView().getZoom();
+      press(bar, 'zoomIn');
+      await waitFor(() => live._dmMap.getView().getZoom() > zoom + 0.5, 3000, 'Zooma in zooms in');
+      const center = live._dmMap.getView().getCenter()[0];
+      key(live, 'ArrowRight');
+      await waitFor(() => live._dmMap.getView().getCenter()[0] > center, 3000, 'the right arrow in the map looks right');
+      close();
+      // The graph: Cytoscape with the rectangle, no turn.
+      const g = { directed: true, nodes: [{ id: 'a', label: 'Rum', name: 'A' }, { id: 'b', label: 'Rum', name: 'B' }, { id: 'c', label: 'Dorr', name: 'C' }], edges: [{ id: 'e1', source: 'a', target: 'c', type: 'GENOM' }, { id: 'e2', source: 'b', target: 'c', type: 'GENOM' }] };
+      const gm = await D.require('data/graph').createGraphDataset({ name: 'Vyradsgraf i Visualisera', graph: g, source: { kind: 'test' } });
+      created.push(gm.id);
+      open(D.require('ui/viz/graph-chart-panel').create({ chart: charts.create('graph', gm, 'Vyradsgraf'), onChange() {}, log() {}, onInspect() {} }));
+      const view = /** @type {any} */ (await waitFor(() => { const v = /** @type {any} */ (mount.querySelector('.dm-graph-preview')); return v && v._cyreg && v._cyreg.cy ? v : null; }, 20000, 'the graph drawn'));
+      bar = await barIn(mount, '.dm-viz-main > dm-view-bar');
+      assert.deepEqual(toolsOf(bar), ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'select', 'selectBox', 'deselect'], 'the graph\'s tools');
+      const cy = view._cyreg.cy; const gz = cy.zoom();
+      press(bar, 'zoomOut');
+      assert.ok(cy.zoom() < gz * 0.9, `Zooma ut zooms out: ${gz} -> ${cy.zoom()}`);
+      key(view, 'b');
+      assert.ok(cy.boxSelectionEnabled(), 'B: a drag draws the rectangle');
+      assert.equal(bar.querySelector('[data-view-tool="selectBox"] button').getAttribute('aria-pressed'), 'true');
+      close();
+      // The 3D model: pan, dolly, fit and turn; the camera a tool leaves is the chart's view.
+      const fixtures = D.require('tests/fixtures/ifc');
+      const mm = await D.require('io/import').run(fixtures.ifcFile({ walls: 3 }), { format: 'model' }, null, 'Vyradshus i Visualisera');
+      created.push(mm.id);
+      const mc = charts.create('model', mm, 'Vyradsmodell');
+      mc.model = { datasetId: mm.id, visible: null, view: null };
+      const kept = [];
+      open(D.require('ui/viz/model-chart-panel').create({ chart: mc, onChange: (def) => kept.push(def.view), log() {} }));
+      bar = await waitFor(() => { const b = mount.querySelector('.dm-viz-main > dm-view-bar'); return b && b.querySelector('[data-view-tool]') ? b : null; }, 60000, 'the model\'s bar');
+      assert.deepEqual(toolsOf(bar), ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'rotate', 'rotateBack'], 'the model\'s tools: no choice in a chart');
+      press(bar, 'rotate');
+      const turned = await waitFor(() => kept.find((v) => v && v.position), 3000, 'Rotera medurs keeps the camera in the chart');
+      press(bar, 'zoomIn');
+      await waitFor(() => { const v = kept[kept.length - 1]; return v && v.position && v.position.join() !== turned.position.join(); }, 3000, 'Zooma in moves the camera');
+      press(bar, 'fit');
+      await waitFor(() => kept[kept.length - 1] === null, 3000, 'Anpassa till allt forgets the kept view');
+      close();
+      D.require('viz/model-draw').clearCache();
+    } finally {
+      close(); mount.remove();
+      for (const id of created) await datasets.remove(id).catch(() => {});
+    }
+    return 'ok';
+  }, 120000);
 })();

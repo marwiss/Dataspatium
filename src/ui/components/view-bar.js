@@ -18,7 +18,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/view-bar', ['ui/base', 'ui/basic'], (base, basic) => {
+  D.define('ui/view-bar', ['ui/base', 'ui/basic', 'ui/icons'], (base, basic, icons) => {
     const { h, t, DmElement, define } = base;
     /**
      * The buttons in their order: action, icon (vendor/lucide), key (as shown and as matched), group.
@@ -119,6 +119,34 @@
     define('dm-view-bar', DmViewBar);
 
     /**
+     * The head over a view, one look for all of them (the plan map's, PLAN 19): the title with the kind's icon, the dataset's name
+     * and its badges, and the row of actions. `attrs` and `titleAttrs` add classes and data attributes a view keeps.
+     * @param {{icon: string, title: string, badges?: Array<any>, actions?: Array<any>|Element, attrs?: Record<string, any>, titleClass?: string, actionsClass?: string}} o
+     *   badges are texts or {text, kind} or elements; actions elements (or one element, the row itself)
+     * @returns {HTMLElement}
+     */
+    function head(o) {
+      const badges = (o.badges || []).filter(Boolean).map((b) => (b instanceof Element ? b : typeof b === 'string' ? h('dm-badge', { text: b }) : h('dm-badge', { text: b.text, kind: b.kind || null })));
+      const attrs = Object.assign({}, o.attrs || {});
+      const cls = ['dm-view-head', attrs.class].filter(Boolean).join(' ');
+      delete attrs.class;
+      const actions = o.actions instanceof Element ? o.actions : h('div', { class: ['dm-toolbar dm-view-actions', o.actionsClass].filter(Boolean).join(' ') }, ...(o.actions || []).filter(Boolean));
+      return h('div', Object.assign({ class: cls }, attrs),
+        h('h1', { class: ['dm-view-title', o.titleClass].filter(Boolean).join(' ') }, icons.icon(o.icon, 20), h('span', { class: 'dm-truncate', text: o.title }), ...badges),
+        actions);
+    }
+    /**
+     * A view's frame without margins: the head, what lies between (an edit bar), the view itself and the bar under it.
+     * @param {{head: HTMLElement, between?: Array<any>, body: HTMLElement, bar?: HTMLElement|null, attrs?: Record<string, any>}} o
+     * @returns {HTMLElement}
+     */
+    function frame(o) {
+      const attrs = Object.assign({}, o.attrs || {});
+      const cls = ['dm-view-frame', attrs.class].filter(Boolean).join(' ');
+      delete attrs.class;
+      return h('div', Object.assign({ class: cls }, attrs), o.head, ...(o.between || []).filter(Boolean), o.body, o.bar || null);
+    }
+    /**
      * A view bar for a view: `actions` its callbacks, `target` the element whose keys it answers, `state` its mode and choice.
      * @param {{actions: Record<string, Function>, target?: HTMLElement|null, state?: () => any, label?: string}} o
      * @returns {any} the dm-view-bar element
@@ -130,6 +158,6 @@
       if (o.target) el.target = o.target;
       return el;
     }
-    return { create, TOOLS, DmViewBar };
+    return { create, head, frame, TOOLS, DmViewBar };
   });
 })();

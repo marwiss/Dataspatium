@@ -108,18 +108,15 @@
         // A click in the map gives it the keys of the view bar.
         mapEl.addEventListener('pointerdown', () => { if (mapEl && document.activeElement !== mapEl) mapEl.focus({ preventScroll: true }); });
         barEl = viewBar.create({ actions: {}, target: mapEl, state: () => ({ mode: '', chosen: s.selected || (overlays && overlays.selected) ? 1 : 0 }) });
-        replace(slots.center, h('div', { class: 'dm-view-frame', 'data-map-frame': '' },
-          h('div', { class: 'dm-view-head' },
-            // A collection counts itself in its own units (files and resolution for a raster), a table in rows.
-            h('h1', { class: 'dm-view-title' }, ui.icon('map', 20), h('span', { class: 'dm-truncate', text: dataset.name }), h('dm-badge', { text: kinds.isCollection(dataset) ? kinds.summary(dataset) : t('common.rows', { n: i18n.formatNumber(dataset.rowCount || 0) }) })),
-            h('div', { class: 'dm-toolbar dm-view-actions' }, basemapSel, orthoBtn, orthoSave,
+        replace(slots.center, viewBar.frame({ attrs: { 'data-map-frame': '' }, between: [editor.bar()], body: mapEl, bar: barEl,
+          // A collection counts itself in its own units (files and resolution for a raster), a table in rows.
+          head: viewBar.head({ icon: 'map', title: dataset.name, badges: [kinds.isCollection(dataset) ? kinds.summary(dataset) : t('common.rows', { n: i18n.formatNumber(dataset.rowCount || 0) })],
+            actions: [basemapSel, orthoBtn, orthoSave,
               tier.shows('chart:map') ? ui.button({ label: t('map.save.chart'), icon: 'save', title: t('map.save.chart.hint'), onClick: saveChart }) : null,
               ui.button({ label: t('selection.use.map'), icon: 'list-checks', title: t('selection.use.map.hint'), onClick: () => useWhatShows().catch((err) => shell.log(String((err && err.message) || err), 'error')) }),
               ...editor.buttons(),
               options.onOwnView ? ui.button({ label: t('bearbeta.view.' + dataset.kind), icon: 'chevron-left', title: t('bearbeta.view.' + dataset.kind + '.hint'), onClick: options.onOwnView }) : null,
-              ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('bearbeta.view.table.hint'), onClick: options.onTable }))),
-          editor.bar(),
-          mapEl, barEl));
+              ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('bearbeta.view.table.hint'), onClick: options.onTable })] }) }));
         await draw();
         renderInspector();
       }

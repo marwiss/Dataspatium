@@ -116,13 +116,9 @@
         mapEl.addEventListener('pointerdown', () => { if (mapEl && document.activeElement !== mapEl) mapEl.focus({ preventScroll: true }); });
         fillEdit();
         barEl = viewBar.create({ actions: {}, target: mapEl, state: () => ({ mode: '', chosen: s.selected || (options.overlays && options.overlays.selected) ? 1 : 0 }) });
-        replace(slots.center, h('div', { class: 'dm-view-frame', 'data-layers-frame': '' },
-          h('div', { class: 'dm-view-head' },
-            h('h1', { class: 'dm-view-title' }, ui.icon('layers', 20), h('span', { class: 'dm-truncate', text: dataset.name }), ...kinds.badges(dataset).map((text) => h('dm-badge', { text }))),
-            h('div', { class: 'dm-toolbar dm-view-actions' }, ...(tier.shows('map.basemap') ? [basemapSel, orthoBtn] : []),
-              editSlot,
-              ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('bearbeta.view.table.hint'), onClick: options.onTable }))),
-          mapEl, barEl));
+        replace(slots.center, viewBar.frame({ attrs: { 'data-layers-frame': '' }, body: mapEl, bar: barEl,
+          head: viewBar.head({ icon: 'layers', title: dataset.name, badges: kinds.badges(dataset), actions: [...(tier.shows('map.basemap') ? [basemapSel, orthoBtn] : []), editSlot,
+            ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('bearbeta.view.table.hint'), onClick: options.onTable })] }) }));
         await draw();
         renderInspector();
       }

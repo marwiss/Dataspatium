@@ -169,7 +169,7 @@
         const body = await sections.mount(dataset, mapEl);
         if (my !== seq || !slots) return;
         barEl = viewBar.create({ actions: {}, target: mapEl, state: () => ({ mode: s.boxMode ? 'box' : 'select', many: s.many, chosen: s.picked.length + (s.boxMode ? 1 : 0) + (options.overlays && options.overlays.selected ? 1 : 0) }) });
-        replace(slots.center, h('div', { class: 'dm-plan-frame', 'data-plan-frame': '' }, head(dataset), editor.bar(), h('div', { class: 'dm-plan-body' }, body), barEl));
+        replace(slots.center, viewBar.frame({ attrs: { class: 'dm-plan-frame', 'data-plan-frame': '' }, head: head(dataset), between: [editor.bar()], body: h('div', { class: 'dm-plan-body' }, body), bar: barEl }));
         if (options.onLeft) options.onLeft();
         await draw();
         renderInspector();
@@ -177,9 +177,8 @@
       /** The head: the plan's title with its kind and status, and its actions. */
       function head(dataset) {
         const info = s.info || {};
-        return h('div', { class: 'dm-plan-head', 'data-plan-head': '' },
-          h('h1', { class: 'dm-plan-title' }, ui.icon('layers', 20), h('span', { class: 'dm-truncate', text: dataset.name }), h('dm-badge', { text: t('plan.slag.' + s.slag) }), info.land && info.land !== 'SE' ? h('dm-badge', { text: t('plan.land.' + info.land) }) : null, info.status ? h('dm-badge', { kind: /laga kraft|antagen|vedtaget|í gildi|voimassa|^13$/i.test(info.status) ? 'ok' : 'accent', text: info.status }) : null),
-          toolbar(dataset));
+        return viewBar.head({ icon: 'layers', title: dataset.name, attrs: { class: 'dm-plan-head', 'data-plan-head': '' }, titleClass: 'dm-plan-title', actions: toolbar(dataset),
+          badges: [t('plan.slag.' + s.slag), info.land && info.land !== 'SE' ? t('plan.land.' + info.land) : null, info.status ? { kind: /laga kraft|antagen|vedtaget|í gildi|voimassa|^13$/i.test(info.status) ? 'ok' : 'accent', text: info.status } : null] });
       }
       /**
        * The head's actions: Spara som kartvy, Planbestämmelser (a detailed plan's list in the inspector), Redigera planen,

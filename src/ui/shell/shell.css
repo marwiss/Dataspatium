@@ -350,6 +350,10 @@ dm-table .dm-cell-editor { width: 100%; height: 28px; margin: 0; padding: 0 var(
 .dm-viz-side { display: flex; flex-direction: column; gap: var(--dm-s-3); max-height: calc(100vh - 220px); max-height: calc(100dvh - 220px); overflow: auto; padding-right: var(--dm-s-1); }
 .dm-viz-main { display: flex; flex-direction: column; gap: var(--dm-s-2); min-width: 0; position: sticky; top: 0; }
 .dm-chart-preview { min-height: 240px; padding: var(--dm-s-3); background: var(--dm-surface); border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); overflow: auto; }
+/* The view bar under a map, graph or model in Visualisera (PLAN 19): one box with the view above it. */
+.dm-viz-main > .dm-chart-preview:has(+ dm-view-bar:not([hidden])) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.dm-viz-main > dm-view-bar { margin-top: calc(-1 * var(--dm-s-2)); border: 1px solid var(--dm-border); border-top: 0; border-radius: 0 0 var(--dm-radius-md) var(--dm-radius-md); }
+.dm-viz-main > .dm-chart-preview:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-focus); }
 .dm-chart-preview.dm-rendering { opacity: 0.6; }
 .dm-chart-preview canvas, .dm-chart-preview svg { max-width: 100%; }
 .dm-chart-preview .vega-embed { width: 100%; }

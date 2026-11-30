@@ -31,6 +31,9 @@ Namnen räcker inte. Appen kontrollerar också värdena: en geometrikolumn måst
 
 ## Kartan i Bearbeta
 
+Kartan, lagren i en geodatamängd, grafen och plankartan har samma huvud: slagets ikon, datamängdens namn, märkena och
+verktygsraden, och under vyn samma smala vyrad. Raden visar bara de verktyg som vyn kan använda.
+
 Kartan visar datamängdens objekt i appens färg. Överst står datamängdens namn och verktygsraden, kartan fyller resten av
 arbetsytan, och längst ned står den smala raden med panorera, zooma, *Anpassa till allt* och *Avmarkera* (med pilarna, + och −,
 F och Esc när kartan har fokus). Zooma med hjulet eller knapparna, panorera genom att dra (skalstocken nere till vänster visar
@@ -111,6 +114,9 @@ Värdena kan också fyllas i i tabellen. Ritverktygen gäller lager som skapats 
 GIS, som kartvyn.
 
 ## Kartvyer i Visualisera
+
+Under kartvyn står samma vyrad som i Bearbeta: panorera, zooma, *Anpassa till allt* och *Avmarkera* (med pilarna, + och −, F
+och Esc när kartan har fokus). Kartan vrids inte, så raden har inga knappar för att rotera.
 
 *Nytt diagram → Karta* skapar en kartvy med den valda datamängden som första lager. Inställningarna till vänster:
 

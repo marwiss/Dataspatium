@@ -124,6 +124,11 @@ diagram bort.
 ## Kartor
 Utöver koropletkartan och punktkartan nedan finns diagramslaget **Karta**: en kartvy med flera lager, bakgrundskarta och zoom, ritad med OpenLayers (exporten och publicerad HTML ritas som förut). Den beskrivs i [kartor.md](kartor.md).
 
+Under en kartvy, en graf och en 3D-modell står **vyraden**, samma smala rad som i Bearbeta. Den visar bara det vyn kan: kartan
+panorerar, zoomar och visar allt; grafen kan också *Markera*, *Markera med rektangel* och *Avmarkera*; modellen kan dessutom
+roteras, och kameran som raden lämnar sparas i diagrammet (*Anpassa till allt* glömmer den). Tangenterna gäller när vyn har fokus:
+pilarna, + och −, F, R och Skift+R, B och Esc. Ett diagram ur diagrambyggaren, D3, R eller Python har ingen vyrad.
+
 Två diagramtyper ritar kartor, båda utan kartserver: **Karta** (koropletkarta: ytor färgade efter ett värde)
 och **Punktkarta** (punkter på koordinater, med storlek och färg efter värden). Kommun- och regiongränser för
 Sverige, Danmark, Norge och Finland följer med appen, så en karta över kommunerna eller länen kräver ingen
