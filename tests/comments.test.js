@@ -89,6 +89,36 @@
     return steps.length + ' steps';
   }, 30000);
 
+  test('history: the person\'s own name at the steps only when they gave it and said yes, kept in the dataset and not in copies that leave', async (assert) => {
+    const before = { name: await comments.author(), on: await comments.nameInHistory() };
+    try {
+      await comments.setAuthor('Testare');
+      await comments.setNameInHistory(false);
+      const id = await make('Historik med namn');
+      await recipes.apply(id, 'set_label', { column: 'folk', label: 'Folk' });
+      let log = await datasets.log(id);
+      assert.ok(log.every((e) => !(e.details && e.details.by)), 'no name without the yes');
+      await comments.setNameInHistory(true);
+      await recipes.apply(id, 'set_label', { column: 'folk', label: 'Folkmängd' });
+      log = await datasets.log(id);
+      assert.equal(log[log.length - 1].details.by, 'Testare', 'the name at the step: ' + JSON.stringify(log[log.length - 1]));
+      // A bundle's copy keeps the steps but not the names.
+      const res = await workspace.bundle({ name: 'Namnlöst', datasetIds: [id], include: {} });
+      const entries = await zip.readZip(res.blob);
+      const sqlite = D.require('engines/sqlite');
+      const engine = new sqlite.SqliteEngine();
+      await engine.start();
+      try {
+        await engine.open(entries[`datasets/${id}.sqlite`].slice().buffer);
+        const r = await engine.exec("select count(*) from _log where details like '%Testare%'");
+        assert.equal(r[0].values[0][0], 0, 'no name in the copy');
+      } finally { engine.terminate(); }
+    } finally {
+      await comments.setAuthor(before.name); await comments.setNameInHistory(before.on);
+    }
+    return 'ok';
+  });
+
   test('comments: cleanup', async (assert) => {
     for (const id of created) { try { await datasets.remove(id); } catch (_err) { /* ignore */ } }
     await comments.setAuthor(savedAuthor);

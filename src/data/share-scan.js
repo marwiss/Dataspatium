@@ -560,7 +560,10 @@
         if (scrub) await scrubModel(engine, work, scrub);
       } : null;
       // Without changes, a raster's copy still leaves out the files its table no longer lists.
-      return datasets.exportBytesTransformed(id, Object.assign({}, work, { before, after: changes(work) ? (engine) => applyParts(engine, work) : (engine) => pruneRaster(engine) }));
+      // The names people let stand at the history's steps (data/datasets appendLog) stay in the dataset: a copy that leaves has none.
+      const unname = (engine) => engine.run("update _log set details = json_remove(details, '$.by') where json_valid(details) and json_extract(details, '$.by') is not null");
+      const after = changes(work) ? (engine) => applyParts(engine, work) : (engine) => pruneRaster(engine);
+      return datasets.exportBytesTransformed(id, Object.assign({}, work, { before, after: async (engine) => { await after(engine); await unname(engine); } }));
     }
 
     /**

@@ -216,6 +216,9 @@ Allt som ska till andra människor finns i läget *Dela* (se [dela.md](dela.md))
 - Kommentarer: varje datamängd har fliken *Kommentarer* i Hantera, och i Bearbeta kommenterar du en kolumn från
   inspektören. Kommentarerna ligger i datamängdens fil och följer med i paket, säkerhetskopior, den portabla mappen och
   GitHub. Namnet som visas anger du själv; det sparas bara i webbläsaren.
+- Historiken: fliken *Historik* i Hantera visar stegen som gjorts med datamängden. Under *Ditt namn i historiken* kan du låta
+  ditt namn stå vid varje steg du gör (av från början). Namnet sparas bara i datamängdens egen fil: paket, enheter och andra kopior som går genom
+  granskningen får historiken utan namn, medan säkerhetskopian och GitHub tar med filen som den är.
 - Hela arbetsytan: säkerhetskopian (ZIP) återställs under Hantera på en annan dator.
 - Mellan datorer via GitHub: fliken *GitHub* skickar arbetsytan till ett GitHub-repo (helst privat) och hämtar den
   på en annan dator. Det kräver en finkornig åtkomstnyckel (fine-grained personal access token) som bara får läsa

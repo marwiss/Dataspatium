@@ -413,8 +413,25 @@
       return (res[0] ? res[0].values : []).map((r) => { let details = null; try { details = JSON.parse(r[2]); } catch (_e) { details = r[2]; } return { ts: r[0], action: r[1], details }; });
     }
 
+    /** The settings that put the person's own name on the history's steps (data/comments: the name they gave, and their yes). */
+    const HISTORY_NAME = 'user.name.history';
+    /** The name to write on a step of the history, or '' unless the person gave a name and said yes to it there. */
+    async function logAuthor() {
+      try {
+        if (!(await idb.getSetting(HISTORY_NAME, false))) return '';
+        return String((await idb.getSetting('user.name', '')) || '').trim().slice(0, 80);
+      } catch (_e) { return ''; }
+    }
+    /**
+     * A step in the dataset's history (`_log`), with the person's name (`by`) when they chose so (F-S): the name stays in the
+     * dataset's own file, and copies that leave the app are made without the names (data/share-scan copy).
+     * @param {any} handle @param {string} action @param {any} [details]
+     */
     async function appendLog(handle, action, details) {
-      await handle.engine.insertRows('_log', ['ts', 'action', 'details'], [[new Date().toISOString(), action, JSON.stringify(details || {})]]);
+      const d = details && typeof details === 'object' && !Array.isArray(details) ? Object.assign({}, details) : (details || {});
+      const by = await logAuthor();
+      if (by && typeof d === 'object' && !Array.isArray(d) && d.by === undefined) d.by = by;
+      await handle.engine.insertRows('_log', ['ts', 'action', 'details'], [[new Date().toISOString(), action, JSON.stringify(d)]]);
     }
 
     /** Rewrite the _columns table from a columns array (after schema-changing operations). */

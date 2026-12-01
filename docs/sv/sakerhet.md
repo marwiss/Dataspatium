@@ -120,6 +120,7 @@ uppdateringskontroll görs utan din åtgärd. Dataregiums halva (vad servern lag
 | Loggen | minnet | åtgärder, fel och anrop med maskerade rubriker | tills sidan laddas om |
 | Kommentarernas namn | datamängdens fil | namnet du själv angett | följer med i paket, säkerhetskopior och GitHub |
 | Namnen under Vem i kontrollplanen | modellens datamängd | det du själv skrivit | följer med i paket, säkerhetskopior och GitHub efter granskningen |
+| Ditt namn vid historikens steg | datamängdens fil (historiken) | det du själv angett, bara när du sagt ja till det under Historik | tas bort ur kopior som granskas (paket, enheter); följer med säkerhetskopior och GitHub |
 | Upphovsperson och organisation i IFC-filens huvud | modellens IFC-fil i datamängden | det du själv angett när modellen skapades | följer med filen vid export, delning och publicering |
 | Det du skickar | hos mottagaren | datamängder, filer, ärenden, kommentarer och ditt användarnamn hos servern | enligt mottagarens villkor |
 

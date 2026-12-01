@@ -17,6 +17,11 @@
     async function author() { return String((await idb.getSetting(AUTHOR, '')) || ''); }
     /** @param {string} name */
     async function setAuthor(name) { await idb.setSetting(AUTHOR, String(name || '').trim().slice(0, 80)); }
+    /** Whether the person's name is written on the history's steps (data/datasets appendLog); off until they say yes. */
+    const HISTORY = 'user.name.history';
+    async function nameInHistory() { return !!(await idb.getSetting(HISTORY, false)); }
+    /** @param {boolean} on */
+    async function setNameInHistory(on) { await idb.setSetting(HISTORY, !!on); }
 
     /** The table of an open dataset, made ready. Files from before comments could be about an object lack the column `target`. */
     async function prepare(handle) {
@@ -119,6 +124,6 @@
       return moved;
     }
 
-    return { list, add, setResolved, remove, author, setAuthor, moveElements };
+    return { list, add, setResolved, remove, author, setAuthor, moveElements, nameInHistory, setNameInHistory };
   });
 })();

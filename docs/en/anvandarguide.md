@@ -217,6 +217,9 @@ Everything meant for other people is in the *Share* mode (see [dela.md](dela.md)
 - Comments: every dataset has the tab *Comments* in Manage, and in Process you comment on a column from the inspector.
   The comments live in the dataset's file and travel in bundles, backups, the portable folder and GitHub. You give the
   name shown yourself; it is stored only in the browser.
+- The history: the tab *History* in Manage shows the steps taken with the dataset. Under *Your name in the history* you can let
+  your name stand at every step you take (off from the start). The name is kept only in the dataset's own file: bundles, devices and other copies that go
+  through the review get the history without names, while the backup and GitHub take the file as it is.
 - The whole workspace: the backup (ZIP) is restored under Manage on another computer.
 - Between computers through GitHub: the *GitHub* tab pushes the workspace to a GitHub repository (preferably private)
   and fetches it on another computer. This needs a fine-grained personal access token that may only read and write the

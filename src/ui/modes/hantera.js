@@ -171,8 +171,22 @@
         } else {
           const log = await services.datasets.log(ds.id);
           const changelog = D.require('data/changelog');
-          replace(body, h('ul', { class: 'dm-list' }, log.map((e) => h('li', { class: 'dm-list-item dm-list-item-static' }, ui.icon(e.action === 'comment' ? 'message-square' : 'history', 14),
-            h('span', { class: 'dm-list-main' }, h('span', { text: `${i18n.formatDateTime(e.ts)} · ${changelog.actionLabel(e.action)}` }), h('span', { class: 'dm-list-sub dm-truncate', text: changelog.describe(e) }))))));
+          const comments = D.require('data/comments');
+          // Who did a step: the person's own name, when they gave one and said yes to it here (kept only in the dataset's file).
+          const [author, inHistory] = await Promise.all([comments.author(), comments.nameInHistory()]);
+          const name = /** @type {any} */ (h('dm-input', { label: t('comments.author'), 'data-history-name': '' }));
+          name.value = author;
+          const sw = /** @type {any} */ (h('dm-switch', { label: t('history.name.on'), 'data-history-name-on': '' }));
+          sw.checked = inHistory;
+          const save = ui.button({ label: t('common.save'), icon: 'check', size: 'sm', onClick: async () => {
+            await comments.setAuthor(name.value); await comments.setNameInHistory(!!sw.checked && !!name.value.trim());
+            ui.toast.show(t(sw.checked && name.value.trim() ? 'history.name.saved' : 'history.name.off'), { kind: 'ok' });
+          } });
+          const by = (e) => (e.details && typeof e.details === 'object' && e.details.by ? ' · ' + String(e.details.by) : '');
+          replace(body, h('div', { class: 'dm-stack' },
+            h('details', { class: 'dm-more' }, h('summary', { text: t('history.name') }), h('p', { class: 'dm-help dm-small', text: t('history.name.help') }), h('div', { class: 'dm-row-end' }, name, sw, save)),
+            h('ul', { class: 'dm-list' }, log.map((e) => h('li', { class: 'dm-list-item dm-list-item-static', 'data-history-step': e.action }, ui.icon(e.action === 'comment' ? 'message-square' : 'history', 14),
+              h('span', { class: 'dm-list-main' }, h('span', { text: `${i18n.formatDateTime(e.ts)} · ${changelog.actionLabel(e.action)}${by(e)}` }), h('span', { class: 'dm-list-sub dm-truncate', text: changelog.describe(e) })))))));
         }
       }
 

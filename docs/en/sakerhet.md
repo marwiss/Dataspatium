@@ -121,6 +121,7 @@ no update check is made without your action. Dataregium's half (what the server 
 | The log | memory | actions, errors and calls with masked headers | until the page is reloaded |
 | Names on comments | the dataset's file | the name you gave yourself | travels with bundles, backups and GitHub |
 | Names under Who in the control plan | the model's dataset | what you wrote yourself | travels in packages, backups and GitHub after the review |
+| Your name at the history's steps | the dataset's file (the history) | what you gave yourself, only when you said yes to it under History | taken out of copies that are reviewed (bundles, devices); travels in backups and GitHub |
 | Author and organisation in the IFC file's header | the model's IFC file in the dataset | what you gave yourself when the model was created | travels with the file on export, sharing and publishing |
 | What you send | with the recipient | datasets, files, issues, comments and your user name at the server | under the recipient's terms |
 
