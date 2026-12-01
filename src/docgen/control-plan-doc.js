@@ -15,7 +15,7 @@
     const t = (k, p) => D.t(k, p);
     const lit = markdown.literal;
     /** The built-in templates, one per municipal column form. */
-    const TEMPLATES = ['builtin-kontrollplan-kalmar', 'builtin-kontrollplan-knivsta', 'builtin-kontrollplan-haninge'];
+    const TEMPLATES = ['builtin-kontrollplan-kalmar', 'builtin-kontrollplan-knivsta', 'builtin-kontrollplan-haninge', 'builtin-kontrollplan-sammanstallning', 'builtin-kontrollplan-utlatande'];
     const FORMAT = 'dataspatium-kontrollplan/1';
     const SCHEMA = 'presets/kontrollplan/kontrollplan.schema.json';
 
@@ -61,6 +61,24 @@
         kontroller: findings.filter((f) => f.level !== 'info').map((f) => ({ niva: lit(t('controlplan.level.' + f.level)), text: lit(t('controlplan.check.' + f.code, f.params || {})) })),
         kalla_bfs: points.some((p) => p.requirementRef) ? lit(`${t('bfs.source')} ${t('bfs.source.name')}, ${D.require('api/bfs').SOURCE_URL}. ${t('bfs.nolegal')}`) : '',
         antal: String(of('point').length),
+        // The summary for the final consultation (KPL-11, PBL 10 kap. 34 §): every verification, the deviations that are still open,
+        // what is not yet checked, the visits and notices carried out, and the controlling official for the draft of the statement.
+        alla_verifikat: points.flatMap((p) => p.verifications.map((v) => ({ punkt: lit(p.title), sort: lit(p.kind === 'point' ? '' : t('controlplan.kind.' + p.kind)),
+          resultat: lit(t('controlplan.result.' + v.result)), matvarde: lit([v.value, v.unit].filter(Boolean).join(' ')), metod: lit(word('controlplan.method.', v.method || p.method, plan.METHODS)),
+          anmarkning: lit(v.note), vem: lit(v.who), datum: lit(v.date), bilagor: lit(v.files.map((f) => f.name).join(', ')),
+          signatur: lit(v.server && v.server.verified ? t('controlplan.signature.' + v.server.verified.state) : v.server && v.server.signature ? t('controlplan.signature.signed') : '') }))),
+        oppna_avvikelser: of('deviation').filter((p) => !['fixed', 'void'].includes(p.status)).map((p, i) => Object.assign(row(p, i + 1), { punkt: lit(titleOf.get(p.related) || '') })),
+        ej_kontrollerade: of('point').filter((p) => p.status === 'open').map(row),
+        summering: {
+          punkter: String(of('point').length), godkanda: String(of('point').filter((p) => p.status === 'done').length),
+          avvikelser: String(of('deviation').length), atgardade: String(of('deviation').filter((p) => p.status === 'fixed').length),
+          oppna: String(of('deviation').filter((p) => !['fixed', 'void'].includes(p.status)).length), ej_kontrollerade: String(of('point').filter((p) => p.status === 'open').length),
+          besok: String(of('visit').length), besok_gjorda: String(of('visit').filter((p) => p.status === 'done').length),
+          anmalningar: String(of('notice').length), anmalningar_gjorda: String(of('notice').filter((p) => p.status === 'done').length),
+        },
+        allt_klart: of('point').every((p) => ['done', 'fixed', 'void'].includes(p.status)) && of('deviation').every((p) => ['fixed', 'void'].includes(p.status)),
+        inte_klart: !(of('point').every((p) => ['done', 'fixed', 'void'].includes(p.status)) && of('deviation').every((p) => ['fixed', 'void'].includes(p.status))),
+        ka: (() => { const k = people.find((x) => x.role === 'ka'); return k ? { namn: lit(k.name || k.initials), certifikat: lit(k.certificate), foretag: lit(k.company) } : { namn: '', certifikat: '', foretag: '' }; })(),
       };
     }
 

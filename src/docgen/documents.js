@@ -25,6 +25,9 @@
       { id: 'builtin-kontrollplan-kalmar', name: D.t('doc.builtin.kp.kalmar.name'), builtin: true, controlplan: true, body: D.t('doc.builtin.kp.kalmar.body'), description: D.t('doc.builtin.kp.kalmar.description') },
       { id: 'builtin-kontrollplan-knivsta', name: D.t('doc.builtin.kp.knivsta.name'), builtin: true, controlplan: true, body: D.t('doc.builtin.kp.knivsta.body'), description: D.t('doc.builtin.kp.knivsta.description') },
       { id: 'builtin-kontrollplan-haninge', name: D.t('doc.builtin.kp.haninge.name'), builtin: true, controlplan: true, body: D.t('doc.builtin.kp.haninge.body'), description: D.t('doc.builtin.kp.haninge.description') },
+      // For the final consultation (KPL-11): the summary of every check, and a draft of the controlling official's statement.
+      { id: 'builtin-kontrollplan-sammanstallning', name: D.t('doc.builtin.kp.summary.name'), builtin: true, controlplan: true, body: D.t('doc.builtin.kp.summary.body'), description: D.t('doc.builtin.kp.summary.description') },
+      { id: 'builtin-kontrollplan-utlatande', name: D.t('doc.builtin.kp.statement.name'), builtin: true, controlplan: true, body: D.t('doc.builtin.kp.statement.body'), description: D.t('doc.builtin.kp.statement.description') },
     ];
 
     /**

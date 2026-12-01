@@ -231,6 +231,12 @@ tilldelade person tas ur projektets egna listor; det som listorna saknar skrivs 
 servern får bara sin nya status, och ett verifikat skickas en gång. *Hämta status* läser ärendenas status på servern och ger raderna
 den. Kommer modellen från samma projekt kopplas ärendena till modellens fil.
 
+**Inför slutsamrådet.** Under *Dokument* finns också *Sammanställning inför slutsamråd*: alla verifikat med mätvärde, metod,
+vem, datum, bilagor och signatur, avvikelserna med åtgärd och status, det som inte är kontrollerat, arbetsplatsbesöken med
+iakttagelser och anmälningarna, och *Utlåtande från kontrollansvarig (utkast)*: ett utkast ur planen med den kontrollansvariges namn och
+certifikat, hur många punkter som är godkända, avvikelserna och vad som inte är klart, och besöken. Utkastet är ett stöd; utlåtandet är
+den kontrollansvariges eget och ska läsas igenom, ändras och undertecknas.
+
 **På byggplatsen.** *Till telefonen*, *Från telefonen* och *QR-koder* tar kontrollplanen till Dataspatium Mobil och tillbaka, se [mobil.md](mobil.md#kontrollplanen-på-byggplatsen).
 
 **Kontrollplaner i Dataregium.** En server som har Dataregiums tillägg för kontrollplaner (`extensions.kpl`) ger mer:

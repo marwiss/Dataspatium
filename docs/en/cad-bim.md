@@ -236,6 +236,12 @@ labels, stage and assigned person come from the project's own lists; what the li
 row already on the server gets only its new status, and a verification is sent once. *Fetch status* reads the issues' status on the
 server and gives it to the rows. When the model came from the same project, the issues are linked to the model's file.
 
+**Before the final consultation.** *Document* also has *Summary for the final consultation*: every verification with measured
+value, method, who, date, attachments and signature, the deviations with action and status, what is not checked, the site visits
+with observations and the notices, and *Statement of the controlling official (draft)*: a draft from the plan with the controlling
+official's name and certificate, how many points are approved, the deviations and what is not done, and the visits. The draft is a
+help; the statement is the controlling official's own and is to be read through, changed and signed.
+
 **On the building site.** *To the phone*, *From the phone* and *QR codes* take the control plan to Dataspatium Mobil and back, see [mobil.md](mobil.md#the-control-plan-on-the-building-site).
 
 **Control plans in Dataregium.** A server with Dataregium's extension for control plans (`extensions.kpl`) gives more:

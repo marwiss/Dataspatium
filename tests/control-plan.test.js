@@ -475,9 +475,9 @@
     await plan.add(id, { kind: 'notice', title: 'Anmälan om färdig grund', who: 'Byggherren AB', due: '2027-01-10' });
     await plan.add(id, { kind: 'visit', title: 'Besök när stommen är rest', stage: 'Stomme' });
     const templates = (await docs.list()).filter((d) => d.controlplan);
-    assert.deepEqual(templates.map((d) => d.id), cpdoc.TEMPLATES, 'three column forms');
+    assert.deepEqual(templates.map((d) => d.id), cpdoc.TEMPLATES, 'three column forms, the summary and the statement');
     const points = await plan.list(id);
-    for (const doc of templates) {
+    for (const doc of templates.filter((d) => !/sammanstallning|utlatande/.test(d.id))) {
       const md = await (await generate.generate(doc, id, 'md', { points })).blob.text();
       assert.ok(md.includes('Kvarnen 1') && md.includes('Kim Karlsson') && md.includes('SC 1234-56'), doc.id + ' holds the project and the organisation');
       const html = new DOMParser().parseFromString(await (await generate.generate(doc, id, 'html', { points })).blob.text(), 'text/html');
@@ -713,6 +713,38 @@
     }
     return 'ok';
   }, 150000);
+
+  test('control plan (KPL-11): the summary for the final consultation and the draft of the controlling official\'s statement', async (assert) => {
+    const plan = D.require('data/control-plan');
+    await D.ensure(['docgen']);
+    const generate = D.require('docgen/generate');
+    const docs = D.require('docgen/documents');
+    const id = model.id;
+    for (const p of await plan.list(id)) await plan.remove(id, p.guid);
+    await plan.setInfo(id, { project: { property: 'Kvarnen 1', caseNumber: 'BN 2026-77', action: 'Nybyggnad', applied: '2026-11-15' }, organisation: [{ role: 'ka', name: 'Kim Karlsson', initials: 'KK', certificate: 'SC 1234-56', company: 'KA-byrån' }] });
+    const a = await plan.add(id, { title: 'Armering', properties: [1], method: 'measure', who: 'EE' });
+    const b = await plan.add(id, { title: 'Fuktmätning', properties: [3], method: 'measure', who: 'EE' });
+    const visit = await plan.add(id, { kind: 'visit', title: 'Besök vid stommen', stage: 'Stomme' });
+    await plan.addVerification(id, a.guid, { result: 'fail', value: '18', unit: 'mm', note: 'För tunt', who: 'EE', date: '2026-12-01' });
+    const dev = await plan.addDeviation(id, a.guid, { action: 'Komplettera distanser', who: 'EE' });
+    await plan.addVerification(id, visit.guid, { result: 'held', note: 'Inga anmärkningar', who: 'Inspektören', date: '2026-12-02' });
+    const md = async (docId) => (await (await generate.generate(await docs.get(docId), id, 'md', {})).blob.text());
+    const summary = await md('builtin-kontrollplan-sammanstallning');
+    for (const bit of ['Kvarnen 1', 'Armering', '18 mm', 'För tunt', 'Komplettera distanser', 'Fuktmätning', 'Besök vid stommen', 'Inga anmärkningar']) assert.ok(summary.includes(bit), bit + ' in the summary');
+    assert.ok(/2\D+0\D+1/.test(summary.split('\n').find((l) => /Kontrollpunkter:|Control points:/.test(l)) || ''), 'two points, none approved, one not checked');
+    let statement = await md('builtin-kontrollplan-utlatande');
+    assert.ok(statement.includes('Kim Karlsson') && statement.includes('SC 1234-56'), 'the controlling official');
+    assert.ok(statement.includes('Fuktmätning') && statement.includes('Komplettera distanser'), 'what is not done is named');
+    assert.ok(!/Alla kontrollpunkter är kontrollerade|All control points are checked/.test(statement), 'not yet a clean statement');
+    // Everything done: the statement says so.
+    await plan.addVerification(id, dev.guid, { result: 'pass', who: 'EE' });
+    await plan.addVerification(id, b.guid, { result: 'pass', value: '85', unit: '% RF', who: 'EE' });
+    statement = await md('builtin-kontrollplan-utlatande');
+    assert.ok(/Alla kontrollpunkter är kontrollerade|All control points are checked/.test(statement), 'all done: ' + statement.slice(0, 400));
+    const pdf = await generate.generate(await docs.get('builtin-kontrollplan-sammanstallning'), id, 'pdf', {});
+    assert.ok(pdf.blob.size > 1000, 'the summary as PDF');
+    return 'ok';
+  }, 60000);
 
   test('control plan: cleanup', async () => {
     if (connector) { const opencde = D.require('api/families/opencde'); await opencde.logout(connector).catch(() => {}); await D.require('api/connectors').remove(connector.id); }
