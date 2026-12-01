@@ -15,6 +15,12 @@ the bundle is built.
 
 **The files.** A dataset with files shows how large they are, and you can leave them behind to make the bundle smaller. The rows follow. Without its files a picture collection shows only the facts about the pictures, and a document its text. A raster leaves only its original files behind and keeps its previews and thumbnails, so the size is that of the originals; a saved orthophoto has no originals to leave.
 
+**Data package.** Under *More options*, *Also as a data package (CSV) for other programs* makes the tables go along as a
+Frictionless data package in the folder `datapackage` of the bundle too: a CSV file per table and `datapackage.json` with the
+columns' types and labels. It is written from the copies that leave the app, so the review's choices (dropped and pseudonymised
+columns) apply there too. The folder alone can be read by programs such as R, Python and QGIS, and by Dataspatium itself as a data
+package.
+
 ## GitHub
 
 The workspace as a folder in a GitHub repository, preferably private. Enter the repository (`owner/name`), branch

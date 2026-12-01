@@ -431,6 +431,8 @@
     'bundle.help': 'Choose what to include. Keys and secrets are never included.',
     'bundle.name': 'Bundle name',
     'bundle.include': 'Include',
+    'bundle.datapackage': 'Also as a data package (CSV) for other programs',
+    'bundle.datapackage.help': 'The tables also go along as a Frictionless data package in the folder datapackage: a CSV file per table and datapackage.json with the columns\' types and labels, so that programs without Dataspatium can read them. The review\'s choices apply there too.',
     'bundle.include.charts': 'Charts',
     'bundle.include.dashboards': 'Dashboards',
     'bundle.include.documents': 'Document templates',

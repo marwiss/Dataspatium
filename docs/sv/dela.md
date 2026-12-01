@@ -15,6 +15,11 @@ och ändringar innan något tas in. Inspektören visar hur mycket som finns att 
 
 **Filerna.** En datamängd med filer visar hur stora de är, och du kan låta dem stanna hemma för att göra paketet mindre. Raderna följer med. Utan sina filer visar en bildsamling bara uppgifterna om bilderna, och ett dokument sin text. Ett raster lämnar bara originalfilerna hemma och behåller sina förhandsvisningar och miniatyrer, så storleken gäller originalen; ett sparat ortofoto har inga original att lämna.
 
+**Datapaket.** Under *Fler alternativ* gör *Även som datapaket (CSV) för andra program* att tabellerna också följer med som ett
+Frictionless-datapaket i mappen `datapackage` i paketet: en CSV-fil per tabell och `datapackage.json` med kolumnernas typer och
+etiketter. Det skrivs ur kopiorna som lämnar appen, så granskningens val (bortplockade och pseudonymiserade kolumner) gäller även där.
+Mappen ensam kan läsas av program som R, Python och QGIS, och av Dataspatium själv som ett datapaket.
+
 ## GitHub
 
 Arbetsytan som en mapp i ett GitHub-repo, helst privat. Ange repo (`ägare/namn`), gren och mapp, och en finkornig

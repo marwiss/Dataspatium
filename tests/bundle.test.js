@@ -51,6 +51,27 @@
     return paths.join(', ');
   }, 60000);
 
+  test('bundle: the tables also as a Frictionless data package inside the bundle, from the reviewed copies, and the bundle still opens as one', async (assert) => {
+    const a = await importer.run(new File(['namn;personnummer;belopp\nAnna;19800101-1234;12,5\nBo;19790202-2345;7\n'], 'pn.csv'), {}, null, 'Paket med data');
+    created.push(a.id);
+    const res = await workspace.bundle({ name: 'Datapaket', datasetIds: [a.id], include: { charts: false, dashboards: false, documents: false, notebooks: false }, datapackage: true,
+      transform: { [a.id]: { drop: ['personnummer'], hash: [], mask: [], side: {} } } });
+    const entries = await zip.readZip(res.blob);
+    const descriptor = JSON.parse(new TextDecoder().decode(entries['datapackage/datapackage.json']));
+    assert.equal(descriptor.resources.length, 1);
+    const r = descriptor.resources[0];
+    assert.deepEqual(r.schema.fields.map((f) => [f.name, f.type]), [['namn', 'string'], ['belopp', 'number']], 'the reviewed copy: the dropped column is not there');
+    const csv = new TextDecoder().decode(entries['datapackage/' + r.path]);
+    assert.ok(csv.startsWith('namn,belopp') && csv.includes('Anna,12.5') && !csv.includes('19800101'), csv);
+    // The bundle is still a bundle, and the data package in it reads as one.
+    assert.equal(await D.require('io/import-pipeline').zipKind(new File([res.blob], 'paket.zip')), 'bundle');
+    const dp = await D.ensure(['import'], () => D.require('io/datapackage'));
+    assert.ok(await dp.sniff(new File([await zip.createZip({ 'datapackage/datapackage.json': entries['datapackage/datapackage.json'], ['datapackage/' + r.path]: entries['datapackage/' + r.path] })], 'dp.zip')), 'the folder alone is a data package');
+    const plain = await workspace.bundle({ name: 'Utan', datasetIds: [a.id], include: {} });
+    assert.ok(!Object.keys(await zip.readZip(plain.blob)).some((x) => x.startsWith('datapackage/')), 'only when asked');
+    return 'ok';
+  });
+
   test('bundle: cleanup', async (assert) => {
     for (const id of chartIds) { try { await charts.remove(id); } catch (_err) { /* ignore */ } }
     for (const id of created) { try { await datasets.remove(id); } catch (_err) { /* ignore */ } }

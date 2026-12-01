@@ -438,6 +438,8 @@
     'bundle.help': 'Välj vad som ska följa med. Nycklar och hemligheter följer aldrig med.',
     'bundle.name': 'Paketets namn',
     'bundle.include': 'Ta med',
+    'bundle.datapackage': 'Även som datapaket (CSV) för andra program',
+    'bundle.datapackage.help': 'Tabellerna följer också med som ett Frictionless-datapaket i mappen datapackage: en CSV-fil per tabell och datapackage.json med kolumnernas typer och etiketter, så att program utan Dataspatium kan läsa dem. Granskningens val gäller även där.',
     'bundle.include.charts': 'Diagram',
     'bundle.include.dashboards': 'Dashboards',
     'bundle.include.documents': 'Dokumentmallar',

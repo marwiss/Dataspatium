@@ -52,6 +52,8 @@
     'datasets.backup.trash.one': 'Include the trash ({n} dataset)',
     'sync.trashed': 'The dataset "{name}" was moved to the trash in another tab.',
     'sync.restored': 'The dataset "{name}" was put back from the trash in another tab.',
+    'bundle.datapackage': 'Also as a data package (CSV) for other programs',
+    'bundle.datapackage.help': 'The tables also go along as a Frictionless data package in the folder datapackage: a CSV file per table and datapackage.json with the columns\' types and labels, so that programs without Dataspatium can read them. The review\'s choices apply there too.',
     'presets.try.hint': 'Opens Example data in Import, where each example shows what it is, where it comes from and its licence',
     'api.save.table': 'Save as table',
     'api.save.table.hint': 'Saves the answer as an ordinary dataset with one row per object, not as a plan',

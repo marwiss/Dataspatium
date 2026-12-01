@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Frictionless Data Package: a ZIP with `datapackage.json` (Table Schema) and CSV files, which other tools can read. Written
- * from a dataset with its side tables, and read back as datasets with the types and titles the schema gives.
+ * from a dataset with its side tables, and read back as datasets with the types and titles the schema gives. An app bundle
+ * carries one too (`bundleFiles`, under `datapackage/`): the tables of the copies that leave, after the review, so that a program
+ * without Dataspatium can read them.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/datapackage', ['data/datasets', 'data/kinds', 'data/types', 'platform/storage/zip'], (datasets, kinds, types, zip) => {
+  D.define('io/datapackage', ['data/datasets', 'data/kinds', 'data/types', 'platform/storage/zip', 'engines/sqlite'], (datasets, kinds, types, zip, sqlite) => {
     const DESCRIPTOR = 'datapackage.json';
     const TO_SCHEMA = { integer: 'integer', number: 'number', boolean: 'boolean', date: 'date', datetime: 'datetime', text: 'string' };
     const FROM_SCHEMA = { integer: 'integer', number: 'number', boolean: 'boolean', date: 'date', datetime: 'datetime', year: 'integer', string: 'text', geojson: 'text', object: 'text', array: 'text', any: 'text' };
@@ -71,6 +73,38 @@
       const files = { [DESCRIPTOR]: encoder.encode(JSON.stringify(descriptor, null, 2)) };
       for (const p of parts) files[p.path] = encoder.encode(p.csv);
       return zip.createZip(files, { level: 6 });
+    }
+    /** The folder of the data package inside an app bundle. */
+    const BUNDLE_DIR = 'datapackage/';
+    /**
+     * The data package of an app bundle: a resource per table in the copies that leave (the review's pseudonymised or dropped
+     * columns already applied, read from the copy itself, never from the dataset), and the descriptor, as files under
+     * `datapackage/`. Collections of files, models and other kinds keep their own table too; their files stay in the bundle only.
+     * @param {Array<{name: string, bytes: Uint8Array}>} copies @param {string} title @returns {Promise<Record<string, Uint8Array>>}
+     */
+    async function bundleFiles(copies, title) {
+      const parts = []; const used = new Set();
+      for (const copy of copies) {
+        const engine = new sqlite.SqliteEngine();
+        await engine.start();
+        try {
+          await engine.open(copy.bytes.slice().buffer);
+          const info = await engine.exec("select name, type, label, description, unit from _columns order by position");
+          const columns = (info[0] ? info[0].values : []).map((r) => ({ name: String(r[0]), type: String(r[1] || 'text'), label: r[2] ? String(r[2]) : null, description: r[3] || null, unit: r[4] || null }));
+          if (!columns.length) continue;
+          const res = await engine.exec(`select ${columns.map((c) => q(c.name)).join(', ')} from data`);
+          let name = slug(copy.name); for (let k = 2; used.has(name); k++) name = `${slug(copy.name)}-${k}`;
+          used.add(name);
+          parts.push(resource(name, copy.name, columns, res[0] ? res[0].values : []));
+        } catch (err) { D.log('datapackage', 'copy not read', copy.name, err); }
+        finally { engine.terminate(); }
+      }
+      if (!parts.length) return {};
+      const encoder = new TextEncoder();
+      const descriptor = { profile: 'tabular-data-package', name: slug(title || 'dataspatium'), title: title || undefined, created: new Date().toISOString(), resources: parts.map((p) => p.descriptor) };
+      const files = { [BUNDLE_DIR + DESCRIPTOR]: encoder.encode(JSON.stringify(descriptor, null, 2)) };
+      for (const p of parts) files[BUNDLE_DIR + p.path] = encoder.encode(p.csv);
+      return files;
     }
     /** The descriptor's place in a ZIP: at the root, or one folder down, where a folder that was zipped puts it. */
     function descriptorIn(entries) {
@@ -138,6 +172,6 @@
       return first;
     }
 
-    return { toZip, sniff, preview, importFile, parse: async (file) => { const pkg = await open(file); const t = await table(pkg, pkg.resources[0]); return { columns: t.columns.map((c) => c.name), rows: t.rows, meta: { format: 'datapackage' } }; }, id: 'datapackage', detect: () => false, slug };
+    return { bundleFiles, BUNDLE_DIR, toZip, sniff, preview, importFile, parse: async (file) => { const pkg = await open(file); const t = await table(pkg, pkg.resources[0]); return { columns: t.columns.map((c) => c.name), rows: t.rows, meta: { format: 'datapackage' } }; }, id: 'datapackage', detect: () => false, slug };
   });
 })();

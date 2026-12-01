@@ -67,6 +67,7 @@
         sw.addEventListener('change', () => { inc[k] = sw.checked; });
         return sw;
       });
+      const dpSwitch = /** @type {any} */ (h('dm-switch', { label: t('bundle.datapackage'), 'data-bundle-datapackage': '' }));
       // The selection, if the user has one in a dataset on the list: send all of it or only that.
       const selected = D.require('data/selection').get();
       const onlySwitch = selected && list.some((d) => d.id === selected.datasetId) ? /** @type {any} */ (h('dm-switch', { label: t('bundle.only.selection', { n: i18n.formatNumber(selected.rowids.length) }) })) : null;
@@ -74,7 +75,9 @@
         h('p', { class: 'dm-help', text: t('bundle.help') }), name, message, authorIn,
         h('h4', { text: t('shell.datasets') }), onlySwitch, list.length ? h('div', { class: 'dm-stack-sm' }, switches) : h('p', { class: 'dm-help', text: t('datasets.empty') }),
         trash.length ? h('details', { class: 'dm-more', 'data-bundle-trash': '' }, h('summary', { text: t('bundle.trash', { n: trash.length }) }), h('p', { class: 'dm-help', text: t('bundle.trash.help') }), h('div', { class: 'dm-stack-sm' }, trashSwitches)) : null,
-        h('h4', { text: t('bundle.include') }), h('div', { class: 'dm-row-wrap' }, incSwitches));
+        h('h4', { text: t('bundle.include') }), h('div', { class: 'dm-row-wrap' }, incSwitches),
+        // The tables also as a Frictionless data package (CSV and schema) for programs without the app (io/datapackage).
+        h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), dpSwitch, h('p', { class: 'dm-help dm-xs', text: t('bundle.datapackage.help') })));
       const ok = await ui.dialog.open({ title: t('bundle.title'), help: 'dela#paket', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('bundle.create'), variant: 'primary', value: true, primary: true }] });
       if (ok !== true) return null;
       // Personal data in the chosen datasets: keep, pseudonymise or drop in the copy before it leaves the app (ui/share/review, the
@@ -95,7 +98,7 @@
         shell.setStatus('saving');
         const label = name.value.trim() || t('bundle.default.name');
         if (authorIn.value.trim() !== author) await comments.setAuthor(authorIn.value);
-        const res = await services.workspace.bundle({ name: label, datasetIds: Array.from(chosen), include: inc, author: authorIn.value.trim(), message: message.value, transform: reviewed.transform, extras: reviewed.extras || {} });
+        const res = await services.workspace.bundle({ name: label, datasetIds: Array.from(chosen), include: inc, author: authorIn.value.trim(), message: message.value, transform: reviewed.transform, extras: reviewed.extras || {}, datapackage: !!dpSwitch.checked });
         const note = review.summary(reviewed.transform);
         if (note) shell.log(note, 'info');
         const file = services.files.safeName(label, 'dataspatium.zip');

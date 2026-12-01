@@ -202,7 +202,8 @@
     /**
      * A shareable package: the chosen datasets plus, optionally, every chart, dashboard, template and notebook.
      * Restoring a bundle skips datasets, charts, dashboards, templates and notebooks that already exist.
-     * @param {{name?: string, datasetIds: string[], include?: {charts?: boolean, dashboards?: boolean, documents?: boolean, notebooks?: boolean, scripts?: boolean}}} options
+     * @param {{name?: string, datasetIds: string[], include?: {charts?: boolean, dashboards?: boolean, documents?: boolean, notebooks?: boolean, scripts?: boolean}, datapackage?: boolean}} options
+     *   datapackage: the tables also as a Frictionless data package under `datapackage/` (io/datapackage bundleFiles)
      */
     async function bundle(options) {
       const ids = options.datasetIds || [];
@@ -216,6 +217,13 @@
       for (const ds of changes) for (const c of await comments.list(ds.id)) if (!c.resolved) open.push({ dataset: ds.name, author: c.author, column: c.column, text: c.text });
       const { files, counts } = await collect({ datasetIds: ids, listAll: false, include: options.include, kind: 'bundle', name, extra: { author, message, changes }, transform: options.transform, extras: options.extras });
       files['CHANGELOG.md'] = changelog.markdown({ name: name || D.t('bundle.default.name'), author, message, created, changes, comments: open });
+      // The tables also as a Frictionless data package (CSV and schema), from the copies that leave, for programs without the app.
+      if (options.datapackage) {
+        const manifest = JSON.parse(String(files[MANIFEST]));
+        const copies = (manifest.datasets || []).filter((d) => d.file && files[d.file]).map((d) => ({ name: d.name, bytes: files[d.file] }));
+        const dp = await D.ensure(['import'], () => D.require('io/datapackage'));
+        Object.assign(files, await dp.bundleFiles(copies, name || D.t('bundle.default.name')));
+      }
       const blob = await zip.createZip(files, { level: 6 });
       // The next bundle's change log starts here.
       for (const id of ids) await markLog(id, 'shared', { name, author, message });
