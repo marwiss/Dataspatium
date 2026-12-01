@@ -91,6 +91,46 @@
     return `${slides.length} slides, ${deck.blob.size} bytes`;
   }, 120000);
 
+  test('dashboards: a picture collection is a chart of its own: thumbnails in a grid, newest first, filtered with the dashboard, and embedded in the exports', async (assert) => {
+    const dsFiles = D.require('data/dataset-files');
+    const images = D.require('io/importers/images');
+    const png = async (color) => { const c = document.createElement('canvas'); c.width = 40; c.height = 30; const g = c.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, 40, 30); return new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/png'))).arrayBuffer()); };
+    const names = images.COLUMNS.map((c) => c.name);
+    const row = (fil, datum, kamera, beskrivning) => names.map((n) => ({ fil, datum, kamera, beskrivning, typ: 'image/png' }[n] === undefined ? null : { fil, datum, kamera, beskrivning, typ: 'image/png' }[n]));
+    const list = [['a.png', '2026-05-01T10:00:00', 'Telefon 1', 'Fasad <norr>'], ['b.png', '2026-05-03T10:00:00', 'Telefon 2', 'Tak'], ['c.png', '2026-05-02T10:00:00', 'Telefon 1', 'Grund']];
+    const files = [];
+    for (const [i, [fil]] of list.entries()) files.push({ name: fil, kind: 'thumb', type: 'image/png', bytes: await png(['#c00', '#0c0', '#00c'][i]) });
+    const meta = await dsFiles.createDataset({ name: 'Besiktningsbilder', kind: 'images', columns: images.COLUMNS, rows: list.map((x) => row(...x)), files, meta: { images: { count: 3 } } });
+    created.push(meta.id);
+    assert.equal(D.require('data/kinds').of(meta).chart, 'pictures', 'the chart a picture collection suggests');
+    const chart = charts.create('pictures', meta, 'Senaste bilderna');
+    chart.pictures.caption = 'beskrivning';
+    const box = document.createElement('div');
+    document.body.appendChild(box);
+    try {
+      const hd = await render.renderInto(chart, box, {});
+      const figs = Array.from(box.querySelectorAll('.dm-pictures-item'));
+      assert.deepEqual(figs.map((f) => f.getAttribute('data-picture')), ['b.png', 'c.png', 'a.png'], 'newest first');
+      assert.deepEqual(figs.map((f) => f.querySelector('figcaption').textContent), ['Tak', 'Grund', 'Fasad <norr>'], 'the captions as text');
+      assert.ok(figs.every((f) => /^blob:/.test(f.querySelector('img').src)), 'the thumbnails from the dataset');
+      hd.finalize();
+      // The dashboard's filter applies to its rows; the exports carry the pictures themselves.
+      const one = await render.renderInto(chart, box, { extraFilters: [{ field: 'kamera', op: '=', value: 'Telefon 1' }] });
+      assert.equal(box.querySelectorAll('.dm-pictures-item').length, 2, 'filtered');
+      one.finalize();
+      const svg = await (await render.toBlob(chart, 'svg', { width: 600 })).text();
+      assert.ok((svg.match(/<image href="data:image\/png;base64,/g) || []).length === 3 && svg.includes('Fasad &lt;norr&gt;'), 'SVG with the pictures and escaped captions');
+      const saved = await charts.save(chart); chartIds.push(saved.id);
+      const dash = await dashboards.save(Object.assign(dashboards.create('Bilder'), { items: [{ chartId: saved.id, span: 2 }] }));
+      dashIds.push(dash.id);
+      const html = await (await dashboards.toHtml(dash, { extraFilters: [{ field: 'kamera', op: '=', value: 'Telefon 2' }] })).text();
+      assert.ok(/class="dm-pictures-html"/.test(html) && (html.match(/<img src="data:image\/png;base64,/g) || []).length === 1 && html.includes('Tak') && !html.includes('Grund'), 'the published page with the filtered picture');
+      const again = await charts.importJson(charts.exportJson(saved)); chartIds.push(again.id);
+      assert.deepEqual(again.pictures, saved.pictures, 'the settings go along in the chart file');
+    } finally { box.remove(); }
+    return 'ok';
+  }, 60000);
+
   test('dashboards: cleanup', async (assert) => {
     for (const id of dashIds) { try { await dashboards.remove(id); } catch (_err) { /* ignore */ } }
     for (const id of chartIds) { try { await charts.remove(id); } catch (_err) { /* ignore */ } }

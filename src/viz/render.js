@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/render', ['viz/vega-builder', 'viz/vega-render', 'viz/d3-templates', 'viz/data', 'viz/export', 'viz/theme', 'data/boundaries', 'data/datasets', 'viz/leaflet', 'viz/ol-map', 'viz/graph-draw', 'viz/model-draw', 'platform/tier'], (builder, vegaRender, d3t, vizData, vizExport, theme, basemaps, datasets, leaflet, olMap, graphDraw, modelDraw, tier) => {
+  D.define('viz/render', ['viz/vega-builder', 'viz/vega-render', 'viz/d3-templates', 'viz/data', 'viz/export', 'viz/theme', 'data/boundaries', 'data/datasets', 'viz/leaflet', 'viz/ol-map', 'viz/graph-draw', 'viz/model-draw', 'platform/tier', 'viz/pictures'], (builder, vegaRender, d3t, vizData, vizExport, theme, basemaps, datasets, leaflet, olMap, graphDraw, modelDraw, tier, pictures) => {
     /** Data for a Vega chart: rows plus the spec built for them. */
     async function prepareVega(chart, options = {}) {
       const meta = await datasets.get(chart.datasetId);
@@ -97,6 +97,7 @@
         container.appendChild(img);
         return { kind: 'model', info: {}, svg: async () => (await modelDraw.toBlob(chart, 'svg', {})).text(), png: async () => modelDraw.toBlob(chart, 'png', {}), finalize: () => URL.revokeObjectURL(url) };
       }
+      if (chart.kind === 'pictures') return pictures.render(container, chart, { extraFilters: options.extraFilters, onSelect: options.onSelect });
       throw new Error(D.t('viz.err.rkind', { kind: chart.kind }));
     }
 
@@ -125,6 +126,8 @@
         return graphDraw.toBlob(chart, format, Object.assign({}, options, { width }));
       } else if (chart.kind === 'model') {
         return modelDraw.toBlob(chart, format, Object.assign({}, options, { width }));
+      } else if (chart.kind === 'pictures') {
+        return pictures.toBlob(chart, format, Object.assign({}, options, { width }));
       } else {
         throw new Error(D.t('viz.err.rkind', { kind: chart.kind }));
       }

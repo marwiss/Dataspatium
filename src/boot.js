@@ -427,6 +427,7 @@
       'src/engines/ifc/ifc-engine.js',
       'src/viz/model-draw.js',
       'src/analysis/model.js',
+      'src/viz/pictures.js',
       'src/viz/render.js',
       'src/viz/plotly.js',
       'src/viz/code-charts.js',

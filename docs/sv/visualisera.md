@@ -187,6 +187,13 @@ linjediagram med avståndet på x-axeln och höjden på y-axeln, en linje per ra
 sammanlagt hämtas högst 5 000 punkter åt gången. Diagrammet och datamängden är vanliga: de kan ändras i diagrambyggaren, läggas i
 en dashboard och exporteras.
 
+## Bildsamlingar
+
+En bildsamling (bilder från Inhämta, från insamling i fält eller från telefonen) blir diagrammet **Bildsamling**: miniatyrerna i
+ett rutnät med bildtext, nyaste först efter kolumnen `datum`. Välj antal bilder, antal kolumner, vilken kolumn som blir bildtext
+och ordningen. I en dashboard gäller dashboardens filter bildsamlingens rader som alla diagrams, till exempel en kamera eller ett
+område. Exporterat som PNG, SVG eller PDF, och på en publicerad sida, följer miniatyrerna med inbäddade, så filen klarar sig själv.
+
 ## Dashboards
 
 En dashboard är ett namngivet urval av sparade diagram i ett rutnät med gemensamma filter. Skapa en med **Ny

@@ -186,6 +186,14 @@ line chart with the distance on the x axis and the height on the y axis, one lin
 and at most 5,000 points are fetched at a time. The chart and the dataset are ordinary ones: they can be changed in the chart
 builder, put on a dashboard and exported.
 
+## Picture collections
+
+A picture collection (pictures from Import, from collecting in the field or from the phone) becomes the chart **Picture
+collection**: the thumbnails in a grid with captions, newest first by the column `datum`. Choose the number of pictures, the
+number of columns, the column that becomes the caption and the order. In a dashboard the dashboard's filters apply to the
+collection's rows like to every chart's, for example a camera or an area. Exported as PNG, SVG or PDF, and on a published page,
+the thumbnails go along embedded, so the file stands alone.
+
 ## Dashboards
 
 A dashboard is a named selection of saved charts in a grid with shared filters. Create one with **New dashboard** in

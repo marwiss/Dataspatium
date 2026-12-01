@@ -73,7 +73,7 @@
       },
       images: {
         checks: 'kind', checker: 'images',
-        icon: 'images', view: 'images', tab: 'images', chart: null, sideTables: [], files: 'pictures', loses: 'export.loses.images',
+        icon: 'images', view: 'images', tab: 'images', chart: 'pictures', sideTables: [], files: 'pictures', loses: 'export.loses.images',
         // The page in Hantera shows the pictures themselves.
         picture: 'none', wholeFormat: 'images-zip',
         merge: { as: 'images', column: 'fil', files: ['preview', 'thumb'] },

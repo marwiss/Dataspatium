@@ -602,6 +602,11 @@ body.dm-presenting { overflow: hidden; }
 .dm-model-table-wrap { flex: 1 1 0; min-height: 180px; }
 .dm-model-preview { min-height: 420px; height: 520px; flex: none; }
 .dm-model-picture { display: block; width: 100%; height: auto; }
+/* A picture collection as a chart (viz/pictures): thumbnails in a grid with their captions. */
+.dm-pictures { display: grid; grid-template-columns: repeat(var(--dm-pictures-columns, 4), minmax(0, 1fr)); gap: var(--dm-s-2); }
+.dm-pictures-item { margin: 0; display: flex; flex-direction: column; gap: var(--dm-s-1); min-width: 0; }
+.dm-pictures-item img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: var(--dm-radius-sm); background: var(--dm-surface-2); }
+.dm-pictures-item figcaption { font-size: var(--dm-text-xs); color: var(--dm-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dm-dxf-host { cursor: grab; touch-action: none; color: var(--dm-text); }
 .dm-dxf-svg { display: block; width: 100%; height: 100%; max-width: none; }
 .dm-dxf-selected, .dm-dxf-selected * { stroke: var(--dm-accent) !important; }
@@ -623,7 +628,7 @@ body.dm-presenting { overflow: hidden; }
 
 /* Issue colours in the model view: a legend of swatches (the colours are the status tokens, set from the panel). */
 .dm-model-issues-legend { list-style: none; margin: 0; padding: 0; gap: var(--dm-space-3); }
-.dm-model-issues-legend li { display: inline-flex; align-items: center; gap: var(--dm-space-1); }
+.dm-model-issues-legend li { display: inline-flex; align-items: center; gap: var(--dm-s-1); }
 .dm-legend-swatch { display: inline-block; width: 0.8em; height: 0.8em; border-radius: var(--dm-radius-sm); border: 1px solid var(--dm-border); }
 
 /* The CDE log card: narrow columns, wrapped bodies with a ceiling. */
@@ -633,7 +638,7 @@ body.dm-presenting { overflow: hidden; }
 .dm-cde-log-pre { white-space: pre-wrap; word-break: break-all; max-height: 16em; overflow: auto; margin: 0; }
 
 /* Big assets loading: a short indeterminate bar beside the engines in the status bar. */
-.dm-sb-loading { display: inline-flex; align-items: center; gap: var(--dm-space-2); }
+.dm-sb-loading { display: inline-flex; align-items: center; gap: var(--dm-s-2); }
 .dm-sb-loading dm-progress { width: 4rem; }
 
 /* An AI run (ui/bearbeta/ai-run, B-83): the status line above the conversation, the question that waits for the person, and the

@@ -115,12 +115,12 @@
           const facetsMod = D.require('data/facets');
           const onMap = await facetsMod.has(ds.id, 'spatial').catch(() => false);
           /** A chart of its own kind needs a dataset of that kind; the panel can pick another one than the selected. */
-          const stands = (k) => (k === 'graph' || k === 'model') && ds.kind !== k && !all.some((d) => d.kind === k);
+          const stands = (k) => ((k === 'graph' || k === 'model') && ds.kind !== k && !all.some((d) => d.kind === k)) || (k === 'pictures' && ds.kind !== 'images' && !all.some((d) => d.kind === 'images'));
           const fits = (k) => k === D.require('data/kinds').of(ds).chart || (k === 'map' && onMap);
           // A height profile along the lines of a geometry column (F37 c) is offered where a geometry is likely.
           const profiles = ds.kind !== 'graph' && ds.kind !== 'model' && await D.require('viz/profile').likely(ds.id).catch(() => false);
           // The chart types the tier in effect shows (platform/tier, the entries `chart:<kind>`).
-          const order = ['vega', 'map', 'graph', 'model', 'd3', 'r', 'python'].concat(profiles ? ['profile'] : []).filter((k) => D.require('platform/tier').shows('chart:' + k)).sort((a, b) => (Number(stands(a)) - Number(stands(b))) || (Number(fits(b)) - Number(fits(a))));
+          const order = ['vega', 'map', 'graph', 'model', 'pictures', 'd3', 'r', 'python'].concat(profiles ? ['profile'] : []).filter((k) => D.require('platform/tier').shows('chart:' + k)).sort((a, b) => (Number(stands(a)) - Number(stands(b))) || (Number(fits(b)) - Number(fits(a))));
           // What fits this dataset comes first, as real pictures, drawn one at a time while the dialog is open.
           let suggested = null;
           let closeDialog = null;
@@ -145,7 +145,8 @@
           if (!kind) return;
           if (kind === 'profile') { const made = await D.require('ui/viz/profile-dialog').open({ shell }, ds); if (made) await openChart(made.chart); return; }
           // A graph or model chart starts from a dataset it can draw.
-          const source = (kind === 'graph' || kind === 'model') && ds.kind !== kind ? store.get().datasets.find((d) => d.kind === kind) : ds;
+          const source = (kind === 'graph' || kind === 'model') && ds.kind !== kind ? store.get().datasets.find((d) => d.kind === kind)
+            : kind === 'pictures' && ds.kind !== 'images' ? store.get().datasets.find((d) => d.kind === 'images') : ds;
           const record = charts.create(kind, source, `${source.name}: ${t('viz.kind.badge.' + kind)}`);
           // A chart of a time series starts as one.
           if (kind === 'vega' && await facetsMod.has(source.id, 'timeseries').catch(() => false)) record.vega.type = 'timeseries';
@@ -235,6 +236,8 @@
           } else if (chart.kind === 'map') {
             rpanel = mapPanel.create({ chart, columns, onChange: (def) => { chart.map = def; dirty = true; }, log: (m, k) => shell.log(m, k), onInspect: () => renderRight(), onOpenDataset: (meta) => { store.set({ selectedId: meta.id }); shell.activate('bearbeta'); } });
             controlsEl = null;
+          } else if (chart.kind === 'pictures') {
+            controlsEl = picturesControls(columns);
           } else if (chart.kind === 'model') {
             rpanel = modelChartPanel.create({ chart, onChange: (def) => { chart.model = def; dirty = true; }, log: (m, k) => shell.log(m, k), onInspect: () => renderRight() });
             controlsEl = null;
@@ -249,6 +252,21 @@
             isPanel(chart.kind) ? rpanel.el : h('div', { class: 'dm-viz-layout' }, h('div', { class: 'dm-viz-side' }, controlsEl), h('div', { class: 'dm-viz-main' }, previewEl, infoEl)));
         }
 
+        /** The settings of a picture collection's grid: how many, columns, caption and order. */
+        function picturesControls(columns) {
+          const def = chart.pictures || (chart.pictures = D.require('viz/pictures').defaults());
+          const changed = () => { dirty = true; schedulePreview(); };
+          const num = (key, label, min, max) => { const el = /** @type {any} */ (h('dm-input', { label, type: 'number', min: String(min), max: String(max), 'data-pictures-field': key })); el.value = String(def[key]); el.addEventListener('input', () => { def[key] = Number(el.value) || def[key]; changed(); }); return el; };
+          const caption = /** @type {any} */ (h('dm-select', { label: t('pictures.caption'), 'data-pictures-field': 'caption' }));
+          caption.options = (columns || []).map((c) => ({ value: c.name, label: c.name }));
+          caption.value = def.caption;
+          caption.addEventListener('change', () => { def.caption = caption.value; changed(); });
+          const order = /** @type {any} */ (h('dm-select', { label: t('pictures.order'), 'data-pictures-field': 'order' }));
+          order.options = ['newest', 'oldest'].map((v) => ({ value: v, label: t('pictures.order.' + v) }));
+          order.value = def.order;
+          order.addEventListener('change', () => { def.order = order.value; changed(); });
+          return h('div', { class: 'dm-stack-sm' }, num('limit', t('pictures.limit'), 1, 200), num('columns', t('pictures.columns'), 1, 8), caption, order, h('p', { class: 'dm-help dm-xs', text: t('pictures.help') }));
+        }
         function schedulePreview(delay = 300) { clearTimeout(renderTimer); renderTimer = setTimeout(renderPreview, delay); }
         async function renderPreview() {
           if (!previewEl || !chart || isPanel(chart.kind)) return;
