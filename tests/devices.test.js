@@ -79,4 +79,61 @@
       root.remove();
     }
   }, 60000);
+  test('dela: a QR code is read from a camera picture (jsQR where there is no BarcodeDetector), and a STUN server is used only after consent', async (assert) => {
+    const qrScan = D.require('ui/share/qr-scan');
+    const qr = D.require('ui/qr');
+    // A picture of a code as a camera would give it: the matrix drawn with a quiet zone, four pixels a module.
+    const text = 'https://marwiss.github.io/Dataspatium/m/#o=eyJ2IjoxfQ';
+    const rows = await qr.matrix(text);
+    const n = rows.length + 8; const px = 4;
+    const canvas = document.createElement('canvas'); canvas.width = n * px; canvas.height = n * px;
+    const g = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+    g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height); g.fillStyle = '#000';
+    rows.forEach((row, r) => row.forEach((dark, c) => { if (dark) g.fillRect((c + 4) * px, (r + 4) * px, px, px); }));
+    assert.equal(await qrScan.decode(g.getImageData(0, 0, canvas.width, canvas.height)), text, 'read without BarcodeDetector');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height);
+    assert.equal(await qrScan.decode(g.getImageData(0, 0, canvas.width, canvas.height)), null, 'nothing in a blank picture');
+    // STUN: the setting, the candidates it adds and the offer that names it.
+    assert.ok(p2p.validStun('stun:stun.example.org:3478') && p2p.validStun('stuns:x.se') && !p2p.validStun('http://x.se') && !p2p.validStun('stun:x y'), 'what a STUN address is');
+    await assert.throws(() => p2p.setStunServer('https://x.se'), new RegExp(t('devices.stun.err').slice(0, 15)));
+    const sdp = 'a=candidate:1 1 udp 1 203.0.113.5 50000 typ srflx raddr 0.0.0.0 rport 0\r\na=candidate:2 1 UDP 2 abc.local 50001 typ host\r\n';
+    assert.deepEqual(p2p.hostCandidates(sdp), [['abc.local', 50001], ['203.0.113.5', 50000]], 'the local address first, then the public one');
+    const root = document.createElement('div');
+    root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
+    document.body.appendChild(root);
+    const consent = D.require('platform/consent');
+    const key = 'dataspatium.consent';
+    const override = localStorage.getItem(key);
+    localStorage.removeItem(key);
+    const prior = await consent.state('stun');
+    await consent.set('stun', null);
+    const asked = [];
+    const before = await p2p.stunServer();
+    try {
+      await p2p.setStunServer('stun:stun.invalid.test:3478');
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root);
+      // After the start, which sets the app's own asker (a dialog).
+      consent.setAsker(async (purpose, info) => { asked.push(purpose + ':' + info.host); return { allow: false, remember: false }; });
+      shell.activate('dela');
+      const tab = await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((el) => el.textContent.trim() === t('dela.tabs.devices')), 5000, 'devices tab');
+      /** @type {HTMLElement} */ (tab).click();
+      const panel = await waitFor(() => shell.modes.get('dela').devicesPanel, 5000, 'devices panel');
+      await waitFor(() => root.querySelector('[data-devices-stun]'), 3000, 'the STUN field');
+      assert.equal(/** @type {any} */ (root.querySelector('[data-devices-stun]')).value, 'stun:stun.invalid.test:3478', 'the setting shown');
+      await panel.startOffer();
+      await waitFor(() => panel.session && panel.session.offerPayload, 10000, 'offer payload');
+      assert.deepEqual(asked, ['stun:stun.invalid.test'], 'asked for the purpose stun and the server\'s host');
+      assert.ok(!panel.session.config.iceServers && !p2p.decodePayload(panel.session.offerPayload).st, 'refused: only the local network, and the offer names no server');
+      panel.closeSession && panel.closeSession();
+    } finally {
+      consent.setAsker(null);
+      await consent.set('stun', prior === 'granted' || prior === 'denied' ? prior : null);
+      if (override !== null) localStorage.setItem(key, override);
+      await p2p.setStunServer(before);
+      root.remove();
+    }
+    return 'ok';
+  }, 60000);
+
 })();

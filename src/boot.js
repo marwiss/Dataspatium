@@ -694,6 +694,7 @@
     ] },
     { name: 'dela', needs: ['issues', 'draw', 'docgen', 'share', 'api'], scripts: [
       'src/platform/p2p.js',
+      'src/ui/share/qr-scan.js',
       'src/ui/share/devices-panel.js',
       'src/docgen/viewers.js',
       'src/docgen/site.js',

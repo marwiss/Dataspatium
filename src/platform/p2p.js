@@ -15,6 +15,10 @@
  * fingerprints and the session, and items (bundles, files) are sent in 16 KiB blocks with SHA-256 per item,
  * approval by the receiver and resumption from the bytes already received.
  *
+ * A STUN server (the setting `p2p.stun`, off by default) adds the device's public address to its candidates, for a transfer
+ * between networks; the caller asks consent for the purpose `stun` before it passes the server in `config`, and the offer
+ * names the server (`st`) so that the answering device can use it too after its own consent.
+ *
  * Nothing here touches the DOM; `ui/share/devices-panel` (computer) and `mobile/app` (phone) build the screens.
  */
 (function () {
@@ -35,6 +39,20 @@
     const SETTING_NAME = 'p2p.deviceName';
     const SETTING_PEERS = 'p2p.peers';
     const SETTING_MOBILE_URL = 'p2p.mobileUrl';
+    const SETTING_STUN = 'p2p.stun';
+    /** A STUN server's address as WebRTC takes it: stun: or stuns:, a host and an optional port. */
+    const validStun = (v) => /^stuns?:[A-Za-z0-9.-]+(:\d{1,5})?$/.test(String(v || ''));
+    /** The STUN server set on this device, or '' (none: only addresses on the local network). @returns {Promise<string>} */
+    async function stunServer() { const v = await idb.getSetting(SETTING_STUN, ''); return validStun(v) ? String(v) : ''; }
+    /** Set or clear the STUN server; an address that is not one throws. @param {string} url @returns {Promise<string>} */
+    async function setStunServer(url) {
+      const v = String(url || '').trim();
+      if (v && !validStun(v)) throw new Error(D.t('devices.stun.err'));
+      await idb.setSetting(SETTING_STUN, v);
+      return v;
+    }
+    /** The host of a STUN address, for the consent's question. @param {string} url */
+    const stunHost = (url) => String(url || '').replace(/^stuns?:/, '').replace(/:\d+$/, '');
     /** The hosted mobile page; an intranet copy can be set under the setting above. */
     const MOBILE_URL = 'https://marwiss.github.io/Dataspatium/m/';
 
@@ -212,11 +230,15 @@
     function munge(sdp, ufrag, pwd) {
       return sdp.replace(/a=ice-ufrag:.*\r\n/g, 'a=ice-ufrag:' + ufrag + '\r\n').replace(/a=ice-pwd:.*\r\n/g, 'a=ice-pwd:' + pwd + '\r\n');
     }
-    /** Host UDP candidates of a local description as [address, port] pairs (mDNS names or addresses). */
+    /**
+     * UDP candidates of a local description as [address, port] pairs (mDNS names or addresses): the host ones, then the public
+     * ones a STUN server gave (server-reflexive), which the other device tries the same way.
+     */
     function hostCandidates(sdp) {
       const out = [];
       // Chrome writes "udp", Firefox "UDP"; the transport token is case-insensitive in SDP.
-      for (const m of String(sdp || '').matchAll(/a=candidate:\S+ 1 udp \d+ (\S+) (\d+) typ host/gi)) {
+      const all = Array.from(String(sdp || '').matchAll(/a=candidate:\S+ 1 udp \d+ (\S+) (\d+) typ (host|srflx)/gi)).sort((a, b) => Number(a[3].toLowerCase() === 'srflx') - Number(b[3].toLowerCase() === 'srflx'));
+      for (const m of all) {
         if (!out.some((c) => c[0] === m[1] && c[1] === Number(m[2]))) out.push([m[1], Number(m[2])]);
       }
       return out.slice(0, 6);
@@ -305,6 +327,9 @@
           await gathered(this.pc);
           const candidates = hostCandidates(this.pc.localDescription.sdp);
           const payload = { v: VERSION, t: 'o', s: this.sessionId, u: this.local.ufrag, p: this.local.pwd, f: toBase64Url(hexToBytes(this.fingerprint)), c: candidates, n: this.name };
+          // The STUN server in use, so that the answering device can ask for its own public address the same way.
+          const stun = this.config.iceServers && this.config.iceServers[0] && this.config.iceServers[0].urls;
+          if (stun && validStun(stun)) payload.st = String(stun);
           if (!this.peer) { this.bootstrap = crypto.getRandomValues(new Uint8Array(16)); payload.k = toBase64Url(this.bootstrap); }
           this.offerPayload = encodePayload(payload);
           this.setState('waiting');
@@ -540,7 +565,7 @@
     function supported() { return typeof RTCPeerConnection === 'function' && typeof RTCPeerConnection.generateCertificate === 'function' && !!(globalThis.crypto && crypto.subtle); }
 
     return {
-      Session, offer, answer, supported, identity, deviceName, setDeviceName, peers, peerById, pair, forget, mobileUrl,
+      Session, offer, answer, supported, identity, deviceName, setDeviceName, peers, peerById, pair, forget, mobileUrl, stunServer, setStunServer, stunHost, validStun,
       encodePayload, decodePayload, buildSdp, hostCandidates, deriveCredentials, verificationCode, toBase32, fromBase32, groupCode, sha256,
       CHUNK, VERSION, MOBILE_URL, SETTING_MOBILE_URL,
     };

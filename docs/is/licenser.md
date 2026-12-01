@@ -41,6 +41,7 @@ leyfi eru í [THIRD_PARTY_LICENSES.md](../../THIRD_PARTY_LICENSES.md) ásamt ley
 | Python (Pyodide, CPython og pakkar eins og numpy, pandas og matplotlib; sótt eftir þörfum, ekki í möppunni) | MPL-2.0 (Pyodide, micropip), PSF-2.0 (CPython), BSD-3-Clause (numpy, pandas), matplotlib-leyfið (byggt á PSF), MIT og sambærilegt fyrir hitt | Sótt óbreytt frá jsDelivr og vistað í vafranum; frumkóðinn er hjá Pyodide-verkefninu og á PyPI í þeim útgáfum sem skrá forritsins tilgreinir (Pyodide 0.29.5) |
 | pdf.js 3.11 (les PDF-skrár) með staðalletri | Apache-2.0 (pdf.js), BSD-3-Clause (letur Foxit), SIL Open Font License 1.1 (Liberation Sans) | Frjálst að nota og dreifa með leyfistexta og tilkynningum; letrið má fella inn |
 | Leaflet 1.9 (kort) og Turf 7 (landfræðitól) | BSD-2-Clause (Leaflet), MIT (Turf) | Frjálst að nota og dreifa með leyfistexta og tilkynningum |
+| jsQR 1.4 (reads QR codes with the computer's camera where the browser has no reader of its own) | Apache-2.0 | Free to use and distribute with the licence text and notices |
 | proj4js 2.22 (skipulagskortið í eigin hnitakerfi skipulagsins) | MIT | Frjálst að nota og dreifa með leyfistexta og tilkynningum |
 | Cytoscape 3.34 með fcose, dagre og expand-collapse, sigma 3 og graphology (net) | MIT | Frjálst að nota og dreifa með leyfistexta og tilkynningum |
 | neo4j-driver-lite 6.3 (Neo4j yfir Bolt) | Apache-2.0 | Frjálst að nota og dreifa með leyfistexta og tilkynningum |

@@ -71,6 +71,15 @@ och mottagaren godkänner innan något tas emot. Två datorer ansluter med koder
 och felsökning finns i [mobil.md](mobil.md). Knappen *QR-kod till mobilsidan* visar adressen att skanna för att
 öppna mobilsidan första gången.
 
+Har datorn en kamera kan koden läsas med den i stället för att klistras in: *Skanna med kameran* bredvid fältet för den andra
+enhetens kod, och bredvid fältet för telefonens svarskod. Webbläsaren frågar om kameran, och bilden lämnar aldrig datorn; där
+webbläsaren saknar egen QR-läsare (Edge och Firefox i Windows) används jsQR.
+
+Utanför det lokala nätverket behövs en STUN-server, som säger enhetens publika adress. Ange den under *Fler alternativ* på kortet
+Den här enheten (till exempel `stun:stun.example.org:3478`); som standard finns ingen, och bara det lokala nätverket används. När
+en anslutning startar frågar appen om ändamålet STUN innan servern kontaktas, och QR-koden säger vilken server som används så att
+telefonen kan fråga om samma. Säger du nej ansluter appen bara inom det lokala nätverket.
+
 ## Granskning före delning
 
 Allt som lämnar appen via paket, enheter eller delningsmenyn granskas först, och granskningen gäller hela filen. Appen letar efter identitetsnummer, e-postadresser och

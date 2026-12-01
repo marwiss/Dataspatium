@@ -273,7 +273,13 @@
         async connectTo(code) {
           this.stopScan();
           this.closeSession();
-          const session = p2p.answer(code, { certificate: this.options.certificate });
+          // An offer that names a STUN server (the computer's setting) is answered through it too, once the phone has said yes.
+          let config;
+          try {
+            const st = p2p.decodePayload(code).st;
+            if (st && p2p.validStun(st)) { await D.require('platform/consent').require('stun', { host: p2p.stunHost(st), url: st }); config = { iceServers: [{ urls: st }] }; }
+          } catch (err) { if (!(err && err.name === 'ConsentError')) D.log('mobile', 'stun', err); }
+          const session = p2p.answer(code, Object.assign({ certificate: this.options.certificate }, config ? { config } : {}));
           this.state.session = session;
           this.state.transfers = [];
           this.state.screen = 'connect';

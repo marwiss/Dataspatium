@@ -1213,6 +1213,21 @@
         }
       ]
     },
+    "jsqr": {
+      "version": "1.4.0",
+      "npm": "jsqr",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/cozmo/jsQR",
+      "licenseUrl": "https://raw.githubusercontent.com/cozmo/jsQR/1.4.0/LICENSE",
+      "notes": "QR code reader (UMD, global `jsQR`) for reading a pairing code with the computer's camera in Dela's Enheter (ui/share/qr-scan) where the browser has no BarcodeDetector. Loaded on first use with <script>.",
+      "files": [
+        {
+          "path": "dist/jsQR.js",
+          "as": "jsQR.js",
+          "wrap": false
+        }
+      ]
+    },
     "leaflet": {
       "version": "1.9.4",
       "npm": "leaflet",

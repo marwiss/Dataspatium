@@ -72,6 +72,15 @@ same verification code, and the receiver approves before anything is received. T
 codes. The whole flow, requirements and troubleshooting are in [mobil.md](mobil.md). The button *QR code for the
 mobile page* shows the address to scan for opening the mobile page the first time.
 
+When the computer has a camera the code can be read with it instead of pasted: *Scan with the camera* beside the field for the
+other device's code, and beside the field for the phone's answer code. The browser asks about the camera, and the picture never
+leaves the computer; where the browser has no QR reader of its own (Edge and Firefox on Windows) jsQR is used.
+
+Outside the local network a STUN server is needed, which tells the device its public address. Give it under *More options* on the
+card This device (for example `stun:stun.example.org:3478`); by default there is none, and only the local network is used. When a
+connection starts the app asks about the purpose STUN before the server is contacted, and the QR code says which server is used so
+that the phone can ask about the same one. If you say no, the app connects within the local network only.
+
 ## Review before sharing
 
 Everything that leaves the app through bundles, devices or the share menu is reviewed first, and the review covers the whole file. The app looks for identity numbers, e-mail addresses and

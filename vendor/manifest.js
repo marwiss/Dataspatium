@@ -3464,6 +3464,16 @@ Dataspatium.assets.manifest({
    ],
    "assets": 0
   },
+  "jsqr": {
+   "version": "1.4.0",
+   "license": "Apache-2.0",
+   "homepage": "https://github.com/cozmo/jsQR",
+   "direct": [
+    "jsQR.js"
+   ],
+   "assets": 0,
+   "notes": "QR code reader (UMD, global `jsQR`) for reading a pairing code with the computer's camera in Dela's Enheter (ui/share/qr-scan) where the browser has no BarcodeDetector. Loaded on first use with <script>."
+  },
   "leaflet": {
    "version": "1.9.4",
    "license": "BSD-2-Clause",

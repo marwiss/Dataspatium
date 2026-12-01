@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/share/devices', ['ui/base', 'platform/p2p', 'ui/qr', 'ui/share/bundle', 'ui/share/review'], (base, p2p, qr, share, review) => {
+  D.define('ui/share/devices', ['ui/base', 'platform/p2p', 'ui/qr', 'ui/share/bundle', 'ui/share/review', 'ui/share/qr-scan', 'platform/consent'], (base, p2p, qr, share, review, qrScan, consent) => {
     const { h, t, i18n, replace } = base;
 
     const formatSize = (n) => i18n.formatBytes(n);
@@ -35,6 +35,7 @@
         destroyed: false, answerShown: false,
       };
       try { state.identity = await p2p.identity(); } catch (err) { D.log('devices', 'identity', err); }
+      try { state.stun = await p2p.stunServer(); } catch (err) { D.log('devices', 'stun', err); }
       const fail = (err) => { shell.log(String((err && err.message) || err), 'error'); ui.toast.show(String((err && err.message) || err), { kind: 'error' }); };
       const refreshPeers = async () => { state.peers = await p2p.peers(); render(); if (options.onChanged) options.onChanged(); };
 
@@ -83,9 +84,25 @@
       }
 
       // ---- actions ----
+      /**
+       * WebRTC's servers: the STUN server of the setting once the person has said yes to the purpose stun (asked on this action),
+       * else none and only the local network. @param {string} [named] a server the other device's offer names
+       */
+      async function iceConfig(named) {
+        const url = named && p2p.validStun(named) ? named : await p2p.stunServer();
+        if (!url) return {};
+        try { await consent.require('stun', { host: p2p.stunHost(url), url }); return { iceServers: [{ urls: url }] }; } catch (err) {
+          if (err && err.name === 'ConsentError') { ui.toast.show(t('devices.stun.denied'), { kind: 'info' }); return {}; }
+          throw err;
+        }
+      }
+      /** A code read with the camera: the other device's offer, or a phone's answer. @param {(text: string) => void} use */
+      async function scanInto(use) {
+        try { const text = await qrScan.scan({ accept: (x) => { try { p2p.decodePayload(x); return true; } catch (_e) { return false; } } }); if (text) use(text); } catch (err) { fail(err); }
+      }
       async function startOffer() {
         const peer = state.target !== 'new' && state.target !== 'code' ? state.peers.find((p) => p.id === state.target) : null;
-        attach(p2p.offer({ peer }));
+        attach(p2p.offer({ peer, config: await iceConfig() }));
         render();
       }
       async function connectWithAnswer(code) {
@@ -95,7 +112,9 @@
       }
       async function answerCode(code) {
         if (!code.trim()) return;
-        attach(p2p.answer(code.trim()));
+        let named = '';
+        try { named = p2p.decodePayload(code.trim()).st || ''; } catch (_e) { /* the session says what is wrong with the code */ }
+        attach(p2p.answer(code.trim(), { config: await iceConfig(named) }));
         state.answerShown = true;
         render();
       }
@@ -185,9 +204,14 @@
             replace(mobileBox, h('div', { class: 'dm-devices-qr' }, await qr.element(url, { size: 200, label: t('devices.mobile.qr') })), h('p', { class: 'dm-help', text: t('devices.mobile.hint', { url }) }));
           } catch (err) { fail(err); }
         } });
+        // A STUN server for transfers between networks: off unless set, and asked about (purpose stun) when a connection starts.
+        const stunIn = /** @type {any} */ (h('dm-input', { label: t('devices.stun'), placeholder: 'stun:stun.example.org:3478', help: t('devices.stun.help'), 'data-devices-stun': '' }));
+        stunIn.value = state.stun || '';
+        const saveStun = ui.button({ label: t('common.save'), icon: 'check', size: 'sm', onClick: async () => { try { state.stun = await p2p.setStunServer(stunIn.value); ui.toast.show(t(state.stun ? 'devices.stun.saved' : 'devices.stun.off'), { kind: 'ok' }); } catch (err) { fail(err); } } });
         const thisCard = h('div', { class: 'dm-card dm-stack' },
           h('h3', { text: t('devices.this.title') }),
           h('div', { class: 'dm-row-wrap' }, nameIn, saveName),
+          h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), h('div', { class: 'dm-row-end' }, stunIn, saveStun)),
           h('div', { class: 'dm-row-wrap' }, h('span', { class: 'dm-muted dm-small', text: t('devices.identity') }), h('code', { class: 'dm-devices-identity', text: idCode }), ui.button({ label: t('devices.copy'), icon: 'copy', size: 'sm', onClick: () => copyText(ctx, idCode) })),
           h('div', null, mobileBtn), mobileBox);
         // Connect
@@ -199,7 +223,8 @@
         if (state.target === 'code') {
           const paste = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '3', label: t('devices.paste.label'), placeholder: 'eyJ…' }));
           const go = ui.button({ label: t('devices.connect'), icon: 'arrow-right-left', variant: session ? 'default' : 'primary', onClick: () => answerCode(paste.value) });
-          connectParts.push(h('div', { class: 'dm-row-wrap' }, paste, go));
+          connectParts.push(h('div', { class: 'dm-row-wrap' }, paste, go,
+            qrScan.available() ? ui.button({ label: t('devices.scan'), icon: 'scan-line', title: t('devices.scan.hint.offer'), 'data-devices-scan': 'offer', onClick: () => scanInto((text) => { paste.value = text; answerCode(text); }) }) : null));
           if (session && session.answerPayload) {
             connectParts.push(h('p', { class: 'dm-help', text: t('devices.mycode') }), h('div', { class: 'dm-row-wrap' }, h('code', { class: 'dm-devices-identity dm-truncate', text: session.answerPayload }), ui.button({ label: t('devices.copy'), icon: 'copy', size: 'sm', onClick: () => copyText(ctx, session.answerPayload) })));
           }
@@ -215,7 +240,8 @@
             if (state.target === 'new' && session.state === 'waiting') {
               const answerIn = /** @type {any} */ (h('dm-input', { label: t('devices.answer.label'), help: t('devices.answer.help'), placeholder: 'ABCD-EFGH-…' }));
               const go = ui.button({ label: t('devices.connect'), icon: 'arrow-right-left', onClick: () => connectWithAnswer(answerIn.value) });
-              connectParts.push(h('div', { class: 'dm-row-wrap' }, answerIn, go));
+              connectParts.push(h('div', { class: 'dm-row-wrap' }, answerIn, go,
+                qrScan.available() ? ui.button({ label: t('devices.scan'), icon: 'scan-line', title: t('devices.scan.hint.answer'), 'data-devices-scan': 'answer', onClick: () => scanInto((text) => connectWithAnswer(text)) }) : null));
             }
           }
         }

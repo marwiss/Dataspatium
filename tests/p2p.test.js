@@ -57,7 +57,7 @@
     assert.ok(sdp.includes('a=candidate:1 1 udp 2113937151 10.0.0.5 1234 typ host'), 'candidate line');
     assert.ok(sdp.includes('a=end-of-candidates'), 'end of candidates when there are candidates');
     assert.ok(!p2p.buildSdp({ ufrag: 'u', pwd: 'p', fingerprint: 'ab'.repeat(32), candidates: [], setup: 'active' }).includes('end-of-candidates'));
-    assert.deepEqual(p2p.hostCandidates('a=candidate:1 1 udp 2113937151 abc.local 5000 typ host generation 0\r\na=candidate:2 1 tcp 1 10.0.0.1 9 typ host tcptype active\r\na=candidate:3 1 udp 1 1.2.3.4 6000 typ srflx\r\n'), [['abc.local', 5000]], 'only udp host candidates');
+    assert.deepEqual(p2p.hostCandidates('a=candidate:1 1 udp 2113937151 abc.local 5000 typ host generation 0\r\na=candidate:2 1 tcp 1 10.0.0.1 9 typ host tcptype active\r\na=candidate:3 1 udp 1 1.2.3.4 6000 typ srflx\r\n'), [['abc.local', 5000], ['1.2.3.4', 6000]], 'UDP only: the host candidate first, then the public one a STUN server gave');
     const secret = new Uint8Array(16).fill(3);
     const a = await p2p.deriveCredentials(secret, 'session1');
     const b = await p2p.deriveCredentials(secret, 'session1');
