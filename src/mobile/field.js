@@ -21,6 +21,10 @@
       const draftKey = (formId) => 'mobile.field.draft.' + formId;
       const photoKey = (name) => 'mfield:' + name;
       const POSITION_OPTIONS = { enableHighAccuracy: true, timeout: 20000, maximumAge: 15000 };
+      /** The text of a control point's QR code (ui/kinds/control-plan): the prefix and the point's guid. */
+      const KP_PREFIX = 'dataspatium-kp:';
+      /** The guid in a control point's QR code, or null. @param {string} text */
+      const pointOfCode = (text) => { const m = /^dataspatium-kp:([0-9a-f-]{36})$/i.exec(String(text || '').trim()); return m ? m[1].toLowerCase() : null; };
 
       async function loadRows(formId) { return (await idb.getSetting(rowsKey(formId), [])) || []; }
       async function saveRows(formId, rows) { await idb.setSetting(rowsKey(formId), rows); }
@@ -179,6 +183,55 @@
           this.startEdit({ id: row.id, createdAt: row.createdAt, raw, position: row.position, photos: (row.photos || []).slice(), place: row.place ? Object.assign({}, row.place) : null, lens: row.lens || null, isNew: false });
         }
         resumeDraft() { if (this.draft) this.startEdit(this.draft); }
+        /** A new row for a control point (KPL-8): the point chosen, the rest to fill in. @param {string} guid */
+        newRowFor(guid) {
+          this.newRow();
+          if (this.edit) { this.edit.raw.punkt = guid; this.saveDraft(); this.app.render(); }
+        }
+        /** The control point a QR code on the site names; a code for another plan says so. */
+        async scanPoint() {
+          const text = await this.app.scanText((x) => !!pointOfCode(x));
+          const guid = pointOfCode(text || '');
+          if (!guid) return;
+          const point = ((this.form.controlPlan || {}).points || []).find((p) => p.guid === guid);
+          if (!point) { toast.show(t('controlplan.m.unknown'), { kind: 'warn' }); return; }
+          this.newRowFor(guid);
+        }
+        /** The control point of the row being filled in, or null. */
+        pointOf(guid) { return ((this.form && this.form.controlPlan) ? this.form.controlPlan.points : []).find((p) => p.guid === guid) || null; }
+        /**
+         * The control points of the plan by stage, each with how many rows the phone has for it; a press starts a row for it.
+         * A QR code on the site does the same.
+         */
+        pointsCard() {
+          const plan = this.form && this.form.controlPlan;
+          if (!plan || !Array.isArray(plan.points) || !plan.points.length) return null;
+          const done = new Map();
+          for (const r of this.rows) { const g = r.values && r.values.punkt; if (g) done.set(g, (done.get(g) || 0) + 1); }
+          const stages = new Map();
+          for (const p of plan.points) { const key = p.stage || ''; if (!stages.has(key)) stages.set(key, []); stages.get(key).push(p); }
+          const groups = Array.from(stages.entries()).map(([stage, list]) => h('div', { class: 'dm-stack-xs', 'data-kp-stage': stage },
+            h('h3', { text: stage || t('controlplan.m.nostage') }),
+            h('div', { class: 'dm-m-list' }, list.map((p) => {
+              const n = done.get(p.guid) || 0;
+              const sub = [p.kindLabel, p.who, p.due, n ? t('controlplan.m.rows', { n: i18n.formatNumber(n) }) : ''].filter(Boolean).join(' · ');
+              const item = this.app.item(icon(n ? 'circle-check' : 'square-check', 20), p.title, sub, () => this.newRowFor(p.guid));
+              item.setAttribute('data-kp-point', p.guid);
+              return item;
+            }))));
+          return h('section', { class: 'dm-m-card', 'data-kp-points': '' }, h('h2', { text: t('controlplan.m.points') }),
+            this.app.canScan() ? h('div', { class: 'dm-m-actions' }, button({ label: t('controlplan.m.scan'), icon: 'qr-code', title: t('controlplan.m.scan.hint'), onClick: () => this.scanPoint().catch((err) => this.app.fail(err)) })) : null,
+            ...groups);
+        }
+        /** Over a row for a control point: what is checked, against what and how. */
+        pointHead(e) {
+          const p = e && e.raw && e.raw.punkt ? this.pointOf(String(e.raw.punkt)) : null;
+          if (!p) return null;
+          return h('section', { class: 'dm-m-card', 'data-kp-head': p.guid }, h('h2', { text: p.title }),
+            p.requirement ? h('p', { text: t('controlplan.bcf.requirement', { text: p.requirement }) }) : null,
+            p.method ? h('p', { class: 'dm-help', text: t('controlplan.bcf.method', { text: p.method }) }) : null,
+            [p.who, p.stage, p.due].filter(Boolean).length ? h('p', { class: 'dm-help', text: [p.who, p.stage, p.due].filter(Boolean).join(' · ') }) : null);
+        }
         startEdit(state) {
           this.clearUrls();
           this.edit = Object.assign({ showAll: false, touched: {}, accept: false, broken: [], positionBusy: false, positionError: '' }, state);
@@ -480,7 +533,7 @@
             h('details', { class: 'dm-more' }, h('summary', { text: t('field.form.more') }),
               (form.leftToComputer || []).length ? h('div', { class: 'dm-stack-xs' }, h('p', { class: 'dm-help', text: t('field.form.left') }), h('ul', null, form.leftToComputer.map((x) => h('li', { class: 'dm-help', text: x })))) : null,
               h('div', { class: 'dm-m-actions' }, button({ label: t('field.form.delete'), icon: 'trash-2', variant: 'danger', onClick: () => this.removeForm().catch((err) => this.app.fail(err)) }))));
-          return [start, send, more];
+          return [start, this.pointsCard(), send, more].filter(Boolean);
         }
         inputFor(field, els) {
           const e = this.edit;
@@ -547,6 +600,8 @@
           // A photo in a model: the place on the storey first, then the photo, then the note.
           const placed = this.photo.active();
           const sections = placed ? [this.photo.section(e)] : [fieldsCard];
+          const head = this.pointHead(e);
+          if (head) sections.unshift(head);
           if (form.position !== 'off') {
             els.position = h('p', { class: 'dm-help', 'data-position': '', text: this.positionText() });
             els.positionError = h('p', { class: 'dm-field-error', role: 'alert', hidden: '' });
@@ -588,6 +643,6 @@
         destroy() { this.clearUrls(); if (this.engine) { this.engine.terminate(); this.engine = null; } }
       }
 
-      return { Field, scalePhoto, prepareOffline, loadRows, saveRows, rowsKey, draftKey, photoKey };
+      return { Field, scalePhoto, prepareOffline, loadRows, saveRows, rowsKey, draftKey, photoKey, pointOfCode, KP_PREFIX };
     });
 })();

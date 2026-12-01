@@ -236,6 +236,8 @@ labels, stage and assigned person come from the project's own lists; what the li
 row already on the server gets only its new status, and a verification is sent once. *Fetch status* reads the issues' status on the
 server and gives it to the rows. When the model came from the same project, the issues are linked to the model's file.
 
+**On the building site.** *To the phone*, *From the phone* and *QR codes* take the control plan to Dataspatium Mobil and back, see [mobil.md](mobil.md#the-control-plan-on-the-building-site).
+
 **Control plans in Dataregium.** A server with Dataregium's extension for control plans (`extensions.kpl`) gives more:
 
 - The card shows your role in the project after *Send to CDE* or *Fetch status*, for example *performer*, which reaches only the

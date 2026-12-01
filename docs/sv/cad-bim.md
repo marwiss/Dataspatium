@@ -231,6 +231,8 @@ tilldelade person tas ur projektets egna listor; det som listorna saknar skrivs 
 servern får bara sin nya status, och ett verifikat skickas en gång. *Hämta status* läser ärendenas status på servern och ger raderna
 den. Kommer modellen från samma projekt kopplas ärendena till modellens fil.
 
+**På byggplatsen.** *Till telefonen*, *Från telefonen* och *QR-koder* tar kontrollplanen till Dataspatium Mobil och tillbaka, se [mobil.md](mobil.md#kontrollplanen-på-byggplatsen).
+
 **Kontrollplaner i Dataregium.** En server som har Dataregiums tillägg för kontrollplaner (`extensions.kpl`) ger mer:
 
 - Kortet visar din roll i projektet efter *Skicka till CDE* eller *Hämta status*, till exempel *utförare*, som bara når de

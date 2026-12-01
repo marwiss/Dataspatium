@@ -286,6 +286,19 @@
       await datasets.appendLog(handle, 'control-plan', { description: tt('controlplan.log.info') });
       datasets.scheduleSave(id);
     }
+    /** The ids of the rows from the phone already taken in as verifications (KPL-8). @param {string} id @returns {Promise<Set<string>>} */
+    async function phoneTaken(id) {
+      const handle = await open(id);
+      const r = await handle.engine.exec(`select value from ${INFO} where key = 'phoneRows'`);
+      return new Set(((r[0] && r[0].values[0] && json(r[0].values[0][0])) || []).map(String));
+    }
+    /** Note rows from the phone as taken in. @param {string} id @param {string[]} ids */
+    async function markPhoneTaken(id, ids) {
+      const handle = await open(id);
+      const all = Array.from(new Set(Array.from(await phoneTaken(id)).concat(ids.map(String)))).slice(-20000);
+      await handle.engine.run(`insert or replace into ${INFO} (key, value) values ('phoneRows', ?)`, [JSON.stringify(all)]);
+      datasets.scheduleSave(id);
+    }
     /** Which wording of 10 kap. 6 § applies: 'new' from 1 July 2026, 'old' for an application made before, '' when not known. */
     const wordingOf = (project) => (project && project.applied ? (project.applied >= NEW_WORDING ? 'new' : 'old') : '');
 
@@ -556,6 +569,6 @@
     }
 
     return { TABLE, VERIF, FILES, INFO, KINDS, STATUSES, RANK, PROPERTIES, METHODS, ROLES, DOCUMENTS, RESULTS, NEW_WORDING, LABEL, TYPES, has, list, get, add, addDeviation, addVerification, setRequirement, setStatus, remove,
-      info, setInfo, wordingOf, check, topicOf, commentOf, readLine, viewpointOf, statusOfTopic, toBcf, send, pull };
+      info, setInfo, wordingOf, phoneTaken, markPhoneTaken, check, topicOf, commentOf, readLine, viewpointOf, statusOfTopic, toBcf, send, pull };
   });
 })();

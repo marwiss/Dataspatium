@@ -70,6 +70,18 @@ the form and the dataset's rules. *Send to the computer* carries them back over 
 A form for photos in a model brings the plans of its storeys: you show on the plan where you stand and where you look, and the photo
 opens placed on the computer (see [cad-bim.md](cad-bim.md#photo-in-the-model)).
 
+## The control plan on the building site
+
+*To the phone* on the card *Control plan* in Check sends the control points, notices and site visits as a form, after the review
+before sharing. On the phone they are listed by stage. Press a point, or scan its QR code on the site, and a row opens for it with
+what is checked, the requirement and the method at the top. Choose the result (approved, not approved or carried out), write the
+measured value and the unit, what you see and, for a deviation, what is to be done, and take photos. Everything is kept on the phone
+without a network until you send it. The list shows how many rows each point has. *QR codes* on the card gives a page to print with a
+code per point; the code holds only the point's id.
+
+On the computer the rows are received as other field rows. *From the phone* on the card then makes each new row a verification
+with its photos as attachments, once, and a failed check with an action a deviation.
+
 ## Requirements and limitations
 
 - The devices must reach each other on the network. On home networks and most office networks it works;

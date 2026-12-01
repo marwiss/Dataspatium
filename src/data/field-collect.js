@@ -194,7 +194,7 @@
         const images = await D.ensure(['import'], () => D.require('io/importers/images'));
         const device = manifest.device || '';
         // A photo placed in a model keeps its original beside the preview: its lens and full resolution go into the BCF issue (PLAN 13).
-        const original = !!(manifest.form && manifest.form.photoModel);
+        const original = !!(manifest.form && (manifest.form.photoModel || manifest.form.controlPlan));
         const collected = []; const skipped = [];
         let index = 0; const total = result.photos.length;
         for (const row of rows) {

@@ -69,6 +69,18 @@ formuläret och datamängdens regler. *Skicka till datorn* för dem tillbaka öv
 Ett formulär för foton i en modell har våningarnas planer med sig: du visar på planen var du står och vart du tittar, och fotot öppnas
 placerat på datorn (se [cad-bim.md](cad-bim.md#foto-i-modellen)).
 
+## Kontrollplanen på byggplatsen
+
+*Till telefonen* på kortet *Kontrollplan* i Kontrollera skickar kontrollpunkterna, anmälningarna och arbetsplatsbesöken som ett
+formulär, efter granskningen före delning. På telefonen listas de per skede. Tryck på en punkt, eller skanna dess QR-kod på platsen,
+så öppnas en rad för den med vad som kontrolleras, kravet och metoden överst. Välj resultat (godkänd, ej godkänd eller genomförd),
+skriv mätvärdet och enheten, det du ser och vid en avvikelse vad som ska göras, och ta foton. Allt sparas i telefonen utan nät tills du
+skickar det. Listan visar hur många rader som finns för varje punkt. *QR-koder* på kortet ger en sida att skriva ut med en kod per
+punkt; koden innehåller bara punktens id.
+
+På datorn tas raderna emot som andra fältrader. *Från telefonen* på kortet gör sedan varje ny rad till ett verifikat med fotona som
+bilagor, en gång, och en underkänd kontroll med en åtgärd till en avvikelse.
+
 ## Krav och begränsningar
 
 - Enheterna måste nå varandra på nätverket. På hemmanätverk och de flesta kontorsnätverk fungerar det; nätverk

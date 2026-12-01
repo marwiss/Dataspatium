@@ -23,6 +23,12 @@
     const message = (err) => String((err && err.message) || err);
     const BADGE = { open: 'warn', deviation: 'error', done: 'ok', fixed: 'ok', void: null };
     const LEVEL = { error: 'error', warn: 'warn', info: 'accent' };
+    /** The tables the phone's rows for a model's control plan come back into (KPL-8). @param {string} modelId */
+    async function phoneTables(modelId) {
+      return (await datasets.list()).filter((d) => d.field && d.field.form && d.field.form.controlPlan && d.field.form.controlPlan.modelId === modelId);
+    }
+    /** The columns of the table the phone fills in: the point, the result, the measured value, the remark and the action. */
+    const PHONE_COLUMNS = 'punkt\nresultat\nmatvarde: number\nenhet\nanmarkning\natgard';
     /** The review before anything leaves (ui/share/review), in the group 'share' (src/boot.js), loaded on the person's press. */
     const reviewer = () => D.ensure(['share'], () => D.require('ui/share/review'));
 
@@ -310,6 +316,110 @@
         ctx.services.files.download(new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' }), name);
         s.done = t('controlplan.json.saved', { name });
       });
+      /**
+       * *Till telefonen* (KPL-8): the control points, notices and site visits as a field form for Dataspatium Mobil, from the copy the
+       * review let go; the phone lists them by stage, a QR code on the site opens one, and a row is a verifikat with photos, offline.
+       * The form waits in Enheter in Dela, as the other forms for the phone do.
+       */
+      const sendToPhone = () => work('phone', async () => {
+        const out = await (await reviewer()).points(ctx, { points: (s.points || []).filter((p) => p.status !== 'void') });
+        if (!out) { s.done = t('controlplan.send.cancelled'); return; }
+        const collect = await D.ensure(['field'], () => D.require('data/field-collect'));
+        const fieldForm = D.require('data/field-form');
+        let table = (await phoneTables(ds.id))[0] || null;
+        if (!table) table = await collect.createEmpty(t('controlplan.phone.table', { name: ds.name }), PHONE_COLUMNS, { source: { kind: 'field', format: 'control-plan', modelId: ds.id } });
+        const stored = await collect.formFor(table.id);
+        const label = (p) => [p.title, p.who].filter(Boolean).join(' – ');
+        const config = {
+          punkt: { label: t('controlplan.m.point'), required: true, options: out.map((p) => ({ value: p.guid, label: label(p) })) },
+          resultat: { label: t('controlplan.field.result'), required: true, options: plan.RESULTS.map((r) => ({ value: r, label: t('controlplan.result.' + r) })) },
+          matvarde: { label: t('controlplan.field.value') }, enhet: { label: t('controlplan.field.unit') },
+          anmarkning: { label: t('controlplan.field.note'), long: true }, atgard: { label: t('controlplan.m.action'), long: true, description: t('controlplan.m.action.help') },
+        };
+        const form = Object.assign(stored, {
+          title: t('controlplan.phone.form', { name: ds.name }), instructions: t('controlplan.phone.instructions'),
+          photo: 'optional', maxPhotos: 5, position: 'optional',
+          fields: stored.fields.map((f) => (config[f.name] ? Object.assign({}, f, { include: true }, config[f.name]) : f)),
+          controlPlan: { modelId: ds.id, name: ds.name, points: out.map((p) => ({ guid: p.guid, kind: p.kind, kindLabel: p.kind === 'point' ? '' : t('controlplan.kind.' + p.kind), title: p.title, who: p.who, stage: p.stage, due: p.due,
+            requirement: p.requirement, method: p.method ? (plan.METHODS.includes(p.method) ? t('controlplan.method.' + p.method) : p.method) : '' })) },
+        });
+        await collect.save(table.id, form);
+        const compiled = await collect.compile(table.id, form);
+        const pack = await fieldForm.packForm(compiled);
+        store.set({ devicesPending: { name: pack.name, label: compiled.title, blob: pack.blob, kind: 'field-form' } });
+        shell.log(t('controlplan.phone.sent', { name: compiled.title }), 'ok');
+        store.set({ delaTab: 'devices' });
+        shell.activate('dela');
+      });
+      /**
+       * *Från telefonen*: the rows the phone sent back, each once, as verifikat with their photos as attachments; a failed check with
+       * an action also a deviation.
+       */
+      const fromPhone = () => work('fromphone', async () => {
+        const fieldForm = await D.ensure(['field'], () => D.require('data/field-form'));
+        const dsFiles = D.require('data/dataset-files');
+        const taken = await plan.phoneTaken(ds.id);
+        const byGuid = new Map((s.points || []).map((p) => [p.guid, p]));
+        const done = { rows: 0, deviations: 0, unknown: 0, photos: 0 };
+        const ids = [];
+        for (const table of await phoneTables(ds.id)) {
+          const handle = await datasets.ensureOpen(table.id);
+          const names = handle.columns.map((c) => c.name);
+          const want = ['punkt', 'resultat', 'matvarde', 'enhet', 'anmarkning', 'atgard', fieldForm.ID_COLUMN, 'insamlad', 'insamlad_av', 'foto'];
+          const cols = want.filter((c) => names.includes(c));
+          const r = await handle.engine.exec(`select ${cols.map((c) => '"' + c + '"').join(', ')} from data`);
+          const imagesId = handle.meta.field && handle.meta.field.imagesId;
+          for (const values of r[0] ? r[0].values : []) {
+            const row = Object.fromEntries(cols.map((c, i) => [c, values[i]]));
+            const rowId = String(row[fieldForm.ID_COLUMN] || '');
+            if (!rowId || taken.has(rowId)) continue;
+            const point = byGuid.get(String(row.punkt || ''));
+            if (!point) { done.unknown++; continue; }
+            const files = [];
+            for (const name of String(row.foto || '').split(';').map((x) => x.trim()).filter(Boolean)) {
+              const got = imagesId ? ((await dsFiles.read(imagesId, name, 'original').catch(() => null)) || (await dsFiles.read(imagesId, name, 'preview').catch(() => null))) : null;
+              if (got) { files.push({ name, type: got.type || 'image/jpeg', bytes: got.bytes }); done.photos++; }
+            }
+            const result = plan.RESULTS.includes(row.resultat) ? row.resultat : (point.kind === 'point' || point.kind === 'deviation' ? 'pass' : 'held');
+            await plan.addVerification(ds.id, point.guid, { result, value: row.matvarde === null || row.matvarde === undefined ? '' : String(row.matvarde), unit: row.enhet || '', note: row.anmarkning || '', who: row.insamlad_av || '', date: String(row.insamlad || '').slice(0, 10), files });
+            if (result === 'fail' && point.kind === 'point' && String(row.atgard || '').trim()) { await plan.addDeviation(ds.id, point.guid, { action: row.atgard, who: row.insamlad_av || '' }); done.deviations++; }
+            ids.push(rowId); done.rows++;
+          }
+        }
+        if (ids.length) await plan.markPhoneTaken(ds.id, ids);
+        s.done = done.rows || done.unknown ? t('controlplan.phone.taken', { n: i18n.formatNumber(done.rows), photos: i18n.formatNumber(done.photos), deviations: i18n.formatNumber(done.deviations), unknown: i18n.formatNumber(done.unknown) }) : t('controlplan.phone.none');
+      });
+      /**
+       * *QR-koder*: a page to print with one QR code per control point, notice and visit (the text `dataspatium-kp:<guid>`, nothing
+       * else), each with its number and what is checked, from the copy the review let go; built with DOM calls, never from markup.
+       */
+      const qrSheet = () => work('qr', async () => {
+        const out = await (await reviewer()).points(ctx, { points: (s.points || []).filter((p) => p.status !== 'void' && p.kind !== 'deviation') });
+        if (!out) { s.done = t('controlplan.send.cancelled'); return; }
+        const qr = await D.ensure(['dela'], () => D.require('ui/qr'));
+        const files = D.require('platform/files');
+        const doc = document.implementation.createHTMLDocument(t('controlplan.qr.title', { model: ds.name }));
+        const meta = doc.createElement('meta'); meta.setAttribute('charset', 'utf-8'); doc.head.prepend(meta);
+        const style = doc.createElement('style');
+        style.textContent = 'body{font-family:sans-serif;margin:12mm}section{display:inline-block;width:60mm;margin:0 6mm 8mm 0;vertical-align:top;break-inside:avoid}img{width:50mm;height:50mm}p{margin:2mm 0;font-size:10pt}';
+        doc.head.appendChild(style);
+        const h1 = doc.createElement('h1'); h1.textContent = t('controlplan.qr.title', { model: ds.name }); doc.body.appendChild(h1);
+        let n = 0;
+        for (const p of out) {
+          const sec = doc.createElement('section'); sec.setAttribute('data-kp', p.guid);
+          const img = doc.createElement('img');
+          img.setAttribute('src', await files.blobToDataUrl(await qr.png('dataspatium-kp:' + p.guid, { scale: 6 })));
+          img.setAttribute('alt', p.title);
+          const cap = doc.createElement('p'); cap.textContent = `${++n}. ${p.title}`;
+          const sub = doc.createElement('p'); sub.textContent = [p.kind === 'point' ? '' : t('controlplan.kind.' + p.kind), p.stage, p.who].filter(Boolean).join(' · ');
+          sec.append(img, cap, sub);
+          doc.body.appendChild(sec);
+        }
+        const html = '<!doctype html>\n' + doc.documentElement.outerHTML;
+        const name = ctx.services.files.safeName(t('controlplan.qr.file', { model: ds.name }), 'html');
+        ctx.services.files.download(new Blob([html], { type: 'text/html;charset=utf-8' }), name);
+        s.done = t('controlplan.qr.saved', { n: i18n.formatNumber(n), name });
+      });
       const download = () => work('bcf', async () => {
         // What leaves goes through the review: the copies of the points, never the stored ones.
         const out = await (await reviewer()).points(ctx, { points: s.points || [] });
@@ -448,6 +558,9 @@
             ui.button({ label: t('controlplan.new.visit'), icon: 'map-pin', size: 'sm', variant: 'ghost', title: t('controlplan.new.visit.hint'), 'data-control-add': 'visit', onClick: () => addRow('visit') }),
             ui.button({ label: t('controlplan.bcf'), icon: 'download', size: 'sm', variant: 'ghost', loading: s.busy === 'bcf', disabled: !points.length, title: t('controlplan.bcf.hint'), 'data-control-bcf': '', onClick: download }),
             ui.button({ label: t('controlplan.doc'), icon: 'file-text', size: 'sm', variant: 'ghost', loading: s.busy === 'doc', disabled: !points.length, title: t('controlplan.doc.hint'), 'data-control-doc': '', onClick: makeDocument }),
+            ui.button({ label: t('controlplan.phone'), icon: 'smartphone', size: 'sm', variant: 'ghost', loading: s.busy === 'phone', disabled: !points.length, title: t('controlplan.phone.hint'), 'data-control-phone': '', onClick: sendToPhone }),
+            ui.button({ label: t('controlplan.phone.back'), icon: 'download', size: 'sm', variant: 'ghost', loading: s.busy === 'fromphone', disabled: !points.length, title: t('controlplan.phone.back.hint'), 'data-control-fromphone': '', onClick: fromPhone }),
+            ui.button({ label: t('controlplan.qr'), icon: 'qr-code', size: 'sm', variant: 'ghost', loading: s.busy === 'qr', disabled: !points.length, title: t('controlplan.qr.hint'), 'data-control-qr': '', onClick: qrSheet }),
             ui.button({ label: t('controlplan.json'), icon: 'file-json', size: 'sm', variant: 'ghost', loading: s.busy === 'json', disabled: !points.length, title: t('controlplan.json.hint'), 'data-control-json': '', onClick: downloadJson })),
           serverRow(),
           s.error ? h('p', { class: 'dm-error dm-small', text: s.error }) : null,

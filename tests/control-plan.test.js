@@ -609,6 +609,111 @@
     return keyPair ? 'Ed25519 verified' : 'Ed25519 not in this browser';
   }, 60000);
 
+  test('control plan (KPL-8): the plan goes to the phone as a form listed by stage, a QR code opens a point, a row with a photo comes back, and Från telefonen makes it a verifikat and a deviation', async (assert) => {
+    const plan = D.require('data/control-plan');
+    const mobile = D.require('mobile/app');
+    const mfield = D.require('mobile/field');
+    const share = D.require('ui/share/bundle');
+    const fieldForm = D.require('data/field-form');
+    const idb = D.require('platform/storage/idb');
+    const id = model.id;
+    for (const p of await plan.list(id)) await plan.remove(id, p.guid);
+    const a = await plan.add(id, { title: 'Armering före gjutning', properties: [1], method: 'measure', who: 'EE', stage: 'Före gjutning', requirement: 'EKS' });
+    const b = await plan.add(id, { title: 'Fuktmätning i bjälklag', properties: [3], method: 'measure', who: 'EE', stage: 'Före inbyggnad' });
+    const visit = await plan.add(id, { kind: 'visit', title: 'Besök när stommen är rest', stage: 'Före inbyggnad' });
+    const desk = document.createElement('div'); desk.style.cssText = 'position:absolute; left:-10000px; top:0; width:1400px; height:1000px;'; document.body.appendChild(desk);
+    const phone = document.createElement('div'); phone.style.cssText = 'position:absolute; left:-10000px; top:0; width:360px; height:800px;'; document.body.appendChild(phone);
+    const press = (rootEl, label) => { const x = Array.from(rootEl.querySelectorAll('dm-button')).find((d) => d.getAttribute('label') === label); if (!x) throw new Error('no button: ' + label); /** @type {HTMLElement} */ (x.querySelector('button')).click(); };
+    const lastAction = (dlg) => /** @type {HTMLElement} */ (Array.from(dlg.querySelectorAll('.dm-dialog-actions dm-button button')).pop()).click();
+    let app = null; let form = null; let tableId = null;
+    /** @type {any[]} */ const saved = [];
+    history.replaceState(null, '', location.pathname + location.search);
+    try {
+      assert.equal(mfield.pointOfCode('dataspatium-kp:' + a.guid.toUpperCase()), a.guid, 'a point\'s code read'); assert.equal(mfield.pointOfCode('https://x/#o=abc'), null);
+      const shell = await D.require('app').start(desk);
+      const real = shell.ctx.services.files.download;
+      shell.ctx.services.files.download = (blob, name) => { saved.push({ blob, name }); };
+      shell.store.set({ selectedId: id });
+      shell.activate('kontrollera');
+      const card = await waitFor(() => desk.querySelector('[data-card="control-plan"] [data-control-point]') && desk.querySelector('[data-card="control-plan"]'), 15000, 'the card');
+      // The QR sheet: one code per point and visit, through the review.
+      /** @type {any} */ (card.querySelector('[data-control-qr] button')).click();
+      buttonIn(await waitFor(() => { const d = openDialog(); return d && d.querySelector('[data-review-controlplan]') ? d : null; }, 5000, 'the review'), t('review.continue')).click();
+      await waitFor(() => saved.length === 1, 15000, 'the QR page');
+      const page = new DOMParser().parseFromString(await saved[0].blob.text(), 'text/html');
+      assert.deepEqual(Array.from(page.querySelectorAll('section[data-kp]')).map((x) => x.getAttribute('data-kp')), [a.guid, b.guid, visit.guid], 'a code per point and visit');
+      assert.ok(Array.from(page.querySelectorAll('img')).every((img) => /^data:image\/png;base64,/.test(img.getAttribute('src'))) && !page.querySelector('script'), 'pictures only');
+      // To the phone, through the review.
+      await waitFor(() => card.querySelector('[data-control-done]'), 5000, 'done');
+      /** @type {any} */ (card.querySelector('[data-control-phone] button')).click();
+      buttonIn(await waitFor(() => { const d = openDialog(); return d && d.querySelector('[data-review-controlplan]') ? d : null; }, 5000, 'the review again'), t('review.continue')).click();
+      const pending = await waitFor(() => shell.store.get().devicesPending, 15000, 'the form for the phone');
+      assert.equal(pending.kind, 'field-form');
+      const pack = await fieldForm.readPackage(pending.blob);
+      form = pack.manifest.form;
+      tableId = form.datasetId;
+      assert.equal(form.controlPlan.modelId, id);
+      assert.deepEqual(form.controlPlan.points.map((x) => x.guid), [a.guid, b.guid, visit.guid]);
+      assert.deepEqual(form.fields.find((f) => f.name === 'punkt').options.map((o) => o.value), [a.guid, b.guid, visit.guid], 'the point as a choice');
+      assert.ok(form.fields.find((f) => f.name === 'resultat').required && form.photo === 'optional', 'a result is required, photos are optional');
+      shell.store.set({ devicesPending: null });
+      // On the phone: the points by stage, one chosen, a failed check with a photo and an action.
+      app = await mobile.start(phone, { hash: '' });
+      const kept = await mobile.keep(pending.blob, pending.name, 'Datorn');
+      app.state.bundles = await mobile.listBundles();
+      await app.field.adopt(kept);
+      await app.field.open((await mobile.listBundles()).find((x) => x.kind === 'form' && x.form.id === form.id));
+      const list = await waitFor(() => phone.querySelector('[data-kp-points]'), 5000, 'the points');
+      assert.deepEqual(Array.from(list.querySelectorAll('[data-kp-stage]')).map((x) => x.getAttribute('data-kp-stage')), ['Före gjutning', 'Före inbyggnad'], 'by stage');
+      /** @type {any} */ (list.querySelector(`[data-kp-point="${a.guid}"]`)).click();
+      await waitFor(() => phone.querySelector(`[data-kp-head="${a.guid}"]`), 5000, 'the point over the row');
+      assert.equal(/** @type {any} */ (phone.querySelector('[data-field="punkt"]')).value, a.guid, 'the point chosen');
+      const set = (name, value) => { const el = /** @type {any} */ (phone.querySelector(`[data-field="${name}"]`)); el.value = value; el.dispatchEvent(new Event(el.tagName === 'DM-SELECT' ? 'change' : 'input', { bubbles: true })); };
+      set('resultat', 'fail'); set('matvarde', '18'); set('enhet', 'mm'); set('anmarkning', 'Täckskiktet för tunt'); set('atgard', 'Komplettera distanser');
+      const canvas = document.createElement('canvas'); canvas.width = 200; canvas.height = 150; canvas.getContext('2d').fillRect(10, 10, 50, 50);
+      const jpg = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+      await app.field.addPhotos([new File([jpg], 'kontroll.jpg', { type: 'image/jpeg' })]);
+      press(phone, t('common.save'));
+      await waitFor(() => app.field.rows.length === 1, 8000, 'kept');
+      await waitFor(() => phone.querySelector(`[data-kp-point="${a.guid}"]`), 5000, 'back on the list');
+      assert.ok(phone.querySelector(`[data-kp-point="${a.guid}"]`).textContent.includes(t('controlplan.m.rows', { n: '1' })), 'the point counts its row');
+      // Back to the computer, and Från telefonen.
+      const items = await app.field.packages(app.field.rows);
+      const opening = share.receiveFile(shell.ctx, new File([items[0].data], items[0].name, { type: 'application/zip' }));
+      lastAction(await waitFor(() => document.querySelector('dialog[open]'), 8000, 'the rows'));
+      await opening;
+      shell.activate('kontrollera');
+      shell.store.set({ selectedId: id });
+      const card2 = await waitFor(() => desk.querySelector('[data-card="control-plan"] [data-control-point]') && desk.querySelector('[data-card="control-plan"]'), 15000, 'the card again');
+      /** @type {any} */ (card2.querySelector('[data-control-fromphone] button')).click();
+      await waitFor(() => { const d = card2.querySelector('[data-control-done]'); return d && d.textContent.startsWith(t('controlplan.phone.taken', { n: '1', photos: '1', deviations: '1', unknown: '0' }).slice(0, 10)) ? d : null; }, 15000, 'taken');
+      const rows = await plan.list(id);
+      const point = rows.find((x) => x.guid === a.guid);
+      assert.equal(point.verifications.length, 1);
+      const v = point.verifications[0];
+      assert.ok(v.result === 'fail' && v.value === '18' && v.unit === 'mm' && v.note === 'Täckskiktet för tunt', JSON.stringify(v));
+      assert.ok(v.files.length === 1 && v.files[0].bytes.length > 500, 'the photo as an attachment');
+      const dev = rows.find((x) => x.kind === 'deviation' && x.related === a.guid);
+      assert.ok(dev && dev.action === 'Komplettera distanser', 'a deviation with the action');
+      // Once only.
+      /** @type {any} */ (card2.querySelector('[data-control-fromphone] button')).click();
+      await waitFor(() => { const d = card2.querySelector('[data-control-done]'); return d && d.textContent === t('controlplan.phone.none') ? d : null; }, 8000, 'nothing new');
+      assert.equal((await plan.get(id, a.guid)).verifications.length, 1);
+      shell.ctx.services.files.download = real;
+    } finally {
+      for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();
+      if (app) {
+        if (form) { for (const r of await idb.getSetting('mobile.field.rows.' + form.id, []) || []) for (const ph of r.photos || []) await idb.deleteBlob('mfield:' + ph.name); await idb.setSetting('mobile.field.rows.' + form.id, []); await idb.setSetting('mobile.field.draft.' + form.id, null); }
+        app.destroy();
+        for (const x of await mobile.listBundles()) await mobile.removeBundle(x.id);
+      }
+      if (tableId) { const m = await datasets.get(tableId).catch(() => null); if (m && m.field && m.field.imagesId) await datasets.remove(m.field.imagesId).catch(() => {}); await datasets.remove(tableId).catch(() => {}); }
+      history.replaceState(null, '', location.pathname + location.search);
+      phone.remove(); desk.remove();
+    }
+    return 'ok';
+  }, 150000);
+
   test('control plan: cleanup', async () => {
     if (connector) { const opencde = D.require('api/families/opencde'); await opencde.logout(connector).catch(() => {}); await D.require('api/connectors').remove(connector.id); }
     for (const id of created) await datasets.remove(id).catch(() => {});

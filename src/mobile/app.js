@@ -361,6 +361,32 @@
 
         // ---- scanning ----
         canScan() { return 'BarcodeDetector' in globalThis && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
+        /**
+         * Read QR codes with the camera until one passes `test`; its text, or null when the scan stops. A control point's code
+         * (mobile/field) uses it; the code of a computer to pair with has its own loop below.
+         * @param {(text: string) => boolean} test @returns {Promise<string|null>}
+         */
+        async scanText(test) {
+          if (!this.canScan()) return null;
+          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+          const video = /** @type {HTMLVideoElement} */ (h('video', { class: 'dm-m-video', autoplay: '', playsinline: '', muted: '' }));
+          video.srcObject = stream;
+          await video.play();
+          const detector = new (/** @type {any} */ (globalThis).BarcodeDetector)({ formats: ['qr_code'] });
+          this.state.scanning = { stream, video };
+          this.render();
+          return new Promise((resolve) => {
+            const loop = async () => {
+              if (!this.state.scanning) { resolve(null); return; }
+              try {
+                const hit = (await detector.detect(video)).find((c) => test(String(c.rawValue || '')));
+                if (hit) { this.stopScan(); this.render(); resolve(String(hit.rawValue)); return; }
+              } catch (_err) { /* frame not ready */ }
+              setTimeout(loop, 250);
+            };
+            loop();
+          });
+        }
         async scan() {
           if (!this.canScan()) { await this.pasteCode(); return; }
           try {
