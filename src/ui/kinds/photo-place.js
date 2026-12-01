@@ -380,7 +380,9 @@
               picture.options = [{ value: '', label: t('photo.picture.choose') }].concat(list.map((f) => ({ value: f.name, label: f.name })));
               picture.value = '';
             };
-            which.addEventListener('change', () => { s.collection = which.value; fill(); });
+            // Chosen on a list the view has since drawn anew (the model was still being read): the choice is kept and the new
+            // lists drawn with it, so it is never lost.
+            which.addEventListener('change', () => { s.collection = which.value; if (which.isConnected) fill(); else drawPhoto(); });
             picture.addEventListener('change', () => { if (picture.value) usePhoto({ datasetId: which.value, name: picture.value }).catch(fail); });
             fill();
             parts.push(h('div', { class: 'dm-form-grid' }, which, picture));
