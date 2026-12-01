@@ -229,6 +229,29 @@
     }
   }, 120000);
 
+  test('photo place: an image collection read from files keeps its originals when asked, and a GPS position goes into a model\'s UTM grid', async (assert) => {
+    const dsFiles = D.require('data/dataset-files');
+    const geo = D.require('data/geo');
+    const file = await photoFile(FIELDS, 'original.jpg', 2400, 1800);
+    const kept = await importer.runFiles([file], { format: 'images', originals: true }, 'Med original');
+    const plain = await importer.runFiles([await photoFile(FIELDS, 'utan.jpg', 2400, 1800)], { format: 'images' }, 'Utan original');
+    try {
+      const original = await dsFiles.read(kept.id, 'original.jpg', 'original');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      assert.ok(original && original.bytes.length === bytes.length && original.bytes.every((b, i) => b === bytes[i]), 'the file as it came');
+      assert.equal(exif.parse(original.bytes).focalLength35, 26, 'its lens with it');
+      assert.equal((await datasets.ensureOpen(kept.id)).meta.images.originals, 1);
+      assert.equal(await dsFiles.read(plain.id, 'utan.jpg', 'original'), null, 'none unless asked');
+      // A model in ETRS89 / UTM 33N (Norway, Denmark): the photo's place in its grid.
+      const p = geo.fromWgs84(FIELDS.lon, FIELDS.lat, 'EPSG:25833');
+      const back = geo.toWgs84({ type: 'Point', coordinates: p }, 'EPSG:25833').coordinates;
+      assert.ok(Math.abs(back[0] - FIELDS.lon) < 1e-8 && Math.abs(back[1] - FIELDS.lat) < 1e-8, 'there and back: ' + p);
+    } finally {
+      for (const m of [kept, plain]) await datasets.remove(m.id).catch(() => {});
+    }
+    return 'ok';
+  }, 60000);
+
   test('photo place: a picture of an image collection is chosen in the lists, with its lens from the kept file and its time and place', async (assert) => {
     const root = document.createElement('div');
     root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:1000px;';

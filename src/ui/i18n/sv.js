@@ -3185,6 +3185,8 @@
     'import.source.files': '{n} filer ({format})',
     'import.collection.hint.documents': 'Varje stycke blir en rad med dokument, sida, nummer, typ och text. Originalfilerna följer med datamängden.',
     'import.collection.hint.images': 'Varje bild blir en rad med mått, datum, kamera och position ur EXIF. En förhandsvisning (högst 1600 px) och en miniatyr sparas; originalen sparas inte.',
+    'import.images.originals': 'Behåll originalen',
+    'import.images.originals.hint': 'Originalen ({size} MB) sparas bredvid förhandsbilderna. Behövs när bilderna ska placeras i en modell, eftersom objektivet och full upplösning följer med till BCF-ärendet. Originalen behåller sin EXIF, med plats och kamera.',
     'text.title': 'Text',
     'text.intro': 'Ordfrekvenser, nyckelord i kontext och samförekomster utan kod. Välj en dokumentsamling i listan.',
     'text.no.dataset': 'Ingen dokumentsamling vald',

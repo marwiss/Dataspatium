@@ -802,7 +802,8 @@ Export › Documents, in Word, PDF and the other formats (see [dokumentmallar.md
 ### Photo in the model
 
 The card **Photo in the model** in Check places a photo of the building in the model afterwards, without AI. *Place a photo* opens the
-placement in the work area. Choose an image file or a picture of an image collection: the focal length in the photo's EXIF (the 35 mm
+placement in the work area. Choose an image file or a picture of an image collection (when the collection was read with *Keep the
+originals* in Import the original is used, with its lens and full resolution, otherwise the preview): the focal length in the photo's EXIF (the 35 mm
 equivalent, or the focal length and the size of the sensor) gives the field of view, and without it a phone camera's 26 mm is assumed.
 The storey is suggested from the photo's altitude and the elevation of the site in the model, else the lowest is chosen. The plan of
 the storey is drawn lightly from above, cut 1.2 m above the floor, with the rooms and their names: tap where the photo was taken (the
@@ -817,7 +818,8 @@ Share, and the review then asks about the pictures, which can show people. The r
 without rooms shows the plan without names. A position from GPS is suggested only when it lands on the plan. The direction from EXIF
 and the position from GPS are turned by the model's north: from IfcMapConversion when the file has one (the direction of its x axis,
 which goes before TrueNorth), else from the north arrow TrueNorth in the model's geometric context, else the y axis points north;
-the inspector shows which. With a map conversion in SWEREF 99 (also with RH 2000) the GPS position is converted to the map's
+the inspector shows which. With a map conversion in SWEREF 99 (also with RH 2000), ETRS89 / UTM (zones 32–35), ETRS-TM35FIN, the
+Finnish GK zones, RT 90, ISN93 or Web Mercator the GPS position is converted to the map's
 coordinates and on into the model; otherwise it is counted from the site's reference point, which is then taken to be the model's
 origin. In an IFC file over 64 MB the north is read only from its first 16 MB, where programs usually write it.
 

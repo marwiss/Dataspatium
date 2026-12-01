@@ -156,7 +156,10 @@
      * @param {number} lon @param {number} lat @param {number} [epsg]
      */
     function wgs84ToSweref(lon, lat, epsg) {
-      const zone = (epsg && SWEREF_ZONES[epsg]) || SWEREF_ZONES[3006];
+      return tmFromWgs84(lon, lat, (epsg && SWEREF_ZONES[epsg]) || SWEREF_ZONES[3006]);
+    }
+    /** [longitude, latitude] -> Transverse Mercator metres for a zone {lon0, k0, falseE, falseN} on GRS 80. */
+    function tmFromWgs84(lon, lat, zone) {
       const { e2, n, aHat } = tmConstants();
       const phi = lat * DEG;
       const aC = e2;
@@ -172,7 +175,7 @@
       const b2 = (13 * n ** 2) / 48 - (3 * n ** 3) / 5 + (557 * n ** 4) / 1440;
       const b3 = (61 * n ** 3) / 240 - (103 * n ** 4) / 140;
       const b4 = (49561 * n ** 4) / 161280;
-      const north = zone.k0 * aHat * (xiP + b1 * Math.sin(2 * xiP) * Math.cosh(2 * etaP) + b2 * Math.sin(4 * xiP) * Math.cosh(4 * etaP) + b3 * Math.sin(6 * xiP) * Math.cosh(6 * etaP) + b4 * Math.sin(8 * xiP) * Math.cosh(8 * etaP)) + FALSE_N;
+      const north = zone.k0 * aHat * (xiP + b1 * Math.sin(2 * xiP) * Math.cosh(2 * etaP) + b2 * Math.sin(4 * xiP) * Math.cosh(4 * etaP) + b3 * Math.sin(6 * xiP) * Math.cosh(6 * etaP) + b4 * Math.sin(8 * xiP) * Math.cosh(8 * etaP)) + (zone.falseN || FALSE_N);
       const east = zone.k0 * aHat * (etaP + b1 * Math.cos(2 * xiP) * Math.sinh(2 * etaP) + b2 * Math.cos(4 * xiP) * Math.sinh(4 * etaP) + b3 * Math.cos(6 * xiP) * Math.sinh(6 * etaP) + b4 * Math.cos(8 * xiP) * Math.sinh(8 * etaP)) + zone.falseE;
       return [east, north];
     }
@@ -361,6 +364,35 @@
       for (let i = 0; i < 8; i++) phi = Math.PI / 2 - 2 * Math.atan(tP * ((1 - e * Math.sin(phi)) / (1 + e * Math.sin(phi))) ** (e / 2));
       return [p.lon0 + (theta / n) / DEG, phi / DEG];
     }
+    /** [longitude, latitude] -> Lambert conformal conic metres (two parallels) on GRS 80; the inverse of lccToWgs84. */
+    function lccFromWgs84(lon, lat, p) {
+      const e = Math.sqrt(F * (2 - F));
+      const m = (phi) => Math.cos(phi) / Math.sqrt(1 - e * e * Math.sin(phi) ** 2);
+      const tf = (phi) => Math.tan(Math.PI / 4 - phi / 2) / ((1 - e * Math.sin(phi)) / (1 + e * Math.sin(phi))) ** (e / 2);
+      const phi1 = p.lat1 * DEG; const phi2 = p.lat2 * DEG; const phi0 = p.lat0 * DEG;
+      const n = Math.log(m(phi1) / m(phi2)) / Math.log(tf(phi1) / tf(phi2));
+      const Fc = m(phi1) / (n * tf(phi1) ** n);
+      const rho0 = A * Fc * tf(phi0) ** n;
+      const rho = A * Fc * tf(lat * DEG) ** n;
+      const theta = n * (lon - p.lon0) * DEG;
+      return [p.falseE + rho * Math.sin(theta), p.falseN + rho0 - rho * Math.cos(theta)];
+    }
+    /**
+     * [longitude, latitude] in WGS 84 -> the grid of a system the app reads: SWEREF 99 (TM and the local zones), the Nordic UTM
+     * zones (ETRS89 and WGS 84), ETRS-TM35FIN, the Finnish GK zones, RT 90 2,5 gon V, ISN93 and Web Mercator; degrees stay degrees.
+     * Null for a system it cannot convert to.
+     * @param {number} lon @param {number} lat @param {any} crs a code or a CRS text @returns {number[]|null}
+     */
+    function fromWgs84(lon, lat, crs) {
+      const code = typeof crs === 'number' ? crs : crsCode(crs);
+      if (!code || !Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+      if (code === 4326 || code === 4258) return [lon, lat];
+      if (code === 3857) { const la = Math.max(-85.0511, Math.min(85.0511, lat)) * DEG; return [A * lon * DEG, A * Math.log(Math.tan(Math.PI / 4 + la / 2))]; }
+      const zone = SWEREF_ZONES[code] || TM_ZONES[code];
+      if (zone) return tmFromWgs84(lon, lat, zone);
+      if (code === 3057) return lccFromWgs84(lon, lat, ISN93);
+      return null;
+    }
     /** Transverse Mercator metres -> [longitude, latitude] for a zone {lon0, k0, falseE} on GRS 80 (the SWEREF series). */
     function tmToWgs84(x, y, zone) {
       const saved = SWEREF_ZONES[0]; SWEREF_ZONES[0] = zone;
@@ -397,6 +429,6 @@
       return [(x / R) / DEG, Math.atan(Math.sinh(y / R)) / DEG];
     }
 
-    return { SWEREF_ZONES, TM_ZONES, ISN93, SYSTEMS, HEIGHT_SYSTEMS, COMPOUND, swerefZone, epsgOf, crsCode, compoundHeight, crsUnknown, crsLabel, crsText, crsOfMeta, proj4Def, heightLabel, knownCrs, parseGeometry, wktToGeoJson, firstCoordinate, isProjected, bounds, swerefToWgs84, wgs84ToSweref, tmToWgs84, lccToWgs84, mercatorToWgs84, mapCoordinates, toWgs84 };
+    return { SWEREF_ZONES, TM_ZONES, ISN93, SYSTEMS, HEIGHT_SYSTEMS, COMPOUND, swerefZone, epsgOf, crsCode, compoundHeight, crsUnknown, crsLabel, crsText, crsOfMeta, proj4Def, heightLabel, knownCrs, parseGeometry, wktToGeoJson, firstCoordinate, isProjected, bounds, swerefToWgs84, wgs84ToSweref, fromWgs84, tmToWgs84, lccToWgs84, mercatorToWgs84, mapCoordinates, toWgs84 };
   });
 })();

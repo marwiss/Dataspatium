@@ -86,6 +86,16 @@
       const [e, n] = geo.wgs84ToSweref(lon, lat);
       assert.ok(Math.abs(e - x) < 0.001 && Math.abs(n - y) < 0.001, `SWEREF 99 TM forward (${x}, ${y}): ${e.toFixed(4)}, ${n.toFixed(4)}`);
     }
+    // Every grid forward (geo.fromWgs84, for a photo's GPS in a model's system): PROJ's degrees back to its metres.
+    for (const [code, x, y, lon, lat] of PROJ_POINTS) {
+      const p = geo.fromWgs84(lon, lat, code);
+      const tolerance = code === 3021 ? 0.3 : 0.001;
+      assert.ok(p && Math.hypot(p[0] - x, p[1] - y) < tolerance, `EPSG:${code} forward (${x}, ${y}): ${p && p.map((v) => v.toFixed(4))}`);
+    }
+    const merc = geo.fromWgs84(18, 59, 'EPSG:3857');
+    const back = geo.toWgs84({ type: 'Point', coordinates: merc }, 'EPSG:3857').coordinates;
+    assert.ok(Math.abs(back[0] - 18) < 1e-9 && Math.abs(back[1] - 59) < 1e-9, 'Web Mercator both ways');
+    assert.deepEqual([geo.fromWgs84(18, 59, 'EPSG:4326'), geo.fromWgs84(18, 59, 'EPSG:7415')], [[18, 59], null], 'degrees stay, an unknown system gives nothing');
     return 'ok';
   });
 

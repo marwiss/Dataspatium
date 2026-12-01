@@ -3163,6 +3163,8 @@
     'import.source.files': '{n} files ({format})',
     'import.collection.hint.documents': 'Every paragraph becomes a row with document, page, number, type and text. The original files travel with the dataset.',
     'import.collection.hint.images': 'Every picture becomes a row with dimensions, date, camera and position from EXIF. A preview (at most 1600 px) and a thumbnail are stored; the originals are not.',
+    'import.images.originals': 'Keep the originals',
+    'import.images.originals.hint': 'The originals ({size} MB) are kept beside the previews. Needed when the pictures are to be placed in a model, since the lens and full resolution go along into the BCF issue. The originals keep their EXIF, with place and camera.',
     'text.title': 'Text',
     'text.intro': 'Word frequencies, keywords in context and co-occurrences without code. Choose a document collection in the list.',
     'text.no.dataset': 'No document collection selected',

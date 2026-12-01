@@ -3,7 +3,8 @@
 /**
  * Image collections as datasets (kind "images"): one row per picture with file name, type, size, pixel size,
  * EXIF date, camera, position and description. A preview (long side at most 1600 px) and a thumbnail (320 px)
- * are kept in the dataset (data/dataset-files); the originals are not stored, so a collection stays small enough
+ * are kept in the dataset (data/dataset-files); the originals only with `options.originals` (Inhämta's *Behåll originalen*), for
+ * photos placed in a model, whose lens and full resolution go into the BCF issue, so that a collection otherwise stays small enough
  * for the browser. EXIF is read with data/exif; sizes and the scaled copies come from createImageBitmap.
  */
 (function () {
@@ -108,10 +109,20 @@
         fileRows.push({ name: img.name, kind: 'preview', type: img.preview.type, bytes: img.preview.bytes });
         fileRows.push({ name: img.name, kind: 'thumb', type: img.thumb.type, bytes: img.thumb.bytes });
       }
+      // The originals as they came, when asked for: the file of the same name, read once more.
+      let originals = 0;
+      if (options.originals) {
+        for (const img of images) {
+          const file = files.find((f) => f.name === img.name);
+          if (!file) continue;
+          fileRows.push({ name: img.name, kind: 'original', type: file.type || img.type || 'image/jpeg', bytes: new Uint8Array(await file.arrayBuffer()) });
+          originals++;
+        }
+      }
       return dsFiles.createDataset({
         name: datasetName, kind: 'images', columns: COLUMNS, rows: images.map((img) => img.row), files: fileRows,
         source: { kind: 'files', format: 'images', files: images.map((img) => ({ name: img.name, size: img.size, type: img.type })), skipped },
-        meta: { images: { count: images.length, preview: PREVIEW, thumb: THUMB, skipped } },
+        meta: { images: Object.assign({ count: images.length, preview: PREVIEW, thumb: THUMB, skipped }, originals ? { originals } : {}) },
         importOptions: Object.assign({}, options, { format: 'images' }),
       });
     }

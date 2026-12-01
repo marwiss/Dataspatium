@@ -777,7 +777,8 @@ sparade och öppnar besiktningsrapporten eller underhållsplanen med dem under E
 ### Foto i modellen
 
 Kortet **Foto i modellen** i Kontrollera placerar ett foto av byggnaden i modellen i efterhand, utan AI. *Placera ett foto* öppnar
-placeringen i arbetsytan. Välj en bildfil eller en bild ur en bildsamling: brännvidden i fotots EXIF (35 mm-ekvivalent, eller
+placeringen i arbetsytan. Välj en bildfil eller en bild ur en bildsamling (har samlingen lästs in med *Behåll originalen* i Inhämta
+används originalet, med objektiv och full upplösning, annars förhandsbilden): brännvidden i fotots EXIF (35 mm-ekvivalent, eller
 brännvidden och sensorns storlek) ger synfältet, och utan den antas en mobilkameras 26 mm. Våningen föreslås ur fotots höjd över havet
 och tomtens höjd i modellen, annars väljs den lägsta. Våningens plan ritas lätt ovanifrån, skuren 1,2 m över golvet, med rummen och
 deras namn: tryck där fotot togs (rummets namn bekräftar platsen) och tryck eller dra sedan dit kameran tittade. Lutningen, ögonhöjden
@@ -790,7 +791,8 @@ bild i den form du valt, och fotot i full upplösning som dokument, utan EXIF, o
 bilderna, som kan visa människor. Rummen läses ur modellens IfcSpace, så en modell utan rum visar planen utan namn. En position ur
 GPS föreslås bara när den hamnar på planen. Riktningen ur EXIF och positionen ur GPS vrids efter modellens norr: ur IfcMapConversion
 när filen har en (x-axelns riktning, som går före TrueNorth), annars ur nordpilen TrueNorth i modellens geometriska sammanhang, annars
-pekar y-axeln mot norr; inspektören visar vilket. Med en kartkonvertering i SWEREF 99 (också med RH 2000) räknas GPS-positionen om
+pekar y-axeln mot norr; inspektören visar vilket. Med en kartkonvertering i SWEREF 99 (också med RH 2000), ETRS89 / UTM (zon 32–35),
+ETRS-TM35FIN, de finska GK-zonerna, RT 90, ISN93 eller Web Mercator räknas GPS-positionen om
 till kartans koordinater och vidare in i modellen; annars räknas den från tomtens referenspunkt, som då antas vara modellens origo.
 I en IFC-fil över 64 MB läses norr bara ur de första 16 MB, där programmen brukar skriva det.
 

@@ -1445,6 +1445,14 @@
             left.appendChild(select(t('import.valuelabels'), [{ value: 'labels', label: t('import.valuelabels.labels') }, { value: 'codes', label: t('import.valuelabels.codes') }], wiz.options.valueLabels || 'labels', (v) => { wiz.options.valueLabels = v; }));
           }
           if (collection) left.appendChild(h('p', { class: 'dm-help dm-small', text: t('import.collection.hint.' + wiz.options.format) }));
+          // Pictures may keep their originals (for photos placed in a model: lens and full resolution in the BCF issue).
+          if (collection && wiz.options.format === 'images') {
+            const keep = /** @type {any} */ (h('dm-switch', { label: t('import.images.originals'), 'data-import-originals': '' }));
+            keep.checked = !!wiz.options.originals;
+            keep.addEventListener('change', () => { wiz.options.originals = !!keep.checked; });
+            const bytes = (wiz.files || []).reduce((sum, f) => sum + (f.size || 0), 0);
+            left.appendChild(h('div', { class: 'dm-stack-xs' }, keep, h('p', { class: 'dm-help dm-xs', text: t('import.images.originals.hint', { size: i18n.formatNumber(Math.round(bytes / 104857.6) / 10) }) })));
+          }
           if (wiz.busy) left.appendChild(viaR ? h('dm-progress', { indeterminate: true, label: t('import.r.running') }) : progressNode());
         }
         if (wiz.error) left.appendChild(h('p', { class: 'dm-error dm-small', text: wiz.error }));

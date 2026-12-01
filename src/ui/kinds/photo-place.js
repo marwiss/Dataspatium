@@ -118,7 +118,8 @@
       const NORTH_HEAD = 16 * 1024 * 1024;
       /**
        * The model's north (data/photo-camera northOf) from its IFC file, and a projection of GPS positions into its map conversion's
-       * CRS when the app can convert it (SWEREF 99 and the compound codes with RH 2000); +Y and no projection for a model without one.
+       * CRS when the app can convert it (data/geo fromWgs84: SWEREF 99 and its compound codes with RH 2000, the Nordic UTM, TM35FIN and
+       * GK zones, RT 90, ISN93, Web Mercator); +Y and no projection for a model without one or in another system.
        * @param {any} ds @returns {Promise<{north: any, project: ((lat: number, lon: number) => number[])|null}>}
        */
       async function northFor(ds) {
@@ -129,7 +130,7 @@
           const north = camera.northOf(new TextDecoder('latin1').decode(bytes));
           let code = north.from === 'map' ? geo.crsCode(north.crs) : null;
           if (code && code >= 5845 && code <= 5857) code = code === 5845 ? 3006 : code - 5846 + 3007;
-          const project = code && geo.SWEREF_ZONES[code] ? (lat, lon) => geo.wgs84ToSweref(lon, lat, code) : null;
+          const project = code && geo.fromWgs84(18, 60, code) ? (lat, lon) => /** @type {number[]} */ (geo.fromWgs84(lon, lat, code)) : null;
           return { north, project };
         } catch (err) { D.log('photo-place', 'north', err); return { north: Object.assign({}, camera.MODEL_NORTH), project: null }; }
       }

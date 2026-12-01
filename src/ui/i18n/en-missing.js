@@ -334,6 +334,8 @@
     'plotly.link.body': 'The link in the chart leads out of the app to {host}. Open it only if you trust the site. Do you want to open it in a new tab?',
     'plotly.link.address': 'Address',
     'plotly.link.open': 'Open the link',
+    'import.images.originals': 'Keep the originals',
+    'import.images.originals.hint': 'The originals ({size} MB) are kept beside the previews. Needed when the pictures are to be placed in a model, since the lens and full resolution go along into the BCF issue. The originals keep their EXIF, with place and camera.',
     'map.colorby.op': 'The comprehensive plan\'s symbols',
     'overlay.show': 'Show on the map: {name}',
     'overlay.show.hint': 'Shows {name} on the map over this dataset',
