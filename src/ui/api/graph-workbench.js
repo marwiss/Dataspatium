@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/api/graph-workbench', ['ui/base', 'ui/basic', 'ui/overlays', 'data/graph', 'data/datasets', 'data/ifc-graph', 'viz/graph-draw', 'api/connectors', 'api/runner', 'api/graph-source', 'api/families/neo4j', 'platform/tier'], (base, basic, overlays, graph, datasets, ifcGraph, draw, connectors, runner, graphSource, neo4j, tier) => {
+  D.define('ui/api/graph-workbench', ['ui/base', 'ui/basic', 'ui/overlays', 'data/graph', 'data/datasets', 'data/ifc-graph', 'viz/graph-draw', 'api/connectors', 'api/runner', 'api/graph-source', 'api/families/neo4j', 'platform/tier', 'ui/view-bar'], (base, basic, overlays, graph, datasets, ifcGraph, draw, connectors, runner, graphSource, neo4j, tier, viewBar) => {
     const { h, t, i18n, replace } = base;
     const PREVIEW_ROWS = 500;
     /** More nodes than this are not drawn here: the layout would hold the page, and the overview in Bearbeta handles them better. */
@@ -35,7 +35,7 @@
       const keptEl = h('div');
       const resultEl = h('div');
       let editor = null; let viewSel = null; let built = false;
-      let handle = null; let canvasEl = null; let statusEl = null; let legendEl = null; let saveEl = null; let tableEl = null;
+      let handle = null; let canvasEl = null; let barEl = null; let statusEl = null; let legendEl = null; let saveEl = null; let tableEl = null;
       const log = (msg, kind) => { if (api.log) api.log(msg, kind || 'ok'); };
       /**
        * Whether the IFC graph's own parts show (platform/tier, DS-07 and DS-59): its models, starter queries and steps from an element,
@@ -254,7 +254,7 @@
       }
 
       // ----------------------------------------------------------------------------------------------------- the answer
-      function closeDrawing() { if (handle) { handle.destroy(); handle = null; } canvasEl = null; }
+      function closeDrawing() { if (handle) { handle.destroy(); handle = null; } canvasEl = null; barEl = null; }
       function renderStatus() {
         if (!statusEl || !s.result) return;
         const r = s.result;
@@ -289,9 +289,8 @@
         const labels = /** @type {any} */ (h('dm-switch', { label: t('graph.labels.show') }));
         labels.checked = s.labels;
         labels.addEventListener('change', () => { s.labels = labels.checked; if (handle) handle.setLabels(s.labels); });
-        return h('div', { class: 'dm-toolbar' }, layoutSel, labels,
-          basic.button({ label: t('map.fit'), icon: 'scan-line', 'icon-only': true, title: t('graph.fit.hint'), onClick: () => { if (handle) handle.fit(); } }),
-          h('span', { class: 'dm-help dm-xs', text: t('ifcgraph.drawing.hint') }));
+        // Anpassa till allt is on the view bar under the drawing.
+        return h('div', { class: 'dm-toolbar' }, layoutSel, labels, h('span', { class: 'dm-help dm-xs', text: t('ifcgraph.drawing.hint') }));
       }
       async function drawNow() {
         if (!canvasEl || !s.result || !s.result.graph) return;
@@ -304,6 +303,7 @@
           });
           if (canvasEl !== target) { next.destroy(); return; }
           handle = next;
+          if (barEl) barEl.actions = next.adapter || {};
         } catch (err) { s.drawError = message(err); D.log('graph-workbench', err); }
         renderStatus(); renderLegend();
       }
@@ -318,9 +318,12 @@
         saveEl = h('div');
         tableEl = /** @type {any} */ (h('dm-table', { class: 'dm-table-tall' }));
         const drawable = !!r.graph && r.graph.nodes.length <= MAX_DRAWN;
-        canvasEl = drawable ? h('div', { class: 'dm-graph-view dm-graph-live', 'aria-label': t('graph.view'), 'data-graph-canvas': '' }) : null;
+        canvasEl = drawable ? h('div', { class: 'dm-graph-view dm-graph-live', 'aria-label': t('graph.view'), 'data-graph-canvas': '', tabindex: '0' }) : null;
+        // The view bar under the drawing (dm-view-bar, PLAN 19), as under a stored graph in Bearbeta; its keys while the drawing has focus.
+        barEl = drawable ? viewBar.create({ actions: {}, target: canvasEl, label: t('viewbar.label'), state: () => ({ mode: handle && handle.boxMode && handle.boxMode() ? 'box' : 'select', chosen: s.selected ? 1 : 0 }) }) : null;
+        if (canvasEl) canvasEl.addEventListener('pointerdown', () => { if (document.activeElement !== canvasEl) canvasEl.focus({ preventScroll: true }); });
         const rows = r.rows.slice(0, PREVIEW_ROWS);
-        replace(resultEl, h('div', { class: 'dm-card dm-stack', 'data-graph-result': '' }, statusEl, drawable ? toolbar() : null, canvasEl, drawable ? legendEl : null, h('div', { class: 'dm-table-wrap' }, tableEl), saveEl));
+        replace(resultEl, h('div', { class: 'dm-card dm-stack', 'data-graph-result': '' }, statusEl, drawable ? toolbar() : null, drawable ? h('div', { class: 'dm-graph-live-pane', 'data-graph-pane': '' }, canvasEl, barEl) : null, drawable ? legendEl : null, h('div', { class: 'dm-table-wrap' }, tableEl), saveEl));
         renderStatus(); renderSave();
         const table = tableEl;
         requestAnimationFrame(() => table.setData({ columns: r.columns.map((c) => ({ key: c, label: c, type: 'text' })), rowCount: rows.length, rowProvider: async (start, count) => rows.slice(start, start + count) }));

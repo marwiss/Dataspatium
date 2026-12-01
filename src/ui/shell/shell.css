@@ -686,6 +686,13 @@ body.dm-presenting { overflow: hidden; }
 .dm-view-frame > .dm-graph-view { flex: 1 1 auto; min-height: 240px; border: 0; border-radius: 0; outline: none; }
 .dm-view-frame > .dm-graph-view:focus-visible { box-shadow: inset 0 0 0 2px var(--dm-focus); }
 .dm-view-frame > .dm-map-view { flex: 1 1 auto; min-height: 240px; }
+/* The model's frame (PLAN 19): the 3D view or the drawing with its bar, then the table, edge to edge. */
+.dm-view-frame > .dm-model-layout { gap: 0; }
+.dm-view-frame > .dm-model-layout > .dm-model-pane { border: 0; border-radius: 0; }
+.dm-view-frame > .dm-model-layout > .dm-model-table-wrap { border-left: 0; border-right: 0; border-bottom: 0; border-radius: 0; }
+.dm-graph-live-pane { display: flex; flex-direction: column; border: 1px solid var(--dm-border); border-radius: var(--dm-radius-md); overflow: hidden; }
+.dm-graph-live-pane > .dm-graph-view { border: 0; border-radius: 0; }
+.dm-graph-live-pane > .dm-graph-view:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dm-focus); }
 .dm-plan-head, .dm-view-head { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: var(--dm-s-2) var(--dm-s-3); flex-wrap: wrap; padding: var(--dm-s-2) var(--dm-s-4); background: var(--dm-surface); border-bottom: 1px solid var(--dm-border); }
 .dm-plan-title, .dm-view-title { display: flex; align-items: center; gap: var(--dm-s-2); min-width: 0; margin: 0; font-size: var(--dm-text-lg); }
 .dm-plan-actions, .dm-view-actions { flex-wrap: wrap; }

@@ -46,9 +46,9 @@ and colours. Quantities, the IFC tools and the clash detection are not available
 
 ## The model in Process
 
-The model opens as a 3D view with a table of the building elements below it. Drag to turn, scroll to zoom towards the
+The model opens in a frame without margins, like the plan map: the name and buttons at the top, then the 3D view with its bar and the table of the building elements below it. Drag to turn, scroll to zoom towards the
 pointer, and drag with the right button or with Shift to move; on a touch screen one finger turns, and two pinch and move.
-Double-click an element to turn about that very point. The frame button shows everything shown; the odd object far from the
+Double-click an element to turn about that very point. *Fit to all* in the bar under the view shows everything shown; the odd object far from the
 building is not counted. More ways to look at the model are under [Views and the keyboard](#views-and-the-keyboard).
 
 - **Select**: click an element in the model or a row in the table. The selection follows, and the inspector shows the
@@ -78,7 +78,7 @@ drawing and measuring. The tables remain even if the computer has no WebGL, and 
 
 | Key | Does |
 |---|---|
-| Arrows | move the view |
+| Arrows | move the view in small steps |
 | Ctrl or Shift and the arrows | turn |
 | + and − | zoom |
 | F | zooms to the marked |
@@ -90,7 +90,9 @@ drawing and measuring. The tables remain even if the computer has no WebGL, and 
 
 Under the 3D view is the same slim bar as under the plan map: pan left, right, up and down, zoom in and out, *Fit to all*, turn
 clockwise and anticlockwise about the vertical axis, *Choose* (gives the 3D view the keyboard; click an element to choose it) and
-*Clear the choice*. Every button has a tip with its shortcut. A DXF drawing has its own keys and no such bar.
+*Clear the choice*. Every button has a tip with its shortcut. The buttons move a third of the view, while the arrows in the 3D
+view move in small steps. A DXF drawing has a bar of its own without turning and choosing tools: pan, zoom, *Fit to all* and
+*Clear the choice*.
 
 ## Issues from a CDE
 
@@ -574,7 +576,7 @@ Every view can be saved as a dataset. Nothing is fetched from the network.
 ## DXF drawings
 
 A DXF file becomes a table with one drawing object per row (type, layer, colour, length, area, text and position) and an
-SVG drawing. The drawing opens in Process, where you zoom with the wheel or by pinching and pan by dragging; when the drawing has focus the arrows move, + and − zoom, Home shows everything and F zooms to the marked object. A row in the table zooms to its object. Layers are turned on and off
+SVG drawing. The drawing opens in Process, where you zoom with the wheel or by pinching and pan by dragging; when the drawing has focus the arrows move, + and − zoom, Home shows everything and F zooms to the marked object. The bar under the drawing pans a third of the view, zooms, shows everything and clears the choice. A row in the table zooms to its object. Layers are turned on and off
 in the inspector, and a click selects the object and its row. The Quantities tab gives count, length and area per layer and type.
 
 Lines, polylines with arcs, circles, arcs, ellipses, splines, points, texts, solids, 3D faces, blocks and the blocks of

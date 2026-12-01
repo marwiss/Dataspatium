@@ -337,6 +337,13 @@
         assert.equal(drawing.layout, 'dagre', 'a hierarchy is drawn as one');
         const canvas = /** @type {any} */ (view.el.querySelector('[data-graph-canvas]'));
         assert.ok(canvas.clientHeight >= 320 && canvas.querySelector('canvas').width > 0, 'it has a size on the page');
+        // The view bar under the live drawing, as under a stored graph (PLAN 19).
+        const bar = await waitFor(() => { const b = view.el.querySelector('[data-graph-pane] > dm-view-bar'); return b && b.querySelector('[data-view-tool]') ? b : null; }, 5000, 'the bar');
+        assert.deepEqual(Array.from(bar.querySelectorAll('[data-view-tool]')).map((b) => b.getAttribute('data-view-tool')), ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'select', 'selectBox', 'deselect']);
+        const z0 = drawing.cy.zoom();
+        /** @type {HTMLElement} */ (bar.querySelector('[data-view-tool="zoomOut"] button')).click();
+        assert.ok(drawing.cy.zoom() < z0 * 0.9, 'Zooma ut zooms out');
+        /** @type {HTMLElement} */ (bar.querySelector('[data-view-tool="fit"] button')).click();
         const places = drawing.cy.nodes().map((n) => n.position());
         assert.ok(new Set(places.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`)).size === 3, 'the nodes do not lie on top of each other');
         assert.deepEqual(drawing.legend().map((l) => l.key).sort(), ['ifc:relation', 'ifc:spatial']);

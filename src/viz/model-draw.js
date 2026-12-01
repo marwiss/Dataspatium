@@ -595,6 +595,8 @@
       const onKey = (ev) => {
         if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
         const k = ev.key;
+        // In the canvas the arrows are OrbitControls' small steps (listenToKeyEvents); the view bar's third of the view is its buttons.
+        if (/^Arrow(Left|Right|Up|Down)$/.test(k)) { ev.stopPropagation(); return; }
         let done = true;
         if (k === '+' || k === '=') controls.dollyIn(0.8);
         else if (k === '-' || k === '_') controls.dollyOut(0.8);

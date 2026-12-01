@@ -170,7 +170,7 @@ Count per class leave the skeleton's nodes out so that the elements show; Geomet
 an element shows its shape and placement. The list of models says which form a model has (skeleton, blocks or nodes). A
 point list, when all geometry is nodes, shows as coordinates `x y z`.
 
-The answer is drawn with Cytoscape, with the table under it. Nodes are coloured by what they are: spatial structure, element,
+The answer is drawn with Cytoscape, with the same bar under the drawing as under a stored graph in Process (pan, zoom, *Fit to all*, *Choose*, *Choose with a rectangle* and *Clear the choice*) and the table under it. Nodes are coloured by what they are: spatial structure, element,
 relationship, type, property or quantity, material and other. Layout and labels change without asking the server.
 
 Click a node and the inspector shows its attributes. **Neighbours**, or a double click on the node, fetches its neighbours from

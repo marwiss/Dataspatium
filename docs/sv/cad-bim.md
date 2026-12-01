@@ -44,9 +44,9 @@ kollisionskontrollen finns inte för punktmoln, och LAZ läses inte.
 
 ## Modellen i Bearbeta
 
-Modellen öppnas som 3D-vy med en tabell över byggdelarna under. Dra för att vrida, rulla för att zooma mot muspekaren och
+Modellen öppnas i en ram utan marginaler, som plankartan: överst namnet och knapparna, sedan 3D-vyn med sin rad och tabellen över byggdelarna under. Dra för att vrida, rulla för att zooma mot muspekaren och
 högerdra eller Skift-dra för att flytta; på en pekskärm vrider ett finger, och två nyper och flyttar. Dubbelklicka på en byggdel
-för att vrida runt just den punkten. Knappen med ramen visar allt som visas; enstaka objekt långt från byggnaden räknas inte med.
+för att vrida runt just den punkten. *Anpassa till allt* i raden under vyn visar allt som visas; enstaka objekt långt från byggnaden räknas inte med.
 Fler sätt att se modellen står under [Vyer och tangentbordet](#vyer-och-tangentbordet).
 
 - **Markera**: klicka på en byggdel i modellen eller på en rad i tabellen. Markeringen följer åt, och inspektören visar
@@ -75,7 +75,7 @@ mäta. Tabellerna finns kvar även om datorn saknar WebGL, och då visas ett med
 
 | Tangent | Gör |
 |---|---|
-| Pilarna | flyttar vyn |
+| Pilarna | flyttar vyn i små steg |
 | Ctrl eller Skift och pilarna | vrider |
 | + och − | zoomar |
 | F | zoomar till de markerade |
@@ -87,8 +87,9 @@ mäta. Tabellerna finns kvar även om datorn saknar WebGL, och då visas ett med
 
 Under 3D-vyn finns samma smala rad som under plankartan: panorera åt vänster, höger, uppåt och nedåt, zooma in och ut,
 *Anpassa till allt*, rotera medurs och moturs runt den lodräta axeln, *Markera* (ger 3D-vyn tangentbordet; klicka på en byggdel för
-att markera den) och *Avmarkera*. Varje knapp har ett tips med sitt kortkommando. En DXF-ritning har sina egna tangenter och
-ingen sådan rad.
+att markera den) och *Avmarkera*. Varje knapp har ett tips med sitt kortkommando. Knapparna flyttar en tredjedel av vyn, medan
+pilarna i 3D-vyn flyttar i små steg. En DXF-ritning har en egen rad utan rotation och markeringsverktyg: panorera, zooma,
+*Anpassa till allt* och *Avmarkera*.
 
 ## Ärenden från ett CDE
 
@@ -557,7 +558,7 @@ Varje vy kan sparas som datamängd. Inget hämtas från nätet.
 ## DXF-ritningar
 
 En DXF-fil blir en tabell med ett ritobjekt per rad (typ, lager, färg, längd, area, text och läge) och en SVG-ritning.
-Ritningen öppnas i Bearbeta, där du zoomar med hjulet eller genom att nypa och panorerar genom att dra; när ritningen har fokus flyttar pilarna, + och − zoomar, Home visar allt och F zoomar till det markerade objektet. En rad i tabellen zoomar till sitt objekt. Lagren tänds och släcks i inspektören,
+Ritningen öppnas i Bearbeta, där du zoomar med hjulet eller genom att nypa och panorerar genom att dra; när ritningen har fokus flyttar pilarna, + och − zoomar, Home visar allt och F zoomar till det markerade objektet. Raden under ritningen panorerar en tredjedel av vyn, zoomar, visar allt och avmarkerar. En rad i tabellen zoomar till sitt objekt. Lagren tänds och släcks i inspektören,
 och en klickning markerar objektet och dess rad. Fliken Mängder ger antal, längd och area per lager och typ.
 
 Linjer, polylinjer med bågar, cirklar, bågar, ellipser, splines, punkter, texter, solider, 3D-ytor, block och

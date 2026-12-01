@@ -346,7 +346,7 @@
       }
       assert.ok(picked, 'a click selects a row');
       // The filter narrows the table.
-      const typeFilter = Array.from(root.querySelectorAll('.dm-page-head dm-select'))[0];
+      const typeFilter = Array.from(root.querySelectorAll('.dm-view-head dm-select'))[0];
       /** @type {any} */ (typeFilter).value = 'IfcSlab';
       typeFilter.dispatchEvent(new Event('change', { bubbles: true }));
       await waitFor(() => { const l = Array.from(root.querySelectorAll('.dm-model-table [role="row"]')).filter((r) => r.textContent.includes('Ifc')); return l.length === 1; }, 5000, 'one slab row');

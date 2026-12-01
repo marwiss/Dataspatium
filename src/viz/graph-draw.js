@@ -372,6 +372,18 @@
       h.fit = () => h.cy.fit(undefined, 30);
       h.setLabels = (on) => { h.cy.style().selector('node').style('label', on ? 'data(namn)' : '').update(); h.cy.style().selector('edge').style('label', on ? 'data(typ)' : '').update(); };
       h.destroy = () => { h.destroyed = true; if (h.cy) { try { h.cy.destroy(); } catch (_e) { /* ignore */ } h.cy = null; } };
+      // The view bar's adapter (dm-view-bar, PLAN 19), as the stored graph's Cytoscape drawing has it: a third of the view a step.
+      let boxMode = false;
+      const setBox = (on) => { boxMode = !!on; if (h.cy) { h.cy.boxSelectionEnabled(boxMode); h.cy.userPanningEnabled(!boxMode); } };
+      h.boxMode = () => boxMode;
+      const pan = (fx, fy) => { if (h.cy) h.cy.panBy({ x: -fx * (container.clientWidth || 1), y: -fy * (container.clientHeight || 1) }); };
+      const zoom = (k) => { if (h.cy) h.cy.zoom({ level: h.cy.zoom() * k, renderedPosition: { x: (container.clientWidth || 1) / 2, y: (container.clientHeight || 1) / 2 } }); };
+      h.adapter = {
+        panLeft: () => pan(-1 / 3, 0), panRight: () => pan(1 / 3, 0), panUp: () => pan(0, -1 / 3), panDown: () => pan(0, 1 / 3),
+        zoomIn: () => zoom(1.25), zoomOut: () => zoom(0.8), fit: () => h.fit(),
+        select: () => setBox(false), selectBox: () => setBox(true),
+        deselect: () => { if (h.cy) h.cy.elements().unselect(); if (options.onSelect) options.onSelect(null); },
+      };
       h.runLayout();
       return h;
     }

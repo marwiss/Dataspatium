@@ -263,4 +263,56 @@
     }
     return 'ok';
   }, 120000);
+
+  test('view bar: the model in a frame without margins, its arrows in the 3D canvas OrbitControls\' small steps, and the DXF drawing with its own bar', async (assert) => {
+    const fixtures = D.require('tests/fixtures/ifc');
+    const draw = D.require('viz/model-draw');
+    const datasets = D.require('data/datasets');
+    const made = [];
+    try {
+      await withApp(async (shell, root) => {
+        const meta = await D.require('io/import').run(fixtures.ifcFile({ walls: 3 }), { format: 'model' }, null, 'Ramhus');
+        made.push(meta.id);
+        await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 5000, 'dataset in the store');
+        shell.store.set({ selectedId: meta.id });
+        shell.activate('bearbeta');
+        const cube = await waitFor(() => root.querySelector('.dm-model-pane > .dm-model-host dm-viewcube'), 60000, 'the 3D view');
+        const frame = root.querySelector('.dm-center > .dm-view-frame[data-model-frame]');
+        assert.ok(frame && frame.querySelector(':scope > .dm-view-head > h1.dm-view-title dm-badge') && frame.querySelector(':scope > .dm-model-layout > .dm-model-pane') && frame.querySelector(':scope > .dm-model-layout > .dm-model-table-wrap dm-table'), 'the head, the view with its bar and the table under it');
+        const center = /** @type {HTMLElement} */ (root.querySelector('.dm-center'));
+        assert.equal(getComputedStyle(center).paddingLeft, '0px', 'no margins');
+        const bar = await barIn(root, '.dm-model-pane > dm-view-bar');
+        let thirds = 0;
+        bar.actions = Object.assign({}, bar.actions, { panLeft: () => { thirds++; } });
+        const inner = cube.querySelector('.dm-viewcube-cube');
+        await waitFor(() => /matrix3d/.test(inner.style.transform), 5000, 'the cube follows the camera');
+        const canvas = /** @type {HTMLElement} */ (root.querySelector('.dm-model-canvas'));
+        key(canvas, 'ArrowLeft');
+        await wait(100);
+        assert.equal(thirds, 0, 'the arrow in the canvas is not the bar\'s third of the view');
+        press(bar, 'panLeft');
+        assert.equal(thirds, 1, 'the bar\'s button is');
+        // A DXF drawing: the same frame and a bar of its own, without a turn or a choice tool.
+        const dxf = await D.require('io/import').run(fixtures.dxfFile(), { format: 'model' }, null, 'Ramritning');
+        made.push(dxf.id);
+        await waitFor(() => shell.store.get().datasets.some((d) => d.id === dxf.id), 5000, 'the drawing in the store');
+        shell.store.set({ selectedId: dxf.id });
+        const svg = await waitFor(() => root.querySelector('.dm-view-frame[data-model-frame] .dm-model-pane > .dm-dxf-host .dm-dxf-svg'), 10000, 'the drawing in the frame');
+        const dbar = await barIn(root, '.dm-model-pane > dm-view-bar');
+        assert.deepEqual(toolsOf(dbar), ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'deselect'], 'the drawing\'s tools');
+        const vb = () => svg.getAttribute('viewBox').split(/\s+/).map(Number);
+        const home = vb();
+        press(dbar, 'panRight');
+        assert.ok(vb()[0] > home[0] + home[2] * 0.3, 'a third to the right');
+        press(dbar, 'zoomIn');
+        assert.ok(vb()[2] < home[2], 'closer');
+        press(dbar, 'fit');
+        assert.deepEqual(vb(), home, 'all of it');
+      });
+    } finally {
+      for (const id of made) await datasets.remove(id).catch(() => {});
+      draw.clearCache();
+    }
+    return 'ok';
+  }, 120000);
 })();

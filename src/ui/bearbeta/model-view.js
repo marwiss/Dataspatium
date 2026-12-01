@@ -133,29 +133,28 @@
           const made = await D.require('data/selection').setFromWhere(ds.id, whereSql().replace(/^\s*where\s*/i, ''));
           ui.toast.show(made ? t('selection.made', { n: i18n.formatNumber(made.rowids.length) }) : t('selection.none'), { kind: made ? 'ok' : 'info' });
         } });
-        // The view bar under the 3D view; a DXF drawing keeps its own keys and has none.
-        barEl = dxfView ? null : viewBar.create({ actions: {}, target: host, state: () => ({ mode: 'select', chosen: handle ? handle.marked().length : (s.selected ? 1 : 0) }) });
+        // The view bar under the 3D view and under a DXF drawing; the drawing keeps its own keys (the bar then answers none of them).
+        barEl = viewBar.create({ actions: {}, target: dxfView ? null : host, label: t('viewbar.label'), state: () => ({ mode: 'select', chosen: handle ? handle.marked().length : (s.selected ? 1 : 0) }) });
         table = /** @type {any} */ (h('dm-table', { class: 'dm-model-table' }));
         table.addEventListener('dm-row', (ev) => { const row = ev.detail.row; if (row && Number(row[0]) !== s.selected) selectElement(Number(row[0]), 'table'); });
-        replace(slots.center,
-          h('div', { class: 'dm-page-head' },
-            h('h1', null, ui.icon('box', 20), dataset.name, ' ', h('dm-badge', { text: t(dxfView ? 'model.entities.n' : 'model.elements.n', { n: i18n.formatNumber(dxfView ? (dataset.rowCount || 0) : (facts().elements || 0)) }) })),
-            h('div', { class: 'dm-toolbar' }, classify, useBtn,
+        // The model's frame without margins, as the plan map's (PLAN 19): the head, then the view with its bar and the table under it.
+        replace(slots.center, viewBar.frame({ attrs: { 'data-model-frame': '' },
+          head: viewBar.head({ icon: 'box', title: dataset.name, badges: [t(dxfView ? 'model.entities.n' : 'model.elements.n', { n: i18n.formatNumber(dxfView ? (dataset.rowCount || 0) : (facts().elements || 0)) })],
+            actions: [classify, useBtn,
               isDxf() || !bcfShown() ? null : ui.button({ label: t('issues.title'), icon: 'message-square', title: t('issues.button.hint'), 'data-model-issues-toggle': '', onClick: toggleIssues }),
               isDxf() ? null : ui.button({ label: t('ai.button'), icon: 'cpu', title: t('ai.button.hint'), 'data-model-ai-toggle': '', onClick: toggleAi }),
               isDxf() ? null : ui.button({ label: t('compare.button'), icon: 'history', title: t('compare.button.hint'), 'data-model-compare-toggle': '', onClick: toggleCompare }),
               isDxf() ? null : ui.button({ label: t('controlplan.new'), icon: 'square-check', title: t('controlplan.new.hint'), 'data-model-control-point': '', onClick: () => newControlPoint().catch((err) => shell.log(String((err && err.message) || err), 'error')) }),
               selects, search,
-              // The 3D view fits from its view bar; a DXF drawing keeps the button.
-              dxfView ? ui.button({ label: t('map.fit'), icon: 'scan-line', 'icon-only': true, title: t('model.fit.hint'), onClick: fitAll }) : null,
+              // Both views fit from their view bar.
               ui.button({ label: t('model.zoom.marked'), icon: 'circle-dot', 'icon-only': true, title: t('model.zoom.marked.hint'), 'data-model-zoom-marked': '', onClick: () => { if (handle) handle.fit(handle.marked()); else if (!zoomDxfTo(s.selected)) fitAll(); } }),
               isDxf() ? null : (isolateBtn = ui.button({ label: t('model.isolate'), icon: 'eye', 'icon-only': true, title: t('model.isolate.hint'), 'data-model-isolate': '', onClick: () => toggleIsolate().catch((err) => shell.log(String((err && err.message) || err), 'error')) })),
               isDxf() ? null : (sectionBtn = ui.button({ label: t('model.section'), icon: 'layers', 'icon-only': true, title: t('model.section.hint'), 'data-model-section': '', onClick: toggleSection })),
               isDxf() ? null : (orthoBtn = ui.button({ label: t('model.ortho'), icon: 'square', 'icon-only': true, title: t('model.ortho.hint'), 'data-model-ortho': '', onClick: () => { if (handle) handle.setProjection(handle.projection() === 'orthographic' ? 'perspective' : 'orthographic'); } })),
               ui.button({ label: t('viz.save.as.chart'), icon: 'chart-column', title: t('model.chart.save.hint'), onClick: saveChart }),
               options.onActions && !isDxf() ? ui.button({ label: t('bearbeta.actions'), icon: 'sparkles', title: t('model.actions.hint'), 'data-model-actions': '', onClick: () => options.onActions() }) : null,
-              ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('model.table.hint'), onClick: options.onTable }))),
-          h('div', { class: 'dm-model-layout dm-center-fill' }, barEl ? h('div', { class: 'dm-model-pane', 'data-model-pane': '' }, host, barEl) : host, h('div', { class: 'dm-table-wrap dm-model-table-wrap' }, table)));
+              ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('model.table.hint'), onClick: options.onTable })] }),
+          body: h('div', { class: 'dm-model-layout dm-center-fill' }, h('div', { class: 'dm-model-pane', 'data-model-pane': '' }, host, barEl), h('div', { class: 'dm-table-wrap dm-model-table-wrap' }, table)) }));
         renderInspector();
         fillTable();
         if (dxfView) await drawDxf(my); else await drawIfc(my);
@@ -550,6 +549,12 @@
         };
         host.tabIndex = 0;
         host.addEventListener('keydown', onKey);
+        if (barEl) {
+          const step = (fx, fy) => () => { box.x += box.w * fx; box.y += box.h * fy; setBox(); };
+          const zoomMid = (k) => () => { const r = host.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, k); };
+          barEl.actions = { panLeft: step(-1 / 3, 0), panRight: step(1 / 3, 0), panUp: step(0, -1 / 3), panDown: step(0, 1 / 3), zoomIn: zoomMid(1 / 1.25), zoomOut: zoomMid(1.25), fit: () => { box = Object.assign({}, svgEl.dmHome); setBox(); },
+            deselect: () => selectElement(null, 'bar') };
+        }
         host.addEventListener('wheel', onWheel, { passive: false });
         host.addEventListener('pointerdown', onDown);
         globalThis.addEventListener('pointermove', onMove);

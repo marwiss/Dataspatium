@@ -167,7 +167,7 @@ utelämnar skelettets noder så att byggdelarna syns; Geometri per klass räknar
 och placering. Modellistan anger vilken form modellen har (skelett, block eller noder). En punktlista, när all geometri är
 noder, visas som koordinater `x y z`.
 
-Svaret ritas med Cytoscape, med tabellen under. Noderna färgas efter vad de är: rumslig struktur, byggdel, relation, typ,
+Svaret ritas med Cytoscape, med samma rad under ritningen som under en sparad graf i Bearbeta (panorera, zooma, *Anpassa till allt*, *Markera*, *Markera med rektangel* och *Avmarkera*) och tabellen under. Noderna färgas efter vad de är: rumslig struktur, byggdel, relation, typ,
 egenskap eller mängd, material och övrigt. Layout och etiketter ändras utan att servern tillfrågas.
 
 Klicka på en nod så visar inspektören dess attribut. **Grannar**, eller ett dubbelklick på noden, hämtar grannarna från servern
