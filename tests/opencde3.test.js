@@ -51,6 +51,8 @@
   const spyRequest = (req) => { spy.requests.push(req); return realRequest(req); };
   http.request = spyRequest;
   const last = () => spy.requests[spy.requests.length - 1] || {};
+  /** The requests to this file's own server: other files' tests (the control plan's) go through the same spy. */
+  const mine = () => spy.requests.filter((r) => String(r.url || '').startsWith(BASE));
   const bodyOf = (req) => { try { return typeof req.body === 'string' ? JSON.parse(req.body) : null; } catch (_e) { return null; } };
   const json = (data) => ({ kind: 'text', data: JSON.stringify(data) });
   const text = (data) => ({ kind: 'text', data });
@@ -133,7 +135,7 @@
   test('opencde III: the app registers itself when the server allows it, and otherwise says so', async (assert) => {
     const reg = await opencde.register(BASE, { redirectUri: REDIRECT });
     assert.equal(reg.clientId, 'registered-1');
-    const sent = bodyOf(spy.requests.filter((r) => r.url.endsWith('/foundation/oauth2/reg')).pop());
+    const sent = bodyOf(mine().filter((r) => r.url.endsWith('/foundation/oauth2/reg')).pop());
     assert.equal(sent.token_endpoint_auth_method, 'none', 'a public client');
     assert.deepEqual(sent.redirect_uris, [REDIRECT]);
     assert.equal(sent.software_id, 'dataspatium'); assert.equal(sent.software_version, D.version, 'the app says which version registers');
@@ -192,19 +194,19 @@
       await waitFor(() => !openDialog(), 5000, 'dialog closes');
       const item = await waitFor(() => panel.querySelector('[data-issue]'), 8000, 'the new issue in the list');
       assert.ok(item.textContent.includes('Väggen lutar'), item.textContent);
-      const posted = spy.requests.filter((r) => (r.method || 'GET') === 'POST' && /\/topics$/.test(r.url)).map(bodyOf).pop();
+      const posted = mine().filter((r) => (r.method || 'GET') === 'POST' && /\/topics$/.test(r.url)).map(bodyOf).pop();
       assert.equal(posted.title, 'Väggen lutar');
       assert.equal(posted.topic_type, 'Issue');
       assert.equal(posted.topic_status, 'Open');
       assert.ok(posted.description && !posted.description.includes('granskare@example.se'), 'the address masked: ' + posted.description);
-      const vp = spy.requests.filter((r) => (r.method || 'GET') === 'POST' && /\/viewpoints$/.test(r.url)).map(bodyOf).pop();
+      const vp = mine().filter((r) => (r.method || 'GET') === 'POST' && /\/viewpoints$/.test(r.url)).map(bodyOf).pop();
       assert.ok(vp && vp.snapshot && vp.snapshot.snapshot_type === 'png' && vp.snapshot.snapshot_data.length > 100, 'a snapshot of the view');
       assert.ok(vp.perspective_camera && typeof vp.perspective_camera.camera_view_point.x === 'number' && vp.perspective_camera.field_of_view === 45, JSON.stringify(vp.perspective_camera));
       const dir = vp.perspective_camera.camera_direction; const up = vp.perspective_camera.camera_up_vector;
       assert.ok(Math.abs(Math.hypot(dir.x, dir.y, dir.z) - 1) < 0.01 && Math.abs(dir.x * up.x + dir.y * up.y + dir.z * up.z) < 0.02, 'direction unit, up at right angles');
       assert.deepEqual(vp.components.selection.map((c) => c.ifc_guid), [firstWall.guid], 'the marked wall is the selection');
       // The new topic is tied to the model's file: the server offers updateFiles, and the file's own header gives the facts.
-      const put = await waitFor(() => spy.requests.filter((r) => (r.method || 'GET') === 'PUT' && /\/topics\/[^/]+\/files$/.test(r.url)).map(bodyOf).pop(), 5000, 'the files');
+      const put = await waitFor(() => mine().filter((r) => (r.method || 'GET') === 'PUT' && /\/topics\/[^/]+\/files$/.test(r.url)).map(bodyOf).pop(), 5000, 'the files');
       const facts = (await datasets.get(model.id)).model;
       assert.deepEqual(put, [{ ifc_project: facts.projectGuid, date: '2026-11-04T12:00:00', filename: 'testhus.ifc' }], 'PUT /topics/{guid}/files with the IfcProject, the time stamp and the name');
       assert.ok(panel.querySelector('[data-issue-detail]'), 'the new issue is chosen');
@@ -228,7 +230,7 @@
       box.dispatchEvent(new Event('input', { bubbles: true }));
       buttonIn(panel.querySelector('[data-issue-comment]'), t('issues.comment.send')).click();
       await waitFor(() => panel.textContent.includes('Mätt på plats'), 5000, 'the comment shows');
-      const posted = spy.requests.filter((r) => (r.method || 'GET') === 'POST' && /\/comments$/.test(r.url)).map(bodyOf).pop();
+      const posted = mine().filter((r) => (r.method || 'GET') === 'POST' && /\/comments$/.test(r.url)).map(bodyOf).pop();
       assert.equal(posted.comment, 'Mätt på plats: 12 mm.', 'a comment without personal data goes without a question');
       // A comment with an e-mail address: the review asks, and kept it stays as written.
       const box2 = await waitFor(() => panel.querySelector('[data-issue-comment] dm-input'), 5000, 'the comment box again');
@@ -240,13 +242,13 @@
       const keep = /** @type {any} */ (rev.querySelector('[data-review-issue-texts]'));
       keep.value = 'keep'; keep.dispatchEvent(new Event('change'));
       buttonIn(rev, t('review.continue')).click();
-      await waitFor(() => spy.requests.filter((r) => (r.method || 'GET') === 'POST' && /\/comments$/.test(r.url)).length >= 2, 5000, 'the second comment');
-      assert.equal(spy.requests.filter((r) => (r.method || 'GET') === 'POST' && /\/comments$/.test(r.url)).map(bodyOf).pop().comment, 'Svara till ka@example.se.', 'kept as written');
+      await waitFor(() => mine().filter((r) => (r.method || 'GET') === 'POST' && /\/comments$/.test(r.url)).length >= 2, 5000, 'the second comment');
+      assert.equal(mine().filter((r) => (r.method || 'GET') === 'POST' && /\/comments$/.test(r.url)).map(bodyOf).pop().comment, 'Svara till ka@example.se.', 'kept as written');
       const status = await waitFor(() => panel.querySelector('[data-issue-status]'), 3000, 'the status select');
       /** @type {any} */ (status).value = 'In progress';
       status.dispatchEvent(new Event('change', { bubbles: true }));
       await waitFor(() => { const b = panel.querySelector('[data-issue] dm-badge'); return b && ((b.getAttribute('text') || b.textContent || '').trim() === 'In progress'); }, 5000, 'the badge follows');
-      const put = spy.requests.filter((r) => (r.method || 'GET') === 'PUT' && /\/topics\/[^/]+$/.test(r.url)).map(bodyOf).pop();
+      const put = mine().filter((r) => (r.method || 'GET') === 'PUT' && /\/topics\/[^/]+$/.test(r.url)).map(bodyOf).pop();
       assert.equal(put.topic_status, 'In progress');
       assert.equal(put.guid, undefined, 'server fields left out');
       assert.equal(put.creation_date, undefined);
@@ -294,15 +296,15 @@
     const before = (await datasets.list()).length;
     const main = await importer.run(file, {}, null, 'Bygglovet BCF');
     const all = await datasets.list();
-    const mine = all.filter((d) => d.name.startsWith('Bygglovet BCF'));
-    for (const d of mine) created.push(d.id);
+    const ours = all.filter((d) => d.name.startsWith('Bygglovet BCF'));
+    for (const d of ours) created.push(d.id);
     assert.equal(all.length, before + 3, 'issues, comments and components');
     assert.equal(main.rowCount, 1);
     const cols = (await datasets.columns(main.id)).map((c) => c.name);
     assert.ok(cols.includes('title') && cols.includes('topic_status') && cols.includes('guid'), cols.join(','));
     assert.ok((await facets.detect(main.id)).some((f) => f.id === 'bcf' && f.on), 'a facet of issues');
     assert.equal(main.source.format, 'bcf');
-    const comps = mine.find((d) => d.name.endsWith(t('opencde.kind.components')));
+    const comps = ours.find((d) => d.name.endsWith(t('opencde.kind.components')));
     assert.equal(comps.rowCount, 1);
     return `${read.topics.length} topics`;
   }, 60000);
@@ -364,7 +366,7 @@
         assert.equal(world.parts.length, 2, 'two parts went up');
         assert.ok(world.parts[1].headers['X-Part'] === '2', 'additional headers travel');
         assert.ok(world.parts[0].headers.Authorization, 'the bearer token on the part that asks for it');
-        const started = spy.requests.filter((r) => /upload-documents$/.test(r.url)).map(bodyOf).pop();
+        const started = mine().filter((r) => /upload-documents$/.test(r.url)).map(bodyOf).pop();
         assert.equal(started.files[0].file_name.endsWith('.csv'), true, started.files[0].file_name);
         assert.equal(started.files[0].document_id, undefined);
         // Now as a new version of a document the dataset came from.
@@ -377,7 +379,7 @@
         message.dispatchEvent(new Event('input', { bubbles: true }));
         root.querySelector('[data-cde-send-version]').click();
         await waitFor(() => { const el = root.querySelector('[data-cde-done]'); return el && el.textContent.includes('2') ? el : null; }, 20000, 'version 2 done');
-        const again = spy.requests.filter((r) => /upload-documents$/.test(r.url)).map(bodyOf).pop();
+        const again = mine().filter((r) => /upload-documents$/.test(r.url)).map(bodyOf).pop();
         assert.equal(again.files[0].document_id, 'doc-old', 'a new version of the same document');
         assert.equal(again.files[0].message, 'Två nya kommuner', 'with its message');
         assert.equal(/** @type {any} */ (root.querySelector('[data-cde-message]')).value, '', 'and the field is empty again');
@@ -413,7 +415,7 @@
         await waitFor(() => root.querySelector('[data-cde-send]'), 3000, 'the button again');
         root.querySelector('[data-cde-send]').click();
         await waitFor(() => { const el = root.querySelector('[data-cde-done]'); return el && el.textContent.includes(t('cde.send.done.bcf', { name: '', id: '' }).slice(0, 5)) && /BCF/.test(el.textContent) ? el : null; }, 20000, 'bcf done');
-        const posted = spy.requests.filter((r) => (r.method || 'GET') === 'POST' && /\/documents$/.test(r.url)).pop();
+        const posted = mine().filter((r) => (r.method || 'GET') === 'POST' && /\/documents$/.test(r.url)).pop();
         assert.ok(/filename="[^"]*\.csv"/.test(String(posted.headers['Content-Disposition'])), posted.headers['Content-Disposition']);
         assert.ok((await datasets.log(table.id)).some((e) => e.action === 'shared'), 'the sharing is in the history');
       });

@@ -449,7 +449,6 @@
       return { who: list.filter((p) => named(p) || verifsOf(p).some(named)).length, texts: hits, pictures: list.filter((p) => p.snapshot || verifsOf(p).some((v) => (v.files || []).length)).length };
     }
     /**
-<<<<<<< HEAD
      * Which of some typed texts hold personal data (identity numbers, e-mail addresses, phone numbers, as in the review's columns):
      * the keys of `texts` whose text does. @param {Record<string, string>} texts @returns {Promise<string[]>}
      */
@@ -461,13 +460,9 @@
       return (r[0] ? r[0].values : []).filter((row) => Number(row[1])).map((row) => keys[Number(row[0])]);
     }
     /**
-     * Copies of control points with the review's choices applied; the points themselves are never changed. `who`: keep, hash (the
-     * same name gives the same code within one call) or drop; `texts`: keep or mask; `pictures`: keep or remove.
-=======
      * Copies of control points with the review's choices applied, their verifications too; the points themselves are never changed.
      * `who`: keep, hash (the same name gives the same code within one call) or drop; `texts`: keep or mask; `pictures`: keep or remove
      * (the snapshots and the attachments).
->>>>>>> 7404b476 (Give the control plan what the law and the municipal templates ask: property requirements, method, role, deviations, verifications, notices, site visits and checks of the plan)
      * @param {any[]} points @param {{who?: string, texts?: string, pictures?: string}} choices @returns {Promise<any[]>}
      */
     async function cleanPoints(points, choices) {
