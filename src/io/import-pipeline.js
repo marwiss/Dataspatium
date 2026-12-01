@@ -61,8 +61,9 @@
     }
     /**
      * What a .zip is besides the ZIPs the app reads whole (shapefiles, data packages, plan deliveries, KMZ, BCF and the like, which
-     * io/sniff knows by their entries): `bundle` for a Dataspatium bundle or backup (a manifest.json of the app), `unknown` for any
-     * other ZIP, whose files are read one by one (unpack); null for the rest and for a file that is no ZIP.
+     * io/sniff knows by their entries): `bundle` for a Dataspatium bundle or backup (a manifest.json of the app) or a package from
+     * the field (a form or rows, data/field-form), whatever the file is called, `unknown` for any other ZIP, whose files are read one
+     * by one (unpack); null for the rest and for a file that is no ZIP.
      * @param {File} file @returns {Promise<'bundle'|'unknown'|null>}
      */
     async function zipKind(file) {
@@ -73,9 +74,14 @@
       if (!list.length) return null;
       const manifest = list.find((e) => e.path === 'manifest.json');
       if (manifest && manifest.size < 1048576) {
-        try { if (JSON.parse(await (await archive.entryFile(file, manifest)).text()).app === 'Dataspatium') return 'bundle'; } catch (_err) { /* not the app's */ }
+        try {
+          const m = JSON.parse(await (await archive.entryFile(file, manifest)).text());
+          if (m && (m.app === 'Dataspatium' || m.kind === 'field-form' || m.kind === 'field-rows')) return 'bundle';
+        } catch (_err) { /* not the app's */ }
       }
-      return (await sniffer.sniff(file)) ? null : 'unknown';
+      // io/sniff's guess from a manifest.json alone is no ZIP the app reads whole.
+      const found = await sniffer.sniff(file);
+      return found && found.id !== 'manifest' ? null : 'unknown';
     }
     /** The extensions of files read beside another (a shapefile's dbf and prj, a MIF's mid). */
     const PARTS = new Set(formats.FORMATS.flatMap((f) => f.parts || []));

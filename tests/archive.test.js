@@ -69,6 +69,23 @@
     return 'ok';
   });
 
+  test('archive: a bundle or a package from the field that lost its name is known by its manifest.json, and another program\'s is not', async (assert) => {
+    const rows = await zip.createZip({ 'manifest.json': JSON.stringify({ kind: 'field-rows', version: 1, name: 'Träd', formId: 'f1', rows: [] }) });
+    const form = await zip.createZip({ 'manifest.json': JSON.stringify({ kind: 'field-form', version: 1, name: 'Träd', form: { id: 'f1', title: 'Träd', fields: [] } }) });
+    const bundle = await zip.createZip({ 'manifest.json': JSON.stringify({ app: 'Dataspatium', kind: 'bundle', format: 2 }), 'datasets/x.sqlite': new Uint8Array([1]) });
+    // Renamed to a plain .zip: the rows and the form go where bundles go, as a bundle always did.
+    assert.deepEqual([await pipeline.zipKind(new File([rows], 'Träd-rader.zip')), await pipeline.zipKind(new File([form], 'formular (1).zip'))], ['bundle', 'bundle'], 'by the manifest, not the name');
+    // Without an extension: recognised as a ZIP by its manifest.json, then known as the app's.
+    for (const [bytes, name] of [[rows, 'rader'], [form, 'formular'], [bundle, 'paket']]) {
+      const found = await pipeline.recognise(new File([bytes], name));
+      assert.ok(/\.zip$/.test(found.name) && await pipeline.zipKind(found) === 'bundle', name + ' as ' + found.name);
+    }
+    // Another program's ZIP with a manifest.json and nothing else the app knows is still a folder of files.
+    const other = await pipeline.recognise(new File([await zip.createZip({ 'manifest.json': JSON.stringify({ app: 'Annat' }), 'a.csv': CSV })], 'annat'));
+    assert.ok(/\.zip$/.test(other.name) && await pipeline.zipKind(other) === 'unknown', 'another program\'s manifest: ' + other.name);
+    return 'ok';
+  });
+
   test('archive: a gzip file is the file inside it, recognised by its name or its contents', async (assert) => {
     const p = await importer.preview(new File([await gzip(CSV)], 'kommuner.csv.gz'), {});
     assert.equal(p.importer, 'csv');

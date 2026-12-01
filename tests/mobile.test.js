@@ -170,6 +170,9 @@
     assert.equal(described.counts.charts, 1);
     const missing = await zip.createZip({ 'manifest.json': JSON.stringify({ datasets: [{ id: 'y', name: 'Y', file: 'datasets/y.sqlite' }] }) });
     assert.equal((await mobile.describe(missing, 'trasigt.zip')).datasets.length, 0, 'datasets without a file in the zip are left out');
+    // A bundle that lost its name (and its type) is known by its contents.
+    const renamed = await mobile.describe(new Blob([await blob.arrayBuffer()]), 'paket');
+    assert.deepEqual([renamed.kind, renamed.title], ['bundle', 'Litet paket'], 'a bundle without .zip');
     return 'ok';
   });
 

@@ -37,10 +37,14 @@
       async function loadBlob(id) { const bytes = await idb.loadBlob('mbundle:' + id); return bytes ? new Blob([bytes]) : null; }
       async function removeBundle(id) { await idb.deleteBlob('mbundle:' + id); await saveBundles((await listBundles()).filter((b) => b.id !== id)); }
 
-      /** What a received file is: a Dataspatium bundle (with its manifest read) or a plain file. */
+      /** True when a blob starts as a ZIP does (PK, 3, 4), whatever it is called. @param {Blob} blob */
+      async function zipped(blob) {
+        try { const b = new Uint8Array(await blob.slice(0, 4).arrayBuffer()); return b[0] === 0x50 && b[1] === 0x4b && b[2] === 3 && b[3] === 4; } catch (_e) { return false; }
+      }
+      /** What a received file is: a Dataspatium bundle (with its manifest read) or a plain file; a renamed one by its contents. */
       async function describe(blob, name) {
         const meta = { id: 'b_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name, title: '', size: blob.size, type: blob.type || '', receivedAt: new Date().toISOString(), kind: 'file', datasets: [], message: '', author: '', from: '', counts: null };
-        if (/\.zip$/i.test(name) || /zip/.test(blob.type)) {
+        if (/\.zip$/i.test(name) || /zip/.test(blob.type) || await zipped(blob)) {
           try {
             const entries = await zip.readZip(blob);
             if (entries['manifest.json']) {

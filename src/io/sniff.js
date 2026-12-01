@@ -87,6 +87,9 @@
       if (any(/\.shp$/i)) return hit('zip', 'Shapefile (ZIP)', 'application/zip');
       if (any(/\.ifc$/i)) return hit('ifczip', 'IFCZIP');
       if (any(/\.kml$/i)) return hit('kmz', 'KMZ', 'application/vnd.google-earth.kmz');
+      // A manifest.json at the top: perhaps a Dataspatium bundle, backup or package from the field that lost its name (io/import
+      // zipKind reads the manifest and sends the app's to Ta emot; another program's ZIP is then sorted as a folder).
+      if (any(/^manifest\.json$/)) return hit('zip', 'ZIP', 'application/zip', 'manifest');
       return null;
     }
 

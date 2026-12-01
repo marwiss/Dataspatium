@@ -163,7 +163,7 @@ end), and the file is recognised by its contents when the signature is sure. The
 | Format | Recognised by | Becomes |
 |---|---|---|
 | SQLite, GeoPackage | `SQLite format 3`; GeoPackage by its application_id `GPKG` | `.sqlite`, `.gpkg` |
-| ZIP | The files in the archive: Excel (`xl/workbook.xml`), Word (`word/document.xml`), ODS and ODT (`mimetype`), data package, archive package and ÖP delivery, shapefiles, BCF, QGIS project, IFC and KML. Another ZIP file is read file by file (see [ZIP and gzip](#zip-and-gzip)) | `.xlsx`, `.docx`, `.ods`, `.odt`, `.zip`, `.bcfzip`, `.qgz`, `.ifczip`, `.kmz` |
+| ZIP | The files in the archive: Excel (`xl/workbook.xml`), Word (`word/document.xml`), ODS and ODT (`mimetype`), data package, archive package and ÖP delivery, shapefiles, BCF, QGIS project, IFC and KML, and the app's own packages by their `manifest.json` (a bundle, a backup, a form or rows from the field, which go to *Receive* whatever the file is called). Another ZIP file is read file by file (see [ZIP and gzip](#zip-and-gzip)) | `.xlsx`, `.docx`, `.ods`, `.odt`, `.zip`, `.bcfzip`, `.qgz`, `.ifczip`, `.kmz` |
 | PDF, TIFF and pictures | `%PDF-`; `II*` or `MM*` (becomes a raster); PNG, JPEG, GIF, WebP, BMP and AVIF by their first bytes | `.pdf`, `.tif`, the picture's extension |
 | Excel 97–2003, Access, shapefile | An OLE2 file with the stream `Workbook`; `Standard Jet DB` or `Standard ACE DB`; file code 9994 with version 1000 | `.xls`, `.mdb`, `.accdb`, `.shp` |
 | SPSS, Stata, SAS, Parquet, RData | `$FL2`, `<stata_dta>`, the SAS file's signature, `HEADER RECORD` (transport file), `PAR1` at both ends, `RDX3` | the format's extension |

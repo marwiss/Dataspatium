@@ -162,7 +162,7 @@ känns igen på innehållet när kännetecknet är säkert. Formaten prövas i d
 | Format | Känns igen på | Blir |
 |---|---|---|
 | SQLite, GeoPackage | `SQLite format 3`; GeoPackage på sitt application_id `GPKG` | `.sqlite`, `.gpkg` |
-| ZIP | Filerna i arkivet: Excel (`xl/workbook.xml`), Word (`word/document.xml`), ODS och ODT (`mimetype`), datapaket, arkivpaket och ÖP-leverans, shapefiler, BCF, QGIS-projekt, IFC och KML. En annan ZIP-fil läses fil för fil (se [ZIP och gzip](#zip-och-gzip)) | `.xlsx`, `.docx`, `.ods`, `.odt`, `.zip`, `.bcfzip`, `.qgz`, `.ifczip`, `.kmz` |
+| ZIP | Filerna i arkivet: Excel (`xl/workbook.xml`), Word (`word/document.xml`), ODS och ODT (`mimetype`), datapaket, arkivpaket och ÖP-leverans, shapefiler, BCF, QGIS-projekt, IFC och KML, och appens egna paket på sin `manifest.json` (ett paket, en säkerhetskopia, ett formulär eller rader från fältet, som går till *Ta emot* hur filen än heter). En annan ZIP-fil läses fil för fil (se [ZIP och gzip](#zip-och-gzip)) | `.xlsx`, `.docx`, `.ods`, `.odt`, `.zip`, `.bcfzip`, `.qgz`, `.ifczip`, `.kmz` |
 | PDF, TIFF och bilder | `%PDF-`; `II*` eller `MM*` (blir ett raster); PNG, JPEG, GIF, WebP, BMP och AVIF på sina första byte | `.pdf`, `.tif`, bildens ändelse |
 | Excel 97–2003, Access, shapefil | En OLE2-fil med strömmen `Workbook`; `Standard Jet DB` eller `Standard ACE DB`; filkod 9994 med version 1000 | `.xls`, `.mdb`, `.accdb`, `.shp` |
 | SPSS, Stata, SAS, Parquet, RData | `$FL2`, `<stata_dta>`, SAS-filens kännetecken, `HEADER RECORD` (transportfil), `PAR1` i båda ändar, `RDX3` | formatets ändelse |
