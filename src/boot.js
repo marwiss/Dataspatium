@@ -384,6 +384,7 @@
       'src/data/issues.js',
       'src/api/bfs.js',
       'src/data/control-plan.js',
+      'src/data/control-risk.js',
       'src/ui/bearbeta/issue-fields.js',
       'src/data/ifc-validation.js',
     ] },

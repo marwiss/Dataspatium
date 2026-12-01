@@ -746,6 +746,45 @@
     return 'ok';
   }, 60000);
 
+  test('control plan (KPL-2): the risk assessment per property requirement with Boverket\'s questions and the model\'s elements, its moments as control points, and the plan checked against it', async (assert) => {
+    const plan = D.require('data/control-plan');
+    const risk = D.require('data/control-risk');
+    const id = model.id;
+    for (const p of await plan.list(id)) await plan.remove(id, p.guid);
+    await plan.setRisk(id, {});
+    const survey = await risk.survey(id);
+    assert.deepEqual(survey.map((g) => g.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 'every property requirement');
+    assert.ok(survey.every((g) => Number.isInteger(g.count) && Array.isArray(g.guids)), 'counted');
+    let facts = await plan.info(id);
+    assert.ok(plan.check(await plan.list(id), facts).some((f) => f.code === 'risk.none'), 'no assessment yet');
+    await withApp(async (shell, root) => {
+      shell.store.set({ selectedId: id });
+      shell.activate('kontrollera');
+      const card = await waitFor(() => root.querySelector('[data-card="control-plan"] [data-control-risk]') && !root.querySelector('[data-card="control-plan"] dm-progress') && root.querySelector('[data-card="control-plan"]'), 15000, 'the card');
+      /** @type {any} */ (card.querySelector('[data-control-risk] button')).click();
+      const dlg = await waitFor(() => { const d = openDialog(); return d && d.querySelector('[data-risk="1"]') ? d : null; }, 8000, 'the guide');
+      assert.equal(dlg.querySelectorAll('[data-risk]').length, 11);
+      assert.ok(dlg.querySelector('[data-risk="2"]').textContent.includes(t('controlplan.risk.q.2')), 'Boverket\'s question');
+      const sw = (sel) => /** @type {any} */ (dlg.querySelector(sel));
+      for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) { sw(`[data-risk-critical="${n}"]`).checked = false; for (const m of Array.from(dlg.querySelectorAll(`[data-risk="${n}"] [data-risk-moment]`))) /** @type {any} */ (m).checked = false; }
+      sw('[data-risk-critical="1"]').checked = true;
+      sw('[data-risk="1"] [data-risk-moment="reinforcement"]').checked = true;
+      sw('[data-risk-critical="2"]').checked = true;
+      sw('[data-risk-reason="5"]').value = 'Inga bostäder i åtgärden';
+      buttonIn(dlg, t('controlplan.risk.save')).click();
+      await waitFor(() => { const d = card.querySelector('[data-control-done]'); return d && d.textContent === t('controlplan.risk.saved', { n: '1' }) ? d : null; }, 8000, 'saved');
+    });
+    const points = await plan.list(id);
+    assert.equal(points.length, 1);
+    assert.ok(points[0].title === t('controlplan.risk.m.reinforcement') && points[0].properties.join() === '1' && points[0].method === 'visual' && points[0].stage === t('controlplan.risk.stage.castBefore'), JSON.stringify(points[0]));
+    assert.deepEqual(points[0].elements, survey[0].guids, 'about the load-bearing elements');
+    facts = await plan.info(id);
+    assert.ok(facts.risk[1].critical && facts.risk[2].critical && !facts.risk[5].critical && facts.risk[5].reason === 'Inga bostäder i åtgärden', JSON.stringify(facts.risk));
+    const codes = plan.check(points, facts).map((f) => f.code + (f.params && f.params.n ? ':' + f.params.n : ''));
+    assert.ok(!codes.includes('risk.none') && codes.includes('risk.uncovered:2') && !codes.includes('risk.uncovered:1'), codes.join(' '));
+    return 'ok';
+  }, 60000);
+
   test('control plan: cleanup', async () => {
     if (connector) { const opencde = D.require('api/families/opencde'); await opencde.logout(connector).catch(() => {}); await D.require('api/connectors').remove(connector.id); }
     for (const id of created) await datasets.remove(id).catch(() => {});

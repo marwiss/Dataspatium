@@ -184,6 +184,15 @@ visits the committee should make. The columns follow the municipalities' templat
 3. Choose *Add*. The point is kept in the model's dataset with the marked elements, the camera, any section and a picture of the
    view.
 
+**The risk assessment** is what the plan rests on. *Risk assessment* on the card goes through the property requirements 1–11, each
+with the question from Boverket's checklist for reviewing control plans, the model's elements that belong there (load-bearing parts,
+fire-rated parts, wet rooms, stairs and railings, the envelope, doors, installations for water and drains and more) and common
+critical moments as suggestions, for example reinforcement before casting, fire stopping of penetrations, moisture measurement before
+closing in or an airtightness test. Say for each requirement whether it has critical moments and why not, and choose the moments to
+become control points; the title can be changed afterwards. The moments become control points about those elements. The assessment
+is kept with the plan, and *Checks of the plan* says when it is missing or when a requirement with critical moments has no control
+point.
+
 **The card Control plan** in Check holds the rest:
 
 - *Project and organisation*: property, case number, action, when the application or notification was made, start and finish, and

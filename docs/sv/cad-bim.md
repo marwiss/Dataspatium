@@ -181,6 +181,14 @@ göra. Kolumnerna följer kommunernas mallar (till exempel Kalmar, Knivsta och H
 3. Välj *Lägg till*. Punkten sparas i modellens datamängd med de markerade byggdelarna, kameran, en eventuell sektion och en bild av
    vyn.
 
+**Riskbedömningen** är det planen bygger på. *Riskbedömning* på kortet går igenom egenskapskraven 1–11, vart och ett med frågan ur
+Boverkets checklista för granskning av kontrollplaner, de byggdelar i modellen som hör dit (bärande delar, brandklassade delar, våtrum,
+trappor och räcken, klimatskärmen, dörrar, installationer för vatten och avlopp med flera) och vanliga kritiska moment som förslag,
+till exempel armering före gjutning, brandtätning av genomföringar, fuktmätning före inbyggnad eller lufttäthetsprovning. Ange för
+varje krav om det har kritiska moment och varför inte, och välj de moment som ska bli kontrollpunkter; titeln går att ändra efteråt.
+Momenten blir kontrollpunkter om de byggdelarna. Bedömningen sparas med planen, och *Kontroller av planen* säger till när den saknas
+eller när ett krav med kritiska moment saknar kontrollpunkt.
+
 **Kortet Kontrollplan** i Kontrollera samlar resten:
 
 - *Projekt och organisation*: fastighet, diarienummer, åtgärd, när ansökan eller anmälan gjordes, start och klart, och personerna

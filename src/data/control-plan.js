@@ -264,7 +264,8 @@
       const map = new Map((r[0] ? r[0].values : []).map((row) => [String(row[0]), json(row[1])]));
       const project = Object.assign({ property: '', caseNumber: '', action: '', applied: '', start: '', end: '' }, map.get('project') || {});
       const organisation = (map.get('organisation') || []).filter((p) => p && typeof p === 'object');
-      return { project, organisation };
+      const risk = map.get('risk') && typeof map.get('risk') === 'object' ? map.get('risk') : {};
+      return { project, organisation, risk };
     }
     /**
      * Keep the project and the organisation, cleaned: dates as YYYY-MM-DD, roles from ROLES, a person without a name left out.
@@ -284,6 +285,22 @@
         await handle.engine.run(`insert or replace into ${INFO} (key, value) values ('organisation', ?)`, [JSON.stringify(org)]);
       }
       await datasets.appendLog(handle, 'control-plan', { description: tt('controlplan.log.info') });
+      datasets.scheduleSave(id);
+    }
+    /**
+     * The risk assessment (KPL-2): per property requirement whether it has critical moments and why, kept with the plan.
+     * @param {string} id @param {Record<string, {critical: boolean, reason?: string}>} risk
+     */
+    async function setRisk(id, risk) {
+      const handle = await open(id);
+      const clean = {};
+      for (const n of PROPERTIES) {
+        const r = risk && risk[n];
+        if (!r) continue;
+        clean[n] = { critical: !!r.critical, reason: clip(r.reason, 1000), at: new Date().toISOString().slice(0, 10) };
+      }
+      await handle.engine.run(`insert or replace into ${INFO} (key, value) values ('risk', ?)`, [JSON.stringify(clean)]);
+      await datasets.appendLog(handle, 'control-plan', { description: tt('controlplan.log.risk', { n: Object.values(clean).filter((r) => r.critical).length }) });
       datasets.scheduleSave(id);
     }
     /** The ids of the rows from the phone already taken in as verifications (KPL-8). @param {string} id @returns {Promise<Set<string>>} */
@@ -342,6 +359,10 @@
       const open = points.filter((p) => p.kind === 'deviation' && !['fixed', 'void'].includes(p.status));
       if (open.length) out.push({ level: 'info', code: 'deviations', params: { n: open.length } });
       if (!facts.organisation.some((p) => p.role === 'client')) out.push({ level: 'warn', code: 'noclient' });
+      // Boverket's checklist: the plan rests on a documented risk assessment, and a requirement with critical moments has control points.
+      const risk = facts.risk || {};
+      if (!Object.keys(risk).length) out.push({ level: 'warn', code: 'risk.none' });
+      for (const n of PROPERTIES) if (risk[n] && risk[n].critical && !covered.has(n)) out.push({ level: 'error', code: 'risk.uncovered', params: { n, name: tt('controlplan.property.' + n) } });
       return out;
     }
 
@@ -569,6 +590,6 @@
     }
 
     return { TABLE, VERIF, FILES, INFO, KINDS, STATUSES, RANK, PROPERTIES, METHODS, ROLES, DOCUMENTS, RESULTS, NEW_WORDING, LABEL, TYPES, has, list, get, add, addDeviation, addVerification, setRequirement, setStatus, remove,
-      info, setInfo, wordingOf, phoneTaken, markPhoneTaken, check, topicOf, commentOf, readLine, viewpointOf, statusOfTopic, toBcf, send, pull };
+      info, setInfo, setRisk, wordingOf, phoneTaken, markPhoneTaken, check, topicOf, commentOf, readLine, viewpointOf, statusOfTopic, toBcf, send, pull };
   });
 })();

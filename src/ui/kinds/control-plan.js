@@ -256,6 +256,50 @@
         await plan.setRequirement(ds.id, p.guid, chosen);
         s.done = t('bfs.saved', { ref: bfs.label(chosen) });
       });
+      /**
+       * *Riskbedömning* (KPL-2): per property requirement the question of Boverket's checklist, the model's elements that bear on it, the
+       * suggested moments (each a switch, its title to change) and whether the requirement has critical moments and why. The chosen
+       * moments become control points about those elements; the assessment is kept with the plan.
+       */
+      const assessRisk = () => work('risk', async () => {
+        const risk = D.require('data/control-risk');
+        const survey = await risk.survey(ds.id);
+        const held = (s.facts || await plan.info(ds.id)).risk || {};
+        const rows = survey.map((g) => {
+          const critical = /** @type {any} */ (h('dm-switch', { label: t('controlplan.risk.critical'), 'data-risk-critical': String(g.n) }));
+          critical.checked = held[g.n] ? !!held[g.n].critical : g.count > 0 && g.moments.length > 0;
+          const reason = /** @type {any} */ (h('dm-input', { label: t('controlplan.risk.reason'), placeholder: t('controlplan.risk.reason.placeholder'), 'data-risk-reason': String(g.n) }));
+          reason.value = held[g.n] ? held[g.n].reason || '' : '';
+          const moments = g.moments.map((m) => {
+            const sw = /** @type {any} */ (h('dm-switch', { label: t('controlplan.risk.m.' + m.key), 'data-risk-moment': m.key }));
+            sw.checked = critical.checked && g.count > 0;
+            return { m, sw };
+          });
+          const found = g.count ? t('controlplan.risk.found', { n: i18n.formatNumber(g.count), types: g.types.slice(0, 6).join(', ') }) : t('controlplan.risk.found.none');
+          const el = h('div', { class: 'dm-stack-xs', 'data-risk': String(g.n) },
+            h('h4', { text: `${g.n}. ${t('controlplan.property.' + g.n)}` }),
+            h('p', { class: 'dm-help dm-small', text: t('controlplan.risk.q.' + g.n) }),
+            h('p', { class: 'dm-help dm-xs', text: found }),
+            critical, reason,
+            moments.length ? h('div', { class: 'dm-stack-xs' }, h('p', { class: 'dm-help dm-xs', text: t('controlplan.risk.moments') }), moments.map((x) => x.sw)) : null);
+          return { g, critical, reason, moments, el };
+        });
+        const ok = await ask(ctx, t('controlplan.risk'), t('controlplan.risk.help'), rows.map((r) => r.el), t('controlplan.risk.save'));
+        if (ok !== true) return;
+        const assessment = {};
+        let made = 0;
+        for (const r of rows) {
+          assessment[r.g.n] = { critical: !!r.critical.checked, reason: r.reason.value };
+          if (!r.critical.checked) continue;
+          for (const x of r.moments) {
+            if (!x.sw.checked) continue;
+            await plan.add(ds.id, Object.assign(risk.pointOf(x.m, r.g.guids), { title: x.sw.getAttribute('label') }));
+            made++;
+          }
+        }
+        await plan.setRisk(ds.id, assessment);
+        s.done = t('controlplan.risk.saved', { n: i18n.formatNumber(made) });
+      });
       /** *Projekt och organisation*: the project's facts and the people, rows added and removed in the dialog. */
       const editFacts = () => work('facts', async () => {
         const facts = s.facts || await plan.info(ds.id);
@@ -532,6 +576,7 @@
         const wording = plan.wordingOf(pr);
         const text = [pr.property, pr.caseNumber ? t('controlplan.case', { n: pr.caseNumber }) : '', pr.action, wording ? t('controlplan.wording.' + wording) : t('controlplan.wording.unknown'), f.organisation.length ? t('controlplan.people.n', { n: i18n.formatNumber(f.organisation.length) }) : ''].filter(Boolean).join(' · ');
         return h('div', { class: 'dm-row-wrap', 'data-control-facts': '' }, h('span', { class: 'dm-help dm-small', text }),
+          ui.button({ label: t('controlplan.risk'), icon: 'triangle-alert', size: 'sm', variant: 'ghost', title: t('controlplan.risk.hint'), 'data-control-risk': '', onClick: assessRisk }),
           ui.button({ label: t('controlplan.facts'), icon: 'building-2', size: 'sm', variant: 'ghost', title: t('controlplan.facts.hint'), 'data-control-facts-edit': '', onClick: editFacts }));
       }
       function checksBlock() {
