@@ -77,7 +77,7 @@
       // tool `points`) is DS-10's and stays in Dokument.
       'view:map': 'map.view', 'chart:map': 'map.view', 'import:qgis': 'map.view',
       'geo:measure': 'map.view', 'geo:nearest': 'map.view', 'geo:buffer': 'map.view', 'geo:overlay': 'map.view', 'geo:dissolve': 'map.view', 'geo:simplify': 'map.view',
-      'op:geo_height': 'geo.heights', 'op:geo_height_along': 'geo.heights', 'chart:profile': 'geo.heights',
+      'op:geo_height': 'geo.heights', 'op:geo_height_along': 'geo.heights', 'chart:profile': 'geo.heights', 'geo:terrain': 'geo.heights',
       'source:newmodel': 'source.newmodel', 'source:geodata': 'source.geodata',
       // A new map layer is drawn in the map view (DS-35); a new detailed plan and a new table stay in Dokument.
       'source:newlayer': 'map.view',

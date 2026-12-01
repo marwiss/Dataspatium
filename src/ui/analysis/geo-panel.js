@@ -11,7 +11,7 @@
   const D = globalThis.Dataspatium;
   D.define('ui/analysis/geo-panel', ['ui/base', 'ui/basic', 'analysis/geo', 'data/datasets', 'viz/leaflet', 'data/boundaries', 'platform/tier'], (base, basic, geoAnalysis, datasets, leaflet, boundaries, tier) => {
     const { h, t, i18n, replace } = base;
-    const TOOLS = ['measure', 'points', 'nearest', 'buffer', 'overlay', 'dissolve', 'simplify'];
+    const TOOLS = ['measure', 'points', 'nearest', 'buffer', 'overlay', 'dissolve', 'simplify', 'terrain'];
     /** The tools the tier in effect shows. */
     const shownTools = () => TOOLS.filter((id) => tier.shows('geo:' + id));
     const PREVIEW_ROWS = 2000;
@@ -30,7 +30,7 @@
      */
     function create(ctx, options = {}) {
       const { ui, store, shell } = ctx;
-      const s = { tool: 'measure', other: '', mode: 'count', valueColumn: '', countName: 'antal_punkter', radius: 500, op: 'intersect', column: '', tolerance: 100 };
+      const s = { tool: 'measure', other: '', mode: 'count', valueColumn: '', countName: 'antal_punkter', radius: 500, op: 'intersect', column: '', tolerance: 100, cell: 2, interval: '' };
       /** @type {Map<string, any[]>} */ const colsCache = new Map();
       let mappable = []; let mappableFor = '';
       let fieldsEl = null; let resultEl = null; let seq = 0; let running = false; let last = null;
@@ -103,6 +103,9 @@
           parts.push(select(t('geo.dissolve.column'), [{ value: '', label: t('geo.dissolve.all') }].concat(names), s.column, (v) => { s.column = v; }));
         } else if (s.tool === 'simplify') {
           parts.push(input(t('geo.simplify.tolerance'), s.tolerance, (v) => { s.tolerance = Math.max(1, Number(v) || 100); }, { type: 'number', min: '1', step: '10' }));
+        } else if (s.tool === 'terrain') {
+          parts.push(input(t('geo.terrain.cell'), s.cell, (v) => { s.cell = Math.max(1, Number(v) || 2); }, { type: 'number', min: '1', step: '1', 'data-terrain-cell': '' }));
+          parts.push(input(t('geo.terrain.interval'), s.interval, (v) => { s.interval = v.trim(); }, { type: 'number', min: '0.1', step: '0.5', placeholder: t('geo.terrain.auto'), 'data-terrain-interval': '' }));
         }
         const needsOther = ['points', 'nearest', 'overlay'].includes(s.tool);
         parts.push(ui.button({ label: t('geo.run'), icon: 'play', variant: 'primary', loading: running, disabled: running || (needsOther && !s.other), title: t('geo.run.hint'), onClick: () => run() }));
@@ -128,15 +131,55 @@
           else if (s.tool === 'buffer') out = await geoAnalysis.buffer(src, s.radius, { onProgress });
           else if (s.tool === 'overlay') { const other = await geoAnalysis.featuresOfDataset(s.other); out = await geoAnalysis.overlay(src, other, { op: s.op, onProgress }); }
           else if (s.tool === 'dissolve') out = await geoAnalysis.dissolve(src, s.column || null, { onProgress });
+          else if (s.tool === 'terrain') out = await terrainOf(src);
           else out = await geoAnalysis.simplify(src, s.tolerance, { onProgress });
           if (my !== seq) return;
-          last = Object.assign(out, { contentKey: contentKey(), source: ds, truncated: src.truncated, note: t('geo.result.note', { rows: i18n.formatNumber(out.rows.length), features: i18n.formatNumber(src.features.length) }) + (out.matched !== undefined ? ' · ' + t('geo.points.matched', { n: i18n.formatNumber(out.matched) }) : '') + (src.truncated ? ' · ' + t('map.truncated', { n: i18n.formatNumber(geoAnalysis.MAX_ROWS) }) : '') });
+          last = Object.assign(out, { contentKey: contentKey(), source: ds, truncated: src.truncated, note: out.note || t('geo.result.note', { rows: i18n.formatNumber(out.rows.length), features: i18n.formatNumber(src.features.length) }) + (out.matched !== undefined ? ' · ' + t('geo.points.matched', { n: i18n.formatNumber(out.matched) }) : '') + (src.truncated ? ' · ' + t('map.truncated', { n: i18n.formatNumber(geoAnalysis.MAX_ROWS) }) : '') });
           renderResult();
         } catch (err) {
           if (my !== seq) return;
           replace(resultEl, h('p', { class: 'dm-error dm-small', text: String((err && err.message) || err) }));
           shell.log('Geo: ' + ((err && err.message) || err), 'error');
         } finally { running = false; renderFields(); }
+      }
+
+      /**
+       * Höjdmodell och höjdkurvor: the terrain model over the dataset's extent (on the person's press, with the key and the consent of
+       * Höjd ur markhöjdmodellen), its contours as rows for a map layer, and its picture kept for a raster.
+       */
+      async function terrainOf(src) {
+        const box = [Infinity, Infinity, -Infinity, -Infinity];
+        const walk = (c) => { if (Array.isArray(c) && typeof c[0] === 'number') { box[0] = Math.min(box[0], c[0]); box[1] = Math.min(box[1], c[1]); box[2] = Math.max(box[2], c[0]); box[3] = Math.max(box[3], c[1]); } else if (Array.isArray(c)) c.forEach(walk); };
+        for (const f of src.features) if (f.geometry) walk(f.geometry.coordinates);
+        if (!Number.isFinite(box[0])) throw new Error(t('geo.err.nogeometry', { name: src.meta.name }));
+        // A margin of a tenth, at least 50 m, so that a point or a line has ground around it.
+        const padX = Math.max((box[2] - box[0]) * 0.1, 0.001); const padY = Math.max((box[3] - box[1]) * 0.1, 0.0005);
+        const area = [box[0] - padX, box[1] - padY, box[2] + padX, box[3] + padY];
+        const heights = await D.ensure(['api'], () => D.require('api/heights'));
+        const grid = await heights.grid(area, { cell: s.cell });
+        const terrain = D.require('analysis/terrain');
+        const r = terrain.range(grid.z);
+        if (!r) throw new Error(t('geo.terrain.none'));
+        const step = Number(String(s.interval).replace(',', '.')) > 0 ? Number(String(s.interval).replace(',', '.')) : terrain.interval(r.min, r.max);
+        const rows = terrain.features(grid, terrain.contours(grid, step)).map((f) => [f.hojd, JSON.stringify(f.geometry)]);
+        return { columns: [{ name: 'hojd', type: 'number', label: t('geo.terrain.height') }, { name: 'geometry', type: 'text', label: 'geometry' }], rows, grid, step, range: r,
+          note: t('geo.terrain.note', { n: i18n.formatNumber(rows.length), step: i18n.formatNumber(step), min: i18n.formatNumber(Math.round(r.min * 10) / 10), max: i18n.formatNumber(Math.round(r.max * 10) / 10), cell: i18n.formatNumber(grid.cell) }) };
+      }
+      /** The terrain model of the last run as a raster dataset (heights coloured and shaded, in Web Mercator), for the maps. */
+      async function terrainRaster(out) {
+        try {
+          const terrain = D.require('analysis/terrain');
+          const pic = await terrain.picture(out.grid);
+          const raster = await D.ensure(['raster'], () => D.require('data/raster'));
+          const meta = await raster.fromView(Object.assign({ grid: 3857 }, pic), {
+            name: t('geo.terrain.raster.name', { name: out.source.name }), fileName: 'markhojd.png', preset: null, publisher: 'Lantmäteriet', license: { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
+            attribution: t('geo.terrain.attribution'), source: { kind: 'terrain', table: t('geo.terrain.raster.name', { name: out.source.name }), cell: out.grid.cell },
+          });
+          const msg = t('geo.terrain.raster.done', { name: meta.name });
+          shell.log(msg, 'ok');
+          ui.toast.show(msg, { kind: 'ok', action: { label: t('geo.open.map'), onClick: () => { store.set({ selectedId: meta.id }); shell.activate('bearbeta'); } } });
+          return meta;
+        } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); return null; }
       }
 
       function renderResult() {
@@ -148,6 +191,7 @@
         const idxs = shown.map((c) => out.columns.indexOf(c));
         replace(resultEl,
           h('div', { class: 'dm-row' }, h('span', { class: 'dm-help dm-grow', text: out.note }),
+            out.grid ? ui.button({ label: t('geo.terrain.raster'), icon: 'image', size: 'sm', title: t('geo.terrain.raster.hint'), 'data-terrain-raster': '', onClick: () => terrainRaster(out) }) : null,
             ui.button({ label: t('text.create.dataset'), icon: 'table', size: 'sm', disabled: !out.rows.length, title: t('geo.create.hint'), onClick: () => createDataset(out) })),
           h('div', { class: 'dm-table-wrap' }, table));
         requestAnimationFrame(() => { if (table.isConnected) table.setData({ columns: shown.map((c) => ({ key: c.name, label: c.label || c.name, type: c.type })), rowCount: Math.min(out.rows.length, PREVIEW_ROWS), rowProvider: async (start, count) => out.rows.slice(start, start + count).map((r) => idxs.map((i) => r[i])) }); });

@@ -241,8 +241,9 @@ When a dataset with geometry is selected, Analyse gets the tab **Geo** (after Re
 | Overlay | Intersection of two area datasets (one feature per overlapping pair with both sets of attributes and the common area) or difference (what remains of the first layer) |
 | Dissolve | Merges areas with the same value in a column (or all of them) into one feature with count and area |
 | Simplify | Simplifies geometries with a chosen tolerance in metres and shows the number of points before and after |
+| Terrain model | Lantmäteriet's terrain model over the dataset's area (with a tenth as margin) as contour lines at an interval you choose, otherwise about ten lines, and with *Terrain as raster* as a raster on the map, coloured by height and shaded from the north-west |
 
-The tools work in the browser without the net and in chunks so the page stays responsive; very large datasets (tens
+The tools work in the browser without the net, except *Terrain model*: it fetches the heights from Lantmäteriet only when you press *Run*, with the key from Geotorget and the same consent as *Height from the terrain model*. An area is read in at most 400 × 400 cells; the cell size grows with the area. The tools work in chunks so the page stays responsive; very large datasets (tens
 of thousands of complex polygons) take time. Measures and coordinate conversion also exist as recipe steps in Process
 (the Geodata group).
 

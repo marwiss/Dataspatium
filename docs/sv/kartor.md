@@ -235,8 +235,9 @@ kolumn `geometry` som kan sparas som datamängd med *Skapa datamängd* och öppn
 | Överlagring | Snitt mellan två områdesdatamängder (ett objekt per överlappande par med båda attributuppsättningarna och den gemensamma arean) eller skillnad (det som blir kvar av det första lagret) |
 | Sammanslagning | Slår ihop områden med samma värde i en kolumn (eller alla) till ett objekt med antal och area |
 | Förenkling | Förenklar geometrier med vald tolerans i meter och visar antal punkter före och efter |
+| Höjdmodell | Lantmäteriets markhöjdmodell över datamängdens område (med en tiondels marginal) som höjdkurvor i ett intervall du väljer, annars omkring tio kurvor, och med *Markhöjd som raster* som ett raster på kartan, färgat efter höjd och skuggat från nordväst |
 
-Verktygen arbetar i webbläsaren utan nät och i omgångar så att sidan svarar; mycket stora datamängder (tiotusentals
+Verktygen arbetar i webbläsaren utan nät, utom *Höjdmodell*: den hämtar höjderna från Lantmäteriet först när du trycker på *Kör*, med nyckeln från Geotorget och samma samtycke som *Höjd ur markhöjdmodellen*. Ett område läses i högst 400 × 400 rutor; rutstorleken växer med området. Verktygen arbetar i omgångar så att sidan svarar; mycket stora datamängder (tiotusentals
 komplexa polygoner) tar tid. Mått och koordinatomräkning finns också som receptsteg i Bearbeta (gruppen Geodata).
 
 ## Kartlager: en GeoPackage-fil med alla lager

@@ -43,6 +43,57 @@
       }).filter((tile) => typeof tile.url === 'string' && tile.bbox && tile.bbox.length >= 4);
     }
 
+    /** At most this many cells on a side of a grid of heights. */
+    const MAX_SIDE = 400;
+    /**
+     * The terrain model over a box as a grid of heights in SWEREF 99 TM: `z` row by row from the north-west, NaN where no tile
+     * has a height; each tile's part is read in one request at the grid's cell size (geotiff.js resamples, from an overview where
+     * the file has one). The cell is the one asked for, but never so small that a side has more than MAX_SIDE cells.
+     * @param {number[]} box [west, south, east, north] in WGS 84 @param {{cell?: number, connector?: any, ask?: boolean}} [options]
+     * @returns {Promise<{z: Float32Array, nx: number, ny: number, x0: number, y1: number, cell: number, tiles: number}>}
+     */
+    async function grid(box, options = {}) {
+      const connector = options.connector || (await connectors.get(CONNECTOR));
+      if (!connector) throw new Error(D.t('heights.err.noconnector'));
+      const corners = [[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]].map((c) => geo.wgs84ToSweref(c[0], c[1]));
+      const x0 = Math.min(...corners.map((c) => c[0])); const x1 = Math.max(...corners.map((c) => c[0]));
+      const y0 = Math.min(...corners.map((c) => c[1])); const y1 = Math.max(...corners.map((c) => c[1]));
+      const cell = Math.max(Number(options.cell) || 1, (x1 - x0) / MAX_SIDE, (y1 - y0) / MAX_SIDE);
+      const nx = Math.max(2, Math.ceil((x1 - x0) / cell)); const ny = Math.max(2, Math.ceil((y1 - y0) / cell));
+      const z = new Float32Array(nx * ny).fill(NaN);
+      const list = await tiles(connector, box, options);
+      const GeoTIFF = await lib();
+      const hosts = (connector.files && connector.files.hosts) || [];
+      let opened = 0;
+      for (const tile of list) {
+        const b = tile.bbox;
+        if (b[2] <= x0 || b[0] >= x0 + nx * cell || b[3] <= y1 - ny * cell || b[1] >= y1) continue;
+        const host = new URL(tile.url).host;
+        if (!/^dataspatium-asset:/.test(tile.url)) await consent.require('api', { host, ask: options.ask });
+        const headers = hosts.includes(host) ? (await auth.apply(connector, { url: tile.url, method: 'GET', headers: {} }, { ask: options.ask })).headers : {};
+        const tiff = await GeoTIFF.fromUrl(tile.url, { headers, allowFullFile: true });
+        const image = await tiff.getImage();
+        const [ox, oy] = image.getOrigin(); const [rx, ry] = image.getResolution();
+        const w = image.getWidth(); const h = image.getHeight();
+        const nodata = image.getGDALNoData();
+        // The grid's cells inside the tile, and the tile's pixels under them.
+        const i0 = Math.max(0, Math.ceil((ox - x0) / cell - 1e-9)); const i1 = Math.min(nx, Math.floor((ox + w * rx - x0) / cell + 1e-9));
+        const j0 = Math.max(0, Math.ceil((y1 - oy) / cell - 1e-9)); const j1 = Math.min(ny, Math.floor((y1 - (oy + h * ry)) / cell + 1e-9));
+        if (i1 <= i0 || j1 <= j0) continue;
+        const px0 = Math.max(0, Math.floor((x0 + i0 * cell - ox) / rx)); const px1 = Math.min(w, Math.ceil((x0 + i1 * cell - ox) / rx));
+        const py0 = Math.max(0, Math.floor((oy - (y1 - j0 * cell)) / -ry)); const py1 = Math.min(h, Math.ceil((oy - (y1 - j1 * cell)) / -ry));
+        if (px1 <= px0 || py1 <= py0) continue;
+        opened++;
+        const r = await image.readRasters({ window: [px0, py0, px1, py1], width: i1 - i0, height: j1 - j0, samples: [0], resampleMethod: 'bilinear' });
+        const band = r[0];
+        for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
+          const v = Number(band[(j - j0) * (i1 - i0) + (i - i0)]);
+          if (Number.isFinite(v) && !(nodata !== null && v === nodata)) z[j * nx + i] = v;
+        }
+      }
+      return { z, nx, ny, x0, y1, cell: Math.round(cell * 1000) / 1000, tiles: opened };
+    }
+
     /**
      * Heights in metres (RH 2000) at points, given in WGS 84 ([lon, lat]) or in SWEREF 99 TM ([east, north]).
      * @param {Array<number[]|null>} points
@@ -180,6 +231,6 @@
       });
     }
 
-    return { at, along, samples, profile, tiles, CONNECTOR, MAX_POINTS };
+    return { at, along, samples, profile, tiles, grid, CONNECTOR, MAX_POINTS, MAX_SIDE };
   });
 })();

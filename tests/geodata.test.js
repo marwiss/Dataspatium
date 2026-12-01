@@ -786,6 +786,62 @@
     }
   }, 60000);
 
+  test('terrain: contours by marching squares joined into lines, a nice interval, and the terrain model read as a grid over a box and drawn as a raster', async (assert) => {
+    const terrain = D.require('analysis/terrain');
+    // A plane rising to the east: each level a straight line from top to bottom.
+    const plane = { z: Float32Array.from({ length: 25 }, (_, k) => k % 5), nx: 5, ny: 5 };
+    const lv = terrain.contours(plane, 1);
+    assert.ok(lv.length >= 3, 'levels found: ' + lv.map((l) => l.level).join(', '));
+    assert.deepEqual(lv.filter((l) => l.level > 0 && l.level < 4).map((l) => [l.level, l.lines.length, l.lines[0].length, l.lines[0].every((p) => Math.abs(p[0] - l.level) < 1e-9)]), [[1, 1, 5, true], [2, 1, 5, true], [3, 1, 5, true]], 'one joined line per level, where the height is');
+    // A peak: a closed ring around it.
+    const peak = { z: Float32Array.from([0, 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 2, 5, 2, 0, 0, 2, 2, 2, 0, 0, 0, 0, 0, 0]), nx: 5, ny: 5 };
+    const ring = terrain.contours(peak, 1).find((l) => l.level === 1).lines;
+    assert.ok(ring.length === 1 && ring[0].length > 4 && ring[0][0][0] === ring[0][ring[0].length - 1][0] && ring[0][0][1] === ring[0][ring[0].length - 1][1], 'closed around the peak');
+    assert.deepEqual([terrain.interval(10, 95), terrain.interval(10, 11), terrain.interval(100, 400)], [10, 0.5, 20], 'about ten levels');
+    // The tile of the heights test, 8 × 8 cells of 5 m rising 1 m a cell eastwards, read as a grid over a box inside it.
+    if (!globalThis.GeoTIFF) await D.assets.loadVendorScript('vendor/geotiff/geotiff.js');
+    const GeoTIFF = /** @type {any} */ (globalThis).GeoTIFF;
+    const tif = GeoTIFF.writeArrayBuffer(Array.from({ length: 64 }, (_, i) => 100 + (i % 8)), { width: 8, height: 8, ModelPixelScale: [5, 5, 0], ModelTiepoint: [0, 0, 0, 674000, 6580040, 0], ProjectedCSTypeGeoKey: 3006, GTModelTypeGeoKey: 1, GTRasterTypeGeoKey: 1 });
+    const preset = await connectors.get('lantmateriet-stac');
+    const copy = JSON.parse(JSON.stringify(preset));
+    Object.assign(copy, { baseUrl: BASE + '/lmt' }); copy.auth.tokenUrl = BASE + '/lmt/token'; copy.files.hosts = ['tests'];
+    await connectors.save(copy);
+    secrets.set('lantmateriet-stac', { clientId: 'nyckel', clientSecret: 'hemlighet' });
+    serve('tests/geo/lmt/token', () => ({ access_token: 'terrang-token', expires_in: 3600 }));
+    serve('tests/geo/lmt/stac-hojd/v1/search', () => ({ type: 'FeatureCollection', links: [], features: [
+      { type: 'Feature', id: 't1', properties: { 'proj:bbox': [674000, 6580000, 674040, 6580040] }, geometry: null, assets: { data: { href: BASE + '/lmt-files/dtm.tif', type: 'image/tiff' } } }] }));
+    D.net.virtual('tests/geo/lmt-files/dtm.tif', () => Promise.resolve({ kind: 'binary', data: tif }));
+    names.push('tests/geo/lmt-files/dtm.tif');
+    let rasterId = null;
+    try {
+      const geo = D.require('data/geo');
+      const sw = geo.swerefToWgs84(674002, 6580002); const ne = geo.swerefToWgs84(674038, 6580038);
+      const heights = D.require('api/heights');
+      const grid = await heights.grid([sw[0], sw[1], ne[0], ne[1]], { cell: 5 });
+      assert.ok(grid.nx >= 7 && grid.ny >= 7 && grid.tiles === 1, 'a grid of 5 m cells: ' + grid.nx + ' × ' + grid.ny);
+      const r = terrain.range(grid.z);
+      assert.ok(r && r.min >= 99.5 && r.max <= 107.5 && r.max - r.min >= 5, 'the heights of the tile: ' + JSON.stringify(r));
+      const rows = terrain.features(grid, terrain.contours(grid, 2));
+      assert.ok(rows.length >= 2 && rows.every((f) => f.geometry.type === 'LineString' && f.geometry.coordinates.length >= 2), 'contours on the map: ' + rows.length);
+      const lonOf = (f) => f.geometry.coordinates.reduce((a, c) => a + c[0], 0) / f.geometry.coordinates.length;
+      const sorted = rows.slice().sort((a, b) => a.hojd - b.hojd);
+      assert.ok(lonOf(sorted[0]) < lonOf(sorted[sorted.length - 1]), 'higher to the east');
+      const pic = await terrain.picture(grid);
+      assert.ok(pic.blob.size > 100 && pic.width > 0 && pic.bounds[0][0] > pic.bounds[1][0], 'a picture in Web Mercator');
+      const raster = await D.ensure(['raster'], () => D.require('data/raster'));
+      const meta = await raster.fromView(Object.assign({ grid: 3857 }, pic), { name: 'Markhöjd provet', fileName: 'markhojd.png', preset: null, publisher: 'Lantmäteriet', license: { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' }, attribution: 'Markhöjdmodell © Lantmäteriet, bearbetad', source: { kind: 'terrain', table: 'Markhöjd provet' } });
+      rasterId = meta.id;
+      const back = await datasets.get(meta.id);
+      assert.ok(back.kind === 'raster' && back.raster && back.raster.files[0].name === 'markhojd.png' && /Lantmäteriet/.test(back.raster.attribution), 'a raster dataset with its credit');
+    } finally {
+      if (rasterId) await datasets.remove(rasterId).catch(() => {});
+      await connectors.remove('lantmateriet-stac');
+      await secrets.forget('lantmateriet-stac');
+      D.require('api/auth').clearToken('lantmateriet-stac');
+    }
+    return 'ok';
+  }, 60000);
+
   // Excerpts of real answers (2026-11-27). Naturvårdsregistret is an ArcGIS Server WFS that calls GeoJSON "GEOJSON", refuses
   // application/json and sends at most 500 features per request (CountDefault); Kartverket's deegree WFS lists only GML, for all
   // operations; SGU's old GeoServer WFS is switched off.

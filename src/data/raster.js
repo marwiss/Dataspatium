@@ -457,11 +457,12 @@
     async function fromView(result, options = {}) {
       tier.guard('kind:raster');
       if (!result || !(result.blob instanceof Blob) || Number(result.grid || 3857) !== 3857 || !Array.isArray(result.bounds)) throw new Error(t('raster.ortho.none'));
-      const preset = options.preset || (await orthophotos.get('ortho-se'));
+      // A picture of the app's own (the terrain model, analysis/terrain) names its own file, source and attribution.
+      const preset = options.preset !== undefined ? options.preset : (await orthophotos.get('ortho-se'));
       const [[n, w], [s, e]] = result.bounds;
       const years = Array.from(new Set((result.years || []).map(Number).filter(Boolean))).sort((a, b) => b - a);
       const type = result.blob.type || 'image/jpeg';
-      const name = `ortofoto-${years.length ? years.join('-') : 'vy'}.${/png/.test(type) ? 'png' : /webp/.test(type) ? 'webp' : 'jpg'}`;
+      const name = options.fileName || `ortofoto-${years.length ? years.join('-') : 'vy'}.${/png/.test(type) ? 'png' : /webp/.test(type) ? 'webp' : 'jpg'}`;
       const [X0, Y0] = merc(w, s); const [X1, Y1] = merc(e, n);
       const width = Number(result.width); const height = Number(result.height);
       const bbox = [X0, Y0, X1, Y1];
@@ -469,26 +470,26 @@
       const bitmap = await createImageBitmap(result.blob);
       let thumb;
       try { thumb = await images.scaled(bitmap, limits.thumb, type === 'image/jpeg' ? 'image/jpeg' : 'image/png', 0.85); } finally { bitmap.close(); }
-      const license = preset && preset.license ? { name: String(preset.license.name), url: String(preset.license.url || '') } : null;
-      const publisher = preset ? String(preset.publisher) : null;
+      const license = options.license || (preset && preset.license ? { name: String(preset.license.name), url: String(preset.license.url || '') } : null);
+      const publisher = options.publisher || (preset ? String(preset.publisher) : null);
       const resolution = Math.round(Number(result.resolution) * 1e4) / 1e4 || null;
       /** @type {RasterFile} */
       const entry = {
         name, size: result.blob.size, type, width, height, bands: 3, bits: 8, format: 'uint', photometric: 2, compression: null, levels: [{ width, height }],
         crs: 'EPSG:3857', crsText: geo.crsText('EPSG:3857'), crsSource: 'epsg', placed: true, bbox, res: [(X1 - X0) / width, (Y1 - Y0) / height], resolution,
-        display: 'rgb', stretch: null, nodata: null, alpha: false, kept: 'none', skipped: 'view',
+        display: 'rgb', stretch: null, nodata: null, alpha: /png/.test(type), kept: 'none', skipped: 'view',
         preview: { type, width, height, bounds: [[n, w], [s, e]] }, year: years[0] || null, tags: { personal: [] },
       };
       const row = [name, width, height, 3, 'uint8', resolution, entry.crsText, years[0] || null, publisher, license ? license.name : null, result.blob.size, JSON.stringify(fp.geometry)];
       const item = { row, meta: entry, files: [{ name, kind: 'preview', type, bytes: new Uint8Array(await result.blob.arrayBuffer()) }, { name, kind: 'thumb', type: thumb.type, bytes: thumb.bytes }] };
-      const source = {
+      const source = options.source ? Object.assign({ publisher, license: license ? license.name : null, box: [w, s, e, n], fetchedAt: new Date().toISOString() }, options.source) : {
         kind: 'orthophoto', publisher, table: 'Ortofoto' + (years.length ? ' ' + years.join(', ') : ''), license: license ? license.name : null, preset: preset ? preset.id : null,
         items: (result.items || []).map((x) => ({ id: String(x.id || ''), collection: String(x.collection || ''), year: Number(x.year) || null })),
         box: [w, s, e, n], fetchedAt: new Date().toISOString(),
       };
       return create({
         name: options.name || t('raster.ortho.name', { years: years.join(', ') }), items: [item], source, license, processed: true, skipped: [],
-        attribution: `${result.attribution || (preset ? preset.attribution : '')}, ${t('ortho.se.processed')}`,
+        attribution: options.attribution || `${result.attribution || (preset ? preset.attribution : '')}, ${t('ortho.se.processed')}`,
       });
     }
 

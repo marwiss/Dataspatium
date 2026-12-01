@@ -664,6 +664,7 @@
       'src/ui/analysis/stats-panel.js',
       'src/ui/analysis/text-panel.js',
       'src/ui/analysis/images-panel.js',
+      'src/analysis/terrain.js',
       'src/ui/analysis/geo-panel.js',
       'src/ui/analysis/plan-panel.js',
       'src/ui/analysis/climate-panel.js',
