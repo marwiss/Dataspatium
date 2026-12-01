@@ -408,6 +408,15 @@
       if (!vp.components && p.elements.length) vp.components = { selection: p.elements.map((g) => ({ ifc_guid: g, originating_system: 'Dataspatium' })), visibility: { default_visibility: true } };
       return vp;
     }
+    /** A value as JSON with its keys in order, to compare two sets of fields. */
+    function stable(v) { return JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x)); }
+    /** A method's or documentation's code in words, for the server's fields (`method:<code>`, `doc:<code>`). */
+    function wordOf(key) {
+      const [kind, code] = String(key).split(':');
+      if (kind === 'method') return METHODS.includes(code) ? tt('controlplan.method.' + code) : code;
+      if (kind === 'doc') return DOCUMENTS.includes(code) ? tt('controlplan.doc.' + code) : code;
+      return code;
+    }
     /** Bytes as base64, in pieces (a snapshot is up to some hundred kB). @param {Uint8Array} bytes */
     function base64Of(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 0x8000))); return btoa(s); }
     const hasView = (p) => !!(p.viewpoint || p.elements.length || p.snapshot);
@@ -435,17 +444,23 @@
      * server's own fields of an existing topic are kept. The caller has asked the person, and the copies come from the review
      * (ui/share/review `points`); without them the stored rows go as they are.
      * @param {any} connector @param {string} projectId @param {string} id the model dataset
-     * @param {{link?: (topic: any, ext: any) => Promise<any>, points?: any[]}} [options]
-     * @returns {Promise<{created: number, updated: number, same: number, comments: number}>}
+     * On a server with Dataregium's control-plan extension (KPL-5, KPL-6) each row's fields that BCF has no place for are kept there
+     * too (replaced only when they differ, with If-Match), and each verification sent is signed by the server for its author
+     * (`sign: false` leaves that out); the signature is kept with the verification and checked by `pull`.
+     * @param {{link?: (topic: any, ext: any) => Promise<any>, points?: any[], organisation?: any[], sign?: boolean}} [options]
+     * @returns {Promise<{created: number, updated: number, same: number, comments: number, properties: number, signed: number}>}
      */
     async function send(connector, projectId, id, options = {}) {
       const opencde = await D.ensure(['families'], () => D.require('api/families/opencde'));
+      const kpl = D.require('api/families/kpl');
+      const kplExt = await kpl.extension(connector);
+      const organisation = options.organisation || (await info(id)).organisation;
       const ext = await opencde.extensions(connector, projectId);
       const points = options.points || await list(id);
       const mineOf = (p) => (p.server && p.server.projectId === projectId && p.server.connectorId === connector.id ? p.server : null);
       const there = new Map();
       if (points.some(mineOf)) for (const tp of await opencde.allTopics(connector, projectId)) there.set(tp.guid, tp);
-      const out = { created: 0, updated: 0, same: 0, comments: 0 };
+      const out = { created: 0, updated: 0, same: 0, comments: 0, properties: 0, signed: 0 };
       const SERVER_FIELDS = ['guid', 'server_assigned_id', 'creation_author', 'creation_date', 'modified_author', 'modified_date', 'authorization'];
       // Points before their deviations, so that a deviation can name its point's topic.
       const ordered = points.filter((p) => p.kind !== 'deviation').concat(points.filter((p) => p.kind === 'deviation'));
@@ -479,14 +494,25 @@
           out.created++;
         }
         const tg = /** @type {string} */ (topicGuid.get(p.guid));
+        if (kplExt) {
+          const want = kpl.propertiesOf(p, organisation, wordOf);
+          const held = await kpl.properties(connector, projectId, tg);
+          if (held && stable(held.properties) !== stable(want)) { await kpl.putProperties(connector, projectId, tg, want, held.etag); out.properties++; }
+        }
         for (const v of p.verifications) {
           if (v.server && v.server.projectId === projectId && v.server.connectorId === connector.id) continue;
           for (const f of v.files) {
             const doc = await opencde.uploadBcfDocument(connector, projectId, new File([f.bytes], f.name, { type: f.type }));
             if (doc && doc.guid) await opencde.createDocumentReference(connector, projectId, tg, { document_guid: doc.guid, description: f.name });
           }
-          const c = await opencde.createComment(connector, projectId, tg, { comment: commentOf(v) });
-          await setVerifServer(id, v.guid, { connectorId: connector.id, projectId, guid: c && c.guid ? c.guid : null, sent: new Date().toISOString() });
+          const text = commentOf(v);
+          const c = await opencde.createComment(connector, projectId, tg, { comment: text });
+          const server = { connectorId: connector.id, projectId, topicGuid: tg, guid: c && c.guid ? c.guid : null, sent: new Date().toISOString(), commentSha256: await kpl.sha256(text) };
+          // The server signs the verifikat for its author (the one signed in), once; a refusal leaves it unsigned and is said.
+          if (kplExt && options.sign !== false && server.guid) {
+            try { server.signature = await kpl.sign(connector, projectId, tg, server.guid); out.signed++; } catch (err) { server.signError = String((err && err.message) || err); }
+          }
+          await setVerifServer(id, v.guid, server);
           out.comments++;
         }
       }
@@ -499,8 +525,22 @@
     async function pull(connector, projectId, id) {
       const opencde = await D.ensure(['families'], () => D.require('api/families/opencde'));
       const topics = new Map((await opencde.allTopics(connector, projectId)).map((tp) => [tp.guid, tp]));
-      const out = { changed: 0, missing: 0 };
-      for (const p of await list(id)) {
+      const out = { changed: 0, missing: 0, verified: 0, failed: 0, unsupported: 0 };
+      const rows = await list(id);
+      // The signatures of the verifications sent here, checked against the server's published keys (KPL-6).
+      const kpl = D.require('api/families/kpl');
+      const signed = rows.flatMap((p) => p.verifications).filter((v) => v.server && v.server.projectId === projectId && v.server.connectorId === connector.id && v.server.guid && v.server.topicGuid);
+      if (signed.length && (await kpl.extension(connector))) {
+        const keyList = await kpl.keys(connector);
+        for (const v of signed) {
+          const sig = v.server.signature || (await kpl.signature(connector, projectId, v.server.topicGuid, v.server.guid));
+          if (!sig) continue;
+          const r = await kpl.verify(sig, keyList, { commentGuid: v.server.guid, commentSha256: v.server.commentSha256, topicGuid: v.server.topicGuid });
+          await setVerifServer(id, v.guid, Object.assign({}, v.server, { signature: sig, verified: { state: r.state, reason: r.reason || '', at: new Date().toISOString(), user: r.signed && r.signed.user ? r.signed.user.name || r.signed.user.id : '', signedAt: r.signed ? r.signed.signed_at : '' } }));
+          if (r.state === 'valid') out.verified++; else if (r.state === 'unsupported') out.unsupported++; else out.failed++;
+        }
+      }
+      for (const p of rows) {
         if (!p.server || p.server.projectId !== projectId || p.server.connectorId !== connector.id) continue;
         const tp = topics.get(p.server.guid);
         if (!tp) { out.missing++; continue; }

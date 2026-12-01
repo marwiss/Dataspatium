@@ -185,9 +185,27 @@
 
       // ------------------------------------------------------------------------------------------------ projects
       async function newProject() {
-        const name = await overlays.dialog.prompt(t('admin.project.name'), { title: t('admin.project.new'), okLabel: t('common.save') });
-        if (!name || !name.trim()) return;
-        await change(() => admin.createProject(connector, { name: name.trim() }), t('admin.log.project.created', { name: name.trim() }), 'projects');
+        // A server with Dataregium's control-plan extension offers its templates (KPL-5): "kontrollplan-pbl" sets the BCF lists of a
+        // control plan, the roles and the rights.
+        const kpl = D.require('api/families/kpl');
+        const ext = await kpl.extension(connector).catch(() => null);
+        const templates = ext && Array.isArray(ext.templates) ? ext.templates.filter((x) => typeof x === 'string') : [];
+        if (!templates.length) {
+          const name = await overlays.dialog.prompt(t('admin.project.name'), { title: t('admin.project.new'), okLabel: t('common.save') });
+          if (!name || !name.trim()) return;
+          await change(() => admin.createProject(connector, { name: name.trim() }), t('admin.log.project.created', { name: name.trim() }), 'projects');
+          return;
+        }
+        const nameEl = /** @type {any} */ (h('dm-input', { label: t('admin.project.name'), 'data-admin-project-name': '' }));
+        const tpl = /** @type {any} */ (h('dm-select', { label: t('admin.project.template'), 'data-admin-project-template': '' }));
+        tpl.options = [{ value: '', label: t('admin.project.template.none') }].concat(templates.map((x) => ({ value: x, label: x === kpl.TEMPLATE ? t('admin.project.template.kpl') : x })));
+        tpl.value = '';
+        const ok = await overlays.dialog.open({ title: t('admin.project.new'), size: 'sm', body: h('div', { class: 'dm-stack' }, nameEl, tpl, h('p', { class: 'dm-help dm-small', text: t('admin.project.template.help') })),
+          actions: [{ label: t('common.cancel'), value: false }, { label: t('common.save'), variant: 'primary', value: true, primary: true }] });
+        const name = String(nameEl.value || '').trim();
+        if (ok !== true || !name) return;
+        const body = tpl.value ? { name, template: tpl.value } : { name };
+        await change(() => admin.createProject(connector, body), t('admin.log.project.created', { name }), 'projects');
       }
       async function renameProject(p) {
         const name = await overlays.dialog.prompt(t('admin.project.name'), { title: t('admin.project.rename'), value: p.name, okLabel: t('common.save') });

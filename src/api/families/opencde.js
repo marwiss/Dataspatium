@@ -490,6 +490,8 @@
       if (options.responseType === 'arraybuffer') return res.buffer;
       const text = (res.text || '').trim();
       const data = text ? JSON.parse(text) : null;
+      // The answer with its ETag, for a PUT with If-Match after it (Dataregium's control-plan properties).
+      if (options.withEtag) return { data, etag: res.headers && res.headers.get ? res.headers.get('ETag') : null };
       // One page of a list as it came, with the server's count and whether it names a next page, for a view that pages itself.
       if (options.page) {
         const header = (name) => (res.headers && res.headers.get ? res.headers.get(name) : null);
@@ -758,10 +760,18 @@
      * Publish a version, as a manager of the project: once, and not while the version is checked or after its check found
      * errors (409). @param {any} connector @param {string} documentId @param {number} versionIndex
      */
-    async function publish(connector, documentId, versionIndex) {
+    /**
+     * Publish a version. `decision` (Dataregium's control plans, KPL-6): the committee's case number and the day of its decision, which
+     * the publication and the version's metadata then carry; left out when empty.
+     * @param {any} connector @param {string} documentId @param {number} versionIndex @param {{decision_case?: string, decision_date?: string}} [decision]
+     */
+    async function publish(connector, documentId, versionIndex, decision) {
       const caps = await capabilities(connector);
       if (!hasExtension(caps, 'publication')) throw new Error(t('cde.publication.unsupported'));
-      return api(connector, capPath(caps, 'publication', 'url', PUBLICATION, { document_id: documentId, version_index: versionIndex }), { method: 'POST' });
+      const body = {};
+      if (decision && String(decision.decision_case || '').trim()) body.decision_case = String(decision.decision_case).trim().slice(0, 200);
+      if (decision && /^\d{4}-\d{2}-\d{2}$/.test(String(decision.decision_date || ''))) body.decision_date = decision.decision_date;
+      return api(connector, capPath(caps, 'publication', 'url', PUBLICATION, { document_id: documentId, version_index: versionIndex }), Object.keys(body).length ? { method: 'POST', json: body } : { method: 'POST' });
     }
     /** The published archive (.ifczip, or .zip for another file) as a File. */
     async function publicationFile(connector, documentId, versionIndex, fileName) {

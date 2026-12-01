@@ -231,6 +231,22 @@ tilldelade person tas ur projektets egna listor; det som listorna saknar skrivs 
 servern får bara sin nya status, och ett verifikat skickas en gång. *Hämta status* läser ärendenas status på servern och ger raderna
 den. Kommer modellen från samma projekt kopplas ärendena till modellens fil.
 
+**Kontrollplaner i Dataregium.** En server som har Dataregiums tillägg för kontrollplaner (`extensions.kpl`) ger mer:
+
+- Kortet visar din roll i projektet efter *Skicka till CDE* eller *Hämta status*, till exempel *utförare*, som bara når de
+  kontrollpunkter som är tilldelade dig.
+- Det som BCF saknar plats för sparas också på servern för varje kontrollpunkt: egenskapskraven, kravet med författning och paragraf,
+  metoden, skedet, underlaget, dokumentationen, mätvärdet med enhet ur det senaste verifikatet och certifikatnumret för den som
+  kontrollerar. Uppgifterna skickas bara när de skiljer sig från serverns, och med serverns version (ETag), så att en ändring som
+  någon annan gjort under tiden inte skrivs över.
+- Varje verifikat som skickas signeras av servern åt dig som skrev det, en gång. *Hämta status* prövar signaturen med serverns
+  publicerade nyckel (Ed25519) och jämför det signerade med det appen skickade: kommentarens text, kontrollpunkten och nyckeln. Verifikatet
+  får märket *Signerad och verifierad*, *Signaturen stämmer inte* eller, i en webbläsare utan Ed25519, *kan inte verifieras i den här
+  webbläsaren*.
+- En administratör kan göra ett nytt projekt med mallen *Kontrollplan PBL* under Administration, som ger projektet listorna för en
+  kontrollplan.
+- När modellens version publiceras kan byggnadsnämndens beslut följa med: diarienummer och beslutsdag.
+
 Innan något lämnar appen, till servern eller i BCF-filen, går raderna genom granskningen före delning. Den visar hur många som går
 och vart, och låter dig välja för kopian: namnen under Vem och i verifikaten pseudonymiseras (förval), tas bort eller behålls,
 personuppgifter i texterna och anmärkningarna maskeras (förval) eller behålls, och bilderna och bilagorna följer med eller tas bort.

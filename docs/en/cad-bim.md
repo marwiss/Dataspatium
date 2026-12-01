@@ -236,6 +236,22 @@ labels, stage and assigned person come from the project's own lists; what the li
 row already on the server gets only its new status, and a verification is sent once. *Fetch status* reads the issues' status on the
 server and gives it to the rows. When the model came from the same project, the issues are linked to the model's file.
 
+**Control plans in Dataregium.** A server with Dataregium's extension for control plans (`extensions.kpl`) gives more:
+
+- The card shows your role in the project after *Send to CDE* or *Fetch status*, for example *performer*, which reaches only the
+  control points assigned to you.
+- What BCF has no place for is also kept on the server for each control point: the property requirements, the requirement with
+  regulation and section, the method, the stage, the basis, the documentation, the measured value with its unit from the latest
+  verification and the certificate number of the one who checks. The fields are sent only when they differ from the server's, and
+  with the server's version (ETag), so that a change someone else made meanwhile is not overwritten.
+- Each verification sent is signed by the server for you who wrote it, once. *Fetch status* checks the signature with the server's
+  published key (Ed25519) and compares what was signed with what the app sent: the comment's text, the control point and the key. The
+  verification gets the badge *Signed and verified*, *The signature does not hold* or, in a browser without Ed25519, *cannot be
+  verified in this browser*.
+- An administrator can make a new project with the template *Kontrollplan PBL* under Administration, which gives the project the
+  lists of a control plan.
+- When the model's version is published, the building committee's decision can go with it: case number and day of decision.
+
 Before anything leaves the app, to the server or in the BCF file, the rows go through the review before sharing. It shows how many
 go and where, and lets you choose for the copy: the names under Who and in the verifications are pseudonymised (the default),
 removed or kept, personal data in the texts and remarks is masked (the default) or kept, and the pictures and attachments go along

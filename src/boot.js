@@ -530,6 +530,7 @@
       'src/data/ifc-graph.js',
       'src/api/families/neo4j.js',
       'src/api/families/opencde.js',
+      'src/api/families/kpl.js',
       'src/api/families/opencde-admin.js',
       'src/api/runner.js',
       'src/io/importers/bcf.js',

@@ -145,9 +145,14 @@
         state.pub = (await opencde.publication(connector, cde.documentId, cde.versionIndex)) || { none: true };
       });
       const doPublish = () => pubStep('publish', async () => {
-        const ok = await ui.dialog.confirm(t('cde.publication.confirm', { name: ds.name, version: String(cde.versionIndex), host: cde.host }), { okLabel: t('cde.publication.publish') });
-        if (!ok) return;
-        state.pub = await (await openCde()).publish(await connected(), cde.documentId, cde.versionIndex);
+        // The committee's decision (case number and day) goes with the publication, as Dataregium's control plans keep it (KPL-6).
+        const caseEl = /** @type {any} */ (h('dm-input', { label: t('cde.publication.decision.case'), placeholder: 'BN 2026-123', 'data-cde-decision-case': '' }));
+        const dateEl = /** @type {any} */ (h('dm-input', { label: t('cde.publication.decision.date'), type: 'date', 'data-cde-decision-date': '' }));
+        const ok = await ui.dialog.open({ title: t('cde.publication.publish'), size: 'sm',
+          body: h('div', { class: 'dm-stack' }, h('p', { text: t('cde.publication.confirm', { name: ds.name, version: String(cde.versionIndex), host: cde.host }) }), h('div', { class: 'dm-row-wrap' }, caseEl, dateEl), h('p', { class: 'dm-help dm-small', text: t('cde.publication.decision.help') })),
+          actions: [{ label: t('common.cancel'), value: false }, { label: t('cde.publication.publish'), variant: 'primary', value: true, primary: true }] });
+        if (ok !== true) return;
+        state.pub = await (await openCde()).publish(await connected(), cde.documentId, cde.versionIndex, { decision_case: caseEl.value, decision_date: dateEl.value });
         const done = t('cde.publication.done', { name: ds.name, date: i18n.formatDateTime(state.pub.published_at) });
         shell.log(done, 'ok'); ui.toast.show(done, { kind: 'ok' });
       });
@@ -164,6 +169,7 @@
           ui.button({ label: t('cde.publication.publish'), icon: 'circle-check', size: 'sm', loading: state.pubBusy === 'publish', title: t('cde.publication.publish.hint'), 'data-cde-publish': '', onClick: doPublish }));
         return h('div', { class: 'dm-stack-xs', 'data-cde-published': '' },
           h('span', { class: 'dm-small', text: t('cde.publication.status', { date: i18n.formatDateTime(p.published_at), user: p.published_by || '', file: p.file_name || '' }) }),
+          p.decision_case || p.decision_date ? h('span', { class: 'dm-small', 'data-cde-decision': '', text: t('cde.publication.decision', { case: p.decision_case || '–', date: p.decision_date || '–' }) }) : null,
           p.sha256 ? h('span', { class: 'dm-help dm-small dm-mono', text: 'SHA-256 ' + p.sha256 }) : null,
           h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('cde.publication.download'), icon: 'download', size: 'sm', loading: state.pubBusy === 'download', title: t('cde.publication.download.hint'), 'data-cde-archive': '', onClick: saveArchive })));
       }

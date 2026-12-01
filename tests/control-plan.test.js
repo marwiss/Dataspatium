@@ -57,6 +57,7 @@
     const p = `/bcf/3.0/projects/${PROJECT}`;
     let r;
     if (path === '/foundation/versions') return Promise.resolve(json({ versions: [{ api_id: 'foundation', version_id: '1.0' }, { api_id: 'bcf', version_id: '3.0' }] }));
+    if (world.kpl) { const answer = kplAnswer(path, method, req, body); if (answer) return answer; }
     if (path === '/foundation/1.0/auth') return Promise.resolve(json({ oauth2_auth_url: BASE + '/foundation/oauth2/auth', oauth2_token_url: BASE + '/foundation/oauth2/token', oauth2_pkce_required: true }));
     if (path === '/foundation/oauth2/token') { world.tokens++; return Promise.resolve(json({ access_token: 'a' + world.tokens, refresh_token: 'r' + world.tokens, expires_in: 3600 })); }
     if (path === '/foundation/1.0/current-user') return Promise.resolve(json({ id: 'ka', name: 'KA' }));
@@ -90,6 +91,52 @@
     }
     return Promise.resolve({ kind: 'text', data: JSON.stringify({ message: 'Not Found' }), status: 404 });
   });
+  /** RFC 8785 for what a verifikat holds (strings, integers, arrays, objects, null): sorted keys, no whitespace. */
+  const jcs = (v) => (v === null || typeof v !== 'object' ? JSON.stringify(v) : Array.isArray(v) ? '[' + v.map(jcs).join(',') + ']' : '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + jcs(v[k])).join(',') + '}');
+  const b64url = (bytes) => btoa(String.fromCharCode.apply(null, Array.from(new Uint8Array(bytes)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const hexOf = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+  /** Dataregium's /kpl/1.0 as SA-271 gives it, signing with a key made here (or, without Ed25519 in this browser, a key that cannot be read). */
+  function kplAnswer(path, method, req, body) {
+    const k = world.kpl;
+    const ok = (data, extra = {}) => Promise.resolve(Object.assign({ kind: 'text', data: JSON.stringify(data) }, extra));
+    let r;
+    if (path === '/.well-known/dataregium') return ok({ server: 'Dataregium', extensions: { kpl: { enabled: true, version: '1.0', projects_url: '/kpl/1.0/projects', properties_url: '/kpl/1.0/projects/{project_id}/topics/{topic_id}/properties', signature_url: '/kpl/1.0/projects/{project_id}/topics/{topic_id}/comments/{comment_id}/signature', signing_key_url: '/kpl/1.0/signing-key', templates: ['kontrollplan-pbl'], roles: ['commenter', 'performer'] }, publication: { enabled: true, url: '/documents/1.0/documents/{document_id}/versions/{version_index}/publication' } } });
+    if (path === '/kpl/1.0/projects') return ok({ user: { id: 'ka', name: 'KA' }, projects: [{ project_id: PROJECT, name: 'Kontrollprojektet', role: 'performer', template: 'kontrollplan-pbl', links: {} }], links: {} });
+    if (path === '/kpl/1.0/signing-key') return ok({ keys: [{ key_id: k.keyId, algorithm: 'Ed25519', public_key: k.publicKey, active: true, created_at: '2026-12-01T00:00:00Z' }] });
+    if ((r = /^\/kpl\/1\.0\/projects\/[^/]+\/topics\/([^/]+)\/properties$/.exec(path))) {
+      const held = k.props.get(r[1]) || { properties: {}, etag: '"e0"' };
+      if (method === 'PUT') {
+        const ifMatch = (req.headers || {})['If-Match'];
+        if (ifMatch && ifMatch !== held.etag) return ok({ message: 'The properties have changed since they were read' }, { status: 412 });
+        k.puts.push({ topic: r[1], properties: body.properties, ifMatch });
+        k.props.set(r[1], { properties: body.properties, etag: '"e' + (k.puts.length) + '"' });
+        return ok({ properties: body.properties }, { headers: { ETag: '"e' + k.puts.length + '"' } });
+      }
+      return ok({ properties: held.properties }, { headers: { ETag: held.etag } });
+    }
+    if ((r = /^\/kpl\/1\.0\/projects\/[^/]+\/topics\/([^/]+)\/comments\/([^/]+)\/signature$/.exec(path))) {
+      const comment = (world.comments.get(r[1]) || []).find((c) => c.guid === r[2]);
+      if (!comment) return ok({ message: 'Comment not found' }, { status: 404 });
+      if (method === 'POST') {
+        if (k.signed.has(r[2])) return ok({ message: 'The comment is signed already' }, { status: 409 });
+        return (async () => {
+          const topic = world.topics.find((x) => x.guid === r[1]) || {};
+          const signedAt = '2026-12-01T10:00:00Z';
+          const text = jcs({ v: 1, server: BASE, project_id: PROJECT, topic_guid: r[1], topic_status: topic.topic_status || 'Ny kommentar', comment_guid: r[2], comment_sha256: hexOf(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(comment.comment))), attachments: [], user: { id: 'ka', name: 'KA' }, plan_version: null, key_id: k.keyId, signed_at: signedAt });
+          const signature = k.privateKey ? b64url(await crypto.subtle.sign({ name: 'Ed25519' }, k.privateKey, new TextEncoder().encode(text))) : b64url(new Uint8Array(64));
+          const answer = { key_id: k.keyId, algorithm: 'Ed25519', signed: text, signature, signed_at: signedAt };
+          k.signed.set(r[2], answer);
+          return { kind: 'text', data: JSON.stringify(answer), status: 201 };
+        })();
+      }
+      return k.signed.has(r[2]) ? ok(k.signed.get(r[2])) : ok({ message: 'The comment is not signed' }, { status: 404 });
+    }
+    if ((r = /^\/documents\/1\.0\/documents\/([^/]+)\/versions\/(\d+)\/publication$/.exec(path)) && method === 'POST') {
+      k.published.push(body);
+      return ok(Object.assign({ published_at: '2026-12-01T11:00:00Z', published_by: 'ka', file_name: 'modell.ifczip', sha256: 'ab' }, body));
+    }
+    return null;
+  }
   let connector = null; let model = null; let walls = [];
 
   test('control plan: points in the model file, the server\'s own words for a topic, and the plan as BCF', async (assert) => {
@@ -496,6 +543,71 @@
     });
     return 'ok';
   }, 120000);
+
+  test('control plan (KPL-5, KPL-6): on a server with Dataregium\'s control plans, the role, the fields BCF has no place for with If-Match, each verifikat signed by the server and verified here with Ed25519, and the committee\'s decision with a publication', async (assert) => {
+    const plan = D.require('data/control-plan');
+    const opencde = await D.ensure(['families'], () => D.require('api/families/opencde'));
+    const kpl = D.require('api/families/kpl');
+    // The server's key: Ed25519 where this browser has it in WebCrypto.
+    let keyPair = null;
+    try { keyPair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']); } catch (_e) { keyPair = null; }
+    const publicKey = keyPair ? b64url(await crypto.subtle.exportKey('raw', keyPair.publicKey)) : b64url(new Uint8Array(32));
+    world.kpl = { keyId: '0123456789abcdef', publicKey, privateKey: keyPair ? keyPair.privateKey : null, props: new Map(), puts: [], signed: new Map(), published: [] };
+    world.topics = []; world.comments = new Map(); world.references = []; world.documents = [];
+    realRequest = http.request; http.request = spyRequest;
+    const id = model.id;
+    try {
+      await opencde.capabilities(connector, { force: true });
+      assert.ok(await kpl.extension(connector), 'the extension announced');
+      assert.equal(await kpl.roleIn(connector, PROJECT), 'performer', 'the role in the project');
+      for (const p of await plan.list(id)) await plan.remove(id, p.guid);
+      await plan.setInfo(id, { project: { applied: '2026-11-15' }, organisation: [{ role: 'contractor', name: 'Erik Entreprenör', initials: 'EE', certificate: 'C-77' }] });
+      const a = await plan.add(id, { title: 'Täckskikt', properties: [1, 2], requirement: 'BFS 2024:6', basis: 'K-20-1-001', method: 'measure', who: 'EE', role: 'contractor', stage: 'Före gjutning', documentation: 'measure' });
+      await plan.addVerification(id, a.guid, { result: 'pass', value: '32,5', unit: 'mm', who: 'EE', date: '2026-12-01' });
+      const sent = await plan.send(connector, PROJECT, id);
+      assert.equal(sent.created, 1); assert.equal(sent.comments, 1); assert.equal(sent.signed, 1, 'the verifikat signed'); assert.equal(sent.properties, 1);
+      const topic = world.topics[0];
+      const put = world.kpl.puts[0];
+      assert.equal(put.topic, topic.guid); assert.equal(put.ifMatch, '"e0"', 'If-Match with the ETag read');
+      assert.deepEqual(put.properties, { requirements: [1, 2], requirement_refs: [{ source: 'BFS 2024:6', section: '', version: '' }], method: t('controlplan.method.measure'), stage: 'Före gjutning', basis: 'K-20-1-001', documentation: t('controlplan.doc.measure'), measured_value: { value: 32.5, unit: 'mm' }, certificate_number: 'C-77' }, JSON.stringify(put.properties));
+      const again = await plan.send(connector, PROJECT, id);
+      assert.equal(again.properties, 0, 'the same fields are not sent again'); assert.equal(again.signed, 0); assert.equal(again.comments, 0);
+      const stale = await kpl.putProperties(connector, PROJECT, topic.guid, { stage: 'x' }, '"e0"').catch((e) => e);
+      assert.equal(stale.status, 412, 'a stale ETag is refused');
+      // The signature checked against the published key, and what it says against what was sent.
+      const pulled = await plan.pull(connector, PROJECT, id);
+      const v = (await plan.list(id))[0].verifications[0];
+      if (keyPair) {
+        assert.equal(pulled.verified, 1, JSON.stringify(pulled));
+        assert.equal(v.server.verified.state, 'valid'); assert.equal(v.server.verified.user, 'KA');
+        const sig = v.server.signature;
+        const keys = await kpl.keys(connector);
+        assert.equal((await kpl.verify(Object.assign({}, sig, { signed: sig.signed.replace('"topic_status":"', '"topic_status":"X') }), keys)).state, 'invalid', 'a changed text does not hold');
+        assert.equal((await kpl.verify(sig, keys, { commentSha256: '00' })).state, 'invalid', 'another comment does not hold');
+        assert.equal((await kpl.verify(Object.assign({}, sig, { key_id: 'ffffffffffffffff' }), keys)).state, 'unknown-key');
+      } else {
+        assert.equal(pulled.unsupported, 1, 'without Ed25519 the browser says it cannot verify');
+        assert.equal(v.server.verified.state, 'unsupported');
+      }
+      // The card: the role and the signature.
+      await withApp(async (shell, root) => {
+        shell.store.set({ selectedId: id });
+        shell.activate('kontrollera');
+        const card = await waitFor(() => root.querySelector('[data-card="control-plan"] [data-control-point]') && root.querySelector('[data-card="control-plan"]'), 15000, 'the card');
+        const badge = await waitFor(() => card.querySelector('[data-control-signature]'), 5000, 'the signature badge');
+        assert.equal(badge.getAttribute('data-control-signature'), keyPair ? 'valid' : 'unsupported');
+        assert.equal(badge.textContent, t(keyPair ? 'controlplan.signature.valid' : 'controlplan.signature.unsupported'));
+        /** @type {any} */ (card.querySelector('[data-control-pull] button')).click();
+        await waitFor(() => card.querySelector('[data-control-role="performer"]'), 8000, 'the role shown');
+      });
+      // KPL-6: the committee's decision with a publication.
+      await opencde.publish(connector, 'doc-1', 2, { decision_case: 'BN 2026-123', decision_date: '2026-11-30' });
+      assert.deepEqual(world.kpl.published.pop(), { decision_case: 'BN 2026-123', decision_date: '2026-11-30' });
+      await opencde.publish(connector, 'doc-1', 3, { decision_case: '', decision_date: '30/11' });
+      assert.deepEqual(world.kpl.published.pop(), {}, 'nothing empty or malformed goes');
+    } finally { http.request = realRequest; world.kpl = null; await opencde.capabilities(connector, { force: true }).catch(() => {}); }
+    return keyPair ? 'Ed25519 verified' : 'Ed25519 not in this browser';
+  }, 60000);
 
   test('control plan: cleanup', async () => {
     if (connector) { const opencde = D.require('api/families/opencde'); await opencde.logout(connector).catch(() => {}); await D.require('api/connectors').remove(connector.id); }

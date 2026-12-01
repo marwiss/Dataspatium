@@ -331,31 +331,40 @@
         if (!s.projects) s.projects = await opencde.projects(s.connector);
         if (!s.projectId || !s.projects.some((p) => p.project_id === s.projectId)) s.projectId = s.projects[0] ? s.projects[0].project_id : '';
         if (!s.projectId) throw new Error(t('controlplan.err.noproject'));
+        // The role in the project on a server with Dataregium's control-plan extension (a performer reaches only its own points).
+        const kpl = D.require('api/families/kpl');
+        s.role = (await kpl.extension(s.connector)) ? await kpl.roleIn(s.connector, s.projectId) : '';
         return opencde;
       }
       const sendAll = () => work('send', async () => {
         const opencde = await ready();
         const project = (s.projects || []).find((p) => p.project_id === s.projectId);
-        const out = await (await reviewer()).points(ctx, { points: s.points || [], server: s.connector.name, project: project ? project.name : s.projectId });
+        const out = await (await reviewer()).points(ctx, { points: s.points || [], server: s.connector.name, project: project ? project.name : s.projectId, organisation: (s.facts || {}).organisation || [] });
         if (!out) { s.done = t('controlplan.send.cancelled'); return; }
         const fromHere = cde.connectorId === s.connector.id && cde.projectId === s.projectId;
         const link = fromHere ? async (topic, ext) => {
           try { const file = await opencde.modelFile(s.connector, s.projectId, cde, bcfXml.headerOf(ds)[0]); await opencde.linkTopic(s.connector, s.projectId, topic, ext, file); } catch (err) { shell.log(t('issues.files.failed', { message: message(err) }), 'warn'); }
         } : undefined;
-        const r = await plan.send(s.connector, s.projectId, ds.id, { link, points: out });
-        s.done = t('controlplan.sent', { created: i18n.formatNumber(r.created), updated: i18n.formatNumber(r.updated), same: i18n.formatNumber(r.same) }) + (r.comments ? ' ' + t('controlplan.sent.comments', { n: i18n.formatNumber(r.comments) }) : '');
+        const r = await plan.send(s.connector, s.projectId, ds.id, { link, points: out, organisation: out.organisation || [] });
+        s.done = t('controlplan.sent', { created: i18n.formatNumber(r.created), updated: i18n.formatNumber(r.updated), same: i18n.formatNumber(r.same) }) + (r.comments ? ' ' + t('controlplan.sent.comments', { n: i18n.formatNumber(r.comments) }) : '')
+          + (r.signed ? ' ' + t('controlplan.sent.signed', { n: i18n.formatNumber(r.signed) }) : '') + (r.properties ? ' ' + t('controlplan.sent.properties', { n: i18n.formatNumber(r.properties) }) : '');
         shell.log(s.done, 'ok');
       });
       const pullAll = () => work('pull', async () => {
         await ready();
         const r = await plan.pull(s.connector, s.projectId, ds.id);
-        s.done = t('controlplan.pulled', { changed: i18n.formatNumber(r.changed), missing: i18n.formatNumber(r.missing) });
+        s.done = t('controlplan.pulled', { changed: i18n.formatNumber(r.changed), missing: i18n.formatNumber(r.missing) })
+          + (r.verified || r.failed || r.unsupported ? ' ' + t('controlplan.pulled.signatures', { valid: i18n.formatNumber(r.verified), failed: i18n.formatNumber(r.failed), unsupported: i18n.formatNumber(r.unsupported) }) : '');
         shell.log(s.done, 'ok');
       });
 
       function verifLine(v) {
         const parts = [v.value ? `${v.value} ${v.unit}`.trim() : '', v.who, v.date, v.files.length ? t('controlplan.files.n', { n: i18n.formatNumber(v.files.length) }) : ''].filter(Boolean).join(' · ');
-        return h('li', { class: 'dm-row-wrap dm-xs', 'data-control-verif': v.guid }, h('dm-badge', { kind: v.result === 'fail' ? 'error' : 'ok', text: t('controlplan.result.' + v.result) }), h('span', { class: 'dm-help', text: [parts, v.note].filter(Boolean).join(' – ') }));
+        const sig = v.server && v.server.signature ? ((v.server.verified && v.server.verified.state) || 'signed') : (v.server && v.server.signError ? 'unsigned' : '');
+        const SIG = { valid: 'ok', invalid: 'error', 'unknown-key': 'warn', unsupported: 'warn', signed: 'accent', unsigned: 'warn' };
+        return h('li', { class: 'dm-row-wrap dm-xs', 'data-control-verif': v.guid }, h('dm-badge', { kind: v.result === 'fail' ? 'error' : 'ok', text: t('controlplan.result.' + v.result) }),
+          sig ? h('dm-badge', { kind: SIG[sig], 'data-control-signature': sig, text: t('controlplan.signature.' + sig), title: v.server.verified && v.server.verified.user ? t('controlplan.signature.by', { who: v.server.verified.user, at: v.server.verified.signedAt || '' }) : null }) : null,
+          h('span', { class: 'dm-help', text: [parts, v.note].filter(Boolean).join(' – ') }));
       }
       function pointRow(p) {
         const status = /** @type {any} */ (h('dm-select', { 'aria-label': t('controlplan.status'), inline: true, 'data-control-status': p.guid }));
@@ -403,6 +412,7 @@
         const none = !(s.points && s.points.length);
         nodes.push(ui.button({ label: t('controlplan.send'), icon: 'upload', size: 'sm', loading: s.busy === 'send', disabled: none, title: t('controlplan.send.hint', { name: s.connector ? s.connector.name : '' }), 'data-control-send': '', onClick: sendAll }),
           ui.button({ label: t('controlplan.pull'), icon: 'refresh-cw', size: 'sm', variant: 'ghost', loading: s.busy === 'pull', disabled: none || !(s.points || []).some((p) => p.server), title: t('controlplan.pull.hint'), 'data-control-pull': '', onClick: pullAll }));
+        if (s.role) nodes.push(h('dm-badge', { kind: 'accent', 'data-control-role': s.role, text: t('controlplan.server.role', { role: t('controlplan.server.role.' + s.role) }) }));
         return h('div', { class: 'dm-row-wrap' }, ...nodes);
       }
       function factsLine() {
