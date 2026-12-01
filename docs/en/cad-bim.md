@@ -259,6 +259,15 @@ waste register and a consignment note ask for. The table exports as other tables
 also gets a control point about its sorting, with the plan's mass as its basis; write the sorted mass in kilograms in the
 verifications, and *Checks of the plan* says when it is more than a quarter off the plan's.
 
+**The building committee.** A control plan that comes as `kontrollplan.json` is read in under Import. The file is checked against
+its schema and refused when it does not match; otherwise it becomes a table with one row per control point, deviation, notice and
+visit, with the project, the organisation and the plan's own checks kept beside it. In Check the card *The committee's review* shows
+the questions of Boverket's checklist for reviewing a proposed control plan, each answered from the plan: the risk assessment, the
+property requirements 1–11, what, requirement, who and role, how, when and documentation for each point, notices, site visits and
+whether the controlling official checks their own design. The points that lack something stand under the question, and the number of
+open deviations last. The plan as a BCF file is read in as other BCF files are, and a committee that is a member of the project on the
+server reads and comments there.
+
 **Before the final consultation.** *Document* also has *Summary for the final consultation*: every verification with measured
 value, method, who, date, attachments and signature, the deviations with action and status, what is not checked, the site visits
 with observations and the notices, and *Statement of the controlling official (draft)*: a draft from the plan with the controlling

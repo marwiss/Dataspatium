@@ -492,6 +492,7 @@
       'src/io/importers/osm.js',
       'src/io/importers/citygml.js',
       'src/io/importers/ids.js',
+      'src/io/importers/kontrollplan.js',
       'src/io/importers/mif.js',
       'src/io/importers/access.js',
       'src/io/importers/documents.js',

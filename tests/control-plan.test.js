@@ -866,6 +866,40 @@
     return 'ok';
   }, 90000);
 
+  test('control plan (KPL-12): the committee receives kontrollplan.json, checked against its schema, and Kontrollera tries it against Boverket\'s checklist', async (assert) => {
+    const plan = D.require('data/control-plan');
+    await D.ensure(['docgen']);
+    const cpdoc = D.require('docgen/control-plan-doc');
+    const id = model.id;
+    for (const p of await plan.list(id)) await plan.remove(id, p.guid);
+    await plan.setInfo(id, { project: { property: 'Kvarnen 1', caseNumber: 'BN 2026-9', action: 'Nybyggnad', applied: '2026-11-15' }, organisation: [{ role: 'client', name: 'Byggherren AB' }] });
+    await plan.setRisk(id, { 1: { critical: true } });
+    await plan.add(id, { title: 'Armering', properties: [1], requirement: 'BFS 2024:6', method: 'measure', who: 'E', role: 'contractor', stage: 'Före gjutning', documentation: 'measure' });
+    await plan.add(id, { title: 'Utan krav', properties: [], who: 'E' });
+    await plan.add(id, { kind: 'visit', title: 'Besök', stage: 'Stomme' });
+    const data = cpdoc.toJson(await datasets.get(id), await plan.list(id), await plan.info(id));
+    const file = new File([JSON.stringify(data)], 'Kontrollplanshuset.kontrollplan.json', { type: 'application/json' });
+    const received = await D.require('io/import').run(file, {}, null, 'Mottagen plan');
+    created.push(received.id);
+    const meta = await datasets.get(received.id);
+    assert.equal(meta.source.format, 'kontrollplan', 'read as a control plan');
+    assert.ok(meta.source.plan.project.caseNumber === 'BN 2026-9' && meta.rowCount === 3, JSON.stringify(meta.source.plan.project));
+    const broken = new File([JSON.stringify(Object.assign({}, data, { items: [{ id: 'x', kind: 'wish' }] }))], 'Fel.kontrollplan.json', { type: 'application/json' });
+    const refused = await D.require('io/import').run(broken, {}, null, 'Fel').catch((e) => e);
+    assert.ok(refused instanceof Error && refused.message.startsWith(t('controlplan.import.invalid', { errors: '' }).trim().split(':')[0]), 'an invalid file is refused: ' + (refused && refused.message));
+    await withApp(async (shell, root) => {
+      shell.store.set({ selectedId: received.id });
+      shell.activate('kontrollera');
+      const card = await waitFor(() => root.querySelector('[data-card="committee"] [data-committee-check]') && root.querySelector('[data-card="committee"]'), 15000, 'the committee\'s review');
+      const state = (key) => card.querySelector(`[data-committee-check="${key}"]`).getAttribute('data-committee-ok');
+      assert.equal(state('risk'), 'true', 'a documented risk assessment');
+      assert.equal(state('properties'), 'false'); assert.ok(card.querySelector('[data-committee-check="properties"]').textContent.includes('Utan krav'), 'the point named');
+      assert.equal(state('requirement'), 'false'); assert.equal(state('visits'), 'true'); assert.equal(state('notices'), 'false'); assert.equal(state('ka'), 'true');
+      assert.ok(card.querySelector('[data-committee-facts]').textContent.includes('Kvarnen 1'));
+    });
+    return 'ok';
+  }, 60000);
+
   test('control plan: cleanup', async () => {
     if (connector) { const opencde = D.require('api/families/opencde'); await opencde.logout(connector).catch(() => {}); await D.require('api/connectors').remove(connector.id); }
     for (const id of created) await datasets.remove(id).catch(() => {});

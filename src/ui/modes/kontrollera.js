@@ -127,6 +127,8 @@
         const busy = running.has(ds.id);
         const runBtn = ui.button({ label: t('kontrollera.run'), icon: 'play', variant: 'primary', title: t('kontrollera.run.hint'), loading: busy, 'data-kontrollera-run': '', onClick: () => runCheck(ds) });
         const parts = [head(ds, runBtn), h('p', { class: 'dm-help', text: t('kontrollera.table.help') })];
+        // A control plan received as kontrollplan.json: the building committee's checklist first (KPL-12).
+        if (ds.source && ds.source.format === 'kontrollplan') parts.push(controlPlan.committeeCard(ctx, ds));
         const findings = D.require('docgen/findings');
         // The reports of findings belong to BIM och GIS (DS-55), as their templates do in the document generator (docgen/documents).
         if (kinds.shown('model') && (findings.isFindings(ds) || (result && findings.hasFindingColumns(result.columns.map((c) => c.name))))) parts.push(reportCard(ds));

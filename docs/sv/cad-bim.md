@@ -253,6 +253,14 @@ Tabellen exporteras som andra tabeller, till exempel som Excel, PDF eller JSON. 
 med planens massa som underlag; skriv den sorterade massan i kilogram i verifikaten, så säger *Kontroller av planen* till när den
 avviker mer än en fjärdedel från planens.
 
+**Byggnadsnämnden.** En kontrollplan som kommer som `kontrollplan.json` läses in under Inhämta. Filen prövas mot sitt schema och vägras
+om den inte stämmer; annars blir den en tabell med en rad per kontrollpunkt, avvikelse, anmälan och besök, med projektet, organisationen
+och planens egna kontroller sparade bredvid. I Kontrollera visar kortet *Nämndens granskning* frågorna i Boverkets checklista för
+granskning av förslag till kontrollplan, var och en besvarad ur planen: riskbedömningen, egenskapskraven 1–11, vad, krav, vem och roll,
+hur, när och dokumentation för varje punkt, anmälningar, arbetsplatsbesök och om kontrollansvarig kontrollerar sin egen projektering.
+Punkterna som saknar något står under frågan, och antalet öppna avvikelser sist. Planen som BCF-fil läses in som andra BCF-filer, och
+en nämnd som är medlem i projektet på servern läser och kommenterar där.
+
 **Inför slutsamrådet.** Under *Dokument* finns också *Sammanställning inför slutsamråd*: alla verifikat med mätvärde, metod,
 vem, datum, bilagor och signatur, avvikelserna med åtgärd och status, det som inte är kontrollerat, arbetsplatsbesöken med
 iakttagelser och anmälningarna, och *Utlåtande från kontrollansvarig (utkast)*: ett utkast ur planen med den kontrollansvariges namn och

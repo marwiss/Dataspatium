@@ -142,6 +142,8 @@
       if (importer === json && sniffer.gltfJson(head)) return meshImp;
       // A CityJSON city model saved as .json goes to its own reader.
       if (importer === json && cityjson.sniff(head)) return cityjson;
+      // A control plan in the exchange format (KPL-12): checked against its schema and read as a table for the committee.
+      if (importer === json && D.require('io/importers/kontrollplan').sniff(head)) return D.require('io/importers/kontrollplan');
       // Digital plans (national specification, NGP reference objects, ÖP exchange model) are GeoJSON with markers; NGP reference
       // objects of several plans (a municipality's plan areas) are a map of the plans, read as the GeoJSON they are (FU-3230).
       if ((importer === json || importer === geo) && detaljplanImp.sniff(head)) return (await detaljplanImp.plansIn(file)) > 1 ? importer : detaljplanImp;
@@ -311,7 +313,7 @@
       // A digital plan becomes a plan dataset (rows per provision, the original kept); so does an ÖP-model GeoPackage when asked.
       // A mesh (OBJ, STL) is a model dataset; so are CityJSON, CityGML and LandXML when Inhämta's switch asks for them in 3D.
       if (importer.id === 'mesh' || importer.id === 'las' || (options.model && (importer.id === 'cityjson' || importer.id === 'citygml' || importer.id === 'landxml'))) return importer.importFile(file, options, name, progress);
-      if (importer.id === 'detaljplan' || importer.id === 'planarchive' || importer.id === 'opdelivery' || importer.id === 'graph' || importer.id === 'model' || importer.id === 'datapackage' || importer.id === 'bcf' || importer.id === 'ids') return importer.importFile(file, options, name, progress);
+      if (importer.id === 'detaljplan' || importer.id === 'planarchive' || importer.id === 'opdelivery' || importer.id === 'graph' || importer.id === 'model' || importer.id === 'datapackage' || importer.id === 'bcf' || importer.id === 'ids' || importer.id === 'kontrollplan') return importer.importFile(file, options, name, progress);
       // A plan GeoPackage whole: an ÖP-model one through data/plan-delivery (a delivery of one file, with its sections and
       // links), the others as their plan (data/plan-delivery hands them to the plan importer).
       if (importer.id === 'sqlite' && options.plan) return delivery.importDelivery([file], options, name, progress);

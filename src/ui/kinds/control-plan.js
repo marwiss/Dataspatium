@@ -680,6 +680,49 @@
       return el;
     }
 
-    return { newPoint, card, rowFields, viewpointOf, guidsOf, idsOf };
+    /**
+     * The building committee's checklist (KPL-12) for a control plan received as `kontrollplan.json` (io/importers/kontrollplan): the
+     * questions of Boverket's checklist for reviewing a proposed control plan, each answered from the plan, with the points that lack
+     * something named. It reads the table and what came with it; nothing is fetched or sent.
+     * @param {any} ctx @param {any} ds the received plan's table
+     */
+    function committeeCard(ctx, ds) {
+      const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'committee' });
+      const planFacts = (ds.source && ds.source.plan) || {};
+      (async () => {
+        const engine = (await datasets.ensureOpen(ds.id)).engine;
+        const r = await engine.exec('select sort, vad, egenskapskrav, krav, metod, vem, roll, skede, datum, dokumentation, status from data order by nr');
+        const items = (r[0] ? r[0].values : []).map((v) => ({ kind: v[0], title: v[1] || '', properties: v[2] ? String(v[2]).split(/\s*,\s*/).map(Number).filter(Boolean) : [], requirement: v[3], method: v[4], who: v[5], role: v[6], stage: v[7], due: v[8], documentation: v[9], status: v[10] }));
+        const points = items.filter((x) => x.kind === 'point' && x.status !== 'void');
+        const checks = Array.isArray(planFacts.checks) ? planFacts.checks : [];
+        const lacking = (test) => points.filter(test).map((x) => x.title);
+        const rows = [
+          { key: 'risk', ok: !checks.some((c) => c.code === 'risk.none'), list: [] },
+          { key: 'properties', ok: !lacking((x) => !x.properties.length || x.properties.some((n) => n < 1 || n > 11)).length, list: lacking((x) => !x.properties.length || x.properties.some((n) => n < 1 || n > 11)) },
+          { key: 'what', ok: points.length > 0, list: [] },
+          { key: 'requirement', ok: !lacking((x) => !x.requirement).length, list: lacking((x) => !x.requirement) },
+          { key: 'who', ok: !lacking((x) => !x.who || !x.role).length, list: lacking((x) => !x.who || !x.role) },
+          { key: 'how', ok: !lacking((x) => !x.method).length, list: lacking((x) => !x.method) },
+          { key: 'when', ok: !lacking((x) => !x.stage && !x.due).length, list: lacking((x) => !x.stage && !x.due) },
+          { key: 'documentation', ok: !lacking((x) => !x.documentation).length, list: lacking((x) => !x.documentation) },
+          { key: 'notices', ok: items.some((x) => x.kind === 'notice'), list: [] },
+          { key: 'visits', ok: items.some((x) => x.kind === 'visit'), list: [] },
+          { key: 'ka', ok: !checks.some((c) => c.code === 'ka.own' || c.code === 'ka.designer'), list: [] },
+        ];
+        const open = items.filter((x) => x.kind === 'deviation' && !['fixed', 'void'].includes(x.status)).length;
+        const pr = planFacts.project || {};
+        replace(el,
+          h('h3', { text: t('controlplan.committee.title') }),
+          h('p', { class: 'dm-help', text: t('controlplan.committee.help') }),
+          h('p', { class: 'dm-small', 'data-committee-facts': '', text: [pr.property, pr.caseNumber ? t('controlplan.case', { n: pr.caseNumber }) : '', pr.action, planFacts.wording ? t('controlplan.wording.' + planFacts.wording) : ''].filter(Boolean).join(' · ') }),
+          h('ul', { class: 'dm-control-list dm-stack-xs' }, rows.map((x) => h('li', { class: 'dm-stack-xs', 'data-committee-check': x.key, 'data-committee-ok': String(x.ok) },
+            h('div', { class: 'dm-row-wrap' }, h('dm-badge', { kind: x.ok ? 'ok' : 'error', text: t(x.ok ? 'controlplan.committee.ok' : 'controlplan.committee.lacks') }), h('span', { text: t('controlplan.committee.q.' + x.key) })),
+            x.list.length ? h('p', { class: 'dm-help dm-xs', text: x.list.slice(0, 12).join('; ') + (x.list.length > 12 ? ' …' : '') }) : null))),
+          h('p', { class: 'dm-help dm-small', 'data-committee-deviations': '', text: t('controlplan.committee.deviations', { n: i18n.formatNumber(open) }) }));
+      })().catch((err) => replace(el, h('p', { class: 'dm-error dm-small', text: message(err) })));
+      return el;
+    }
+
+    return { committeeCard, newPoint, card, rowFields, viewpointOf, guidsOf, idsOf };
   });
 })();
