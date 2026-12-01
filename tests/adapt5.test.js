@@ -172,6 +172,19 @@
     assert.ok(qb.describe(near, await qb.metasFor(near)).includes(t('fraga.special.place')), 'says what it is');
     const asDataset = track(await qb.toDataset(near, 'Nära Umeå'));
     assert.equal(asDataset.rowCount, 1, 'and as a dataset');
+    // What is marked in the model as a condition, and the rows a question finds marked in it (for the 3D view).
+    const selection = D.require('data/selection');
+    const wallIds = (await handle.engine.exec("select rowid from data where typ = 'IfcWall' order by rowid"))[0].values.map((r) => r[0]);
+    selection.set({ datasetId: house.id, rowids: wallIds.slice(0, 2) });
+    const marked = spec(house.id, 'typ', [{ special: 'selection' }]);
+    assert.deepEqual((await qb.run(marked)).values.map((r) => r[0]), ['IfcWall', 'IfcWall'], 'the two marked walls');
+    assert.equal(marked.where.items[0].rowids, undefined, 'the marked rows are not kept in the question');
+    selection.set({ datasetId: house.id, rowids: [] });
+    assert.equal((await qb.run(marked)).values.length, 0, 'nothing marked, nothing found');
+    const walls3d = await qb.markRows(spec(house.id, 'id', [{ special: 'property', set: 'Pset_WallCommon', name: 'FireRating', cmp: '=', value: 'EI60' }]));
+    assert.deepEqual(walls3d.rowids.slice().sort((x, y) => x - y), wallIds, 'every wall found is marked');
+    assert.deepEqual(selection.get().rowids.slice().sort((x, y) => x - y), wallIds);
+    selection.set({ datasetId: house.id, rowids: [] });
     return 'ok';
   }, 30000);
 

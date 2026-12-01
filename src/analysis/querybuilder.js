@@ -104,6 +104,8 @@
           return `t0.${q('id')} in (with recursive narhet(id, steg) as (select id, 0 from data where id = ${literal(String(it.of))} or namn = ${literal(String(it.of))} union select case when e.kalla = n.id then e.mal else e.kalla end, n.steg + 1 from _edges e join narhet n on e.kalla = n.id or e.mal = n.id where n.steg < ${steps}) select id from narhet)`;
         }
         case 'place': return `t0.rowid in (${(it.rowids || []).map(Number).join(',')})`;
+        // What is marked in the model now (data/selection, from the 3D view, Söka or the AI), as the rows it was when the question ran.
+        case 'selection': return `t0.rowid in (${(it.rowids || []).map(Number).filter(Number.isFinite).join(',')})`;
         default: return '';
       }
     }
@@ -116,7 +118,10 @@
       const walk = async (g) => {
         for (const it of (g && g.items) || []) {
           if (it.items) await walk(it);
-          else if (it.special === 'place') {
+          else if (it.special === 'selection') {
+            const sel = D.require('data/selection').get();
+            it.rowids = sel && sel.datasetId === spec.from.datasetId ? sel.rowids.slice() : [];
+          } else if (it.special === 'place') {
             const area = D.require('ui/soka/place-form').areaOf(it.place || {});
             // The search by place is the group 'maps' (src/boot.js).
             it.rowids = (await D.ensure(['maps'], () => D.require('data/spatial-search').rowsWithin(spec.from.datasetId, area))) || [];
@@ -188,6 +193,23 @@
       return { sql, aliases, sources: sources.map((s) => s.id) };
     }
 
+    /**
+     * The rows of the main dataset that the question finds, as SQL that gives their rowids (for marking them in the model). The
+     * columns, grouping, order and limit of the question play no part. @param {any} spec @param {Map<string, any>} metas
+     */
+    function rowidsSql(spec, metas) {
+      const plain = Object.assign({}, spec, { columns: [{ source: 0, column: (metas.get(spec.from.datasetId).columns[0] || {}).name }], orderBy: [], limit: 0 });
+      const { sql } = compile(plain, metas);
+      return sql.replace(/^select [^\n]*\n/, 'select distinct t0.rowid\n');
+    }
+    /** Mark the question's rows in its main dataset (data/selection); the 3D view of a model shows them. @param {any} spec */
+    async function markRows(spec) {
+      const metas = await metasFor(spec);
+      const sql = rowidsSql(await prepare(spec), metas);
+      // data/query resolves the joined datasets by their short names, as the question itself runs.
+      const res = await query.select(spec.from.datasetId, sql, { limit: 1000000 });
+      return D.require('data/selection').set({ datasetId: spec.from.datasetId, rowids: (res.values || []).map((r) => Number(r[0])), label: D.t('soka.tabs.fraga') });
+    }
     /** Compile and run; the result has the same shape as data/query.select plus the SQL. */
     async function run(spec, options = {}) {
       const metas = await metasFor(spec);
@@ -213,6 +235,6 @@
     /** An empty spec for a dataset. */
     function empty(datasetId) { return { from: { datasetId }, joins: [], columns: [], where: { op: 'and', items: [] }, orderBy: [], limit: DEFAULT_LIMIT }; }
 
-    return { AGGS, CMP, DEFAULT_LIMIT, MAX_STEPS, prepare, compile, validate, metasFor, run, toDataset, describe, empty, literal, typed };
+    return { AGGS, CMP, DEFAULT_LIMIT, MAX_STEPS, prepare, compile, validate, metasFor, run, toDataset, describe, empty, literal, typed, rowidsSql, markRows };
   });
 })();

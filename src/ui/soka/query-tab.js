@@ -109,6 +109,8 @@
         const profile = kinds.of(ds);
         const out = [];
         if (profile.sideSearch && profile.sideSearch.table === '_properties' && !kinds.isDxf(ds)) out.push('property');
+        // A model's elements marked in 3D (or by an earlier question) as a condition.
+        if (ds.kind === 'model' && !kinds.isDxf(ds)) out.push('selection');
         if (profile.cypher) out.push('neighbour', 'within');
         if (await D.require('data/facets').has(id, 'spatial').catch(() => false) || ds.kind === 'plan') out.push('place');
         return out;
@@ -129,6 +131,12 @@
           const parts = [fieldOf(t('fraga.special.of'), item.of, (v) => { item.of = v; }, { help: t('fraga.special.of.help') })];
           if (item.special === 'within') parts.push(fieldOf(t('fraga.special.steps'), item.steps || 2, (v) => { item.steps = v; }, { type: 'number', min: '1', max: String(qb.MAX_STEPS) }));
           return h('div', { class: 'dm-card dm-stack-sm' }, title, h('div', { class: 'dm-row-wrap dm-fraga-row' }, ...parts, removeButton(parent, idx)));
+        }
+        if (item.special === 'selection') {
+          const sel = D.require('data/selection').get();
+          const n = sel && sel.datasetId === state.spec.from.datasetId ? sel.rowids.length : 0;
+          return h('div', { class: 'dm-card dm-stack-sm', 'data-fraga-special': 'selection' }, h('div', { class: 'dm-row-wrap dm-fraga-row' }, title, removeButton(parent, idx)),
+            h('p', { class: 'dm-help dm-small', text: n ? t('fraga.special.selection.n', { n: i18n.formatNumber(n) }) : t('fraga.special.selection.none') }));
         }
         if (item.special === 'place') {
           item.place = item.place || {};
@@ -193,7 +201,8 @@
           h('div', { class: 'dm-row-wrap' }, runBtn,
             ui.button({ label: t('fraga.open.sql'), icon: 'database', disabled: !!errors.length, onClick: () => openInAnalysera() }),
             ui.button({ label: t('fraga.save.list'), icon: 'list-checks', disabled: !!errors.length, onClick: () => saveAsList() }),
-            ui.button({ label: t('fraga.save.dataset'), icon: 'table', disabled: !!errors.length, onClick: () => saveAsDataset() })),
+            ui.button({ label: t('fraga.save.dataset'), icon: 'table', disabled: !!errors.length, onClick: () => saveAsDataset() }),
+            isModel() ? ui.button({ label: t('fraga.mark3d'), icon: 'box', disabled: !!errors.length, title: t('fraga.mark3d.hint'), 'data-fraga-mark3d': '', onClick: () => markIn3d() }) : null),
           errors.length ? h('p', { class: 'dm-help', text: errors[0] }) : null);
       }
 
@@ -228,6 +237,18 @@
         return state.result;
       }
       function compiled() { return qb.compile(state.spec, state.metas); }
+      /** True when the question's main dataset is a model with elements in 3D. */
+      function isModel() { const ds = datasetsNow().find((d) => state.spec && d.id === state.spec.from.datasetId); return !!ds && ds.kind === 'model' && !D.require('data/kinds').isDxf(ds); }
+      /** Visa i 3D: the rows found marked in the model, which opens in Bearbeta with them marked. */
+      async function markIn3d() {
+        try {
+          const made = await qb.markRows(state.spec);
+          const n = made ? made.rowids.length : 0;
+          ui.toast.show(n ? t('selection.made', { n: i18n.formatNumber(n) }) : t('selection.none'), { kind: n ? 'ok' : 'info' });
+          if (n) { store.set({ selectedId: state.spec.from.datasetId }); shell.activate('bearbeta'); }
+          return made;
+        } catch (err) { fail(err); return null; }
+      }
       function openInAnalysera() {
         try {
           const { sql } = compiled();
@@ -265,7 +286,7 @@
       async function setList(rec) { await setSpec(rec.spec); state.list = rec; return run(); }
 
       return {
-        el, render, run, setSpec, setList, saveAsList, saveAsDataset, openInAnalysera,
+        el, render, run, setSpec, setList, saveAsList, saveAsDataset, openInAnalysera, markIn3d,
         get state() { return state; },
         async show() { await ensureSpec(); render(); },
         destroy() { state.result = null; },
