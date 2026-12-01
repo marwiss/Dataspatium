@@ -111,6 +111,16 @@
         } catch (err) { state.error = String((err && err.message) || err); }
         state.checking = false; draw();
       }
+      /** Öppna på servern: the server's page of this version in a tab of its own (a link the person follows, nothing fetched here). */
+      async function openOnServer() {
+        try {
+          const connector = await connectorOf();
+          if (!connector) throw new Error(t('cde.err.noconnector', { host: cde.host }));
+          const url = (await openCde()).serverPage(connector, cde.documentId, cde.versionIndex);
+          if (!url) throw new Error(t('cde.server.none'));
+          window.open(url, '_blank', 'noopener,noreferrer');
+        } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
+      }
       async function fetchNew() {
         const v = state.result && state.result.version;
         if (!v) return;
@@ -210,6 +220,7 @@
           kv,
           h('div', { class: 'dm-row-wrap' },
             cde.documentId ? ui.button({ label: t('cde.check'), icon: 'refresh-cw', size: 'sm', loading: state.checking, title: t('cde.check.hint'), 'data-cde-check': '', onClick: check }) : null,
+            cde.documentId && cde.versionIndex ? ui.button({ label: t('cde.server.open'), icon: 'external-link', size: 'sm', title: t('cde.server.open.hint'), 'data-cde-server-page': '', onClick: openOnServer }) : null,
             ds.kind === 'model' && cde.documentId && !D.require('data/model').isDxf(ds) && shows('cde.merge') ? ui.button({ label: t('merge.button'), icon: 'layers', size: 'sm', title: t('merge.button.hint'), 'data-cde-merge': '', onClick: () => D.ensure(['families'], () => D.require('ui/api/merge-dialog').open(ctx, ds)).catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' })) }) : null,
             ds.kind === 'model' && shows('cde.bcf') ? ui.button({ label: t('issues.title'), icon: 'message-square', size: 'sm', title: t('cde.issues.hint'), onClick: () => { store.set({ selectedId: ds.id, openModelIssues: { datasetId: ds.id } }); ctx.shell.activate('bearbeta'); } }) : null,
             ds.kind === 'model' && !D.require('data/model').isDxf(ds) && shows('cde.ifc-graph') ? ui.button({ label: t('ifcgraph.title'), icon: 'network', size: 'sm', title: t('ifcgraph.open.hint'), 'data-cde-graph': '', onClick: async () => { if (!(await D.require('api/graph-source').open(ctx, ds))) ui.toast.show(t('cde.err.noconnector', { host: cde.host }), { kind: 'warn' }); } }) : null),

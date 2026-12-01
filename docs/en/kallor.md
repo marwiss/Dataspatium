@@ -390,7 +390,10 @@ Under *Files in the project* the source lists the models and documents the serve
 dataset of the file's own kind, so an IFC file becomes a model and a CSV file a table, and the dataset remembers which
 server, project and version it came from. In Manage the card *From the CDE* shows this, and *Check for a new version* asks
 the server whether the document has a newer version; that version is then fetched as a dataset of its own beside the old
-one. When the server keeps a git history per project (Dataregium from phase 5.2), the card also shows the commit the version is in, and
+one. *Open on the server* opens the server's own page of the version (Dataregium's details page with validation, differences and
+download) in a new tab, where you are signed in to the server. The page *Servers* in Manage, under the workspace, lists the OpenCDE
+servers added as sources, whether the session is signed in, and what was fetched from each, with *Open on the server* and *Fetch
+from the server*; nothing is fetched to show it. When the server keeps a git history per project (Dataregium from phase 5.2), the card also shows the commit the version is in, and
 from phase 5.5 the commit itself: its message with the trailers, who made it and who committed it, the base version and, for a merged
 version, the upload as it came or the proposal's trial. The source also says what you may do in the project, such as create issues or upload documents. When the source is
 made, the dialog asks the server where to sign in; if the server does not answer then, the app asks again at the first

@@ -16,6 +16,8 @@
     const LIBRARY = '__library';
     /** Sparade hämtningar: the datasets from an API or the bridge, updated with one click (ui/datasets/saved-fetches). */
     const SAVED = '__saved';
+    /** The page Servrar: the OpenCDE servers added as sources, and what has been fetched from each. */
+    const SERVERS = '__servers';
 
     function createMode(ctx) {
       const { ui, services, store, shell } = ctx;
@@ -102,7 +104,7 @@
           datasets: state.datasets, selectedId: state.selectedId, onSelect: (id) => store.set({ selectedId: id }),
           // The tree's place and Arbetsyta open the workspace's page (storage, backup, the portable folder).
           workspaceId: WORKSPACE,
-          extra: [{ id: SAVED, label: t('api.saved.title'), icon: 'refresh-cw', sub: t('api.saved.hint', { n: savedFetches.datasetsOf(state.datasets).length }) }, { id: FLOWS, label: t('flows.title'), icon: 'play', sub: t('flows.sub') }, { id: LIBRARY, label: t('library.title'), icon: 'book-open', sub: t('library.sub') }],
+          extra: [{ id: SAVED, label: t('api.saved.title'), icon: 'refresh-cw', sub: t('api.saved.hint', { n: savedFetches.datasetsOf(state.datasets).length }) }, { id: FLOWS, label: t('flows.title'), icon: 'play', sub: t('flows.sub') }, { id: LIBRARY, label: t('library.title'), icon: 'book-open', sub: t('library.sub') }, { id: SERVERS, label: t('servers.title'), icon: 'network', sub: t('servers.sub') }],
           // Several datasets at once: check boxes, the batch actions, and the folders changed here alone: the tools above the tree,
           // their keys and the snabbmeny, and drag and drop into folders.
           multi: true, selectedIds, onToggle: (ids) => store.set({ selectedIds: ids }),
@@ -120,6 +122,7 @@
         if (state.selectedId !== LIBRARY && libraryUi) { libraryUi.destroy(); libraryUi = null; }
         if (newId) renderNew(newId);
         else if (state.selectedId === SAVED) { if (!savedUi) savedUi = savedFetches.create(ctx); savedUi.render({ center: slots.center, right: slots.right }); }
+        else if (state.selectedId === SERVERS) renderServers(my).catch((err) => shell.log(String((err && err.message) || err), 'error'));
         else if (state.selectedId === LIBRARY) renderLibrary();
         else if (state.selectedId === FLOWS) renderFlows();
         else if (state.selectedId === WORKSPACE) { renderWorkspace(); renderWorkspaceInspector(); }
@@ -157,6 +160,39 @@
         }
         if (!flowsUi) flowsUi = D.require('ui/flows/flows-view').create(ctx);
         flowsUi.render({ center: slots.center, right: slots.right });
+      }
+
+      /**
+       * Servrar: each OpenCDE source with its host and whether the session is signed in, the datasets fetched from it (open here, or on
+       * the server's own page of the version), and a way to the source in Inhämta. Nothing is fetched to draw the page.
+       */
+      async function renderServers(my) {
+        const list = (await D.require('api/connectors').list()).filter((c) => c.family && c.family.type === 'opencde');
+        if (my !== drawn || !slots) return;
+        const all = store.get().datasets;
+        const signed = (c) => { try { const sec = D.require('api/secrets').get(c.id); return !!(sec && sec.token); } catch (_e) { return false; } };
+        const hostOf = (u) => { try { return new URL(String(u)).host; } catch (_e) { return String(u || ''); } };
+        const cards = list.map((c) => {
+          const from = all.filter((d) => d.source && d.source.cde && d.source.cde.connectorId === c.id);
+          const rows = from.map((d) => h('li', { class: 'dm-row-wrap', 'data-server-dataset': d.id },
+            h('span', { class: 'dm-grow dm-truncate', text: d.name }),
+            d.source.cde.versionIndex ? h('dm-badge', { text: t('cde.version') + ' ' + String(d.source.cde.versionIndex) }) : null,
+            ui.button({ label: t('servers.dataset.open'), icon: 'arrow-right', size: 'sm', variant: 'ghost', onClick: () => store.set({ selectedId: d.id }) }),
+            d.source.cde.documentId && d.source.cde.versionIndex ? ui.button({ label: t('cde.server.open'), icon: 'external-link', size: 'sm', title: t('cde.server.open.hint'), 'data-server-page': d.id, onClick: async () => {
+              const url = (await D.ensure(['families'], () => D.require('api/families/opencde'))).serverPage(c, d.source.cde.documentId, d.source.cde.versionIndex);
+              if (url) window.open(url, '_blank', 'noopener,noreferrer'); else ui.toast.show(t('cde.server.none'), { kind: 'warn' });
+            } }) : null));
+          return h('div', { class: 'dm-card dm-stack-sm', 'data-server': c.id },
+            h('div', { class: 'dm-row-wrap' }, ui.icon('network', 16), h('strong', { class: 'dm-grow', text: c.name || hostOf(c.baseUrl) }), h('dm-badge', { kind: signed(c) ? 'ok' : null, text: t(signed(c) ? 'servers.signed' : 'servers.notsigned') })),
+            h('p', { class: 'dm-help dm-xs', text: hostOf(c.baseUrl) }),
+            rows.length ? h('ul', { class: 'dm-stack-xs' }, rows) : h('p', { class: 'dm-help dm-small', text: t('servers.none.fetched') }),
+            h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('servers.source'), icon: 'download', size: 'sm', title: t('servers.source.hint'), 'data-server-source': c.id, onClick: () => { location.hash = '#/inhamta/opencde?' + new URLSearchParams({ server: String(c.baseUrl || '') }).toString(); } })));
+        });
+        replace(slots.center, h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('network', 20), t('servers.title'))),
+          h('p', { class: 'dm-help', text: t('servers.lead') }),
+          cards.length ? h('div', { class: 'dm-stack' }, cards) : h('dm-empty-state', { icon: 'network', heading: t('servers.empty'), text: t('servers.empty.hint') },
+            ui.button({ label: t('mode.inhamta'), icon: 'download', variant: 'primary', onClick: () => { store.set({ pendingImportSource: 'opencde' }); shell.activate('inhamta'); } })));
+        replace(slots.right, h('p', { class: 'dm-help', text: t('servers.about') }));
       }
 
       function renderEmpty() {

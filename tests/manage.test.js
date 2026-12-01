@@ -176,4 +176,36 @@
     }
     return 'ok';
   }, 20000);
+  test('servers: Hantera lists the OpenCDE servers with what was fetched from each, and Öppna på servern opens the server\'s page of the version', async (assert) => {
+    const datasets = D.require('data/datasets');
+    const connector = { format: 'dataspatium-api/1', id: 'servrar-prov', name: 'Provservern', baseUrl: 'https://cde.example.org', auth: { type: 'none' }, family: { type: 'opencde' }, endpoints: [] };
+    assert.equal(opencde.serverPage(connector, 'doc 1', 3), 'https://cde.example.org/documents/1.0/documents/doc%201/versions/3/details', 'the details page of the version');
+    assert.equal(opencde.serverPage(Object.assign({}, connector, { baseUrl: 'dataspatium-asset://x' }), 'd', 1), null, 'only http(s)');
+    assert.equal(opencde.serverPage(connector, 'd', null), null, 'only a version');
+    await connectors.save(connector);
+    const meta = await datasets.create({ name: 'Från servern', columns: [{ name: 'a', type: 'integer' }], rows: [[1]], source: { kind: 'file', cde: { connectorId: connector.id, connectorName: connector.name, host: 'cde.example.org', projectId: 'p1', documentId: 'doc 1', versionIndex: 3, kind: 'document' } } });
+    const root = document.createElement('div');
+    root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
+    document.body.appendChild(root);
+    const opened = []; const realOpen = window.open;
+    window.open = (url) => { opened.push(String(url)); return null; };
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root);
+      shell.activate('hantera');
+      shell.store.set({ selectedId: '__servers' });
+      const card = await new Promise((resolve, reject) => { const t0 = performance.now(); (function tick() { const el = root.querySelector('[data-server="servrar-prov"]'); if (el) return resolve(el); if (performance.now() - t0 > 8000) return reject(new Error('no server card')); setTimeout(tick, 50); })(); });
+      assert.ok(card.textContent.includes('Provservern') && card.textContent.includes('cde.example.org') && card.querySelector(`[data-server-dataset="${meta.id}"]`), 'the server and its dataset');
+      /** @type {HTMLElement} */ (card.querySelector(`[data-server-page="${meta.id}"] button`)).click();
+      await new Promise((r) => setTimeout(r, 300));
+      assert.deepEqual(opened, ['https://cde.example.org/documents/1.0/documents/doc%201/versions/3/details'], 'the page in a tab of its own');
+    } finally {
+      window.open = realOpen;
+      root.remove();
+      await datasets.remove(meta.id).catch(() => {});
+      await connectors.remove(connector.id).catch(() => {});
+    }
+    return 'ok';
+  }, 60000);
+
 })();

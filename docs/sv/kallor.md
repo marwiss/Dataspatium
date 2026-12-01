@@ -385,7 +385,10 @@ Kortet *IFC-DB* (tidigare IFC-LPG) visas när servern har en graf, se [grafer.md
 Under *Filer i projektet* listar källan de modeller och dokument som servern har för projektet. *Hämta* gör en datamängd av
 filens eget slag, så en IFC-fil blir en modell och en CSV-fil en tabell, och datamängden minns vilken server, vilket projekt
 och vilken version den kom från. I Hantera visar kortet *Från CDE* detta, och *Sök ny version* frågar servern om dokumentet
-har en nyare version; den hämtas då som en egen datamängd bredvid den gamla. Har servern en git-historik per projekt
+har en nyare version; den hämtas då som en egen datamängd bredvid den gamla. *Öppna på servern* öppnar serverns egen sida för
+versionen (Dataregiums detaljsida med validering, skillnader och nedladdning) i en ny flik, där du är inloggad på servern. Sidan
+*Servrar* i Hantera, under arbetsytan, listar de OpenCDE-servrar som lagts till som källor, om sessionen är inloggad, och det som
+hämtats från var och en, med *Öppna på servern* och *Hämta från servern*; inget hämtas för att visa den. Har servern en git-historik per projekt
 (Dataregium från fas 5.2) visar kortet också vilken commit versionen ligger i, och från fas 5.5 själva commiten: meddelandet med
 dess trailers, vem som gjorde den och vem som lade in den, basversionen och, för en sammanfogad version, uppladdningen som den kom
 eller förslagets prövning. Källan säger också vad du får göra i projektet,
