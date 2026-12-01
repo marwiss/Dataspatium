@@ -150,6 +150,7 @@
               ui.button({ label: t('model.zoom.marked'), icon: 'circle-dot', 'icon-only': true, title: t('model.zoom.marked.hint'), 'data-model-zoom-marked': '', onClick: () => { if (handle) handle.fit(handle.marked()); else if (!zoomDxfTo(s.selected)) fitAll(); } }),
               isDxf() ? null : (isolateBtn = ui.button({ label: t('model.isolate'), icon: 'eye', 'icon-only': true, title: t('model.isolate.hint'), 'data-model-isolate': '', onClick: () => toggleIsolate().catch((err) => shell.log(String((err && err.message) || err), 'error')) })),
               isDxf() ? null : (sectionBtn = ui.button({ label: t('model.section'), icon: 'layers', 'icon-only': true, title: t('model.section.hint'), 'data-model-section': '', onClick: toggleSection })),
+              isDxf() ? null : navSelect(),
               isDxf() ? null : (orthoBtn = ui.button({ label: t('model.ortho'), icon: 'square', 'icon-only': true, title: t('model.ortho.hint'), 'data-model-ortho': '', onClick: () => { if (handle) handle.setProjection(handle.projection() === 'orthographic' ? 'perspective' : 'orthographic'); } })),
               ui.button({ label: t('viz.save.as.chart'), icon: 'chart-column', title: t('model.chart.save.hint'), onClick: saveChart }),
               options.onActions && !isDxf() ? ui.button({ label: t('bearbeta.actions'), icon: 'sparkles', title: t('model.actions.hint'), 'data-model-actions': '', onClick: () => options.onActions() }) : null,
@@ -256,6 +257,22 @@
         setIsolated(ids);
         handle.setVisible(ids);
         handle.fit(ids);
+      }
+      /** Vrid, Gå or Flyg: how the 3D view moves (viz/model-draw setNavigation); walking and flying take the keys of the view. */
+      function navSelect() {
+        const sel = /** @type {any} */ (h('dm-select', { 'aria-label': t('model.nav'), inline: true, title: t('model.nav.hint'), 'data-model-nav': '' }));
+        sel.options = ['orbit', 'walk', 'fly'].map((v) => ({ value: v, label: t('model.nav.' + v) }));
+        sel.value = handle && handle.navigation ? handle.navigation() : 'orbit';
+        sel.addEventListener('change', () => {
+          if (!handle) return;
+          handle.setNavigation(sel.value);
+          if (sel.value !== 'orbit') {
+            ui.toast.show(t('model.nav.' + sel.value + '.keys'), { kind: 'info', timeout: 8000 });
+            const canvas = host.querySelector('.dm-model-canvas');
+            if (canvas) /** @type {HTMLElement} */ (canvas).focus({ preventScroll: true });
+          }
+        });
+        return sel;
       }
       function toggleSection() {
         s.sectionOpen = !s.sectionOpen;

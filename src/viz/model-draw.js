@@ -592,6 +592,118 @@
       canvas.addEventListener('pointerup', onUp);
       // An interactive view: a double click sets the centre to turn about, and the keys move the camera while the view has focus.
       const onDouble = (ev) => { const box = canvas.getBoundingClientRect(); pivotAt(ev.clientX - box.left, ev.clientY - box.top); };
+      // ---- walking and flying (F-V): the camera at eye height over the floor below it, or free ---------------------------
+      /** Eye height over the floor in metres, and the speeds in metres a second (walking; Shift runs; flying). */
+      const EYE = 1.6; const WALK = 1.4; const RUN = 4; const FLY = 6;
+      let nav = 'orbit'; let yaw = 0; let pitch = 0; let loop = 0; let last = 0;
+      const keys = new Set();
+      const floorRay = new THREE.Raycaster();
+      const DOWN = new THREE.Vector3(0, -1, 0);
+      /** The floor under a point of the scene: the highest surface below its head height, or null. */
+      function floorUnder(p) {
+        floorRay.set(new THREE.Vector3(p.x, p.y + 0.5, p.z), DOWN);
+        floorRay.far = Math.max(wholeSize, 50);
+        const hit = floorRay.intersectObjects(parts.filter((x) => !x.points && x.mesh.visible).map((x) => x.mesh), false)[0];
+        return hit ? hit.point.y : null;
+      }
+      /** Put the camera at eye height over the floor below it (walking), when there is one. */
+      function settle() { const y = floorUnder(camera.position); if (y !== null) camera.position.y = y + EYE; }
+      const look = () => { camera.rotation.order = 'YXZ'; camera.rotation.set(pitch, yaw, 0); camera.updateMatrixWorld(); };
+      /**
+       * The way the view moves: 'orbit' (OrbitControls, the default), 'walk' (at eye height over the floor below, the keys and a drag
+       * to look) or 'fly' (free, also up and down). Walking starts where the camera is, or on the floor at the middle of what is shown.
+       * @param {'orbit'|'walk'|'fly'} mode
+       */
+      function setNavigation(mode) {
+        const next = mode === 'walk' || mode === 'fly' ? mode : 'orbit';
+        if (next === nav) return nav;
+        if (next !== 'orbit' && camera !== persp) setProjection('perspective');
+        if (nav === 'orbit' && next !== 'orbit') {
+          const dir = new THREE.Vector3().subVectors(controls.target, camera.position).normalize();
+          yaw = Math.atan2(-dir.x, -dir.z); pitch = next === 'walk' ? 0 : Math.asin(Math.max(-1, Math.min(1, dir.y)));
+          if (next === 'walk') {
+            // From outside the building, walking starts on the lowest floor under the middle of what is shown; inside, where it is.
+            const b = meshes.box; const p = camera.position;
+            const inside = p.x >= b.min[0] && p.x <= b.max[0] && p.y >= b.min[1] && p.y <= b.max[1] && p.z >= b.min[2] && p.z <= b.max[2];
+            if (inside) settle();
+            else {
+              const { centre } = sphereOf(null);
+              const below = floorUnder(new THREE.Vector3(centre.x, b.min[1] + EYE, centre.z));
+              camera.position.set(centre.x, (below === null ? b.min[1] : below) + EYE, centre.z);
+            }
+            persp.near = 0.05; persp.updateProjectionMatrix();
+          }
+          look();
+        }
+        if (next === 'orbit') {
+          const dir = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation);
+          controls.target.copy(camera.position).addScaledVector(dir, 5);
+          controls.update();
+        }
+        nav = next;
+        controls.enabled = nav === 'orbit';
+        keys.clear();
+        canvas.classList.toggle('dm-model-walking', nav !== 'orbit');
+        schedule();
+        return nav;
+      }
+      /** One step of a walk or a flight: `dt` seconds of the keys held. Returns true when the camera moved. */
+      function stepBy(dt) {
+        if (nav === 'orbit') return false;
+        const speed = nav === 'fly' ? FLY : keys.has('Shift') ? RUN : WALK;
+        let fwd = 0; let side = 0; let up = 0; let turn = 0;
+        if (keys.has('w') || keys.has('ArrowUp')) fwd += 1;
+        if (keys.has('s') || keys.has('ArrowDown')) fwd -= 1;
+        if (keys.has('d')) side += 1;
+        if (keys.has('a')) side -= 1;
+        if (keys.has('ArrowLeft')) turn += 1;
+        if (keys.has('ArrowRight')) turn -= 1;
+        if (nav === 'fly' && keys.has('e')) up += 1;
+        if (nav === 'fly' && keys.has('q')) up -= 1;
+        if (!fwd && !side && !up && !turn) return false;
+        yaw += turn * dt * 1.5;
+        const ahead = nav === 'fly' ? new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ')) : new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+        const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+        camera.position.addScaledVector(ahead, fwd * speed * dt).addScaledVector(right, side * speed * dt);
+        camera.position.y += up * speed * dt;
+        if (nav === 'walk') settle();
+        look();
+        schedule();
+        return true;
+      }
+      const tick = (now) => {
+        loop = 0;
+        const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
+        last = now;
+        if (stepBy(dt) || keys.size) loop = requestAnimationFrame(tick); else last = 0;
+      };
+      const NAV_KEYS = /^(w|a|s|d|q|e|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Shift)$/;
+      const keyName = (k) => (k.length === 1 ? k.toLowerCase() : k);
+      const onNavDown = (ev) => {
+        if (nav === 'orbit' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+        const k = keyName(ev.key);
+        if (!NAV_KEYS.test(k)) return;
+        keys.add(k);
+        ev.preventDefault(); ev.stopImmediatePropagation();
+        if (!loop) loop = requestAnimationFrame(tick);
+      };
+      const onNavUp = (ev) => { keys.delete(keyName(ev.key)); };
+      // A drag looks around while walking or flying; a click still chooses (onDown and onUp).
+      let dragFrom = null;
+      const onNavPointerDown = (ev) => { if (nav !== 'orbit') dragFrom = { x: ev.clientX, y: ev.clientY }; };
+      const onNavPointerMove = (ev) => {
+        if (nav === 'orbit' || !dragFrom || !(ev.buttons & 1)) return;
+        yaw -= (ev.clientX - dragFrom.x) * 0.004; pitch = Math.max(-1.45, Math.min(1.45, pitch - (ev.clientY - dragFrom.y) * 0.004));
+        dragFrom = { x: ev.clientX, y: ev.clientY };
+        look(); schedule();
+      };
+      const onNavPointerUp = () => { dragFrom = null; };
+      const onBlur = () => keys.clear();
+      canvas.addEventListener('pointerdown', onNavPointerDown);
+      canvas.addEventListener('pointermove', onNavPointerMove);
+      canvas.addEventListener('pointerup', onNavPointerUp);
+      canvas.addEventListener('blur', onBlur);
+
       const onKey = (ev) => {
         if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
         const k = ev.key;
@@ -610,6 +722,9 @@
       if (options.navigation) {
         canvas.tabIndex = 0;
         if (options.label) canvas.setAttribute('aria-label', options.label);
+        // Walking and flying take their keys first; OrbitControls then has none of them.
+        canvas.addEventListener('keydown', onNavDown);
+        canvas.addEventListener('keyup', onNavUp);
         controls.listenToKeyEvents(canvas);
         canvas.addEventListener('keydown', onKey);
         canvas.addEventListener('dblclick', onDouble);
@@ -654,7 +769,11 @@
         meshes, renderer, scene,
         /** The camera in use. */
         get camera() { return camera; },
-        fit, select, setVisible, setColors, pickAt, pointAt, pivotAt, resize, redraw: draw, adapter,
+        fit, select, setVisible, setColors, pickAt, pointAt, pivotAt, resize, redraw: draw, adapter, setNavigation, stepBy,
+        /** The way the view moves now: 'orbit', 'walk' or 'fly'. */
+        navigation: () => nav,
+        /** The keys held while walking or flying (tests press them without a keyboard). */
+        keys,
         standardView, setProjection, projection, setViewpoint, setSection, boundsIfc,
         /** The section in BCF's form (empty without one). */
         section: () => section.map((c) => ({ location: c.location.slice(), direction: c.direction.slice() })),
@@ -682,6 +801,13 @@
           canvas.removeEventListener('pointerdown', onDown);
           canvas.removeEventListener('pointerup', onUp);
           canvas.removeEventListener('keydown', onKey);
+          canvas.removeEventListener('keydown', onNavDown);
+          canvas.removeEventListener('keyup', onNavUp);
+          canvas.removeEventListener('pointerdown', onNavPointerDown);
+          canvas.removeEventListener('pointermove', onNavPointerMove);
+          canvas.removeEventListener('pointerup', onNavPointerUp);
+          canvas.removeEventListener('blur', onBlur);
+          if (loop) cancelAnimationFrame(loop);
           canvas.removeEventListener('dblclick', onDouble);
           viewListeners.clear();
           controls.dispose();

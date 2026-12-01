@@ -92,6 +92,46 @@
     return 'ok';
   }, 60000);
 
+  test('navigation: walking keeps eye height over the floor below and looks level, flying goes up and down, and the keys and back to turning work', async (assert) => {
+    await withView(async (hd, host) => {
+      const canvas = /** @type {HTMLElement} */ (host.querySelector('canvas'));
+      assert.equal(hd.navigation(), 'orbit');
+      hd.standardView('iso');
+      assert.equal(hd.setNavigation('walk'), 'walk');
+      const cam = hd.camera;
+      const y0 = cam.position.y;
+      const dir = () => { const v = cam.getWorldDirection(new cam.position.constructor()); return [v.x, v.y, v.z]; };
+      assert.ok(Math.abs(dir()[1]) < 1e-6, 'walking looks level: ' + dir().map((x) => x.toFixed(3)).join(','));
+      // Over the slab: eye height over its top, which lies within the building's own heights.
+      const s = hd.meshes.box;
+      assert.ok(y0 > s.min[1] + 1.2 && y0 < s.max[1], 'at eye height inside the building: ' + y0.toFixed(2) + ' in ' + s.min[1].toFixed(2) + '..' + s.max[1].toFixed(2));
+      const x0 = cam.position.x; const z0 = cam.position.z;
+      hd.keys.add('w');
+      assert.ok(hd.stepBy(1), 'a second forward');
+      hd.keys.clear();
+      const moved = Math.hypot(cam.position.x - x0, cam.position.z - z0);
+      assert.ok(Math.abs(moved - 1.4) < 0.01 && Math.abs(cam.position.y - y0) < 1e-6, 'walked 1.4 m on the same floor: ' + moved.toFixed(3));
+      hd.keys.add('Shift'); hd.keys.add('s'); hd.stepBy(1); hd.keys.clear();
+      assert.ok(Math.abs(Math.hypot(cam.position.x - x0, cam.position.z - z0) - 2.6) < 0.01, 'ran back 4 m');
+      // The keys of the canvas: a press holds, a release lets go; OrbitControls is off.
+      canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'D', bubbles: true, cancelable: true }));
+      assert.ok(hd.keys.has('d'), 'held');
+      canvas.dispatchEvent(new KeyboardEvent('keyup', { key: 'd', bubbles: true }));
+      assert.ok(!hd.keys.has('d'), 'let go');
+      // Flying: E rises.
+      hd.setNavigation('fly');
+      const yf = cam.position.y;
+      hd.keys.add('e'); hd.stepBy(0.5); hd.keys.clear();
+      assert.ok(Math.abs(cam.position.y - (yf + 3)) < 0.01, 'three metres up: ' + (cam.position.y - yf).toFixed(3));
+      // Back to turning: OrbitControls looks where the camera looked.
+      const before = dir();
+      hd.setNavigation('orbit');
+      const look = lookOf(hd.view());
+      assert.ok(before.every((v, k) => Math.abs(v - look[k]) < 1e-6) && hd.navigation() === 'orbit', 'the same way');
+    });
+    return 'ok';
+  }, 60000);
+
   test('navigation: the orthographic view keeps the size, survives a saved view and goes into BCF', async (assert) => {
     await withView(async (hd) => {
       hd.standardView('iso');
