@@ -517,6 +517,8 @@
         add: (family, url) => { formWanted = { id: 'owngeodata', values: { baseUrl: url }, family, perHost: true }; formUi = null; choose('owngeodata'); },
         open: (file, url) => { source = 'url'; restart(); useFetched(url, file, { config: false }); },
         bridge: () => choose('bridge'),
+        // A layer fetched straight from a catalogue post: chosen in the list, opened where the person goes next.
+        fetched: (meta) => { store.set({ selectedId: meta.id }); },
       };
       function renderGeoportal() {
         if (!sourcesReady()) return;

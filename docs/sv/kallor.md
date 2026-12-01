@@ -477,6 +477,7 @@ fönster (under 1 100 px) är Egenskaper ett flak som öppnas när du väljer et
 |---|---|---|---|
 | WFS 2.0 (GeoServer, MapServer, ArcGIS Server, Deegree) | GetCapabilities | GetFeature med det GeoJSON-format som kapabiliteterna anger (`application/json`, `GEOJSON` med flera) och `srsName=EPSG:4326`, eller med GML när tjänsten inte ger GeoJSON (se nedan); område (bbox), CQL-filter, kolumner; sidor med `startIndex`/`count`, aldrig större än tjänsten skickar (`CountDefault`) | Bearer (valfritt) |
 | OGC API Features | `/collections` | `/collections/{id}/items` med bbox, datetime och filter; next-länkar följs; en samling som lagras i ett annat system och erbjuder CRS84 (Lantmäteriets geodataplattform) hämtas med `crs` och `bbox-crs` i CRS84 | Bearer (valfritt); OAuth2 för Lantmäteriets geodataplattform |
+| STAC (SpatioTemporal Asset Catalog) | `/collections` | `/search` med `collections`, område och tid; next-länkar följs; varje post blir en yta med sina egenskaper, och tillgångarnas adresser blir kolumner `asset_<namn>` | Bearer (valfritt) |
 | ArcGIS REST (FeatureServer, MapServer) | Tjänstens beskrivning eller hela katalogen med mapparna, och varje tjänsts lager utom grupp- och rasterlager | `/{lager}/query` med where, område, `f=geojson` och `outSR=4326`; sidor med `resultOffset`, aldrig större än `maxRecordCount`; en sida som tjänsten inte klarar (fel 500 för tunga ytor) hämtas igen en fjärdedel så stor | Token (valfritt) |
 
 Fel som tjänsten själv rapporterar visas med tjänstens text och felkod, till exempel *Service WFS is disabled
@@ -526,7 +527,7 @@ En höjdprofil längs en linje ritar Visualisera (*Nytt diagram* → *Höjdprofi
 ### Egen geodatakälla
 
 **Egen geodatakälla**, direkt under *Geodatakälla* i *Geodatakällor*, gör en källa av adressen till en geodatatjänst som
-inte står bland de färdiga, på samma sätt som databaskällorna. Välj familj (WFS, OGC API Features eller ArcGIS REST),
+inte står bland de färdiga, på samma sätt som databaskällorna. Välj familj (WFS, OGC API Features, STAC eller ArcGIS REST),
 ange adressen och, om tjänsten kräver det, nyckeln (den sparas bara i sessionen), och välj *Lägg till källa*. Den nya
 källan hamnar under *Tillagda källor* och öppnas med sina lager. Formuläret visas i mitten i Inhämta och som dialog när
 det öppnas från ett annat läge, och det har adressen `#/inhamta/owngeodata` och ett kommando i paletten.
@@ -540,11 +541,15 @@ tjänst eller fil som appen kan hämta. Varje post har en åtgärd per slag av l
 
 - **Lägg till som geodatakälla** för en WFS-, OGC API Features- eller ArcGIS-tjänst: formuläret *Egen geodatakälla* öppnas i
   arbetsytan med tjänsten och adressen ifyllda, och *Lägg till* gör källan.
+- **Hämta lagret** för samma tjänster: källan läggs till direkt, och har tjänsten flera lager väljer du ett i posten och trycker
+  *Hämta*. Lagrets första sida (det tjänsten skickar i ett svar) blir en datamängd som väljs i listan; fler objekt, eller de
+  inom ett område, hämtar du från källan.
 - **Hämta filen** för en nedladdning (ZIP, GeoPackage, GeoJSON, GML): filen hämtas och läses in som en fil från en adress,
   med förhandsgranskning och kolumner. Är länken ett INSPIRE ATOM-flöde läser appen flödet först och listar dess filer, och
   flöden för enskilda datamängder öppnas med *Öppna flödet*.
 - **Visa på kartan** för en WMS: appen läser tjänstens lager och ritar det första som ett WMS-lager på en karta i posten,
-  ovanpå länsgränserna; välj ett annat lager i listan. *Kopiera WMS-adress* ger adressen till en kartvy i Visualisera.
+  ovanpå länsgränserna; välj ett annat lager i listan. *Kopiera WMS-adress* ger adressen till en kartvy i Visualisera. En post
+  med bara en WMTS visas på samma sätt, med lagrets kartrutor i Web Mercator.
 
 Adresserna kommer från katalogen och inte från dig, så appen frågar innan den kontaktar varje ny värd (samtycke per värd),
 också för varje senare hämtning från en källa som lagts till härifrån. Poster vars villkor kräver en nyckel, en licens eller ett

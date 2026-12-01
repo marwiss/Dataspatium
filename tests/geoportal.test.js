@@ -19,6 +19,7 @@
   const consent = D.require('platform/consent');
   const geodata = D.require('api/families/geodata');
   const runner = D.require('api/runner');
+  const datasetsApi = D.require('data/datasets');
   const BASE = 'dataspatium-asset://tests/portal';
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   async function waitFor(fn, timeoutMs = 5000, label = 'condition') {
@@ -228,6 +229,72 @@
     }
     return 'ok';
   });
+
+  test('geoportal: a post\'s layer is fetched straight into a dataset, with a choice when the service has several, and a WMTS is drawn as tiles in the card', async (assert) => {
+    const B2 = 'dataspatium-asset://tests/portal2';
+    const caps = '<?xml version="1.0"?><wfs:WFS_Capabilities xmlns:wfs="http://www.opengis.net/wfs/2.0" version="2.0.0"><wfs:FeatureTypeList>'
+      + '<wfs:FeatureType><wfs:Name>t:kommuner</wfs:Name><wfs:Title>Kommuner</wfs:Title></wfs:FeatureType><wfs:FeatureType><wfs:Name>t:lan</wfs:Name><wfs:Title>Län</wfs:Title></wfs:FeatureType>'
+      + '</wfs:FeatureTypeList></wfs:WFS_Capabilities>';
+    const wmts = '<?xml version="1.0"?><Capabilities xmlns="http://www.opengis.net/wmts/1.0" xmlns:ows="http://www.opengis.net/ows/1.1" version="1.0.0"><Contents>'
+      + '<Layer><ows:Title>Karta</ows:Title><ows:Identifier>karta</ows:Identifier><Format>image/png</Format><TileMatrixSetLink><TileMatrixSet>GoogleMapsCompatible</TileMatrixSet></TileMatrixSetLink>'
+      + '<ResourceURL format="image/png" resourceType="tile" template="' + B2 + '/wmts/{TileMatrix}/{TileRow}/{TileCol}.png"/></Layer>'
+      + '<TileMatrixSet><ows:Identifier>GoogleMapsCompatible</ows:Identifier><ows:SupportedCRS>urn:ogc:def:crs:EPSG::3857</ows:SupportedCRS>'
+      + [0, 1, 2].map((z) => `<TileMatrix><ows:Identifier>${z}</ows:Identifier><ScaleDenominator>${559082264.0287178 / 2 ** z}</ScaleDenominator><TopLeftCorner>-20037508.3427892 20037508.3427892</TopLeftCorner><TileWidth>256</TileWidth><TileHeight>256</TileHeight></TileMatrix>`).join('')
+      + '</TileMatrixSet></Contents></Capabilities>';
+    const requests = [];
+    serve('tests/portal2/catalog/_search', () => ({ hits: { total: { value: 2 }, hits: [
+      hit('p1', 'Kommuner och län', [L('OGC:WFS', B2 + '/wfs?service=WFS&request=GetCapabilities', 'WFS')], NO_LIMIT),
+      hit('p2', 'Bakgrundskarta', [L('OGC:WMTS', B2 + '/wmts/WMTSCapabilities.xml', 'WMTS')], NO_LIMIT)] } }));
+    serve('tests/portal2/wfs', (u) => { requests.push(u.searchParams.get('request') + ':' + (u.searchParams.get('typeNames') || '')); return /getcapabilities/i.test(u.searchParams.get('request') || '') ? caps
+      : { type: 'FeatureCollection', features: [1, 2, 3].map((i) => ({ type: 'Feature', properties: { namn: u.searchParams.get('typeNames') + ' ' + i }, geometry: { type: 'Point', coordinates: [15 + i / 10, 60] } })) }; });
+    serve('tests/portal2/wmts/WMTSCapabilities.xml', () => wmts);
+    const catalog = Object.assign({}, CATALOG, { id: 'test-portal2', baseUrl: B2 + '/catalog' });
+    const root = document.createElement('div');
+    root.style.cssText = 'position:absolute; left:-10000px; top:0; width:1000px; height:900px;';
+    document.body.appendChild(root);
+    const got = []; const tiles = []; const sources = [];
+    let view = null;
+    try {
+      await withAsker(async () => {
+        asked.length = 0;
+        view = D.require('ui/api/geoportal-view').create({ connector: catalog, log: () => {}, actions: { fetched: (m) => got.push(m) }, onConnector: (c) => sources.push(c.id),
+          tileFactory: (url, opts) => { tiles.push({ url, opts }); return { addTo: () => {} }; } });
+        root.appendChild(view.el);
+        view.start();
+        view.state.q = 'karta';
+        await view.search();
+        const card = (i) => /** @type {HTMLElement} */ (root.querySelectorAll('.dm-geoportal-card')[i]);
+        assert.ok(card(0).querySelector('[data-geoportal-fetch="wfs"]') && !card(1).querySelector('[data-geoportal-fetch]'), 'fetch for a data service, not for a map service');
+        // Two layers: the card asks which, then the chosen one becomes a dataset of the first page.
+        /** @type {any} */ (card(0).querySelector('[data-geoportal-fetch] button')).click();
+        const sel = await waitFor(() => card(0).querySelector('[data-geoportal-layer]'), 8000, 'the choice of layer');
+        assert.deepEqual(/** @type {any} */ (sel).options.map((o) => o.label), ['Kommuner', 'Län']);
+        assert.equal(sources.length, 1, 'the source added');
+        /** @type {any} */ (sel).value = /** @type {any} */ (sel).options[1].value; sel.dispatchEvent(new Event('change'));
+        /** @type {any} */ (card(0).querySelector('[data-geoportal-fetch-go] button')).click();
+        await waitFor(() => got.length === 1, 8000, 'the dataset');
+        const res = await (await datasetsApi.ensureOpen(got[0].id)).engine.exec('select namn from data order by rowid');
+        const rows = res[0] ? res[0].values : [];
+        assert.deepEqual([got[0].name, rows.length, rows[0] && rows[0][0]], ['Län', 3, 't:lan 1'], 'the chosen layer\'s features');
+        assert.ok(requests.includes('GetFeature:t:lan') && !requests.includes('GetFeature:t:kommuner'), requests.join(' '));
+        // The source asks consent for its host on every request, as one added from the form does (F102 a).
+        assert.ok((await connectors.list()).some((c) => c.id === sources[0] && c.perHost === true), 'the source asks for its host');
+        assert.ok(asked.every((a) => a.perHost), 'never for the purpose at large: ' + JSON.stringify(asked));
+        assert.ok(!card(0).querySelector('[data-geoportal-pick]'), 'the choice closed');
+        // A WMTS: its layer's tiles on the card's map.
+        /** @type {any} */ (card(1).querySelector('[data-geoportal-map-button="wmts"] button')).click();
+        await waitFor(() => tiles.length, 8000, 'the tiles made');
+        assert.equal(tiles[0].url, B2 + '/wmts/{z}/{y}/{x}.png');
+        assert.ok(asked.every((a) => a.perHost), 'the map asks for the host: ' + JSON.stringify(asked));
+      });
+    } finally {
+      if (view) view.destroy();
+      root.remove();
+      for (const m of got) await datasetsApi.remove(m.id).catch(() => {});
+      for (const id of sources) await connectors.remove(id).catch(() => {});
+    }
+    return 'ok';
+  }, 60000);
 
   test('geoportal: in Inhämta under Geodatakällor, a service opens the geodata form filled in and a file goes on in the import', async (assert) => {
     const root = document.createElement('div');

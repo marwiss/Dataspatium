@@ -304,7 +304,7 @@
     const CLOSED_ACCESS = /(licens|tillstånd|avtal|inloggning|nyckel|registrering)[^.;]{0,40}krävs|kräver[^.;]{0,30}(licens|tillstånd|avtal|inloggning|nyckel)|användaravtal|licensavtal|sekretess|api-?nyckel|requires?[^.;]{0,30}(licen[cs]e|key|agreement|login|permission)|(licen[cs]e|key|agreement|login|permission)[^.;]{0,30}required|Article13/i;
     /**
      * GeoNetwork 4 catalogue search (Elasticsearch hits, as Geodataportalen answers): one row per metadata record with
-     * title, abstract, organisation and the links sorted by what they are: WFS, OGC API Features, ArcGIS, WMS, a file to
+     * title, abstract, organisation and the links sorted by what they are: WFS, OGC API Features, ArcGIS, WMS, WMTS, a file to
      * download (nedladdning), an INSPIRE ATOM feed (atom), and the access constraints (villkor) with `begransad` when they
      * need a key or an agreement (or a link goes to a host that needs a key).
      */
@@ -339,6 +339,7 @@
           ogc_api: pick(links, /API-Features|OGC:API|\/collections(\/|$)/i),
           arcgis: pick(links, /ESRI|ARCGIS|\/(FeatureServer|MapServer)(\/|$|\?)/i),
           wms: pick(links, /WMS|service=WMS/i),
+          wmts: pick(links, /WMTS|service=WMTS/i),
           nedladdning: find(links, isFile),
           atom: find(links, isAtom),
           villkor: Array.from(new Set(conditions.map((x) => x.words))).join('; ').slice(0, 500) || null,

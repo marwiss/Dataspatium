@@ -148,6 +148,19 @@ listed but cannot be shown, and the dialog says why. The service's attribution i
 as plain text. Services that need a login or a key are not supported yet. On a plan shown in its own system the background
 can only come from a WMS service.
 
+**WMTS** (Web Map Tile Service, for example the map tiles of Lantmäteriet, Kartverket and GeoServer) is read in the same
+dialog: give the service's address or its `WMTSCapabilities.xml`. The app reads the service's description after consent to
+background maps and lists the layers and their tile sets. A tile set in Web Mercator's grid (EPSG:3857, such as
+GoogleMapsCompatible) is drawn, with the layer's own address template (REST) or with GetTile requests (KVP); other grids, for
+example SWEREF 99 TM, are listed with the reason.
+
+**Style from an SLD file.** A layer with a dataset can take its style from an SLD file (Styled Layer Descriptor from
+GeoServer, QGIS or ArcGIS): press *Style from SLD file* under the layer and choose the file. The first rule's fill, line,
+opacity and point size become the layer's style; rules that tell the objects apart by a column's values become colours by
+category (equal to) or by range (between, greater than, less than), and a label becomes the layer's label. Icons, dashed lines,
+scale limits and other filters are not read, and the log says what was left out. The file is read on the computer; nothing is
+fetched.
+
 The map on the right has the same controls as the map in Process: the zoom buttons with *Fit to all layers* beside them, the
 north arrow, the scale and the label when the pointer rests on a feature. The inspector shows the legend and the feature you clicked. A map view exports to SVG, PNG and PDF, runs in batch per
 group, becomes PowerPoint and can be placed in document templates with `{{diagram "Name"}}`. Exports draw the layers

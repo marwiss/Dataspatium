@@ -146,6 +146,17 @@ koordinatsystem, till exempel SWEREF 99 TM, listas men kan inte visas, och dialo
 i och visas i kartans hörn som ren text. Tjänster som kräver inloggning eller nyckel stöds inte än. I en plan som visas i
 sitt eget system kan bakgrunden bara komma från en WMS-tjänst.
 
+**WMTS** (Web Map Tile Service, till exempel Lantmäteriets, Kartverkets och GeoServers kartrutor) läses i samma dialog: ange
+tjänstens adress eller dess `WMTSCapabilities.xml`. Appen läser tjänstens beskrivning efter samtycke till bakgrundskartor och
+listar lagren och deras rutuppsättningar. En rutuppsättning i Web Mercators rutnät (EPSG:3857, som GoogleMapsCompatible) ritas,
+med lagrets egen adressmall (REST) eller med GetTile-anrop (KVP); andra rutnät, till exempel SWEREF 99 TM, listas med skälet.
+
+**Stil ur SLD-fil.** Ett lager med en datamängd kan få sin stil ur en SLD-fil (Styled Layer Descriptor från GeoServer, QGIS
+eller ArcGIS): tryck *Stil ur SLD-fil* under lagret och välj filen. Den första regelns fyllning, linje, genomskinlighet och
+punktstorlek blir lagrets stil; regler som skiljer objekten åt på en kolumns värden blir färger per kategori (lika med) eller
+per intervall (mellan, större än, mindre än), och en etikett blir lagrets etikett. Ikoner, streckade linjer, skalgränser och
+andra filter läses inte, och loggen säger vad som lämnades. Filen läses på datorn; inget hämtas.
+
 Kartan till höger har samma kontroller som kartan i Bearbeta: zoomknapparna med *Anpassa till alla lager* bredvid, norrpilen,
 skalstocken och etiketten när pekaren vilar på ett objekt. Inspektören visar teckenförklaringen och det objekt du klickat på. Kartvyn exporteras till SVG, PNG och PDF, körs i
 batch per grupp, blir PowerPoint och kan läggas in i dokumentmallar med `{{diagram "Namn"}}`. Exporten ritar lagren

@@ -675,6 +675,7 @@
       'src/ui/viz/d3-controls.js',
       'src/ui/viz/r-panel.js',
       'src/ui/viz/python-panel.js',
+      'src/viz/sld.js',
       'src/ui/viz/map-panel.js',
       'src/ui/viz/graph-chart-panel.js',
       'src/ui/viz/model-chart-panel.js',

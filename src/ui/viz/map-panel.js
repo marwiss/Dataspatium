@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/viz/map-panel', ['ui/base', 'ui/basic', 'viz/leaflet', 'viz/ol-map', 'data/datasets', 'data/boundaries', 'data/kinds', 'ui/viz/basemap-choice', 'ui/viz/tiles-dialog', 'platform/tier', 'ui/view-bar'], (base, basic, leaflet, olMap, datasets, boundaries, kinds, basemapChoice, tilesDialog, tier, viewBar) => {
+  D.define('ui/viz/map-panel', ['ui/base', 'ui/basic', 'viz/leaflet', 'viz/ol-map', 'data/datasets', 'data/boundaries', 'data/kinds', 'ui/viz/basemap-choice', 'ui/viz/tiles-dialog', 'platform/tier', 'ui/view-bar', 'viz/sld', 'platform/files'], (base, basic, leaflet, olMap, datasets, boundaries, kinds, basemapChoice, tilesDialog, tier, viewBar, sld, files) => {
     const { h, t, i18n, replace } = base;
     const MODES = ['none', 'category', 'graduated'];
     /** A comprehensive plan's own symbols (viz/op-symbols), offered where a layer has them (a saved plan map, PLAN 23 b). */
@@ -249,6 +249,17 @@
               by.column ? select(t('map.colorby.mode'), MODES.filter((m) => m !== 'none').concat(by.mode === OP_MODE || cols.some((c) => c.name === 'tema') && cols.some((c) => c.name === 'innehallstyp') ? [OP_MODE] : []).map((m) => ({ value: m, label: t('map.colorby.' + m) })), by.mode === 'none' ? 'category' : by.mode, (v) => { by.mode = v; changed(); renderSide(); }) : null,
               by.column && by.mode === 'graduated' ? input(t('map.colorby.classes'), by.classes || 5, (v) => { by.classes = Math.max(2, Math.min(9, Number(v) || 5)); changed(); }, { type: 'number', min: '2', max: '9' }) : null));
             parts.push(select(t('map.label'), none.concat(names), layer.label || '', (v) => { layer.label = v || null; changed(); }));
+            // A style from an SLD file (GeoServer, QGIS, ArcGIS): read here, nothing fetched; what it could not use is named.
+            parts.push(h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('map.sld'), icon: 'folder-input', size: 'sm', title: t('map.sld.hint'), 'data-map-sld': '', onClick: async () => {
+              const chosen = await files.pick({ accept: '.sld,.se,.xml' });
+              if (!chosen[0]) return;
+              try {
+                const read = sld.parse(await chosen[0].text());
+                Object.assign(layer, sld.apply(layer, read, cols.map((c) => c.name)));
+                options.log(t(read.left.length ? 'map.sld.done.left' : 'map.sld.done', { name: chosen[0].name, left: read.left.join(', ') }), read.left.length ? 'warn' : 'ok');
+                changed(); renderSide();
+              } catch (err) { options.log(String((err && err.message) || err), 'error'); }
+            } })));
             parts.push(input(t('map.maxrows'), layer.maxRows || leaflet.MAX_ROWS, (v) => { layer.maxRows = Math.max(100, Number(v) || leaflet.MAX_ROWS); changed(); }, { type: 'number', min: '100', step: '1000' }));
             replace(holder, parts);
           });

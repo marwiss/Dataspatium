@@ -484,6 +484,7 @@ the top goes back to the list. The form stays in Properties, so you can change i
 |---|---|---|---|
 | WFS 2.0 (GeoServer, MapServer, ArcGIS Server, Deegree) | GetCapabilities | GetFeature in the GeoJSON format the capabilities name (`application/json`, `GEOJSON` and others) with `srsName=EPSG:4326`, or in GML when the service gives no GeoJSON (see below); area (bbox), CQL filter, columns; pages with `startIndex`/`count`, never larger than the service sends (`CountDefault`) | Bearer (optional) |
 | OGC API Features | `/collections` | `/collections/{id}/items` with bbox, datetime and filter; next links are followed; a collection stored in another system that offers CRS84 (Lantmäteriet's geodata platform) is fetched with `crs` and `bbox-crs` in CRS84 | Bearer (optional); OAuth2 for Lantmäteriet's geodata platform |
+| STAC (SpatioTemporal Asset Catalog) | `/collections` | `/search` with `collections`, area and time; next links are followed; each item becomes an area with its properties, and the assets' addresses become columns `asset_<name>` | Bearer (optional) |
 | ArcGIS REST (FeatureServer, MapServer) | The service description or a whole directory with its folders, and each service's layers except group and raster layers | `/{layer}/query` with where, area, `f=geojson` and `outSR=4326`; pages with `resultOffset`, never larger than `maxRecordCount`; a page the service cannot manage (error 500 for heavy polygons) is fetched again a quarter as large | Token (optional) |
 
 Errors the service reports itself are shown with the service's text and code, for example *Service WFS is disabled
@@ -535,7 +536,7 @@ A height profile along a line is drawn by Visualise (*New chart* → *Height pro
 
 **Your own geodata source**, right below *Geodata source* in *Geodata sources*, makes a source of the address of a
 geodata service that is not among the ready-made ones, just like the database sources. Choose the family (WFS, OGC API
-Features or ArcGIS REST), enter the address and, if the service requires one, the key (it is kept in the session only),
+Features, STAC or ArcGIS REST), enter the address and, if the service requires one, the key (it is kept in the session only),
 and choose *Add source*. The new source appears under *Added sources* and opens with its layers. The form is shown in
 the middle in Import and as a dialog when it is opened from another mode, and it has the address
 `#/inhamta/owngeodata` and a command in the palette.
@@ -549,12 +550,15 @@ shows only posts with a service or file the app can fetch. Each post has an acti
 
 - **Add as a geodata source** for a WFS, OGC API Features or ArcGIS service: the form *Your own geodata source* opens in the
   workspace with the service and the address filled in, and *Add* makes the source.
+- **Fetch the layer** for the same services: the source is added at once, and when the service has several layers you choose
+  one in the post and press *Fetch*. The layer's first page (what the service sends in one answer) becomes a dataset that is
+  chosen in the list; more objects, or those within an area, you fetch from the source.
 - **Get the file** for a download (ZIP, GeoPackage, GeoJSON, GML): the file is fetched and read in as a file from an
   address, with preview and columns. When the link is an INSPIRE ATOM feed the app reads the feed first and lists its
   files, and the feeds of single datasets open with *Open the feed*.
 - **Show on the map** for a WMS: the app reads the service's layers and draws the first as a WMS layer on a map in the
   post, over the county boundaries; choose another layer in the list. *Copy WMS address* gives the address to a map view
-  in Visualise.
+  in Visualise. A post with only a WMTS is shown the same way, with the layer's map tiles in Web Mercator.
 
 The addresses come from the catalogue and not from you, so the app asks before it contacts each new host (consent per
 host), also for every later fetch from a source added from here. Posts whose conditions need a key, a licence or an

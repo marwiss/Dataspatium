@@ -1,8 +1,9 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Open geodata families: WFS (OGC Web Feature Service 2.0 with GeoJSON output), OGC API Features and ArcGIS REST
- * (FeatureServer and MapServer query). Like the database families, each knows its fields, how to discover the layers
+ * Open geodata families: WFS (OGC Web Feature Service 2.0 with GeoJSON output), OGC API Features, STAC (a SpatioTemporal Asset
+ * Catalog's item search: one endpoint per collection, its items as footprints with their asset addresses as columns `asset_<key>`)
+ * and ArcGIS REST (FeatureServer and MapServer query). Like the database families, each knows its fields, how to discover the layers
  * of a service and how to write the endpoints of an ordinary connector, so that "Lägg till geodatakälla" in Inhämta
  * turns a service address into a connector with one endpoint per layer plus a generic one. Every endpoint answers
  * GeoJSON in WGS 84, so the datasets get a geometry column and open as maps: a WFS in the GeoJSON format its
@@ -337,6 +338,30 @@
         },
       },
       {
+        // A STAC API: its collections as layers, each searched with /search (the item search every STAC API has, also where the
+        // collections are no OGC API Features), by area and time, a page at a time through the answer's next link.
+        id: 'stac', name: 'STAC (SpatioTemporal Asset Catalog)', docs: 'https://stacspec.org/',
+        fields: [{ name: 'baseUrl', type: 'url', required: true, placeholder: 'https://earth-search.aws.element84.com/v1' }, { name: 'token', type: 'secret' }],
+        auth: (v) => (v.token ? { type: 'bearer' } : { type: 'none' }),
+        secrets: (v) => (v.token ? { token: v.token } : null),
+        normalize: (v) => Object.assign({}, v, { baseUrl: trimUrl(String(v.baseUrl || '').replace(/\/(collections|search)(\/.*)?(\?.*)?$/i, '')) }),
+        async discover(v, connector, get) {
+          const data = await get(trimUrl(v.baseUrl) + '/collections');
+          const list = (data && Array.isArray(data.collections) ? data.collections : []).filter((c) => c && c.id).map((c) => ({ id: String(c.id), name: String(c.title || c.id), abstract: String(c.description || '').slice(0, 500) }));
+          if (!list.length) throw new Error(t('geodata.err.nolayers'));
+          return list;
+        },
+        endpoints(v, entities) {
+          const datetime = () => P('datetime', { label: t('geodata.param.datetime'), help: t('geodata.param.datetime.help'), example: '2024-06-01T00:00:00Z/2024-08-31T23:59:59Z' });
+          const common = () => [P('limit', { type: 'number', default: 100, hidden: true }), bboxParam(), datetime()];
+          const pagination = { type: 'link-rel', path: 'links', rel: 'next', maxPages: 50 };
+          const ids = endpointIds('collection-', entities);
+          const list = entities.map((e, i) => ({ id: ids[i], name: e.name, description: e.abstract || '', method: 'GET', path: '/search', params: [P('collections', { default: e.id, hidden: true })].concat(common()), pagination, response: { format: 'geojson' }, dataset: { name: e.name } }));
+          list.push({ id: 'collection', name: t('geodata.generic.collection'), method: 'GET', path: '/search', params: [P('collections', { required: true, label: t('geodata.param.collection') })].concat(common()), pagination, response: { format: 'geojson' }, dataset: { name: '{collections}' } });
+          return list;
+        },
+      },
+      {
         id: 'arcgis', name: 'ArcGIS REST (FeatureServer, MapServer)', docs: 'https://developers.arcgis.com/rest/services-reference/enterprise/query-feature-service-layer/',
         fields: [{ name: 'baseUrl', type: 'url', required: true, placeholder: 'https://server.exempel.se/arcgis/rest/services/Mapp/Tjanst/FeatureServer' }, { name: 'token', type: 'secret' }],
         auth: (v) => (v.token ? { type: 'apiKey', in: 'query', name: 'token' } : { type: 'none' }),
@@ -376,6 +401,7 @@
     /** Family id from a catalogue link's protocol or URL, or null when the service is not a data service. */
     function familyForLink(protocol, url) {
       const p = String(protocol || '').toUpperCase(); const u = String(url || '');
+      if (/STAC/.test(p) || /\/stac(\/|$|-)/i.test(u)) return 'stac';
       if (/API-FEATURES|OGC:API|OAPIF/.test(p) || /\/collections(\/|$)/i.test(u)) return 'ogcapi';
       if (/WFS/.test(p) || /service=WFS/i.test(u)) return 'wfs';
       if (/ESRI|ARCGIS/.test(p) || /\/(FeatureServer|MapServer)(\/|$|\?)/i.test(u)) return 'arcgis';

@@ -118,7 +118,7 @@
       }
       function layerItem(ep) {
         const kind = connector.family && connector.family.kind;
-        return item(ep, kind === 'arcgis' ? 'layers' : 'map', ep.description || (kind === 'ogcapi' ? t('geodata.kind.collection') : t('geodata.kind.layer')));
+        return item(ep, kind === 'arcgis' ? 'layers' : 'map', ep.description || (kind === 'ogcapi' || kind === 'stac' ? t('geodata.kind.collection') : t('geodata.kind.layer')));
       }
       function renderList() {
         const all = layers(); const shown = filtered();

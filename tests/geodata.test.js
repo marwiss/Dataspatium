@@ -1,7 +1,7 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Tests for the open geodata families (WFS, OGC API Features, ArcGIS REST) against simulated services: discovery of
+ * Tests for the open geodata families (WFS, OGC API Features, STAC, ArcGIS REST) against simulated services: discovery of
  * layers, the endpoints' parameters, paging, GeoJSON results that open as maps, Bearer keys kept out of the
  * connector, and the mapping from catalogue links to families.
  */
@@ -101,6 +101,32 @@
       assert.equal(t2.rows.length, 3); assert.equal(t2.meta.pages, 2);
       const q = new URL(served[0]);
       assert.deepEqual(['1=1', '*', '4326', 'geojson', 'true', '0', '2'], ['where', 'outFields', 'outSR', 'f', 'returnGeometry', 'resultOffset', 'resultRecordCount'].map((k) => q.searchParams.get(k)), 'query parameters');
+    } finally { for (const id of ids) await connectors.remove(id).catch(() => {}); }
+    return 'ok';
+  });
+
+  test('geodata: a STAC API lists its collections and searches each by area and time, page by page, with the assets\' addresses as columns', async (assert) => {
+    const ids = [];
+    try {
+      const item = (i) => Object.assign(feature(i), { stac_version: '1.0.0', properties: { datetime: '2024-06-0' + i + 'T10:00:00Z', 'eo:cloud_cover': i * 5 }, assets: { visual: { href: BASE + '/stac/data/' + i + '.tif', type: 'image/tiff' } } });
+      serve('tests/geo/stac/collections', () => ({ collections: [{ id: 'sentinel-2', title: 'Sentinel-2', description: 'Satellitbilder' }, { id: 'dem' }] }));
+      serve('tests/geo/stac/search', (u) => (u.searchParams.get('page') === '2'
+        ? { type: 'FeatureCollection', features: [item(3)], links: [] }
+        : { type: 'FeatureCollection', features: [item(1), item(2)], links: [{ rel: 'next', href: BASE + '/stac/search?collections=sentinel-2&page=2' }] }));
+      assert.equal(geodata.familyForLink('STAC', 'https://x/api'), 'stac');
+      assert.equal(geodata.familyForLink('', 'https://x/stac/v1'), 'stac');
+      const r = await geodata.createConnector('stac', { baseUrl: BASE + '/stac/search?collections=x' });
+      ids.push(r.connector.id);
+      assert.equal(r.discoveryError, null, 'discovery ok: ' + r.discoveryError);
+      assert.equal(r.connector.baseUrl, BASE + '/stac', 'the search address is reduced to the API');
+      assert.deepEqual(r.connector.endpoints.map((e) => [e.id, e.name, e.path]), [['collection-sentinel-2', 'Sentinel-2', '/search'], ['collection-dem', 'dem', '/search'], ['collection', t('geodata.generic.collection'), '/search']]);
+      served.length = 0;
+      const table = await runner.fetchTable(r.connector, r.connector.endpoints[0], { bbox: '17,59,19,60', datetime: '2024-06-01T00:00:00Z/..' });
+      assert.deepEqual([table.rows.length, table.meta.pages], [3, 2], 'followed the next link');
+      const q = new URL(served[0]);
+      assert.deepEqual(['collections', 'bbox', 'datetime', 'limit'].map((k) => q.searchParams.get(k)), ['sentinel-2', '17,59,19,60', '2024-06-01T00:00:00Z/..', '100'], 'the search\'s parameters');
+      const col = (name) => table.columns.indexOf(name);
+      assert.ok(col('asset_visual') >= 0 && table.rows[0][col('asset_visual')] === BASE + '/stac/data/1.tif' && col('eo:cloud_cover') >= 0, 'the assets as addresses: ' + table.columns.join(', '));
     } finally { for (const id of ids) await connectors.remove(id).catch(() => {}); }
     return 'ok';
   });

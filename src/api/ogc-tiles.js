@@ -5,8 +5,10 @@
  * every collection, `/collections`, `/tileMatrixSets`), lists a source's tile sets and turns one into a Leaflet address
  * template. The map views draw raster tiles (PNG, JPEG, WebP) in Web Mercator: the tile matrix set WebMercatorQuad (also
  * under its older names) or any set whose definition is the same grid. Vector tiles (Mapbox Vector Tiles) are listed but
- * cannot be drawn, because Leaflet has no renderer for them. Every request goes out after consent "basemaps", asked once
- * per reading of a service (a client), and only on the person's action.
+ * cannot be drawn, because Leaflet has no renderer for them. A WMTS (OGC Web Map Tile Service 1.0) is read the same way from its
+ * capabilities (XML): its layers are the sources, their tile matrix set links the tile sets, and a set in Web Mercator's grid
+ * becomes the same template, from the layer's ResourceURL (REST) or from the GetTile address (KVP). Every request goes out
+ * after consent "basemaps", asked once per reading of a service (a client), and only on the person's action.
  */
 (function () {
   'use strict';
@@ -61,22 +63,119 @@
 
     /**
      * A reading of one service: GETs JSON after consent "basemaps", asked once for this client (one action of the person).
-     * Tests and other callers may pass their own `fetch`.
-     * @param {{fetch?: (url: string, init?: any) => Promise<Response>}} [options]
+     * Tests and other callers may pass their own `fetch`; `perHost` (an address from content, such as a catalogue post) asks
+     * consent for its host (F102 a, F103 a).
+     * @param {{fetch?: (url: string, init?: any) => Promise<Response>, perHost?: boolean}} [options]
      */
     function client(options = {}) {
       let allowed = false;
+      const ask = (url) => consent.require('basemaps', Object.assign({ host: hostOf(url), url }, options.perHost ? { perHost: true } : {}));
       return {
         /** @param {string} url @returns {Promise<any>} */
         async get(url) {
           if (!/^(https?|dataspatium-asset):\/\//i.test(String(url))) throw new Error(t('families.err.url', { field: t('map.tiles.url') }));
-          if (!allowed) { await consent.require('basemaps', { host: hostOf(url), url }); allowed = true; }
+          if (!allowed) { await ask(url); allowed = true; }
           const res = await (options.fetch || globalThis.fetch)(withJson(url), { headers: { Accept: 'application/json, application/geo+json;q=0.9, */*;q=0.5' } });
           if (!res.ok) throw new Error(t('geodata.err.http', { status: res.status }));
           const text = await res.text();
           try { return JSON.parse(text); } catch (_e) { throw new Error(t('map.tiles.err.json')); }
         },
+        /** A document as text (a WMTS's capabilities), after the same consent. @param {string} url @returns {Promise<string>} */
+        async getText(url) {
+          if (!/^(https?|dataspatium-asset):\/\//i.test(String(url))) throw new Error(t('families.err.url', { field: t('map.tiles.url') }));
+          if (!allowed) { await ask(url); allowed = true; }
+          const res = await (options.fetch || globalThis.fetch)(url, { headers: { Accept: 'application/xml, text/xml;q=0.9, */*;q=0.5' } });
+          if (!res.ok) throw new Error(t('geodata.err.http', { status: res.status }));
+          return res.text();
+        },
       };
+    }
+
+    // ---- WMTS ----------------------------------------------------------------------------------------------------
+    /** True for an address of a WMTS: its capabilities document, or an address that names the service. */
+    const isWmts = (input) => /service=wmts|wmts|WMTSCapabilities/i.test(String(input || ''));
+    /** The capabilities address of a WMTS: as given when it asks for them or is a document, else with the KVP request. */
+    function wmtsCapabilities(input) {
+      const s = String(input || '').trim();
+      if (/request=getcapabilities/i.test(s) || /\.xml(\?|#|$)/i.test(s)) return s;
+      try {
+        const u = new URL(s);
+        for (const k of Array.from(u.searchParams.keys())) if (/^(service|request|version)$/i.test(k)) u.searchParams.delete(k);
+        u.searchParams.set('SERVICE', 'WMTS'); u.searchParams.set('REQUEST', 'GetCapabilities'); u.searchParams.set('VERSION', '1.0.0');
+        return u.toString();
+      } catch (_e) { return s + (s.includes('?') ? '&' : '?') + 'SERVICE=WMTS&REQUEST=GetCapabilities&VERSION=1.0.0'; }
+    }
+    const kids = (el, name) => (el ? Array.from(el.children).filter((c) => c.localName === name) : []);
+    const kid = (el, name) => kids(el, name)[0] || null;
+    const textOf = (el, name) => { const k = kid(el, name); return k ? String(k.textContent || '').trim() : ''; };
+    /**
+     * Read a WMTS from its capabilities: {landing, title, attribution, collection: '', sources (one per layer, kind 'map', with
+     * `wmts`), tileMatrixSets: '', wmts: true}. @param {string} input @param {{getText: (url: string) => Promise<string>}} reader
+     */
+    async function wmtsDiscover(input, reader) {
+      const capsUrl = wmtsCapabilities(input);
+      if (!/^(https?|dataspatium-asset):\/\//i.test(capsUrl)) throw new Error(t('families.err.url', { field: t('map.tiles.url') }));
+      const doc = new DOMParser().parseFromString(await reader.getText(capsUrl), 'application/xml');
+      const root = doc.documentElement;
+      if (doc.getElementsByTagName('parsererror').length || !root || root.localName !== 'Capabilities') throw new Error(t('map.tiles.err.wmts'));
+      const contents = kid(root, 'Contents');
+      const sets = new Map();
+      for (const s of kids(contents, 'TileMatrixSet')) {
+        const id = textOf(s, 'Identifier');
+        if (!id) continue;
+        sets.set(id, { id, supportedCRS: textOf(s, 'SupportedCRS'), tileMatrix: kids(s, 'TileMatrix').map((m) => ({
+          identifier: textOf(m, 'Identifier'), scaleDenominator: Number(textOf(m, 'ScaleDenominator')),
+          topLeftCorner: textOf(m, 'TopLeftCorner').split(/\s+/).map(Number), tileWidth: Number(textOf(m, 'TileWidth')) || 256, tileHeight: Number(textOf(m, 'TileHeight')) || 256 })) });
+      }
+      // The GetTile address for KVP requests: the operation's GET address, else the capabilities' own without its query.
+      let getTile = '';
+      for (const op of kids(kid(root, 'OperationsMetadata'), 'Operation')) {
+        if (op.getAttribute('name') !== 'GetTile') continue;
+        const get = op.getElementsByTagNameNS('*', 'Get')[0];
+        if (get) getTile = get.getAttribute('xlink:href') || get.getAttributeNS('http://www.w3.org/1999/xlink', 'href') || '';
+      }
+      if (!getTile) getTile = capsUrl.replace(/[?#].*$/, '');
+      getTile = resolveHref(getTile, capsUrl);
+      const ident = kid(root, 'ServiceIdentification');
+      const provider = kid(root, 'ServiceProvider');
+      const title = textOf(ident, 'Title') || hostOf(capsUrl);
+      const sources = [];
+      for (const l of kids(contents, 'Layer')) {
+        const id = textOf(l, 'Identifier');
+        if (!id) continue;
+        const styles = kids(l, 'Style');
+        const style = styles.find((s) => s.getAttribute('isDefault') === 'true') || styles[0];
+        sources.push({ key: 'wmts:' + id, id, title: textOf(l, 'Title') || id, kind: 'map', url: '', wmts: {
+          layer: id, style: style ? textOf(style, 'Identifier') : 'default', formats: kids(l, 'Format').map((f) => String(f.textContent || '').trim()),
+          links: kids(l, 'TileMatrixSetLink').map((k) => ({ id: textOf(k, 'TileMatrixSet'), limits: kids(kid(k, 'TileMatrixSetLimits'), 'TileMatrixLimits').map((m) => ({ tileMatrix: textOf(m, 'TileMatrix') })) })),
+          resources: kids(l, 'ResourceURL').filter((r) => (r.getAttribute('resourceType') || 'tile') === 'tile').map((r) => ({ href: resolveHref(r.getAttribute('template') || '', capsUrl), type: r.getAttribute('format') || '' })),
+          getTile, sets } });
+      }
+      if (!sources.length) throw new Error(t('map.tiles.err.none'));
+      return { landing: String(input || '').trim(), title, attribution: textOf(provider, 'ProviderName'), collection: '', sources, tileMatrixSets: '', wmts: true };
+    }
+    /** A WMTS layer's tile sets, without a request: each with its template and its Web Mercator levels (null for another grid). */
+    function wmtsTilesets(source) {
+      const w = source.wmts;
+      const format = w.formats.find((f) => RASTER.test(f)) || w.formats[0] || 'image/png';
+      const out = [];
+      for (const link of w.links) {
+        const def = w.sets.get(link.id);
+        if (!def) continue;
+        const levels = webMercatorLevels(def);
+        const rest = w.resources.find((r) => RASTER.test(r.type)) || w.resources.find((r) => !r.type) || null;
+        let items;
+        if (rest && rest.href) items = [{ href: rest.href.replace(/\{TileMatrixSet\}/gi, encodeURIComponent(link.id)).replace(/\{Style\}/gi, encodeURIComponent(w.style)), type: rest.type || format }];
+        else {
+          const q = { SERVICE: 'WMTS', REQUEST: 'GetTile', VERSION: '1.0.0', LAYER: w.layer, STYLE: w.style, TILEMATRIXSET: link.id, FORMAT: format };
+          const base = w.getTile.replace(/[?&]+$/, '');
+          const sep = base.includes('?') ? '&' : '?';
+          items = [{ href: base + sep + Object.entries(q).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&') + '&TILEMATRIX={TileMatrix}&TILEROW={TileRow}&TILECOL={TileCol}', type: format }];
+        }
+        out.push({ id: link.id, title: link.id, kind: 'map', webMercator: !!levels, crs: def.supportedCRS, url: '', tms: '', items, limits: link.limits.length ? link.limits : null, attribution: '', levels, wmts: true });
+      }
+      if (!out.length) throw new Error(t('map.tiles.err.none'));
+      return out.sort((a, b) => Number(b.webMercator) - Number(a.webMercator));
     }
 
     /** The tile set lists a document links to: map (raster) and vector tiles; coverage tiles are data, not pictures. */
@@ -98,9 +197,12 @@
      * @param {{get: (url: string) => Promise<any>}} reader a client()
      */
     async function discover(input, reader) {
+      if (isWmts(input)) return wmtsDiscover(input, reader);
       const { landing, collection } = landingOf(input);
       if (!/^(https?|dataspatium-asset):\/\//i.test(landing)) throw new Error(t('families.err.url', { field: t('map.tiles.url') }));
-      const home = await reader.get(landing);
+      let home;
+      // An address that answers with something other than JSON may be a WMTS whose address does not say so: its capabilities are tried.
+      try { home = await reader.get(landing); } catch (err) { if (err && err.message === t('map.tiles.err.json') && reader.getText) return wmtsDiscover(input, reader); throw err; }
       const title = String((home && home.title) || hostOf(landing));
       const sources = tileLinks(home, landing).map((l) => ({ key: `${l.kind}:`, id: '', title, kind: l.kind, url: l.url }));
       const dataLink = linksOf(home).find((l) => relIs(l, 'data') && l.href);
@@ -143,6 +245,7 @@
      * @param {{url: string, kind: string, title?: string}} source @param {{get: (url: string) => Promise<any>}} reader
      */
     async function tilesets(source, reader) {
+      if (source.wmts) return wmtsTilesets(source);
       const doc = await reader.get(source.url);
       const out = [];
       if (doc && Array.isArray(doc.tilesets)) {
@@ -212,7 +315,7 @@
     async function resolve(set, service, reader) {
       let items = set.items || []; let limits = set.limits; let attribution = set.attribution || '';
       let tmsUrl = set.tms;
-      if (!items.some((i) => RASTER.test(i.type)) && set.url) {
+      if (!items.some((i) => RASTER.test(i.type)) && set.url && !set.wmts) {
         const doc = await reader.get(set.url);
         items = items.concat(itemsOf(doc, set.url));
         limits = limits || doc.tileMatrixSetLimits || null;
@@ -224,7 +327,11 @@
       const raster = items.find((i) => RASTER.test(i.type)) || items.find((i) => !i.type && /\.(png|jpe?g|webp)(\?|$)/i.test(i.href));
       if (!raster) throw new Error(set.kind === 'vector' || items.some((i) => VECTOR.test(i.type) || /\.(mvt|pbf)(\?|$)/i.test(i.href)) ? t('map.tiles.err.vector') : t('map.tiles.err.template'));
       let levels = null;
-      if (WEB_MERCATOR.test(set.id)) levels = new Map(Array.from({ length: 25 }, (_, z) => [String(z), z]));
+      if (set.wmts) {
+        // A WMTS set carries its own levels from the capabilities; another grid cannot be drawn.
+        levels = set.levels;
+        if (!levels) throw new Error(t('map.tiles.err.tms', { tms: set.id || '?' }));
+      } else if (WEB_MERCATOR.test(set.id)) levels = new Map(Array.from({ length: 25 }, (_, z) => [String(z), z]));
       else {
         const def = await reader.get(tmsUrl || `${service.tileMatrixSets}/${encodeURIComponent(set.id)}`).catch(() => null);
         levels = webMercatorLevels(def);
@@ -245,6 +352,6 @@
       return { template, format: raster.type || 'image/png', tileset: set.id, minNativeZoom: Math.min(...zs), maxNativeZoom: Math.max(...zs), attribution: attribution || service.attribution || '' };
     }
 
-    return { REL, WEB_MERCATOR, landingOf, client, discover, tilesets, resolve, webMercatorLevels, matrixPattern, resolveHref };
+    return { REL, WEB_MERCATOR, landingOf, client, discover, tilesets, resolve, webMercatorLevels, matrixPattern, resolveHref, isWmts, wmtsCapabilities };
   });
 })();

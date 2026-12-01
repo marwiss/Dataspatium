@@ -7,11 +7,14 @@
  * per kind of link:
  * - *Lägg till som geodatakälla* for WFS, OGC API Features and ArcGIS REST: the form that adds a geodata source opens in the
  *   workspace with the address filled in (`actions.add`), and the source asks consent for its host (F102 a, F103 a);
+ * - *Hämta lagret* for the same services: the source is added at once (consent for its host), the person picks a layer when it
+ *   has several, and the layer's first page (at most what the service sends in one answer) becomes a dataset (`actions.fetched`);
  * - *Hämta filen* for a download (ZIP, GeoPackage, GeoJSON, GML): fetched by io/url-import with consent for its host and handed
  *   to the import wizard (`actions.open`); an INSPIRE ATOM feed is read first and lists its files (and the feeds of its
  *   datasets), each fetched the same way;
  * - *Visa på kartan* for WMS: the service's layers (GetCapabilities, consent for its host) and the chosen one as a WMS layer on
- *   a small map in the card in OpenLayers (viz/ol-map), the way the map views draw WMS overlays (viz/leaflet wmsLayer, consent per host).
+ *   a small map in the card in OpenLayers (viz/ol-map), the way the map views draw WMS overlays (viz/leaflet wmsLayer, consent per host);
+ *   for WMTS the same with the layer's tiles in Web Mercator (api/ogc-tiles, viz/leaflet tilesLayer).
  * Posts whose access needs a key or an agreement are marked. A service that does not let the browser read it (CORS) is named,
  * with the bridge's text (api.err.nocors) and a way to the bridge (`actions.bridge`). The hit list itself can be fetched as a
  * table from the Ändpunkter tab.
@@ -20,6 +23,8 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('ui/api/geoportal-view', ['ui/base', 'ui/basic', 'ui/overlays', 'api/runner', 'viz/leaflet', 'viz/ol-map'], (base, basic, overlays, runner, leaflet, olMap) => {
+    /** The WMTS reader (api/ogc-tiles) loads with the group 'bearbeta', on the person's first WMTS map. */
+    const tilesApi = () => D.ensure(['bearbeta'], () => D.require('api/ogc-tiles'));
     const { h, t, i18n, replace } = base;
     const ABSTRACT_MAX = 280;
     const SERVICES = [
@@ -74,14 +79,14 @@
     function create(api) {
       const { connector } = api;
       const actions = api.actions || {};
-      const state = { q: '', fetchable: true, rows: null, total: 0, loading: false, error: '', busy: '', problems: new Map(), feeds: new Map(), maps: new Map() };
+      const state = { q: '', fetchable: true, rows: null, total: 0, loading: false, error: '', busy: '', problems: new Map(), feeds: new Map(), maps: new Map(), picks: new Map() };
       const el = h('div', { class: 'dm-stack dm-geoportal' });
       let abort = null;
       const endpointOf = (id) => (connector.endpoints || []).find((e) => e.id === id) || null;
       const endpoint = () => (state.fetchable && endpointOf('fetchable')) || endpointOf('search') || (connector.endpoints || []).find((e) => e.response && e.response.format === 'geonetwork') || (connector.endpoints || [])[0] || null;
       const log = (m, k) => { if (api.log) api.log(m, k); };
       /** What the post links to that the app can fetch. */
-      const fetchable = (rec) => SERVICES.some((s) => rec[s.column]) || !!(rec.nedladdning || rec.atom || rec.wms);
+      const fetchable = (rec) => SERVICES.some((s) => rec[s.column]) || !!(rec.nedladdning || rec.atom || rec.wms || rec.wmts);
 
       async function search() {
         const ep = endpoint();
@@ -89,7 +94,7 @@
         if (!ep || !q || state.loading) return;
         if (abort) abort.abort();
         abort = new AbortController();
-        state.loading = true; state.error = ''; state.rows = null; state.problems.clear(); state.feeds.clear(); closeMaps(); render();
+        state.loading = true; state.error = ''; state.rows = null; state.problems.clear(); state.feeds.clear(); state.picks.clear(); closeMaps(); render();
         try {
           const table = await runner.fetchTable(connector, ep, { q }, { signal: abort.signal, firstPageOnly: true });
           let rows = table.rows.map((r) => { const o = {}; table.columns.forEach((c, i) => { o[c] = r[i]; }); return o; });
@@ -122,6 +127,55 @@
           .catch((err) => overlays.toast.show(String((err && err.message) || err), { kind: 'error' }));
       }
 
+      /**
+       * A post's service straight into a dataset: the source is added (consent for its host, as the form would), and a service with
+       * one layer is fetched at once; with several the card lets the person pick one first.
+       */
+      async function fetchLayer(rec, svc) {
+        const url = String(rec[svc.column] || '');
+        if (!url || state.busy) return;
+        state.busy = rec.id + ':fetch'; state.problems.delete(rec.id); render();
+        try {
+          const geodata = await D.ensure(['families'], () => D.require('api/families/geodata'));
+          const { connector: made, discoveryError } = await geodata.createConnector(svc.family, { baseUrl: url }, { perHost: true });
+          if (api.onConnector) api.onConnector(made);
+          const layers = geodata.layerEndpoints(made);
+          if (!layers.length) throw new Error(discoveryError || t('geodata.err.nolayers'));
+          if (layers.length > 1) { state.picks.set(rec.id, { connector: made, layers, chosen: layers[0].id }); state.busy = ''; render(); return; }
+          state.busy = ''; await fetchInto(rec, made, layers[0]);
+          return;
+        } catch (err) {
+          if (!(err && err.name === 'ConsentError')) problem(rec, url, err);
+        }
+        state.busy = ''; render();
+      }
+      /** The chosen layer's first page as a dataset. */
+      async function fetchInto(rec, made, ep) {
+        if (state.busy) return;
+        state.busy = rec.id + ':fetch'; state.problems.delete(rec.id); render();
+        try {
+          const table = await runner.fetchTable(made, ep, {}, { firstPageOnly: true });
+          const meta = await runner.toDataset(table, { name: ep.name || rec.titel || made.name, source: runner.describeSource(made, ep, {}, table) });
+          state.picks.delete(rec.id);
+          const more = !!(table.meta && (table.meta.truncated || table.meta.hasMore));
+          overlays.toast.show(t(more ? 'geoportal.fetched.more' : 'geoportal.fetched', { n: i18n.formatNumber(table.rows.length), name: meta.name }), { kind: 'ok' });
+          log(t('geoportal.fetched', { n: i18n.formatNumber(table.rows.length), name: meta.name }), 'ok');
+          if (actions.fetched) actions.fetched(meta);
+        } catch (err) {
+          if (!(err && err.name === 'ConsentError')) problem(rec, String(made.baseUrl || ''), err);
+        }
+        state.busy = ''; render();
+      }
+      function pickBlock(rec, pick) {
+        const sel = /** @type {any} */ (h('dm-select', { label: t('geoportal.fetch.layer'), inline: true, 'data-geoportal-layer': '' }));
+        sel.options = pick.layers.map((e) => ({ value: e.id, label: e.name }));
+        sel.value = pick.chosen;
+        sel.addEventListener('change', () => { pick.chosen = sel.value; });
+        return h('div', { class: 'dm-row-end', 'data-geoportal-pick': rec.id }, sel,
+          basic.button({ label: t('geoportal.fetch.go'), icon: 'download', size: 'sm', title: t('geoportal.fetch.go.hint'), loading: busyAt(rec.id + ':fetch'), 'data-geoportal-fetch-go': '',
+            onClick: () => fetchInto(rec, pick.connector, pick.layers.find((e) => e.id === pick.chosen) || pick.layers[0]) }));
+      }
+
       /** Fetch a file (consent for its host) and hand it to the import wizard. */
       async function download(rec, url) {
         if (state.busy) return;
@@ -150,14 +204,21 @@
         state.busy = ''; render();
       }
 
-      /** The WMS service's layers (consent for its host), then the first one on a small map in the card. */
+      /** The WMS service's layers (a WMTS's when the post has no WMS; consent for its host), then the first one on a small map in the card. */
       async function showMap(rec) {
-        const url = String(rec.wms || '');
+        const wmts = !rec.wms && !!rec.wmts;
+        const url = String(rec.wms || rec.wmts || '');
         if (!url || state.busy) return;
         state.busy = rec.id + ':map'; state.problems.delete(rec.id); render();
         try {
-          const layers = await leaflet.wmsLayers(url, { perHost: true });
-          const entry = { url, layers, layer: layers[0].id, handle: null, el: h('div', { class: 'dm-geoportal-map', 'data-geoportal-map': rec.id }) };
+          let layers; let reader = null; let service = null;
+          if (wmts) {
+            const ogcTiles = await tilesApi();
+            reader = ogcTiles.client({ perHost: true });
+            service = await ogcTiles.discover(ogcTiles.isWmts(url) ? url : ogcTiles.wmtsCapabilities(url), reader);
+            layers = service.sources.map((s) => ({ id: s.id, name: s.title, source: s }));
+          } else layers = await leaflet.wmsLayers(url, { perHost: true });
+          const entry = { url, layers, layer: layers[0].id, handle: null, wmts, reader, service, el: h('div', { class: 'dm-geoportal-map', 'data-geoportal-map': rec.id }) };
           const old = state.maps.get(rec.id);
           if (old && old.handle) old.handle.finalize();
           state.maps.set(rec.id, entry);
@@ -172,8 +233,18 @@
       /** Draw the chosen layer of a post's WMS over the counties (bundled, nothing fetched for them). */
       async function drawMap(rec, entry) {
         if (entry.handle) { entry.handle.finalize(); entry.handle = null; }
-        const name = (entry.layers.find((l) => l.id === entry.layer) || {}).name || entry.layer;
-        const layers = [leaflet.wmsLayer({ url: entry.url, layers: entry.layer, transparent: true }, name)];
+        const chosen = entry.layers.find((l) => l.id === entry.layer) || {};
+        const name = chosen.name || entry.layer;
+        let layers;
+        if (entry.wmts) {
+          // The layer's first tile set in Web Mercator; one the map cannot draw says why.
+          try {
+            const ogcTiles = await tilesApi();
+            const sets = await ogcTiles.tilesets(chosen.source, entry.reader);
+            const r = await ogcTiles.resolve(sets[0], entry.service, entry.reader);
+            layers = [leaflet.tilesLayer({ template: r.template, minNativeZoom: r.minNativeZoom, maxNativeZoom: r.maxNativeZoom, attribution: r.attribution, url: entry.url, collection: entry.layer, title: name }, name)];
+          } catch (err) { problem(rec, entry.url, err); render(); return; }
+        } else layers = [leaflet.wmsLayer({ url: entry.url, layers: entry.layer, transparent: true }, name)];
         const lan = leaflet.boundaryLayer('lan');
         if (lan) layers.push(Object.assign(lan, { style: Object.assign({}, lan.style, { fillOpacity: 0 }) }));
         // The address came from the catalogue: the map asks for its host (viz/leaflet `received`), not for background maps at large.
@@ -212,14 +283,19 @@
         const abstract = String(rec.beskrivning || '');
         const buttons = [];
         for (const svc of SERVICES) if (rec[svc.column]) buttons.push(basic.button({ label: t(svc.key), icon: 'plus', size: 'sm', variant: buttons.length ? 'default' : 'primary', title: t('geoportal.add.hint', { url: String(rec[svc.column]) }), 'data-geoportal-add': svc.family, onClick: () => add(rec, svc) }));
+        // The first service the post has, fetched straight into a dataset.
+        const direct = SERVICES.find((svc) => rec[svc.column]);
+        if (direct) buttons.push(basic.button({ label: t('geoportal.fetch'), icon: 'download', size: 'sm', title: t('geoportal.fetch.hint', { url: String(rec[direct.column]) }), 'data-geoportal-fetch': direct.family, loading: busyAt(rec.id + ':fetch'), onClick: () => fetchLayer(rec, direct) }));
         if (rec.nedladdning) buttons.push(basic.button({ label: t('geoportal.download'), icon: 'download', size: 'sm', title: t('geoportal.download.hint', { url: String(rec.nedladdning) }), 'data-geoportal-download': '', loading: busyAt(rec.id + ':file:' + rec.nedladdning), onClick: () => download(rec, String(rec.nedladdning)) }));
         if (rec.atom) buttons.push(basic.button({ label: t('geoportal.download'), icon: 'download', size: 'sm', title: t('geoportal.atom.hint', { url: String(rec.atom) }), 'data-geoportal-atom': '', loading: busyAt(rec.id + ':feed:' + rec.atom), onClick: () => openFeed(rec, String(rec.atom)) }));
         if (rec.wms) buttons.push(basic.button({ label: t('geoportal.map'), icon: 'map', size: 'sm', title: t('geoportal.map.hint', { url: String(rec.wms) }), 'data-geoportal-map-button': '', loading: busyAt(rec.id + ':map'), onClick: () => showMap(rec) }));
         if (rec.wms) buttons.push(basic.button({ label: t('geoportal.copy.wms'), icon: 'copy', size: 'sm', variant: 'ghost', title: t('geoportal.copy.wms.hint'), onClick: () => copy(rec.wms) }));
+        if (!rec.wms && rec.wmts) buttons.push(basic.button({ label: t('geoportal.map'), icon: 'map', size: 'sm', title: t('geoportal.map.hint', { url: String(rec.wmts) }), 'data-geoportal-map-button': 'wmts', loading: busyAt(rec.id + ':map'), onClick: () => showMap(rec) }));
         if (rec.metadata) buttons.push(basic.button({ label: t('geoportal.metadata'), icon: 'external-link', size: 'sm', variant: 'ghost', title: t('geoportal.metadata.hint'), onClick: () => open(rec.metadata) }));
         let links = [];
         try { links = rec.lankar ? JSON.parse(String(rec.lankar)) : []; } catch (_e) { links = []; }
-        const known = new Set([rec.wfs, rec.ogc_api, rec.arcgis, rec.wms, rec.nedladdning, rec.atom].filter(Boolean).map(String));
+        const known = new Set([rec.wfs, rec.ogc_api, rec.arcgis, rec.wms, rec.wmts, rec.nedladdning, rec.atom].filter(Boolean).map(String));
+        const pick = state.picks.get(rec.id);
         const other = links.filter((l) => l && l.url && !known.has(String(l.url)));
         const trouble = state.problems.get(rec.id);
         const feed = state.feeds.get(rec.id);
@@ -234,6 +310,7 @@
           buttons.length ? h('div', { class: 'dm-row-wrap' }, buttons) : h('p', { class: 'dm-help dm-xs', text: t('geoportal.noservice') }),
           trouble ? h('div', { class: 'dm-stack-sm', 'data-geoportal-problem': '' }, h('p', { class: 'dm-error dm-small', text: trouble.text }),
             trouble.bridge && actions.bridge ? h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('geoportal.bridge'), icon: 'hard-drive', size: 'sm', title: t('bridge.hint'), onClick: () => actions.bridge() })) : null) : null,
+          pick ? pickBlock(rec, pick) : null,
           feed ? feedList(rec, feed) : null,
           map ? mapBlock(rec, map) : null,
           other.length ? h('details', { class: 'dm-more' }, h('summary', { text: t('geoportal.links', { n: other.length }) }), h('ul', { class: 'dm-geoportal-links' }, other.slice(0, 20).map((l) => h('li', null, l.protocol ? h('span', { class: 'dm-muted dm-xs', text: String(l.protocol) + ' ' }) : null, h('a', { href: String(l.url), target: '_blank', rel: 'noopener', class: 'dm-break', text: String(l.name || l.url) }))))) : null);
