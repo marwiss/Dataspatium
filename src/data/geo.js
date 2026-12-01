@@ -207,20 +207,41 @@
       const m = /(\d{4,5})\s*$/.exec(String(crs).trim());
       return m ? Number(m[1]) : null;
     }
+    /**
+     * The Nordic compound systems (a plan system with a height system, one EPSG code) and their plan system: SWEREF 99 with
+     * RH 2000 (5845 TM, 5846–5857 the local zones in the order of 3007–3018), ETRS89 / UTM with NN2000 (5972–5975, Norway) and with
+     * DVR90 (7416, 7417, Denmark). The heights need no conversion: they are already in the height system the code names.
+     */
+    const COMPOUND = { 5845: [3006, 5613], 5972: [25832, 5941], 5973: [25833, 5941], 5974: [25834, 5941], 5975: [25835, 5941], 7416: [25832, 5799], 7417: [25833, 5799] };
+    for (let i = 0; i < 12; i++) COMPOUND[5846 + i] = [3007 + i, 5613];
+    /** The parts of OGC's compound URL (CityJSON 2.0: ".../def/crs-compound?1=<plan system>&2=<height system>"), or null. */
+    function compoundParts(s) {
+      if (!/crs-compound/i.test(s)) return null;
+      const part = (k) => { const m = new RegExp('[?&]' + k + '=([^&]+)').exec(s); try { return m ? decodeURIComponent(m[1]) : ''; } catch (_e) { return m ? m[1] : ''; } };
+      return { plan: part('1'), height: part('2') };
+    }
     /** True when a CRS text names nothing: empty, or GeoPackage's undefined systems ("Undefined Cartesian SRS"). */
     const unnamed = (crs) => crs === null || crs === undefined || /^\s*(undefined\b.*)?$/i.test(String(crs));
     /**
      * EPSG code of a coordinate system given as a number, an EPSG text or URN ("EPSG:3007", "urn:ogc:def:crs:EPSG::3007",
      * "http://www.opengis.net/def/crs/EPSG/0/3007"), OGC's CRS84, or a name as GeoPackage files, .prj files and GIS programs
      * write it ("SWEREF99 TM", "SWEREF99_15_00", "RT90 2.5 gon V", "ETRS_1989_UTM_Zone_33N", "ETRS89 / TM35FIN(E,N)",
-     * "ISN93 / Lambert 1993", "WGS 84"); null when it names nothing the app recognises.
+     * "ISN93 / Lambert 1993", "WGS 84"); null when it names nothing the app recognises. A compound system with heights (EPSG:5845,
+     * OGC's crs-compound URL) gives its plan system's code: the coordinates are converted by it and the heights kept.
      * @param {any} crs
      * @returns {number|null}
      */
     function crsCode(crs) {
+      const code = rawCode(crs);
+      return code && COMPOUND[code] ? COMPOUND[code][0] : code;
+    }
+    /** The code as written, a compound system's own. @param {any} crs @returns {number|null} */
+    function rawCode(crs) {
       if (unnamed(crs)) return null;
       if (typeof crs === 'number') return crs;
       const s = String(crs).trim();
+      const parts = compoundParts(s);
+      if (parts) return parts.plan ? crsCode(parts.plan) : null;
       const coded = /(?:^|epsg\D{0,4}|\/epsg\/\d+\/)(\d{4,5})\s*$/i.exec(s);
       if (coded) return Number(coded[1]);
       const n = s.toLowerCase().replace(/[_\s]+/g, ' ');
@@ -248,8 +269,25 @@
      * @param {any} crs
      */
     function crsUnknown(crs) { return !unnamed(crs) && !supported(crsCode(crs)); }
-    /** The usual name of a coordinate system the app reads ("SWEREF 99 TM", "SWEREF 99 15 00", "ETRS89 / UTM 33N"), or ''. */
+    /**
+     * The height system of a compound system ("RH 2000" for EPSG:5845 or a crs-compound URL with EPSG:5613), or ''.
+     * @param {any} crs
+     */
+    function compoundHeight(crs) {
+      if (unnamed(crs)) return '';
+      const parts = typeof crs === 'string' ? compoundParts(crs.trim()) : null;
+      if (parts) return parts.height ? heightLabel(parts.height) : '';
+      const raw = rawCode(crs);
+      return raw && COMPOUND[raw] ? HEIGHT_SYSTEMS[COMPOUND[raw][1]] : '';
+    }
+    /** The usual name of a coordinate system the app reads ("SWEREF 99 TM", "SWEREF 99 15 00", "ETRS89 / UTM 33N"), with its heights when compound ("SWEREF 99 TM + RH 2000"), or ''. */
     function crsLabel(crs) {
+      const plan = planLabel(crs);
+      const height = plan ? compoundHeight(crs) : '';
+      return height ? plan + ' + ' + height : plan;
+    }
+    /** The name of the plan system alone. @param {any} crs */
+    function planLabel(crs) {
       const code = crsCode(crs);
       if (code === 3006) return 'SWEREF 99 TM';
       if (code && SWEREF_ZONES[code]) { const lon0 = SWEREF_ZONES[code].lon0; return `SWEREF 99 ${String(Math.floor(lon0)).padStart(2, '0')} ${String(Math.round((lon0 % 1) * 60)).padStart(2, '0')}`; }
@@ -268,7 +306,8 @@
     function crsText(crs) {
       if (unnamed(crs)) return '';
       const label = crsLabel(crs);
-      return label ? `${label} (EPSG:${crsCode(crs)})` : String(crs).trim();
+      const raw = rawCode(crs);
+      return label ? `${label} (EPSG:${raw && COMPOUND[raw] ? raw : crsCode(crs)})` : String(crs).trim();
     }
     /**
      * The proj4 definition of a projected system the app reads, from the same parameters as its own conversion (so that a map
@@ -358,6 +397,6 @@
       return [(x / R) / DEG, Math.atan(Math.sinh(y / R)) / DEG];
     }
 
-    return { SWEREF_ZONES, TM_ZONES, ISN93, SYSTEMS, HEIGHT_SYSTEMS, swerefZone, epsgOf, crsCode, crsUnknown, crsLabel, crsText, crsOfMeta, proj4Def, heightLabel, knownCrs, parseGeometry, wktToGeoJson, firstCoordinate, isProjected, bounds, swerefToWgs84, wgs84ToSweref, tmToWgs84, lccToWgs84, mercatorToWgs84, mapCoordinates, toWgs84 };
+    return { SWEREF_ZONES, TM_ZONES, ISN93, SYSTEMS, HEIGHT_SYSTEMS, COMPOUND, swerefZone, epsgOf, crsCode, compoundHeight, crsUnknown, crsLabel, crsText, crsOfMeta, proj4Def, heightLabel, knownCrs, parseGeometry, wktToGeoJson, firstCoordinate, isProjected, bounds, swerefToWgs84, wgs84ToSweref, tmToWgs84, lccToWgs84, mercatorToWgs84, mapCoordinates, toWgs84 };
   });
 })();

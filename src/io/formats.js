@@ -48,6 +48,7 @@
       { id: 'landxml', name: 'LandXML', ext: ['xml', 'landxml'], group: 'geo', kind: 'table', importer: 'landxml', text: true, content: true },
       { id: 'citygml', name: 'CityGML', ext: ['gml', 'xml'], group: 'geo', kind: 'table', importer: 'citygml', text: true, content: true },
       { id: 'cityjson', name: 'CityJSON', ext: ['json'], group: 'geo', kind: 'table', importer: 'cityjson', text: true, content: true },
+      { id: 'cityjsonseq', name: 'CityJSONSeq', ext: ['jsonl'], group: 'geo', kind: 'table', importer: 'cityjson', content: true },
       { id: 'osm', name: 'OpenStreetMap XML', ext: ['osm'], group: 'geo', kind: 'table', importer: 'osm', text: true },
       { id: 'mif', nameKey: 'import.formats.mif', ext: ['mif'], parts: ['mid'], group: 'geo', kind: 'table', importer: 'mif' },
       { id: 'fgb', name: 'FlatGeobuf', ext: ['fgb'], group: 'geo', kind: 'table', importer: 'fgb' },

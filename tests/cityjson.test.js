@@ -4,7 +4,8 @@
  * Tests for CityJSON as a map layer (io/importers/cityjson, PLAN 12 c) on a small hand-written CityJSON 2.0 file in SWEREF 99 TM:
  * a box-shaped building (its lowest surface), a building whose GroundSurface is smaller than its roof (the semantics decide), a
  * terrain of four triangles (the convex hull), a lamp post (a point) and a building part without geometry. The transform is
- * applied, the system comes from metadata.referenceSystem and is kept with the dataset, a .json file is recognised by its
+ * applied, the system comes from metadata.referenceSystem (a compound one with RH 2000 too) and is kept with the dataset, a
+ * CityJSONSeq is joined into one model, a .json file is recognised by its
  * contents, and a CityJSON 1.0 file in a system the app cannot convert is said to be so.
  */
 (function () {
@@ -162,6 +163,41 @@
     const out = await D.require('io/export').exportDataset(low.id, 'model-original');
     assert.equal(out.filename, 'kvarter3d.city.json');
     draw.clearCache();
+    return 'ok';
+  });
+
+  test('cityjson: a compound system with RH 2000 (EPSG:5845 and OGC\'s compound URL) and a CityJSONSeq of features with their own vertices', async (assert) => {
+    // The compound codes: the plan system converts, the heights stay; the label says both.
+    assert.deepEqual([geo.crsCode('EPSG:5845'), geo.crsCode('EPSG:5850'), geo.crsCode('https://www.opengis.net/def/crs/EPSG/0/5973'), geo.crsCode('EPSG:7416')], [3006, 3011, 25833, 25832], 'the plan systems');
+    const url = 'https://www.opengis.net/def/crs-compound?1=https://www.opengis.net/def/crs/EPSG/0/3006&2=https://www.opengis.net/def/crs/EPSG/0/5613';
+    assert.deepEqual([geo.crsCode(url), geo.crsLabel(url), geo.crsLabel('EPSG:5845'), geo.crsText('EPSG:5845'), geo.crsUnknown('EPSG:5845')], [3006, 'SWEREF 99 TM + RH 2000', 'SWEREF 99 TM + RH 2000', 'SWEREF 99 TM + RH 2000 (EPSG:5845)', false], 'the compound URL and its name');
+    const ll = geo.toWgs84({ type: 'Point', coordinates: [674000, 6580000, 12] }, 'EPSG:5845');
+    const tm = geo.toWgs84({ type: 'Point', coordinates: [674000, 6580000, 12] }, 'EPSG:3006');
+    assert.deepEqual(ll.coordinates, tm.coordinates, 'converted as SWEREF 99 TM');
+    const compound = Object.assign({}, CITY, { metadata: { referenceSystem: url } });
+    assert.equal(cityjson.tableOf(compound).crs, 'EPSG:5845', 'the URL\'s two parts as the compound code');
+    const other = Object.assign({}, CITY, { metadata: { referenceSystem: 'https://www.opengis.net/def/crs-compound?1=https://www.opengis.net/def/crs/EPSG/0/3006&2=https://www.opengis.net/def/crs/EPSG/0/5718' } });
+    assert.ok(/crs-compound/.test(cityjson.tableOf(other).crs) && geo.crsCode(cityjson.tableOf(other).crs) === 3006 && geo.crsLabel(cityjson.tableOf(other).crs) === 'SWEREF 99 TM + RH 70', 'a pair without a code of its own stays the URL');
+    // A sequence: the first line's transform and system, then a feature per line with vertices from 0.
+    const head = { type: 'CityJSON', version: '2.0', transform: CITY.transform, metadata: { referenceSystem: 'https://www.opengis.net/def/crs/EPSG/0/5845' }, CityObjects: {}, vertices: [] };
+    const f1 = { type: 'CityJSONFeature', id: 'b1', CityObjects: { b1: CITY.CityObjects.b1, 'b1-p1': CITY.CityObjects['b1-p1'] }, vertices: CITY.vertices.slice(0, 8) };
+    const f2 = { type: 'CityJSONFeature', id: 'b2', CityObjects: { b2: { type: 'Building', attributes: { roofType: 'flat' }, geometry: [{ type: 'MultiSurface', lod: '2.0', boundaries: [[[0, 3, 2, 1]], [[4, 5, 6, 7]]], semantics: CITY.CityObjects.b2.geometry[0].semantics }] } }, vertices: CITY.vertices.slice(8, 16) };
+    const seq = [head, f1, f2].map((o) => JSON.stringify(o)).join('\n') + '\n';
+    const joined = cityjson.joinSeq(seq);
+    assert.deepEqual([Object.keys(joined.CityObjects), joined.vertices.length, joined.CityObjects.b2.geometry[0].boundaries[0][0]], [['b1', 'b1-p1', 'b2'], 16, [8, 11, 10, 9]], 'the features joined, the second\'s vertices moved by the first\'s');
+    const whole = cityjson.tableOf(CITY);
+    const both = cityjson.tableOf(joined);
+    const g = (tb, id) => tb.rows.find((r) => r[0] === id)[tb.columns.indexOf('geometry')];
+    assert.ok(g(both, 'b2') === g(whole, 'b2') && g(both, 'b1') === g(whole, 'b1'), 'the same footprints as in one file');
+    for (const name of ['kvarter.city.jsonl', 'kvarter.jsonl']) {
+      const p = await importer.preview(new File([seq], name), {});
+      assert.deepEqual([p.importer, p.totalRows, p.crs, p.crsUnknown || ''], ['cityjson', 3, 'EPSG:5845', ''], name + ': a sequence, drawn on the map');
+    }
+    const meta = await importer.run(new File([seq], 'kvarter.city.jsonl'), {}, null, 'Sekvens');
+    created.push(meta.id);
+    assert.equal(geo.crsOfMeta(await datasets.get(meta.id)), 'EPSG:5845', 'the compound system kept with the dataset');
+    const lines = await importer.preview(new File(['{"a": 1}\n{"a": 2}\n'], 'rader.jsonl'), {});
+    assert.equal(lines.importer, 'json', 'JSON Lines that are no sequence stay JSON Lines');
     return 'ok';
   });
 

@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * CityJSON 1.1 and 2.0 (3D city models: `.city.json`, or `.json` with `"type": "CityJSON"`, which io/import-pipeline finds in
- * the head) as a map layer (PLAN 12 c). Each CityObject becomes a row with its id, type, parents and attributes, the LoD of the
+ * the head), and CityJSONSeq (`.city.jsonl`, or `.jsonl` whose first line is a CityJSON object: that line's metadata and
+ * transform, then one CityJSONFeature per line with its own vertices, joined here into one city model), as a map layer (PLAN 12 c). Each CityObject becomes a row with its id, type, parents and attributes, the LoD of the
  * geometry read (the lowest LoD with surfaces), its lowest and highest height (`z_min`, `z_max`) and a footprint on the ground
  * as GeoJSON: the surfaces marked GroundSurface, else the lowest surface that is not vertical when it covers at least half of
  * the object's extent, else the convex hull of its vertices. The `transform` (scale and translate) is applied, and the system of
- * `metadata.referenceSystem` (an EPSG URL or URN) is kept as the dataset's, as the GeoJSON and GML importers keep theirs, so
- * that the map converts the coordinates. With `options.model` (Inhämta's switch) the file becomes a model dataset in 3D instead
+ * `metadata.referenceSystem` (an EPSG URL or URN, or OGC's crs-compound URL) is kept as the dataset's, as the GeoJSON and GML
+ * importers keep theirs, so that the map converts the coordinates; a compound system with heights (EPSG:5845 SWEREF 99 TM +
+ * RH 2000, or the URL's two parts) keeps its code, the map converts by its plan system (data/geo.crsCode) and the heights stay. With `options.model` (Inhämta's switch) the file becomes a model dataset in 3D instead
  * (data/mesh-model): an element per CityObject with its surfaces at the level of detail chosen (`options.lod`, the highest by
  * default; an object without it gets the nearest below, else above), triangulated with their holes and coloured by their
  * semantic surfaces, templates placed, and the attributes as properties. Textures and materials are not read.
@@ -15,8 +17,10 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/importers/cityjson', ['data/encoding', 'data/model', 'data/mesh-model'], (encoding, model, mesh) => {
+  D.define('io/importers/cityjson', ['data/encoding', 'data/model', 'data/mesh-model', 'data/geo'], (encoding, model, mesh, geo) => {
     const EXT = /\.city\.json$/i;
+    /** A CityJSONSeq file: one JSON object per line. */
+    const SEQ = /\.city\.jsonl$/i;
     /** The row's own columns, before and after the attributes; an attribute with one of these names is `attributes.<name>`. */
     const HEAD = ['id', 'type', 'parents', 'lod', 'z_min', 'z_max'];
     const TAIL = ['geometry_type', 'geometry'];
@@ -25,15 +29,51 @@
     const cache = new WeakMap();
 
     /** @param {File} file */
-    function detect(file) { return EXT.test(file.name); }
-    /** Whether the start of a JSON text is a CityJSON file (not a CityJSONFeature of a sequence). @param {string} head */
+    function detect(file) { return EXT.test(file.name) || SEQ.test(file.name); }
+    /** Whether the start of a JSON text is a CityJSON file or the first line of a CityJSONSeq. @param {string} head */
     const sniff = (head) => /"type"\s*:\s*"CityJSON"/.test(head);
+
+    /**
+     * A CityJSONSeq text as one CityJSON object: the first line's metadata, transform and templates, and each CityJSONFeature's
+     * objects with its vertices appended and its boundaries moved by as many (the vertices of a feature are its own, numbered from
+     * 0, and share the first line's transform). Null when the text is not a sequence. @param {string} text
+     */
+    function joinSeq(text) {
+      const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      if (lines.length < 2) return null;
+      let head;
+      try { head = JSON.parse(lines[0]); } catch (_e) { return null; }
+      if (!head || head.type !== 'CityJSON') return null;
+      let second;
+      try { second = JSON.parse(lines[1]); } catch (_e) { return null; }
+      if (!second || second.type !== 'CityJSONFeature') return null;
+      const out = Object.assign({}, head, { CityObjects: Object.assign({}, head.CityObjects || {}), vertices: (head.vertices || []).slice() });
+      const shift = (b, n) => (Array.isArray(b) ? b.map((x) => shift(x, n)) : Number.isInteger(b) ? b + n : b);
+      for (let i = 1; i < lines.length; i++) {
+        let f;
+        try { f = i === 1 ? second : JSON.parse(lines[i]); } catch (_e) { throw new Error(D.t('import.err.cityjson')); }
+        if (!f || f.type !== 'CityJSONFeature' || !f.CityObjects) continue;
+        const n = out.vertices.length;
+        for (const v of f.vertices || []) out.vertices.push(v);
+        for (const [id, o] of Object.entries(f.CityObjects)) {
+          if (!o || typeof o !== 'object') continue;
+          out.CityObjects[id] = Array.isArray(o.geometry) ? Object.assign({}, o, { geometry: o.geometry.map((g) => (g && g.boundaries ? Object.assign({}, g, { boundaries: shift(g.boundaries, n) }) : g)) }) : o;
+        }
+      }
+      return out;
+    }
 
     /** The system of `metadata.referenceSystem` as "EPSG:<code>" (an OGC URL, or CityJSON 1.0's URN), else the text, or ''. */
     function crsOf(cj) {
       const ref = cj.metadata && cj.metadata.referenceSystem;
       if (!ref) return '';
       const s = String(ref).trim();
+      // OGC's compound URL: a Nordic compound code when the two parts make one (SWEREF 99 TM + RH 2000 is EPSG:5845), else the URL.
+      if (/crs-compound/i.test(s)) {
+        const plan = geo.crsCode(s); const height = geo.compoundHeight(s);
+        const code = Object.keys(geo.COMPOUND).find((k) => geo.COMPOUND[k][0] === plan && geo.HEIGHT_SYSTEMS[geo.COMPOUND[k][1]] === height);
+        return code ? 'EPSG:' + code : s;
+      }
       const m = /\/EPSG\/[\d.]+\/(\d+)$/i.exec(s) || /EPSG:[\d.]*:(\d+)$/i.exec(s);
       return m ? 'EPSG:' + m[1] : s;
     }
@@ -239,8 +279,9 @@
       if (!p) {
         p = (async () => {
           const { text } = await encoding.readText(file);
-          let cj;
-          try { cj = JSON.parse(text.replace(/^﻿/, '')); } catch (_e) { throw new Error(D.t('import.err.cityjson')); }
+          const clean = text.replace(/^﻿/, '');
+          let cj = SEQ.test(file.name) || /\.jsonl$/i.test(file.name) ? joinSeq(clean) : null;
+          if (!cj) try { cj = JSON.parse(clean); } catch (_e) { cj = joinSeq(clean); if (!cj) throw new Error(D.t('import.err.cityjson')); }
           return Object.assign(tableOf(cj), { cj });
         })();
         cache.set(file, p);
@@ -275,13 +316,13 @@
       const t = await read(file);
       const m = modelOf(t.cj, options.lod);
       return mesh.create({
-        name: name || String(file.name || 'CityJSON').replace(/(\.city)?\.json$/i, ''), format: 'cityjson', schema: schemaOf(t), fileName: file.name,
+        name: name || String(file.name || 'CityJSON').replace(/(\.city)?\.jsonl?$/i, ''), format: 'cityjson', schema: schemaOf(t), fileName: file.name,
         bytes: new Uint8Array(await file.arrayBuffer()), type: 'application/city+json', parts: m.parts, rows: m.rows, properties: m.properties, up: 'z',
         facts: Object.assign({ lod: m.lod, lods: m.lods, units: { LENGTHUNIT: 'metre' } }, t.crs ? { crs: t.crs } : {}),
         source: { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: 'cityjson' },
       });
     }
 
-    return { id: 'cityjson', detect, sniff, preview, parse, importFile, tableOf, footprint, modelOf, lodsOf, modelAbleOf };
+    return { id: 'cityjson', detect, sniff, preview, parse, importFile, tableOf, joinSeq, footprint, modelOf, lodsOf, modelAbleOf };
   });
 })();
