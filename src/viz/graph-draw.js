@@ -12,10 +12,10 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/graph-draw', ['data/graph', 'data/datasets', 'viz/export'], (graph, datasets, vizExport) => {
+  D.define('viz/graph-draw', ['data/graph', 'data/datasets', 'viz/export', 'viz/forceatlas2'], (graph, datasets, vizExport, fa2) => {
     const CY_SCRIPTS = ['vendor/cytoscape/cytoscape.min.js', 'vendor/layout-base/layout-base.js', 'vendor/cose-base/cose-base.js', 'vendor/cytoscape-fcose/cytoscape-fcose.js', 'vendor/cytoscape-dagre/cytoscape-dagre.js', 'vendor/cytoscape-expand-collapse/cytoscape-expand-collapse.js'];
     const SIGMA_SCRIPTS = ['vendor/graphology/graphology.umd.min.js', 'vendor/sigma/sigma.min.js'];
-    const LAYOUTS = ['fcose', 'dagre', 'grid', 'circle', 'concentric'];
+    const LAYOUTS = ['fcose', 'forceatlas2', 'dagre', 'grid', 'circle', 'concentric'];
     const MODES = ['overview', 'focus', 'whole'];
     const FOCUS_LIMIT = 2000;
     let cyLoading = null; let sigmaLoading = null;
@@ -34,6 +34,8 @@
           if (globalThis.cytoscapeFcose) cy.use(globalThis.cytoscapeFcose);
           if (globalThis.cytoscapeDagre) cy.use(globalThis.cytoscapeDagre);
           if (globalThis.cytoscapeExpandCollapse) cy.use(globalThis.cytoscapeExpandCollapse);
+          // ForceAtlas2 is the app's own (viz/forceatlas2), registered as a layout of its own.
+          fa2.register(cy);
           cy.__dmReady = true;
           return cy;
         }).catch((err) => { cyLoading = null; throw err; });
@@ -75,11 +77,14 @@
         { selector: 'node.dm-group', style: groupStyle },
         { selector: 'edge', style: { 'width': (ele) => Math.min(8, 1 + Math.log2(1 + (Number(ele.data('antal')) || 1))), 'line-color': border, 'target-arrow-color': border, 'target-arrow-shape': directed === false ? 'none' : 'triangle', 'arrow-scale': 0.8, 'curve-style': 'bezier', 'label': labels ? 'data(typ)' : '', 'font-size': 8, 'color': text, 'text-rotation': 'autorotate', 'text-background-color': surface, 'text-background-opacity': 0.8, 'text-background-padding': '1px', 'min-zoomed-font-size': 9 } },
         { selector: ':selected', style: { 'border-width': 3, 'border-color': accent, 'line-color': accent, 'target-arrow-color': accent } },
+        // The edge being drawn with the mouse: a dashed line to a point under the pointer.
+        { selector: '.dm-ghost', style: { 'width': 4, 'height': 4, 'label': '', 'line-style': 'dashed', 'line-color': accent, 'target-arrow-color': accent, 'background-color': accent, 'border-width': 0, 'opacity': 0.8 } },
       ];
     }
     function layoutOptions(name) {
       if (name === 'fcose') return { name: 'fcose', quality: 'default', animate: false, randomize: true, nodeRepulsion: 6000, idealEdgeLength: 70, nodeSeparation: 100 };
       if (name === 'dagre') return { name: 'dagre', rankDir: 'TB', nodeSep: 30, rankSep: 60, animate: false };
+      if (name === 'forceatlas2') return { name: 'forceatlas2', animate: false, fit: false };
       return { name: LAYOUTS.includes(name) ? name : 'grid', animate: false, avoidOverlap: true, padding: 20 };
     }
     /** Deterministic placement for a node without a cached position: labels on a ring, members in a disc. */
@@ -136,7 +141,7 @@
           return out;
         } finally { cy.destroy(); }
       }
-      if (name === 'fcose') return force ? new Map((await force()).map((p) => [String(p[0]), [p[1], p[2]]])) : null;
+      if (name === 'fcose' || name === 'forceatlas2') return force ? new Map((await force()).map((p) => [String(p[0]), [p[1], p[2]]])) : null;
       if (name === 'dagre') return null;
       return formulaPositions(g, name);
     }
@@ -156,6 +161,43 @@
       const h = { mode: def.mode || 'overview', cy: null, ec: null, sigma: null, info, legend: (info.labels || []).map((l) => ({ label: l.name || '', color: colors.of(l.name), count: l.count })), colors, graphData: null, destroyed: false };
       container.replaceChildren();
       const select = (sel) => { if (options.onSelect) options.onSelect(sel); };
+      // Drawing edges with the mouse (Bearbeta's Rita kanter): press on a node, drag to another and let go; `onEdge` gets the two
+      // ids, and the person says the type. Nodes stand still and the view does not pan while it is on.
+      const tool = { on: false, onEdge: null, source: null };
+      const ghostOff = () => { if (h.cy && !h.cy.destroyed()) h.cy.remove('#dm-ghost, #dm-ghost-edge'); };
+      h.edgeTool = {
+        /** @param {boolean} on @param {((source: string, target: string) => void)|null} [onEdge] */
+        set(on, onEdge) {
+          tool.on = !!on && !!h.cy; tool.onEdge = onEdge || null; tool.source = null; ghostOff();
+          if (h.cy) { h.cy.autoungrabify(tool.on); h.cy.userPanningEnabled(!tool.on); }
+          container.classList.toggle('dm-graph-drawing', tool.on);
+          return tool.on;
+        },
+        active: () => tool.on,
+        /** Begin at a node. @param {string} id @param {{x: number, y: number}} [pos] */
+        start(id, pos) {
+          if (!tool.on || !h.cy) return false;
+          const n = h.cy.getElementById(id);
+          if (n.empty() || n.isParent() || n.data('kind') !== 'node') return false;
+          ghostOff(); tool.source = id;
+          h.cy.add([{ group: 'nodes', data: { id: 'dm-ghost', kind: 'ghost' }, position: Object.assign({}, pos || n.position()), classes: 'dm-ghost' }, { group: 'edges', data: { id: 'dm-ghost-edge', source: id, target: 'dm-ghost', kind: 'ghost' }, classes: 'dm-ghost' }]);
+          return true;
+        },
+        /** Follow the pointer. @param {{x: number, y: number}} pos */
+        move(pos) { if (tool.source && h.cy) h.cy.getElementById('dm-ghost').position(Object.assign({}, pos)); },
+        /** End at a node (or nowhere): true when an edge was asked for. @param {string|null} id */
+        end(id) {
+          const source = tool.source; tool.source = null; ghostOff();
+          if (!source || !id || id === source || id === 'dm-ghost' || !h.cy || h.cy.getElementById(id).data('kind') !== 'node') return false;
+          if (tool.onEdge) tool.onEdge(source, id);
+          return true;
+        },
+      };
+      /** The drawn node under a point of the model, the uppermost, or null. */
+      const nodeAt = (p) => {
+        const hit = h.cy.nodes().filter((n) => n.data('kind') === 'node' && !n.isParent() && (() => { const b = n.boundingBox(); return p.x >= b.x1 && p.x <= b.x2 && p.y >= b.y1 && p.y <= b.y2; })());
+        return hit.length ? hit[hit.length - 1].id() : null;
+      };
       async function mountCy(elements) {
         await ensureCytoscape();
         if (h.destroyed) return null;
@@ -163,6 +205,9 @@
         h.cy = globalThis.cytoscape({ container, elements, style: styleSheet(colors, def.labels !== false, directed), wheelSensitivity: 0.3, minZoom: 0.05, maxZoom: 6 });
         h.cy.on('tap', 'node, edge', (ev) => { const d = ev.target.data(); if (d.kind === 'node' || d.kind === 'edge') select({ kind: d.kind, id: d.kind === 'edge' ? String(d.id).slice(2) : d.id, data: d }); });
         h.cy.on('tap', (ev) => { if (ev.target === h.cy) select(null); });
+        h.cy.on('tapstart', 'node', (ev) => { if (tool.on) h.edgeTool.start(ev.target.id(), ev.position); });
+        h.cy.on('tapdrag', (ev) => { if (tool.on) h.edgeTool.move(ev.position); });
+        h.cy.on('tapend', (ev) => { if (tool.on && tool.source) h.edgeTool.end(nodeAt(ev.position)); });
         return h.cy;
       }
       async function runLayout(name) {
@@ -352,7 +397,7 @@
       h.runLayout = (name, keepPlaces) => {
         if (name) h.layout = name;
         const opts = layoutOptions(h.layout);
-        if (keepPlaces && h.layout === 'fcose') opts.randomize = false;
+        if (keepPlaces && (h.layout === 'fcose' || h.layout === 'forceatlas2')) opts.randomize = false;
         try { h.cy.layout(opts).run(); } catch (_e) { h.cy.layout({ name: 'grid', animate: false }).run(); }
         h.cy.fit(undefined, 30);
       };

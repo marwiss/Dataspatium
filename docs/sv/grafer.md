@@ -36,7 +36,8 @@ kan ha hundratusentals kanter.
   teckenförklaringen, dubbelklicka på en nod eller tryck *Visa grannar* för att hämta grannskapet. Högst 2 000 noder.
 - **Hela grafen**: WebGL-ritning med sigma för tiotusentals till hundratusentals element; etiketter visas vid
   inzoomning.
-- Layouter: kraftbaserad (fCoSE), hierarkisk (dagre), rutnät, cirkel och koncentrisk. Layouten gäller i alla tre
+- Layouter: kraftbaserad (fCoSE), kraftbaserad (ForceAtlas2, som i Gephi: noder stöter bort varandra efter hur många kanter
+  de har, kanterna drar ihop sina ändar och grupper hamnar för sig), hierarkisk (dagre), rutnät, cirkel och koncentrisk. Layouten gäller i alla tre
   visningarna, även hela grafen.
   - Den kraftbaserade layouten slumpas fram, så den sparas i datamängden och grafen öppnas likadant nästa gång.
   - I hela grafen med fler än 2 000 noder beräknas den kraftbaserade layouten i en bakgrundstråd (som verktyget
@@ -62,8 +63,14 @@ riktning, variabel längd `*1..5` med högst 10 steg), `WHERE` med jämförelser
 `avg`, `min`, `max`, `collect` (med Cyphers implicita gruppering), `ORDER BY`, `SKIP`, `LIMIT` samt funktionerna `id()`,
 `labels()`, `type()`, `toLower()`, `toUpper()`, `size()`, `coalesce()`, `exists()`, `keys()`. Egenskaper nås som
 `n.egenskap`; `n.name` ger nodens namn även när det inte är en egenskap. Skrivande satser (`CREATE`, `MERGE`, `SET`,
-`REMOVE`, `DELETE`) blir receptsteg, se *Redigera grafen*. `WITH`, `UNWIND`, `shortestPath` och reguljära uttryck ingår inte;
-kortaste väg finns som verktyg i fliken Graf.
+`REMOVE`, `DELETE`) blir receptsteg, se *Redigera grafen*.
+
+Frågan kan delas i steg med `WITH`: noder och relationer förs vidare (och matchas vidare i nästa `MATCH`), värden och aggregat
+under sina namn, och `WITH … WHERE` filtrerar på dem, till exempel `MATCH (a:Person)-[:KNOWS]->(b) WITH a, count(b) AS n WHERE
+n > 1 RETURN a.name, n`. `UNWIND` ger en rad per element i en lista: en lista i frågan, en listparameter eller en lista från
+`collect()` i ett tidigare steg; `IN` och `size()` fungerar också på sådana listor. `shortestPath((a)-[*..5]-(b))` ger en
+kortaste väg mellan varje par och `allShortestPaths(…)` alla kortaste; med en vägvariabel (`p = shortestPath(…)`) ger
+`length(p)` antalet steg och `nodes(p)` nodernas id i ordning. Reguljära uttryck (`=~`) ingår inte.
 
 Exempel:
 
@@ -110,7 +117,8 @@ nx.pagerank(g)
 
 Grafvyn redigerar grafen med knapparna under *Redigera* i inspektören: **Lägg till nod** (id, etikett, namn och
 egenskaper som `nyckel: värde` per rad), **Ändra** och **Ta bort** för den markerade noden eller kanten, **Välj som start**
-följt av **Koppla** för att dra en kant mellan två noder, och **Slå ihop** som för över kanterna från de valda noderna till
+följt av **Koppla** för att dra en kant mellan två noder, **Rita kanter** (tryck på en nod, dra till en annan och släpp; typen
+frågas efter, och knappen stänger av igen), och **Slå ihop** som för över kanterna från de valda noderna till
 den markerade och fyller i egenskaper som saknas. Varje ändring är ett receptsteg (gruppen Graf: lägg till nod, ändra
 noder, ta bort noder, slå ihop noder, lägg till kant, ändra kanter, ta bort kanter) som loggas, kan ångras och spelas
 upp på en ny version av grafen; receptets SQL och R visar vad som gjordes.
@@ -221,7 +229,7 @@ grafvyn). En nod i ett fynd öppnas i grafvyn.
 
 ## Begränsningar
 
-- Cypher saknar `WITH`, `UNWIND` och `shortestPath` i den egna delmängden (*Kör på servern* har dem för en graf från en server); Neo4j-källan är läsande (skrivning sker i appens egna grafer).
+- Cypher saknar reguljära uttryck, `CALL` och `UNION` i den egna delmängden (*Kör på servern* har dem för en graf från en server); Neo4j-källan är läsande (skrivning sker i appens egna grafer).
 - Översikten med utfällbara grupper gäller grafer upp till 5 000 element; större grafer visas som grupper med antal och
   i fokus- och helgrafsvisningen.
 - Egenskaper lagras som JSON-text; tal jämförs som tal i Cypher, men sorteras som text i nodtabellen.

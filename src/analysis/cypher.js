@@ -6,7 +6,11 @@
  * variable length with a bound), WHERE (comparisons, AND/OR/NOT, IN, IS NULL, STARTS WITH, ENDS WITH, CONTAINS,
  * arithmetic), RETURN with DISTINCT, aliases and aggregates (count, sum, avg, min, max, collect) with Cypher's
  * implicit grouping, ORDER BY, SKIP and LIMIT, and the functions id(), labels(), type(), toLower(), toUpper(),
- * size(), coalesce(), exists(). The SQL is shown to the user, so the translation stays readable. Writing clauses
+ * size(), coalesce(), exists(). WITH divides a query into stages, each a common table expression that the next one reads
+ * (nodes and relationships passed on by id, values by name, WITH … WHERE as the next stage's condition); UNWIND makes a row per
+ * element of a list (a literal, a parameter or a collect() from an earlier stage, through json_each); shortestPath() and
+ * allShortestPaths() keep the shortest walks between two nodes (the variable-length walk ranked per pair), and a path variable
+ * gives length(p) and nodes(p). The SQL is shown to the user, so the translation stays readable. Writing clauses
  * (CREATE, MERGE, SET, DELETE) are not part of this subset; they belong to graph editing.
  */
 (function () {
@@ -54,41 +58,77 @@
       const expectKw = (v) => { if (!isKw(v)) throw error('cypher.err.expected', { what: v, pos: peek().pos }); return next(); };
       const name = () => { const t = peek(); if (t.type !== 'name') throw error('cypher.err.expected', { what: D.t('cypher.name'), pos: t.pos }); return next().value; };
 
-      const query = { matches: [], where: [], returns: null, orderBy: [], skip: null, limit: null, distinct: false };
+      // A stage: its clauses in order (MATCH, OPTIONAL MATCH, UNWIND), its conditions, and its projection (WITH or RETURN).
+      const newStage = () => ({ clauses: [], matches: [], where: [], returns: null, orderBy: [], skip: null, limit: null, distinct: false });
+      const stages = [];
+      let query = newStage();
+      /** The projection after WITH or RETURN: items, DISTINCT, ORDER BY, SKIP and LIMIT. */
+      const projection = (stage) => {
+        if (isKw('DISTINCT')) { next(); stage.distinct = true; }
+        const items = [returnItem()];
+        while (isOp(',')) { next(); items.push(returnItem()); }
+        stage.returns = items;
+        if (isKw('ORDER')) { next(); expectKw('BY'); stage.orderBy.push(orderItem()); while (isOp(',')) { next(); stage.orderBy.push(orderItem()); } }
+        if (isKw('SKIP')) { next(); stage.skip = intLiteral(); }
+        if (isKw('LIMIT')) { next(); stage.limit = intLiteral(); }
+      };
       while (peek().type !== 'eof') {
+        if (query.returns && !query.with) throw error('cypher.err.unexpected', { what: String(peek().value), pos: peek().pos });
         if (isKw('OPTIONAL') || isKw('MATCH')) {
           const optional = isKw('OPTIONAL'); if (optional) next();
           expectKw('MATCH');
           const patterns = [patternPath()];
           while (isOp(',')) { next(); patterns.push(patternPath()); }
           const where = isKw('WHERE') ? (next(), expression()) : null;
-          query.matches.push({ optional, patterns, where });
+          const m = { kind: 'match', optional, patterns, where };
+          query.matches.push(m); query.clauses.push(m);
+        } else if (isKw('UNWIND')) {
+          next();
+          const expr = expression();
+          expectKw('AS');
+          query.clauses.push({ kind: 'unwind', expr, alias: name() });
         } else if (isKw('WHERE')) {
           next(); query.where.push(expression());
+        } else if (isKw('WITH')) {
+          next();
+          query.with = true;
+          projection(query);
+          const where = isKw('WHERE') ? (next(), expression()) : null;
+          stages.push(query);
+          query = newStage();
+          if (where) query.where.push(where);
         } else if (isKw('RETURN')) {
           next();
-          if (isKw('DISTINCT')) { next(); query.distinct = true; }
-          const items = [returnItem()];
-          while (isOp(',')) { next(); items.push(returnItem()); }
-          query.returns = items;
-          if (isKw('ORDER')) { next(); expectKw('BY'); query.orderBy.push(orderItem()); while (isOp(',')) { next(); query.orderBy.push(orderItem()); } }
-          if (isKw('SKIP')) { next(); query.skip = intLiteral(); }
-          if (isKw('LIMIT')) { next(); query.limit = intLiteral(); }
-        } else if (peek().type === 'kw' && ['CREATE', 'MERGE', 'SET', 'DELETE', 'DETACH', 'REMOVE', 'CALL', 'UNWIND', 'WITH', 'UNION'].includes(peek().value)) {
+          projection(query);
+        } else if (peek().type === 'kw' && ['CREATE', 'MERGE', 'SET', 'DELETE', 'DETACH', 'REMOVE', 'CALL', 'UNION'].includes(peek().value)) {
           throw error('cypher.err.unsupported', { what: peek().value });
         } else throw error('cypher.err.unexpected', { what: String(peek().value), pos: peek().pos });
       }
       if (!query.returns) throw error('cypher.err.noreturn');
-      return query;
+      stages.push(query);
+      // The first stage's matches and the last one's projection stay where callers (analysis/cypher-write) read them.
+      return Object.assign({}, query, { stages, matches: stages[0].matches });
 
       function intLiteral() { const t = next(); if (t.type !== 'number') throw error('cypher.err.expected', { what: D.t('cypher.number'), pos: t.pos }); return Math.max(0, Math.floor(t.value)); }
       function patternPath() {
         let pathVar = null;
         if (peek().type === 'name' && isOp('=', 1)) { pathVar = next().value; next(); }
-        if (peek().type === 'name' && /^shortestpath$/i.test(peek().value)) throw error('cypher.err.unsupported', { what: 'shortestPath' });
+        // shortestPath((a)-[*..n]-(b)) and allShortestPaths(…): one relationship of variable length between two nodes.
+        let shortest = null;
+        if (peek().type === 'name' && /^(all)?shortestpaths?$/i.test(peek().value) && isOp('(', 1)) {
+          shortest = /^all/i.test(next().value) ? 'all' : 'one';
+          expectOp('(');
+        }
         const elements = [nodePattern()];
         while (isOp('-') || isOp('<-')) { elements.push(relPattern()); elements.push(nodePattern()); }
-        return { pathVar, elements };
+        if (shortest) {
+          expectOp(')');
+          if (elements.length !== 3) throw error('cypher.err.shortest');
+          const rel = elements[1];
+          if (!rel.variableLength) { rel.variableLength = true; rel.min = 1; rel.max = MAX_DEPTH; }
+          rel.shortest = shortest;
+        }
+        return { pathVar, elements, shortest };
       }
       function nodePattern() {
         expectOp('(');
@@ -192,21 +232,55 @@
       const params = [];
       // Values are inlined as SQL literals: positional parameters would be reordered by the OPTIONAL MATCH subqueries.
       const addParam = (v) => (typeof v === 'number' ? (Number.isFinite(v) ? String(v) : 'null') : typeof v === 'boolean' ? (v ? '1' : '0') : v === null || v === undefined ? 'null' : sqlString(String(v)));
-      const vars = new Map(); // name → {kind, alias, optional, cols(name) → sql}
-      const from = []; // base FROM items: {sql}
-      const joins = []; // 'join ... on ...' strings
-      const whereParts = [];
       const ctes = [];
-      let aliasN = 0; let cteN = 0; let optN = 0;
+      let aliasN = 0; let cteN = 0; let optN = 0; let unwindN = 0;
       const newAlias = (prefix) => `${prefix}${++aliasN}`;
       const col = (alias, kind) => (name) => {
         if (kind === 'node') { if (name === 'id') return `${alias}.id`; if (name === 'etikett' || name === 'labels') return `${alias}.etikett`; if (name === 'namn') return `${alias}.namn`; if (name === 'name') return `coalesce(json_extract(${alias}.egenskaper, '$.name'), ${alias}.namn)`; return `json_extract(${alias}.egenskaper, ${sqlString('$.' + name)})`; }
         if (name === 'id') return `${alias}.id`; if (name === 'typ' || name === 'type') return `${alias}.typ`; if (name === 'kalla') return `${alias}.kalla`; if (name === 'mal') return `${alias}.mal`;
         return `json_extract(${alias}.egenskaper, ${sqlString('$.' + name)})`;
       };
-      const literalSql = (v) => (v === null ? 'null' : typeof v === 'boolean' ? (v ? '1' : '0') : addParam(v));
+      // A list parameter is a JSON array (for UNWIND and IN); other values are literals.
+      const literalSql = (v) => (v === null ? 'null' : typeof v === 'boolean' ? (v ? '1' : '0') : Array.isArray(v) ? `json(${sqlString(JSON.stringify(v))})` : addParam(v));
       /** A node from a server keeps all its labels in the property `etiketter`: an IfcWallStandardCase is found as IfcWall too. */
       const labelCond = (v, label) => (options.multiLabel ? `(${v.col('etikett')} = ${addParam(label)} or ${addParam(label)} in (select value from json_each(${v.props || `${v.alias}.egenskaper`}, '$.etiketter')))` : `${v.col('etikett')} = ${addParam(label)}`);
+
+      const current = { vars: new Map() };
+      let input = null; // the earlier stage: {name, out: [{name, kind}]}
+      let result = null;
+      const allVars = [];
+      let hasAggregateAny = false;
+      for (let si = 0; si < ast.stages.length; si++) {
+        const stage = ast.stages[si];
+        const last = si === ast.stages.length - 1;
+        const built = buildStage(stage, last);
+        if (last) result = built;
+        else { const name = `stage${si + 1}`; ctes.push(`${name} as (${built.sql})`); input = { name, out: built.out }; }
+      }
+      let sql = result.sql;
+      if (ctes.length) sql = `with recursive ${ctes.join(',\n')}\n${sql}`;
+      return { sql, params, columns: result.columns, info: { variables: Array.from(new Set(allVars)), aggregate: hasAggregateAny, variableLength: cteN > 0, limit: result.limit, stages: ast.stages.length } };
+
+      function buildStage(stage, last) {
+      const vars = new Map(); // name → {kind, alias, optional, cols(name) → sql}
+      current.vars = vars;
+      const from = []; // base FROM items: {sql}
+      const joins = []; // 'join ... on ...' strings
+      const whereParts = [];
+      // The earlier stage's names: nodes and relationships joined again by id, values read as they are.
+      if (input) {
+        const sAlias = newAlias('s');
+        from.push(`${input.name} as ${sAlias}`);
+        for (const o of input.out) {
+          const src = `${sAlias}.${q(o.column)}`;
+          if (o.kind === 'node' || o.kind === 'rel') {
+            const alias = newAlias(o.kind === 'node' ? 'n' : 'e');
+            const v = { kind: o.kind, alias, optional: false, col: col(alias, o.kind), fromSql: o.kind === 'node' ? `data as ${alias}` : `_edges as ${alias}` };
+            from.push(v.fromSql); whereParts.push(`${alias}.id = ${src}`);
+            vars.set(o.name, v);
+          } else vars.set(o.name, { kind: 'value', alias: sAlias, optional: false, col: () => src, sql: src });
+        }
+      }
 
       // Pattern → table references and conditions. Variables already bound are reused; others get an alias.
       function bindNode(node, target) {
@@ -228,8 +302,14 @@
           const sel = (a, b) => `select e.${a} as start, e.${b} as finish from _edges as e where 1 = 1${typeCond}`;
           const stepSql = rel.direction === 'out' ? sel('kalla', 'mal') : rel.direction === 'in' ? sel('mal', 'kalla') : sel('kalla', 'mal') + ' union all ' + sel('mal', 'kalla');
           ctes.push(`${cte}(start, finish, depth, path) as (select s.start, s.finish, 1, ',' || s.start || ',' || s.finish || ',' from (${stepSql}) as s union all select w.start, s.finish, w.depth + 1, w.path || s.finish || ',' from ${cte} as w join (${stepSql}) as s on s.start = w.finish where w.depth < ${rel.max} and instr(w.path, ',' || s.finish || ',') = 0)`);
+          // The shortest walks: the walks of each pair ranked by length (one of them, or all of the shortest length).
+          let source = cte;
+          if (rel.shortest) {
+            source = `shortest${cteN}`;
+            ctes.push(`${source}(start, finish, depth, path) as (select start, finish, depth, path from (select start, finish, depth, path, ${rel.shortest === 'all' ? 'rank()' : 'row_number()'} over (partition by start, finish order by depth${rel.shortest === 'all' ? '' : ', path'}) as nr from ${cte} where depth >= ${rel.min}) where nr = 1)`);
+          }
           const alias = newAlias('w');
-          const v = { kind: 'walk', alias, optional: !!target.optional, col: (name) => (name === 'depth' || name === 'length' ? `${alias}.depth` : `${alias}.path`), fromSql: `${cte} as ${alias}` };
+          const v = { kind: 'walk', alias, optional: !!target.optional, col: (name) => (name === 'depth' || name === 'length' ? `${alias}.depth` : `${alias}.path`), fromSql: `${source} as ${alias}` };
           target.items.push(v);
           target.conds.push(`${alias}.start = ${a.col('id')}`, `${alias}.finish = ${b.col('id')}`, `${alias}.depth >= ${rel.min}`, `${alias}.depth <= ${rel.max}`);
           if (rel.variable) vars.set(rel.variable, v);
@@ -245,7 +325,14 @@
         for (const e of rel.props || []) target.conds.push(`${v.col(e.key)} = ${exprSql(e.value, target)}`);
         return v;
       }
-      for (const m of ast.matches) {
+      for (const m of stage.clauses) {
+        if (m.kind === 'unwind') {
+          // A row per element of the list: json_each over a list literal, a list parameter or a JSON array from an earlier stage.
+          const u = `u${++unwindN}`;
+          from.push(`json_each(${exprSql(m.expr, null)}) as ${u}`);
+          vars.set(m.alias, { kind: 'value', alias: u, optional: false, col: () => `${u}.value`, sql: `${u}.value` });
+          continue;
+        }
         const target = { optional: m.optional, items: [], conds: [] };
         const boundBefore = new Set(vars.keys());
         for (const path of m.patterns) {
@@ -255,10 +342,12 @@
             if (el.kind === 'node') { const v = bindNode(el, target); prev = v; continue; }
             const nextNode = path.elements[i + 1];
             const b = bindNode(nextNode, target);
-            bindRel(el, prev, b, target);
+            const r = bindRel(el, prev, b, target);
+            // A path variable names the walk of a path with one relationship of variable length: length(p) and nodes(p).
+            if (path.pathVar) { if (path.elements.length !== 3 || r.kind !== 'walk') throw error('cypher.err.unsupported', { what: 'path = (…)' }); vars.set(path.pathVar, r); }
             prev = b; i++;
           }
-          if (path.pathVar) throw error('cypher.err.unsupported', { what: 'path = (…)' });
+          if (path.pathVar && path.elements.length === 1) throw error('cypher.err.unsupported', { what: 'path = (…)' });
         }
         if (m.where) target.conds.push(exprSql(m.where, target));
         if (!m.optional) {
@@ -266,7 +355,7 @@
           whereParts.push(...target.conds);
         } else {
           // OPTIONAL MATCH: the new variables come from a derived table joined on the variables bound before it.
-          const shared = Array.from(vars.entries()).filter(([k, v]) => boundBefore.has(k) && target.conds.some((c) => c.includes(v.alias + '.')));
+          const shared = Array.from(vars.entries()).filter(([k, v]) => boundBefore.has(k) && v.kind !== 'value' && target.conds.some((c) => c.includes(v.alias + '.')));
           const opt = `o${++optN}`;
           const selects = [];
           for (const it of target.items) {
@@ -281,51 +370,62 @@
           const sub = `select ${selects.join(', ')} from ${innerFrom.join(', ')}${target.conds.length ? ' where ' + target.conds.join(' and ') : ''}`;
           joins.push(`left join (${sub}) as ${opt} on ${keys.length ? keys.map((k) => `${k.inner} = ${k.outer}`).join(' and ') : '1 = 1'}`);
           for (const it of target.items) {
-            const prefix = `${opt}.${q(it.alias + '__')}`.slice(0, -1); // reuse below
             if (it.kind === 'node') it.props = `${opt}.${q(it.alias + '__egenskaper')}`;
             it.col = (name) => {
               if (it.kind === 'node') { if (name === 'id' || name === 'etikett' || name === 'namn' || name === 'labels') return `${opt}.${q(it.alias + '__' + (name === 'labels' ? 'etikett' : name))}`; if (name === 'name') return `coalesce(json_extract(${opt}.${q(it.alias + '__egenskaper')}, '$.name'), ${opt}.${q(it.alias + '__namn')})`; return `json_extract(${opt}.${q(it.alias + '__egenskaper')}, ${sqlString('$.' + name)})`; }
               if (it.kind === 'rel') { if (['id', 'kalla', 'mal', 'typ'].includes(name) || name === 'type') return `${opt}.${q(it.alias + '__' + (name === 'type' ? 'typ' : name))}`; return `json_extract(${opt}.${q(it.alias + '__egenskaper')}, ${sqlString('$.' + name)})`; }
               return `${opt}.${q(it.alias + '__' + (name === 'length' ? 'depth' : name))}`;
             };
-            void prefix;
           }
         }
       }
       if (!from.length) throw error('cypher.err.nomatch');
-      for (const w of ast.where) whereParts.push(exprSql(w, null));
+      for (const w of stage.where) whereParts.push(exprSql(w, null));
+      allVars.push(...vars.keys());
 
-      // RETURN: whole variables flatten to their columns; aggregates trigger GROUP BY on the rest.
-      const selectItems = []; const groupBy = []; const columns = [];
+      // The projection: whole variables flatten to their columns (in WITH: nodes and relationships pass on their id); aggregates
+      // trigger GROUP BY on the rest.
+      const selectItems = []; const groupBy = []; const columns = []; const out = [];
       let hasAggregate = false;
       const usedNames = new Set();
       const uniqueName = (base) => { let n = base; let k = 2; while (usedNames.has(n)) n = `${base}_${k++}`; usedNames.add(n); return n; };
-      for (const item of ast.returns) {
-        if (item.expr.type === 'var' && !item.alias) {
+      for (const item of stage.returns) {
+        if (item.expr.type === 'var' && (!item.alias || !last)) {
           const v = vars.get(item.expr.name);
           if (!v) throw error('cypher.err.unbound', { name: item.expr.name });
+          const as = item.alias || item.expr.name;
+          if (!last) {
+            if (v.kind === 'node' || v.kind === 'rel') { const name = uniqueName(as + '__id'); const sql = v.col('id'); selectItems.push(`${sql} as ${q(name)}`); groupBy.push(sql); out.push({ name: as, kind: v.kind, column: name }); continue; }
+            const sql = v.kind === 'walk' ? v.col('depth') : v.sql; const name = uniqueName(as);
+            selectItems.push(`${sql} as ${q(name)}`); groupBy.push(sql); out.push({ name: as, kind: 'value', column: name }); continue;
+          }
+          if (v.kind === 'value') { const name = uniqueName(as); selectItems.push(`${v.sql} as ${q(name)}`); groupBy.push(v.sql); columns.push(name); continue; }
           const fields = v.kind === 'node' ? ['id', 'etikett', 'namn', 'egenskaper'] : v.kind === 'rel' ? ['id', 'kalla', 'mal', 'typ', 'egenskaper'] : ['depth', 'path'];
           for (const f of fields) { const name = uniqueName(`${item.expr.name}_${f}`); const sql = f === 'egenskaper' ? (v.optional ? v.col('egenskaper').replace(/json_extract\((.*), '\$\.egenskaper'\)/, '$1') : `${v.alias}.egenskaper`) : v.col(f); selectItems.push(`${sql} as ${q(name)}`); groupBy.push(sql); columns.push(name); }
           continue;
         }
+        if (!last && !item.alias) throw error('cypher.err.alias');
         const agg = containsAggregate(item.expr);
         if (agg) hasAggregate = true;
         const sql = exprSql(item.expr, null);
         const name = uniqueName(item.alias || exprName(item.expr));
         selectItems.push(`${sql} as ${q(name)}`); columns.push(name);
+        if (!last) out.push({ name: item.alias, kind: 'value', column: name });
         if (!agg) groupBy.push(sql);
       }
-      const orderSql = ast.orderBy.map((o) => { const alias = o.expr.type === 'var' && columns.includes(o.expr.name) && !vars.has(o.expr.name) ? q(o.expr.name) : exprSql(o.expr, null); return `${alias} ${o.dir}`; });
-      const limit = ast.limit !== null ? ast.limit : (options.limit || DEFAULT_LIMIT);
-      let sql = `select ${ast.distinct ? 'distinct ' : ''}${selectItems.join(', ')}\nfrom ${from.join(', ')}`;
+      if (hasAggregate) hasAggregateAny = true;
+      const orderSql = stage.orderBy.map((o) => { const alias = o.expr.type === 'var' && (columns.includes(o.expr.name) || out.some((x) => x.column === o.expr.name)) && (!vars.has(o.expr.name) || vars.get(o.expr.name).kind === 'value') ? q(o.expr.name) : exprSql(o.expr, null); return `${alias} ${o.dir}`; });
+      const limit = stage.limit !== null ? stage.limit : (last ? (options.limit || DEFAULT_LIMIT) : null);
+      let sql = `select ${stage.distinct ? 'distinct ' : ''}${selectItems.join(', ')}\nfrom ${from.join(', ')}`;
       if (joins.length) sql += '\n' + joins.join('\n');
       if (whereParts.length) sql += `\nwhere ${whereParts.join('\n  and ')}`;
       if (hasAggregate && groupBy.length) sql += `\ngroup by ${groupBy.join(', ')}`;
       if (orderSql.length) sql += `\norder by ${orderSql.join(', ')}`;
-      sql += `\nlimit ${limit}`;
-      if (ast.skip) sql += ` offset ${ast.skip}`;
-      if (ctes.length) sql = `with recursive ${ctes.join(',\n')}\n${sql}`;
-      return { sql, params, columns, info: { variables: Array.from(vars.keys()), aggregate: hasAggregate, variableLength: ctes.length > 0, limit } };
+      if (limit !== null) sql += `\nlimit ${limit}`;
+      else if (stage.skip) sql += '\nlimit -1';
+      if (stage.skip) sql += ` offset ${stage.skip}`;
+      return { sql, columns, out, limit };
+      }
 
       function containsAggregate(e) {
         if (!e || typeof e !== 'object') return false;
@@ -339,7 +439,7 @@
         if (e.type === 'literal') return String(e.value);
         return 'uttryck';
       }
-      function resolveVar(name) { const v = vars.get(name); if (!v) throw error('cypher.err.unbound', { name }); return v; }
+      function resolveVar(name) { const v = current.vars.get(name); if (!v) throw error('cypher.err.unbound', { name }); return v; }
       function exprSql(e, target) {
         switch (e.type) {
           case 'literal': return literalSql(e.value);
@@ -355,7 +455,11 @@
           case 'neg': return `-(${exprSql(e.expr, target)})`;
           case 'arith': return `(${exprSql(e.left, target)} ${e.op} ${exprSql(e.right, target)})`;
           case 'isnull': return `${exprSql(e.expr, target)} is ${e.neg ? 'not ' : ''}null`;
-          case 'in': { if (e.list.type !== 'list') throw error('cypher.err.unsupported', { what: 'IN ' + D.t('cypher.list') }); return `${exprSql(e.expr, target)} in (${e.list.items.map((it) => exprSql(it, target)).join(', ')})`; }
+          case 'in': {
+            // A list from a parameter or an earlier stage (collect()) is read with json_each.
+            if (e.list.type === 'param' || (e.list.type === 'var' && resolveVar(e.list.name).kind === 'value')) return `${exprSql(e.expr, target)} in (select value from json_each(${exprSql(e.list, target)}))`;
+            if (e.list.type !== 'list') throw error('cypher.err.unsupported', { what: 'IN ' + D.t('cypher.list') });
+            return `${exprSql(e.expr, target)} in (${e.list.items.map((it) => exprSql(it, target)).join(', ')})`; }
           case 'text': {
             if (e.arg.type !== 'literal' || typeof e.arg.value !== 'string') throw error('cypher.err.unsupported', { what: 'STARTS WITH ' + D.t('cypher.expr') });
             const v = likeEscape(e.arg.value);
@@ -383,7 +487,8 @@
           case 'tostring': return `cast(${a(0)} as text)`;
           case 'tointeger': return `cast(${a(0)} as integer)`;
           case 'tofloat': return `cast(${a(0)} as real)`;
-          case 'size': return arg0.type === 'list' ? String(arg0.items.length) : `length(${a(0)})`;
+          case 'size': return arg0.type === 'list' ? String(arg0.items.length) : `(case when json_valid(${a(0)}) and json_type(${a(0)}) = 'array' then json_array_length(${a(0)}) else length(${a(0)}) end)`;
+          case 'nodes': { const v = resolveVar(arg0.name); if (v.kind !== 'walk') throw error('cypher.err.unsupported', { what: 'nodes()' }); return `'["' || replace(trim(${v.col('path')}, ','), ',', '","') || '"]'`; }
           case 'coalesce': return `coalesce(${e.args.map((_, i) => a(i)).join(', ')})`;
           case 'exists': return `${a(0)} is not null`;
           case 'round': return `round(${e.args.map((_, i) => a(i)).join(', ')})`;

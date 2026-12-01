@@ -153,6 +153,35 @@
     return 'ok';
   });
 
+  test('graph: Cypher with WITH stages, UNWIND, shortestPath and allShortestPaths', async (assert) => {
+    const meta = await sampleDataset('Cypherled');
+    const run = (q, params) => cypher.run(meta.id, q, params ? { params } : {});
+    let r = await run('MATCH (a:Person)-[:KNOWS]->(b) WITH a, count(b) AS n WHERE n >= 1 RETURN a.name, n ORDER BY a.name');
+    assert.deepEqual(r.rows, [['Anna', 1], ['Bo', 1]], 'a node and a count passed on, filtered after WITH: ' + r.sql);
+    assert.ok(/with recursive stage1 as \(/.test(r.sql) && r.info.stages === 2, r.sql);
+    r = await run('MATCH (p:Person) WITH collect(p.name) AS namn UNWIND namn AS x RETURN x ORDER BY x');
+    assert.deepEqual(r.rows, [['Anna'], ['Bo'], ['Cecilia']], 'a collected list unwound');
+    r = await run('UNWIND [1, 2, 3] AS x RETURN x * 2 AS y');
+    assert.deepEqual(r.rows, [[2], [4], [6]], 'a list literal without MATCH');
+    r = await run('UNWIND $namn AS n MATCH (p:Person {name: n}) RETURN p.age ORDER BY p.age', { namn: ['Anna', 'Bo'] });
+    assert.deepEqual(r.rows, [[34], [41]], 'a list parameter');
+    r = await run('MATCH (p:Person) WITH collect(p.name) AS namn MATCH (c:City) RETURN c.name, size(namn) AS antal, \'Bo\' IN namn AS finns');
+    assert.deepEqual(r.rows, [['Stockholm', 3, 1]], 'size() and IN on a collected list');
+    r = await run("MATCH p = shortestPath((a:Person {name: 'Anna'})-[*]-(c:City)) RETURN length(p) AS l, nodes(p) AS v");
+    assert.deepEqual(r.rows, [[1, '["p1","c1"]']], 'the shortest walk and its nodes: ' + JSON.stringify(r.rows));
+    r = await run("MATCH (a:Person {name: 'Anna'}), (b:Person {name: 'Cecilia'}) MATCH p = shortestPath((a)-[:KNOWS*]->(b)) RETURN length(p)");
+    assert.deepEqual(r.rows, [[2]], 'along KNOWS only');
+    r = await run("MATCH p = allShortestPaths((a:Person {name: 'Anna'})-[*..4]-(b:Person {name: 'Cecilia'})) RETURN nodes(p) AS v ORDER BY v");
+    assert.deepEqual(r.rows, [['["p1","c1","p3"]'], ['["p1","p2","p3"]']], 'all walks of the shortest length');
+    r = await run("MATCH p = shortestPath((a:Person {name: 'Cecilia'})-[:KNOWS*]->(b:Person {name: 'Anna'})) RETURN length(p)");
+    assert.deepEqual(r.rows, [], 'no walk against the direction');
+    for (const [q, re] of [['MATCH (n) WITH n.name RETURN n', new RegExp(t('cypher.err.alias').slice(0, 12))], ['MATCH p = shortestPath((a)-[*]-(b)-[*]-(c)) RETURN p', new RegExp(t('cypher.err.shortest').slice(0, 12))]]) {
+      const err = await run(q).catch((e) => e);
+      assert.ok(err instanceof Error && re.test(err.message), q + ' → ' + (err && err.message));
+    }
+    return 'ok';
+  });
+
   test('graph: the measures worker gives degrees, components, shortest paths and a summary', async (assert) => {
     const meta = await sampleDataset('Måttgraf');
     const deg = await measures.degrees(meta.id);

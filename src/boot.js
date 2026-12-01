@@ -421,6 +421,7 @@
       'src/viz/vega-builder.js',
       'src/viz/vega-render.js',
       'src/viz/d3-templates.js',
+      'src/viz/forceatlas2.js',
       'src/viz/graph-draw.js',
       'src/analysis/clash-core.js',
       'src/engines/ifc/ifc-engine.js',

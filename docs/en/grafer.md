@@ -38,7 +38,8 @@ while the graph itself may have hundreds of thousands of edges.
   legend, double-click a node or press *Show neighbours* to fetch the neighbourhood. At most 2,000 nodes.
 - **Whole graph**: WebGL drawing with sigma for tens to hundreds of thousands of elements; labels appear when zoomed
   in.
-- Layouts: force-directed (fCoSE), hierarchical (dagre), grid, circle and concentric. The layout applies in all three
+- Layouts: force-directed (fCoSE), force-directed (ForceAtlas2, as in Gephi: nodes push each other away by how many edges
+  they have, edges pull their ends together and groups end up apart), hierarchical (dagre), grid, circle and concentric. The layout applies in all three
   views, the whole graph included.
   - The force-directed layout is random, so it is kept in the dataset and the graph opens the same way next time.
   - In a whole graph of more than 2,000 nodes the force-directed layout is computed in a background thread (like the
@@ -65,8 +66,15 @@ direction, variable length `*1..5` with at most 10 steps), `WHERE` with comparis
 `count`, `sum`, `avg`, `min`, `max`, `collect` (with Cypher's implicit grouping), `ORDER BY`, `SKIP`, `LIMIT`, and the
 functions `id()`, `labels()`, `type()`, `toLower()`, `toUpper()`, `size()`, `coalesce()`, `exists()`, `keys()`.
 Properties are reached as `n.property`; `n.name` gives the node's name even when it is not a property. Writing
-clauses (`CREATE`, `MERGE`, `SET`, `REMOVE`, `DELETE`) become recipe steps, see *Editing the graph*. `WITH`, `UNWIND`,
-`shortestPath` and regular expressions are not included; the shortest path is a tool in the Graph tab.
+clauses (`CREATE`, `MERGE`, `SET`, `REMOVE`, `DELETE`) become recipe steps, see *Editing the graph*.
+
+A query can be divided into stages with `WITH`: nodes and relationships are passed on (and matched on in the next `MATCH`),
+values and aggregates under their names, and `WITH … WHERE` filters on them, for example `MATCH (a:Person)-[:KNOWS]->(b) WITH
+a, count(b) AS n WHERE n > 1 RETURN a.name, n`. `UNWIND` gives a row per element of a list: a list in the query, a list
+parameter or a list from `collect()` in an earlier stage; `IN` and `size()` work on such lists too.
+`shortestPath((a)-[*..5]-(b))` gives one shortest walk between each pair and `allShortestPaths(…)` all the shortest; with a
+path variable (`p = shortestPath(…)`) `length(p)` gives the number of steps and `nodes(p)` the nodes' ids in order. Regular
+expressions (`=~`) are not included.
 
 Examples:
 
@@ -113,7 +121,8 @@ nx.pagerank(g)
 
 The graph view edits the graph with the buttons under *Edit* in the inspector: **Add node** (id, label, name and
 properties as `key: value` per line), **Edit** and **Remove** for the selected node or edge, **Pick as start** followed by
-**Connect** to draw an edge between two nodes, and **Merge**, which moves the edges of the picked nodes to the selected
+**Connect** to draw an edge between two nodes, **Draw edges** (press on a node, drag to another and let go; the type is asked
+for, and the button turns it off again), and **Merge**, which moves the edges of the picked nodes to the selected
 one and fills in missing properties. Every change is a recipe step (group Graph: add node, change nodes, remove nodes,
 merge nodes, add edge, change edges, remove edges) that is logged, can be undone and replays on a new version of the
 graph; the recipe's SQL and R show what was done.
@@ -226,7 +235,7 @@ A node in a finding opens in the graph view.
 
 ## Limitations
 
-- Cypher lacks `WITH`, `UNWIND` and `shortestPath` in the local subset (*Run on the server* has them for a graph from a server); the Neo4j source is read-only (writing happens in the app's own graphs).
+- Cypher lacks regular expressions, `CALL` and `UNION` in the local subset (*Run on the server* has them for a graph from a server); the Neo4j source is read-only (writing happens in the app's own graphs).
 - The overview with expandable groups applies to graphs up to 5,000 elements; larger graphs are shown as groups with
   counts and in the focus and whole-graph views.
 - Properties are stored as JSON text; numbers compare as numbers in Cypher but sort as text in the node table.

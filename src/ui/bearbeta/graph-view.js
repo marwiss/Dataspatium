@@ -93,6 +93,8 @@
         if (my !== seq) return;
         // The view bar answers for what is drawn: Cytoscape with the rectangle, sigma without (viz/graph-draw's adapter).
         if (barEl) barEl.actions = handle ? handle.adapter || {} : {};
+        // Rita kanter stays on across a new drawing (an edge added draws the graph again); the whole graph in WebGL has none.
+        if (s.drawEdges) s.drawEdges = !!(handle && handle.edgeTool && handle.edgeTool.set(true, connectNodes));
         s.busy = ''; renderInspector();
       }
       /** The chosen layout on what is drawn, the whole graph included; the hierarchical one only up to FOCUS_LIMIT nodes. */
@@ -183,10 +185,19 @@
       async function connectPicked() {
         const target = s.selected && s.selected.kind === 'node' ? s.selected.id : null;
         if (s.picked.length !== 1 || !target || target === s.picked[0]) { ui.toast.show(t('graph.edit.connect.pick'), { kind: 'info' }); return; }
+        if (await connectNodes(s.picked[0], target)) s.picked = [];
+      }
+      /** An edge from one node to another: its type and properties asked for, then the step graph_add_edge. */
+      async function connectNodes(source, target) {
         const v = await formDialog(t('graph.edit.connect'), [{ name: 'typ', el: field(t('graph.field.type'), (s.info.types[0] || {}).name || '') }, { name: 'egenskaper', el: propsArea(t('graph.field.props'), {}) }], t('common.add'));
-        if (!v) return;
-        await applyOp('graph_add_edge', { kalla: s.picked[0], mal: target, typ: v.typ.trim(), egenskaper: v.egenskaper });
-        s.picked = [];
+        if (!v) return false;
+        return !!(await applyOp('graph_add_edge', { kalla: source, mal: target, typ: v.typ.trim(), egenskaper: v.egenskaper }));
+      }
+      /** Rita kanter: on or off; on, a press on a node dragged to another asks for an edge between them. */
+      function toggleDraw() {
+        s.drawEdges = !s.drawEdges && !!(handle && handle.edgeTool && handle.edgeTool.set(true, connectNodes));
+        if (!s.drawEdges && handle && handle.edgeTool) handle.edgeTool.set(false);
+        renderInspector();
       }
       /** Nodes that look like the same thing, each group merged only when the user says so. */
       async function findDuplicates() {
@@ -236,6 +247,7 @@
           ui.button({ label: t('common.delete'), icon: 'trash-2', size: 'sm', variant: 'danger', disabled: !s.selected, onClick: deleteSelected }),
           ui.button({ label: t('graph.edit.pick'), icon: 'circle-dot', size: 'sm', disabled: !(s.selected && s.selected.kind === 'node'), title: t('graph.edit.pick.hint'), onClick: pick }),
           ui.button({ label: t('graph.edit.connect'), icon: 'git-branch', size: 'sm', disabled: s.picked.length !== 1 || !(s.selected && s.selected.kind === 'node'), title: t('graph.edit.connect.hint'), onClick: connectPicked }),
+          ui.button({ label: t('graph.edit.draw'), icon: 'pencil', size: 'sm', 'aria-pressed': s.drawEdges ? 'true' : 'false', disabled: !(handle && handle.cy), title: t('graph.edit.draw.hint'), 'data-graph-draw': '', onClick: toggleDraw }),
           ui.button({ label: t('graph.edit.merge'), icon: 'layers', size: 'sm', disabled: !s.picked.length || !(s.selected && s.selected.kind === 'node'), title: t('graph.edit.merge.hint'), onClick: mergePicked })));
         if (s.picked.length) items.push(h('p', { class: 'dm-help dm-xs', text: t('graph.edit.picked', { ids: s.picked.join(', ') }) }));
         if (s.selected) {

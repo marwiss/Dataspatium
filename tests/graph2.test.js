@@ -171,6 +171,63 @@
     return 'ok';
   });
 
+  test('graph2: ForceAtlas2 separates two groups and settles the same each time, as Cytoscape\'s layout forceatlas2 too', async (assert) => {
+    const fa2 = D.require('viz/forceatlas2');
+    // Two groups of five, each fully connected, joined by one edge.
+    const edges = [];
+    for (const base of [0, 5]) for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) edges.push([base + i, base + j]);
+    edges.push([0, 5]);
+    const pos = fa2.layout(10, edges, { iterations: 200 });
+    assert.ok(pos.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])), 'finite positions');
+    const centre = (from) => [0, 1].map((k) => pos.slice(from, from + 5).reduce((sum, p) => sum + p[k], 0) / 5);
+    const spread = (from) => { const c = centre(from); return Math.max(...pos.slice(from, from + 5).map((p) => Math.hypot(p[0] - c[0], p[1] - c[1]))); };
+    const apart = Math.hypot(centre(0)[0] - centre(5)[0], centre(0)[1] - centre(5)[1]);
+    assert.ok(apart > spread(0) && apart > spread(5), 'the groups lie apart: ' + JSON.stringify({ apart, a: spread(0), b: spread(5) }));
+    assert.deepEqual(fa2.layout(10, edges, { iterations: 200 }), pos, 'the same graph, the same picture');
+    await draw.ensureCytoscape();
+    const cy = globalThis.cytoscape({ headless: true, elements: [0, 1, 2, 3].map((i) => ({ data: { id: 'n' + i } })).concat([[0, 1], [1, 2], [2, 3]].map(([a, b]) => ({ data: { id: `e${a}${b}`, source: 'n' + a, target: 'n' + b } }))) });
+    try {
+      cy.layout(draw.layoutOptions('forceatlas2')).run();
+      const xs = cy.nodes().map((n) => n.position('x'));
+      assert.ok(new Set(xs.map((x) => Math.round(x))).size > 1 && xs.every(Number.isFinite), 'laid out by Cytoscape: ' + xs.join(', '));
+    } finally { cy.destroy(); }
+    assert.ok(draw.LAYOUTS.includes('forceatlas2') && t('graph.layout.forceatlas2') !== 'graph.layout.forceatlas2', 'in the list of layouts');
+    return 'ok';
+  });
+
+  test('graph2: Rita kanter draws an edge from one node to another with the mouse, and the graph view adds it as a step', async (assert) => {
+    const meta = await graph.createGraphDataset({ name: 'Ritgraf', graph: SAMPLE() });
+    const box = document.createElement('div');
+    box.style.cssText = 'position:absolute; left:-10000px; width:600px; height:400px;';
+    document.body.appendChild(box);
+    let handle = null;
+    try {
+      handle = await draw.render(box, { datasetId: meta.id, mode: 'focus', focus: ['p1', 'p2', 'p3', 'c1'], layout: 'grid', labels: true });
+      const asked = [];
+      assert.ok(handle.edgeTool.set(true, (a, b) => asked.push([a, b])), 'on in the drawing');
+      assert.ok(handle.cy.autoungrabify() && !handle.cy.userPanningEnabled(), 'nodes stand still and the view does not pan');
+      // The mouse's path through Cytoscape's events: a press on p1, a drag, and a release over c1.
+      const p1 = handle.cy.getElementById('p1'); const c1 = handle.cy.getElementById('c1');
+      p1.emit({ type: 'tapstart', position: Object.assign({}, p1.position()) });
+      assert.ok(handle.cy.getElementById('dm-ghost-edge').nonempty(), 'a line follows the pointer');
+      handle.cy.emit({ type: 'tapdrag', position: { x: 10, y: 10 } });
+      assert.deepEqual(handle.cy.getElementById('dm-ghost').position(), { x: 10, y: 10 });
+      c1.emit({ type: 'tapend', position: Object.assign({}, c1.position()) });
+      assert.deepEqual(asked, [['p1', 'c1']], 'the two nodes');
+      assert.ok(handle.cy.getElementById('dm-ghost').empty(), 'the line gone');
+      // Let go on empty ground or on the same node: nothing.
+      assert.ok(handle.edgeTool.start('p2') && !handle.edgeTool.end(null) && handle.edgeTool.start('p2') && !handle.edgeTool.end('p2'), 'nothing');
+      assert.equal(asked.length, 1);
+      handle.edgeTool.set(false);
+      assert.ok(handle.cy.userPanningEnabled() && !handle.edgeTool.start('p1'), 'off again');
+    } finally {
+      if (handle) handle.destroy();
+      box.remove();
+      await datasets.remove(meta.id).catch(() => {});
+    }
+    return 'ok';
+  });
+
   test('graph2: a Neo4j source is a database family; records become a table and a graph; the browser runs a query with a fake driver', async (assert) => {
     const r = await families.createConnector('neo4j', { baseUrl: 'neo4j+s://demo.databases.neo4j.io/', database: 'neo4j', username: 'neo4j', password: 'hemligt' }, { discover: false });
     connIds.push(r.connector.id);
