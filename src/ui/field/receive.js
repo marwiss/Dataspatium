@@ -24,18 +24,20 @@
       }
       const result = await collect.plan(pack);
       const device = m.device || t('p2p.device.phone');
-      if (!result.rows.length) {
+      const updates = result.updates || [];
+      if (!result.rows.length && !updates.length) {
         await ui.dialog.open({ title: t('field.receive.title', { device }), help: 'insamling#på-datorn', body: h('p', { text: t('field.receive.nothing', { n: i18n.formatNumber(result.duplicates) }) }), actions: [{ label: t('common.close'), value: true, primary: true }] });
         return null;
       }
       const kv = /** @type {any} */ (h('dm-kv'));
       kv.items = [
         { label: t('field.receive.rows'), value: i18n.formatNumber(result.rows.length) },
+        ...(updates.length ? [{ label: t('field.receive.updates'), value: i18n.formatNumber(updates.length) }] : []),
         { label: t('field.receive.positions'), value: i18n.formatNumber(result.positions) },
         { label: t('field.receive.photos'), value: i18n.formatNumber(result.photos.length) },
       ].concat(result.duplicates ? [{ label: t('field.receive.duplicates'), value: i18n.formatNumber(result.duplicates) }] : [])
         .concat(result.flagged ? [{ label: t('field.receive.flagged'), value: i18n.formatNumber(result.flagged) }] : []);
-      const table = fieldForm.toTable(m, result.rows.slice(0, PREVIEW_ROWS));
+      const table = fieldForm.toTable(m, result.rows.concat(updates).slice(0, PREVIEW_ROWS));
       const preview = /** @type {any} */ (h('dm-table', { class: 'dm-field-preview' }));
       const name = /** @type {any} */ (h('dm-input', { label: t('field.receive.name') }));
       name.value = m.datasetName || m.name || '';
@@ -52,11 +54,11 @@
       });
       const ok = await ui.dialog.open({
         title: t('field.receive.title', { device }), help: 'insamling#på-datorn', body, size: 'lg',
-        actions: [{ label: t('common.cancel'), value: false }, { label: t('field.receive.add', { n: i18n.formatNumber(result.rows.length) }), variant: 'primary', value: true, primary: true }],
+        actions: [{ label: t('common.cancel'), value: false }, { label: t('field.receive.add', { n: i18n.formatNumber(result.rows.length + updates.length) }), variant: 'primary', value: true, primary: true, 'data-field-receive-add': '' }],
       });
       if (ok !== true) return null;
       const res = await collect.apply(result, { name: name.value.trim() });
-      const text = t('field.receive.done', { n: i18n.formatNumber(res.rows), photos: i18n.formatNumber(res.photos) });
+      const text = t('field.receive.done', { n: i18n.formatNumber(res.rows), photos: i18n.formatNumber(res.photos) }) + (res.updated ? ' ' + t('field.receive.updated', { n: i18n.formatNumber(res.updated) }) : '');
       shell.log(text, 'ok');
       ui.toast.show(text, { kind: 'ok' });
       if (res.photosSkipped.length) shell.log(t('field.receive.photos.skipped', { names: res.photosSkipped.join(', ') }), 'warn');

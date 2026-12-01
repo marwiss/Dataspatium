@@ -4670,7 +4670,6 @@
     'field.row.sent': 'send',
     'field.row.unsent': 'ósend',
     'field.row.saved': 'Röðin var vistuð',
-    'field.row.locked': 'Röðin hefur verið send. Breyttu henni í tölvunni.',
     'field.row.discard': 'Henda röðinni',
     'field.row.discard.confirm': 'Henda röðinni og myndum hennar?',
     'field.row.delete': 'Fjarlægja röðina',

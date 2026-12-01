@@ -4670,7 +4670,6 @@
     'field.row.sent': 'sendt',
     'field.row.unsent': 'ikke sendt',
     'field.row.saved': 'Rækken blev gemt',
-    'field.row.locked': 'Rækken er sendt. Ret den på computeren.',
     'field.row.discard': 'Kassér rækken',
     'field.row.discard.confirm': 'Kassér rækken og dens fotos?',
     'field.row.delete': 'Fjern rækken',

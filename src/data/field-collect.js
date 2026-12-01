@@ -100,10 +100,39 @@
         }
         return Object.assign(base, { rules: compiled, leftToComputer: left });
       }
+      /** At most this many of the table's rows go to the phone with a form (`form.prefill`). */
+      const PREFILL_MAX = 2000;
+      /**
+       * The table's rows for the phone to complete (`form.prefill`): each with its id in falt_id, its values in the form's fields
+       * and its position. A row without an id gets one here (logged), so that the phone's answer comes back to the same row.
+       * @param {string} id @param {any} form compiled @returns {Promise<any[]>}
+       */
+      async function prefillRows(id, form) {
+        const handle = await datasets.ensureOpen(id);
+        await ensureColumns(handle, form);
+        const idCol = q(fieldForm.ID_COLUMN);
+        const missing = await handle.engine.exec(`select rowid from data where ${idCol} is null or ${idCol} = '' limit ${PREFILL_MAX}`);
+        const rowids = missing[0] ? missing[0].values.map((r) => r[0]) : [];
+        for (const rowid of rowids) await handle.engine.run(`update data set ${idCol} = ? where rowid = ?`, [fieldForm.newId('rad'), rowid]);
+        if (rowids.length) { await datasets.appendLog(handle, 'field', { ids: rowids.length }); await datasets.save(id); }
+        const p = fieldForm.positionNames(form);
+        const withPos = form.position !== 'off' && handle.columns.some((c) => c.name === p.lat) && handle.columns.some((c) => c.name === p.lon);
+        const names = form.fields.map((f) => f.name).filter((n) => handle.columns.some((c) => c.name === n));
+        const cols = [fieldForm.ID_COLUMN].concat(names, withPos ? [p.lat, p.lon] : [], handle.columns.some((c) => c.name === 'insamlad') ? ['insamlad'] : []);
+        const res = await handle.engine.exec(`select ${cols.map(q).join(', ')} from data where ${idCol} is not null and ${idCol} != '' order by rowid limit ${PREFILL_MAX}`);
+        return (res[0] ? res[0].values : []).map((r) => {
+          const at = (n) => r[cols.indexOf(n)];
+          const values = {};
+          for (const n of names) { const v = at(n); if (v !== null && v !== undefined) values[n] = v; }
+          const lat = withPos ? Number(at(p.lat)) : NaN; const lon = withPos ? Number(at(p.lon)) : NaN;
+          return { id: String(at(fieldForm.ID_COLUMN)), createdAt: cols.includes('insamlad') ? at('insamlad') : null, values, position: withPos && at(p.lat) !== null && Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null, photos: [], prefilled: true };
+        });
+      }
       /** @param {string} id @param {any} form @returns {Promise<{blob: Blob, name: string, form: any}>} */
       async function packageForm(id, form) {
         await save(id, form);
         const compiled = await compile(id, form);
+        if (form.prefill) compiled.prefilled = await prefillRows(id, compiled);
         return Object.assign(await fieldForm.packForm(compiled), { form: compiled });
       }
 
@@ -143,18 +172,23 @@
         if (!target) target = (await datasets.list()).find((d) => d.name === m.datasetName) || null;
         const seen = new Set();
         let missing = [];
+        // A row the phone changed after it was sent, or a prefilled row filled in, comes back with a higher revision than the one
+        // the table has: it updates its row instead of being skipped.
+        let revisions = {};
         if (target) {
           const handle = await datasets.ensureOpen(target.id);
           if (handle.columns.some((c) => c.name === fieldForm.ID_COLUMN)) {
             const res = await handle.engine.exec(`select ${q(fieldForm.ID_COLUMN)} from data where ${q(fieldForm.ID_COLUMN)} is not null`);
             for (const row of (res[0] ? res[0].values : [])) seen.add(String(row[0]));
           }
+          revisions = (handle.meta.field && handle.meta.field.revisions) || {};
           missing = m.form.fields.filter((f) => !handle.columns.some((c) => c.name === f.name)).map((f) => f.name);
         }
         const rows = (m.rows || []).filter((r) => !seen.has(String(r.id)));
-        const photos = rows.flatMap((r) => (r.photos || []).filter((p) => pack.entries[fieldForm.PHOTO_DIR + p.name]));
+        const updates = (m.rows || []).filter((r) => seen.has(String(r.id)) && (Number(r.revision) || 0) > (Number(revisions[String(r.id)]) || 0));
+        const photos = rows.concat(updates).flatMap((r) => (r.photos || []).filter((p) => pack.entries[fieldForm.PHOTO_DIR + p.name]));
         return {
-          pack, manifest: m, target, rows, missing, photos, duplicates: (m.rows || []).length - rows.length,
+          pack, manifest: m, target, rows, updates, missing, photos, duplicates: (m.rows || []).length - rows.length - updates.length,
           positions: rows.filter((r) => r.position).length, flagged: rows.filter((r) => r.warnings && r.warnings.length).length,
         };
       }
@@ -188,7 +222,8 @@
       }
       /** The rows' photos as a new image collection, or added to the one earlier deliveries made. */
       async function addPhotos(result, handle, onProgress) {
-        const { pack, manifest, rows } = result;
+        const { pack, manifest } = result;
+        const rows = result.rows.concat(result.updates || []);
         if (!result.photos.length) return { id: (handle.meta.field && handle.meta.field.imagesId) || null, count: 0, skipped: [] };
         // The image importer loads with the group 'import' (src/boot.js) when a package brings photos.
         const images = await D.ensure(['import'], () => D.require('io/importers/images'));
@@ -244,10 +279,26 @@
         const handle = await datasets.ensureOpen(id);
         if (handle.meta.rowCount > 0) await datasets.snapshot(id, D.t('field.version.before', { device: m.device || '', date: D.require('ui/i18n').formatDateTime(new Date().toISOString()) }));
         await ensureColumns(handle, m.form);
-        const added = await datasets.appendRows(id, fieldForm.toTable(m, result.rows), { mode: 'append', dedupeKeys: [fieldForm.ID_COLUMN], decimal: 'point' });
+        const added = result.rows.length ? await datasets.appendRows(id, fieldForm.toTable(m, result.rows), { mode: 'append', dedupeKeys: [fieldForm.ID_COLUMN], decimal: 'point' }) : { rows: 0, skipped: 0 };
+        // Rows changed on the phone: their values replace the row's, found by its id; who and when it was first collected stays.
+        const updates = result.updates || [];
+        const revisions = Object.assign({}, (handle.meta.field && handle.meta.field.revisions) || {});
+        if (updates.length) {
+          const table = fieldForm.toTable(m, updates);
+          const keep = new Set([fieldForm.ID_COLUMN, 'insamlad', 'insamlad_av']);
+          const cols = table.columns.filter((c) => !keep.has(c) && handle.columns.some((x) => x.name === c));
+          const typeOf = new Map(handle.columns.map((c) => [c.name, c.type]));
+          for (let i = 0; i < updates.length; i++) {
+            const values = cols.map((c) => { const v = table.rows[i][table.columns.indexOf(c)]; return typeOf.get(c) === 'boolean' && typeof v === 'boolean' ? (v ? 1 : 0) : v; });
+            if (cols.length) await handle.engine.run(`update data set ${cols.map((c) => `${q(c)} = ?`).join(', ')} where ${q(fieldForm.ID_COLUMN)} = ?`, values.concat([String(updates[i].id)]));
+            revisions[String(updates[i].id)] = Number(updates[i].revision) || 0;
+          }
+          await datasets.appendLog(handle, 'field', { device: m.device || '', updated: updates.length });
+        }
         const album = await addPhotos(result, handle, options.onProgress);
         const previous = handle.meta.field || {};
         handle.meta.field = Object.assign({}, previous, {
+          revisions,
           imagesId: album.id || previous.imagesId || null,
           imports: (previous.imports || []).concat([{ at: new Date().toISOString(), device: m.device || '', rows: added.rows, skipped: added.skipped + result.duplicates, photos: album.count }]).slice(-50),
         });
@@ -256,9 +307,9 @@
         const list = await rules.list(id);
         const check = list.length ? await rules.run(id, list) : null;
         await datasets.save(id);
-        return { datasetId: id, rows: added.rows, skipped: added.skipped + result.duplicates, photos: album.count, photosSkipped: album.skipped, imagesId: album.id, broken: check ? check.summary.failed : 0 };
+        return { datasetId: id, rows: added.rows, updated: updates.length, skipped: added.skipped + result.duplicates, photos: album.count, photosSkipped: album.skipped, imagesId: album.id, broken: check ? check.summary.failed : 0 };
       }
 
-      return { defaultForm, formFor, save, compile, packageForm, createEmpty, parseColumns, plan, apply, fieldFromColumn };
+      return { defaultForm, formFor, save, compile, packageForm, prefillRows, PREFILL_MAX, createEmpty, parseColumns, plan, apply, fieldFromColumn };
     });
 })();

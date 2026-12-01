@@ -4670,7 +4670,6 @@
     'field.row.sent': 'send',
     'field.row.unsent': 'ikkje send',
     'field.row.saved': 'Rada vart lagra',
-    'field.row.locked': 'Rada er send. Endre henne på datamaskina.',
     'field.row.discard': 'Forkast rada',
     'field.row.discard.confirm': 'Forkaste rada og bileta?',
     'field.row.delete': 'Fjern rada',

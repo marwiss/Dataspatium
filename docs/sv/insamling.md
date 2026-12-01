@@ -35,6 +35,10 @@ för sådant som är lika på många rader, till exempel datum eller område.
 Fältets typ kommer från kolumnen. Värdeetiketter och regeln *tillåtna värden* blir en vallista av sig själva. Du kan också skriva
 val själv, ett per rad som `värde` eller `kod = text`, eller hämta dem ur kolumnen med *Hämta val ur kolumnen*.
 
+Med *Skicka med tabellens rader* under *Fler alternativ* får telefonen tabellens rader (högst 2 000) att fylla i, till exempel en
+lista över träd att besiktiga. Rader som saknar id i kolumnen `falt_id` får ett när formuläret skickas, och loggen säger det. På
+telefonen står raderna som *att fylla i*; bara de som fylls i skickas tillbaka, och de uppdaterar sina rader på datorn.
+
 Position och foton kan vara avstängda, valfria eller krävas. Foton förminskas på telefonen så att längsta sidan blir 2048
 bildpunkter, om du inte väljer något annat under *Fler alternativ*.
 
@@ -68,7 +72,9 @@ iPhone kan det ske efter en vecka utan användning.
 Ett formulär för foton i en modell (*Till telefonen* på kortet Foto i modellen i Kontrollera, se [cad-bim.md](cad-bim.md#foto-i-modellen))
 visar först våningens plan: tryck där du står och dra mot det du fotograferar, ta sedan fotot och skriv en anteckning.
 
-Rader finns kvar på telefonen tills du väljer *Rensa skickade*. En skickad rad kan inte ändras på telefonen, utan ändras på datorn.
+Rader finns kvar på telefonen tills du väljer *Rensa skickade*. En skickad rad kan ändras igen på telefonen: den blir då en ny
+version av samma rad och skickas på nytt, och datorn uppdaterar raden i stället för att hoppa över den som en kopia. Samma paket
+två gånger ändrar ingenting.
 
 Saknar du anslutning till datorn kan du använda *Dela som fil* och skicka filen på annat sätt. Den tas emot under **Ta emot** i Dela.
 

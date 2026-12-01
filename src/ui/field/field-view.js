@@ -151,6 +151,8 @@
             choice('field.form.position', ['off', 'optional', 'required'], form.position, (v) => { form.position = v; }, (v) => t('field.level.' + v)),
             choice('field.form.photo', ['off', 'optional', 'required'], form.photo, (v) => { form.photo = v; }, (v) => t('field.level.' + v))),
           h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }),
+            toggle('field.form.prefill', form.prefill, (v) => { form.prefill = v; }),
+            h('p', { class: 'dm-help dm-xs', text: t('field.form.prefill.help') }),
             h('div', { class: 'dm-row-wrap' },
               choice('field.form.size', [2048, 1280, 0], form.photoMaxSide === undefined ? 2048 : form.photoMaxSide, (v) => { form.photoMaxSide = Number(v); }, (v) => t('field.size.' + v)),
               textInput('field.form.max', form.maxPhotos, (v) => { const n = Number(v); form.maxPhotos = Number.isInteger(n) && n > 0 ? Math.min(n, 20) : 5; }, { type: 'number', min: '1', max: '20' }))));

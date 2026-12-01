@@ -331,11 +331,11 @@
       /** @type {HTMLElement} */ (Array.from(dlg.querySelectorAll('.dm-dialog-actions dm-button button')).pop()).click();
       await discarding;
       assert.equal(await idb.loadBlob('mfield:' + dropped), null, 'its photo is gone');
-      // A sent row can no longer be changed here.
+      // A sent row opens to be changed again (it then goes as a new revision).
       await app.field.markSent(form.id, [app.field.rows[0].id]);
       assert.ok(app.field.rows[0].sentAt);
       app.field.openRow(app.field.rows[0]);
-      assert.equal(app.state.screen, 'field', 'stays on the list');
+      assert.equal(app.state.screen, 'fieldrow', 'opens');
       return 'ok';
     } finally { await cleanPhone(app, form); root.remove(); }
   }, 30000);
@@ -433,6 +433,68 @@
     assert.equal(handle.meta.field.imports.length, 2, 'each delivery is noted');
     assert.equal(handle.meta.field.imports[1].rows, 1);
     return 'ok';
+  }, 45000);
+
+  test('field: the table\'s rows go to the phone to fill in, and a row filled in or changed after it was sent updates its row', async (assert) => {
+    const meta = await inventory('Förifyllt');
+    const pack = await collect.packageForm(meta.id, Object.assign(await collect.formFor(meta.id), { prefill: true }));
+    const pre = pack.form.prefilled;
+    assert.ok(Array.isArray(pre) && pre.length === 1 && pre[0].values.plats === 'Hemlig plats Ö' && pre[0].values.antal === 3 && pre[0].prefilled, 'the row goes with the form: ' + JSON.stringify(pre));
+    const [[idInTable]] = await rowsOf(meta.id, 'falt_id');
+    assert.equal(idInTable, pre[0].id, 'the row got an id to come back to');
+    const back = async (rows) => fieldForm.readPackage((await fieldForm.packRows(pack.form, rows, async () => null, { device: 'Fältmobil' })).blob);
+    const filled = (revision, antal) => ({ id: pre[0].id, createdAt: '2026-06-02T10:00:00.000Z', values: Object.assign({}, pre[0].values, { antal, anteckning: 'Besiktad' }), position: null, photos: [], warnings: [], prefilled: true, revision });
+    let plan = await collect.plan(await back([filled(1, 7), { id: 'rad_ny', values: { plats: 'Umeå', antal: 1 }, position: null, photos: [], warnings: [] }]));
+    assert.deepEqual([plan.rows.length, plan.updates.length, plan.duplicates], [1, 1, 0], 'one new row and one update');
+    const res = await collect.apply(plan);
+    assert.deepEqual([res.rows, res.updated], [1, 1]);
+    let rows = await rowsOf(meta.id, 'falt_id, plats, antal, anteckning');
+    assert.deepEqual(rows, [[pre[0].id, 'Hemlig plats Ö', 7, 'Besiktad'], ['rad_ny', 'Umeå', 1, null]], 'the row updated in its place, the new one added');
+    // The same package again changes nothing; a later revision does.
+    plan = await collect.plan(await back([filled(1, 9)]));
+    assert.deepEqual([plan.rows.length, plan.updates.length, plan.duplicates], [0, 0, 1], 'the same revision is a copy');
+    plan = await collect.plan(await back([filled(2, 9)]));
+    assert.equal(plan.updates.length, 1);
+    await collect.apply(plan);
+    rows = await rowsOf(meta.id, 'antal');
+    assert.equal(rows[0][0], 9, 'the newer revision');
+    return 'ok';
+  }, 45000);
+
+  test('field: on the phone the prefilled rows wait until filled in, and a sent row can be changed and goes again', async (assert) => {
+    const meta = await inventory('Förifyllt på telefonen');
+    const pack = await collect.packageForm(meta.id, Object.assign(await collect.formFor(meta.id), { prefill: true, position: 'off', photo: 'off' }));
+    const form = pack.form;
+    const root = mount();
+    let app = null;
+    try {
+      app = await phone(root);
+      const bundle = await deliver(app, form);
+      await app.field.open(bundle);
+      assert.equal(app.field.rows.length, 1, 'the row to fill in');
+      assert.ok(root.textContent.includes(t('field.row.prefilled')), 'marked as to fill in');
+      assert.deepEqual(app.field.counts.get(form.id), { all: 1, unsent: 0 }, 'nothing waits to be sent yet');
+      // Filled in: it waits to be sent as a revision of the same row.
+      app.field.openRow(app.field.rows[0]);
+      await waitFor(() => input(root, 'plats'), 2000, 'the row form');
+      assert.equal(input(root, 'plats').value, 'Hemlig plats Ö', 'with its values');
+      type(root, 'antal', '7');
+      press(root, t('common.save'));
+      await waitFor(() => app.field.rows[0].revision === 1, 5000, 'kept as a revision');
+      assert.deepEqual([app.field.rows[0].id, app.field.counts.get(form.id).unsent], [form.prefilled[0].id, 1]);
+      // Sent, then changed again: no longer locked, a new revision that waits.
+      await app.field.markSent(form.id, [app.field.rows[0].id]);
+      app.field.openRow(app.field.rows[0]);
+      await waitFor(() => input(root, 'antal') && app.state.screen === 'fieldrow', 2000, 'the sent row opens');
+      type(root, 'antal', '8');
+      press(root, t('common.save'));
+      await waitFor(() => app.field.rows[0].revision === 2 && !app.field.rows[0].sentAt, 5000, 'changed after it was sent');
+      assert.equal(app.field.counts.get(form.id).unsent, 1);
+      // The same form again does not bring the row back twice.
+      await app.field.open(bundle);
+      assert.equal(app.field.rows.length, 1);
+      return 'ok';
+    } finally { await cleanPhone(app, form); root.remove(); }
   }, 45000);
 
   test('field: rows for a dataset that is gone can start a new one, and a large collection travels in parts', async (assert) => {

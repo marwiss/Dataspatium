@@ -4,8 +4,9 @@
  * Collecting in the field on the phone: a form received from a computer, rows filled in offline with position and photos,
  * checked at once against the form and its rules, and carried back to the computer. A phone may drop the page when the
  * camera opens, so a row being filled in is a draft in IndexedDB from the first change and its photos are stored as soon
- * as they are taken. Rows stay on the phone until the user clears them; a row that has been sent can no longer be changed
- * here, because the computer recognises rows by their id and would skip a second copy. A form made for a model's photos brings
+ * as they are taken. Rows stay on the phone until the user clears them. A row that has been sent can be changed again: it gets a
+ * higher revision and is sent anew, and the computer updates its row instead of skipping it as a second copy. A form may bring the
+ * table's rows to complete (`form.prefilled`): they wait on the phone, and only those filled in are sent. A form made for a model's photos brings
  * drawings of its storeys, and each row is then a photo placed on one of them (mobile/photo).
  */
 (function () {
@@ -19,6 +20,9 @@
       const button = basic.button;
       const rowsKey = (formId) => 'mobile.field.rows.' + formId;
       const draftKey = (formId) => 'mobile.field.draft.' + formId;
+      const seedKey = (formId) => 'mobile.field.seeded.' + formId;
+      /** A row waiting to be sent: not sent yet, and a prefilled row only once it has been filled in. */
+      const waiting = (r) => !r.sentAt && (!r.prefilled || (Number(r.revision) || 0) > 0);
       const photoKey = (name) => 'mfield:' + name;
       const POSITION_OPTIONS = { enableHighAccuracy: true, timeout: 20000, maximumAge: 15000 };
       /** The text of a control point's QR code (ui/kinds/control-plan): the prefix and the point's guid. */
@@ -106,7 +110,7 @@
         async refresh() {
           for (const b of this.forms()) {
             const rows = await loadRows(b.form.id);
-            this.counts.set(b.form.id, { all: rows.length, unsent: rows.filter((r) => !r.sentAt).length });
+            this.counts.set(b.form.id, { all: rows.length, unsent: rows.filter(waiting).length });
           }
         }
         /** A form has arrived: the newest copy replaces an older one, rows stay, and the phone gets ready to work offline. */
@@ -166,6 +170,7 @@
           this.form = bundle.form;
           this.checker = null;
           this.rows = await loadRows(this.form.id);
+          await this.seed();
           this.draft = await idb.getSetting(draftKey(this.form.id), null);
           this.app.go('field');
           if (this.offline !== 'ready') this.getReady();
@@ -176,11 +181,21 @@
           this.startEdit({ id: fieldForm.newId('rad'), createdAt: new Date().toISOString(), raw, position: null, photos: [], place: null, isNew: true });
           if (this.form.position !== 'off') this.getPosition();
         }
+        /** The rows a form brought to complete, once per copy of the form; rows the phone has already are left as they are. */
+        async seed() {
+          const list = Array.isArray(this.form.prefilled) ? this.form.prefilled : [];
+          const stamp = String(this.form.compiledAt || '');
+          if (!list.length || (await idb.getSetting(seedKey(this.form.id), '')) === stamp) return;
+          const have = new Set(this.rows.map((r) => r.id));
+          for (const p of list) if (!have.has(p.id)) this.rows.push({ id: p.id, createdAt: p.createdAt || null, values: Object.assign({}, p.values), position: p.position || null, photos: [], warnings: [], prefilled: true, revision: 0 });
+          await saveRows(this.form.id, this.rows);
+          await idb.setSetting(seedKey(this.form.id), stamp);
+          await this.refresh();
+        }
         openRow(row) {
-          if (row.sentAt) { toast.show(t('field.row.locked'), { kind: 'info' }); return; }
           const raw = {};
           for (const f of this.form.fields) { const v = row.values[f.name]; raw[f.name] = v === null || v === undefined ? '' : v; }
-          this.startEdit({ id: row.id, createdAt: row.createdAt, raw, position: row.position, photos: (row.photos || []).slice(), place: row.place ? Object.assign({}, row.place) : null, lens: row.lens || null, isNew: false });
+          this.startEdit({ sentAt: row.sentAt || null, revision: Number(row.revision) || 0, prefilled: !!row.prefilled, id: row.id, createdAt: row.createdAt || new Date().toISOString(), raw, position: row.position, photos: (row.photos || []).slice(), place: row.place ? Object.assign({}, row.place) : null, lens: row.lens || null, isNew: false });
         }
         resumeDraft() { if (this.draft) this.startEdit(this.draft); }
         /** A new row for a control point (KPL-8): the point chosen, the rest to fill in. @param {string} guid */
@@ -367,6 +382,10 @@
             this.showErrors();
             if (!res.ok) { toast.show(t('field.err.fix'), { kind: 'warn' }); return; }
             const row = { id: e.id, createdAt: e.createdAt, updatedAt: new Date().toISOString(), values: res.values, position: e.position, photos: e.photos.slice(), warnings: [] };
+            // A row sent before, or brought by the form, goes again as a new revision of the same row; the computer updates it.
+            const revision = Number(e.revision) || 0;
+            if (e.sentAt || e.prefilled) row.revision = revision + 1; else if (revision) row.revision = revision;
+            if (e.prefilled) row.prefilled = true;
             if (this.photo.active() && e.place) { row.place = Object.assign({}, e.place); row.lens = e.lens || null; }
             const broken = await this.checkRules(res.values, row);
             if (broken.length && !e.accept) {
@@ -411,7 +430,7 @@
         /** @param {{all?: boolean}} [options] */
         async send(options = {}) {
           const form = this.form;
-          const pending = options.all ? this.rows : this.rows.filter((r) => !r.sentAt);
+          const pending = options.all ? this.rows.filter((r) => r.sentAt || waiting(r)) : this.rows.filter(waiting);
           if (!pending.length) { toast.show(t('field.send.none'), { kind: 'info' }); return; }
           const build = async () => {
             const items = await this.packages(pending);
@@ -431,8 +450,8 @@
         }
         /** The rows as files through the system's share sheet, or as downloads where there is none. */
         async shareFile() {
-          const pending = this.rows.filter((r) => !r.sentAt);
-          const rows = pending.length ? pending : this.rows;
+          const pending = this.rows.filter(waiting);
+          const rows = pending.length ? pending : this.rows.filter((r) => r.sentAt);
           if (!rows.length) { toast.show(t('field.send.none'), { kind: 'info' }); return; }
           const items = await this.packages(rows);
           const list = items.map((it) => new File([it.data], it.name, { type: it.type }));
@@ -458,7 +477,7 @@
           this.app.render();
         }
         async removeForm() {
-          const unsent = this.rows.filter((r) => !r.sentAt).length;
+          const unsent = this.rows.filter(waiting).length;
           const text = unsent ? t('field.form.delete.unsent', { n: i18n.formatNumber(unsent) }) : t('field.form.delete.confirm');
           if (!(await dialog.confirm(text, { danger: true }))) return;
           for (const r of this.rows) await dropPhotos(r.photos);
@@ -503,13 +522,13 @@
           if (row.place) parts.push(row.place.storey);
           if (row.photos && row.photos.length) parts.push(t('field.row.photos', { n: row.photos.length }));
           if (row.warnings && row.warnings.length) parts.push(t('field.row.warnings'));
-          parts.push(row.sentAt ? t('field.row.sent') : t('field.row.unsent'));
+          parts.push(row.sentAt ? t('field.row.sent') : waiting(row) ? t(row.revision ? 'field.row.changed' : 'field.row.unsent') : t('field.row.prefilled'));
           return parts.join(' · ');
         }
         formScreen() {
           const form = this.form;
           if (!form) return [];
-          const unsent = this.rows.filter((r) => !r.sentAt).length;
+          const unsent = this.rows.filter(waiting).length;
           const sent = this.rows.length - unsent;
           const notice = this.offline === 'ready' ? h('p', { class: 'dm-m-status', 'data-state': 'connected', text: t('field.offline.ready') })
             : this.offline === 'pending' ? h('p', { class: 'dm-m-queue', text: t('field.offline.pending') }) : null;

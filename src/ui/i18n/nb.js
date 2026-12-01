@@ -4670,7 +4670,6 @@
     'field.row.sent': 'sendt',
     'field.row.unsent': 'ikke sendt',
     'field.row.saved': 'Raden ble lagret',
-    'field.row.locked': 'Raden er sendt. Endre den på datamaskinen.',
     'field.row.discard': 'Forkast raden',
     'field.row.discard.confirm': 'Forkaste raden og bildene?',
     'field.row.delete': 'Fjern raden',

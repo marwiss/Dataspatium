@@ -4670,7 +4670,6 @@
     'field.row.sent': 'lähetetty',
     'field.row.unsent': 'lähettämättä',
     'field.row.saved': 'Rivi tallennettiin',
-    'field.row.locked': 'Rivi on lähetetty. Muuta sitä tietokoneella.',
     'field.row.discard': 'Hylkää rivi',
     'field.row.discard.confirm': 'Hylätäänkö rivi ja sen kuvat?',
     'field.row.delete': 'Poista rivi',

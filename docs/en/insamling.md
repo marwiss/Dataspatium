@@ -36,6 +36,10 @@ row* suits what is the same on many rows, such as a date or an area.
 The field's type comes from the column. Value labels and the rule *allowed values* become a list of choices by themselves. You can also
 write choices yourself, one per line as `value` or `code = text`, or fetch them with *Fetch choices from the column*.
 
+With *Send the table's rows along* under *More options* the phone gets the table's rows (at most 2,000) to fill in, for example
+a list of trees to inspect. Rows without an id in the column `falt_id` get one when the form is sent, and the log says so. On the
+phone the rows stand as *to fill in*; only those filled in are sent back, and they update their rows on the computer.
+
 Position and photos can be off, optional or required. Photos are reduced on the phone so that the long side becomes 2048 pixels, unless
 you choose something else under *More options*.
 
@@ -69,7 +73,9 @@ that are not used, and on an iPhone that can happen after a week without use.
 A form for photos in a model (*To the phone* on the card Photo in the model in Check, see [cad-bim.md](cad-bim.md#photo-in-the-model))
 first shows the storey's plan: press where you stand and drag towards what you photograph, then take the photo and write a note.
 
-Rows stay on the phone until you choose *Clear sent*. A sent row cannot be changed on the phone, only on the computer.
+Rows stay on the phone until you choose *Clear sent*. A sent row can be changed again on the phone: it then becomes a new
+version of the same row and is sent anew, and the computer updates the row instead of skipping it as a copy. The same package
+twice changes nothing.
 
 If you have no connection to the computer you can use *Share as a file* and send the file another way. It is received under **Receive** in Share.
 
