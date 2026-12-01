@@ -15,14 +15,16 @@ hellre vill det. Koden visas under formuläret och kan öppnas i konsolen med *�
 | Korstabell | Antal per två kategorier, gärna med procent, och ett chi²-test |
 | Korrelation | Pearson eller Spearman mellan talkolumner, med en färgad tabell |
 | Hypotestest | t-test (två grupper, mot ett värde, parat), Mann-Whitney, variansanalys och Kruskal-Wallis |
-| Regression | Linjär eller logistisk, med koefficienter, medelfel och p-värden; textkolumner blir indikatorer |
+| Regression | Linjär, logistisk (två utfall) eller multinomial (fler än två klasser), med koefficienter, medelfel och p-värden; textkolumner blir indikatorer. Den multinomiala ger en rad per klass och term jämfört med den första klassen, andelen rätt klassade rader och en tabell över verklig mot förutsagd klass |
+| Beslutsträd | Delar raderna steg för steg efter förklaringsvariablerna, för en klass (klassificering) eller ett tal (regression), med valfritt största djup; trädets regler skrivs ut, tabellen visar hur mycket varje variabel betyder, och andelen rätt eller R² räknas på samma rader |
 | Klustring | k-means med valfritt antal kluster, och en ny datamängd med klustret som kolumn om du vill |
 
 Över tabellen står en mening om vad resultatet säger. Den säger om en skillnad är statistiskt säkerställd, inte vad den betyder.
 Statistiska metoder förutsätter sådant som formuläret inte kan se, till exempel hur data samlats in och om raderna är oberoende.
 Bedömningen är din. Varje resultat kan sparas som datamängd, och koden följer med i beskrivningen.
 
-Python startar först när du trycker på *Kör*, och scipy, statsmodels och scikit-learn hämtas första gången de behövs.
+Python startar först när du trycker på *Kör*, och scipy, statsmodels och scikit-learn hämtas första gången de behövs. I R hämtas
+paketen nnet (multinomial) och rpart (beslutsträd) på samma sätt första gången, efter samtycke.
 
 ## Tidsserier i Bearbeta
 
@@ -58,5 +60,6 @@ modellens formel och anpassning.
 - Ett textvärde som modellen inte sett räknas som referensnivån, det vill säga utan tillägg.
 - En logistisk modell ger sannolikheten för det sista utfallet i bokstavsordning.
 
-Bara linjära och logistiska modeller kan sparas, eftersom de går att uttrycka som en formel. Modeller som kräver sitt
+Bara linjära och logistiska modeller kan sparas, eftersom de går att uttrycka som en formel; multinomiala modeller och beslutsträd
+kan inte sparas. Modeller som kräver sitt
 ursprungliga bibliotek går inte att köra som receptsteg.

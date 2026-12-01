@@ -4,12 +4,17 @@
  * Statistics without code: each tool turns a form into ordinary R or Python code that the user sees and can take along,
  * runs it in the engine and brings back tables, key figures and plots. The code shown is what runs; only a line that
  * hands the result back to the page is added at run time. Same principle as Fråga: the form teaches the code.
+ * Classification with more than two classes is a multinomial regression (R's nnet::multinom, Python's statsmodels MNLogit), and
+ * a decision tree (R's rpart, Python's scikit-learn) classifies or predicts a number with its splits printed as rules; the
+ * packages are fetched on first use like any other (engines/r/package-index, the Python components).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('analysis/stats', ['data/r-bridge', 'data/python-bridge'], (rBridge, pyBridge) => {
-    const TOOLS = ['describe', 'trend', 'crosstab', 'correlation', 'test', 'regression', 'cluster'];
+    const TOOLS = ['describe', 'trend', 'crosstab', 'correlation', 'test', 'regression', 'tree', 'cluster'];
+    /** The kinds of regression: a number, two outcomes, or more than two classes. */
+    const KINDS = ['linear', 'logistic', 'multinomial'];
     const TESTS = ['t_two', 't_one', 't_paired', 'wilcox', 'anova', 'kruskal'];
     const MARK = '@@DMSTAT@@'; const END = '@@END@@';
     const str = (s) => JSON.stringify(String(s));
@@ -94,6 +99,22 @@
       },
       regression(p, ds) {
         const formula = `${tick(p.target)} ~ ${p.predictors.map(tick).join(' + ')}`;
+        if (p.kind === 'multinomial') {
+          // One set of coefficients per class against the first (the reference), and how often the model names the right class.
+          return [`df <- dm_read(${str(nameOf(ds))})`, `df <- df[complete.cases(df[${vec([p.target].concat(p.predictors))}]), ]`,
+            `df[[${str(p.target)}]] <- factor(df[[${str(p.target)}]])`, 'library(nnet)',
+            `modell <- multinom(${formula}, data = df, trace = FALSE)`, 's <- summary(modell)', 'print(s)',
+            'koef <- as.matrix(s$coefficients)', 'fel <- as.matrix(s$standard.errors)',
+            `if (nlevels(df[[${str(p.target)}]]) == 2) { koef <- t(koef); fel <- t(fel); rownames(koef) <- rownames(fel) <- levels(df[[${str(p.target)}]])[2] }`,
+            'z <- koef / fel',
+            'resultat <- data.frame(klass = rep(rownames(koef), times = ncol(koef)), term = rep(colnames(koef), each = nrow(koef)), skattning = as.vector(koef), medelfel = as.vector(fel), statistika = as.vector(z), p = 2 * pnorm(-abs(as.vector(z))))',
+            `forutsagt <- predict(modell, df)`,
+            `matt <- list(n = nrow(df), aic = AIC(modell), traffsakerhet = mean(forutsagt == df[[${str(p.target)}]]), nivaer = levels(df[[${str(p.target)}]]))`,
+            'library(ggplot2)',
+            `korstabell <- as.data.frame(table(verklig = df[[${str(p.target)}]], forutsagt = forutsagt))`,
+            'p <- ggplot(korstabell, aes(forutsagt, verklig, fill = Freq)) + geom_tile() + geom_text(aes(label = Freq)) + labs(x = "Förutsagd klass", y = "Verklig klass", fill = "Antal") + theme_dataspatium()',
+            'print(p)'].join('\n');
+        }
         const logistic = p.kind === 'logistic';
         const lines = [`df <- dm_read(${str(nameOf(ds))})`];
         if (logistic) lines.push(`df[[${str(p.target)}]] <- factor(df[[${str(p.target)}]])`);
@@ -105,6 +126,25 @@
         if (logistic) lines.push('p <- ggplot(data.frame(sannolikhet = fitted(modell)), aes(sannolikhet)) + geom_histogram(bins = 30) + labs(x = "Anpassad sannolikhet", y = "Antal") + theme_dataspatium()');
         else lines.push('p <- ggplot(data.frame(anpassat = fitted(modell), residual = resid(modell)), aes(anpassat, residual)) + geom_point(alpha = 0.6) + geom_hline(yintercept = 0) + labs(x = "Anpassat värde", y = "Residual") + theme_dataspatium()');
         lines.push('print(p)');
+        return lines.join('\n');
+      },
+      tree(p, ds) {
+        const formula = `${tick(p.target)} ~ ${p.predictors.map(tick).join(' + ')}`;
+        const depth = Math.max(1, Math.min(10, Math.trunc(Number(p.depth) || 4)));
+        const lines = [`df <- dm_read(${str(nameOf(ds))})`, `df <- df[complete.cases(df[${vec([p.target].concat(p.predictors))}]), ]`];
+        // A class to name, or a number to predict: the target's own type decides unless the form says.
+        lines.push(`klassa <- ${p.kind === 'class' ? 'TRUE' : p.kind === 'number' ? 'FALSE' : `!is.numeric(df[[${str(p.target)}]])`}`,
+          `if (klassa) df[[${str(p.target)}]] <- factor(df[[${str(p.target)}]])`, 'library(rpart)',
+          `modell <- rpart(${formula}, data = df, method = if (klassa) "class" else "anova", control = rpart.control(maxdepth = ${depth}, cp = 0.01, minsplit = 2, minbucket = 1))`,
+          'print(modell)',
+          'vikt <- modell$variable.importance', 'if (is.null(vikt)) vikt <- c(ingen = 0)',
+          'resultat <- data.frame(variabel = names(vikt), vikt = as.numeric(vikt) / max(sum(vikt), 1e-12))',
+          `forutsagt <- predict(modell, df, type = if (klassa) "class" else "vector")`,
+          `y <- df[[${str(p.target)}]]`,
+          'matt <- if (klassa) list(n = nrow(df), traffsakerhet = mean(forutsagt == y), lov = sum(modell$frame$var == "<leaf>")) else list(n = nrow(df), r2 = 1 - sum((y - forutsagt)^2) / sum((y - mean(y))^2), lov = sum(modell$frame$var == "<leaf>"))',
+          'library(ggplot2)',
+          'p <- ggplot(resultat, aes(x = reorder(variabel, vikt), y = vikt)) + geom_col(fill = dm_palette()[1]) + coord_flip() + labs(x = NULL, y = "Betydelse") + theme_dataspatium()',
+          'print(p)');
         return lines.join('\n');
       },
       cluster(p, ds) {
@@ -172,6 +212,20 @@
       },
       regression(p, ds) {
         const all = [p.target].concat(p.predictors);
+        if (p.kind === 'multinomial') {
+          return ['import numpy as np', 'import pandas as pd', 'import statsmodels.api as sm', `df = dm_read(${str(nameOf(ds))})`, `data = df[${pyl(all)}].dropna()`,
+            `X = sm.add_constant(pd.get_dummies(data[${pyl(p.predictors)}], drop_first=True, prefix_sep="=", dtype=float))`,
+            `y = pd.Categorical(data[${str(p.target)}].astype(str))`,
+            'nivaer = [str(n) for n in y.categories]',
+            'modell = sm.MNLogit(y.codes, X).fit(disp=0)', 'print(modell.summary())',
+            'rader = []',
+            'for j in range(modell.params.shape[1]):',
+            '    for term in modell.params.index:',
+            '        rader.append({"klass": nivaer[j + 1], "term": term, "skattning": float(modell.params.iloc[:, j][term]), "medelfel": float(modell.bse.iloc[:, j][term]), "statistika": float(modell.tvalues.iloc[:, j][term]), "p": float(modell.pvalues.iloc[:, j][term])})',
+            'resultat = pd.DataFrame(rader)',
+            'forutsagt = np.asarray(modell.predict(X)).argmax(axis=1)',
+            'matt = {"n": int(modell.nobs), "aic": float(modell.aic), "traffsakerhet": float((forutsagt == y.codes).mean()), "nivaer": nivaer}'].join('\n');
+        }
         const logistic = p.kind === 'logistic';
         const lines = ['import pandas as pd', 'import statsmodels.api as sm', `df = dm_read(${str(nameOf(ds))})`, `data = df[${pyl(all)}].dropna()`,
           `X = sm.add_constant(pd.get_dummies(data[${pyl(p.predictors)}], drop_first=True, prefix_sep="=", dtype=float))`];
@@ -180,6 +234,18 @@
         lines.push('print(modell.summary())', 'resultat = pd.DataFrame({"term": modell.params.index, "skattning": modell.params.values, "medelfel": modell.bse.values, "statistika": modell.tvalues.values, "p": modell.pvalues.values})',
           logistic ? 'matt = {"n": int(modell.nobs), "aic": float(modell.aic), "avvikelse": float(-2 * modell.llf), "nivaer": [str(n) for n in nivaer]}' : 'matt = {"n": int(modell.nobs), "r2": float(modell.rsquared), "r2_justerat": float(modell.rsquared_adj), "residualfel": float(modell.mse_resid ** 0.5)}');
         return lines.join('\n');
+      },
+      tree(p, ds) {
+        const all = [p.target].concat(p.predictors);
+        const depth = Math.max(1, Math.min(10, Math.trunc(Number(p.depth) || 4)));
+        const classify = p.kind === 'class' ? 'True' : p.kind === 'number' ? 'False' : `not pd.api.types.is_numeric_dtype(data[${str(p.target)}])`;
+        return ['import pandas as pd', 'from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor, export_text', `df = dm_read(${str(nameOf(ds))})`, `data = df[${pyl(all)}].dropna()`,
+          `X = pd.get_dummies(data[${pyl(p.predictors)}], prefix_sep="=", dtype=float)`, `y = data[${str(p.target)}]`, `klassa = ${classify}`,
+          `modell = (DecisionTreeClassifier if klassa else DecisionTreeRegressor)(max_depth=${depth}, random_state=1).fit(X, y.astype(str) if klassa else y.astype(float))`,
+          'print(export_text(modell, feature_names=list(X.columns)))',
+          'resultat = pd.DataFrame({"variabel": X.columns, "vikt": modell.feature_importances_}).sort_values("vikt", ascending=False)',
+          'resultat = resultat[resultat["vikt"] > 0]',
+          'matt = {"n": int(len(X)), "lov": int(modell.get_n_leaves()), ("traffsakerhet" if klassa else "r2"): float(modell.score(X, y.astype(str) if klassa else y.astype(float)))}'].join('\n');
       },
       cluster(p, ds) {
         const k = Math.max(2, Math.trunc(Number(p.k) || 3));
@@ -199,6 +265,7 @@
       correlation: (p) => { needs(p, 'columns'); if (p.columns.length < 2) throw new Error(D.t('stats.err.two.columns')); },
       test: (p) => { needs(p, 'value'); if (p.test === 't_paired') needs(p, 'value2'); else if (p.test !== 't_one') needs(p, 'group'); },
       regression: (p) => needs(p, 'target', 'predictors'),
+      tree: (p) => needs(p, 'target', 'predictors'),
       cluster: (p) => needs(p, 'columns'),
     };
 
@@ -255,6 +322,6 @@ ${src}
         output: (text.slice(0, at) + text.slice(stop + END.length)).trim(),
       };
     }
-    return { TOOLS, TESTS, code, run, tableOf, MARK, END };
+    return { TOOLS, TESTS, KINDS, code, run, tableOf, MARK, END };
   });
 })();

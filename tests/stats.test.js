@@ -47,6 +47,16 @@
       assert.ok(stats.code(tool, p, ds, 'r').length > 20, tool);
       assert.ok(stats.code(tool, p, ds, 'python').length > 20, tool);
     }
+    // More than two classes, and decision trees (the packages come on first use).
+    const multi = stats.code('regression', { kind: 'multinomial', target: 'art', predictors: ['längd', 'bredd'] }, ds, 'r');
+    assert.ok(multi.includes('library(nnet)') && multi.includes('multinom(`art` ~ `längd` + `bredd`') && multi.includes('traffsakerhet'), multi);
+    assert.ok(stats.code('regression', { kind: 'multinomial', target: 'art', predictors: ['a'] }, ds, 'python').includes('sm.MNLogit'));
+    const tree = stats.code('tree', { target: 'art', predictors: ['a', 'b'], depth: 3 }, ds, 'r');
+    assert.ok(tree.includes('library(rpart)') && tree.includes('maxdepth = 3') && tree.includes('!is.numeric(df[["art"]])'), tree);
+    assert.ok(stats.code('tree', { target: 'pris', predictors: ['a'], kind: 'number' }, ds, 'r').includes('klassa <- FALSE'), 'a number');
+    const pyTree = stats.code('tree', { target: 'art', predictors: ['a'], depth: 99, kind: 'class' }, ds, 'python');
+    assert.ok(pyTree.includes('DecisionTreeClassifier') && pyTree.includes('max_depth=10') && pyTree.includes('klassa = True'), pyTree);
+    assert.deepEqual(D.require('engines/r/packages').referenced(multi + tree).sort(), ['ggplot2', 'nnet', 'rpart'], 'the packages are found in the code');
     for (const kind of stats.TESTS) assert.ok(stats.code('test', { test: kind, value: 'a', value2: 'b', group: 'c', mu: 5 }, ds, 'r').includes('test') || kind === 'anova', kind);
     let message = '';
     try { stats.code('crosstab', { row: '' }, ds, 'r'); } catch (err) { message = err.message; }

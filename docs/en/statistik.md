@@ -15,14 +15,16 @@ code shows below the form and can be opened in the console with *Open in the con
 | Crosstab | Counts per two categories, with percentages if you like, and a chi² test |
 | Correlation | Pearson or Spearman between number columns, with a coloured table |
 | Hypothesis test | t-test (two groups, against a value, paired), Mann-Whitney, analysis of variance and Kruskal-Wallis |
-| Regression | Linear or logistic, with coefficients, standard errors and p-values; text columns become indicators |
+| Regression | Linear, logistic (two outcomes) or multinomial (more than two classes), with coefficients, standard errors and p-values; text columns become indicators. The multinomial one gives a row per class and term compared with the first class, the share of rows classified correctly and a table of actual against predicted class |
+| Decision tree | Divides the rows step by step by the explanatory variables, for a class (classification) or a number (regression), with a chosen greatest depth; the tree's rules are printed, the table shows how much each variable matters, and the share correct or R² is counted on the same rows |
 | Clustering | k-means with any number of clusters, and a new dataset with the cluster as a column if you want |
 
 Above the table a sentence says what the result shows. It says whether a difference is statistically significant, not what it
 means. Statistical methods assume things the form cannot see, such as how the data was collected and whether the rows are
 independent. The judgement is yours. Every result can be saved as a dataset, and the code goes along in the description.
 
-Python starts only when you press *Run*, and scipy, statsmodels and scikit-learn are fetched the first time they are needed.
+Python starts only when you press *Run*, and scipy, statsmodels and scikit-learn are fetched the first time they are needed. In R
+the packages nnet (multinomial) and rpart (decision trees) are fetched the same way the first time, after consent.
 
 ## Time series in Process
 
@@ -58,5 +60,6 @@ the model's formula and fit.
 - A text value the model has not seen counts as the reference level, that is, with nothing added.
 - A logistic model gives the probability of the last outcome in alphabetical order.
 
-Only linear and logistic models can be saved, since they can be expressed as a formula. Models that need their original library
+Only linear and logistic models can be saved, since they can be expressed as a formula; multinomial models and decision trees
+cannot be saved. Models that need their original library
 cannot run as a recipe step.

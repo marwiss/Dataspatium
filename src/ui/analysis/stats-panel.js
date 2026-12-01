@@ -145,7 +145,12 @@
             break;
           }
           case 'regression':
-            parts.push(h('div', { class: 'dm-row-wrap' }, select('kind', t('stats.field.kind'), ['linear', 'logistic'].map((x) => ({ value: x, label: t('stats.kind.' + x) })), 'linear'), select('target', t('stats.field.target'), all, (numeric()[0] || s.columns[0] || {}).name)),
+            parts.push(h('div', { class: 'dm-row-wrap' }, select('kind', t('stats.field.kind'), stats.KINDS.map((x) => ({ value: x, label: t('stats.kind.' + x) })), 'linear'), select('target', t('stats.field.target'), all, (numeric()[0] || s.columns[0] || {}).name)),
+              pick('predictors', t('stats.field.predictors'), s.columns, false));
+            break;
+          case 'tree':
+            parts.push(h('div', { class: 'dm-row-wrap' }, select('target', t('stats.field.target'), all, (s.columns.find((c) => !NUMERIC.includes(c.type)) || s.columns[0] || {}).name),
+              select('kind', t('stats.field.tree.kind'), ['auto', 'class', 'number'].map((x) => ({ value: x, label: t('stats.tree.' + x) })), 'auto'), input('depth', t('stats.field.depth'), 'number', 4)),
               pick('predictors', t('stats.field.predictors'), s.columns, false));
             break;
           case 'cluster':
@@ -204,6 +209,9 @@
         const v = r.values || {};
         const pct = (x) => i18n.formatNumber(Math.round(x * 1000) / 10);
         if (r.tool === 'trend' && typeof v.lutning === 'number') return t('stats.say.trend', { slope: i18n.formatNumber(v.lutning, { maximumFractionDigits: 3 }), n: i18n.formatNumber(v.n || 0), r2: pct(v.r2) });
+        if (r.tool === 'tree' && typeof v.traffsakerhet === 'number') return t('stats.say.tree.class', { share: pct(v.traffsakerhet), leaves: i18n.formatNumber(v.lov || 0), n: i18n.formatNumber(v.n || 0) });
+        if (r.tool === 'tree' && typeof v.r2 === 'number') return t('stats.say.tree.number', { r2: pct(v.r2), leaves: i18n.formatNumber(v.lov || 0), n: i18n.formatNumber(v.n || 0) });
+        if (r.tool === 'regression' && r.params.kind === 'multinomial') return t('stats.say.multinomial', { share: pct(v.traffsakerhet || 0), n: i18n.formatNumber(v.n || 0), classes: Array.isArray(v.nivaer) ? v.nivaer.length : 0, level: Array.isArray(v.nivaer) ? String(v.nivaer[0]) : '' });
         if (r.tool === 'regression' && typeof v.r2 === 'number') return t('stats.say.r2', { r2: pct(v.r2), n: i18n.formatNumber(v.n || 0) });
         if (r.tool === 'regression') return t('stats.say.logistic', { n: i18n.formatNumber(v.n || 0), level: Array.isArray(v.nivaer) ? String(v.nivaer[v.nivaer.length - 1]) : '' });
         if (r.tool === 'cluster' && typeof v.forklarad === 'number') return t('stats.say.cluster', { share: pct(v.forklarad), n: i18n.formatNumber(v.n || 0) });
@@ -225,7 +233,7 @@
           say ? h('p', { class: 'dm-stats-say', text: say }) : null,
           figures.length ? kv : null,
           h('div', { class: 'dm-row-wrap' }, h('span', { class: 'dm-grow' }),
-            r.tool === 'regression' ? ui.button({ label: t('stats.model.save'), icon: 'save', title: t('stats.model.save.hint'), onClick: () => saveModel(r) }) : null,
+            r.tool === 'regression' && r.params.kind !== 'multinomial' ? ui.button({ label: t('stats.model.save'), icon: 'save', title: t('stats.model.save.hint'), onClick: () => saveModel(r) }) : null,
             ui.button({ label: t('text.create.dataset'), icon: 'table', size: 'sm', disabled: !r.table.rows.length, onClick: () => createDataset(r) })),
           h('div', { class: 'dm-table-wrap dm-stats-table' }, table),
           r.plots.length ? h('div', { class: 'dm-stack-sm' }, r.plots.map(plotNode)) : null,
