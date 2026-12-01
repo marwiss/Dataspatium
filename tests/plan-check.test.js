@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Tests for a building checked against a detailed plan (data/plan-check, ui/kinds/plan-check-card, F169 d): the model's place from
- * IfcMapConversion or IfcSite, the footprint as a convex hull, and the checks of placement (kvartersmark, allmän plats, prickmark,
+ * IfcMapConversion or IfcSite, the building area per SS 21054 as far as the model allows (F170 b), and the checks of placement (kvartersmark, allmän plats, prickmark,
  * outside the plan), height (over the ground, over the zero plane) and building area, passing and failing; then a small IFC model
  * with a map conversion checked in Kontrollera's card and shown in the plan's 3D view. Own test data only; nothing is fetched.
  */
@@ -33,12 +33,18 @@
     { objektid: 'p', objekttyp: 'egenskap', beteckning: '', formulering: 'Marken får inte förses med byggnad', kategori: 'Begränsning av markens bebyggande', geometri: rect(30, 0, 60, 100) },
     { objektid: 'z', objekttyp: 'egenskap', beteckning: 'h2', formulering: 'Högsta totalhöjd är +20,0 meter över nollplanet', kategori: 'Höjd på byggnadsverk', varde: '20', enhet: 'meter', geometri: rect(0, 0, 60, 100) },
   ].map((o) => Object.assign({ objekttyp: '', beteckning: '', formulering: '', katalogreferens: '', kategori: '', underkategori: '', anvandningsform: '', varde: '', vardetyp: '', enhet: '', underkant: null, overkant: null, farg: '' }, o));
-  /** A box's eight corners [x0..x1] × [y0..y1] × [0..h] as flat points. */
-  const box = (x0, y0, x1, y1, h) => [x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y1, 0, x0, y0, h, x1, y0, h, x1, y1, h, x0, y1, h];
+  /** A box [x0..x1] × [y0..y1] × [z0..z1] as its twelve triangles, flat x, y, z. */
+  function boxTris(x0, y0, x1, y1, z0, z1) {
+    const c = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
+    const faces = [[0, 1, 2], [0, 2, 3], [4, 6, 5], [4, 7, 6], [0, 5, 1], [0, 4, 5], [1, 6, 2], [1, 5, 6], [2, 7, 3], [2, 6, 7], [3, 4, 0], [3, 7, 4]];
+    return faces.flatMap((f) => f.flatMap((i) => c[i]));
+  }
+  /** A building of one box standing on the ground, h metres high. */
+  const box = (x0, y0, x1, y1, h) => [{ tris: boxTris(x0, y0, x1, y1, 0, h) }];
   const place = (z0) => ({ toTM: (x, y) => [E0 + x, N0 + y], z0 });
   const status = (res, check, id) => { const f = res.findings.find((x) => x.check === check && (!id || (x.rows[0] && x.rows[0].objektid === id))); return f ? f.status : 'none'; };
 
-  test('plan check: the model\'s place from IfcMapConversion (turned and scaled) or IfcSite, and the footprint as a convex hull', async (assert) => {
+  test('plan check: the model\'s place from IfcMapConversion (turned and scaled) or IfcSite, the convex hull and the building drawn from above', async (assert) => {
     const pc = D.require('data/plan-check');
     const conv = (a, b, h) => `#1=IFCPROJECTEDCRS('EPSG:3006',$,$,$,$,$,$);\n#2=IFCMAPCONVERSION(#9,#1,${E0}.,${N0}.,${h},${a},${b},1.);`;
     const p = pc.placementOf(conv('1.', '0.', '12.5'));
@@ -53,7 +59,7 @@
     assert.equal(pc.placementOf("#5=IFCSITE('x',$,'Tomten',$,$,$,$,$,.ELEMENT.,$,$,$,$,$);"), null, 'no georeference');
     const hull = pc.hull([[0, 0], [4, 0], [4, 3], [0, 3], [2, 1], [1, 2]]);
     assert.equal(Math.abs(D.require('data/plan-geometry').ringArea(hull)), 12, 'the hull of a rectangle with points inside');
-    const b = pc.buildingOf(box(10, 10, 22, 18, 9), place(10));
+    const b = await pc.buildingOf(box(10, 10, 22, 18, 9), place(10));
     assert.deepEqual([b.area, b.height, b.baseAbs, b.topAbs], [96, 9, 10, 19], 'area, height and absolute heights');
     return 'ok';
   });
@@ -62,34 +68,85 @@
     const pc = D.require('data/plan-check');
     const rows = ROWS();
     // In B, 9 m against nockhöjd 8 m, 96 m² against 200 m², +19 against +20.
-    let res = pc.check(pc.buildingOf(box(10, 10, 22, 18, 9), place(10)), rows);
+    let res = pc.check(await pc.buildingOf(box(10, 10, 22, 18, 9), place(10)), rows);
     assert.deepEqual([status(res, 'use', 'b'), status(res, 'height', 'h'), status(res, 'area', 'e'), status(res, 'absolute', 'z'), status(res, 'prick'), status(res, 'outside')], ['ok', 'fail', 'ok', 'ok', 'none', 'none'], 'too high, the rest passes');
     const h = res.findings.find((f) => f.check === 'height');
     assert.deepEqual([h.value, h.limit, h.ground, h.text], [9, 8, 'model', 'h₁ Högsta nockhöjd är 8 meter'], 'the numbers, the ground assumed and the provision');
     assert.equal(res.ground.from, 'model');
     // A lower building passes the height; 7 m from a terrain at +5 under a model at +10 is 12 m over the ground and fails.
-    res = pc.check(pc.buildingOf(box(10, 10, 22, 18, 7), place(10)), rows);
+    res = pc.check(await pc.buildingOf(box(10, 10, 22, 18, 7), place(10)), rows);
     assert.equal(status(res, 'height', 'h'), 'ok', '7 m passes');
-    res = pc.check(pc.buildingOf(box(10, 10, 22, 18, 7), place(10)), rows, { groundAt: () => 5 });
+    res = pc.check(await pc.buildingOf(box(10, 10, 22, 18, 7), place(10)), rows, { groundAt: () => 5 });
     assert.deepEqual([status(res, 'height', 'h'), res.ground.from, res.findings.find((f) => f.check === 'height').value], ['fail', 'terrain', 12], 'counted from the terrain');
     // Over the zero plane: +21 fails, a model without its height is unknown.
-    res = pc.check(pc.buildingOf(box(10, 10, 22, 18, 7), place(14)), rows);
+    res = pc.check(await pc.buildingOf(box(10, 10, 22, 18, 7), place(14)), rows);
     assert.equal(status(res, 'absolute', 'z'), 'fail', '+21 over +20');
-    res = pc.check(pc.buildingOf(box(10, 10, 22, 18, 7), place(null)), rows);
+    res = pc.check(await pc.buildingOf(box(10, 10, 22, 18, 7), place(null)), rows);
     assert.equal(status(res, 'absolute', 'z'), 'unknown', 'no height above the sea');
     // Partly on prickmark.
-    res = pc.check(pc.buildingOf(box(25, 10, 40, 18, 5), place(10)), rows);
+    res = pc.check(await pc.buildingOf(box(25, 10, 40, 18, 5), place(10)), rows);
     assert.equal(status(res, 'prick', 'p'), 'fail', 'on prickmark');
     assert.ok(Math.abs(res.findings.find((f) => f.check === 'prick').share - 2 / 3) < 0.05, 'two thirds on it');
     // On GATA (allmän plats), and outside the plan.
-    res = pc.check(pc.buildingOf(box(70, 10, 80, 18, 5), place(10)), rows);
+    res = pc.check(await pc.buildingOf(box(70, 10, 80, 18, 5), place(10)), rows);
     assert.deepEqual([status(res, 'use', 'g'), res.findings.find((f) => f.check === 'use').form], ['fail', 'allman'], 'on allmän plats');
-    res = pc.check(pc.buildingOf(box(150, 10, 160, 18, 5), place(10)), rows);
+    res = pc.check(await pc.buildingOf(box(150, 10, 160, 18, 5), place(10)), rows);
     assert.equal(status(res, 'outside'), 'fail', 'outside the plan');
     // Too large for e1: 20 × 12 = 240 m² against 200 m².
-    res = pc.check(pc.buildingOf(box(2, 2, 22, 14, 5), place(10)), rows);
+    res = pc.check(await pc.buildingOf(box(2, 2, 22, 14, 5), place(10)), rows);
     assert.deepEqual([status(res, 'area', 'e'), res.findings.find((f) => f.check === 'area').value], ['fail', 240], 'the building area');
     assert.deepEqual(pc.buildingAreaLimit({ formulering: 'Största byggnadsarea är 30 % av fastighetsarean', varde: '', enhet: '' }), { percent: 30 }, 'a share');
+    return 'ok';
+  });
+
+  test('plan check: the building area by SS 21054 as far as the model allows: an L\'s inside corner, balconies under and over 3 m, eaves, a courtyard, the roof from the file and parts under the ground', async (assert) => {
+    const pc = D.require('data/plan-check');
+    const pg = D.require('data/plan-geometry');
+    // Prickmark at x 30–60 (ROWS) and, for the L, in its inside corner (x 20–29, y 25–40).
+    const corner = Object.assign(ROWS()[6], { objektid: 'pc', beteckning: '', formulering: 'Marken får inte förses med byggnad', kategori: 'Begränsning av markens bebyggande', varde: '', enhet: '', geometri: rect(20, 25, 29, 40) });
+    const rows = ROWS().concat([corner]);
+    const prick = (res, id) => status(res, 'prick', id);
+    // An L: its convex hull reaches into the corner's prickmark, its building area does not.
+    const L = [{ tris: boxTris(10, 10, 29, 20, 0, 6) }, { tris: boxTris(10, 20, 18, 40, 0, 6) }];
+    const hullArea = Math.abs(pg.ringArea(pc.hull([[10, 10], [29, 10], [29, 20], [18, 40], [10, 40]])));
+    let b = await pc.buildingOf(L, place(10));
+    assert.ok(Math.abs(b.area - (190 + 160)) < 1 && b.area < hullArea - 50, 'the L\'s area, not its hull\'s: ' + b.area);
+    let res = pc.check(b, rows);
+    assert.equal(prick(res, 'pc'), 'none', 'the inside corner on prickmark passes');
+    // A balcony 2 m out over prickmark: its underside at 2.5 m makes it building area, at 4 m it is none (MÖD P 6928-17).
+    const house = { tris: boxTris(14, 10, 29.5, 18, 0, 9) };
+    const balcony = (z) => ({ tris: boxTris(29.5, 10, 31.5, 14, z, z + 0.2) });
+    res = pc.check(await pc.buildingOf([house, balcony(2.5)], place(10)), rows);
+    assert.equal(prick(res, 'p'), 'fail', 'a balcony 2.5 m over the ground fails');
+    b = await pc.buildingOf([house, balcony(4)], place(10));
+    res = pc.check(b, rows);
+    assert.ok(prick(res, 'p') === 'none' && Math.abs(b.excluded.high - 8) < 0.3 && Math.abs(b.area - 124) < 0.5, 'a balcony 4 m over it passes and is left out: ' + JSON.stringify(b.excluded));
+    // Eaves over prickmark: 0.4 m is no building area, 1 m is.
+    const body = { tris: boxTris(14, 10, 29.8, 18, 0, 6) };
+    const eave = (x) => ({ tris: boxTris(13.6, 9.6, x, 18.4, 6, 6.2), roof: true });
+    b = await pc.buildingOf([body, eave(30.2)], place(10));
+    res = pc.check(b, rows);
+    assert.ok(prick(res, 'p') === 'none' && b.excluded.eave > 5 && Math.abs(b.area - 15.8 * 8) < 0.5, 'an eave of 0.4 m passes: ' + JSON.stringify(b.excluded));
+    res = pc.check(await pc.buildingOf([body, eave(30.8)], place(10)), rows);
+    assert.equal(prick(res, 'p'), 'fail', 'an eave of 1 m fails');
+    // A courtyard is no building area: 20 × 20 with 8 × 8 open in the middle.
+    const ring = [boxTris(0, 0, 20, 6, 0, 4), boxTris(0, 14, 20, 20, 0, 4), boxTris(0, 6, 6, 14, 0, 4), boxTris(14, 6, 20, 14, 0, 4)].map((tris) => ({ tris }));
+    b = await pc.buildingOf(ring, place(10));
+    assert.ok(Math.abs(b.area - 336) < 1, 'the courtyard not counted: ' + b.area);
+    // The roof from the file: IfcRoof and its aggregated slabs, a slab with ROOF and a covering with ROOFING.
+    const ids = pc.roofIdsOf("#10=IFCROOF('a',#2,'Tak',$,$,#3,$,$,.GABLE_ROOF.);\n#11=IFCSLAB('b',#2,'Takfall',$,$,#3,#4,$,$);\n#12=IFCRELAGGREGATES('c',#2,$,$,#10,(#11));\n#13=IFCSLAB('d',#2,'Bjälklag',$,$,#3,#4,$,.FLOOR.);\n#14=IFCSLAB('e',#2,'Tak',$,$,#3,#4,$,.ROOF.);\n#15=IFCCOVERING('f',#2,'Takpapp',$,$,#3,#4,$,.ROOFING.);");
+    assert.deepEqual(Array.from(ids).sort((x, y) => x - y), [10, 11, 14, 15], 'the roof\'s ids');
+    // A cellar under prickmark: left out, and counted for a provision that says it covers what is under the ground.
+    const terrain = { groundAt: () => 10 };
+    const cellar = [{ tris: boxTris(14, 10, 29, 18, 0, 6) }, { tris: boxTris(14, 10, 34, 18, -3, -0.2) }];
+    b = await pc.buildingOf(cellar, place(10), terrain);
+    assert.ok(b.ground.from === 'terrain' && Math.abs(b.excluded.under - 40) < 0.5 && Math.abs(b.area - 120) < 0.5, 'the cellar beyond the house left out: ' + JSON.stringify(b.excluded));
+    res = pc.check(b, rows, terrain);
+    assert.equal(prick(res, 'p'), 'none', 'prickmark without words on what is under the ground');
+    const deep = rows.map((r) => (r.objektid === 'p' ? Object.assign({}, r, { formulering: 'Marken får inte förses med byggnad, inte heller underjordisk' }) : r));
+    res = pc.check(b, deep, terrain);
+    assert.ok(prick(res, 'p') === 'fail' && Math.abs(res.findings.find((f) => f.check === 'prick').under - 32) < 1, 'the cellar on prickmark that covers it');
+    assert.deepEqual([pc.undergroundCounts({ formulering: 'Marken får endast förses med underjordiska byggnader' }), pc.undergroundCounts({ formulering: 'Marken får inte förses med byggnad. Underjordiska byggnader får inte finnas.' })], [false, true], 'the words that allow and those that forbid');
     return 'ok';
   });
 

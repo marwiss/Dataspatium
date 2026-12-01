@@ -210,24 +210,33 @@ I Kontrollera har en IFC-modell kortet **Pröva mot detaljplanen**. Välj en det
 - **Placeringen** läses ur modellens georeferens: IfcMapConversion (östlig och nordlig koordinat, riktning, skala och höjd i ett
   SWEREF 99-system) eller annars IfcSite (latitud, longitud och höjd, med modellens norr). En modell utan georeferens kan inte prövas,
   och kortet säger det.
-- **Fotavtrycket** är det konvexa höljet av byggnadens delar sett uppifrån (rum, öppningar, tomten och terrängen räknas inte). En
-  byggnad med gårdar eller vinklar får därför ett något större fotavtryck, vilket ger hellre ett fynd för mycket än ett för lite.
+- **Byggnadsarean** räknas enligt SS 21054:2020 så långt modellen medger. Byggnadsdelarna ritas uppifrån på ett rutnät (rum,
+  öppningar, tomten och terrängen räknas inte), så att en gård eller det inre hörnet i en vinkelbyggnad inte räknas med.
+  - Utkragande delar, som balkonger och burspråk, räknas när deras undersida är högst 3 m över marken.
+  - Takutsprång som når högst 0,5 m ut från fasaden räknas inte; ett som når längre räknas i sin helhet, liksom ett tak som står för
+    sig (carport, skärmtak på stolpar). Taket läses ur filen: IfcRoof med sina delar, IfcSlab med ROOF och IfcCovering med ROOFING.
+  - Delar helt under mark räknas inte, och för prickmark bara när bestämmelsen säger att den gäller under mark.
+  - Marken är terrängen under byggnadens mitt när du har läst in den i planens 3D-vy, annars byggnadens lägsta punkt.
+
+  Gränserna 3 m och 0,5 m bygger på kommunernas sammanfattningar av standarden, inte på standardens text, och kortet säger det.
+  Kortet visar också hur mycket som inte räknas: takutsprång, delar mer än 3 m över marken och delar under mark.
 - **Höjden** är byggnadsdelarnas högsta punkt. Med modellens höjd (IfcMapConversion eller IfcSite) blir den också en höjd över havet
   (RH 2000, som planens höjder).
 
 Prövningarna, var och en *Går igenom*, *Går inte igenom* eller *Okänt*, med bestämmelsens text, siffrorna och *Visa i planen*:
 
 - **Användning:** byggnaden ska stå på kvartersmark, inte på allmän plats eller vattenområde och inte utanför planens användningar.
-- **Prickmark:** marken får inte förses med byggnad.
+- **Prickmark:** marken får inte förses med byggnad. Det som avgör är byggnadsarean, så en balkong mer än 3 m över marken bryter
+  inte mot bestämmelsen (Mark- och miljööverdomstolen, P 6928-17).
 - **Högsta höjd:** byggnadens höjd över marken mot områdets högsta nockhöjd, totalhöjd eller byggnadshöjd. Har du läst in
   terrängen i planens 3D-vy räknas höjden från marken där, annars från byggnadens lägsta punkt, och kortet säger att det är ett
   antagande. Appen hämtar aldrig terrängen för prövningen.
 - **Höjd över nollplanet:** byggnadens högsta punkt mot en höjd som *+20,0*; *Okänt* när modellen inte anger sin höjd över havet.
-- **Största byggnadsarea:** den del av fotavtrycket som ligger i området mot värdet i m². En andel i procent räknas på bestämmelsens
+- **Största byggnadsarea:** den del av byggnadsarean som ligger i området mot värdet i m². En andel i procent räknas på bestämmelsens
   område, eftersom fastigheten inte finns i planen.
 
-En andel under en procent av fotavtrycket räknas som att byggnaden bara nuddar gränsen. *Visa i 3D* öppnar planen i 3D med
-byggnaden som sitt fotavtryck upphöjt till sin höjd, grå när allt går igenom och röd när någon prövning inte gör det.
+En andel under en procent av byggnadsarean räknas som att byggnaden bara nuddar gränsen. *Visa i 3D* öppnar planen i 3D med
+byggnaden som det konvexa höljet av sin byggnadsarea upphöjt till sin höjd, grå när allt går igenom och röd när någon prövning inte gör det.
 
 ## En digital översiktsplan: lager, ställningstaganden och filer
 

@@ -4,11 +4,15 @@
  * A building (an IFC model) checked against a detailed plan (F169 d, PLAN 19): pure logic over the model's points and the plan's
  * rows. The model is placed by its georeference: IfcMapConversion (eastings, northings, the X axis's direction, the scale and the
  * orthogonal height, data/photo-camera.northOf) in a SWEREF 99 grid, else IfcSite's reference latitude, longitude and elevation with
- * the model's true north. Its footprint is the convex hull of its elements' points seen from above (what stands on the ground and
- * what hangs over it; a building with courtyards or an L shape gets the hull, which errs towards a finding); its height the top of
- * its highest element, absolute (RH 2000 as the plan's heights) when the model gives its elevation, else above its own lowest point.
+ * the model's true north. Its building area (byggnadsarea, F170 b) follows SS 21054:2020 as far as the model allows: the elements'
+ * triangles are drawn from above on a grid (the union of their projections, so a courtyard or the inside corner of an L is not
+ * counted), a part counts where its underside is at most CANTILEVER (3 m) over the ground, an eave reaching at most EAVE (0.5 m) out
+ * from the body does not count, and a part wholly under the ground counts only for a prickmark provision that says so. The 3 m and
+ * 0.5 m are the municipalities' summaries of the standard (underlag/byggnadsarea.md), not its text; the card says so. The same area
+ * decides prickmark (MÖD 2018-03-26, P 6928-17: a balcony breaks it only when it is building area). The height is the top of the
+ * highest element, absolute (RH 2000 as the plan's heights) when the model gives its elevation, else above its own lowest point.
  *
- * The footprint is sampled on a grid (at most SAMPLES points) and each point looked up in the plan's areas, in SWEREF 99 TM:
+ * The building area is sampled on its grid (at most SAMPLES points) and each point looked up in the plan's areas, in SWEREF 99 TM:
  * - placement: on kvartersmark, not on allmän plats or a water area, not on prickmark (marken får inte förses med byggnad), and
  *   inside the plan;
  * - height: the top over the ground at most each area's highest height (nockhöjd, totalhöjd, byggnadshöjd; viz/plan-3d.heightOf
@@ -28,6 +32,12 @@
     const TOUCH = 0.01;
     /** Metres a height may be over its limit before it fails (rounding of a model and a plan). */
     const SLACK = 0.05;
+    /** Metres over the ground up to which an overhanging part's underside makes it building area (municipal summaries of SS 21054). */
+    const CANTILEVER = 3;
+    /** Metres an eave may reach out from the building's body without being building area (municipal summaries of SS 21054). */
+    const EAVE = 0.5;
+    /** At most this many cells on the grid the building is drawn on from above, and the smallest cell in metres. */
+    const CELLS = 1500000; const MIN_CELL = 0.05;
     const str = (v) => (v === null || v === undefined ? '' : String(v));
     const r2 = (v) => Math.round(v * 100) / 100;
 
@@ -80,26 +90,141 @@
       return ring.length >= 3 ? ring.concat([ring[0]]) : [];
     }
     /**
-     * The building from its points in its own coordinates [x, y, z]: its footprint in SWEREF 99 TM (and in degrees for the maps),
-     * its area, its lowest and highest point, absolute where the placement gives the model's elevation.
-     * @param {ArrayLike<number>} xyz flat x, y, z, … @param {{toTM: Function, z0: number|null}} place
+     * The STEP ids of a model's roof: IfcRoof and its aggregated parts, IfcSlab with PredefinedType ROOF and IfcCovering ROOFING
+     * (the occurrence's own type; a type object's is not read). @param {string} text the IFC file @returns {Set<number>}
      */
-    function buildingOf(xyz, place) {
-      const seen = new Set(); const pts = [];
-      let zMin = Infinity; let zMax = -Infinity;
-      for (let i = 0; i + 2 < xyz.length; i += 3) {
-        const x = xyz[i]; const y = xyz[i + 1]; const z = xyz[i + 2];
-        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
-        if (z < zMin) zMin = z; if (z > zMax) zMax = z;
-        const k = Math.round(x * 20) + ',' + Math.round(y * 20);
-        if (!seen.has(k)) { seen.add(k); pts.push(place.toTM(x, y)); }
+    function roofIdsOf(text) {
+      const s = String(text || '');
+      const ids = new Set(); const roofs = new Set();
+      for (const m of s.matchAll(/#(\d+)\s*=\s*IFC(ROOF|SLAB|SLABSTANDARDCASE|SLABELEMENTEDCASE|COVERING)\s*\(([^;]*)\)\s*;/gi)) {
+        const kind = m[2].toUpperCase();
+        if (kind === 'ROOF') { roofs.add(Number(m[1])); ids.add(Number(m[1])); } else if (kind === 'COVERING' ? /,\s*\.ROOFING\.\s*$/i.test(m[3]) : /,\s*\.ROOF\.\s*$/i.test(m[3])) ids.add(Number(m[1]));
       }
-      const ring = hull(pts);
-      const area = Math.abs(pg.ringArea(ring));
-      const toLonLat = (p) => geo.swerefToWgs84(p[0], p[1]);
+      if (roofs.size) {
+        for (const m of s.matchAll(/=\s*IFCRELAGGREGATES\s*\((?:[^,]*,){4}\s*#(\d+)\s*,\s*\(([^)]*)\)\s*\)\s*;/gi)) {
+          if (roofs.has(Number(m[1]))) for (const r of m[2].split(',')) { const id = Number(r.trim().replace('#', '')); if (id) ids.add(id); }
+        }
+      }
+      return ids;
+    }
+    /**
+     * The building from its elements' triangles in its own coordinates: its building area (byggnadsarea) as cells on a grid seen
+     * from above, sampled in SWEREF 99 TM, the area left out (eaves, parts over 3 m, parts under the ground), an outline for the maps
+     * (the hull of the counted cells), its lowest and highest point, absolute where the placement gives the model's elevation.
+     * The ground is the terrain under the building's middle when `groundAt` gives it and the model its elevation, else the model's
+     * own lowest point. Drawn in slices: `turn` is awaited now and then so that the page is never blocked long.
+     * @param {Array<{tris: ArrayLike<number>, roof?: boolean}>} parts each part's triangles as flat x, y, z (three corners each)
+     * @param {{toTM: Function, z0: number|null}} place
+     * @param {{groundAt?: ((e: number, n: number) => number|null)|null, turn?: (() => Promise<any>)|null}} [o]
+     */
+    async function buildingOf(parts, place, o = {}) {
+      const turn = o.turn || null;
+      let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity; let zMin = Infinity; let zMax = -Infinity;
+      for (const p of parts) {
+        const v = p.tris;
+        for (let i = 0; i + 2 < v.length; i += 3) {
+          const x = v[i]; const y = v[i + 1]; const z = v[i + 2];
+          if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+          if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < zMin) zMin = z; if (z > zMax) zMax = z;
+        }
+      }
+      const z0 = place.z0 === null || place.z0 === undefined ? null : place.z0;
+      const abs = (z) => (z0 === null ? null : r2(z0 + z));
+      const empty = { ring: [], ringLonLat: [], area: 0, samples: [], under: [], excluded: { eave: 0, high: 0, under: 0 }, cell: 0, base: zMin, top: zMax, height: 0, baseAbs: null, topAbs: null, ground: { from: 'model', height: null } };
+      if (!(x1 >= x0) || !(y1 >= y0)) return empty;
+      // The ground in the model's own heights.
+      let gz = zMin; let ground = { from: 'model', height: null };
+      if (o.groundAt && z0 !== null) {
+        const c = place.toTM((x0 + x1) / 2, (y0 + y1) / 2);
+        const g = o.groundAt(c[0], c[1]);
+        if (Number.isFinite(g)) { gz = /** @type {number} */ (g) - z0; ground = { from: 'terrain', height: g }; }
+      }
+      // The grid: cells of s metres from the lowest corner, at most CELLS of them.
+      const s = Math.max(MIN_CELL, Math.sqrt(((x1 - x0) * (y1 - y0)) / CELLS));
+      const nx = Math.max(1, Math.ceil((x1 - x0) / s - 1e-9)); const ny = Math.max(1, Math.ceil((y1 - y0) / s - 1e-9));
+      const n = nx * ny;
+      const low = new Float32Array(n).fill(Infinity); const high = new Float32Array(n).fill(-Infinity); const roof = new Uint8Array(n);
+      let done = 0;
+      for (const p of parts) {
+        const v = p.tris; const isRoof = !!p.roof;
+        for (let t = 0; t + 8 < v.length; t += 9) {
+          const ax = v[t]; const ay = v[t + 1]; const az = v[t + 2]; const bx = v[t + 3]; const by = v[t + 4]; const bz = v[t + 5]; const cx = v[t + 6]; const cy = v[t + 7]; const cz = v[t + 8];
+          const d = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+          if (!(Math.abs(d) > 1e-12)) continue; // seen from above a wall's side is a line, drawn by its top and bottom
+          const i0 = Math.max(0, Math.ceil((Math.min(ax, bx, cx) - x0) / s - 0.5 - 1e-9)); const i1 = Math.min(nx - 1, Math.floor((Math.max(ax, bx, cx) - x0) / s - 0.5 + 1e-9));
+          const j0 = Math.max(0, Math.ceil((Math.min(ay, by, cy) - y0) / s - 0.5 - 1e-9)); const j1 = Math.min(ny - 1, Math.floor((Math.max(ay, by, cy) - y0) / s - 0.5 + 1e-9));
+          for (let j = j0; j <= j1; j++) {
+            const py = y0 + (j + 0.5) * s;
+            for (let i = i0; i <= i1; i++) {
+              const px = x0 + (i + 0.5) * s;
+              const w0 = ((bx - px) * (cy - py) - (by - py) * (cx - px)) / d; const w1 = ((cx - px) * (ay - py) - (cy - py) * (ax - px)) / d; const w2 = 1 - w0 - w1;
+              if (w0 < -1e-9 || w1 < -1e-9 || w2 < -1e-9) continue;
+              const k = j * nx + i;
+              if (isRoof) { roof[k] = 1; continue; }
+              const z = w0 * az + w1 * bz + w2 * cz;
+              if (z < low[k]) low[k] = z; if (z > high[k]) high[k] = z;
+            }
+          }
+          if (turn && ++done % 20000 === 0) await turn();
+        }
+      }
+      // Each cell: 1 counted, 2 over CANTILEVER, 3 under the ground, 4 roof only (an eave or a roof of its own), 5 an eave left out.
+      const cls = new Uint8Array(n);
+      for (let k = 0; k < n; k++) {
+        if (low[k] !== Infinity) cls[k] = high[k] <= gz + SLACK ? 3 : low[k] - gz <= CANTILEVER + 1e-6 ? 1 : 2;
+        else if (roof[k]) cls[k] = 4;
+      }
+      // How far each roof-only cell is from the counted body (a chamfer distance through roof cells), and each group of them
+      // counted when it reaches further out than EAVE, or stands apart (a carport's roof, a canopy on posts).
+      const dist = new Float32Array(n).fill(Infinity);
+      for (let k = 0; k < n; k++) if (cls[k] === 1) dist[k] = 0;
+      // A diagonal step costs as much as a straight one: an eave is measured square to the walls, so its corner is as far out as its sides.
+      const diag = s;
+      const relax = (k, kk, w) => { if (kk >= 0 && kk < n && dist[kk] + w < dist[k]) dist[k] = dist[kk] + w; };
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        const k = j * nx + i; if (cls[k] !== 4) continue;
+        if (i > 0) relax(k, k - 1, s); if (j > 0) { relax(k, k - nx, s); if (i > 0) relax(k, k - nx - 1, diag); if (i < nx - 1) relax(k, k - nx + 1, diag); }
+      }
+      for (let j = ny - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--) {
+        const k = j * nx + i; if (cls[k] !== 4) continue;
+        if (i < nx - 1) relax(k, k + 1, s); if (j < ny - 1) { relax(k, k + nx, s); if (i < nx - 1) relax(k, k + nx + 1, diag); if (i > 0) relax(k, k + nx - 1, diag); }
+      }
+      if (turn) await turn();
+      const seen = new Uint8Array(n);
+      for (let k = 0; k < n; k++) {
+        if (cls[k] !== 4 || seen[k]) continue;
+        const group = [k]; seen[k] = 1; let far = 0;
+        for (let q = 0; q < group.length; q++) {
+          const c = group[q]; if (dist[c] > far) far = dist[c];
+          const i = c % nx;
+          for (const kk of [i > 0 ? c - 1 : -1, i < nx - 1 ? c + 1 : -1, c - nx, c + nx]) if (kk >= 0 && kk < n && cls[kk] === 4 && !seen[kk]) { seen[kk] = 1; group.push(kk); }
+        }
+        const mark = far > EAVE + s / 2 ? 1 : 5;
+        for (const c of group) cls[c] = mark;
+      }
+      // The counted cells: their area, samples in SWEREF 99 TM on a coarser grid, and the outline from each row's ends.
+      const counts = [0, 0, 0, 0, 0, 0];
+      for (let k = 0; k < n; k++) counts[cls[k]]++;
+      const sampleOf = (want, total) => {
+        const g = Math.max(1, Math.ceil(Math.sqrt(total / SAMPLES)));
+        const out = [];
+        for (let j = Math.floor(g / 2); j < ny; j += g) for (let i = Math.floor(g / 2); i < nx; i += g) if (cls[j * nx + i] === want) out.push(place.toTM(x0 + (i + 0.5) * s, y0 + (j + 0.5) * s));
+        if (!out.length && total) for (let k = 0; k < n; k++) if (cls[k] === want) { out.push(place.toTM(x0 + (k % nx + 0.5) * s, y0 + (Math.floor(k / nx) + 0.5) * s)); break; }
+        return out;
+      };
+      const corners = [];
+      for (let j = 0; j < ny; j++) {
+        let a = -1; let b = -1;
+        for (let i = 0; i < nx; i++) if (cls[j * nx + i] === 1) { if (a < 0) a = i; b = i; }
+        if (a < 0) continue;
+        for (const [x, y] of [[a, j], [b + 1, j], [a, j + 1], [b + 1, j + 1]]) corners.push(place.toTM(x0 + x * s, y0 + y * s));
+      }
+      const ring = hull(corners);
+      const cell = s * s;
       return {
-        ring, area: r2(area), ringLonLat: ring.map(toLonLat), base: zMin, top: zMax, height: r2(zMax - zMin),
-        baseAbs: place.z0 === null || place.z0 === undefined ? null : r2(place.z0 + zMin), topAbs: place.z0 === null || place.z0 === undefined ? null : r2(place.z0 + zMax),
+        ring, ringLonLat: ring.map((p) => geo.swerefToWgs84(p[0], p[1])), area: r2(counts[1] * cell), cell: s,
+        samples: sampleOf(1, counts[1]), under: sampleOf(3, counts[3]), excluded: { eave: r2(counts[5] * cell), high: r2(counts[2] * cell), under: r2(counts[3] * cell) },
+        base: zMin, top: zMax, height: r2(zMax - zMin), baseAbs: abs(zMin), topAbs: abs(zMax), ground,
       };
     }
 
@@ -124,6 +249,15 @@
       const out = [];
       for (let x = box[0] + step / 2; x < box[2]; x += step) for (let y = box[1] + step / 2; y < box[3]; y += step) if (pg.inRing(x, y, ring)) out.push([x, y]);
       return out;
+    }
+    /**
+     * Whether a prickmark provision covers parts under the ground: only when its words say so ("Marken får inte förses med byggnad,
+     * inte heller underjordisk"), not when they allow them ("… får endast förses med underjordiska byggnader"). @param {any} row
+     */
+    function undergroundCounts(row) {
+      const text = [row.formulering, row.underkategori].map(str).join(' ').toLowerCase();
+      if (!/underjordisk|under mark/.test(text)) return false;
+      return !/endast\s+(?:förses\s+med\s+)?underjordisk|underjordisk[a-zåäö]*\s+(?:byggnad|byggnader|byggnadsdelar|garage|anläggningar)\s+(?:får|tillåts|medges)(?!\s+inte)/.test(text);
     }
     /** The value of Största byggnadsarea: {m2} or {percent}, or null. @param {any} row */
     function buildingAreaLimit(row) {
@@ -150,7 +284,7 @@
       const areas = rows.filter((r) => r.objekttyp === 'anvandning' || r.objekttyp === 'egenskap' || r.objekttyp === 'planomrade').map(areaOf).filter(Boolean);
       const uses = areas.filter((a) => a.row.objekttyp === 'anvandning');
       const props = areas.filter((a) => a.row.objekttyp === 'egenskap');
-      const pts = samplesIn(building.ring, SAMPLES);
+      const pts = building.samples || samplesIn(building.ring, SAMPLES);
       const n = pts.length || 1;
       const hits = new Map();
       const count = (a) => hits.set(a, (hits.get(a) || 0) + 1);
@@ -171,7 +305,14 @@
         const form = pg.formOf(a.row);
         findings.push({ check: 'use', status: form === 'kvarter' ? 'ok' : 'fail', form, rows: [a.row], share: r2(share(a)), text: text(a.row) });
       }
-      for (const a of touched(props)) if (pg.patternOf(a.row, entryOf(a.row)) === 'prick') findings.push({ check: 'prick', status: 'fail', rows: [a.row], share: r2(share(a)), text: text(a.row) });
+      // Prickmark: the building area on it (a balcony over 3 m is none, MÖD P 6928-17), and what lies under the ground only when
+      // the provision says so.
+      const under = building.under || [];
+      for (const a of props) {
+        if (pg.patternOf(a.row, entryOf(a.row)) !== 'prick') continue;
+        const below = under.length && undergroundCounts(a.row) ? r2((under.filter(([x, y]) => inArea(a, x, y)).length / under.length) * building.excluded.under) : 0;
+        if (share(a) >= TOUCH || (below > 0 && below >= TOUCH * Math.max(building.area, 1))) findings.push({ check: 'prick', status: 'fail', rows: [a.row], share: r2(share(a)), under: below, text: text(a.row) });
+      }
       // ---- height: the ground under the building, from the terrain or the model's own lowest point.
       let groundAbs = null; let from = 'model';
       if (o.groundAt && building.ring.length) {
@@ -196,6 +337,6 @@
       return { findings, samples: pts.length, ground: { from, height: groundAbs } };
     }
 
-    return { SAMPLES, placementOf, hull, buildingOf, areaOf, samplesIn, buildingAreaLimit, check };
+    return { SAMPLES, CANTILEVER, EAVE, placementOf, hull, roofIdsOf, buildingOf, areaOf, samplesIn, buildingAreaLimit, undergroundCounts, check };
   });
 })();
