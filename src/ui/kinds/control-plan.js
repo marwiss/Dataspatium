@@ -334,6 +334,32 @@
         const r = await plan.verifyFromIds(ds.id, check, meta && meta.updatedAt ? String(meta.updatedAt).slice(0, 16).replace('T', ' ') : '');
         s.done = t('controlplan.ids.verified', { n: i18n.formatNumber(r.made), missing: i18n.formatNumber(r.missing) });
       });
+      /**
+       * *Avfallshanteringsplan* (KPL-10, PBL 10 kap. 8 a §): the model's material inventory (analysis/inventory, Analysera's group) as
+       * a table of its own: per waste fraction the mass, volume and area with the code of the European list of waste, the building
+       * products that can be reused and the hazardous substances the model names, with columns for the receiver and the consignment
+       * note as Naturvårdsverket's waste register asks; and a control point per fraction about its sorting, tried against the masses.
+       */
+      const wastePlan = () => work('waste', async () => {
+        const inventory = await D.ensure(['analysera'], () => D.require('analysis/inventory'));
+        const data = await inventory.gather(ds.id);
+        const built = inventory.build(data);
+        const fractions = inventory.summarize(built.rows).filter((f) => f.fraction !== 'total');
+        const reuse = inventory.reuseTable(built.elements, built.rows, data.products);
+        const hazards = inventory.hazardTable(built.elements, built.rows, data.hazards);
+        const cols = [{ name: 'slag', type: 'text' }, { name: 'avfallskod', type: 'text' }, { name: 'beskrivning', type: 'text' }, { name: 'element', type: 'integer' }, { name: 'massa_kg', type: 'number' },
+          { name: 'volym_m3', type: 'number' }, { name: 'area_m2', type: 'number' }, { name: 'guid', type: 'text' }, { name: 'mottagare', type: 'text' }, { name: 'transportor', type: 'text' },
+          { name: 'foljesedel', type: 'text' }, { name: 'datum', type: 'date' }];
+        const round = (v, n = 1) => (typeof v === 'number' ? Math.round(v * 10 ** n) / 10 ** n : null);
+        const rows = fractions.filter((f) => f.elements > 0).map((f) => [t('controlplan.waste.kind.fraction'), plan.WASTE_CODES[f.fraction], f.label, f.elements, round(f.mass), round(f.volume, 3), round(f.area, 2), null, null, null, null, null]);
+        const at = (table, name) => table.columns.findIndex((c) => c.name === name);
+        for (const r of reuse.rows) rows.push([t('controlplan.waste.kind.reuse'), null, [r[at(reuse, 'typnamn')], r[at(reuse, 'tillverkare')], r[at(reuse, 'gtin')]].filter(Boolean).join(', '), 1, null, null, null, r[at(reuse, 'guid')], null, null, null, null]);
+        for (const r of hazards.rows) rows.push([t('controlplan.waste.kind.hazard'), null, `${r[at(hazards, 'uppsattning')]}.${r[at(hazards, 'egenskap')]} = ${r[at(hazards, 'varde')]}`, 1, null, null, null, r[at(hazards, 'guid')], null, null, null, null]);
+        const made = await datasets.create({ name: t('controlplan.waste.table', { name: ds.name, date: new Date().toISOString().slice(0, 10) }), columns: cols, rows,
+          source: { kind: 'tool', tool: 'waste-plan', modelId: ds.id }, description: t('controlplan.waste.description', { name: ds.name }) });
+        const points = await plan.fromWaste(ds.id, fractions);
+        s.done = t('controlplan.waste.made', { name: made.name, fractions: i18n.formatNumber(rows.filter((r) => r[1]).length), reuse: i18n.formatNumber(reuse.rows.length), hazards: i18n.formatNumber(hazards.rows.length), points: i18n.formatNumber(points) });
+      });
       /** *Projekt och organisation*: the project's facts and the people, rows added and removed in the dialog. */
       const editFacts = () => work('facts', async () => {
         const facts = s.facts || await plan.info(ds.id);
@@ -635,6 +661,7 @@
             ui.button({ label: t('controlplan.new.open'), icon: 'square-check', size: 'sm', title: t('controlplan.new.open.hint'), 'data-control-new': '', onClick: () => { store.set({ selectedId: ds.id }); ctx.shell.activate('bearbeta'); } }),
             ui.button({ label: t('controlplan.ids'), icon: 'list-checks', size: 'sm', variant: 'ghost', title: t('controlplan.ids.hint'), 'data-control-ids': '', onClick: pointsFromIds }),
             points.some((p) => p.idsRef) ? ui.button({ label: t('controlplan.ids.verify'), icon: 'circle-check', size: 'sm', variant: 'ghost', title: t('controlplan.ids.verify.hint'), 'data-control-ids-verify': '', onClick: verifyIds }) : null,
+            ui.button({ label: t('controlplan.waste'), icon: 'package', size: 'sm', variant: 'ghost', title: t('controlplan.waste.hint'), 'data-control-waste': '', onClick: wastePlan }),
             ui.button({ label: t('controlplan.new.notice'), icon: 'file-output', size: 'sm', variant: 'ghost', title: t('controlplan.new.notice.hint'), 'data-control-add': 'notice', onClick: () => addRow('notice') }),
             ui.button({ label: t('controlplan.new.visit'), icon: 'map-pin', size: 'sm', variant: 'ghost', title: t('controlplan.new.visit.hint'), 'data-control-add': 'visit', onClick: () => addRow('visit') }),
             ui.button({ label: t('controlplan.bcf'), icon: 'download', size: 'sm', variant: 'ghost', loading: s.busy === 'bcf', disabled: !points.length, title: t('controlplan.bcf.hint'), 'data-control-bcf': '', onClick: download }),

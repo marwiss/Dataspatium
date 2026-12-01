@@ -244,6 +244,15 @@ och metoden *Prövning mot IDS*. Kör IDS-kontrollen på modellen i Analysera (M
 punkt vars specifikation prövades får ett verifikat, godkänt när ingen kontroll underkändes, med hur många som godkändes, när
 kontrollen kördes och modellens version. Samma kontroll ger verifikat en gång. Finns ingen kontroll än öppnas den.
 
+**Avfallshanteringsplanen.** *Avfallshanteringsplan* på kortet gör planen enligt 10 kap. 8 a § PBL ur modellens materialinventering
+(se [Materialinventering för avfallshanteringsplanen](#materialinventering-för-avfallshanteringsplanen)) som en egen tabell: avfallet
+per fraktion i avfallsförordningen med avfallskod ur avfallsförteckningen (kapitel 17), antal byggdelar, massa, volym och area,
+byggprodukterna som kan återanvändas med tillverkare och GTIN, och de farliga ämnen modellen anger. Kolumnerna mottagare,
+transportör, följesedel och datum fylls i när avfallet lämnas, som Naturvårdsverkets avfallsregister och en följesedel frågar efter.
+Tabellen exporteras som andra tabeller, till exempel som Excel, PDF eller JSON. Varje fraktion får också en kontrollpunkt om sorteringen,
+med planens massa som underlag; skriv den sorterade massan i kilogram i verifikaten, så säger *Kontroller av planen* till när den
+avviker mer än en fjärdedel från planens.
+
 **Inför slutsamrådet.** Under *Dokument* finns också *Sammanställning inför slutsamråd*: alla verifikat med mätvärde, metod,
 vem, datum, bilagor och signatur, avvikelserna med åtgärd och status, det som inte är kontrollerat, arbetsplatsbesöken med
 iakttagelser och anmälningarna, och *Utlåtande från kontrollansvarig (utkast)*: ett utkast ur planen med den kontrollansvariges namn och

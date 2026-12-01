@@ -39,7 +39,7 @@
       `create table if not exists ${INFO} (key text primary key, value text)`,
     ];
     /** Columns added to the first table after KP (a08e774); a plan from then gets them when it is opened. */
-    const ADDED = ['kind', 'properties', 'basis', 'method', 'role', 'documentation', 'related', 'action', 'req_ref', 'req_text', 'ids_ref'];
+    const ADDED = ['kind', 'properties', 'basis', 'method', 'role', 'documentation', 'related', 'action', 'req_ref', 'req_text', 'ids_ref', 'waste_ref'];
     /** What a row of the plan is: a control point, a deviation from one, a notice to the committee, a site visit. */
     const KINDS = ['point', 'deviation', 'notice', 'visit'];
     /** The statuses, in the order they are offered: not checked, approved, a deviation, a deviation put right, cancelled. */
@@ -56,6 +56,14 @@
     const DOCUMENTS = ['photo', 'self', 'inspection', 'certificate', 'test', 'measure', 'protocol'];
     /** The results of a verification: approved, not approved, or (a notice, a site visit) carried out. */
     const RESULTS = ['pass', 'fail', 'held'];
+    /**
+     * The waste codes of the European list of waste (avfallsförordningen bilaga 3, kapitel 17, construction and demolition waste) per
+     * fraction of avfallsförordningen 3 kap. 10 §, as Naturvårdsverket's waste register and a consignment note name them; the mixed
+     * code for what the rules leave to the person.
+     */
+    const WASTE_CODES = { tra: '17 02 01', glas: '17 02 02', plast: '17 02 03', metall: '17 04 07', mineral: '17 01 07', gips: '17 08 02', ovrigt: '17 09 04' };
+    /** How far the sorted mass may stray from the plan's before the plan says so (a share of the planned mass). */
+    const WASTE_TOLERANCE = 0.25;
     /** The day the new wording of 10 kap. 6 § applies to (the application or notification made then or later). */
     const NEW_WORDING = '2026-07-01';
     /** The label and the topic types a row carries where the server's lists have them (plan 3.1). */
@@ -93,12 +101,12 @@
       const n = await handle.engine.exec(`select count(*) from ${TABLE}`);
       return Number(n[0].values[0][0]) > 0;
     }
-    const COLS = 'guid, ts, title, requirement, who, stage, due, status, elements, element_ids, viewpoint, snapshot, snapshot_type, server, modified, kind, properties, basis, method, role, documentation, related, action, req_ref, req_text, ids_ref';
+    const COLS = 'guid, ts, title, requirement, who, stage, due, status, elements, element_ids, viewpoint, snapshot, snapshot_type, server, modified, kind, properties, basis, method, role, documentation, related, action, req_ref, req_text, ids_ref, waste_ref';
     function pointOf(r) {
       return { guid: r[0], ts: r[1], title: r[2] || '', requirement: r[3] || '', who: r[4] || '', stage: r[5] || '', due: r[6] || '', status: STATUSES.includes(r[7]) ? r[7] : 'open',
         elements: json(r[8]) || [], elementIds: json(r[9]) || [], viewpoint: json(r[10]), snapshot: r[11] && r[11].length ? { bytes: r[11], type: r[12] || 'png' } : null, server: json(r[13]), modified: r[14] || r[1],
         kind: KINDS.includes(r[15]) ? r[15] : 'point', properties: (json(r[16]) || []).map(Number).filter((n) => PROPERTIES.includes(n)), basis: r[17] || '', method: r[18] || '', role: r[19] || '',
-        documentation: r[20] || '', related: r[21] || '', action: r[22] || '', requirementRef: refOf(json(r[23])), requirementText: r[24] || '', idsRef: idsRefOf(json(r[25])), verifications: [] };
+        documentation: r[20] || '', related: r[21] || '', action: r[22] || '', requirementRef: refOf(json(r[23])), requirementText: r[24] || '', idsRef: idsRefOf(json(r[25])), wasteRef: wasteRefOf(json(r[26])), verifications: [] };
     }
     /** The fields of a requirement taken from Boverket's statute book (api/bfs `section`), cleaned; null for none. */
     function refOf(v) {
@@ -112,6 +120,11 @@
     function idsRefOf(v) {
       if (!v || typeof v !== 'object' || !v.name) return null;
       return { idsId: clip(v.idsId, 64), file: clip(v.file, 255), name: clip(v.name, 255), identifier: clip(v.identifier, 255) };
+    }
+    /** The waste fraction a control point of the waste management plan checks, and the mass the plan expects of it (KPL-10). */
+    function wasteRefOf(v) {
+      if (!v || typeof v !== 'object' || !WASTE_CODES[v.fraction]) return null;
+      return { fraction: v.fraction, code: WASTE_CODES[v.fraction], massKg: Number.isFinite(Number(v.massKg)) ? Math.round(Number(v.massKg)) : null };
     }
     const VCOLS = 'guid, point, ts, result, value, unit, method, note, who, date, server';
     const verifOf = (r) => ({ guid: r[0], point: r[1], ts: r[2], result: RESULTS.includes(r[3]) ? r[3] : 'pass', value: r[4] || '', unit: r[5] || '', method: r[6] || '', note: r[7] || '', who: r[8] || '', date: r[9] || '', server: json(r[10]), files: [] });
@@ -145,7 +158,7 @@
       const properties = Array.from(new Set((input.properties || []).map(Number).filter((n) => PROPERTIES.includes(n)))).sort((a, b) => a - b);
       return { title, due, kind, properties, requirement: clip(input.requirement), who: clip(input.who, 255), stage: clip(input.stage, 255), basis: clip(input.basis), method: clip(input.method, 255),
         role: ROLES.includes(input.role) ? input.role : '', documentation: clip(input.documentation, 255), related: clip(input.related, 64), action: clip(input.action),
-        requirementRef: refOf(input.requirementRef), requirementText: clip(input.requirementText), idsRef: idsRefOf(input.idsRef) };
+        requirementRef: refOf(input.requirementRef), requirementText: clip(input.requirementText), idsRef: idsRefOf(input.idsRef), wasteRef: wasteRefOf(input.wasteRef) };
     }
     /**
      * A new row: a control point from the model (the elements, their STEP ids and IFC GUIDs, and the view as a BCF viewpoint with its
@@ -160,9 +173,9 @@
       const vp = input.viewpoint ? Object.assign({}, input.viewpoint) : null;
       if (vp) delete vp.snapshot;
       const snap = input.snapshot && input.snapshot.bytes && input.snapshot.bytes.length ? input.snapshot : null;
-      await handle.engine.run(`insert into ${TABLE} (${COLS}) values (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, null, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [guid, now, f.title, f.requirement, f.who, f.stage, f.due || null,
+      await handle.engine.run(`insert into ${TABLE} (${COLS}) values (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, null, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [guid, now, f.title, f.requirement, f.who, f.stage, f.due || null,
         JSON.stringify((input.elements || []).map(String)), JSON.stringify((input.elementIds || []).map(Number)), vp ? JSON.stringify(vp) : null, snap ? snap.bytes : null, snap ? (snap.type === 'jpg' ? 'jpg' : 'png') : null, now,
-        f.kind, JSON.stringify(f.properties), f.basis, f.method, f.role, f.documentation, f.related || null, f.action, f.requirementRef ? JSON.stringify(f.requirementRef) : null, f.requirementText || null, f.idsRef ? JSON.stringify(f.idsRef) : null]);
+        f.kind, JSON.stringify(f.properties), f.basis, f.method, f.role, f.documentation, f.related || null, f.action, f.requirementRef ? JSON.stringify(f.requirementRef) : null, f.requirementText || null, f.idsRef ? JSON.stringify(f.idsRef) : null, f.wasteRef ? JSON.stringify(f.wasteRef) : null]);
       await datasets.appendLog(handle, 'control-plan', { guid, description: tt('controlplan.log.added.' + f.kind, { title: f.title }) });
       datasets.scheduleSave(id);
       return /** @type {any} */ (await get(id, guid));
@@ -347,6 +360,26 @@
       }
       return out;
     }
+    /**
+     * The control points of the waste management plan (KPL-10, PBL 10 kap. 8 a §): one per waste fraction the inventory found, about
+     * the sorting of that fraction, with the mass the plan expects; a fraction that has its point already keeps it. A verifikat's
+     * measured value (kg from the consignment note) is tried against the mass by `check`.
+     * @param {string} id @param {Array<{fraction: string, label: string, mass: number|null, elements: number}>} fractions
+     * @returns {Promise<number>} how many were made
+     */
+    async function fromWaste(id, fractions) {
+      const have = new Set((await list(id)).filter((p) => p.wasteRef).map((p) => p.wasteRef.fraction));
+      let made = 0;
+      for (const f of fractions) {
+        if (!WASTE_CODES[f.fraction] || have.has(f.fraction) || !(f.elements > 0)) continue;
+        const kg = typeof f.mass === 'number' ? Math.round(f.mass) : null;
+        await add(id, { title: tt('controlplan.waste.point', { fraction: f.label }), properties: [9], requirement: tt('controlplan.waste.requirement', { code: WASTE_CODES[f.fraction] }),
+          basis: kg === null ? tt('controlplan.waste.basis.nomass', { n: f.elements }) : tt('controlplan.waste.basis', { kg, n: f.elements }), method: 'visual', documentation: 'protocol',
+          stage: tt('controlplan.waste.stage'), wasteRef: { fraction: f.fraction, massKg: kg } });
+        made++;
+      }
+      return made;
+    }
     /** The ids of the rows from the phone already taken in as verifications (KPL-8). @param {string} id @returns {Promise<Set<string>>} */
     async function phoneTaken(id) {
       const handle = await open(id);
@@ -403,6 +436,13 @@
       const open = points.filter((p) => p.kind === 'deviation' && !['fixed', 'void'].includes(p.status));
       if (open.length) out.push({ level: 'info', code: 'deviations', params: { n: open.length } });
       if (!facts.organisation.some((p) => p.role === 'client')) out.push({ level: 'warn', code: 'noclient' });
+      // The waste management plan: the sorted mass (kg, the verifikat's values) against the plan's, for each fraction.
+      for (const p of points.filter((x) => x.wasteRef && x.wasteRef.massKg)) {
+        const kg = p.verifications.filter((v) => /^kg$/i.test(String(v.unit || '').trim()) && Number.isFinite(Number(String(v.value).replace(',', '.')))).reduce((a, v) => a + Number(String(v.value).replace(',', '.')), 0);
+        if (!kg) continue;
+        const share = Math.abs(kg - p.wasteRef.massKg) / p.wasteRef.massKg;
+        if (share > WASTE_TOLERANCE) out.push({ level: 'warn', code: 'waste.mass', guid: p.guid, params: { title: p.title, kg: Math.round(kg), plan: p.wasteRef.massKg, share: Math.round(share * 100) } });
+      }
       // Boverket's checklist: the plan rests on a documented risk assessment, and a requirement with critical moments has control points.
       const risk = facts.risk || {};
       if (!Object.keys(risk).length) out.push({ level: 'warn', code: 'risk.none' });
@@ -633,7 +673,7 @@
       return out;
     }
 
-    return { TABLE, VERIF, FILES, INFO, KINDS, STATUSES, RANK, PROPERTIES, METHODS, ROLES, DOCUMENTS, RESULTS, NEW_WORDING, LABEL, TYPES, has, list, get, add, addDeviation, addVerification, setRequirement, setStatus, remove,
+    return { WASTE_CODES, WASTE_TOLERANCE, fromWaste, TABLE, VERIF, FILES, INFO, KINDS, STATUSES, RANK, PROPERTIES, METHODS, ROLES, DOCUMENTS, RESULTS, NEW_WORDING, LABEL, TYPES, has, list, get, add, addDeviation, addVerification, setRequirement, setStatus, remove,
       info, setInfo, setRisk, fromIds, verifyFromIds, wordingOf, phoneTaken, markPhoneTaken, check, topicOf, commentOf, readLine, viewpointOf, statusOfTopic, toBcf, send, pull };
   });
 })();

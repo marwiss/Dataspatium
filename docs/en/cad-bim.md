@@ -250,6 +250,15 @@ it requires and the method *Check against IDS*. Run the IDS check on the model i
 *Verifications from IDS*: each point whose specification was tried gets a verification, approved when no check failed, with how many
 passed, when the check ran and the model's version. The same check gives verifications once. When there is no check yet, it opens.
 
+**The waste management plan.** *Waste management plan* on the card makes the plan under PBL 10:8 a from the model's material
+inventory (see [Material inventory for the waste management plan](#material-inventory-for-the-waste-management-plan)) as a table of its
+own: the waste per fraction of the Waste Ordinance with its waste code from the list of waste (chapter 17), number of elements,
+mass, volume and area, the building products that can be reused with manufacturer and GTIN, and the hazardous substances the model
+names. The columns receiver, carrier, consignment note and date are filled in when the waste is handed over, as Naturvårdsverket's
+waste register and a consignment note ask for. The table exports as other tables do, for example as Excel, PDF or JSON. Each fraction
+also gets a control point about its sorting, with the plan's mass as its basis; write the sorted mass in kilograms in the
+verifications, and *Checks of the plan* says when it is more than a quarter off the plan's.
+
 **Before the final consultation.** *Document* also has *Summary for the final consultation*: every verification with measured
 value, method, who, date, attachments and signature, the deviations with action and status, what is not checked, the site visits
 with observations and the notices, and *Statement of the controlling official (draft)*: a draft from the plan with the controlling

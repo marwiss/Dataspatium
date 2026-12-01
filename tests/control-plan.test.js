@@ -828,6 +828,44 @@
     return 'ok';
   }, 60000);
 
+  test('control plan (KPL-10): the waste management plan from the material inventory, with waste codes and columns for the consignment note, a control point per fraction, and the sorted mass tried against the plan', async (assert) => {
+    const plan = D.require('data/control-plan');
+    const id = model.id;
+    for (const p of await plan.list(id)) await plan.remove(id, p.guid);
+    let tableId = null;
+    try {
+      await withApp(async (shell, root) => {
+        shell.store.set({ selectedId: id });
+        shell.activate('kontrollera');
+        const card = await waitFor(() => root.querySelector('[data-card="control-plan"] [data-control-waste]') && !root.querySelector('[data-card="control-plan"] dm-progress') && root.querySelector('[data-card="control-plan"]'), 15000, 'the card');
+        /** @type {any} */ (card.querySelector('[data-control-waste] button')).click();
+        await waitFor(() => { const d = card.querySelector('[data-control-done]'); return d && d.textContent.includes(t('controlplan.waste.table', { name: model.name, date: '' }).trim().split(':')[0]) ? d : null; }, 30000, 'the plan made');
+      });
+      const table = (await datasets.list()).find((d) => d.source && d.source.tool === 'waste-plan' && d.source.modelId === id);
+      assert.ok(table, 'the plan as a table');
+      tableId = table.id;
+      const engine = (await datasets.ensureOpen(table.id)).engine;
+      const cols = (await engine.exec('pragma table_info(data)'))[0].values.map((v) => v[1]);
+      for (const c of ['slag', 'avfallskod', 'massa_kg', 'mottagare', 'transportor', 'foljesedel', 'datum']) assert.ok(cols.includes(c), 'column ' + c);
+      const waste = (await engine.exec(`select avfallskod, element from data where slag = '${t('controlplan.waste.kind.fraction')}'`))[0];
+      const rows = waste ? waste.values : [];
+      assert.ok(rows.length >= 1 && rows.every((r) => Object.values(plan.WASTE_CODES).includes(r[0]) && r[1] > 0), 'fractions with their waste codes: ' + JSON.stringify(rows));
+      const points = (await plan.list(id)).filter((x) => x.wasteRef);
+      assert.equal(points.length, rows.length, 'a control point per fraction');
+      assert.ok(points.every((x) => x.properties.join() === '9' && x.requirement.includes(x.wasteRef.code)), JSON.stringify(points[0]));
+      // The sorted mass against the plan's.
+      const tried = await plan.add(id, { title: 'Sortering av trä', properties: [9], wasteRef: { fraction: 'tra', massKg: 1000 } });
+      await plan.addVerification(id, tried.guid, { result: 'pass', value: '1100', unit: 'kg', who: 'E' });
+      let facts = await plan.info(id);
+      assert.ok(!plan.check(await plan.list(id), facts).some((f) => f.code === 'waste.mass' && f.guid === tried.guid), 'within a quarter');
+      await plan.addVerification(id, tried.guid, { result: 'pass', value: '600', unit: 'kg', who: 'E' });
+      const off = plan.check(await plan.list(id), facts).find((f) => f.code === 'waste.mass' && f.guid === tried.guid);
+      assert.ok(off && off.params.kg === 1700 && off.params.share === 70, JSON.stringify(off));
+      assert.equal(await plan.fromWaste(id, [{ fraction: 'tra', label: 'Trä', mass: 5, elements: 1 }]), 0, 'a fraction gets its point once');
+    } finally { if (tableId) await datasets.remove(tableId).catch(() => {}); }
+    return 'ok';
+  }, 90000);
+
   test('control plan: cleanup', async () => {
     if (connector) { const opencde = D.require('api/families/opencde'); await opencde.logout(connector).catch(() => {}); await D.require('api/connectors').remove(connector.id); }
     for (const id of created) await datasets.remove(id).catch(() => {});
