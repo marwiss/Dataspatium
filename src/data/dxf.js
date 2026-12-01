@@ -4,7 +4,10 @@
  * DXF drawings: dxf-parser (MIT) reads the file to JSON in a shimmed worker, and the same worker turns it into a table
  * (one row per entity with layer, colour, length, area, text and position) and an SVG drawing grouped per layer and
  * per entity, so that the view can hide layers and mark what is selected. Curves are drawn as short line segments
- * after the block transforms, which also gives lengths and areas. Standalone worker function: no outer references.
+ * after the block transforms, which also gives lengths and areas. HATCH, which dxf-parser does not read, is read here by a handler
+ * of its own (the boundary loops: polylines with bulges, and edges of lines, arcs, ellipses and splines) and drawn as a filled path
+ * (even-odd, so that islands stay open), solid fills fuller than patterns; its area is the outer loops less the holes.
+ * Standalone worker function: no outer references.
  */
 (function () {
   'use strict';
@@ -96,13 +99,84 @@
       }
       return out;
     }
+    /**
+     * dxf-parser's handler for HATCH: the entity's group codes read in order, with the boundary loops by their counts (the seed
+     * points after them also use 10/20 and are left out). Layer, colour (ACI 62, true colour 420) and handle as other entities.
+     */
+    function HatchHandler() { this.ForEntityName = 'HATCH'; }
+    HatchHandler.prototype.parseEntity = function (scanner, curr) {
+      var pairs = [];
+      for (var a = scanner.next(); !scanner.isEOF() && a.code !== 0; a = scanner.next()) pairs.push(a);
+      var e = { type: 'HATCH', loops: [], solid: false, pattern: '' };
+      var i = 0;
+      var peek = function () { return pairs[i]; };
+      var take = function () { return pairs[i++]; };
+      var num = function (code) { var p = peek(); if (p && p.code === code) { i++; return Number(p.value); } return null; };
+      var point = function () { var x = num(10); var y = num(20); return { x: x || 0, y: y || 0 }; };
+      var point2 = function () { var x = num(11); var y = num(21); return { x: x || 0, y: y || 0 }; };
+      var skipRefs = function () { var n = num(97) || 0; for (var k = 0; k < n && peek() && peek().code === 330; k++) i++; };
+      // The head, up to the number of boundary paths.
+      while (i < pairs.length && pairs[i].code !== 91) {
+        var h = take();
+        if (h.code === 8) e.layer = String(h.value);
+        else if (h.code === 62) e.colorIndex = Number(h.value);
+        else if (h.code === 420) e.color = Number(h.value);
+        else if (h.code === 5) e.handle = String(h.value);
+        else if (h.code === 60) e.visible = Number(h.value) === 0;
+        else if (h.code === 2) e.pattern = String(h.value);
+        else if (h.code === 70) e.solid = Number(h.value) === 1;
+      }
+      var paths = num(91) || 0;
+      for (var pth = 0; pth < paths && i < pairs.length; pth++) {
+        var flags = num(92) || 0;
+        var loop = { external: !!(flags & 1), points: [] };
+        if (flags & 2) {
+          var hasBulge = num(72); var closedFlag = num(73); var nv = num(93) || 0;
+          var verts = [];
+          for (var v = 0; v < nv; v++) { var pt = point(); if (hasBulge) { var bg = num(42); if (bg) pt.bulge = bg; } verts.push(pt); }
+          loop.points = bulged(verts, true); loop.closed = closedFlag !== 0 || true;
+        } else {
+          var ne = num(93) || 0;
+          for (var ed = 0; ed < ne; ed++) {
+            var kind = num(72);
+            var pts = [];
+            if (kind === 1) { pts = [point(), point2()]; }
+            else if (kind === 2) {
+              // A clockwise edge (73 = 0) stores its angles mirrored: the arc from 360 - end to 360 - start, walked backwards.
+              var c = point(); var r = num(40) || 0; var d0 = num(50) || 0; var d1 = num(51) || 0; var ccw = num(73);
+              if (ccw === 0) pts = arcPoints(c.x, c.y, r, (360 - d1) * Math.PI / 180, (360 - d0) * Math.PI / 180).reverse();
+              else pts = arcPoints(c.x, c.y, r, d0 * Math.PI / 180, d1 * Math.PI / 180);
+            } else if (kind === 3) {
+              var ce = point(); var mj = point2(); var ratio = num(40) || 1; var s0 = (num(50) || 0) * Math.PI / 180; var s1 = (num(51) || 0) * Math.PI / 180; var ccwE = num(73);
+              pts = ccwE === 0 ? ellipsePoints({ center: ce, majorAxisEndPoint: mj, axisRatio: ratio, startAngle: 2 * Math.PI - s1, endAngle: 2 * Math.PI - s0 }).reverse()
+                : ellipsePoints({ center: ce, majorAxisEndPoint: mj, axisRatio: ratio, startAngle: s0, endAngle: s1 });
+            } else if (kind === 4) {
+              var degree = num(94) || 3; num(73); num(74); var nk = num(95) || 0; var nc = num(96) || 0;
+              var knots = []; for (var kk = 0; kk < nk; kk++) knots.push(num(40) || 0);
+              var cps = []; for (var cc = 0; cc < nc; cc++) { cps.push(point()); num(42); }
+              var nf = num(97) || 0; var fits = []; for (var ff = 0; ff < nf; ff++) fits.push(point2());
+              for (var tg = 0; tg < 4 && peek() && (peek().code === 12 || peek().code === 22 || peek().code === 13 || peek().code === 23); tg++) i++;
+              pts = splinePoints({ controlPoints: cps, degreeOfSplineCurve: degree, knotValues: knots, fitPoints: fits });
+            }
+            // Each edge goes on from where the last one ended.
+            for (var q = 0; q < pts.length; q++) { var last = loop.points[loop.points.length - 1]; if (!last || Math.abs(last.x - pts[q].x) > 1e-9 || Math.abs(last.y - pts[q].y) > 1e-9) loop.points.push(pts[q]); }
+          }
+          loop.closed = true;
+        }
+        skipRefs();
+        if (loop.points.length >= 3) e.loops.push(loop);
+      }
+      return e;
+    };
     function cleanMtext(text) {
       return String(text || '').replace(/\\[Pp]/g, '\n').replace(/\\[A-Za-z][^;\\]*;/g, '').replace(/\\[LlOoKk]/g, '').replace(/[{}]/g, '').replace(/%%[cC]/g, 'Ø').replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±');
     }
 
     function convert(text) {
       var Lib = self.DxfParser && self.DxfParser.default ? self.DxfParser.default : self.DxfParser;
-      var dxf = new Lib().parseSync(text);
+      var parser = new Lib();
+      if (typeof parser.registerEntityHandler === 'function') parser.registerEntityHandler(HatchHandler);
+      var dxf = parser.parseSync(text);
       if (!dxf || !dxf.entities) throw new Error('notdxf');
       var layerTable = (dxf.tables && dxf.tables.layer && dxf.tables.layer.layers) || {};
       var blocks = dxf.blocks || {};
@@ -142,6 +216,26 @@
           case 'ELLIPSE': { var full = (e.endAngle === undefined || Math.abs((e.endAngle - (e.startAngle || 0)) - Math.PI * 2) < 1e-6); body = path(ellipsePoints(e), full); break; }
           case 'SPLINE': body = path(splinePoints(e), !!e.closed); break;
           case 'POINT': { var pt = apply(m, e.position); extend(pt[0], pt[1]); body = '<circle cx="' + num(pt[0]) + '" cy="' + num(-pt[1]) + '" r="0.5"/>'; break; }
+          case 'HATCH': {
+            // Every loop in one path, even-odd so that the islands stay open; the area is the outer loops less the holes.
+            var d = ''; var outer = 0; var holes = 0; var perimeter = 0;
+            for (var li = 0; li < (e.loops || []).length; li++) {
+              var lp = e.loops[li].points; var a2 = 0; var prevH = null; var firstH = null;
+              for (var pi = 0; pi < lp.length; pi++) {
+                var hp = apply(m, lp[pi]); extend(hp[0], hp[1]);
+                d += (pi ? 'L' : 'M') + num(hp[0]) + ' ' + num(-hp[1]);
+                if (prevH) { a2 += prevH[0] * hp[1] - hp[0] * prevH[1]; perimeter += Math.hypot(hp[0] - prevH[0], hp[1] - prevH[1]); } else firstH = hp;
+                prevH = hp;
+              }
+              if (prevH && firstH) { a2 += prevH[0] * firstH[1] - firstH[0] * prevH[1]; perimeter += Math.hypot(firstH[0] - prevH[0], firstH[1] - prevH[1]); }
+              d += 'Z';
+              if (e.loops[li].external || li === 0) outer += Math.abs(a2) / 2; else holes += Math.abs(a2) / 2;
+            }
+            if (!d) break;
+            measure.area += Math.max(0, outer - holes); measure.length += perimeter;
+            body = '<path d="' + d + '" fill="currentColor" fill-rule="evenodd" fill-opacity="' + (e.solid ? '0.55' : '0.2') + '" stroke="currentColor" stroke-width="0.6" vector-effect="non-scaling-stroke"/>';
+            break;
+          }
           case 'SOLID': case '3DFACE': {
             var v = e.points || e.vertices || [];
             var ordered = e.type === 'SOLID' && v.length === 4 ? [v[0], v[1], v[3], v[2]] : v;

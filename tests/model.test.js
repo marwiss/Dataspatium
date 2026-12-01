@@ -180,6 +180,33 @@
     return 'ok';
   }, 60000);
 
+  test('dxf: a hatch is read with its loops (polyline with a bulge, and edges of lines, arcs clockwise and counter-clockwise), drawn filled with its islands open, and measured', async (assert) => {
+    const pairs = (...rows) => rows.flat().join('\n');
+    // A 10 × 10 square (polyline loop, solid) with a round hole of radius 2 at (5, 5) as a clockwise arc edge, and a second hatch
+    // (pattern) whose loop is two lines and a half circle counter-clockwise.
+    const solid = pairs(['0', 'HATCH', '5', 'A1', '8', 'Fyllning', '62', '3', '10', '0', '20', '0', '30', '0', '210', '0', '220', '0', '230', '1', '2', 'SOLID', '70', '1', '71', '0', '91', '2',
+      '92', '3', '72', '0', '73', '1', '93', '4', '10', '0', '20', '0', '10', '10', '20', '0', '10', '10', '20', '10', '10', '0', '20', '10', '97', '0',
+      '92', '16', '93', '1', '72', '2', '10', '5', '20', '5', '40', '2', '50', '0', '51', '360', '73', '0', '97', '0',
+      '75', '1', '76', '1', '98', '1', '10', '5', '20', '5']);
+    const pattern = pairs(['0', 'HATCH', '8', 'Fyllning', '2', 'ANSI31', '70', '0', '71', '0', '91', '1',
+      '92', '1', '93', '3', '72', '1', '10', '20', '20', '0', '11', '24', '21', '0', '72', '2', '10', '22', '20', '0', '40', '2', '50', '0', '51', '180', '73', '1', '72', '1', '10', '20', '20', '0', '11', '20', '21', '0', '97', '0',
+      '75', '1', '76', '1', '52', '0', '41', '1', '77', '0', '78', '1', '53', '45', '43', '0', '44', '0', '45', '-0.1', '46', '0.1', '79', '0', '98', '0']);
+    const text = pairs(['0', 'SECTION', '2', 'ENTITIES'], [solid, pattern, pairs(['0', 'LINE', '8', 'Linjer', '10', 0, '20', 0, '11', 1, '21', 0])], ['0', 'ENDSEC', '0', 'EOF']) + '\n';
+    const out = await dxf.read(text);
+    const col = (name) => model.DXF_COLUMNS.findIndex((c) => c.name === name);
+    const hatches = out.rows.filter((r) => r[col('typ')] === 'HATCH');
+    assert.equal(hatches.length, 2, 'both hatches, and the line after them: ' + out.rows.map((r) => r[col('typ')]).join(', '));
+    assert.ok(out.rows.some((r) => r[col('typ')] === 'LINE'), 'the entity after a hatch is read');
+    assert.ok(near(hatches[0][col('area')], 100 - Math.PI * 4, 0.05), 'the square less its hole: ' + hatches[0][col('area')]);
+    assert.ok(near(hatches[1][col('area')], Math.PI * 2, 0.05), 'a half circle of radius 2: ' + hatches[1][col('area')]);
+    assert.equal(hatches[0][col('lager')], 'Fyllning');
+    const doc = new DOMParser().parseFromString(out.svg, 'image/svg+xml');
+    const filled = Array.from(doc.querySelectorAll('path[fill-rule="evenodd"]'));
+    assert.deepEqual(filled.map((p) => p.getAttribute('fill-opacity')), ['0.55', '0.2'], 'solid fuller than a pattern');
+    assert.equal((filled[0].getAttribute('d').match(/M/g) || []).length, 2, 'one path with its island');
+    return 'ok';
+  });
+
   test('dxf: a drawing gives a table with lengths and areas, an SVG per layer, blocks and escaped text', async (assert) => {
     const out = await dxf.read(fixtures.dxfText());
     assert.equal(out.summary.format, 'dxf');

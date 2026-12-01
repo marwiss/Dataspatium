@@ -562,7 +562,7 @@ Ritningen öppnas i Bearbeta, där du zoomar med hjulet eller genom att nypa och
 och en klickning markerar objektet och dess rad. Fliken Mängder ger antal, längd och area per lager och typ.
 
 Linjer, polylinjer med bågar, cirklar, bågar, ellipser, splines, punkter, texter, solider, 3D-ytor, block och
-måttsättningars block ritas. Skraffering (HATCH) ritas inte.
+måttsättningars block ritas. Skraffering (HATCH) ritas som fyllda ytor med sina öar öppna, heldragen fyllning fylligare än mönster (mönstret ritas inte linje för linje), och raden får ytans area, de yttre slingorna minus hålen.
 
 Ritningen byggs om ur det som appens DXF-läsare skriver (lager, objekt, linjer, punkter och texter med tal och färger) varje gång
 den visas, så att en ritning i en mottagen datamängd inte kan bära skript, bilder, länkar eller stilar. I Visualisera och i publicerad

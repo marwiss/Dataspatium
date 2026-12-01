@@ -580,7 +580,7 @@ SVG drawing. The drawing opens in Process, where you zoom with the wheel or by p
 in the inspector, and a click selects the object and its row. The Quantities tab gives count, length and area per layer and type.
 
 Lines, polylines with arcs, circles, arcs, ellipses, splines, points, texts, solids, 3D faces, blocks and the blocks of
-dimensions are drawn. Hatching (HATCH) is not drawn.
+dimensions are drawn. Hatching (HATCH) is drawn as filled areas with their islands open, a solid fill fuller than a pattern (the pattern is not drawn line by line), and the row gets the area, the outer loops less the holes.
 
 The drawing is rebuilt from what the app's DXF reader writes (layers, objects, lines, points and texts with numbers and colours) each
 time it is shown, so that a drawing in a received dataset cannot carry scripts, pictures, links or styles. In Visualise and in published
