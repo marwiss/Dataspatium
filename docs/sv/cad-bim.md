@@ -215,6 +215,16 @@ Arbetsplatsbesök, etiketterna Kontrollplan, egenskapskraven, metoden och rollen
 bilagorna som dokument. En avvikelse är kopplad till sin kontrollpunkt. Det BCF saknar plats för står också på en maskinläsbar rad
 sist i beskrivningen.
 
+**Dokument och utbytesfil.** *Dokument* gör kontrollplanen som PDF eller Word i en av kommunmallarnas kolumner: Kalmar (vad, typ av
+kontroll, kontrolleras mot, vem, dokumentation, skede, datum och signatur), Knivsta (kontrollpunkt, kontrolleras mot, metod, initialer,
+dokument, resultat, anmärkning, kvitterat) eller Haninge (vad, kontrollant, metod, kontroll mot, signatur och datum, åtgärd och
+resultat). Dokumentet har projektuppgifterna, organisationen, kontrollpunkterna, anmälningarna, arbetsplatsbesöken, avvikelserna,
+kontrollerna av planen och ett stycke för byggherrens intygande. Mallarna finns också under Exportera, där de kan kopieras och
+ändras. *Ladda ned JSON* sparar planen i utbytesformatet `kontrollplan.json`, som följer informationsmängden i Boverkets förslag om
+digitala kontrollplaner (2023) tills ett nationellt format finns. Filen prövas mot sitt schema (`presets/kontrollplan/kontrollplan.schema.json`)
+innan den sparas; bilagorna står där med namn, typ och storlek, och deras innehåll finns i BCF-filen. Båda går genom granskningen före
+delning, där också namnen i organisationen kan behållas (förval), pseudonymiseras eller tas bort i kopian.
+
 *Skicka till CDE* skickar raderna till en OpenCDE-server, till exempel Dataregium, som BCF-ärenden med vyn och bilden, verifikaten
 som kommentarer och bilagorna som projektets dokument med en hänvisning från ärendet. Ärendets typ, status, etiketter, skede och
 tilldelade person tas ur projektets egna listor; det som listorna saknar skrivs i beskrivningen i stället. En rad som redan finns på

@@ -493,6 +493,24 @@
       return out;
     }
     /**
+     * Copies of a control plan's organisation (data/control-plan `info`) with the review's choice: keep, hash (names and initials
+     * pseudonymised, phone and e-mail left out) or drop (only the role and the company stay).
+     * @param {any[]} people @param {string} choice @returns {Promise<any[]>}
+     */
+    async function cleanOrganisation(people, choice) {
+      if (choice !== 'hash' && choice !== 'drop') return (people || []).map((x) => Object.assign({}, x));
+      const e = await scratchEngine();
+      const salt = randomSalt();
+      const hash = async (v) => { if (!v) return v; const r = await e.exec('select dm_hash(?, ?, 16)', [String(v), salt]); return String(r[0].values[0][0]); };
+      const out = [];
+      for (const x of people || []) {
+        const c = Object.assign({}, x, { phone: '', email: '' });
+        if (choice === 'drop') { c.name = ''; c.initials = ''; c.certificate = ''; } else { c.name = await hash(c.name); c.initials = await hash(c.initials); }
+        out.push(c);
+      }
+      return out;
+    }
+    /**
      * A JSON text with the review's choice applied: `mask` puts [***] where personal data was, `strip` also empties a notebook's
      * saved outputs. Returns the new text.
      * @param {string} text @param {string} choice
@@ -563,6 +581,6 @@
     /** Whether a dataset is an IFC model with its file, whose review looks inside the file. @param {string} id */
     async function isIfc(id) { return !!(await ifcOriginal(await datasets.ensureOpen(id))); }
 
-    return { personalTexts, pointFindings, cleanPoints, PHONE_NAME, IFC_PARTS, columnFindings, columnChoices, inspect, changes, copy, exportCopy, extras, cleanJson, personalCount, personalChanges, maskText, pythonRuns, isIfc };
+    return { personalTexts, pointFindings, cleanPoints, cleanOrganisation, PHONE_NAME, IFC_PARTS, columnFindings, columnChoices, inspect, changes, copy, exportCopy, extras, cleanJson, personalCount, personalChanges, maskText, pythonRuns, isIfc };
   });
 })();

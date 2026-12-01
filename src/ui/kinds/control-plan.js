@@ -275,6 +275,41 @@
         await plan.setInfo(ds.id, { project: { property: fields.property.value, caseNumber: fields.caseNumber.value, action: fields.action.value, applied: fields.applied.value, start: fields.start.value, end: fields.end.value }, organisation: people });
         s.done = t('controlplan.facts.saved');
       });
+      /**
+       * *Dokument*: the plan as PDF or Word in one of the municipal column forms (docgen/control-plan-doc), from the copy the review let
+       * go, the organisation's names included.
+       */
+      const makeDocument = () => work('doc', async () => {
+        const docs = await D.ensure(['docgen'], () => D.require('docgen/documents'));
+        const template = /** @type {any} */ (h('dm-select', { label: t('controlplan.doc.template'), 'data-control-doc-template': '' }));
+        const templates = (await docs.list()).filter((d) => d.controlplan);
+        template.options = templates.map((d) => ({ value: d.id, label: d.name }));
+        template.value = templates[0] ? templates[0].id : '';
+        const format = /** @type {any} */ (h('dm-select', { label: t('controlplan.doc.format'), 'data-control-doc-format': '' }));
+        format.options = [{ value: 'pdf', label: 'PDF' }, { value: 'docx', label: 'Word (DOCX)' }];
+        format.value = 'pdf';
+        if ((await ask(ctx, t('controlplan.doc'), t('controlplan.doc.help'), [template, format], t('controlplan.doc.make'))) !== true) return;
+        const out = await (await reviewer()).points(ctx, { points: s.points || [], organisation: (s.facts || {}).organisation || [] });
+        if (!out) { s.done = t('controlplan.send.cancelled'); return; }
+        const generate = D.require('docgen/generate');
+        const doc = await docs.get(template.value);
+        const made = await generate.generate(doc, ds.id, format.value, { points: out, organisation: out.organisation, filename: t('controlplan.file', { model: ds.name }) });
+        ctx.services.files.download(made.blob, made.filename);
+        s.done = t('controlplan.doc.saved', { name: made.filename });
+      });
+      /** *Ladda ned JSON*: the plan in the exchange format kontrollplan.json, checked against its schema, from the reviewed copy. */
+      const downloadJson = () => work('json', async () => {
+        const out = await (await reviewer()).points(ctx, { points: s.points || [], organisation: (s.facts || {}).organisation || [] });
+        if (!out) { s.done = t('controlplan.send.cancelled'); return; }
+        const cpdoc = await D.ensure(['docgen'], () => D.require('docgen/control-plan-doc'));
+        const facts = Object.assign({}, s.facts || (await plan.info(ds.id)), { organisation: out.organisation || [] });
+        const data = cpdoc.toJson(await datasets.get(ds.id), out, facts);
+        const errors = cpdoc.validate(await cpdoc.schema(), data);
+        if (errors.length) throw new Error(t('controlplan.json.invalid', { errors: errors.slice(0, 3).join('; ') }));
+        const name = ctx.services.files.safeName(t('controlplan.file', { model: ds.name }), 'kontrollplan.json');
+        ctx.services.files.download(new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' }), name);
+        s.done = t('controlplan.json.saved', { name });
+      });
       const download = () => work('bcf', async () => {
         // What leaves goes through the review: the copies of the points, never the stored ones.
         const out = await (await reviewer()).points(ctx, { points: s.points || [] });
@@ -401,7 +436,9 @@
             ui.button({ label: t('controlplan.new.open'), icon: 'square-check', size: 'sm', title: t('controlplan.new.open.hint'), 'data-control-new': '', onClick: () => { store.set({ selectedId: ds.id }); ctx.shell.activate('bearbeta'); } }),
             ui.button({ label: t('controlplan.new.notice'), icon: 'file-output', size: 'sm', variant: 'ghost', title: t('controlplan.new.notice.hint'), 'data-control-add': 'notice', onClick: () => addRow('notice') }),
             ui.button({ label: t('controlplan.new.visit'), icon: 'map-pin', size: 'sm', variant: 'ghost', title: t('controlplan.new.visit.hint'), 'data-control-add': 'visit', onClick: () => addRow('visit') }),
-            ui.button({ label: t('controlplan.bcf'), icon: 'download', size: 'sm', variant: 'ghost', loading: s.busy === 'bcf', disabled: !points.length, title: t('controlplan.bcf.hint'), 'data-control-bcf': '', onClick: download })),
+            ui.button({ label: t('controlplan.bcf'), icon: 'download', size: 'sm', variant: 'ghost', loading: s.busy === 'bcf', disabled: !points.length, title: t('controlplan.bcf.hint'), 'data-control-bcf': '', onClick: download }),
+            ui.button({ label: t('controlplan.doc'), icon: 'file-text', size: 'sm', variant: 'ghost', loading: s.busy === 'doc', disabled: !points.length, title: t('controlplan.doc.hint'), 'data-control-doc': '', onClick: makeDocument }),
+            ui.button({ label: t('controlplan.json'), icon: 'file-json', size: 'sm', variant: 'ghost', loading: s.busy === 'json', disabled: !points.length, title: t('controlplan.json.hint'), 'data-control-json': '', onClick: downloadJson })),
           serverRow(),
           s.error ? h('p', { class: 'dm-error dm-small', text: s.error }) : null,
           s.done ? h('p', { class: 'dm-success dm-small', 'data-control-done': '', text: s.done }) : null);

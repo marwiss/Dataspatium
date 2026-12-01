@@ -441,6 +441,7 @@
       'src/docgen/builders-office.js',
       'src/analysis/climate.js',
       'src/docgen/findings.js',
+      'src/docgen/control-plan-doc.js',
       'src/docgen/generate.js',
       'src/analysis/starters.js',
       'src/analysis/notebooks.js',

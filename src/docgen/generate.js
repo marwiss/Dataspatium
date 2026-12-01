@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('docgen/generate', ['docgen/template', 'docgen/findings', 'docgen/markdown', 'docgen/builders', 'docgen/builders-office', 'viz/data', 'platform/storage/zip', 'platform/files'], (template, findings, markdown, builders, office, vizData, zip, files) => {
+  D.define('docgen/generate', ['docgen/template', 'docgen/findings', 'docgen/markdown', 'docgen/builders', 'docgen/builders-office', 'viz/data', 'platform/storage/zip', 'platform/files', 'docgen/control-plan-doc'], (template, findings, markdown, builders, office, vizData, zip, files, controlPlanDoc) => {
     const FORMATS = [
       { id: 'html', label: D.t('doc.format.html'), ext: 'html', mime: 'text/html;charset=utf-8' },
       { id: 'docx', label: 'Word (DOCX)', ext: 'docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
@@ -24,8 +24,9 @@
      * @returns {Promise<{ast: any, ctx: any, problems: string[]}>}
      */
     async function buildAst(doc, datasetId, options = {}) {
-      if (doc.findings) D.require('platform/tier').guard('kind:model');
-      const ctx = doc.findings ? await findings.context(datasetId, options, doc.body) : doc.codebook ? await template.codebookContext(datasetId, options) : await template.buildContext(datasetId, options);
+      if (doc.findings || doc.controlplan) D.require('platform/tier').guard('kind:model');
+      // A control plan's template gets the plan of the model (the copies the review let go, `options.points`).
+      const ctx = doc.controlplan ? await controlPlanDoc.context(datasetId, options) : doc.findings ? await findings.context(datasetId, options, doc.body) : doc.codebook ? await template.codebookContext(datasetId, options) : await template.buildContext(datasetId, options);
       if (options.ask === false) ctx._ask = false;
       const rendered = await template.renderTemplate(doc.body, ctx);
       const problems = Array.from(new Set((rendered.images || []).filter((i) => i && i.error).map((i) => String(i.error))));

@@ -414,6 +414,89 @@
     return 'ok';
   }, 60000);
 
+  test('control plan (KPL-4): the plan as PDF and Word in the municipal column forms and as kontrollplan.json checked against its schema, both from the reviewed copy', async (assert) => {
+    const plan = D.require('data/control-plan');
+    await D.ensure(['docgen']);
+    const cpdoc = D.require('docgen/control-plan-doc');
+    const generate = D.require('docgen/generate');
+    const docs = D.require('docgen/documents');
+    const id = model.id;
+    for (const p of await plan.list(id)) await plan.remove(id, p.guid);
+    await plan.setInfo(id, { project: { property: 'Kvarnen 1', caseNumber: 'BN 2026-77', action: 'Nybyggnad', applied: '2026-11-15' }, organisation: [{ role: 'client', name: 'Byggherren AB' }, { role: 'ka', name: 'Kim Karlsson', initials: 'KK', certificate: 'SC 1234-56' }, { role: 'contractor', name: 'Erik Entreprenör', initials: 'EE' }] });
+    const a = await plan.add(id, { title: 'Armering | täckskikt *före* gjutning', properties: [1], requirement: 'BFS 2024:6', basis: 'K-20-1-001', method: 'measure', who: 'EE', role: 'contractor', stage: 'Före gjutning', documentation: 'measure', elements: [walls[0].guid] });
+    await plan.addVerification(id, a.guid, { result: 'pass', value: '32', unit: 'mm', note: 'Uppmätt på tre ställen', who: 'EE', date: '2026-12-01', files: [{ name: 'matning.jpg', type: 'image/jpeg', bytes: new Uint8Array([255, 216, 255, 217]) }] });
+    await plan.add(id, { kind: 'notice', title: 'Anmälan om färdig grund', who: 'Byggherren AB', due: '2027-01-10' });
+    await plan.add(id, { kind: 'visit', title: 'Besök när stommen är rest', stage: 'Stomme' });
+    const templates = (await docs.list()).filter((d) => d.controlplan);
+    assert.deepEqual(templates.map((d) => d.id), cpdoc.TEMPLATES, 'three column forms');
+    const points = await plan.list(id);
+    for (const doc of templates) {
+      const md = await (await generate.generate(doc, id, 'md', { points })).blob.text();
+      assert.ok(md.includes('Kvarnen 1') && md.includes('Kim Karlsson') && md.includes('SC 1234-56'), doc.id + ' holds the project and the organisation');
+      const html = new DOMParser().parseFromString(await (await generate.generate(doc, id, 'html', { points })).blob.text(), 'text/html');
+      const cell = Array.from(html.querySelectorAll('td')).find((td) => td.textContent.includes('Armering | täckskikt *före* gjutning'));
+      assert.ok(cell && !cell.querySelector('em, strong'), doc.id + ': the text stays text in its own cell, not markup');
+      assert.ok(md.includes('Anmälan om färdig grund') && md.includes('Besök när stommen är rest'), doc.id + ': notices and visits');
+    }
+    const knivsta = await (await generate.generate(await docs.get('builtin-kontrollplan-knivsta'), id, 'md', { points })).blob.text();
+    assert.ok(/\| Nr \| Kontrollpunkt \| Kontrolleras mot \| Kontrollmetod \| Initialer \|/.test(knivsta) || /\| No\. \| Control point \|/.test(knivsta), 'Knivsta\'s columns');
+    assert.ok(knivsta.includes(t('controlplan.result.pass') + ', 32 mm'), 'the result with its value');
+    const pdf = await generate.generate(await docs.get('builtin-kontrollplan-kalmar'), id, 'pdf', { points });
+    assert.ok(pdf.blob.size > 1000 && pdf.filename.endsWith('.pdf'), 'a PDF: ' + pdf.blob.size);
+    const docx = await generate.generate(await docs.get('builtin-kontrollplan-haninge'), id, 'docx', { points });
+    assert.ok(docx.blob.size > 1000 && docx.filename.endsWith('.docx'), 'a Word document: ' + docx.blob.size);
+    // The organisation's names left out of the copy.
+    const shareScan = D.require('data/share-scan');
+    const facts = await plan.info(id);
+    const gone = await shareScan.cleanOrganisation(facts.organisation, 'drop');
+    const mdGone = await (await generate.generate(await docs.get('builtin-kontrollplan-kalmar'), id, 'md', { points, organisation: gone })).blob.text();
+    assert.ok(!mdGone.includes('Kim Karlsson') && !mdGone.includes('SC 1234-56') && mdGone.includes(t('controlplan.role.ka')), 'names out, roles kept');
+    // kontrollplan.json against its schema.
+    const schema = await cpdoc.schema();
+    assert.equal(schema.properties.format.const, cpdoc.FORMAT);
+    const data = cpdoc.toJson(await datasets.get(id), points, facts);
+    assert.deepEqual(cpdoc.validate(schema, data), [], 'valid');
+    assert.equal(data.wording, 'new'); assert.equal(data.items.length, 3);
+    assert.deepEqual(data.items[0].verifications[0].attachments, [{ name: 'matning.jpg', type: 'image/jpeg', size: 4 }], 'attachments by name, type and size');
+    const broken = JSON.parse(JSON.stringify(data));
+    broken.items[0].kind = 'wish'; broken.items[0].properties = [12]; delete broken.items[1].title; broken.extra = 1; broken.project.applied = '15/11/2026';
+    const errors = cpdoc.validate(schema, broken);
+    for (const bit of ['$.items[0].kind', '$.items[0].properties[0]', '$.items[1]: title is required', '$: extra is not allowed', '$.project.applied']) assert.ok(errors.some((e) => e.startsWith(bit)), bit + ' in ' + errors.join(' | '));
+    // The card: JSON and a document through the review.
+    await withApp(async (shell, root) => {
+      const real = shell.ctx.services.files.download;
+      /** @type {any[]} */ const saved = [];
+      shell.ctx.services.files.download = (blob, name) => { saved.push({ blob, name }); };
+      try {
+        shell.store.set({ selectedId: id });
+        shell.activate('kontrollera');
+        // The rows drawn: the buttons are on once the plan is read.
+        const card = await waitFor(() => root.querySelector('[data-card="control-plan"] [data-control-point]') && root.querySelector('[data-card="control-plan"]'), 15000, 'the card with its rows');
+        /** @type {any} */ (card.querySelector('[data-control-json] button')).click();
+        const rev = await waitFor(() => { const d = openDialog(); return d && d.querySelector('[data-review-controlplan]') ? d : null; }, 5000, 'the review');
+        const org = /** @type {any} */ (rev.querySelector('[data-review-points="organisation"]'));
+        assert.ok(org && org.value === 'keep', 'the organisation\'s names, kept by default');
+        org.value = 'hash'; org.dispatchEvent(new Event('change'));
+        buttonIn(rev, t('review.continue')).click();
+        await waitFor(() => saved.length === 1, 8000, 'the JSON');
+        assert.ok(saved[0].name.endsWith('.kontrollplan.json'), saved[0].name);
+        const json = JSON.parse(await saved[0].blob.text());
+        assert.deepEqual(cpdoc.validate(schema, json), [], 'the file is valid');
+        assert.ok(!JSON.stringify(json).includes('Kim Karlsson') && !JSON.stringify(json).includes('"who":"EE"'), 'names pseudonymised in the copy');
+        await waitFor(() => card.querySelector('[data-control-done]'), 5000, 'done');
+        /** @type {any} */ (card.querySelector('[data-control-doc] button')).click();
+        const pick = await waitFor(() => { const d = openDialog(); return d && d.querySelector('[data-control-doc-template]') ? d : null; }, 5000, 'the template');
+        /** @type {any} */ (pick.querySelector('[data-control-doc-format]')).value = 'docx';
+        buttonIn(pick, t('controlplan.doc.make')).click();
+        const rev2 = await waitFor(() => { const d = openDialog(); return d && d.querySelector('[data-review-controlplan]') ? d : null; }, 5000, 'the review again');
+        buttonIn(rev2, t('review.continue')).click();
+        await waitFor(() => saved.length === 2, 20000, 'the document');
+        assert.ok(saved[1].name.endsWith('.docx') && saved[1].blob.size > 1000, saved[1].name);
+      } finally { shell.ctx.services.files.download = real; }
+    });
+    return 'ok';
+  }, 120000);
+
   test('control plan: cleanup', async () => {
     if (connector) { const opencde = D.require('api/families/opencde'); await opencde.logout(connector).catch(() => {}); await D.require('api/connectors').remove(connector.id); }
     for (const id of created) await datasets.remove(id).catch(() => {});

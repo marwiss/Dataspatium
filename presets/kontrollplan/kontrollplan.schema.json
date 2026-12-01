@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://marwiss.github.io/Dataspatium/presets/kontrollplan/kontrollplan.schema.json",
+  "title": "Kontrollplan (dataspatium-kontrollplan/1)",
+  "description": "En kontrollplan enligt PBL 10 kap. 6 § som utbytesformat, efter informationsmängden i Boverkets rapport Digitalisering av kontrollplaner (2023), tills ett nationellt format finns. Kontrollpunkter, avvikelser, anmälningar och arbetsplatsbesök med verifikat, projektet och organisationen. Bilagornas innehåll finns i BCF-filen; här står de med namn, typ och storlek.",
+  "type": "object",
+  "required": ["format", "created", "wording", "model", "project", "organisation", "items"],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": "dataspatium-kontrollplan/1" },
+    "created": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T" },
+    "app": { "type": "object", "properties": { "name": { "type": "string" }, "version": { "type": "string" } } },
+    "wording": { "enum": ["new", "old", "unknown"], "description": "Lydelsen av 10 kap. 6 § PBL: från 1 juli 2026 (new) eller före (old), efter dagen för ansökan eller anmälan." },
+    "model": {
+      "type": "object",
+      "required": ["name"],
+      "properties": { "name": { "type": "string" }, "file": { "type": "string" }, "ifcProject": { "type": "string" } }
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "property": { "type": "string" }, "caseNumber": { "type": "string" }, "action": { "type": "string" },
+        "applied": { "$ref": "#/$defs/date" }, "start": { "$ref": "#/$defs/date" }, "end": { "$ref": "#/$defs/date" }
+      }
+    },
+    "organisation": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role": { "$ref": "#/$defs/role" }, "name": { "type": "string" }, "initials": { "type": "string" }, "company": { "type": "string" },
+          "phone": { "type": "string" }, "email": { "type": "string" }, "certificate": { "type": "string" }, "designed": { "type": "string" }
+        }
+      }
+    },
+    "items": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+    "checks": {
+      "type": "array",
+      "items": { "type": "object", "required": ["level", "code"], "properties": { "level": { "enum": ["error", "warn", "info"] }, "code": { "type": "string" }, "item": { "type": "string" } } }
+    }
+  },
+  "$defs": {
+    "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "role": { "enum": ["", "client", "ka", "designer", "contractor", "expert", "ventilation", "body", "assessor"] },
+    "item": {
+      "type": "object",
+      "required": ["id", "kind", "title", "status", "properties", "elements", "verifications"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "kind": { "enum": ["point", "deviation", "notice", "visit"] },
+        "title": { "type": "string" },
+        "status": { "enum": ["open", "done", "deviation", "fixed", "void"] },
+        "properties": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 11 }, "description": "Egenskapskraven i 8 kap. 4 § PBL som kontrollen avser." },
+        "requirement": { "type": "string" },
+        "requirementSource": {
+          "type": "object",
+          "required": ["regulation", "section"],
+          "properties": { "regulation": { "type": "string" }, "abbreviation": { "type": "string" }, "section": { "type": "string" }, "heading": { "type": "string" }, "inForce": { "$ref": "#/$defs/date" }, "updated": { "$ref": "#/$defs/date" }, "link": { "type": "string" } }
+        },
+        "basis": { "type": "string" },
+        "method": { "type": "string" },
+        "who": { "type": "string" },
+        "role": { "$ref": "#/$defs/role" },
+        "stage": { "type": "string" },
+        "due": { "$ref": "#/$defs/date" },
+        "documentation": { "type": "string" },
+        "related": { "type": "string" },
+        "action": { "type": "string" },
+        "elements": { "type": "array", "items": { "type": "string" }, "description": "IFC GlobalId för byggdelarna." },
+        "view": { "type": "object", "description": "BCF-vypunkten (kamera, snitt, urval) utan bild." },
+        "verifications": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "result", "date", "attachments"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string" }, "result": { "enum": ["pass", "fail", "held"] }, "value": { "type": "string" }, "unit": { "type": "string" }, "method": { "type": "string" },
+              "note": { "type": "string" }, "who": { "type": "string" }, "date": { "$ref": "#/$defs/date" },
+              "attachments": { "type": "array", "items": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string" }, "type": { "type": "string" }, "size": { "type": "integer", "minimum": 0 } } } }
+            }
+          }
+        }
+      }
+    }
+  }
+}

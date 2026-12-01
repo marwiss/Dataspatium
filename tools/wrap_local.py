@@ -32,6 +32,7 @@ LOCAL_GLOBS = [
     "presets/api/*.api.json",
     "presets/geodata/*.json",
     "presets/ids/*.ids",
+    "presets/kontrollplan/*.json",
 ]
 # Larger text files travel gzip+base64 (platform/assets gunzips them with DecompressionStream): the plan catalogue and the
 # examples other than the table (tools/build_examples.py).

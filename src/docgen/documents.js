@@ -21,13 +21,17 @@
       { id: 'builtin-grupp', name: D.t('doc.builtin.grupp.name'), builtin: true, body: D.t('doc.builtin.grupp.body'), description: D.t('doc.builtin.grupp.description') },
       { id: 'builtin-besiktning', name: D.t('doc.builtin.besiktning.name'), builtin: true, findings: true, body: D.t('doc.builtin.besiktning.body'), description: D.t('doc.builtin.besiktning.description') },
       { id: 'builtin-underhall', name: D.t('doc.builtin.underhall.name'), builtin: true, findings: true, body: D.t('doc.builtin.underhall.body'), description: D.t('doc.builtin.underhall.description') },
+      // The control plan of a model in the column forms of the municipal templates (KPL-4, docgen/control-plan-doc).
+      { id: 'builtin-kontrollplan-kalmar', name: D.t('doc.builtin.kp.kalmar.name'), builtin: true, controlplan: true, body: D.t('doc.builtin.kp.kalmar.body'), description: D.t('doc.builtin.kp.kalmar.description') },
+      { id: 'builtin-kontrollplan-knivsta', name: D.t('doc.builtin.kp.knivsta.name'), builtin: true, controlplan: true, body: D.t('doc.builtin.kp.knivsta.body'), description: D.t('doc.builtin.kp.knivsta.description') },
+      { id: 'builtin-kontrollplan-haninge', name: D.t('doc.builtin.kp.haninge.name'), builtin: true, controlplan: true, body: D.t('doc.builtin.kp.haninge.body'), description: D.t('doc.builtin.kp.haninge.description') },
     ];
 
     /**
      * The templates: the built-in ones and the user's. The reports of findings (Besiktningsrapport, Underhållsplan; DS-55) are the
      * model's and listed where the tier shows models (platform/tier); get() still finds them for a flow saved earlier.
      */
-    async function list() { return BUILTINS.filter((b) => !b.findings || tier.shows('kind:model')).map((b) => Object.assign({}, b)).concat(await idb.listDocuments()); }
+    async function list() { return BUILTINS.filter((b) => !(b.findings || b.controlplan) || tier.shows('kind:model')).map((b) => Object.assign({}, b)).concat(await idb.listDocuments()); }
     async function get(id) { return BUILTINS.find((b) => b.id === id) || idb.getDocument(id); }
     async function save(doc) {
       const now = new Date().toISOString();

@@ -219,6 +219,17 @@ Arbetsplatsbesök, the labels Kontrollplan, the property requirements, the metho
 verifications as comments and the attachments as documents. A deviation is related to its control point. What BCF has no place
 for is also on a machine-readable line at the end of the description.
 
+**Document and exchange file.** *Document* makes the control plan as PDF or Word in one of the municipal templates' columns: Kalmar
+(what, type of check, checked against, who, documentation, stage, date and signature), Knivsta (control point, checked against,
+method, initials, document, result, remark, signed off) or Haninge (what, checked by, method, checked against, signature and date,
+action and result). The document has the project, the organisation, the control points, the notices, the site visits, the
+deviations, the checks of the plan and a paragraph for the client's certification. The templates are also under Export, where they
+can be copied and changed. *Download JSON* saves the plan in the exchange format `kontrollplan.json`, which follows the information set
+of Boverket's proposal for digital control plans (2023) until a national format exists. The file is checked against its schema
+(`presets/kontrollplan/kontrollplan.schema.json`) before it is saved; the attachments are listed by name, type and size, and their
+content is in the BCF file. Both go through the review before sharing, where the names in the organisation can also be kept (the
+default), pseudonymised or removed in the copy.
+
 *Send to CDE* sends the rows to an OpenCDE server, for example Dataregium, as BCF issues with their views and pictures, the
 verifications as comments and the attachments as the project's documents referred to from the issue. The issue's type, status,
 labels, stage and assigned person come from the project's own lists; what the lists lack is written in the description instead. A
