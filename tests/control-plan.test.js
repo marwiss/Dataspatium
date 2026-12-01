@@ -900,6 +900,22 @@
     return 'ok';
   }, 60000);
 
+  test('control plan (KPL-14): the certification bodies\' registers are linked from the organisation, opened by the person, nothing fetched', async (assert) => {
+    await withApp(async (shell, root) => {
+      shell.store.set({ selectedId: model.id });
+      shell.activate('kontrollera');
+      const card = await waitFor(() => root.querySelector('[data-card="control-plan"] [data-control-facts-edit]') && root.querySelector('[data-card="control-plan"]'), 15000, 'the card');
+      /** @type {any} */ (card.querySelector('[data-control-facts-edit] button')).click();
+      const dlg = await waitFor(() => { const d = openDialog(); return d && d.querySelector('[data-control-certs]') ? d : null; }, 5000, 'the facts');
+      const links = Array.from(dlg.querySelectorAll('[data-control-cert]'));
+      assert.deepEqual(links.map((a) => a.getAttribute('href')), ['https://idun.kiwa.se/certificates', 'https://cert.ri.se/sv/persons']);
+      assert.ok(links.every((a) => a.getAttribute('target') === '_blank' && a.getAttribute('rel').includes('noopener')), 'in a new tab, without the opener');
+
+      for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();
+    });
+    return 'ok';
+  }, 30000);
+
   test('control plan: cleanup', async () => {
     if (connector) { const opencde = D.require('api/families/opencde'); await opencde.logout(connector).catch(() => {}); await D.require('api/connectors').remove(connector.id); }
     for (const id of created) await datasets.remove(id).catch(() => {});

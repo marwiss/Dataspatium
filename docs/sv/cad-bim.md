@@ -194,6 +194,8 @@ eller när ett krav med kritiska moment saknar kontrollpunkt.
 - *Projekt och organisation*: fastighet, diarienummer, åtgärd, när ansökan eller anmälan gjordes, start och klart, och personerna
   med roll, initialer, företag, certifikat och vad de projekterat. Datumet för ansökan avgör om lydelsen före eller efter 1 juli
   2026 gäller.
+- Under organisationen finns länkar till certifieringsorganens register (Kiwa och RISE), där ett certifikat kan kontrolleras. Ingen
+  av dem har något öppet API, så appen hämtar inget själv; sidan öppnas i en ny flik.
 - *Kontroller av planen* säger vad som saknas: kontrollpunkter utan vem, hur, krav, egenskapskrav eller dokumentation, att det inte
   finns några anmälningar eller arbetsplatsbesök, att byggherren saknas, och om kontrollansvarig också har projekterat. En
   kontrollansvarig får inte kontrollera utförandet av det hen själv projekterat, så en kontrollpunkt som hen ska kontrollera

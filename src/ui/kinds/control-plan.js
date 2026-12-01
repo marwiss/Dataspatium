@@ -23,6 +23,12 @@
     const message = (err) => String((err && err.message) || err);
     const BADGE = { open: 'warn', deviation: 'error', done: 'ok', fixed: 'ok', void: null };
     const LEVEL = { error: 'error', warn: 'warn', info: 'accent' };
+    /**
+     * Where a controlling official's or a certified expert's certificate can be looked up (KPL-14): the two certification bodies'
+     * own searches, which Boverket's page on controlling officials names. Neither offers an open API, so the app opens the page in a
+     * new tab on the person's press and fetches nothing itself.
+     */
+    const CERT_REGISTERS = [{ key: 'kiwa', url: 'https://idun.kiwa.se/certificates' }, { key: 'rise', url: 'https://cert.ri.se/sv/persons' }];
     /** The tables the phone's rows for a model's control plan come back into (KPL-8). @param {string} modelId */
     async function phoneTables(modelId) {
       return (await datasets.list()).filter((d) => d.field && d.field.form && d.field.form.controlPlan && d.field.form.controlPlan.modelId === modelId);
@@ -380,7 +386,8 @@
           }), ui.button({ label: t('controlplan.person.add'), icon: 'plus', size: 'sm', variant: 'ghost', 'data-control-person-add': '', onClick: () => { people.push({ role: '', name: '', initials: '', company: '', certificate: '', designed: '' }); drawPeople(); } }));
         };
         drawPeople();
-        const ok = await ask(ctx, t('controlplan.facts'), t('controlplan.facts.help'), [fields.property, h('div', { class: 'dm-row-wrap' }, fields.caseNumber, fields.action), h('div', { class: 'dm-row-wrap' }, fields.applied, fields.start, fields.end), h('h4', { text: t('controlplan.organisation') }), peopleEl], t('common.save'));
+        const ok = await ask(ctx, t('controlplan.facts'), t('controlplan.facts.help'), [fields.property, h('div', { class: 'dm-row-wrap' }, fields.caseNumber, fields.action), h('div', { class: 'dm-row-wrap' }, fields.applied, fields.start, fields.end), h('h4', { text: t('controlplan.organisation') }), peopleEl,
+          h('p', { class: 'dm-help dm-small', 'data-control-certs': '' }, t('controlplan.cert.lookup') + ' ', ...CERT_REGISTERS.flatMap((r, i) => [i ? ', ' : '', h('a', { href: r.url, target: '_blank', rel: 'noopener noreferrer', 'data-control-cert': r.key, text: t('controlplan.cert.' + r.key) })]), '.')], t('common.save'));
         if (ok !== true) return;
         await plan.setInfo(ds.id, { project: { property: fields.property.value, caseNumber: fields.caseNumber.value, action: fields.action.value, applied: fields.applied.value, start: fields.start.value, end: fields.end.value }, organisation: people });
         s.done = t('controlplan.facts.saved');

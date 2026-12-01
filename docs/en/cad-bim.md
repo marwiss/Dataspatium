@@ -198,6 +198,8 @@ point.
 - *Project and organisation*: property, case number, action, when the application or notification was made, start and finish, and
   the people with their role, initials, company, certificate and what they designed. The date of the application decides whether
   the wording before or after 1 July 2026 applies.
+- Under the organisation there are links to the certification bodies' registers (Kiwa and RISE), where a certificate can be
+  checked. Neither has an open API, so the app fetches nothing itself; the page opens in a new tab.
 - *Checks of the plan* say what is missing: control points without who, how, requirement, property requirement or documentation, no
   notices or site visits, no client, and whether the controlling official has also designed. A controlling official may not check
   the execution of what they designed themselves, so a control point they are to check is marked. Under the older wording how and
