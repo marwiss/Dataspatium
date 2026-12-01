@@ -300,6 +300,40 @@
         await plan.setRisk(ds.id, assessment);
         s.done = t('controlplan.risk.saved', { n: i18n.formatNumber(made) });
       });
+      /**
+       * *Ur IDS* (KPL-9): an IDS file of the workspace, each of its specifications a control point checked by trying the model against
+       * it. *Verifikat ur IDS* takes the latest IDS check of the model (IDS-kontroll in Analysera) as verifikat of those points; without
+       * one, the check opens on the model with the file.
+       */
+      const pointsFromIds = () => work('ids', async () => {
+        const files = (await datasets.list()).filter((d) => d.kind === 'ids');
+        if (!files.length) throw new Error(t('controlplan.ids.none'));
+        const sel = /** @type {any} */ (h('dm-select', { label: t('controlplan.ids.file'), 'data-control-ids-file': '' }));
+        sel.options = files.map((f) => ({ value: f.id, label: f.name }));
+        sel.value = files[0].id;
+        if ((await ask(ctx, t('controlplan.ids'), t('controlplan.ids.help'), [sel], t('controlplan.ids.make'))) !== true) return;
+        const meta = files.find((f) => f.id === sel.value) || files[0];
+        const engine = (await datasets.ensureOpen(meta.id)).engine;
+        const r = await engine.exec('select namn, identifierare, krav, beskrivning from data order by nr');
+        const specs = (r[0] ? r[0].values : []).map((v) => ({ name: v[0] ? String(v[0]) : '', identifier: v[1] ? String(v[1]) : '', krav: v[2] ? String(v[2]) : '', beskrivning: v[3] ? String(v[3]) : '' }));
+        const made = await plan.fromIds(ds.id, meta, specs);
+        s.done = t('controlplan.ids.made', { n: i18n.formatNumber(made), file: meta.name });
+      });
+      const verifyIds = () => work('idsverify', async () => {
+        const validation = D.require('data/ifc-validation');
+        const check = (await validation.results(ds.id)).ids;
+        const idsPoints = (s.points || []).filter((p) => p.idsRef);
+        if (!check || !Array.isArray(check.specifications)) {
+          s.done = t('controlplan.ids.nocheck');
+          const first = idsPoints[0];
+          store.set({ selectedId: ds.id, openModelTool: { datasetId: ds.id, tool: 'ids', ids: first ? first.idsRef.idsId : undefined } });
+          ctx.shell.activate('analysera');
+          return;
+        }
+        const meta = await datasets.get(ds.id);
+        const r = await plan.verifyFromIds(ds.id, check, meta && meta.updatedAt ? String(meta.updatedAt).slice(0, 16).replace('T', ' ') : '');
+        s.done = t('controlplan.ids.verified', { n: i18n.formatNumber(r.made), missing: i18n.formatNumber(r.missing) });
+      });
       /** *Projekt och organisation*: the project's facts and the people, rows added and removed in the dialog. */
       const editFacts = () => work('facts', async () => {
         const facts = s.facts || await plan.info(ds.id);
@@ -599,6 +633,8 @@
           points.length ? h('ul', { class: 'dm-stack-sm dm-control-list', 'data-control-list': '' }, points.map(pointRow)) : null,
           h('div', { class: 'dm-row-wrap' },
             ui.button({ label: t('controlplan.new.open'), icon: 'square-check', size: 'sm', title: t('controlplan.new.open.hint'), 'data-control-new': '', onClick: () => { store.set({ selectedId: ds.id }); ctx.shell.activate('bearbeta'); } }),
+            ui.button({ label: t('controlplan.ids'), icon: 'list-checks', size: 'sm', variant: 'ghost', title: t('controlplan.ids.hint'), 'data-control-ids': '', onClick: pointsFromIds }),
+            points.some((p) => p.idsRef) ? ui.button({ label: t('controlplan.ids.verify'), icon: 'circle-check', size: 'sm', variant: 'ghost', title: t('controlplan.ids.verify.hint'), 'data-control-ids-verify': '', onClick: verifyIds }) : null,
             ui.button({ label: t('controlplan.new.notice'), icon: 'file-output', size: 'sm', variant: 'ghost', title: t('controlplan.new.notice.hint'), 'data-control-add': 'notice', onClick: () => addRow('notice') }),
             ui.button({ label: t('controlplan.new.visit'), icon: 'map-pin', size: 'sm', variant: 'ghost', title: t('controlplan.new.visit.hint'), 'data-control-add': 'visit', onClick: () => addRow('visit') }),
             ui.button({ label: t('controlplan.bcf'), icon: 'download', size: 'sm', variant: 'ghost', loading: s.busy === 'bcf', disabled: !points.length, title: t('controlplan.bcf.hint'), 'data-control-bcf': '', onClick: download }),

@@ -785,6 +785,49 @@
     return 'ok';
   }, 60000);
 
+  test('control plan (KPL-9): an IDS file\'s specifications as control points, and the latest IDS check of the model as their verifikat, once', async (assert) => {
+    const plan = D.require('data/control-plan');
+    const validation = D.require('data/ifc-validation');
+    const id = model.id;
+    for (const p of await plan.list(id)) await plan.remove(id, p.guid);
+    const text = await D.assets.loadText('presets/ids/SE-Dataspatium_Grund.ids');
+    const idsMeta = await D.require('io/import').run(new File([text], 'Grund.ids', { type: 'application/xml' }), { format: 'ids' }, null, 'Grundkrav IDS');
+    created.push(idsMeta.id);
+    const engine = (await datasets.ensureOpen(idsMeta.id)).engine;
+    const names = (await engine.exec('select namn from data order by nr'))[0].values.map((v) => String(v[0]));
+    assert.ok(names.length >= 2, 'the file has specifications: ' + names.length);
+    // The verdict per specification from the model tool's rows.
+    const per = validation.perSpecification({ columns: ['specifikation', 'krav', 'status'], rows: [[names[0], 'a', 'godkänd'], [names[0], 'b', 'underkänd'], [names[1], 'a', 'godkänd'], [names[1], 'b', 'ej tillämpligt']] });
+    assert.deepEqual(per, [{ name: names[0], pass: 1, fail: 1, na: 0 }, { name: names[1], pass: 1, fail: 0, na: 1 }]);
+    // Through the card: Ur IDS.
+    await withApp(async (shell, root) => {
+      shell.store.set({ selectedId: id });
+      shell.activate('kontrollera');
+      const card = await waitFor(() => root.querySelector('[data-card="control-plan"] [data-control-ids]') && !root.querySelector('[data-card="control-plan"] dm-progress') && root.querySelector('[data-card="control-plan"]'), 15000, 'the card');
+      /** @type {any} */ (card.querySelector('[data-control-ids] button')).click();
+      const dlg = await waitFor(() => { const d = openDialog(); return d && d.querySelector('[data-control-ids-file]') ? d : null; }, 5000, 'the file');
+      /** @type {any} */ (dlg.querySelector('[data-control-ids-file]')).value = idsMeta.id;
+      buttonIn(dlg, t('controlplan.ids.make')).click();
+      await waitFor(() => { const d = card.querySelector('[data-control-done]'); return d && d.textContent === t('controlplan.ids.made', { n: String(names.length), file: 'Grundkrav IDS' }) ? d : null; }, 8000, 'made');
+      assert.ok(card.querySelector('[data-control-ids-verify]'), 'Verifikat ur IDS offered');
+    });
+    let points = await plan.list(id);
+    assert.deepEqual(points.map((x) => x.title), names, 'a point per specification');
+    assert.ok(points.every((x) => x.method === 'ids' && x.idsRef && x.idsRef.idsId === idsMeta.id && x.requirement.startsWith('IDS: Grundkrav IDS')), JSON.stringify(points[0]));
+    assert.equal(await plan.fromIds(id, idsMeta, names.map((n) => ({ name: n }))), 0, 'a specification gets its point once');
+    // The latest check as verifikat.
+    const check = (await validation.record(id, 'ids', { file: 'Grundkrav IDS', specs: 2, checks: 4, pass: 2, fail: 1, specifications: per })).ids;
+    const r = await plan.verifyFromIds(id, check, '2026-12-01 10:00');
+    assert.deepEqual(r, { made: 2, missing: names.length - 2 });
+    points = await plan.list(id);
+    const first = points.find((x) => x.title === names[0]); const second = points.find((x) => x.title === names[1]);
+    assert.ok(first.status === 'deviation' && first.verifications[0].result === 'fail' && first.verifications[0].value === '1/2', 'a failed check: ' + JSON.stringify(first.verifications[0]));
+    assert.ok(second.status === 'done' && second.verifications[0].value === '1/1' && second.verifications[0].note.includes('2026-12-01 10:00'), 'passed, with the model\'s version');
+    assert.deepEqual(await plan.verifyFromIds(id, check, '2026-12-01 10:00'), { made: 0, missing: names.length - 2 }, 'once per check');
+    await validation.record(id, 'ids', null).catch(() => {});
+    return 'ok';
+  }, 60000);
+
   test('control plan: cleanup', async () => {
     if (connector) { const opencde = D.require('api/families/opencde'); await opencde.logout(connector).catch(() => {}); await D.require('api/connectors').remove(connector.id); }
     for (const id of created) await datasets.remove(id).catch(() => {});

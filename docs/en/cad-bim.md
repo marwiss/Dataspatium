@@ -245,6 +245,11 @@ labels, stage and assigned person come from the project's own lists; what the li
 row already on the server gets only its new status, and a verification is sent once. *Fetch status* reads the issues' status on the
 server and gives it to the rows. When the model came from the same project, the issues are linked to the model's file.
 
+**Control points from IDS.** *From IDS* makes a control point of each specification in an IDS file of the workspace, with what
+it requires and the method *Check against IDS*. Run the IDS check on the model in Analyse (Quantities, IDS check) and then choose
+*Verifications from IDS*: each point whose specification was tried gets a verification, approved when no check failed, with how many
+passed, when the check ran and the model's version. The same check gives verifications once. When there is no check yet, it opens.
+
 **Before the final consultation.** *Document* also has *Summary for the final consultation*: every verification with measured
 value, method, who, date, attachments and signature, the deviations with action and status, what is not checked, the site visits
 with observations and the notices, and *Statement of the controlling official (draft)*: a draft from the plan with the controlling

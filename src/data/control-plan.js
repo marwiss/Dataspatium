@@ -39,7 +39,7 @@
       `create table if not exists ${INFO} (key text primary key, value text)`,
     ];
     /** Columns added to the first table after KP (a08e774); a plan from then gets them when it is opened. */
-    const ADDED = ['kind', 'properties', 'basis', 'method', 'role', 'documentation', 'related', 'action', 'req_ref', 'req_text'];
+    const ADDED = ['kind', 'properties', 'basis', 'method', 'role', 'documentation', 'related', 'action', 'req_ref', 'req_text', 'ids_ref'];
     /** What a row of the plan is: a control point, a deviation from one, a notice to the committee, a site visit. */
     const KINDS = ['point', 'deviation', 'notice', 'visit'];
     /** The statuses, in the order they are offered: not checked, approved, a deviation, a deviation put right, cancelled. */
@@ -49,7 +49,7 @@
     /** The technical property requirements of PBL 8 kap. 4 §, by number (the words are the app's, `controlplan.property.<n>`). */
     const PROPERTIES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
     /** The methods of the templates and of Boverket's checklist. */
-    const METHODS = ['visual', 'measure', 'test', 'pressure', 'photo', 'inspection', 'standard', 'self'];
+    const METHODS = ['visual', 'measure', 'test', 'pressure', 'photo', 'inspection', 'standard', 'self', 'ids'];
     /** The roles of the organisation; `ka` is the controlling official (kontrollansvarig). */
     const ROLES = ['client', 'ka', 'designer', 'contractor', 'expert', 'ventilation', 'body', 'assessor'];
     /** The documentation a point says will be made (Boverket's checklist). */
@@ -93,12 +93,12 @@
       const n = await handle.engine.exec(`select count(*) from ${TABLE}`);
       return Number(n[0].values[0][0]) > 0;
     }
-    const COLS = 'guid, ts, title, requirement, who, stage, due, status, elements, element_ids, viewpoint, snapshot, snapshot_type, server, modified, kind, properties, basis, method, role, documentation, related, action, req_ref, req_text';
+    const COLS = 'guid, ts, title, requirement, who, stage, due, status, elements, element_ids, viewpoint, snapshot, snapshot_type, server, modified, kind, properties, basis, method, role, documentation, related, action, req_ref, req_text, ids_ref';
     function pointOf(r) {
       return { guid: r[0], ts: r[1], title: r[2] || '', requirement: r[3] || '', who: r[4] || '', stage: r[5] || '', due: r[6] || '', status: STATUSES.includes(r[7]) ? r[7] : 'open',
         elements: json(r[8]) || [], elementIds: json(r[9]) || [], viewpoint: json(r[10]), snapshot: r[11] && r[11].length ? { bytes: r[11], type: r[12] || 'png' } : null, server: json(r[13]), modified: r[14] || r[1],
         kind: KINDS.includes(r[15]) ? r[15] : 'point', properties: (json(r[16]) || []).map(Number).filter((n) => PROPERTIES.includes(n)), basis: r[17] || '', method: r[18] || '', role: r[19] || '',
-        documentation: r[20] || '', related: r[21] || '', action: r[22] || '', requirementRef: refOf(json(r[23])), requirementText: r[24] || '', verifications: [] };
+        documentation: r[20] || '', related: r[21] || '', action: r[22] || '', requirementRef: refOf(json(r[23])), requirementText: r[24] || '', idsRef: idsRefOf(json(r[25])), verifications: [] };
     }
     /** The fields of a requirement taken from Boverket's statute book (api/bfs `section`), cleaned; null for none. */
     function refOf(v) {
@@ -107,6 +107,11 @@
       for (const k of ['regulation', 'abbreviation', 'id', 'paragraph', 'heading', 'inForce', 'updated', 'link', 'fetched']) out[k] = clip(v[k], k === 'link' ? 500 : 255);
       if (out.link && !/^https:\/\//i.test(out.link)) out.link = '';
       return out;
+    }
+    /** The specification of an IDS file a control point checks (KPL-9): the IDS dataset, the specification's name and identifier. */
+    function idsRefOf(v) {
+      if (!v || typeof v !== 'object' || !v.name) return null;
+      return { idsId: clip(v.idsId, 64), file: clip(v.file, 255), name: clip(v.name, 255), identifier: clip(v.identifier, 255) };
     }
     const VCOLS = 'guid, point, ts, result, value, unit, method, note, who, date, server';
     const verifOf = (r) => ({ guid: r[0], point: r[1], ts: r[2], result: RESULTS.includes(r[3]) ? r[3] : 'pass', value: r[4] || '', unit: r[5] || '', method: r[6] || '', note: r[7] || '', who: r[8] || '', date: r[9] || '', server: json(r[10]), files: [] });
@@ -140,7 +145,7 @@
       const properties = Array.from(new Set((input.properties || []).map(Number).filter((n) => PROPERTIES.includes(n)))).sort((a, b) => a - b);
       return { title, due, kind, properties, requirement: clip(input.requirement), who: clip(input.who, 255), stage: clip(input.stage, 255), basis: clip(input.basis), method: clip(input.method, 255),
         role: ROLES.includes(input.role) ? input.role : '', documentation: clip(input.documentation, 255), related: clip(input.related, 64), action: clip(input.action),
-        requirementRef: refOf(input.requirementRef), requirementText: clip(input.requirementText) };
+        requirementRef: refOf(input.requirementRef), requirementText: clip(input.requirementText), idsRef: idsRefOf(input.idsRef) };
     }
     /**
      * A new row: a control point from the model (the elements, their STEP ids and IFC GUIDs, and the view as a BCF viewpoint with its
@@ -155,9 +160,9 @@
       const vp = input.viewpoint ? Object.assign({}, input.viewpoint) : null;
       if (vp) delete vp.snapshot;
       const snap = input.snapshot && input.snapshot.bytes && input.snapshot.bytes.length ? input.snapshot : null;
-      await handle.engine.run(`insert into ${TABLE} (${COLS}) values (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, null, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [guid, now, f.title, f.requirement, f.who, f.stage, f.due || null,
+      await handle.engine.run(`insert into ${TABLE} (${COLS}) values (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, null, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [guid, now, f.title, f.requirement, f.who, f.stage, f.due || null,
         JSON.stringify((input.elements || []).map(String)), JSON.stringify((input.elementIds || []).map(Number)), vp ? JSON.stringify(vp) : null, snap ? snap.bytes : null, snap ? (snap.type === 'jpg' ? 'jpg' : 'png') : null, now,
-        f.kind, JSON.stringify(f.properties), f.basis, f.method, f.role, f.documentation, f.related || null, f.action, f.requirementRef ? JSON.stringify(f.requirementRef) : null, f.requirementText || null]);
+        f.kind, JSON.stringify(f.properties), f.basis, f.method, f.role, f.documentation, f.related || null, f.action, f.requirementRef ? JSON.stringify(f.requirementRef) : null, f.requirementText || null, f.idsRef ? JSON.stringify(f.idsRef) : null]);
       await datasets.appendLog(handle, 'control-plan', { guid, description: tt('controlplan.log.added.' + f.kind, { title: f.title }) });
       datasets.scheduleSave(id);
       return /** @type {any} */ (await get(id, guid));
@@ -302,6 +307,45 @@
       await handle.engine.run(`insert or replace into ${INFO} (key, value) values ('risk', ?)`, [JSON.stringify(clean)]);
       await datasets.appendLog(handle, 'control-plan', { description: tt('controlplan.log.risk', { n: Object.values(clean).filter((r) => r.critical).length }) });
       datasets.scheduleSave(id);
+    }
+    /**
+     * Control points from an IDS file (KPL-9): one per specification, what it requires as the requirement, checked by trying the
+     * model against the file; a specification that already has its point is left. @param {string} id the model
+     * @param {{id: string, name: string}} idsMeta the IDS dataset @param {Array<{name: string, identifier?: string, krav?: string, beskrivning?: string}>} specs
+     * @returns {Promise<number>} how many were made
+     */
+    async function fromIds(id, idsMeta, specs) {
+      const have = new Set((await list(id)).filter((p) => p.idsRef && p.idsRef.idsId === idsMeta.id).map((p) => p.idsRef.name));
+      let made = 0;
+      for (const s of specs) {
+        if (!s.name || have.has(s.name)) continue;
+        await add(id, { title: s.name, requirement: tt('controlplan.ids.requirement', { file: idsMeta.name, spec: s.identifier || s.name }), requirementText: [s.krav, s.beskrivning].filter(Boolean).join('\n'),
+          basis: idsMeta.name, method: 'ids', documentation: 'protocol', stage: tt('controlplan.ids.stage'), idsRef: { idsId: idsMeta.id, file: idsMeta.name, name: s.name, identifier: s.identifier || '' } });
+        have.add(s.name); made++;
+      }
+      return made;
+    }
+    /**
+     * Verifikat from the latest IDS check of the model (data/ifc-validation `results().ids`): each control point of that file whose
+     * specification was tried gets one, approved when no check failed, with how many passed and the model's version; once per check.
+     * A specification that applied to nothing gives none. @param {string} id @param {any} check the recorded check
+     * @param {string} version the model's version (its time of change) @returns {Promise<{made: number, missing: number}>}
+     */
+    async function verifyFromIds(id, check, version) {
+      const out = { made: 0, missing: 0 };
+      if (!check || !Array.isArray(check.specifications)) return out;
+      const bySpec = new Map(check.specifications.map((s) => [s.name, s]));
+      for (const p of await list(id)) {
+        if (!p.idsRef || (check.file && p.idsRef.file && check.file !== p.idsRef.file && !String(check.file).endsWith(p.idsRef.idsId))) continue;
+        const s = bySpec.get(p.idsRef.name);
+        if (!s) { out.missing++; continue; }
+        if (!s.pass && !s.fail) continue;
+        const marker = tt('controlplan.ids.note', { at: String(check.at || '').slice(0, 16).replace('T', ' '), version: version || '–' });
+        if (p.verifications.some((v) => v.note === marker)) continue;
+        await addVerification(id, p.guid, { result: s.fail ? 'fail' : 'pass', value: `${s.pass}/${s.pass + s.fail}`, unit: tt('controlplan.ids.unit'), method: 'ids', note: marker, who: 'IDS', date: String(check.at || '').slice(0, 10) });
+        out.made++;
+      }
+      return out;
     }
     /** The ids of the rows from the phone already taken in as verifications (KPL-8). @param {string} id @returns {Promise<Set<string>>} */
     async function phoneTaken(id) {
@@ -590,6 +634,6 @@
     }
 
     return { TABLE, VERIF, FILES, INFO, KINDS, STATUSES, RANK, PROPERTIES, METHODS, ROLES, DOCUMENTS, RESULTS, NEW_WORDING, LABEL, TYPES, has, list, get, add, addDeviation, addVerification, setRequirement, setStatus, remove,
-      info, setInfo, setRisk, wordingOf, phoneTaken, markPhoneTaken, check, topicOf, commentOf, readLine, viewpointOf, statusOfTopic, toBcf, send, pull };
+      info, setInfo, setRisk, fromIds, verifyFromIds, wordingOf, phoneTaken, markPhoneTaken, check, topicOf, commentOf, readLine, viewpointOf, statusOfTopic, toBcf, send, pull };
   });
 })();

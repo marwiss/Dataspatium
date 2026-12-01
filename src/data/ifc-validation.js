@@ -186,11 +186,31 @@
     function localResult(tool, out, extra = {}) {
       if (tool === 'ids') {
         const s = (out && out.summary) || {};
-        return { file: extra.file || '', specs: Number(s.specifications) || 0, checks: Number(s.checks) || 0, pass: Number(s.checks_pass) || 0, fail: Number(s.checks_fail) || 0 };
+        return { file: extra.file || '', specs: Number(s.specifications) || 0, checks: Number(s.checks) || 0, pass: Number(s.checks_pass) || 0, fail: Number(s.checks_fail) || 0, specifications: perSpecification(out) };
       }
       return { findings: Number(out && out.total) || 0, express: !!extra.express };
     }
 
-    return { PREFIX, STATUSES, KINDS, COLUMNS, fromMetadata, tableOf, counts, checksOf, specsSummary, byKind, whereOf, lineOf, badgeKind, results, record, localResult };
+    /**
+     * The verdicts of an IDS check per specification, from the model tool's rows (specifikation, krav, status): how many checks
+     * passed and failed and how many requirements did not apply (KPL-9, a control point from IDS gets its verifikat from them).
+     * @param {any} out @returns {Array<{name: string, pass: number, fail: number, na: number}>}
+     */
+    function perSpecification(out) {
+      const cols = (out && out.columns) || [];
+      const at = (name) => cols.findIndex((c) => (c && typeof c === 'object' ? c.name : c) === name);
+      const iSpec = at('specifikation'); const iStatus = at('status');
+      if (iSpec < 0 || iStatus < 0) return [];
+      const map = new Map();
+      for (const row of (out && out.rows) || []) {
+        const name = String(row[iSpec] || '');
+        const entry = map.get(name) || { name, pass: 0, fail: 0, na: 0 };
+        const st = String(row[iStatus] || '');
+        if (st === 'godkänd') entry.pass++; else if (st === 'underkänd') entry.fail++; else entry.na++;
+        map.set(name, entry);
+      }
+      return Array.from(map.values());
+    }
+    return { PREFIX, STATUSES, KINDS, COLUMNS, perSpecification, fromMetadata, tableOf, counts, checksOf, specsSummary, byKind, whereOf, lineOf, badgeKind, results, record, localResult };
   });
 })();

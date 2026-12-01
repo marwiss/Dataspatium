@@ -239,6 +239,11 @@ tilldelade person tas ur projektets egna listor; det som listorna saknar skrivs 
 servern får bara sin nya status, och ett verifikat skickas en gång. *Hämta status* läser ärendenas status på servern och ger raderna
 den. Kommer modellen från samma projekt kopplas ärendena till modellens fil.
 
+**Kontrollpunkter ur IDS.** *Ur IDS* gör en kontrollpunkt av varje specifikation i en IDS-fil i arbetsytan, med det den kräver
+och metoden *Prövning mot IDS*. Kör IDS-kontrollen på modellen i Analysera (Mängder, IDS-kontroll) och välj sedan *Verifikat ur IDS*: varje
+punkt vars specifikation prövades får ett verifikat, godkänt när ingen kontroll underkändes, med hur många som godkändes, när
+kontrollen kördes och modellens version. Samma kontroll ger verifikat en gång. Finns ingen kontroll än öppnas den.
+
 **Inför slutsamrådet.** Under *Dokument* finns också *Sammanställning inför slutsamråd*: alla verifikat med mätvärde, metod,
 vem, datum, bilagor och signatur, avvikelserna med åtgärd och status, det som inte är kontrollerat, arbetsplatsbesöken med
 iakttagelser och anmälningarna, och *Utlåtande från kontrollansvarig (utkast)*: ett utkast ur planen med den kontrollansvariges namn och
