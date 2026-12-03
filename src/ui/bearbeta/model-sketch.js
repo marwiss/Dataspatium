@@ -1,0 +1,214 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Modelling with the mouse in the 3D view of an IFC model (AD): draw walls, move an element by a handle and delete one, with
+ * snapping to the grid, to the corners of the elements under the pointer and to the points already drawn, and Shift to keep a
+ * line at a multiple of 45°. Every click becomes a step of the same change set the AI fills (ai/write-tools: create_wall,
+ * transform_elements, delete_elements), shown, previewed, approved or proposed in the panel Ändra med AI, so a change made by hand
+ * and one made by the AI are the same thing in the model, in the recipe and on the server.
+ *
+ * Coordinates: the 3D view gives a ray in the model's own coordinates (viz/model-draw `rayIfc`); it meets the storey's plane at
+ * the storey's height, and the point is turned into the storey's plane (its origin and the angle of its X axis, data/ifc-step's
+ * `frame`), where the write tools take x and y.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('ui/bearbeta/model-sketch', ['ui/base', 'ui/basic'], (base, basic) => {
+    const { h, t, i18n, replace } = base;
+    /** The tools, in the order of their buttons. */
+    const TOOLS = ['wall', 'move', 'delete'];
+    /** How near (metres) a point must be to snap to a point drawn or a corner of an element. */
+    const REACH = 0.25;
+    /** The grid steps to choose from, in metres. */
+    const GRIDS = [0.05, 0.1, 0.5, 1];
+
+    /** The storey's plane: its origin in the world and the angle of its X axis; a storey without one lies at its elevation. */
+    function frameOf(storey) {
+      const f = storey && storey.frame;
+      if (f && Array.isArray(f.origin) && f.origin.length === 3) return { origin: f.origin.map(Number), angle: Number(f.angle) || 0 };
+      return { origin: [0, 0, storey && Number.isFinite(storey.elevation) ? storey.elevation : 0], angle: 0 };
+    }
+    /** A point of the world [x, y, z] in a storey's plane [x, y]. */
+    function toStorey(frame, p) {
+      const dx = p[0] - frame.origin[0]; const dy = p[1] - frame.origin[1];
+      const cos = Math.cos(frame.angle); const sin = Math.sin(frame.angle);
+      return [cos * dx + sin * dy, -sin * dx + cos * dy];
+    }
+    /** A point of a storey's plane [x, y] in the world [x, y, z], at z metres above the storey. */
+    function fromStorey(frame, q, z = 0) {
+      const cos = Math.cos(frame.angle); const sin = Math.sin(frame.angle);
+      return [frame.origin[0] + cos * q[0] - sin * q[1], frame.origin[1] + sin * q[0] + cos * q[1], frame.origin[2] + z];
+    }
+    /** Where a ray {origin, direction} meets the horizontal plane at height z; null when it runs along it or away from it. */
+    function onPlane(ray, z) {
+      const dz = ray.direction[2];
+      if (!ray || Math.abs(dz) < 1e-9) return null;
+      const k = (z - ray.origin[2]) / dz;
+      if (!(k > 0)) return null;
+      return [ray.origin[0] + k * ray.direction[0], ray.origin[1] + k * ray.direction[1], z];
+    }
+    const round = (v, step) => Math.round(v / step) * step;
+    const tidy = (v) => Math.round(v * 1e6) / 1e6;
+    /**
+     * Where a point of a storey's plane snaps: to a point near it (drawn, or a corner of an element), else, with `from` and
+     * `ortho`, along a multiple of 45° from `from` at a length on the grid, else to the grid.
+     * @param {number[]} q @param {{grid: number, points?: number[][], from?: number[]|null, ortho?: boolean}} o
+     * @returns {{at: number[], kind: 'point'|'angle'|'grid'}}
+     */
+    function snap(q, o) {
+      let best = REACH * REACH; let near = null;
+      for (const p of o.points || []) { const d = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2; if (d <= best) { best = d; near = p; } }
+      if (near) return { at: [tidy(near[0]), tidy(near[1])], kind: 'point' };
+      const grid = o.grid > 0 ? o.grid : 0.1;
+      if (o.from && o.ortho) {
+        const dx = q[0] - o.from[0]; const dy = q[1] - o.from[1];
+        const angle = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+        const length = round(Math.hypot(dx, dy), grid);
+        return { at: [tidy(o.from[0] + length * Math.cos(angle)), tidy(o.from[1] + length * Math.sin(angle))], kind: 'angle' };
+      }
+      return { at: [tidy(round(q[0], grid)), tidy(round(q[1], grid))], kind: 'grid' };
+    }
+
+    /**
+     * The drawing bar and its tools for one model view.
+     * @param {{handle: () => any, storeys: () => any[], add: (name: string, args: any) => any, onChange?: () => void}} options
+     *   handle: the 3D view's handle now (viz/model-draw), storeys: the model's storeys, add: puts a step in the change set and
+     *   answers write-tools' result
+     */
+    function create(options) {
+      const s = { tool: '', storey: '', grid: 0.1, thickness: 0.2, height: 3, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
+      const el = h('div', { class: 'dm-stack-sm', 'data-sketch': '' });
+      const storeys = () => (options.storeys() || []).filter((x) => x && x.name);
+      const storey = () => storeys().find((x) => x.name === s.storey) || storeys()[0] || null;
+      const frame = () => frameOf(storey());
+
+      /** The point of the storey's plane under a point of the canvas, snapped; null when the plane is not under it. */
+      function pointAt(x, y, ev) {
+        const view = options.handle();
+        if (!view || !view.rayIfc) return null;
+        const f = frame();
+        const hit = onPlane(view.rayIfc(x, y), f.origin[2]);
+        if (!hit) return null;
+        const points = s.drawn.concat(s.chain);
+        // The corner of the element under the pointer counts as a point to snap to.
+        const id = view.pickAt ? view.pickAt(x, y) : null;
+        const corner = id && view.cornerNear ? view.cornerNear(id, hit, REACH) : null;
+        if (corner) points.push(toStorey(f, corner));
+        const from = s.tool === 'wall' ? s.chain[s.chain.length - 1] || null : s.tool === 'move' ? s.base : null;
+        return snap(toStorey(f, hit), { grid: s.grid, points, from, ortho: !!(ev && ev.shiftKey) }).at;
+      }
+      /** The sketch over the model: the chain of walls, the line to the pointer and the handles. */
+      function drawSketch() {
+        const view = options.handle();
+        if (!view || !view.setSketch) return;
+        const f = frame();
+        const w = (q) => fromStorey(f, q, 0.01);
+        const lines = []; const handles = [];
+        if (s.chain.length) {
+          lines.push(s.chain.map(w));
+          if (s.hover) lines.push([w(s.chain[s.chain.length - 1]), w(s.hover)]);
+          for (const q of s.chain) handles.push(w(q));
+        }
+        if (s.base) { handles.push(w(s.base)); if (s.hover) lines.push([w(s.base), w(s.hover)]); }
+        if (s.hover) handles.push(w(s.hover));
+        view.setSketch({ lines, handles });
+      }
+      /** A step in the change set; an error the write tools give is shown in the bar. */
+      function add(name, args) {
+        const out = options.add(name, args) || {};
+        s.error = out.error ? String(out.error) : '';
+        if (options.onChange) options.onChange();
+        return !out.error;
+      }
+      const tool = {
+        /** @param {number} x @param {number} y @param {MouseEvent} ev */
+        click(x, y, ev) {
+          const view = options.handle();
+          if (s.tool === 'delete') {
+            const id = view && view.pickAt ? view.pickAt(x, y) : null;
+            if (id) add('delete_elements', { ids: [id], confirm: true });
+            render();
+            return;
+          }
+          if (s.tool === 'move' && s.picked === null) {
+            const id = view && view.pickAt ? view.pickAt(x, y) : null;
+            if (id) { s.picked = id; if (view.select) view.select([id]); }
+            render();
+            return;
+          }
+          const q = pointAt(x, y, ev);
+          if (!q) return;
+          if (s.tool === 'wall') {
+            const last = s.chain[s.chain.length - 1];
+            if (last && (last[0] !== q[0] || last[1] !== q[1])) {
+              const args = { storey: storey() ? storey().name : null, start: last, end: q, thickness: s.thickness, height: s.height };
+              if (!add('create_wall', args)) { render(); return; }
+              s.drawn.push(last);
+            }
+            if (!last || last[0] !== q[0] || last[1] !== q[1]) s.chain.push(q);
+          } else if (s.tool === 'move') {
+            if (!s.base) s.base = q;
+            else {
+              const d = [q[0] - s.base[0], q[1] - s.base[1]];
+              if (d[0] || d[1]) add('transform_elements', { ids: [s.picked], dx: tidy(d[0]), dy: tidy(d[1]), dz: 0 });
+              s.picked = null; s.base = null;
+              if (view && view.select) view.select([]);
+            }
+          }
+          drawSketch();
+          render();
+        },
+        /** @param {number} x @param {number} y @param {MouseEvent} ev */
+        move(x, y, ev) { s.hover = pointAt(x, y, ev); drawSketch(); },
+        /** Esc ends the chain of walls or lets go of the element to move. @param {KeyboardEvent} ev */
+        key(ev) { if (ev.key === 'Escape') { ev.preventDefault(); finish(); } },
+      };
+      /** Ends the chain of walls, or lets go of the element to move; the tool stays chosen. */
+      function finish() {
+        if (s.chain.length) s.drawn.push(s.chain[s.chain.length - 1]);
+        s.chain = []; s.picked = null; s.base = null; s.hover = null;
+        const view = options.handle();
+        if (view && view.setSketch) view.setSketch(null);
+        render();
+      }
+      /** Chooses a tool, or none ('') to give the clicks back to the selection. @param {string} name */
+      function use(name) {
+        const next = TOOLS.includes(name) && name !== s.tool ? name : '';
+        finish();
+        s.tool = next; s.error = '';
+        const view = options.handle();
+        if (view && view.setTool) view.setTool(next ? tool : null);
+        render();
+      }
+      /** Gives the 3D view the tool again after it was drawn anew (a preview, a filter). */
+      function attach() { const view = options.handle(); if (view && view.setTool) view.setTool(s.tool ? tool : null); drawSketch(); }
+      const num = (label, value, attr, onSet) => {
+        const input = /** @type {any} */ (h('dm-input', Object.assign({ label, type: 'number', step: '0.05', min: '0.01', value: String(value), inline: '' }, attr)));
+        input.addEventListener('change', () => { const v = Number(input.value); if (Number.isFinite(v) && v > 0) onSet(v); });
+        return input;
+      };
+      function render() {
+        const list = storeys();
+        if (!s.storey && list.length) s.storey = list[0].name;
+        const hint = s.tool === 'wall' ? (s.chain.length ? 'sketch.wall.next' : 'sketch.wall.first') : s.tool === 'move' ? (s.picked === null ? 'sketch.move.pick' : s.base ? 'sketch.move.to' : 'sketch.move.from') : s.tool === 'delete' ? 'sketch.delete.pick' : 'sketch.none';
+        replace(el,
+          h('div', { class: 'dm-row-wrap', role: 'group', 'aria-label': t('sketch.tools') },
+            TOOLS.map((name) => basic.button({ label: t('sketch.tool.' + name), icon: name === 'wall' ? 'ruler' : name === 'move' ? 'arrow-right-left' : 'trash-2', size: 'sm', pressed: String(s.tool === name), title: t('sketch.tool.' + name + '.tip'), 'data-sketch-tool': name, onClick: () => use(name) })),
+            s.chain.length || s.picked !== null ? basic.button({ label: t('sketch.finish'), icon: 'check', size: 'sm', variant: 'ghost', title: t('sketch.finish.tip'), 'data-sketch-finish': '', onClick: finish }) : null),
+          list.length ? h('div', { class: 'dm-row-wrap' },
+            basic.select(t('sketch.storey'), list.map((x) => ({ value: x.name, label: x.name })), s.storey, (v) => { finish(); s.storey = v; render(); }, { inline: '', 'data-sketch-storey': '' }),
+            basic.select(t('sketch.grid'), GRIDS.map((g) => ({ value: String(g), label: i18n.formatNumber(g) + ' m' })), String(s.grid), (v) => { s.grid = Number(v) || 0.1; }, { inline: '', 'data-sketch-grid': '' }),
+            s.tool === 'wall' ? num(t('sketch.thickness'), s.thickness, { 'data-sketch-thickness': '' }, (v) => { s.thickness = v; }) : null,
+            s.tool === 'wall' ? num(t('sketch.height'), s.height, { 'data-sketch-height': '' }, (v) => { s.height = v; }) : null) : h('p', { class: 'dm-help dm-xs', text: t('sketch.nostorey') }),
+          h('p', { class: 'dm-help dm-xs', 'data-sketch-hint': s.tool || 'none', text: t(hint) }),
+          s.error ? h('p', { class: 'dm-error dm-small', 'data-sketch-error': '', text: s.error }) : null);
+      }
+      function destroy() { const view = options.handle(); if (view && view.setTool) view.setTool(null); }
+      render();
+      return { el, state: s, use, finish, attach, destroy, tool, render };
+    }
+
+    return { create, snap, onPlane, frameOf, toStorey, fromStorey, TOOLS, REACH };
+  });
+})();

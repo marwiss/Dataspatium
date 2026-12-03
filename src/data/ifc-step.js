@@ -243,6 +243,36 @@
       return z;
     }
 
+    /**
+     * Where an object placement lies in the world, along its IfcLocalPlacement chain: its origin [x, y, z] and the angle of its X axis
+     * from the world's X axis about Z, in radians, in file units. A tilt (an Axis other than Z up) is left aside, as for a storey.
+     * Null without a placement or for one the reader cannot follow.
+     */
+    function placementFrame(f, ref) {
+      if (!ref || ref.r === undefined) return null;
+      var chain = [];
+      for (var depth = 0; ref && ref.r !== undefined && depth < 64; depth++) {
+        var k = f.indexOf[ref.r];
+        if (k === undefined || k < 0 || f.typeNames[f.types[k]] !== 'IFCLOCALPLACEMENT') return null;
+        var a = argsOf(f, k);
+        var axis = a[1] && a[1].r !== undefined ? f.indexOf[a[1].r] : -1;
+        if (axis === undefined || axis < 0) return null;
+        var p = argsOf(f, axis);
+        var at = p[0] && p[0].r !== undefined && f.indexOf[p[0].r] >= 0 ? argsOf(f, f.indexOf[p[0].r])[0] : null;
+        var dir = p[2] && p[2].r !== undefined && f.indexOf[p[2].r] >= 0 ? argsOf(f, f.indexOf[p[2].r])[0] : null;
+        chain.push({ x: Array.isArray(at) && typeof at[0] === 'number' ? at[0] : 0, y: Array.isArray(at) && typeof at[1] === 'number' ? at[1] : 0, z: Array.isArray(at) && typeof at[2] === 'number' ? at[2] : 0,
+          angle: Array.isArray(dir) && typeof dir[0] === 'number' && typeof dir[1] === 'number' && (dir[0] || dir[1]) ? Math.atan2(dir[1], dir[0]) : 0 });
+        ref = a[0];
+      }
+      // From the outermost placement in: each local origin turned by the angles of the placements around it.
+      var x = 0; var y = 0; var z = 0; var angle = 0;
+      for (var i = chain.length - 1; i >= 0; i--) {
+        var c = chain[i]; var cos = Math.cos(angle); var sin = Math.sin(angle);
+        x += cos * c.x - sin * c.y; y += sin * c.x + cos * c.y; z += c.z; angle += c.angle;
+      }
+      return { origin: [x, y, z], angle: angle };
+    }
+
     function summaryOf(f) {
       var rooted = rootedIndex(f);
       var project = rooted.of('IFCPROJECT')[0];
@@ -258,7 +288,12 @@
       var storeys = rooted.of('IFCBUILDINGSTOREY').map(function (k) {
         var a = argsOf(f, k);
         var z = typeof a[9] === 'number' ? a[9] : placementZ(f, a[5]);  // IFC4.3 deprecates Elevation: then the placement says it
-        return { id: f.ids[k], name: a[2] || '', elevation: typeof z === 'number' ? Math.round(z * units.factors.LENGTHUNIT * 1e6) / 1e6 : null };
+        // The storey's plane in the world, in metres: the drawing tools put a click in it (create_wall's start and end).
+        var frame = placementFrame(f, a[5]);
+        var m = units.factors.LENGTHUNIT;
+        var round = function (v) { return Math.round(v * m * 1e6) / 1e6; };
+        return { id: f.ids[k], name: a[2] || '', elevation: typeof z === 'number' ? Math.round(z * units.factors.LENGTHUNIT * 1e6) / 1e6 : null,
+          frame: frame ? { origin: [round(frame.origin[0]), round(frame.origin[1]), round(frame.origin[2])], angle: Math.round(frame.angle * 1e9) / 1e9 } : null };
       });
       storeys.sort(function (a, b) { return (a.elevation === null ? 0 : a.elevation) - (b.elevation === null ? 0 : b.elevation); });
       return {

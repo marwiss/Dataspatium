@@ -577,19 +577,74 @@
         schedule();
         return id;
       }
-      // A click that did not drag selects what is under the pointer.
+      // ---- drawing with the mouse (AD): a tool takes the clicks, and a sketch is drawn over the model ----------------------
+      /** The tool that takes the clicks instead of the selection: {click(x, y, ev), move?(x, y, ev), key?(ev)}, or null. */
+      let tool = null;
+      /** The ray through a point of the canvas in the model's own coordinates (Z up): {origin, direction}, the direction a unit vector. */
+      function rayIfc(x, y) {
+        raycaster.setFromCamera(new THREE.Vector2(x / width() * 2 - 1, 1 - y / height() * 2), camera);
+        const o = raycaster.ray.origin; const d = raycaster.ray.direction;
+        const a = toIfc(meshes.coordination, [o.x, o.y, o.z]);
+        const b = toIfc(meshes.coordination, [o.x + d.x, o.y + d.y, o.z + d.z]);
+        const dir = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        const n = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+        return { origin: a, direction: [dir[0] / n, dir[1] / n, dir[2] / n] };
+      }
+      /** The corner of an element nearest a point in the model's own coordinates, within reach metres; null when none is. */
+      function cornerNear(id, p, reach) {
+        const list = meshes.byElement.get(id);
+        if (!list) return null;
+        let best = reach * reach; let out = null;
+        for (let i = 0; i < list.length; i += 3) {
+          const batch = meshes.batches[list[i]]; const pos = batch.positions; const index = batch.index;
+          for (let k = list[i + 1], end = list[i + 1] + list[i + 2]; k < end; k++) {
+            const v = index[k] * 3;
+            const q = toIfc(meshes.coordination, [pos[v], pos[v + 1], pos[v + 2]]);
+            const d = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2;
+            if (d < best) { best = d; out = q; }
+          }
+        }
+        return out;
+      }
+      const sketchLayer = new THREE.Group();
+      sketchLayer.renderOrder = 10;
+      scene.add(sketchLayer);
+      const sketchLine = new THREE.LineBasicMaterial({ color: new THREE.Color(tk.accent), depthTest: false, transparent: true });
+      const sketchPoint = new THREE.PointsMaterial({ color: new THREE.Color(tk.accent), size: 9, sizeAttenuation: false, depthTest: false, transparent: true });
+      /**
+       * Draws a sketch over the model, replacing the one before: lines through points and handles at points, in the model's own
+       * coordinates. @param {{lines?: number[][][], handles?: number[][]}} sketch
+       */
+      function setSketch(sketch) {
+        while (sketchLayer.children.length) sketchLayer.children.pop().geometry.dispose();
+        const at = (p) => fromIfc(meshes.coordination, [p[0], p[1], p[2] || 0]);
+        for (const line of (sketch && sketch.lines) || []) {
+          if (!Array.isArray(line) || line.length < 2) continue;
+          const g = new THREE.BufferGeometry().setFromPoints(line.map((p) => new THREE.Vector3(...at(p))));
+          sketchLayer.add(new THREE.Line(g, sketchLine));
+        }
+        const handles = (sketch && sketch.handles) || [];
+        if (handles.length) sketchLayer.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(handles.map((p) => new THREE.Vector3(...at(p)))), sketchPoint));
+        schedule();
+      }
+      // A click that did not drag selects what is under the pointer, or goes to the tool.
       let downAt = null;
       const onDown = (ev) => { downAt = [ev.clientX, ev.clientY]; };
       const onUp = (ev) => {
         if (!downAt || Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) > 4) { downAt = null; return; }
         downAt = null;
         const box = canvas.getBoundingClientRect();
+        if (tool) { tool.click(ev.clientX - box.left, ev.clientY - box.top, ev); return; }
         const id = pickAt(ev.clientX - box.left, ev.clientY - box.top);
         select(id ? [id] : []);
         if (options.onSelect) options.onSelect(id);
       };
+      const onToolMove = (ev) => { if (!tool || !tool.move || ev.buttons) return; const box = canvas.getBoundingClientRect(); tool.move(ev.clientX - box.left, ev.clientY - box.top, ev); };
+      const onToolKey = (ev) => { if (tool && tool.key) tool.key(ev); };
       canvas.addEventListener('pointerdown', onDown);
       canvas.addEventListener('pointerup', onUp);
+      canvas.addEventListener('pointermove', onToolMove);
+      canvas.addEventListener('keydown', onToolKey);
       // An interactive view: a double click sets the centre to turn about, and the keys move the camera while the view has focus.
       const onDouble = (ev) => { const box = canvas.getBoundingClientRect(); pivotAt(ev.clientX - box.left, ev.clientY - box.top); };
       // ---- walking and flying (F-V): the camera at eye height over the floor below it, or free ---------------------------
@@ -770,6 +825,9 @@
         /** The camera in use. */
         get camera() { return camera; },
         fit, select, setVisible, setColors, pickAt, pointAt, pivotAt, resize, redraw: draw, adapter, setNavigation, stepBy,
+        rayIfc, cornerNear, setSketch,
+        /** The tool that takes the clicks (ui/bearbeta/model-sketch), or null for the selection. */
+        setTool(next) { tool = next || null; canvas.toggleAttribute('data-drawing', !!tool); if (!tool) setSketch(null); },
         /** The way the view moves now: 'orbit', 'walk' or 'fly'. */
         navigation: () => nav,
         /** The keys held while walking or flying (tests press them without a keyboard). */
@@ -800,6 +858,10 @@
           if (observer) observer.disconnect();
           canvas.removeEventListener('pointerdown', onDown);
           canvas.removeEventListener('pointerup', onUp);
+          canvas.removeEventListener('pointermove', onToolMove);
+          canvas.removeEventListener('keydown', onToolKey);
+          while (sketchLayer.children.length) sketchLayer.children.pop().geometry.dispose();
+          sketchLine.dispose(); sketchPoint.dispose();
           canvas.removeEventListener('keydown', onKey);
           canvas.removeEventListener('keydown', onNavDown);
           canvas.removeEventListener('keyup', onNavUp);

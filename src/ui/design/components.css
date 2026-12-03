@@ -410,3 +410,5 @@ dm-view-bar[hidden] { display: none; }
 .dm-view-bar-sep { width: 1px; align-self: stretch; margin: var(--dm-s-1); background: var(--dm-border); }
 /* any-pointer: also a laptop with a touch screen, whose primary pointer is the mouse (B-98). */
 @media (max-width: 1099px), (any-pointer: coarse) { dm-view-bar dm-button > button { min-width: 44px; min-height: 44px; } }
+/* The 3D view while a drawing tool takes the clicks (ui/bearbeta/model-sketch). */
+canvas[data-drawing] { cursor: crosshair; }
