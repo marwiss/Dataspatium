@@ -519,6 +519,25 @@
           assert.ok(!(await opencde.informationRequirements(shared.connector, shared.projectId)).some((r) => r.requirement_id === reqId), 'retired');
           log(`information requirement written: ${code}, frozen=${set.data.frozen}`);
         }
+        // Organisations (Dataregium's 10 d3): an OIR of an organisation the person manages reaches the project; no IDS; retired.
+        if (ext.parts.includes('organisations')) {
+          const orgs = await opencde.organisations(shared.connector);
+          const where = await opencde.projectOrganisation(shared.connector, shared.projectId);
+          const org = orgs.find((o) => o.role === 'manager' && where.organisation && o.organisation_id === where.organisation.organisation_id);
+          if (org) {
+            const owner = { organisation: org.organisation_id };
+            const code = 'DS-O' + n3;
+            const ids = await opencde.createRequirement(shared.connector, owner, { level: 'OIR', code: code + 'x', title: 'x', check: { kind: 'ids' } }).catch((e) => e);
+            assert.ok(ids.status === 400 && ids.field === 'check', 'no IDS for an organisation: ' + ids.status);
+            const made = await opencde.createRequirement(shared.connector, owner, { level: 'OIR', code, title: 'IFC-schemat i förvaltningen', check: { kind: 'ifc_schema' } });
+            const reqId = made.data.requirement_id;
+            const reached = (await opencde.informationRequirements(shared.connector, shared.projectId)).find((r) => r.requirement_id === reqId);
+            assert.ok(reached && reached.level === 'OIR' && Array.isArray(reached.actions) && !reached.actions.length, 'the OIR in the project, managed elsewhere');
+            await opencde.retireRequirement(shared.connector, owner, reqId);
+            assert.ok(!(await opencde.informationRequirements(shared.connector, owner)).some((r) => r.requirement_id === reqId), 'retired');
+            log(`organisation requirement written: ${code} in ${org.name}`);
+          } else log(`organisations: ${orgs.length}, none managed by the person for this project`);
+        }
       }
     // The tree in Hantera reads them as the person unfolds it.
     const serverPlace = D.require('ui/datasets/server-place');

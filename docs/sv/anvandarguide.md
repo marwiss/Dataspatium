@@ -250,6 +250,12 @@ krav som gäller containerns revision, var de kommer ifrån och om de är uppfyl
 är det; raden i trädet räknar hur många som är uppfyllda. Medan revisionen är i arbete kan teamet slå av ett krav som inte gäller,
 med ett skäl som hamnar i journalen. När revisionen delas fryses kraven och resultaten på den.
 
+En server med organisationer visar *Organisationer* före projekten: de organisationer du är medlem i, med din roll och deras
+tillgångar. En organisations förvaltare skapar, ändrar och pensionerar dess krav i snabbmenyn: OIR gäller alla organisationens
+projekt och AIR projekten för en tillgång, med kontrollen av IFC-schemat, STEP-filen eller buildingSMART:s regler. Projekten
+visar dem först bland sina egna krav, och containrarna ärver dem som projektets krav. Förvaltaren ser bara kraven; resultaten syns
+i projekten.
+
 ## Dela med andra
 
 Allt som ska till andra människor finns i läget *Dela* (se [dela.md](dela.md)):

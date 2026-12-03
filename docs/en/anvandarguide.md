@@ -254,6 +254,12 @@ whether the latest version meets them, with the reason when it does not; the row
 revision is in progress the team can switch off a requirement that does not apply, with a reason that goes in the journal. When
 the revision is shared, the requirements and their results are frozen on it.
 
+A server with organisations shows *Organisations* before the projects: the organisations you are a member of, with your role and
+their assets. An organisation's manager creates, changes and retires its requirements in the context menu: OIR applies to all the
+organisation's projects and AIR to the projects of one asset, with the check of the IFC schema, the STEP file or buildingSMART's
+rules. The projects show them first among their own requirements, and the containers inherit them as the project's. The manager
+sees only the requirements; the results are seen in the projects.
+
 ## Sharing with others
 
 Everything meant for other people is in the *Share* mode (see [dela.md](dela.md)):

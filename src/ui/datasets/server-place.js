@@ -16,6 +16,7 @@
  *
  * The rows' ids: 's:<place>' the place, 's:<place>|p|<project>' a project, '…|f|<path>' a folder, '…|d|<key>' a document,
  * '…|p|<project>|r' its information requirements and '…|r|<requirement>' one, '…|p|<project>|m' the project's information models, '…|m|<model>' one model and '…|m|<model>|d|<key>' a container in it, and
+ * 's:<place>|o' the organisations, '…|o|<organisation>' one and '…|o|<organisation>|<requirement>' its OIR or AIR, and
  * '…|i|<what>' a line that says why nothing is listed. A document's row says when the server has a newer version than the one
  * fetched. The family loads with the group 'families' the first time a server is
  * unfolded (src/boot.js); no token is ever kept with the place (platform/storage/places).
@@ -63,9 +64,13 @@
         }
         if (parts.length === 1) {
           const list = await opencde.projects(connector);
-          if (!list.length) return [info(n.id, 'none', t('opencde.projects.none'))];
-          return list.map((p) => Object.assign({ id: n.id + '|p|' + p.project_id, label: p.name || p.project_id, icon: 'folder', iconOpen: 'folder-open', lazy: true, rowAttrs: { 'data-server-project': p.project_id } }, fixed, { droppable: true }));
+          const caps = await opencde.containersOf(connector).catch(() => null);
+          // The organisations the person belongs to, with their OIR and AIR, before the projects (Dataregium's d3).
+          const orgs = caps && caps.parts.includes('organisations') ? [Object.assign({ id: n.id + '|o', label: t('places.server.organisations'), icon: 'building-2', lazy: true, rowAttrs: { 'data-server-organisations': '' } }, fixed)] : [];
+          if (!list.length) return orgs.concat([info(n.id, 'none', t('opencde.projects.none'))]);
+          return orgs.concat(list.map((p) => Object.assign({ id: n.id + '|p|' + p.project_id, label: p.name || p.project_id, icon: 'folder', iconOpen: 'folder-open', lazy: true, rowAttrs: { 'data-server-project': p.project_id } }, fixed, { droppable: true })));
         }
+        if (parts[1] === 'o') return await organisations(opencde, connector, n, parts);
         if (parts[1] === 'p' && parts[3] === 'm') return await models(opencde, connector, n, parts);
         if (parts[1] === 'p' && parts[3] === 'r') return await requirements(opencde, connector, n, parts);
         if (parts[1] === 'p') return await documents(opencde, connector, n.id, { project_id: parts[2], name: n.label });
@@ -134,14 +139,35 @@
     }
 
     /** The requirements row unfolded: the project's requirements, each with its level, team, check and file types. */
-    async function requirements(opencde, connector, n, parts) {
-      const list = await opencde.informationRequirements(connector, parts[2]);
-      if (!list.length) return [info(n.id, 'none', t('places.server.requirements.none'))];
-      const order = (r) => (r.level === 'PIR' ? 0 : 1) + String(r.code || '');
+    async function requirements(opencde, connector, n, parts, owner) {
+      const list = await opencde.informationRequirements(connector, owner || parts[2]);
+      if (!list.length) return [info(n.id, 'none', t(owner ? 'places.server.organisations.noreq' : 'places.server.requirements.none'))];
+      // The organisation's (OIR, then AIR for an asset) before the project's (PIR, then EIR for a team), then by code.
+      const order = (r) => Math.max(0, LEVELS.indexOf(r.level)) + String(r.code || '');
       return list.slice().sort((a, b) => order(a).localeCompare(order(b), i18n.locale())).map((r) => Object.assign({
         id: n.id + '|' + r.requirement_id, label: [r.code, r.title].filter(Boolean).join(' '), icon: 'list-checks',
-        sub: [r.level, r.team && r.team.name ? r.team.name : '', r.check && r.check.kind ? t('cde.req.check.' + r.check.kind) : '', Array.isArray(r.file_types) ? r.file_types.join(', ') : ''].filter(Boolean).join(' · '),
+        sub: [r.level, r.asset && r.asset.name ? r.asset.name : r.organisation && r.organisation.name && !owner ? r.organisation.name : '', r.team && r.team.name ? r.team.name : '', r.check && r.check.kind ? t('cde.req.check.' + r.check.kind) : '', Array.isArray(r.file_types) ? r.file_types.join(', ') : ''].filter(Boolean).join(' · '),
         rowAttrs: { 'data-server-requirement': r.requirement_id }, data: { connectorId: connector.id, requirement: r.requirement_id, actions: Array.isArray(r.actions) ? r.actions : [] },
+      }, fixed));
+    }
+
+    /** The levels of requirements in the order they are listed. */
+    const LEVELS = ['OIR', 'AIR', 'PIR', 'EIR'];
+
+    /**
+     * The organisations row: the person's organisations with their role and assets, and an organisation's OIR and AIR, which a
+     * manager keeps (`actions` has `requirements`); the projects they reach show them among their own.
+     */
+    async function organisations(opencde, connector, n, parts) {
+      if (parts.length > 3) return [];
+      if (parts.length === 3) return requirements(opencde, connector, n, parts, { organisation: parts[2] });
+      const list = await opencde.organisations(connector);
+      if (!list.length) return [info(n.id, 'none', t('places.server.organisations.none'))];
+      return list.map((o) => Object.assign({
+        id: n.id + '|' + o.organisation_id, label: o.name || o.organisation_id, icon: 'building-2', lazy: true,
+        sub: [t('places.server.organisations.role.' + (o.role === 'manager' ? 'manager' : 'member')), (Array.isArray(o.assets) ? o.assets : []).map((a) => a.name || a.asset_id).join(', ')].filter(Boolean).join(' · '),
+        rowAttrs: { 'data-server-organisation': o.organisation_id },
+        data: { connectorId: connector.id, organisation: o.organisation_id, assets: Array.isArray(o.assets) ? o.assets : [], actions: Array.isArray(o.actions) ? o.actions : [] },
       }, fixed));
     }
 

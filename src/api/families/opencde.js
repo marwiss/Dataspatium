@@ -1117,12 +1117,12 @@
       const caps = await capabilities(connector).catch(() => null);
       const ext = caps && caps.extensions && caps.extensions.containers;
       if (!ext || !ext.enabled || !Array.isArray(ext.parts)) return null;
-      const urls = { list: ext.list_url, one: ext.container_url, template: ext.template_url, models: ext.information_models_url, model: ext.information_model_url, requirements: ext.requirements_url, requirement: ext.requirement_url, containerRequirements: ext.container_requirements_url };
-      const url = (what, project, doc, model, requirement) => {
+      const urls = { list: ext.list_url, one: ext.container_url, template: ext.template_url, models: ext.information_models_url, model: ext.information_model_url, requirements: ext.requirements_url, requirement: ext.requirement_url, containerRequirements: ext.container_requirements_url, organisations: ext.organisations_url, organisation: ext.organisation_url, orgRequirements: ext.organisation_requirements_url, orgRequirement: ext.organisation_requirement_url, projectOrganisation: ext.project_organisation_url };
+      const url = (what, project, doc, model, requirement, organisation) => {
         const tpl = String(urls[what] || '');
         // Only a path is taken from the capabilities, never another server (as ownUrl).
         if (!tpl.startsWith('/')) throw new Error(t('cde.container.badurl'));
-        return tpl.replace('{project_id}', encodeURIComponent(project)).replace('{document_id}', encodeURIComponent(doc || '')).replace('{model_id}', encodeURIComponent(model || '')).replace('{requirement_id}', encodeURIComponent(requirement || ''));
+        return tpl.replace('{project_id}', encodeURIComponent(project)).replace('{document_id}', encodeURIComponent(doc || '')).replace('{model_id}', encodeURIComponent(model || '')).replace('{requirement_id}', encodeURIComponent(requirement || '')).replace('{organisation_id}', encodeURIComponent(organisation || ''));
       };
       return { parts: ext.parts.slice(), states: Array.isArray(ext.states) ? ext.states.slice() : [], url };
     }
@@ -1273,46 +1273,72 @@
     }
     // ---------------------------------------------------------------------- information requirements (Dataregium's step 10 d2, SA-281)
     /** The containers' capability when it has information requirements, else an error the person can read. */
-    async function requirementsOf(connector) {
+    async function requirementsOf(connector, part = 'requirements') {
       const c = await containersOf(connector);
-      if (!c || !c.parts.includes('requirements')) throw new Error(t('cde.req.none'));
+      if (!c || !c.parts.includes(part)) throw new Error(t(part === 'organisations' ? 'cde.org.none' : 'cde.req.none'));
       return c;
     }
     /**
-     * A project's information requirements (PIR and EIR) as every member sees them: `requirement_id`, `level`, `team`, `code`,
-     * `title`, `description`, `check` {kind, ids_document_id?}, `file_types`, `container_types`, `classifications`, `retired` and
-     * `actions`. Retired ones only with `retired`. Every page is read.
-     * @param {any} connector @param {string} project @param {{retired?: boolean}} [options] @returns {Promise<any[]>}
+     * Where a requirement lives: a project's (PIR, EIR) when `owner` is a project id, an organisation's (OIR, AIR) when it is
+     * `{organisation}`. The address of the list, or of one requirement when `requirementId` is given.
+     * @param {any} connector @param {string|{organisation: string}} owner @param {string} [requirementId] @returns {Promise<string>}
      */
-    async function informationRequirements(connector, project, options = {}) {
+    async function requirementUrl(connector, owner, requirementId) {
+      if (owner && typeof owner === 'object') {
+        const c = await requirementsOf(connector, 'organisations');
+        return c.url(requirementId ? 'orgRequirement' : 'orgRequirements', '', '', '', requirementId, owner.organisation);
+      }
       const c = await requirementsOf(connector);
-      const list = await api(connector, c.url('requirements', project) + (options.retired ? '?retired=true' : ''));
+      return c.url(requirementId ? 'requirement' : 'requirements', /** @type {string} */ (owner), '', '', requirementId);
+    }
+    /**
+     * The information requirements of a project or an organisation as every member sees them: `requirement_id`, `level` (OIR, AIR,
+     * PIR, EIR), `organisation`, `asset`, `team`, `code`, `title`, `description`, `check` {kind, ids_document_id?}, `file_types`,
+     * `container_types`, `classifications`, `retired_at` and `actions`. A project's list also holds the OIR and AIR that reach it,
+     * managed in their organisation. Retired ones only with `retired`. Every page is read.
+     * @param {any} connector @param {string|{organisation: string}} owner @param {{retired?: boolean}} [options] @returns {Promise<any[]>}
+     */
+    async function informationRequirements(connector, owner, options = {}) {
+      const list = await api(connector, (await requirementUrl(connector, owner)) + (options.retired ? '?retired=true' : ''));
       return Array.isArray(list) ? list : [];
     }
     /**
-     * A new requirement, by a manager: {level, team_id (EIR), code, title, description?, check, container_types?, classifications?};
-     * a code the project has already is 409 with `field: "code"`.
+     * A new requirement, by a manager: in a project {level PIR|EIR, team_id (EIR), …}, in an organisation {level OIR|AIR, asset_id
+     * (AIR), …}, both with code, title, description?, check, container_types?, classifications?; a code the owner has already is
+     * 409 with `field: "code"`, a wrong asset or check 400 with `field`.
      */
-    async function createRequirement(connector, project, body) {
-      const c = await requirementsOf(connector);
-      return api(connector, c.url('requirements', project), { method: 'POST', json: body, withEtag: true });
+    async function createRequirement(connector, owner, body) {
+      return api(connector, await requirementUrl(connector, owner), { method: 'POST', json: body, withEtag: true });
     }
     /** One requirement with its ETag. */
-    async function requirement(connector, project, requirementId) {
-      const c = await requirementsOf(connector);
-      return api(connector, c.url('requirement', project, '', '', requirementId), { withEtag: true });
+    async function requirement(connector, owner, requirementId) {
+      return api(connector, await requirementUrl(connector, owner, requirementId), { withEtag: true });
     }
     /** Change a requirement under If-Match (a manager). */
-    async function updateRequirement(connector, project, requirementId, changes, etag) {
-      const c = await requirementsOf(connector);
-      const match = etag || (await requirement(connector, project, requirementId)).etag;
-      return api(connector, c.url('requirement', project, '', '', requirementId), { method: 'PATCH', json: changes, headers: { 'If-Match': match }, withEtag: true });
+    async function updateRequirement(connector, owner, requirementId, changes, etag) {
+      const match = etag || (await requirement(connector, owner, requirementId)).etag;
+      return api(connector, await requirementUrl(connector, owner, requirementId), { method: 'PATCH', json: changes, headers: { 'If-Match': match }, withEtag: true });
     }
     /** Retire a requirement (a manager; 204): new revisions no longer get it, frozen ones keep their copy. */
-    async function retireRequirement(connector, project, requirementId, etag) {
-      const c = await requirementsOf(connector);
-      const match = etag || (await requirement(connector, project, requirementId)).etag;
-      await api(connector, c.url('requirement', project, '', '', requirementId), { method: 'DELETE', headers: { 'If-Match': match } });
+    async function retireRequirement(connector, owner, requirementId, etag) {
+      const match = etag || (await requirement(connector, owner, requirementId)).etag;
+      await api(connector, await requirementUrl(connector, owner, requirementId), { method: 'DELETE', headers: { 'If-Match': match } });
+    }
+    /**
+     * The organisations the person is a member of (Dataregium's d3): {organisation_id, name, description, role: member|manager,
+     * assets: [{asset_id, name, description}], actions (`requirements` for a manager)}. Empty when the server has none.
+     * @param {any} connector @returns {Promise<any[]>}
+     */
+    async function organisations(connector) {
+      const c = await containersOf(connector);
+      if (!c || !c.parts.includes('organisations')) return [];
+      const list = await api(connector, c.url('organisations', ''));
+      return Array.isArray(list) ? list : [];
+    }
+    /** The organisation and asset a project belongs to: {organisation: null|{organisation_id, name}, asset: null|{asset_id, name}}. */
+    async function projectOrganisation(connector, project) {
+      const c = await requirementsOf(connector, 'organisations');
+      return api(connector, c.url('projectOrganisation', project));
     }
     /**
      * A container's requirements for its latest revision the person sees, or revision `revision`: {revision, frozen, frozen_at?,
@@ -1920,7 +1946,7 @@
     }
 
     const tables = { topics: topicsTable, comments: commentsTable, components: componentsTable, events: eventsTable };
-    return { containersOf, containerTemplate, container, containerList, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, containerRequirements, setRequirement, serverPage, readingOf, alignmentOf, mergeEngine, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, createDocumentReference,
+    return { containersOf, containerTemplate, container, containerList, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, serverPage, readingOf, alignmentOf, mergeEngine, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, createDocumentReference,
       topicMay, projectMay, topicFiles, filesBody, setTopicFiles, modelFile, linkTopic, attachDocument, identity };
   });
 })();

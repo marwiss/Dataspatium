@@ -31,7 +31,10 @@
       const id = String(node.id || '');
       const parts = id.slice(2).split('|');
       const pl = places.get(parts[0]);
-      if (!pl || parts[1] !== 'p') return null;
+      if (!pl) return null;
+      // An organisation's row or one of its OIR and AIR (Dataregium's d3).
+      if (parts[1] === 'o') return { pl, org: parts[2] || '', orgRow: 's:' + parts.slice(0, 3).join('|'), owner: { organisation: parts[2] || '' }, reqs: !!parts[2], requirement: parts.slice(3).join('|'), project: '', path: '/', projectRow: '', doc: '', models: false, model: '' };
+      if (parts[1] !== 'p') return null;
       const project = parts[2];
       const folderAt = parts.indexOf('f');
       const path = folderAt > 0 ? parts.slice(folderAt + 1).join('|') : '/';
@@ -39,7 +42,7 @@
       const inModel = parts[3] === 'm';
       const doc = parts[3] === 'd' ? parts.slice(4).join('|') : inModel && parts[5] === 'd' ? parts.slice(6).join('|') : '';
       const inReqs = parts[3] === 'r';
-      return { pl, project, path: path || '/', projectRow, doc, models: inModel, model: inModel ? parts[4] || '' : '', reqs: inReqs, requirement: inReqs ? parts.slice(4).join('|') : '' };
+      return { pl, project, owner: project, path: path || '/', projectRow, doc, models: inModel, model: inModel ? parts[4] || '' : '', reqs: inReqs, requirement: inReqs ? parts.slice(4).join('|') : '', org: '', orgRow: '' };
     }
 
     /** @param {any} ctx */
@@ -48,7 +51,7 @@
       const toast = (text, kind) => ui.toast.show(text, { kind: kind || 'ok', timeout: 8000 });
       const fail = (err) => {
         const status = err && err.status;
-        const text = status === 412 ? t('cde.container.stale') : status === 409 && err.field === 'name' ? t('cde.model.taken') : status === 409 && err.field === 'code' ? t('cde.req.taken') : status === 409 ? t('cde.container.conflict') : status === 403 ? t('cde.container.forbidden') : String((err && err.message) || err);
+        const text = status === 412 ? t('cde.container.stale') : status === 409 && err.field === 'name' ? t('cde.model.taken') : status === 409 && err.field === 'code' ? t('cde.req.taken') : status === 400 && (err.field === 'asset_id' || err.field === 'check') ? t('cde.req.field.' + err.field) : status === 409 ? t('cde.container.conflict') : status === 403 ? t('cde.container.forbidden') : String((err && err.message) || err);
         toast(text, 'error');
         D.log('server-send', err);
       };
@@ -216,13 +219,16 @@
 
       /** The requirements row: a new requirement; a requirement: change and retire, as its `actions` allow (a manager). */
       function requirementMenu(node, at, info) {
+        if (at.org && !at.requirement && !(Array.isArray(info.actions) && info.actions.includes('requirements'))) return [];
         if (!at.requirement) return [{ id: 'server-req-new', label: t('cde.req.new'), icon: 'plus', onSelect: () => newRequirement(node) }];
         const actions = Array.isArray(info.actions) ? info.actions : [];
         return [
           actions.includes('update') ? { id: 'server-req-edit', label: t('cde.req.edit'), icon: 'pencil', onSelect: () => editRequirement(node) } : null,
-          actions.includes('delete') ? { id: 'server-req-retire', label: t('cde.req.retire'), icon: 'trash-2', onSelect: () => retireRequirement(node) } : null,
+          actions.includes('retire') || actions.includes('delete') ? { id: 'server-req-retire', label: t('cde.req.retire'), icon: 'trash-2', onSelect: () => retireRequirement(node) } : null,
         ].filter(Boolean);
       }
+      /** The row that lists the requirement: the organisation's, or the project's requirements row. */
+      const reqRow = (at) => (at.org ? at.orgRow : at.projectRow + '|r');
       const list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
       const select = (label, options, value, attr) => { const el = /** @type {any} */ (h('dm-select', Object.assign({ label }, attr))); el.options = options; el.value = value; return el; };
 
@@ -234,6 +240,7 @@
         const at = whereOf(node);
         const c = at && await signedIn(at);
         if (!c) return;
+        if (at.org) return newOrgRequirement(node, at, c);
         try {
           const caps = await c.opencde.containersOf(c.connector);
           const all = caps && caps.parts.includes('list') ? await c.opencde.api(c.connector, caps.url('list', at.project)) : [];
@@ -261,10 +268,43 @@
           if (String(description.value || '').trim()) body.description = String(description.value).trim();
           if (list(types.value).length) body.container_types = list(types.value);
           if (list(classes.value).length) body.classifications = list(classes.value);
-          await c.opencde.createRequirement(c.connector, at.project, body);
+          await c.opencde.createRequirement(c.connector, at.owner, body);
           toast(t('cde.req.new.done', { code: body.code }));
         } catch (err) { fail(err); }
-        reload(at.projectRow + '|r');
+        reload(reqRow(at));
+      }
+
+      /**
+       * A new requirement of an organisation, by its manager: OIR for all its projects or AIR for one asset's, with a check of the
+       * file (no IDS: an organisation has no IDS files); a code it has is 409, a wrong asset or check 400 with the field.
+       */
+      async function newOrgRequirement(node, at, c) {
+        try {
+          const assets = Array.isArray(node.data && node.data.assets) ? node.data.assets : [];
+          const levels = [{ value: 'OIR', label: t('cde.req.level.OIR') }].concat(assets.length ? [{ value: 'AIR', label: t('cde.req.level.AIR') }] : []);
+          const level = select(t('cde.req.level'), levels, 'OIR', { 'data-server-req-level': '' });
+          const asset = select(t('cde.req.asset'), assets.map((a) => ({ value: a.asset_id, label: a.name || a.asset_id })), assets.length ? assets[0].asset_id : '', { 'data-server-req-asset': '' });
+          const code = input(t('cde.req.code'), '', { 'data-server-req-code': '' });
+          const title = input(t('cde.container.title'), '', { 'data-server-req-title': '' });
+          const description = input(t('cde.container.description'), '', { 'data-server-description': '', rows: '3' });
+          const kind = select(t('cde.req.check'), ['ifc_schema', 'step', 'gherkin'].map((k) => ({ value: k, label: t('cde.req.check.' + k) })), 'ifc_schema', { 'data-server-req-kind': '' });
+          const types = input(t('cde.req.types'), '', { 'data-server-req-types': '' });
+          const classes = input(t('cde.req.classes'), '', { 'data-server-req-classes': '' });
+          const ok = await ui.dialog.open({
+            title: t('cde.req.new'), help: 'anvandarguide#servern-i-hantera',
+            body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'req-new' }, h('p', { class: 'dm-help', text: t('cde.req.org.hint') }), level, asset, code, title, description, kind, types, classes),
+            actions: [{ label: t('common.cancel'), value: false }, { label: t('common.save'), variant: 'primary', value: true, primary: true }],
+          });
+          if (ok !== true) return;
+          const body = { level: level.value, code: String(code.value || '').trim(), title: String(title.value || '').trim(), check: { kind: kind.value } };
+          if (level.value === 'AIR') body.asset_id = asset.value;
+          if (String(description.value || '').trim()) body.description = String(description.value).trim();
+          if (list(types.value).length) body.container_types = list(types.value);
+          if (list(classes.value).length) body.classifications = list(classes.value);
+          await c.opencde.createRequirement(c.connector, at.owner, body);
+          toast(t('cde.req.new.done', { code: body.code }));
+        } catch (err) { fail(err); }
+        reload(reqRow(at));
       }
 
       /** Change a requirement's title, description and scope under If-Match with the ETag just read. */
@@ -273,7 +313,7 @@
         const c = at && await signedIn(at);
         if (!c) return;
         try {
-          const one = await c.opencde.requirement(c.connector, at.project, at.requirement);
+          const one = await c.opencde.requirement(c.connector, at.owner, at.requirement);
           const r = one.data || {};
           const title = input(t('cde.container.title'), r.title || '', { 'data-server-req-title': '' });
           const description = input(t('cde.container.description'), r.description || '', { 'data-server-description': '', rows: '3' });
@@ -291,10 +331,10 @@
           if (JSON.stringify(list(types.value)) !== JSON.stringify(r.container_types || [])) changes.container_types = list(types.value);
           if (JSON.stringify(list(classes.value)) !== JSON.stringify(r.classifications || [])) changes.classifications = list(classes.value);
           if (!Object.keys(changes).length) return;
-          await c.opencde.updateRequirement(c.connector, at.project, at.requirement, changes, one.etag);
+          await c.opencde.updateRequirement(c.connector, at.owner, at.requirement, changes, one.etag);
           toast(t('cde.container.edit.done', { name: r.code || at.requirement }));
         } catch (err) { fail(err); }
-        reload(at.projectRow + '|r');
+        reload(reqRow(at));
       }
 
       /** Retire a requirement after a confirmation; revisions already shared keep their copy. */
@@ -309,10 +349,10 @@
         });
         if (ok !== true) return;
         try {
-          await c.opencde.retireRequirement(c.connector, at.project, at.requirement);
+          await c.opencde.retireRequirement(c.connector, at.owner, at.requirement);
           toast(t('cde.req.retire.done', { name: node.label }));
         } catch (err) { fail(err); }
-        reload(at.projectRow + '|r');
+        reload(reqRow(at));
       }
 
       /**
@@ -334,7 +374,7 @@
           const when = (x) => (x ? base.i18n.formatDateTime(x) : '');
           const rows = (Array.isArray(data.requirements) ? data.requirements : []).map((r) => {
             const status = r.applies === false ? t('cde.req.status.removed') : t('cde.req.status.' + (r.status || 'not_checked'));
-            const line = [r.level, t('cde.req.source.' + (r.source || 'scope')), status, r.checked_at ? when(r.checked_at) : '', r.detail ? String(typeof r.detail === 'string' ? r.detail : JSON.stringify(r.detail)) : '', r.applies === false && r.reason ? r.reason : ''].filter(Boolean).join(' · ');
+            const line = [r.level, r.asset && r.asset.name ? r.asset.name : r.organisation && r.organisation.name ? r.organisation.name : '', t('cde.req.source.' + (r.source || 'scope')), status, r.checked_at ? when(r.checked_at) : '', r.detail ? String(typeof r.detail === 'string' ? r.detail : JSON.stringify(r.detail)) : '', r.applies === false && r.reason ? r.reason : ''].filter(Boolean).join(' · ');
             const sw = may ? /** @type {any} */ (h('dm-switch', { label: t('cde.req.applies'), 'data-server-req-applies': r.requirement_id })) : null;
             if (sw) {
               sw.checked = r.applies !== false;

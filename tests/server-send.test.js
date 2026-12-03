@@ -29,8 +29,8 @@
   const seen = [];
   const last = () => seen[seen.length - 1] || { method: 'GET', headers: {}, body: '' };
   const bodyOf = (req) => { try { return JSON.parse(String(req.body || '{}')); } catch (_e) { return {}; } };
-  const srv = { n: 0, containers: new Map(), parts: [], models: new Map(), reqs: new Map(), applies: new Map() };
-  const ext = { enabled: true, parts: ['list', 'template', 'update', 'create', 'versions', 'transitions', 'revisions', 'journal', 'information_models', 'requirements'], states: ['wip', 'shared', 'published'], list_url: '/documents/1.0/projects/{project_id}/containers', container_url: '/documents/1.0/projects/{project_id}/containers/{document_id}', template_url: '/documents/1.0/projects/{project_id}/container-template', information_models_url: '/documents/1.0/projects/{project_id}/information-models', information_model_url: '/documents/1.0/projects/{project_id}/information-models/{model_id}', requirements_url: '/documents/1.0/projects/{project_id}/information-requirements', requirement_url: '/documents/1.0/projects/{project_id}/information-requirements/{requirement_id}', container_requirements_url: '/documents/1.0/projects/{project_id}/containers/{document_id}/requirements' };
+  const srv = { n: 0, containers: new Map(), parts: [], models: new Map(), reqs: new Map(), applies: new Map(), orgReqs: new Map() };
+  const ext = { enabled: true, parts: ['list', 'template', 'update', 'create', 'versions', 'transitions', 'revisions', 'journal', 'information_models', 'requirements', 'organisations'], states: ['wip', 'shared', 'published'], list_url: '/documents/1.0/projects/{project_id}/containers', container_url: '/documents/1.0/projects/{project_id}/containers/{document_id}', template_url: '/documents/1.0/projects/{project_id}/container-template', information_models_url: '/documents/1.0/projects/{project_id}/information-models', information_model_url: '/documents/1.0/projects/{project_id}/information-models/{model_id}', requirements_url: '/documents/1.0/projects/{project_id}/information-requirements', requirement_url: '/documents/1.0/projects/{project_id}/information-requirements/{requirement_id}', container_requirements_url: '/documents/1.0/projects/{project_id}/containers/{document_id}/requirements', organisations_url: '/documents/1.0/organisations', organisation_url: '/documents/1.0/organisations/{organisation_id}', organisation_requirements_url: '/documents/1.0/organisations/{organisation_id}/information-requirements', organisation_requirement_url: '/documents/1.0/organisations/{organisation_id}/information-requirements/{requirement_id}', project_organisation_url: '/documents/1.0/projects/{project_id}/organisation' };
   const qetagOf = (q) => `"q${q.etag}"`;
   const metagOf = (m) => `"m${m.etag}"`;
   const template = { identifier: { delimiter: '-', fields: [{ name: 'project', title: 'Projekt', codes: [{ code: 'PRJ', title: 'Provprojektet' }] }, { name: 'type', title: 'Typ', codes: [{ code: 'T', title: 'Tabell' }] }, { name: 'number', title: 'Nummer', digits: 4 }] }, status_codes: [], container_types: [] };
@@ -49,6 +49,25 @@
       if (path === '/.well-known/dataregium') return Promise.resolve(withContainers ? json({ server: { name: 'Dataregium' }, apis: {}, extensions: { containers: ext } }) : json({ message: 'Not Found' }, { status: 404 }));
       if (path === '/bcf/3.0/projects') return Promise.resolve(json([{ project_id: P1, name: 'Skrivprojektet' }]));
       if (!withContainers) return Promise.resolve(json({ message: 'Not Found' }, { status: 404 }));
+      // Organisations (Dataregium's d3): the person's, and one's OIR and AIR under If-Match.
+      if (path === '/documents/1.0/organisations') return Promise.resolve(json([{ organisation_id: 'o1', name: 'Fastighetsbolaget', description: '', role: 'manager', assets: [{ asset_id: 'a1', name: 'Kvarteret Linden', description: '' }], actions: ['requirements'] }]));
+      if (path === '/documents/1.0/organisations/o1/information-requirements' && method === 'POST') {
+        const b = bodyOf(req);
+        if (b.check && b.check.kind === 'ids') return Promise.resolve(json({ code: 'invalid', field: 'check', message: 'no ids' }, { status: 400 }));
+        const q = Object.assign({ requirement_id: 'o' + (srv.orgReqs.size + 1), organisation: { organisation_id: 'o1', name: 'Fastighetsbolaget' }, asset: b.asset_id ? { asset_id: b.asset_id, name: 'Kvarteret Linden' } : null, file_types: ['ifc'], retired_at: null, actions: ['update', 'retire'], etag: 1 }, b);
+        srv.orgReqs.set(q.requirement_id, q);
+        return Promise.resolve(json(q, { status: 201, headers: { ETag: qetagOf(q) } }));
+      }
+      if (path === '/documents/1.0/organisations/o1/information-requirements') return Promise.resolve(json(Array.from(srv.orgReqs.values()).filter((q) => !q.retired_at)));
+      const oq = path.match(/^\/documents\/1\.0\/organisations\/o1\/information-requirements\/([^/]+)$/);
+      if (oq) {
+        const q = srv.orgReqs.get(oq[1]);
+        if (!q) return Promise.resolve(json({ message: 'Not Found' }, { status: 404 }));
+        if (method === 'GET') return Promise.resolve(json(q, { headers: { ETag: qetagOf(q) } }));
+        if (ifMatch !== qetagOf(q)) return Promise.resolve(json({ code: 'precondition_failed', message: 'stale' }, { status: ifMatch ? 412 : 428 }));
+        if (method === 'PATCH') { Object.assign(q, bodyOf(req)); q.etag++; return Promise.resolve(json(q, { headers: { ETag: qetagOf(q) } })); }
+        if (method === 'DELETE') { q.retired_at = '2026-12-03T12:00:00Z'; return Promise.resolve({ kind: 'text', data: '', status: 204 }); }
+      }
       const root = `/documents/1.0/projects/${P1}/`;
       if (path === root + 'container-template') return Promise.resolve(json(template, { headers: { ETag: '"t1"' } }));
       if (path === root + 'containers' && method === 'POST') {
@@ -64,7 +83,7 @@
       if (path === root + 'information-requirements' && method === 'POST') {
         const b = bodyOf(req);
         if (Array.from(srv.reqs.values()).some((q) => q.code === b.code)) return Promise.resolve(json({ code: 'conflict', field: 'code', message: 'taken' }, { status: 409 }));
-        const q = Object.assign({ requirement_id: 'q' + (srv.reqs.size + 1), team: null, description: '', file_types: ['ifc'], container_types: [], classifications: [], retired: false, actions: ['update', 'delete'], etag: 1 }, b);
+        const q = Object.assign({ requirement_id: 'q' + (srv.reqs.size + 1), team: null, description: '', file_types: ['ifc'], container_types: [], classifications: [], retired: false, actions: ['update', 'retire'], etag: 1 }, b);
         srv.reqs.set(q.requirement_id, q);
         return Promise.resolve(json(q, { status: 201, headers: { ETag: qetagOf(q) } }));
       }
@@ -336,6 +355,37 @@
       await answer('req-retire', t('cde.req.retire'));
       await retiring;
       assert.ok(srv.reqs.get('q1').retired, 'retired under If-Match');
+
+      // Organisations: a row before the projects, an organisation with its role and asset, a new AIR, change and retire it.
+      const placeTop = await serverPlace.loadChildren({ id: key });
+      const orgsRow = placeTop[0];
+      assert.equal(orgsRow.id, key + '|o', 'the organisations before the projects');
+      const orgRow = (await serverPlace.loadChildren(orgsRow))[0];
+      assert.ok(orgRow && orgRow.label === 'Fastighetsbolaget' && orgRow.sub.includes('Kvarteret Linden') && orgRow.sub.includes(t('places.server.organisations.role.manager')), 'the organisation: ' + (orgRow && orgRow.sub));
+      assert.deepEqual(writer.menu(orgRow).map((i) => i.id), ['server-req-new'], 'a manager makes requirements');
+      assert.deepEqual(writer.menu(Object.assign({}, orgRow, { data: Object.assign({}, orgRow.data, { actions: [] }) })), [], 'a member does not');
+      const ids = await opencde.createRequirement(connector, { organisation: 'o1' }, { level: 'OIR', code: 'X', title: 'x', check: { kind: 'ids' } }).catch((e) => e);
+      assert.ok(ids.status === 400 && ids.field === 'check', 'no IDS for an organisation');
+      const makingOrg = writer.newRequirement(orgRow);
+      await answer('req-new', t('common.save'), (body) => {
+        const level = /** @type {any} */ (body.querySelector('[data-server-req-level]')); level.value = 'AIR'; level.dispatchEvent(new Event('change'));
+        setField(body, '[data-server-req-code]', 'A1'); setField(body, '[data-server-req-title]', 'Förvaltningens IFC');
+      });
+      await makingOrg;
+      const madeOrg = seen.filter((r) => r.method === 'POST' && /\/organisations\/o1\/information-requirements$/.test(r.url)).pop();
+      assert.deepEqual(bodyOf(madeOrg), { level: 'AIR', code: 'A1', title: 'Förvaltningens IFC', check: { kind: 'ifc_schema' }, asset_id: 'a1' });
+      const orgReqRow = (await serverPlace.loadChildren(orgRow))[0];
+      assert.ok(orgReqRow && orgReqRow.label === 'A1 Förvaltningens IFC' && orgReqRow.sub.startsWith('AIR · Kvarteret Linden'), 'the AIR with its asset: ' + (orgReqRow && orgReqRow.sub));
+      assert.deepEqual(writer.menu(orgReqRow).map((i) => i.id), ['server-req-edit', 'server-req-retire']);
+      const editingOrg = writer.editRequirement(orgReqRow);
+      await answer('req-edit', t('common.save'), (body) => setField(body, '[data-server-req-types]', 'M3'));
+      await editingOrg;
+      const patched = seen.filter((r) => r.method === 'PATCH' && /\/organisations\/o1\/information-requirements\/o1$/.test(r.url)).pop();
+      assert.ok(patched && patched.headers['If-Match'] === '"q1"' && JSON.stringify(bodyOf(patched)) === '{"container_types":["M3"]}', 'changed under If-Match');
+      const retiringOrg = writer.retireRequirement(orgReqRow);
+      await answer('req-retire', t('cde.req.retire'));
+      await retiringOrg;
+      assert.ok(srv.orgReqs.get('o1').retired_at, 'the AIR retired');
     } finally { http.request = realRequest; }
     return 'ok';
   }, 60000);
