@@ -15,8 +15,8 @@
   const places = D.require('platform/storage/places');
   const datasets = D.require('data/datasets');
   const http = D.require('api/http');
-  const BASE = 'dataspatium-asset://tests/serverplace';
-  const BASE2 = 'dataspatium-asset://tests-other/serverplace2'; // another host, so another source
+  const BASE = 'dataspatium-asset://serverplace/one'; // hosts of their own: other files' sources on 'tests' keep their ids and tokens
+  const BASE2 = 'dataspatium-asset://serverplace-other/two';
   const P1 = 'aaaaaaaa-1111-4222-8333-444444444444';
   const REDIRECT = 'http://127.0.0.1:8080/oauth-callback.html';
   const made = []; const pinned = [];
@@ -49,8 +49,8 @@
       return Promise.resolve(json({ message: 'Not Found' }, { status: 404 }));
     };
   }
-  D.net.virtual('tests/serverplace/', server(BASE, true));
-  D.net.virtual('tests-other/serverplace2/', server(BASE2, false));
+  D.net.virtual('serverplace/one/', server(BASE, true));
+  D.net.virtual('serverplace-other/two/', server(BASE2, false));
   /** The app in a box off screen, closed after `fn`. */
   async function withApp(fn) {
     const root = document.createElement('div');
@@ -89,6 +89,13 @@
     assert.equal(refused, t('places.err.server'), 'a server is no folder of dataset files');
     const pl2 = await places.pinServer(connector2); pinned.push(pl2.id);
     assert.ok(connector2.id !== connector.id && pl2.id !== pl.id, 'two servers, two places');
+    // Another path on the same host is another source, and the same address again is the same one.
+    const same = (await families.createConnector('opencde', { baseUrl: BASE + '/other', clientId: 'dataspatium', clientSecret: '' }, { discover: false })).connector;
+    const again = (await families.createConnector('opencde', { baseUrl: BASE, clientId: 'dataspatium', clientSecret: '' }, { discover: false })).connector;
+    assert.ok(same.id !== connector.id && same.baseUrl === BASE + '/other' && (await D.require('api/connectors').get(connector.id)).baseUrl === BASE, 'the first source is not replaced');
+    assert.equal(again.id, connector.id, 'the same address keeps its id');
+    await D.require('api/secrets').forget(same.id); await D.require('api/connectors').remove(same.id);
+    await opencde.login(connector, { popup: fakePopup, redirectUri: REDIRECT });
     return 'ok';
   }, 30000);
 
@@ -155,7 +162,7 @@
     await datasets.flushSaves();
     for (const id of made) await datasets.remove(id).catch(() => {});
     const connectors = D.require('api/connectors');
-    for (const c of [connector, connector2]) if (c) await connectors.remove(c.id).catch(() => {});
+    for (const c of [connector, connector2]) if (c) { await D.require('api/secrets').forget(c.id); await connectors.remove(c.id).catch(() => {}); }
     assert.ok(true);
     return 'ok';
   }, 30000);

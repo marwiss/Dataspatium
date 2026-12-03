@@ -23,6 +23,7 @@
   const connectors = D.require('api/connectors');
   const secrets = D.require('api/secrets');
   const datasets = D.require('data/datasets');
+  const places = D.require('platform/storage/places');
   const runner = D.require('api/runner');
   const http = D.require('api/http');
   const importer = D.require('io/import');
@@ -44,7 +45,7 @@
   const ifcBytes = () => new TextEncoder().encode(IFC_TEXT).buffer;
   const log = (text) => console.log('DATASPATIUM-LOG: cde ' + text);
   const finding = (text) => console.log('DATASPATIUM-LOG: cde FINDING ' + text);
-  const shared = { connector: null, projectId: '', topic: null, other: null, viewpoint: null, documentId: '', created: [], bcfDocument: null, proposalTopics: [] };
+  const shared = { connector: null, projectId: '', topic: null, other: null, viewpoint: null, documentId: '', csvDocumentId: '', created: [], bcfDocument: null, proposalTopics: [] };
   const timed = async (label, fn) => { const t0 = performance.now(); const out = await fn(); log(`${label}: ${Math.round(performance.now() - t0)} ms`); return out; };
   async function helper(path, query) {
     const q = new URLSearchParams(query);
@@ -370,6 +371,7 @@
     assert.ok(steps.length >= 1 && steps[steps.length - 1] === csv.size, 'progress reached the end: ' + steps.join(','));
     const next = await opencde.uploadDocument(shared.connector, csv, { documentId: version.document_id, redirectUri: REDIRECT, popup: popupUpload });
     assert.equal(next.document_id, version.document_id);
+    shared.csvDocumentId = version.document_id;
     assert.ok(Number(next.version_index) > Number(version.version_index), 'a new version');
     const cancelled = await opencde.uploadDocument(shared.connector, csv, { redirectUri: REDIRECT, popup: async (url) => (await helper('/upload', { url, cancel: '1' })).callback });
     assert.equal(cancelled, null, 'cancelled on the page is null');
@@ -408,6 +410,74 @@
     log(`bcf file ${blob.size} bytes, ${read.topics.length} topics, ${read.comments.length} comments, ${read.components.length} components, ${read.snapshots.length} snapshots`);
     return `${version.document_id} v${next.version_index}`;
   }, 180000);
+
+  test('opencde live: information containers in Hantera: a template, the paths as folders, and Hämta (only where the server has them)', async (assert) => {
+    const caps = await opencde.capabilities(shared.connector, { force: true });
+    const ext = caps.extensions && caps.extensions.containers;
+    if (!ext || !ext.enabled || !(ext.parts || []).includes('list')) return 'skipped: the server announces no information containers';
+    const fill = (u, docId) => u.replace('{project_id}', encodeURIComponent(shared.projectId)).replace('{document_id}', encodeURIComponent(docId || ''));
+    const json = (o) => ({ body: JSON.stringify(o), headers: { 'Content-Type': 'application/json' } });
+    // The project's template: a whole one (a preset may hold a code list the project has yet to fill), under If-Match.
+    const tplGet = await raw('GET', fill(ext.template_url));
+    assert.ok(tplGet.ok && tplGet.headers.get('ETag'), 'the template with an ETag: ' + tplGet.status);
+    const tpl = JSON.parse(tplGet.text);
+    const template = Object.assign({}, tpl, { identifier: { delimiter: '-', fields: [
+      { name: 'project', title: 'Projekt', codes: [{ code: 'PRJ', title: 'Provprojektet' }] },
+      { name: 'type', title: 'Typ', codes: [{ code: 'M', title: 'Modell' }, { code: 'T', title: 'Tabell' }] },
+      { name: 'number', title: 'Nummer', digits: 4 },
+    ] } });
+    delete template.presets;
+    const stale = await raw('PUT', fill(ext.template_url), Object.assign(json({ template }), { headers: { 'Content-Type': 'application/json', 'If-Match': '"stale"' } }));
+    assert.equal(stale.status, 412, 'a stale ETag is refused');
+    const put = await raw('PUT', fill(ext.template_url), Object.assign(json({ template }), { headers: { 'Content-Type': 'application/json', 'If-Match': tplGet.headers.get('ETag') } }));
+    assert.ok(put.ok, 'the template set: ' + put.status + ' ' + String(put.text).slice(0, 200));
+    // Two documents as containers: the model under /Modeller/Arkitekt (the seed's document when the project has it) and the table
+    // under /Tabeller, with numbers of this run.
+    const list0 = JSON.parse((await raw('GET', fill(ext.list_url) + '?$top=1000')).text);
+    const seed = list0.find((c) => c.document_id === '6f5d3b2a-0000-4000-8000-000000000001');
+    const modelId = seed ? seed.document_id : shared.documentId;
+    const n = String(Date.now() % 9000 + 1000);
+    const n2 = String((Date.now() + 1) % 9000 + 1000);
+    async function patch(docId, body) {
+      const one = await raw('GET', fill(ext.container_url, docId));
+      assert.ok(one.ok && one.headers.get('ETag'), 'the container with an ETag: ' + one.status);
+      const noMatch = await raw('PATCH', fill(ext.container_url, docId), json(body));
+      assert.equal(noMatch.status, 428, 'PATCH without If-Match');
+      const res = await raw('PATCH', fill(ext.container_url, docId), Object.assign(json(body), { headers: { 'Content-Type': 'application/json', 'If-Match': one.headers.get('ETag') } }));
+      assert.ok(res.ok, 'PATCH: ' + res.status + ' ' + String(res.text).slice(0, 200));
+      return res;
+    }
+    const bad = await raw('GET', fill(ext.container_url, modelId));
+    const refused = await raw('PATCH', fill(ext.container_url, modelId), Object.assign(json({ fields: { project: 'XXX', type: 'M', number: n } }), { headers: { 'Content-Type': 'application/json', 'If-Match': bad.headers.get('ETag') } }));
+    assert.equal(refused.status, 400, 'a code outside the list is refused');
+    await patch(modelId, { fields: { project: 'PRJ', type: 'M', number: n }, path: '/Modeller/Arkitekt' });
+    await patch(shared.csvDocumentId, { fields: { project: 'PRJ', type: 'T', number: n2 }, path: '/Tabeller' });
+    // The tree in Hantera reads them as the person unfolds it.
+    const serverPlace = D.require('ui/datasets/server-place');
+    const pl = await places.pinServer(shared.connector);
+    try {
+      const top = await serverPlace.loadChildren({ id: serverPlace.PREFIX + pl.id });
+      const project = top.find((r) => r.id.endsWith('|p|' + shared.projectId));
+      assert.ok(project, 'the project in the tree: ' + top.map((r) => r.label).join(', '));
+      const rows = await serverPlace.loadChildren(project);
+      const folder = (list, name) => list.find((r) => r.label === name && Array.isArray(r.children));
+      const arkitekt = folder((folder(rows, 'Modeller') || { children: [] }).children, 'Arkitekt');
+      assert.ok(arkitekt && arkitekt.children.some((r) => r.id.endsWith('|d|' + modelId) && r.sub.includes('PRJ-M-' + n)), 'the model under Modeller/Arkitekt with its identifier');
+      const tables = folder(rows, 'Tabeller');
+      const row = tables && tables.children.find((r) => r.id.endsWith('|d|' + shared.csvDocumentId));
+      assert.ok(row && row.sub.includes('PRJ-T-' + n2), 'the table under Tabeller with its identifier');
+      // Hämta through the row's button: a dataset that remembers the container and its version.
+      const before = (await datasets.list()).length;
+      /** @type {HTMLElement} */ (row.trailing.querySelector('button') || row.trailing).click();
+      const ds = await waitUntil(async () => (await datasets.list()).find((d) => d.source && d.source.cde && d.source.cde.documentId === shared.csvDocumentId && !shared.created.includes(d.id)), 30000, 'the fetched table');
+      shared.created.push(ds.id);
+      assert.ok((await datasets.list()).length > before && ds.rowCount === 1 && ds.source.cde.versionIndex >= 1, JSON.stringify(ds.source.cde));
+      log(`containers: template set, PRJ-M-${n} and PRJ-T-${n2} under their paths, fetched as ${ds.id}`);
+    } finally {
+      await places.forget(pl.id);
+    }
+    return 'ok';
+  }, 120000);
 
   test('opencde live: the app registers itself when the server allows it', async (assert) => {
     const result = await opencde.register(BASE, { redirectUri: REDIRECT, bcfVersion: VERSION }).catch((e) => e);
