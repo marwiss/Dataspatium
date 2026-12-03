@@ -50,7 +50,8 @@ documentation show the app in Swedish.
    app to use, choose Edge, Chrome or Firefox. The first time you choose a language, and then the **beginner's course** is offered:
    a walkthrough of all the modes with example data that takes about ten minutes and can be reopened from the help (?).
 4. **Bring in data.** In *Import* mode, drop a file on the surface, or choose *Example data* and click *Import*. The app shows what
-   the file contains; click *Import*. The dataset is stored in the browser on your computer.
+   the file contains; click *Import* (for a table first *Next*, which shows the columns).
+   The dataset is stored in the browser on your computer.
 5. **Carry on.** The modes at the top are the steps of the work: *Manage* keeps your datasets in order, *Search* finds rows without
    code, *Process* shows the table, the map or the model with buttons to correct and calculate, *Check* tries tables and models
    against requirements, *Analyse* has statistics and code (R, Python and SQL), *Visualise* makes charts and maps, *Export* saves
