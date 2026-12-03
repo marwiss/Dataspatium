@@ -478,6 +478,30 @@
           assert.ok(Array.isArray(journal) && journal.some((j) => j.action === 'transition' && j.to_state === 'shared' && j.reason === 'Klar för samordning'), JSON.stringify(journal).slice(0, 300));
         }
         log(`containers written: PRJ-T-${n3} v2, ${sharedMove.data.revision.code} shared`);
+        // Information models (Dataregium's 10 d1): a model, the container put in and taken out under If-Match, the journal.
+        if (ext.parts.includes('information_models')) {
+          const name = 'Dataspatium-modell ' + n3;
+          const model = await timed('createModel', () => opencde.createModel(shared.connector, shared.projectId, { name, description: 'Liveprovet' }));
+          const modelId = model.data.model_id;
+          assert.ok(modelId && model.etag, 'the model with its ETag: ' + JSON.stringify(model).slice(0, 200));
+          const taken = await opencde.createModel(shared.connector, shared.projectId, { name }).catch((e) => e);
+          assert.ok(taken.status === 409 && taken.field === 'name', 'the same name is refused with its field');
+          const added = await timed('modelMember add', () => opencde.modelMember(shared.connector, shared.projectId, modelId, written, true, model.etag));
+          assert.ok(added.etag && added.etag !== model.etag && added.data.members.some((m) => m.document_id === written), 'the container is a member');
+          const again = await opencde.modelMember(shared.connector, shared.projectId, modelId, written, true, added.etag);
+          assert.equal(again.etag, added.etag, 'putting it in again changes nothing');
+          const stale = await opencde.modelMember(shared.connector, shared.projectId, modelId, written, false, model.etag).catch((e) => e);
+          assert.equal(stale.status, 412, 'a stale ETag is refused');
+          const inContainer = await opencde.container(shared.connector, shared.projectId, written);
+          assert.ok((inContainer.data.information_models || []).some((m) => m.model_id === modelId), 'the container names its model');
+          const list = await opencde.informationModels(shared.connector, shared.projectId);
+          assert.ok(list.some((m) => m.model_id === modelId && Number(m.member_count) === 1), 'the list counts the member');
+          await opencde.modelMember(shared.connector, shared.projectId, modelId, written, false, added.etag);
+          const journal = await opencde.modelJournal(shared.connector, shared.projectId, modelId);
+          assert.ok(['created', 'added', 'removed'].every((a) => journal.some((j) => j.action === a)), JSON.stringify(journal).slice(0, 300));
+          if ((model.data.actions || []).includes('delete')) await opencde.deleteModel(shared.connector, shared.projectId, modelId);
+          log(`information model written: ${name}, member in and out`);
+        }
       }
     // The tree in Hantera reads them as the person unfolds it.
     const serverPlace = D.require('ui/datasets/server-place');
