@@ -370,7 +370,11 @@
     try {
       history.replaceState(null, '', location.pathname + location.search);
       const shell = await D.require('app').start(root);
-      view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, tileFactory: (url) => { fetched.push(url); return {}; } });
+      // Another dataset over the plan (ui/viz/map-overlays), reduced to what the plan view asks of it: one source to snap to (B-105 a).
+      const olLib = await D.require('viz/ol').ensure();
+      const other = new olLib.source.Vector();
+      const overlays = { attach: async () => {}, bounds: () => null, block: () => null, clear() {}, detach() {}, features: () => null, selected: null, shown: [], snapSources: () => [other] };
+      view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, overlays, tileFactory: (url) => { fetched.push(url); return {}; } });
       await view.render(await datasets.get(meta.id), { center, right });
       await waitFor(() => view.handle && center.querySelector('.dm-plan-view[data-plan-layers-drawn]'), 10000, 'the plan map');
       const startBtn = /** @type {any} */ (await waitFor(() => center.querySelector('[data-plan-edit="start"]'), 3000, 'Redigera planen'));
@@ -388,8 +392,20 @@
       // Rita yta: OpenLayers' Draw on the map; a finished shape becomes an area of the plan.
       const rows = (await datasets.get(meta.id)).rowCount;
       const mapEl = /** @type {HTMLElement} */ (center.querySelector('.dm-plan-view'));
-      /** @type {any} */ (bar.querySelector('[data-plan-draw="polygon"]')).click();
+      const snapBtn = /** @type {any} */ (bar.querySelector('[data-plan-snap-others]'));
+      assert.ok(snapBtn && snapBtn.getAttribute('pressed') === 'true' && !snapBtn.hasAttribute('disabled'), 'Fäst mot andra lager is on, with a dataset over the plan');
+      const snaps = () => view.handle.map.getInteractions().getArray().filter((x) => x instanceof ol.interaction.Snap);
+      snapBtn.click();
+      /** @type {any} */ (center.querySelector('[data-plan-draw="polygon"]')).click();
       await waitFor(() => mapEl.getAttribute('data-plan-drawing') === 'polygon', 3000, 'drawing');
+      assert.equal(snaps().length, 1, 'turned off, a drawing snaps to the plan only');
+      /** @type {any} */ (await waitFor(() => center.querySelector('[data-plan-draw-cancel]'), 3000, 'Avbryt')).click();
+      await waitFor(() => !mapEl.hasAttribute('data-plan-drawing'), 3000, 'drawing stopped');
+      assert.equal(snaps().length, 0, 'cancelled, no snapping left on the map');
+      /** @type {any} */ (center.querySelector('[data-plan-snap-others]')).click();
+      /** @type {any} */ (center.querySelector('[data-plan-draw="polygon"]')).click();
+      await waitFor(() => mapEl.getAttribute('data-plan-drawing') === 'polygon', 3000, 'drawing');
+      assert.equal(snaps().length, 2, 'on again, it snaps to the plan and to the dataset over it');
       const finish = /** @type {any} */ (await waitFor(() => center.querySelector('[data-plan-draw-finish]'), 3000, 'Avsluta formen'));
       const olh = D.require('tests/ol-helpers');
       for (const at of [[15.21, 59.27], [15.215, 59.27], [15.215, 59.275]]) await olh.clickAt(view, at);

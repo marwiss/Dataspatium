@@ -54,7 +54,7 @@
      */
     function create(ctx, api) {
       const { ui, shell } = ctx;
-      const st = { editing: false, target: '', drawing: '', shape: /** @type {any} */ (null), pending: '', catalogue: /** @type {Map<string, string[]>|null} */ (null), catalogueFor: '',
+      const st = { editing: false, target: '', drawing: '', shape: /** @type {any} */ (null), pending: '', snapOthers: true, catalogue: /** @type {Map<string, string[]>|null} */ (null), catalogueFor: '',
         /** A detailed plan's provisions to draw with: the common ones per type, those found in the catalogue, the one chosen per type. */
         common: /** @type {Record<string, any[]>} */ ({ anvandning: [], egenskap: [] }), found: /** @type {Record<string, any[]>} */ ({ anvandning: [], egenskap: [] }), provision: /** @type {Record<string, string>} */ ({}) };
       /** The plan map's handle (viz/ol-plan), the drawing going on, the interactions of a shape edited, and the bar. */
@@ -183,8 +183,11 @@
         const id = ds().id;
         const can = recipes.canUndo(id);
         const undoBtn = basic.button({ label: t('common.undo'), icon: 'history', size: 'sm', disabled: can && !busy ? null : true, title: can ? t('bearbeta.undo.title', { label: recipes.undoLabel(id) }) : t('bearbeta.undo.none'), 'data-plan-edit-undo': '', onClick: guard(undo) });
+        const others = api.snapSources ? api.snapSources() || [] : [];
+        const snapBtn = basic.button({ label: t('plan.edit.snap.others'), icon: 'layers', size: 'sm', variant: 'ghost', pressed: String(st.snapOthers), disabled: others.length && !busy ? null : true,
+          title: t(others.length ? 'plan.edit.snap.others.hint' : 'plan.edit.snap.others.none'), 'data-plan-snap-others': '', onClick: () => { st.snapOthers = !st.snapOthers; fillBar(); } });
         replace(barEl,
-          h('div', { class: 'dm-toolbar' }, sel, ...provisionPicker(), draw('polygon'), draw('line'), draw('point'), ...drawing, undoBtn),
+          h('div', { class: 'dm-toolbar' }, sel, ...provisionPicker(), draw('polygon'), draw('line'), draw('point'), ...drawing, snapBtn, undoBtn),
           h('p', { class: 'dm-help dm-small', text: t(st.drawing ? (isDp() ? 'plan.dp.drawing.hint' : 'plan.edit.drawing.hint') : st.shape ? 'plan.edit.shape.hint' : isDp() ? 'plan.dp.hint' : 'plan.edit.hint') }));
       }
 
@@ -257,7 +260,17 @@
         const color = theme.tokens().accent;
         return new ol.style.Style({ stroke: new ol.style.Stroke({ color, width: 2 }), fill: new ol.style.Fill({ color: 'rgba(0,0,0,0)' }), image: new ol.style.Circle({ radius: 5, fill: new ol.style.Fill({ color }), stroke: new ol.style.Stroke({ color: theme.tokens().background, width: 1 }) }) });
       }
-      /** Draw a new area, line or point: OpenLayers' Draw, with Snap to every vertex and edge of the plan (exactly on them). */
+      /**
+       * The snapping while drawing or shaping: to every vertex and edge of the plan, and, unless *Fäst mot andra lager* is off, of the
+       * datasets shown over the map (B-105 a: property boundaries, buildings, other datasets). Added after the interaction it serves,
+       * so that it sees the pointer first. @returns {any[]}
+       */
+      function snapsFor() {
+        const ol = handle.ol;
+        const others = st.snapOthers && api.snapSources ? api.snapSources() || [] : [];
+        return [handle.areaSource].concat(others).map((source) => new ol.interaction.Snap({ source }));
+      }
+      /** Draw a new area, line or point: OpenLayers' Draw, with Snap to every vertex and edge of the plan and the layers over it. */
       function startDraw(family) {
         if (!handle) throw new Error(t('plan.edit.err.library'));
         stopDrawing();
@@ -265,7 +278,7 @@
         const source = new ol.source.Vector();
         const layer = new ol.layer.Vector({ source, style: accent(ol), zIndex: handle.nextZ() });
         const draw = new ol.interaction.Draw({ source, type: TYPES[family], style: accent(ol) });
-        const snap = new ol.interaction.Snap({ source: handle.areaSource });
+        const snaps = snapsFor();
         draw.on('drawend', (e) => {
           // A vertex snapped onto a neighbour's edge goes into the neighbour too, and a neighbour's vertex on the new shape's edge
           // into the shape, so that they share it; the neighbours changed are kept in the same step as the new shape.
@@ -279,8 +292,8 @@
         handle.map.addLayer(layer);
         handle.map.addInteraction(draw);
         // Snap last, so that it sees the pointer before Draw does.
-        handle.map.addInteraction(snap);
-        drawing = { draw, snap, layer };
+        for (const snap of snaps) handle.map.addInteraction(snap);
+        drawing = { draw, snaps, layer };
         st.drawing = family;
         handle.setInteractive(false);
         handle.el.setAttribute('data-plan-drawing', family);
@@ -288,7 +301,7 @@
       }
       function finishDraw() { if (drawing) drawing.draw.finishDrawing(); }
       function stopDrawing() {
-        if (drawing && handle) { handle.map.removeInteraction(drawing.draw); handle.map.removeInteraction(drawing.snap); handle.map.removeLayer(drawing.layer); }
+        if (drawing && handle) { handle.map.removeInteraction(drawing.draw); for (const snap of drawing.snaps) handle.map.removeInteraction(snap); handle.map.removeLayer(drawing.layer); }
         drawing = null;
         if (handle) handle.el.removeAttribute('data-plan-drawing');
         st.drawing = '';
@@ -410,7 +423,7 @@
             handle.syncAreas();
           });
           add(mod);
-          add(new ol.interaction.Snap({ source: handle.areaSource }));
+          for (const snap of snapsFor()) add(snap);
         }
         handle.setInteractive(false);
         handle.highlight([row]);

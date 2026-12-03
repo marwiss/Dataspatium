@@ -623,6 +623,16 @@
         },
         /** The map's dataset id, or null. */
         get hostId() { return host ? host.dataset.id : null; },
+        /**
+         * The vector sources of the datasets shown over the map whose layers are visible, for drawing to snap to (ui/bearbeta/plan-edit,
+         * B-105 a): property boundaries, buildings and any other dataset with features. Rasters have none.
+         * @returns {any[]}
+         */
+        snapSources() {
+          const out = [];
+          for (const id of st.shown) for (const g of (drawn.get(id) || { groups: [] }).groups) if (g.source && g.count && g.group.getVisible()) out.push(g.source);
+          return out;
+        },
         /** The groups drawn per dataset shown (for the tests). @param {string} id */
         groups: (id) => (drawn.get(id) || { groups: [] }).groups.slice(),
         /** The list and legend of what is drawn, or null. */

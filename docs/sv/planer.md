@@ -492,7 +492,8 @@ till markerade* och *Ta bort*.
 
 Redigeringsraden ovanför kartan väljer var nya objekt hamnar: ett lager i planen eller ett tema ur ÖP-modellen. *Rita yta*,
 *Rita linje* och *Rita punkt* ritar i kartan: klicka ut hörnen och avsluta på det första hörnet, med ett dubbelklick eller med
-*Avsluta formen*. Ett hörn som hamnar nära ett befintligt hörn eller en befintlig gräns fästs exakt på det, och ett hörn på en grannes gräns läggs in i grannen också, så att de delar hörnet. Ett lager tar bara sin sorts geometri, och temana Område och Plangeometri bara ytor. Det nya området får en
+*Avsluta formen*. Ett hörn som hamnar nära ett befintligt hörn eller en befintlig gräns fästs exakt på det, och ett hörn på en grannes gräns läggs in i grannen också, så att de delar hörnet. Hörnen fästs också mot hörn och kanter i de datamängder som visas över planen (*Visa i kartan* i
+listan), till exempel fastighetsgränser och byggnader; *Fäst mot andra lager* i raden slår av och på det. Ett lager tar bara sin sorts geometri, och temana Område och Plangeometri bara ytor. Det nya området får en
 ny objektidentitet (UUID) och hamnar i temats tabell i plankartans GeoPackage-fil, till exempel `innehall_op_lis_point`, när
 planen inte redan har ett sådant lager.
 

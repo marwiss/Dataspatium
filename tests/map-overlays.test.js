@@ -185,10 +185,14 @@
         assert.ok(Array.from(where.right.querySelectorAll('h4')).some((x) => x.textContent === t('overlay.selected', { name: f.points.name })), 'under its dataset\'s name');
         assert.ok(chosen.textContent.includes('P1') && chosen.textContent.includes('antal'), 'its attributes: ' + chosen.textContent);
         assert.ok(!Array.from(where.right.querySelectorAll('p')).some((p) => p.textContent === t('map.help')), 'the map\'s own help gives way');
+        // Drawing snaps to the features shown (B-105 a): the points' source and the plan's, never the raster's pictures.
+        const snapTo = overlays.snapSources();
+        assert.ok(snapTo.includes(overlays.groups(f.points.id)[0].source) && overlays.groups(f.opPlan.id).some((g) => snapTo.includes(g.source)), 'the sources to snap to');
         // Hidden from the list: off the map, and out of the legend.
         const sw = /** @type {any} */ (where.right.querySelector(`.dm-map-overlays [data-layer-switch="${overlays.groups(f.opPlan.id)[0].key}"]`));
         sw.querySelector('input').click();
         assert.ok(!olh.shows(view.handle.map, overlays.groups(f.opPlan.id)[0].group), 'the plan\'s layer off the map');
+        assert.ok(!overlays.snapSources().includes(overlays.groups(f.opPlan.id)[0].source), 'and nothing to snap to in a hidden layer');
         assert.deepEqual([net.asked, net.fetched, tileUrls], [[], [], []], 'nothing asked, fetched or tiled');
       } finally { mv.close(); }
       assert.equal(overlays.hostId, null, 'let go with the view');

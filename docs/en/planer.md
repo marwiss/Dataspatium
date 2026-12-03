@@ -499,7 +499,8 @@ areas* and *Delete*.
 
 The edit bar above the map chooses where new objects go: a layer of the plan or a theme of the ÖP model. *Draw an area*, *Draw
 a line* and *Draw a point* draw on the map: click the corners and finish on the first corner, with a double click or with
-*Finish the shape*. A corner placed near an existing corner or boundary is fixed exactly on it, and a corner on a neighbour's boundary goes into the neighbour too, so that they share it. A layer takes only its own kind of geometry, and the themes Area and Plan geometry only areas. The new area
+*Finish the shape*. A corner placed near an existing corner or boundary is fixed exactly on it, and a corner on a neighbour's boundary goes into the neighbour too, so that they share it. Corners also snap to the corners and edges of the datasets shown over the plan (*Show on the map* in the
+list), such as property boundaries and buildings; *Snap to other layers* in the bar turns that off and on. A layer takes only its own kind of geometry, and the themes Area and Plan geometry only areas. The new area
 gets a new objektidentitet (UUID) and goes into the theme's table in the plan map's GeoPackage file, for example
 `innehall_op_lis_point`, when the plan has no such layer yet.
 
