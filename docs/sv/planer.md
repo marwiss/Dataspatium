@@ -461,6 +461,13 @@ bestämmelser och värden. Kommunens namn kommer då ur kommungränserna, efters
 plangräns exporteras inte. Detaljplaner som lästs in från fil kan redigeras och exporteras på samma sätt, utom planer från de
 andra nordiska länderna.
 
+En svensk översiktsplan exporteras på samma sätt med formatet *Översiktsplan: nationell specifikation (GeoJSON)*, som
+Lantmäteriets nationella specifikation Översiktsplan 2.0 (`application/vnd.lm.oversiktsplan.v2+json`): ett objekt
+`oversiktsplan` med planens uppgifter, ett `beslutOP` med beslutets händelser (fattat, överklagat, laga kraft) och diarienummer
+när planen har dem, och ett `innehallOP` per innehållsobjekt med innehållstyp och kategori, namn, precisering, planhändelse,
+sambandsnivå och geometri i SWEREF 99. Innehåll utan geometri skrivs utan geometri. ÖP-katalogens id för värdena
+(`vardereferens`) känner appen inte till; de lämnas utanför. Filen läses in igen som samma plan.
+
 ## Redigera planen
 
 En digital översiktsplan kan redigeras i planvyn: planbeskrivningens avsnitt, områdena i plankartan och kopplingarna mellan

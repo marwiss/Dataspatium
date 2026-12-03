@@ -6548,6 +6548,8 @@
     'plan.dp.export': 'Exportera som detaljplan',
     'plan.dp.export.hint': 'Sparar planen som den nationella specifikationens GeoJSON, som appen och planeringsverktygen läser',
     'plan.dp.export.err.kind': 'Bara en svensk detaljplan kan exporteras som detaljplan.',
+    'export.format.plan-oversiktsplan': 'Översiktsplan: nationell specifikation (GeoJSON)',
+    'plan.op.export.err.kind': 'Bara en svensk översiktsplan kan exporteras som översiktsplan.',
     'plan.dp.export.err.boundary': 'Planen har ingen plangräns. Rita plangränsen under Redigera planen först.',
     'plan.dp.target.planomrade': 'Plangräns',
     'plan.dp.target.anvandning': 'Användningsområde',

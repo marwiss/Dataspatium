@@ -353,7 +353,9 @@
     const toPlanDelivery = (id) => D.require('io/exporters/plan-delivery').toZip(id);
     /** A Swedish detailed plan as the national specification's GeoJSON (io/exporters/detaljplan). */
     const toDetailedPlan = (id) => D.require('io/exporters/detaljplan').toBlob(id);
-    const MAKERS = { datapackage: toPackage, dcat: toDescription, quality: toQuality, kml: toKml, gpx: toGpx, gpkg: toGeoPackage, 'images-sheet': toContactSheet, 'plan-provisions': toProvisions, 'plan-sheet': toPlanSheet, 'plan-delivery': toPlanDelivery, 'plan-detaljplan': toDetailedPlan, 'model-quantities-xlsx': toQuantities, 'model-glb': toGlb, 'model-pdf': toDrawingPdf };
+    /** A Swedish comprehensive plan as the national specification Översiktsplan 2.0 in GeoJSON (io/exporters/detaljplan). */
+    const toComprehensivePlan = (id) => D.require('io/exporters/detaljplan').toOpBlob(id);
+    const MAKERS = { datapackage: toPackage, dcat: toDescription, quality: toQuality, kml: toKml, gpx: toGpx, gpkg: toGeoPackage, 'images-sheet': toContactSheet, 'plan-provisions': toProvisions, 'plan-sheet': toPlanSheet, 'plan-delivery': toPlanDelivery, 'plan-detaljplan': toDetailedPlan, 'plan-oversiktsplan': toComprehensivePlan, 'model-quantities-xlsx': toQuantities, 'model-glb': toGlb, 'model-pdf': toDrawingPdf };
     /** @param {string} format @returns {boolean} */
     const handles = (format) => Object.prototype.hasOwnProperty.call(MAKERS, format);
     /** @param {string} id @param {string} format @returns {Promise<Blob>} */

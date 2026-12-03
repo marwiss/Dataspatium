@@ -6526,6 +6526,8 @@
     'plan.dp.export': 'Export as detailed plan',
     'plan.dp.export.hint': 'Saves the plan as the national specification\'s GeoJSON, which the app and planning tools read',
     'plan.dp.export.err.kind': 'Only a Swedish detailed plan can be exported as a detailed plan.',
+    'export.format.plan-oversiktsplan': 'Comprehensive plan: national specification (GeoJSON)',
+    'plan.op.export.err.kind': 'Only a Swedish comprehensive plan can be exported as a comprehensive plan.',
     'plan.dp.export.err.boundary': 'The plan has no plan boundary. Draw the plan boundary under Edit the plan first.',
     'plan.dp.target.planomrade': 'Plan boundary',
     'plan.dp.target.anvandning': 'Use area',

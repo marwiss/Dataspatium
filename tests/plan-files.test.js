@@ -102,6 +102,41 @@
     return 'ok';
   });
 
+  test('plan files: a comprehensive plan exports as Översiktsplan 2.0 and reads back the same (queue I)', async (assert) => {
+    const exporter = D.require('io/exporters/detaljplan');
+    const dp = D.require('io/importers/detaljplan');
+    const made = [];
+    try {
+      const meta = await dp.importFile(new File([JSON.stringify(OP20)], 'op.geojson', { type: 'application/geo+json' }), {}, 'ÖP Lidköping');
+      made.push(meta.id);
+      assert.ok(D.require('io/export').formatsFor(await datasets.get(meta.id)).some((f) => f.id === 'plan-oversiktsplan'), 'offered for a comprehensive plan');
+      assert.ok(!D.require('io/export').formatsFor({ kind: 'plan', plan: { slag: 'detaljplan' } }).some((f) => f.id === 'plan-oversiktsplan'), 'not for a detailed plan');
+      const built = await exporter.buildOp(meta.id);
+      assert.equal(built['feature:mediatyp'], exporter.OP_MEDIA_TYPE);
+      assert.deepEqual(built.features.map((f) => f.properties['feature:typ']), ['oversiktsplan', 'beslutOP', 'innehallOP', 'innehallOP', 'innehallOP', 'innehallOP']);
+      const op = built.features[0].properties;
+      assert.deepEqual([op.objektidentitet, op.planensTitel, op.kommunkod, op.kommunnamn, op.planhandelse.varde, op.digitaltUrsprung], ['b7e3b2f1-4d66-4d7f-8c1f-2b3c4d5e6f70', 'Översiktsplan Lidköping 2040', '1494', 'Lidköping', 'antagen', true]);
+      assert.equal(built.features[1].properties.handelse.length, 2, 'fattat and laga kraft');
+      const first = built.features[2].properties;
+      assert.deepEqual([first.innehallstyp.varde, first.innehallstyp.grupp, first.geometri.typ, first.geometri.koordinatsystemPlan], ['Bostadsbebyggelse', 'Mark- och vattenanvändning', 'yta', 'EPSG:3006']);
+      assert.ok(Math.abs(first.geometri.position.coordinates[0][0][0] - 380000) < 0.01 && Math.abs(first.geometri.position.coordinates[0][0][1] - 6480000) < 0.01, 'back in SWEREF 99 TM: ' + first.geometri.position.coordinates[0][0]);
+      assert.deepEqual(built.features[4].properties.sambandsniva, [{ varde: 'Regional', grupp: 'Sambandsnivå' }]);
+      assert.ok(!built.features[5].properties.geometri, 'content without a place stays without one');
+      // Read back: the same plan and the same content.
+      const again = plan.fromOversiktsplanGeoJson(JSON.parse(await (await exporter.toOpBlob(meta.id)).text()));
+      const orig = plan.fromOversiktsplanGeoJson(OP20);
+      for (const k of ['objektid', 'namn', 'kommun', 'kommunkod', 'status', 'datumPlanhandelse', 'datumPaborjat', 'digitaltUrsprung', 'datumAntagande', 'datumLagakraft', 'diarienummer']) assert.deepEqual(again.plan[k], orig.plan[k], 'the plan\'s ' + k);
+      assert.equal(again.rows.length, orig.rows.length);
+      orig.rows.forEach((x, i) => {
+        const y = again.rows[i];
+        for (const c of ['objektid', 'tema', 'innehallstyp', 'namn', 'planhandelse', 'planhandelse_datum', 'geometrityp']) assert.equal(y[c], x[c], `row ${i} ${c}`);
+        const ex = extras(x); const ey = extras(y); delete ex.versionGiltigFran; delete ey.versionGiltigFran;
+        assert.deepEqual(ey, ex, `row ${i} facts`);
+      });
+    } finally { for (const id of made) await datasets.remove(id).catch(() => {}); }
+    return 'ok';
+  }, 30000);
+
   // ---- GeoPackages ----------------------------------------------------------------------------------------------
   /** WKB (little-endian, 2D) of a GeoJSON geometry: points, lines, polygons and their multi forms. */
   function wkb(g) {

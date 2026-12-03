@@ -44,6 +44,8 @@
       { id: 'plan-delivery', key: 'export.format.plan-delivery', ext: 'zip', kind: 'plan', planSlag: 'oversiktsplan' },
       // A Swedish detailed plan in the national specification's GeoJSON (io/exporters/detaljplan), which the app reads back the same.
       { id: 'plan-detaljplan', key: 'export.format.plan-detaljplan', ext: 'geojson', kind: 'plan', planSlag: 'detaljplan', planLand: 'SE' },
+      // A Swedish comprehensive plan in the national specification Översiktsplan 2.0 (GeoJSON), which the app reads back the same.
+      { id: 'plan-oversiktsplan', key: 'export.format.plan-oversiktsplan', ext: 'geojson', kind: 'plan', planSlag: 'oversiktsplan', planLand: 'SE' },
       // Model datasets: the original file, the long tables of an IFC model, the drawing of a DXF file. `original` marks the format
       // that carries the file as it came, which is offered also where the tier shows the kind as a table.
       { id: 'model-original', key: 'export.format.model-original', ext: 'ifc', kind: 'model', original: true },

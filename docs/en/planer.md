@@ -468,6 +468,14 @@ objects, provisions and values. The municipality's name then comes from the muni
 gives only its code. A plan without a plan boundary is not exported. Detailed plans read from a file can be edited and exported
 the same way, except plans from the other Nordic countries.
 
+A Swedish comprehensive plan is exported the same way with the format *Comprehensive plan: national specification
+(GeoJSON)*, as Lantmäteriet's national specification Översiktsplan 2.0 (`application/vnd.lm.oversiktsplan.v2+json`): one
+object `oversiktsplan` with the plan's facts, one `beslutOP` with the decision's events (adopted, appealed, in force) and diary
+number when the plan has them, and one `innehallOP` per content object with its content type and category, name,
+specification, planning event, level of connection and geometry in SWEREF 99. Content without a geometry is written without
+one. The app does not know the ÖP catalogue's ids for the values (`vardereferens`), so they are left out. The file reads back
+as the same plan.
+
 ## Edit the plan
 
 A digital comprehensive plan can be edited in the plan view: the plan description's sections, the areas on the plan map and

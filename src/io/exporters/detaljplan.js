@@ -23,6 +23,8 @@
  * `bestammelse` (a row per provision and area: `tabell` + `yta`), `beslutsinformation` and `dokument`, in SWEREF 99 TM. What
  * that model has no place for (an administrative or transitional provision, a use that is no area, a row without geometry) is
  * left out and named in `left`.
+ *
+ * `buildOp` and `toOpBlob` write a comprehensive plan in the national specification Översiktsplan 2.0 in the same way (queue I).
  */
 (function () {
   'use strict';
@@ -235,6 +237,75 @@
       return { bytes, sent, left };
     }
 
-    return { MEDIA_TYPE, FEATURE_TYPES, handles, build, toBlob, toGeoPackage };
+    // ---- the comprehensive plan in Översiktsplan 2.0 ---------------------------------------------------------------
+    const OP_MEDIA_TYPE = 'application/vnd.lm.oversiktsplan.v2+json';
+    /** True for a comprehensive plan this exporter writes: a Swedish one. @param {any} meta */
+    const handlesOp = (meta) => !!(meta && meta.kind === 'plan' && meta.plan && meta.plan.slag === 'oversiktsplan' && (!meta.plan.land || meta.plan.land === 'SE'));
+    /** A catalogue value as the exchange model writes it ({varde, grupp}); the catalogue's ids are written where the row keeps them. */
+    const catalogued = (varde, grupp) => Object.assign({ varde: str(varde) }, grupp ? { grupp } : {});
+    /** The facts of an innehållsobjekt that the import keeps in `egenskaper`, written back as its own fields. */
+    const OP_PLAIN = ['underErsattning', 'illustrativaGranser', 'vertikalAvgransning', 'presentationsskala', 'datumPaborjat', 'berorAnnatInnehall', 'versionGiltigFran'];
+    /**
+     * A comprehensive plan as a GeoJSON FeatureCollection in Lantmäteriet's national specification Översiktsplan 2.0
+     * (`application/vnd.lm.oversiktsplan.v2+json`), the form data/plan's fromOversiktsplanGeoJson reads: one feature `oversiktsplan`
+     * with the plan's facts, one `beslutOP` with the decision's events when the plan has them, and one `innehallOP` per content
+     * object with its content type and category, name, specification, planning event and geometry in SWEREF 99 (the plan's zone or
+     * TM). The catalogue's value ids (`vardereferens`) are not known to the app and are left out. The dataset is not changed.
+     * @param {string} id @returns {Promise<any>}
+     */
+    async function buildOp(id) {
+      const meta = await datasets.get(id);
+      if (!handlesOp(meta)) throw new Error(D.t('plan.op.export.err.kind'));
+      const info = meta.plan || {};
+      const names = (await datasets.columns(id)).map((c) => c.name);
+      const handle = await datasets.ensureOpen(id);
+      const r = await handle.engine.exec(`select ${names.map((n) => '"' + n.replace(/"/g, '""') + '"').join(', ')} from data order by ordning, rowid`);
+      const rows = plan.fromRows(names, r[0] ? r[0].values : []);
+      const code = systemOf(info);
+      const now = new Date().toISOString();
+      const newId = () => D.require('data/plan-edit').newId();
+      const planId = plan.normId(info.objektid) || newId();
+      const status = str(info.status);
+      const opProps = { 'feature:typ': 'oversiktsplan', objektidentitet: planId, versionGiltigFran: now, kommunkod: str(info.kommunkod), kommunnamn: str(info.kommun), planensTitel: str(info.namn) || meta.name };
+      if (status) opProps.planhandelse = catalogued(status, 'Planhändelse');
+      if (info.datumPlanhandelse) opProps.datumPlanhandelse = str(info.datumPlanhandelse);
+      if (info.datumPaborjat) opProps.datumPaborjat = str(info.datumPaborjat);
+      if (info.digitaltUrsprung !== undefined) opProps.digitaltUrsprung = !!info.digitaltUrsprung;
+      for (const k of Object.keys(opProps)) if (opProps[k] === '') delete opProps[k];
+      const features = [{ type: 'Feature', geometry: null, properties: opProps }];
+      // The decision: its events (fattat, överklagat, laga kraft) and its diary number, when the plan has any of them.
+      const events = [['fattat', info.datumAntagande], ['överklagat', info.datumOverklagat], ['laga kraft', info.datumLagakraft]].filter((e) => str(e[1])).map((e) => ({ handelsetyp: e[0], datum: str(e[1]) }));
+      if (events.length || info.diarienummer) {
+        const decisionId = newId();
+        opProps.beslut = decisionId;
+        const dp = { 'feature:typ': 'beslutOP', objektidentitet: decisionId, versionGiltigFran: now, paverkar: [{ identitet: planId, objekttyp: 'oversiktsplan' }], handelse: events };
+        if (info.diarienummer) dp.diarienummer = str(info.diarienummer);
+        features.push({ type: 'Feature', geometry: null, properties: dp });
+      }
+      for (const row of rows) {
+        const facts = factsOf(row);
+        const oid = plan.normId(row.objektid) || newId();
+        const grupp = plan.OP_CATEGORIES[row.tema] || str(row.tema);
+        const p = { 'feature:typ': 'innehallOP', objektidentitet: oid, versionGiltigFran: str(facts.versionGiltigFran) || now, oversiktsplan: planId, innehallstyp: catalogued(row.innehallstyp || grupp, grupp) };
+        if (str(row.planhandelse) || status) p.planhandelse = catalogued(str(row.planhandelse) || status, 'Planhändelse');
+        if (str(row.planhandelse_datum)) p.datumPlanhandelse = str(row.planhandelse_datum);
+        for (const [key, col] of [['namn', 'namn'], ['precisering', 'precisering'], ['utbyggnadsordning', 'utbyggnadsordning'], ['beslut', 'beslut']]) if (str(row[col])) p[key] = str(row[col]);
+        if (str(row.anvandningsstatus)) p.anvandningsstatus = catalogued(row.anvandningsstatus);
+        if (str(row.kompletterande)) p.kompletterandeInnehallstyp = catalogued(row.kompletterande);
+        for (const k of OP_PLAIN) if (facts[k] !== undefined && p[k] === undefined) p[k] = facts[k];
+        if (facts.sambandsniva !== undefined) p.sambandsniva = (Array.isArray(facts.sambandsniva) ? facts.sambandsniva : [facts.sambandsniva]).map((v) => catalogued(v, 'Sambandsnivå'));
+        if (facts.riksintresse) p.externReferens = [{ identitet: str(facts.riksintresse), avser: 'Riksintresse' }];
+        const g = geo.parseGeometry(row.geometri);
+        if (g && GEOMETRY_TYPES[g.type]) p.geometri = { typ: GEOMETRY_TYPES[g.type], position: projected(g, code), koordinatsystemPlan: 'EPSG:' + code, dimension: 2 };
+        features.push({ type: 'Feature', geometry: null, properties: p });
+      }
+      return { type: 'FeatureCollection', 'feature:mediatyp': OP_MEDIA_TYPE, features };
+    }
+    /** The comprehensive plan as a .geojson file's contents. @param {string} id @returns {Promise<Blob>} */
+    async function toOpBlob(id) {
+      return new Blob([JSON.stringify(await buildOp(id), null, 1)], { type: 'application/geo+json' });
+    }
+
+    return { MEDIA_TYPE, OP_MEDIA_TYPE, FEATURE_TYPES, handles, handlesOp, build, buildOp, toBlob, toOpBlob, toGeoPackage };
   });
 })();
