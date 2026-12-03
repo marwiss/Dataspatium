@@ -756,13 +756,23 @@
       return new Promise(() => {});
     };
     const scope = new URL(base || './', location.href).href;
-    return navigator.serviceWorker.register(new URL('sw-coi.js', scope).href, { scope }).then(() => {
+    // One deadline for the whole wait, the registration included: a registration that never settles, or a worker that
+    // takes over after loading went on, must neither hold the start nor reload a page already running (LD-128).
+    let late = false;
+    const waited = navigator.serviceWorker.register(new URL('sw-coi.js', scope).href, { scope }).then(() => {
+      if (late) return undefined;
       if (navigator.serviceWorker.controller) return reloadOnce();
       return new Promise((resolve) => {
-        navigator.serviceWorker.addEventListener('controllerchange', () => { reloadOnce().then(resolve); }, { once: true });
-        setTimeout(resolve, 4000);
+        navigator.serviceWorker.addEventListener('controllerchange', () => { if (!late) reloadOnce().then(resolve); }, { once: true });
       });
     }).catch((err) => { console.warn('[boot] cross-origin isolation unavailable', err); });
+    let timer = 0;
+    const deadline = new Promise((resolve) => { timer = setTimeout(() => {
+      late = true;
+      console.warn('[boot] the service worker did not take over within 4 s; going on without isolation');
+      resolve(undefined);
+    }, 4000); });
+    return Promise.race([waited.then(() => clearTimeout(timer)), deadline]);
   }
 
   /**
