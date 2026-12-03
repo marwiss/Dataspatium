@@ -14,6 +14,8 @@
   D.define('ui/shell', ['ui/components', 'ui/base', 'ui/icons', 'ui/basic', 'ui/overlays', 'ui/theme', 'ui/state', 'ui/dataset-list', 'data/datasets', 'data/workspace', 'io/import', 'io/export', 'platform/files', 'platform/storage/idb', 'ui/command-palette', 'ui/course', 'data/selection', 'platform/tier', 'platform/storage/places'], (_components, base, icons, basic, overlays, theme, stateMod, datasetList, datasets, workspace, importer, exporter, files, idb, paletteMod, courseMod, selectionMod, tier, places) => {
       const { h, t, i18n, replace } = base;
       const MODES = ['inhamta', 'hantera', 'soka', 'bearbeta', 'kontrollera', 'analysera', 'visualisera', 'exportera', 'dela'];
+      /** Inhämta's old links to what is no source (ui/modes/inhamta TO_HANTERA): the forms of Ny datamängd and the saved fetches. */
+      const INHAMTA_TO_HANTERA = ['newmodel', 'newplan', 'newdetailplan', 'newlayer', 'newtable', 'saved'];
       const MODE_ICONS = { inhamta: 'download', hantera: 'database', soka: 'text-search', bearbeta: 'wand-sparkles', kontrollera: 'list-checks', analysera: 'terminal', visualisera: 'chart-column', exportera: 'file-output', dela: 'share-2' };
       const THEME_ICON = { auto: 'sun', light: 'sun', dark: 'moon' };
       const ENGINE_STATES = { idle: 'shell.engine.state.idle', starting: 'shell.engine.state.starting', ready: 'shell.engine.state.ready', busy: 'shell.engine.state.busy', error: 'shell.engine.state.error' };
@@ -547,6 +549,13 @@
             if (server && /^https?:\/\//i.test(server)) {
               this.store.set({ pendingSource: { family: 'opencde', baseUrl: server, projectId: q.get('project') || null, documentId: q.get('document') || null, versionIndex: version && /^\d+$/.test(version) ? Number(version) : null, at: Date.now() } });
             } else this.store.set({ pendingImportSource: 'opencde' });
+          } else if (mode === 'inhamta' && INHAMTA_TO_HANTERA.includes(object)) {
+            // A new dataset and the saved fetches were Inhämta's and are Hantera's pages now: the old link opens them there.
+            this.store.set({ pendingManage: { page: object, at: Date.now() } });
+            await this.activate('hantera');
+            const there = '#/hantera';
+            if (location.hash !== there) history.replaceState(null, '', there);
+            return;
           } else if (mode === 'inhamta' && object) {
             // #/inhamta/<source> (exempeldata is `examples`): Inhämta opens the source when it is one (ui/modes/inhamta GROUPS).
             this.store.set({ pendingImportSource: object });

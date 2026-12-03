@@ -8,16 +8,31 @@ ordinary sources in Import. Files chosen with the computer's file picker can als
 dataset is read again from disk with one click. Everything happens in the browser; nothing is sent anywhere but
 to the database you name yourself.
 
-In Import the sources are in groups in the left column: *Create sources* (see below), *Database sources* (External database, Database through the bridge
-and Neo4j), *API sources*, *Geodata sources* (Geodata source, Your own geodata source, Geodataportalen and Boundaries for maps) and more, with OpenCDE and Phone under
-*Common sources*. What you choose is shown in the middle. The forms that add a source have their help text above them, and
-the new source opens there once it is saved. The same form is shown as a dialog when it is opened from somewhere else, such
-as Neo4j from an OpenCDE server's card.
+## Sources and datasets
 
-## Create sources
+A **source** is where data is: a file on the computer, an API, a database, a geodata service, an OpenCDE server or the phone.
+A source holds datasets. A **dataset** is what you work with in the app: a table, a digital detailed or comprehensive plan, an
+IFC model, a federated model of several IFC files, a collection of documents or pictures. A dataset can thus consist of several
+files. A **place** is where the app keeps datasets, such as the browser or a folder on the computer; in Manage the places are at
+the top of the tree.
 
-The group *Create sources* at the top of Import makes new, empty datasets to build yourself. Nothing is fetched from the
-network.
+Import holds sources only, in groups in the left column: *Common sources* (Files, Paste, Web address, OpenCDE and Phone),
+*Database sources* (External database, Database through the bridge and Neo4j), *API sources*, *Geodata sources* (Geodata
+source, Your own geodata source, Geodataportalen and Boundaries for maps), *Added sources* and *Other sources* (Example data
+and Guides). What you choose is shown in the middle. The forms that add a source have their help text above them, and the new
+source opens there once it is saved. The same form is shown as a dialog when it is opened from somewhere else, such as Neo4j
+from an OpenCDE server's card.
+
+A new, empty dataset is no source and is therefore made in Manage with *New dataset* (see below). *Saved fetches*, the list of
+datasets that came from an API or through the bridge, is in Manage too, beside Flows and Library.
+
+## New dataset
+
+The button *New dataset* (the plus sign first in the toolbar above the tree in Manage, beside *New folder*) opens a menu of the
+forms for new, empty datasets to build yourself. Nothing is fetched from the network. The dataset goes into the folder that was
+chosen: the one folder checked in the tree, otherwise the folder of the dataset that is open, otherwise the top of Workspace. The
+form says where it goes. With an empty workspace the button is both above the tree and on the empty page. The old addresses
+(such as `#/inhamta/newtable`) and the commands in the palette open the forms in Manage.
 
 - *New building model*: an empty IFC model, see [cad-bim.md](cad-bim.md).
 - *New comprehensive plan* and *New detailed plan*: an empty digital plan to draw in the plan view, see
@@ -123,7 +138,7 @@ while the bridge is read-only and is otherwise approved one at a time, like SQL.
    statements need a bridge started with writing allowed and are approved one at a time in a dialog that shows
    the statement. For MongoDB the card is called **Own query** and takes a JSON command (see above).
 
-Imported datasets remember their source: *Update* in Manage, or *Saved fetches* in Import, fetches the table or
+Imported datasets remember their source: *Update* in Manage, or *Saved fetches* in Manage, fetches the table or
 query again and replays the recipe. Passwords are never stored with the dataset. They are kept in the session like other
 keys, and *Save encrypted* saves them with the passphrase together with the token; after a restart you unlock them, or open the
 source again, before the dataset is updated. *Disconnect* forgets the token and the passwords. The SQL tab in Analyse can run

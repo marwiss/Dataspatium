@@ -61,9 +61,10 @@ zeros (municipality codes, personal identity numbers) are kept as text. Give the
 
 The left column is headed Sources, as every mode names its column; it consists of groups that each fold in and out with the arrow in front of
 the heading, and the browser remembers which ones are folded. Everything you choose, also the forms that add a source, is
-shown in the middle with a help text above it.
+shown in the middle with a help text above it. Only sources are here, that is, what holds datasets; a new, empty dataset (New
+building model, New comprehensive plan, New detailed plan, New map layer and New table) is made in Manage with *New dataset*,
+see [kallor.md](kallor.md#new-dataset).
 
-- *Create sources*: New building model, New comprehensive plan, New detailed plan, New map layer and New table.
 - *Common sources*: Files, Paste, Web address, OpenCDE and Phone (pair the phone and receive what it collected, and Field
   collection, the form the phone fills in; see [insamling.md](insamling.md)).
 - *Database sources*: External database, Database through the bridge and Neo4j.
@@ -72,8 +73,11 @@ shown in the middle with a help text above it.
   enter), Geodataportalen and Boundaries for maps, with municipality and region boundaries for Sweden, Denmark, Norway and
   Finland that ship with the app.
 - *Added sources*: what you have added, each row with a remove button.
-- *Other sources*: Saved fetches, Example data (small open datasets that ship with the app, each with its origin and
-  licence, and a button that imports them all) and Guides.
+- *Other sources*: Example data (small open datasets that ship with the app, each with its origin and licence, and a button
+  that imports them all) and Guides.
+
+*Saved fetches*, the datasets that came from an API or through the bridge and are updated with one click, is in Manage beside
+Flows and Library.
 
 An empty workspace shows a link to Example data at the first start. Each source also has an address of its own, such as
 `#/inhamta/examples` for Example data, and is in the command palette (Ctrl+K).
@@ -85,7 +89,7 @@ and Lantmäteriet Direkt for those who have their own keys. In addition there ar
 agencies in Denmark, Norway, Finland and Iceland, the self-governing areas and Nordic Statistics; the country buttons above
 the list choose which countries' sources are shown. Browse or search for a table, choose variables, preview and fetch into a
 new dataset or add to an existing one. A fetched dataset remembers its query, so it can be fetched again from Manage when the
-source has been updated, and *Saved fetches* in Import updates such datasets with one click and replays their recipes.
+source has been updated, and *Saved fetches* in Manage updates such datasets with one click and replays their recipes.
 
 Databases: Access files are dropped on the surface like other files; databases on the computer (Access, Excel, SQL Server,
 SQLite, MySQL, MariaDB, PostgreSQL and ODBC sources) are reached through *Database through the bridge* and services over HTTP

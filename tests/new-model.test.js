@@ -3,7 +3,7 @@
 /**
  * Tests for Ny byggnadsmodell (OB-06 Schemaval för nya modeller): the settings take IFC4X3_ADD2 by default and refuse an unknown
  * schema, a file the wheel wrote becomes a model dataset with its project, site, building and storey, a file with schema errors is
- * not kept, and the form in Inhämta creates the model with the schema chosen. The wheel is stubbed (Pyodide never runs in the
+ * not kept, and the form under Ny datamängd in Hantera creates the model with the schema chosen. The wheel is stubbed (Pyodide never runs in the
  * suite); the IFC below is what python/dataspatium.py's _ifc_new_model wrote with IfcOpenShell 0.9.0.
  */
 (function () {
@@ -98,7 +98,7 @@
     return 'ok';
   });
 
-  test('new model: the form in Inhämta creates the model in the schema chosen and offers to open it', async (assert) => {
+  test('new model: the form under Ny datamängd creates the model in the schema chosen and offers to open it', async (assert) => {
     await withWheel({}, async (calls) => {
       const root = document.createElement('div');
       root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
@@ -106,10 +106,14 @@
       try {
         history.replaceState(null, '', location.pathname + location.search);
         const shell = await D.require('app').start(root);
-        shell.activate('inhamta');
-        const item = await waitFor(() => Array.from(root.querySelectorAll('.dm-list-item')).find((x) => x.textContent.includes(t('import.sources.newmodel'))), 5000, 'the source');
-        item.click();
-        const form = await waitFor(() => root.querySelector('[data-newmodel-form]'), 3000, 'the form');
+        await shell.activate('hantera');
+        // Ny datamängd in Hantera's tree toolbar opens a menu of the forms (a new dataset is no source).
+        const menu = await waitFor(() => root.querySelector('.dm-left [data-new-dataset] button'), 5000, 'Ny datamängd');
+        /** @type {HTMLElement} */ (menu).click();
+        const item = await waitFor(() => document.querySelector('.dm-menu [data-menu-item="newmodel"]'), 3000, 'the menu item');
+        assert.ok(item.textContent.includes(t('import.sources.newmodel')), 'named as before');
+        /** @type {HTMLElement} */ (item).click();
+        const form = await waitFor(() => root.querySelector('[data-newmodel-form]'), 8000, 'the form');
         const schema = /** @type {any} */ (form.querySelector('[data-newmodel="schema"]'));
         assert.equal(schema.value, 'IFC4X3_ADD2', 'the default is chosen');
         schema.value = 'IFC2X3'; schema.dispatchEvent(new Event('change'));

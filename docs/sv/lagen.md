@@ -40,11 +40,12 @@ samt via R: SPSS, Stata, SAS, PX, Parquet, RDS och RData (se
 [format.md](format.md)); R-formaten importeras i ett steg utan förhandsgranskning.
 
 Vänsterkolumnen har rubriken Källor i panelhuvudet, som i alla lägen. Grupperna fälls ut och
-in med pilen framför rubriken, och webbläsaren minns hur de stod. *Skapa källor*: Ny byggnadsmodell, Ny översiktsplan, Ny detaljplan, Nytt kartlager och Ny tabell.
+in med pilen framför rubriken, och webbläsaren minns hur de stod. Här ligger bara källor: en källa innehåller datamängder,
+och en ny, tom datamängd skapas i Hantera med *Ny datamängd*.
 *Vanliga källor*: Filer, Klistra in, Webbadress, OpenCDE och Mobilen. *Databaskällor*: Extern databas, Databas via bryggan
 och Neo4j. *API-källor*: Öppna API:er och API från fil. *Geodatakällor*: Geodatakälla, Egen geodatakälla, Geodataportalen och Gränser för kartor. *Tillagda
 källor*: det du lagt till, varje rad med en ta bort-knapp; från start ligger SCB:s och Boverkets öppna API:er där. *Övriga
-källor*: Sparade hämtningar, Exempeldata och Guider. Allt öppnas i mitten, också formulären som lägger till en källa, med
+källor*: Exempeldata och Guider. Allt öppnas i mitten, också formulären som lägger till en källa, med
 hjälptexten ovanför; samma formulär visas som dialog när det öppnas från ett annat läge eller ett kort. Varje källa har en
 egen adress (`#/inhamta/<källa>`, till exempel `#/inhamta/examples`) och ett kommando i paletten.
 
@@ -54,7 +55,7 @@ Naturvårdsregistret, Lantmäteriets geodatakatalog och Sveriges dataportal, sam
 som har nycklar, och därtill källor i Danmark, Norge, Finland, Island, Grönland, Färöarna och Åland samt Nordic
 Statistics. *Lägg till* flyttar en förinställning till Tillagda källor och öppnar den; tar du bort den där går den tillbaka
 till förteckningen och kan läggas till igen. Egna konfigurationer läggs till med *API från fil* och kan delas; en egen källa
-som tas bort raderas med sina sparade nycklar. *Sparade hämtningar* listar datamängderna som kommit
+som tas bort raderas med sina sparade nycklar. *Sparade hämtningar* i Hantera listar datamängderna som kommit
 från ett API och uppdaterar dem med ett klick, en i taget eller alla. Första gången appen ska kontakta internet
 för ett ändamål (API:er, webbadresser, GitHub, komponenter) frågar den om lov; svaret kan sparas. Se
 [api-konfiguration.md](api-konfiguration.md).

@@ -157,10 +157,12 @@
         const list = tools();
         for (const b of list) b.hidden = false;
         more.hidden = true;
-        const room = bar.clientWidth;
-        if (!room) return;
+        if (!bar.clientWidth) return;
         const gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
         const width = (el) => el.getBoundingClientRect().width;
+        // What else stands in the bar and is never moved (a menu button at its start) takes its room first.
+        const fixed = Array.from(bar.children).filter((el) => el !== more && !list.includes(/** @type {any} */ (el)));
+        const room = bar.clientWidth - fixed.reduce((sum, el) => sum + width(el) + gap, 0);
         let used = list.reduce((sum, b, i) => sum + width(b) + (i ? gap : 0), 0);
         if (used <= room + 0.5) return;
         more.hidden = false;

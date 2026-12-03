@@ -103,16 +103,18 @@
       return 'ok';
     });
 
-    test('lazy: a new plan, a new map layer and Mobilen in Inhämta wait for their groups, not for the importers', async (assert) => {
-      await shell.activate('inhamta');
+    test('lazy: a new plan and a new map layer in Hantera and Mobilen in Inhämta wait for their groups, not for the importers', async (assert) => {
+      await shell.activate('hantera');
       assert.ok(!D.groups.loaded('field') && !D.groups.loaded('recipes') && !D.has('data/field-collect') && !D.has('data/recipes'), 'neither the field nor the recipes yet');
       const t0 = performance.now();
-      click(await sourceButton('newplan'));
+      const hantera = shell.modes.get('hantera');
+      hantera.openPage('newplan');
       await waitFor(() => root.querySelector('.dm-center [data-newplan="name"]'), 8000, 'the form of a new plan');
       assert.ok(D.groups.loaded('plan') && D.groups.loaded('recipes') && D.has('data/plan-new'), 'the groups plan and recipes are loaded');
       const plan = Math.round(performance.now() - t0);
-      click(await sourceButton('newlayer'));
+      hantera.openPage('newlayer');
       await waitFor(() => root.querySelector('.dm-center [data-newlayer-form]'), 8000, 'the form of a new map layer');
+      await shell.activate('inhamta');
       click(await sourceButton('mobile'));
       await waitFor(() => root.querySelector('.dm-center [data-mobile-tab]'), 8000, 'Mobilen');
       assert.ok(D.groups.loaded('field') && D.has('ui/field/mobile-source'), 'the group field is loaded');
@@ -255,15 +257,15 @@
       return times.join(', ');
     }, 45000);
 
-    test('lazy: Inhämta lists a dataset from an API among the saved fetches without the families', async (assert) => {
+    test('lazy: Hantera lists a dataset from an API among the saved fetches without the families', async (assert) => {
       await connectors.importJson(JSON.stringify(CONNECTOR));
       const meta = await datasets.create({ name: 'Lat hämtning', columns: [{ name: 'kommun', type: 'text', label: 'kommun' }, { name: 'folk', type: 'integer', label: 'folk' }], rows: [['Stockholm', 100], ['Malmö', 50]],
         source: { kind: 'api', connectorId: CONNECTOR.id, connectorName: CONNECTOR.name, endpointId: 'rows', endpointName: 'Rader', params: {}, rows: 2 }, importOptions: { decimal: 'point' } });
       created.push(meta.id); apiId = meta.id;
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 3000, 'the dataset in the store');
       const t0 = performance.now();
-      await shell.activate('inhamta');
-      const item = await waitFor(() => Array.from(root.querySelectorAll('.dm-left .dm-list-item')).find((b) => b.textContent.includes(t('api.saved.title'))), 5000, 'the saved fetches');
+      await shell.activate('hantera');
+      const item = await waitFor(() => root.querySelector('.dm-left .dm-list-item[data-id="__saved"]'), 5000, 'the saved fetches');
       /** @type {HTMLElement} */ (item).click();
       const row = await waitFor(() => Array.from(root.querySelectorAll('.dm-center tbody tr')).find((tr) => tr.textContent.includes('Lat hämtning')), 5000, 'the dataset listed');
       assert.ok(row.querySelector(`dm-button[label="${t('api.saved.update')}"]`), 'with its update');
@@ -407,14 +409,19 @@
     test('lazy: each source of Inhämta opens its view in the workspace, loading the groups it needs', async (assert) => {
       await shell.activate('inhamta');
       const seen = [];
-      for (const [id, sel] of [['newmodel', '[data-newmodel-form] [data-newmodel-party]'], ['opencde', '[data-source-form="opencde"] [data-family-form="opencde"]'], ['neo4j', '[data-source-form="neo4j"]'], ['database', '[data-source-form="database"]'], ['geodata', '[data-source-form="geodata"]'], ['owngeodata', '[data-source-form="owngeodata"] [data-family-field="baseUrl"]'], ['apifile', '[data-source-form="apifile"]'], ['boundaries', '[data-source-form="boundaries"]'], ['url', 'input'], ['file', 'dm-dropzone']]) {
+      for (const [id, sel] of [['opencde', '[data-source-form="opencde"] [data-family-form="opencde"]'], ['neo4j', '[data-source-form="neo4j"]'], ['database', '[data-source-form="database"]'], ['geodata', '[data-source-form="geodata"]'], ['owngeodata', '[data-source-form="owngeodata"] [data-family-field="baseUrl"]'], ['apifile', '[data-source-form="apifile"]'], ['boundaries', '[data-source-form="boundaries"]'], ['url', 'input'], ['file', 'dm-dropzone']]) {
         click(await sourceButton(id));
         await waitFor(() => root.querySelector('.dm-center ' + sel), 15000, 'the view of ' + id);
         seen.push(id);
       }
-      assert.equal(seen.length, 10);
+      assert.equal(seen.length, 9);
+      // Ny byggnadsmodell is a form of Ny datamängd in Hantera, which loads its group the same way.
+      await shell.activate('hantera');
+      shell.modes.get('hantera').openPage('newmodel');
+      await waitFor(() => root.querySelector('.dm-center [data-newmodel-form] [data-newmodel-party]'), 15000, 'the form of a new model');
       assert.ok(D.groups.loaded('model-new'), 'Ny modell loaded its group');
-      return seen.join(', ');
+      await shell.activate('inhamta');
+      return seen.join(', ') + ', newmodel';
     }, 120000);
 
     test('lazy: the engines load on their first use, and the status bar follows them from then', async (assert) => {

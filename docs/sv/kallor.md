@@ -7,15 +7,31 @@ lokal brygga, och **databastjänster över HTTP** (PostgREST, OData, GraphQL med
 Inhämta. Filer som valts med datorns filväljare kan dessutom **länkas**, så att datamängden läses in igen från
 disken med ett klick. Allt sker i webbläsaren; inget skickas någon annanstans än till den databas du själv anger.
 
-I Inhämta ligger källorna i grupper i vänsterkolumnen: *Skapa källor* (se nedan), *Databaskällor* (Extern databas, Databas via bryggan och Neo4j),
-*API-källor*, *Geodatakällor* (Geodatakälla, Egen geodatakälla, Geodataportalen och Gränser för kartor) med flera, och OpenCDE och Mobilen under *Vanliga
-källor*. Det du väljer visas i mitten. Formulären som lägger till en källa har sin hjälptext ovanför, och den nya källan
-öppnas där när den är sparad. Samma formulär visas som dialog när det öppnas från ett annat ställe, till exempel Neo4j
-från en OpenCDE-servers kort.
+## Källor och datamängder
 
-## Skapa källor
+En **källa** är där data finns: en fil på datorn, ett API, en databas, en geodatatjänst, en OpenCDE-server eller telefonen.
+En källa innehåller datamängder. En **datamängd** är det du arbetar med i appen: en tabell, en digital detaljplan eller
+översiktsplan, en IFC-modell, en federerad modell av flera IFC-filer, en dokument- eller bildsamling. En datamängd kan
+alltså bestå av flera filer. En **plats** är där appen sparar datamängderna, till exempel webbläsaren eller en mapp på
+datorn; i Hantera visas platserna överst i trädet.
 
-Gruppen *Skapa källor* överst i Inhämta gör nya, tomma datamängder att bygga själv. Inget hämtas från nätet.
+I Inhämta ligger bara källorna, i grupper i vänsterkolumnen: *Vanliga källor* (Filer, Klistra in, Webbadress, OpenCDE och
+Mobilen), *Databaskällor* (Extern databas, Databas via bryggan och Neo4j), *API-källor*, *Geodatakällor* (Geodatakälla, Egen
+geodatakälla, Geodataportalen och Gränser för kartor), *Tillagda källor* och *Övriga källor* (Exempeldata och Guider). Det du
+väljer visas i mitten. Formulären som lägger till en källa har sin hjälptext ovanför, och den nya källan öppnas där när den
+är sparad. Samma formulär visas som dialog när det öppnas från ett annat ställe, till exempel Neo4j från en OpenCDE-servers
+kort.
+
+En ny, tom datamängd är ingen källa och skapas därför i Hantera med *Ny datamängd* (se nedan). *Sparade hämtningar*, listan
+över datamängder som kommit från ett API eller genom bryggan, ligger också i Hantera, bredvid Flöden och Bibliotek.
+
+## Ny datamängd
+
+Knappen *Ny datamängd* (plustecknet först i verktygsraden ovanför trädet i Hantera, bredvid *Ny mapp*) öppnar en meny med
+formulären för nya, tomma datamängder att bygga själv. Inget hämtas från nätet. Datamängden hamnar i mappen som var vald:
+den enda mapp som är bockad i trädet, annars mappen där den öppna datamängden ligger, annars överst i Arbetsyta. Formuläret
+säger var den hamnar. Med en tom arbetsyta finns knappen både ovanför trädet och på den tomma sidan. De gamla adresserna
+(till exempel `#/inhamta/newtable`) och kommandona i paletten öppnar formulären i Hantera.
 
 - *Ny byggnadsmodell*: en tom IFC-modell, se [cad-bim.md](cad-bim.md).
 - *Ny översiktsplan* och *Ny detaljplan*: en tom digital plan att rita i planvyn, se [planer.md](planer.md#en-ny-översiktsplan)
@@ -120,7 +136,7 @@ skrivskyddad och godkänns annars en i taget, som SQL.
    kräver att bryggan startats med skrivning tillåten och godkänns en i taget i en dialog som visar satsen. För MongoDB heter
    kortet **Egen fråga** och tar ett JSON-kommando (se ovan).
 
-Importerade datamängder minns källan: *Uppdatera* i Hantera, eller *Sparade hämtningar* i Inhämta, hämtar om
+Importerade datamängder minns källan: *Uppdatera* i Hantera, eller *Sparade hämtningar* i Hantera, hämtar om
 tabellen eller frågan och spelar upp receptet. Lösenord sparas aldrig med datamängden. De hålls i sessionen som andra
 nycklar, och *Spara krypterat* sparar dem med lösenfrasen tillsammans med token; efter en omstart låser du upp dem, eller öppnar
 källan igen, innan datamängden uppdateras. *Koppla från* glömmer token och lösenorden. Fliken SQL i Analysera kan köra direkt mot

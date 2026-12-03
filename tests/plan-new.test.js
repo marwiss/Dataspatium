@@ -78,7 +78,7 @@
     return 'ok';
   });
 
-  test('plan new: the form in Inhämta creates the plan and opens it in Bearbeta with the AI panel and the description', async (assert) => {
+  test('plan new: the form under Ny datamängd creates the plan and opens it in Bearbeta with the AI panel and the description', async (assert) => {
     if (typeof document === 'undefined') return 'ok';
     const root = document.createElement('div');
     root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
@@ -86,10 +86,13 @@
     try {
       history.replaceState(null, '', location.pathname + location.search);
       const shell = await D.require('app').start(root);
-      shell.activate('inhamta');
-      const item = await waitFor(() => Array.from(root.querySelectorAll('.dm-list-item')).find((x) => x.textContent.includes(t('import.sources.newplan'))), 5000, 'the source');
-      /** @type {any} */ (item).click();
-      const form = await waitFor(() => root.querySelector('[data-newplan-form]'), 3000, 'the form');
+      // The palette's command for the form (a new dataset is Hantera's), as a person would find it.
+      await shell.activate('inhamta');
+      const cmd = (await shell.palette.collect()).find((c) => c.id === 'newdataset:newplan');
+      assert.ok(cmd && cmd.label === t('import.sources.newplan'), 'the command keeps its name');
+      cmd.run();
+      const form = await waitFor(() => root.querySelector('[data-newplan-form]'), 8000, 'the form');
+      assert.equal(shell.store.get().mode, 'hantera', 'opened in Hantera');
       assert.equal(/** @type {any} */ (form.querySelector('[data-newplan="crs"]')).value, 'EPSG:3006', 'SWEREF 99 TM by default');
       const kommun = /** @type {any} */ (await waitFor(() => { const el = /** @type {any} */ (root.querySelector('[data-newplan="kommun"]')); return el && el.options && el.options.length > 100 ? el : null; }, 5000, 'the municipalities'));
       kommun.value = '1880'; kommun.dispatchEvent(new Event('change'));

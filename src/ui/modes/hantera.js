@@ -7,55 +7,120 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/hantera', ['ui/base', 'data/watches', 'platform/storage/folder', 'ui/share/bundle', 'ui/batch-actions', 'ui/settings/network', 'data/kinds', 'ui/settings/tier', 'platform/tier', 'api/connectors'], (base, watches, folder, share, batch, settings, kinds, tierUi, tier, connectors) => {
+  D.define('ui/modes/hantera', ['ui/base', 'data/watches', 'platform/storage/folder', 'ui/share/bundle', 'ui/batch-actions', 'ui/settings/network', 'data/kinds', 'ui/settings/tier', 'platform/tier', 'api/connectors', 'ui/datasets/new-dataset', 'ui/datasets/saved-fetches'], (base, watches, folder, share, batch, settings, kinds, tierUi, tier, connectors, newDataset, savedFetches) => {
     const { h, t, i18n, replace } = base;
     /** api/runner, which loads with the group 'families' (src/boot.js) the first time a dataset is fetched again from here. */
     const runnerOf = () => D.ensure(['families'], () => D.require('api/runner'));
     const WORKSPACE = '__workspace';
     const FLOWS = '__flows';
     const LIBRARY = '__library';
+    /** Sparade hämtningar: the datasets from an API or the bridge, updated with one click (ui/datasets/saved-fetches). */
+    const SAVED = '__saved';
 
     function createMode(ctx) {
       const { ui, services, store, shell } = ctx;
       let slots = null; let tab = 'overview'; let unsubscribe = null; let unsubFolder = null;
       /** @type {any} */ let flowsUi = null; let libraryUi = null;
+      /** The forms of Ny datamängd and the page Sparade hämtningar, made at first use and kept while the mode lives. */
+      /** @type {any} */ let newUi = null; /** @type {any} */ let savedUi = null;
+      /** The folder the next form drawn takes, set when it was opened. @type {string|null} */
+      let pendingFolder = null;
+
+      /**
+       * A page asked for from elsewhere (Inhämta's old links #/inhamta/newtable and #/inhamta/saved, the palette): {page} is the id
+       * of a form of Ny datamängd or 'saved'.
+       */
+      function consumePending(state) {
+        const p = state.pendingManage;
+        store.set({ pendingManage: null });
+        if (!p || !p.page) return;
+        if (p.page === 'saved') store.set({ selectedId: SAVED });
+        else openNew(p.page, folderHere());
+      }
 
       function activate(s) {
         slots = s;
-        unsubscribe = store.subscribe((state, changed) => { if (changed.includes('datasets') || changed.includes('selectedId') || changed.includes('selectedIds') || (changed.includes('flowsTab') && state.flowsTab)) render(); });
+        if (store.get().pendingManage) consumePending(store.get());
+        unsubscribe = store.subscribe((state, changed) => {
+          if (changed.includes('pendingManage') && state.pendingManage) { consumePending(state); return; }
+          // The dataset a form of Ny datamängd just made is chosen by the shell; the form stays, with its buttons for what comes next.
+          if (changed.includes('selectedId') && newUi && newDataset.idOfPage(shownId) && state.selectedId !== shownId && newUi.claims(state.selectedId)) { store.set({ selectedId: shownId }); return; }
+          if (changed.includes('datasets') || changed.includes('selectedId') || changed.includes('selectedIds') || (changed.includes('flowsTab') && state.flowsTab)) render();
+        });
         // Re-render the workspace view when the portable folder finishes an automatic save.
         unsubFolder = services.workspace.onFolder((status) => { if (slots && !status.busy && store.get().selectedId === WORKSPACE) render(); });
         render();
         // The importers (the group 'import') on idle time, for the first file chosen or dropped.
         services.importer.loadAhead();
       }
-      function deactivate() { slots = null; if (libraryUi) { libraryUi.destroy(); libraryUi = null; } if (unsubscribe) unsubscribe(); if (unsubFolder) unsubFolder(); if (flowsUi) { flowsUi.destroy(); flowsUi = null; } }
+      function deactivate() {
+        slots = null;
+        if (libraryUi) { libraryUi.destroy(); libraryUi = null; }
+        if (unsubscribe) unsubscribe();
+        if (unsubFolder) unsubFolder();
+        if (flowsUi) { flowsUi.destroy(); flowsUi = null; }
+        if (newUi) newUi.destroy();
+        if (savedUi) savedUi.destroy();
+      }
+
+      /**
+       * The folder a new dataset goes into: the one folder checked, else the folder of the dataset that is open, else the top.
+       * @returns {string}
+       */
+      function folderHere() {
+        const state = store.get();
+        const checked = ui.datasetList.checkedFolders(state.datasets, state.selectedIds || []);
+        if (checked.length === 1) return checked[0];
+        const open = state.datasets.find((d) => d.id === state.selectedId);
+        return open ? open.folder || '' : '';
+      }
+      /** Open a form of Ny datamängd as Hantera's page. @param {string} id @param {string} where the folder */
+      function openNew(id, where) {
+        if (!newUi) newUi = newDataset.create(ctx);
+        pendingFolder = where;
+        store.set({ selectedId: newDataset.pageOf(id) });
+      }
+      /** The menu Ny datamängd: the forms the tier shows. */
+      function newMenu() {
+        const btn = /** @type {any} */ (h('dm-menu-button', { label: t('newdataset.button'), icon: 'plus', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('newdataset.button.tip'), 'data-new-dataset': '' }));
+        btn.items = () => newDataset.menuItems((id) => openNew(id, folderHere()));
+        btn.addEventListener('pointerenter', () => { for (const it of newDataset.shownItems()) newDataset.loadAhead(it.id); }, { once: true });
+        return btn;
+      }
 
       /** Counts the drawings, so that a dataset's page whose drawing waited does not cover what was chosen after it. */
       let drawn = 0;
+      /** The page drawn last (a form's page, a dataset's id …). @type {string|null} */
+      let shownId = null;
       function render() {
         if (!slots) return;
         const my = ++drawn;
         const state = store.get();
+        shownId = state.selectedId;
         const selectedIds = state.selectedIds || [];
         ui.datasetList.render(slots.left, {
           datasets: state.datasets, selectedId: state.selectedId, onSelect: (id) => store.set({ selectedId: id }),
           // The tree's place and Arbetsyta open the workspace's page (storage, backup, the portable folder).
           workspaceId: WORKSPACE,
-          extra: [{ id: FLOWS, label: t('flows.title'), icon: 'play', sub: t('flows.sub') }, { id: LIBRARY, label: t('library.title'), icon: 'book-open', sub: t('library.sub') }],
+          extra: [{ id: SAVED, label: t('api.saved.title'), icon: 'refresh-cw', sub: t('api.saved.hint', { n: savedFetches.datasetsOf(state.datasets).length }) }, { id: FLOWS, label: t('flows.title'), icon: 'play', sub: t('flows.sub') }, { id: LIBRARY, label: t('library.title'), icon: 'book-open', sub: t('library.sub') }],
           // Several datasets at once: check boxes, the batch actions, and the folders changed here alone: the tools above the tree,
           // their keys and the snabbmeny, and drag and drop into folders.
           multi: true, selectedIds, onToggle: (ids) => store.set({ selectedIds: ids }),
           onMove: (ids, path) => batch.move(ctx, ids, path), actions: batch.treeActions(ctx),
+          // Ny datamängd beside Ny mapp: the forms that make an empty dataset in the folder chosen.
+          lead: newMenu(),
           tools: selectedIds.length ? [
             ui.button({ label: t('datasets.batch.button', { n: selectedIds.length }), icon: 'list-checks', variant: 'primary', 'data-course': 'batch', onClick: () => batch.open(ctx, selectedIds) }),
             ui.button({ label: t('datasets.batch.clear'), variant: 'ghost', size: 'sm', onClick: () => store.set({ selectedIds: [] }) }),
           ] : [],
         });
         const selected = state.datasets.find((d) => d.id === state.selectedId);
+        const newId = newDataset.idOfPage(state.selectedId);
         if (state.selectedId !== FLOWS && flowsUi) { flowsUi.destroy(); flowsUi = null; }
         if (state.selectedId !== LIBRARY && libraryUi) { libraryUi.destroy(); libraryUi = null; }
-        if (state.selectedId === LIBRARY) renderLibrary();
+        if (newId) renderNew(newId);
+        else if (state.selectedId === SAVED) { if (!savedUi) savedUi = savedFetches.create(ctx); savedUi.render({ center: slots.center, right: slots.right }); }
+        else if (state.selectedId === LIBRARY) renderLibrary();
         else if (state.selectedId === FLOWS) renderFlows();
         else if (state.selectedId === WORKSPACE) { renderWorkspace(); renderWorkspaceInspector(); }
         else if (selected) {
@@ -66,6 +131,13 @@
         else { renderEmpty(); replace(slots.right, h('p', { class: 'dm-help', text: t('mode.hantera.desc') })); }
       }
 
+      /** A form of Ny datamängd; one the tier hides gives way to the empty page. @param {string} id */
+      function renderNew(id) {
+        if (!newUi) newUi = newDataset.create(ctx);
+        const options = pendingFolder === null ? {} : { folder: pendingFolder };
+        pendingFolder = null;
+        if (!newUi.render(id, { center: slots.center, right: slots.right }, options)) { renderEmpty(); replace(slots.right, h('p', { class: 'dm-help', text: t('mode.hantera.desc') })); }
+      }
       /** The library (ui/library/library-view), drawn once its group 'library' (src/boot.js) has loaded. */
       function renderLibrary() {
         if (!D.groups.loaded('library')) {
@@ -95,6 +167,8 @@
         }
         replace(slots.center, h('dm-empty-state', { icon: 'database', heading: t('datasets.empty'), text: t('datasets.empty.hint') },
           ui.button({ label: t('mode.inhamta'), icon: 'download', variant: 'primary', onClick: () => shell.activate('inhamta') }),
+          // Or make an empty one here (Ny datamängd).
+          Object.assign(h('dm-menu-button', { label: t('newdataset.button'), icon: 'plus', title: t('newdataset.button.tip'), 'data-new-dataset-empty': '' }), { items: () => newDataset.menuItems((id) => openNew(id, '')) }),
           // The examples are a source of Inhämta (F128 a): the button opens it, where each example says what it is and its licence.
           ui.button({ label: t('presets.try'), icon: 'sparkles', title: t('presets.try.hint'), 'data-try-examples': '', onClick: () => { store.set({ pendingImportSource: 'examples' }); shell.activate('inhamta'); } }),
           ui.button({ label: t('datasets.storage.title'), icon: 'hard-drive', onClick: () => store.set({ selectedId: WORKSPACE }) })));
@@ -567,13 +641,24 @@
         replace(slots.right, h('h4', { text: t('datasets.storage.place') }), place, h('p', { class: 'dm-help', text: where.text }), h('h4', { text: t('env.title') }), kv);
       }
 
-      // Command palette: re-fetch API datasets (sharing lives in Dela).
-      if (ctx.palette) {
-        ctx.palette.register(() => (apiDatasets().length ? [{ id: 'api:refresh', label: t('api.refresh.all', { n: apiDatasets().length }), group: t('palette.group.actions'), icon: 'refresh-cw', run: () => refreshAllApi() }] : []));
+      /** A page of Hantera asked for by a command or a link, in this mode or from another one. @param {string} page */
+      function openPage(page) {
+        if (store.get().mode !== 'hantera' || !slots) { store.set({ pendingManage: { page, at: Date.now() } }); shell.activate('hantera'); return; }
+        if (page === 'saved') store.set({ selectedId: SAVED }); else openNew(page, folderHere());
       }
 
-      return { id: 'hantera', activate, deactivate };
+      // Command palette: re-fetch API datasets (sharing lives in Dela), the forms of Ny datamängd and Sparade hämtningar (actions of
+      // Hantera, not sources: source:<id> is Inhämta's).
+      if (ctx.palette) {
+        ctx.palette.register(() => (apiDatasets().length ? [{ id: 'api:refresh', label: t('api.refresh.all', { n: apiDatasets().length }), group: t('palette.group.actions'), icon: 'refresh-cw', run: () => refreshAllApi() }] : []));
+        ctx.palette.register(() => newDataset.shownItems().map((it) => ({
+          id: 'newdataset:' + it.id, label: t(it.label), hint: t(it.sub), group: t('palette.group.actions'), icon: it.icon, keywords: [t('mode.hantera'), t('newdataset.button')],
+          run: () => openPage(it.id),
+        })).concat([{ id: 'hantera:saved', label: t('api.saved.title'), hint: t('api.saved.hint', { n: apiDatasets().length }), group: t('palette.group.actions'), icon: 'refresh-cw', keywords: [t('mode.hantera')], run: () => openPage('saved') }]));
+      }
+
+      return { id: 'hantera', activate, deactivate, openPage };
     }
-    return { createMode, WORKSPACE };
+    return { createMode, WORKSPACE, SAVED };
   });
 })();

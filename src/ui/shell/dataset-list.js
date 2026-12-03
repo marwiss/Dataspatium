@@ -532,7 +532,10 @@
         items.push(row);
       }
       if (state.overflow) { state.overflow.disconnect(); state.overflow = null; }
+      // `lead` (Hantera's Ny datamängd) stands first in the toolbar; with an empty tree it stands alone, so that the first dataset
+      // can be made from here too.
       if (actions && anything) items.push(toolbar());
+      else if (options.lead) items.push(h('div', { class: 'dm-tree-toolbar', role: 'group', 'aria-label': t('datasets.tree.tools') }, options.lead));
       if (actions && state.moving) items.push(movePicker());
 
       function toolbar() {
@@ -545,6 +548,7 @@
         });
         const more = /** @type {any} */ (h('dm-menu-button', { label: t('common.more'), icon: 'more-horizontal', 'icon-only': true, size: 'sm', variant: 'ghost', class: 'dm-tree-more', hidden: true }));
         const bar = h('div', { class: 'dm-tree-toolbar', role: 'group', 'aria-label': t('datasets.tree.tools') },
+          options.lead || null,
           tool('newfolder', 'folder-plus', t('datasets.tree.newfolder'), t('datasets.tree.newfolder.tip', { folder: where(targetOf(units(), byId, current)) }), true, () => doNewFolder(targetOf(units(), byId, current))),
           tool('rename', 'pencil', t('common.rename'), t('datasets.tree.rename.tip'), n === 1, () => doRename(targets(null))),
           tool('cut', 'scissors', t('datasets.tree.cut'), t('datasets.tree.cut.tip'), n > 0, () => doClip('cut', targets(null))),
@@ -866,8 +870,13 @@
      * @param {any[]} list all datasets @param {string[]} ids @returns {{ids: string[], folders: string[]}}
      */
     const selectionUnits = (list, ids) => unitsOf(buildTree(list, folders.list()), new Set(ids), markedFolders);
+    /**
+     * The folders checked whole in the tree, outermost first (Ny datamängd puts the new dataset in the one folder checked).
+     * @param {any[]} [list] all datasets (the store's) @param {string[]} [ids] the checked datasets @returns {string[]}
+     */
+    const checkedFolders = (list, ids) => (list ? selectionUnits(list, ids || []).folders : Array.from(markedFolders).filter((p) => !Array.from(markedFolders).some((q) => q !== p && within(p, q))));
 
-    const api = { render, buildTree, sortDatasets, kindIcon, kindSummary, SORTS, folders, clip, folderState, unitsOf, selectionUnits, targetOf, contents, findNode, withDefaults, PLACE, WORKSPACE_NODE, TRASH_NODE };
+    const api = { render, buildTree, sortDatasets, kindIcon, kindSummary, SORTS, folders, clip, folderState, unitsOf, selectionUnits, checkedFolders, targetOf, contents, findNode, withDefaults, PLACE, WORKSPACE_NODE, TRASH_NODE };
     /**
      * The same list with defaults that every render gets unless it gives its own (the shell: check boxes, tools and moves).
      * @param {() => Record<string, any>} defaults

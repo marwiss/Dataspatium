@@ -91,7 +91,7 @@ En karta med flera lager som ska sparas, för dashboards och publicering, gör d
 
 ## Ett nytt kartlager
 
-*Nytt kartlager* bland källorna i Inhämta (under *Skapa källor*) skapar ett tomt lager att rita i. Formuläret har:
+*Nytt kartlager* under *Ny datamängd* i Hantera skapar ett tomt lager att rita i. Formuläret har:
 
 - namnet;
 - geometrin: punkter, linjer eller ytor. Ett lager har en sorts geometri;

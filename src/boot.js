@@ -258,6 +258,8 @@
     'src/ui/settings/network-card.js',
     'src/ui/settings/tier-card.js',
     'src/ui/import/source-forms.js',
+    'src/ui/datasets/new-dataset.js',
+    'src/ui/datasets/saved-fetches.js',
     'src/ui/modes/inhamta.js',
     'src/ui/modes/hantera.js',
     'src/app.js',

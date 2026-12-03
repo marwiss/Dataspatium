@@ -60,9 +60,10 @@ nollor (kommunkoder, personnummer) behålls som text. Ge datamängden ett namn o
 
 Vänsterkolumnen har rubriken Källor, som varje läge har sin; den består av grupper som var och en fälls ut och in med pilen framför
 rubriken, och webbläsaren kommer ihåg vilka som är infällda. Allt du väljer, också formulären som lägger till en källa,
-visas i mitten med en hjälptext ovanför.
+visas i mitten med en hjälptext ovanför. Här ligger bara källor, alltså det som innehåller datamängder; en ny, tom datamängd
+(Ny byggnadsmodell, Ny översiktsplan, Ny detaljplan, Nytt kartlager och Ny tabell) skapas i Hantera med *Ny datamängd*, se
+[kallor.md](kallor.md#ny-datamängd).
 
-- *Skapa källor*: Ny byggnadsmodell, Ny översiktsplan, Ny detaljplan, Nytt kartlager och Ny tabell.
 - *Vanliga källor*: Filer, Klistra in, Webbadress, OpenCDE och Mobilen (para telefonen och ta emot det den samlat in, och
   Insamling i fält, formuläret som telefonen fyller i; se [insamling.md](insamling.md)).
 - *Databaskällor*: Extern databas, Databas via bryggan och Neo4j.
@@ -71,8 +72,11 @@ visas i mitten med en hjälptext ovanför.
   Geodataportalen och Gränser för kartor, med kommun- och regiongränser för Sverige, Danmark, Norge och Finland som följer
   med appen.
 - *Tillagda källor*: det du har lagt till, varje rad med en ta bort-knapp.
-- *Övriga källor*: Sparade hämtningar, Exempeldata (små öppna datamängder som följer med appen, var och en med ursprung och
-  licens, och en knapp som importerar alla) och Guider.
+- *Övriga källor*: Exempeldata (små öppna datamängder som följer med appen, var och en med ursprung och licens, och en knapp
+  som importerar alla) och Guider.
+
+*Sparade hämtningar*, datamängderna som kommit från ett API eller genom bryggan och som uppdateras med ett klick, ligger i
+Hantera bredvid Flöden och Bibliotek.
 
 En tom arbetsyta visar vid första starten en länk till Exempeldata. Varje källa har också en egen adress, till exempel
 `#/inhamta/examples` för Exempeldata, och finns i kommandopaletten (Ctrl+K).

@@ -39,12 +39,6 @@
      * person has added. A new source is one more post here and a branch in renderCenter.
      */
     const GROUPS = [
-      { id: 'create', label: 'import.sources.create', items: [
-        { id: 'newmodel', icon: 'box', label: 'import.sources.newmodel', sub: 'import.sources.newmodel.hint', feature: 'source:newmodel' },
-        { id: 'newplan', icon: 'layers', label: 'import.sources.newplan', sub: 'import.sources.newplan.hint' },
-        { id: 'newdetailplan', icon: 'grid-2x2', label: 'import.sources.newdetailplan', sub: 'import.sources.newdetailplan.hint' },
-        { id: 'newlayer', icon: 'map', label: 'import.sources.newlayer', sub: 'import.sources.newlayer.hint', feature: 'source:newlayer' },
-        { id: 'newtable', icon: 'table', label: 'import.sources.newtable', sub: 'import.sources.newtable.hint' }] },
       { id: 'common', label: 'import.sources.common', items: [
         { id: 'file', icon: 'folder-open', label: 'import.sources.files', sub: 'import.sources.files.hint' },
         { id: 'paste', icon: 'clipboard-paste', label: 'import.sources.paste', sub: 'import.sources.paste.hint' },
@@ -65,12 +59,16 @@
         { id: 'boundaries', icon: 'grid-2x2', label: 'presets.geo.label', sub: 'import.sources.boundaries.hint' }] },
       { id: 'added', label: 'import.sources.added', items: [] },
       { id: 'other', label: 'import.sources.other', items: [
-        { id: 'saved', icon: 'refresh-cw', label: 'api.saved.title', sub: 'api.saved.hint' },
         { id: 'examples', icon: 'sparkles', label: 'examples.title', sub: 'examples.hint' },
         { id: 'guides', icon: 'graduation-cap', label: 'guides.title', sub: 'guides.hint' }] },
     ];
     /** Deep links to sources that moved: Insamling i fält is a part of Mobilen, Databaskälla is Extern databas. */
     const MOVED = { field: 'mobile', family: 'database' };
+    /**
+     * Deep links to what is no source and moved to Hantera (a source holds datasets): the forms that make
+     * a new dataset (ui/datasets/new-dataset) and the saved fetches, a list of datasets already in the workspace.
+     */
+    const TO_HANTERA = ['newmodel', 'newplan', 'newdetailplan', 'newlayer', 'newtable', 'saved'];
     /** The sources whose form adds a source of a family (ui/api/family-dialog), with the form's options and its lead. */
     const FAMILY_FORMS = {
       database: { options: { group: 'databases' }, lead: 'families.database.lead' },
@@ -144,13 +142,11 @@
         slots = s;
         unsubConnectors = connectors.subscribe(reloadConnectors);
         unsubBridge = bridge.subscribe(() => { reloadConnectors(); });
-        // The saved fetches follow the datasets (count in the source list, rows and times in the view).
+        // Exempeldata marks what the workspace already has.
         unsubStore = store.subscribe((state, changed) => {
           if (changed.includes('pendingSource') && state.pendingSource && slots) { consumePendingSource(state); return; }
           if (changed.includes('pendingImportSource') && state.pendingImportSource && slots) { consumeRoute(state); return; }
           if (!changed.includes('datasets') || !slots) return;
-          renderLeft();
-          if (source === 'saved') renderSaved();
           if (source === 'examples' && examplesUi) examplesUi.render(slots.center);
         });
         if (store.get().pendingImportSource) consumeRoute(store.get());
@@ -181,6 +177,8 @@
        * @param {string} id @returns {boolean} false when there is no such source, or the tier hides it
        */
       function openSource(id) {
+        // A new dataset and the saved fetches are Hantera's pages; their old links and commands open them there.
+        if (TO_HANTERA.includes(id)) { store.set({ pendingManage: { page: id, at: Date.now() } }); shell.activate('hantera'); return true; }
         const wanted = MOVED[id] || id;
         if (!itemOf(wanted) || !shownItem(itemOf(wanted))) return false;
         if (id === 'field') mobileTab = 'field';
@@ -225,7 +223,7 @@
       /** @param {any} item a post of GROUPS */
       const shownItem = (item) => !item.feature || tier.shows(item.feature);
       /** The line under a source's name. @param {any} item */
-      const subOf = (item) => (item.id === 'saved' ? t(item.sub, { n: apiDatasets().length }) : t(item.sub));
+      const subOf = (item) => t(item.sub);
       function sourceNode(item) {
         const id = item.id;
         return { id, label: t(item.label), sub: subOf(item), icon: item.icon, mainAttrs: { 'data-source': id, 'data-course': id === 'examples' ? 'example' : null, onpointerenter: () => loadAhead(id), onfocus: () => loadAhead(id) } };
@@ -369,15 +367,14 @@
       }
       /**
        * The scripts a source's view needs, loaded ahead when the pointer or the focus reaches its item: the views of the sources
-       * (the group 'sources', with the families it needs) for an API source, the forms that add one, the bridge and the guides, the
-       * families for the saved fetches, the group recipes (with plan) for a new plan (either kind), the group model-new for a new model, the group field for a new table or
-       * map layer, and the groups dela and field (the panel for devices) for Mobilen
-       * (src/boot.js). Loading them asks nothing and sends nothing to a source.
+       * (the group 'sources', with the families it needs) for an API source, the forms that add one, the bridge and the guides, and
+       * the groups dela and field (the panel for devices) for Mobilen (src/boot.js). Loading them asks nothing and sends nothing to a
+       * source.
        * @param {string} id
        */
       function loadAhead(id) {
         const sources = id.startsWith('api:') || id.startsWith('bridge') || id === 'guides' || id === 'geoportal' || !!FAMILY_FORMS[id];
-        const wanted = sources ? D.ensure(['sources']) : id === 'saved' ? D.ensure(['families']) : id === 'newplan' || id === 'newdetailplan' ? D.ensure(['recipes']) : id === 'newmodel' ? D.ensure(['model-new']) : id === 'newlayer' || id === 'newtable' ? D.ensure(['field']) : id === 'mobile' ? D.ensure(['dela', 'field']) : null;
+        const wanted = sources ? D.ensure(['sources']) : id === 'mobile' ? D.ensure(['dela', 'field']) : null;
         if (wanted) wanted.catch((err) => D.log('inhamta', 'load ahead', id, err));
       }
 
@@ -390,71 +387,16 @@
         if (source === 'catalog') { renderCatalog(); return; }
         if (source.startsWith('bridge:')) { renderBridge(bridgeSources[Number(source.slice(7))]); return; }
         if (source.startsWith('api:')) { renderApi(); return; }
-        if (source === 'saved') { renderSaved(); return; }
         if (source === 'bridge') { renderBridge(); return; }
         if (source === 'mobile') { renderMobile(); return; }
         if (source === 'guides') { renderGuides(); return; }
         if (source === 'geoportal') { renderGeoportal(); return; }
-        if (source === 'newmodel') { renderNewModel(); return; }
-        if (source === 'newplan') { renderNewPlan(); return; }
-        if (source === 'newdetailplan') { renderNewDetailPlan(); return; }
-        if (source === 'newlayer') { renderNewLayer(); return; }
-        if (source === 'newtable') { renderNewTable(); return; }
         if (source === 'examples') { renderExamples(); return; }
         if (source === 'boundaries' || source === 'apifile' || FAMILY_FORMS[source]) { renderForm(); return; }
         const stepper = /** @type {any} */ (h('dm-stepper'));
         stepper.steps = STEPS; stepper.active = wiz.step === 'sort' ? 'options' : wiz.step;
         const body = wiz.project ? stepProject() : wiz.step === 'file' ? stepFile() : wiz.step === 'sort' ? stepSort() : wiz.step === 'options' ? stepOptions() : wiz.step === 'columns' ? stepColumns() : stepDone();
         replace(slots.center, h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('download', 20), t('import.title')), stepper), body);
-      }
-
-      // ---- saved fetches: every dataset from an API, updated with one click; those whose source the tier hides are left out ----
-      const apiDatasets = () => store.get().datasets.filter((d) => d.source && (d.source.kind === 'api' || d.source.kind === 'bridge') && !connectors.hiddenBy(d.source, connectorList.find((c) => c.id === d.source.connectorId)));
-      /** api/runner, which updates them; it loads with the group 'families' (src/boot.js) on the first update. */
-      const runnerOf = () => D.ensure(['families'], () => D.require('api/runner'));
-      /** Ids being updated; '*' while everything is. */
-      const updating = new Set();
-      function renderSaved() {
-        if (!slots) return;
-        const list = apiDatasets();
-        const busy = updating.size > 0;
-        const head = h('div', { class: 'dm-page-head' },
-          h('h1', null, ui.icon('refresh-cw', 20), t('api.saved.title')),
-          h('div', { class: 'dm-row' }, list.length ? ui.button({ label: t('api.saved.update.all', { n: list.length }), icon: 'refresh-cw', variant: 'primary', loading: updating.has('*'), disabled: busy && !updating.has('*'), onClick: updateAll }) : null));
-        if (!list.length) { replace(slots.center, head, h('dm-empty-state', { icon: 'globe', heading: t('api.saved.empty'), text: t('api.saved.empty.hint') })); return; }
-        const where = (src) => src.kind === 'bridge' ? (src.label || t('bridge.title')) : [src.connectorName, src.table && src.table.title ? src.table.title : src.endpointName].filter(Boolean).join(' · ');
-        const rows = list.map((d) => h('tr', null,
-          h('td', null, h('div', { text: d.name }), h('code', { class: 'dm-list-code', text: d.shortName || '' })),
-          h('td', { text: where(d.source) }),
-          h('td', { text: d.source.fetchedAt ? i18n.formatDateTime(d.source.fetchedAt) : '–' }),
-          h('td', { class: 'dm-num', text: i18n.formatNumber(d.rowCount || 0) }),
-          h('td', null, ui.button({ label: t('api.saved.update'), icon: 'refresh-cw', size: 'sm', loading: updating.has(d.id), disabled: busy && !updating.has(d.id), onClick: () => updateOne(d) }))));
-        replace(slots.center, head,
-          h('p', { class: 'dm-help', text: t('api.saved.intro') }),
-          h('div', { class: 'dm-table-wrap' }, h('table', { class: 'dm-columns-table' },
-            h('thead', null, h('tr', null, ...['api.saved.col.dataset', 'api.saved.col.source', 'api.saved.col.fetched', 'api.saved.col.rows', ''].map((k, i) => h('th', { class: i === 3 ? 'dm-num' : null, text: k ? t(k) : '' })))),
-            h('tbody', null, ...rows))));
-      }
-      async function updateOne(d) {
-        updating.add(d.id); renderSaved();
-        try {
-          const res = await (await runnerOf()).refreshDataset(d.id);
-          const text = res.steps ? t('api.refresh.done.steps', { name: d.name, rows: i18n.formatNumber(res.rows), steps: res.steps }) : t('api.refresh.done', { name: d.name, rows: i18n.formatNumber(res.rows) });
-          shell.log(text, 'ok'); ui.toast.show(text, { kind: 'ok' });
-        } catch (err) {
-          const message = (err && err.message) || String(err);
-          shell.log(`${d.name}: ${message}`, 'error'); ui.toast.show(`${d.name}: ${message}`, { kind: 'error', timeout: 12000 });
-        } finally { updating.delete(d.id); renderSaved(); }
-      }
-      async function updateAll() {
-        updating.add('*'); renderSaved();
-        try {
-          const results = await (await runnerOf()).refreshAll();
-          for (const r of results) shell.log(r.ok ? t('api.refresh.done', { name: r.name, rows: i18n.formatNumber(r.rows || 0) }) : `${r.name}: ${r.error}`, r.ok ? 'ok' : 'error');
-          const ok = results.filter((r) => r.ok).length;
-          ui.toast.show(t('api.refresh.all.done', { ok, failed: results.length - ok }), { kind: ok === results.length ? 'ok' : 'warn', timeout: 10000 });
-        } catch (err) { shell.log(String((err && err.message) || err), 'error'); }
-        finally { updating.delete('*'); renderSaved(); }
       }
 
       function renderApi() {
@@ -566,257 +508,6 @@
         if (mobileTab) { mobileUi.setTab(mobileTab); mobileTab = ''; }
         mobileUi.render({ center: slots.center, right: slots.right });
       }
-      /** The local database bridge (api/bridge): connection, source, tables, preview, own SQL and import. */
-      // ---- a new, empty building model (OB-06 Schemaval för nya modeller) ----
-      const newModel = { schema: '', values: {}, party: {}, busy: false, error: '', result: null };
-      /**
-       * The optional designations of a new model (data/ifc-new identity: property designation, building number and name, national
-       * building id, the first storey's description, and the header's author and organisation), folded under their own heading.
-       * @param {(key: string, extra?: any) => any} field the form's field maker
-       */
-      function newModelIdentity(field) {
-        const keys = D.require('data/ifc-new').IDENTITY_FIELDS;
-        const filled = keys.some((key) => String(newModel.values[key] || '').trim());
-        return h('details', { class: 'dm-more', open: filled ? '' : null, 'data-newmodel-identity': '' },
-          h('summary', { text: t('newmodel.identity') }),
-          h('div', { class: 'dm-stack' },
-            h('p', { class: 'dm-help dm-xs', text: t('newmodel.identity.lead') }),
-            keys.map((key) => field(key, { placeholder: t('newmodel.' + key + '.placeholder'), help: t('newmodel.' + key + '.help') }))));
-      }
-      /**
-       * The new model's responsible party (ui/bearbeta/party form: organisation, role, designation, contact), folded under its own
-       * heading; written by the wheel's set_responsible_party with the model. @returns {{el: HTMLElement, check: () => string}}
-       */
-      function newModelParty() {
-        const f = D.require('ui/bearbeta/party').form(newModel.party);
-        const keep = () => { newModel.party = f.values(); };
-        for (const input of Object.values(f.inputs)) { input.addEventListener('input', keep); input.addEventListener('change', keep); }
-        const filled = Object.keys(newModel.party).length > 0;
-        const el = h('details', { class: 'dm-more', open: filled ? '' : null, 'data-newmodel-party': '' },
-          h('summary', { text: t('newmodel.party') }),
-          h('div', { class: 'dm-stack' }, h('p', { class: 'dm-help dm-xs', text: t('party.lead') }), ...f.nodes));
-        return { el, check: () => (Object.keys(newModel.party).length ? f.check() : '') };
-      }
-      function renderNewModel() {
-        // The model's first steps and its party's form are the group 'model-new' (src/boot.js).
-        if (!groupReady('model-new', () => D.ensure(['model-new']))) return;
-        const ifcNew = D.require('data/ifc-new');
-        const field = (key, extra) => {
-          const el = /** @type {any} */ (h('dm-input', Object.assign({ label: t('newmodel.' + key), 'data-newmodel': key, value: newModel.values[key] || '' }, extra || {})));
-          el.addEventListener('input', () => { newModel.values[key] = el.value; });
-          return el;
-        };
-        const schema = /** @type {any} */ (h('dm-select', { label: t('newmodel.schema'), help: t('newmodel.schema.hint'), 'data-newmodel': 'schema' }));
-        schema.options = ifcNew.SCHEMAS.map((s) => ({ value: s, label: t('newmodel.schema.' + s.toLowerCase()) }));
-        schema.value = newModel.schema || ifcNew.DEFAULT_SCHEMA;
-        schema.addEventListener('change', () => { newModel.schema = schema.value; });
-        const party = newModelParty();
-        const create = async () => {
-          if (newModel.busy) return;
-          const missing = party.check();
-          if (missing) { newModel.error = missing; renderNewModel(); return; }
-          newModel.busy = true; newModel.error = ''; newModel.result = null; renderNewModel();
-          try {
-            const res = await ifcNew.create(Object.assign({}, newModel.values, { schema: newModel.schema || ifcNew.DEFAULT_SCHEMA, party: newModel.party }));
-            newModel.result = res.dataset;
-            const msg = t('newmodel.done', { name: res.dataset.name, schema: (res.dataset.source && res.dataset.source.schema) || '' });
-            shell.log(msg, 'ok'); ui.toast.show(msg, { kind: 'ok' });
-          } catch (err) {
-            newModel.error = (err && err.message) || String(err);
-            shell.log(t('newmodel.error', { message: newModel.error }), 'error');
-          }
-          newModel.busy = false; renderNewModel();
-        };
-        const done = newModel.result;
-        replace(slots.center,
-          h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('box', 20), t('newmodel.title'))),
-          h('div', { class: 'dm-stack', 'data-newmodel-form': '' },
-            h('p', { class: 'dm-help', text: t('newmodel.lead') }),
-            field('name', { placeholder: t('newmodel.default.project') }), schema,
-            field('project', { placeholder: t('newmodel.default.project') }), field('site', { placeholder: t('newmodel.default.site') }),
-            field('building', { placeholder: t('newmodel.default.building') }), field('storey', { placeholder: t('newmodel.default.storey') }),
-            field('elevation', { type: 'number', placeholder: '0' }),
-            newModelIdentity(field),
-            party.el,
-            field('brief', { type: 'textarea', rows: '5', placeholder: t('newmodel.brief.placeholder'), help: t('newmodel.brief.help') }),
-            newModel.error ? h('p', { class: 'dm-error dm-small', 'data-newmodel-error': '', text: newModel.error }) : null,
-            h('div', { class: 'dm-row' }, ui.button({ label: newModel.busy ? t('newmodel.creating') : t('newmodel.create'), icon: 'box', variant: 'primary', loading: newModel.busy, title: t('newmodel.create.hint'), 'data-newmodel-create': '', onClick: create })),
-            h('p', { class: 'dm-help dm-xs', text: t('newmodel.python') }),
-            done ? h('div', { class: 'dm-success dm-stack', 'data-newmodel-done': '' },
-              h('p', { text: t('newmodel.done', { name: done.name, schema: (done.source && done.source.schema) || '' }) }),
-              h('div', { class: 'dm-row' },
-                String(newModel.values.brief || '').trim() ? ui.button({ label: t('newmodel.build'), icon: 'cpu', variant: 'primary', title: t('newmodel.build.hint'), 'data-newmodel-build': '', onClick: () => { store.set({ selectedId: done.id, openModelAi: { datasetId: done.id, mode: 'build', brief: String(newModel.values.brief || '').trim() } }); shell.activate('bearbeta'); } }) : null,
-                ui.button({ label: t('newmodel.open'), icon: 'pencil', title: t('newmodel.open.hint'), onClick: () => { store.set({ selectedId: done.id }); shell.activate('bearbeta'); } }))) : null));
-      }
-
-      // ---- a new, empty digital comprehensive plan (B-78) ----
-      const newPlan = { values: { crs: 'EPSG:3006', boundary: true }, municipalities: /** @type {any[]|null} */ (null), busy: false, error: '', result: null };
-      function renderNewPlan() {
-        // data/plan-new loads with the plan's edits, the group 'recipes' (src/boot.js), which loads the group 'plan' first.
-        if (!groupReady('recipes', () => D.ensure(['recipes']))) return;
-        const planNew = D.require('data/plan-new');
-        const geo = D.require('data/geo');
-        // The municipalities ship with the app (data/boundaries); they are read once, then the form is drawn again.
-        if (!newPlan.municipalities) {
-          newPlan.municipalities = [];
-          planNew.municipalities().then((list) => { newPlan.municipalities = list; if (source === 'newplan' && slots) renderNewPlan(); }).catch((err) => D.log('inhamta', 'municipalities', err));
-        }
-        const v = newPlan.values;
-        const name = /** @type {any} */ (h('dm-input', { label: t('newplan.name'), placeholder: v.kommun ? t('newplan.default.name.kommun', { kommun: v.kommun }) : t('newplan.default.name'), 'data-newplan': 'name' }));
-        name.value = v.name || '';
-        name.addEventListener('input', () => { v.name = name.value; });
-        const kommun = /** @type {any} */ (h('dm-select', { label: t('newplan.kommun'), help: t('newplan.kommun.help'), 'data-newplan': 'kommun' }));
-        kommun.options = [{ value: '', label: t('newplan.kommun.none') }].concat(newPlan.municipalities.map((m) => ({ value: m.code, label: `${m.name} (${m.code})` })));
-        kommun.value = v.kommunkod || '';
-        kommun.addEventListener('change', () => { const m = newPlan.municipalities.find((x) => x.code === kommun.value); v.kommunkod = m ? m.code : ''; v.kommun = m ? m.name : ''; renderNewPlan(); });
-        const boundary = /** @type {any} */ (h('dm-switch', { label: t('newplan.boundary'), title: t('newplan.boundary.hint'), 'data-newplan': 'boundary' }));
-        boundary.checked = v.boundary !== false;
-        boundary.addEventListener('change', () => { v.boundary = !!boundary.checked; });
-        const crs = /** @type {any} */ (h('dm-select', { label: t('newplan.crs'), help: t('newplan.crs.help'), 'data-newplan': 'crs' }));
-        crs.options = planNew.CRS.map((code) => ({ value: 'EPSG:' + code, label: geo.crsText(code) }));
-        crs.value = v.crs || 'EPSG:3006';
-        crs.addEventListener('change', () => { v.crs = crs.value; });
-        const description = /** @type {any} */ (h('dm-input', { label: t('newplan.description.label'), rows: '5', placeholder: t('newplan.description.placeholder'), help: t('newplan.description.help'), 'data-newplan': 'description' }));
-        description.value = v.description || '';
-        description.addEventListener('input', () => { v.description = description.value; });
-        const create = async () => {
-          if (newPlan.busy) return;
-          newPlan.busy = true; newPlan.error = ''; newPlan.result = null; renderNewPlan();
-          try {
-            newPlan.result = await planNew.create(Object.assign({}, v));
-            const msg = t('newplan.done', { name: newPlan.result.name });
-            shell.log(msg, 'ok'); ui.toast.show(msg, { kind: 'ok' });
-          } catch (err) {
-            newPlan.error = (err && err.message) || String(err);
-            shell.log(t('newplan.error', { message: newPlan.error }), 'error');
-          }
-          newPlan.busy = false; renderNewPlan();
-        };
-        const done = newPlan.result;
-        const brief = String(v.description || '').trim();
-        replace(slots.center,
-          h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon('layers', 20), t('newplan.title'))),
-          h('div', { class: 'dm-stack', 'data-newplan-form': '' },
-            h('p', { class: 'dm-help', text: t('newplan.lead') }),
-            name, kommun, v.kommunkod ? boundary : null, crs, description,
-            newPlan.error ? h('p', { class: 'dm-error dm-small', 'data-newplan-error': '', text: newPlan.error }) : null,
-            h('div', { class: 'dm-row' }, ui.button({ label: newPlan.busy ? t('newplan.creating') : t('newplan.create'), icon: 'layers', variant: 'primary', loading: newPlan.busy, title: t('newplan.create.hint'), 'data-newplan-create': '', onClick: create })),
-            done ? h('div', { class: 'dm-success dm-stack', 'data-newplan-done': '' },
-              h('p', { text: t('newplan.done', { name: done.name }) }),
-              h('div', { class: 'dm-row' },
-                tier.shows('ai.panel') ? ui.button({ label: t('newplan.build'), icon: 'cpu', title: t('newplan.build.hint'), 'data-newplan-build': '', onClick: () => { store.set({ selectedId: done.id, openPlanAi: { datasetId: done.id, mode: 'build', brief } }); shell.activate('bearbeta'); } }) : null,
-                ui.button({ label: t('newplan.open'), icon: 'pencil', title: t('newplan.open.hint'), 'data-newplan-open': '', onClick: () => { store.set({ selectedId: done.id }); shell.activate('bearbeta'); } }))) : null));
-      }
-
-      // ---- a new detailed plan, map layer and table (PLAN 12 e) ----
-      /**
-       * A form of Skapa källor: its fields (kept in its state's `values` while the source is shown), the button that makes the
-       * source and, once made, the buttons that take it on (`after`: {key, label, icon, store} opens Bearbeta with `store` set).
-       * @param {{id: string, icon: string, state: any, fields: any[], make: () => Promise<any>, after: (done: any) => any[]}} f
-       */
-      function createForm(f) {
-        const st = f.state;
-        const create = async () => {
-          if (st.busy) return;
-          st.busy = true; st.error = ''; st.result = null; renderCenter();
-          try {
-            st.result = await f.make();
-            const msg = t(f.id + '.done', { name: st.result.name });
-            shell.log(msg, 'ok'); ui.toast.show(msg, { kind: 'ok' });
-          } catch (err) {
-            st.error = (err && err.message) || String(err);
-            shell.log(t(f.id + '.error', { message: st.error }), 'error');
-          }
-          st.busy = false; renderCenter();
-        };
-        const done = st.result;
-        const open = (extra) => { store.set(Object.assign({ selectedId: done.id }, extra || {})); shell.activate('bearbeta'); };
-        const attr = (name) => ({ ['data-' + f.id + '-' + name]: '' });
-        replace(slots.center,
-          h('div', { class: 'dm-page-head' }, h('h1', null, ui.icon(f.icon, 20), t(f.id + '.title'))),
-          h('div', Object.assign({ class: 'dm-stack' }, attr('form')),
-            h('p', { class: 'dm-help', text: t(f.id + '.lead') }),
-            ...f.fields,
-            st.error ? h('p', Object.assign({ class: 'dm-error dm-small', text: st.error }, attr('error'))) : null,
-            h('div', { class: 'dm-row' }, ui.button(Object.assign({ label: st.busy ? t(f.id + '.creating') : t(f.id + '.create'), icon: f.icon, variant: 'primary', loading: st.busy, title: t(f.id + '.create.hint'), onClick: create }, attr('create')))),
-            done ? h('div', Object.assign({ class: 'dm-success dm-stack' }, attr('done')),
-              h('p', { text: t(f.id + '.done', { name: done.name }) }),
-              h('div', { class: 'dm-row' }, ...f.after(done).map((b) => ui.button(Object.assign({ label: t(b.label), icon: b.icon, title: t(b.label + '.hint'), onClick: () => open(b.store) }, attr(b.key)))))) : null));
-      }
-      /** A field of a Skapa form: an input or a select (with `options`), kept in `values[key]` as it changes. */
-      function createField(id, values, key, attrs, options) {
-        const el = /** @type {any} */ (h(options ? 'dm-select' : 'dm-input', Object.assign({ ['data-' + id]: key }, attrs)));
-        if (options) el.options = options;
-        el.value = values[key] === undefined ? (options ? options[0].value : '') : values[key];
-        el.addEventListener(options ? 'change' : 'input', () => { values[key] = el.value; });
-        return el;
-      }
-      const newDetailPlan = { values: { crs: 'EPSG:3006' }, municipalities: /** @type {any[]|null} */ (null), busy: false, error: '', result: null };
-      function renderNewDetailPlan() {
-        // data/plan-new loads with the plan's edits, the group 'recipes' (src/boot.js), which loads the group 'plan' first.
-        if (!groupReady('recipes', () => D.ensure(['recipes']))) return;
-        const planNew = D.require('data/plan-new');
-        const geo = D.require('data/geo');
-        const st = newDetailPlan; const v = st.values;
-        // The municipalities ship with the app (data/boundaries); they are read once, then the form is drawn again.
-        if (!st.municipalities) {
-          st.municipalities = [];
-          planNew.municipalities().then((list) => { st.municipalities = list; if (source === 'newdetailplan' && slots) renderNewDetailPlan(); }).catch((err) => D.log('inhamta', 'municipalities', err));
-        }
-        const f = (key, attrs, options) => createField('newdetailplan', v, key, attrs, options);
-        createForm({
-          id: 'newdetailplan', icon: 'grid-2x2', state: st,
-          fields: [
-            f('name', { label: t('newdetailplan.name'), placeholder: t('newdetailplan.default.name') }),
-            f('beteckning', { label: t('plan.field.beteckning'), help: t('newdetailplan.beteckning.help') }),
-            f('kommunkod', { label: t('newplan.kommun'), help: t('newdetailplan.kommun.help') }, [{ value: '', label: t('newplan.kommun.none') }].concat(st.municipalities.map((m) => ({ value: m.code, label: `${m.name} (${m.code})` })))),
-            f('crs', { label: t('newplan.crs'), help: t('newdetailplan.crs.help') }, planNew.CRS.map((code) => ({ value: 'EPSG:' + code, label: geo.crsText(code) }))),
-            f('syfte', { label: t('newdetailplan.syfte'), type: 'textarea', rows: '3', placeholder: t('newdetailplan.syfte.placeholder') }),
-          ],
-          make: () => planNew.createDetailed(Object.assign({}, v, { kommun: ((st.municipalities || []).find((m) => m.code === v.kommunkod) || {}).name || '' })),
-          after: (done) => [{ key: 'draw', label: 'newdetailplan.draw', icon: 'pencil', store: { openDrawing: { datasetId: done.id } } }, { key: 'open', label: 'newplan.open', icon: 'layers', store: null }],
-        });
-      }
-      const newLayer = { values: { geometry: 'point', crs: 'EPSG:3006', columns: '' }, busy: false, error: '', result: null };
-      function renderNewLayer() {
-        // data/layer-new is the group 'field' (src/boot.js).
-        if (!groupReady('field', () => D.ensure(['field']))) return;
-        const layerNew = D.require('data/layer-new');
-        const geo = D.require('data/geo');
-        const st = newLayer; const v = st.values;
-        const f = (key, attrs, options) => createField('newlayer', v, key, attrs, options);
-        const types = ['text', 'integer', 'number', 'date', 'boolean'].map((x) => t('type.' + x).toLowerCase()).join(', ');
-        createForm({
-          id: 'newlayer', icon: 'map', state: st,
-          fields: [
-            f('name', { label: t('common.name'), placeholder: t('newlayer.default.name.' + (v.geometry || 'point')) }),
-            f('geometry', { label: t('newlayer.geometry'), help: t('newlayer.geometry.help') }, layerNew.KINDS.map((k) => ({ value: k, label: t('newlayer.geometry.' + k) }))),
-            f('crs', { label: t('newplan.crs'), help: t('newlayer.crs.help') }, layerNew.CRS.map((code) => ({ value: 'EPSG:' + code, label: geo.crsText(code) }))),
-            f('columns', { label: t('newlayer.columns'), type: 'textarea', rows: '6', mono: true, placeholder: t('newlayer.columns.placeholder'), help: t('field.new.columns.help', { types }) }),
-          ],
-          make: () => layerNew.create(Object.assign({}, v)),
-          after: (done) => [{ key: 'draw', label: 'newlayer.draw', icon: 'pencil', store: { openDrawing: { datasetId: done.id } } }, { key: 'open', label: 'newlayer.open', icon: 'map', store: null }],
-        });
-      }
-      const newTable = { values: { columns: '' }, busy: false, error: '', result: null };
-      function renderNewTable() {
-        // data/field-collect is the group 'field' (src/boot.js).
-        if (!groupReady('field', () => D.ensure(['field']))) return;
-        const collect = D.require('data/field-collect');
-        const st = newTable; const v = st.values;
-        const f = (key, attrs) => createField('newtable', v, key, attrs);
-        const types = ['text', 'integer', 'number', 'date', 'boolean'].map((x) => t('type.' + x).toLowerCase()).join(', ');
-        createForm({
-          id: 'newtable', icon: 'table', state: st,
-          fields: [
-            f('name', { label: t('common.name'), placeholder: t('newtable.default.name') }),
-            f('columns', { label: t('newtable.columns'), type: 'textarea', rows: '7', mono: true, placeholder: t('newtable.columns.placeholder'), help: t('field.new.columns.help', { types }) }),
-          ],
-          make: () => collect.createEmpty(String(v.name || '').trim() || t('newtable.default.name'), v.columns, { source: { kind: 'new', format: 'tabell', createdAt: new Date().toISOString() } }),
-          after: () => [{ key: 'open', label: 'newtable.open', icon: 'table', store: null }],
-        });
-      }
-
       // ---- Geodataportalen: search the national catalogue and fetch what its posts link to (PLAN 12 a4) ----
       /**
        * What a post does in Inhämta: a service opens the form Egen geodatakälla with the address filled in, a fetched file goes
@@ -1663,11 +1354,7 @@
         if (source === 'apifile' || FAMILY_FORMS[source]) { replace(slots.right, h('h4', { text: t(itemOf(source).label) }), h('p', { class: 'dm-help', text: t(source === 'geodata' ? 'geodata.ready.right' : 'import.form.right') })); return; }
         if (source === 'guides') { replace(slots.right, h('h4', { text: t('guides.title') }), h('p', { class: 'dm-help', text: t('guides.right') })); return; }
         if (source === 'geoportal') { replace(slots.right, h('h4', { text: t('geoportal.title') }), h('p', { class: 'dm-help', text: t('geoportal.right') })); return; }
-        if (source === 'newmodel') { replace(slots.right, h('h4', { text: t('newmodel.title') }), h('p', { class: 'dm-help', text: t('newmodel.right') })); return; }
-        if (source === 'newplan') { replace(slots.right, h('h4', { text: t('newplan.title') }), h('p', { class: 'dm-help', text: t('newplan.right') })); return; }
-        if (source === 'newdetailplan' || source === 'newlayer' || source === 'newtable') { replace(slots.right, h('h4', { text: t(source + '.title') }), h('p', { class: 'dm-help', text: t(source + '.right') })); return; }
         if (source.startsWith('api:')) { if (apiUi) apiUi.renderRight(slots.right); else replace(slots.right); return; }
-        if (source === 'saved') { replace(slots.right, h('h4', { text: t('api.saved.title') }), h('p', { class: 'dm-help', text: t('api.saved.help') })); return; }
         if (source === 'catalog') { replace(slots.right, h('h4', { text: t('api.sources') }), h('p', { class: 'dm-help', text: t('api.catalog.hint') })); return; }
         if (source === 'bridge' || source.startsWith('bridge:')) { replace(slots.right, h('h4', { text: t('bridge.title') }), h('p', { class: 'dm-help', text: t('bridge.help') })); return; }
         const items = [];

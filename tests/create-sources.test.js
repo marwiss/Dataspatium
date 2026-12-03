@@ -303,18 +303,21 @@
     return 'ok';
   }, 90000);
 
-  test('create sources: Skapa källor holds the three new sources, deep links open their forms, and the forms make them', async (assert) => {
+  test('create sources: Ny datamängd in Hantera holds the forms, the old deep links open them there, and the forms make them', async (assert) => {
     if (typeof document === 'undefined') return 'ok';
     const root = document.createElement('div');
     root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
     document.body.appendChild(root);
     try {
+      // The link Inhämta had (#/inhamta/newtable) opens the form in Hantera: a new dataset is no source.
       history.replaceState(null, '', location.pathname + location.search + '#/inhamta/newtable');
       const shell = await D.require('app').start(root);
       const center = root.querySelector('.dm-center');
       await waitFor(() => center.querySelector('[data-newtable-form]'), 8000, 'Ny tabell from the link at the start');
-      const groups = D.require('ui/modes/inhamta').GROUPS;
-      assert.deepEqual(groups.find((g) => g.id === 'create').items.map((i) => i.id), ['newmodel', 'newplan', 'newdetailplan', 'newlayer', 'newtable'], 'Skapa källor');
+      await waitFor(() => shell.store.get().mode === 'hantera', 3000, 'in Hantera');
+      assert.ok(!D.require('ui/modes/inhamta').GROUPS.some((g) => g.id === 'create'), 'no group Skapa källor among the sources');
+      assert.deepEqual(D.require('ui/datasets/new-dataset').ITEMS.map((i) => i.id), ['newmodel', 'newplan', 'newdetailplan', 'newlayer', 'newtable'], 'the forms of Ny datamängd');
+      assert.ok(root.querySelector('.dm-left [data-new-dataset]'), 'Ny datamängd in the tree\'s toolbar');
       // Ny tabell: name and columns, then Fyll i tabellen opens it in Bearbeta, where Ny rad adds a row.
       const field = (sel) => /** @type {any} */ (center.querySelector(sel));
       field('[data-newtable="name"]').value = 'Formulärtabell'; field('[data-newtable="name"]').dispatchEvent(new Event('input'));
@@ -327,9 +330,10 @@
       click(await waitFor(() => center.querySelector('[data-row-add]'), 8000, 'Ny rad in Bearbeta'));
       await waitFor(async () => (await datasets.get(table.id)).rowCount === 1, 8000, 'a row added');
       // The other two by deep link: their forms, and the map layer made from its form.
-      await shell.openRoute({ mode: 'inhamta', object: 'newdetailplan' });
       await shell.activate('inhamta');
+      await shell.openRoute({ mode: 'inhamta', object: 'newdetailplan' });
       await waitFor(() => center.querySelector('[data-newdetailplan-form] [data-newdetailplan="crs"]'), 8000, 'Ny detaljplan');
+      assert.equal(shell.store.get().mode, 'hantera', 'the link lands in Hantera');
       assert.equal(field('[data-newdetailplan="crs"]').value, 'EPSG:3006', 'SWEREF 99 TM by default');
       await shell.openRoute({ mode: 'inhamta', object: 'newlayer' });
       await waitFor(() => center.querySelector('[data-newlayer-form]'), 8000, 'Nytt kartlager');
@@ -342,7 +346,7 @@
       assert.equal(layerNew.kindOf(layer), 'polygon');
       assert.ok(doneLayer.querySelector('[data-newlayer-draw]') && doneLayer.querySelector('[data-newlayer-open]'), 'Rita i lagret and Öppna i Bearbeta');
       const cmds = await shell.palette.collect();
-      for (const id of ['newdetailplan', 'newlayer', 'newtable']) assert.ok(cmds.some((c) => c.id === 'source:' + id), 'in the palette: ' + id);
+      for (const id of ['newdetailplan', 'newlayer', 'newtable']) assert.ok(cmds.some((c) => c.id === 'newdataset:' + id), 'in the palette: ' + id);
     } finally {
       for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();
       history.replaceState(null, '', location.pathname + location.search);

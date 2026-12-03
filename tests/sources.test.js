@@ -48,7 +48,7 @@
   }
   const toggleOf = (pane, group) => /** @type {HTMLElement} */ (pane.querySelector(`[data-key="group:${group}"] [data-part="toggle"]`));
 
-  test('sources: seven groups in order, each folded and unfolded with its arrow and remembered per browser, under a pane head without a heading', async (assert) => {
+  test('sources: six groups of sources in order, each folded and unfolded with its arrow and remembered per browser, under a pane head without a heading', async (assert) => {
     const idb = D.require('platform/storage/idb');
     await idb.deleteSetting('inhamta.groups').catch(() => {});
     try {
@@ -56,16 +56,17 @@
         shell.activate('inhamta');
         const pane = root.querySelector('.dm-left');
         await waitFor(() => pane.querySelector('[data-added^="api:"]'), 5000, 'the added sources');
-        assert.deepEqual(Array.from(pane.querySelectorAll('[data-source-group]')).map((e) => e.getAttribute('data-source-group')), ['create', 'common', 'databases', 'apis', 'geodata', 'added', 'other']);
+        // Only sources: a source holds datasets, so the forms of a new dataset and the saved fetches are Hantera's.
+        assert.deepEqual(Array.from(pane.querySelectorAll('[data-source-group]')).map((e) => e.getAttribute('data-source-group')), ['common', 'databases', 'apis', 'geodata', 'added', 'other']);
         assert.deepEqual(Array.from(pane.querySelectorAll('[data-source-group] .dm-tree-label')).map((e) => e.textContent),
-          ['import.sources.create', 'import.sources.common', 'import.sources.databases', 'import.sources.apis', 'import.sources.geodata', 'import.sources.added', 'import.sources.other'].map((k) => t(k)));
+          ['import.sources.common', 'import.sources.databases', 'import.sources.apis', 'import.sources.geodata', 'import.sources.added', 'import.sources.other'].map((k) => t(k)));
         const groups = groupsOf(shell);
-        assert.deepEqual(groups.create, ['newmodel', 'newplan', 'newdetailplan', 'newlayer', 'newtable'], 'Skapa källor');
+        for (const id of ['newmodel', 'newplan', 'newdetailplan', 'newlayer', 'newtable', 'saved']) assert.ok(!pane.querySelector(`[data-source="${id}"]`), 'not a source: ' + id);
         assert.deepEqual(groups.common, ['file', 'paste', 'url', 'opencde', 'mobile'], 'Vanliga källor');
         assert.deepEqual(groups.databases, ['database', 'bridge', 'neo4j'], 'Databaskällor');
         assert.deepEqual(groups.apis, ['catalog', 'apifile'], 'API-källor');
         assert.deepEqual(groups.geodata, ['geodata', 'owngeodata', 'geoportal', 'boundaries'], 'Geodatakällor: Egen geodatakälla after the ready-made ones (B-81.3), Geodataportalen beside them (PLAN 12 a4)');
-        assert.deepEqual(groups.other, ['saved', 'examples', 'guides'], 'Övriga källor: Insamling i fält is a part of Mobilen');
+        assert.deepEqual(groups.other, ['examples', 'guides'], 'Övriga källor: Insamling i fält is a part of Mobilen, Sparade hämtningar is in Hantera');
         for (const id of connectors.DEFAULT_ADDED) assert.ok(groups.added.includes('api:' + id), 'added from the start: ' + id);
         const all = await connectors.list();
         const other = all.find((c) => c.preset && !connectors.DEFAULT_ADDED.includes(c.id));

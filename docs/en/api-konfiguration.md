@@ -95,7 +95,7 @@ The properties panel shows publisher, licence, rate limit and the latest request
 
 ## Updating a fetched dataset
 
-Datasets that come from an API remember their source and selection. Under **Saved fetches** in Import they are
+Datasets that come from an API remember their source and selection. Under **Saved fetches** in Manage they are
 listed with source, last fetch and number of rows. **Update** fetches the same data again, replaces the rows and
 replays the dataset's recipe, so that cleaning and computed columns come back; **Update all** does it for all of them
 in turn, and the command palette and Manage offer the same as **Re-fetch API datasets**. If the fetch or a recipe

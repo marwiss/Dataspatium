@@ -97,7 +97,7 @@ Egenskapspanelen visar utgivare, licens, anropsgräns och de senaste anropen med
 
 ## Uppdatera en hämtad datamängd
 
-Datamängder som kommer från ett API minns källan och urvalet. Under **Sparade hämtningar** i Inhämta listas de med
+Datamängder som kommer från ett API minns källan och urvalet. Under **Sparade hämtningar** i Hantera listas de med
 källa, senaste hämtning och antal rader. **Uppdatera** hämtar samma uppgifter igen, ersätter raderna och spelar upp
 datamängdens recept, så att rensningar och beräknade kolumner kommer tillbaka; **Uppdatera alla** gör det för alla
 i tur och ordning, och kommandopaletten och Hantera har samma sak som **Hämta om API-datamängder**. Misslyckas

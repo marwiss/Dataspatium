@@ -230,7 +230,9 @@ $lockText = ""
 function Test-Busy {
   $b = @(Get-CimInstance Win32_Process -Filter "Name='msedge.exe' OR Name='firefox.exe'" | Where-Object { $_.CommandLine -match 'headless' }).Count
   $c = 0
-  if (Get-Command podman -ErrorAction SilentlyContinue) { $c = @(podman ps -q --filter label=org.testcontainers=true 2>$null).Count }
+  # Through cmd, so that podman's complaint when its machine is stopped stays out of PowerShell's error stream: with the output
+  # redirected (*>) Windows PowerShell made it a terminating error and the run ended before it began.
+  if (Get-Command podman -ErrorAction SilentlyContinue) { $c = @(cmd /c "podman ps -q --filter label=org.testcontainers=true 2>nul" | Where-Object { $_ }).Count }
   if ($b -gt 0 -or $c -gt 0) { return "browsers=$b testcontainers=$c" }
   return ""
 }

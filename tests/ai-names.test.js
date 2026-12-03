@@ -99,7 +99,7 @@
     return 'ok';
   });
 
-  test('ai names: the form in Inhämta has the designations in a section of their own and sends them', async (assert) => {
+  test('ai names: the form of a new model has the designations in a section of their own and sends them', async (assert) => {
     const real = bridge.runIfcNewModel;
     const calls = [];
     bridge.runIfcNewModel = async (schema, names, options) => { calls.push({ schema, names, options }); throw new Error('stopped after the call'); };
@@ -109,10 +109,9 @@
     try {
       history.replaceState(null, '', location.pathname + location.search);
       const shell = await D.require('app').start(root);
-      shell.activate('inhamta');
-      const item = await waitFor(() => Array.from(root.querySelectorAll('.dm-list-item')).find((x) => x.textContent.includes(t('import.sources.newmodel'))), 5000, 'the source');
-      item.click();
-      const form = await waitFor(() => root.querySelector('[data-newmodel-form]'), 3000, 'the form');
+      await shell.activate('hantera');
+      shell.modes.get('hantera').openPage('newmodel');
+      const form = await waitFor(() => root.querySelector('[data-newmodel-form]'), 8000, 'the form');
       const section = /** @type {HTMLDetailsElement} */ (await waitFor(() => form.querySelector('[data-newmodel-identity]'), 3000, 'the section'));
       assert.ok(!section.open, 'folded while empty');
       assert.ok(/** @type {any} */ (section.querySelector('summary')).textContent.includes(t('newmodel.identity')), 'its heading');

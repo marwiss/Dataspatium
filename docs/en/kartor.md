@@ -92,7 +92,7 @@ layers. A map with several layers to keep, for dashboards and publishing, is mad
 
 ## A new map layer
 
-*New map layer* among the sources in Import (under *Create sources*) makes an empty layer to draw in. The form has:
+*New map layer* under *New dataset* in Manage makes an empty layer to draw in. The form has:
 
 - the name;
 - the geometry: points, lines or areas. A layer has one kind of geometry;
