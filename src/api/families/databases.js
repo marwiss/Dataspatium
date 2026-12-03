@@ -285,17 +285,6 @@
         if (v[f.name] && f.type === 'url' && !/^(https?|dataspatium-asset):\/\//i.test(v[f.name])) throw new Error(t('families.err.url', { field: t('families.field.' + f.name) }));
       }
       const connector = build(fam, v);
-      // Another address on the same host (two servers under one name, at different paths) gets an id of its own instead of
-      // replacing the first source; the same address added again keeps its id.
-      if (!fam.idHint && !fam.fixedBase) {
-        const first = connector.id;
-        for (let n = 2; n < 100; n++) {
-          const had = await connectors.get(connector.id);
-          if (!had || trimUrl(had.baseUrl || '') === connector.baseUrl) break;
-          connector.id = first + '-' + n;
-        }
-        if (connector.id !== first && !String(v.name || '').trim()) connector.name = `${fam.name} (${connector.baseUrl.replace(/^[a-z-]+:\/\//i, '')})`;
-      }
       // Families that are not HTTP (Neo4j over Bolt) mark the connector so Inhämta shows their own browser.
       if (fam.family) connector.family = fam.family(v);
       const creds = fam.secrets ? fam.secrets(v) : null;

@@ -26,7 +26,6 @@
   const json = (data, extra) => Object.assign({ kind: 'text', data: JSON.stringify(data) }, extra || {});
   /** The requests to the two servers, counted by the spy below. */
   const seen = [];
-  const realRequest = http.request;
   function server(base, withContainers) {
     return (url) => {
       const rest = url.startsWith(base) ? url.slice(base.length) : new URL(url).pathname;
@@ -89,18 +88,13 @@
     assert.equal(refused, t('places.err.server'), 'a server is no folder of dataset files');
     const pl2 = await places.pinServer(connector2); pinned.push(pl2.id);
     assert.ok(connector2.id !== connector.id && pl2.id !== pl.id, 'two servers, two places');
-    // Another path on the same host is another source, and the same address again is the same one.
-    const same = (await families.createConnector('opencde', { baseUrl: BASE + '/other', clientId: 'dataspatium', clientSecret: '' }, { discover: false })).connector;
-    const again = (await families.createConnector('opencde', { baseUrl: BASE, clientId: 'dataspatium', clientSecret: '' }, { discover: false })).connector;
-    assert.ok(same.id !== connector.id && same.baseUrl === BASE + '/other' && (await D.require('api/connectors').get(connector.id)).baseUrl === BASE, 'the first source is not replaced');
-    assert.equal(again.id, connector.id, 'the same address keeps its id');
-    await D.require('api/secrets').forget(same.id); await D.require('api/connectors').remove(same.id);
-    await opencde.login(connector, { popup: fakePopup, redirectUri: REDIRECT });
     return 'ok';
   }, 30000);
 
   test('server place: folded at start, then projects, containers under their paths, Hämta, and the row marked', async (assert) => {
     seen.length = 0;
+    // The request as it stands now: other files spy on it from their loading, and their spies must stay in place.
+    const realRequest = http.request;
     http.request = (req) => { if (String(req.url).startsWith(BASE)) seen.push(req.url); return realRequest(req); };
     try {
       await withApp(async (shell, root) => {
