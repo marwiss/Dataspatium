@@ -705,1385 +705,1385 @@ Dataspatium.assets.addEntries({
   "encoding": "text",
   "size": 9316,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/anvandarguide.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
   "size": 27226,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/lagen.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
   "size": 40663,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/soka.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 5419,
+  "size": 5626,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/bearbeta.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
   "size": 24516,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/visualisera.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 17193,
+  "size": 17747,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/anteckningsbok.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
   "size": 2919,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/regex.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
   "size": 10616,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/format.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
   "size": 35948,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/api-konfiguration.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
   "size": 22826,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/kallor.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 59908,
+  "size": 60991,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/snabbstart.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
   "size": 16293,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/r-guide.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
   "size": 7781,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/python.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
   "size": 14786,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/dokument.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
   "size": 10361,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/kartor.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 25850,
+  "size": 27536,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/raster.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
   "size": 11417,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/planer.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
   "size": 69856,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/grafer.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 16902,
+  "size": 17809,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/cad-bim.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
   "size": 118965,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/floden.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
   "size": 10395,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/statistik.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
   "size": 5139,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/insamling.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
   "size": 7116,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/dokumentmallar.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
   "size": 8830,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/dela.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 22148,
+  "size": 22991,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/mobil.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
   "size": 8027,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/faq.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
   "size": 22845,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/licenser.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 12777,
+  "size": 12935,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/sv/sakerhet.md": {
   "file": "docs/help/sv.js",
   "encoding": "text",
-  "size": 70616,
+  "size": 71110,
   "library": "dataspatium",
-  "fileSize": 726815
+  "fileSize": 732793
  },
  "docs/da/kom-igang.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 9232,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/anvandarguide.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 22747,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/lagen.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 27751,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/soka.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 5474,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/bearbeta.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 24611,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/visualisera.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 15785,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/anteckningsbok.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 2960,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/regex.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 10611,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/format.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 13689,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/api-konfiguration.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 13089,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/kallor.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 27791,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/snabbstart.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 15810,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/r-guide.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 6940,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/python.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 10667,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/dokument.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 10126,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/kartor.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 14967,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/planer.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 12936,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/grafer.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 15462,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/cad-bim.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 80704,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/floden.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 8342,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/statistik.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 4450,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/insamling.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 5371,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/dokumentmallar.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 9363,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/dela.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 11510,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/mobil.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 5805,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/faq.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 20356,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/licenser.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
-  "size": 10198,
+  "size": 10374,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/da/sakerhet.md": {
   "file": "docs/help/da.js",
   "encoding": "text",
   "size": 22066,
   "library": "dataspatium",
-  "fileSize": 446197
+  "fileSize": 446374
  },
  "docs/nb/kom-igang.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 9193,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/anvandarguide.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 22514,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/lagen.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 27233,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/soka.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 5268,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/bearbeta.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 24104,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/visualisera.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 15540,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/anteckningsbok.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 2946,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/regex.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 10498,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/format.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 13487,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/api-konfiguration.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 12931,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/kallor.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 27372,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/snabbstart.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 15818,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/r-guide.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 6892,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/python.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 10617,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/dokument.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 9947,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/kartor.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 14804,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/planer.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 12814,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/grafer.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 15247,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/cad-bim.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 79762,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/floden.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 8202,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/statistik.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 4342,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/insamling.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 5234,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/dokumentmallar.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 9127,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/dela.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 11370,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/mobil.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 5818,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/faq.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 20274,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/licenser.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
-  "size": 10120,
+  "size": 10296,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nb/sakerhet.md": {
   "file": "docs/help/nb.js",
   "encoding": "text",
   "size": 21864,
   "library": "dataspatium",
-  "fileSize": 440672
+  "fileSize": 440849
  },
  "docs/nn/kom-igang.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 9237,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/anvandarguide.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 22742,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/lagen.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 27651,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/soka.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 5308,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/bearbeta.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 24439,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/visualisera.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 15770,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/anteckningsbok.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 3006,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/regex.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 10674,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/format.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 13776,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/api-konfiguration.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 13124,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/kallor.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 27753,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/snabbstart.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 15842,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/r-guide.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 6976,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/python.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 10832,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/dokument.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 10039,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/kartor.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 14927,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/planer.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 13125,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/grafer.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 15439,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/cad-bim.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 81254,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/floden.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 8244,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/statistik.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 4396,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/insamling.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 5370,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/dokumentmallar.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 9347,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/dela.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 11695,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/mobil.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 5923,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/faq.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 20509,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/licenser.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
-  "size": 10442,
+  "size": 10618,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/nn/sakerhet.md": {
   "file": "docs/help/nn.js",
   "encoding": "text",
   "size": 22308,
   "library": "dataspatium",
-  "fileSize": 447496
+  "fileSize": 447673
  },
  "docs/fi/kom-igang.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 9756,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/anvandarguide.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 24264,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/lagen.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 29781,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/soka.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 5741,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/bearbeta.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 25861,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/visualisera.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 16375,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/anteckningsbok.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 3285,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/regex.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 10992,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/format.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 15069,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/api-konfiguration.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 13675,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/kallor.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 29614,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/snabbstart.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 16179,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/r-guide.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 7369,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/python.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 11359,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/dokument.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 10815,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/kartor.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 16124,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/planer.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 14028,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/grafer.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 16387,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/cad-bim.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 86417,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/floden.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 8843,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/statistik.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 4484,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/insamling.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 5547,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/dokumentmallar.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 9867,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/dela.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 12413,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/mobil.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 6219,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/faq.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 21796,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/licenser.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
-  "size": 11150,
+  "size": 11326,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/fi/sakerhet.md": {
   "file": "docs/help/fi.js",
   "encoding": "text",
   "size": 23389,
   "library": "dataspatium",
-  "fileSize": 474321
+  "fileSize": 474498
  },
  "docs/is/kom-igang.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 9766,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/anvandarguide.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 23688,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/lagen.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 28809,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/soka.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 5739,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/bearbeta.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 25276,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/visualisera.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 16066,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/anteckningsbok.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 3100,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/regex.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 10899,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/format.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 14681,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/api-konfiguration.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 14215,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/kallor.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 29400,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/snabbstart.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 16184,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/r-guide.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 7284,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/python.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 11150,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/dokument.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 10466,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/kartor.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 15359,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/planer.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 13845,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/grafer.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 16077,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/cad-bim.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 85210,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/floden.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 8620,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/statistik.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 4564,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/insamling.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 5590,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/dokumentmallar.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 9774,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/dela.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 12329,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/mobil.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 6011,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/faq.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 21551,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/licenser.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
-  "size": 10700,
+  "size": 10876,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/is/sakerhet.md": {
   "file": "docs/help/is.js",
   "encoding": "text",
   "size": 23317,
   "library": "dataspatium",
-  "fileSize": 466980
+  "fileSize": 467157
  },
  "docs/en/kom-igang.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
   "size": 9254,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/anvandarguide.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
   "size": 27037,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/lagen.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
   "size": 40422,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/soka.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 5321,
+  "size": 5526,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/bearbeta.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
   "size": 23939,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/visualisera.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 17045,
+  "size": 17625,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/anteckningsbok.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
   "size": 2962,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/regex.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
   "size": 10561,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/format.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
   "size": 36768,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/api-konfiguration.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
   "size": 23476,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/kallor.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 60188,
+  "size": 61309,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/snabbstart.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
   "size": 15873,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/r-guide.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
   "size": 7943,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/python.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
   "size": 14855,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/dokument.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
   "size": 10688,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/kartor.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 25956,
+  "size": 27658,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/raster.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
   "size": 11663,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/planer.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
   "size": 70260,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/grafer.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 17024,
+  "size": 17946,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/cad-bim.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
   "size": 121219,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/floden.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
   "size": 9961,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/statistik.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
   "size": 5031,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/insamling.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
   "size": 6978,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/dokumentmallar.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
   "size": 9491,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/dela.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 22149,
+  "size": 23014,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/mobil.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
   "size": 8036,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/faq.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
   "size": 22841,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/licenser.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 13111,
+  "size": 13287,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  },
  "docs/en/sakerhet.md": {
   "file": "docs/help/en.js",
   "encoding": "text",
-  "size": 70403,
+  "size": 70929,
   "library": "dataspatium",
-  "fileSize": 730762
+  "fileSize": 736908
  }
 });
