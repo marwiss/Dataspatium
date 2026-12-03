@@ -25,10 +25,10 @@
     return JSON.stringify({ type: 'Polygon', coordinates: [[ll(x0, y0), ll(x1, y0), ll(x1, y1), ll(x0, y1), ll(x0, y0)]] });
   }
   const made = [];
-  async function planDataset(name, rows, slag = 'detaljplan') {
+  async function planDataset(name, rows, slag = 'detaljplan', planExtra = {}) {
     const plan = D.require('data/plan');
     const cols = slag === 'oversiktsplan' ? plan.OP_COLUMNS : plan.DP_COLUMNS;
-    const meta = await D.require('data/dataset-files').createDataset({ name, kind: 'plan', columns: cols, rows: rows.map((o) => cols.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : null) : o[c.name]))), meta: { plan: { slag, namn: name, crs: 'EPSG:3006' } } });
+    const meta = await D.require('data/dataset-files').createDataset({ name, kind: 'plan', columns: cols, rows: rows.map((o) => cols.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : null) : o[c.name]))), meta: { plan: Object.assign({ slag, namn: name, crs: 'EPSG:3006' }, planExtra) } });
     made.push(meta.id);
     return D.require('data/datasets').get(meta.id);
   }
@@ -76,6 +76,40 @@
     assert.ok(themes.some((f) => f.key === 'kindcheck.op.theme.missing' && f.status === 'info' && f.params.law === '3 kap. 2 §'), 'utvecklingsinriktning said missing');
     assert.deepEqual(findingOf(res, 'op.nocategory').objects.map((o) => o.objektid), ['o'], 'the object without category');
     assert.deepEqual(findingOf(res, 'op.outside').objects.map((o) => o.objektid), ['r'], 'the national interest outside the plan');
+    return 'ok';
+  }, 30000);
+
+  test('kind checks: a comprehensive plan against the ÖP catalogue in force when it began', async (assert) => {
+    const opc = D.require('data/op-catalog');
+    const cat = await opc.load();
+    assert.ok(cat.versions.length >= 7 && cat.versions[0].version === '0.1', 'every version, oldest first');
+    assert.equal(cat.versions[opc.versionAt(cat.versions, '2026-06-10')].version, '2.1', 'the last published on or before the day');
+    assert.equal(cat.versions[opc.versionAt(cat.versions, '2020-01-01')].version, '0.1', 'before the first, the first');
+    const SKV = 'Särskilt värdefulla byggnadsverk, allmänna platser och bebyggelseområden';
+    const rows = [
+      { objektid: 'pg', tema: 'plangeometri', innehallstyp: 'Plangeometri', geometri: rect(0, 0, 100, 100) },
+      { objektid: 'u', tema: 'markochvattenanvandning', innehallstyp: 'Bostadsbebyggelse', geometri: rect(10, 10, 50, 50) },
+      { objektid: 's', tema: 'sarskiltvardefullabyggnadsverkallmannaplatserochbebyggelseomraden', innehallstyp: SKV, geometri: rect(20, 20, 30, 30) },
+      { objektid: 'x', tema: 'omrade', innehallstyp: 'Påhittad typ', geometri: rect(60, 60, 70, 70) },
+    ];
+    const section = async (extra) => (await D.require('data/kind-checks').run(await planDataset('Prov ÖP-katalog', rows, 'oversiktsplan', extra), 'plan')).find((s) => s.id === 'catalog');
+    const f = (sec, key) => sec.findings.find((x) => x.key === 'kindcheck.op.catalog.' + key);
+    const in21 = await section({ datumPaborjat: '2026-06-10' });
+    assert.equal(f(in21, 'version').params.version, '2.1');
+    assert.equal(f(in21, 'version').params.newest, cat.versions[cat.versions.length - 1].version);
+    assert.deepEqual(f(in21, 'renamed').objects.map((o) => o.objektid), ['s'], 'renamed in the version in force');
+    assert.ok(f(in21, 'renamed').objects[0].label.includes('Särskilt värdefull kulturmiljö'), 'with its name there');
+    assert.deepEqual(f(in21, 'unknown').objects.map((o) => o.objektid), ['x'], 'in no version');
+    assert.equal(f(in21, 'unknown').status, 'fail');
+    const in02 = await section({ datumPaborjat: '2024-06-01' });
+    assert.equal(f(in02, 'version').params.version, '0.2');
+    assert.deepEqual(f(in02, 'later').objects.map((o) => o.objektid).sort(), ['pg', 's'], 'came later than 0.2');
+    assert.ok(f(in02, 'later').objects.find((o) => o.objektid === 'pg').label.includes('2.0'), 'with the version it came in');
+    const newest = await section({});
+    assert.ok(f(newest, 'version.nodate'), 'without a day, the newest');
+    assert.equal(f(newest, 'renamed'), undefined, 'the newest has the name again');
+    const nordic = await planDataset('Prov ÖP Danmark', rows, 'oversiktsplan', { land: 'DK' });
+    assert.ok(!(await D.require('data/kind-checks').run(nordic, 'plan')).some((s) => s.id === 'catalog'), 'not for a plan from another country');
     return 'ok';
   }, 30000);
 

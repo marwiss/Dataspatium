@@ -22,7 +22,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/kind-checks', ['data/datasets', 'data/geo', 'data/plan', 'data/plan-geometry', 'viz/op-symbols'], (datasets, geo, plan, pg, opSymbols) => {
+  D.define('data/kind-checks', ['data/datasets', 'data/geo', 'data/plan', 'data/plan-geometry', 'viz/op-symbols', 'data/op-catalog'], (datasets, geo, plan, pg, opSymbols, opCatalog) => {
     const SAMPLES = 4000;
     /** Metres within which a vertex counts as on a border. */
     const TOLERANCE = 0.05;
@@ -144,7 +144,7 @@
     }
 
     // ---- comprehensive plan -------------------------------------------------------------------------------------------
-    async function comprehensivePlan(rows) {
+    async function comprehensivePlan(rows, meta) {
       const op = opSymbols;
       const sections = [];
       const groupOf = (r) => (op ? op.groupOf(r) : str(r.tema));
@@ -176,6 +176,22 @@
         list.push(out.length ? finding('fail', 'kindcheck.op.outside', { n: out.length }, out) : finding('ok', 'kindcheck.op.inside'));
       }
       sections.push({ id: 'content', title: 'kindcheck.op.content', findings: list });
+      // The content types against ÖP-katalogen in the version in force when the plan began; Swedish plans only.
+      const land = meta && meta.plan ? str(meta.plan.land) : '';
+      const cat = land && land !== 'SE' ? null : await opCatalog.check(rows, meta && meta.plan ? meta.plan.datumPaborjat : '').catch(() => null);
+      if (cat) {
+        const v = { version: cat.version, date: str(meta && meta.plan && meta.plan.datumPaborjat).slice(0, 10), newest: cat.newest };
+        const found = [finding('info', cat.byDate ? 'kindcheck.op.catalog.version' : 'kindcheck.op.catalog.version.nodate', v)];
+        const named = (u, extra) => Object.assign(planObject(u.row), { label: planObject(u.row).label + ' (' + extra + ')' });
+        const renamed = cat.unknown.filter((u) => u.renamed).map((u) => named(u, D.t('kindcheck.op.catalog.as', { name: u.renamed })));
+        const later = cat.unknown.filter((u) => u.later).map((u) => named(u, D.t('kindcheck.op.catalog.from', { version: u.later })));
+        const none = cat.unknown.filter((u) => !u.renamed && !u.later).map((u) => planObject(u.row));
+        if (renamed.length) found.push(finding('warn', 'kindcheck.op.catalog.renamed', Object.assign({ n: renamed.length }, v), renamed));
+        if (later.length) found.push(finding('warn', 'kindcheck.op.catalog.later', Object.assign({ n: later.length }, v), later));
+        if (none.length) found.push(finding('fail', 'kindcheck.op.catalog.unknown', Object.assign({ n: none.length }, v), none));
+        if (!cat.unknown.length) found.push(finding('ok', 'kindcheck.op.catalog.ok', Object.assign({ n: cat.checked }, v)));
+        sections.push({ id: 'catalog', title: 'kindcheck.op.catalog', findings: found });
+      }
       return sections;
     }
 
@@ -304,7 +320,7 @@
      */
     async function run(meta, checker) {
       const rows = await rowsOf(meta.id);
-      if (checker === 'plan') return meta.plan && meta.plan.slag === 'oversiktsplan' ? comprehensivePlan(rows) : detailedPlan(rows, meta);
+      if (checker === 'plan') return meta.plan && meta.plan.slag === 'oversiktsplan' ? comprehensivePlan(rows, meta) : detailedPlan(rows, meta);
       if (checker === 'layers') return layers(meta, rows);
       if (checker === 'graph') return graph(meta.id, rows);
       if (checker === 'document') return documents(meta, rows);

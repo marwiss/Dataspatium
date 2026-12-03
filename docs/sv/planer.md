@@ -751,6 +751,10 @@ ett objekt öppnas i planvyn.
   rutnät av punkter över planområdet.
 - **Översiktsplan:** vart och ett av temana i Boverkets föreskrifter (BFS 2024:2, tabell 1–14), med antal objekt eller sagt saknat,
   objekt utan kategori och objekt utanför planens gräns.
+- **Översiktsplan, ÖP-katalogen:** innehållstyperna prövas mot den version av ÖP-katalogen som gällde när planen påbörjades
+  (`datumPaborjat`), eftersom en plan får fortsätta i den versionen. Fyndet säger vilken version det blev och vilken som är den senaste.
+  En innehållstyp som versionen saknar sägs med det namn den har där när en senare version har bytt namn (kategorierna känns igen
+  på sitt UUID), med den version den kom i, eller som okänd. Saknas datumet prövas planen mot den senaste versionen.
 
 ## Planbestämmelsekatalogen
 
@@ -759,6 +763,13 @@ färger och katalogkontroll fungerar utan nät. Källa ska anges: Boverket och P
 finns också som källa i Inhämta (*Boverket Planbestämmelsekatalogen*): slå upp en bestämmelse på dess UUID, lista
 releaser, färger, användningsformer, kategorier och symboler via Boverkets öppna API. Kopian uppdateras med
 `python tools/plan_catalog.py` inför en ny utgåva.
+
+## ÖP-katalogen
+
+Appen har också en inbäddad kopia av Boverkets ÖP-katalog i alla publicerade versioner (0.1 till 2.3), med varje kategoris
+UUID, nivå och namn per version (CC0 enligt användarvillkoren för API-tjänsten; ange Boverket och ÖP-katalogen som källa).
+Den används för att pröva en översiktsplan mot den version som gällde när planen påbörjades. Katalogen finns också som källa
+i Inhämta (*Boverket ÖP-katalogen*). Kopian uppdateras med `python tools/op_catalog.py` inför en ny utgåva.
 
 ## Planer från andra nordiska länder
 

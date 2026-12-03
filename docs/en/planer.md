@@ -752,6 +752,10 @@ the inspector; an object opens in the plan view.
   points over the plan area.
 - **Comprehensive plan:** each of the themes of Boverket's regulations (BFS 2024:2, tables 1–14), with its number of objects or said
   missing, objects without a category and objects outside the plan's boundary.
+- **Comprehensive plan, ÖP catalogue:** the content types are checked against the version of ÖP-katalogen that was in force when
+  the plan began (`datumPaborjat`), since a plan may go on in that version. The finding says which version it was and which is the
+  newest. A content type the version lacks is given the name it has there when a later version renamed it (the categories are
+  known by their UUID), the version it came in, or said unknown. Without the date the plan is checked against the newest version.
 
 ## The catalogue of plan provisions
 
@@ -760,6 +764,13 @@ colours and the catalogue check work without the net. The source must be named: 
 Planbestämmelsekatalogen. The catalogue is also a source in Acquire (*Boverket Planbestämmelsekatalogen*): look up a
 provision by its UUID, list releases, colours, use forms, categories and symbols through Boverket's open API. The copy
 is refreshed with `python tools/plan_catalog.py` before a new release.
+
+## The ÖP catalogue
+
+The app also ships an embedded copy of Boverket's ÖP-katalogen in every published version (0.1 to 2.3), with each category's
+UUID, level and name per version (CC0 under the terms of use of the API service; name Boverket and ÖP-katalogen as the source).
+It is used to check a comprehensive plan against the version in force when the plan began. The catalogue is also a source in
+Acquire (*Boverket ÖP-katalogen*). The copy is refreshed with `python tools/op_catalog.py` before a new release.
 
 ## Plans from the other Nordic countries
 
