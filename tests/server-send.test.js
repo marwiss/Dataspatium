@@ -204,7 +204,7 @@
       };
       let row = await rowOf();
       assert.ok(row && row.sub.includes('PRJ-T-0007') && row.data.datasetId === meta.id, 'the container under its folder, marked as fetched');
-      assert.deepEqual(writer.menu(row).map((i) => i.id), ['server-version', 'server-edit', 'server-share', 'server-journal']);
+      assert.deepEqual(writer.menu(row).map((i) => i.id), ['server-version', 'server-edit', 'server-share', 'server-journal', 'server-requirements']);
       assert.ok(row.draggable, 'a container\'s row can be dragged onto a model');
       // Ändra uppgifter: the path changes under If-Match with the ETag just read.
       const editing = writer.edit(row);
