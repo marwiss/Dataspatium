@@ -588,8 +588,9 @@
         if (node.id === PLACE) return [{ id: 'add-place', label: t('places.add.folder'), icon: 'folder-plus', onSelect: doAddPlace }];
         const key = node.id;
         const placeId = key.startsWith('p:') ? key.slice(2) : key.startsWith('pw:') ? key.slice(3) : '';
-        // A pinned server: Ta bort från Hantera (the source stays in Inhämta); what it lists has no menu until it can be written to.
-        if (serverPlace.owns(key)) return key.includes('|') ? [] : [{ id: 'unpin-server', label: t('places.server.unpin'), icon: 'x', onSelect: () => doUnpin(key.slice(serverPlace.PREFIX.length)) }];
+        // A pinned server: Ta bort från Hantera (the source stays in Inhämta); a container's row offers what its actions allow
+        // (ui/datasets/server-send, lent by Hantera).
+        if (serverPlace.owns(key)) return key.includes('|') ? (serverPlace.hooks.write ? serverPlace.hooks.write.menu(node) : []) : [{ id: 'unpin-server', label: t('places.server.unpin'), icon: 'x', onSelect: () => doUnpin(key.slice(serverPlace.PREFIX.length)) }];
         if (placeId && places.get(placeId)) return [{ id: 'forget-place', label: t('places.forget'), icon: 'x', onSelect: () => doForgetPlace(placeId) }];
         if (key.startsWith('pt:')) return [];
         if (key === TRASH_NODE) return hasTrash && actions.empty ? [{ id: 'empty-trash', label: t('datasets.trash.empty.action'), icon: 'trash-2', danger: true, onSelect: doEmpty }] : [];
@@ -756,7 +757,8 @@
       const folderPlace = place.kind === 'folder';
       // The places beyond the browser, each with its own Arbetsyta and Papperskorg.
       // A pinned server lends its rows what they need to choose a dataset, say what happened and read a row again.
-      Object.assign(serverPlace.hooks, { onSelect: (id) => { if (options.onSelect) options.onSelect(id); }, toast: (text, kind) => overlays.toast.show(text, { kind: kind || 'ok' }), reload: (id) => view.reload(id), datasets: () => everything });
+      Object.assign(serverPlace.hooks, { onSelect: (id) => { if (options.onSelect) options.onSelect(id); }, toast: (text, kind) => overlays.toast.show(text, { kind: kind || 'ok' }), reload: (id) => view.reload(id), datasets: () => everything, write: options.server || null });
+      if (options.server) options.server.setReload((id) => view.reload(id));
       const placeNodes = places.folders().map((pl) => {
         if (pl.kind === 'fsa' && !placeState.has(pl.id) && !placeAsking.has(pl.id)) {
           placeAsking.add(pl.id);
@@ -846,6 +848,8 @@
         onDrop: canMove ? (payload, target) => {
           const data = carried(payload);
           if (!data) return;
+          // On a server's project or folder: the datasets go up (ui/datasets/server-send).
+          if (target && serverPlace.owns(target.id)) { if (serverPlace.hooks.write) serverPlace.hooks.write.send(target, data.ids); return; }
           // Into the trash is Ta bort.
           if (target && inTrash(target.id)) { if (actions) doRemove({ ids: data.ids, folders: data.folders }); return; }
           const path = target ? target.id.slice(2) : '';
@@ -859,6 +863,7 @@
         canDrop: (payload, target) => {
           const data = carried(payload);
           if (!data) return false;
+          if (target && serverPlace.owns(target.id)) return !!serverPlace.hooks.write && target.id.includes('|p|') && !target.id.includes('|d|') && data.ids.length > 0 && !data.folders.length;
           if (target && inTrash(target.id)) return !!actions;
           const path = target ? target.id.slice(2) : '';
           return !data.folders.some((f) => within(path, f));

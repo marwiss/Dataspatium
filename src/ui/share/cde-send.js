@@ -172,6 +172,35 @@
      * The panel for the tab in Dela.
      * @param {any} ctx shell context @param {{dataset: () => any}} hooks the dataset chosen in the list
      */
+    /**
+     * The file of a dataset that goes to a server, through the review: an export in `format` of a reviewed copy, or the original
+     * after the warning (an IFC model's own file through the review, which looks inside it and cleans the copy). Null when the
+     * person cancelled. Also used by Hantera when a dataset is dropped on a server (ui/datasets/server-send).
+     * @param {any} ctx @param {any} d @param {{what: 'dataset'|'original', format: string}} choice @returns {Promise<File|null>}
+     */
+    async function fileOf(ctx, d, choice) {
+      const { services, shell } = ctx;
+      if (choice.what === 'original' && (await shareScan.isIfc(d.id))) {
+        const reviewed = await review.review(ctx, [d.id]);
+        if (!reviewed) return null;
+        const tr = reviewed.transform[d.id] || {};
+        const format = kinds.of(d).wholeFormat;
+        // The copy keeps the file's own name, as the model's file does when it goes up unchanged.
+        const out = shareScan.changes(tr) ? await shareScan.exportCopy(d, format, tr, { filename: null }) : await services.exporter.exportDataset(d.id, format);
+        const note = review.summary(reviewed.transform);
+        if (note && shell) shell.log(note, 'info');
+        return new File([out.blob], out.filename || D.require('platform/files').safeName(d.name, 'ifc'), { type: out.blob.type || 'application/octet-stream' });
+      }
+      if (choice.what === 'original') {
+        if (!(await review.warn(ctx, [d.id]))) return null;
+        const out = await services.exporter.exportDataset(d.id, kinds.of(d).wholeFormat);
+        return new File([out.blob], out.filename, { type: out.blob.type || 'application/octet-stream' });
+      }
+      const reviewed = await review.review(ctx, [d.id]);
+      if (!reviewed) return null;
+      const out = await shareScan.exportCopy(d, choice.format, reviewed.transform[d.id] || {});
+      return new File([out.blob], out.filename, { type: out.blob.type || 'application/octet-stream' });
+    }
     function create(ctx, hooks) {
       const { ui, shell, services } = ctx;
       // The OpenCDE family is part of the group 'families' (src/boot.js), which load() below has loaded before the panel is made.
@@ -234,31 +263,7 @@
           if (!res || !picked) return null;
           return new File([picked.blob], picked.name, { type: 'application/zip' });
         }
-        if (s.what === 'original' && (await shareScan.isIfc(d.id))) return reviewedModel(d);
-        if (s.what === 'original') {
-          if (!(await review.warn(ctx, [d.id]))) return null;
-          const out = await services.exporter.exportDataset(d.id, kinds.of(d).wholeFormat);
-          return new File([out.blob], out.filename, { type: out.blob.type || 'application/octet-stream' });
-        }
-        const reviewed = await review.review(ctx, [d.id]);
-        if (!reviewed) return null;
-        const out = await shareScan.exportCopy(d, s.format, reviewed.transform[d.id] || {});
-        return new File([out.blob], out.filename, { type: out.blob.type || 'application/octet-stream' });
-      }
-      /**
-       * An IFC model's own file, through the review: the people, addresses, owner history and header inside it are kept,
-       * pseudonymised or removed in the copy (IfcOpenShell in the app's Python), and the copy's file is what goes up.
-       */
-      async function reviewedModel(d) {
-        const reviewed = await review.review(ctx, [d.id]);
-        if (!reviewed) return null;
-        const tr = reviewed.transform[d.id] || {};
-        const format = kinds.of(d).wholeFormat;
-        // The copy keeps the file's own name, as the model's file does when it goes up unchanged.
-        const out = shareScan.changes(tr) ? await shareScan.exportCopy(d, format, tr, { filename: null }) : await services.exporter.exportDataset(d.id, format);
-        const note = review.summary(reviewed.transform);
-        if (note) shell.log(note, 'info');
-        return new File([out.blob], out.filename || D.require('platform/files').safeName(d.name, 'ifc'), { type: out.blob.type || 'application/octet-stream' });
+        return fileOf(ctx, d, { what: s.what, format: s.format });
       }
       /**
        * Send the chosen dataset. `asVersionOf` makes it a new version of that Documents API document.
@@ -468,7 +473,7 @@
           if (!values) return;
           if (whole) {
             // The whole file goes through the review as an upload's does, and only the reviewed copy leaves.
-            const file = await reviewedModel(d);
+            const file = await fileOf(ctx, d, { what: 'original', format: '' });
             if (!file) return;
             s.cde = cde; s.proposed = null;
             await flow.sendFile(s.connector, { title: values.title || defaults.title, description: values.description || defaults.description, bytes: new Uint8Array(await file.arrayBuffer()), fileName: file.name, aiModel: s.steps.aiModel, toolCall: s.steps.steps.join(',') });
@@ -656,6 +661,6 @@
     /** Loads what the panel needs and the start does without: the group 'families' with the OpenCDE family. Call it before create. */
     const load = () => D.ensure(['families']);
 
-    return { create, load, mergeView, confirmLoss, setPopup: (fn, redirect) => { popup = fn; redirectOverride = redirect || null; } };
+    return { create, fileOf, load, mergeView, confirmLoss, setPopup: (fn, redirect) => { popup = fn; redirectOverride = redirect || null; } };
   });
 })();

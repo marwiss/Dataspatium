@@ -1060,6 +1060,14 @@
       const plan = await api(connector, instructionsUrl, { method: 'POST', json: { files: [{ session_file_id: 'f1', size_in_bytes: file.size }] } });
       const todo = (plan.documents_to_upload || [])[0];
       if (!todo) throw new Error(t('opencde.err.callback'));
+      return uploadParts(connector, todo, file, { onProgress: options.onProgress, metadata: !!entry.document_id });
+    }
+    /**
+     * Upload a file's parts as the server's DocumentsToUpload entry says, then complete it: the DocumentVersion it answers, with
+     * what Dataregium did to an IFC file (`metadata`: a new version of a document, whose ids may be moved or merged).
+     * @param {any} connector @param {any} todo @param {File} file @param {{onProgress?: Function, metadata?: boolean}} [options]
+     */
+    async function uploadParts(connector, todo, file, options = {}) {
       const bytes = await file.arrayBuffer();
       let done = 0;
       const token = await ensureToken(connector);
@@ -1070,7 +1078,8 @@
         if (form) chunk = new Blob([String(form.prefix || ''), chunk, String(form.suffix || '')]);
         const headers = { 'Content-Type': 'application/octet-stream' };
         for (const hv of ((part.additional_headers || {}).values || [])) headers[hv.name] = hv.value;
-        if (part.include_authorization !== false) headers.Authorization = 'Bearer ' + token;
+        // The token goes only to the source's own server; a part elsewhere (a storage's signed address) goes without it.
+        if (part.include_authorization !== false && sameServer(trimUrl(connector.baseUrl), new URL(part.url, trimUrl(connector.baseUrl) + '/').href)) headers.Authorization = 'Bearer ' + token;
         const res = await send(connector, { url: part.url, method: part.http_method || 'PUT', headers, body: chunk, retries: 1, rateKey: connector.id, timeoutMs: 600000 }, { kind: 'part' });
         if (!res.ok) throw new http.ApiError(`${connector.name}: ${http.describeStatus(res.status)}`, { kind: 'http', status: res.status, url: part.url });
         done += (end - start + 1);
@@ -1086,7 +1095,7 @@
       // Dataregium's safety net (its phase 5.0) may move ids the file reused from the document's history above it, and from its
       // phase 5.3 an upload built on an older version is merged with the latest by ifcmerge; the version's metadata then says so
       // (ifc_renumbered, merged_with_version_index), and the stored file is not the one that went up.
-      if (finished && entry.document_id && /\.ifc$/i.test(file.name) && finished.document_id && finished.version_index !== undefined) {
+      if (finished && options.metadata && /\.ifc$/i.test(file.name) && finished.document_id && finished.version_index !== undefined) {
         try {
           const metadata = await versionMetadata(connector, String(finished.document_id), Number(finished.version_index));
           finished.renumbered = renumberedOf(metadata);
@@ -1096,6 +1105,101 @@
         } catch (err) { D.log('opencde', 'version metadata after the upload not read', err); }
       }
       return finished;
+    }
+    // ---------------------------------------------------------------------- information containers (Dataregium's extension)
+    /**
+     * The server's information containers as its capabilities announce them (`extensions.containers`, SA-274–SA-276), or null:
+     * `parts` says what is built (list, template, update, create, versions, transitions, revisions, journal), and only those are
+     * offered. Nothing here claims conformance with ISO 19650.
+     * @param {any} connector @returns {Promise<null|{parts: string[], states: string[], url: (what: string, project: string, doc?: string) => string}>}
+     */
+    async function containersOf(connector) {
+      const caps = await capabilities(connector).catch(() => null);
+      const ext = caps && caps.extensions && caps.extensions.containers;
+      if (!ext || !ext.enabled || !Array.isArray(ext.parts)) return null;
+      const urls = { list: ext.list_url, one: ext.container_url, template: ext.template_url };
+      const url = (what, project, doc) => {
+        const tpl = String(urls[what] || '');
+        // Only a path is taken from the capabilities, never another server (as ownUrl).
+        if (!tpl.startsWith('/')) throw new Error(t('cde.container.badurl'));
+        return tpl.replace('{project_id}', encodeURIComponent(project)).replace('{document_id}', encodeURIComponent(doc || ''));
+      };
+      return { parts: ext.parts.slice(), states: Array.isArray(ext.states) ? ext.states.slice() : [], url };
+    }
+    /** A project's container template (its identifier fields and code lists), with its ETag. */
+    async function containerTemplate(connector, project) {
+      const c = await containersOf(connector);
+      if (!c || !c.parts.includes('template')) return null;
+      return api(connector, c.url('template', project), { withEtag: true });
+    }
+    /** One container with its ETag. */
+    async function container(connector, project, documentId) {
+      const c = await containersOf(connector);
+      if (!c) throw new Error(t('cde.container.none'));
+      return api(connector, c.url('one', project, documentId), { withEtag: true });
+    }
+    /**
+     * A new container, with its first file when one is given: POST …/containers, then the parts with the person's own token (no
+     * page of the server's in between) and the completion. Revision 1 is in WIP.
+     * @param {any} connector @param {string} project
+     * @param {{title: string, fields?: Record<string, string>, description?: string, container_type?: string, path?: string, message?: string}} body
+     * @param {File|null} file @param {{onProgress?: Function}} [options] @returns {Promise<{container: any, version: any}>}
+     */
+    async function createContainer(connector, project, body, file, options = {}) {
+      const c = await containersOf(connector);
+      if (!c || !c.parts.includes('create')) throw new Error(t('cde.container.nocreate'));
+      const json = Object.assign({}, body);
+      if (json.message) json.message = versionMessage(json.message, await messageMax(connector));
+      if (file) json.file = { file_name: file.name, size_in_bytes: file.size };
+      const made = await api(connector, c.url('list', project), { method: 'POST', json });
+      const todo = made && made.upload && (made.upload.documents_to_upload || [])[0];
+      const version = file && todo ? await uploadParts(connector, todo, file, { onProgress: options.onProgress }) : null;
+      return { container: made && made.container, version };
+    }
+    /**
+     * A new version of a container under If-Match (its ETag from the last GET, or read now): in the open WIP revision, or a new
+     * one when the latest is shared or published. `baseVersionIndex` lets the server merge as in the Documents API.
+     * @param {any} connector @param {string} project @param {string} documentId @param {File} file
+     * @param {{etag?: string, baseVersionIndex?: number, message?: string, onProgress?: Function}} [options]
+     */
+    async function containerVersion(connector, project, documentId, file, options = {}) {
+      const c = await containersOf(connector);
+      if (!c || !c.parts.includes('versions')) throw new Error(t('cde.container.noversions'));
+      const etag = options.etag || (await container(connector, project, documentId)).etag;
+      const json = { file: { file_name: file.name, size_in_bytes: file.size } };
+      if (options.baseVersionIndex !== undefined && options.baseVersionIndex !== null) json.base_version_index = Number(options.baseVersionIndex);
+      if (options.message) json.message = versionMessage(options.message, await messageMax(connector));
+      const started = await api(connector, c.url('one', project, documentId) + '/versions', { method: 'POST', json, headers: { 'If-Match': etag } });
+      const todo = started && started.upload && (started.upload.documents_to_upload || [])[0];
+      if (!todo) throw new Error(t('opencde.err.callback'));
+      return uploadParts(connector, todo, file, { onProgress: options.onProgress, metadata: true });
+    }
+    /**
+     * Change a container's metadata under If-Match (fields, title, description, type, classification, path); what is not sent
+     * stays. A stale ETag is 412: the caller reads the container again.
+     * @param {any} connector @param {string} project @param {string} documentId @param {Record<string, any>} changes @param {string} [etag]
+     */
+    async function updateContainer(connector, project, documentId, changes, etag) {
+      const c = await containersOf(connector);
+      if (!c || !c.parts.includes('update')) throw new Error(t('cde.container.noupdate'));
+      const match = etag || (await container(connector, project, documentId)).etag;
+      return api(connector, c.url('one', project, documentId), { method: 'PATCH', json: changes, headers: { 'If-Match': match }, withEtag: true });
+    }
+    /**
+     * Ask for a revision's move: to shared (an editor, when it has a version), to published (a manager), or a new WIP revision.
+     * 409 says the move cannot be made from where it stands, 403 that the role may not.
+     * @param {any} connector @param {string} project @param {string} documentId @param {'shared'|'published'|'wip'} to
+     * @param {{outcome?: 'approved'|'rejected', reason?: string, status?: string, etag?: string}} [options]
+     */
+    async function transitionContainer(connector, project, documentId, to, options = {}) {
+      const c = await containersOf(connector);
+      if (!c || !c.parts.includes('transitions')) throw new Error(t('cde.container.notransitions'));
+      const match = options.etag || (await container(connector, project, documentId)).etag;
+      const json = { to };
+      if (options.outcome) json.outcome = options.outcome;
+      if (options.reason) json.reason = String(options.reason).slice(0, 2000);
+      if (options.status) json.status = options.status;
+      return api(connector, c.url('one', project, documentId) + '/transitions', { method: 'POST', json, headers: { 'If-Match': match }, withEtag: true });
     }
     /** At most as long as Dataregium keeps a version's message (its phase 5.2). */
     const MESSAGE_MAX = 2000;
@@ -1680,7 +1784,7 @@
     }
 
     const tables = { topics: topicsTable, comments: commentsTable, components: componentsTable, events: eventsTable };
-    return { serverPage, readingOf, alignmentOf, mergeEngine, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, createDocumentReference,
+    return { containersOf, containerTemplate, container, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, serverPage, readingOf, alignmentOf, mergeEngine, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, createDocumentReference,
       topicMay, projectMay, topicFiles, filesBody, setTopicFiles, modelFile, linkTopic, attachDocument, identity };
   });
 })();

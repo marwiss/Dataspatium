@@ -1,0 +1,241 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Tests for writing to a pinned OpenCDE server from Hantera (ui/datasets/server-send, the containers of api/families/opencde):
+ * a dataset dropped on a folder of a server with information containers becomes a new container at that path, through the review,
+ * with its file in the Documents API's parts and the person's token; the row's snabbmeny follows the container's actions; a change of
+ * the metadata and a revision's move go under If-Match, a stale ETag is refused; the dataset goes back as the next version built on
+ * the one it was fetched as; a server without containers uses the Documents API's own page. Against a mocked server under
+ * D.net.virtual; the requests themselves are seen through a spy on api/http. Nothing goes to the net.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const t = D.require('ui/i18n').t;
+  const places = D.require('platform/storage/places');
+  const datasets = D.require('data/datasets');
+  const http = D.require('api/http');
+  const BASE = 'dataspatium-asset://serverwrite/one';
+  const BASE2 = 'dataspatium-asset://serverwrite-plain/two';
+  const P1 = 'bbbbbbbb-1111-4222-8333-555555555555';
+  const REDIRECT = 'http://127.0.0.1:8080/oauth-callback.html';
+  const made = []; const pinned = []; const conns = [];
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function waitFor(fn, ms, label) { const t0 = performance.now(); for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > ms) throw new Error('timeout waiting for ' + label); await wait(40); } }
+  const fakePopup = (url) => { const u = new URL(url); return Promise.resolve(`${u.searchParams.get('redirect_uri')}?code=abc&state=${u.searchParams.get('state')}`); };
+  const json = (data, extra) => Object.assign({ kind: 'text', data: JSON.stringify(data) }, extra || {});
+  /** The requests to the servers, in order; the provider reads the last one for its method, headers and body. */
+  const seen = [];
+  const last = () => seen[seen.length - 1] || { method: 'GET', headers: {}, body: '' };
+  const bodyOf = (req) => { try { return JSON.parse(String(req.body || '{}')); } catch (_e) { return {}; } };
+  const srv = { n: 0, containers: new Map(), parts: [] };
+  const ext = { enabled: true, parts: ['list', 'template', 'update', 'create', 'versions', 'transitions', 'revisions', 'journal'], states: ['wip', 'shared', 'published'], list_url: '/documents/1.0/projects/{project_id}/containers', container_url: '/documents/1.0/projects/{project_id}/containers/{document_id}', template_url: '/documents/1.0/projects/{project_id}/container-template' };
+  const template = { identifier: { delimiter: '-', fields: [{ name: 'project', title: 'Projekt', codes: [{ code: 'PRJ', title: 'Provprojektet' }] }, { name: 'type', title: 'Typ', codes: [{ code: 'T', title: 'Tabell' }] }, { name: 'number', title: 'Nummer', digits: 4 }] }, status_codes: [], container_types: [] };
+  const etagOf = (c) => `"e${c.etag}"`;
+  const uploadOf = (id) => ({ documents_to_upload: [{ session_file_id: 'file', upload_file_parts: [{ url: `${BASE}/up/${id}/part`, http_method: 'PUT', include_authorization: true, content_range_start: 0, content_range_end: 999999 }], upload_completion: { url: `${BASE}/up/${id}/done` } }] });
+  function server(base, withContainers) {
+    return (url) => {
+      const req = last();
+      const rest = url.startsWith(base) ? url.slice(base.length) : new URL(url).pathname;
+      const path = rest.split('?')[0] || '/';
+      const method = String(req.method || 'GET').toUpperCase();
+      const ifMatch = (req.headers || {})['If-Match'];
+      if (path === '/foundation/versions') return Promise.resolve(json({ versions: [{ api_id: 'foundation', version_id: '1.0' }, { api_id: 'bcf', version_id: '3.0' }, { api_id: 'documents', version_id: '1.0' }] }));
+      if (path === '/foundation/1.0/auth') return Promise.resolve(json({ oauth2_auth_url: base + '/foundation/oauth2/auth', oauth2_token_url: base + '/foundation/oauth2/token', http_basic_supported: false, supported_oauth2_flows: ['authorization_code_grant'] }));
+      if (path === '/foundation/oauth2/token') return Promise.resolve(json({ access_token: 'token-for-the-test', refresh_token: 'r', expires_in: 3600 }));
+      if (path === '/.well-known/dataregium') return Promise.resolve(withContainers ? json({ server: { name: 'Dataregium' }, apis: {}, extensions: { containers: ext } }) : json({ message: 'Not Found' }, { status: 404 }));
+      if (path === '/bcf/3.0/projects') return Promise.resolve(json([{ project_id: P1, name: 'Skrivprojektet' }]));
+      if (!withContainers) return Promise.resolve(json({ message: 'Not Found' }, { status: 404 }));
+      const root = `/documents/1.0/projects/${P1}/`;
+      if (path === root + 'container-template') return Promise.resolve(json(template, { headers: { ETag: '"t1"' } }));
+      if (path === root + 'containers' && method === 'POST') {
+        const b = bodyOf(req);
+        const id = 'c' + (++srv.n);
+        const f = b.fields || {};
+        const c = { document_id: id, information_id: f.project ? [f.project, f.type, f.number].join('-') : null, fields: f, title: b.title, description: '', path: b.path || '/', team: null, latest_version: null, revision: { revision_id: 'r1', number: 1, code: '', status: '', state: 'wip' }, actions: ['update', 'upload', 'share'], etag: 1 };
+        srv.containers.set(id, c);
+        return Promise.resolve(json({ container: c, upload: b.file ? uploadOf(id) : undefined }, { status: 201 }));
+      }
+      if (path === root + 'containers') return Promise.resolve(json(Array.from(srv.containers.values())));
+      const one = path.match(/^\/documents\/1\.0\/projects\/[^/]+\/containers\/([^/]+)(\/versions|\/transitions)?$/);
+      if (one) {
+        const c = srv.containers.get(one[1]);
+        if (!c) return Promise.resolve(json({ message: 'Not Found' }, { status: 404 }));
+        if (method === 'GET') return Promise.resolve(json(c, { headers: { ETag: etagOf(c) } }));
+        if (!ifMatch) return Promise.resolve(json({ code: 'precondition_required', message: 'If-Match' }, { status: 428 }));
+        if (ifMatch !== etagOf(c)) return Promise.resolve(json({ code: 'precondition_failed', message: 'stale' }, { status: 412 }));
+        const b = bodyOf(req);
+        if (!one[2] && method === 'PATCH') { Object.assign(c, b); c.etag++; return Promise.resolve(json(c, { headers: { ETag: etagOf(c) } })); }
+        if (one[2] === '/versions') { c.base = b.base_version_index; return Promise.resolve(json({ upload: uploadOf(c.document_id) }, { headers: { ETag: etagOf(c) } })); }
+        if (one[2] === '/transitions') {
+          if (b.to === 'shared' && !c.latest_version) return Promise.resolve(json({ code: 'conflict', message: 'no version', state: c.revision.state }, { status: 409 }));
+          c.revision = Object.assign({}, c.revision, { state: b.to, code: b.to === 'shared' ? 'P01' : c.revision.code });
+          c.reason = b.reason; c.actions = ['revise', 'publish']; c.etag++;
+          return Promise.resolve(json(c, { headers: { ETag: etagOf(c) } }));
+        }
+      }
+      const up = path.match(/^\/up\/([^/]+)\/(part|done)$/);
+      if (up) {
+        const c = srv.containers.get(up[1]);
+        if (up[2] === 'part') { srv.parts.push({ id: up[1], auth: String((req.headers || {}).Authorization || '') }); return Promise.resolve({ kind: 'text', data: '' }); }
+        const index = (c.latest_version ? c.latest_version.version_index : 0) + 1;
+        c.latest_version = { version_index: index, commit: 'abc' + index, files: [{ file_name: 'rum.csv', size_in_bytes: 10 }] };
+        c.etag++;
+        return Promise.resolve(json({ document_id: c.document_id, version_index: index, title: c.title }));
+      }
+      if (/^\/documents\/1\.0\/documents\/c\d+\/versions\/\d+\/download$/.test(path)) return Promise.resolve({ kind: 'text', data: 'rum,yta\nA,12\n' });
+      return Promise.resolve(json({ message: 'Not Found' }, { status: 404 }));
+    };
+  }
+  D.net.virtual('serverwrite/one/', server(BASE, true));
+  D.net.virtual('serverwrite-plain/two/', server(BASE2, false));
+
+  /** Answer the dialog of `kind`: `fill` sets its fields, then the button with `label` is pressed. */
+  async function answer(kind, label, fill) {
+    const body = await waitFor(() => document.querySelector(`dialog[open] [data-server-dialog="${kind}"]`), 8000, 'the dialog ' + kind);
+    if (fill) fill(body);
+    const dlg = /** @type {HTMLElement} */ (body.closest('dialog'));
+    const btn = await waitFor(() => Array.from(dlg.querySelectorAll('dm-button')).find((b) => b.textContent.trim() === label), 3000, label);
+    /** @type {HTMLElement} */ (btn.querySelector('button')).click();
+  }
+  const setField = (body, sel, v) => { /** @type {any} */ (body.querySelector(sel)).value = v; };
+
+  test('server send: a dataset dropped on a folder becomes a container there, then edit, share and a new version under If-Match', async (assert) => {
+    const { opencde, families } = await D.ensure(['families', 'dela'], () => ({ opencde: D.require('api/families/opencde'), families: D.require('api/families/databases') }));
+    const connector = (await families.createConnector('opencde', { baseUrl: BASE, clientId: 'dataspatium', clientSecret: '' })).connector;
+    conns.push(connector);
+    await opencde.login(connector, { popup: fakePopup, redirectUri: REDIRECT });
+    const pl = await places.pinServer(connector); pinned.push(pl.id);
+    const ctx = await appCtx();
+    const meta = await ctx.services.importer.run(new File(['rum,yta\nA,12\nB,30\n'], 'rum.csv', { type: 'text/csv' }), {}, null, 'Rumstabell');
+    made.push(meta.id);
+    await waitFor(() => ctx.store.get().datasets.some((d) => d.id === meta.id), 5000, 'the dataset in the store');
+    const writer = D.require('ui/datasets/server-send').create(ctx);
+    const realRequest = http.request;
+    http.request = (req) => { if (String(req.url).startsWith(BASE) || String(req.url).startsWith(BASE2)) seen.push(req); return realRequest(req); };
+    try {
+      const key = 's:' + pl.id;
+      // Dropped on /Modeller: the dialog with the template's fields, then POST …/containers and the parts with the token.
+      const sending = writer.send({ id: key + '|p|' + P1 + '|f|/Modeller' }, [meta.id]);
+      await answer('create', t('cde.container.new.send'), (body) => {
+        assert.equal(/** @type {any} */ (body.querySelector('[data-server-path]')).value, '/Modeller', 'the path of the folder dropped on');
+        setField(body, '[data-server-field="project"]', 'PRJ'); setField(body, '[data-server-field="type"]', 'T'); setField(body, '[data-server-field="number"]', '0007');
+        setField(body, '[data-server-message]', 'Första versionen');
+      });
+      await sending;
+      const post = seen.find((r) => r.method === 'POST' && /\/containers$/.test(r.url));
+      const b = bodyOf(post);
+      assert.equal(b.title, 'Rumstabell'); assert.equal(b.path, '/Modeller');
+      assert.deepEqual(b.fields, { project: 'PRJ', type: 'T', number: '0007' });
+      assert.ok(b.file && /\.csv$/.test(b.file.file_name) && b.file.size_in_bytes > 0, JSON.stringify(b.file));
+      assert.equal(b.message, 'Första versionen');
+      assert.ok(srv.parts.length === 1 && srv.parts[0].auth === 'Bearer token-for-the-test', 'the part with the person\'s own token');
+      let ds = (await datasets.list()).find((d) => d.id === meta.id);
+      assert.equal(ds.source.cde.documentId, 'c1'); assert.equal(ds.source.cde.versionIndex, 1, 'the dataset follows the version it became');
+      // The row in the tree, and its snabbmeny from the container's actions.
+      const serverPlace = D.require('ui/datasets/server-place');
+      serverPlace.hooks.datasets = () => ctx.store.get().datasets;
+      await waitFor(() => (ctx.store.get().datasets.find((d) => d.id === meta.id) || {}).source?.cde, 5000, 'the store knows the source');
+      const rowOf = async () => {
+        const top = await serverPlace.loadChildren({ id: key });
+        const project = top.find((r) => r.id.endsWith('|p|' + P1));
+        const rows = await serverPlace.loadChildren(project);
+        const folder = rows.find((r) => r.label === 'Modeller');
+        return folder.children.find((r) => r.id.endsWith('|d|c1'));
+      };
+      let row = await rowOf();
+      assert.ok(row && row.sub.includes('PRJ-T-0007') && row.data.datasetId === meta.id, 'the container under its folder, marked as fetched');
+      assert.deepEqual(writer.menu(row).map((i) => i.id), ['server-version', 'server-edit', 'server-share']);
+      // Ändra uppgifter: the path changes under If-Match with the ETag just read.
+      const editing = writer.edit(row);
+      await answer('edit', t('common.save'), (body) => setField(body, '[data-server-path]', '/Modeller/Arkitekt'));
+      await editing;
+      const patch = seen.filter((r) => r.method === 'PATCH').pop();
+      assert.ok(patch && patch.headers['If-Match'] === '"e2"', 'If-Match: ' + (patch && patch.headers['If-Match']));
+      assert.deepEqual(bodyOf(patch), { path: '/Modeller/Arkitekt' }, 'only what changed');
+      // A stale ETag is refused, and the message says to read again.
+      const stale = await opencde.updateContainer(connector, P1, 'c1', { title: 'x' }, '"e1"').catch((e) => e);
+      assert.equal(stale.status, 412);
+      // Dela: the revision to shared, with its reason.
+      row = { id: key + '|p|' + P1 + '|d|c1', label: 'Rumstabell', data: row.data };
+      const sharing = writer.move(row, 'shared');
+      await answer('move', t('cde.container.move.go'), (body) => setField(body, '[data-server-reason]', 'Klar för samordning'));
+      await sharing;
+      const moved = seen.filter((r) => /\/transitions$/.test(r.url)).pop();
+      assert.deepEqual(bodyOf(moved), { to: 'shared', reason: 'Klar för samordning' });
+      assert.equal(srv.containers.get('c1').revision.code, 'P01');
+      // A new version, built on version 1 the dataset follows.
+      const versioning = writer.newVersion(Object.assign({}, row, { data: Object.assign({}, row.data, { container: true }) }));
+      await answer('version', t('cde.container.new.send'), (body) => setField(body, '[data-server-message]', 'Andra versionen'));
+      await versioning;
+      const asked = seen.filter((r) => /\/versions$/.test(r.url) && r.method === 'POST').pop();
+      assert.equal(bodyOf(asked).base_version_index, 1); assert.equal(bodyOf(asked).message, 'Andra versionen'); assert.ok(asked.headers['If-Match']);
+      ds = (await datasets.list()).find((d) => d.id === meta.id);
+      assert.equal(ds.source.cde.versionIndex, 2, 'and now follows version 2');
+      // A part on another host (a storage's signed address) never gets the token.
+      D.net.virtual('serverwrite-elsewhere/', () => Promise.resolve({ kind: 'text', data: '' }));
+      const before = seen.length;
+      const elsewhere = [];
+      const spied = http.request;
+      http.request = (req) => { if (String(req.url).startsWith('dataspatium-asset://serverwrite-elsewhere/')) elsewhere.push(req); return spied(req); };
+      try {
+        await opencde.uploadParts(connector, { upload_file_parts: [{ url: 'dataspatium-asset://serverwrite-elsewhere/c1/part', http_method: 'PUT', include_authorization: true, content_range_start: 0, content_range_end: 3 }], upload_completion: { url: `${BASE}/up/c1/done` } }, new File(['abcd'], 'rum.csv'));
+      } finally { http.request = spied; }
+      assert.ok(elsewhere.length === 1 && !elsewhere[0].headers.Authorization, 'no token to another host');
+      assert.ok(seen.length > before, 'the completion on the server itself');
+    } finally { http.request = realRequest; }
+    return 'ok';
+  }, 60000);
+
+  test('server send: a server without containers sends through the Documents API\'s page, and a row of a file has no container menu', async (assert) => {
+    const { opencde, families } = await D.ensure(['families', 'dela'], () => ({ opencde: D.require('api/families/opencde'), families: D.require('api/families/databases') }));
+    const connector = (await families.createConnector('opencde', { baseUrl: BASE2, clientId: 'dataspatium', clientSecret: '' })).connector;
+    conns.push(connector);
+    await opencde.login(connector, { popup: fakePopup, redirectUri: REDIRECT });
+    const pl = await places.pinServer(connector); pinned.push(pl.id);
+    const ctx = await appCtx();
+    const meta = await ctx.services.importer.run(new File(['a,b\n1,2\n'], 'ab.csv', { type: 'text/csv' }), {}, null, 'AB');
+    made.push(meta.id);
+    await waitFor(() => ctx.store.get().datasets.some((d) => d.id === meta.id), 5000, 'the dataset in the store');
+    const writer = D.require('ui/datasets/server-send').create(ctx);
+    const realUpload = opencde.uploadDocument;
+    const calls = [];
+    opencde.uploadDocument = async (c, file, options) => { calls.push({ c, file, options }); return { document_id: 'doc77', version_index: 1, title: file.name }; };
+    try {
+      const sending = writer.send({ id: 's:' + pl.id + '|p|' + P1 }, [meta.id]);
+      await answer('document', t('cde.container.new.send'));
+      await sending;
+      assert.equal(calls.length, 1, 'the Documents API upload');
+      assert.ok(calls[0].c.id === connector.id && /\.csv$/.test(calls[0].file.name) && !calls[0].options.documentId);
+      const ds = (await datasets.list()).find((d) => d.id === meta.id);
+      assert.equal(ds.source.cde.documentId, 'doc77');
+      const row = { id: 's:' + pl.id + '|p|' + P1 + '|d|doc77', label: 'ab.csv', data: { datasetId: meta.id, connectorId: connector.id, container: false, actions: null } };
+      assert.deepEqual(writer.menu(row).map((i) => i.id), ['server-version'], 'a new version only');
+    } finally { opencde.uploadDocument = realUpload; }
+    return 'ok';
+  }, 60000);
+
+  /** The app's ctx: the running shell's, or one started for the test. */
+  let started = null;
+  async function appCtx() {
+    if (started) return started.ctx;
+    const root = document.createElement('div');
+    root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
+    document.body.appendChild(root);
+    started = { root, shell: await D.require('app').start(root) };
+    started.ctx = started.shell.ctx;
+    return started.ctx;
+  }
+
+  test('server send: cleanup', async (assert) => {
+    for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();
+    for (const id of pinned) await places.forget(id).catch(() => {});
+    await datasets.flushSaves();
+    for (const id of made) await datasets.remove(id).catch(() => {});
+    for (const c of conns) { await D.require('api/secrets').forget(c.id); await D.require('api/connectors').remove(c.id).catch(() => {}); }
+    if (started) { started.root.remove(); history.replaceState(null, '', location.pathname + location.search); }
+    assert.ok(true);
+    return 'ok';
+  }, 30000);
+})();

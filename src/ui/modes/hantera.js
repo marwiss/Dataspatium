@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/hantera', ['ui/base', 'data/watches', 'platform/storage/folder', 'ui/share/bundle', 'ui/batch-actions', 'ui/settings/network', 'data/kinds', 'ui/settings/tier', 'platform/tier', 'api/connectors', 'ui/datasets/new-dataset', 'ui/datasets/saved-fetches'], (base, watches, folder, share, batch, settings, kinds, tierUi, tier, connectors, newDataset, savedFetches) => {
+  D.define('ui/modes/hantera', ['ui/base', 'data/watches', 'platform/storage/folder', 'ui/share/bundle', 'ui/batch-actions', 'ui/settings/network', 'data/kinds', 'ui/settings/tier', 'platform/tier', 'api/connectors', 'ui/datasets/new-dataset', 'ui/datasets/saved-fetches', 'ui/datasets/server-send'], (base, watches, folder, share, batch, settings, kinds, tierUi, tier, connectors, newDataset, savedFetches, serverSend) => {
     const { h, t, i18n, replace } = base;
     /** api/runner, which loads with the group 'families' (src/boot.js) the first time a dataset is fetched again from here. */
     const runnerOf = () => D.ensure(['families'], () => D.require('api/runner'));
@@ -21,6 +21,8 @@
 
     function createMode(ctx) {
       const { ui, services, store, shell } = ctx;
+      // Writing to a pinned server from the tree: a dataset dropped on its project or folder, and a container's snabbmeny.
+      const writer = serverSend.create(ctx);
       let slots = null; let tab = 'overview'; let unsubscribe = null; let unsubFolder = null;
       /** @type {any} */ let flowsUi = null; let libraryUi = null;
       /** The forms of Ny datamängd and the page Sparade hämtningar, made at first use and kept while the mode lives. */
@@ -108,7 +110,7 @@
           // Several datasets at once: check boxes, the batch actions, and the folders changed here alone: the tools above the tree,
           // their keys and the snabbmeny, and drag and drop into folders.
           multi: true, selectedIds, onToggle: (ids) => store.set({ selectedIds: ids }),
-          onMove: (ids, path) => batch.move(ctx, ids, path), actions: batch.treeActions(ctx),
+          onMove: (ids, path) => batch.move(ctx, ids, path), actions: batch.treeActions(ctx), server: writer,
           // Ny datamängd beside Ny mapp: the forms that make an empty dataset in the folder chosen.
           lead: newMenu(),
           tools: selectedIds.length ? [

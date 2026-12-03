@@ -242,6 +242,7 @@
     // UI: shell and modes
     'src/ui/shell/state.js',
     'src/ui/datasets/server-place.js',
+    'src/ui/datasets/server-send.js',
     'src/ui/shell/dataset-list.js',
     'src/ui/shell/command-palette.js',
     'src/ui/shell/course.js',

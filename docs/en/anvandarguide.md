@@ -209,6 +209,8 @@ re-fetch from API, run a recipe or delete. See [lagen.md](lagen.md#manage). Fold
 in the dataset's file and travel in bundles, backups and GitHub; in R, `dm_list()` shows the folder and
 `dm_read("Folder/Name")` reads a dataset in a folder.
 
+### The server in Manage
+
 An OpenCDE server can also be shown as a place in the tree. Open the source in Import and choose *Pin in Manage*: the
 server appears last in the tree with its projects, and in each project its documents. The server is read only when you
 unfold it, never when the app starts, and only when you are signed in (otherwise the row shows *Sign in*, which opens the
@@ -218,6 +220,17 @@ Other servers show the project's files. *Fetch* on a document fetches it to the 
 document and the version, and the row then shows that it is in the browser; a click opens the dataset. *Read again* reads
 the server once more, and *Remove from Manage* in the context menu takes the place out of the tree. The source and the
 sign-in stay in Import, and no passwords or keys are kept with the place.
+
+Drag a dataset to a project or a folder under the server to put it there. First you choose what goes up (an export in a
+format or the original file), and everything goes through the review before sharing; the dataset itself is not changed. A
+server with information containers makes a new container at the folder's path, with the title, the identifier's fields from
+the project's template and a message for the version, and revision 1 is in progress (WIP). Other servers open their own
+page where you choose the project and the title. The dataset then remembers the version it became. A container's context
+menu has what your role may do: *Upload a new version* (built on the version the dataset was fetched as), *Change details*
+(title, path and fields), *Share* (Shared, with the next P code), *Publish* (Published, with the next C code, managers only)
+and *New revision in progress*. Each change is sent with the container's version mark (If-Match): if someone else has
+changed it meanwhile the server refuses, the row is read again and you try once more. A reason given for a move goes in
+the container's journal.
 
 ## Sharing with others
 

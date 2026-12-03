@@ -27,7 +27,7 @@
     /** A page of containers (Dataregium's highest $top). */
     const PAGE = 1000;
     /** What the tree that draws the rows lends them: choosing a dataset, a toast, and reading a row again. */
-    const hooks = { onSelect: (/** @type {string} */ _id) => {}, toast: (/** @type {string} */ _text, /** @type {string} */ _kind) => {}, reload: (/** @type {string} */ _id) => {}, datasets: () => /** @type {any[]} */ ([]) };
+    const hooks = { onSelect: (/** @type {string} */ _id) => {}, toast: (/** @type {string} */ _text, /** @type {string} */ _kind) => {}, reload: (/** @type {string} */ _id) => {}, datasets: () => /** @type {any[]} */ ([]), /** Writing, lent by Hantera (ui/datasets/server-send); null elsewhere. @type {any} */ write: null };
     /** The documents being fetched, by row id. */
     const fetching = new Set();
 
@@ -62,7 +62,7 @@
         if (parts.length === 1) {
           const list = await opencde.projects(connector);
           if (!list.length) return [info(n.id, 'none', t('opencde.projects.none'))];
-          return list.map((p) => Object.assign({ id: n.id + '|p|' + p.project_id, label: p.name || p.project_id, icon: 'folder', iconOpen: 'folder-open', lazy: true, rowAttrs: { 'data-server-project': p.project_id } }, fixed));
+          return list.map((p) => Object.assign({ id: n.id + '|p|' + p.project_id, label: p.name || p.project_id, icon: 'folder', iconOpen: 'folder-open', lazy: true, rowAttrs: { 'data-server-project': p.project_id } }, fixed, { droppable: true }));
         }
         if (parts[1] === 'p') return await documents(opencde, connector, n.id, { project_id: parts[2], name: n.label });
         return [];
@@ -93,7 +93,7 @@
       const byName = (a, b) => String(a).localeCompare(String(b), i18n.locale());
       const build = (at, prefix) => Array.from(at.folders.keys()).sort(byName).map((name) => {
         const path = prefix + '/' + name;
-        return Object.assign({ id: projectRow + '|f|' + path, label: name, children: build(at.folders.get(name), path), rowAttrs: { 'data-server-folder': path } }, fixed);
+        return Object.assign({ id: projectRow + '|f|' + path, label: name, children: build(at.folders.get(name), path), rowAttrs: { 'data-server-folder': path } }, fixed, { droppable: true });
       }).concat(at.docs.sort((a, b) => byName(a.label, b.label)).map((e) => docNode(connector, project, projectRow, e)));
       return build(top, '');
     }
@@ -110,7 +110,7 @@
           const name = (file && file.file_name) || c.title || c.information_id || c.document_id;
           const entry = v && v.version_index ? { filename: String(name), reference: `/documents/1.0/documents/${encodeURIComponent(c.document_id)}/versions/${encodeURIComponent(String(v.version_index))}/download`, documentId: c.document_id, versionIndex: Number(v.version_index), ifcProject: null, model: /\.(ifc|ifczip)$/i.test(String(name)) } : null;
           const state = c.revision ? [c.revision.code, c.revision.status, c.revision.state ? t('places.server.state.' + c.revision.state) : ''].filter(Boolean).join(' ') : '';
-          out.push({ key: c.document_id, path: c.path || '/', label: c.title || name, entry, sub: [c.information_id || '', v ? t('opencde.file.version', { n: v.version_index }) : t('places.server.noversion'), state, c.team && c.team.name ? c.team.name : ''] });
+          out.push({ key: c.document_id, path: c.path || '/', label: c.title || name, entry, container: true, actions: Array.isArray(c.actions) ? c.actions : [], sub: [c.information_id || '', v ? t('opencde.file.version', { n: v.version_index }) : t('places.server.noversion'), state, c.team && c.team.name ? c.team.name : ''] });
         }
         if (!page.more || list.length < PAGE) break;
       }
@@ -137,7 +137,7 @@
         } finally { fetching.delete(id); }
       };
       return Object.assign({
-        id, label: e.label, sub, icon: e.entry && e.entry.model ? 'box' : 'file', data: { datasetId: had ? had.id : '' },
+        id, label: e.label, sub, icon: e.entry && e.entry.model ? 'box' : 'file', data: { datasetId: had ? had.id : '', connectorId: connector.id, container: !!e.container, actions: e.container ? e.actions : null },
         rowAttrs: { 'data-server-doc': e.key },
         trailing: e.entry ? basic.button({ label: t('places.server.fetch'), icon: 'download', 'icon-only': true, size: 'sm', variant: 'ghost', title: t(had ? 'places.server.fetch.again' : 'places.server.fetch.tip', { name: e.label }), 'data-server-fetch': e.key, onClick: fetch }) : null,
       }, fixed);

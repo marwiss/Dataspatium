@@ -208,6 +208,8 @@ hämta igen från API, köra ett recept eller ta bort. Se [lagen.md](lagen.md#ha
 följer med i paket, säkerhetskopior och GitHub; i R visar `dm_list()` mappen och `dm_read("Mapp/Namn")` läser en
 datamängd i en mapp.
 
+### Servern i Hantera
+
 En OpenCDE-server kan också visas som plats i trädet. Öppna källan i Inhämta och välj *Fäst i Hantera*: servern hamnar
 sist i trädet med sina projekt, och i varje projekt dess dokument. Servern läses först när du fäller ut den, aldrig när
 appen startar, och bara när du är inloggad (annars visar raden *Logga in*, som öppnar källan i Inhämta). En server som
@@ -217,6 +219,16 @@ senaste version; sökvägen är en uppgift om containern, inte en mapp på serve
 sedan att det finns i webbläsaren; ett klick öppnar datamängden. *Läs om* läser servern igen, och *Ta bort från Hantera*
 i snabbmenyn tar bort platsen ur trädet. Källan och inloggningen finns kvar i Inhämta, och inga lösenord eller nycklar
 sparas med platsen.
+
+Dra en datamängd till ett projekt eller en mapp under servern för att lägga den där. Först väljer du vad som går upp (en
+export i ett format eller originalfilen), och allt går genom granskningen före delning; datamängden själv ändras inte. En
+server med informationscontainrar skapar en ny container på mappens sökväg, med titel, identifierarens fält ur projektets
+mall och ett meddelande till versionen, och revision 1 står i arbete (WIP). Andra servrar öppnar sin egen sida där du
+väljer projekt och titel. Datamängden minns sedan versionen den blev. I en containers snabbmeny finns det som din roll får
+göra: *Ladda upp ny version* (byggd på versionen datamängden hämtades som), *Ändra uppgifter* (titel, sökväg och fält),
+*Dela* (Shared, med nästa P-kod), *Publicera* (Published, med nästa C-kod, bara managers) och *Ny revision i arbete*. Varje
+ändring skickas med containerns versionsmärke (If-Match): har någon annan ändrat den under tiden vägrar servern, raden
+läses om och du får försöka igen. Ett skäl till en övergång hamnar i containerns journal.
 
 ## Dela med andra
 
