@@ -29,8 +29,9 @@
   const seen = [];
   const last = () => seen[seen.length - 1] || { method: 'GET', headers: {}, body: '' };
   const bodyOf = (req) => { try { return JSON.parse(String(req.body || '{}')); } catch (_e) { return {}; } };
-  const srv = { n: 0, containers: new Map(), parts: [] };
-  const ext = { enabled: true, parts: ['list', 'template', 'update', 'create', 'versions', 'transitions', 'revisions', 'journal'], states: ['wip', 'shared', 'published'], list_url: '/documents/1.0/projects/{project_id}/containers', container_url: '/documents/1.0/projects/{project_id}/containers/{document_id}', template_url: '/documents/1.0/projects/{project_id}/container-template' };
+  const srv = { n: 0, containers: new Map(), parts: [], models: new Map() };
+  const ext = { enabled: true, parts: ['list', 'template', 'update', 'create', 'versions', 'transitions', 'revisions', 'journal', 'information_models'], states: ['wip', 'shared', 'published'], list_url: '/documents/1.0/projects/{project_id}/containers', container_url: '/documents/1.0/projects/{project_id}/containers/{document_id}', template_url: '/documents/1.0/projects/{project_id}/container-template', information_models_url: '/documents/1.0/projects/{project_id}/information-models', information_model_url: '/documents/1.0/projects/{project_id}/information-models/{model_id}' };
+  const metagOf = (m) => `"m${m.etag}"`;
   const template = { identifier: { delimiter: '-', fields: [{ name: 'project', title: 'Projekt', codes: [{ code: 'PRJ', title: 'Provprojektet' }] }, { name: 'type', title: 'Typ', codes: [{ code: 'T', title: 'Tabell' }] }, { name: 'number', title: 'Nummer', digits: 4 }] }, status_codes: [], container_types: [] };
   const etagOf = (c) => `"e${c.etag}"`;
   const uploadOf = (id) => ({ documents_to_upload: [{ session_file_id: 'file', upload_file_parts: [{ url: `${BASE}/up/${id}/part`, http_method: 'PUT', include_authorization: true, content_range_start: 0, content_range_end: 999999 }], upload_completion: { url: `${BASE}/up/${id}/done` } }] });
@@ -58,10 +59,35 @@
         return Promise.resolve(json({ container: c, upload: b.file ? uploadOf(id) : undefined }, { status: 201 }));
       }
       if (path === root + 'containers') return Promise.resolve(json(Array.from(srv.containers.values())));
-      const one = path.match(/^\/documents\/1\.0\/projects\/[^/]+\/containers\/([^/]+)(\/versions|\/transitions)?$/);
+      // Information models (Dataregium's step 10 d1): a list, a model with its members, members under If-Match, and the journal.
+      if (path === root + 'information-models' && method === 'POST') {
+        const b = bodyOf(req);
+        if (Array.from(srv.models.values()).some((m) => m.name === b.name)) return Promise.resolve(json({ code: 'conflict', field: 'name', message: 'taken' }, { status: 409 }));
+        const m = { model_id: 'm' + (srv.models.size + 1), name: b.name, description: b.description || '', team: null, actions: ['update', 'add', 'remove', 'delete'], members: [], journal: [{ at: '2026-12-03T10:00:00Z', username: 'provare', action: 'created' }], etag: 1 };
+        srv.models.set(m.model_id, m);
+        return Promise.resolve(json(m, { status: 201, headers: { ETag: metagOf(m) } }));
+      }
+      if (path === root + 'information-models') return Promise.resolve(json(Array.from(srv.models.values()).map((m) => ({ model_id: m.model_id, name: m.name, description: m.description, team: m.team, member_count: m.members.length, actions: m.actions }))));
+      const mm = path.match(/^\/documents\/1\.0\/projects\/[^/]+\/information-models\/([^/]+)(?:\/(journal)|\/members\/([^/]+))?$/);
+      if (mm) {
+        const m = srv.models.get(mm[1]);
+        if (!m) return Promise.resolve(json({ message: 'Not Found' }, { status: 404 }));
+        if (mm[2]) return Promise.resolve(json(m.journal));
+        const view = () => json(Object.assign({}, m, { members: m.members.map((id) => srv.containers.get(id)) }), { headers: { ETag: metagOf(m) } });
+        if (method === 'GET') return Promise.resolve(view());
+        if (!ifMatch) return Promise.resolve(json({ code: 'precondition_required', message: 'If-Match' }, { status: 428 }));
+        if (ifMatch !== metagOf(m)) return Promise.resolve(json({ code: 'precondition_failed', message: 'stale' }, { status: 412 }));
+        if (mm[3] && method === 'PUT') { if (!m.members.includes(mm[3])) { m.members.push(mm[3]); m.etag++; m.journal.push({ at: '2026-12-03T10:01:00Z', username: 'provare', action: 'added', document_id: mm[3] }); } return Promise.resolve(view()); }
+        if (mm[3] && method === 'DELETE') { m.members = m.members.filter((x) => x !== mm[3]); m.etag++; m.journal.push({ at: '2026-12-03T10:02:00Z', username: 'provare', action: 'removed', document_id: mm[3] }); return Promise.resolve(view()); }
+        if (method === 'PATCH') { Object.assign(m, bodyOf(req)); m.etag++; return Promise.resolve(view()); }
+        if (method === 'DELETE') { srv.models.delete(m.model_id); return Promise.resolve({ kind: 'text', data: '', status: 204 }); }
+      }
+      const one = path.match(/^\/documents\/1\.0\/projects\/[^/]+\/containers\/([^/]+)(\/versions|\/transitions|\/revisions|\/journal)?$/);
       if (one) {
         const c = srv.containers.get(one[1]);
         if (!c) return Promise.resolve(json({ message: 'Not Found' }, { status: 404 }));
+        if (one[2] === '/revisions') return Promise.resolve(json([{ number: 1, code: c.revision.code, state: c.revision.state, status: '' }]));
+        if (one[2] === '/journal') return Promise.resolve(json([{ at: '2026-12-03T09:00:00Z', username: 'provare', action: 'transition', from_state: 'wip', to_state: 'shared', reason: c.reason || '' }]));
         if (method === 'GET') return Promise.resolve(json(c, { headers: { ETag: etagOf(c) } }));
         if (!ifMatch) return Promise.resolve(json({ code: 'precondition_required', message: 'If-Match' }, { status: 428 }));
         if (ifMatch !== etagOf(c)) return Promise.resolve(json({ code: 'precondition_failed', message: 'stale' }, { status: 412 }));
@@ -146,7 +172,8 @@
       };
       let row = await rowOf();
       assert.ok(row && row.sub.includes('PRJ-T-0007') && row.data.datasetId === meta.id, 'the container under its folder, marked as fetched');
-      assert.deepEqual(writer.menu(row).map((i) => i.id), ['server-version', 'server-edit', 'server-share']);
+      assert.deepEqual(writer.menu(row).map((i) => i.id), ['server-version', 'server-edit', 'server-share', 'server-journal']);
+      assert.ok(row.draggable, 'a container\'s row can be dragged onto a model');
       // Ändra uppgifter: the path changes under If-Match with the ETag just read.
       const editing = writer.edit(row);
       await answer('edit', t('common.save'), (body) => setField(body, '[data-server-path]', '/Modeller/Arkitekt'));
@@ -184,6 +211,62 @@
       } finally { http.request = spied; }
       assert.ok(elsewhere.length === 1 && !elsewhere[0].headers.Authorization, 'no token to another host');
       assert.ok(seen.length > before, 'the completion on the server itself');
+
+      // The tree says when the server has a newer version than the one fetched.
+      srv.containers.get('c1').latest_version.version_index = 5;
+      row = await rowOf();
+      assert.equal(row.rowAttrs['data-server-newer'], '5', 'version 5 on the server, 2 in the browser');
+      srv.containers.get('c1').latest_version.version_index = 2;
+      // The revisions and the journal of the container, in a dialog.
+      const reading = writer.journal(row);
+      const jbody = await waitFor(() => document.querySelector('dialog[open] [data-server-dialog="journal"]'), 8000, 'the journal');
+      assert.equal(jbody.querySelector('[data-server-revisions]').getAttribute('data-server-revisions'), '1');
+      assert.ok(jbody.querySelector('[data-server-journal]').textContent.includes('Klar för samordning'), 'the reason in the journal');
+      await answer('journal', t('common.close'));
+      await reading;
+
+      // Information models: the row first in the project, a new model, a container dropped on it, its members, the journal and out again.
+      const projectRow = key + '|p|' + P1;
+      const top = await serverPlace.loadChildren({ id: projectRow, label: 'Skrivprojektet' });
+      const modelsRow = top[0];
+      assert.equal(modelsRow.id, projectRow + '|m', 'the information models come first');
+      assert.deepEqual(writer.menu(modelsRow).map((i) => i.id), ['server-model-new']);
+      const creating = writer.newModel(modelsRow);
+      await answer('model-new', t('common.save'), (body) => setField(body, '[data-server-model-name]', 'Detaljplan'));
+      await creating;
+      const posted = seen.filter((r) => r.method === 'POST' && /\/information-models$/.test(r.url)).pop();
+      assert.deepEqual(bodyOf(posted), { name: 'Detaljplan' });
+      const taken = await opencde.createModel(connector, P1, { name: 'Detaljplan' }).catch((e) => e);
+      assert.ok(taken.status === 409 && taken.field === 'name', 'a name the project has is refused with its field');
+      const modelRow = (await serverPlace.loadChildren(modelsRow)).find((r) => r.label === 'Detaljplan');
+      assert.ok(modelRow && modelRow.id === projectRow + '|m|m1' && modelRow.droppable, 'the model takes containers');
+      assert.deepEqual(writer.menu(modelRow).map((i) => i.id), ['server-model-edit', 'server-model-journal', 'server-model-delete']);
+      const c1Row = projectRow + '|d|c1';
+      assert.ok(writer.canAdd(c1Row, modelRow.id), 'a container onto a model of its project');
+      assert.ok(!writer.canAdd(c1Row, modelsRow.id) && !writer.canAdd(modelRow.id, modelRow.id), 'not onto the models row, and a model is no container');
+      assert.ok(!writer.canAdd(c1Row, 's:' + pl.id + '|p|other|m|m1'), 'not into another project');
+      await writer.addTo(modelRow.id, c1Row);
+      const put = seen.filter((r) => r.method === 'PUT' && /\/members\/c1$/.test(r.url)).pop();
+      assert.ok(put && put.headers['If-Match'] === '"m1"', 'PUT of the member under If-Match: ' + (put && put.headers['If-Match']));
+      const members = await serverPlace.loadChildren(modelRow);
+      assert.ok(members.length === 1 && members[0].id === modelRow.id + '|d|c1' && members[0].data.member && !members[0].draggable, 'the container under its model');
+      assert.deepEqual(writer.menu(members[0]).map((i) => i.id), ['server-model-remove', 'server-journal']);
+      const mjournal = writer.journal(modelRow);
+      const mbody = await waitFor(() => document.querySelector('dialog[open] [data-server-dialog="journal"]'), 8000, 'the model\'s journal');
+      assert.equal(mbody.querySelector('[data-server-journal]').getAttribute('data-server-journal'), '2', 'created and added');
+      await answer('journal', t('common.close'));
+      await mjournal;
+      await writer.member(members[0], false);
+      const del = seen.filter((r) => r.method === 'DELETE' && /\/members\/c1$/.test(r.url)).pop();
+      assert.ok(del && del.headers['If-Match'] === '"m2"', 'DELETE of the member with the new ETag');
+      assert.equal(srv.models.get('m1').members.length, 0);
+      // The dataset's own card sends it as the container's next version.
+      const ds3 = await waitFor(() => { const d = ctx.store.get().datasets.find((x) => x.id === meta.id); return d && d.source && d.source.cde && d.source.cde.versionIndex === 2 ? d : null; }, 5000, 'the store follows version 2');
+      const fromCard = writer.newVersionOf(ds3);
+      await answer('version', t('cde.container.new.send'));
+      await fromCard;
+      const asked3 = seen.filter((r) => /\/containers\/c1\/versions$/.test(r.url) && r.method === 'POST').pop();
+      assert.ok(asked3 !== asked && bodyOf(asked3).base_version_index === 2, 'built on version 2 from the card');
     } finally { http.request = realRequest; }
     return 'ok';
   }, 60000);

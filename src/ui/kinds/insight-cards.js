@@ -90,7 +90,7 @@
       // Loaded while the page is read, so that a press of the card's buttons (a sign-in opens a window) finds the family there.
       openCde().catch((err) => D.log('cde', 'families', err));
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'cde' });
-      const state = { checking: false, result: null, error: '', fetching: false, pub: null, pubBusy: '', commit: null, commitInfo: null };
+      const state = { checking: false, result: null, error: '', fetching: false, pub: null, pubBusy: '', commit: null, commitInfo: null, container: null };
       const connectorOf = async () => (await D.require('api/connectors').get(cde.connectorId)) || null;
       /** What the tier in effect and the source's server show (platform/tier). @param {string} feature */
       const shows = (feature) => tier.shows(feature, { server: cde.connectorId });
@@ -102,6 +102,10 @@
           const opencde = await openCde();
           if (!opencde.signedIn(connector)) { if (!opencde.redirectUri()) throw new Error(t('issues.err.file')); await opencde.login(connector); }
           state.result = await opencde.newerVersion(connector, ds);
+          // The container this dataset is a working copy of (Dataregium's information containers, PLAN 24 step 5): its identifier,
+          // revision, state, team and the information models it is in.
+          const cs = cde.documentId && cde.projectId ? await opencde.containersOf(connector).catch(() => null) : null;
+          state.container = cs ? await opencde.container(connector, cde.projectId, cde.documentId).then((r) => r.data, () => null) : null;
           // The commit this version is in, when the server keeps a git history per project (Dataregium's phase 5.2), and from its
           // phase 5.5 the commit itself: its message with the trailers, who committed it, the base and the sides it merged.
           if (cde.documentId && cde.versionIndex) {
@@ -203,6 +207,26 @@
           h('h4', { text: t('cde.commit.title', { commit: short(c.commit) }) }), kv,
           c.trailers.length ? h('ul', { class: 'dm-list dm-xs', 'data-cde-commit-trailers': String(c.trailers.length) }, c.trailers.map((x) => h('li', { class: 'dm-help dm-xs', text: `${x.name.replace(/^Dataregium-/, '')}: ${x.value}` }))) : null);
       }
+      /** The container's identifier, revision, state, classification, team and models, after Kontrollera. */
+      function containerItems() {
+        const c = state.container;
+        if (!c) return [];
+        const rev = c.revision || {};
+        const cls = c.classification ? (Array.isArray(c.classification) ? c.classification : [c.classification]).map((x) => (x && typeof x === 'object' ? [x.code, x.title].filter(Boolean).join(' ') : String(x))).join(', ') : '';
+        const models = Array.isArray(c.information_models) ? c.information_models.map((m) => m.name || m.model_id).join(', ') : '';
+        return [
+          c.information_id ? { label: t('cde.container.id'), value: c.information_id } : null,
+          rev.number ? { label: t('cde.container.revisions'), value: [t('cde.container.revision', { n: rev.number }), rev.code || '', rev.status || ''].filter(Boolean).join(' · ') } : null,
+          rev.state ? { label: t('cde.container.state'), value: t('places.server.state.' + rev.state) } : null,
+          cls ? { label: t('cde.container.classification'), value: cls } : null,
+          c.team && c.team.name ? { label: t('cde.container.team'), value: c.team.name } : null,
+          models ? { label: t('places.server.models'), value: models } : null,
+        ].filter(Boolean);
+      }
+      /** The dataset goes up as the container's or document's next version (ui/datasets/server-send). */
+      function sendVersion() {
+        D.require('ui/datasets/server-send').create(ctx).newVersionOf(ds).catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' }));
+      }
       function draw() {
         const kv = /** @type {any} */ (h('dm-kv'));
         kv.items = [
@@ -213,7 +237,7 @@
           cde.versionIndex ? { label: t('cde.version'), value: String(cde.versionIndex) } : null,
           cde.fetchedAt ? { label: t('cde.fetched'), value: i18n.formatDateTime(cde.fetchedAt) } : null,
           state.commit ? { label: t('cde.git.commit'), value: state.commit.slice(0, 12) } : null,
-        ].filter(Boolean);
+        ].filter(Boolean).concat(containerItems());
         const r = state.result;
         replace(el,
           h('h3', { text: t('cde.title') }),
@@ -221,6 +245,7 @@
           h('div', { class: 'dm-row-wrap' },
             cde.documentId ? ui.button({ label: t('cde.check'), icon: 'refresh-cw', size: 'sm', loading: state.checking, title: t('cde.check.hint'), 'data-cde-check': '', onClick: check }) : null,
             cde.documentId && cde.versionIndex ? ui.button({ label: t('cde.server.open'), icon: 'external-link', size: 'sm', title: t('cde.server.open.hint'), 'data-cde-server-page': '', onClick: openOnServer }) : null,
+            cde.kind === 'document' && cde.documentId && cde.projectId && (!state.container || !Array.isArray(state.container.actions) || state.container.actions.includes('upload')) ? ui.button({ label: t('cde.container.version'), icon: 'upload', size: 'sm', title: t('cde.container.version.tip'), 'data-cde-send-version': '', onClick: sendVersion }) : null,
             ds.kind === 'model' && cde.documentId && !D.require('data/model').isDxf(ds) && shows('cde.merge') ? ui.button({ label: t('merge.button'), icon: 'layers', size: 'sm', title: t('merge.button.hint'), 'data-cde-merge': '', onClick: () => D.ensure(['families'], () => D.require('ui/api/merge-dialog').open(ctx, ds)).catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' })) }) : null,
             ds.kind === 'model' && shows('cde.bcf') ? ui.button({ label: t('issues.title'), icon: 'message-square', size: 'sm', title: t('cde.issues.hint'), onClick: () => { store.set({ selectedId: ds.id, openModelIssues: { datasetId: ds.id } }); ctx.shell.activate('bearbeta'); } }) : null,
             ds.kind === 'model' && !D.require('data/model').isDxf(ds) && shows('cde.ifc-graph') ? ui.button({ label: t('ifcgraph.title'), icon: 'network', size: 'sm', title: t('ifcgraph.open.hint'), 'data-cde-graph': '', onClick: async () => { if (!(await D.require('api/graph-source').open(ctx, ds))) ui.toast.show(t('cde.err.noconnector', { host: cde.host }), { kind: 'warn' }); } }) : null),

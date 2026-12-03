@@ -232,6 +232,20 @@ and *New revision in progress*. Each change is sent with the container's version
 changed it meanwhile the server refuses, the row is read again and you try once more. A reason given for a move goes in
 the container's journal.
 
+When the server has a newer version than the one you fetched, the row says so (*the server has version …*). *Journal* in
+the context menu shows the container's revisions and journal: who did what and when, and the reasons for the moves. A
+dataset fetched from a container is a working copy of it: *Check for a new version* on its card *From the CDE* also shows the identifier,
+revision, state, classification, team and the information models the container is in, and *Upload a new version* sends the
+dataset back as the next version.
+
+A server with information models (Dataregium) shows *Information models* first in each project. An information model
+gathers containers that belong together, whatever their file type, for example a detailed plan made of GeoPackage, GeoJSON
+and PDF, and a container can be in several models. Right-click *Information models* to create a model, and drag a
+container onto the model to add it; changing what is in it needs no new revision. The model's context menu has *Change
+the model*, *Journal* and, for managers, *Delete the model* (its containers stay), and a container in the model has
+*Remove from the model*. You see only the containers you may see, and the changes are sent with the model's version mark
+(If-Match).
+
 ## Sharing with others
 
 Everything meant for other people is in the *Share* mode (see [dela.md](dela.md)):

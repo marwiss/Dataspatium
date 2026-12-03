@@ -515,7 +515,7 @@
       const { code, message, text } = describeError(data);
       const branch = data && typeof data.conflict_commit === 'string' && /^[0-9a-f]{7,64}$/i.test(data.conflict_commit) ? data.conflict_commit.toLowerCase() : undefined;
       return new http.ApiError(`${connector.name}: ${http.describeStatus(status)}${text ? ' ' + text : ''}`, { kind: 'http', status, url, detail: message, code, report: data && typeof data.report === 'string' ? data.report : undefined, conflicts: data && Array.isArray(data.conflicts) ? data.conflicts.map(String) : undefined, conflictDetails: data && Array.isArray(data.conflict_details) ? data.conflict_details : undefined, merge: data && data.merge && typeof data.merge === 'object' ? { baseVersionIndex: Number(data.merge.base_version_index) || null, latestVersionIndex: Number(data.merge.latest_version_index) || null } : undefined,
-        conflictCommit: branch, conflictExpiresAt: branch && typeof data.conflict_expires_at === 'string' ? data.conflict_expires_at : undefined });
+        conflictCommit: branch, field: data && typeof data.field === 'string' ? data.field : undefined, conflictExpiresAt: branch && typeof data.conflict_expires_at === 'string' ? data.conflict_expires_at : undefined });
     }
     /** The status of Dataregium's error codes (its opencde/errors.py), for a refusal that comes as 200 after the keep-alive. */
     const CODE_STATUS = { validation_error: 400, invalid_token: 401, unauthenticated: 401, forbidden: 403, insufficient_scope: 403, not_found: 404, conflict: 409, version_conflict: 412, payload_too_large: 413, upload_too_large: 413, ifc_validation_failed: 422, rate_limited: 429, internal_error: 500, unavailable: 503 };
@@ -1111,18 +1111,18 @@
      * The server's information containers as its capabilities announce them (`extensions.containers`, SA-274–SA-276), or null:
      * `parts` says what is built (list, template, update, create, versions, transitions, revisions, journal), and only those are
      * offered. Nothing here claims conformance with ISO 19650.
-     * @param {any} connector @returns {Promise<null|{parts: string[], states: string[], url: (what: string, project: string, doc?: string) => string}>}
+     * @param {any} connector @returns {Promise<null|{parts: string[], states: string[], url: (what: string, project: string, doc?: string, model?: string) => string}>}
      */
     async function containersOf(connector) {
       const caps = await capabilities(connector).catch(() => null);
       const ext = caps && caps.extensions && caps.extensions.containers;
       if (!ext || !ext.enabled || !Array.isArray(ext.parts)) return null;
-      const urls = { list: ext.list_url, one: ext.container_url, template: ext.template_url };
-      const url = (what, project, doc) => {
+      const urls = { list: ext.list_url, one: ext.container_url, template: ext.template_url, models: ext.information_models_url, model: ext.information_model_url };
+      const url = (what, project, doc, model) => {
         const tpl = String(urls[what] || '');
         // Only a path is taken from the capabilities, never another server (as ownUrl).
         if (!tpl.startsWith('/')) throw new Error(t('cde.container.badurl'));
-        return tpl.replace('{project_id}', encodeURIComponent(project)).replace('{document_id}', encodeURIComponent(doc || ''));
+        return tpl.replace('{project_id}', encodeURIComponent(project)).replace('{document_id}', encodeURIComponent(doc || '')).replace('{model_id}', encodeURIComponent(model || ''));
       };
       return { parts: ext.parts.slice(), states: Array.isArray(ext.states) ? ext.states.slice() : [], url };
     }
@@ -1200,6 +1200,76 @@
       if (options.reason) json.reason = String(options.reason).slice(0, 2000);
       if (options.status) json.status = options.status;
       return api(connector, c.url('one', project, documentId) + '/transitions', { method: 'POST', json, headers: { 'If-Match': match }, withEtag: true });
+    }
+    /**
+     * A container's revisions (`number`, `code`, `state`, `status`, when it was opened, shared and published) and its journal
+     * (`at`, `username`, `action`, `from_state`, `to_state`, `reason`), where the server has built those parts; null where it has not.
+     * @param {any} connector @param {string} project @param {string} documentId @param {'revisions'|'journal'} what
+     * @returns {Promise<any[]|null>}
+     */
+    async function containerList(connector, project, documentId, what) {
+      const c = await containersOf(connector);
+      if (!c || !c.parts.includes(what)) return null;
+      const list = await api(connector, c.url('one', project, documentId) + '/' + what);
+      return Array.isArray(list) ? list : [];
+    }
+    // ---------------------------------------------------------------------- information models (Dataregium's step 10 d1, SA-279)
+    /** The containers' capability when it has information models, else an error the person can read. */
+    async function modelsOf(connector) {
+      const c = await containersOf(connector);
+      if (!c || !c.parts.includes('information_models')) throw new Error(t('cde.model.none'));
+      return c;
+    }
+    /**
+     * A project's information models the person may see: `model_id`, `name`, `description`, `team`, `member_count` (only the
+     * containers the person sees), `actions` and when and by whom it was made and changed. Every page is read.
+     * @param {any} connector @param {string} project @returns {Promise<any[]>}
+     */
+    async function informationModels(connector, project) {
+      const c = await modelsOf(connector);
+      const list = await api(connector, c.url('models', project));
+      return Array.isArray(list) ? list : [];
+    }
+    /** One information model with its `members` (the containers the person sees) and its ETag, which is of what the person sees. */
+    async function informationModel(connector, project, modelId) {
+      const c = await modelsOf(connector);
+      return api(connector, c.url('model', project, '', modelId), { withEtag: true });
+    }
+    /**
+     * A new information model (201 with the model and its ETag); a name the project has already is 409 with `field: "name"`.
+     * @param {any} connector @param {string} project @param {{name: string, description?: string, team_id?: string}} body
+     */
+    async function createModel(connector, project, body) {
+      const c = await modelsOf(connector);
+      return api(connector, c.url('models', project), { method: 'POST', json: body, withEtag: true });
+    }
+    /** Change a model's name, description or team under If-Match (read now when no ETag is given). */
+    async function updateModel(connector, project, modelId, changes, etag) {
+      const c = await modelsOf(connector);
+      const match = etag || (await informationModel(connector, project, modelId)).etag;
+      return api(connector, c.url('model', project, '', modelId), { method: 'PATCH', json: changes, headers: { 'If-Match': match }, withEtag: true });
+    }
+    /**
+     * Put a container in a model or take it out, under If-Match; the answer is the model with its new ETag. Membership belongs to
+     * the container, not to its revision, and changes the container's own ETag too.
+     * @param {any} connector @param {string} project @param {string} modelId @param {string} documentId @param {boolean} add @param {string} [etag]
+     */
+    async function modelMember(connector, project, modelId, documentId, add, etag) {
+      const c = await modelsOf(connector);
+      const match = etag || (await informationModel(connector, project, modelId)).etag;
+      return api(connector, c.url('model', project, '', modelId) + '/members/' + encodeURIComponent(documentId), { method: add ? 'PUT' : 'DELETE', headers: { 'If-Match': match }, withEtag: true });
+    }
+    /** Delete a model (a manager; 204); its containers stay. */
+    async function deleteModel(connector, project, modelId, etag) {
+      const c = await modelsOf(connector);
+      const match = etag || (await informationModel(connector, project, modelId)).etag;
+      await api(connector, c.url('model', project, '', modelId), { method: 'DELETE', headers: { 'If-Match': match } });
+    }
+    /** A model's journal as the server orders it: `at`, `username`, `action` and `document_id`. */
+    async function modelJournal(connector, project, modelId) {
+      const c = await modelsOf(connector);
+      const list = await api(connector, c.url('model', project, '', modelId) + '/journal');
+      return Array.isArray(list) ? list : [];
     }
     /** At most as long as Dataregium keeps a version's message (its phase 5.2). */
     const MESSAGE_MAX = 2000;
@@ -1784,7 +1854,7 @@
     }
 
     const tables = { topics: topicsTable, comments: commentsTable, components: componentsTable, events: eventsTable };
-    return { containersOf, containerTemplate, container, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, serverPage, readingOf, alignmentOf, mergeEngine, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, createDocumentReference,
+    return { containersOf, containerTemplate, container, containerList, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, serverPage, readingOf, alignmentOf, mergeEngine, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, createDocumentReference,
       topicMay, projectMay, topicFiles, filesBody, setTopicFiles, modelFile, linkTopic, attachDocument, identity };
   });
 })();

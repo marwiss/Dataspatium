@@ -23,7 +23,8 @@
     const family = () => D.ensure(['families', 'dela'], () => ({ opencde: D.require('api/families/opencde'), cdeSend: D.require('ui/share/cde-send') }));
 
     /**
-     * What a row of a server stands for: the place, the project and the folder's path ('/' at the project), or the container.
+     * What a row of a server stands for: the place, the project and the folder's path ('/' at the project), the container, and
+     * on the rows of information models the model (`models` on all of them, `model` on a model and its members).
      * @param {any} node
      */
     function whereOf(node) {
@@ -35,7 +36,9 @@
       const folderAt = parts.indexOf('f');
       const path = folderAt > 0 ? parts.slice(folderAt + 1).join('|') : '/';
       const projectRow = 's:' + parts.slice(0, 3).join('|');
-      return { pl, project, path: path || '/', projectRow, doc: parts[3] === 'd' ? parts.slice(4).join('|') : '' };
+      const inModel = parts[3] === 'm';
+      const doc = parts[3] === 'd' ? parts.slice(4).join('|') : inModel && parts[5] === 'd' ? parts.slice(6).join('|') : '';
+      return { pl, project, path: path || '/', projectRow, doc, models: inModel, model: inModel ? parts[4] || '' : '' };
     }
 
     /** @param {any} ctx */
@@ -44,12 +47,13 @@
       const toast = (text, kind) => ui.toast.show(text, { kind: kind || 'ok', timeout: 8000 });
       const fail = (err) => {
         const status = err && err.status;
-        const text = status === 412 ? t('cde.container.stale') : status === 409 ? t('cde.container.conflict') : status === 403 ? t('cde.container.forbidden') : String((err && err.message) || err);
+        const text = status === 412 ? t('cde.container.stale') : status === 409 && err.field === 'name' ? t('cde.model.taken') : status === 409 ? t('cde.container.conflict') : status === 403 ? t('cde.container.forbidden') : String((err && err.message) || err);
         toast(text, 'error');
         D.log('server-send', err);
       };
       const datasetOf = (id) => store.get().datasets.find((d) => d.id === id) || null;
-      let reload = (_id) => {};
+      let reloadRow = (_id) => {};
+      const reload = (id) => { if (id) reloadRow(id); };
 
       /** The person's choice of what goes up: an export in a format, or the original file; null when cancelled. */
       function choiceFields(d) {
@@ -173,7 +177,9 @@
       function menu(node) {
         const at = whereOf(node);
         const info = node.data || {};
-        if (!at || !at.doc || !info.connectorId) return [];
+        if (!at || !info.connectorId) return [];
+        if (at.models) return modelMenu(node, at, info);
+        if (!at.doc) return [];
         const actions = Array.isArray(info.actions) ? info.actions : null;
         const may = (a) => !actions || actions.includes(a);
         const items = [];
@@ -185,7 +191,155 @@
           if (may('publish')) items.push({ id: 'server-publish', label: t('cde.container.publish'), icon: 'circle-check', onSelect: () => move(node, 'published') });
           if (may('revise')) items.push({ id: 'server-revise', label: t('cde.container.revise'), icon: 'rotate-ccw', onSelect: () => move(node, 'wip') });
         }
+        if (info.container && Array.isArray(info.parts) && (info.parts.includes('journal') || info.parts.includes('revisions'))) items.push({ id: 'server-journal', label: t('cde.container.journal'), icon: 'history', onSelect: () => journal(node) });
         return items;
+      }
+
+      /** The rows of information models: a new model on the models row; change, journal and delete on a model; out of it on a member. */
+      function modelMenu(node, at, info) {
+        if (!at.model) return [{ id: 'server-model-new', label: t('cde.model.new'), icon: 'plus', onSelect: () => newModel(node) }];
+        if (at.doc) {
+          const items = Array.isArray(info.modelActions) && info.modelActions.includes('remove') ? [{ id: 'server-model-remove', label: t('cde.model.remove'), icon: 'minus', onSelect: () => member(node, false) }] : [];
+          if (Array.isArray(info.parts) && info.parts.includes('journal')) items.push({ id: 'server-journal', label: t('cde.container.journal'), icon: 'history', onSelect: () => journal(node) });
+          return items;
+        }
+        const actions = Array.isArray(info.actions) ? info.actions : [];
+        return [
+          actions.includes('update') ? { id: 'server-model-edit', label: t('cde.model.edit'), icon: 'pencil', onSelect: () => editModel(node) } : null,
+          { id: 'server-model-journal', label: t('cde.model.journal'), icon: 'history', onSelect: () => journal(node) },
+          actions.includes('delete') ? { id: 'server-model-delete', label: t('cde.model.delete'), icon: 'trash-2', onSelect: () => deleteModel(node) } : null,
+        ].filter(Boolean);
+      }
+
+      /** The signed-in connector of a row's place, or null with a toast. */
+      async function signedIn(at) {
+        const { opencde } = await family();
+        const connector = await connectors.get(at.pl.connectorId);
+        if (!connector) { toast(t('places.server.gone'), 'error'); return null; }
+        if (!opencde.signedIn(connector)) { toast(t('places.server.signin.first'), 'error'); return null; }
+        return { opencde, connector };
+      }
+      const modelsRow = (at) => at.projectRow + '|m';
+
+      /** A model's name and description, asked for; null when cancelled. */
+      async function modelForm(kind, title, values) {
+        const name = input(t('cde.model.name'), values.name || '', { 'data-server-model-name': '' });
+        const description = input(t('cde.container.description'), values.description || '', { 'data-server-description': '', rows: '3' });
+        const ok = await ui.dialog.open({
+          title, help: 'anvandarguide#servern-i-hantera',
+          body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': kind }, h('p', { class: 'dm-help', text: t('cde.model.hint') }), name, description),
+          actions: [{ label: t('common.cancel'), value: false }, { label: t('common.save'), variant: 'primary', value: true, primary: true }],
+        });
+        if (ok !== true || !String(name.value || '').trim()) return null;
+        return { name: String(name.value).trim(), description: String(description.value || '').trim() };
+      }
+
+      /** A new information model in the project; the server gives it the person's team as for containers. */
+      async function newModel(node) {
+        const at = whereOf(node);
+        const c = at && await signedIn(at);
+        if (!c) return;
+        const form = await modelForm('model-new', t('cde.model.new'), {});
+        if (!form) return;
+        try {
+          const body = { name: form.name };
+          if (form.description) body.description = form.description;
+          const made = await c.opencde.createModel(c.connector, at.project, body);
+          toast(t('cde.model.new.done', { name: (made.data && made.data.name) || form.name }));
+        } catch (err) { fail(err); }
+        reload(modelsRow(at));
+      }
+
+      /** Change a model's name and description under If-Match with the ETag just read. */
+      async function editModel(node) {
+        const at = whereOf(node);
+        const c = at && await signedIn(at);
+        if (!c) return;
+        try {
+          const one = await c.opencde.informationModel(c.connector, at.project, at.model);
+          const m = one.data || {};
+          const form = await modelForm('model-edit', t('cde.model.edit.title', { name: m.name || at.model }), m);
+          if (!form) return;
+          const changes = {};
+          if (form.name !== m.name) changes.name = form.name;
+          if (form.description !== (m.description || '')) changes.description = form.description;
+          if (!Object.keys(changes).length) return;
+          await c.opencde.updateModel(c.connector, at.project, at.model, changes, one.etag);
+          toast(t('cde.container.edit.done', { name: form.name }));
+        } catch (err) { fail(err); }
+        reload(modelsRow(at));
+      }
+
+      /** Delete a model after a confirmation; its containers stay. */
+      async function deleteModel(node) {
+        const at = whereOf(node);
+        const c = at && await signedIn(at);
+        if (!c) return;
+        const ok = await ui.dialog.open({
+          title: t('cde.model.delete'), size: 'sm',
+          body: h('div', { 'data-server-dialog': 'model-delete' }, h('p', { text: t('cde.model.delete.confirm', { name: node.label }) })),
+          actions: [{ label: t('common.cancel'), value: false }, { label: t('cde.model.delete'), variant: 'danger', value: true, primary: true }],
+        });
+        if (ok !== true) return;
+        try {
+          await c.opencde.deleteModel(c.connector, at.project, at.model);
+          toast(t('cde.model.delete.done', { name: node.label }));
+        } catch (err) { fail(err); }
+        reload(modelsRow(at));
+      }
+
+      /** Put a container in a model (dropped on it) or take a member out, under If-Match with the model's ETag just read. */
+      async function member(node, add, documentId) {
+        const at = whereOf(node);
+        const c = at && at.model && await signedIn(at);
+        if (!c) return;
+        const doc = add ? documentId : at.doc;
+        try {
+          const one = await c.opencde.informationModel(c.connector, at.project, at.model);
+          await c.opencde.modelMember(c.connector, at.project, at.model, doc, add, one.etag);
+          const name = (one.data && one.data.name) || at.model;
+          toast(t(add ? 'cde.model.added' : 'cde.model.removed', { model: name }));
+        } catch (err) { fail(err); }
+        reload(modelsRow(at));
+      }
+
+      /** Whether a container's row (`from`) can be dropped on a row (`to`): a model, or a member of one, of the same project. */
+      function canAdd(from, to) {
+        const a = whereOf({ id: from });
+        const b = whereOf({ id: to });
+        return !!(a && b && a.doc && !a.models && b.model && a.pl.id === b.pl.id && a.project === b.project);
+      }
+      /** The container of row `from` into the model of row `to`. */
+      function addTo(to, from) {
+        const a = whereOf({ id: from });
+        if (!a || !canAdd(from, to)) return;
+        const b = whereOf({ id: to });
+        return member({ id: b.projectRow + '|m|' + b.model }, true, a.doc);
+      }
+
+      /**
+       * A container's revisions and journal, or a model's journal, read now and shown in a dialog. The names stay in the app (they
+       * are not part of any dataset, and nothing here is sent anywhere).
+       */
+      async function journal(node) {
+        const at = whereOf(node);
+        const c = at && await signedIn(at);
+        if (!c) return;
+        try {
+          const forModel = at.model && !at.doc;
+          const [revisions, rows] = forModel
+            ? [null, await c.opencde.modelJournal(c.connector, at.project, at.model)]
+            : await Promise.all([c.opencde.containerList(c.connector, at.project, at.doc, 'revisions'), c.opencde.containerList(c.connector, at.project, at.doc, 'journal')]);
+          const when = (x) => (x ? base.i18n.formatDateTime(x) : '');
+          const revList = Array.isArray(revisions) && revisions.length ? h('ul', { class: 'dm-list dm-xs', 'data-server-revisions': String(revisions.length) }, revisions.map((r) => h('li', { class: 'dm-small', text: [t('cde.container.revision', { n: r.number }), r.code || '', r.status || '', r.state ? t('places.server.state.' + r.state) : '', when(r.published_at || r.shared_at || r.opened_at || r.created_at)].filter(Boolean).join(' · ') }))) : null;
+          const line = (j) => [when(j.at), j.username || '', (base.i18n.has('cde.journal.' + j.action) ? t('cde.journal.' + j.action) : String(j.action || '')), j.from_state && j.to_state ? `${t('places.server.state.' + j.from_state)} → ${t('places.server.state.' + j.to_state)}` : '', j.version_index ? t('opencde.file.version', { n: j.version_index }) : '', j.document_id && forModel ? j.document_id : '', j.reason || ''].filter(Boolean).join(' · ');
+          const list = Array.isArray(rows) && rows.length ? h('ul', { class: 'dm-list dm-xs', 'data-server-journal': String(rows.length) }, rows.map((j) => h('li', { class: 'dm-small', text: line(j) }))) : h('p', { class: 'dm-help', text: t('cde.journal.none') });
+          await ui.dialog.open({
+            title: t(forModel ? 'cde.model.journal.title' : 'cde.container.journal.title', { name: node.label }), help: 'anvandarguide#servern-i-hantera',
+            body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'journal' }, revList ? h('h4', { text: t('cde.container.revisions') }) : null, revList, h('h4', { text: t('cde.container.journal') }), list),
+            actions: [{ label: t('common.close'), value: true, primary: true }],
+          });
+        } catch (err) { fail(err); }
       }
 
       /** Change a container's title, path and identifier fields under If-Match. */
@@ -239,9 +393,25 @@
       }
 
       /** The dataset fetched from a container or document goes back as its next version, built on the version it came from. */
-      async function newVersion(node) {
-        const at = whereOf(node);
-        const info = node.data || {};
+      async function newVersion(node) { return sendVersion(whereOf(node), node.label, node.data || {}); }
+      /**
+       * A local dataset that is the working copy of a container or document (its `source.cde`) goes up as the next version, from
+       * the dataset's own card; whether it is a container is asked of the server.
+       * @param {any} ds
+       */
+      async function newVersionOf(ds) {
+        const cde = ds && ds.source && ds.source.cde;
+        if (!cde || !cde.documentId) return;
+        const { opencde } = await family();
+        const connector = await connectors.get(cde.connectorId);
+        if (!connector) { toast(t('cde.err.noconnector', { host: cde.host || '' }), 'error'); return; }
+        const c = await opencde.containersOf(connector).catch(() => null);
+        let container = false;
+        if (c && c.parts.includes('versions')) container = !!(await opencde.container(connector, cde.projectId, cde.documentId).catch(() => null));
+        await sendVersion({ pl: { connectorId: cde.connectorId }, project: cde.projectId, doc: cde.documentId, projectRow: '' }, ds.name, { datasetId: ds.id, container });
+      }
+      async function sendVersion(at, label, info) {
+        const node = { label };
         const d = info.datasetId ? datasetOf(info.datasetId) : null;
         if (!at || !d) return;
         const { opencde, cdeSend } = await family();
@@ -269,7 +439,7 @@
         reload(at.projectRow);
       }
 
-      return { send, menu, edit, move, newVersion, setReload: (fn) => { reload = fn; } };
+      return { send, menu, edit, move, newVersion, newModel, editModel, deleteModel, member, canAdd, addTo, journal, newVersionOf, setReload: (fn) => { reloadRow = fn; } };
     }
 
     return { create, whereOf };

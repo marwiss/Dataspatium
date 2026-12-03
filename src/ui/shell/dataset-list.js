@@ -253,6 +253,8 @@
     const count = (u) => u.ids.length + u.folders.length;
 
     /** Ids and folders carried by a drag from the tree (ui/tree's payload), or null. */
+    /** A container's row of a pinned server being dragged (ui/datasets/server-place). */
+    const serverRow = (payload) => !!(payload && payload.dataspatium === 'server-container' && typeof payload.id === 'string' && serverPlace.owns(payload.id));
     function carried(payload) {
       return payload && payload.dataspatium === 'datasets' && Array.isArray(payload.ids) ? { ids: payload.ids, folders: Array.isArray(payload.folders) ? payload.folders : [] } : null;
     }
@@ -846,6 +848,8 @@
           return true;
         },
         onDrop: canMove ? (payload, target) => {
+          // A container's row dropped on an information model of its project: the container joins the model.
+          if (serverRow(payload)) { if (target && serverPlace.hooks.write) serverPlace.hooks.write.addTo(target.id, payload.id); return; }
           const data = carried(payload);
           if (!data) return;
           // On a server's project or folder: the datasets go up (ui/datasets/server-send).
@@ -858,9 +862,10 @@
           else if (actions) run(() => actions.paste({ mode: 'cut', ids: data.ids, folders: [] }, path));
         } : undefined,
         // A drag from a row carries the selection when the row is part of it, else the row alone.
-        dragData: (node) => { if (node.id === 'new') return null; const u = unitsFor(node.id); return { dataspatium: 'datasets', ids: u.ids, folders: u.folders }; },
+        dragData: (node) => { if (node.id === 'new') return null; if (serverPlace.owns(node.id)) return node.data && node.data.container ? { dataspatium: 'server-container', id: node.id } : null; const u = unitsFor(node.id); return { dataspatium: 'datasets', ids: u.ids, folders: u.folders }; },
         // A folder cannot go into itself or below itself.
         canDrop: (payload, target) => {
+          if (serverRow(payload)) return !!(target && serverPlace.owns(target.id) && serverPlace.hooks.write && serverPlace.hooks.write.canAdd(payload.id, target.id));
           const data = carried(payload);
           if (!data) return false;
           if (target && serverPlace.owns(target.id)) return !!serverPlace.hooks.write && target.id.includes('|p|') && !target.id.includes('|d|') && data.ids.length > 0 && !data.folders.length;

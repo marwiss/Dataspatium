@@ -14,8 +14,10 @@
  *   serverPlace.node(place, datasets)   the place's row (lazy, folded)      serverPlace.owns(id)   a row of a server
  *   serverPlace.loadChildren(node)      what an unfolded row holds          serverPlace.hooks      set by the tree each drawing
  *
- * The rows' ids: 's:<place>' the place, 's:<place>|p|<project>' a project, '…|f|<path>' a folder, '…|d|<key>' a document, and
- * '…|i|<what>' a line that says why nothing is listed. The family loads with the group 'families' the first time a server is
+ * The rows' ids: 's:<place>' the place, 's:<place>|p|<project>' a project, '…|f|<path>' a folder, '…|d|<key>' a document,
+ * '…|p|<project>|m' the project's information models, '…|m|<model>' one model and '…|m|<model>|d|<key>' a container in it, and
+ * '…|i|<what>' a line that says why nothing is listed. A document's row says when the server has a newer version than the one
+ * fetched. The family loads with the group 'families' the first time a server is
  * unfolded (src/boot.js); no token is ever kept with the place (platform/storage/places).
  */
 (function () {
@@ -64,6 +66,7 @@
           if (!list.length) return [info(n.id, 'none', t('opencde.projects.none'))];
           return list.map((p) => Object.assign({ id: n.id + '|p|' + p.project_id, label: p.name || p.project_id, icon: 'folder', iconOpen: 'folder-open', lazy: true, rowAttrs: { 'data-server-project': p.project_id } }, fixed, { droppable: true }));
         }
+        if (parts[1] === 'p' && parts[3] === 'm') return await models(opencde, connector, n, parts);
         if (parts[1] === 'p') return await documents(opencde, connector, n.id, { project_id: parts[2], name: n.label });
         return [];
       } catch (err) {
@@ -76,10 +79,13 @@
     async function documents(opencde, connector, projectRow, project) {
       const caps = await opencde.capabilities(connector).catch(() => null);
       const ext = caps && caps.extensions && caps.extensions.containers;
-      const entries = ext && ext.enabled && Array.isArray(ext.parts) && ext.parts.includes('list') && ext.list_url
-        ? await containers(opencde, connector, ext.list_url.replace('{project_id}', encodeURIComponent(project.project_id)))
+      const parts = ext && ext.enabled && Array.isArray(ext.parts) ? ext.parts : [];
+      // The project's information models (Dataregium's step 10 d1) come first, as one row that is read when it is unfolded.
+      const modelsRow = parts.includes('information_models') ? [Object.assign({ id: projectRow + '|m', label: t('places.server.models'), icon: 'layers', lazy: true, rowAttrs: { 'data-server-models': project.project_id }, data: { connectorId: connector.id, models: true } }, fixed)] : [];
+      const entries = parts.includes('list') && ext.list_url
+        ? await containers(opencde, connector, ext.list_url.replace('{project_id}', encodeURIComponent(project.project_id)), parts)
         : (await opencde.filesList(connector, project.project_id)).map((f) => ({ key: f.documentId || f.reference, path: '/', label: f.filename, entry: f, sub: [f.versionIndex ? t('opencde.file.version', { n: f.versionIndex }) : '', f.date ? i18n.formatDateTime(f.date) : ''] }));
-      if (!entries.length) return [info(projectRow, 'none', t('opencde.files.none'))];
+      if (!entries.length) return modelsRow.concat([info(projectRow, 'none', t('opencde.files.none'))]);
       // The folders of the paths (metadata, F184 b), each with its documents; the top level holds what lies at '/'.
       const top = { folders: new Map(), docs: [] };
       for (const e of entries) {
@@ -95,33 +101,67 @@
         const path = prefix + '/' + name;
         return Object.assign({ id: projectRow + '|f|' + path, label: name, children: build(at.folders.get(name), path), rowAttrs: { 'data-server-folder': path } }, fixed, { droppable: true });
       }).concat(at.docs.sort((a, b) => byName(a.label, b.label)).map((e) => docNode(connector, project, projectRow, e)));
-      return build(top, '');
+      return modelsRow.concat(build(top, ''));
+    }
+
+    /**
+     * The models row unfolded: the project's information models, each a row that takes containers dropped on it; a model unfolded:
+     * its members, the containers the person sees, as rows of their own that fetch as the container's row does.
+     */
+    async function models(opencde, connector, n, parts) {
+      const projectRow = PREFIX + parts.slice(0, 3).join('|');
+      const project = { project_id: parts[2], name: '' };
+      if (parts.length === 4) {
+        const list = await opencde.informationModels(connector, parts[2]);
+        if (!list.length) return [info(n.id, 'none', t('places.server.models.none'))];
+        return list.slice().sort((a, b) => String(a.name).localeCompare(String(b.name), i18n.locale())).map((m) => Object.assign({
+          id: n.id + '|' + m.model_id, label: m.name || m.model_id, icon: 'layers', lazy: true,
+          sub: [t('places.server.model.members', { n: Number(m.member_count) || 0 }), m.team && m.team.name ? m.team.name : ''].filter(Boolean).join(' · '),
+          rowAttrs: { 'data-server-model': m.model_id }, data: { connectorId: connector.id, model: m.model_id, actions: Array.isArray(m.actions) ? m.actions : [] },
+        }, fixed, { droppable: true }));
+      }
+      const one = await opencde.informationModel(connector, parts[2], parts[4]);
+      const members = (one.data && Array.isArray(one.data.members)) ? one.data.members : [];
+      if (!members.length) return [info(n.id, 'none', t('places.server.model.empty'))];
+      const actions = one.data && Array.isArray(one.data.actions) ? one.data.actions : [];
+      return members.map((c) => Object.assign(entryOf(c, []), { member: true, modelActions: actions }))
+        .sort((a, b) => String(a.label).localeCompare(String(b.label), i18n.locale()))
+        .map((e) => docNode(connector, project, projectRow, e, n.id));
     }
 
     /** Every container the person may see, page by page. */
-    async function containers(opencde, connector, url) {
+    async function containers(opencde, connector, url, parts) {
       const out = [];
       for (let skip = 0; skip < 20000; skip += PAGE) {
         const page = await opencde.api(connector, url + (url.includes('?') ? '&' : '?') + `$top=${PAGE}&$skip=${skip}`, { page: true });
         const list = Array.isArray(page.data) ? page.data : (page.data && Array.isArray(page.data.containers) ? page.data.containers : []);
-        for (const c of list) {
-          const v = c.latest_version || null;
-          const file = v && Array.isArray(v.files) && v.files[0] ? v.files[0] : null;
-          const name = (file && file.file_name) || c.title || c.information_id || c.document_id;
-          const entry = v && v.version_index ? { filename: String(name), reference: `/documents/1.0/documents/${encodeURIComponent(c.document_id)}/versions/${encodeURIComponent(String(v.version_index))}/download`, documentId: c.document_id, versionIndex: Number(v.version_index), ifcProject: null, model: /\.(ifc|ifczip)$/i.test(String(name)) } : null;
-          const state = c.revision ? [c.revision.code, c.revision.status, c.revision.state ? t('places.server.state.' + c.revision.state) : ''].filter(Boolean).join(' ') : '';
-          out.push({ key: c.document_id, path: c.path || '/', label: c.title || name, entry, container: true, actions: Array.isArray(c.actions) ? c.actions : [], sub: [c.information_id || '', v ? t('opencde.file.version', { n: v.version_index }) : t('places.server.noversion'), state, c.team && c.team.name ? c.team.name : ''] });
-        }
+        for (const c of list) out.push(entryOf(c, parts));
         if (!page.more || list.length < PAGE) break;
       }
       return out;
     }
 
-    /** A document's row: Hämta, or the dataset it became. */
-    function docNode(connector, project, projectRow, e) {
-      const id = projectRow + '|d|' + e.key;
+    /** A container as a row's entry: its identifier, latest version, revision and team, and the parts of the server it is on. */
+    function entryOf(c, parts) {
+      const v = c.latest_version || null;
+      const file = v && Array.isArray(v.files) && v.files[0] ? v.files[0] : null;
+      const name = (file && file.file_name) || c.title || c.information_id || c.document_id;
+      const entry = v && v.version_index ? { filename: String(name), reference: `/documents/1.0/documents/${encodeURIComponent(c.document_id)}/versions/${encodeURIComponent(String(v.version_index))}/download`, documentId: c.document_id, versionIndex: Number(v.version_index), ifcProject: null, model: /\.(ifc|ifczip)$/i.test(String(name)) } : null;
+      const rev = c.revision || null;
+      const state = rev ? [rev.code, rev.status, rev.state ? t('places.server.state.' + rev.state) : ''].filter(Boolean).join(' ') : '';
+      return { key: c.document_id, path: c.path || '/', label: c.title || name, entry, container: true, parts, actions: Array.isArray(c.actions) ? c.actions : [], sub: [c.information_id || '', v ? t('opencde.file.version', { n: v.version_index }) : t('places.server.noversion'), state, c.team && c.team.name ? c.team.name : ''] };
+    }
+
+    /**
+     * A document's row: Hämta, or the dataset it became, and whether the server has a newer version than the one fetched. A
+     * container's row can be dragged onto an information model; a member's row lies under its model (`parentRow`).
+     */
+    function docNode(connector, project, projectRow, e, parentRow) {
+      const id = (parentRow || projectRow) + '|d|' + e.key;
       const had = e.entry && e.entry.documentId ? hooks.datasets().find((d) => d.source && d.source.cde && d.source.cde.connectorId === connector.id && d.source.cde.documentId === e.entry.documentId) : null;
-      const haveText = had ? t('places.server.have', { n: had.source.cde.versionIndex || '?' }) : '';
+      const haveN = had ? Number(had.source.cde.versionIndex) || 0 : 0;
+      const newer = !!(had && e.entry && haveN && e.entry.versionIndex > haveN);
+      const haveText = had ? (newer ? t('places.server.have.newer', { n: haveN, latest: e.entry.versionIndex }) : t('places.server.have', { n: had.source.cde.versionIndex || '?' })) : '';
       const sub = e.sub.filter(Boolean).concat(haveText ? [haveText] : []).join(' · ');
       const fetch = async () => {
         if (fetching.has(id) || !e.entry) return;
@@ -137,10 +177,10 @@
         } finally { fetching.delete(id); }
       };
       return Object.assign({
-        id, label: e.label, sub, icon: e.entry && e.entry.model ? 'box' : 'file', data: { datasetId: had ? had.id : '', connectorId: connector.id, container: !!e.container, actions: e.container ? e.actions : null },
-        rowAttrs: { 'data-server-doc': e.key },
+        id, label: e.label, sub, icon: e.entry && e.entry.model ? 'box' : 'file', data: { datasetId: had ? had.id : '', connectorId: connector.id, container: !!e.container, actions: e.container ? e.actions : null, parts: e.parts || [], member: !!e.member, modelActions: e.modelActions || null },
+        rowAttrs: Object.assign({ 'data-server-doc': e.key }, newer ? { 'data-server-newer': String(e.entry.versionIndex) } : {}),
         trailing: e.entry ? basic.button({ label: t('places.server.fetch'), icon: 'download', 'icon-only': true, size: 'sm', variant: 'ghost', title: t(had ? 'places.server.fetch.again' : 'places.server.fetch.tip', { name: e.label }), 'data-server-fetch': e.key, onClick: fetch }) : null,
-      }, fixed);
+      }, fixed, { draggable: !!e.container && !e.member });
     }
 
     /** Inhämta's view of the source, where the person signs in. @param {any} connector */

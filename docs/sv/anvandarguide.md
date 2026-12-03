@@ -230,6 +230,19 @@ göra: *Ladda upp ny version* (byggd på versionen datamängden hämtades som), 
 ändring skickas med containerns versionsmärke (If-Match): har någon annan ändrat den under tiden vägrar servern, raden
 läses om och du får försöka igen. Ett skäl till en övergång hamnar i containerns journal.
 
+Har servern en nyare version än den du hämtat står det på raden (*servern har version …*). *Journal* i snabbmenyn visar
+containerns revisioner och journal: vem som gjorde vad och när, och skälen till övergångarna. En datamängd som hämtats
+från en container är en arbetskopia av den: *Sök ny version* på datamängdens kort *Från CDE* visar också identifierare,
+revision, tillstånd, klassificering, team och de informationsmodeller containern ingår i, och *Ladda upp ny version* skickar
+datamängden tillbaka som nästa version.
+
+En server med informationsmodeller (Dataregium) visar *Informationsmodeller* först i varje projekt. En informationsmodell
+samlar containrar som hör ihop, oavsett filtyp, till exempel en detaljplan av GeoPackage, GeoJSON och PDF, och en container
+kan ingå i flera modeller. Högerklicka på *Informationsmodeller* för att skapa en modell, och dra en container till
+modellen för att lägga till den; att ändra vad som ingår kräver ingen ny revision. I modellens snabbmeny finns *Ändra
+modellen*, *Journal* och, för managers, *Ta bort modellen* (containrarna står kvar), och på en container i modellen *Ta
+bort ur modellen*. Du ser bara de containrar du får se, och ändringarna skickas med modellens versionsmärke (If-Match).
+
 ## Dela med andra
 
 Allt som ska till andra människor finns i läget *Dela* (se [dela.md](dela.md)):
