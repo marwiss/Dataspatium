@@ -90,7 +90,8 @@
       const shell = await D.require('app').start(root);
       const el = await waitFor(() => root.querySelector('[data-loading]'), 3000, 'the loading element');
       // Over a network (Pages) the start's own icons and presets are still loading for a second or so; at rest it is hidden.
-      await waitFor(() => el.hidden, 15000, 'hidden at rest');
+      // The fonts may start loading after that on a first visit, and their progress takes the bar: wait until nothing loads.
+      await waitFor(() => el.hidden && !D.downloads.list().length, 15000, 'hidden at rest');
       shell.showLoading([{ name: 'webr/R.wasm', size: 16 * 1024 * 1024 }, { name: 'lucide/icons/x.svg', size: 500 }]);
       assert.ok(!el.hidden, 'shown for a big load');
       assert.equal(el.children[1].textContent, t('shell.loading', { name: 'webr', size: D.require('ui/i18n').formatBytes(16 * 1024 * 1024) }), 'the text span (the abort button comes after it)');
