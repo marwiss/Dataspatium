@@ -826,7 +826,7 @@
         get camera() { return camera; },
         fit, select, setVisible, setColors, pickAt, pointAt, pivotAt, resize, redraw: draw, adapter, setNavigation, stepBy,
         rayIfc, cornerNear, setSketch,
-        /** The tool that takes the clicks (ui/bearbeta/model-sketch), or null for the selection. */
+        /** The tool that takes the clicks (ui/bearbeta/model-tools), or null for the selection. */
         setTool(next) { tool = next || null; canvas.toggleAttribute('data-drawing', !!tool); if (!tool) setSketch(null); },
         /** The way the view moves now: 'orbit', 'walk' or 'fly'. */
         navigation: () => nav,

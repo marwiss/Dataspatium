@@ -42,8 +42,8 @@
       /** The button Snitt and the section panel in the inspector, when open. */ let sectionBtn = null; let sectionEl = null;
       /** The issues panel, when open. */ let issues = null;
       /** The panel Fråga AI, when open. */ let ai = null;
-      /** The drawing bar (ui/bearbeta/model-sketch), when open: its steps go to the AI panel's change set. */ let sketch = null;
-      const closeSketch = () => { if (sketch) { sketch.destroy(); sketch = null; } };
+      /** The modelling tools (ui/bearbeta/model-tools), when open: their steps go to the AI panel's change set. */ let modelTools = null;
+      const closeModelTools = () => { if (modelTools) { modelTools.destroy(); modelTools = null; } };
       /** The panel Jämför versioner, when open. */ let compare = null;
       /** The card Ändringsförslag på servern, for a model fetched from a Dataregium (decision F43 b, step 5). */ let proposals = null;
       /** Whether the BCF issues show: the tier, and for a model from a CDE that server's own tier (platform/tier). */
@@ -59,7 +59,7 @@
         clearTimeout(searchTimer);
         if (handle) { handle.destroy(); handle = null; }
         if (removeDrag) { removeDrag(); removeDrag = null; }
-        closeSketch(); if (issues) { issues.destroy(); issues = null; } if (ai) { ai.destroy(); ai = null; } if (compare) { compare.destroy(); compare = null; }
+        closeModelTools(); if (issues) { issues.destroy(); issues = null; } if (ai) { ai.destroy(); ai = null; } if (compare) { compare.destroy(); compare = null; }
         if (proposals) { proposals.destroy(); proposals = null; }
         if (unEdit) { unEdit(); unEdit = null; }
         slots = null; host = null; table = null; svgEl = null; barEl = null;
@@ -73,7 +73,7 @@
         slots = target;
         const my = ++seq;
         if (!unEdit) unEdit = editApps.subscribe((id) => { if (slots && ds && (id === ds.id || id === '*')) renderInspector(); });
-        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = { typ: '', vaning: '', lager: '', search: '' }; s.selected = null; s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; closeSketch(); if (issues) { issues.destroy(); issues = null; } if (ai) { ai.destroy(); ai = null; } if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
+        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = { typ: '', vaning: '', lager: '', search: '' }; s.selected = null; s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; closeModelTools(); if (issues) { issues.destroy(); issues = null; } if (ai) { ai.destroy(); ai = null; } if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
         ds = dataset;
         if (!proposals && !isDxf()) proposals = D.require('ui/bearbeta/proposals-card').create(ctx, ds);
         // Hantera asks for the issues of the model; the panel opens with the view.
@@ -145,7 +145,7 @@
             actions: [classify, useBtn,
               isDxf() || !bcfShown() ? null : ui.button({ label: t('issues.title'), icon: 'message-square', title: t('issues.button.hint'), 'data-model-issues-toggle': '', onClick: toggleIssues }),
               isDxf() ? null : ui.button({ label: t('ai.button'), icon: 'cpu', title: t('ai.button.hint'), 'data-model-ai-toggle': '', onClick: toggleAi }),
-              isDxf() ? null : ui.button({ label: t('sketch.button'), icon: 'ruler', title: t('sketch.button.hint'), 'data-model-sketch-toggle': '', onClick: toggleSketch }),
+              isDxf() ? null : ui.button({ label: t('model.edit.button'), icon: 'ruler', title: t('model.edit.button.hint'), 'data-model-tools-toggle': '', onClick: toggleModelTools }),
               isDxf() ? null : ui.button({ label: t('compare.button'), icon: 'history', title: t('compare.button.hint'), 'data-model-compare-toggle': '', onClick: toggleCompare }),
               isDxf() ? null : ui.button({ label: t('controlplan.new'), icon: 'square-check', title: t('controlplan.new.hint'), 'data-model-control-point': '', onClick: () => newControlPoint().catch((err) => shell.log(String((err && err.message) || err), 'error')) }),
               selects, search,
@@ -220,7 +220,7 @@
       }
       /** The panel Fråga AI om modellen, in the inspector; the elements of an answer are marked through data/selection. */
       function toggleAi() {
-        if (ai) { closeSketch(); ai.destroy(); ai = null; renderInspector(); return; }
+        if (ai) { closeModelTools(); ai.destroy(); ai = null; renderInspector(); return; }
         // The panel is a group of scripts of its own (src/boot.js), created at once when it is loaded already.
         D.ensure(['ai'], () => {
           if (ai || !slots || !ds) return;
@@ -229,17 +229,17 @@
         }).catch((err) => ctx.shell.partFailed(err));
       }
       /**
-       * Rita: the drawing bar over the AI panel in the mode Ändra, whose change set takes the steps made with the mouse; closing the
-       * bar leaves the panel and its steps.
+       * Modellera: the modelling tools over the AI panel in the mode Ändra, whose change set takes the steps made with the mouse; closing the
+       * tools leaves the panel and its steps.
        */
-      function toggleSketch() {
-        if (sketch) { closeSketch(); renderInspector(); return; }
+      function toggleModelTools() {
+        if (modelTools) { closeModelTools(); renderInspector(); return; }
         D.ensure(['ai'], () => {
-          if (sketch || !slots || !ds) return;
+          if (modelTools || !slots || !ds) return;
           if (!ai) ai = D.require('ui/bearbeta/ai-panel').create(ctx, { datasetId: ds.id, preview: setPreview, bounds: boundsOf, pictures: picturesOf, mode: 'change' });
           else if (ai.state && ai.state.mode !== 'change' && ai.state.mode !== 'build') ai.setMode('change');
-          sketch = D.require('ui/bearbeta/model-sketch').create({ handle: () => handle, storeys: () => facts().storeys || [], add: (name, args) => (ai ? ai.add(name, args) : { error: t('sketch.noai') }) });
-          sketch.attach();
+          modelTools = D.require('ui/bearbeta/model-tools').create({ handle: () => handle, storeys: () => facts().storeys || [], add: (name, args) => (ai ? ai.add(name, args) : { error: t('model.edit.noai') }) });
+          modelTools.attach();
           renderInspector();
         }).catch((err) => ctx.shell.partFailed(err));
       }
@@ -452,7 +452,7 @@
           if (my !== seq || !host) { hd.destroy(); return; }
           host.querySelector('.dm-model-loading')?.remove();
           handle = hd;
-          if (sketch) sketch.attach();
+          if (modelTools) modelTools.attach();
           const fromViewpoint = !!s.pendingViewpoint;
           if (s.pendingViewpoint) { hd.setViewpoint(s.pendingViewpoint); s.pendingViewpoint = null; }
           if (orthoBtn) orthoBtn.toggleAttribute('active', hd.projection() === 'orthographic');
@@ -657,7 +657,7 @@
         if (my !== seq || !slots) return;
         if (s.sectionOpen && sectionEl && !isDxf()) parts.unshift(sectionEl);
         if (ai) parts.unshift(ai.el);
-        if (sketch && !isDxf()) parts.unshift(sketch.el);
+        if (modelTools && !isDxf()) parts.unshift(modelTools.el);
         if (compare) parts.unshift(compare.el);
         if (issues) parts.unshift(issues.el);
         if (selected) {

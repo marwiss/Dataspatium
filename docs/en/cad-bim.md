@@ -1134,21 +1134,22 @@ it was made on, and the server compares the base version with that commit. The c
 changed, and the first of them. A proposal as a whole file, from the app or from another client, says *Whole file* on its row and is
 approved as the others are.
 
-## Drawing with the mouse
+## Modelling with the mouse
 
-*Draw* beside *Ask AI* opens the panel *Change with AI* with a drawing bar above it. What is drawn becomes steps in the same change
-set as the AI's, with the same tools (`create_wall`, `transform_elements` and `delete_elements`), and is previewed, approved or
-proposed to the server the same way; one change set can mix drawn steps and the AI's.
+*Model* beside *Ask AI* opens the panel *Change with AI* with the modelling tools above it. What is done with the mouse becomes steps in
+the same change set as the AI's, with the same tools (`create_wall`, `transform_elements` and `delete_elements`), and is previewed,
+approved or proposed to the server the same way; one change set can mix steps made with the mouse and the AI's. The word is
+*model*, not draw, since a building model is information as much as geometry.
 
 - **Wall**: click where the wall starts and where it ends. The next wall starts where the last one ended, and Esc or *Done* ends the
-  chain. Thickness and height are set in the bar, and the wall goes on the chosen storey.
+  chain. Thickness and height are set among the tools, and the wall goes on the chosen storey.
 - **Move**: click the element, then a point to move from, such as a corner, and the point it should go to. A wall that moves takes
   its doors and windows along.
 - **Delete**: click the element. The deletion is confirmed again before the change is approved.
 
-A click snaps to points already drawn and to corners of the element under the pointer within 25 cm, otherwise to the grid (5 cm,
+A click snaps to points already placed and to corners of the element under the pointer within 25 cm, otherwise to the grid (5 cm,
 1 dm, 5 dm or 1 m). With Shift the line keeps to a multiple of 45° from the last point. The points lie in the storey's plane, with the
-storey's place and rotation from the model; a model imported before this version is drawn at the storey's height without an offset
+storey's place and rotation from the model; a model imported before this version gets its points at the storey's height without an offset
 until it is imported again. The preview needs the app's Python, as for the AI's changes.
 
 ## The right IFC class

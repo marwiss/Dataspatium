@@ -644,7 +644,7 @@
       'src/ui/bearbeta/ai-run.js',
       'src/ui/bearbeta/ai-providers.js',
       'src/ui/bearbeta/ai-panel.js',
-      'src/ui/bearbeta/model-sketch.js',
+      'src/ui/bearbeta/model-tools.js',
       'src/ai/plan-tools.js',
       'src/ui/bearbeta/plan-ai.js',
     ] },

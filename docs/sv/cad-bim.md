@@ -1098,22 +1098,23 @@ från fas 5.5): appen läser prövningen, som anger om förslaget är en hel fil
 och servern jämför basversionen med den commiten. Kortet visar hur många element som är nya, borttagna och ändrade och de första av
 dem. Ett förslag som hel fil, från appen eller från en annan klient, står som *Hel fil* på raden och godkänns som de andra.
 
-## Rita med musen
+## Modellera med musen
 
-*Rita* bredvid *Fråga AI* öppnar panelen *Ändra med AI* med ett ritfält över den. Det som ritas blir steg i samma ändringsset som
-AI:ns, med samma verktyg (`create_wall`, `transform_elements` och `delete_elements`), och förhandsvisas, godkänns eller föreslås för
-servern på samma sätt; ett ändringsset kan blandas av ritade steg och AI:ns.
+*Modellera* bredvid *Fråga AI* öppnar panelen *Ändra med AI* med modelleringsverktygen över den. Det som görs med musen blir steg i
+samma ändringsset som AI:ns, med samma verktyg (`create_wall`, `transform_elements` och `delete_elements`), och förhandsvisas,
+godkänns eller föreslås för servern på samma sätt; ett ändringsset kan blandas av steg gjorda med musen och AI:ns. Ordet är
+*modellera*, inte rita, eftersom en byggnadsmodell är information lika mycket som geometri.
 
 - **Vägg**: klicka där väggen börjar och där den slutar. Nästa vägg börjar där den förra slutade, och Esc eller *Klar* avslutar
-  kedjan. Tjocklek och höjd anges i fältet, och väggen hamnar på den valda våningen.
+  kedjan. Tjocklek och höjd anges bland verktygen, och väggen hamnar på den valda våningen.
 - **Flytta**: klicka på elementet, sedan på en punkt att flytta från, till exempel ett hörn, och på den punkt den ska hamna på. En
   flyttad vägg tar med sina dörrar och fönster.
 - **Ta bort**: klicka på elementet. Borttagningen bekräftas igen innan ändringen godkänns.
 
-Ett klick fäster mot punkter som redan ritats och mot hörn på elementet under pekaren inom 25 cm, annars mot rutnätet (5 cm, 1 dm,
+Ett klick fäster mot punkter som redan satts ut och mot hörn på elementet under pekaren inom 25 cm, annars mot rutnätet (5 cm, 1 dm,
 5 dm eller 1 m). Med Skift låses linjen till en multipel av 45° från förra punkten. Punkterna ligger i våningens plan, med våningens
-läge och vridning ur modellen; en modell som importerats före den här versionen ritas på våningens höjd utan förskjutning tills den
-importeras igen. Förhandsvisningen kräver appens Python, som för AI:ns ändringar.
+läge och vridning ur modellen; en modell som importerats före den här versionen får punkterna på våningens höjd utan förskjutning tills
+den importeras igen. Förhandsvisningen kräver appens Python, som för AI:ns ändringar.
 
 ## Rätt IFC-klass
 

@@ -1,7 +1,7 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Modelling with the mouse in the 3D view of an IFC model (AD): draw walls, move an element by a handle and delete one, with
+ * Modelling with the mouse in the 3D view of an IFC model (AD, B-107): create walls, move an element by a handle and delete one, with
  * snapping to the grid, to the corners of the elements under the pointer and to the points already drawn, and Shift to keep a
  * line at a multiple of 45°. Every click becomes a step of the same change set the AI fills (ai/write-tools: create_wall,
  * transform_elements, delete_elements), shown, previewed, approved or proposed in the panel Ändra med AI, so a change made by hand
@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/model-sketch', ['ui/base', 'ui/basic'], (base, basic) => {
+  D.define('ui/bearbeta/model-tools', ['ui/base', 'ui/basic'], (base, basic) => {
     const { h, t, i18n, replace } = base;
     /** The tools, in the order of their buttons. */
     const TOOLS = ['wall', 'move', 'delete'];
@@ -71,14 +71,14 @@
     }
 
     /**
-     * The drawing bar and its tools for one model view.
+     * The modelling tools for one model view, in a bar over the AI panel.
      * @param {{handle: () => any, storeys: () => any[], add: (name: string, args: any) => any, onChange?: () => void}} options
      *   handle: the 3D view's handle now (viz/model-draw), storeys: the model's storeys, add: puts a step in the change set and
      *   answers write-tools' result
      */
     function create(options) {
       const s = { tool: '', storey: '', grid: 0.1, thickness: 0.2, height: 3, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
-      const el = h('div', { class: 'dm-stack-sm', 'data-sketch': '' });
+      const el = h('div', { class: 'dm-stack-sm', 'data-model-tools': '' });
       const storeys = () => (options.storeys() || []).filter((x) => x && x.name);
       const storey = () => storeys().find((x) => x.name === s.storey) || storeys()[0] || null;
       const frame = () => frameOf(storey());
@@ -191,18 +191,18 @@
       function render() {
         const list = storeys();
         if (!s.storey && list.length) s.storey = list[0].name;
-        const hint = s.tool === 'wall' ? (s.chain.length ? 'sketch.wall.next' : 'sketch.wall.first') : s.tool === 'move' ? (s.picked === null ? 'sketch.move.pick' : s.base ? 'sketch.move.to' : 'sketch.move.from') : s.tool === 'delete' ? 'sketch.delete.pick' : 'sketch.none';
+        const hint = s.tool === 'wall' ? (s.chain.length ? 'model.edit.wall.next' : 'model.edit.wall.first') : s.tool === 'move' ? (s.picked === null ? 'model.edit.move.pick' : s.base ? 'model.edit.move.to' : 'model.edit.move.from') : s.tool === 'delete' ? 'model.edit.delete.pick' : 'model.edit.none';
         replace(el,
-          h('div', { class: 'dm-row-wrap', role: 'group', 'aria-label': t('sketch.tools') },
-            TOOLS.map((name) => basic.button({ label: t('sketch.tool.' + name), icon: name === 'wall' ? 'ruler' : name === 'move' ? 'arrow-right-left' : 'trash-2', size: 'sm', pressed: String(s.tool === name), title: t('sketch.tool.' + name + '.tip'), 'data-sketch-tool': name, onClick: () => use(name) })),
-            s.chain.length || s.picked !== null ? basic.button({ label: t('sketch.finish'), icon: 'check', size: 'sm', variant: 'ghost', title: t('sketch.finish.tip'), 'data-sketch-finish': '', onClick: finish }) : null),
+          h('div', { class: 'dm-row-wrap', role: 'group', 'aria-label': t('model.edit.tools') },
+            TOOLS.map((name) => basic.button({ label: t('model.edit.tool.' + name), icon: name === 'wall' ? 'ruler' : name === 'move' ? 'arrow-right-left' : 'trash-2', size: 'sm', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, onClick: () => use(name) })),
+            s.chain.length || s.picked !== null ? basic.button({ label: t('model.edit.finish'), icon: 'check', size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', onClick: finish }) : null),
           list.length ? h('div', { class: 'dm-row-wrap' },
-            basic.select(t('sketch.storey'), list.map((x) => ({ value: x.name, label: x.name })), s.storey, (v) => { finish(); s.storey = v; render(); }, { inline: '', 'data-sketch-storey': '' }),
-            basic.select(t('sketch.grid'), GRIDS.map((g) => ({ value: String(g), label: i18n.formatNumber(g) + ' m' })), String(s.grid), (v) => { s.grid = Number(v) || 0.1; }, { inline: '', 'data-sketch-grid': '' }),
-            s.tool === 'wall' ? num(t('sketch.thickness'), s.thickness, { 'data-sketch-thickness': '' }, (v) => { s.thickness = v; }) : null,
-            s.tool === 'wall' ? num(t('sketch.height'), s.height, { 'data-sketch-height': '' }, (v) => { s.height = v; }) : null) : h('p', { class: 'dm-help dm-xs', text: t('sketch.nostorey') }),
-          h('p', { class: 'dm-help dm-xs', 'data-sketch-hint': s.tool || 'none', text: t(hint) }),
-          s.error ? h('p', { class: 'dm-error dm-small', 'data-sketch-error': '', text: s.error }) : null);
+            basic.select(t('model.edit.storey'), list.map((x) => ({ value: x.name, label: x.name })), s.storey, (v) => { finish(); s.storey = v; render(); }, { inline: '', 'data-model-tools-storey': '' }),
+            basic.select(t('model.edit.grid'), GRIDS.map((g) => ({ value: String(g), label: i18n.formatNumber(g) + ' m' })), String(s.grid), (v) => { s.grid = Number(v) || 0.1; }, { inline: '', 'data-model-tools-grid': '' }),
+            s.tool === 'wall' ? num(t('model.edit.thickness'), s.thickness, { 'data-model-tools-thickness': '' }, (v) => { s.thickness = v; }) : null,
+            s.tool === 'wall' ? num(t('model.edit.height'), s.height, { 'data-model-tools-height': '' }, (v) => { s.height = v; }) : null) : h('p', { class: 'dm-help dm-xs', text: t('model.edit.nostorey') }),
+          h('p', { class: 'dm-help dm-xs', 'data-model-tools-hint': s.tool || 'none', text: t(hint) }),
+          s.error ? h('p', { class: 'dm-error dm-small', 'data-model-tools-error': '', text: s.error }) : null);
       }
       function destroy() { const view = options.handle(); if (view && view.setTool) view.setTool(null); }
       render();
