@@ -167,8 +167,9 @@
         const top = await serverPlace.loadChildren({ id: key });
         const project = top.find((r) => r.id.endsWith('|p|' + P1));
         const rows = await serverPlace.loadChildren(project);
-        const folder = rows.find((r) => r.label === 'Modeller');
-        return folder.children.find((r) => r.id.endsWith('|d|c1'));
+        // The container under its path, wherever the edit has moved it.
+        const find = (list) => { for (const r of list || []) { if (r.id.endsWith('|d|c1')) return r; const inside = find(r.children); if (inside) return inside; } return null; };
+        return find(rows);
       };
       let row = await rowOf();
       assert.ok(row && row.sub.includes('PRJ-T-0007') && row.data.datasetId === meta.id, 'the container under its folder, marked as fetched');

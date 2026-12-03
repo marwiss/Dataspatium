@@ -124,7 +124,8 @@
       const members = (one.data && Array.isArray(one.data.members)) ? one.data.members : [];
       if (!members.length) return [info(n.id, 'none', t('places.server.model.empty'))];
       const actions = one.data && Array.isArray(one.data.actions) ? one.data.actions : [];
-      return members.map((c) => Object.assign(entryOf(c, []), { member: true, modelActions: actions }))
+      const cs = await opencde.containersOf(connector).catch(() => null);
+      return members.map((c) => Object.assign(entryOf(c, cs ? cs.parts : []), { member: true, modelActions: actions }))
         .sort((a, b) => String(a.label).localeCompare(String(b.label), i18n.locale()))
         .map((e) => docNode(connector, project, projectRow, e, n.id));
     }
