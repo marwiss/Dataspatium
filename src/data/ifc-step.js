@@ -8,7 +8,8 @@
  * their raw attributes. Quantities are converted to SI units with the project's unit assignment. For the review before
  * sharing it also lists what in the file can be personal data (personalOf). For a model edited in another program (data/ifc-edit) it
  * writes the STEP id guard into the outgoing file (guardedOf) and compares the file that came back with the model's (idCheckOf).
- * Geometry is not touched here: it goes through engines/ifc. Standalone worker function: no references outside itself.
+ * Geometry is not touched here, except the plan of each storey for the plan view (planOf: axes and outlines in plan); the rest goes
+ * through engines/ifc. Standalone worker function: no references outside itself.
  */
 (function () {
   'use strict';
@@ -773,6 +774,215 @@
     }
 
     /**
+     * Every storey's plan (the plan view, viz/ol-storey): the axes of the elements that have one (their 'Axis' representation) and
+     * the outlines in plan of the elements and spaces (their 'FootPrint', else the profile of a body extruded straight up), in
+     * metres in the storey's plane (its origin and the angle of its X axis, as summaryOf's frame). A curve the reader cannot
+     * follow (an arc of a circle, a B-spline, a mapped item, a tilted placement) is counted per type, never guessed.
+     */
+    function planOf(f) {
+      var rooted = rootedIndex(f);
+      var L = projectUnits(f, rooted.of).factors.LENGTHUNIT || 1;
+      var ref = function (v) { return v && v.r !== undefined ? v.r : null; };
+      var refs = function (v) { return Array.isArray(v) ? v.map(ref).filter(function (x) { return x !== null; }) : []; };
+      var at = function (id) { var k = id === null || id === undefined ? -1 : f.indexOf[id]; return k === undefined || k < 0 ? -1 : k; };
+      var nameOfType = function (k) { return f.typeNames[f.types[k]]; };
+      var num = function (v) { var x = plain(v); return typeof x === 'number' && isFinite(x) ? x : null; };
+      var tidy = function (v) { return Math.round(v * 1e6) / 1e6; };
+
+      var contained = new Map(); var parent = new Map();
+      rooted.byType.forEach(function (list, t) {
+        var name = f.typeNames[t];
+        if (name !== 'IFCRELCONTAINEDINSPATIALSTRUCTURE' && name !== 'IFCRELAGGREGATES') return;
+        for (var i = 0; i < list.length; i++) {
+          var a = argsOf(f, list[i]);
+          if (name === 'IFCRELAGGREGATES') { var from = ref(a[4]); refs(a[5]).forEach(function (x) { if (!parent.has(x)) parent.set(x, from); }); }
+          else { var st = ref(a[5]); refs(a[4]).forEach(function (x) { contained.set(x, st); }); }
+        }
+      });
+      var storeys = new Map();
+      rooted.of('IFCBUILDINGSTOREY').forEach(function (k) {
+        var a = argsOf(f, k);
+        var z = typeof a[9] === 'number' ? a[9] : placementZ(f, a[5]);
+        var fr = placementFrame(f, a[5]) || { origin: [0, 0, typeof z === 'number' ? z : 0], angle: 0 };
+        storeys.set(f.ids[k], { id: f.ids[k], name: a[2] || '', elevation: typeof z === 'number' ? tidy(z * L) : null,
+          frame: { origin: [tidy(fr.origin[0] * L), tidy(fr.origin[1] * L), tidy(fr.origin[2] * L)], angle: Math.round(fr.angle * 1e9) / 1e9 },
+          own: fr, axes: [], outlines: [], unread: {} });
+      });
+      function storeyOf(id) {
+        var cur = id;
+        for (var guard = 0; cur !== null && cur !== undefined && guard < 64; guard++) {
+          if (cur !== id && storeys.has(cur)) return storeys.get(cur);
+          cur = contained.has(cur) ? contained.get(cur) : parent.get(cur);
+        }
+        return null;
+      }
+
+      // ---- curves and placements in a plane, in file units ------------------------------------------------------
+      var xy = function (id) { var k = at(id); var c = k >= 0 ? argsOf(f, k)[0] : null; return Array.isArray(c) && typeof c[0] === 'number' && typeof c[1] === 'number' ? [c[0], c[1]] : null; };
+      /** The points of a curve in its own plane; null for a curve the reader does not follow. */
+      function curvePoints(id, depth) {
+        var k = at(id);
+        if (k < 0 || depth > 8) return null;
+        var n = nameOfType(k); var a = argsOf(f, k); var pts; var i;
+        if (n === 'IFCPOLYLINE') { pts = refs(a[0]).map(xy); return pts.length >= 2 && pts.every(function (p) { return p; }) ? pts : null; }
+        if (n === 'IFCINDEXEDPOLYCURVE') {
+          var lk = at(ref(a[0]));
+          var coords = lk >= 0 ? argsOf(f, lk)[0] : null;
+          if (!Array.isArray(coords)) return null;
+          var order = [];
+          if (Array.isArray(a[1]) && a[1].length) {
+            for (var s = 0; s < a[1].length; s++) {
+              var seg = a[1][s];
+              // An arc's three points stand in for it: the plan shows where it runs, and its ends are exact.
+              if (!seg || (seg.t !== 'IFCLINEINDEX' && seg.t !== 'IFCARCINDEX')) return null;
+              var idx = Array.isArray(seg.v) ? seg.v : [seg.v];
+              for (i = 0; i < idx.length; i++) if (!order.length || order[order.length - 1] !== idx[i]) order.push(idx[i]);
+            }
+          } else for (i = 0; i < coords.length; i++) order.push(i + 1);
+          pts = order.map(function (j) { var c = coords[Number(j) - 1]; return Array.isArray(c) && typeof c[0] === 'number' && typeof c[1] === 'number' ? [c[0], c[1]] : null; });
+          return pts.length >= 2 && pts.every(function (p) { return p; }) ? pts : null;
+        }
+        if (n === 'IFCTRIMMEDCURVE') {
+          var bk = at(ref(a[0]));
+          if (bk < 0 || nameOfType(bk) !== 'IFCLINE') return null;
+          var la = argsOf(f, bk);
+          var p0 = xy(ref(la[0])); var vk = at(ref(la[1]));
+          if (!p0 || vk < 0) return null;
+          var va = argsOf(f, vk); var dk = at(ref(va[0]));
+          var o = dk >= 0 ? argsOf(f, dk)[0] : null;
+          if (!Array.isArray(o) || typeof o[0] !== 'number' || typeof o[1] !== 'number') return null;
+          var step = (num(va[1]) || 1) / (Math.hypot(o[0], o[1]) || 1);
+          var trim = function (list) {
+            if (!Array.isArray(list)) return null;
+            for (var j = 0; j < list.length; j++) if (list[j] && list[j].r !== undefined) return xy(list[j].r);
+            for (var m = 0; m < list.length; m++) { var u = num(list[m]); if (u !== null) return [p0[0] + u * step * o[0], p0[1] + u * step * o[1]]; }
+            return null;
+          };
+          var ends = [trim(a[1]), trim(a[2])];
+          if (!ends[0] || !ends[1]) return null;
+          return a[3] && a[3].e === 'F' ? [ends[1], ends[0]] : ends;
+        }
+        if (n === 'IFCCOMPOSITECURVE') {
+          pts = [];
+          var segs = refs(a[0]);
+          for (i = 0; i < segs.length; i++) {
+            var sk = at(segs[i]);
+            if (sk < 0) return null;
+            var sa = argsOf(f, sk);
+            var part = curvePoints(ref(sa[2]), depth + 1);
+            if (!part) return null;
+            if (sa[1] && sa[1].e === 'F') part = part.slice().reverse();
+            for (var q = 0; q < part.length; q++) { var last = pts[pts.length - 1]; if (!last || last[0] !== part[q][0] || last[1] !== part[q][1]) pts.push(part[q]); }
+          }
+          return pts.length >= 2 ? pts : null;
+        }
+        return null;
+      }
+      /** An IfcAxis2Placement2D or 3D as a frame in its parent's plane; null for a tilted 3D one. */
+      function placement(id) {
+        if (id === null || id === undefined) return { x: 0, y: 0, angle: 0 };
+        var k = at(id);
+        if (k < 0) return null;
+        var n = nameOfType(k); var a = argsOf(f, k);
+        var loc = xy(ref(a[0])) || [0, 0];
+        var dirOf = function (r) { var j = at(r); var d = j >= 0 ? argsOf(f, j)[0] : null; return Array.isArray(d) ? d : null; };
+        if (n === 'IFCAXIS2PLACEMENT3D') {
+          var axis = dirOf(ref(a[1]));
+          if (axis && (Math.abs(axis[0] || 0) > 1e-9 || Math.abs(axis[1] || 0) > 1e-9)) return null;
+          var rd = dirOf(ref(a[2]));
+          return { x: loc[0], y: loc[1], angle: rd && (rd[0] || rd[1]) ? Math.atan2(rd[1] || 0, rd[0] || 0) : 0, flip: !!(axis && axis[2] < 0) };
+        }
+        if (n === 'IFCAXIS2PLACEMENT2D') { var r2 = dirOf(ref(a[1])); return { x: loc[0], y: loc[1], angle: r2 && (r2[0] || r2[1]) ? Math.atan2(r2[1] || 0, r2[0] || 0) : 0 }; }
+        return null;
+      }
+      var apply = function (pl, p) { var c = Math.cos(pl.angle); var s = Math.sin(pl.angle); var y = pl.flip ? -p[1] : p[1]; return [pl.x + c * p[0] - s * y, pl.y + s * p[0] + c * y]; };
+      /** A profile's rings in its own plane: the outer first, then the voids. */
+      function profileRings(id) {
+        var k = at(id);
+        if (k < 0) return null;
+        var n = nameOfType(k); var a = argsOf(f, k);
+        if (n === 'IFCRECTANGLEPROFILEDEF') {
+          var w = num(a[3]); var h = num(a[4]); var pl = placement(ref(a[2]));
+          if (w === null || h === null || !pl) return null;
+          return [[[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(function (p) { return apply(pl, p); })];
+        }
+        if (n === 'IFCARBITRARYCLOSEDPROFILEDEF' || n === 'IFCARBITRARYPROFILEDEFWITHVOIDS') {
+          var outer = curvePoints(ref(a[2]), 0);
+          if (!outer) return null;
+          var rings = [outer];
+          if (n === 'IFCARBITRARYPROFILEDEFWITHVOIDS') refs(a[3]).forEach(function (c) { var r = curvePoints(c, 0); if (r) rings.push(r); });
+          return rings;
+        }
+        return null;
+      }
+      /** The rings in plan of a solid extruded straight up or down (in the element's frame); null for any other. */
+      function solidRings(id, depth) {
+        var k = at(id);
+        if (k < 0 || depth > 4) return null;
+        var n = nameOfType(k); var a = argsOf(f, k);
+        if (n === 'IFCBOOLEANCLIPPINGRESULT' || n === 'IFCBOOLEANRESULT') return solidRings(ref(a[1]), depth + 1);
+        if (n !== 'IFCEXTRUDEDAREASOLID') return null;
+        var dk = at(ref(a[2])); var d = dk >= 0 ? argsOf(f, dk)[0] : null;
+        if (!Array.isArray(d) || Math.abs(d[0] || 0) > 1e-9 || Math.abs(d[1] || 0) > 1e-9) return null;
+        var pl = placement(ref(a[1]));
+        var rings = pl ? profileRings(ref(a[0])) : null;
+        return rings ? rings.map(function (r) { return r.map(function (p) { return apply(pl, p); }); }) : null;
+      }
+
+      // ---- the elements --------------------------------------------------------------------------------------
+      rooted.byType.forEach(function (list, t) {
+        var name = f.typeNames[t];
+        if (!isProductName(name) || STRUCTURE.test(name)) return;
+        for (var i = 0; i < list.length; i++) {
+          var k = list[i];
+          var a = argsOf(f, k);
+          var shape = at(ref(a[6]));
+          if (shape < 0) continue;
+          var st = storeyOf(f.ids[k]);
+          if (!st) continue;
+          var own = placementFrame(f, a[5]) || { origin: [0, 0, 0], angle: 0 };
+          // From the element's frame to the storey's plane, in metres.
+          var c1 = Math.cos(own.angle); var s1 = Math.sin(own.angle); var c2 = Math.cos(st.own.angle); var s2 = Math.sin(st.own.angle);
+          var toPlan = function (p) {
+            var wx = own.origin[0] + c1 * p[0] - s1 * p[1] - st.own.origin[0]; var wy = own.origin[1] + s1 * p[0] + c1 * p[1] - st.own.origin[1];
+            return [tidy((c2 * wx + s2 * wy) * L), tidy((-s2 * wx + c2 * wy) * L)];
+          };
+          var axis = null; var rings = null; var from = ''; var bodies = [];
+          var reps = refs(argsOf(f, shape)[2]);
+          for (var r = 0; r < reps.length; r++) {
+            var rk = at(reps[r]);
+            if (rk < 0) continue;
+            var ra = argsOf(f, rk); var ident = String(ra[1] || '');
+            var items = refs(ra[3]);
+            if (/^axis$/i.test(ident) && !axis) { for (var j = 0; j < items.length && !axis; j++) axis = curvePoints(items[j], 0); }
+            else if (/^footprint$/i.test(ident) && !rings) {
+              var found = [];
+              items.forEach(function (it) {
+                var ik = at(it);
+                var set = ik >= 0 && /^IFCGEOMETRIC(CURVE)?SET$/.test(nameOfType(ik)) ? refs(argsOf(f, ik)[0]) : [it];
+                set.forEach(function (c) { var p = curvePoints(c, 0); if (p && p.length >= 3) found.push(p); });
+              });
+              if (found.length) { rings = found; from = 'footprint'; }
+            } else if (/^body$/i.test(ident)) bodies = bodies.concat(items);
+          }
+          if (!rings && bodies.length) {
+            var all = [];
+            for (var b = 0; b < bodies.length && all; b++) { var got = solidRings(bodies[b], 0); all = got ? all.concat(got) : null; }
+            if (all && all.length) { rings = all; from = 'body'; }
+          }
+          var base = { id: f.ids[k], guid: String(a[0] || ''), type: prettyType(name), name: typeof a[2] === 'string' ? a[2] : '' };
+          if (axis) st.axes.push({ id: base.id, guid: base.guid, type: base.type, name: base.name, pts: axis.map(toPlan) });
+          if (rings) st.outlines.push({ id: base.id, guid: base.guid, type: base.type, name: base.name, from: from, rings: rings.map(function (ring) { return ring.map(toPlan); }) });
+          if (!axis && !rings) st.unread[base.type] = (st.unread[base.type] || 0) + 1;
+        }
+      });
+      var out = [];
+      storeys.forEach(function (st) { out.push({ id: st.id, name: st.name, elevation: st.elevation, frame: st.frame, axes: st.axes, outlines: st.outlines, unread: st.unread }); });
+      out.sort(function (x, y) { return (x.elevation === null ? 0 : x.elevation) - (y.elevation === null ? 0 : y.elevation); });
+      return { storeys: out };
+    }
+
+    /**
      * The properties of the materials, for the material inventory (analysis/inventory): IFC4's IfcMaterialProperties (such as
      * Pset_MaterialCommon with MassDensity), IFC2X3's IfcExtendedMaterialProperties, and the MassDensity of IFC2X3's
      * IfcGeneralMaterialProperties under Pset_MaterialCommon. One row per single or enumerated value: [material id, set, name, value].
@@ -984,6 +1194,8 @@
         var report = function (p) { self.postMessage({ id: msg.id, progress: p }); };
         if (msg.type === 'summary') {
           self.postMessage({ id: msg.id, ok: true, result: summaryOf(scan(new Uint8Array(msg.bytes), report)) });
+        } else if (msg.type === 'plan') {
+          self.postMessage({ id: msg.id, ok: true, result: planOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'climate') {
           self.postMessage({ id: msg.id, ok: true, result: climateOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'idcheck') {
@@ -1081,6 +1293,16 @@
       return call({ type: 'climate', bytes: copy }, options.onProgress, [copy]);
     }
     /**
+     * Every storey's plan, for the plan view (viz/ol-storey): {storeys: [{id, name, elevation, frame: {origin, angle}, axes: [{id,
+     * guid, type, name, pts}], outlines: [{id, guid, type, name, from: 'footprint'|'body', rings}], unread: {type: count}}]}, the
+     * points in metres in the storey's plane, the storeys from the lowest. The worker stays for the next call.
+     * @param {Uint8Array} bytes @param {{onProgress?: (share: number) => void}} [options] @returns {Promise<{storeys: any[]}>}
+     */
+    async function plan(bytes, options = {}) {
+      const copy = bytes.slice().buffer;
+      return call({ type: 'plan', bytes: copy }, options.onProgress, [copy]);
+    }
+    /**
      * What in an IFC file can be personal data (the review before sharing, data/share-scan): `persons` and `organizations` (with
      * addresses) as {id, label}, `owner` {count, users, applications} for the owner histories whose user is a person, `header` the
      * FILE_NAME author, organisation and authorisation, `actors` (IfcOccupant, and IfcActor that names a person) as {id, type, label}, and `texts`, the
@@ -1110,6 +1332,6 @@
       const a = before.slice().buffer; const b = after.slice().buffer;
       return call({ type: 'idcheck', before: a, after: b, floor: Number(known) || 0 }, null, [a, b]);
     }
-    return { summary, tables, climate, personal, withGuard, idCheck, stop };
+    return { summary, tables, climate, plan, personal, withGuard, idCheck, stop };
   });
 })();

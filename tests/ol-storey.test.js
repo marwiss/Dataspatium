@@ -1,0 +1,92 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Tests for a storey in plan (spike for phase 2 a, B-106; data/ifc-step `plan`, viz/ol-storey): the axes and outlines read from
+ * the STEP text in the storey's own plane (a polyline, a trimmed line, an indexed polycurve as a footprint, a body extruded from a
+ * closed profile), and the modelling tools (ui/bearbeta/model-tools) making walls in the plan through the same handle as the 3D
+ * view, snapping to the end of an axis.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const step = D.require('data/ifc-step');
+
+  const guid = (n) => ('0Plan' + String(n).padStart(17, '0'));
+  /**
+   * A storey at (1, 2, 3) m in millimetres, turned 90°: a wall along its X from (0.5, 0) to (4.5, 0) with a polyline axis, a
+   * wall turned 90° at (4.5, 0) with a trimmed line of 3 m as its axis, a slab extruded from a closed 4 × 3 m profile and a space
+   * with an indexed polycurve as its footprint.
+   */
+  const PLAN = ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');", "FILE_NAME('plan.ifc','2026-12-04T00:00:00',(''),(''),'','','');", "FILE_SCHEMA(('IFC4'));", 'ENDSEC;', 'DATA;',
+    "#1=IFCPROJECT('" + guid(1) + "',$,'Plan',$,$,$,$,(#9),#2);", '#2=IFCUNITASSIGNMENT((#3));', '#3=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);',
+    "#9=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#10,$);", '#10=IFCAXIS2PLACEMENT3D(#11,$,$);', '#11=IFCCARTESIANPOINT((0.,0.,0.));',
+    "#20=IFCBUILDINGSTOREY('" + guid(20) + "',$,'Plan 1',$,$,#21,$,$,.ELEMENT.,3000.);", '#21=IFCLOCALPLACEMENT($,#22);', '#22=IFCAXIS2PLACEMENT3D(#23,$,#24);',
+    '#23=IFCCARTESIANPOINT((1000.,2000.,3000.));', '#24=IFCDIRECTION((0.,1.,0.));',
+    "#30=IFCWALL('" + guid(30) + "',$,'V1',$,$,#31,#34,$,.SOLIDWALL.);", '#31=IFCLOCALPLACEMENT(#21,#32);', '#32=IFCAXIS2PLACEMENT3D(#33,$,$);', '#33=IFCCARTESIANPOINT((500.,0.,0.));',
+    '#34=IFCPRODUCTDEFINITIONSHAPE($,$,(#35));', "#35=IFCSHAPEREPRESENTATION(#9,'Axis','Curve2D',(#36));", '#36=IFCPOLYLINE((#37,#38));',
+    '#37=IFCCARTESIANPOINT((0.,0.));', '#38=IFCCARTESIANPOINT((4000.,0.));',
+    "#40=IFCWALL('" + guid(40) + "',$,'V2',$,$,#41,#44,$,.SOLIDWALL.);", '#41=IFCLOCALPLACEMENT(#21,#42);', '#42=IFCAXIS2PLACEMENT3D(#43,$,#49);', '#43=IFCCARTESIANPOINT((4500.,0.,0.));', '#49=IFCDIRECTION((0.,1.,0.));',
+    '#44=IFCPRODUCTDEFINITIONSHAPE($,$,(#45));', "#45=IFCSHAPEREPRESENTATION(#9,'Axis','Curve2D',(#46));",
+    '#46=IFCTRIMMEDCURVE(#47,(IFCPARAMETERVALUE(0.)),(IFCPARAMETERVALUE(3000.)),.T.,.PARAMETER.);', '#47=IFCLINE(#37,#48);', '#48=IFCVECTOR(#50,1.);', '#50=IFCDIRECTION((1.,0.));',
+    "#60=IFCSLAB('" + guid(60) + "',$,'B1',$,$,#61,#64,$,.FLOOR.);", '#61=IFCLOCALPLACEMENT(#21,#10);',
+    '#64=IFCPRODUCTDEFINITIONSHAPE($,$,(#65));', "#65=IFCSHAPEREPRESENTATION(#9,'Body','SweptSolid',(#66));", '#66=IFCEXTRUDEDAREASOLID(#67,#10,#70,200.);',
+    '#67=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#68);', '#68=IFCPOLYLINE((#37,#38,#71,#72,#37));', '#71=IFCCARTESIANPOINT((4000.,3000.));', '#72=IFCCARTESIANPOINT((0.,3000.));', '#70=IFCDIRECTION((0.,0.,1.));',
+    "#80=IFCSPACE('" + guid(80) + "',$,'R1',$,$,#61,#84,$,.ELEMENT.,.INTERNAL.,$);", '#84=IFCPRODUCTDEFINITIONSHAPE($,$,(#85));',
+    "#85=IFCSHAPEREPRESENTATION(#9,'FootPrint','Curve2D',(#86));", '#86=IFCINDEXEDPOLYCURVE(#87,(IFCLINEINDEX((1,2,3,4,1))),$);',
+    '#87=IFCCARTESIANPOINTLIST2D(((500.,0.),(4500.,0.),(4500.,3000.),(500.,3000.)),$);',
+    "#90=IFCRELCONTAINEDINSPATIALSTRUCTURE('" + guid(90) + "',$,$,$,(#30,#40,#60),#20);", "#91=IFCRELAGGREGATES('" + guid(91) + "',$,$,$,#20,(#80));",
+    'ENDSEC;', 'END-ISO-10303-21;'].join('\n');
+
+  test('storey plan: axes and outlines in the storey\'s own plane, from a polyline, a trimmed line, a footprint and a body', async (assert) => {
+    const plan = await step.plan(new TextEncoder().encode(PLAN));
+    assert.equal(plan.storeys.length, 1);
+    const s = plan.storeys[0];
+    assert.deepEqual([s.name, s.elevation, s.frame.origin, Math.round(s.frame.angle * 1000) / 1000], ['Plan 1', 3, [1, 2, 3], 1.571], 'the storey with its plane in metres');
+    const axis = (name) => s.axes.find((a) => a.name === name);
+    assert.deepEqual(axis('V1').pts, [[0.5, 0], [4.5, 0]], 'a polyline through the wall\'s placement, in the storey\'s plane');
+    assert.deepEqual(axis('V2').pts, [[4.5, 0], [4.5, 3]], 'a trimmed line by parameters, turned with its wall');
+    assert.equal(axis('V1').guid, guid(30));
+    const outline = (name) => s.outlines.find((o) => o.name === name);
+    assert.equal(outline('B1').from, 'body');
+    assert.deepEqual(outline('B1').rings[0], [[0, 0], [4, 0], [4, 3], [0, 3], [0, 0]], 'the slab\'s profile');
+    assert.equal(outline('R1').from, 'footprint');
+    assert.deepEqual(outline('R1').rings[0], [[0.5, 0], [4.5, 0], [4.5, 3], [0.5, 3], [0.5, 0]], 'the space aggregated in the storey, from its footprint');
+    assert.deepEqual(s.unread, {}, 'nothing left unread');
+  });
+
+  test('storey plan: the modelling tools make walls in the plan through the 3D view\'s handle, snapping to the end of an axis', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const olStorey = D.require('viz/ol-storey');
+    const tools = D.require('ui/bearbeta/model-tools');
+    const plan = await step.plan(new TextEncoder().encode(PLAN));
+    const storey = plan.storeys[0];
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:400px';
+    document.body.appendChild(el);
+    const view = await olStorey.create(el, storey);
+    const steps = [];
+    const bar = tools.create({ handle: () => view, storeys: () => [storey], add: (name, args) => { steps.push([name, args]); return {}; } });
+    try {
+      const at = (q) => view.pixelOf(q);
+      const wall = view.pickAt(...at([2.5, 0]));
+      assert.equal(wall, 30, 'the wall under its axis is picked by its STEP id');
+      const corner = view.cornerNear(30, view.toWorld([4.47, 0.03]), 0.25);
+      assert.deepEqual(view.toPlan(corner).map((v) => Math.round(v * 1000) / 1000), [4.5, 0], 'the end of the axis is a corner');
+      bar.use('wall');
+      assert.ok(view.tool(), 'the plan gives its clicks to the tool');
+      // Near the end of V1's axis: the click snaps to it, not to the grid; then a point on the grid.
+      bar.tool.click(...at([4.46, 0.04]), {});
+      bar.tool.click(...at([7.02, 0.03]), {});
+      assert.equal(steps.length, 1, 'one wall from two clicks');
+      const [name, args] = steps[0];
+      assert.equal(name, 'create_wall');
+      assert.equal(args.storey, 'Plan 1');
+      assert.deepEqual([args.start, args.end], [[4.5, 0], [7, 0]], 'from the axis\'s end to the grid, in the storey\'s plane');
+      bar.tool.move(...at([7, 2]), {});
+      assert.ok(view.map.getLayers().item(2).getSource().getFeatures().length >= 2, 'the sketch is drawn in the plan');
+      bar.use('wall');
+      assert.equal(view.tool(), null, 'choosing the tool again gives the clicks back');
+    } finally { bar.destroy(); view.destroy(); el.remove(); }
+  }, 30000);
+})();
