@@ -246,6 +246,14 @@ the model*, *Journal* and, for managers, *Delete the model* (its containers stay
 *Remove from the model*. You see only the containers you may see, and the changes are sent with the model's version mark
 (If-Match).
 
+A server with information requirements (Dataregium) shows *Information requirements* beside the models: the project's
+requirements (PIR) and the delivering teams' (EIR), each with its check (the IFC schema, the STEP file, buildingSMART's rules or
+an IDS) and the file types it applies to. A manager creates, changes and retires requirements in the context menu. *Information
+requirements* in a container's context menu shows which requirements apply to the container's revision, where they come from and
+whether the latest version meets them, with the reason when it does not; the row in the tree counts how many are met. While the
+revision is in progress the team can switch off a requirement that does not apply, with a reason that goes in the journal. When
+the revision is shared, the requirements and their results are frozen on it.
+
 ## Sharing with others
 
 Everything meant for other people is in the *Share* mode (see [dela.md](dela.md)):

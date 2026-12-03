@@ -29,8 +29,9 @@
   const seen = [];
   const last = () => seen[seen.length - 1] || { method: 'GET', headers: {}, body: '' };
   const bodyOf = (req) => { try { return JSON.parse(String(req.body || '{}')); } catch (_e) { return {}; } };
-  const srv = { n: 0, containers: new Map(), parts: [], models: new Map() };
-  const ext = { enabled: true, parts: ['list', 'template', 'update', 'create', 'versions', 'transitions', 'revisions', 'journal', 'information_models'], states: ['wip', 'shared', 'published'], list_url: '/documents/1.0/projects/{project_id}/containers', container_url: '/documents/1.0/projects/{project_id}/containers/{document_id}', template_url: '/documents/1.0/projects/{project_id}/container-template', information_models_url: '/documents/1.0/projects/{project_id}/information-models', information_model_url: '/documents/1.0/projects/{project_id}/information-models/{model_id}' };
+  const srv = { n: 0, containers: new Map(), parts: [], models: new Map(), reqs: new Map(), applies: new Map() };
+  const ext = { enabled: true, parts: ['list', 'template', 'update', 'create', 'versions', 'transitions', 'revisions', 'journal', 'information_models', 'requirements'], states: ['wip', 'shared', 'published'], list_url: '/documents/1.0/projects/{project_id}/containers', container_url: '/documents/1.0/projects/{project_id}/containers/{document_id}', template_url: '/documents/1.0/projects/{project_id}/container-template', information_models_url: '/documents/1.0/projects/{project_id}/information-models', information_model_url: '/documents/1.0/projects/{project_id}/information-models/{model_id}', requirements_url: '/documents/1.0/projects/{project_id}/information-requirements', requirement_url: '/documents/1.0/projects/{project_id}/information-requirements/{requirement_id}', container_requirements_url: '/documents/1.0/projects/{project_id}/containers/{document_id}/requirements' };
+  const qetagOf = (q) => `"q${q.etag}"`;
   const metagOf = (m) => `"m${m.etag}"`;
   const template = { identifier: { delimiter: '-', fields: [{ name: 'project', title: 'Projekt', codes: [{ code: 'PRJ', title: 'Provprojektet' }] }, { name: 'type', title: 'Typ', codes: [{ code: 'T', title: 'Tabell' }] }, { name: 'number', title: 'Nummer', digits: 4 }] }, status_codes: [], container_types: [] };
   const etagOf = (c) => `"e${c.etag}"`;
@@ -59,6 +60,36 @@
         return Promise.resolve(json({ container: c, upload: b.file ? uploadOf(id) : undefined }, { status: 201 }));
       }
       if (path === root + 'containers') return Promise.resolve(json(Array.from(srv.containers.values())));
+      // Information requirements (Dataregium's step 10 d2): the project's list, one under If-Match, and a container's.
+      if (path === root + 'information-requirements' && method === 'POST') {
+        const b = bodyOf(req);
+        if (Array.from(srv.reqs.values()).some((q) => q.code === b.code)) return Promise.resolve(json({ code: 'conflict', field: 'code', message: 'taken' }, { status: 409 }));
+        const q = Object.assign({ requirement_id: 'q' + (srv.reqs.size + 1), team: null, description: '', file_types: ['ifc'], container_types: [], classifications: [], retired: false, actions: ['update', 'delete'], etag: 1 }, b);
+        srv.reqs.set(q.requirement_id, q);
+        return Promise.resolve(json(q, { status: 201, headers: { ETag: qetagOf(q) } }));
+      }
+      if (path === root + 'information-requirements') return Promise.resolve(json(Array.from(srv.reqs.values()).filter((q) => !q.retired)));
+      const rq = path.match(/^\/documents\/1\.0\/projects\/[^/]+\/information-requirements\/([^/]+)$/);
+      if (rq) {
+        const q = srv.reqs.get(rq[1]);
+        if (!q) return Promise.resolve(json({ message: 'Not Found' }, { status: 404 }));
+        if (method === 'GET') return Promise.resolve(json(q, { headers: { ETag: qetagOf(q) } }));
+        if (ifMatch !== qetagOf(q)) return Promise.resolve(json({ code: 'precondition_failed', message: 'stale' }, { status: ifMatch ? 412 : 428 }));
+        if (method === 'PATCH') { Object.assign(q, bodyOf(req)); q.etag++; return Promise.resolve(json(q, { headers: { ETag: qetagOf(q) } })); }
+        if (method === 'DELETE') { q.retired = true; return Promise.resolve({ kind: 'text', data: '', status: 204 }); }
+      }
+      const cr = path.match(/^\/documents\/1\.0\/projects\/[^/]+\/containers\/([^/]+)\/requirements(?:\/([^/]+))?$/);
+      if (cr) {
+        const c = srv.containers.get(cr[1]);
+        const view = () => json({ revision: { number: c.revision.number, code: c.revision.code, state: c.revision.state }, frozen: c.revision.state !== 'wip', requirements: Array.from(srv.reqs.values()).filter((q) => !q.retired).map((q) => { const a = srv.applies.get(c.document_id + q.requirement_id); return { requirement_id: q.requirement_id, level: q.level, code: q.code, title: q.title, check: q.check, source: 'scope', applies: a ? a.applies : true, reason: a ? a.reason : null, status: 'failed', detail: '2 issues', version_index: 2 }; }) }, { headers: { ETag: '"r' + c.etag + '"' } });
+        if (method === 'GET') return Promise.resolve(view());
+        if (ifMatch !== etagOf(c)) return Promise.resolve(json({ code: 'precondition_failed', message: 'stale' }, { status: ifMatch ? 412 : 428 }));
+        if (c.revision.state !== 'wip') return Promise.resolve(json({ code: 'conflict', message: 'not wip', state: c.revision.state }, { status: 409 }));
+        const b = bodyOf(req);
+        if (b.applies === false && !b.reason) return Promise.resolve(json({ code: 'validation_error', message: 'reason' }, { status: 400 }));
+        srv.applies.set(c.document_id + cr[2], b); c.etag++;
+        return Promise.resolve(Object.assign(view(), { headers: { ETag: etagOf(c) } }));
+      }
       // Information models (Dataregium's step 10 d1): a list, a model with its members, members under If-Match, and the journal.
       if (path === root + 'information-models' && method === 'POST') {
         const b = bodyOf(req);
@@ -268,6 +299,43 @@
       await fromCard;
       const asked3 = seen.filter((r) => /\/containers\/c1\/versions$/.test(r.url) && r.method === 'POST').pop();
       assert.ok(asked3 !== asked && bodyOf(asked3).base_version_index === 2, 'built on version 2 from the card');
+
+      // Information requirements: the row beside the models, a new PIR, its menu, a container's requirements with the switch.
+      const reqsRow = top[1];
+      assert.equal(reqsRow.id, projectRow + '|r', 'the requirements beside the models');
+      assert.deepEqual(writer.menu(reqsRow).map((i) => i.id), ['server-req-new']);
+      const making = writer.newRequirement(reqsRow);
+      await answer('req-new', t('common.save'), (body) => { setField(body, '[data-server-req-code]', 'K1'); setField(body, '[data-server-req-title]', 'IFC-schemat'); });
+      await making;
+      const madeReq = seen.filter((r) => r.method === 'POST' && /\/information-requirements$/.test(r.url)).pop();
+      assert.deepEqual(bodyOf(madeReq), { level: 'PIR', code: 'K1', title: 'IFC-schemat', check: { kind: 'ifc_schema' } });
+      const dup = await opencde.createRequirement(connector, P1, { level: 'PIR', code: 'K1', title: 'x', check: { kind: 'step' } }).catch((e) => e);
+      assert.ok(dup.status === 409 && dup.field === 'code', 'a code the project has is refused with its field');
+      const reqRow = (await serverPlace.loadChildren(reqsRow))[0];
+      assert.ok(reqRow && reqRow.label === 'K1 IFC-schemat' && reqRow.sub.startsWith('PIR'), 'the requirement with its level: ' + (reqRow && reqRow.sub));
+      assert.deepEqual(writer.menu(reqRow).map((i) => i.id), ['server-req-edit', 'server-req-retire']);
+      const c1 = srv.containers.get('c1');
+      c1.revision.state = 'wip'; c1.actions = ['update', 'upload', 'share', 'requirements']; c1.requirements_summary = { passed: 1, failed: 1, not_checked: 0, not_applicable: 0 };
+      row = await rowOf();
+      assert.ok(row.sub.includes(t('places.server.requirements.met', { n: 1, of: 2 })), 'the row counts what is met: ' + row.sub);
+      assert.ok(writer.menu(row).some((i) => i.id === 'server-requirements'));
+      const checking = writer.containerRequirements(row);
+      const rbody = await waitFor(() => document.querySelector('dialog[open] [data-server-dialog="requirements"] [data-server-req="q1"]'), 8000, 'the container\'s requirements');
+      assert.equal(rbody.getAttribute('data-server-req-status'), 'failed');
+      assert.ok(rbody.textContent.includes('2 issues'), 'why it failed');
+      const sw = /** @type {any} */ (rbody.querySelector('[data-server-req-applies]'));
+      sw.checked = false; sw.dispatchEvent(new Event('change'));
+      await answer('req-reason', t('common.save'), (body) => setField(body, '[data-server-reason]', 'Ingen IFC i containern'));
+      await waitFor(() => document.querySelector('dialog[open] [data-server-req="q1"][data-server-req-status="removed"]'), 8000, 'the requirement removed');
+      const putReq = seen.filter((r) => r.method === 'PUT' && /\/requirements\/q1$/.test(r.url)).pop();
+      assert.deepEqual(bodyOf(putReq), { applies: false, reason: 'Ingen IFC i containern' });
+      assert.ok(putReq.headers['If-Match'] && putReq.headers['If-Match'].startsWith('"e'), 'under the container\'s If-Match');
+      await answer('requirements', t('common.close'));
+      await checking;
+      const retiring = writer.retireRequirement(reqRow);
+      await answer('req-retire', t('cde.req.retire'));
+      await retiring;
+      assert.ok(srv.reqs.get('q1').retired, 'retired under If-Match');
     } finally { http.request = realRequest; }
     return 'ok';
   }, 60000);

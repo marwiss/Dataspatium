@@ -243,6 +243,13 @@ modellen för att lägga till den; att ändra vad som ingår kräver ingen ny re
 modellen*, *Journal* och, för managers, *Ta bort modellen* (containrarna står kvar), och på en container i modellen *Ta
 bort ur modellen*. Du ser bara de containrar du får se, och ändringarna skickas med modellens versionsmärke (If-Match).
 
+En server med informationskrav (Dataregium) visar *Informationskrav* bredvid modellerna: projektets krav (PIR) och de levererande
+teamens (EIR), var och en med sin kontroll (IFC-schemat, STEP-filen, buildingSMART:s regler eller en IDS) och de filtyper den
+gäller. En förvaltare skapar, ändrar och pensionerar krav i snabbmenyn. *Informationskrav* i en containers snabbmeny visar vilka
+krav som gäller containerns revision, var de kommer ifrån och om de är uppfyllda på den senaste versionen, med skälet när de inte
+är det; raden i trädet räknar hur många som är uppfyllda. Medan revisionen är i arbete kan teamet slå av ett krav som inte gäller,
+med ett skäl som hamnar i journalen. När revisionen delas fryses kraven och resultaten på den.
+
 ## Dela med andra
 
 Allt som ska till andra människor finns i läget *Dela* (se [dela.md](dela.md)):
