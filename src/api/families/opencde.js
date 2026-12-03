@@ -24,6 +24,8 @@
     const BCF_VERSIONS = ['3.0', '2.1'];
     const trimUrl = (u) => String(u || '').trim().replace(/\/+$/, '');
     const hostOf = (url) => { try { return new URL(url).host || String(url); } catch (_e) { return String(url); } };
+    /** A server's address as its source's id takes it: the host, then the path without its last slash. */
+    const addressOf = (url) => { try { const u = new URL(String(url || '').trim()); return u.host + u.pathname.replace(/\/+$/, ''); } catch (_e) { return hostOf(url); } };
 
     /** The family entry for the dialog: address and client id; the token comes from signing in. */
     const FAMILY = {
@@ -33,7 +35,9 @@
         { name: 'bcfVersion', type: 'select', advanced: true, options: [{ value: 'auto', labelKey: 'families.bcfVersion.auto' }].concat(BCF_VERSIONS.map((v) => ({ value: v, label: 'BCF API ' + v }))) }],
       auth: (v) => ({ type: 'oauth2_pkce', clientId: String(v.clientId || '').trim(), scope: SCOPES }),
       secrets: (v) => (v.clientSecret ? { clientSecret: v.clientSecret } : null),
-      idHint: (v) => hostOf(v.baseUrl),
+      // The host and the path: two servers on one host under different paths are two sources (LD-127); a server at the root
+      // keeps the id it had before.
+      idHint: (v) => addressOf(v.baseUrl),
       endpoints: () => [],
       family: (v) => ({ type: 'opencde', clientId: String(v.clientId || '').trim(), bcfVersion: BCF_VERSIONS.includes(v.bcfVersion) ? v.bcfVersion : '' }),
       /** The dialog asks the server where to sign in, so that the connector can do so later; a failure is shown there. */

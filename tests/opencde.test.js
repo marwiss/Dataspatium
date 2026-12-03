@@ -87,6 +87,12 @@
     assert.equal(connector.family.type, 'opencde'); assert.equal(connector.auth.type, 'oauth2_pkce'); assert.equal(connector.auth.clientId, 'dataspatium-test');
     assert.deepEqual(schema.validate(connector), []);
     assert.equal(secrets.get(connector.id), null, 'no secret stored for a public client');
+    // Two servers on one host under different paths are two sources; a server at the root keeps its old id (LD-127).
+    const fam = families.byId('opencde');
+    const idOf = (baseUrl) => families.build(fam, { baseUrl }).id;
+    assert.ok(idOf('https://one.host.test/cde-a') !== idOf('https://one.host.test/cde-b'), 'two paths, two ids');
+    assert.equal(idOf('https://one.host.test/cde-a/'), idOf('https://one.host.test/cde-a'), 'the last slash does not count');
+    assert.equal(idOf('https://one.host.test/'), 'opencde-one-host-test', 'the root as before');
     // The dialog asked the server where to sign in, so the connector knows already.
     assert.equal(connector.auth.authUrl, disc.authUrl, 'authUrl from the dialog');
     assert.equal(connector.auth.tokenUrl, disc.tokenUrl, 'tokenUrl from the dialog');
