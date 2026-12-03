@@ -480,7 +480,8 @@
       assert.equal(input(root, 'plats').value, 'Hemlig plats Ö', 'with its values');
       type(root, 'antal', '7');
       press(root, t('common.save'));
-      await waitFor(() => app.field.rows[0].revision === 1, 5000, 'kept as a revision');
+      // The counts follow the saved row a moment later.
+      await waitFor(() => app.field.rows[0].revision === 1 && (app.field.counts.get(form.id) || {}).unsent === 1, 5000, 'kept as a revision');
       assert.deepEqual([app.field.rows[0].id, app.field.counts.get(form.id).unsent], [form.prefilled[0].id, 1]);
       // Sent, then changed again: no longer locked, a new revision that waits.
       await app.field.markSent(form.id, [app.field.rows[0].id]);

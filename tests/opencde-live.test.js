@@ -411,7 +411,7 @@
     return `${version.document_id} v${next.version_index}`;
   }, 180000);
 
-  test('opencde live: information containers in Hantera: a template, the paths as folders, and Hämta (only where the server has them)', async (assert) => {
+  test('opencde live: information containers in Hantera: a template, the paths as folders, writing under If-Match, and Hämta (only where the server has them)', async (assert) => {
     const caps = await opencde.capabilities(shared.connector, { force: true });
     const ext = caps.extensions && caps.extensions.containers;
     if (!ext || !ext.enabled || !(ext.parts || []).includes('list')) return 'skipped: the server announces no information containers';
@@ -452,6 +452,33 @@
     assert.equal(refused.status, 400, 'a code outside the list is refused');
     await patch(modelId, { fields: { project: 'PRJ', type: 'M', number: n }, path: '/Modeller/Arkitekt' });
     await patch(shared.csvDocumentId, { fields: { project: 'PRJ', type: 'T', number: n2 }, path: '/Tabeller' });
+      // Step 4 against the server: a new container with its file in the parts, a version on it, the move to shared, a stale ETag
+      // refused and a move that cannot be made refused with its state (only where the server has built those parts).
+      if (ext.parts.includes('create') && ext.parts.includes('versions') && ext.parts.includes('transitions')) {
+        const n3 = String((Date.now() + 2) % 9000 + 1000);
+        const file = new File([new TextEncoder().encode('rum;yta' + String.fromCharCode(10) + 'A;12' + String.fromCharCode(10))], 'skriven.csv', { type: 'text/csv' });
+        const made = await timed('createContainer', () => opencde.createContainer(shared.connector, shared.projectId, { title: 'Dataspatium: skriven tabell', path: '/Prov', fields: { project: 'PRJ', type: 'T', number: n3 }, message: 'Första versionen' }, file));
+        assert.ok(made.container && made.container.document_id && made.version && Number(made.version.version_index) === 1, JSON.stringify(made).slice(0, 300));
+        const written = made.container.document_id;
+        const first = await opencde.container(shared.connector, shared.projectId, written);
+        assert.equal(first.data.path, '/Prov'); assert.equal(first.data.information_id, 'PRJ-T-' + n3);
+        assert.ok(first.data.revision && first.data.revision.state === 'wip', 'revision 1 in WIP: ' + JSON.stringify(first.data.revision));
+        const second = await timed('containerVersion', () => opencde.containerVersion(shared.connector, shared.projectId, written, file, { baseVersionIndex: 1, message: 'Andra versionen' }));
+        assert.equal(Number(second.version_index), 2, 'version 2 in the same WIP revision');
+        const now = await opencde.container(shared.connector, shared.projectId, written);
+        const stale = await opencde.updateContainer(shared.connector, shared.projectId, written, { title: 'gammal' }, first.etag).catch((e) => e);
+        assert.equal(stale.status, 412, 'a stale ETag is refused');
+        const sharedMove = await timed('transition shared', () => opencde.transitionContainer(shared.connector, shared.projectId, written, 'shared', { reason: 'Klar för samordning', etag: now.etag }));
+        assert.ok(sharedMove.data.revision.state === 'shared' && /^P\d+/.test(sharedMove.data.revision.code || ''), JSON.stringify(sharedMove.data.revision));
+        assert.ok(sharedMove.etag, 'the new ETag in a header');
+        const again = await opencde.transitionContainer(shared.connector, shared.projectId, written, 'shared', { etag: sharedMove.etag }).catch((e) => e);
+        assert.equal(again.status, 409, 'shared again cannot be made');
+        if (ext.parts.includes('journal')) {
+          const journal = await opencde.api(shared.connector, fill(ext.container_url, written) + '/journal');
+          assert.ok(Array.isArray(journal) && journal.some((j) => j.action === 'transition' && j.to_state === 'shared' && j.reason === 'Klar för samordning'), JSON.stringify(journal).slice(0, 300));
+        }
+        log(`containers written: PRJ-T-${n3} v2, ${sharedMove.data.revision.code} shared`);
+      }
     // The tree in Hantera reads them as the person unfolds it.
     const serverPlace = D.require('ui/datasets/server-place');
     const pl = await places.pinServer(shared.connector);
