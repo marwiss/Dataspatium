@@ -104,7 +104,7 @@
     const asked = [];
     consent.setAsker(async (purpose) => { asked.push(purpose); return { allow: false }; });
     const netBefore = D.net.log().length;
-    let made = null; let own = null;
+    let made = null; let own = null; let beside = null;
     try {
       await idb.deleteSetting('deploy.server');
       made = await opencde.addDeployed({ baseUrl: 'https://dataregium.tier.test', name: 'Vår Dataregium' });
@@ -114,11 +114,16 @@
       assert.equal(await opencde.addDeployed({ baseUrl: 'https://dataregium.tier.test/' }), null, 'not added twice');
       await connectors.remove(made.id);
       assert.equal(await opencde.addDeployed({ baseUrl: 'https://dataregium.tier.test' }), null, 'one the user removed stays removed');
-      // The user's own source on the same host, under another address, is kept as it is.
-      own = (await D.require('api/families/databases').createConnector('opencde', { baseUrl: 'https://same.tier.test', name: 'Min egen' }, { discover: false })).connector;
+      // The user's own source at the same host and path, under another address, is kept as it is.
+      own = (await D.require('api/families/databases').createConnector('opencde', { baseUrl: 'https://same.tier.test/dataregium', name: 'Min egen' }, { discover: false })).connector;
       await idb.deleteSetting('deploy.server');
       assert.equal(await opencde.addDeployed({ baseUrl: 'http://same.tier.test/dataregium', name: 'Deras' }), null, 'not added over it');
       assert.equal((await connectors.get(own.id)).name, 'Min egen', 'and the user\'s source is not replaced');
+      // A server under another path on the same host is another server, so it becomes a source of its own beside the user's (LD-127).
+      await idb.deleteSetting('deploy.server');
+      beside = await opencde.addDeployed({ baseUrl: 'https://same.tier.test/annan', name: 'Annan' });
+      assert.ok(beside && beside.id !== own.id, 'a source of its own');
+      assert.equal((await connectors.get(own.id)).name, 'Min egen', 'and the user\'s source is still there');
       assert.equal(D.net.log().length, netBefore, 'no request');
       assert.deepEqual(asked, [], 'no consent asked');
       return 'ok';
@@ -126,6 +131,7 @@
       consent.setAsker(null);
       if (made) await connectors.remove(made.id).catch(() => {});
       if (own) await connectors.remove(own.id).catch(() => {});
+      if (beside) await connectors.remove(beside.id).catch(() => {});
       await idb.deleteSetting('deploy.server');
     }
   });
