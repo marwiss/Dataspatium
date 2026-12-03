@@ -159,6 +159,8 @@ charts in clear text; share them only with those who may see the information.
 
 **A dataset as a page of its own.** Under Datasets, a dataset becomes a page in its own form: a text to read, pictures to look through, a map, a network or a table to filter. The page fetches nothing from the network and can be sent as one file. It goes through the review first and shows at most 2,000 rows or 100 pictures.
 
+**Issue report.** Under Issue reports, a dataset of BCF issues becomes a page: how many issues are open, in progress, done and overdue, and then each issue by its state with its type, priority, who it is assigned to, due date, description and the building elements it points at. Overdue issues come first in their group. The page goes through the review first, fetches nothing from the network and shows at most 2,000 issues.
+
 ## Publishing a workspace
 
 *Publish the workspace* makes a site of the whole workspace or a selection, to put on an intranet or send. It becomes a ZIP

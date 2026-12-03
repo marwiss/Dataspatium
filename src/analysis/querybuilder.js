@@ -82,7 +82,8 @@
     /**
      * A condition that belongs to a kind of dataset, on the main table.
      * property: an element with a value in a property set; neighbour: a node one step from another; within: a node some steps
-     * away; place: a row inside an area, whose rows `prepare` has found.
+     * away; place: a row inside an area, and bcf: an issue in a state (open, progress, done, notdone, overdue), whose rows `prepare`
+     * has found.
      * @param {any} it @returns {string}
      */
     function specialCondition(it) {
@@ -103,11 +104,36 @@
           const steps = Math.max(1, Math.min(MAX_STEPS, Math.trunc(Number(it.steps) || 1)));
           return `t0.${q('id')} in (with recursive narhet(id, steg) as (select id, 0 from data where id = ${literal(String(it.of))} or namn = ${literal(String(it.of))} union select case when e.kalla = n.id then e.mal else e.kalla end, n.steg + 1 from _edges e join narhet n on e.kalla = n.id or e.mal = n.id where n.steg < ${steps}) select id from narhet)`;
         }
-        case 'place': return `t0.rowid in (${(it.rowids || []).map(Number).join(',')})`;
+        case 'place':
+        case 'bcf': return `t0.rowid in (${(it.rowids || []).map(Number).join(',')})`;
         // What is marked in the model now (data/selection, from the 3D view, Söka or the AI), as the rows it was when the question ran.
         case 'selection': return `t0.rowid in (${(it.rowids || []).map(Number).filter(Number.isFinite).join(',')})`;
         default: return '';
       }
+    }
+    /** The states an issue can be asked for: what its status means (data/issues rank), and overdue. */
+    const ISSUE_STATES = ['open', 'progress', 'done', 'notdone', 'overdue'];
+    /**
+     * The rows of a dataset of BCF topics whose issue is in a state. What a status means is data/issues' (also the Swedish review
+     * statuses), so it is read here rather than written as SQL; overdue is a due date before today on an issue not done.
+     * @param {string} id @param {string} state @returns {Promise<number[]>}
+     */
+    async function issueRows(id, state) {
+      const datasets = D.require('data/datasets');
+      const names = (await datasets.columns(id)).map((c) => c.name);
+      const rows = await datasets.query(id, { withRowId: true });
+      const si = names.indexOf('topic_status') + 1;
+      const di = names.indexOf('due_date') + 1;
+      const today = new Date().toISOString().slice(0, 10);
+      return D.ensure(['issues'], () => {
+        const issues = D.require('data/issues');
+        const want = { open: [0], progress: [1], done: [2], notdone: [0, 1, 3] }[state];
+        return rows.filter((r) => {
+          const rank = issues.rank(si > 0 ? r[si] : null);
+          if (state === 'overdue') return rank !== 2 && di > 0 && !!r[di] && String(r[di]).slice(0, 10) < today;
+          return (want || [0]).includes(rank);
+        }).map((r) => Number(r[0]));
+      });
     }
     /**
      * Find the rows of the conditions that need more than SQL. Done on a copy, so that the rows are not kept in a saved list.
@@ -125,7 +151,7 @@
             const area = D.require('ui/soka/place-form').areaOf(it.place || {});
             // The search by place is the group 'maps' (src/boot.js).
             it.rowids = (await D.ensure(['maps'], () => D.require('data/spatial-search').rowsWithin(spec.from.datasetId, area))) || [];
-          }
+          } else if (it.special === 'bcf') it.rowids = await issueRows(spec.from.datasetId, it.state);
         }
       };
       await walk(copy.where);
@@ -235,6 +261,6 @@
     /** An empty spec for a dataset. */
     function empty(datasetId) { return { from: { datasetId }, joins: [], columns: [], where: { op: 'and', items: [] }, orderBy: [], limit: DEFAULT_LIMIT }; }
 
-    return { AGGS, CMP, DEFAULT_LIMIT, MAX_STEPS, prepare, compile, validate, metasFor, run, toDataset, describe, empty, literal, typed, rowidsSql, markRows };
+    return { AGGS, CMP, DEFAULT_LIMIT, MAX_STEPS, ISSUE_STATES, issueRows, prepare, compile, validate, metasFor, run, toDataset, describe, empty, literal, typed, rowidsSql, markRows };
   });
 })();

@@ -698,6 +698,7 @@
       'src/ui/share/qr-scan.js',
       'src/ui/share/devices-panel.js',
       'src/docgen/viewers.js',
+      'src/docgen/issues-report.js',
       'src/docgen/site.js',
       'src/ui/share/github-merge.js',
       'src/ui/share/cde-send.js',

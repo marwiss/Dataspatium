@@ -156,6 +156,8 @@ data och diagram i klartext; dela dem bara med dem som får se uppgifterna.
 
 **En datamängd som egen sida.** Under Datamängder blir en datamängd en sida i sin egen form: en text att läsa, bilder att bläddra i, en karta, ett nätverk eller en tabell att filtrera. Sidan hämtar inget från nätet och kan skickas som en enda fil. Den går igenom granskningen först och visar högst 2 000 rader eller 100 bilder.
 
+**Ärenderapport.** Under Ärenderapporter blir en datamängd med BCF-ärenden en sida: hur många ärenden som är öppna, pågår, är klara och är försenade, och sedan varje ärende efter sitt läge med typ, prioritet, vem det är tilldelat, senaste datum, beskrivning och de byggdelar det pekar på. Försenade ärenden står först i sin grupp. Sidan går igenom granskningen först, hämtar inget från nätet och visar högst 2 000 ärenden.
+
 ## Publicera en arbetsyta
 
 *Publicera arbetsytan* gör en webbplats av hela arbetsytan eller ett urval, att lägga på ett intranät eller skicka. Den blir en

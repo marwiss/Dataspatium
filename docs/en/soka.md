@@ -48,7 +48,7 @@ dataset is called `t0` and the joined ones `t1`, `t2` and so on.
 *Save as list* saves the query under Lists, where it runs again on today's data, and *Save as dataset* turns the
 result into a new dataset with the result's columns.
 
-**Conditions by kind.** A model can be asked about a property, for example walls with fire rating EI60, and about *What is marked in the model*: the elements marked in the 3D view when the question runs. *Show in 3D* marks the rows a question on a model finds and opens the model in Process with them marked. A graph can be asked about the neighbours of a node and about nodes within some steps, where the node is given by id or name. A dataset with places can be asked about a place. The conditions can be mixed with ordinary ones, and the question can be saved as a list or become a dataset.
+**Conditions by kind.** A model can be asked about a property, for example walls with fire rating EI60, and about *What is marked in the model*: the elements marked in the 3D view when the question runs. *Show in 3D* marks the rows a question on a model finds and opens the model in Process with them marked. A graph can be asked about the neighbours of a node and about nodes within some steps, where the node is given by id or name. A dataset with places can be asked about a place. A dataset of BCF issues can be asked about the issue's state: open, in progress, done, not done or overdue (a due date that has passed on an issue that is not done). What a status means also covers the review's Swedish statuses. The conditions can be mixed with ordinary ones, and the question can be saved as a list or become a dataset.
 
 ## Lists
 

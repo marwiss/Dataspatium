@@ -113,6 +113,7 @@
         if (ds.kind === 'model' && !kinds.isDxf(ds)) out.push('selection');
         if (profile.cypher) out.push('neighbour', 'within');
         if (await D.require('data/facets').has(id, 'spatial').catch(() => false) || ds.kind === 'plan') out.push('place');
+        if (await D.require('data/facets').has(id, 'bcf').catch(() => false)) out.push('bcf');
         return out;
       }
       function removeButton(parent, idx) {
@@ -137,6 +138,11 @@
           const n = sel && sel.datasetId === state.spec.from.datasetId ? sel.rowids.length : 0;
           return h('div', { class: 'dm-card dm-stack-sm', 'data-fraga-special': 'selection' }, h('div', { class: 'dm-row-wrap dm-fraga-row' }, title, removeButton(parent, idx)),
             h('p', { class: 'dm-help dm-small', text: n ? t('fraga.special.selection.n', { n: i18n.formatNumber(n) }) : t('fraga.special.selection.none') }));
+        }
+        if (item.special === 'bcf') {
+          item.state = item.state || 'open';
+          const state = select(t('fraga.special.bcf.state'), qb.ISSUE_STATES.map((s) => ({ value: s, label: t('fraga.special.bcf.' + s) })), item.state, (v) => { item.state = v; });
+          return h('div', { class: 'dm-card dm-stack-sm' }, title, h('div', { class: 'dm-row-wrap dm-fraga-row' }, state, removeButton(parent, idx)));
         }
         if (item.special === 'place') {
           item.place = item.place || {};

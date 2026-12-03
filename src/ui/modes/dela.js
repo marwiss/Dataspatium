@@ -166,6 +166,17 @@
             shell.log(t('dela.publish.done', { name: d.name }), 'ok');
           } catch (err) { fail(err); }
         }));
+        // A dataset of BCF topics as an issues report, on a reviewed copy as the dataset pages are.
+        const bcfIds = (await Promise.all(store.get().datasets.map((d) => D.require('data/facets').has(d.id, 'bcf').catch(() => false)))).map((b, i) => (b ? store.get().datasets[i] : null)).filter(Boolean);
+        const issueRows = bcfIds.map((d) => row(d.name, async () => {
+          try {
+            const reviewed = await D.require('ui/share/review').review(ctx, [d.id]);
+            if (!reviewed) return;
+            const copy = await services.datasets.importBytes(await D.require('data/share-scan').copy(d.id, reviewed.transform[d.id] || {}), { name: d.name }, { quiet: true });
+            try { services.files.download(await D.require('docgen/issues-report').pageFor(copy.id), services.files.safeName(t('issues.report.file', { name: d.name }), 'html')); } finally { await services.datasets.remove(copy.id, { quiet: true }); }
+            shell.log(t('dela.publish.done', { name: d.name }), 'ok');
+          } catch (err) { fail(err); }
+        }));
         const docRows = docs.map((doc) => row(doc.name, async () => {
           if (!ds) { ui.toast.show(t('dela.publish.needs.dataset'), { kind: 'warn' }); return; }
           try { const res = await D.require('docgen/generate').generate(doc, ds.id, 'html'); services.files.download(res.blob, res.filename); shell.log(t('dela.publish.done', { name: doc.name }), 'ok'); } catch (err) { fail(err); }
@@ -177,6 +188,7 @@
           h('h4', { text: t('shell.datasets') }),
           h('p', { class: 'dm-help dm-small', text: t('dela.publish.datasets.help') }),
           datasetRows.length ? h('div', { class: 'dm-stack-sm' }, datasetRows) : h('p', { class: 'dm-help', text: t('dela.publish.none') }),
+          ...(issueRows.length ? [h('h4', { text: t('dela.publish.issues') }), h('p', { class: 'dm-help dm-small', text: t('dela.publish.issues.help') }), h('div', { class: 'dm-stack-sm' }, issueRows)] : []),
           h('h4', { text: t('dela.publish.dashboards') }),
           dashRows.length ? h('div', { class: 'dm-stack-sm' }, dashRows) : h('p', { class: 'dm-help', text: t('dela.publish.none') }),
           h('h4', { text: t('dela.publish.documents') }),

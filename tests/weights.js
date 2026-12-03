@@ -154,6 +154,7 @@
     'adapt6.test.js': 1.6,
     'adapt7.test.js': 1.6,
     'adapt8.test.js': 2.8,
+    'issues-report.test.js': 1.5,
     'formats.test.js': 4.3,
     'notebooks.test.js': 0.5,
     'regex.test.js': 5.7,
