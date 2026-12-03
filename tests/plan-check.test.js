@@ -150,6 +150,38 @@
     return 'ok';
   });
 
+  test('plan check: per storey and building part, which ones lie on prickmark and which storeys are too high (F170 c)', async (assert) => {
+    const pc = D.require('data/plan-check');
+    // Plan 1 (walls) stops at x 29; Plan 2 (a slab and walls) reaches 1.5 m out over the prickmark at x 30–60, its underside 2.5 m
+    // over the ground, and its top at 9 m is over the nockhöjd of 8 m.
+    const parts = [
+      { tris: boxTris(10, 10, 29, 18, 0, 3), storey: 'Plan 1', kind: 'IfcWall' },
+      { tris: boxTris(10, 10, 31.5, 18, 2.5, 2.8), storey: 'Plan 2', kind: 'IfcSlab' },
+      { tris: boxTris(10, 10, 31.5, 18, 2.8, 9), storey: 'Plan 2', kind: 'IfcWall' },
+    ];
+    const b = await pc.buildingOf(parts, place(10));
+    assert.deepEqual(b.storeys.map((x) => x.name), ['Plan 1', 'Plan 2'], 'the storeys from the lowest');
+    assert.ok(Math.abs(b.storeys[0].area - 152) < 2 && Math.abs(b.storeys[1].area - 172) < 2, 'each storey\'s building area: ' + JSON.stringify(b.storeys));
+    assert.ok(Math.abs(b.storeys[1].top - 9) < 0.01 && b.storeys[1].topAbs === 19, 'and its top, absolute too');
+    assert.deepEqual(b.kinds.map((k) => k.name).sort(), ['IfcSlab', 'IfcWall'], 'the kinds');
+    const res = pc.check(b, ROWS());
+    const prick = res.findings.find((f) => f.check === 'prick');
+    assert.equal(prick.status, 'fail', 'the overhang on prickmark fails');
+    assert.deepEqual(prick.by.storeys.map((x) => x.name), ['Plan 2'], 'only the upper storey is on it');
+    assert.ok(Math.abs(prick.by.storeys[0].m2 - 12) < 3, 'with about 12 m²: ' + prick.by.storeys[0].m2);
+    assert.deepEqual(prick.by.kinds.map((x) => x.name).sort(), ['IfcSlab', 'IfcWall'], 'and the parts');
+    const height = res.findings.find((f) => f.check === 'height');
+    assert.equal(height.status, 'fail');
+    assert.deepEqual(height.storeys.map((x) => x.name), ['Plan 2'], 'the storey over the limit, not the one under it');
+    assert.ok(Math.abs(height.storeys[0].value - 9) < 0.01);
+    const absolute = res.findings.find((f) => f.check === 'absolute');
+    assert.equal(absolute.status, 'ok', '+19 under +20');
+    // Without storeys (a model whose elements name none) the area is still one storey without a name.
+    const plain = await pc.buildingOf(box(10, 10, 22, 18, 5), place(10));
+    assert.deepEqual(plain.storeys.map((x) => x.name), [''], 'one storey without a name');
+    return 'ok';
+  }, 30000);
+
   test('plan check: an IFC model with a map conversion checked in Kontrollera\'s card against a plan of the workspace, and shown on the plan in 3D', async (assert) => {
     const datasets = D.require('data/datasets');
     const dsFiles = D.require('data/dataset-files');
@@ -182,6 +214,7 @@
       // The house stands in B at +12: about 5.8 m high, under nockhöjd 8 m; its top at about +17.5 under +20.
       assert.ok(findings.includes('use:ok') && findings.includes('height:ok') && findings.includes('absolute:ok') && !findings.some((f) => /prick|outside/.test(f)), 'passes: ' + findings.join(', '));
       assert.equal(result.getAttribute('data-plancheck-result'), 'ok');
+      assert.ok(result.textContent.includes(D.require('ui/i18n').t('plancheck.storeys')), 'the building area per storey (F170 c)');
       assert.ok(root.querySelector('[data-plancheck-assumption]'), 'the ground assumed from the model, said so');
       const check = shell.store.get().planCheck;
       assert.ok(check && check.planId === p.id && check.height > 5 && check.height < 6.5 && check.ring.length >= 4 && !check.failed, 'the building kept for the 3D view: ' + JSON.stringify(check && { h: check.height, n: check.ring.length }));

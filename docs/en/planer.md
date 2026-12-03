@@ -224,6 +224,10 @@ In Check an IFC model has the card **Check against the detailed plan**. Choose a
   also shows how much is not counted: eaves, parts more than 3 m above the ground and parts under the ground.
 - **The height** is the highest point of the building's parts. With the model's elevation (IfcMapConversion or IfcSite) it is also a
   height above sea level (RH 2000, as the plan's heights).
+- **Per storey and building part:** the card shows the building area each storey (IfcBuildingStorey) and each kind of building part
+  (the IFC class, for example IfcWall or IfcSlab) covers, and each storey's top. The areas overlap, since the storeys stand on each
+  other. A check that fails says which storeys and building parts lie in the area, with their m², and a height that fails says which
+  storeys reach over the limit.
 
 The checks, each *Passes*, *Fails* or *Unknown*, with the provision's text, the numbers and *Show in the plan*:
 

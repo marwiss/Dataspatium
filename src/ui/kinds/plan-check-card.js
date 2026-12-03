@@ -37,8 +37,10 @@
       if (!place) throw new Error(t('plancheck.err.place'));
       const meshes = await draw.meshesOf(id);
       const engine = (await datasets.ensureOpen(id)).engine;
-      const r = await engine.exec('select id, typ from data');
+      const r = await engine.exec('select id, typ, vaning from data');
       const kinds = ((r[0] && r[0].values) || []);
+      // Each element's storey and kind, so that the building area can be told per storey and building part (F170 c).
+      const about = new Map(kinds.map((row) => [Number(row[0]), { kind: String(row[1] || ''), storey: String(row[2] || '') }]));
       const skip = new Set(kinds.filter((row) => LEFT_OUT.includes(String(row[1]))).map((row) => Number(row[0])));
       const roofs = planCheck.roofIdsOf(text);
       for (const row of kinds) if (String(row[1]) === 'IfcRoof') roofs.add(Number(row[0]));
@@ -48,7 +50,8 @@
       for (const [el, list] of meshes.byElement) {
         if (skip.has(el)) continue;
         const xyz = [];
-        parts.push({ tris: xyz, roof: roofs.has(el) });
+        const info = about.get(el) || { kind: '', storey: '' };
+        parts.push({ tris: xyz, roof: roofs.has(el), storey: info.storey, kind: info.kind });
         for (let k = 0; k < list.length; k += 3) {
           const b = meshes.batches[list[k]];
           if (!b || b.points) continue;
@@ -108,6 +111,7 @@
       const showInPlan = (row) => { store.set({ selectedId: st.planId, openPlanObject: row ? { datasetId: st.planId, objektid: row.objektid } : null }); shell.activate('bearbeta'); };
       const show3d = () => { store.set({ selectedId: st.planId, openPlan3d: st.planId }); shell.activate('bearbeta'); };
       const KIND = { ok: 'ok', fail: 'error', unknown: 'warn' };
+      const storeyName = (name) => name || t('plancheck.storey.none');
       /** A finding: its status, what was checked, the provision's text and the numbers, and the way to its area. */
       function finding(f) {
         const words = {
@@ -118,10 +122,17 @@
           absolute: f.value === null ? t('plancheck.absolute.unknown', { limit: num(f.limit) }) : t('plancheck.absolute.value', { value: num(f.value), limit: num(f.limit) }),
           area: t(f.percent === null ? 'plancheck.area.value' : 'plancheck.area.percent', { value: num(f.value, 0), limit: num(f.limit, 0), percent: num(f.percent) }),
         };
+        // Which storeys and building parts lie in the area, and the storeys over a height (F170 c).
+        const parts = f.status === 'fail' && f.by ? [
+          f.by.storeys.length ? t('plancheck.by.storeys', { list: f.by.storeys.slice(0, 8).map((s) => `${storeyName(s.name)} ${num(s.m2, 0)} m²`).join(', ') }) : '',
+          f.by.kinds.length ? t('plancheck.by.kinds', { list: f.by.kinds.slice(0, 8).map((s) => `${s.name || t('plancheck.kind.none')} ${num(s.m2, 0)} m²`).join(', ') }) : '',
+        ].filter(Boolean) : [];
+        if (f.storeys && f.storeys.length) parts.push(t('plancheck.by.over', { list: f.storeys.map((s) => `${storeyName(s.name)} ${num(s.value)} m`).join(', ') }));
         return h('li', { class: 'dm-stack-xs', 'data-plancheck-finding': f.check, 'data-plancheck-status': f.status },
           h('div', { class: 'dm-row-wrap' }, h('dm-badge', { kind: KIND[f.status] || null, text: t('plancheck.status.' + f.status) }), h('strong', { text: t('plancheck.check.' + f.check) })),
           f.text ? h('p', { class: 'dm-small', text: f.text }) : null,
           h('p', { class: 'dm-help dm-small', text: words[f.check] || '' }),
+          parts.length ? h('p', { class: 'dm-help dm-small', 'data-plancheck-by': '', text: parts.join(' ') }) : null,
           f.rows && f.rows.length ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('plancheck.show'), icon: 'map', size: 'sm', title: t('plancheck.show.hint'), 'data-plancheck-show': String(f.rows[0].objektid || ''), onClick: () => showInPlan(f.rows[0]) })) : null);
       }
       function drawCard() {
@@ -140,6 +151,9 @@
           ...(left.length ? [{ label: t('plancheck.excluded'), value: left.join(', ') }] : []),
           { label: t('plancheck.top'), value: b.topAbs !== null ? `+${num(b.topAbs)} (${t('plancheck.height.over', { value: num(b.height) })})` : t('plancheck.height.over', { value: num(b.height) }) },
           { label: t('plancheck.place'), value: t('plancheck.place.' + b.from) },
+          // Per storey: the building area its parts cover and its top; per building part: the area of each kind (F170 c).
+          ...(b.storeys.length > 1 || (b.storeys[0] && b.storeys[0].name) ? [{ label: t('plancheck.storeys'), value: b.storeys.map((s) => t('plancheck.storey.value', { name: storeyName(s.name), area: num(s.area, 0), top: num(s.top - b.base) })).join('; ') }] : []),
+          ...(b.kinds.length ? [{ label: t('plancheck.kinds'), value: b.kinds.slice(0, 12).map((k) => `${k.name || t('plancheck.kind.none')} ${num(k.area, 0)} m²`).join(', ') + (b.kinds.length > 12 ? ' …' : '') }] : []),
         ];
         const fails = r ? r.findings.filter((f) => f.status === 'fail').length : 0;
         replace(el,

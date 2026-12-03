@@ -222,6 +222,10 @@ I Kontrollera har en IFC-modell kortet **Pröva mot detaljplanen**. Välj en det
   Kortet visar också hur mycket som inte räknas: takutsprång, delar mer än 3 m över marken och delar under mark.
 - **Höjden** är byggnadsdelarnas högsta punkt. Med modellens höjd (IfcMapConversion eller IfcSite) blir den också en höjd över havet
   (RH 2000, som planens höjder).
+- **Per våning och byggnadsdel:** kortet visar byggnadsarean som varje våning (IfcBuildingStorey) och varje slag av byggnadsdel
+  (IFC-klassen, till exempel IfcWall eller IfcSlab) täcker, och varje vånings överkant. Ytorna överlappar, eftersom våningarna står
+  på varandra. En prövning som inte går igenom säger vilka våningar och byggnadsdelar som ligger i området, med sina m², och en höjd
+  som inte går igenom säger vilka våningar som når över gränsen.
 
 Prövningarna, var och en *Går igenom*, *Går inte igenom* eller *Okänt*, med bestämmelsens text, siffrorna och *Visa i planen*:
 

@@ -21,6 +21,10 @@
  * - building area: the part of the footprint in an area with Största byggnadsarea at most its value in m², or its share in % of
  *   the area (the property is not in the plan: the area stands for it, said so).
  * Each finding has its status (ok, fail, unknown), the provision's rows and the numbers.
+ *
+ * Per storey and building part (F170 c): each part may name its storey (IfcBuildingStorey) and its kind (the IFC class), and the
+ * building area is then also told per storey and per kind (the counted cells each one covers, so they overlap), and a finding on
+ * an area says which storeys and kinds lie in it, with their m²; a height that fails names the storeys whose top is over the limit.
  */
 (function () {
   'use strict';
@@ -113,24 +117,30 @@
      * (the hull of the counted cells), its lowest and highest point, absolute where the placement gives the model's elevation.
      * The ground is the terrain under the building's middle when `groundAt` gives it and the model its elevation, else the model's
      * own lowest point. Drawn in slices: `turn` is awaited now and then so that the page is never blocked long.
-     * @param {Array<{tris: ArrayLike<number>, roof?: boolean}>} parts each part's triangles as flat x, y, z (three corners each)
+     * @param {Array<{tris: ArrayLike<number>, roof?: boolean, storey?: string, kind?: string}>} parts each part's triangles as flat
+     *   x, y, z (three corners each), and the storey and kind it belongs to
      * @param {{toTM: Function, z0: number|null}} place
      * @param {{groundAt?: ((e: number, n: number) => number|null)|null, turn?: (() => Promise<any>)|null}} [o]
      */
     async function buildingOf(parts, place, o = {}) {
       const turn = o.turn || null;
       let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity; let zMin = Infinity; let zMax = -Infinity;
-      for (const p of parts) {
-        const v = p.tris;
+      // The storeys and kinds the parts name, each with its lowest and highest point.
+      const storeys = []; const kinds = []; const sIndex = new Map(); const kIndex = new Map();
+      const groupOf = (list, index, name) => { if (!index.has(name)) { index.set(name, list.length); list.push({ name, base: Infinity, top: -Infinity }); } return index.get(name); };
+      const partGroups = parts.map((p) => [groupOf(storeys, sIndex, str(p.storey)), groupOf(kinds, kIndex, str(p.kind))]);
+      parts.forEach((p, pi) => {
+        const v = p.tris; const st = storeys[partGroups[pi][0]];
         for (let i = 0; i + 2 < v.length; i += 3) {
           const x = v[i]; const y = v[i + 1]; const z = v[i + 2];
           if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
           if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < zMin) zMin = z; if (z > zMax) zMax = z;
+          if (z < st.base) st.base = z; if (z > st.top) st.top = z;
         }
-      }
+      });
       const z0 = place.z0 === null || place.z0 === undefined ? null : place.z0;
       const abs = (z) => (z0 === null ? null : r2(z0 + z));
-      const empty = { ring: [], ringLonLat: [], area: 0, samples: [], under: [], excluded: { eave: 0, high: 0, under: 0 }, cell: 0, base: zMin, top: zMax, height: 0, baseAbs: null, topAbs: null, ground: { from: 'model', height: null } };
+      const empty = { ring: [], ringLonLat: [], area: 0, samples: [], under: [], excluded: { eave: 0, high: 0, under: 0 }, cell: 0, base: zMin, top: zMax, height: 0, baseAbs: null, topAbs: null, ground: { from: 'model', height: null }, storeys: [], kinds: [], coverOf: () => ({ storeys: [], kinds: [] }) };
       if (!(x1 >= x0) || !(y1 >= y0)) return empty;
       // The ground in the model's own heights.
       let gz = zMin; let ground = { from: 'model', height: null };
@@ -144,9 +154,14 @@
       const nx = Math.max(1, Math.ceil((x1 - x0) / s - 1e-9)); const ny = Math.max(1, Math.ceil((y1 - y0) / s - 1e-9));
       const n = nx * ny;
       const low = new Float32Array(n).fill(Infinity); const high = new Float32Array(n).fill(-Infinity); const roof = new Uint8Array(n);
+      // One bit per cell for each storey and kind: the cells its parts cover from above.
+      const bytes = Math.ceil(n / 8);
+      const sBits = storeys.map(() => new Uint8Array(bytes)); const kBits = kinds.map(() => new Uint8Array(bytes));
       let done = 0;
-      for (const p of parts) {
+      for (let pi = 0; pi < parts.length; pi++) {
+        const p = parts[pi];
         const v = p.tris; const isRoof = !!p.roof;
+        const sb = sBits[partGroups[pi][0]]; const kb = kBits[partGroups[pi][1]];
         for (let t = 0; t + 8 < v.length; t += 9) {
           const ax = v[t]; const ay = v[t + 1]; const az = v[t + 2]; const bx = v[t + 3]; const by = v[t + 4]; const bz = v[t + 5]; const cx = v[t + 6]; const cy = v[t + 7]; const cz = v[t + 8];
           const d = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
@@ -160,6 +175,7 @@
               const w0 = ((bx - px) * (cy - py) - (by - py) * (cx - px)) / d; const w1 = ((cx - px) * (ay - py) - (cy - py) * (ax - px)) / d; const w2 = 1 - w0 - w1;
               if (w0 < -1e-9 || w1 < -1e-9 || w2 < -1e-9) continue;
               const k = j * nx + i;
+              sb[k >> 3] |= 1 << (k & 7); kb[k >> 3] |= 1 << (k & 7);
               if (isRoof) { roof[k] = 1; continue; }
               const z = w0 * az + w1 * bz + w2 * cz;
               if (z < low[k]) low[k] = z; if (z > high[k]) high[k] = z;
@@ -205,13 +221,24 @@
       // The counted cells: their area, samples in SWEREF 99 TM on a coarser grid, and the outline from each row's ends.
       const counts = [0, 0, 0, 0, 0, 0];
       for (let k = 0; k < n; k++) counts[cls[k]]++;
+      const sampleCells = [];
       const sampleOf = (want, total) => {
         const g = Math.max(1, Math.ceil(Math.sqrt(total / SAMPLES)));
         const out = [];
-        for (let j = Math.floor(g / 2); j < ny; j += g) for (let i = Math.floor(g / 2); i < nx; i += g) if (cls[j * nx + i] === want) out.push(place.toTM(x0 + (i + 0.5) * s, y0 + (j + 0.5) * s));
-        if (!out.length && total) for (let k = 0; k < n; k++) if (cls[k] === want) { out.push(place.toTM(x0 + (k % nx + 0.5) * s, y0 + (Math.floor(k / nx) + 0.5) * s)); break; }
+        const take = (k) => { out.push(place.toTM(x0 + (k % nx + 0.5) * s, y0 + (Math.floor(k / nx) + 0.5) * s)); if (want === 1) sampleCells.push(k); };
+        for (let j = Math.floor(g / 2); j < ny; j += g) for (let i = Math.floor(g / 2); i < nx; i += g) if (cls[j * nx + i] === want) take(j * nx + i);
+        if (!out.length && total) for (let k = 0; k < n; k++) if (cls[k] === want) { take(k); break; }
         return out;
       };
+      const has = (bits, k) => (bits[k >> 3] >> (k & 7)) & 1;
+      // The building area each storey and kind covers.
+      const sCount = storeys.map(() => 0); const kCount = kinds.map(() => 0);
+      for (let k = 0; k < n; k++) {
+        if (turn && k % 100000 === 99999) await turn();
+        if (cls[k] !== 1) continue;
+        for (let q = 0; q < sBits.length; q++) if (has(sBits[q], k)) sCount[q]++;
+        for (let q = 0; q < kBits.length; q++) if (has(kBits[q], k)) kCount[q]++;
+      }
       const corners = [];
       for (let j = 0; j < ny; j++) {
         let a = -1; let b = -1;
@@ -221,9 +248,18 @@
       }
       const ring = hull(corners);
       const cell = s * s;
+      const samples = sampleOf(1, counts[1]);
+      const storeyList = storeys.map((st, q) => ({ name: st.name, area: r2(sCount[q] * cell), base: r2(st.base), top: r2(st.top), topAbs: abs(st.top) })).sort((a, b) => a.base - b.base || a.name.localeCompare(b.name));
+      const kindList = kinds.map((k, q) => ({ name: k.name, area: r2(kCount[q] * cell) })).filter((k) => k.area > 0).sort((a, b) => b.area - a.area || a.name.localeCompare(b.name));
+      /** The storeys and kinds that cover the i-th sample. @param {number} i */
+      const coverOf = (i) => {
+        const k = sampleCells[i];
+        if (k === undefined) return { storeys: [], kinds: [] };
+        return { storeys: storeys.filter((st, q) => has(sBits[q], k)).map((st) => st.name), kinds: kinds.filter((x, q) => has(kBits[q], k)).map((x) => x.name) };
+      };
       return {
         ring, ringLonLat: ring.map((p) => geo.swerefToWgs84(p[0], p[1])), area: r2(counts[1] * cell), cell: s,
-        samples: sampleOf(1, counts[1]), under: sampleOf(3, counts[3]), excluded: { eave: r2(counts[5] * cell), high: r2(counts[2] * cell), under: r2(counts[3] * cell) },
+        samples, under: sampleOf(3, counts[3]), storeys: storeyList, kinds: kindList, coverOf, excluded: { eave: r2(counts[5] * cell), high: r2(counts[2] * cell), under: r2(counts[3] * cell) },
         base: zMin, top: zMax, height: r2(zMax - zMin), baseAbs: abs(zMin), topAbs: abs(zMax), ground,
       };
     }
@@ -287,23 +323,41 @@
       const pts = building.samples || samplesIn(building.ring, SAMPLES);
       const n = pts.length || 1;
       const hits = new Map();
-      const count = (a) => hits.set(a, (hits.get(a) || 0) + 1);
+      // Per area, the samples each storey and kind has in it (F170 c).
+      const coverOf = building.samples && building.coverOf ? building.coverOf : null;
+      const by = new Map();
+      const tally = (key, i) => {
+        if (!coverOf) return;
+        if (!by.has(key)) by.set(key, { storeys: new Map(), kinds: new Map() });
+        const b = by.get(key); const c = coverOf(i);
+        for (const s of c.storeys) b.storeys.set(s, (b.storeys.get(s) || 0) + 1);
+        for (const k of c.kinds) b.kinds.set(k, (b.kinds.get(k) || 0) + 1);
+      };
+      const count = (a, i) => { hits.set(a, (hits.get(a) || 0) + 1); tally(a, i); };
       let outside = 0;
-      for (const [x, y] of pts) {
+      pts.forEach(([x, y], i) => {
         let any = false;
-        for (const a of uses) if (inArea(a, x, y)) { count(a); any = true; }
-        for (const a of props) if (inArea(a, x, y)) count(a);
-        if (!any) outside++;
-      }
+        for (const a of uses) if (inArea(a, x, y)) { count(a, i); any = true; }
+        for (const a of props) if (inArea(a, x, y)) count(a, i);
+        if (!any) { outside++; tally('outside', i); }
+      });
+      const perSample = (building.area || 0) / n;
+      /** The storeys and kinds in an area, with their m², largest first. */
+      const byOf = (key) => {
+        const b = by.get(key);
+        if (!b) return null;
+        const list = (m) => Array.from(m.entries()).map(([name, c]) => ({ name, m2: r2(c * perSample) })).sort((p, q) => q.m2 - p.m2 || p.name.localeCompare(q.name));
+        return { storeys: list(b.storeys), kinds: list(b.kinds) };
+      };
       const share = (a) => (hits.get(a) || 0) / n;
       const touched = (list) => list.filter((a) => share(a) >= TOUCH);
       const findings = [];
       const text = (r) => [pg.subscript(r.beteckning), str(r.formulering)].filter(Boolean).join(' ');
       // ---- placement
-      if (outside / n >= TOUCH) findings.push({ check: 'outside', status: 'fail', rows: [], share: r2(outside / n), text: '' });
+      if (outside / n >= TOUCH) findings.push({ check: 'outside', status: 'fail', rows: [], share: r2(outside / n), text: '', by: byOf('outside') });
       for (const a of touched(uses)) {
         const form = pg.formOf(a.row);
-        findings.push({ check: 'use', status: form === 'kvarter' ? 'ok' : 'fail', form, rows: [a.row], share: r2(share(a)), text: text(a.row) });
+        findings.push({ check: 'use', status: form === 'kvarter' ? 'ok' : 'fail', form, rows: [a.row], share: r2(share(a)), text: text(a.row), by: form === 'kvarter' ? null : byOf(a) });
       }
       // Prickmark: the building area on it (a balcony over 3 m is none, MÖD P 6928-17), and what lies under the ground only when
       // the provision says so.
@@ -311,7 +365,7 @@
       for (const a of props) {
         if (pg.patternOf(a.row, entryOf(a.row)) !== 'prick') continue;
         const below = under.length && undergroundCounts(a.row) ? r2((under.filter(([x, y]) => inArea(a, x, y)).length / under.length) * building.excluded.under) : 0;
-        if (share(a) >= TOUCH || (below > 0 && below >= TOUCH * Math.max(building.area, 1))) findings.push({ check: 'prick', status: 'fail', rows: [a.row], share: r2(share(a)), under: below, text: text(a.row) });
+        if (share(a) >= TOUCH || (below > 0 && below >= TOUCH * Math.max(building.area, 1))) findings.push({ check: 'prick', status: 'fail', rows: [a.row], share: r2(share(a)), under: below, text: text(a.row), by: byOf(a) });
       }
       // ---- height: the ground under the building, from the terrain or the model's own lowest point.
       let groundAbs = null; let from = 'model';
@@ -323,8 +377,17 @@
       const overGround = from === 'terrain' && building.topAbs !== null ? r2(building.topAbs - /** @type {number} */ (groundAbs)) : building.height;
       for (const a of touched(uses.concat(props))) {
         const h = plan3d.heightOf(a.row);
-        if (h.height !== null) findings.push({ check: 'height', status: overGround <= h.height + SLACK ? 'ok' : 'fail', rows: [a.row], value: overGround, limit: h.height, ground: from, text: text(a.row) });
-        if (h.absolute !== null) findings.push({ check: 'absolute', status: building.topAbs === null ? 'unknown' : building.topAbs <= h.absolute + SLACK ? 'ok' : 'fail', rows: [a.row], value: building.topAbs, limit: h.absolute, text: text(a.row) });
+        // The storeys in the area whose top is over the limit, by how far each storey's top lies below the building's.
+        const inIt = new Set(((byOf(a) || { storeys: [] }).storeys).map((s) => s.name));
+        const over = (limit, valueOf) => (building.storeys || []).filter((s) => inIt.has(s.name)).map((s) => ({ name: s.name, value: valueOf(s) })).filter((s) => s.value !== null && s.value > limit + SLACK);
+        if (h.height !== null) {
+          const ok = overGround <= h.height + SLACK;
+          findings.push({ check: 'height', status: ok ? 'ok' : 'fail', rows: [a.row], value: overGround, limit: h.height, ground: from, text: text(a.row), storeys: ok ? [] : over(h.height, (s) => r2(overGround - (building.top - s.top))) });
+        }
+        if (h.absolute !== null) {
+          const status = building.topAbs === null ? 'unknown' : building.topAbs <= h.absolute + SLACK ? 'ok' : 'fail';
+          findings.push({ check: 'absolute', status, rows: [a.row], value: building.topAbs, limit: h.absolute, text: text(a.row), storeys: status === 'fail' ? over(h.absolute, (s) => s.topAbs) : [] });
+        }
       }
       // ---- building area in an area with Största byggnadsarea.
       for (const a of touched(props)) {
@@ -332,7 +395,7 @@
         if (!lim) continue;
         const built = r2(share(a) * building.area);
         const limit = lim.m2 !== undefined ? lim.m2 : r2((lim.percent / 100) * a.area);
-        findings.push({ check: 'area', status: built <= limit + 0.5 ? 'ok' : 'fail', rows: [a.row], value: built, limit, percent: lim.percent === undefined ? null : lim.percent, text: text(a.row) });
+        findings.push({ check: 'area', status: built <= limit + 0.5 ? 'ok' : 'fail', rows: [a.row], value: built, limit, percent: lim.percent === undefined ? null : lim.percent, text: text(a.row), by: byOf(a) });
       }
       return { findings, samples: pts.length, ground: { from, height: groundAbs } };
     }
