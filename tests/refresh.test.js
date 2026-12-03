@@ -70,7 +70,7 @@
     return 'ok';
   });
 
-  test('refresh: Inhämta lists the saved fetches with one-click updates', async (assert) => {
+  test('refresh: Hantera lists the saved fetches with one-click updates', async (assert) => {
     const id = await make('Sparad hämtning');
     D.require('ui/components');
     const root = document.createElement('div');
@@ -79,10 +79,10 @@
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     try {
       const shell = await D.require('app').start(root);
-      shell.activate('inhamta');
+      shell.activate('hantera');
       await wait(500);
-      const item = Array.from(root.querySelectorAll('.dm-left .dm-list-item')).find((b) => b.textContent.includes(t('api.saved.title')));
-      assert.ok(item, 'source item');
+      const item = root.querySelector('.dm-left .dm-list-item[data-id="__saved"]');
+      assert.ok(item && item.textContent.includes(t('api.saved.title')), 'the page beside Flöden');
       /** @type {HTMLElement} */ (item).click();
       await wait(400);
       const row = Array.from(root.querySelectorAll('.dm-center tbody tr')).find((tr) => tr.textContent.includes('Sparad hämtning'));
