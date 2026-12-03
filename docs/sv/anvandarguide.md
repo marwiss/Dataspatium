@@ -208,6 +208,16 @@ hämta igen från API, köra ett recept eller ta bort. Se [lagen.md](lagen.md#ha
 följer med i paket, säkerhetskopior och GitHub; i R visar `dm_list()` mappen och `dm_read("Mapp/Namn")` läser en
 datamängd i en mapp.
 
+En OpenCDE-server kan också visas som plats i trädet. Öppna källan i Inhämta och välj *Fäst i Hantera*: servern hamnar
+sist i trädet med sina projekt, och i varje projekt dess dokument. Servern läses först när du fäller ut den, aldrig när
+appen startar, och bara när du är inloggad (annars visar raden *Logga in*, som öppnar källan i Inhämta). En server som
+har informationscontainrar (Dataregium) visar dem i mappar efter deras sökväg, med informationsidentifierare, titel och
+senaste version; sökvägen är en uppgift om containern, inte en mapp på servern. Andra servrar visar projektets filer.
+*Hämta* på ett dokument hämtar det till webbläsaren som en datamängd som minns dokumentet och versionen, och raden visar
+sedan att det finns i webbläsaren; ett klick öppnar datamängden. *Läs om* läser servern igen, och *Ta bort från Hantera*
+i snabbmenyn tar bort platsen ur trädet. Källan och inloggningen finns kvar i Inhämta, och inga lösenord eller nycklar
+sparas med platsen.
+
 ## Dela med andra
 
 Allt som ska till andra människor finns i läget *Dela* (se [dela.md](dela.md)):

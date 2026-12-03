@@ -902,6 +902,11 @@
         /** New nodes or options; the tree draws itself again at once. @param {Record<string, any>} next */
         update(next) { configure(next); redraw(); return view; },
         refresh() { redraw(); return view; },
+        /**
+         * Read a lazy folder again: what was loaded for it and for the lazy folders inside it (ids that start with its id) is
+         * forgotten, and those that are open load anew. @param {string} id
+         */
+        reload(id) { for (const k of Array.from(loaded.keys())) if (k === id || k.startsWith(id)) loaded.delete(k); redraw(); return view; },
         /** Focus a row's main part, or its name field while it is being named. @param {string} id @param {string} [part] */
         focus(id, part) {
           if (part === 'edit' && editing && editing.id === id) { const input = /** @type {any} */ (root.querySelector(`[data-key="${CSS.escape(id)}"] dm-input`)); if (input) { (input.control || input).focus(); return true; } }

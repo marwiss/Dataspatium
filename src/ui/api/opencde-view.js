@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/api/opencde-view', ['ui/base', 'ui/basic', 'ui/overlays', 'api/families/opencde', 'api/families/opencde-admin', 'api/graph-source', 'api/secrets', 'api/runner', 'io/import', 'ui/api/cde-log-card', 'ui/api/admin-panel', 'ui/api/graph-workbench', 'ui/api/manage-panel', 'ui/api/cde-geo-panel', 'platform/tier'], (base, basic, overlays, opencde, admin, graphSource, secrets, runner, importer, cdeLogCard, adminPanel, workbench, managePanel, geoPanel, tier) => {
+  D.define('ui/api/opencde-view', ['ui/base', 'ui/basic', 'ui/overlays', 'api/families/opencde', 'api/families/opencde-admin', 'api/graph-source', 'api/secrets', 'api/runner', 'io/import', 'ui/api/cde-log-card', 'ui/api/admin-panel', 'ui/api/graph-workbench', 'ui/api/manage-panel', 'ui/api/cde-geo-panel', 'platform/tier', 'platform/storage/places'], (base, basic, overlays, opencde, admin, graphSource, secrets, runner, importer, cdeLogCard, adminPanel, workbench, managePanel, geoPanel, tier, places) => {
     const { h, t, i18n, replace } = base;
     const PREVIEW_ROWS = 500;
     const KINDS = [
@@ -28,6 +28,23 @@
       const s = { busy: '', error: '', user: null, projects: null, projectId: '', result: null, saving: false, saved: '', manual: null, callback: '', files: null, rights: null, fetching: '', note: '' };
       const el = h('div', { class: 'dm-stack' });
       const unsubscribe = secrets.subscribe(() => render());
+      /** Fäst i Hantera follows the places, also when the pin is taken away in Hantera. */
+      const unsubPlaces = places.subscribe(() => render());
+      places.load().then(() => render()).catch(() => {});
+      /** Fäst i Hantera or Ta bort från Hantera: the server as a place in Hantera's tree (ui/datasets/server-place); no token is kept with it. */
+      function pinButton() {
+        const pinned = places.serverOf(connector.id);
+        return basic.button({
+          label: t(pinned ? 'places.server.unpin' : 'places.server.pin'), icon: pinned ? 'x' : 'database', size: 'sm', variant: 'ghost',
+          title: t(pinned ? 'places.server.unpin.tip' : 'places.server.pin.tip', { name: connector.name }), 'data-opencde-pin': pinned ? 'on' : 'off',
+          onClick: async () => {
+            try {
+              if (pinned) await places.forget(pinned.id); else await places.pinServer(connector);
+              overlays.toast.show(t(pinned ? 'places.server.unpinned' : 'places.server.pinned', { name: connector.name }), { kind: 'ok' });
+            } catch (err) { fail(err); render(); }
+          },
+        });
+      }
       const project = () => (s.projects || []).find((p) => p.project_id === s.projectId) || null;
       const log = (msg, kind) => { if (api.log) api.log(msg, kind || 'ok'); };
       /** What the app has sent to this server, in a card of its own at the bottom. */
@@ -288,6 +305,7 @@
           h('div', { class: 'dm-row-wrap' },
             signed ? basic.button({ label: t('opencde.signout'), icon: 'lock', size: 'sm', loading: s.busy === 'logout', onClick: signOut }) : basic.button({ label: t('opencde.signin'), icon: 'chevron-right', variant: 'primary', loading: s.busy === 'login', onClick: signIn }),
             !signed && s.busy === 'login' && !s.manual && opencde.redirectUri() ? cancelButton() : null,
+            pinButton(),
             signed && !s.projects ? basic.button({ label: t('opencde.projects.load'), size: 'sm', onClick: async () => { s.busy = 'projects'; render(); try { s.user = s.user || (await opencde.currentUser(connector)); await loadProjects(); } catch (err) { fail(err); } s.busy = ''; render(); } }) : null),
           s.manual ? manualBox() : null,
           s.error ? h('p', { class: 'dm-error', text: s.error }) : null,
@@ -416,7 +434,7 @@
           Promise.resolve().then(async () => { try { await applyDeepLink(link); } catch (err) { fail(err); } render(); });
         }
       }
-      return { el, start, state: s, signIn, signOut, fetchKind, saveTable, fetchDocuments, loadFiles, fetchFile, changeVersion, graphSignIn, graph: () => graphBench, manage: () => manageUi, geo: () => geoUi, inspector: () => (graphBench ? graphBench.inspector() : null), destroy: () => { unsubscribe(); logCard.destroy(); adminUi.destroy(); if (graphBench) graphBench.destroy(); }, KINDS };
+      return { el, start, state: s, signIn, signOut, fetchKind, saveTable, fetchDocuments, loadFiles, fetchFile, changeVersion, graphSignIn, graph: () => graphBench, manage: () => manageUi, geo: () => geoUi, inspector: () => (graphBench ? graphBench.inspector() : null), destroy: () => { unsubscribe(); unsubPlaces(); logCard.destroy(); adminUi.destroy(); if (graphBench) graphBench.destroy(); }, KINDS };
     }
     return { create, KINDS };
   });

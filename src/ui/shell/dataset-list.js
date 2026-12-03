@@ -29,7 +29,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/dataset-list', ['ui/base', 'ui/icons', 'ui/basic', 'ui/tree', 'ui/menu', 'platform/storage/idb', 'platform/storage/folder', 'data/kinds', 'data/datasets', 'data/workspace', 'platform/storage/places', 'ui/overlays'], (base, icons, basic, treeMod, menuMod, idb, folderStore, kinds, datasets, workspace, places, overlays) => {
+  D.define('ui/dataset-list', ['ui/base', 'ui/icons', 'ui/basic', 'ui/tree', 'ui/menu', 'platform/storage/idb', 'platform/storage/folder', 'data/kinds', 'data/datasets', 'data/workspace', 'platform/storage/places', 'ui/overlays', 'ui/datasets/server-place'], (base, icons, basic, treeMod, menuMod, idb, folderStore, kinds, datasets, workspace, places, overlays, serverPlace) => {
     const { h, t, i18n, replace } = base;
     /** The mark of a kind; the kinds themselves are described in data/kinds. */
     function kindIcon(kind) { return kinds.of(kind).icon; }
@@ -77,7 +77,8 @@
       isOpen: (id) => {
         if (id.startsWith('f:')) return !collapsed.has(id.slice(2));
         if (nodeOpen.has(id)) return nodeOpen.get(id);
-        return id in NODE_DEFAULT ? NODE_DEFAULT[id] : !id.startsWith('r:') && !id.startsWith('pt:');
+        // A pinned server ('s:') starts folded: it is read from the server only when it is unfolded, never at start.
+        return id in NODE_DEFAULT ? NODE_DEFAULT[id] : !id.startsWith('r:') && !id.startsWith('pt:') && !id.startsWith('s:');
       },
       setOpen: (id, open) => {
         if (id.startsWith('f:')) { if (open) collapsed.delete(id.slice(2)); else collapsed.add(id.slice(2)); persistCollapsed(); return; }
@@ -587,6 +588,8 @@
         if (node.id === PLACE) return [{ id: 'add-place', label: t('places.add.folder'), icon: 'folder-plus', onSelect: doAddPlace }];
         const key = node.id;
         const placeId = key.startsWith('p:') ? key.slice(2) : key.startsWith('pw:') ? key.slice(3) : '';
+        // A pinned server: Ta bort från Hantera (the source stays in Inhämta); what it lists has no menu until it can be written to.
+        if (serverPlace.owns(key)) return key.includes('|') ? [] : [{ id: 'unpin-server', label: t('places.server.unpin'), icon: 'x', onSelect: () => doUnpin(key.slice(serverPlace.PREFIX.length)) }];
         if (placeId && places.get(placeId)) return [{ id: 'forget-place', label: t('places.forget'), icon: 'x', onSelect: () => doForgetPlace(placeId) }];
         if (key.startsWith('pt:')) return [];
         if (key === TRASH_NODE) return hasTrash && actions.empty ? [{ id: 'empty-trash', label: t('datasets.trash.empty.action'), icon: 'trash-2', danger: true, onSelect: doEmpty }] : [];
@@ -621,14 +624,14 @@
       function placeItems(u) {
         if (!u.ids.length) return [];
         const from = new Set(u.ids.map((id) => (byId.get(id) || {}).place || ''));
-        const targets = [{ id: '', name: t('datasets.place.browser') }].concat(places.known());
+        const targets = [{ id: '', name: t('datasets.place.browser') }].concat(places.folders());
         const out = [];
         for (const pl of targets) {
           if (from.size === 1 && from.has(pl.id)) continue;
           out.push({ id: 'place-move-' + (pl.id || 'browser'), label: t('places.move.to', { name: pl.name }), icon: pl.id ? 'hard-drive' : 'globe', onSelect: () => doPlace(u.ids, pl.id || null, false) });
           out.push({ id: 'place-copy-' + (pl.id || 'browser'), label: t('places.copy.to', { name: pl.name }), icon: 'copy', onSelect: () => doPlace(u.ids, pl.id || null, true) });
         }
-        return out.length && places.known().length ? [{ separator: true }].concat(out) : [];
+        return out.length && places.folders().length ? [{ separator: true }].concat(out) : [];
       }
       function doPlace(ids, placeId, copy) {
         run(async () => {
@@ -657,6 +660,15 @@
             placeState.set(id, await places.ask(id));
             if (placeState.get(id) === 'granted') await datasets.adoptPlace(id);
           } catch (err) { overlays.toast.show(String((err && err.message) || err), { kind: 'error' }); }
+        });
+      }
+      /** Ta bort från Hantera: the pinned server leaves the tree; the source and its sign-in stay in Inhämta. */
+      function doUnpin(id) {
+        run(async () => {
+          const pl = places.get(id);
+          if (!pl) return;
+          await places.forget(id);
+          overlays.toast.show(t('places.server.unpinned', { name: pl.name }), { kind: 'ok' });
         });
       }
       /** Glöm platsen: the place and its datasets leave the list; the files stay in the folder. */
@@ -743,7 +755,9 @@
       }, fixed);
       const folderPlace = place.kind === 'folder';
       // The places beyond the browser, each with its own Arbetsyta and Papperskorg.
-      const placeNodes = places.known().map((pl) => {
+      // A pinned server lends its rows what they need to choose a dataset, say what happened and read a row again.
+      Object.assign(serverPlace.hooks, { onSelect: (id) => { if (options.onSelect) options.onSelect(id); }, toast: (text, kind) => overlays.toast.show(text, { kind: kind || 'ok' }), reload: (id) => view.reload(id), datasets: () => everything });
+      const placeNodes = places.folders().map((pl) => {
         if (pl.kind === 'fsa' && !placeState.has(pl.id) && !placeAsking.has(pl.id)) {
           placeAsking.add(pl.id);
           places.state(pl.id).then((st) => { placeState.set(pl.id, st); placeAsking.delete(pl.id); redraw(); }).catch(() => placeAsking.delete(pl.id));
@@ -767,7 +781,7 @@
         icon: folderPlace ? 'hard-drive' : 'globe', iconOpen: folderPlace ? 'hard-drive' : 'globe', children: [workspaceNode, trashNode], droppable: false,
         rowAttrs: { 'data-node': 'place', 'data-place': place.kind }, opens: !!options.workspaceId,
         trailing: actions ? basic.button({ label: t('places.add.folder'), icon: 'folder-plus', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('places.add.tip'), 'data-place-add': '', disabled: state.busy, onClick: doAddPlace }) : null,
-      }, fixed)].concat(placeNodes);
+      }, fixed)].concat(placeNodes, places.servers().map((pl) => serverPlace.node(pl)));
 
       items.push(view.el);
       if (status) items.push(status);
@@ -780,8 +794,15 @@
       view.update({
         nodes, openAll: !!needle, guides: true, checkable: multi, checkState, selecting: !!state.selecting,
         onCheck: (node, info) => setChecked(info.range || [node], info.on),
+        // A pinned server's rows, read from it when they are unfolded.
+        loadChildren: (node) => (serverPlace.owns(node.id) ? serverPlace.loadChildren(node) : []),
         onActivate: (node, e) => {
           if (node.id === 'new') return true;
+          // A document of a server that is fetched already opens its dataset; its folders fold.
+          if (serverPlace.owns(node.id)) {
+            if (node.data && node.data.datasetId) { options.onSelect(node.data.datasetId); return true; }
+            return !(node.lazy || Array.isArray(node.children));
+          }
           if (node.id.startsWith('d:')) {
             options.onSelect(node.id.slice(2));
             view.el.dispatchEvent(new CustomEvent('dm-choose', { bubbles: true, detail: { id: node.id.slice(2) } }));
@@ -798,7 +819,7 @@
           return false;
         },
         onKey: (e, node) => {
-          if (!actions || node.id === 'new') return false;
+          if (!actions || node.id === 'new' || serverPlace.owns(node.id)) return false;
           const key = node.id;
           const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
           const letter = e.key.length === 1 ? e.key.toLowerCase() : '';

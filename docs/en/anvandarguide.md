@@ -209,6 +209,16 @@ re-fetch from API, run a recipe or delete. See [lagen.md](lagen.md#manage). Fold
 in the dataset's file and travel in bundles, backups and GitHub; in R, `dm_list()` shows the folder and
 `dm_read("Folder/Name")` reads a dataset in a folder.
 
+An OpenCDE server can also be shown as a place in the tree. Open the source in Import and choose *Pin in Manage*: the
+server appears last in the tree with its projects, and in each project its documents. The server is read only when you
+unfold it, never when the app starts, and only when you are signed in (otherwise the row shows *Sign in*, which opens the
+source in Import). A server with information containers (Dataregium) shows them in folders by their path, with the
+information identifier, title and latest version; the path is a fact about the container, not a folder on the server.
+Other servers show the project's files. *Fetch* on a document fetches it to the browser as a dataset that remembers the
+document and the version, and the row then shows that it is in the browser; a click opens the dataset. *Read again* reads
+the server once more, and *Remove from Manage* in the context menu takes the place out of the tree. The source and the
+sign-in stay in Import, and no passwords or keys are kept with the place.
+
 ## Sharing with others
 
 Everything meant for other people is in the *Share* mode (see [dela.md](dela.md)):

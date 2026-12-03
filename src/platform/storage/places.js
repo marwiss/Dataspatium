@@ -15,6 +15,10 @@
  * the bridge already has ('databases'). No secret is ever written to a place: a dataset's file holds no keys (api/secrets keeps
  * them).
  *
+ * A third kind, `cde`, is an OpenCDE source pinned in Hantera (Fäst i Hantera, decision F177 a, PLAN 24 step 2): it holds no
+ * dataset files of the app; its projects and documents are read from the server when the place is unfolded
+ * (ui/datasets/server-place), never at start.
+ *
  * The list of places is a setting (`places`); `known()` gives it at once after `load()`.
  */
 (function () {
@@ -35,16 +39,20 @@
     const notify = () => { for (const fn of listeners) { try { fn(places.slice()); } catch (err) { console.error(err); } } };
     /** @param {(list: any[]) => void} fn */
     function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
-    /** The places, once loaded. @returns {Array<{id: string, kind: 'fsa'|'bridge', name: string}>} */
+    /** The places, once loaded. @returns {Array<{id: string, kind: 'fsa'|'bridge'|'cde', name: string, connectorId?: string}>} */
     const known = () => places.slice();
+    /** The folders on the computer among them: the places that hold the app's own dataset files. */
+    const folders = () => places.filter((p) => p.kind !== 'cde');
+    /** The servers pinned in Hantera: an OpenCDE source shown as a file tree, read when it is unfolded (ui/datasets/server-place). */
+    const servers = () => places.filter((p) => p.kind === 'cde');
     async function load() {
       if (loaded) return known();
-      try { const v = await idb.getSetting(SETTING, []); places = Array.isArray(v) ? v.filter((p) => p && p.id && (p.kind === 'fsa' || p.kind === 'bridge')) : []; } catch (_e) { places = []; }
+      try { const v = await idb.getSetting(SETTING, []); places = Array.isArray(v) ? v.filter((p) => p && p.id && (p.kind === 'fsa' || p.kind === 'bridge' || (p.kind === 'cde' && p.connectorId))) : []; } catch (_e) { places = []; }
       loaded = true;
       notify();
       return known();
     }
-    async function store() { await idb.setSetting(SETTING, places.map((p) => ({ id: p.id, kind: p.kind, name: p.name }))).catch((err) => D.log('places', err)); notify(); }
+    async function store() { await idb.setSetting(SETTING, places.map((p) => (p.kind === 'cde' ? { id: p.id, kind: p.kind, name: p.name, connectorId: p.connectorId } : { id: p.id, kind: p.kind, name: p.name }))).catch((err) => D.log('places', err)); notify(); }
     const get = (id) => places.find((p) => p.id === id) || null;
     const newId = () => 'pl_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -103,7 +111,22 @@
       await store();
       return place;
     }
-    /** Forget a place (its files stay in the folder). @param {string} id */
+    /**
+     * Pin an OpenCDE source in Hantera (Fäst i Hantera): only the source's id and name are kept, never a token (api/secrets keeps
+     * those); pinning one already pinned gives that place. @param {{id: string, name: string}} connector
+     */
+    async function pinServer(connector) {
+      await load();
+      const had = places.find((p) => p.kind === 'cde' && p.connectorId === connector.id);
+      if (had) return had;
+      const place = { id: newId(), kind: /** @type {'cde'} */ ('cde'), name: String(connector.name || 'OpenCDE'), connectorId: String(connector.id) };
+      places.push(place);
+      await store();
+      return place;
+    }
+    /** The place of a pinned source, or null. @param {string} connectorId */
+    const serverOf = (connectorId) => places.find((p) => p.kind === 'cde' && p.connectorId === connectorId) || null;
+    /** Forget a place (its files stay in the folder; a pinned server is only unpinned). @param {string} id */
     async function forget(id) {
       places = places.filter((p) => p.id !== id);
       handles.delete(id);
@@ -125,6 +148,7 @@
       const place = get(id);
       if (!place) return 'missing';
       if (place.kind === 'bridge') return (await bridgeFolder()) ? 'granted' : 'missing';
+      if (place.kind === 'cde') return 'server';
       const handle = await handleOf(place);
       if (!handle) return 'missing';
       return folderStore.permission(handle, false);
@@ -183,7 +207,7 @@
     }
 
     // ---- helpers ----------------------------------------------------------------------------------------------------------
-    function need(id) { const p = get(id); if (!p) throw new Error(D.t('places.err.gone')); return p; }
+    function need(id) { const p = get(id); if (!p) throw new Error(D.t('places.err.gone')); if (p.kind === 'cde') throw new Error(D.t('places.err.server')); return p; }
     /** A file name only, never a path (the bridge refuses the rest too). */
     function check(name) { if (!/^[\w .()-]{1,160}$/.test(String(name)) || String(name).startsWith('.')) throw new Error(D.t('places.err.name')); }
     async function ready(place) {
@@ -216,6 +240,6 @@
     /** Tests: forget the list kept in memory. */
     function reset() { places = []; loaded = false; handles.clear(); }
 
-    return { TRASH, SUFFIX, load, known, get, subscribe, offers, fsaSupported, addFsa, addWithHandle, addBridge, forget, state, ask, list, read, write, trash, purge, fileNameFor, idOf, setStubs, reset };
+    return { TRASH, SUFFIX, load, known, folders, servers, get, subscribe, offers, fsaSupported, addFsa, addWithHandle, addBridge, pinServer, serverOf, forget, state, ask, list, read, write, trash, purge, fileNameFor, idOf, setStubs, reset };
   });
 })();
