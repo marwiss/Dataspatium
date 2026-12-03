@@ -502,6 +502,23 @@
           if ((model.data.actions || []).includes('delete')) await opencde.deleteModel(shared.connector, shared.projectId, modelId);
           log(`information model written: ${name}, member in and out`);
         }
+        // Information requirements (Dataregium's 10 d2): a PIR, the shared container's frozen set, no change outside WIP, retired.
+        if (ext.parts.includes('requirements')) {
+          const code = 'DS-' + n3;
+          const made = await timed('createRequirement', () => opencde.createRequirement(shared.connector, shared.projectId, { level: 'PIR', code, title: 'IFC-schemat utan fel', check: { kind: 'ifc_schema' } }));
+          const reqId = made.data.requirement_id;
+          assert.ok(reqId && made.etag, 'the requirement with its ETag');
+          const dup = await opencde.createRequirement(shared.connector, shared.projectId, { level: 'PIR', code, title: 'x', check: { kind: 'step' } }).catch((e) => e);
+          assert.ok(dup.status === 409 && dup.field === 'code', 'a code the project has is refused with its field');
+          assert.ok((await opencde.informationRequirements(shared.connector, shared.projectId)).some((r) => r.requirement_id === reqId), 'listed');
+          const set = await opencde.containerRequirements(shared.connector, shared.projectId, written);
+          assert.ok(set.data && set.data.revision && typeof set.data.frozen === 'boolean' && Array.isArray(set.data.requirements), JSON.stringify(set.data).slice(0, 300));
+          const outside = await opencde.setRequirement(shared.connector, shared.projectId, written, reqId, false, 'Prov').catch((e) => e);
+          assert.ok(outside.status === 409 || outside.status === 403, 'no change to a shared revision: ' + outside.status);
+          await opencde.retireRequirement(shared.connector, shared.projectId, reqId);
+          assert.ok(!(await opencde.informationRequirements(shared.connector, shared.projectId)).some((r) => r.requirement_id === reqId), 'retired');
+          log(`information requirement written: ${code}, frozen=${set.data.frozen}`);
+        }
       }
     // The tree in Hantera reads them as the person unfolds it.
     const serverPlace = D.require('ui/datasets/server-place');
