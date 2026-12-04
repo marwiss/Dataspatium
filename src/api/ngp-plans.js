@@ -231,6 +231,26 @@
       }
       return { plans, total: plans.length, more };
     }
+    /** Metres around a point within which a plan found by place must lie (half the side of the search box). */
+    const NEAR_M = 25;
+    /**
+     * Plans of the NGP API at a place (PLAN 25 step 8 P1 a2): an item search with a box of NEAR_M metres around a point in SWEREF 99
+     * TM (STAC's `bbox`, in degrees), detailed plans only, in all municipalities. Plans that do not apply come too, with their status.
+     * @param {any} connector @param {{e: number, n: number}} at @param {{signal?: AbortSignal}} [options]
+     * @returns {Promise<{plans: any[], total: number, more: boolean}>}
+     */
+    async function searchNear(connector, at, options = {}) {
+      const ll = geo.swerefToWgs84(at.e, at.n);
+      const dLat = NEAR_M / 111320; const dLon = NEAR_M / (111320 * Math.cos(ll[1] * Math.PI / 180));
+      const r6 = (v) => Math.round(v * 1e6) / 1e6;
+      const body = { limit: LIST, bbox: [r6(ll[0] - dLon), r6(ll[1] - dLat), r6(ll[0] + dLon), r6(ll[1] + dLat)], query: { 'feature.typ': { eq: 'detaljplan' } } };
+      const a = await common.postJson(connector, searchUrl(connector), body, { signal: options.signal, accept: GEOJSON });
+      const feats = a && Array.isArray(a.features) ? a.features : [];
+      const seen = new Set(); const plans = [];
+      for (const f of feats) { const hit = apiHit(f); if (hit.id && !seen.has(hit.id)) { seen.add(hit.id); plans.push(hit); } }
+      const more = feats.length >= LIST || (Array.isArray(a && a.links) && a.links.some((l) => l && l.rel === 'next'));
+      return { plans, total: plans.length, more };
+    }
     /** The coordinates of a feature collection are projected (SWEREF 99 TM, the API's own system) rather than degrees. */
     const projected = (features) => features.some((f) => { const c = f && f.geometry ? geo.firstCoordinate(f.geometry.coordinates || []) : null; return !!c && (Math.abs(c[0]) > 180 || Math.abs(c[1]) > 90); });
     /**
@@ -297,6 +317,6 @@
     /** Search a source for plans: the WFS's plan layer or the API. @param {any} connector @param {string} text @param {{collection?: string, signal?: AbortSignal}} [options] */
     function search(connector, text, options = {}) { return isApi(connector) ? searchApi(connector, text, options) : searchWfs(connector, text, options); }
 
-    return { LIST, CRS84, kindOf, wfsLayers, isApi, municipalities, townNames, filterModes, searchValues, idValues, search, searchWfs, searchApi, fetchWfs, fetchApi, fetchPlan, assetOf };
+    return { LIST, CRS84, NEAR_M, searchNear, kindOf, wfsLayers, isApi, municipalities, townNames, filterModes, searchValues, idValues, search, searchWfs, searchApi, fetchWfs, fetchApi, fetchPlan, assetOf };
   });
 })();

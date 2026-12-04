@@ -254,6 +254,58 @@
     return 'ok';
   }, 60000);
 
+  test('plan basis: Sök hos Lantmäteriet searches the NGP API in a box around the place, lists the plans and fetches one, after which the basis is read again (P1 a2)', async (assert) => {
+    const datasets = D.require('data/datasets');
+    const dsFiles = D.require('data/dataset-files');
+    const plan = D.require('data/plan');
+    await D.ensure(['sources'], () => null);
+    const common = D.require('api/families/common');
+    const ngp = D.require('api/ngp-plans');
+    const realPost = common.postJson; const realFetch = ngp.fetchPlan;
+    const asked = []; const taken = []; const list = []; const made = [];
+    const meta = await D.require('io/import').run(D.require('tests/fixtures/ifc').ifcFile({ walls: 1 }), { format: 'model' }, null, 'Söker plan');
+    made.push(meta.id);
+    const mount = document.createElement('div'); document.body.appendChild(mount);
+    // The NGP API stubbed: one plan at the place; fetching it keeps the test plan as a dataset.
+    common.postJson = async (connector, url, body) => {
+      asked.push({ connector: connector.id, url, body });
+      return { type: 'FeatureCollection', features: [{ id: 'f1', collection: '1262', properties: { detaljplan: { objektidentitet: 'plan-1', beteckning: 'DP-9', namn: 'Hittad plan', status: 'laga kraft', datumLagakraft: '2020-05-04' }, providers: [{ name: 'Lomma' }] } }] };
+    };
+    ngp.fetchPlan = async (connector, hit) => {
+      taken.push([connector.id, hit.id]);
+      const rows = ROWS().map((o) => plan.DP_COLUMNS.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : null) : o[c.name])));
+      const p = await dsFiles.createDataset({ name: 'Hittad plan', kind: 'plan', columns: plan.DP_COLUMNS, rows, meta: { plan: { slag: 'detaljplan', namn: 'Hittad plan', beteckning: 'DP-9', crs: 'EPSG:3006' } } });
+      made.push(p.id);
+      list.push(Object.assign({ kind: 'plan', name: 'Hittad plan' }, p));
+      return { meta: p, skipped: [], fallback: '' };
+    };
+    try {
+      const view = D.require('ui/kinds/plan-basis-view').create({ modelId: meta.id, datasets: () => list });
+      mount.appendChild(view.el);
+      await view.update({ e: E0 + 20, n: N0 + 20 }, 'origin');
+      assert.equal(view.el.querySelector('[data-plan-basis-is]').getAttribute('data-plan-basis-is'), 'okand');
+      assert.equal(asked.length, 0, 'nothing asked before the press');
+      /** @type {any} */ (view.el.querySelector('[data-plan-basis-search] button')).click();
+      await waitFor(() => view.el.querySelector('[data-plan-basis-hit="plan-1"]'), 10000, 'the plan found');
+      const a = asked[0];
+      assert.equal(a.connector, 'lantmateriet-ngp-detaljplan', 'Lantmäteriet\'s source');
+      assert.ok(/\/search\?crs=/.test(a.url) && a.body.query['feature.typ'].eq === 'detaljplan', 'a search for detailed plans: ' + a.url);
+      const ll = D.require('data/geo').swerefToWgs84(E0 + 20, N0 + 20);
+      const b = a.body.bbox;
+      assert.ok(b[0] < ll[0] && b[2] > ll[0] && b[1] < ll[1] && b[3] > ll[1] && (b[3] - b[1]) * 111320 < 2 * ngp.NEAR_M + 1, 'a box of 50 m around the place: ' + JSON.stringify(b));
+      assert.ok(view.el.querySelector('[data-plan-basis-hit="plan-1"]').textContent.includes('Hittad plan (DP-9), laga kraft, Lomma'), 'the plan with its status and municipality');
+      /** @type {any} */ (view.el.querySelector('[data-plan-basis-take="plan-1"] button')).click();
+      await waitFor(() => view.el.querySelector('[data-plan-basis-is="detaljplan"]'), 10000, 'the basis read again');
+      assert.deepEqual(taken, [['lantmateriet-ngp-detaljplan', 'plan-1']], 'the hit fetched from the same source');
+      assert.ok(!view.el.querySelector('[data-plan-basis-found]'), 'the list gone');
+    } finally {
+      common.postJson = realPost; ngp.fetchPlan = realFetch;
+      mount.remove();
+      for (const id of made) await datasets.remove(id).catch(() => {});
+    }
+    return 'ok';
+  }, 90000);
+
   test('plan under the storey: the georeference inverted, and the plan\'s areas near the place carried into the model\'s own coordinates by kind (P1 b)', (assert) => {
     const pc = D.require('data/plan-check');
     const pu = D.require('data/plan-underlay');

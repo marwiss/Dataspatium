@@ -255,8 +255,11 @@ läses ur planerna i arbetsytan, vid modellens origo när kortet öppnas och vid
 - **Ingen plan:** du har bekräftat att kommunen säger att platsen saknar både detaljplan och områdesbestämmelser. Byggnadsnämnden
   prövar då om platsen är lämplig. Översiktsplanen och kartlagren är underlag för den bedömningen, inte gränser.
 - **Okänt:** ingen plan i arbetsytan täcker platsen. Det betyder inte att platsen saknar plan, eftersom Lantmäteriets
-  geodataplattform bara har de planer som kommunerna har levererat. *Hämta planer* öppnar Inhämta. *Ingen plan enligt kommunen*
-  bekräftar att kommunen har sagt att det inte finns någon plan.
+  geodataplattform bara har de planer som kommunerna har levererat. *Sök hos Lantmäteriet* söker detaljplaner inom 25 m från
+  platsen i den nationella geodataplattformen (med samtycke och en kostnadsfri nyckel från Geotorget) och listar dem med status och
+  kommun; *Hämta planen* sparar en av dem med alla bestämmelser i arbetsytan, och prövningsgrunden läses om. *Hämta planer* öppnar
+  Inhämta, där också kommunernas egna planer finns. *Ingen plan enligt kommunen* bekräftar att kommunen har sagt att det inte finns
+  någon plan.
 
 Bekräftelsen sparas med dagens datum i modellens datamängd och gäller inom 100 m från platsen där den gavs. *Ta tillbaka
 bekräftelsen* tar bort den. En plan i arbetsytan som täcker platsen går alltid före en bekräftelse.

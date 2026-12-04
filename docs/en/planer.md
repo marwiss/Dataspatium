@@ -260,8 +260,11 @@ a check. Nothing is fetched.
   building committee then decides whether the place is suitable. The comprehensive plan and the map layers are a basis for that
   judgement, not limits.
 - **Unknown:** no plan in the workspace covers the place. This does not mean that the place has no plan, since Lantmäteriet's
-  geodata platform has only the plans the municipalities have delivered. *Fetch plans* opens Inhämta. *No plan according to the
-  municipality* confirms that the municipality has said there is no plan.
+  geodata platform has only the plans the municipalities have delivered. *Search at Lantmäteriet* searches detailed plans within
+  25 m of the place in the national geodata platform (with consent and a free key from Geotorget) and lists them with status and
+  municipality; *Fetch the plan* keeps one of them with all its provisions in the workspace, and the basis is read again. *Fetch
+  plans* opens Inhämta, where the municipalities' own plans are too. *No plan according to the municipality* confirms that the
+  municipality has said there is no plan.
 
 The confirmation is kept with today's date in the model's dataset and holds within 100 m of the place where it was given. *Take the
 confirmation back* removes it. A plan in the workspace that covers the place always goes before a confirmation.

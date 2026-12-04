@@ -4,8 +4,9 @@
  * The place's basis for trying a building (prövningsgrund, PLAN 25 step 8 P1 a), at the top of the card Pröva mot detaljplanen
  * and of Placera på kartan: detaljplan, områdesbestämmelser, ingen plan or okänt (data/plan-basis), with each plan's designation,
  * status, date and source, the plans there that do not apply, and the comprehensive plan's areas as guidance. Where the basis is
- * unknown the person can fetch plans (Inhämta) or confirm that the municipality says the place has none; a confirmation can be
- * taken back. Nothing is fetched here: only the workspace's plans are read.
+ * unknown the person can fetch plans (Inhämta), search Lantmäteriet's plans at the place and fetch one of them (PLAN 25 step 8
+ * P1 a2: api/ngp-plans.searchNear, with the source's key and consent, on the person's press only), or confirm that the municipality
+ * says the place has none; a confirmation can be taken back. Otherwise only the workspace's plans are read.
  */
 (function () {
   'use strict';
@@ -13,6 +14,8 @@
   D.define('ui/kinds/plan-basis-view', ['ui/base', 'ui/basic', 'data/plan-basis'], (base, basic, planBasis) => {
     const { h, t, i18n, replace } = base;
     const KIND = { detaljplan: null, omradesbestammelser: null, ingen: null, okand: 'warn' };
+    /** Lantmäteriet's NGP API for detailed plans (presets/api). */
+    const NGP = 'lantmateriet-ngp-detaljplan';
     const metres = (v) => i18n.formatNumber(Math.round(v), { maximumFractionDigits: 0 });
 
     /**
@@ -22,7 +25,7 @@
      *   update: the place in SWEREF 99 TM and what it is (origin, building, extent), or null when the model is not on the map
      */
     function create(options) {
-      const s = { at: /** @type {{e: number, n: number}|null} */ (null), where: 'origin', result: /** @type {any} */ (null), busy: false, error: '', placed: false, seq: 0 };
+      const s = { at: /** @type {{e: number, n: number}|null} */ (null), where: 'origin', result: /** @type {any} */ (null), busy: false, error: '', placed: false, seq: 0, found: /** @type {any} */ (null), searching: false, taking: '' };
       const el = h('div', { class: 'dm-stack-xs', 'data-plan-basis': '' });
 
       async function refresh() {
@@ -43,6 +46,35 @@
         s.at = at && Number.isFinite(at.e) && Number.isFinite(at.n) ? { e: at.e, n: at.n } : null;
         s.where = where;
         return refresh();
+      }
+      /** The NGP source and api/ngp-plans, loaded with the group Inhämta's sources on the first press. */
+      async function ngpSource() {
+        const ngp = await D.ensure(['sources'], () => D.require('api/ngp-plans'));
+        const connector = await D.require('api/connectors').get(NGP);
+        if (!connector) throw new Error(t('planbasis.search.noconnector'));
+        return { ngp, connector };
+      }
+      /** Search Lantmäteriet's plans at the place (the person's press). */
+      async function search() {
+        if (!s.at || s.searching) return;
+        s.searching = true; s.error = ''; s.found = null; render();
+        try {
+          const { ngp, connector } = await ngpSource();
+          s.found = await ngp.searchNear(connector, s.at);
+        } catch (err) { s.error = String((err && err.message) || err); D.log('plan-basis', err); }
+        s.searching = false; render();
+      }
+      /** Fetch one plan found and keep it as a plan dataset; the basis is read again. @param {any} hit */
+      async function take(hit) {
+        if (s.taking) return;
+        s.taking = hit.id; s.error = ''; render();
+        try {
+          const { ngp, connector } = await ngpSource();
+          await ngp.fetchPlan(connector, hit, {});
+          s.found = null;
+        } catch (err) { s.error = String((err && err.message) || err); D.log('plan-basis', err); }
+        s.taking = '';
+        await refresh();
       }
       async function confirm(none) {
         if (!s.at) return;
@@ -76,8 +108,18 @@
         } else {
           parts.push(h('p', { class: 'dm-help dm-small', text: (r.held ? t('planbasis.okand.outside', { n: r.held }) : t('planbasis.okand.none')) + ' ' + t('planbasis.okand.help') }),
             h('div', { class: 'dm-row-wrap' },
-              options.onFetch ? basic.button({ label: t('planbasis.fetch'), icon: 'download', size: 'sm', title: t('planbasis.fetch.tip'), 'data-plan-basis-fetch': '', onClick: () => options.onFetch && options.onFetch() }) : null,
+              basic.button({ label: t('planbasis.search'), icon: 'search', size: 'sm', loading: s.searching, title: t('planbasis.search.tip'), 'data-plan-basis-search': '', onClick: () => search() }),
+              options.onFetch ? basic.button({ label: t('planbasis.fetch'), icon: 'download', size: 'sm', variant: 'ghost', title: t('planbasis.fetch.tip'), 'data-plan-basis-fetch': '', onClick: () => options.onFetch && options.onFetch() }) : null,
               basic.button({ label: t('planbasis.confirm'), size: 'sm', variant: 'ghost', title: t('planbasis.confirm.tip'), 'data-plan-basis-confirm': '', onClick: () => confirm(true) })));
+        }
+        if (s.found && r.basis === 'okand') {
+          const f = s.found;
+          parts.push(f.plans.length
+            ? h('ul', { class: 'dm-stack-xs', 'data-plan-basis-found': String(f.plans.length) }, f.plans.map((p) => h('li', { class: 'dm-row-wrap dm-small', 'data-plan-basis-hit': p.id },
+              h('span', { text: [[p.namn, p.beteckning && p.beteckning !== p.namn ? `(${p.beteckning})` : ''].filter(Boolean).join(' '), p.status, p.kommun, p.datum ? t('planbasis.date', { date: p.datum }) : ''].filter(Boolean).join(', ') }),
+              basic.button({ label: t('planbasis.take'), icon: 'download', size: 'sm', loading: s.taking === p.id, title: t('planbasis.take.tip'), 'data-plan-basis-take': p.id, onClick: () => take(p) }))))
+            : h('p', { class: 'dm-help dm-small', 'data-plan-basis-found': '0', text: t('planbasis.found.none') }));
+          if (f.more) parts.push(h('p', { class: 'dm-help dm-xs', text: t('planbasis.found.more', { n: f.plans.length }) }));
         }
         if (r.gone.length) parts.push(h('p', { class: 'dm-help dm-xs', 'data-plan-basis-gone': String(r.gone.length), text: t('planbasis.gone', { list: r.gone.map((p) => `${p.namn || p.name} (${p.status})`).join(', ') }) }));
         if (r.overview.length) parts.push(h('p', { class: 'dm-help dm-xs', 'data-plan-basis-overview': String(r.overview.length), text: t('planbasis.overview', { list: r.overview.map((o) => [o.tema, o.namn || o.precisering].filter(Boolean).join(': ')).join('; ') }) }));
