@@ -1132,7 +1132,8 @@ godkänns eller föreslås för servern på samma sätt; ett ändringsset kan bl
 - **Ta bort**: klicka på elementet. Borttagningen bekräftas igen innan ändringen godkänns.
 - **Mät**: klicka på punkterna. Raden under verktygen visar den senaste sträckan (till pekaren medan den rör sig), hela kedjans längd
   och sträckans skillnad i X och Y, i meter i våningens plan, med samma fästning och exakta inmatning som verktygen. Mätningen blir
-  inget steg, och Esc eller *Klar* börjar om.
+  inget steg, och Esc eller *Klar* börjar om. Har våningen ett rutnät (IfcGrid) visar raden i planen också punktens avstånd till
+  närmaste stomlinje, vinkelrätt mot den, med linjens beteckning.
 - **Ångra steg** (eller Ctrl+Z i vyn) tar bort det senaste steget i ändringssetet, också ett som AI:n lagt dit. Var det en vägg i
   kedjan som ritas går kedjan tillbaka till väggens början, så att nästa klick ritar den på nytt.
 
@@ -1149,11 +1150,13 @@ X-axel (*Från förra punkten*). Enter i ett fält gör detsamma som knappen bre
 
 *Vy* i modellens verktygsrad visar modellen i 3D eller en våning i plan. Planen visar väggarnas axlar och elementens konturer i
 våningens eget plan, i meter, ur modellens egna representationer (Axis, FootPrint och profilen hos en extruderad kropp); ett element
-som saknar dem räknas under planen. När en ändring förhandsvisas visar planen förhandsvisningens modell. Väggar i ändringssetet som
-ännu inte förhandsvisats ritas streckade i planen med sin tjocklek, och deras linjer fäster som modellens. Ett klick väljer elementet
+som saknar dem räknas under planen. Ett rutnäts stomlinjer (IfcGridAxis) ritas tunt under elementen, på sin våning eller, när
+rutnätet står på byggnaden eller tomten, på alla våningar. När en ändring förhandsvisas visar planen förhandsvisningens modell.
+Väggar och bjälklag i ändringssetet som ännu inte förhandsvisats ritas streckade i planen, väggarna med sin tjocklek, och deras linjer
+fäster som modellens. Ett klick väljer elementet
 som i 3D, och tabellen och inspektören följer med. Verktygen under *Modellera* arbetar då i planen på den våning som visas: ett klick
 är en punkt i våningens plan, och väljs en annan våning bland verktygen följer planen med. I planen fäster ett klick också mot
-axlarna och konturerna inom 25 cm, i den här ordningen: en ändpunkt eller ett hörn, en skärning mellan två linjer, en mittpunkt,
+axlarna, konturerna och stomlinjerna inom 25 cm, i den här ordningen: en ändpunkt eller ett hörn, en skärning mellan två linjer, en mittpunkt,
 foten av en vinkelrät linje från förra punkten och sist närmaste punkt på en linje. Med Skift gäller bara de tre första, annars låses
 vinkeln. Raden under verktygen säger vad punkten fäste mot. *Rörelse*, *Snitt*, *Visa bara markerade* och den ortografiska vyn gäller
 3D-vyn och är avstängda i planen.

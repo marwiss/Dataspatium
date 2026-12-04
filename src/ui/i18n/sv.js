@@ -8212,6 +8212,7 @@
     'model.edit.measure.first': 'Klicka där mätningen börjar.',
     'model.edit.measure.next': 'Klicka på nästa punkt. Esc eller Klar börjar om.',
     'model.edit.measure.result': 'Sträcka {segment} m · kedjan {total} m · ΔX {dx} m · ΔY {dy} m',
+    'model.edit.measure.grid': 'Till stomlinje {tag} {distance} m',
     'ai.title': 'Fråga AI om modellen',
     'ai.hint': 'AI:n läser modellen med verktyg (översikt, våningar, element, egenskaper, det du markerat) och svarar. Den kan inte ändra något.',
     'ai.provider': 'Leverantör',

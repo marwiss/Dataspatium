@@ -8190,6 +8190,7 @@
     'model.edit.measure.first': 'Click where the measurement starts.',
     'model.edit.measure.next': 'Click the next point. Esc or Done starts again.',
     'model.edit.measure.result': 'Stretch {segment} m · chain {total} m · ΔX {dx} m · ΔY {dy} m',
+    'model.edit.measure.grid': 'To grid line {tag} {distance} m',
     'ai.title': 'Ask AI about the model',
     'ai.hint': 'The AI reads the model with tools (overview, storeys, elements, properties, what you marked) and answers. It cannot change anything.',
     'ai.provider': 'Provider',

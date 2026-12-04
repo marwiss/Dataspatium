@@ -179,7 +179,12 @@
         const line = el.querySelector('[data-model-tools-measure]');
         if (!line) return;
         const m = measured();
-        line.textContent = m ? t('model.edit.measure.result', { segment: mm(m.segment), total: mm(m.total), dx: mm(m.dx), dy: mm(m.dy) }) : '';
+        // The last point's distance to the nearest grid line (stomlinje), where the plan has a grid.
+        const view = options.handle();
+        const p = s.hover || s.measure[s.measure.length - 1];
+        const g = p && view && view.gridNear ? view.gridNear(fromStorey(frame(), p)) : null;
+        line.textContent = [m ? t('model.edit.measure.result', { segment: mm(m.segment), total: mm(m.total), dx: mm(m.dx), dy: mm(m.dy) }) : '',
+          g ? t('model.edit.measure.grid', { distance: mm(g.distance), tag: g.tag || '–' }) : ''].filter(Boolean).join(' · ');
       }
       /**
        * A step in the change set; an error the write tools give is shown in the bar. An element created gets the class given under

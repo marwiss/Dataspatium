@@ -47,7 +47,11 @@
     "#80=IFCSPACE('" + guid(80) + "',$,'R1',$,$,#61,#84,$,.ELEMENT.,.INTERNAL.,$);", '#84=IFCPRODUCTDEFINITIONSHAPE($,$,(#85));',
     "#85=IFCSHAPEREPRESENTATION(#9,'FootPrint','Curve2D',(#86));", '#86=IFCINDEXEDPOLYCURVE(#87,(IFCLINEINDEX((1,2,3,4,1))),$);',
     '#87=IFCCARTESIANPOINTLIST2D(((500.,0.),(4500.,0.),(4500.,3000.),(500.,3000.)),$);',
-    "#90=IFCRELCONTAINEDINSPATIALSTRUCTURE('" + guid(90) + "',$,$,$,(#30,#40,#60),#20);", "#91=IFCRELAGGREGATES('" + guid(91) + "',$,$,$,#20,(#80));",
+    "#100=IFCGRID('" + guid(100) + "',$,'G',$,$,#61,$,(#102,#103),(#104),$,$);",
+    "#102=IFCGRIDAXIS('A',#105,.T.);", '#105=IFCPOLYLINE((#106,#107));', '#106=IFCCARTESIANPOINT((0.,-1000.));', '#107=IFCCARTESIANPOINT((0.,5000.));',
+    "#103=IFCGRIDAXIS('B',#108,.T.);", '#108=IFCPOLYLINE((#109,#110));', '#109=IFCCARTESIANPOINT((4000.,-1000.));', '#110=IFCCARTESIANPOINT((4000.,5000.));',
+    "#104=IFCGRIDAXIS('1',#111,.T.);", '#111=IFCPOLYLINE((#112,#113));', '#112=IFCCARTESIANPOINT((-1000.,0.));', '#113=IFCCARTESIANPOINT((6000.,0.));',
+    "#90=IFCRELCONTAINEDINSPATIALSTRUCTURE('" + guid(90) + "',$,$,$,(#30,#40,#60,#100),#20);", "#91=IFCRELAGGREGATES('" + guid(91) + "',$,$,$,#20,(#80));",
     'ENDSEC;', 'END-ISO-10303-21;'].join('\n');
 
   test('storey plan: axes and outlines in the storey\'s own plane, from a polyline, a trimmed line, a footprint and a body', async (assert) => {
@@ -64,8 +68,38 @@
     assert.deepEqual(outline('B1').rings[0], [[0, 0], [4, 0], [4, 3], [0, 3], [0, 0]], 'the slab\'s profile');
     assert.equal(outline('R1').from, 'footprint');
     assert.deepEqual(outline('R1').rings[0], [[0.5, 0], [4.5, 0], [4.5, 3], [0.5, 3], [0.5, 0]], 'the space aggregated in the storey, from its footprint');
-    assert.deepEqual(s.unread, {}, 'nothing left unread');
+    assert.deepEqual(s.grids.map((g) => [g.tag, g.pts]), [['A', [[0, -1], [0, 5]]], ['B', [[4, -1], [4, 5]]], ['1', [[-1, 0], [6, 0]]]], 'the grid’s axes by their tags (phase 2 h)');
+    assert.deepEqual(s.unread, {}, 'nothing left unread, the grid neither');
   });
+
+  test('storey plan: the grid lines are drawn under the elements, snapped to and measured from (phase 2 h)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const olStorey = D.require('viz/ol-storey');
+    const tools = D.require('ui/bearbeta/model-tools');
+    const { i18n } = D.require('ui/base');
+    const storey = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 }, outlines: [], axes: [],
+      grids: [{ id: 5, tag: 'A', pts: [[0, -1], [0, 10]] }, { id: 5, tag: 'B', pts: [[6, -1], [6, 10]] }, { id: 5, tag: '1', pts: [[-1, 0], [10, 0]] }] };
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:400px';
+    document.body.appendChild(el);
+    const view = await olStorey.create(el, storey);
+    try {
+      const near = (q) => { const g = view.gridNear(view.toWorld(q)); return g ? [g.tag, Math.round(g.distance * 1000) / 1000] : null; };
+      assert.deepEqual(near([1.2, 4]), ['A', 1.2], 'the nearest grid line and the distance at right angles to it');
+      assert.deepEqual(near([5, 4]), ['B', 1]);
+      const s = view.snapNear(view.toWorld([6.05, 0.04]), tools.REACH, null);
+      assert.deepEqual([s.kind, view.toPlan(s.at).map((v) => Math.round(v * 1000) / 1000)], ['cross', [6, 0]], 'where two grid lines cross');
+      assert.equal(view.pickAt(...view.pixelOf([0, 5])), null, 'a grid line is no element');
+      const bar = tools.create({ handle: () => view, storeys: () => [storey], add: () => ({}) });
+      document.body.appendChild(bar.el);
+      try {
+        bar.use('measure');
+        bar.tool.move(...view.pixelOf([1.2, 4]), {});
+        assert.equal(bar.el.querySelector('[data-model-tools-measure]').textContent, t('model.edit.measure.grid', { tag: 'A', distance: i18n.formatNumber(1.2) }), 'Mät gives the point’s distance to the grid line');
+      } finally { bar.destroy(); bar.el.remove(); }
+    } finally { view.destroy(); el.remove(); }
+    return 'ok';
+  }, 30000);
 
   test('storey plan: the modelling tools make walls in the plan through the 3D view\'s handle, snapping to the end of an axis', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));

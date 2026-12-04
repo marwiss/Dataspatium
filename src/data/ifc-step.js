@@ -806,7 +806,7 @@
         var fr = placementFrame(f, a[5]) || { origin: [0, 0, typeof z === 'number' ? z : 0], angle: 0 };
         storeys.set(f.ids[k], { id: f.ids[k], name: a[2] || '', elevation: typeof z === 'number' ? tidy(z * L) : null,
           frame: { origin: [tidy(fr.origin[0] * L), tidy(fr.origin[1] * L), tidy(fr.origin[2] * L)], angle: Math.round(fr.angle * 1e9) / 1e9 },
-          own: fr, axes: [], outlines: [], unread: {} });
+          own: fr, axes: [], outlines: [], grids: [], unread: {} });
       });
       function storeyOf(id) {
         var cur = id;
@@ -932,7 +932,7 @@
       // ---- the elements --------------------------------------------------------------------------------------
       rooted.byType.forEach(function (list, t) {
         var name = f.typeNames[t];
-        if (!isProductName(name) || STRUCTURE.test(name)) return;
+        if (!isProductName(name) || STRUCTURE.test(name) || name === 'IFCGRID') return;  // a grid by its axes, below
         for (var i = 0; i < list.length; i++) {
           var k = list[i];
           var a = argsOf(f, k);
@@ -976,8 +976,34 @@
           if (!axis && !rings) st.unread[base.type] = (st.unread[base.type] || 0) + 1;
         }
       });
+      // ---- the grids: an IfcGrid's axes (IfcGridAxis) by their tags, on the storey it stands on, or on every storey when it stands
+      // on the building or the site; their curves are in the grid's frame.
+      rooted.of('IFCGRID').forEach(function (k) {
+        var a = argsOf(f, k);
+        var st = storeyOf(f.ids[k]);
+        var own = placementFrame(f, a[5]) || { origin: [0, 0, 0], angle: 0 };
+        var c1 = Math.cos(own.angle); var s1 = Math.sin(own.angle);
+        var lines = [];
+        [a[7], a[8], a[9]].forEach(function (list) {
+          refs(list).forEach(function (axisId) {
+            var ak = at(axisId);
+            if (ak < 0 || nameOfType(ak) !== 'IFCGRIDAXIS') return;
+            var ax = argsOf(f, ak);
+            var pts = curvePoints(ref(ax[1]), 0);
+            if (pts) lines.push({ tag: typeof ax[0] === 'string' ? ax[0] : '', pts: [pts[0], pts[pts.length - 1]] });
+          });
+        });
+        (st ? [st] : Array.from(storeys.values())).forEach(function (on) {
+          var c2 = Math.cos(on.own.angle); var s2 = Math.sin(on.own.angle);
+          var toPlan = function (p) {
+            var wx = own.origin[0] + c1 * p[0] - s1 * p[1] - on.own.origin[0]; var wy = own.origin[1] + s1 * p[0] + c1 * p[1] - on.own.origin[1];
+            return [tidy((c2 * wx + s2 * wy) * L), tidy((-s2 * wx + c2 * wy) * L)];
+          };
+          lines.forEach(function (g) { on.grids.push({ id: f.ids[k], tag: g.tag, pts: g.pts.map(toPlan) }); });
+        });
+      });
       var out = [];
-      storeys.forEach(function (st) { out.push({ id: st.id, name: st.name, elevation: st.elevation, frame: st.frame, axes: st.axes, outlines: st.outlines, unread: st.unread }); });
+      storeys.forEach(function (st) { out.push({ id: st.id, name: st.name, elevation: st.elevation, frame: st.frame, axes: st.axes, outlines: st.outlines, grids: st.grids, unread: st.unread }); });
       out.sort(function (x, y) { return (x.elevation === null ? 0 : x.elevation) - (y.elevation === null ? 0 : y.elevation); });
       return { storeys: out };
     }
@@ -1294,8 +1320,9 @@
     }
     /**
      * Every storey's plan, for the plan view (viz/ol-storey): {storeys: [{id, name, elevation, frame: {origin, angle}, axes: [{id,
-     * guid, type, name, pts}], outlines: [{id, guid, type, name, from: 'footprint'|'body', rings}], unread: {type: count}}]}, the
-     * points in metres in the storey's plane, the storeys from the lowest. The worker stays for the next call.
+     * guid, type, name, pts}], outlines: [{id, guid, type, name, from: 'footprint'|'body', rings}], grids: [{id, tag, pts}], unread:
+     * {type: count}}]}, the points in metres in the storey's plane, the storeys from the lowest; a grid's axes (IfcGridAxis) are on
+     * its storey, or on every storey when it stands on the building or the site. The worker stays for the next call.
      * @param {Uint8Array} bytes @param {{onProgress?: (share: number) => void}} [options] @returns {Promise<{storeys: any[]}>}
      */
     async function plan(bytes, options = {}) {

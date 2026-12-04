@@ -1170,7 +1170,8 @@ approved or proposed to the server the same way; one change set can mix steps ma
 - **Delete**: click the element. The deletion is confirmed again before the change is approved.
 - **Measure**: click the points. The line under the tools shows the last stretch (to the pointer while it moves), the whole chain's
   length and the stretch's difference in X and Y, in metres in the storey's plane, with the same snapping and exact input as the
-  tools. A measurement makes no step, and Esc or *Done* starts again.
+  tools. A measurement makes no step, and Esc or *Done* starts again. When the storey has a grid (IfcGrid), the line in the plan
+  also shows the point's distance to the nearest grid line, at right angles to it, with the line's tag.
 - **Undo step** (or Ctrl+Z in the view) removes the last step of the change set, also one the AI put there. When it was a wall of the
   chain being drawn, the chain goes back to the wall's start, so the next click draws it anew.
 
@@ -1187,11 +1188,13 @@ the storey's X axis (*From the last point*). Enter in a field does the same as t
 
 *View* in the model's toolbar shows the model in 3D or a storey in plan. The plan shows the walls' axes and the elements' outlines in
 the storey's own plane, in metres, from the model's own representations (Axis, FootPrint and the profile of an extruded body); an
-element without them is counted under the plan. While a change is previewed, the plan shows the preview's model. Walls of the change
-set not yet previewed are drawn dashed in the plan with their thickness, and their lines snap as the model's do. A click chooses the
+element without them is counted under the plan. A grid's lines (IfcGridAxis) are drawn thinly under the elements, on their storey
+or, when the grid stands on the building or the site, on every storey. While a change is previewed, the plan shows the preview's
+model. Walls and slabs of the change set not yet previewed are drawn dashed in the plan, the walls with their thickness, and their
+lines snap as the model's do. A click chooses the
 element as in 3D, and the table and the inspector follow. The tools under *Model* then work in the plan on the storey shown: a click
 is a point in the storey's plane, and choosing another storey among the tools takes the plan along. In the plan a click also snaps to
-the axes and outlines within 25 cm, in this order: an end or a corner, a crossing of two lines, a middle, the foot of a perpendicular
+the axes, outlines and grid lines within 25 cm, in this order: an end or a corner, a crossing of two lines, a middle, the foot of a perpendicular
 from the last point and last the nearest point on a line. With Shift only the first three count, otherwise the angle is kept. The
 line under the tools says what the point snapped to. *Movement*, *Section*, *Show only marked* and the orthographic view belong to
 the 3D view and are turned off in the plan.

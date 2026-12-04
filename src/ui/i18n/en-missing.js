@@ -1741,6 +1741,7 @@
     'model.edit.measure.first': 'Click where the measurement starts.',
     'model.edit.measure.next': 'Click the next point. Esc or Done starts again.',
     'model.edit.measure.result': 'Stretch {segment} m · chain {total} m · ΔX {dx} m · ΔY {dy} m',
+    'model.edit.measure.grid': 'To grid line {tag} {distance} m',
     'ai.picture.alt': 'The picture the AI asked for with {tool}',
     'ai.picture.open': 'Show the picture the AI saw at full size',
     'ai.picture.title': 'The picture the AI saw',
