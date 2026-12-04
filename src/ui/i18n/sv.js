@@ -8979,7 +8979,7 @@
     'ai.change.remove_classification': 'Ta bort {cls} i {system} från {ids}',
     'ai.change.remove_classification.all': 'alla klasser',
     'ai.change.set_document': 'Hänvisa {ids} till dokumentet {doc}',
-    'ai.change.set_document.remove': 'Ta bort hänvisningen till dokumentet {doc} från {ids}',
+    'ai.change.set_document.remove': 'Ta bort dokumentet {doc} från {ids}',
     'ai.change.classification.materials': 'materialen {names}',
     'ai.change.classification.materials.one': 'materialet {names}',
     'ai.change.assign': 'Tilldela {ids}{storey}{material}',

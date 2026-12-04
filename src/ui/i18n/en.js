@@ -8957,7 +8957,7 @@
     'ai.change.remove_classification': 'Take {cls} of {system} off {ids}',
     'ai.change.remove_classification.all': 'every class',
     'ai.change.set_document': 'Refer {ids} to the document {doc}',
-    'ai.change.set_document.remove': 'Take the reference to the document {doc} off {ids}',
+    'ai.change.set_document.remove': 'Take the document {doc} off {ids}',
     'ai.change.classification.materials': 'the materials {names}',
     'ai.change.classification.materials.one': 'the material {names}',
     'ai.change.assign': 'Assign {ids}{storey}{material}',

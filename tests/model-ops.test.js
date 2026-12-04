@@ -85,20 +85,23 @@
     assert.equal(cs.ops.length, 1, 'nothing refused was added');
   });
 
-  test('model-ops: set_document (core 1.9.0) names its document, checks the address, cuts the texts to the catalogue\'s limits and is described by the identification first', async (assert) => {
+  test('model-ops: set_document (core 1.9.0) names its document, checks the address, cuts the texts but never the address, and is described by the identification, else the name, else the address, as the server (SA-311)', async (assert) => {
     await ready();
     const writeTools = D.require('ai/write-tools');
     const { t } = D.require('ui/i18n');
     const cs = writeTools.create('model-ops');
     const plan = writeTools.call(cs, 'set_document', { ids: [7], name: 'Detaljplan för Provby', identification: '1280-P2020/1', location: 'https://example.org/plans/1', description: null, remove: null });
     assert.deepEqual(writeTools.toWheel(cs)[0], { tool: 'set_document', ids: [7], name: 'Detaljplan för Provby', identification: '1280-P2020/1', location: 'https://example.org/plans/1', description: null });
-    assert.equal(plan.description, t('ai.change.set_document', { ids: '7', doc: '1280-P2020/1 Detaljplan för Provby' }));
+    assert.equal(plan.description, t('ai.change.set_document', { ids: '7', doc: '1280-P2020/1' }));
+    assert.equal(writeTools.call(cs, 'set_document', { ids: [7], name: 'Planen' }).description, t('ai.change.set_document', { ids: '7', doc: 'Planen' }), 'the name without an identification');
+    assert.equal(writeTools.call(cs, 'set_document', { ids: [7], location: ' https://example.org/p ' }).description, t('ai.change.set_document', { ids: '7', doc: 'https://example.org/p' }), 'the address, trimmed');
+    cs.ops.splice(1, 2);
     const off = writeTools.call(cs, 'set_document', { ids: [7], identification: '1280-P2020/1', remove: true });
     assert.equal(writeTools.toWheel(cs)[1].remove, true);
     assert.equal(off.description, t('ai.change.set_document.remove', { ids: '7', doc: '1280-P2020/1' }));
     writeTools.call(cs, 'set_document', { ids: [7], name: 'x'.repeat(300) });
     assert.equal(writeTools.toWheel(cs)[2].name.length, 255, 'document_text_length');
-    for (const [args, words] of [[{ ids: [7] }, 'name, identification or location is required'], [{ ids: [7], location: 'not an address' }, 'location must be an address']]) {
+    for (const [args, words] of [[{ ids: [7] }, 'name, identification or location is required'], [{ ids: [7], location: 'not an address' }, 'location must be an address'], [{ ids: [7], location: 'https://example.org/' + 'x'.repeat(2000) }, 'longer than 2000'], [{ ids: [7], name: 'P', remove: 'yes' }, 'remove must be true, false or null']]) {
       const r = writeTools.call(cs, 'set_document', args);
       assert.ok(r.error && r.error.includes(words), words + ': ' + JSON.stringify(r));
     }
