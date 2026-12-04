@@ -6,8 +6,8 @@
  * from the topology and from the wall a door or window sits in, parts and the person's settlement, the quantities from the
  * quantity sets, the extrusions (rectangle, polyline, circle, I-shape through a mapped item, a tilted roof), a door's size or
  * none, the proposals by IfcMaterial.Category and by name, GWP summed per post, category and layer, the database fetched only
- * on the button through the preset (a virtual address here) and refused without consent for the real host, and the tool in
- * Analysera. Own test data only: the IFC is written here and the database's values are made up in Boverket's form.
+ * on the button through the preset (a virtual address here) and refused without consent for the real host, the tool in
+ * Analysera, and the decisions with a place in IFC as steps for Ändringar in Bearbeta (phase 3 d). Own test data only: the IFC is written here and the database's values are made up in Boverket's form.
  */
 (function () {
   'use strict';
@@ -221,6 +221,40 @@
     const groups = climate.settleGroups(out.elements, { g16: 'barande' });
     assert.ok(groups.some((g) => g.guids.includes('g16') && g.choice === 'barande') && groups.some((g) => g.guids.includes('g11') && g.uncertain), JSON.stringify(groups.map((g) => [g.label, g.count, g.choice])));
     assert.ok(!groups.some((g) => g.guids.includes('g10')), 'decided elements are not listed');
+    return 'ok';
+  });
+
+  test('climate: the decisions with a place in IFC become steps set_properties, only where the file is silent and the rules then decide the same for sure (phase 3 d)', (assert) => {
+    const raw = (id, cls, extra) => Object.assign({ id, guid: 'g' + id, typ: cls, cls, namn: cls, vaning: 'Plan 1', typnamn: null, predefined: null, external: null, loadBearing: null, parent: null, host: null }, extra || {});
+    const data = { posts: [], elements: [
+      raw(1, 'IfcWall'), raw(2, 'IfcWall'), raw(3, 'IfcDoor', { host: 1 }),
+      raw(4, 'IfcWall', { external: false }), raw(5, 'IfcWall'), raw(6, 'IfcWall', { loadBearing: false }),
+      raw(7, 'IfcSlab', { predefined: 'FLOOR' }), raw(8, 'IfcBuildingElementProxy'), raw(9, 'IfcWindow'), raw(10, 'IfcWall', { external: true })] };
+    const derived = new Map([[1, true], [2, true]]);
+    const settled = { g4: 'barande', g5: 'barande', g6: 'barande', g7: 'inner', g8: 'ingar_inte', g9: 'skarm', g10: 'skarm' };
+    const decided = climate.decide(data, { derived, settled });
+    const out = climate.stepsOf(decided.elements);
+    const steps = out.steps.map((x) => [x.tool, x.args.pset, x.args.properties.map((q) => q.name + '=' + q.value).join(','), x.args.ids.join(' ')]);
+    assert.deepEqual(steps, [
+      ['set_properties', 'Pset_WallCommon', 'IsExternal=true', 'g1 g2'],
+      ['set_properties', 'Pset_DoorCommon', 'IsExternal=true', 'g3'],
+      ['set_properties', 'Pset_WallCommon', 'LoadBearing=true', 'g4'],
+      ['set_properties', 'Pset_WallCommon', 'IsExternal=false,LoadBearing=true', 'g5'],
+      ['set_properties', 'Pset_WindowCommon', 'IsExternal=true', 'g9'],
+    ], JSON.stringify(steps));
+    assert.deepEqual([out.written, out.kept], [6, 3], 'a load-bearing choice on a wall the file says is not, an internal floor and Ingår inte stay in the browser; a choice the file already carries needs nothing');
+    // Written into the elements, the rules alone decide what the person chose, for sure.
+    const after = data.elements.map((e) => Object.assign({}, e));
+    const byGuid = new Map(after.map((e) => [e.guid, e]));
+    for (const x of out.steps) for (const id of x.args.ids) for (const q of x.args.properties) byGuid.get(id)[q.name === 'IsExternal' ? 'external' : 'loadBearing'] = q.value;
+    const again = new Map(climate.decide({ elements: after, posts: [] }).elements.map((e) => [e.guid, e]));
+    for (const g of ['g1', 'g2', 'g3', 'g4', 'g5', 'g9']) {
+      const before = decided.elements.find((e) => e.guid === g);
+      assert.deepEqual([again.get(g).category, again.get(g).uncertain], [before.category, false], g + ' decided the same from the file');
+    }
+    const many = { posts: [], elements: Array.from({ length: 501 }, (_, i) => raw(100 + i, 'IfcWall')) };
+    const wide = climate.stepsOf(climate.decide(many, { derived: new Map(many.elements.map((e) => [e.id, false])) }).elements);
+    assert.deepEqual(wide.steps.map((x) => x.args.ids.length), [500, 1], 'at most 500 ids a step, the catalogue\'s limit');
     return 'ok';
   });
 
@@ -488,6 +522,12 @@
       view('elements');
       const rows = await waitFor(() => root.querySelector('[data-climate-result="elements"]'), 10000, 'the rows');
       assert.ok(rows.textContent.includes(t('climate.db.source', { version: '09.09.000', date: new Date().toISOString().slice(0, 10) })), 'the source under the rows');
+      // Skriv i modellen: LoadBearing for the wall the person made load-bearing, as a step in Ändringar in Bearbeta (phase 3 d).
+      const write = /** @type {any} */ (await waitFor(() => root.querySelector('[data-climate-write]'), 10000, 'the button Skriv i modellen'));
+      assert.ok(Number(write.getAttribute('data-climate-write')) >= 1, 'at least the settled wall');
+      write.click();
+      const listed = await waitFor(() => root.querySelector('[data-ai-changes] li'), 30000, 'the steps in Ändringar');
+      assert.ok(!shell.store.get().openModelAi && listed, 'handed over and listed');
     } finally {
       klimatdb.setConnector(null);
       for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();

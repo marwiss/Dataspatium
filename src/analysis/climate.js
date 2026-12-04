@@ -16,6 +16,9 @@
  * matched with a resource of Boverket's climate database (api/klimatdatabas): within the database category its IfcMaterial
  * Category names when it has one, by name otherwise, and the person's choice wins. GWP-GHG is summed for A1–A3, A4 and A5 (the
  * waste, A5.1). `gather` reads a model dataset and its file; everything else is a pure function, for the tests.
+ * The decisions that have a place in IFC become steps for the model's change set (`stepsOf`, phase 3 d of B-106): IsExternal
+ * derived from the topology or from the wall, and what a person's category says about IsExternal and LoadBearing, written in the
+ * element's own Pset_*Common only where the file gives no value and only when the rules then decide the same category for sure.
  */
 (function () {
   'use strict';
@@ -232,6 +235,66 @@
         return Object.assign({}, p, el ? { category: el.category, layer: el.layer, rule: el.rule, uncertain: el.uncertain, ruleText: el.ruleText } : {});
       });
       return { elements, posts };
+    }
+
+    // ---- the decisions as steps in the model -------------------------------------------------------------------------------
+    /** The common property set of IFC that holds IsExternal (and LoadBearing where it has it) for a class. */
+    const COMMON = { IFCWALL: 'Pset_WallCommon', IFCSLAB: 'Pset_SlabCommon', IFCMEMBER: 'Pset_MemberCommon', IFCPLATE: 'Pset_PlateCommon',
+      IFCCOLUMN: 'Pset_ColumnCommon', IFCBEAM: 'Pset_BeamCommon', IFCDOOR: 'Pset_DoorCommon', IFCWINDOW: 'Pset_WindowCommon', IFCCURTAINWALL: 'Pset_CurtainWallCommon' };
+    /** The classes whose common set has LoadBearing. */
+    const BEARING = new Set(['IFCWALL', 'IFCSLAB', 'IFCMEMBER', 'IFCPLATE', 'IFCCOLUMN', 'IFCBEAM']);
+    /** The most ids in one step (the catalogue's max_ids for set_properties). */
+    const STEP_IDS = 500;
+    /**
+     * The values a person's category may say about an element of a class, the fewest first: each is tried until the rules,
+     * given it, decide that category for sure. @param {string} cls @param {string} category @returns {Array<Record<string, boolean>>}
+     */
+    function impliedBy(cls, category) {
+      const bears = BEARING.has(classKey(cls));
+      if (category === 'skarm') return [{ IsExternal: true }];
+      if (category === 'inner') return bears ? [{ IsExternal: false }, { IsExternal: false, LoadBearing: false }] : [{ IsExternal: false }];
+      if (category === 'barande' && bears) return [{ LoadBearing: true }, { LoadBearing: true, IsExternal: false }];
+      return [];
+    }
+    /**
+     * The decisions with a place in IFC as steps set_properties for the change set: per element the IsExternal derived from the
+     * topology or the wall (what the rules used), and for an element the person settled the values its category implies, only
+     * where the file gives none, and only when the rules then decide that category for sure; a person's category that no value
+     * can carry (Ingår inte, grundläggning, an internal slab) stays in the browser. One step per set and values, by GlobalId.
+     * @param {any[]} elements decide().elements
+     * @returns {{steps: Array<{tool: string, args: {ids: Array<string|number>, pset: string, properties: Array<{name: string, value: boolean}>}}>, written: number, kept: number}}
+     */
+    function stepsOf(elements) {
+      const groups = new Map(); let written = 0; let kept = 0;
+      for (const el of elements || []) {
+        const pset = COMMON[classKey(el.cls)];
+        const file = { IsExternal: el.externalFrom ? null : (el.external === undefined ? null : el.external), LoadBearing: el.loadBearing === undefined ? null : el.loadBearing };
+        const props = {};
+        if (pset && el.externalFrom && el.external !== null && el.external !== undefined) props.IsExternal = el.external;
+        if (el.rule === 'person') {
+          let carried = false;
+          for (const values of pset ? impliedBy(el.cls, el.category) : []) {
+            if (Object.keys(values).some((n) => file[n] !== null && file[n] !== values[n])) continue;
+            const trial = Object.assign({ IsExternal: props.IsExternal === undefined ? file.IsExternal : props.IsExternal, LoadBearing: file.LoadBearing }, values);
+            const c = classify({ cls: el.cls, predefined: el.predefined, external: trial.IsExternal, loadBearing: trial.LoadBearing });
+            if (c.category !== el.category || c.uncertain) continue;
+            for (const n of Object.keys(values)) if (file[n] === null) props[n] = values[n]; else delete props[n];
+            carried = true;
+            break;
+          }
+          if (!carried) kept++;
+        }
+        const names = Object.keys(props).sort();
+        if (!names.length) continue;
+        written++;
+        const key = pset + '\u0001' + names.map((n) => n + '=' + props[n]).join(',');
+        let g = groups.get(key);
+        if (!g) { g = { pset, properties: names.map((n) => ({ name: n, value: props[n] })), ids: [] }; groups.set(key, g); }
+        g.ids.push(el.guid || el.id);
+      }
+      const steps = [];
+      for (const g of groups.values()) for (let i = 0; i < g.ids.length; i += STEP_IDS) steps.push({ tool: 'set_properties', args: { ids: g.ids.slice(i, i + STEP_IDS), pset: g.pset, properties: g.properties } });
+      return { steps, written, kept };
     }
 
     // ---- quantities --------------------------------------------------------------------------------------------------
@@ -613,6 +676,6 @@
     }
 
     return { CATEGORIES, DECLARED, LAYERS, RULES, SERVICES, MATERIAL_GROUPS, classify, predefinedOf, bool, externalFromTopology, decide, quantitiesOf, postsOf, materialKey, typeKey, kindsOf, compatible, groupsOf, score, suggest, materialsOf, resolve, amountOf, compute,
-      choices, choose, settled, settle, summarize, summaryTable, elementTable, settleTable, settleGroups, gather, round };
+      choices, choose, settled, settle, summarize, summaryTable, elementTable, settleTable, settleGroups, stepsOf, gather, round };
   });
 })();

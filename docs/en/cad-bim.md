@@ -517,6 +517,13 @@ stairs, ramps and railings are load-bearing; ceilings, suspended ceilings and in
 Under **To settle** you choose the category for a whole group of elements with the same class, type and rule. The choice is kept per
 element (GlobalId) in the browser until you let the rules decide again.
 
+**Write into the model** puts the decisions that have a place in IFC as steps in *Changes* in Bearbeta, where you preview and approve
+them: the IsExternal derived from the topology or the wall, and what your choice of category says about IsExternal and LoadBearing in
+the element's own Pset_*Common. A value is written only where the file lacks it, and a choice only when the rules, given the value,
+decide the same category for sure: an interior wall you make load-bearing gets LoadBearing true and IsExternal false, a door in the
+envelope IsExternal true. After that the rules decide the same from the file, in other programs too. Choices IFC has no place for,
+such as *Not included*, stay in the browser, as do the choices of resource per material.
+
 **Quantities.** Volume, area and weight come from the file's quantity sets, net before gross and a wall's side area. When the file has
 no quantities, the volume is counted from the geometry when the element is a simple extrusion: the profile's area times the depth
 (rectangle, circle, I-profile, polyline and more), also through the type's representation and before a clipping. Openings are then

@@ -8,7 +8,8 @@
  * need no network. The database is fetched only on its button (consent for the purpose api) and kept in the browser; IsExternal
  * is derived from the building's topology only on its button (the app's Python, started then). Choices of resource per material
  * and settlements per element are kept for every model. The logic lives in analysis/climate and api/klimatdatabas; every table
- * can be saved as a dataset through the model panel.
+ * can be saved as a dataset through the model panel. *Skriv i modellen* hands the decisions that have a place in IFC (IsExternal and
+ * LoadBearing, climate.stepsOf) to the model's change set in Bearbeta, where the person previews and approves them (phase 3 d).
  */
 (function () {
   'use strict';
@@ -58,6 +59,7 @@
         const data = await dataOf(ds).catch(() => null);
         const missing = data && data.hasFile ? missingExternal(data) : 0;
         const derived = derivedFor(ds);
+        const out = data && data.hasFile ? climate.stepsOf(climate.decide(data, { derived, settled }).elements) : null;
         return [
           h('div', { class: 'dm-row-wrap' },
             basic.select(t('climate.view'), VIEWS.map((v) => ({ value: v, label: t('climate.view.' + v) })), s.view, (v) => { s.view = v; refresh(); }, { 'data-climate-view': '' }),
@@ -65,10 +67,16 @@
           h('div', { class: 'dm-row-wrap' },
             h('span', { class: 'dm-help dm-grow', 'data-climate-db': '', text: sourceText() }),
             ui.button({ label: t(db ? 'climate.db.refetch' : 'climate.db.fetch'), icon: 'download', size: 'sm', variant: db ? 'ghost' : 'primary', loading: s.busy === 'db', title: t(db ? 'climate.db.refetch.hint' : 'climate.db.fetch.hint'), 'data-climate-fetch': '', onClick: () => fetchDb() }),
-            missing && !derived ? ui.button({ label: t('climate.topology'), icon: 'scan-line', size: 'sm', loading: s.busy === 'topology', title: t('climate.topology.hint', { n: i18n.formatNumber(missing) }), 'data-climate-topology': '', onClick: () => deriveExternal(ds) }) : null),
+            missing && !derived ? ui.button({ label: t('climate.topology'), icon: 'scan-line', size: 'sm', loading: s.busy === 'topology', title: t('climate.topology.hint', { n: i18n.formatNumber(missing) }), 'data-climate-topology': '', onClick: () => deriveExternal(ds) }) : null,
+            out && out.steps.length ? ui.button({ label: t('climate.write'), icon: 'save', size: 'sm', title: t('climate.write.hint', { n: i18n.formatNumber(out.written), kept: i18n.formatNumber(out.kept) }), 'data-climate-write': String(out.written), onClick: () => writeSteps(ds, out.steps) }) : null),
         ];
       }
 
+      /** The decisions with a place in IFC to the model's change set in Bearbeta, as Python's dm_changeset hands its steps over. */
+      function writeSteps(ds, steps) {
+        ctx.store.set({ selectedId: ds.id, openModelAi: { datasetId: ds.id, mode: 'change', steps } });
+        shell.activate('bearbeta');
+      }
       /** Fetch the database: only here, on the button, after consent. */
       async function fetchDb() {
         if (s.busy) return;
