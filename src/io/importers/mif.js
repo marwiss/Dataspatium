@@ -9,19 +9,23 @@
  * passed over. The coordinate system comes from `CoordSys`: longitude and latitude (and a file without CoordSys) as WGS 84,
  * Transverse Mercator as SWEREF 99 TM, a local SWEREF 99 zone, RT 90 2,5 gon V or a UTM zone (ETRS89, or WGS 84 for datum 104),
  * and Mercator on datum 157 as Web Mercator; any other system (NonEarth among them) is asked in Inhämta (`crsAsk`, the choice in
- * `options.crs`). `Charset` chooses the text encoding of both files. MapInfo's own binary TAB format (.tab with .map, .dat and .id)
- * is not read: io/import-pipeline refuses a .tab that starts with `!table` and asks for MIF. The file is read in slices; one larger
- * than 100 MB is refused with a message.
+ * `options.crs`). `Charset` chooses the text encoding of both files. MapInfo's own binary table (a .tab of type NATIVE with its
+ * .map, .dat and .id beside it; io/import-pipeline sends a .tab that starts with `!table` here) is read by io/mitab into the same
+ * shapes, values and coordinate system and becomes the same rows; other kinds of table (raster, seamless, view, DBF) are refused
+ * with a message. The file is read in slices; files larger than 100 MB together are refused with a message.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/importers/mif', ['data/encoding'], (encoding) => {
+  D.define('io/importers/mif', ['data/encoding', 'io/mitab'], (encoding, mitab) => {
     const limits = { maxBytes: 100 * 1024 * 1024 };
     const SLICE_MS = 25;
     const breathe = () => new Promise((resolve) => setTimeout(resolve, 0));
     /** The MID beside a MIF, by the MIF file (bundle). @type {WeakMap<File, File>} */
     const companions = new WeakMap();
+    /** The .map, .dat and .id beside a TAB, by the TAB file (bundle). @type {WeakMap<File, Record<string, File>>} */
+    const tabParts = new WeakMap();
+    const TAB_PARTS = ['map', 'dat', 'id'];
     /** MapInfo's charsets as TextDecoder names. */
     const CHARSETS = { windowslatin1: 'windows-1252', windowslatin2: 'windows-1250', windowscyrillic: 'windows-1251', windowsgreek: 'windows-1253', windowsturkish: 'windows-1254',
       windowsbaltic: 'windows-1257', iso8859_1: 'iso-8859-1', iso8859_2: 'iso-8859-2', 'utf-8': 'utf-8', utf8: 'utf-8', neutral: 'windows-1252', codepage850: 'windows-1252', codepage437: 'windows-1252' };
@@ -33,19 +37,30 @@
     /** @param {File} file */
     const detect = (file) => /\.mif$/i.test(String((file && file.name) || ''));
     /**
-     * A choice of files with each MIF's MID taken out and kept with the MIF (the same name beside it), as shapefile.bundle does.
-     * @param {File[]} files @returns {File[]}
+     * A choice of files with each MIF's MID taken out and kept with the MIF, and each TAB's .map, .dat and .id with the TAB (the same
+     * name beside it), as shapefile.bundle does. @param {File[]} files @returns {File[]}
      */
     function bundle(files) {
       const pathOf = (f) => String(/** @type {any} */ (f).dmPath || /** @type {any} */ (f).webkitRelativePath || f.name).toLowerCase();
-      const mifs = new Map();
-      for (const f of files) if (detect(f)) mifs.set(pathOf(f).replace(/\.mif$/, ''), f);
-      if (!mifs.size) return files;
+      const mifs = new Map(); const tabs = new Map();
+      for (const f of files) {
+        if (detect(f)) mifs.set(pathOf(f).replace(/\.mif$/, ''), f);
+        else if (/\.tab$/i.test(f.name)) tabs.set(pathOf(f).replace(/\.tab$/, ''), f);
+      }
+      if (!mifs.size && !tabs.size) return files;
       return files.filter((f) => {
-        if (!/\.mid$/i.test(f.name)) return true;
-        const mif = mifs.get(pathOf(f).replace(/\.mid$/, ''));
-        if (!mif) return true;
-        companions.set(mif, f);
+        const m = /\.(mid|map|dat|id)$/i.exec(f.name);
+        if (!m) return true;
+        const ext = m[1].toLowerCase(); const stem = pathOf(f).slice(0, -ext.length - 1);
+        if (ext === 'mid') {
+          const mif = mifs.get(stem);
+          if (!mif) return true;
+          companions.set(mif, f);
+          return false;
+        }
+        const tab = tabs.get(stem);
+        if (!tab) return true;
+        tabParts.set(tab, Object.assign(tabParts.get(tab) || {}, { [ext]: f }));
         return false;
       });
     }
@@ -288,8 +303,65 @@
       if (!byKey.has(key)) byKey.set(key, readNow(file, options));
       return byKey.get(key);
     }
+    const mb = (n) => (n >= 1048576 ? Math.round(n / 1048576) + ' MB' : Math.ceil(n / 1024) + ' kB');
+    /** A plain shape from io/mitab as GeoJSON, as readMif makes the same object. */
+    function fromShape(s) {
+      if (!s || s.kind === 'unknown') return null;
+      switch (s.kind) {
+        case 'point': return { type: 'Point', coordinates: s.point };
+        case 'line': return { type: 'LineString', coordinates: s.points };
+        case 'pline': return s.sections.length === 1 ? { type: 'LineString', coordinates: s.sections[0] } : { type: 'MultiLineString', coordinates: s.sections };
+        case 'region': return region(s.rings);
+        case 'multipoint': return { type: 'MultiPoint', coordinates: s.points };
+        case 'rect': case 'roundrect': { const { a, b } = s; return { type: 'Polygon', coordinates: [turned([[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]], [a[0], a[1]]], true)] }; }
+        case 'ellipse': return { type: 'Polygon', coordinates: [turned(closed(ellipse(s.a[0], s.a[1], s.b[0], s.b[1]).slice(0, -1)), true)] };
+        case 'arc': return { type: 'LineString', coordinates: ellipse(s.a[0], s.a[1], s.b[0], s.b[1], s.from, s.to) };
+        case 'text': return { type: 'Point', coordinates: [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2] };
+        case 'collection': return { type: 'GeometryCollection', geometries: s.parts.map(fromShape).filter(Boolean) };
+        default: return null;
+      }
+    }
+    /** A TAB with its .map, .dat and .id, read by io/mitab into the rows a MIF gives. */
+    async function readTabNow(file, options) {
+      const parts = tabParts.get(file) || {};
+      const head = encoding.decode(new Uint8Array(await file.slice(0, 65536).arrayBuffer()), 'windows-1252');
+      const declared = ((/^\s*!charset\s+(\S+)/im.exec(head) || /charset\s+"([^"]*)"/i.exec(head) || ['', ''])[1]).toLowerCase();
+      const enc = options.encoding || CHARSETS[declared] || 'windows-1252';
+      const def = mitab.readTab(encoding.decode(new Uint8Array(await file.arrayBuffer()), enc));
+      if (def.type !== 'NATIVE' && def.type !== 'LINKED') throw new Error(D.t('import.err.mapinfo.tab.type', { type: def.type || '?' }));
+      const missing = TAB_PARTS.filter((ext) => !parts[ext] && (ext !== 'dat' || def.fields.length));
+      if (missing.length) throw new Error(D.t('import.err.mapinfo.tab.parts', { names: missing.map((ext) => file.name.replace(/\.tab$/i, '.' + ext)).join(', ') }));
+      const size = file.size + TAB_PARTS.reduce((s, ext) => s + (parts[ext] ? parts[ext].size : 0), 0);
+      if (size > limits.maxBytes) throw new Error(D.t('import.err.mapinfo.tab.large', { size: mb(size), max: mb(limits.maxBytes) }));
+      const bytesOf = async (f) => new Uint8Array(await f.arrayBuffer());
+      const decode = (b) => encoding.decode(b, enc);
+      const records = parts.dat ? await mitab.readDat(await bytesOf(parts.dat), def.fields, decode) : [];
+      const map = await mitab.readObjects(await bytesOf(parts.map), await bytesOf(parts.id), decode);
+      const types = def.fields.map((f) => typeOf(f.type));
+      const shapes = []; const values = [];
+      const n = Math.max(records.length, map.objects.length);
+      for (let i = 0; i < n; i++) {
+        // A deleted record is passed over, as MapInfo does.
+        if (parts.dat && records[i] === null) continue;
+        shapes.push(map.objects[i] || null);
+        values.push(records[i] || def.fields.map(() => null));
+      }
+      if (!shapes.length) throw new Error(D.t('import.err.mif.empty'));
+      const unknown = shapes.filter((s) => s && s.kind === 'unknown').length;
+      if (unknown) D.log('mif', 'TAB objects of unknown types read without geometry: ' + unknown);
+      const cs = coordSys(map.coordsys);
+      const chosen = options.crs ? (/^\d+$/.test(String(options.crs)) ? 'EPSG:' + options.crs : String(options.crs)) : '';
+      const hasText = shapes.some((s) => s && s.kind === 'text');
+      const columns = def.fields.map((f) => f.name).concat(hasText ? ['mif_text'] : [], ['geometry_type', 'geometry']);
+      const declaredTypes = types.concat(hasText ? ['text'] : [], ['text', 'text']);
+      const rows = shapes.map((s, i) => {
+        const g = fromShape(s);
+        return values[i].concat(hasText ? [s && s.kind === 'text' ? s.text : null] : [], [g ? g.type : null, g ? JSON.stringify(g) : null]);
+      });
+      return { columns, rows, declaredTypes, crs: cs.crs || chosen, crsAsk: cs.crs ? null : { text: cs.text }, encoding: enc, format: 'mapinfotab' };
+    }
     async function readNow(file, options) {
-      const mb = (n) => (n >= 1048576 ? Math.round(n / 1048576) + ' MB' : Math.ceil(n / 1024) + ' kB');
+      if (/\.tab$/i.test(file.name || '')) return readTabNow(file, options);
       const mid = companions.get(file) || null;
       const size = file.size + (mid ? mid.size : 0);
       if (size > limits.maxBytes) throw new Error(D.t('import.err.mif.large', { size: mb(size), max: mb(limits.maxBytes) }));
@@ -314,13 +386,13 @@
       const out = mif.geometries.map((g, i) => (mif.columns.length ? types.map((type, k) => valueOf(rows[i][k], type)) : [])
         .concat(hasText ? [mif.texts[i]] : [], [g ? g.type : null, g ? JSON.stringify(g) : null]));
       if (!out.length) throw new Error(D.t('import.err.mif.empty'));
-      return { columns, rows: out, declaredTypes, crs: known || chosen, crsAsk: known ? null : { text: mif.coordsys ? mif.coordsys.text : '' }, encoding: enc };
+      return { columns, rows: out, declaredTypes, crs: known || chosen, crsAsk: known ? null : { text: mif.coordsys ? mif.coordsys.text : '' }, encoding: enc, format: 'mif' };
     }
 
     /** @param {File} file @param {any} [options] */
     async function parse(file, options = {}) {
       const r = await read(file, options);
-      return { columns: r.columns, rows: r.rows, meta: { format: 'mif', crs: r.crs, declaredTypes: r.declaredTypes, encoding: r.encoding } };
+      return { columns: r.columns, rows: r.rows, meta: { format: r.format, crs: r.crs, declaredTypes: r.declaredTypes, encoding: r.encoding } };
     }
     /** @param {File} file @param {any} [options] */
     async function preview(file, options = {}) {
@@ -328,6 +400,9 @@
       return { kind: 'mif', columns: r.columns, dataRows: r.rows.slice(0, options.previewRows || 100), totalRows: r.rows.length, header: true, crs: r.crs, crsAsk: r.crsAsk, declaredTypes: r.declaredTypes, encoding: r.encoding };
     }
 
-    return { id: 'mif', limits, detect, bundle, coordSys, region, parse, preview };
+    /** Whether a file is a MapInfo table: a .tab whose text starts with `!table`. @param {File} file */
+    const isTab = async (file) => /\.tab$/i.test(String((file && file.name) || '')) && /^\s*!table/i.test(await file.slice(0, 256).text());
+
+    return { id: 'mif', limits, detect, isTab, bundle, coordSys, region, parse, preview };
   });
 })();

@@ -53,6 +53,7 @@
       { id: 'osmpbf', name: 'OpenStreetMap PBF', ext: ['pbf'], group: 'geo', kind: 'table', importer: 'osm' },
       { id: 'osmbz2', name: 'OpenStreetMap XML (bzip2)', ext: ['bz2'], group: 'geo', kind: 'table', importer: 'osm' },
       { id: 'mif', nameKey: 'import.formats.mif', ext: ['mif'], parts: ['mid'], group: 'geo', kind: 'table', importer: 'mif' },
+      { id: 'mapinfotab', nameKey: 'import.formats.mapinfotab', ext: ['tab'], parts: ['map', 'dat', 'id'], group: 'geo', kind: 'table', importer: 'mif', content: true },
       { id: 'fgb', name: 'FlatGeobuf', ext: ['fgb'], group: 'geo', kind: 'table', importer: 'fgb' },
       { id: 'shapefile', nameKey: 'import.formats.shapefile', ext: ['shp', 'zip'], parts: ['dbf', 'prj', 'cpg', 'shx'], group: 'geo', kind: 'table', importer: 'shapefile' },
       { id: 'gpkg', name: 'GeoPackage', ext: ['gpkg'], group: 'geo', kind: 'table', importer: 'sqlite' },

@@ -132,8 +132,8 @@
         tier.guard('import:bcf');
         return D.ensure(['families'], () => D.require('io/importers/bcf'));
       }
-      // MapInfo's binary TAB (a .tab text that starts with !table, with .map, .dat and .id beside it) is not read; MIF is.
-      if (!forced && /\.tab$/i.test(file.name) && /^\s*!table/i.test(await file.slice(0, 256).text())) throw new Error(D.t('import.err.mapinfo.tab'));
+      // MapInfo's binary table (a .tab text that starts with !table, with .map, .dat and .id beside it) is read by the MIF importer.
+      if (!forced && await mif.isTab(file)) return mif;
       if (!forced && /\.zip$/i.test(file.name) && await D.require('io/datapackage').sniff(file)) return D.require('io/datapackage');
       // A ZIP of other files is read file by file (sortFiles); asked for as one file, it says so.
       if (!forced && await zipKind(file) === 'unknown') throw new Error(D.t('import.err.zip.many', { name: file.name }));

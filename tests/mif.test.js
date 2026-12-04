@@ -5,7 +5,7 @@
  * WindowsLatin1 text: a point, a line, a polyline, a polyline of two sections, a region with a hole, a region of two islands, an
  * object without geometry, a text and a rectangle, with their style lines, and a MID with quotes, an empty value and a date. The
  * coordinate systems MapInfo writes for SWEREF 99, RT 90, UTM, WGS 84 and Web Mercator; an unknown one is asked. A MIF without its
- * MID, a pair that does not match and MapInfo's binary TAB are refused with a message.
+ * MID, a pair that does not match and a MapInfo table of no kind are refused with a message (tables: mitab.test.js).
  */
 (function () {
   'use strict';
@@ -144,12 +144,12 @@ Rect 674000 6580000 674010 6580010
     return 'ok';
   });
 
-  test('mif: a MIF without its MID, a pair that does not match, an unknown object and MapInfo\'s TAB are refused with a message', async (assert) => {
+  test('mif: a MIF without its MID, a pair that does not match, an unknown object and a TAB of no kind are refused with a message', async (assert) => {
     const refused = async (files) => { try { await importer.preview(mif.bundle(files)[0], {}); return ''; } catch (err) { return err.message; } };
     assert.equal(await refused([new File([latin1(MIF)], 'ensam.mif')]), t('import.err.mif.nomid', { name: 'ensam.mid' }));
     assert.equal(await refused([new File([latin1(MIF)], 'kort.mif'), new File(['1,"a",0,\n'], 'kort.mid')]), t('import.err.mif.count', { objects: 9, rows: 1 }));
     assert.equal(await refused([new File(['Version 300\nColumns 0\nData\nSpline 3\n'], 'fel.mif')]), t('import.err.mif.object', { object: 'Spline', line: 4 }));
-    assert.equal(await refused([new File(['!table\n!version 300\n!charset WindowsLatin1\n\nDefinition Table\n'], 'karta.tab')]), t('import.err.mapinfo.tab'));
+    assert.equal(await refused([new File(['!table\n!version 300\n!charset WindowsLatin1\n\nDefinition Table\n'], 'karta.tab')]), t('import.err.mapinfo.tab.type', { type: '?' }), 'MapInfo tables are read (mitab.test.js); one of no kind is not');
     const before = mif.limits.maxBytes;
     try {
       mif.limits.maxBytes = 1024;
