@@ -203,6 +203,8 @@
       { labelKey: 'snippet.group.py', code: 'per_lan = (df.groupby("lan", as_index=False)\n    .agg(folkmangd=("folkmangd", "sum"), kommuner=("kommun", "count"))\n    .sort_values("folkmangd", ascending=False))\nper_lan' },
       { labelKey: 'snippet.bar.py', code: 'import matplotlib.pyplot as plt\nper_lan = df.groupby("lan")["folkmangd"].sum().sort_values()\nfig, ax = plt.subplots()\nax.barh(per_lan.index, per_lan / 1000, color=dm_palette()[0])\nax.set_title("Folkmängd per län 2024")\nax.set_xlabel("Tusental")' },
       { labelKey: 'snippet.write', code: 'resultat = df[df["folkmangd"] > 100000]\ndm_write(resultat, "Stora kommuner")' },
+      /** A longer script, an asset of its own: ifc-model-ops's reference house built with dm_changeset (fas 1 d). */
+      { labelKey: 'snippet.provhuset', asset: 'python/examples/provhuset.py' },
     ],
   }));
 })();

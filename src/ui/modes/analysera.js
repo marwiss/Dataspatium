@@ -677,7 +677,7 @@
           { label: t(lang === 'r' ? 'analysera.session.packages' : 'python.session.packages'), value: packageCount ? String(packageCount) : '–' },
         ];
         const fns = ['dm_list', 'dm_read', 'dm_write', 'theme'].map((k) => h('li', { class: 'dm-small', text: t(text.fn + k) }));
-        const snippets = h('div', { class: 'dm-list' }, (presets[text.snippets] || []).map((sn) => h('button', { type: 'button', class: 'dm-list-item', onclick: () => insertCode(lang, sn.code + '\n') }, ui.icon('braces', 14), h('span', { class: 'dm-list-main' }, h('span', { class: 'dm-truncate', text: t(sn.labelKey) })))));
+        const snippets = h('div', { class: 'dm-list' }, (presets[text.snippets] || []).map((sn) => h('button', { type: 'button', class: 'dm-list-item', 'data-snippet': sn.labelKey, onclick: () => (sn.asset ? D.assets.loadText(sn.asset).then((code) => insertCode(lang, code)).catch((err) => shell.log(String((err && err.message) || err), 'error')) : insertCode(lang, sn.code + '\n')) }, ui.icon('braces', 14), h('span', { class: 'dm-list-main' }, h('span', { class: 'dm-truncate', text: t(sn.labelKey) })))));
         replace(slots.right,
           h('h4', { text: t(text.session) }), kv,
           bridge.state === 'error' && bridge.error ? h('p', { class: 'dm-error dm-small', text: bridge.error }) : null,

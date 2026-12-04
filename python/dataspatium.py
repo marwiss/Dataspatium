@@ -33,7 +33,7 @@ from ifc_model_ops import (
     _QTO_NAMES, _topo_axis, _topo_cross, _topo_curtain, _topo_curve, _topo_elevation, _topo_facing, _topo_footprint, _topo_north,
     _topo_outward, _topo_pairs, _topo_plan, _topo_point, _topo_settings, _topo_snap, _topo_thickness, CS_COMPOUND_RH2000,
     CS_RH2000, CS_SWEREF_ZONES, DEPRECATED_VALUES, IFC_NEW_SCHEMAS, STEP_ID_GUARD, TOPOLOGY_MAX_WALLS, TOPOLOGY_MIN_ROOM,
-    TOPOLOGY_MIN_WIDTH, ModelOpsError,
+    TOPOLOGY_MIN_WIDTH, ModelOpsError, FACT_CLASSES, facts, new_model,
 )
 
 __all__ = ["dm_list", "dm_read", "dm_read_nodes", "dm_read_edges", "dm_read_properties", "dm_read_quantities", "dm_write", "dm_find", "dm_index", "dm_value_labels", "dm_palette",

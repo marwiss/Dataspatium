@@ -1341,6 +1341,7 @@
     'snippet.group': 'Group with dplyr',
     'snippet.bar': 'Bar chart with ggplot2',
     'snippet.write': 'Send a result to the app',
+    'snippet.provhuset': 'Example: Provhuset with dm_changeset',
     'preset.befolkning.name': 'Population per municipality 2024 (Sweden)',
     'preset.befolkning.description': 'Population on 31 December 2024 and land area on 1 January 2025 in square kilometres for Sweden\'s 290 municipalities, with municipality code, county and county code. The column names are Swedish.',
     'preset.lomma-op.name': 'Comprehensive plan Lomma 2020 (Sweden)',

@@ -336,6 +336,32 @@
     return `${out.changes.length} changes`;
   }, 900000);
 
+  test('ifcopenshell: the wheel builds Provhuset, ifc-model-ops\'s reference house, from its steps and gives the case\'s facts on this IfcOpenShell (fas 1 d)', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them, about 13 MB more for IfcOpenShell)';
+    const conformance = D.require('tests/fixtures/conformance');
+    const house = await conformance.provhuset();
+    await bridge.start();
+    await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
+    await bridge.engine.writeFile('/tmp/provhuset.json', new TextEncoder().encode(JSON.stringify(house)).buffer);
+    // The wheel's change set, the one the app previews and approves with, on the core's new model.
+    const res = await bridge.run([
+      'import json, ifcopenshell',
+      'import dataspatium, ifc_model_ops',
+      'case = json.load(open("/tmp/provhuset.json", encoding="utf-8"))',
+      'model = ifc_model_ops.new_model(**case["base"])',
+      'cs = dataspatium._ChangeSet(model)',
+      'cs.apply(case["steps"])',
+      'print(json.dumps({"errors": cs.findings()[1], "version": ifcopenshell.version, "facts": ifc_model_ops.facts(model)}))',
+    ].join('\n'));
+    const lines = stdoutOf(res).trim().split('\n');
+    let out = null;
+    try { out = JSON.parse(lines[lines.length - 1]); } catch (_e) { throw new Error('no facts printed: ' + JSON.stringify(res.entries.map((e) => (e.text || '').slice(0, 400)))); }
+    assert.equal(out.errors, 0, 'no schema errors');
+    const diff = conformance.differences(house.facts, out.facts);
+    assert.deepEqual(diff.slice(0, 12), [], `the facts of IfcOpenShell ${out.version} against those written with ${house.made_with.ifcopenshell}`);
+    return `IfcOpenShell ${out.version}; ${house.steps.length} steps; facts written with ${house.made_with.ifcopenshell}`;
+  }, 900000);
+
   test('ifcopenshell: cleanup', async () => {
     for (const id of created) await datasets.remove(id).catch(() => {});
     return 'ok';

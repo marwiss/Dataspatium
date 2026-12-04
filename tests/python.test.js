@@ -109,7 +109,7 @@
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
     assert.equal(Array.from(digest).map((b) => b.toString(16).padStart(2, '0')).join(''), CORE.sha256, 'the SHA-256 of the copied file');
     assert.ok(text.includes(`__version__ = "${CORE.version}"`) && text.includes('FORM = "dataspatium-tools/1"'), 'ifc-model-ops ' + CORE.version);
-    assert.equal(CORE.commit, 'e4ac3be4d831d19f2230e1277387709e2344d993');
+    assert.equal(CORE.commit, '4fd3508b8b493933abaebbf81e686ddef59d6b23');
     const wheel = await D.assets.loadText('python/dataspatium.py');
     assert.ok(wheel.includes('from ifc_model_ops import (') && wheel.includes('class _ChangeSet(_CoreChangeSet):') && !wheel.includes('def op_create_wall'), 'the helper imports the core and keeps none of it');
     return 'ok';
@@ -367,6 +367,30 @@
       assert.deepEqual(panel.addSteps(entry.changeset.steps), { added: 2, refused: null }, 'the write tools take Python\'s steps as the AI\'s');
       assert.deepEqual(panel.state.changeset.ops.map((op) => op.tool), ['create_wall', 'create_opening']);
       assert.equal(panel.state.changeset.ops[1].wall_id, 'new-1');
+    } finally { panel.destroy(); }
+  }, 120000);
+
+  test('python: the snippet Provhuset with dm_changeset makes the calls of ifc-model-ops\'s reference house, which the AI panel takes as the case\'s steps (fas 1 d)', async (assert) => {
+    if (!real) return 'skipped: Pyodide not started in this run';
+    const conformance = D.require('tests/fixtures/conformance');
+    const house = await conformance.provhuset();
+    const snippet = D.require('presets').pythonSnippets.find((s) => s.labelKey === 'snippet.provhuset');
+    assert.ok(snippet && snippet.asset, 'the snippet is offered in the console');
+    const model = await importer.run(D.require('tests/fixtures/ifc').ifcFile(), { format: 'model' }, null, 'Provhuset');
+    created.push(model.id);
+    const res = await bridge.run(await D.assets.loadText(snippet.asset));
+    const entry = res.entries.find((e) => e.kind === 'changeset');
+    assert.ok(entry, 'a change set: ' + JSON.stringify(res.entries.map((e) => e.kind + ':' + (e.text || '').slice(0, 300))));
+    assert.equal(entry.changeset.dataset, model.id);
+    const calls = entry.changeset.steps.map((s) => [s.tool, s.args]);
+    assert.equal(calls.length, house.calls.length);
+    for (const [i, call] of house.calls.entries()) assert.deepEqual(conformance.canon(calls[i]), conformance.canon(call), `call ${i + 1} (${call[0]})`);
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: () => {} } }, { datasetId: model.id, mode: 'change', preview: () => {} });
+    try {
+      assert.deepEqual(panel.addSteps(entry.changeset.steps), { added: house.steps.length, refused: null });
+      const ops = D.require('ai/write-tools').toWheel(panel.state.changeset);
+      for (const [i, step] of house.steps.entries()) assert.deepEqual(conformance.canon(ops[i]), conformance.canon(step), `step ${i + 1} (${step.tool})`);
     } finally { panel.destroy(); }
   }, 120000);
 

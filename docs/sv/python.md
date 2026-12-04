@@ -78,6 +78,9 @@ AI-verktygets argument med namn, till exempel `cs.create_wall(storey="Plan 1", s
   Rätta koden och kör den igen.
 - Ett ändringsset rymmer högst 200 steg.
 - Python ändrar aldrig datamängden själv, och IfcOpenShell behövs inte förrän stegen förhandsvisas.
+- Kodsnutten *Exempel: Provhuset med dm_changeset* i konsolens inspektör bygger Provhuset, referenshuset i ifc-model-ops: två
+  våningar med väggtyper, bjälklag, sadeltak, dörrar, fönster, rum, klassifikation och platsen i SWEREF 99 TM. Skapa först en tom
+  byggnadsmodell som heter Provhuset. Appens prov håller samma steg mot referenshusets fakta.
 
 ```python
 cs = dm_changeset("Huset")

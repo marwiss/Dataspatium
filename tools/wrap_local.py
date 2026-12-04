@@ -24,6 +24,10 @@ LOCAL_FILES = [
     # ifc-model-ops's core, copied unchanged from its repository (python/ifc-model-ops/LICENSE); data/python-bridge writes it beside
     # dataspatium.py, which imports it.
     "python/ifc-model-ops/ifc_model_ops.py",
+    # Its first conformance case, Provhuset, the reference house, which the tests hold the write tools and the wheel to.
+    "python/ifc-model-ops/conformance/provhuset.json",
+    # Provhuset as a script with dm_changeset, a snippet of Analysera's Python console (presets pythonSnippets).
+    "python/examples/provhuset.py",
     # IFC Three-Way Merge (formerly IfcMerge), copied unchanged from its repository (presets/ifc3way/LICENSE); data/ifc-merge runs it in
     # a worker.
     "presets/ifc3way/ifc3way.js",

@@ -79,6 +79,9 @@ takes its AI tool's arguments by name, for example `cs.create_wall(storey="Plan 
   why. Correct the code and run it again.
 - A change set holds at most 200 steps.
 - Python never changes the dataset itself, and IfcOpenShell is not needed until the steps are previewed.
+- The snippet *Example: Provhuset with dm_changeset* in the console's inspector builds Provhuset, the reference house of
+  ifc-model-ops: two storeys with wall types, slabs, a gable roof, doors, windows, rooms, classification and the site in SWEREF 99
+  TM. Make an empty building model named Provhuset first. The app's tests hold the same steps to the reference house's facts.
 
 ```python
 cs = dm_changeset("House")

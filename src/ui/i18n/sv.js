@@ -1363,6 +1363,7 @@
     'snippet.group': 'Gruppera med dplyr',
     'snippet.bar': 'Stapeldiagram med ggplot2',
     'snippet.write': 'Skicka resultat till appen',
+    'snippet.provhuset': 'Exempel: Provhuset med dm_changeset',
     'preset.befolkning.name': 'Befolkning per kommun 2024',
     'preset.befolkning.description': 'Folkmängd 31 december 2024 och landareal 1 januari 2025 i kvadratkilometer för Sveriges 290 kommuner, med kommunkod, län och länskod.',
     'preset.lomma-op.name': 'Översiktsplan Lomma 2020',
