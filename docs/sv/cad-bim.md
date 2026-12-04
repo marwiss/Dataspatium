@@ -1116,13 +1116,14 @@ godkänns eller föreslås för servern på samma sätt; ett ändringsset kan bl
 *modellera*, inte rita, eftersom en byggnadsmodell är information lika mycket som geometri.
 
 - **Vägg**: klicka där väggen börjar och där den slutar. Nästa vägg börjar där den förra slutade, och Esc eller *Klar* avslutar
-  kedjan. Tjocklek och höjd anges bland verktygen, och väggen hamnar på den valda våningen. Har ändringssetet en väggtyp (`define_type`)
-  kan den väljas under *Väggtyp*; då får väggen typen och tjockleken från typens skikt.
+  kedjan. Tjocklek och höjd anges bland verktygen, och väggen hamnar på den valda våningen.
 - **Bjälklag**: klicka hörnen i tur och ordning och sist på det första igen. Då blir bjälklaget ett steg med konturen och tjockleken
   som anges bland verktygen. Esc eller *Klar* kastar en kontur som inte är sluten.
 - **Dörr** och **Fönster**: klicka på en vägg i planen (*Vy*), en vägg i modellen eller en som ändringssetet ritar. Hålet centreras på
   klicket längs väggen, på rutnätet och inom väggen, med bredd, höjd och bröstning som anges bland verktygen (dörr 0,9 × 2,1 m,
   fönster 1,2 × 1,2 m med 0,9 m bröstning). I 3D-vyn finns inga väggaxlar, så där ber verktyget om planen.
+- **Typ** (för Vägg, Bjälklag, Dörr och Fönster): har ändringssetet typer av verktygets slag (`define_type`) kan en väljas. Väggen
+  och bjälklaget får då typen och tjockleken från typens skikt, och dörren och fönstret typen och dess bredd och höjd.
 - **Klassificering** (för Vägg, Bjälklag, Dörr och Fönster): system, kod och klass, till exempel CoClass, NB och
   Ytterväggskonstruktion. Varje element som skapas får då klassen i ett eget steg direkt efter (`set_classification`), med IFC:s egen
   klassificering och ingen egen egenskap, och *Ångra steg* tar tillbaka båda. Raden under verktygen säger vilken IFC-klass verktyget

@@ -227,7 +227,7 @@
     } finally { bar.destroy(); bar.el.remove(); }
   }, 30000);
 
-  test('model tools: Väggtyp from the change set\'s types, Bjälklag by its corners, and Dörr and Fönster by a click on a wall (phase 2 e)', async (assert) => {
+  test('model tools: Typ from the change set\'s types, Bjälklag by its corners, and Dörr and Fönster by a click on a wall (phase 2 e)', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
     const tools = D.require('ui/bearbeta/model-tools');
     const writeTools = D.require('ai/write-tools');
@@ -247,11 +247,11 @@
     const esc = () => bar.tool.key({ key: 'Escape', preventDefault() {} });
     try {
       bar.use('wall');
-      assert.ok(!q('[data-model-tools-type]'), 'no Väggtyp while the change set defines no wall type');
+      assert.ok(!q('[data-model-tools-type]'), 'no Typ while the change set defines no wall type');
       writeTools.call(cs, 'define_type', { kind: 'wall', name: 'YV-01', layers: [{ material: 'Betong', thickness: 0.24 }] });
       bar.render();
       const select = /** @type {any} */ (q('[data-model-tools-type]'));
-      assert.ok(select && q('[data-model-tools-thickness]'), 'Väggtyp offers it, and the thickness is the tool’s own until a type is chosen');
+      assert.ok(select && q('[data-model-tools-thickness]'), 'Typ offers it, and the thickness is the tool’s own until a type is chosen');
       select.value = 'new-1'; select.dispatchEvent(new Event('change'));
       assert.ok(!q('[data-model-tools-thickness]'), 'with a type the layers give the thickness');
       bar.tool.click(100, 0, {}); bar.tool.click(100, 40, {});
@@ -320,6 +320,60 @@
       field('name', '');
       bar.tool.click(40, 0, {});
       assert.deepEqual(cs.ops.map((op) => op.tool), ['create_wall'], 'without a class there is no classification step');
+    } finally { bar.destroy(); bar.el.remove(); }
+  }, 30000);
+
+  test('model tools: Provhuset’s ground floor modelled with the mouse alone gives the script’s walls, slab, doors and windows (phase 2, done when)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const tools = D.require('ui/bearbeta/model-tools');
+    const writeTools = D.require('ai/write-tools');
+    const house = await D.require('tests/fixtures/conformance').provhuset();
+    const cs = writeTools.create('provhus-mus');
+    // The script's storeys, grid and types: the tools model with the change set's types.
+    for (const [name, args] of house.calls.slice(0, 4)) assert.ok(!writeTools.call(cs, name, JSON.parse(JSON.stringify(args))).error, name);
+    // The plan from above, a pixel a centimetre; a click on a wall finds the change set's wall by its axis, as the plan's draft does.
+    const onSegment = (p, a, b) => { const l2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2; const k = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / l2)); return Math.hypot(a[0] + k * (b[0] - a[0]) - p[0], a[1] + k * (b[1] - a[1]) - p[1]) < 0.05; };
+    const draftAt = (x, y) => { const w = cs.ops.find((op) => op.tool === 'create_wall' && op.storey === 'Plan 1' && onSegment([x / 100, y / 100], op.start, op.end)); return w ? { ref: w.ref, pts: [w.start, w.end] } : null; };
+    const view = { tool: null, rayIfc: (x, y) => ({ origin: [x / 100, y / 100, 100], direction: [0, 0, -1] }), pickAt: () => null, axisOf: () => null, draftAt, snapNear: () => null, cornerNear: () => null, select() {}, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    const storeys = [{ name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 } }, { name: 'Plan 2', elevation: 3, frame: { origin: [0, 0, 3], angle: 0 } }];
+    const types = () => cs.ops.filter((op) => op.tool === 'define_type').map((op) => ({ ref: op.ref, kind: op.kind, name: op.name, width: op.width || null }));
+    const bar = tools.create({ handle: () => view, storeys: () => storeys, add: (name, args) => writeTools.call(cs, name, args), types });
+    document.body.appendChild(bar.el);
+    const q = (sel) => /** @type {any} */ (bar.el.querySelector(sel));
+    const set = (sel, v) => { const f = q(sel); f.value = String(v); f.dispatchEvent(new Event('change')); };
+    const click = (p) => bar.tool.click(p[0] * 100, p[1] * 100, {});
+    const esc = () => bar.tool.key({ key: 'Escape', preventDefault() {} });
+    try {
+      bar.use('wall');
+      set('[data-model-tools-type]', 'new-1'); set('[data-model-tools-height]', 2.75);
+      for (const p of [[0, 0], [10, 0], [10, 8], [0, 8], [0, 0]]) click(p);
+      esc();
+      set('[data-model-tools-type]', 'new-2');
+      click([6, 0]); click([6, 8]); esc();
+      bar.use('slab');
+      set('[data-model-tools-type]', 'new-3');
+      for (const p of [[0, 0], [10, 0], [10, 8], [0, 8], [0, 0]]) click(p);
+      bar.use('door');
+      set('[data-model-tools-opening="width"]', 1);
+      click([2.5, 0]);  // Entrance door, 2 m along the south wall
+      bar.use('window');
+      for (const p of [[7.6, 0], [10, 3.6], [7.4, 8], [2.6, 8], [0, 4.4]]) click(p);  // the windows S, E, N1, N2 and W
+      bar.use('door');
+      set('[data-model-tools-opening="width"]', 0.9);
+      click([6, 5.45]);  // Inner door 1, 5 m along the inner wall
+      const pick = (op, keys) => keys.map((k) => op[k]);
+      const mine = cs.ops.slice(4); const script = house.steps;
+      const walls = script.filter((op) => op.tool === 'create_wall' && op.storey === 'Plan 1');
+      const slab = script.find((op) => op.tool === 'create_slab' && op.storey === 'Plan 1');
+      const openings = script.filter((op) => op.tool === 'create_opening' && ['new-4', 'new-5', 'new-6', 'new-7', 'new-8'].includes(op.wall_id));
+      assert.deepEqual(mine.map((op) => op.tool), walls.map((op) => op.tool).concat(['create_slab'], openings.map((op) => op.tool)), 'five walls, a slab and seven openings');
+      const WALL = ['storey', 'start', 'end', 'thickness', 'height', 'type'];
+      assert.deepEqual(mine.slice(0, 5).map((op) => pick(op, WALL)), walls.map((op) => pick(op, WALL)), 'the walls, with their types and the layers’ thickness');
+      assert.deepEqual(pick(mine[5], ['storey', 'outline', 'thickness', 'type']), pick(slab, ['storey', 'outline', 'thickness', 'type']), 'the slab');
+      const OPENING = ['wall_id', 'offset', 'width', 'height', 'sill', 'fill'];
+      assert.deepEqual(mine.slice(6).map((op) => pick(op, OPENING)), openings.map((op) => pick(op, OPENING)), 'the doors and windows, in their walls by their refs');
+      // What the script says besides is information the inspector gives in phase 3: names, load-bearing, status and partition.
+      return `${mine.length} steps as the script’s, but for ${Array.from(new Set(walls.flatMap((op) => Object.keys(op).filter((k) => !WALL.includes(k) && k !== 'tool' && k !== 'ref')))).join(', ')}`;
     } finally { bar.destroy(); bar.el.remove(); }
   }, 30000);
 

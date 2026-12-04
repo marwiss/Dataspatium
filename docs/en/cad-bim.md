@@ -1154,13 +1154,15 @@ approved or proposed to the server the same way; one change set can mix steps ma
 *model*, not draw, since a building model is information as much as geometry.
 
 - **Wall**: click where the wall starts and where it ends. The next wall starts where the last one ended, and Esc or *Done* ends the
-  chain. Thickness and height are set among the tools, and the wall goes on the chosen storey. When the change set has a wall type
-  (`define_type`) it can be chosen under *Wall type*; the wall then gets the type and its thickness from the type's layers.
+  chain. Thickness and height are set among the tools, and the wall goes on the chosen storey.
 - **Slab**: click the corners in turn and last the first one again. The slab then becomes a step with the outline and the thickness
   set among the tools. Esc or *Done* discards an outline that is not closed.
 - **Door** and **Window**: click a wall in the plan (*View*), a wall of the model or one the change set draws. The opening is centred
   on the click along the wall, on the grid and within the wall, with the width, height and sill set among the tools (door
   0.9 × 2.1 m, window 1.2 × 1.2 m with a 0.9 m sill). The 3D view has no wall axes, so there the tool asks for the plan.
+- **Type** (for Wall, Slab, Door and Window): when the change set has types of the tool's kind (`define_type`), one can be chosen.
+  The wall and the slab then get the type and their thickness from the type's layers, and the door and the window the type and its
+  width and height.
 - **Classification** (for Wall, Slab, Door and Window): system, code and class, for example CoClass, NB and external wall
   construction. Each element created then gets the class in a step of its own right after (`set_classification`), with IFC's own
   classification and no property of its own, and *Undo step* takes both back. The line under the tools says which IFC class the tool

@@ -254,7 +254,7 @@
           else if (ai.state && ai.state.mode !== 'change' && ai.state.mode !== 'build') ai.setMode('change');
           modelTools = D.require('ui/bearbeta/model-tools').create({ handle: () => plan || handle, storeys: () => facts().storeys || [], add: (name, args) => (ai ? ai.add(name, args) : { error: t('model.edit.noai') }),
             onStorey: (name) => { if (s.plan && name !== s.plan) showPlan(name); },
-            types: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []).filter((op) => op.tool === 'define_type').map((op) => ({ ref: op.ref, kind: op.kind, name: op.name || null })) });
+            types: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []).filter((op) => op.tool === 'define_type').map((op) => ({ ref: op.ref, kind: op.kind, name: op.name || null, width: op.width || null })) });
           if (s.plan) modelTools.setStorey(s.plan);
           modelTools.attach();
           renderInspector();
