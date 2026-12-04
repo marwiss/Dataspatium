@@ -284,11 +284,13 @@
         }
         /**
          * The flows that run at start (data/flows runOnStart). Their group loads only when a flow is marked so: data/flows keeps each
-         * flow as the setting `flow:<id>`, read here without the group.
+         * flow as the setting `flow:<id>`, read here without the group. They run once a session; `force` runs them again, as a new
+         * start would (a test after the shell's own call).
+         * @param {{force?: boolean}} [options]
          */
-        async flowsOnStart() {
+        async flowsOnStart(options = {}) {
           if (!D.groups.loaded('flows') && !(await idb.listSettings('flow:')).some((r) => r && r.value && r.value.onStart)) return;
-          await D.ensure(['flows'], () => D.require('data/flows').runOnStart({ onSkip: (flow, reasons) => this.log(t('flows.start.skipped', { name: flow.name, reason: reasons.join('; ') }) + ' ' + t('flows.start.hint'), 'info') }));
+          await D.ensure(['flows'], () => D.require('data/flows').runOnStart({ force: !!options.force, onSkip: (flow, reasons) => this.log(t('flows.start.skipped', { name: flow.name, reason: reasons.join('; ') }) + ' ' + t('flows.start.hint'), 'info') }));
         }
         /** The flows' question to the person (the step ask, F34 a; a test may put its own answerer in place) and their status bar. */
         wireFlows() {

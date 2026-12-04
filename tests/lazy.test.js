@@ -157,7 +157,9 @@
       const flow = { id: 'lat_start', name: 'Lat vid start', description: '', onStart: true, continueOnError: false, steps: [], lastRun: null, history: [] };
       await idb.setSetting('flow:' + flow.id, flow);
       try {
-        await shell.flowsOnStart();
+        // The flows at start run once a session, and the shell's own call 1.5 s after the start has used that turn when an earlier
+        // case had loaded the group by then (Firefox, LD-133), so the case runs them as a new start would.
+        await shell.flowsOnStart({ force: true });
         const stored = await idb.getSetting('flow:' + flow.id, null);
         assert.ok(stored && stored.lastRun, 'the flow ran: ' + JSON.stringify(stored && stored.lastRun));
         assert.ok(Array.from(root.querySelectorAll('.dm-log li')).some((li) => li.textContent.includes(flow.name)), 'the shell logged it');
