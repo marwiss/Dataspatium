@@ -1185,6 +1185,32 @@ lämnar som det är ändras inte.
 *Lägg i Ändringar* lägger stegen i ändringssetet och stänger rutan; där förhandsvisar och godkänner du dem som andra steg. Avvisar
 skrivverktygen ett av stegen läggs inget av dem in, och rutan säger varför.
 
+### Placera på kartan
+
+*Placera på kartan* i modellens verktygsrad ger modellen dess läge på kartan, utan AI. Rutan i inspektören visar först vad modellen
+har: en kartkonvertering till ett koordinatsystem (LoGeoRef 50), bara platsens latitud och longitud (LoGeoRef 20) eller inget, och
+det som är fel:
+
+- konverteringen finns inte i alla överordnade sammanhang eller har olika värden (GRF001);
+- Scale ser ut som projektionens skalfaktor, till exempel 0,9996, eller är inte filens längdenhet i meter;
+- byggnadens mitt ligger mer än en kilometer från modellens origo. Praxi lägger byggnaden nära origo och låter
+  kartkonverteringen ge läget.
+
+Välj **Koordinatsystem** (SWEREF 99 TM, de tolv lokala zonerna, RT 90, UTM-zonerna, ETRS-TM35FIN eller ISN93) och klicka på kartan
+där modellens origo ska ligga, eller skriv **Öst** och **Norr**. **Höjd** är höjden för modellens nollnivå i höjdsystemet, RH 2000
+för SWEREF 99. **Vridning** är vinkeln från gridöst till modellens X-axel, moturs; **Bäring** är samma sak sedd som projektnorrs
+riktning medurs från gridnorr. Under fälten står hur långt projektnorr pekar från gridnorr och från sant norr, och
+meridiankonvergensen, alltså hur långt gridnorr ligger från sant norr där origo är. Kartan visar modellens utbredning som en ruta
+på platsen; en bakgrundskarta hämtas först när du väljer en och har gett samtycke.
+
+**Inpassning** räknar vridningen och origo ur två eller fler punkter: modellens koordinater och samma punkter inmätta i
+koordinatsystemet. Appen anpassar med minsta kvadrat, med skalan hållen vid 1, och visar varje punkts restfel, deras kvadratiska
+medel och den skala en fri anpassning skulle ge; en skala långt från 1 betyder en felaktig punkt eller olika enheter. *Använd*
+fyller i origo och vridning.
+
+*Lägg i Ändringar* lägger steget `set_site`: platsens latitud och longitud vid origo och kartkonverteringen till systemet, i alla
+sammanhang och med Scale som filens längdenhet. Där förhandsvisar och godkänner du det som andra steg.
+
 ### Våningen i plan
 
 *Vy* i modellens verktygsrad visar modellen i 3D eller en våning i plan. Planen visar väggarnas axlar och elementens konturer i

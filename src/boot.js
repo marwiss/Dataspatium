@@ -660,6 +660,8 @@
       'src/data/plan-check.js',
       'src/ui/kinds/photo-place.js',
       'src/ui/kinds/plan-check-card.js',
+      'src/data/georef.js',
+      'src/ui/bearbeta/place-map.js',
       'src/ui/modes/kontrollera.js',
     ] },
     { name: 'analysera', needs: ['bearbeta', 'engines'], scripts: [

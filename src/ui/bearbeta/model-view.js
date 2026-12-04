@@ -54,6 +54,8 @@
       /** The modelling tools (ui/bearbeta/model-tools), when open: their steps go to the session's change set. */ let modelTools = null;
       /** Ändra of the chosen element in the inspector (ui/bearbeta/element-edit, phase 3 a), when open: its steps go there too. */ let editor = null;
       const closeEditor = () => { if (editor) { editor.destroy(); editor = null; } };
+      /** Placera på kartan (ui/bearbeta/place-map, phase 3 c), when open: its step set_site goes into Ändringar. */ let placing = null;
+      const closePlacing = () => { if (placing) { placing.destroy(); placing = null; } };
       const closeModelTools = () => { if (modelTools) { modelTools.destroy(); modelTools = null; } };
       const closeSession = () => { if (ai) { ai.destroy(); ai = null; } aiShown = false; };
       /** The session, made when first needed in the mode given and with the brief given; one that exists keeps its mode. */
@@ -87,7 +89,7 @@
         if (handle) { handle.destroy(); handle = null; }
         if (plan) { plan.destroy(); plan = null; }
         if (removeDrag) { removeDrag(); removeDrag = null; }
-        closeModelTools(); closeEditor(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; }
+        closeModelTools(); closeEditor(); closePlacing(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; }
         if (proposals) { proposals.destroy(); proposals = null; }
         if (unEdit) { unEdit(); unEdit = null; }
         slots = null; host = null; table = null; svgEl = null; barEl = null; planHost = null; navEl = null;
@@ -102,7 +104,7 @@
         slots = target;
         const my = ++seq;
         if (!unEdit) unEdit = editApps.subscribe((id) => { if (slots && ds && (id === ds.id || id === '*')) renderInspector(); });
-        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = { typ: '', vaning: '', lager: '', search: '' }; s.selected = null; s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.plan = ''; closeModelTools(); closeEditor(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
+        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = { typ: '', vaning: '', lager: '', search: '' }; s.selected = null; s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.plan = ''; closeModelTools(); closeEditor(); closePlacing(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
         ds = dataset;
         if (!proposals && !isDxf()) proposals = D.require('ui/bearbeta/proposals-card').create(ctx, ds);
         // Hantera asks for the issues of the model; the panel opens with the view.
@@ -181,6 +183,7 @@
               isDxf() || !bcfShown() ? null : ui.button({ label: t('issues.title'), icon: 'message-square', title: t('issues.button.hint'), 'data-model-issues-toggle': '', onClick: toggleIssues }),
               isDxf() ? null : ui.button({ label: t('ai.button'), icon: 'cpu', title: t('ai.button.hint'), 'data-model-ai-toggle': '', onClick: toggleAi }),
               isDxf() ? null : ui.button({ label: t('model.edit.button'), icon: 'ruler', title: t('model.edit.button.hint'), 'data-model-tools-toggle': '', onClick: toggleModelTools }),
+              isDxf() ? null : ui.button({ label: t('place.button'), icon: 'map-pin', title: t('place.button.hint'), 'data-model-place-toggle': '', onClick: togglePlacing }),
               isDxf() ? null : ui.button({ label: t('compare.button'), icon: 'history', title: t('compare.button.hint'), 'data-model-compare-toggle': '', onClick: toggleCompare }),
               isDxf() ? null : ui.button({ label: t('controlplan.new'), icon: 'square-check', title: t('controlplan.new.hint'), 'data-model-control-point': '', onClick: () => newControlPoint().catch((err) => shell.log(String((err && err.message) || err), 'error')) }),
               selects, search,
@@ -295,6 +298,23 @@
           editor = D.require('ui/bearbeta/element-edit').create({ datasetId: ds.id, element: { id: Number(e.id), typ: e.typ, namn: e.namn || null },
             add: (name, args) => session('change').add(name, args),
             onDone: () => { closeEditor(); renderInspector(); } });
+          renderInspector();
+        }).catch((err) => ctx.shell.partFailed(err));
+      }
+      /**
+       * Placera på kartan (phase 3 c): the model's place given in the inspector, read from the file's start and the 3D view's extent,
+       * and its step into Ändringar, which then shows; the panel closes when the step is in or when cancelled.
+       */
+      function togglePlacing() {
+        if (placing) { closePlacing(); dropSession(); renderInspector(); return; }
+        D.ensure(['ai', 'kontrollera'], () => {
+          if (!slots || !ds || placing) return;
+          const id = ds.id;
+          placing = D.require('ui/bearbeta/place-map').create({ datasetId: id,
+            text: async () => { const file = await model.original(id); return file ? new TextDecoder('latin1').decode(file.bytes.subarray(0, 4 * 1024 * 1024)) : ''; },
+            bounds: () => (handle ? handle.boundsIfc(null) : null),
+            add: (name, args) => session('change').add(name, args),
+            onDone: () => { closePlacing(); dropSession(); renderInspector(); } });
           renderInspector();
         }).catch((err) => ctx.shell.partFailed(err));
       }
@@ -798,6 +818,7 @@
         if (ai && aiShown) parts.unshift(ai.el);
         if (modelTools && !isDxf()) parts.unshift(modelTools.el);
         if (compare) parts.unshift(compare.el);
+        if (placing && !isDxf()) parts.unshift(placing.el);
         if (issues) parts.unshift(issues.el);
         if (selected) {
           parts.push(...(isDxf() ? dxfSelected(selected) : await ifcSelected(selected)));

@@ -1226,6 +1226,33 @@ leave as it is does not change.
 *Add to Changes* puts the steps in the change set and closes the box; there you preview and approve them as other steps. If the write
 tools refuse one of the steps, none of them is put in, and the box says why.
 
+### Placing on the map
+
+*Place on the map* in the model's toolbar gives the model its place on the map, without the AI. The box in the inspector first
+shows what the model has: a map conversion to a coordinate system (LoGeoRef 50), only the latitude and longitude of its site
+(LoGeoRef 20) or nothing, and what is wrong:
+
+- the conversion is not in every parent context or has different values (GRF001);
+- Scale looks like the scale factor of the projection, such as 0.9996, or is not the length unit of the file in metres;
+- the middle of the building lies more than a kilometre from the origin of the model. Praxi puts the building near the origin and
+  lets the map conversion give the place.
+
+Choose the **Coordinate system** (SWEREF 99 TM, the twelve local zones, RT 90, the UTM zones, ETRS-TM35FIN or ISN93) and click on
+the map where the origin of the model is to lie, or type the **Eastings** and **Northings**. **Height** is the height of the zero
+level of the model in the height system, RH 2000 for SWEREF 99. **Rotation** is the angle from grid east to the X axis of the
+model, counter-clockwise; **Bearing** is the same seen as the direction of project north clockwise from grid north. Under the
+fields stands how far project north points from grid north and from true north, and the meridian convergence: how far grid north
+lies from true north where the origin is. The map shows the extent of the model as a box at the place; a background map is fetched
+only when you choose one and have given your consent.
+
+**Fit to measured points** finds the rotation and the origin from two or more points: the coordinates of the model and the same
+points measured in the coordinate system. The app fits by least squares, with the scale held at 1, and shows the residual of each
+point, their root mean square and the scale a free fit would give; a scale far from 1 means a wrong point or different units.
+*Use* fills in the origin and the rotation.
+
+*Add to Changes* puts in the step `set_site`: the latitude and longitude of the site at the origin and the map conversion to the
+system, in every context and with Scale as the length unit of the file. There you preview and approve it as other steps.
+
 ### The storey in plan
 
 *View* in the model's toolbar shows the model in 3D or a storey in plan. The plan shows the walls' axes and the elements' outlines in

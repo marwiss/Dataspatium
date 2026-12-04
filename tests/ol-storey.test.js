@@ -261,6 +261,17 @@
         await waitFor(() => !root.querySelector('[data-element-edit]'), 5000, 'the editor closes');
         assert.ok(root.querySelector('[data-changes-panel]').textContent.includes('Yttervägg söder'), 'the step names the new name');
       } finally { ifcOps.editInfoOf = realEdit; }
+      // Placera på kartan (phase 3 c): the model has no place, and the origin typed in is a step set_site in the same card.
+      root.querySelector('[data-model-place-toggle]').querySelector('button').click();
+      await waitFor(() => root.querySelector('[data-place-map] [data-place-map-check="none"]'), 30000, 'the panel with its check');
+      for (const [key, value] of [['eastings', '154000'], ['northings', '6580822']]) {
+        const field = /** @type {any} */ (root.querySelector(`[data-place-map-field="${key}"]`));
+        field.value = value; field.dispatchEvent(new Event('input'));
+      }
+      root.querySelector('[data-place-map-add]').querySelector('button').click();
+      await waitFor(() => root.querySelectorAll('[data-changes-panel] [data-ai-changes] li').length === 3, 5000, 'the place in Ändringar');
+      await waitFor(() => !root.querySelector('[data-place-map]'), 5000, 'the panel closes');
+      assert.ok(root.querySelector('[data-changes-panel]').textContent.includes('EPSG:3006'), 'the step names the system');
       // Back to 3D: the plan goes, the 3D view and its buttons come back.
       sel.value = '';
       sel.dispatchEvent(new Event('change'));
