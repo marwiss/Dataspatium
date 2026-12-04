@@ -8717,6 +8717,7 @@
     'op.ifc_changeset': 'AI change',
     'op.ifc_changeset.note': 'The change set was applied with IfcOpenShell in Python (done in the app)',
     'op.ifc_changeset.changes': 'Changes (JSON)',
+    'op.ifc_changeset.changeset_id': 'Change set id',
     'op.ifc_changeset.provenance': 'Provenance',
     'opencde.err.code.version_conflict': 'The document has got a newer version on the server since this version was fetched. Fetch the newest version, redo the changes and publish again. {detail}',
     'kontrollera.empty': 'Try data against requirements',

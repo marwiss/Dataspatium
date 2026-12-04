@@ -1844,6 +1844,7 @@
     'ai.steps.added.one': '1 step from Python put in the change set. Preview and approve it here.',
     'ai.steps.refused': 'Step {step} from Python ({tool}) was not taken: {error}. None of the {n} steps were put in the change set; correct the code and run it again.',
     'ai.steps.refused.one': 'The step from Python ({tool}) was not taken: {error}. Correct the code and run it again.',
+    'op.ifc_changeset.changeset_id': 'Change set id',
     'plancheck.title': 'Check against the detailed plan',
     'plancheck.help': 'The building is checked against a detailed plan in the workspace: that it stands on kvartersmark and not on prickmark or a public place, that it is no higher than the plan allows and that the building area fits. The model is placed by its georeference (IfcMapConversion or IfcSite).',
     'plancheck.plan': 'Detailed plan',

@@ -8739,6 +8739,7 @@
     'op.ifc_changeset': 'AI-ändring',
     'op.ifc_changeset.note': 'Ändringssetet gjordes med IfcOpenShell i Python (görs i appen)',
     'op.ifc_changeset.changes': 'Ändringar (JSON)',
+    'op.ifc_changeset.changeset_id': 'Ändringssetets id',
     'op.ifc_changeset.provenance': 'Proveniens',
     'opencde.err.code.version_conflict': 'Dokumentet har fått en nyare version på servern sedan den här versionen hämtades. Hämta den nyaste versionen, gör om ändringarna och publicera igen. {detail}',
     'kontrollera.empty': 'Pröva data mot krav',
