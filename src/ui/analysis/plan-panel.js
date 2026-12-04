@@ -128,7 +128,7 @@
             const check = await checkOf(ds);
             const c = check.counts;
             list.push([t('plan.catalog.release'), check.release], [t('plan.state.ok'), i18n.formatNumber(c.ok || 0)], [t('plan.state.ersatt'), i18n.formatNumber(c.ersatt || 0)], [t('plan.state.upphord'), i18n.formatNumber(c.upphord || 0)], [t('plan.state.okand'), i18n.formatNumber(c.okand || 0)], [t('plan.state.saknas'), i18n.formatNumber(c.saknas || 0)]);
-            const areaTotal = plan.areasByUse(rows, 'detaljplan').reduce((sum, e) => sum + e.area, 0);
+            const areaTotal = plan.areasByUse(rows, 'detaljplan').total;
             if (areaTotal) list.push([t('plan.col.area_ha'), i18n.formatNumber(Math.round(areaTotal / 100) / 100)]);
           }
           return { columns: [col('falt'), col('varde')], rows: list.map(([k, v]) => [k, String(v)]), note: t('plan.tool.about.summary'), name: t('plan.summary.dataset', { name: ds.name }) };
@@ -152,7 +152,7 @@
           return {
             columns: [col(op ? 'innehallstyp' : 'beteckning'), col('formulering'), col('antal', 'integer'), col('area_m2', 'number'), col('area_ha', 'number'), col('andel_procent', 'number')],
             rows: areas.map((e) => [e.key, e.label, e.count, Math.round(e.area), Math.round(e.area / 100) / 100, Math.round(e.share * 1000) / 10]),
-            note: t('plan.areas.note', { n: i18n.formatNumber(areas.length), total: i18n.formatNumber(Math.round(areas.reduce((sum, e) => sum + e.area, 0) / 100) / 100) }), name: t('plan.areas.dataset', { name: ds.name }),
+            note: t('plan.areas.note', { n: i18n.formatNumber(areas.length), total: i18n.formatNumber(Math.round(areas.total / 100) / 100) }), name: t('plan.areas.dataset', { name: ds.name }),
           };
         }
         if (s.tool === 'catalog') {

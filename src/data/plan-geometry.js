@@ -5,7 +5,7 @@
  * the plan's rows as areas in the map's metric grid, the boundary lines of BFS 2020:6 (3.1–3.4) with their hierarchy, and the
  * designation blocks that a paper plan map keeps together (B-85). Pure logic; the drawing is viz/plan-symbols.
  *
- * An area is {id, part, kind, row, code, symbol, block, rings} where kind is 'plan' (the plan area), 'use' (användningsområde),
+ * An area is {id, part, kind, row, rows, code, symbol, block, rings} (`rows` the uses of a use area with several, else the row) where kind is 'plan' (the plan area), 'use' (användningsområde),
  * 'prop' (egenskapsområde or administrative area, with egenskapsgräns) or 'sec' (with sekundär egenskapsgräns), the rings are
  * closed and in the map's coordinates (metres), `symbol` a pattern (prick, kors, ring) and `block` the designation drawn on the map:
  * {big?: 'B', rows?: ['e₁ f₁'], height?: '+12,0'}. A row without a designation and without a pattern has no block: a provision
@@ -61,10 +61,132 @@
       if (v === null || !Number.isFinite(Number(v))) return '';
       return '+' + Number(v).toFixed(1).replace('.', ',');
     }
+    // ---- an area with several uses (BFS 2020:6 allmänt råd 2.5) ------------------------------------------------------------
+    /** A row's geometry as compared: its GeoJSON's type and coordinates as text (key order and spacing aside), or '' without one. */
+    function geometryKey(row) {
+      const g = geo.parseGeometry(row && row.geometri);
+      return g && g.type ? JSON.stringify({ type: g.type, coordinates: g.coordinates || null }) : '';
+    }
+    /**
+     * The area a row belongs to: the uses (objekttyp anvandning) with the same geometry are one use area with several uses, a
+     * combination such as BD (each use stays its own provision, a row of its own); every other row is an object of its own.
+     * @param {any} row @returns {string}
+     */
+    function areaKey(row) {
+      const g = row && row.objekttyp === 'anvandning' ? geometryKey(row) : '';
+      return g ? 'anvandning\u0000' + g : 'row\u0000' + String(row && (row.objektid || row._i));
+    }
+    /** The rows of the same area as `row` among `rows` (itself first when alone), in the plan's order. @param {any[]} rows @param {any} row */
+    function areaRows(rows, row) {
+      const k = areaKey(row);
+      const same = (rows || []).filter((r) => areaKey(r) === k);
+      return same.length ? same : [row];
+    }
+    /** The plan's rows by area, in the order of their first rows: [{key, rows}]. @param {any[]} rows */
+    function groupAreas(rows) {
+      const out = new Map();
+      for (const r of rows || []) { const k = areaKey(r); if (!out.has(k)) out.set(k, { key: k, rows: [] }); out.get(k).rows.push(r); }
+      return Array.from(out.values());
+    }
+    const known = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+    /** Whether a use is delimited vertically (BFS 2020:5 3 kap. 2 §): it has a lower or an upper height. @param {any} row */
+    const vertical = (row) => !!row && (known(row.underkant) || known(row.overkant));
+    /** The heights a provision holds between [lower, upper], the open sides infinite. @param {any} row @returns {number[]} */
+    const heightRange = (row) => [known(row.underkant) ? Number(row.underkant) : -Infinity, known(row.overkant) ? Number(row.overkant) : Infinity];
+    /** Whether two provisions' heights meet (a use up to +5 and one from +5 do not). @param {any} a @param {any} b */
+    function heightsMeet(a, b) {
+      const [a0, a1] = heightRange(a); const [b0, b1] = heightRange(b);
+      return a0 < b1 && b0 < a1;
+    }
+    /**
+     * The designation of a use area as the plan map writes it: its uses' designations in their order, each once, without a
+     * space ('B' and 'D' → 'BD'); a use delimited vertically in parentheses (BFS 2020:6 3.5: '(B)'). @param {any[]} rows
+     */
+    function combinedCode(rows) {
+      const seen = new Set(); let out = '';
+      for (const r of rows || []) {
+        const c = subscript(r.beteckning);
+        if (!c || seen.has(c)) continue;
+        seen.add(c);
+        out += vertical(r) ? '(' + c + ')' : c;
+      }
+      return out;
+    }
+
+    // ---- which uses a property provision applies to (BFS 2020:5 2 kap. 7 §) ------------------------------------------------
+    /** Metres within which a line or point on a use's border counts as on it. */
+    const BORDER = 0.05;
+    /** A row's geometry in SWEREF 99 TM: its polygons (rings), lines and points; null without one. @param {any} row */
+    function metric(row) {
+      const g = geo.parseGeometry(row && row.geometri);
+      if (!g) return null;
+      const p = (c) => geo.wgs84ToSweref(c[0], c[1]);
+      const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+      const lines = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+      const points = g.type === 'Point' ? [g.coordinates] : g.type === 'MultiPoint' ? g.coordinates : [];
+      return { polys: polys.map((rings) => rings.map((r) => r.map(p))), lines: lines.map((l) => l.map(p)), points: points.map(p) };
+    }
+    /** Inside one of the polygons by more than `margin` metres (a negative margin takes in the border). */
+    const within = (polys, x, y, margin) => polys.some((rings) => distance(x, y, rings) > margin);
+    /**
+     * Whether a provision's geometry lies in or overlaps a use's area: an area shares some of its inside (sampled), a line or a
+     * point lies in it or on its border. @param {any} use a row of a use @param {any} row the provision
+     */
+    function meets(use, row) {
+      const u = metric(use); const s = metric(row);
+      if (!u || !s || !u.polys.length) return false;
+      if (s.points.some((p) => within(u.polys, p[0], p[1], -BORDER))) return true;
+      for (const l of s.lines) for (let i = 0; i < l.length; i++) {
+        if (within(u.polys, l[i][0], l[i][1], -BORDER)) return true;
+        if (i + 1 < l.length && within(u.polys, (l[i][0] + l[i + 1][0]) / 2, (l[i][1] + l[i + 1][1]) / 2, -BORDER)) return true;
+      }
+      if (!s.polys.length) return false;
+      // Areas: a point of the common part of their boxes inside both.
+      const a = extentOf([{ rings: u.polys.map((rings) => rings[0]) }]); const b = extentOf([{ rings: s.polys.map((rings) => rings[0]) }]);
+      const box = [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])];
+      if (!(box[2] - box[0] > BORDER && box[3] - box[1] > BORDER)) return false;
+      const n = 16;
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        const x = box[0] + ((i + 0.5) * (box[2] - box[0])) / n; const y = box[1] + ((j + 0.5) * (box[3] - box[1])) / n;
+        if (within(u.polys, x, y, BORDER) && within(s.polys, x, y, BORDER)) return true;
+      }
+      return false;
+    }
+    /** The use provisions (rows of uses) whose areas a provision lies in or overlaps, in the plan's order. @param {any[]} rows @param {any} row */
+    function usesOf(rows, row) {
+      const out = [];
+      for (const g of groupAreas((rows || []).filter((r) => r.objekttyp === 'anvandning'))) if (meets(g.rows[0], row)) out.push(...g.rows);
+      return out;
+    }
+    /** The ids of the use provisions a property provision is linked to (`reglerarAnvandningsbestammelse`), as given. @param {any} row @returns {string[]} */
+    function linksOf(row) {
+      const v = factsOf(row).reglerarAnvandningsbestammelse;
+      return (Array.isArray(v) ? v : v ? [v] : []).map((x) => String(x)).filter(Boolean);
+    }
+    /**
+     * The uses a property provision is linked to that are only some of a use area's several (it applies to B of BD): those uses,
+     * for the inspector and the list of provisions to say so (BFS 2020:6 2.5); none when it applies to whole areas.
+     * @param {any[]} rows the plan's @param {any} prop
+     */
+    function partOf(rows, prop) {
+      const keys = new Set(linksOf(prop).map(idKey));
+      const out = [];
+      if (!keys.size) return out;
+      for (const g of groupAreas((rows || []).filter((r) => r.objekttyp === 'anvandning'))) {
+        if (g.rows.length < 2) continue;
+        const mine = g.rows.filter((r) => keys.has(idKey(r.objektid)));
+        if (mine.length && mine.length < g.rows.length) out.push(...mine);
+      }
+      return out;
+    }
+    /** An id as compared: without braces, in lower case. @param {any} v */
+    const idKey = (v) => String(v === null || v === undefined ? '' : v).trim().replace(/[{}"]/g, '').toLowerCase();
+
     /**
      * The plan's rows as areas in the map's grid: polygons (each part of a multipolygon an area), with their kind, pattern and
-     * designation. `project([lon, lat])` gives a point in the map's metric grid; points are rounded to the millimetre, so that
-     * neighbours that share a vertex in the file share it exactly here.
+     * designation. The uses on the same geometry are one area (`rows` all of them, `row` the first, whose colour fills it, and
+     * `code` their designations together, BFS 2020:6 allmänt råd 2.5). `project([lon, lat])` gives a point in the map's metric
+     * grid; points are rounded to the millimetre, so that neighbours that share a vertex in the file share it exactly here.
      * @param {any[]} rows the plan's rows (geometry in WGS 84 in `geometri`)
      * @param {(p: number[]) => number[]} project
      * @param {(row: any) => any} [entryOf] the catalogue's entry of a row (its symbol), when known
@@ -73,6 +195,9 @@
     function featuresOf(rows, project, entryOf) {
       const areas = []; const lines = [];
       const conv = (ring) => ring.map((p) => { const q = project(p); return [round3(q[0]), round3(q[1])]; });
+      // The uses on one geometry are drawn once, as one area.
+      const byArea = new Map();
+      for (const g of groupAreas(rows)) for (const r of g.rows) byArea.set(r, g.rows);
       for (const row of rows || []) {
         const g = geo.parseGeometry(row.geometri);
         if (!g) continue;
@@ -80,15 +205,17 @@
         const kind = kindOf(row);
         const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : g.type === 'GeometryCollection' ? (g.geometries || []).filter((x) => x.type === 'Polygon').map((x) => x.coordinates) : [];
         if (polys.length && kind) {
+          const together = kind === 'use' ? byArea.get(row) || [row] : [row];
+          if (together[0] !== row) continue;
           const pattern = kind === 'prop' || kind === 'sec' ? patternOf(row, entry) : '';
-          const code = subscript(row.beteckning);
+          const code = kind === 'use' ? combinedCode(together) : subscript(row.beteckning);
           const height = kind === 'prop' || kind === 'sec' ? heightOf(row) : '';
           let block = null;
           if (kind === 'use' && code) block = { big: code };
           else if ((kind === 'prop' || kind === 'sec') && (code || height) && !pattern) block = Object.assign(code ? { rows: [code] } : {}, height ? { height } : {});
           polys.forEach((rings, part) => {
             const r = rings.map(conv).filter((x) => x.length >= 4);
-            if (r.length) areas.push({ id: String(row.objektid || row._i), part, kind, row, code, symbol: pattern, block, rings: r });
+            if (r.length) areas.push({ id: String(row.objektid || row._i), part, kind, row, rows: together, code, symbol: pattern, block, rings: r });
           });
           continue;
         }
@@ -369,6 +496,6 @@
       return out;
     }
 
-    return { subscript, formOf, patternOf, lineSymbolOf, factsOf, kindOf, heightOf, featuresOf, node, insertOnEdges, BIT, LINE_ORDER, typeOf, boundaries, keyOf, ringArea, inRing, inPolygon, distance, pole, extentOf, labelBlocks };
+    return { subscript, formOf, patternOf, lineSymbolOf, factsOf, kindOf, heightOf, featuresOf, geometryKey, areaKey, areaRows, groupAreas, vertical, heightRange, heightsMeet, combinedCode, meets, usesOf, linksOf, partOf, idKey, node, insertOnEdges, BIT, LINE_ORDER, typeOf, boundaries, keyOf, ringArea, inRing, inPolygon, distance, pole, extentOf, labelBlocks };
   });
 })();

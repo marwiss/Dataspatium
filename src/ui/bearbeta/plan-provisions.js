@@ -8,7 +8,8 @@
  * indices below the line, prickmark, korsmark and ringmark as patterns and the symbols of height and exit; Administrativa
  * bestämmelser and Genomförandetid last. Every heading and every category folds in and out (dm-collapsible), remembered in the
  * browser. A provision shown once stands for all its areas; choosing it chooses them on the map. A provision without a
- * designation has none here either (never a dash).
+ * designation has none here either (never a dash). A property provision linked to only some of a use area's uses says which
+ * (BFS 2020:6 2.5: "gäller B").
  */
 (function () {
   'use strict';
@@ -114,13 +115,25 @@
         const n = Number(raw.replace(',', '.'));
         return Number.isFinite(n) ? i18n.formatNumber(n) : raw;
       }
+      /**
+       * A property provision that applies to only some of a use area's uses (BFS 2020:6 2.5), said after it: "(gäller B)".
+       * @param {{rows: any[]}} e
+       */
+      function partText(e) {
+        const part = Array.from(new Set(e.rows.flatMap((r) => pg.partOf(o.rows || [], r))));
+        if (!part.length) return null;
+        const uses = part.map((u) => pg.subscript(u.beteckning) || str(u.formulering)).join(', ');
+        return h('span', { class: 'dm-faint', 'data-plan-provision-part': uses, text: ` (${t('plan.dp.applies.part', { uses })})` });
+      }
       /** A list's provisions under their categories (in italics), each category folding on its own. */
       function categories(prefix, list) {
         const byCat = new Map();
         for (const r of list) { const k = str(r.kategori).trim() || t('plan.provisions.uncategorised'); if (!byCat.has(k)) byCat.set(k, []); byCat.get(k).push(r); }
         return Array.from(byCat.entries()).map(([cat, rs]) => fold(prefix + ':' + cat, cat, 2, distinct(rs).map((e) => {
           const value = valueText(e.row) ? h('span', { class: 'dm-faint', text: ` ${valueText(e.row)}${e.row.enhet ? ' ' + e.row.enhet : ''}` }) : null;
-          return line(swatchOf(e.row), str(e.row.formulering) || str(e.row.beteckning), e, /\d/.test(str(e.row.formulering)) ? null : value);
+          const part = partText(e);
+          const extra = /\d/.test(str(e.row.formulering)) ? null : value;
+          return line(swatchOf(e.row), str(e.row.formulering) || str(e.row.beteckning), e, extra && part ? h('span', null, extra, part) : extra || part);
         })));
       }
     }

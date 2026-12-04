@@ -518,6 +518,119 @@
     return 'ok';
   }, 60000);
 
+  test('create sources: a use area takes several uses (BD) that move, split and go as one, and its property provisions stay linked to their uses (BFS 2020:5 2 kap. 7 §)', async (assert) => {
+    const planNew = D.require('data/plan-new');
+    const pg = D.require('data/plan-geometry');
+    const kc = D.require('data/kind-checks');
+    const plan = D.require('data/plan');
+    const exporter = D.require('io/exporters/detaljplan');
+    const importer = D.require('io/importers/detaljplan');
+    const E = 512000; const N = 6571000;
+    const rect = (e0, n0, e1, n1) => geo.toWgs84({ type: 'Polygon', coordinates: [[[E + e0, N + n0], [E + e1, N + n0], [E + e1, N + n1], [E + e0, N + n1], [E + e0, N + n0]]] }, 'EPSG:3006');
+    const clean = (e) => String(e.beteckning || '').replace(/#/g, '').trim();
+    const common = await catalog.common('anvandning');
+    const vard = common.find((e) => clean(e) === 'D'); const gataEntry = common.find((e) => clean(e) === 'GATA');
+    assert.ok(vard && gataEntry, 'D and GATA among the common uses');
+    const meta = keep(await planNew.createDetailed({ name: 'Kombinationen', kommunkod: '1880', crs: 'EPSG:3006' }));
+    const id = meta.id;
+    const all = async (which = id) => { const names = (await datasets.columns(which)).map((c) => c.name); return plan.fromRows(names, await rowsOf(which, `select ${names.map((n) => '"' + n + '"').join(', ')} from data order by ordning, rowid`)); };
+    const row = async (oid) => (await all()).find((r) => r.objektid === oid);
+    await planEdit.addProvision(id, { objekttyp: 'planomrade', geometry: rect(0, 0, 300, 300) });
+    const b = await planEdit.addProvision(id, { objekttyp: 'anvandning', geometry: rect(0, 0, 200, 300), entry: await catalog.get(B) });
+    const gata = await planEdit.addProvision(id, { objekttyp: 'anvandning', geometry: rect(200, 0, 300, 300), entry: gataEntry });
+    // A property provision drawn in B is linked at once to the use it lies in.
+    const e1 = await planEdit.addProvision(id, { objekttyp: 'egenskap', geometry: rect(20, 20, 80, 80), entry: await catalog.get(NOCK), values: { 'höjd': '12' } });
+    assert.deepEqual(pg.linksOf(await row(e1)), [b], 'linked to B at once');
+    // D on B's area: a provision of its own on the same geometry, the area BD; e1 is not linked to it by itself.
+    await assert.throws(() => planEdit.addUse(id, e1, vard, {}), new RegExp(t('plan.dp.use.err.type').slice(0, 12)));
+    const d = await planEdit.addUse(id, b, vard, {});
+    let rows = await all();
+    const area = pg.areaRows(rows, rows.find((r) => r.objektid === b));
+    assert.deepEqual(area.map((r) => r.objektid), [b, d], 'B and D one area');
+    assert.equal((await row(d)).geometri, (await row(b)).geometri, 'the same geometry');
+    assert.deepEqual([(await row(d)).beteckning, (await row(d)).formulering], ['D', 'Vård'], 'D its own provision');
+    assert.equal(pg.combinedCode(area), 'BD', 'the designation BD');
+    assert.deepEqual(pg.linksOf(await row(e1)), [b], 'not added to the property provision by itself');
+    assert.deepEqual(pg.partOf(rows, await row(e1)).map((r) => r.objektid), [b], 'it applies to B of BD');
+    let st = kc.planStructure(rows);
+    assert.deepEqual([st.uses, st.overlaps.length, st.shared.length], [2, 0, 0], 'the shared geometry is no overlap');
+    // The shape: given to both, and undone at once.
+    await planEdit.setGeometry(id, b, rect(0, 0, 190, 300));
+    assert.ok((await row(b)).geometri === (await row(d)).geometri && JSON.parse((await row(d)).geometri).coordinates[0].length === 5, 'D moved with B');
+    assert.ok((await row(d)).geometri !== JSON.stringify(planEdit.checkGeometry(rect(0, 0, 200, 300))), 'a new shape');
+    await planEdit.undo(id);
+    assert.equal((await row(d)).geometri, JSON.stringify(planEdit.checkGeometry(rect(0, 0, 200, 300))), 'both back');
+    assert.equal((await row(b)).geometri, (await row(d)).geometri);
+    // e1 applies to both; D removed leaves its list in the same step, undone at once.
+    await planEdit.setLinks(id, e1, [b, d]);
+    assert.deepEqual(pg.linksOf(await row(e1)), [b, d]);
+    await planEdit.removeUse(id, d);
+    assert.ok(!(await row(d)), 'D gone');
+    assert.deepEqual(pg.linksOf(await row(e1)), [b], 'and out of the link');
+    await planEdit.undo(id);
+    assert.ok(await row(d), 'D back');
+    assert.deepEqual(pg.linksOf(await row(e1)), [b, d], 'and in the link again');
+    // The last use is changed, never removed alone.
+    await assert.throws(() => planEdit.removeUse(id, gata), new RegExp(t('plan.dp.use.err.last').slice(0, 20)));
+    // Ta bort området: both uses, and their links, in one step.
+    await planEdit.deleteArea(id, d);
+    assert.ok(!(await row(b)) && !(await row(d)), 'the whole area gone');
+    assert.deepEqual(pg.linksOf(await row(e1)), [], 'no link to a use that is gone');
+    await planEdit.undo(id);
+    assert.ok((await row(b)) && (await row(d)), 'the area back');
+    assert.deepEqual(pg.linksOf(await row(e1)), [b, d], 'with its links');
+    // A second property provision in the right half; split with a line at 100: each part keeps B and D, and the links follow.
+    const e2 = await planEdit.addProvision(id, { objekttyp: 'egenskap', geometry: rect(120, 120, 180, 180), entry: await catalog.get(NOCK), values: { 'höjd': '9' } });
+    assert.deepEqual(pg.linksOf(await row(e2)), [b, d], 'linked to both uses of the area it lies in');
+    const made = await planEdit.partSteps(id, b, [rect(0, 0, 100, 300), rect(100, 0, 200, 300)]);
+    await planEdit.applyChanges(id, made.steps, { tool: 'test' });
+    rows = await all();
+    const groups = pg.groupAreas(rows.filter((r) => r.objekttyp === 'anvandning')).map((g) => g.rows.map((r) => r.beteckning).join(''));
+    assert.deepEqual(groups.sort(), ['BD', 'BD', 'GATA'], 'two areas BD and GATA');
+    assert.deepEqual(pg.linksOf(rows.find((r) => r.objektid === e1)), [b, d], 'e1 in the part that kept the ids');
+    const right = pg.linksOf(rows.find((r) => r.objektid === e2));
+    assert.ok(right.length === 2 && !right.includes(b) && !right.includes(d) && right.every((x) => rows.some((r) => r.objektid === x && r.objekttyp === 'anvandning')), 'e2 linked to the copies in its part: ' + right);
+    st = kc.planStructure(rows);
+    assert.deepEqual([st.uses, st.overlaps.length, st.shared.length], [3, 0, 0]);
+    await planEdit.undo(id);
+    assert.equal((await all()).filter((r) => r.objekttyp === 'anvandning').length, 3, 'the split undone at once');
+    assert.deepEqual(pg.linksOf(await row(e2)), [b, d]);
+    // The kind check: every property provision linked, then one without a link (a warning, never a failure).
+    const sections = async () => (await kc.run(await datasets.get(id), 'plan')).flatMap((s) => s.findings);
+    assert.ok((await sections()).some((f) => f.key === 'kindcheck.plan.prop.linked' && f.status === 'ok'), 'all linked');
+    await planEdit.setLinks(id, e2, []);
+    let found = await sections();
+    assert.deepEqual(found.filter((f) => f.key === 'kindcheck.plan.prop.unlinked').map((f) => [f.status, f.objects.map((o) => o.objektid).join()]), [['warn', e2]], 'the provision without a link');
+    await planEdit.setLinks(id, e2, [gata]);
+    found = await sections();
+    assert.deepEqual(found.filter((f) => f.key === 'kindcheck.plan.prop.linkapart').map((f) => [f.status, f.objects.map((o) => o.objektid).join()]), [['warn', e2]], 'linked to a use whose area it does not lie in');
+    assert.ok(!found.some((f) => /prop\.(unlinked|linkapart)/.test(f.key) && f.status === 'fail'), 'never a failure');
+    await planEdit.setLinks(id, e2, [d]);
+    // Round trip, the national specification's GeoJSON: one area BD, and the links.
+    const before = await all();
+    const back = keep(await importer.importFile(new File([await exporter.toBlob(id)], 'bd.geojson', { type: 'application/geo+json' }), {}, 'Kombinationen igen'));
+    const again = await all(back.id);
+    const ag = pg.groupAreas(again.filter((r) => r.objekttyp === 'anvandning')).map((g) => g.rows.map((r) => r.beteckning).join('')).sort();
+    assert.deepEqual(ag, ['BD', 'GATA'], 'read back as one area BD: ' + ag);
+    for (const p of [e1, e2]) assert.deepEqual(pg.linksOf(again.find((r) => r.objektid === p)), pg.linksOf(before.find((r) => r.objektid === p)), 'the link of ' + p + ' kept');
+    // Round trip, the GeoPackage in Rita Detaljplan's model: one area BD in anvandning_yta, a row per use, the links in their column.
+    const out = await exporter.toGeoPackage(id);
+    const sqliteImp = await D.ensure(['plan'], () => D.require('io/importers/sqlite'));
+    const opened = await sqliteImp.openFile(new File([out.bytes], 'bd.gpkg'));
+    try {
+      const q = async (sql) => { const r = await opened.engine.exec(sql); return r[0] ? r[0].values : []; };
+      assert.deepEqual((await q('select beteckning, bestammelser from anvandning_yta order by beteckning')).map((r) => r.join(':')), ['BD:2', 'GATA:1'], 'one area BD with two provisions');
+      const links = (await q("select objektidentitet, reglerarAnvandningsbestammelse from bestammelse where tabell = 'egenskap_yta' order by ordning")).map((r) => [String(r[0]), JSON.parse(r[1])]);
+      assert.deepEqual(links, [[e1, [b, d]], [e2, [d]]], 'the links in the column beside Rita\'s');
+    } finally { opened.engine.terminate(); }
+    const gpkg = keep(await D.require('io/import').run(new File([out.bytes], 'kombinationen.gpkg', { type: 'application/geopackage+sqlite3' }), { plan: true }, null, null));
+    const fromGpkg = await all(gpkg.id);
+    assert.deepEqual(pg.groupAreas(fromGpkg.filter((r) => r.objekttyp === 'anvandning')).map((g) => g.rows.map((r) => r.beteckning).join('')).sort(), ['BD', 'GATA'], 'the GeoPackage read back as one area BD');
+    for (const p of [e1, e2]) assert.deepEqual(pg.linksOf(fromGpkg.find((r) => r.objektid === p)), pg.linksOf(before.find((r) => r.objektid === p)), 'the GeoPackage keeps the link of ' + p);
+    await datasets.flushSaves();
+    return 'ok';
+  }, 90000);
+
   test('create sources: cleanup', async (assert) => {
     await datasets.flushSaves();
     for (const id of made) await datasets.remove(id).catch(() => {});

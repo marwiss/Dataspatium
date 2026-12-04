@@ -184,6 +184,84 @@
     return 'ok';
   }, 60000);
 
+  test('ol plan: B and D on one geometry are one area BD; the inspector lists its uses, adds one, removes one of several but never the last, links a property provision, and a shape edit moves them together', async (assert) => {
+    const B_GEOM = JSON.stringify({ type: 'Polygon', coordinates: [[[15.2, 59.27], [15.21, 59.27], [15.21, 59.28], [15.2, 59.28], [15.2, 59.27]]] });
+    const ds = await detailed('OL BD', [{ objektid: 'd', objekttyp: 'anvandning', beteckning: 'D', formulering: 'Vård', anvandningsform: 'Kvartersmark', geometri: B_GEOM }]);
+    const rowsNow = async () => { const hd = await datasets.ensureOpen(ds.id); const r = await hd.engine.exec('select objektid, objekttyp, geometri, egenskaper from data order by ordning, rowid'); return (r[0] ? r[0].values : []).map(([objektid, objekttyp, geometri, egenskaper]) => ({ objektid, objekttyp, geometri, egenskaper })); };
+    const uses = async () => (await rowsNow()).filter((r) => r.objekttyp === 'anvandning');
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds);
+      try {
+        const { center, right } = pv.where;
+        const hd = pv.view.handle;
+        const byId = (id) => pv.view.state.rows.find((r) => r.objektid === id);
+        // One feature for the area, found from both its rows, filled once; the designation BD.
+        assert.ok(hd.featureByRow.get(byId('b'))[0] === hd.featureByRow.get(byId('d'))[0], 'one feature for B and D');
+        assert.equal(hd.areaSource.getFeatures().filter((f) => f.get('row') && f.get('row').objekttyp === 'anvandning').length, 2, 'BD and GATA');
+        const labels = await waitFor(() => { const l = hd.labelTexts(); return l.some((x) => x.startsWith('BD')) ? l : null; }, 5000, 'the designation BD');
+        assert.ok(!labels.some((x) => /^B(\s|$)/.test(x) || /^D(\s|$)/.test(x)), 'no B or D of their own: ' + labels.join(', '));
+        // A click on the area chooses it.
+        await olh.clickAt(pv.view, [15.208, 59.278]);
+        await waitFor(() => pv.view.state.selected && pv.view.state.selected.objektid === 'b', 3000, 'the area chosen by a click');
+        // Edit mode: the area's uses in the inspector.
+        /** @type {any} */ (center.querySelector('[data-plan-edit="start"]')).click();
+        await waitFor(() => center.querySelector('[data-plan-edit-bar]') && pv.view.handle && pv.view.handle.el.isConnected, 10000, 'edit mode');
+        await pv.view.handle.ready;
+        pv.view.pick([byId('b')]);
+        const list = await waitFor(() => right.querySelector('[data-plan-uses="2"]'), 5000, 'the uses B and D');
+        assert.ok(list.querySelector('h4').textContent.includes('BD'), 'headed with BD');
+        assert.equal(list.querySelector('[data-plan-use-choose="b"]').getAttribute('aria-current'), 'true', 'B the use chosen');
+        assert.equal(list.querySelectorAll('[data-plan-use-remove]').length, 2, 'each of two can go');
+        const removeD = /** @type {any} */ (list.querySelector('[data-plan-use-remove="d"]'));
+        assert.ok(removeD.querySelector('button').getAttribute('aria-label') && removeD.querySelector('button').getAttribute('data-tip'), 'the cross has a name and a tip');
+        // D's own fields: a click chooses it.
+        /** @type {any} */ (list.querySelector('[data-plan-use-choose="d"]')).click();
+        await waitFor(() => right.querySelector('[data-plan-area-edit="d"] [data-plan-use-choose="d"][aria-current="true"]'), 5000, 'D chosen');
+        // D taken off: B stays, alone, and cannot be taken off; the undo puts D back.
+        /** @type {any} */ (right.querySelector('[data-plan-use-remove="d"]')).click();
+        await waitFor(async () => (await uses()).length === 2 && right.querySelector('[data-plan-uses="1"]'), 10000, 'D gone, B alone');
+        assert.ok(!right.querySelector('[data-plan-use-remove]'), 'the last use cannot be removed');
+        /** @type {any} */ (center.querySelector('[data-plan-edit-undo]')).click();
+        await waitFor(async () => (await uses()).length === 3, 10000, 'D back');
+        pv.view.pick([byId('b')]);
+        await waitFor(() => right.querySelector('[data-plan-uses="2"]'), 5000, 'B and D again');
+        // Lägg till användning: C from the common uses, on the same geometry.
+        const sel = /** @type {any} */ (await waitFor(() => { const s = right.querySelector('[data-plan-use-new]'); return s && (s.options || []).some((o) => /^C\s/.test(o.label)) ? s : null; }, 5000, 'the common uses'));
+        sel.value = sel.options.find((o) => /^C\s/.test(o.label)).value;
+        /** @type {any} */ (right.querySelector('[data-plan-use-add]')).click();
+        await waitFor(async () => { const u = await uses(); return u.length === 4 && u.filter((r) => r.geometri === u[0].geometri).length === 3; }, 10000, 'C on the area');
+        const three = await waitFor(() => right.querySelector('[data-plan-uses="3"]'), 5000, 'three uses');
+        assert.ok(three.querySelector('h4').textContent.includes('BDC'), 'BDC: ' + three.querySelector('h4').textContent);
+        // GATA alone: no cross.
+        pv.view.pick([byId('g')]);
+        await waitFor(() => right.querySelector('[data-plan-uses="1"]'), 5000, 'GATA alone');
+        assert.ok(!right.querySelector('[data-plan-use-remove]'), 'no cross on a single use');
+        // e1 lies in BDC: Gäller för with a switch for each, none on (the fixture has no link); B switched on: it applies to B of BDC.
+        pv.view.pick([byId('e')]);
+        const applies = await waitFor(() => right.querySelector('[data-plan-applies-to="0"]'), 5000, 'Gäller för');
+        const switches = Array.from(applies.querySelectorAll('[data-plan-applies]'));
+        assert.equal(switches.length, 3, 'B, D and C');
+        assert.ok(switches.every((s) => !(/** @type {any} */ (s)).checked), 'none on');
+        /** @type {any} */ (applies.querySelector('[data-plan-applies="b"] input')).click();
+        await waitFor(async () => /"b"/.test(String((await rowsNow()).find((r) => r.objektid === 'e').egenskaper || '')), 10000, 'linked to B');
+        const part = await waitFor(() => right.querySelector('[data-plan-applies-part]'), 5000, 'the hint');
+        assert.equal(part.getAttribute('data-plan-applies-part'), 'B', 'it applies to B of the area');
+        // Redigera formen: the corner BDC shares with GATA dragged; B, D, C and GATA keep it, as one step.
+        pv.view.pick([byId('d')]);
+        /** @type {any} */ (await waitFor(() => right.querySelector('[data-plan-shape-edit="vertices"]'), 5000, 'Redigera formen')).click();
+        const el = /** @type {HTMLElement} */ (center.querySelector('.dm-plan-view'));
+        await waitFor(() => el.getAttribute('data-plan-edit-shape') === 'vertices', 3000, 'Modify on');
+        await olh.drag(pv.view, [15.21, 59.28], [15.211, 59.279]);
+        /** @type {any} */ (await waitFor(() => right.querySelector('[data-plan-shape-save]'), 3000, 'Spara formen')).click();
+        const moved = (g) => JSON.parse(g).coordinates[0].some((p) => Math.abs(p[0] - 15.211) < 0.0002 && Math.abs(p[1] - 59.279) < 0.0002);
+        await waitFor(async () => { const u = await uses(); return u.every((r) => moved(r.geometri)); }, 10000, 'the corner moved in every use');
+        const u = await uses();
+        assert.equal(u.filter((r) => r.geometri === u[0].geometri).length, 3, 'B, D and C still one area');
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 90000);
+
   test('ol plan: a vertex dropped on an edge two areas share goes into both, so that the next drag moves all three', async (assert) => {
     const ds = await detailed('OL vinkelhörn');
     const recipes = D.require('data/recipes');

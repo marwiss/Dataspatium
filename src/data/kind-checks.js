@@ -7,8 +7,10 @@
  * (the columns the kind's `hit` reads), so that the mode opens each in the kind's own view.
  *
  * - plan, a detailed plan: the catalogue check (data/plan.checkCatalog, as the tab Plan in Analysera has it), and the structure of
- *   BFS 2020:6 as far as the data shows it: every use area inside the plan boundary, the plan area covered by uses without gaps
- *   or overlaps, every property area inside a use, provisions without an area, a designation used for two wordings in one kind.
+ *   BFS 2020:6 as far as the data shows it: every use area inside the plan boundary, the plan area covered by uses without gaps,
+ *   overlaps of uses (a small or narrow one fails, a larger one is said: they hold together there; uses on one geometry are a
+ *   combination such as BD, and uses whose heights do not meet never overlap), every property area inside a use and linked to the
+ *   uses it applies to (BFS 2020:5 2 kap. 7 §, warned), provisions without an area, a designation used for two wordings in one kind.
  * - plan, a comprehensive plan: the themes of BFS 2024:2 (tables 1–14) present or missing, objects without a category, and
  *   geometry outside the plan's boundary.
  * - layers: geometry that is empty, broken (an open or too short ring), crossing itself, or outside the degrees' range; the
@@ -28,6 +30,10 @@
     const TOLERANCE = 0.05;
     /** The share of the plan area in no use, in percent, from which the gaps are a finding. */
     const GAP_SHARE = 0.5;
+    /** An overlap of two uses under this many m² is unintended (as the national platform flags it). */
+    const SMALL_OVERLAP = 5;
+    /** An overlap this many times as long as it is wide is a sliver along a border, unintended too. */
+    const NARROW = 20;
     /** At most this many objects are named per finding. */
     const NAMED = 200;
     const str = (v) => (v === null || v === undefined ? '' : String(v));
@@ -85,32 +91,60 @@
     /**
      * A detailed plan's structure (BFS 2020:6) as far as the rows show it, for Kontrollera and for the plan editor while it draws
      * (B-105 c): `boundary` whether it has a plan boundary; `outside` the use areas outside it; `gaps` the share in percent of the
-     * plan area in no use (null without a boundary); `overlaps` the pairs of uses that share area; `propsOutside` the property areas
-     * in no use. The rows are the plan's objects with `objekttyp`, `objektid` and `geometri` (GeoJSON in WGS 84).
+     * plan area in no use (null without a boundary); `overlaps` the pairs of uses that overlap by mistake (under SMALL_OVERLAP m²,
+     * or narrow for their length), `shared` those that overlap more (they hold together there: said, not wrong); `propsOutside` the
+     * property areas in no use. The uses on one geometry are one area (a combination such as BD), and uses whose heights do not meet
+     * (GATA up to +5, B from +5) do not overlap. The rows are the plan's objects with `objekttyp`, `objektid` and `geometri` (GeoJSON in WGS 84).
      * @param {any[]} rows
      * @param {number} [samples] the points over the plan area for the gaps and overlaps (fewer while drawing)
-     * @returns {{boundary: boolean, uses: number, props: number, outside: any[], gaps: number|null, overlaps: any[][], propsOutside: any[]}}
+     * @returns {{boundary: boolean, uses: number, props: number, outside: any[], gaps: number|null, overlaps: any[][], shared: any[][], propsOutside: any[]}}
      */
     function planStructure(rows, samples = SAMPLES) {
       const boundary = rows.filter((r) => r.objekttyp === 'planomrade').map(polygonsOf).filter(Boolean);
-      const uses = rows.filter((r) => r.objekttyp === 'anvandning').map(polygonsOf).filter(Boolean);
+      // The uses on one geometry are one area with several uses (a combination such as BD), never an overlap.
+      const uses = pg.groupAreas(rows.filter((r) => r.objekttyp === 'anvandning')).map((g) => { const a = polygonsOf(g.rows[0]); return a ? Object.assign(a, { rows: g.rows }) : null; }).filter(Boolean);
       const props = rows.filter((r) => r.objekttyp === 'egenskap').map(polygonsOf).filter(Boolean);
-      const out = { boundary: boundary.length > 0, uses: uses.length, props: props.length, outside: /** @type {any[]} */ ([]), gaps: /** @type {number|null} */ (null), overlaps: /** @type {any[][]} */ ([]), propsOutside: /** @type {any[]} */ ([]) };
+      const out = { boundary: boundary.length > 0, uses: uses.length, props: props.length, outside: /** @type {any[]} */ ([]), gaps: /** @type {number|null} */ (null), overlaps: /** @type {any[][]} */ ([]), shared: /** @type {any[][]} */ ([]), propsOutside: /** @type {any[]} */ ([]) };
       if (boundary.length) {
-        out.outside = uses.filter((a) => outsideOf(a, boundary)).map((a) => a.row);
-        // Gaps and overlaps: points over the plan area in no use, or in two.
+        out.outside = uses.filter((a) => outsideOf(a, boundary)).flatMap((a) => a.rows);
+        // Gaps: points over the plan area in no use.
         const pts = gridOver(boundary, samples);
-        let gaps = 0; const pairs = new Map();
-        for (const [x, y] of pts) {
-          const hit = uses.filter((a) => inside(a, x, y));
-          if (!hit.length) gaps++;
-          if (hit.length > 1) { const k = hit.slice(0, 2).map((a) => str(a.row.objektid)).sort().join('\u0000'); pairs.set(k, { a: hit[0].row, b: hit[1].row, n: (pairs.has(k) ? pairs.get(k).n : 0) + 1 }); }
-        }
+        let gaps = 0;
+        for (const [x, y] of pts) if (!uses.some((a) => inside(a, x, y))) gaps++;
         out.gaps = pts.length ? Math.round((gaps / pts.length) * 1000) / 10 : 0;
-        out.overlaps = Array.from(pairs.values()).filter((p) => p.n >= 2).map((p) => [p.a, p.b]);
+        // Overlaps (Lantmäteriet's guidance 3.2.4–3.2.5): provisions may overlap and then hold together; a small or narrow overlap
+        // is a border drawn twice by mistake, a larger one is said. Uses whose heights do not meet never overlap.
+        const n = Math.max(12, Math.min(32, Math.round(Math.sqrt(samples) / 2)));
+        for (let i = 0; i < uses.length; i++) for (let j = i + 1; j < uses.length; j++) {
+          const a = uses[i]; const b = uses[j];
+          if (!a.rows.some((x) => b.rows.some((y) => pg.heightsMeet(x, y)))) continue;
+          const o = overlapOf(a, b, n);
+          if (!o) continue;
+          (o.area < SMALL_OVERLAP || o.long ? out.overlaps : out.shared).push([a.row, b.row]);
+        }
       }
       if (uses.length) out.propsOutside = props.filter((a) => outsideOf(a, uses)).map((a) => a.row);
       return out;
+    }
+    /**
+     * The overlap of two areas, sampled on an n × n grid over the boxes' common part: its area in m², and whether it is narrow for
+     * its length (a sliver along a border); null when they do not overlap, or only within the border's tolerance.
+     */
+    function overlapOf(a, b, n) {
+      const box = [Math.max(a.box[0], b.box[0]), Math.max(a.box[1], b.box[1]), Math.min(a.box[2], b.box[2]), Math.min(a.box[3], b.box[3])];
+      const w = box[2] - box[0]; const h = box[3] - box[1];
+      if (!(w > TOLERANCE && h > TOLERANCE)) return null;
+      const dx = w / n; const dy = h / n;
+      let hits = 0; const ext = [Infinity, Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        const x = box[0] + (i + 0.5) * dx; const y = box[1] + (j + 0.5) * dy;
+        if (!inside(a, x, y) || !inside(b, x, y)) continue;
+        hits++; ext[0] = Math.min(ext[0], x); ext[1] = Math.min(ext[1], y); ext[2] = Math.max(ext[2], x); ext[3] = Math.max(ext[3], y);
+      }
+      if (!hits) return null;
+      const area = hits * dx * dy;
+      const length = Math.hypot(ext[2] - ext[0] + dx, ext[3] - ext[1] + dy);
+      return { area, long: (length * length) / area > NARROW };
     }
     async function detailedPlan(rows, meta) {
       const sections = [];
@@ -141,10 +175,25 @@
         if (share >= GAP_SHARE) list.push(finding('fail', 'kindcheck.plan.gaps', { share }));
         else if (structure.uses) list.push(finding('ok', 'kindcheck.plan.nogaps'));
         if (structure.overlaps.length) list.push(finding('fail', 'kindcheck.plan.overlaps', { n: structure.overlaps.length }, structure.overlaps.flatMap((p) => p.map(planObject))));
+        if (structure.shared.length) list.push(finding('warn', 'kindcheck.plan.overlaps.shared', { n: structure.shared.length }, structure.shared.flatMap((p) => p.map(planObject))));
       }
       if (structure.uses) {
         const out = structure.propsOutside.map(planObject);
         list.push(out.length ? finding('fail', 'kindcheck.plan.prop.outside', { n: out.length }, out) : finding('ok', 'kindcheck.plan.prop.inside', { n: structure.props }));
+      }
+      // Each property provision linked to the uses it applies to (BFS 2020:5 2 kap. 7 §): said, never failed (older plans lack it).
+      const usesById = new Map(rows.filter((r) => r.objekttyp === 'anvandning').map((r) => [pg.idKey(r.objektid), r]));
+      if (usesById.size) {
+        const unlinked = []; const apart = []; let linked = 0;
+        for (const r of rows) {
+          if (r.objekttyp !== 'egenskap' || !geo.parseGeometry(r.geometri)) continue;
+          const links = pg.linksOf(r);
+          if (!links.length) { unlinked.push(planObject(r)); continue; }
+          if (links.some((x) => { const u = usesById.get(pg.idKey(x)); return !u || !pg.meets(u, r); })) apart.push(planObject(r)); else linked++;
+        }
+        if (unlinked.length) list.push(finding('warn', 'kindcheck.plan.prop.unlinked', { n: unlinked.length }, unlinked));
+        if (apart.length) list.push(finding('warn', 'kindcheck.plan.prop.linkapart', { n: apart.length }, apart));
+        if (linked && !unlinked.length && !apart.length) list.push(finding('ok', 'kindcheck.plan.prop.linked', { n: linked }));
       }
       if (placeless.length) list.push(finding('warn', 'kindcheck.plan.placeless', { n: placeless.length }, placeless));
       // A designation is one provision in its kind: the same one for two wordings is a mistake.

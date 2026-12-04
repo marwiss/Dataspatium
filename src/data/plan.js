@@ -504,6 +504,15 @@
      * those the delivery file gives, with the designations, colours and motives the plan map carries; areas without a provision
      * yet are kept, so that the map shows what is drawn. `tables` = [{name, columns, rows, crs}] with geometry as GeoJSON text.
      */
+    /** A list of ids from a column: JSON (as the app writes it) or separated by commas or semicolons; undefined when empty. */
+    function idList(v) {
+      const s = str(v).trim();
+      if (!s) return undefined;
+      let list;
+      try { list = JSON.parse(s); } catch (_e) { list = s.split(/[,;]+/); }
+      list = (Array.isArray(list) ? list : [list]).map((x) => str(x).trim()).filter(Boolean);
+      return list.length ? list : undefined;
+    }
     function fromDpTables(tables, options = {}) {
       const byName = (n) => tables.find((t) => lower(t.name) === n);
       const geomOf = (table, i) => {
@@ -533,7 +542,7 @@
         recordsOf(t).forEach((r, i) => areas.set(name + ':' + lower(r.objektidentitet), { table: t, typ, record: r, geometry: geomOf(t, i), used: false }));
       }
       const provisions = recordsOf(byName('bestammelse')).map((b, i) => ({ b, i })).sort((x, y) => (num(x.b.ordning) ?? x.i) - (num(y.b.ordning) ?? y.i) || x.i - y.i).map((x) => x.b);
-      const extraKeys = ['symbol', 'giltighetstid', 'borjarGallaEfter', 'sekundarEgenskapsgrans', 'vertikalAvgransning', 'reglerarDetaljplan', 'ursprungligBestammelseformulering', 'formuleringsmall', 'anvandbarhet', 'beskrivningAnvandbarhet', 'objektversion', 'versionGiltigFran'];
+      const extraKeys = ['symbol', 'giltighetstid', 'borjarGallaEfter', 'sekundarEgenskapsgrans', 'vertikalAvgransning', 'reglerarAnvandningsbestammelse', 'reglerarDetaljplan', 'ursprungligBestammelseformulering', 'formuleringsmall', 'anvandbarhet', 'beskrivningAnvandbarhet', 'objektversion', 'versionGiltigFran'];
       for (const b of provisions) {
         const area = areas.get(lower(b.tabell) + ':' + lower(b.yta));
         if (!area) continue; // a provision whose area is gone is not part of the plan, as in the delivery
@@ -549,7 +558,7 @@
           underkant: num(b.hojdunderkant), overkant: num(b.hojdoverkant), farg: str(b.farg || (area.typ === 'anvandning' ? area.record.farg : '')), status, etikett: str(b.motiv),
           egenskaper: extrasOf({
             symbol: b.symbol || area.record.symbol, giltighetstid: num(b.giltighetstid), borjarGallaEfter: num(b.borjargallaefter), sekundarEgenskapsgrans: truth(b.sekundaregenskapsgrans), vertikalAvgransning: b.vertikalavgransning,
-            reglerarDetaljplan: b.reglerardetaljplan, ursprungligBestammelseformulering: truth(b.avviker) ? b.ursprungligbestammelseformulering : undefined, anvandbarhet: b.anvandbarhet, beskrivningAnvandbarhet: b.beskrivninganvandbarhet,
+            reglerarAnvandningsbestammelse: idList(b.regleraranvandningsbestammelse), reglerarDetaljplan: b.reglerardetaljplan, ursprungligBestammelseformulering: truth(b.avviker) ? b.ursprungligbestammelseformulering : undefined, anvandbarhet: b.anvandbarhet, beskrivningAnvandbarhet: b.beskrivninganvandbarhet,
             formuleringsmall: text !== template ? template : undefined, objektversion: b.objektversion, versionGiltigFran: b.versiongiltigfran,
           }, extraKeys),
           ordning: order++, geometri: geometryText(area.geometry, crsFor(area.table)),
@@ -884,21 +893,31 @@
       if (geometry.type === 'GeometryCollection') return (geometry.geometries || []).reduce((acc, g) => acc + areaM2(g), 0);
       return 0;
     }
-    /** Area per use designation (detaljplan) or per content type (översiktsplan): [{key, label, color, count, area}]. */
+    /**
+     * Area per use designation (detaljplan) or per content type (översiktsplan): [{key, label, color, count, area, share}], with
+     * `total` on the list: the area the uses cover. A detailed plan's use area with several uses (BD, the same geometry) counts in
+     * each of its uses, but once in the total, so that the shares of a plan with combinations may add up to more than 100 %.
+     */
     function areasByUse(rows, slag) {
       const out = new Map();
+      const counted = new Set();
+      let total = 0;
       for (const r of rows) {
         const isUse = slag === 'oversiktsplan' ? lower(r.tema) === 'markochvattenanvandning' : r.objekttyp === 'anvandning';
         if (!isUse || !r.geometri) continue;
         const key = slag === 'oversiktsplan' ? r.innehallstyp || '?' : (r.beteckning || r.formulering || '?');
         const geometry = geo.parseGeometry(r.geometri);
         if (!out.has(key)) out.set(key, { key, label: slag === 'oversiktsplan' ? key : r.formulering || key, color: slag === 'oversiktsplan' ? opFillOf(r) : fillOf(r), count: 0, area: 0 });
-        const e = out.get(key); e.count++; e.area += areaM2(geometry);
+        const a = areaM2(geometry);
+        const e = out.get(key); e.count++; e.area += a;
+        const place = slag === 'oversiktsplan' || !geometry ? null : JSON.stringify({ type: geometry.type, coordinates: geometry.coordinates || null });
+        if (place && counted.has(place)) continue;
+        if (place) counted.add(place);
+        total += a;
       }
       const list = Array.from(out.values()).sort((a, b) => b.area - a.area);
-      const total = list.reduce((s, e) => s + e.area, 0);
       for (const e of list) e.share = total ? e.area / total : 0;
-      return list;
+      return Object.assign(list, { total });
     }
     /** Catalogue check of a detaljplan: every provision reference resolved, with its state (ok, ersatt, upphord, okand, saknas). */
     async function checkCatalog(rows) {

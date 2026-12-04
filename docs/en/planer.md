@@ -483,7 +483,8 @@ In edit mode the bar above the map chooses what is drawn: *Plan boundary*, *Use 
   from Boverket with the source *Boverket Planbestämmelsekatalogen* under Import, after consent.
 - Under the bar the plan's structure is shown while you draw, with the same check as Check makes per BFS 2020:6: whether the
   plan boundary is missing, whether a use area goes outside it, how much of the plan area has no use, whether two use areas
-  overlap and whether a property area lies outside the use areas. *Show* chooses the objects concerned on the map.
+  overlap and whether a property area lies outside the use areas. *Show* chooses the objects concerned on the map. Overlaps are
+  checked as under [Check the plan](#check-the-plan).
 - *Fill a gap* and a click in a part of the plan area with no use makes that part a use area with the provision chosen. It gets
   the same boundaries as the plan boundary and its neighbours, so that no gap or overlap is left.
 
@@ -498,6 +499,49 @@ colour. Click an area to change it in the inspector:
   areas of the same kind one: use areas with use areas and property areas with property areas.
 
 Every change is a step in the dataset's log and is undone with *Undo* in the edit bar.
+
+### Several uses on one area
+
+A use area can have several uses, for example housing and care. Per Boverket's general advice to BFS 2020:6 (2.5) such a
+combination is shown on the plan map with the uses' designations together, for example **BD**, and the area is coloured with one
+of the uses' colours; the app takes the first use's. Each use is a provision of its own with its own designation, wording,
+motive, values, validity and vertical delimitation; the combination is no new provision. Without a provision on how they are
+distributed, the area may be used for any of the uses or a mix of them. The distribution is regulated with property provisions,
+for example *Byggnaders användning* (BFS 2020:5 ch. 7 § 11), put on the area as usual.
+
+- Click the area. The inspector shows *Uses on the area* with each use. Click a use to change its provision, values,
+  designation and motive.
+- *Add use* adds the use chosen in the list beside it (the same choice as in the edit bar, and *Search the catalogue* for
+  others) as a provision of its own on the same area.
+- The cross beside a use removes it from the area; the others stay. The last use cannot be removed alone: change its provision,
+  or remove the whole area with *Remove the area*.
+- *Edit the shape*, *Move*, *Split with a line*, *Hole*, *Join* and *Remove the area* apply to the whole area with all its uses,
+  in one step that is undone at once. On the map the area is one area; a click chooses it.
+- A use delimited vertically (with a lower or an upper height, BFS 2020:5 ch. 3 § 2) is written in parentheses on the plan map,
+  for example (B), as BFS 2020:6 3.5 allows. Uses whose heights do not meet, for example GATA up to +5 and B from +5, do not
+  overlap.
+
+In the files the combination is several provisions with the same geometry: in the national specification's GeoJSON a use
+provision per use, and in a GeoPackage in Rita Detaljplan's model one area in `anvandning_yta` with the designation BD and a row
+per provision in `bestammelse`. Both are read back as one area with the same uses.
+
+### Which uses a property provision applies to
+
+Property provisions are to be linked digitally to the use provision or provisions they apply to (BFS 2020:5 ch. 2 § 7). In the
+files this is the field `reglerarAnvandningsbestammelse`.
+
+- A property provision drawn or added in the app is linked at once to the uses whose area it lies in.
+- The inspector shows *Applies to* with a switch per use whose area the provision lies in or overlaps. Each change is kept at
+  once as a step.
+- A property provision that applies to only some of an area's uses says so in the inspector and in the list *Plan provisions*,
+  for example *applies to B*. Per BFS 2020:6 (2.5) the wording should say it too, for example "for housing"; the app does not
+  change the wording itself.
+- When a use is removed it also leaves the property provisions' links, in the same step. A new use on the area is not added to
+  existing property provisions by itself; it shows unchecked under *Applies to*.
+- When an area is split or joined, the property provisions are linked to the parts they lie in.
+- A plan read from a file keeps its links. The link goes with the national specification's GeoJSON and with the GeoPackage, where
+  it is in the column `reglerarAnvandningsbestammelse` of `bestammelse` (a JSON list of the use provisions' object identities),
+  since Rita Detaljplan's model has no column of its own for it.
 
 *Export as detailed plan* in the toolbar, and the format *Detailed plan: national specification (GeoJSON)* in Export, save
 the plan as the exchange model in GeoJSON (`application/vnd.lm.detaljplan.v4+json`):
@@ -813,9 +857,20 @@ the inspector; an object opens in the plan view.
 - **Detailed plan, Planbestämmelsekatalogen:** provisions without a catalogue reference, with a reference that does not exist, that
   are replaced or have ended, and wordings that do not follow the catalogue's template (the same check as the tab Plan in Analyse).
 - **Detailed plan, structure per BFS 2020:6:** use areas outside the plan boundary, parts of the plan area without a use, use areas
-  that overlap, property areas outside the use areas, provisions without an area and a designation that stands for two different
-  wordings. The areas are compared in SWEREF 99 TM with a 5 cm tolerance at borders; gaps and overlaps are counted on a grid of
-  points over the plan area.
+  that overlap, property areas outside the use areas, property provisions not linked to a use provision or linked to a use whose
+  area they do not lie in (BFS 2020:5 ch. 2 § 7; a warning, so that older plans without the link do not fail), provisions without
+  an area and a designation that stands for two different wordings. The areas are compared in SWEREF 99 TM with a 5 cm tolerance
+  at borders; gaps are counted on a grid of points over the plan area.
+- **Overlaps:** per Lantmäteriet's guidance to the national specification for detailed plans (3.2.4–3.2.5) the provisions'
+  geometries may overlap wholly or partly, and they apply together there. What must not be there is small unintended overlaps and
+  gaps between provisions that should share a border. So:
+  - uses with the same geometry are one area with several uses (BD, for example) and no finding;
+  - uses whose heights do not meet do not overlap;
+  - an overlap under 5 m², or narrow for its length (more than 20 times as long as it is wide), fails as likely unintended;
+  - a larger overlap between use areas is a warning: both uses apply there, and the finding suggests making the common part one
+    area with several uses or letting the areas share a border.
+
+  The overlap's area is counted on a grid of points where the areas meet.
 - **Comprehensive plan:** each of the themes of Boverket's regulations (BFS 2024:2, tables 1–14), with its number of objects or said
   missing, objects without a category and objects outside the plan's boundary.
 - **Comprehensive plan, ÖP catalogue:** the content types are checked against the version of ÖP-katalogen that was in force when

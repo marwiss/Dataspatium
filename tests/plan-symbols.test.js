@@ -79,6 +79,40 @@
     assert.deepEqual(area('a').rings[0][2], [100, 100], 'in the map\'s grid, to the millimetre');
   });
 
+  test('plan symbols: uses on one geometry are one area BD in the first use\'s colour, a use limited in height in parentheses (BFS 2020:6 2.5, 3.5)', async (assert) => {
+    const g = (coordinates) => JSON.stringify({ type: 'Polygon', coordinates });
+    const d = (x0, y0, x1, y1) => sq(15 + x0 / 10000, 59 + y0 / 10000, 15 + x1 / 10000, 59 + y1 / 10000);
+    const rows = [
+      { objektid: 'b', objekttyp: 'anvandning', beteckning: 'B', formulering: 'Bostäder', geometri: g(d(0, 0, 5, 10)) },
+      // The same geometry written another way is the same area.
+      { objektid: 'd', objekttyp: 'anvandning', beteckning: 'D', formulering: 'Vård', geometri: JSON.stringify({ coordinates: d(0, 0, 5, 10), type: 'Polygon' }) },
+      { objektid: 'g', objekttyp: 'anvandning', beteckning: 'GATA1', formulering: 'Gata', overkant: 5, geometri: g(d(5, 0, 10, 10)) },
+      { objektid: 'c', objekttyp: 'anvandning', beteckning: 'C', formulering: 'Centrum', underkant: 5, geometri: g(d(5, 0, 10, 10)) },
+      { objektid: 'e', objekttyp: 'egenskap', beteckning: 'e1', formulering: 'Största byggnadsarea är 200 m².', geometri: g(d(1, 1, 4, 9)) },
+    ];
+    const f = pg.featuresOf(rows, (p) => [p[0] * 100000, p[1] * 100000]);
+    const uses = f.areas.filter((a) => a.kind === 'use');
+    assert.deepEqual(uses.map((a) => [a.id, a.rows.map((r) => r.objektid).join(''), a.code]), [['b', 'bd', 'BD'], ['g', 'gc', '(GATA₁)(C)']], 'one area per geometry, its designations together');
+    assert.deepEqual(uses[0].block, { big: 'BD' });
+    assert.deepEqual(pg.labelBlocks(f.areas).map((b) => b.block.big || b.block.rows.join(' ')), ['BD', '(GATA₁)(C)'], 'the property designation in its use\'s block');
+    assert.deepEqual(pg.areaRows(rows, rows[1]).map((r) => r.objektid), ['b', 'd'], 'the rows of D\'s area');
+    assert.deepEqual(pg.areaRows(rows, rows[4]).map((r) => r.objektid), ['e'], 'a property provision alone');
+    assert.deepEqual(pg.usesOf(rows, rows[4]).map((r) => r.objektid), ['b', 'd'], 'e1 lies in B and D');
+    assert.ok(!pg.heightsMeet(rows[2], rows[3]) && pg.heightsMeet(rows[0], rows[2]), 'GATA up to +5 and C from +5 do not meet');
+    // The list of provisions: e1 linked to B only says that it applies to B of BD.
+    const provisions = D.require('ui/bearbeta/plan-provisions');
+    const linked = rows.map((r) => (r.objektid === 'e' ? Object.assign({}, r, { egenskaper: JSON.stringify({ reglerarAnvandningsbestammelse: ['B'] }) }) : r));
+    assert.deepEqual(pg.partOf(linked, linked[4]).map((r) => r.objektid), ['b'], 'the link compared without case');
+    const el = provisions.create({ rows: linked });
+    document.body.appendChild(el);
+    try {
+      const part = el.querySelector('[data-plan-provision-part]');
+      assert.ok(part && part.getAttribute('data-plan-provision-part') === 'B' && part.textContent.includes(t('plan.dp.applies.part', { uses: 'B' })), 'gäller B: ' + (part && part.textContent));
+    } finally { el.remove(); }
+    const whole = provisions.create({ rows: rows.map((r) => (r.objektid === 'e' ? Object.assign({}, r, { egenskaper: JSON.stringify({ reglerarAnvandningsbestammelse: ['b', 'd'] }) }) : r)) });
+    assert.ok(!whole.querySelector('[data-plan-provision-part]'), 'nothing said when it applies to the whole area');
+  });
+
   test('plan symbols: the list\'s swatch is drawn by the map\'s own function, pixel for pixel', inLight(async (assert) => {
     const p = Math.min(3, globalThis.devicePixelRatio || 1);
     for (const d of symbols.LINE_TYPES) {

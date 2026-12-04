@@ -13,7 +13,9 @@
  * A Swedish detailed plan (Inhämta's Ny detaljplan, or one read from a file) is drawn the same way (PLAN 12 e): the bar chooses
  * the plan boundary, a use area or a property area and, for the last two, a provision from Boverket's catalogue (data/plan-catalog:
  * the common ones, or any found with *Sök i katalogen*); the inspector changes an area's provision, the values of its variables,
- * its designation and motive. It is exported as the national specification's GeoJSON (io/exporters/detaljplan).
+ * its designation and motive. A use area may have several uses (BFS 2020:6 allmänt råd 2.5, BD): the inspector lists them, adds
+ * one (*Lägg till användning*) and removes one of several; its shape is edited, moved, split and removed as one. A property
+ * provision's *Gäller för* links it to the uses it applies to (BFS 2020:5 2 kap. 7 §). It is exported as the national specification's GeoJSON (io/exporters/detaljplan).
  *
  * The plan view hands over what it knows (`api`): its state (rows, `picked`, the area chosen last, the layers), the dataset, how to
  * choose areas, draw the plan again and draw the inspector again. The view calls `buttons`, `bar`, `mapDrawn`, `inspector` and
@@ -355,6 +357,7 @@
           if (r.outside.length) { said.push(t('kindcheck.plan.use.outside', { n: r.outside.length })); objects.push(...r.outside); }
           if (r.gaps !== null && r.gaps >= kindChecks.GAP_SHARE) said.push(t('kindcheck.plan.gaps', { share: r.gaps }));
           if (r.overlaps.length) { said.push(t('kindcheck.plan.overlaps', { n: r.overlaps.length })); for (const pair of r.overlaps) objects.push(...pair); }
+          if (r.shared.length) { said.push(t('kindcheck.plan.overlaps.shared', { n: r.shared.length })); for (const pair of r.shared) objects.push(...pair); }
         }
         if (r.uses && r.propsOutside.length) { said.push(t('kindcheck.plan.prop.outside', { n: r.propsOutside.length })); objects.push(...r.propsOutside); }
         const ok = !said.length;
@@ -841,8 +844,10 @@
         const box = h('div', { class: 'dm-stack-sm', 'data-plan-area-edit': objektid }, kv);
         if (typ === 'planomrade' || !(typ in st.common)) { box.appendChild(shapeTools(row, row.formulering || t('plan.type.planomrade'))); return box; }
         const fields = h('div', { class: 'dm-stack-sm' });
+        if (typ === 'anvandning') box.appendChild(usesBlock(row));
         box.appendChild(fields);
-        box.appendChild(shapeTools(row, [row.beteckning, row.formulering].filter(Boolean).join(' ')));
+        if (typ === 'egenskap') box.appendChild(appliesBlock(row));
+        box.appendChild(shapeTools(row, typ === 'anvandning' ? pg.areaRows(view().rows, row).map(provisionLabel).join(', ') : provisionLabel(row)));
         let facts = {};
         try { facts = row.egenskaper ? JSON.parse(row.egenskaper) : {}; } catch (_e) { facts = {}; }
         /** The fields for a provision: `entry` the catalogue's (null outside it); `values` its variables' values. */
@@ -875,6 +880,78 @@
         if (!ref) fill(null, {});
         else catalog.get(ref).then((entry) => fill(entry, entry ? planEdit.valuesIn(entry.formulering, row.formulering) : {})).catch(() => fill(null, {}));
         return box;
+      }
+      /**
+       * The uses of a use area (BFS 2020:6 allmänt råd 2.5: a combination such as BD, each use a provision of its own): the use
+       * chosen marked, a click on another chooses it, each with *Ta bort användningen* while the area has more than one (the last
+       * is changed, or the area removed), and *Lägg till användning* with a use from the same choice as the bar's.
+       * @param {any} row the use chosen @returns {HTMLElement}
+       */
+      function usesBlock(row) {
+        const id = ds().id;
+        const area = pg.areaRows(view().rows, row);
+        const nameOf = (r) => provisionLabel(r) || str(r.objektid);
+        const items = area.map((r) => h('div', { class: 'dm-row', 'data-plan-use': str(r.objektid) },
+          h('button', { type: 'button', class: 'dm-list-item', 'aria-current': r === row ? 'true' : 'false', 'data-tip': t('plan.dp.use.choose'), 'data-plan-use-choose': str(r.objektid), onclick: () => api.pick([r]) },
+            h('span', { class: 'dm-list-main dm-truncate', text: nameOf(r) })),
+          area.length > 1 ? basic.button({ label: t('plan.dp.use.remove', { name: nameOf(r) }), icon: 'x', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('plan.dp.use.remove.hint'), 'data-plan-use-remove': str(r.objektid), onClick: guard(async () => {
+            await planEdit.removeUse(id, r.objektid);
+            // The use chosen stays chosen, or the next one when it was the one removed.
+            st.pending = str((r === row ? area.find((x) => x !== r) : row).objektid);
+            ui.toast.show(t('plan.dp.use.removed', { name: nameOf(r) }), { kind: 'ok' });
+            api.changed();
+          }) }) : null));
+        const options = provisionOptions('anvandning', null);
+        const have = new Set(area.map((r) => str(r.katalogreferens).toLowerCase()).filter(Boolean));
+        const sel = /** @type {any} */ (h('dm-select', { label: t('plan.dp.use.new'), 'data-plan-use-new': '' }));
+        sel.options = options;
+        sel.value = (options.find((o) => !have.has(String(o.value).toLowerCase())) || options[0] || { value: '' }).value;
+        const search = basic.button({ label: t('plan.dp.search'), icon: 'search', size: 'sm', title: t('plan.dp.search.hint'), 'data-plan-use-search': '', onClick: guard(async () => {
+          const e = await searchDialog('anvandning');
+          if (e) { sel.options = provisionOptions('anvandning', null); sel.value = e.uuid; }
+        }) });
+        const add = basic.button({ label: t('plan.dp.use.add'), icon: 'plus', size: 'sm', title: t('plan.dp.use.add.hint'), disabled: options.length ? null : true, 'data-plan-use-add': '', onClick: guard(async () => {
+          const entry = entryOf('anvandning', sel.value);
+          if (!entry) return;
+          if (have.has(String(entry.uuid).toLowerCase())) throw new Error(t('plan.dp.use.err.twice', { name: provisionLabel(entry) }));
+          st.pending = await planEdit.addUse(id, row.objektid, entry, {});
+          ui.toast.show(t('plan.dp.use.added', { name: provisionLabel(entry) }), { kind: 'ok' });
+          api.changed();
+        }) });
+        return h('div', { class: 'dm-stack-sm', 'data-plan-uses': String(area.length) },
+          h('h4', { text: t('plan.dp.uses') + (area.length > 1 ? ' · ' + pg.combinedCode(area) : '') }),
+          h('div', { class: 'dm-list' }, ...items),
+          h('div', { class: 'dm-row-end' }, sel, search, add),
+          h('p', { class: 'dm-help dm-small', text: t('plan.dp.uses.hint') }));
+      }
+      /**
+       * *Gäller för* of a property provision (BFS 2020:5 2 kap. 7 §): a switch per use whose area it lies in or overlaps (and any
+       * it is linked to elsewhere), each change kept at once as a step; when it applies to only some of a use area's uses, a hint
+       * that its wording should say so too (BFS 2020:6 2.5). @param {any} row @returns {HTMLElement}
+       */
+      function appliesBlock(row) {
+        const id = ds().id;
+        const rows = view().rows;
+        const keys = new Set(pg.linksOf(row).map(pg.idKey));
+        const near = pg.usesOf(rows, row);
+        const list = near.concat(rows.filter((r) => r.objekttyp === 'anvandning' && keys.has(pg.idKey(r.objektid)) && !near.includes(r)));
+        const switches = list.map((u) => {
+          const sw = /** @type {any} */ (h('dm-switch', { label: provisionLabel(u) || str(u.objektid), 'data-plan-applies': str(u.objektid) }));
+          sw.checked = keys.has(pg.idKey(u.objektid));
+          sw.addEventListener('change', guard(async () => {
+            await planEdit.setLinks(id, row.objektid, list.filter((_u, i) => switches[i].checked).map((x) => str(x.objektid)));
+            ui.toast.show(t('plan.dp.applies.saved'), { kind: 'ok' });
+            api.changed();
+          }));
+          return sw;
+        });
+        const part = pg.partOf(rows, row);
+        const uses = part.map((u) => pg.subscript(u.beteckning) || str(u.formulering)).join(', ');
+        return h('div', { class: 'dm-stack-sm', 'data-plan-applies-to': String(keys.size) },
+          h('h4', { text: t('plan.dp.applies') }),
+          ...(switches.length ? switches : [h('p', { class: 'dm-help dm-small', text: t('plan.dp.applies.none') })]),
+          part.length ? h('p', { class: 'dm-warn dm-small', 'data-plan-applies-part': uses, text: t('plan.dp.applies.part.hint', { uses }) }) : null,
+          h('p', { class: 'dm-help dm-small', text: t('plan.dp.applies.hint') }));
       }
       /**
        * *Ta bort koppling* beside a section that concerns the areas chosen: the links of those areas to the section go.

@@ -473,7 +473,8 @@ I redigeringsläget väljer raden ovanför kartan vad som ritas: *Plangräns*, *
   källan *Boverket Planbestämmelsekatalogen* under Inhämta, efter samtycke.
 - Under raden står planens struktur medan du ritar, med samma prövning som Kontrollera gör enligt BFS 2020:6: om plangränsen
   saknas, om ett användningsområde går utanför den, hur stor del av planområdet som saknar användning, om två användningsområden
-  överlappar och om ett egenskapsområde ligger utanför användningsområdena. *Visa* väljer objekten det gäller i kartan.
+  överlappar och om ett egenskapsområde ligger utanför användningsområdena. *Visa* väljer objekten det gäller i kartan. Överlapp
+  prövas som under [Kontrollera planen](#kontrollera-planen).
 - *Fyll en lucka* och ett klick i en del av planområdet som saknar användning gör den delen till ett användningsområde med den
   valda bestämmelsen. Det får samma gränser som plangränsen och grannarna, så att inget glapp eller överlapp uppstår.
 
@@ -488,6 +489,49 @@ Klicka på ett område för att ändra det i inspektören:
   valda områden av samma slag till ett: användningsområden med användningsområden och egenskapsområden med egenskapsområden.
 
 Varje ändring är ett steg i datamängdens logg och ångras med *Ångra* i redigeringsraden.
+
+### Flera användningar på ett område
+
+Ett användningsområde kan ha flera användningar, till exempel bostäder och vård. Enligt Boverkets allmänna råd till BFS 2020:6
+(2.5) visas en sådan kombination på plankartan med användningarnas beteckningar tillsammans, till exempel **BD**, och området
+färgas med en av användningarnas färger; appen tar den första användningens. Varje användning är en egen bestämmelse med egen
+beteckning, formulering, motiv, värden, giltighetstid och vertikal avgränsning; kombinationen är ingen ny bestämmelse. Utan en
+bestämmelse om fördelningen får området användas för vilken som helst av användningarna eller en blandning av dem. Fördelningen
+regleras med egenskapsbestämmelser, till exempel *Byggnaders användning* (BFS 2020:5 7 kap. 11 §), som läggs på området som vanligt.
+
+- Klicka på området. Inspektören visar *Användningar på området* med varje användning. Klicka på en användning för att ändra dess
+  bestämmelse, värden, beteckning och motiv.
+- *Lägg till användning* lägger till användningen som är vald i listan bredvid (samma val som i redigeringsraden, och *Sök i
+  katalogen* för andra) som en egen bestämmelse på samma område.
+- Krysset bredvid en användning tar bort den från området; de andra står kvar. Den sista användningen kan inte tas bort ensam:
+  byt dess bestämmelse, eller ta bort hela området med *Ta bort området*.
+- *Redigera formen*, *Flytta*, *Dela med linje*, *Hål*, *Slå ihop* och *Ta bort området* gäller hela området med alla dess
+  användningar, i ett steg som ångras på en gång. I kartan är området ett område; ett klick väljer det.
+- En användning som är avgränsad i höjdled (med en undre eller övre höjd, BFS 2020:5 3 kap. 2 §) skrivs inom parentes på
+  plankartan, till exempel (B), som BFS 2020:6 3.5 tillåter. Användningar vars höjder inte möts, till exempel GATA upp till +5 och
+  B från +5, överlappar inte varandra.
+
+I filerna är kombinationen flera bestämmelser med samma geometri: i den nationella specifikationens GeoJSON en
+användningsbestämmelse per användning, och i GeoPackage enligt Rita Detaljplans modell en yta i `anvandning_yta` med beteckningen
+BD och en rad per bestämmelse i `bestammelse`. Båda läses in igen som ett område med samma användningar.
+
+### Vilka användningar en egenskapsbestämmelse gäller för
+
+Egenskapsbestämmelser ska digitalt kopplas till den eller de användningsbestämmelser som de gäller för (BFS 2020:5 2 kap. 7 §).
+I filerna är det fältet `reglerarAnvandningsbestammelse`.
+
+- En egenskapsbestämmelse som ritas eller läggs till i appen kopplas direkt till användningarna vars område den ligger i.
+- Inspektören visar *Gäller för* med ett reglage per användning vars område bestämmelsen ligger i eller överlappar. Varje ändring
+  sparas direkt som ett steg.
+- En egenskapsbestämmelse som bara gäller en del av ett områdes användningar säger det i inspektören och i listan
+  *Planbestämmelser*, till exempel *gäller B*. Enligt BFS 2020:6 (2.5) ska det också stå i formuleringen, till exempel ”för
+  bostäder”; appen ändrar inte formuleringen själv.
+- Tas en användning bort försvinner den också ur egenskapsbestämmelsernas kopplingar, i samma steg. En ny användning på området
+  läggs inte till i befintliga egenskapsbestämmelser av sig själv; den står utan bock i *Gäller för*.
+- När ett område delas eller slås ihop kopplas egenskapsbestämmelserna till de delar de ligger i.
+- En inläst plan behåller sina kopplingar. Kopplingen följer med i den nationella specifikationens GeoJSON och i GeoPackage, där den
+  står i kolumnen `reglerarAnvandningsbestammelse` i `bestammelse` (en JSON-lista med användningsbestämmelsernas
+  objektidentiteter), eftersom Rita Detaljplans modell saknar en egen kolumn för den.
 
 *Exportera som detaljplan* i verktygsraden, och formatet *Detaljplan: nationell specifikation (GeoJSON)* i Exportera, sparar
 planen som utbytesmodellen i GeoJSON (`application/vnd.lm.detaljplan.v4+json`):
@@ -807,9 +851,22 @@ ett objekt öppnas i planvyn.
 - **Detaljplan, Planbestämmelsekatalogen:** bestämmelser utan katalogreferens, med en referens som inte finns, som är ersatta eller
   har upphört, och formuleringar som inte följer katalogens mall (samma kontroll som fliken Plan i Analysera).
 - **Detaljplan, uppbyggnad enligt BFS 2020:6:** användningsområden utanför plangränsen, delar av planområdet utan användning,
-  användningsområden som överlappar, egenskapsområden utanför användningsområdena, bestämmelser utan område och en beteckning som
-  står för två olika formuleringar. Ytorna jämförs i SWEREF 99 TM med 5 cm tolerans vid gränser; luckor och överlapp räknas på ett
-  rutnät av punkter över planområdet.
+  användningsområden som överlappar, egenskapsområden utanför användningsområdena, egenskapsbestämmelser utan koppling till en
+  användningsbestämmelse eller kopplade till en användning vars område de inte ligger i (BFS 2020:5 2 kap. 7 §; en varning, så
+  att äldre planer utan kopplingen inte underkänns), bestämmelser utan område och en beteckning som står för två olika
+  formuleringar. Ytorna jämförs i SWEREF 99 TM med 5 cm tolerans vid gränser; luckor räknas på ett rutnät av punkter över
+  planområdet.
+- **Överlapp:** enligt Lantmäteriets vägledning till den nationella specifikationen för detaljplan (3.2.4–3.2.5) får
+  bestämmelsernas geometrier överlappa helt eller delvis, och där gäller de tillsammans. Det som inte får finnas är små oavsiktliga
+  överlapp och glapp mellan bestämmelser som ska ha gemensam gräns. Därför:
+  - användningar med samma geometri är ett område med flera användningar (till exempel BD) och inget fynd;
+  - användningar vars höjder inte möts överlappar inte;
+  - ett överlapp under 5 m², eller som är smalt för sin längd (mer än 20 gånger så långt som brett), underkänns som troligen
+    oavsiktligt;
+  - ett större överlapp mellan användningsområden är en varning: där gäller båda användningarna, och fyndet föreslår att göra det
+    gemensamma till ett område med flera användningar eller låta områdena dela gräns.
+
+  Överlappets yta räknas på ett rutnät av punkter där områdena möts.
 - **Översiktsplan:** vart och ett av temana i Boverkets föreskrifter (BFS 2024:2, tabell 1–14), med antal objekt eller sagt saknat,
   objekt utan kategori och objekt utanför planens gräns.
 - **Översiktsplan, ÖP-katalogen:** innehållstyperna prövas mot den version av ÖP-katalogen som gällde när planen påbörjades

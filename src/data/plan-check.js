@@ -317,7 +317,11 @@
      */
     function check(building, rows, o = {}) {
       const entryOf = o.entryOf || (() => null);
-      const areas = rows.filter((r) => r.objekttyp === 'anvandning' || r.objekttyp === 'egenskap' || r.objekttyp === 'planomrade').map(areaOf).filter(Boolean);
+      // The uses on one geometry are one use area (a combination such as BD): counted once, with all its uses.
+      const together = new Map();
+      for (const g of pg.groupAreas(rows.filter((r) => r.objekttyp === 'anvandning'))) together.set(g.rows[0], g.rows);
+      const areas = rows.filter((r) => (r.objekttyp === 'anvandning' && together.has(r)) || r.objekttyp === 'egenskap' || r.objekttyp === 'planomrade').map(areaOf).filter(Boolean)
+        .map((a) => Object.assign(a, { rows: together.get(a.row) || [a.row] }));
       const uses = areas.filter((a) => a.row.objekttyp === 'anvandning');
       const props = areas.filter((a) => a.row.objekttyp === 'egenskap');
       const pts = building.samples || samplesIn(building.ring, SAMPLES);
@@ -356,8 +360,9 @@
       // ---- placement
       if (outside / n >= TOUCH) findings.push({ check: 'outside', status: 'fail', rows: [], share: r2(outside / n), text: '', by: byOf('outside') });
       for (const a of touched(uses)) {
-        const form = pg.formOf(a.row);
-        findings.push({ check: 'use', status: form === 'kvarter' ? 'ok' : 'fail', form, rows: [a.row], share: r2(share(a)), text: text(a.row), by: form === 'kvarter' ? null : byOf(a) });
+        // A combination with kvartersmark in it may be built on (the distribution is the property provisions' to say).
+        const form = a.rows.some((r) => pg.formOf(r) === 'kvarter') ? 'kvarter' : pg.formOf(a.row);
+        findings.push({ check: 'use', status: form === 'kvarter' ? 'ok' : 'fail', form, rows: a.rows, share: r2(share(a)), text: a.rows.map(text).join(', '), by: form === 'kvarter' ? null : byOf(a) });
       }
       // Prickmark: the building area on it (a balcony over 3 m is none, MÖD P 6928-17), and what lies under the ground only when
       // the provision says so.

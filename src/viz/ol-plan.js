@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * A plan's map in OpenLayers (B-90 step 1, PLAN 19): in Web Mercator or in the plan's own grid (viz/ol, proj4), with the background
- * map after consent, and the plan drawn as a paper plan map. A detailed plan's uses are filled with Boverket's colours, its property
+ * map after consent, and the plan drawn as a paper plan map. A detailed plan's uses are filled with Boverket's colours (a use area
+ * with several uses, BD, is one feature in its first use's colour, found from each of its rows), its property
  * areas carry prickmark, korsmark or ringmark, and its boundaries are the BFS 2020:6 line types where data/plan-geometry puts them
  * (a lower boundary never where a higher one lies), drawn by viz/plan-symbols' own functions, the ones the list of provisions
  * draws with; the designations are placed all or none with leader lines (viz/plan-labels, B-85, B-85.1), and *Zooma in för att se
@@ -74,7 +75,11 @@
         const { areas, lines } = pg.featuresOf(o.rows, toMap, o.entryOf);
         dpAreas = areas;
         const placed = new Set();
-        for (const a of areas) { const f = new ol.Feature({ geometry: new ol.geom.Polygon(a.rings) }); f.set('area', a); addFeature(f, a.row); placed.add(a.row); }
+        // A use area with several uses (BD) is one feature, found from each of its rows; its first row is the one a click chooses.
+        for (const a of areas) {
+          const f = new ol.Feature({ geometry: new ol.geom.Polygon(a.rings) }); f.set('area', a); addFeature(f, a.row);
+          for (const r of a.rows || [a.row]) { placed.add(r); if (r !== a.row) { if (!featureByRow.has(r)) featureByRow.set(r, []); featureByRow.get(r).push(f); } }
+        }
         for (const l of lines) { const f = new ol.Feature({ geometry: l.kind === 'point' ? new ol.geom.Point(l.coords[0]) : new ol.geom.LineString(l.coords) }); f.set('symbol', l.symbol); f.set('text', l.height || ''); addFeature(f, l.row); placed.add(l.row); }
         // Objects without a boundary of BFS 2020:6 (övergång, annan) keep their outline.
         for (const r of o.rows) { if (placed.has(r)) continue; const g = readGeometry(geo.parseGeometry(r.geometri)); if (g) addFeature(new ol.Feature({ geometry: g }), r); }
@@ -399,7 +404,7 @@
       /** The categories of a comprehensive plan hidden by the legend's eyes (keys of viz/op-symbols). @param {Iterable<string>} keys */
       function setHiddenCategories(keys) { state.hiddenCats = new Set(keys || []); areaLayer.changed(); refreshLabels(); }
       function setLabels(on) { state.labels = !!on; refreshLabels(); }
-      const geometriesOf = (rows) => rows.flatMap((r) => featureByRow.get(r) || []).map((f) => f.getGeometry()).filter(Boolean);
+      const geometriesOf = (rows) => Array.from(new Set(rows.flatMap((r) => featureByRow.get(r) || []))).map((f) => f.getGeometry()).filter(Boolean);
       /** The areas chosen, drawn with a heavy edge in the error colour above the others. @param {any[]} rows */
       function highlight(rows) {
         pickSource.clear(true);

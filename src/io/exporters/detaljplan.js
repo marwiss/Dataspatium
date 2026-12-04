@@ -20,7 +20,8 @@
  * `toGeoPackage` writes the same plan as a GeoPackage in Rita Detaljplan's model, with the national specification's field names
  * (the form data/plan's fromDpTables reads, PLAN 22 a: the plan opened in QGIS): `detaljplan` (the plan area), the areas, lines
  * and points in `anvandning_yta`, `egenskap_yta`, `egenskap_linje` and `egenskap_punkt` (provisions on the same geometry share one; every layer is written, empty too, so that QGIS can draw in it),
- * `bestammelse` (a row per provision and area: `tabell` + `yta`), `beslutsinformation` and `dokument`, in SWEREF 99 TM. What
+ * `bestammelse` (a row per provision and area: `tabell` + `yta`; `reglerarAnvandningsbestammelse` beside Rita's columns keeps a
+ * property provision's link to its uses as a JSON list, BFS 2020:5 2 kap. 7 §), `beslutsinformation` and `dokument`, in SWEREF 99 TM. What
  * that model has no place for (an administrative or transitional provision, a use that is no area, a row without geometry) is
  * left out and named in `left`.
  *
@@ -29,7 +30,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/exporters/detaljplan', ['data/datasets', 'data/plan', 'data/geo'], (datasets, plan, geo) => {
+  D.define('io/exporters/detaljplan', ['data/datasets', 'data/plan', 'data/geo', 'data/plan-geometry'], (datasets, plan, geo, pg) => {
     const MEDIA_TYPE = 'application/vnd.lm.detaljplan.v4+json';
     /** The feature type of each object type, as the national specification writes it. */
     const FEATURE_TYPES = { anvandning: 'användningsbestämmelse', egenskap: 'egenskapsbestämmelse', administrativ: 'administrativ bestämmelse', overgang: 'övergångsbestämmelse' };
@@ -165,7 +166,9 @@
     const AREA_COLUMNS = cols(['objektidentitet', 'detaljplan', 'beteckning', 'farg', 'symbol', 'anvandningsform', ['bestammelser', 'integer']]);
     const PROVISION_COLUMNS = cols(['objektidentitet', ['objektversion', 'integer'], 'versionGiltigFran', 'detaljplan', 'tabell', 'yta', 'beteckning', ['ordning', 'integer'], 'planbestammelsekatalogreferens', 'bestammelsekod',
       'anvandningsform', 'farg', 'symbol', 'bestammelseformulering', ['avviker', 'integer'], 'ursprungligBestammelseformulering', 'bestammelsevarde', 'motiv', 'vertikalAvgransning', ['hojdUnderkant', 'number'],
-      ['hojdOverkant', 'number'], ['giltighetstid', 'number'], ['borjarGallaEfter', 'number'], ['sekundarEgenskapsgrans', 'integer'], 'reglerarDetaljplan', 'anvandbarhet', 'beskrivningAnvandbarhet']);
+      ['hojdOverkant', 'number'], ['giltighetstid', 'number'], ['borjarGallaEfter', 'number'], ['sekundarEgenskapsgrans', 'integer'], 'reglerarDetaljplan', 'anvandbarhet', 'beskrivningAnvandbarhet', 'reglerarAnvandningsbestammelse']);
+    /** The uses' designations of an area together, as written in a file (BD, B1D): each once, in their order. @param {any[]} rows */
+    const combined = (rows) => Array.from(new Set(rows.map((r) => str(r.beteckning).replace(/#/g, '').trim()).filter(Boolean))).join('');
     const DECISION_COLUMNS = cols(['detaljplan', 'instansInomKommunen', 'diarienummerKommun', 'beslutstyp', 'datumPaborjat', 'datumAntagande', 'datumLagakraft', ['genomforandetid', 'number'], 'genomforandetidStartar']);
     const AREA_TYPES = { anvandning_yta: 'MULTIPOLYGON', egenskap_yta: 'MULTIPOLYGON', egenskap_linje: 'MULTILINESTRING', egenskap_punkt: 'MULTIPOINT' };
     const blank = (v) => (v === undefined || v === null || v === '' ? null : v);
@@ -201,19 +204,22 @@
         }
         const table = areaTable(row, g);
         if (!table) { left.push(String(row.objektid)); continue; }
-        const key = table + '\u0000' + row.geometri;
-        if (!areas.has(key)) areas.set(key, { table, geometry: multi(g), id: '', row, count: 0 });
+        // The same geometry however its text is written (a use area with several uses, BD, is one area).
+        const key = table + '\u0000' + (pg.geometryKey(row) || row.geometri);
+        if (!areas.has(key)) areas.set(key, { table, geometry: multi(g), id: '', row, rows: [], count: 0 });
         const area = areas.get(key);
         sent.push(String(row.objektid));
         if (f.utanBestammelse) { area.id = plan.normId(row.objektid); continue; }
         area.count++;
+        area.rows.push(row);
         provisions.push({ row, f, area });
       }
       const byTable = new Map();
       for (const a of areas.values()) {
         if (!a.id) a.id = newId();
         if (!byTable.has(a.table)) byTable.set(a.table, []);
-        byTable.get(a.table).push({ geometry: a.geometry, values: [a.id, planId, blank(a.row.beteckning), a.table === 'anvandning_yta' ? blank(a.row.farg) : null, blank(factsOf(a.row).symbol), blank(a.row.anvandningsform), a.count] });
+        // A use area's designation is its uses' together (BD), as the plan map writes it.
+        byTable.get(a.table).push({ geometry: a.geometry, values: [a.id, planId, blank(a.table === 'anvandning_yta' && a.rows.length > 1 ? combined(a.rows) : a.row.beteckning), a.table === 'anvandning_yta' ? blank(a.row.farg) : null, blank(factsOf(a.row).symbol), blank(a.row.anvandningsform), a.count] });
       }
       const features = [{ table: 'detaljplan', identifier: str(info.namn) || meta.name, geometryType: 'MULTIPOLYGON', columns: PLAN_COLUMNS, rows: plans }]
         .concat(Object.keys(AREA_TYPES).map((t) => ({ table: t, identifier: t, geometryType: AREA_TYPES[t], columns: AREA_COLUMNS, rows: byTable.get(t) || [] })));
@@ -223,7 +229,9 @@
         const values = valuesOf(row, template);
         return [plan.normId(row.objektid), blank(f.objektversion), blank(f.versionGiltigFran), planId, area.table, area.id, blank(row.beteckning), i + 1, blank(row.katalogreferens), blank(row.kod),
           blank(row.anvandningsform), blank(row.farg), blank(f.symbol), template || str(row.formulering), f.ursprungligBestammelseformulering ? 1 : null, blank(f.ursprungligBestammelseformulering), values.length ? JSON.stringify(values) : null, blank(row.etikett), blank(f.vertikalAvgransning), number(row.underkant),
-          number(row.overkant), number(f.giltighetstid), number(f.borjarGallaEfter), truthy(f.sekundarEgenskapsgrans), blank(f.reglerarDetaljplan), blank(f.anvandbarhet), blank(f.beskrivningAnvandbarhet)];
+          number(row.overkant), number(f.giltighetstid), number(f.borjarGallaEfter), truthy(f.sekundarEgenskapsgrans), blank(f.reglerarDetaljplan), blank(f.anvandbarhet), blank(f.beskrivningAnvandbarhet),
+          // The link to the uses a property provision applies to (BFS 2020:5 2 kap. 7 §): a column beside Rita's, JSON as the values.
+          Array.isArray(f.reglerarAnvandningsbestammelse) && f.reglerarAnvandningsbestammelse.length ? JSON.stringify(f.reglerarAnvandningsbestammelse.map(plan.normId)) : null];
       });
       const decision = [planId, blank(info.instans), blank(info.diarienummer), blank(info.beslutstyp), blank(info.datumPaborjat), blank(info.datumAntagande), blank(info.datumLagakraft), number(info.genomforandetid), blank(info.genomforandetidStartar)];
       const documents = (Array.isArray(info.handlingar) ? info.handlingar : []).filter((d) => d && d.namn).map((d) => [planId, blank(d.roll), str(d.namn), blank(d.datum)]);

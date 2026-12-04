@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Tests for Kontrollera's checks of the kinds that are not tables or IFC models (data/kind-checks, F169 b): a detailed plan's
- * catalogue and structure (outside the boundary, gaps, overlaps, property areas outside a use, provisions without an area, a
- * designation for two wordings), a comprehensive plan's themes of BFS 2024:2, objects without a category and outside the plan,
+ * catalogue and structure (outside the boundary, gaps, overlaps: a combination such as BD none, uses apart in height none, a sliver
+ * or a small one failed and a larger one said; property areas outside a use, provisions without an area, a designation for two
+ * wordings), a comprehensive plan's themes of BFS 2024:2, objects without a category and outside the plan,
  * map layers' geometry (empty, broken, crossing itself, outside the range, clockwise, twice, no CRS), a graph's edges and ids,
  * documents without text and pictures without place or time; then the cards in Kontrollera with a finding opening its object.
  * Own small fixtures only.
@@ -36,7 +37,8 @@
   const findingOf = (sections, key) => sections.flatMap((s) => s.findings).find((f) => f.key === 'kindcheck.' + key);
   const BROKEN = [
     { objektid: 'dp', objekttyp: 'planomrade', beteckning: 'DP', geometri: rect(0, 0, 100, 100) },
-    { objektid: 'b', objekttyp: 'anvandning', beteckning: 'B', formulering: 'Bostäder', geometri: rect(-10, 0, 55, 100) },
+    // B over C in a strip half a metre wide along their border: an overlap by mistake (Lantmäteriet's guidance 3.2.5).
+    { objektid: 'b', objekttyp: 'anvandning', beteckning: 'B', formulering: 'Bostäder', geometri: rect(-10, 0, 50.5, 100) },
     { objektid: 'c', objekttyp: 'anvandning', beteckning: 'C', formulering: 'Centrum', geometri: rect(50, 0, 62, 100) },
     { objektid: 'g', objekttyp: 'anvandning', beteckning: 'GATA', formulering: 'Gata', geometri: rect(70, 0, 100, 100) },
     { objektid: 'e1', objekttyp: 'egenskap', beteckning: 'e1', formulering: 'Största byggnadsarea är 200 m²', geometri: rect(10, 10, 30, 30) },
@@ -63,6 +65,38 @@
     const ok = keys(await D.require('data/kind-checks').run(good, 'plan'));
     for (const want of ['plan.use.inside:ok', 'plan.nogaps:ok', 'plan.prop.inside:ok', 'plan.designation.ok:ok']) assert.ok(ok.includes(want), want + ' in ' + ok.join(', '));
     assert.ok(!ok.some((x) => /:fail$/.test(x)), 'nothing fails');
+    return 'ok';
+  }, 30000);
+
+  test('kind checks: uses on one geometry are a combination, uses apart in height do not overlap, a sliver fails and a larger overlap is said (Lantmäteriet 3.2.4–3.2.5)', async (assert) => {
+    const kc = D.require('data/kind-checks');
+    const base = [{ objektid: 'dp', objekttyp: 'planomrade', beteckning: 'DP', geometri: rect(0, 0, 100, 100) }];
+    const use = (id, beteckning, geometri, extra = {}) => Object.assign({ objektid: id, objekttyp: 'anvandning', beteckning, formulering: beteckning, geometri }, extra);
+    const pairs = (list) => list.map((p) => p.map((r) => r.objektid).sort().join('+')).sort();
+    // B and D on one geometry, beside GATA: one area BD, no overlap.
+    let st = kc.planStructure(base.concat([use('b', 'B', rect(0, 0, 60, 100)), use('d', 'D', rect(0, 0, 60, 100)), use('g', 'GATA', rect(60, 0, 100, 100))]));
+    assert.deepEqual([st.uses, pairs(st.overlaps), pairs(st.shared), st.gaps], [2, [], [], 0], 'BD and GATA');
+    // The same geometry written another way (spacing and key order) is still the same area.
+    const other = JSON.stringify({ coordinates: JSON.parse(rect(0, 0, 60, 100)).coordinates, type: 'Polygon' }).replace(/,/g, ', ');
+    st = kc.planStructure(base.concat([use('b', 'B', rect(0, 0, 60, 100)), use('d', 'D', other), use('g', 'GATA', rect(60, 0, 100, 100))]));
+    assert.deepEqual([st.uses, pairs(st.overlaps), pairs(st.shared)], [2, [], []], 'the text of the geometry aside');
+    // A sliver along the border (0,5 m × 100 m) fails; so does a small one (2 m × 2 m).
+    st = kc.planStructure(base.concat([use('b', 'B', rect(0, 0, 60.5, 100)), use('g', 'GATA', rect(60, 0, 100, 100))]));
+    assert.deepEqual([pairs(st.overlaps), pairs(st.shared)], [['b+g'], []], 'a sliver is unintended');
+    st = kc.planStructure(base.concat([use('b', 'B', rect(0, 0, 60, 100)), use('g', 'GATA', rect(60, 0, 100, 100)), use('p', 'PARK', rect(58, 49, 62, 51))]), 1000);
+    assert.deepEqual(pairs(st.overlaps), ['b+p', 'g+p'], 'a small overlap is unintended, also with the editor\'s fewer points');
+    // A larger partial overlap is said, not failed.
+    st = kc.planStructure(base.concat([use('b', 'B', rect(0, 0, 70, 100)), use('c', 'C', rect(40, 0, 100, 100))]));
+    assert.deepEqual([pairs(st.overlaps), pairs(st.shared)], [[], ['b+c']], 'they hold together there');
+    // GATA up to +5 and B from +5 over it: apart in height, no overlap; with heights that meet, an overlap again.
+    st = kc.planStructure(base.concat([use('g', 'GATA', rect(0, 0, 100, 100), { overkant: 5 }), use('b', 'B', rect(0, 0, 100, 60), { underkant: 5 })]));
+    assert.deepEqual([pairs(st.overlaps), pairs(st.shared)], [[], []], 'vertically apart');
+    st = kc.planStructure(base.concat([use('g', 'GATA', rect(0, 0, 100, 100), { overkant: 8 }), use('b', 'B', rect(0, 0, 100, 60), { underkant: 5 })]));
+    assert.deepEqual(pairs(st.shared), ['b+g'], 'heights that meet');
+    // In Kontrollera: the larger overlap a warning, the sliver a failure.
+    const ds = await planDataset('Prov överlapp', base.concat([use('b', 'B', rect(0, 0, 70, 100)), use('c', 'C', rect(40, 0, 99.6, 100)), use('g', 'GATA', rect(99.5, 0, 100, 100))]));
+    const k = keys(await kc.run(ds, 'plan'));
+    assert.ok(k.includes('plan.overlaps.shared:warn') && k.includes('plan.overlaps:fail'), k.join(', '));
     return 'ok';
   }, 30000);
 

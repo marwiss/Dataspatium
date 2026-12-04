@@ -15,7 +15,12 @@
  *
  * A detailed plan (PLAN 12 e, Inhämta's Ny detaljplan) is edited with the same area operations: its rows are its plan area,
  * use areas and property areas (DP_COLUMNS), each provision from Boverket's catalogue (`provisionRow`); a plan area and a use
- * take only areas, and a detailed plan has no plan description, so its areas have no links.
+ * take only areas, and a detailed plan has no plan description, so its areas have no links. The uses on one geometry are one
+ * use area with several uses (BFS 2020:6 allmänt råd 2.5: BD, each use a row of its own): a new shape is given to all of them,
+ * `plan_area_delete` with `area` removes them all, and `addUse`/`removeUse` add one and take one of several away. A property
+ * provision's link to the uses it applies to (`egenskaper.reglerarAnvandningsbestammelse`, BFS 2020:5 2 kap. 7 §) is set when it
+ * is made (the uses it lies in), changed with `setLinks`, and kept whole: a use removed leaves every list in the same step, and a
+ * use area split or joined links its property provisions to the parts they lie in.
  *
  * A change set (B-78: the edits the plan's AI proposes) is a list of those edits that is tried on a copy of the plan first
  * (`tryChanges`) and, once approved, applied as the one step plan_changeset (`applyChanges`): one entry in the log with its
@@ -24,7 +29,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/plan-edit', ['data/operations', 'data/datasets', 'data/plan', 'data/geo', 'data/plan-links', 'engines/sqlite'], (ops, datasets, plan, geo, planLinks, sqlite) => {
+  D.define('data/plan-edit', ['data/operations', 'data/datasets', 'data/plan', 'data/geo', 'data/plan-links', 'engines/sqlite', 'data/plan-geometry'], (ops, datasets, plan, geo, planLinks, sqlite, pg) => {
     const t = (key, params) => D.t(key, params);
     /** The side tables, as data/plan-delivery writes them. */
     const SECTIONS = '_sections';
@@ -177,6 +182,58 @@
       const a = await areaOf(ctx, objektid);
       if (!a) throw new Error(t('plan.edit.err.area', { id: str(objektid) }));
       return a;
+    }
+    /** The plan's rows as objects, all columns, in the plan's order (those `where` takes). */
+    async function rowsWhere(ctx, where = '', params = []) {
+      const names = ctx.columns.map((c) => c.name);
+      const order = hasColumn(ctx, 'ordning') ? 'ordning, rowid' : 'rowid';
+      const r = await ctx.engine.exec(`select ${names.map(q).join(', ')} from data ${where} order by ${order}`, params);
+      return rowsOf(r).map((row) => { const o = {}; names.forEach((n, i) => { o[n] = row[i]; }); return o; });
+    }
+    /**
+     * The rows of the area a row of a detailed plan belongs to (data/plan-geometry areaKey): the uses on the same geometry, a
+     * use area with several uses (BD); every other row alone.
+     */
+    async function areaRowsOf(ctx, a) {
+      if (!isDp(ctx) || str(a.objekttyp) !== 'anvandning') return [a];
+      return pg.areaRows(await rowsWhere(ctx, "where objekttyp = 'anvandning'"), a);
+    }
+    /**
+     * The property provisions linked to uses that go (`reglerarAnvandningsbestammelse`, BFS 2020:5 2 kap. 7 §) with those ids left
+     * out of their lists, written; returns their facts as they were ({objektid key: text}), for an undo to put back.
+     * @param {any} ctx @param {string[]} gone the uses' ids
+     */
+    async function dropLinks(ctx, gone) {
+      const keys = new Set(gone.map(pg.idKey));
+      const was = {};
+      if (!isDp(ctx) || !hasColumn(ctx, 'egenskaper') || !keys.size) return was;
+      for (const r of await rowsWhere(ctx, "where coalesce(egenskaper, '') like '%reglerarAnvandningsbestammelse%'")) {
+        const links = pg.linksOf(r);
+        if (!links.some((x) => keys.has(pg.idKey(x)))) continue;
+        was[keyOf(r.objektid)] = r.egenskaper === undefined ? null : r.egenskaper;
+        await ctx.engine.run('update data set egenskaper = ? where objektid = ?', [linkedTo(r, links.filter((x) => !keys.has(pg.idKey(x)))) || null, r.objektid]);
+      }
+      return was;
+    }
+    /**
+     * A provision's facts (`egenskaper`) as text with its link to the uses (`reglerarAnvandningsbestammelse`) set to `list` (gone
+     * when empty), the link first, as the import writes it; '' when no fact is left. @param {any} row @param {string[]} list
+     */
+    function linkedTo(row, list) {
+      const rest = Object.assign({}, pg.factsOf(row));
+      delete rest.reglerarAnvandningsbestammelse;
+      const e = Object.assign(list.length ? { reglerarAnvandningsbestammelse: list.map(str) } : {}, rest);
+      return Object.keys(e).length ? JSON.stringify(e) : '';
+    }
+    /** The facts of the property provisions linked to any of these uses, as they are ({objektid key: text}). @param {any} ctx @param {string[]} ids */
+    async function linkedFacts(ctx, ids) {
+      const keys = new Set(ids.map(pg.idKey));
+      const out = {};
+      if (!hasColumn(ctx, 'egenskaper') || !keys.size) return out;
+      for (const r of await rowsWhere(ctx, "where coalesce(egenskaper, '') like '%reglerarAnvandningsbestammelse%'")) {
+        if (pg.linksOf(r).some((x) => keys.has(pg.idKey(x)))) out[keyOf(r.objektid)] = r.egenskaper === undefined ? null : r.egenskaper;
+      }
+      return out;
     }
 
     // ---- geometry -----------------------------------------------------------------------------------------
@@ -445,36 +502,57 @@
     // ---- operations: areas ------------------------------------------------------------------------------------
     ops.define({
       id: 'plan_area_add', group: 'plan', manualPreview: true,
-      params: [{ name: 'row', type: 'lines', required: true }, { name: 'links', type: 'lines' }, { name: 'egenskaper', type: 'lines' }],
-      async inverse(_ctx, p) { const row = parse(p.row) || {}; return { op: 'plan_area_delete', params: { objektid: str(row.objektid) } }; },
+      // `rows` adds several rows at once (the uses of a use area put back by an undo); `egenskaper` puts back other rows' facts.
+      params: [{ name: 'row', type: 'lines' }, { name: 'rows', type: 'lines' }, { name: 'links', type: 'lines' }, { name: 'egenskaper', type: 'lines' }],
+      async inverse(_ctx, p) {
+        const many = parse(p.rows);
+        if (Array.isArray(many) && many.length) return { op: 'plan_area_delete', params: { objektid: str(many[0] && many[0].objektid), area: '1' } };
+        const row = parse(p.row) || {};
+        return { op: 'plan_area_delete', params: { objektid: str(row.objektid) } };
+      },
       async apply(ctx, p) {
         requireArea(ctx);
-        // A detailed plan has no plan description, and so no side tables for it.
-        if (!isDp(ctx)) await ensureTables(ctx.engine);
-        const row = Object.assign({}, parse(p.row) || {});
-        const id = idOf(row.objektid);
-        if (!id) throw new Error(t('plan.edit.err.id'));
-        // An object of a detailed plan has its object type (a comprehensive plan's area of a theme has none).
-        if (isDp(ctx) && !plan.OBJECT_TYPES.includes(str(row.objekttyp))) throw new Error(t('plan.edit.err.notdp'));
-        if (await areaOf(ctx, id)) throw new Error(t('plan.edit.err.id.taken', { id }));
-        row.objektid = id;
-        if (row.geometri !== null && row.geometri !== undefined && row.geometri !== '') {
-          const g = checkGeometry(row.geometri);
-          fitsRow(ctx, g, row);
-          row.geometri = JSON.stringify(g);
-          row.geometrityp = g.type;
-        } else { row.geometri = null; row.geometrityp = row.geometrityp || ''; }
-        if (row.ordning === undefined || row.ordning === null || row.ordning === '') row.ordning = Number(rowsOf(await ctx.engine.exec('select coalesce(max(ordning), -1) + 1 from data'))[0][0]) || 0;
-        const names = ctx.columns.map((c) => c.name);
-        await ctx.engine.run(`insert into data (${names.map(q).join(', ')}) values (${names.map(() => '?').join(', ')})`, names.map((n) => (row[n] === undefined || row[n] === '' ? null : row[n])));
-        const links = Array.isArray(parse(p.links)) && !isDp(ctx) ? parse(p.links) : [];
-        for (const l of links) await insertLink(ctx.engine, Object.assign({}, l, { objektid: l.objektid || id }));
-        if (links.length) await areaFacts(ctx, [id], p);
+        const many = parse(p.rows);
+        if (Array.isArray(many) && many.length) {
+          for (const r of many) await addRow(ctx, r, {});
+          if (isDp(ctx) && p.egenskaper) await areaFacts(ctx, [], p);
+          await refreshMeta(ctx);
+          return { rows: many.length, objektid: str(many[0].objektid) };
+        }
+        if (!p.row) throw new Error(t('plan.edit.err.id'));
+        const id = await addRow(ctx, parse(p.row) || {}, p);
         await refreshMeta(ctx);
         return { rows: 1, objektid: id };
       },
       toSQL: comment('plan_area_add'), toR: rComment('plan_area_add'),
     });
+    /** One row of plan_area_add, with its links (a comprehensive plan's). @returns {Promise<string>} its objektidentitet */
+    async function addRow(ctx, given, p) {
+      // A detailed plan has no plan description, and so no side tables for it.
+      if (!isDp(ctx)) await ensureTables(ctx.engine);
+      const row = Object.assign({}, given || {});
+      const id = idOf(row.objektid);
+      if (!id) throw new Error(t('plan.edit.err.id'));
+      // An object of a detailed plan has its object type (a comprehensive plan's area of a theme has none).
+      if (isDp(ctx) && !plan.OBJECT_TYPES.includes(str(row.objekttyp))) throw new Error(t('plan.edit.err.notdp'));
+      if (await areaOf(ctx, id)) throw new Error(t('plan.edit.err.id.taken', { id }));
+      row.objektid = id;
+      if (row.geometri !== null && row.geometri !== undefined && row.geometri !== '') {
+        const g = checkGeometry(row.geometri);
+        fitsRow(ctx, g, row);
+        row.geometri = JSON.stringify(g);
+        row.geometrityp = g.type;
+      } else { row.geometri = null; row.geometrityp = row.geometrityp || ''; }
+      if (row.ordning === undefined || row.ordning === null || row.ordning === '') row.ordning = Number(rowsOf(await ctx.engine.exec('select coalesce(max(ordning), -1) + 1 from data'))[0][0]) || 0;
+      const names = ctx.columns.map((c) => c.name);
+      await ctx.engine.run(`insert into data (${names.map(q).join(', ')}) values (${names.map(() => '?').join(', ')})`, names.map((n) => (row[n] === undefined || row[n] === '' ? null : row[n])));
+      const links = Array.isArray(parse(p.links)) && !isDp(ctx) ? parse(p.links) : [];
+      for (const l of links) await insertLink(ctx.engine, Object.assign({}, l, { objektid: l.objektid || id }));
+      if (links.length) await areaFacts(ctx, [id], p);
+      // A detailed plan's property provisions put back as they were linked to this use (an undo of its removal).
+      else if (isDp(ctx) && p.egenskaper) await areaFacts(ctx, [], p);
+      return id;
+    }
 
     ops.define({
       id: 'plan_area_set', group: 'plan', manualPreview: true,
@@ -512,20 +590,31 @@
         const a = await areaOrFail(ctx, p.objektid);
         const g = checkGeometry(p.geometri);
         fitsRow(ctx, g, a);
-        if (hasColumn(ctx, 'geometrityp')) await ctx.engine.run('update data set geometri = ?, geometrityp = ? where objektid = ?', [JSON.stringify(g), g.type, a.objektid]);
-        else await ctx.engine.run('update data set geometri = ? where objektid = ?', [JSON.stringify(g), a.objektid]);
-        return { rows: 1 };
+        // A use area with several uses changes as one: every use on its geometry gets the new one.
+        const all = await areaRowsOf(ctx, a);
+        for (const r of all) {
+          if (hasColumn(ctx, 'geometrityp')) await ctx.engine.run('update data set geometri = ?, geometrityp = ? where objektid = ?', [JSON.stringify(g), g.type, r.objektid]);
+          else await ctx.engine.run('update data set geometri = ? where objektid = ?', [JSON.stringify(g), r.objektid]);
+        }
+        return { rows: all.length };
       },
       toSQL: comment('plan_area_geometry'), toR: rComment('plan_area_geometry'),
     });
 
     ops.define({
       id: 'plan_area_delete', group: 'plan', manualPreview: true,
-      params: [{ name: 'objektid', type: 'text', required: true }],
+      // `area` '1': the whole area of a detailed plan, every use on its geometry (else the row alone, one use of several).
+      params: [{ name: 'objektid', type: 'text', required: true }, { name: 'area', type: 'text' }],
       async inverse(ctx, p) {
         requireArea(ctx);
         const a = await areaOrFail(ctx, p.objektid);
-        if (isDp(ctx)) return { op: 'plan_area_add', params: { row: JSON.stringify(a) } };
+        if (isDp(ctx)) {
+          const all = str(p.area) === '1' ? await areaRowsOf(ctx, a) : [a];
+          // The property provisions linked to the uses that go are put back as they were.
+          const linked = await linkedFacts(ctx, all.map((r) => str(r.objektid)));
+          const extra = Object.keys(linked).length ? { egenskaper: JSON.stringify(linked) } : {};
+          return { op: 'plan_area_add', params: Object.assign(all.length > 1 ? { rows: JSON.stringify(all) } : { row: JSON.stringify(a) }, extra) };
+        }
         await ensureTables(ctx.engine);
         const links = rowsOf(await ctx.engine.exec(`select avsnitt, coalesce(dokument, ''), coalesce(typ, ''), coalesce(kalla, ''), objektid from ${LINKS} where ${KEY('objektid')} = ? order by rowid`, [keyOf(a.objektid)])).map((r) => ({ avsnitt: str(r[0]), dokument: str(r[1]), typ: str(r[2]), kalla: str(r[3]), objektid: str(r[4]) }));
         return { op: 'plan_area_add', params: { row: JSON.stringify(a), links: JSON.stringify(links), egenskaper: await factsOf(ctx, [idOf(a.objektid)]) } };
@@ -535,9 +624,12 @@
         const a = await areaOrFail(ctx, p.objektid);
         let links = 0;
         if (!isDp(ctx)) { await ensureTables(ctx.engine); links = await ctx.engine.run(`delete from ${LINKS} where ${KEY('objektid')} = ?`, [keyOf(a.objektid)]); }
-        await ctx.engine.run('delete from data where objektid = ?', [a.objektid]);
+        const all = isDp(ctx) && str(p.area) === '1' ? await areaRowsOf(ctx, a) : [a];
+        for (const r of all) await ctx.engine.run('delete from data where objektid = ?', [r.objektid]);
+        // Links kept whole (BFS 2020:5 2 kap. 7 §): no property provision stays linked to a use that is gone.
+        if (isDp(ctx)) links = Object.keys(await dropLinks(ctx, all.map((r) => str(r.objektid)))).length;
         await refreshMeta(ctx);
-        return { rows: 1, links };
+        return { rows: all.length, links };
       },
       toSQL: comment('plan_area_delete'), toR: rComment('plan_area_delete'),
     });
@@ -758,7 +850,50 @@
       const typ = str(spec.objekttyp);
       if (typ === 'planomrade') return { objektid: idOf(info.objektid) || newId(), objekttyp: typ, beteckning: cleanLine(info.beteckning), formulering: cleanLine(info.namn), status: cleanLine(info.status), etikett: cleanLine(info.namn || info.beteckning), geometri: JSON.stringify(g) };
       const fields = spec.entry ? provisionFields(spec.entry, spec.values || {}) : {};
-      return Object.assign({ objektid: newId(), objekttyp: typ, status: cleanLine(info.status) }, fields, { etikett: cleanText(spec.etikett), geometri: JSON.stringify(g) });
+      const row = Object.assign({ objektid: newId(), objekttyp: typ, status: cleanLine(info.status) }, fields, { etikett: cleanText(spec.etikett), geometri: JSON.stringify(g) });
+      // A property provision is linked at once to the uses its geometry lies in (BFS 2020:5 2 kap. 7 §); the person may change it.
+      if (typ === 'egenskap') {
+        const ctx = ops.makeContext(handle.engine, handle.columns);
+        const uses = pg.usesOf(await rowsWhere(ctx, "where objekttyp = 'anvandning'"), row);
+        if (uses.length) row.egenskaper = linkedTo(row, uses.map((u) => str(u.objektid)));
+      }
+      return row;
+    }
+    /**
+     * Another use on a use area (BFS 2020:6 allmänt råd 2.5: a combination such as BD): a provision of its own from the catalogue
+     * on the same geometry as the use named, added as a step. @param {string} id @param {string} objektid one of the area's uses
+     * @param {any} entry the catalogue's row @param {Record<string, any>} [values] its variables @returns {Promise<string>} its objektidentitet
+     */
+    async function addUse(id, objektid, entry, values) {
+      const handle = await datasets.ensureOpen(id);
+      const ctx = ops.makeContext(handle.engine, handle.columns);
+      const a = await areaOrFail(ctx, objektid);
+      if (str(a.objekttyp) !== 'anvandning') throw new Error(t('plan.dp.use.err.type'));
+      const row = await provisionRow(id, { objekttyp: 'anvandning', geometry: a.geometri, entry, values });
+      row.geometri = str(a.geometri);
+      await run(id, 'plan_area_add', { row: JSON.stringify(row) });
+      return row.objektid;
+    }
+    /**
+     * One use taken off a use area with several; the last use is changed, never removed alone (Ta bort området removes the area).
+     * The property provisions linked to it lose that link in the same step. @param {string} id @param {string} objektid
+     */
+    async function removeUse(id, objektid) {
+      const handle = await datasets.ensureOpen(id);
+      const ctx = ops.makeContext(handle.engine, handle.columns);
+      const a = await areaOrFail(ctx, objektid);
+      if ((await areaRowsOf(ctx, a)).length < 2) throw new Error(t('plan.dp.use.err.last'));
+      return run(id, 'plan_area_delete', { objektid: str(a.objektid) });
+    }
+    /**
+     * The use provisions a property provision applies to (`reglerarAnvandningsbestammelse`, BFS 2020:5 2 kap. 7 §), as a step.
+     * @param {string} id @param {string} objektid the property provision @param {string[]} uses the uses' objektidentiteter
+     */
+    async function setLinks(id, objektid, uses) {
+      const handle = await datasets.ensureOpen(id);
+      const a = await areaOrFail(ops.makeContext(handle.engine, handle.columns), objektid);
+      const list = Array.from(new Set((uses || []).map(str).filter(Boolean)));
+      return run(id, 'plan_area_set', { objektid: str(a.objektid), fields: JSON.stringify({ egenskaper: linkedTo(a, list) }) });
     }
     /** A new object of a detailed plan (provisionRow), added as a step. @returns {Promise<string>} its objektidentitet */
     async function addProvision(id, spec) {
@@ -771,8 +906,14 @@
     const editArea = (id, objektid, fields) => run(id, 'plan_area_set', { objektid, fields: JSON.stringify(fields) });
     /** Give an area a new geometry (its vertices edited, or moved). @param {string} id @param {string} objektid @param {any} geometry */
     const setGeometry = (id, objektid, geometry) => run(id, 'plan_area_geometry', { objektid, geometri: JSON.stringify(checkGeometry(geometry)) });
-    /** Remove an area with its links. @param {string} id @param {string} objektid */
-    const deleteArea = (id, objektid) => run(id, 'plan_area_delete', { objektid });
+    /**
+     * Remove an area with its links; a detailed plan's use area with every use on it (and its uses' links from the property
+     * provisions). @param {string} id @param {string} objektid
+     */
+    async function deleteArea(id, objektid) {
+      const handle = await datasets.ensureOpen(id);
+      return run(id, 'plan_area_delete', isDp(ops.makeContext(handle.engine, handle.columns)) ? { objektid, area: '1' } : { objektid });
+    }
     /**
      * A change set tried on a copy of the plan: per step whether it would run and the error when not. The plan is not touched.
      * @param {string} id @param {Array<{op: string, params: any}>} steps
@@ -809,14 +950,42 @@
       requireArea(ctx);
       const a = await areaOrFail(ctx, objektid);
       const links = await areaLinks(ctx, a);
-      const steps = [{ op: 'plan_area_geometry', params: { objektid: str(a.objektid), geometri: JSON.stringify(checkGeometry(parts[0])) } }];
+      const shapes = parts.map((g) => JSON.stringify(checkGeometry(g)));
+      const steps = [{ op: 'plan_area_geometry', params: { objektid: str(a.objektid), geometri: shapes[0] } }];
       const ids = [str(a.objektid)];
-      for (const g of parts.slice(1)) {
-        const row = Object.assign({}, a, { objektid: newId(), geometri: JSON.stringify(checkGeometry(g)), ordning: null });
-        steps.push({ op: 'plan_area_add', params: links.length ? { row: JSON.stringify(row), links: JSON.stringify(links) } : { row: JSON.stringify(row) } });
-        ids.push(row.objektid);
+      // Each part keeps every use of a use area with several (BD), as a row of its own per use.
+      const all = await areaRowsOf(ctx, a);
+      const kept = all.map((r) => Object.assign({}, r, { geometri: shapes[0] }));
+      const copies = [];
+      for (const g of shapes.slice(1)) {
+        const made = all.map((r) => Object.assign({}, r, { objektid: newId(), geometri: g, ordning: null }));
+        made.forEach((row, i) => {
+          steps.push({ op: 'plan_area_add', params: links.length ? { row: JSON.stringify(row), links: JSON.stringify(links) } : { row: JSON.stringify(row) } });
+          copies.push({ from: str(all[i].objektid), row });
+        });
+        ids.push(made[0].objektid);
       }
+      if (isDp(ctx) && str(a.objekttyp) === 'anvandning') steps.push(...await relinkSteps(ctx, kept, copies));
       return { steps, ids };
+    }
+    /**
+     * The property provisions linked to a use area that was split, linked anew (BFS 2020:5 2 kap. 7 §): to the parts their own
+     * geometry lies in, the part that kept the uses' ids and the new parts' copies of the uses they were linked to.
+     * @param {any} ctx @param {any[]} kept the uses with their new shape @param {Array<{from: string, row: any}>} copies
+     */
+    async function relinkSteps(ctx, kept, copies) {
+      const keys = new Set(kept.map((r) => pg.idKey(r.objektid)));
+      const steps = [];
+      for (const prop of await rowsWhere(ctx, "where objekttyp != 'anvandning' and coalesce(egenskaper, '') like '%reglerarAnvandningsbestammelse%'")) {
+        const links = pg.linksOf(prop);
+        const had = new Set(links.map(pg.idKey));
+        if (!links.some((x) => keys.has(pg.idKey(x)))) continue;
+        const next = links.filter((x) => !keys.has(pg.idKey(x)) || pg.meets(kept.find((r) => pg.idKey(r.objektid) === pg.idKey(x)), prop));
+        for (const c of copies) if (had.has(pg.idKey(c.from)) && pg.meets(c.row, prop)) next.push(str(c.row.objektid));
+        if (next.length === links.length && next.every((x, i) => x === links[i])) continue;
+        steps.push({ op: 'plan_area_set', params: { objektid: str(prop.objektid), fields: JSON.stringify({ egenskaper: linkedTo(prop, next) }) } });
+      }
+      return steps;
     }
     /**
      * The steps that join areas into the first (B-105 b): it gets the shape given, the links of the others (a comprehensive plan's)
@@ -829,7 +998,9 @@
       const ctx = ops.makeContext(handle.engine, handle.columns);
       requireArea(ctx);
       const areas = [];
-      for (const o of objektids) areas.push(await areaOrFail(ctx, o));
+      // A use area with several uses counts once, whichever of its uses is named.
+      const seen = new Set();
+      for (const o of objektids) { const a = await areaOrFail(ctx, o); const k = isDp(ctx) ? pg.areaKey(a) : keyOf(a.objektid); if (!seen.has(k)) { seen.add(k); areas.push(a); } }
       const kind = (a) => str(isDp(ctx) ? a.objekttyp : a.tema);
       if (areas.length < 2 || areas.some((a) => kind(a) !== kind(areas[0]))) throw new Error(t('plan.edit.join.err.kind'));
       const first = areas[0];
@@ -837,8 +1008,22 @@
       for (const a of areas.slice(1)) {
         for (const l of await areaLinks(ctx, a)) steps.push({ op: 'plan_link', params: { avsnitt: l.avsnitt, dokument: l.dokument, typ: l.typ, objekt: JSON.stringify([str(first.objektid)]) } });
       }
+      // The property provisions linked to a use that goes are linked to the same provision on the area that stays.
+      if (isDp(ctx) && str(first.objekttyp) === 'anvandning') {
+        const stays = await areaRowsOf(ctx, first);
+        const same = (r) => stays.find((x) => (str(x.katalogreferens) && str(x.katalogreferens) === str(r.katalogreferens)) || (str(x.beteckning) === str(r.beteckning) && str(x.formulering) === str(r.formulering)));
+        const map = new Map();
+        for (const a of areas.slice(1)) for (const r of await areaRowsOf(ctx, a)) map.set(pg.idKey(r.objektid), same(r));
+        for (const prop of await rowsWhere(ctx, "where objekttyp != 'anvandning' and coalesce(egenskaper, '') like '%reglerarAnvandningsbestammelse%'")) {
+          const links = pg.linksOf(prop);
+          if (!links.some((x) => map.has(pg.idKey(x)))) continue;
+          const next = [];
+          for (const x of links) { const to = map.has(pg.idKey(x)) ? map.get(pg.idKey(x)) : { objektid: x }; if (to && !next.some((y) => pg.idKey(y) === pg.idKey(to.objektid))) next.push(str(to.objektid)); }
+          steps.push({ op: 'plan_area_set', params: { objektid: str(prop.objektid), fields: JSON.stringify({ egenskaper: linkedTo(prop, next) }) } });
+        }
+      }
       steps.push({ op: 'plan_area_geometry', params: { objektid: str(first.objektid), geometri: JSON.stringify(checkGeometry(geometry)) } });
-      for (const a of areas.slice(1)) steps.push({ op: 'plan_area_delete', params: { objektid: str(a.objektid) } });
+      for (const a of areas.slice(1)) steps.push({ op: 'plan_area_delete', params: isDp(ctx) ? { objektid: str(a.objektid), area: '1' } : { objektid: str(a.objektid) } });
       return steps;
     }
 
@@ -887,7 +1072,7 @@
 
     return {
       SECTIONS, LINKS, BOOKMARK_NAME, STATEMENT, STATEMENT_UUID, DEFAULT_DOCUMENT, AREA_FIELDS, DP_FIELDS, EDITED,
-      variablesOf, provisionFields, valuesIn, provisionRow, addProvision,
+      variablesOf, provisionFields, valuesIn, provisionRow, addProvision, addUse, removeUse, setLinks,
       validBookmark, bookmarkName, newId, cleanLine, cleanText, bodyOf, composeText, spansHeading, isStatement, checkGeometry, layerFamily, familyOf, tableFor,
       editSection, addSection, deleteSection, link, unlink, addArea, editArea, setGeometry, deleteArea, undo, catalogue,
       STEPS, areaRow, documentFor, tryChanges, applyChanges, partSteps, joinSteps,
