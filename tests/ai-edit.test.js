@@ -242,6 +242,24 @@
     return 'ok';
   }, 900000);
 
+  test('ai edit: Python reads what the inspector\'s Ändra needs: the measures, the model\'s types of the kind and the class\'s templates (phase 3 a)', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
+    const { meta, guid } = await buildBox();
+    const wall = await ifcOps.editInfoOf(meta.id, guid['IfcWall Syd']);
+    assert.deepEqual([wall.parameters.kind, wall.parameters.type, wall.parameters.thickness], ['wall', 'YV1', 0.3], 'what get_parameters reads');
+    assert.deepEqual(wall.types.map((x) => x.name), ['IV1', 'YV1'], 'the model\'s wall types, by name');
+    assert.ok(wall.types.every((x) => Number.isInteger(x.id) && String(x.guid).length === 22), 'with their ids and GlobalIds');
+    const common = wall.templates[0];
+    assert.equal(common.name, 'Pset_WallCommon', 'the common set first');
+    const prop = (name) => common.properties.find((p) => p.name === name) || {};
+    assert.ok(prop('Status').kind === 'enum' && prop('Status').values.includes('EXISTING'), 'Status with its values');
+    assert.deepEqual([prop('LoadBearing').kind, prop('ThermalTransmittance').kind, prop('FireRating').kind], ['boolean', 'number', 'text']);
+    assert.ok(wall.templates.some((x) => x.name === 'Pset_Condition'), 'and the other sets that apply to a wall');
+    const door = await ifcOps.editInfoOf(meta.id, guid['IfcDoor Dörr']);
+    assert.deepEqual([door.parameters.kind, door.types, door.templates[0].name], ['opening', [], 'Pset_DoorCommon'], 'a door: its opening\'s measures, no types to take, its common set');
+    return 'ok';
+  }, 900000);
+
   test('ai edit: Python changes walls, a door, a window, a slab and a roof in place, keeping their GlobalIds, with joins, layers and quantities made anew', async (assert) => {
     if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
     const { meta, guid, facts: was } = await buildBox();

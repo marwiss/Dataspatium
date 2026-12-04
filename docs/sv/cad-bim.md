@@ -1151,6 +1151,23 @@ den importeras igen. Förhandsvisningen kräver appens Python, som för AI:ns ä
 valt, för *Flytta*: X och Y i meter i våningens plan (*Lägg till punkten*), eller längd och vinkel från förra punkten, moturs från våningens
 X-axel (*Från förra punkten*). Enter i ett fält gör detsamma som knappen bredvid, och decimalkomma går bra.
 
+### Ändra ett element
+
+*Ändra* under det valda elementet i inspektören ändrar ett element som redan finns, med steg i samma *Ändringar*. Appens Python
+startar och läser elementet med IfcOpenShell: dess namn och mått, modellens typer som det kan få och IfcOpenShells mallar för
+egenskaper som gäller för dess klass. Fyll i det som ska ändras; det du lämnar som det är ändras inte.
+
+- **Namn**, och för en vägg *Tjocklek*, *Höjd* och *Typ* (modellens väggtyper), för ett bjälklag *Tjocklek* och *Typ*, för en dörr,
+  ett fönster eller en öppning *Bredd*, *Höjd*, *Bröstning* och *Läge längs väggen*, och för ett tak *Lutning* och *Takfot*
+  (`edit_element`). Ett annat slags element kan bara byta namn.
+- **Status** (ny, befintlig, rivs eller tillfällig) i klassens gemensamma uppsättning, till exempel Pset_WallCommon.
+- **Uppsättning**, **Egenskap** och **Värde**: en egenskap ur IfcOpenShells mallar för klassen, med ja eller nej, ett av mallens
+  värden, ett tal utan enhet eller en text, eller i en *Egen uppsättning* med eget namn, till exempel `SE-ACME-42_Akustik`
+  (`set_properties`). IsExternal på väggar, dörrar, fönster och tak erbjuds inte, eftersom appen sätter den ur topologin.
+
+*Lägg i Ändringar* lägger stegen i ändringssetet och stänger rutan; där förhandsvisar och godkänner du dem som andra steg. Avvisar
+skrivverktygen ett av stegen läggs inget av dem in, och rutan säger varför.
+
 ### Våningen i plan
 
 *Vy* i modellens verktygsrad visar modellen i 3D eller en våning i plan. Planen visar väggarnas axlar och elementens konturer i

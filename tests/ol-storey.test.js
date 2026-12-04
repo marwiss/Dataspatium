@@ -245,6 +245,22 @@
       await waitFor(() => !root.querySelector('[data-ai-panel]'), 5000, 'the AI closed');
       assert.ok(root.querySelector('[data-model-tool="wall"]'), 'the tools stay');
       assert.equal(root.querySelectorAll('[data-changes-panel] [data-ai-changes] li').length, 1, 'and the step with them');
+      // Ändra in the inspector (phase 3 a): the wall chosen again, and its new name a step in the same card (Python stubbed).
+      wallTool.querySelector('button').click();
+      await waitFor(() => !view.tool(), 3000, 'the clicks back to the selection');
+      view.map.dispatchEvent({ type: 'click', pixel: at, originalEvent: {} });
+      const ifcOps = D.require('data/ifc-ops'); const realEdit = ifcOps.editInfoOf;
+      ifcOps.editInfoOf = async (_datasetId, id) => ({ parameters: { id, kind: 'wall', name: 'Vägg 1.2', start: [0, 0], end: [10, 0], thickness: 0.2, height: 3, type: null }, types: [], templates: [] });
+      try {
+        const editBtn = await waitFor(() => root.querySelector('[data-model-edit-element]'), 8000, 'Ändra under the chosen element');
+        editBtn.querySelector('button').click();
+        const nameField = /** @type {any} */ (await waitFor(() => root.querySelector('[data-element-edit] [data-element-edit-field="name"]'), 8000, 'the editor with what it read'));
+        nameField.value = 'Yttervägg söder'; nameField.dispatchEvent(new Event('input'));
+        root.querySelector('[data-element-edit-add]').querySelector('button').click();
+        await waitFor(() => root.querySelectorAll('[data-changes-panel] [data-ai-changes] li').length === 2, 5000, 'the new name in Ändringar');
+        await waitFor(() => !root.querySelector('[data-element-edit]'), 5000, 'the editor closes');
+        assert.ok(root.querySelector('[data-changes-panel]').textContent.includes('Yttervägg söder'), 'the step names the new name');
+      } finally { ifcOps.editInfoOf = realEdit; }
       // Back to 3D: the plan goes, the 3D view and its buttons come back.
       sel.value = '';
       sel.dispatchEvent(new Event('change'));

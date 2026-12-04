@@ -419,5 +419,63 @@
     } finally { bar.destroy(); bar.el.remove(); }
   }, 30000);
 
+  test('Ändra in the inspector: name, measures, type, status and a property of the templates become steps in Ändringar, whole or not at all (phase 3 a)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const t = D.require('ui/i18n').t;
+    const ifcOps = D.require('data/ifc-ops');
+    const edit = D.require('ui/bearbeta/element-edit');
+    const own = ds || await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Ritad modell');
+    ds = own;
+    const handle = await datasets.ensureOpen(own.id);
+    const wallId = Number((await handle.engine.exec("select id from data where typ like 'IfcWall%' order by id limit 1"))[0].values[0][0]);
+    // Python is stubbed: what _ifc_edit_file reads of a wall, its model's one wall type and two of IfcOpenShell's templates.
+    const real = ifcOps.editInfoOf; const asked = [];
+    ifcOps.editInfoOf = async (datasetId, id) => { asked.push([datasetId, id]); return { parameters: { id, kind: 'wall', name: 'Vägg 1.1', start: [0, 0], end: [5, 0], thickness: 0.2, height: 2.7, type: null }, types: [{ id: 900, guid: '0qdLUOgpv7RPfT4VrHaqaO', name: 'YV-01' }],
+      templates: [{ name: 'Pset_WallCommon', properties: [{ name: 'Status', kind: 'enum', values: ['NEW', 'EXISTING', 'DEMOLISH', 'TEMPORARY'] }, { name: 'FireRating', kind: 'text' }, { name: 'IsExternal', kind: 'boolean' }, { name: 'LoadBearing', kind: 'boolean' }] },
+        { name: 'Pset_Condition', properties: [{ name: 'AssessmentCondition', kind: 'text' }] }] }; };
+    const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: () => {} } }, { datasetId: own.id, mode: 'change', preview: () => {} });
+    const done = [];
+    const open = () => edit.create({ datasetId: own.id, element: { id: wallId, typ: 'IfcWall', namn: 'Vägg 1.1' }, add: (name, args) => panel.add(name, args), onDone: (n) => done.push(n) });
+    const settled = (ed) => new Promise((resolve) => { const tick = () => (ed.state.loading ? setTimeout(tick, 20) : resolve(ed)); tick(); });
+    try {
+      const ed = await settled(open());
+      assert.deepEqual(asked, [[own.id, wallId]], 'Python is asked once, for the chosen element');
+      const fields = Array.from(ed.el.querySelectorAll('[data-element-edit-field]')).map((x) => x.getAttribute('data-element-edit-field'));
+      assert.deepEqual(fields, ['name', 'thickness', 'height'], 'a wall\'s name, thickness and height');
+      assert.equal(/** @type {any} */ (ed.el.querySelector('[data-element-edit-field="thickness"]')).value, '0.2', 'as get_parameters read them');
+      assert.ok(ed.el.querySelector('[data-element-edit-type]') && ed.el.querySelector('[data-element-edit-status]'), 'the model\'s wall types and the common set\'s statuses');
+      assert.equal(await ed.apply(), 0, 'nothing given, nothing added');
+      assert.equal(ed.state.error, t('element.edit.err.none'));
+      // The template's properties, without Status (its own field) and IsExternal (the topology's on a wall).
+      const psetSelect = /** @type {any} */ (ed.el.querySelector('[data-element-edit-pset]'));
+      psetSelect.value = 'Pset_WallCommon'; psetSelect.dispatchEvent(new Event('change'));
+      const propSelect = /** @type {any} */ (ed.el.querySelector('[data-element-edit-prop]'));
+      assert.deepEqual(propSelect.options.map((o) => o.value), ['', 'FireRating', 'LoadBearing'], 'Status and IsExternal are not offered');
+      ed.state.values.thickness = '0,25'; ed.state.values.name = 'Yttervägg'; ed.state.type = '900'; ed.state.status = 'EXISTING'; ed.state.prop = 'FireRating'; ed.state.value = 'EI60';
+      assert.equal(await ed.apply(), 3, 'three steps');
+      assert.deepEqual(done, [3], 'the editor closes with them');
+      assert.deepEqual(panel.state.changeset.ops.map((op) => op.tool), ['edit_element', 'set_properties', 'set_properties']);
+      const e1 = panel.state.changeset.ops[0];
+      assert.deepEqual([e1.id, e1.name, e1.thickness, e1.type, e1.height], [wallId, 'Yttervägg', 0.25, 900, undefined], 'the name, the thickness with a decimal comma and the type; the height as it was is left out');
+      assert.deepEqual([panel.state.changeset.ops[1].pset, panel.state.changeset.ops[1].properties], ['Pset_WallCommon', { Status: 'EXISTING' }], 'the status in the common set');
+      assert.deepEqual([panel.state.changeset.ops[2].pset, panel.state.changeset.ops[2].properties], ['Pset_WallCommon', { FireRating: 'EI60' }], 'the property of the template');
+      // A step the write tools refuse takes back those before it: the change set is as it was.
+      const ed2 = await settled(open());
+      ed2.state.values.name = 'Ny'; ed2.state.pset = '*own'; ed2.state.ownPset = 'Pset_'; ed2.state.ownProp = 'Ljud'; ed2.state.value = '40';
+      assert.equal(await ed2.apply(), 0, 'refused');
+      assert.equal(panel.state.changeset.ops.length, 3, 'the rename before it is taken back');
+      assert.ok(ed2.el.querySelector('[data-element-edit-error]'), 'and the refusal is shown');
+      // A number with its unit is refused before any step.
+      const ed3 = await settled(open());
+      ed3.state.values.height = '2.7 m';
+      assert.equal(await ed3.apply(), 0);
+      assert.equal(ed3.state.error, t('element.edit.err.number', { field: t('element.edit.height') }));
+      // A set of one's own takes a number as a number.
+      ed3.state.values.height = ''; ed3.state.pset = '*own'; ed3.state.ownPset = 'SE-Prov-1_Akustik'; ed3.state.ownProp = 'Ljudklass'; ed3.state.value = '40';
+      assert.equal(await ed3.apply(), 1);
+      assert.deepEqual(panel.state.changeset.ops[3].properties, { Ljudklass: 40 });
+    } finally { ifcOps.editInfoOf = real; panel.destroy(); }
+  }, 30000);
+
   test('model tools: cleanup', async () => { if (ds) await datasets.remove(ds.id); });
 })();

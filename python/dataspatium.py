@@ -2645,6 +2645,32 @@ def _ifc_parameters_file(in_file, ids_json, out_file):
     return text
 
 
+def _ifc_edit_file(in_file, ref, out_file):
+    """What the inspector's Ändra (phase 3 a) needs of one element of the model kept in a dataset file: what edit_element reads of it
+    (_ChangeSet.parameters), the types of the model it may take (a wall's wall types, a slab's slab types: id, GlobalId and name, by
+    name) and the property set templates of its class and PredefinedType (_ifc_templates). Nothing is written back, and the JSON is
+    written to out_file and returned."""
+    import ifcopenshell.util.element as el
+    _, data = _ifc_original_from(in_file)
+    os.makedirs(os.path.dirname(out_file), exist_ok=True)
+    model = _ifc_open_bytes(os.path.join(os.path.dirname(out_file), "edit-in.ifc"), data)
+    cs = _ChangeSet(model)
+    e = cs.entity(ref)
+    parameters = cs.parameters(e)
+    classes = {"wall": ("IfcWallType",), "slab": ("IfcSlabType",)}.get(parameters.get("kind"), ())
+    types = sorted(({"id": t.id(), "guid": t.GlobalId, "name": _ifc_text(t.Name)} for c in classes for t in model.by_type(c)),
+                   key=lambda x: (str(x["name"] or ""), x["id"]))
+    try:
+        predefined = el.get_predefined_type(e) or ""
+    except Exception:
+        predefined = ""
+    schema = getattr(model, "schema_identifier", None) or model.schema
+    text = json.dumps({"parameters": parameters, "types": types, "templates": _ifc_templates(schema, e.is_a(), predefined)}, ensure_ascii=False, default=str)
+    with open(out_file, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return text
+
+
 # ---- personal data out of a model's copy (the review before sharing) ----------------------------------------------------
 # A model handed to an authority becomes a public record (Boverket 2023:4), so the copy that leaves the app can lose what names
 # people. The app finds it (data/ifc-step `personalOf`, data/share-scan) and the person chooses per part: "hash" writes codes
@@ -2955,6 +2981,43 @@ def _ifc_below(decl, name):
 def _ifc_clip(text, n=300):
     text = " ".join(str(text or "").split())
     return text if len(text) <= n else text[:n].rsplit(" ", 1)[0] + " …"
+
+
+_TEMPLATE_TEXTS = frozenset(("IfcLabel", "IfcText", "IfcIdentifier", "IfcDate", "IfcDateTime", "IfcTime", "IfcDuration", "IfcURIReference"))
+_TEMPLATE_NUMBERS = frozenset(("IfcInteger", "IfcReal", "IfcPositiveInteger"))
+
+
+def _ifc_templates(schema, ifc_class, predefined_type=""):
+    """IfcOpenShell's property set templates that apply to an IFC class (and its PredefinedType) in a schema, for the inspector's
+    Egenskaper (phase 3 a): per set its name, description and properties, each with its name, description, measure and kind
+    (boolean, number, text, or enum with its values). Properties of other kinds (lists, tables, bounded values) are left out, as
+    are sets left with none. No model is read."""
+    import ifcopenshell.util.pset
+    template = ifcopenshell.util.pset.get_template(str(schema))
+    out = []
+    for t in template.get_applicable(ifc_class=str(ifc_class), predefined_type=str(predefined_type or ""), pset_only=True):
+        props = []
+        for p in (t.HasPropertyTemplates or ()):
+            if not p.is_a("IfcSimplePropertyTemplate") or not p.Name:
+                continue
+            measure = str(p.PrimaryMeasureType or "")
+            values = None
+            if p.TemplateType == "P_ENUMERATEDVALUE" and p.Enumerators is not None:
+                kind, values = "enum", [str(v.wrappedValue) for v in (p.Enumerators.EnumerationValues or ())]
+            elif p.TemplateType != "P_SINGLEVALUE":
+                continue
+            elif measure in ("IfcBoolean", "IfcLogical"):
+                kind = "boolean"
+            elif measure in _TEMPLATE_TEXTS:
+                kind = "text"
+            elif measure in _TEMPLATE_NUMBERS or measure.endswith("Measure"):
+                kind = "number"
+            else:
+                continue
+            props.append({"name": str(p.Name), "description": _ifc_clip(p.Description, 200), "measure": measure, "kind": kind, "values": values})
+        if props:
+            out.append({"name": str(t.Name), "description": _ifc_clip(t.Description, 200), "properties": props})
+    return sorted(out, key=lambda x: (not x["name"].endswith("Common"), x["name"]))
 
 
 def _ifc_class_search(schema, query, limit=12):

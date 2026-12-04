@@ -1,0 +1,164 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Ändra in the inspector (phase 3 a): the chosen element of an IFC model changed by steps of the change set, the card Ändringar (F191
+ * a), as the modelling tools and the AI make them. Its name; a wall's thickness, height and type, a slab's thickness and type, a door's,
+ * a window's or an opening's width, height, sill and offset along its wall, and a roof's pitch and overhang (edit_element, as
+ * get_parameters reads them); its status in IFC's common set; and one property from IfcOpenShell's templates for its class, or of a set
+ * of one's own (set_properties). Python starts when the person opens it, to read the measures, the types and the templates.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('ui/bearbeta/element-edit', ['ui/base', 'ui/basic', 'data/ifc-ops'], (base, basic, ifcOps) => {
+    const { h, t, i18n, replace } = base;
+    /** The measures edit_element changes per kind of element, as get_parameters reads them. */
+    const MEASURES = { wall: ['thickness', 'height'], slab: ['thickness'], opening: ['width', 'height', 'sill', 'offset'], roof: ['pitch', 'overhang'] };
+    /** Measures that may be 0 (a sill, an offset, an overhang); the others are above it. */
+    const ZERO = new Set(['sill', 'offset', 'overhang']);
+    /** Classes whose IsExternal the core sets from the topology when a change set touches them: not offered here, as the AI is told. */
+    const TOPOLOGY = /^Ifc(Wall|WallStandardCase|Door|Window|Roof|CurtainWall)$/;
+    /** The choice of a set of one's own among the templates. */
+    const OWN = '*own';
+    /** The statuses the app names in words (the modelling tools' Egenskaper); a template's others are shown as IFC writes them. */
+    const STATUSES = ['NEW', 'EXISTING', 'DEMOLISH', 'TEMPORARY'];
+    const numberOf = (v) => { const x = String(v === null || v === undefined ? '' : v).replace(/[\s  ]/g, '').replace(',', '.'); return x && /^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(x) ? Number(x) : NaN; };
+    const near = (a, b) => Math.abs(Number(a) - Number(b)) < 1e-9;
+
+    /**
+     * @param {{datasetId: string, element: {id: number, typ: string, namn?: string|null}, add: (name: string, args: any) => any, onDone: (added: number) => void}} options
+     *   add: a step into the change set, the write tools' result ({error} when refused); onDone: closed, with the steps added
+     * @returns {{el: HTMLElement, id: number, state: any, apply: () => Promise<number>, destroy: () => void}}
+     */
+    function create(options) {
+      const e = options.element;
+      const s = { loading: true, error: '', parameters: null, types: [], templates: [], values: { name: e.namn || '' }, type: '', status: '', pset: '', prop: '', value: '', ownPset: '', ownProp: '', adding: false, gone: false };
+      const el = h('div', { class: 'dm-card dm-stack-sm', 'data-element-edit': String(e.id) });
+      const kind = () => (s.parameters && MEASURES[s.parameters.kind] ? s.parameters.kind : '');
+      /** The common set of the class with Status, whose values come from its template. */
+      const common = () => s.templates.find((x) => /Common$/.test(x.name) && x.properties.some((p) => p.name === 'Status' && p.kind === 'enum')) || null;
+      const template = () => s.templates.find((x) => x.name === s.pset) || null;
+      /** The template's properties offered: not Status of the common set (it has its own field), nor IsExternal where the topology sets it. */
+      const offered = (tpl) => (tpl ? tpl.properties.filter((p) => !(p.name === 'Status' && tpl === common()) && !(p.name === 'IsExternal' && TOPOLOGY.test(e.typ))) : []);
+
+      async function load() {
+        try {
+          const got = await ifcOps.editInfoOf(options.datasetId, e.id);
+          if (s.gone) return;
+          s.parameters = got.parameters; s.types = got.types; s.templates = got.templates;
+          if (s.parameters && s.parameters.name) s.values.name = s.parameters.name;
+          for (const key of MEASURES[kind()] || []) if (Number.isFinite(Number(s.parameters[key]))) s.values[key] = String(s.parameters[key]);
+        } catch (err) { s.error = String((err && err.message) || err); }
+        s.loading = false;
+        render();
+      }
+
+      /** The steps of what was given, in order; an error names the field. @returns {{steps: Array<{tool: string, args: any}>, error?: string}} */
+      function stepsOf() {
+        const steps = []; const edit = {};
+        const name = String(s.values.name || '').trim();
+        if (name && name !== String((s.parameters && s.parameters.name) || e.namn || '')) edit.name = name;
+        for (const key of MEASURES[kind()] || []) {
+          const raw = String(s.values[key] === undefined ? '' : s.values[key]).trim();
+          if (!raw) continue;
+          const v = numberOf(raw);
+          if (!Number.isFinite(v) || v < 0 || (v === 0 && !ZERO.has(key))) return { steps: [], error: t('element.edit.err.number', { field: t('element.edit.' + key) }) };
+          if (!near(v, s.parameters[key])) edit[key] = v;
+        }
+        if (s.type) edit.type = Number(s.type);
+        if (Object.keys(edit).length) steps.push({ tool: 'edit_element', args: Object.assign({ id: e.id }, edit) });
+        const c = common();
+        if (s.status && c) steps.push({ tool: 'set_properties', args: { ids: [e.id], pset: c.name, properties: [{ name: 'Status', value: s.status }] } });
+        const own = s.pset === OWN;
+        const pset = own ? s.ownPset.trim() : s.pset;
+        const prop = own ? s.ownProp.trim() : s.prop;
+        const raw = String(s.value === undefined ? '' : s.value).trim();
+        if (pset && prop && raw) {
+          const p = own ? null : offered(template()).find((x) => x.name === prop);
+          const kindOf = p ? p.kind : (Number.isFinite(numberOf(raw)) ? 'number' : 'text');
+          const value = kindOf === 'boolean' ? raw === 'true' : kindOf === 'number' ? numberOf(raw) : raw;
+          if (kindOf === 'number' && !Number.isFinite(value)) return { steps: [], error: t('element.edit.err.number', { field: prop }) };
+          steps.push({ tool: 'set_properties', args: { ids: [e.id], pset, properties: [{ name: prop, value }] } });
+        } else if (pset || prop || raw) return { steps: [], error: t('element.edit.err.property') };
+        return { steps };
+      }
+      /**
+       * The steps into Ändringar, whole or not at all: one the write tools refuse takes back those before it. Closes when given.
+       * @returns {Promise<number>} the steps added
+       */
+      async function apply() {
+        if (s.adding || s.loading) return 0;
+        const got = stepsOf();
+        if (got.error) { s.error = got.error; render(); return 0; }
+        if (!got.steps.length) { s.error = t('element.edit.err.none'); render(); return 0; }
+        s.adding = true; s.error = ''; render();
+        let added = 0;
+        for (const step of got.steps) {
+          const out = (await options.add(step.tool, step.args)) || {};
+          if (out.error) {
+            for (let i = 0; i < added; i++) await options.add('manage_changeset', { action: 'remove_last' });
+            s.adding = false; s.error = String(out.error); render();
+            return 0;
+          }
+          added++;
+        }
+        s.adding = false;
+        options.onDone(added);
+        return added;
+      }
+
+      const field = (key, label, attrs) => {
+        const input = /** @type {any} */ (h('dm-input', Object.assign({ label, value: s.values[key] === undefined ? '' : String(s.values[key]), inline: '', 'data-element-edit-field': key }, attrs || {})));
+        input.addEventListener('input', () => { s.values[key] = String(input.value || ''); });
+        return input;
+      };
+      function valueField() {
+        const own = s.pset === OWN;
+        const p = own ? null : offered(template()).find((x) => x.name === s.prop);
+        const attrs = { inline: '', 'data-element-edit-value': p ? p.kind : 'text' };
+        if (p && (p.kind === 'boolean' || p.kind === 'enum')) {
+          const opts = p.kind === 'boolean' ? [{ value: 'true', label: t('common.yes') }, { value: 'false', label: t('common.no') }] : (p.values || []).map((v) => ({ value: v, label: v }));
+          return basic.select(t('element.edit.value'), [{ value: '', label: '–' }].concat(opts), s.value, (v) => { s.value = v; }, attrs);
+        }
+        const input = /** @type {any} */ (h('dm-input', Object.assign({ label: t('element.edit.value'), value: s.value, inputmode: p && p.kind === 'number' ? 'decimal' : null, title: p && p.description ? p.description : null }, attrs)));
+        input.addEventListener('input', () => { s.value = String(input.value || ''); });
+        return input;
+      }
+      function propertyRow() {
+        const sets = [{ value: '', label: '–' }].concat(s.templates.filter((x) => offered(x).length).map((x) => ({ value: x.name, label: x.name })), [{ value: OWN, label: t('element.edit.own') }]);
+        const parts = [basic.select(t('element.edit.pset'), sets, s.pset, (v) => { s.pset = v; s.prop = ''; s.value = ''; render(); }, { inline: '', 'data-element-edit-pset': '' })];
+        if (s.pset === OWN) {
+          const text = (key, label) => { const i = /** @type {any} */ (h('dm-input', { label, value: s[key], inline: '', 'data-element-edit-own': key })); i.addEventListener('input', () => { s[key] = String(i.value || ''); }); return i; };
+          parts.push(text('ownPset', t('element.edit.own.pset')), text('ownProp', t('element.edit.prop')), valueField());
+        } else if (s.pset) {
+          const props = offered(template()).map((p) => ({ value: p.name, label: p.name }));
+          parts.push(basic.select(t('element.edit.prop'), [{ value: '', label: '–' }].concat(props), s.prop, (v) => { s.prop = v; s.value = ''; render(); }, { inline: '', 'data-element-edit-prop': '' }));
+          if (s.prop) parts.push(valueField());
+        }
+        return h('div', { class: 'dm-row-wrap' }, parts);
+      }
+      function render() {
+        if (s.loading) { replace(el, h('strong', { class: 'dm-small', text: t('element.edit.title') }), h('p', { class: 'dm-help dm-xs', 'data-element-edit-loading': '', text: t('element.edit.loading') })); return; }
+        const k = kind(); const c = common();
+        const note = s.parameters && s.parameters.note ? String(s.parameters.note) : '';
+        replace(el,
+          h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: t('element.edit.title') }), h('span', { class: 'dm-help dm-xs', text: `${e.typ} #${e.id}` })),
+          h('p', { class: 'dm-help dm-xs', text: t('element.edit.hint') }),
+          s.parameters ? h('div', { class: 'dm-row-wrap' }, field('name', t('element.edit.name')),
+            ...(MEASURES[k] || []).map((key) => field(key, t('element.edit.' + key), { inputmode: 'decimal' })),
+            (k === 'wall' || k === 'slab') && s.types.length ? basic.select(t('element.edit.type'), [{ value: '', label: s.parameters.type ? t('element.edit.type.keep', { name: s.parameters.type }) : t('element.edit.type.none') }].concat(s.types.map((x) => ({ value: String(x.id), label: x.name || `#${x.id}` }))), s.type, (v) => { s.type = v; }, { inline: '', 'data-element-edit-type': '' }) : null,
+            c ? basic.select(t('element.edit.status'), [{ value: '', label: t('element.edit.unchanged') }].concat(c.properties.find((p) => p.name === 'Status').values.map((v) => ({ value: v, label: STATUSES.includes(v) ? t('model.edit.props.status.' + v) : v }))), s.status, (v) => { s.status = v; }, { inline: '', 'data-element-edit-status': '' }) : null) : null,
+          note ? h('p', { class: 'dm-help dm-xs', 'data-element-edit-note': '', text: note }) : null,
+          s.parameters ? propertyRow() : null,
+          s.error ? h('p', { class: 'dm-error dm-small', 'data-element-edit-error': '', text: s.error }) : null,
+          h('div', { class: 'dm-row-wrap' },
+            s.parameters ? basic.button({ label: t('element.edit.add'), icon: 'plus', size: 'sm', loading: s.adding, title: t('element.edit.add.tip'), 'data-element-edit-add': '', onClick: () => apply() }) : null,
+            basic.button({ label: t('common.cancel'), size: 'sm', variant: 'ghost', title: t('element.edit.cancel.tip'), 'data-element-edit-cancel': '', onClick: () => options.onDone(0) })));
+      }
+      render();
+      load();
+      return { el, id: e.id, state: s, apply, destroy: () => { s.gone = true; } };
+    }
+    return { create, MEASURES };
+  });
+})();

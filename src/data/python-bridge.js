@@ -538,6 +538,25 @@
       }
 
       /**
+       * What the inspector's Ändra needs of one element of the model kept in a dataset file (phase 3 a; the wheel's `_ifc_edit_file`):
+       * its parameters, the types it may take and its class's property set templates. Read-only: nothing is written back.
+       * @param {ArrayBuffer|Uint8Array} bytes the model dataset's SQLite file @param {number|string} id a STEP id or a GlobalId
+       * @returns {Promise<any>}
+       */
+      async runIfcEdit(bytes, id) {
+        return this.ifcJob(async () => {
+          await this.engine.writeFile('/data/step/model.sqlite', bytes);
+          try {
+            await this.ensurePackages(['ifcopenshell']);
+            this.streams = [];
+            return await this.engine.evalJson(`_dataspatium._ifc_edit_file("/data/step/model.sqlite", ${JSON.stringify(typeof id === 'number' ? id : String(id))}, "/data/step/edit.json")`);
+          } finally {
+            for (const p of ['/data/step/model.sqlite', '/data/step/edit-in.ifc', '/data/step/edit.json']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
+          }
+        });
+      }
+
+      /**
        * The IFC classes of a schema for a thing named in English words (decision B-57.2; the wheel's `_ifc_class_search` on
        * IfcOpenShell's documentation of the schema). No model is read.
        * @param {string} schema the model's schema, such as IFC4 @param {string} query @param {number} [limit]

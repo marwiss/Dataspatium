@@ -259,6 +259,19 @@
       return Array.isArray(out) ? out : [];
     }
     /**
+     * What the inspector's Ändra (phase 3 a) needs of one element, read from the model's file (python/ `_ifc_edit_file`): what
+     * edit_element reads of it (as parametersOf), the model's types it may take (a wall's or a slab's: id, guid and name) and the
+     * property set templates of IfcOpenShell for its class, the common set first. Python starts as for classSearch; the dataset is
+     * untouched. @param {string} datasetId @param {number|string} id a STEP id or a GlobalId
+     * @returns {Promise<{parameters: any, types: Array<{id: number, guid: string, name: string|null}>, templates: any[]}>}
+     */
+    async function editInfoOf(datasetId, id) {
+      await modelMeta(datasetId);
+      const handle = await datasets.ensureOpen(datasetId);
+      const out = (await (await bridge()).runIfcEdit(await handle.engine.export(), id)) || {};
+      return { parameters: out.parameters || {}, types: Array.isArray(out.types) ? out.types : [], templates: Array.isArray(out.templates) ? out.templates : [] };
+    }
+    /**
      * The steps that change a model's file (ifc_stored, the server's own version, is not one); ifc_edited, a file saved in another
      * program, is logged as a refresh, since it is in no recipe.
      */
@@ -297,6 +310,6 @@
       return { changes: Array.isArray(out.changes) ? out.changes : [], truncated: !!out.truncated, instances: Number(out.instances) || 0,
         unexpressed: { created: Number(un.created) || 0, deleted: Number(un.deleted) || 0, relations: Number(un.relations) || 0, geometry: Number(un.geometry) || 0 } };
     }
-    return { python, applyTable, changeset, party, stored, edited, hold, previewChangeset, topologyOf, classSearch, classReportOf, parametersOf, basicsOf, refuseExpress, stepsSinceFetch, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
+    return { python, applyTable, changeset, party, stored, edited, hold, previewChangeset, topologyOf, classSearch, classReportOf, parametersOf, editInfoOf, basicsOf, refuseExpress, stepsSinceFetch, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
   });
 })();

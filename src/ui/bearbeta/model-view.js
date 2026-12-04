@@ -52,6 +52,8 @@
        */
       let ai = null; let aiShown = false;
       /** The modelling tools (ui/bearbeta/model-tools), when open: their steps go to the session's change set. */ let modelTools = null;
+      /** Ändra of the chosen element in the inspector (ui/bearbeta/element-edit, phase 3 a), when open: its steps go there too. */ let editor = null;
+      const closeEditor = () => { if (editor) { editor.destroy(); editor = null; } };
       const closeModelTools = () => { if (modelTools) { modelTools.destroy(); modelTools = null; } };
       const closeSession = () => { if (ai) { ai.destroy(); ai = null; } aiShown = false; };
       /** The session, made when first needed in the mode given and with the brief given; one that exists keeps its mode. */
@@ -85,7 +87,7 @@
         if (handle) { handle.destroy(); handle = null; }
         if (plan) { plan.destroy(); plan = null; }
         if (removeDrag) { removeDrag(); removeDrag = null; }
-        closeModelTools(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; }
+        closeModelTools(); closeEditor(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; }
         if (proposals) { proposals.destroy(); proposals = null; }
         if (unEdit) { unEdit(); unEdit = null; }
         slots = null; host = null; table = null; svgEl = null; barEl = null; planHost = null; navEl = null;
@@ -100,7 +102,7 @@
         slots = target;
         const my = ++seq;
         if (!unEdit) unEdit = editApps.subscribe((id) => { if (slots && ds && (id === ds.id || id === '*')) renderInspector(); });
-        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = { typ: '', vaning: '', lager: '', search: '' }; s.selected = null; s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.plan = ''; closeModelTools(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
+        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = { typ: '', vaning: '', lager: '', search: '' }; s.selected = null; s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.plan = ''; closeModelTools(); closeEditor(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
         ds = dataset;
         if (!proposals && !isDxf()) proposals = D.require('ui/bearbeta/proposals-card').create(ctx, ds);
         // Hantera asks for the issues of the model; the panel opens with the view.
@@ -279,6 +281,20 @@
             types: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []).filter((op) => op.tool === 'define_type').map((op) => ({ ref: op.ref, kind: op.kind, name: op.name || null, width: op.width || null })) });
           if (s.plan) modelTools.setStorey(s.plan);
           modelTools.attach();
+          renderInspector();
+        }).catch((err) => ctx.shell.partFailed(err));
+      }
+      /**
+       * Ändra of the chosen element (phase 3 a): its fields under it in the inspector, read by Python, and its steps into Ändringar,
+       * which then shows; the editor closes when they are in, when cancelled or when another element is chosen.
+       */
+      function openEditor(e) {
+        D.ensure(['ai'], () => {
+          if (!slots || !ds || s.selected !== Number(e.id)) return;
+          closeEditor();
+          editor = D.require('ui/bearbeta/element-edit').create({ datasetId: ds.id, element: { id: Number(e.id), typ: e.typ, namn: e.namn || null },
+            add: (name, args) => session('change').add(name, args),
+            onDone: () => { closeEditor(); renderInspector(); } });
           renderInspector();
         }).catch((err) => ctx.shell.partFailed(err));
       }
@@ -741,6 +757,7 @@
         const my = seq;
         const f = facts();
         const parts = [];
+        if (editor && editor.id !== s.selected) closeEditor();
         if (isDxf()) {
           parts.push(h('h4', { text: t('model.facts') }), kv([
             { label: t('model.field.format'), value: 'DXF' + (f.version ? ' · ' + f.version : '') },
@@ -823,6 +840,11 @@
         // A model from a CDE has a graph on the server: the element's neighbours there are one click away, where the tier and the
         // server's own tier hold the IFC graph (platform/tier).
         if (ds.source && ds.source.cde && e.guid && tier.shows('cde.ifc-graph', { server: ds.source.cde.connectorId })) out.push(h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('ifcgraph.title'), icon: 'network', size: 'sm', title: t('ifcgraph.open.element.hint'), 'data-model-graph': '', onClick: async () => { if (!(await D.require('api/graph-source').open(ctx, ds, { guid: e.guid }))) ui.toast.show(t('cde.err.noconnector', { host: ds.source.cde.host }), { kind: 'warn' }); } })));
+        // Ändra (phase 3 a), for a model whose file is here; one from a server's graph alone is changed there.
+        if (facts().geometry !== 'server') {
+          out.push(h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('element.edit.open'), icon: 'pencil', size: 'sm', title: t('element.edit.open.tip'), 'data-model-edit-element': '', pressed: String(!!(editor && editor.id === Number(e.id))), onClick: () => { if (editor && editor.id === Number(e.id)) { closeEditor(); renderInspector(); } else openEditor(e); } })));
+          if (editor && editor.id === Number(e.id)) out.push(editor.el);
+        }
         const st = handle && handle.meshes.stats.get(Number(e.id));
         if (st) out.push(h('h4', { text: t('model.measured') }), kv([{ label: t('model.measured.area'), value: fmt(st.area) + ' m²' }, { label: t('model.measured.volume'), value: fmt(st.volume, 3) + ' m³' }]));
         const group = (rows, valueOf) => {
