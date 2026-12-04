@@ -1036,7 +1036,8 @@ gången), ritar resultatet i 3D med nytt grönt och ändrat gult, och visar vad 
 ångras exakt. Steget bär proveniensen (leverantör, modell och frågorna). Ett ändringsset med schemafel kan inte godkännas, raderingar
 bekräftas en gång till, och *Avvisa* kastar ändringssetet utan att röra modellen. AI:n kan aldrig spara eller publicera: det gör du med
 knapparna. Varje ändringsset har ett eget slumpat id, och de nya elementens GlobalId härleds ur det. Förhandsvisningen och
-godkännandet ger därför ett element samma GlobalId, och steget ger samma GlobalId när receptet körs om.
+godkännandet ger därför ett element samma GlobalId, och steget ger samma GlobalId när receptet körs om. Ett ändringsset som
+föreslås till servern får serverns id när servern godkänner det, så där kan GlobalId bli andra än i förhandsvisningen.
 
 Förhandsvisningen kontrollerar också modellens samband: en öppning utan vägg, en dörr eller ett fönster utan öppning, en byggdel
 utanför våningarna och ett samband utan innehåll räknas som fel, men bara när ändringssetet har orsakat dem; det som redan fanns i

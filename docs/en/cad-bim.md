@@ -1071,7 +1071,8 @@ workspace, the tables are rebuilt, and the step can be undone exactly. The step 
 questions). A change set with schema errors cannot be approved, deletions are confirmed once more, and *Reject* drops the change set
 without touching the model. The AI can never save or publish: you do that with the buttons. Each change set has its own random id,
 from which the new elements' GlobalIds are derived. The preview and the approval therefore give an element the same GlobalId, and
-the step gives the same GlobalIds when the recipe runs again.
+the step gives the same GlobalIds when the recipe runs again. A change set proposed to the server takes the server's id when the
+server approves it, so there the GlobalIds may differ from the preview's.
 
 The preview also checks the model's relationships: an opening without a wall, a door or window without an opening, an element outside
 the storeys and a relationship with nothing in it count as errors, but only when the change set caused them; what was already in the
