@@ -67,10 +67,13 @@
      * none (it is never fetched for this). @param {string} key @returns {((lon: number, lat: number) => number|null)|null}
      */
     function groundOf(key) {
-      const g = grounds.get(key);
-      if (!g) return null;
-      return (lon, lat) => { const p = g.grid.toLocal([lon, lat]); return Math.round((g.base + g.groundAt(p[0], p[1])) * 100) / 100; };
+      return grounds.get(key) || null;
     }
+    /**
+     * Keep a terrain read elsewhere for a plan, so that a building checked against the plan stands on it (data/plan-site reads the
+     * ground at a model's place in its 3D view). @param {string} key @param {(lon: number, lat: number) => number|null} at
+     */
+    function keepGround(key, at) { if (key && typeof at === 'function') grounds.set(key, at); }
     /** Web Mercator in metres of a point in degrees. @param {number[]} p [lon, lat] */
     const merc = (p) => [R * p[0] * Math.PI / 180, R * Math.log(Math.tan(Math.PI / 4 + (p[1] * Math.PI / 180) / 2))];
     /**
@@ -446,7 +449,7 @@
         info.maxHeight = Math.max(info.maxHeight, top);
         if (building) building.group.position.z = groundAt(building.mid[0], building.mid[1]);
         // The terrain stays known for the plan, so that a building checked against it stands on it (data/plan-check).
-        if (o.groundKey) grounds.set(o.groundKey, { grid, base, groundAt });
+        if (o.groundKey) grounds.set(o.groundKey, (lon, lat) => { const p = grid.toLocal([lon, lat]); return Math.round((base + groundAt(p[0], p[1])) * 100) / 100; });
         info.terrain = { base, relief: Math.max(...z), absolute };
         el.setAttribute('data-plan-3d-terrain', String(Math.round(info.terrain.relief * 10) / 10));
         schedule();
@@ -547,6 +550,6 @@
       } finally { alive = false; map.setTarget(undefined); host.remove(); }
     }
 
-    return { create, heightOf, volumesOf, localGrid, middleOf, groundPicture, groundOf, BUILDING_OK, BUILDING_FAILED };
+    return { create, heightOf, volumesOf, localGrid, middleOf, groundPicture, groundOf, keepGround, BUILDING_OK, BUILDING_FAILED };
   });
 })();

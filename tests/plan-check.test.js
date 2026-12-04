@@ -10,7 +10,9 @@
  * (data/plan-underlay, P1 b): the georeference inverted, the plan's boundary, uses and prickmark carried into the model's own
  * coordinates, drawn and snapped to in the storey's plan, and hidden and shown again. The building right meter (data/plan-meter,
  * P1 c): the change set's walls and slabs as parts, the distances to the plan's boundary and prickmark, the limits, and the meter
- * under the plan with the same numbers as the card. Own test data only; nothing is fetched.
+ * under the plan with the same numbers as the card. The plan at the place (data/plan-site, P1 d): the plan's height volumes in the
+ * model's coordinates, the ground from a stubbed terrain model in the model's heights, and both in the model's 3D view, with the
+ * card measuring over that ground. Own test data only; nothing is fetched.
  */
 (function () {
   'use strict';
@@ -406,6 +408,95 @@
       const onPrick = await D.require('data/plan-meter').measure(meta.id, p.id, { ops: [{ tool: 'create_slab', storey: 'Plan 1', outline: [[25, 0], [40, 0], [40, 10], [25, 10]] }], storeys });
       assert.equal(onPrick.summary.placed, 'prick', 'a slab drawn onto the prickmark shows at once');
     } finally {
+      root.remove();
+      D.require('viz/model-draw').clearCache();
+      for (const id of made) await datasets.remove(id).catch(() => {});
+    }
+    return 'ok';
+  }, 120000);
+
+  test('plan at the place: the plan\'s height volumes in the model\'s coordinates, on the ground, over the zero plane only with the model\'s height (P1 d)', (assert) => {
+    const ps = D.require('data/plan-site');
+    const got = ps.volumesIn(ROWS(), place(10), { base: 0 });
+    const byId = (r, id) => r.volumes.find((v) => v.row.objektid === id);
+    assert.deepEqual([got.volumes.length, got.flat, got.unplaced], [2, 4, 0], 'h1 and +20,0 as volumes; the uses, e1 and prickmark flat');
+    assert.deepEqual([byId(got, 'h').bottom, byId(got, 'h').top, byId(got, 'h').absolute], [0, 8, false], 'Högsta nockhöjd 8 m from the ground');
+    assert.deepEqual([byId(got, 'z').bottom, byId(got, 'z').top, byId(got, 'z').absolute], [0, 10, true], '+20,0 over the zero plane in a model whose Z = 0 is +10,0');
+    const xs = byId(got, 'h').rings[0].map((q) => q[0]); const ys = byId(got, 'h').rings[0].map((q) => q[1]);
+    assert.deepEqual([Math.round(Math.min(...xs)), Math.round(Math.max(...xs)), Math.round(Math.min(...ys)), Math.round(Math.max(...ys))], [0, 60, 0, 100], 'the area in the model\'s own metres');
+    const on = ps.volumesIn(ROWS(), place(10), { base: 0, groundAt: () => 2 });
+    assert.deepEqual([byId(on, 'h').bottom, byId(on, 'h').top, byId(on, 'z').top], [2, 10, 10], 'standing on the ground at the area\'s middle');
+    const lost = ps.volumesIn(ROWS(), place(null), { base: 0 });
+    assert.deepEqual([lost.volumes.length, lost.unplaced], [1, 1], 'over the zero plane left out when the model does not say its height');
+    const far = ps.volumesIn(ROWS(), { toTM: (x, y) => [E0 + 5000 + x, N0 + y], z0: 10 }, { base: 0 });
+    assert.equal(far.volumes.length, 0, 'nothing drawn far from the model');
+    return 'ok';
+  });
+
+  test('plan at the place: the ground from the terrain model over the building, in the model\'s heights or laid at its lowest point (P1 d)', async (assert) => {
+    const ps = D.require('data/plan-site');
+    const asked = [];
+    const sample = async (pts) => { asked.push(pts.length); return { heights: pts.map((q, k) => (k === 0 ? null : 30 + (q[0] - E0) * 0.1)) }; };
+    const box = ps.groundBox({ min: [10, 10, 0], max: [20, 20, 6] });
+    assert.deepEqual(box, [-20, -20, 50, 50], 'the building and 30 m around it');
+    const g = await ps.groundOf(place(10), [0, 0, 40, 40], sample, 0);
+    assert.equal(asked[0], ps.GROUND_N * ps.GROUND_N, 'one grid of heights');
+    assert.deepEqual([g.from, Math.round(g.at(20, 20) * 100) / 100, g.absAt(20, 20), g.at(100, 100)], ['model', 22, 32, null], 'the absolute height less the model\'s Z = 0; nothing outside');
+    assert.deepEqual([g.z[0], g.z[1]], [20, 20.13], 'the grid in the model\'s heights from the north-west; a point without a height takes the lowest');
+    const mid = await ps.groundOf(place(null), [0, 0, 40, 40], sample, -1);
+    assert.deepEqual([mid.from, Math.round(mid.at(20, 20) * 100) / 100], ['middle', -1], 'without the model\'s height, the ground under the middle at its lowest point');
+    assert.equal(await ps.groundOf(place(10), [0, 0, 40, 40], async (pts) => ({ heights: pts.map(() => null) }), 0), null, 'no heights, no ground');
+    return 'ok';
+  });
+
+  test('plan at the place: Planen på platsen in the model\'s 3D view, and Mark ur höjdmodellen under it with the card measuring over that ground (P1 d)', async (assert) => {
+    const datasets = D.require('data/datasets');
+    const dsFiles = D.require('data/dataset-files');
+    const plan = D.require('data/plan');
+    const fixtures = D.require('tests/fixtures/ifc');
+    const text = fixtures.ifcText({ walls: 2 }).replace('ENDSEC;\nEND-ISO-10303-21;', `#990001=IFCPROJECTEDCRS('EPSG:3006',$,$,$,$,$,$);\n#990002=IFCMAPCONVERSION(#1,#990001,${E0 + 10}.,${N0 + 10}.,12.,1.,0.,1.);\nENDSEC;\nEND-ISO-10303-21;`);
+    const root = document.createElement('div');
+    root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;';
+    document.body.appendChild(root);
+    const made = [];
+    await D.ensure(['api']);
+    const heights = D.require('api/heights');
+    const realAt = heights.at;
+    const asked = [];
+    // The terrain model stubbed: +15,0 in the west, rising a tenth of a metre a metre to the east.
+    heights.at = async (pts) => { asked.push(pts.length); return { heights: pts.map((q) => 15 + (q[0] - E0) * 0.1), tiles: 1 }; };
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root);
+      const meta = await D.require('io/import').run(new File([text], 'platsen.ifc'), { format: 'model' }, null, 'Platshuset');
+      made.push(meta.id);
+      const rows = ROWS().map((o) => plan.DP_COLUMNS.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : null) : o[c.name])));
+      const p = await dsFiles.createDataset({ name: 'Platsplan', kind: 'plan', columns: plan.DP_COLUMNS, rows, meta: { plan: { slag: 'detaljplan', namn: 'Platsplan', beteckning: 'DP-2', crs: 'EPSG:3006' } } });
+      made.push(p.id);
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id) && shell.store.get().datasets.some((d) => d.id === p.id), 5000, 'both in the store');
+      shell.store.set({ selectedId: meta.id });
+      shell.activate('bearbeta');
+      const canvas = /** @type {HTMLElement} */ (await waitFor(() => root.querySelector('[data-model-frame] .dm-model-host canvas'), 30000, 'the 3D view'));
+      /** @type {HTMLElement} */ (await waitFor(() => root.querySelector('[data-model-site-toggle] button'), 5000, 'Planen på platsen')).click();
+      const note = /** @type {HTMLElement} */ (await waitFor(() => root.querySelector('[data-model-site-plan]'), 20000, 'the note'));
+      assert.equal(note.getAttribute('data-model-site-plan'), p.id, 'the plan named: ' + note.textContent);
+      assert.equal(canvas.getAttribute('data-model-site'), '2 flat', 'h1 and +20,0 as volumes, no ground yet');
+      assert.equal(asked.length, 0, 'nothing asked before the press');
+      /** @type {HTMLElement} */ (await waitFor(() => root.querySelector('[data-model-site-terrain] button'), 5000, 'Mark ur höjdmodellen')).click();
+      await waitFor(() => root.querySelector('[data-model-site-ground]'), 10000, 'the ground');
+      assert.equal(asked[0], D.require('data/plan-site').GROUND_N ** 2, 'one grid of heights');
+      assert.equal(canvas.getAttribute('data-model-site'), '2 ground', 'the volumes on the ground');
+      assert.equal(root.querySelector('[data-model-site-ground]').getAttribute('data-model-site-ground'), 'model', 'in the model\'s heights from its map conversion');
+      const ground = D.require('viz/plan-3d').groundOf(p.id);
+      const ll = D.require('data/geo').swerefToWgs84(E0 + 12, N0 + 12);
+      assert.ok(ground && Math.abs(ground(ll[0], ll[1]) - 16.2) < 0.05, 'kept for the plan: ' + (ground && ground(ll[0], ll[1])));
+      const card = await D.require('ui/kinds/plan-check-card').run(meta.id, p.id);
+      const h1 = card.findings.find((f) => f.check === 'height');
+      assert.equal(h1 && h1.ground, 'terrain', 'the card measures the height over the ground read');
+      /** @type {HTMLElement} */ (root.querySelector('[data-model-site-toggle] button')).click();
+      await waitFor(() => !canvas.hasAttribute('data-model-site') && !root.querySelector('[data-model-site-note]'), 5000, 'off again');
+    } finally {
+      heights.at = realAt;
       root.remove();
       D.require('viz/model-draw').clearCache();
       for (const id of made) await datasets.remove(id).catch(() => {});

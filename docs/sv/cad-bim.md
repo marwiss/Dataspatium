@@ -1280,6 +1280,13 @@ som en låda längs sin axel (0,2 m tjock och 3 m hög när typen bestämmer), e
 Talen räknas som i *Pröva mot detaljplanen*, så de blir desamma där, och ett värde över gränsen visas i rött. Avstånden mäts till
 planens ritade linjer, inte till en inmätt fastighetsgräns. Utan detaljplan står talen utan gränser.
 
+*Planen på platsen* (kartikonen ovanför 3D-vyn) visar detaljplanens högsta höjder som genomskinliga volymer där modellen står, i
+planens färger, så att det syns var byggnaden går över dem. En höjd över marken står på marken mitt i ytan; en höjd över
+nollplanet (+45,0) visas bara när modellen anger höjden för sitt nollplan (kartkonverteringens höjd eller platsens höjd). *Mark ur
+höjdmodellen* hämtar markens höjder runt byggnaden ur Lantmäteriets höjdmodell, med samtycke och nyckel som i planens 3D-vy. Marken
+läggs i modellens höjder, och därefter mäter *Pröva mot detaljplanen* och byggrättsmätaren höjden över den marken. Anger modellen
+inte sin höjd läggs marken så att den mitt under byggnaden är modellens lägsta punkt.
+
 ## Rätt IFC-klass
 
 I IFC är klassen den första klassificeringen: den mest specifika klassen med sin PredefinedType, ObjectType bara när PredefinedType är

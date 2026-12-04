@@ -627,6 +627,59 @@
         if (handles.length) sketchLayer.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(handles.map((p) => new THREE.Vector3(...at(p)))), sketchPoint));
         schedule();
       }
+      // ---- the plan at the model's place (PLAN 25 step 8 P1 d, data/plan-site): its height volumes and the ground ----------------
+      const siteLayer = new THREE.Group();
+      scene.add(siteLayer);
+      const clearSite = () => { while (siteLayer.children.length) { const c = siteLayer.children.pop(); c.geometry.dispose(); c.material.dispose(); } };
+      /**
+       * Draws the plan at the model's place over the model, replacing what was drawn before: each volume from its bottom to its top
+       * in the plan's colour, translucent, and the ground as a grid of heights, all in the model's own coordinates (Z up). Neither
+       * is chosen by a click nor counted when the view fits. Null clears it.
+       * @param {{volumes?: Array<{rings: number[][][], bottom: number, top: number, color?: string|null}>, ground?: {x0: number, y0: number, x1: number, y1: number, n: number, z: number[]}|null}|null} site
+       * @returns {{volumes: number, ground: boolean}}
+       */
+      function setSite(site) {
+        clearSite();
+        const shown = { volumes: 0, ground: false };
+        const m = meshes.coordination;
+        const toView = (geometry) => {
+          const pos = geometry.attributes.position;
+          for (let k = 0; k < pos.count; k++) { const p = fromIfc(m, [pos.getX(k), pos.getY(k), pos.getZ(k)]); pos.setXYZ(k, p[0], p[1], p[2]); }
+          pos.needsUpdate = true; geometry.computeVertexNormals(); geometry.computeBoundingSphere();
+          return geometry;
+        };
+        const pts = (r) => r.slice(0, -1).map((p) => new THREE.Vector2(p[0], p[1]));
+        for (const v of (site && site.volumes) || []) {
+          if (!(v.top > v.bottom) || !v.rings || !v.rings[0] || v.rings[0].length < 4) continue;
+          const shape = new THREE.Shape(pts(v.rings[0]));
+          for (const hole of v.rings.slice(1)) shape.holes.push(new THREE.Path(pts(hole)));
+          const g = new THREE.ExtrudeGeometry(shape, { depth: v.top - v.bottom, bevelEnabled: false });
+          g.translate(0, 0, v.bottom);
+          toView(g);
+          const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: new THREE.Color().setStyle(v.color || tk.muted, THREE.SRGBColorSpace), transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide }));
+          mesh.renderOrder = 6;
+          const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g, 25), new THREE.LineBasicMaterial({ color: new THREE.Color(tk.text), transparent: true, opacity: 0.45 }));
+          edges.renderOrder = 7;
+          siteLayer.add(mesh, edges);
+          shown.volumes++;
+        }
+        const gr = site && site.ground;
+        if (gr && gr.n >= 2 && gr.z && gr.z.length === gr.n * gr.n) {
+          // PlaneGeometry's vertices run row by row from the top (north), left to right, as the grid.
+          const g = new THREE.PlaneGeometry(1, 1, gr.n - 1, gr.n - 1);
+          const pos = g.attributes.position;
+          for (let k = 0; k < pos.count; k++) { const i = k % gr.n; const j = Math.floor(k / gr.n); pos.setXYZ(k, gr.x0 + (gr.x1 - gr.x0) * i / (gr.n - 1), gr.y1 - (gr.y1 - gr.y0) * j / (gr.n - 1), gr.z[k]); }
+          toView(g);
+          const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: new THREE.Color(tk.grid), transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
+          mesh.renderOrder = 5;
+          siteLayer.add(mesh);
+          shown.ground = true;
+        }
+        canvas.setAttribute('data-model-site', `${shown.volumes} ${shown.ground ? 'ground' : 'flat'}`);
+        if (!site) canvas.removeAttribute('data-model-site');
+        schedule();
+        return shown;
+      }
       // A click that did not drag selects what is under the pointer, or goes to the tool.
       let downAt = null;
       const onDown = (ev) => { downAt = [ev.clientX, ev.clientY]; };
@@ -825,7 +878,7 @@
         /** The camera in use. */
         get camera() { return camera; },
         fit, select, setVisible, setColors, pickAt, pointAt, pivotAt, resize, redraw: draw, adapter, setNavigation, stepBy,
-        rayIfc, cornerNear, setSketch,
+        rayIfc, cornerNear, setSketch, setSite,
         /** The tool that takes the clicks (ui/bearbeta/model-tools), or null for the selection. */
         setTool(next) { tool = next || null; canvas.toggleAttribute('data-drawing', !!tool); if (!tool) setSketch(null); },
         /** The way the view moves now: 'orbit', 'walk' or 'fly'. */
@@ -861,6 +914,7 @@
           canvas.removeEventListener('pointermove', onToolMove);
           canvas.removeEventListener('keydown', onToolKey);
           while (sketchLayer.children.length) sketchLayer.children.pop().geometry.dispose();
+          clearSite();
           sketchLine.dispose(); sketchPoint.dispose();
           canvas.removeEventListener('keydown', onKey);
           canvas.removeEventListener('keydown', onNavDown);

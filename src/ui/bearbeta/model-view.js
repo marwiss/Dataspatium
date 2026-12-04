@@ -25,7 +25,7 @@
      */
     function create(ctx, options) {
       const { ui, shell, store } = ctx;
-      const s = { id: null, filter: { typ: '', vaning: '', lager: '', search: '' }, selected: null, count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true, planRead: /** @type {any} */ (null) };
+      const s = { id: null, filter: { typ: '', vaning: '', lager: '', search: '' }, selected: null, count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true, planRead: /** @type {any} */ (null), siteOn: false, siteGround: /** @type {any} */ (null) };
       let ds = null; let slots = null; let handle = null; let host = null; let table = null; let seq = 0; let searchTimer = 0;
       let svgEl = null; let box = null; let removeDrag = null; let barEl = null;
       /** The inspector follows the edit of the model in another program (its state, each save taken in or not). */
@@ -48,6 +48,7 @@
       /** The building right meter's line under the plan, its pending measure and the measure taken last (P1 c). */ let meterEl = null; let meterTimer = 0; let meterSeq = 0;
       /** The button Visa bara markerade. */ let isolateBtn = null;
       /** The button Snitt and the section panel in the inspector, when open. */ let sectionBtn = null; let sectionEl = null;
+      /** The button Planen på platsen, its note over the 3D view and the drawing asked last (P1 d). */ let siteBtn = null; let siteNote = null; let siteSeq = 0;
       /** The issues panel, when open. */ let issues = null;
       /**
        * The session of the change set (ui/bearbeta/ai-panel with `changesApart`): it holds the change set, drawn as the card Ändringar,
@@ -107,7 +108,7 @@
         slots = target;
         const my = ++seq;
         if (!unEdit) unEdit = editApps.subscribe((id) => { if (slots && ds && (id === ds.id || id === '*')) renderInspector(); });
-        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = { typ: '', vaning: '', lager: '', search: '' }; s.selected = null; s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.plan = ''; closeModelTools(); closeEditor(); closePlacing(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
+        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = { typ: '', vaning: '', lager: '', search: '' }; s.selected = null; s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.plan = ''; s.siteOn = false; s.siteGround = null; closeModelTools(); closeEditor(); closePlacing(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
         ds = dataset;
         if (!proposals && !isDxf()) proposals = D.require('ui/bearbeta/proposals-card').create(ctx, ds);
         // Hantera asks for the issues of the model; the panel opens with the view.
@@ -194,6 +195,7 @@
               ui.button({ label: t('model.zoom.marked'), icon: 'circle-dot', 'icon-only': true, title: t('model.zoom.marked.hint'), 'data-model-zoom-marked': '', onClick: () => { if (plan) plan.fit(s.selected ? [s.selected] : []); else if (handle) handle.fit(handle.marked()); else if (!zoomDxfTo(s.selected)) fitAll(); } }),
               isDxf() ? null : (isolateBtn = ui.button({ label: t('model.isolate'), icon: 'eye', 'icon-only': true, title: t('model.isolate.hint'), 'data-model-isolate': '', onClick: () => toggleIsolate().catch((err) => shell.log(String((err && err.message) || err), 'error')) })),
               isDxf() ? null : (sectionBtn = ui.button({ label: t('model.section'), icon: 'layers', 'icon-only': true, title: t('model.section.hint'), 'data-model-section': '', onClick: toggleSection })),
+              isDxf() ? null : (siteBtn = ui.button({ label: t('model.site'), icon: 'map', 'icon-only': true, title: t('model.site.hint'), 'data-model-site-toggle': '', onClick: toggleSite })),
               isDxf() ? null : (navEl = navSelect()),
               isDxf() ? null : viewSelect(),
               isDxf() ? null : (orthoBtn = ui.button({ label: t('model.ortho'), icon: 'square', 'icon-only': true, title: t('model.ortho.hint'), 'data-model-ortho': '', onClick: () => { if (handle) handle.setProjection(handle.projection() === 'orthographic' ? 'perspective' : 'orthographic'); } })),
@@ -522,6 +524,72 @@
           .map((op) => (op.tool === 'create_slab' ? { outline: op.outline, ref: op.ref || null } : { pts: [op.start, op.end], width: Number(op.thickness) || 0, ref: op.ref || null })));
         if (s.under) measureSoon();
       }
+      /** Planen på platsen: on and off, in the 3D view. */
+      function toggleSite() {
+        s.siteOn = !s.siteOn;
+        if (siteBtn) siteBtn.toggleAttribute('active', s.siteOn);
+        drawSite().catch((err) => { D.log('model-view', err); ui.toast.show(String((err && err.message) || err), { kind: 'error' }); });
+      }
+      /**
+       * The plan at the model's place in the 3D view (PLAN 25 step 8 P1 d, data/plan-site): the highest heights of the detailed plan
+       * or area regulations that hold the place as volumes, standing on the ground, and a note that names the plan, with the button
+       * *Mark ur höjdmodellen* that reads the ground from Lantmäteriet's terrain model on the person's press (its consent and key).
+       * The ground once read stays for the model while the view is open, and the plan check and the meter measure over it.
+       */
+      async function drawSite() {
+        const mine = ++siteSeq;
+        if (siteNote) { siteNote.remove(); siteNote = null; }
+        const hd = handle;
+        if (!hd || !host) return;
+        if (!s.siteOn) { hd.setSite(null); return; }
+        const stale = () => mine !== siteSeq || hd !== handle || !s.siteOn;
+        const [planCheck, planSite] = await D.ensure(['kontrollera'], () => [D.require('data/plan-check'), D.require('data/plan-site')]);
+        const file = await model.original(ds.id);
+        if (stale()) return;
+        const place = file && file.bytes ? planCheck.placementOf(new TextDecoder('latin1').decode(file.bytes.subarray(0, Math.min(file.bytes.length, HEAD)))) : null;
+        const note = h('div', { class: 'dm-plan-3d-note', role: 'status', 'data-model-site-note': '' });
+        if (!place) {
+          hd.setSite(null);
+          replace(note, h('span', { text: t('model.site.noplace') }));
+          siteNote = note; host.appendChild(note);
+          return;
+        }
+        const bounds = hd.boundsIfc(null);
+        const base = bounds ? bounds.min[2] : 0;
+        const ground = s.siteGround && s.siteGround.id === ds.id ? s.siteGround.ground : null;
+        const got = await planSite.siteOf(ds.id, place, store.get().datasets || [], { base, groundAt: ground ? ground.at : null });
+        if (stale()) return;
+        hd.setSite({ volumes: got.volumes, ground });
+        const p = got.plan;
+        const name = p ? [p.namn || p.name, p.beteckning && p.beteckning !== p.namn ? `(${p.beteckning})` : ''].filter(Boolean).join(' ') : '';
+        const lines = [h('span', { 'data-model-site-plan': p ? p.id : '', text: p ? t('model.site.plan', { plan: name, n: got.volumes.length }) : t('model.site.noplan') })];
+        if (got.unplaced) lines.push(h('span', { class: 'dm-block', text: t('model.site.unplaced', { n: got.unplaced }) }));
+        if (ground) lines.push(h('span', { class: 'dm-block', 'data-model-site-ground': ground.from, text: t(ground.from === 'model' ? 'model.site.ground' : 'model.site.ground.middle') }));
+        else {
+          const press = ui.button({ label: t('plan.3d.terrain'), icon: 'chart-area', size: 'sm', title: t('model.site.terrain.hint'), 'data-model-site-terrain': '',
+            onClick: async () => {
+              press.disabled = true;
+              try {
+                await D.ensure(['api']);
+                const box = planSite.groundBox(hd.boundsIfc(null));
+                const read = await planSite.groundOf(place, box, (pts) => D.require('api/heights').at(pts), base);
+                if (stale()) return;
+                if (!read) { ui.toast.show(t('plan.3d.terrain.none'), { kind: 'warn' }); press.disabled = false; return; }
+                s.siteGround = { id: ds.id, ground: read };
+                if (p) planSite.keepFor(p.id, place, read);
+                await drawSite();
+                if (s.under) measureSoon();
+              } catch (err) {
+                press.disabled = false;
+                ui.toast.show(String((err && err.message) || err), { kind: 'error' });
+              }
+            } });
+          lines.push(h('span', { class: 'dm-block' }, press));
+        }
+        replace(note, ...lines);
+        siteNote = note;
+        host.appendChild(note);
+      }
       function toggleSection() {
         s.sectionOpen = !s.sectionOpen;
         sectionEl = s.sectionOpen && handle ? sectionPanel() : null;
@@ -690,6 +758,8 @@
           // A new drawing of the same model (a preview) keeps the section.
           if (s.sectionPlanes && !candidate) hd.setSection(s.sectionPlanes);
           if (sectionBtn) sectionBtn.toggleAttribute('active', hd.section().length > 0);
+          if (siteBtn) siteBtn.toggleAttribute('active', s.siteOn);
+          if (s.siteOn) drawSite().catch((err) => D.log('model-view', err));
           if (s.sectionOpen) sectionEl = sectionPanel();
           if (isolateBtn) isolateBtn.toggleAttribute('active', !!s.isolated);
           // The view cube turns with the camera and takes it to the standard views.

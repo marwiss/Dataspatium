@@ -1326,6 +1326,14 @@ are counted as in *Check against the detailed plan*, so they are the same there,
 distances are measured to the plan's drawn lines, not to a surveyed property boundary. Without a detailed plan the numbers stand
 without limits.
 
+*The plan at the place* (the map icon above the 3D view) shows the detailed plan's highest heights as translucent volumes where the
+model stands, in the plan's colours, so that you see where the building goes over them. A height over the ground stands on the
+ground at the middle of the area; a height over the zero plane (+45,0) shows only when the model gives the height of its zero plane
+(the map conversion's height or the site's elevation). *Ground from the terrain model* reads the ground's heights around the
+building from Lantmäteriet's terrain model, with consent and key as in the plan's 3D view. The ground is laid in the model's
+heights, and then *Check against the detailed plan* and the building right meter measure the height over that ground. When the
+model does not give its height, the ground is laid so that it is the model's lowest point under the building's middle.
+
 ## The right IFC class
 
 In IFC the class is the first classification: the most specific class with its PredefinedType, an ObjectType only when the
