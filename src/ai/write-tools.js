@@ -715,6 +715,8 @@
           for (const key of ['edition', 'source', 'dictionary_uri']) { const v = text(a, key); if (v) op[key] = v; }  // the system's facts, when given
           return op;
         }
+        case 'remove_classification':  // the class of the code, else of the name, else every class of the system (core 1.6.0)
+          return { tool: name, ids: idList(cs, a.ids), system: text(a, 'system', { required: true }), code: text(a, 'code'), name: text(a, 'name') };
         case 'assign': {
           const storey = text(a, 'storey'); const material = text(a, 'material');
           if (!storey && !material) throw new Error('give a storey, a material or both');
@@ -872,6 +874,7 @@
         }
         case 'set_properties': return t('ai.change.set_properties', { pset: op.pset, ids: idsText(op.ids), props: Object.entries(op.properties || {}).map(([k, v]) => `${k} = ${fmt(v)}`).join(', ') });
         case 'set_classification': return t('ai.change.set_classification', { ids: idsText(op.ids), system: [op.system, op.edition].filter(Boolean).join(' '), cls: [op.code, op.name].filter(Boolean).join(' ') });
+        case 'remove_classification': return t('ai.change.remove_classification', { ids: idsText(op.ids), system: op.system, cls: op.code || op.name ? [op.code, op.code ? null : op.name].filter(Boolean).join(' ') : t('ai.change.remove_classification.all') });
         case 'assign': return t('ai.change.assign', { ids: idsText(op.ids), storey: op.storey ? t('ai.change.assign.storey', { storey: op.storey }) : '', material: op.material ? t('ai.change.assign.material', { material: op.category ? `${op.material} (${op.category})` : op.material }) : '' });
         case 'set_material': {
           const r = op.resource;

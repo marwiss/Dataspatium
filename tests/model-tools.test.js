@@ -521,7 +521,7 @@
     } finally { ifcOps.editInfoOf = real; panel.destroy(); }
   }, 30000);
 
-  test('Ändra in the inspector: a class goes on the type first, of one of the model\'s systems with its edition or of a new one, and needs its system and name (phase 3 b)', async (assert) => {
+  test('Ändra in the inspector: a class goes on the type first, of one of the model\'s systems with its edition or of a new one, and needs its system and name; one is taken off where it is (phase 3 b)', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
     const t = D.require('ui/i18n').t;
     const ifcOps = D.require('data/ifc-ops');
@@ -556,14 +556,30 @@
       assert.equal(await b.apply(), 1);
       const op2 = panel.state.changeset.ops[panel.state.changeset.ops.length - 1];
       assert.deepEqual([op2.ids, op2.system, op2.edition, op2.code, op2.name], [[wallId], 'CoClass_BD', undefined, null, 'Vägg'], 'on the element alone, in a new system without a code');
+      const gone = /** @type {any} */ (a.el.querySelector('[data-element-edit-class-remove]'));
+      assert.deepEqual(gone.options.map((o) => o.value), ['', '0'], 'the class to take off, none first');
+      const r = await open();
+      r.state.clsRemove = '0';
+      assert.equal(await r.apply(), 1, 'one step');
+      const op3 = panel.state.changeset.ops[panel.state.changeset.ops.length - 1];
+      assert.deepEqual([op3.tool, op3.ids, op3.system, op3.code, op3.name], ['remove_classification', [501], 'CoClass_KO', 'QQA', null], 'off the type that gives it, by its code');
       const c = await open();
       c.state.clsCode = 'QQC';
       assert.equal(await c.apply(), 0);
       assert.equal(c.state.error, t('element.edit.err.class'), 'a code needs its class');
+      info = Object.assign({}, info, { classes: [{ system: 'BSAB 96', edition: null, code: null, name: 'Väggar', from_type: false }, { system: null, edition: null, code: '27', name: null, from_type: false }], typed: null });
+      const own = await open();
+      const offered = /** @type {any} */ (own.el.querySelector('[data-element-edit-class-remove]'));
+      assert.deepEqual(offered.options.map((o) => o.value), ['', '0'], 'a class without a system is not offered');
+      own.state.clsRemove = '0';
+      assert.equal(await own.apply(), 1);
+      const op4 = panel.state.changeset.ops[panel.state.changeset.ops.length - 1];
+      assert.deepEqual([op4.ids, op4.system, op4.code, op4.name], [[wallId], 'BSAB 96', null, 'Väggar'], 'off the element, by its name when it has no code');
       info = Object.assign({}, info, { classes: [], systems: [], typed: null });
       const d = await open();
       assert.ok(!d.el.querySelector('[data-element-edit-class-on]') && !d.el.querySelector('[data-element-edit-class-system]') && d.el.querySelector('[data-element-edit-class-new]'), 'without a type or systems: a field for the system');
       assert.ok(d.el.querySelector('[data-element-edit-classes]').textContent.includes(t('element.edit.class.nothing')), 'no classes');
+      assert.ok(!d.el.querySelector('[data-element-edit-class-remove]'), 'nothing to take off');
     } finally { ifcOps.editInfoOf = real; panel.destroy(); }
   }, 30000);
 

@@ -40,6 +40,7 @@ SV = {
     "create_spaces": "Gör rummen som väggarna omsluter till utrymmen (IfcSpace).",
     "set_properties": "Sätter egenskaper i en egenskaps- eller mängduppsättning på element eller typer.",
     "set_classification": "Klassar element med en klass ur ett namngivet klassifikationssystem.",
+    "remove_classification": "Tar bort en klass i ett namngivet klassifikationssystem från element eller typer.",
     "assign": "Flyttar element till en våning, ger dem ett material eller båda.",
     "set_material": "Ger ett material i modellen dess kategori, dess densitet eller den resurs i ett bibliotek som det står för.",
     "edit_element": "Ändrar en vägg, ett bjälklag, en öppning eller ett tak på plats och behåller dess GlobalId.",

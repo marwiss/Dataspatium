@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.1.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.2.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -20,6 +20,7 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`create_spaces`](#createspaces) | Make the rooms the walls enclose into spaces. | creates | one per room listed |
 | [`set_properties`](#setproperties) | Set properties of one property or quantity set on elements or types. | changes | – |
 | [`set_classification`](#setclassification) | Classify elements with a class of a named classification system. | changes | – |
+| [`remove_classification`](#removeclassification) | Take a class of a named classification system off elements or types. | changes | – |
 | [`assign`](#assign) | Move elements to a storey, give them a material, or both. | changes | – |
 | [`set_material`](#setmaterial) | Give a material of the model its category, its density or the library resource it stands for. | changes | – |
 | [`edit_element`](#editelement) | Change a wall, slab, opening or roof in place, keeping its GlobalId. | changes | – |
@@ -125,6 +126,16 @@ Classify elements with a class of a named classification system.
 Classify elements (ids or refs) with a class of the classification system the person names; never assume a system. The IFC class with its PredefinedType is the classification itself (choose it with search_ifc_class); this adds a system on top. system is that system's name, name the class name, code its code and uri its address (for a bSDD class its uri). Written as an IfcClassificationReference under the system's IfcClassification, shared only when the system, the code and the uri match. edition, source and dictionary_uri describe the system (its edition, its publisher and the dictionary's address) and are written on its IfcClassification; the same system with another edition or dictionary_uri is another IfcClassification. search_bsdd finds a class in a free bSDD dictionary: take its dictionary as system with its edition, source and dictionary_uri. Never invent a code or an edition; null when not known.
 
 Arguments: `ids` (list of whole number | text), `system` (text), `name` (text), `code` (text | null), `uri` (text | null), `edition` (text | null), `source` (text | null), `dictionary_uri` (text | null).
+
+Limits: `max_ids` 500, `text_length` 200 characters.
+
+## remove_classification
+
+Take a class of a named classification system off elements or types.
+
+Take a class of a classification system off elements or types (ids or refs): the class with the code when code is given, else the class named name, else every class of the system. system is the system's name as the element's classes give it; never assume a system. Only a class the element itself has goes: a class its type gives stays with the type, so give the type's id to take it off there. A class nothing else has any more is removed from the model; the system stays.
+
+Arguments: `ids` (list of whole number | text), `system` (text), `code` (text | null), `name` (text | null).
 
 Limits: `max_ids` 500, `text_length` 200 characters.
 

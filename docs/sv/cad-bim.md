@@ -1191,6 +1191,8 @@ lämnar som det är ändras inte.
   Praxis namn `[system]_[tabell]`, till exempel `CoClass_KO`. **Klassa** lägger klassen på *Typen* när elementet har en, så att alla
   element av typen får den; *Bara elementet* ger elementet en egen klass, som går före typens i samma system. Appen skriver IFC:s egen
   klassificering (IfcClassification, IfcClassificationReference och IfcRelAssociatesClassification), aldrig en kod i en egenskap.
+  **Ta bort klass** tar bort en av elementets klasser (`remove_classification`). En klass som kommer från typen tas bort från typen
+  och därmed från alla element av typen. En klass som inget annat element har längre försvinner ur modellen, men systemet står kvar.
 
 *Lägg i Ändringar* lägger stegen i ändringssetet och stänger rutan; där förhandsvisar och godkänner du dem som andra steg. Avvisar
 skrivverktygen ett av stegen läggs inget av dem in, och rutan säger varför.

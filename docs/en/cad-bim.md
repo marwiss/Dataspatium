@@ -1232,7 +1232,9 @@ leave as it is does not change.
   Praxi does, `[system]_[table]`, for example `CoClass_KO`. **Classify** puts the class on *The type* when the element has one, so that
   every element of the type gets it; *The element only* gives the element a class of its own, which goes before the type's in the same
   system. The app writes IFC's own classification (IfcClassification, IfcClassificationReference and
-  IfcRelAssociatesClassification), never a code in a property.
+  IfcRelAssociatesClassification), never a code in a property. **Take off a class** takes one of the element's classes off it
+  (`remove_classification`). A class that comes from the type is taken off the type, and so off every element of the type. A class
+  no other element has any more leaves the model, but the system stays.
 
 *Add to Changes* puts the steps in the change set and closes the box; there you preview and approve them as other steps. If the write
 tools refuse one of the steps, none of them is put in, and the box says why.

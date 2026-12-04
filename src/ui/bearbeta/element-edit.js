@@ -5,8 +5,9 @@
  * a), as the modelling tools and the AI make them. Its name; a wall's thickness, height and type, a slab's thickness and type, a door's,
  * a window's or an opening's width, height, sill and offset along its wall, and a roof's pitch and overhang (edit_element, as
  * get_parameters reads them); its storey, and the material of an element without layers or profiles (assign); its status in IFC's
- * common set; one property from IfcOpenShell's templates for its class, or of a set of one's own (set_properties); and a class of a
- * classification system, the model's or a new one, on its type first (set_classification, phase 3 b). Layers come from a wall's or a
+ * common set; one property from IfcOpenShell's templates for its class, or of a set of one's own (set_properties); a class of a
+ * classification system, the model's or a new one, on its type first (set_classification, phase 3 b), and one of its classes taken off
+ * it, or off its type when the type gives it (remove_classification, core 1.6.0). Layers come from a wall's or a
  * slab's type and are shown, not edited: another type gives other layers. Python starts when the person opens it, to read the
  * measures, the types, the templates, the storeys, the material and the classes.
  */
@@ -37,7 +38,7 @@
      */
     function create(options) {
       const e = options.element;
-      const s = { loading: true, error: '', parameters: null, types: [], templates: [], storeys: [], storeyNow: null, materialNow: null, values: { name: e.namn || '' }, type: '', status: '', storey: '', material: '', category: '', pset: '', prop: '', value: '', ownPset: '', ownProp: '', classes: [], systems: [], typed: null, clsOn: 'type', clsSystem: NEW_SYSTEM, clsNew: '', clsCode: '', clsName: '', adding: false, gone: false };
+      const s = { loading: true, error: '', parameters: null, types: [], templates: [], storeys: [], storeyNow: null, materialNow: null, values: { name: e.namn || '' }, type: '', status: '', storey: '', material: '', category: '', pset: '', prop: '', value: '', ownPset: '', ownProp: '', classes: [], systems: [], typed: null, clsOn: 'type', clsSystem: NEW_SYSTEM, clsNew: '', clsCode: '', clsName: '', clsRemove: '', adding: false, gone: false };
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-element-edit': String(e.id) });
       const kind = () => (s.parameters && MEASURES[s.parameters.kind] ? s.parameters.kind : '');
       /** The common set of the class with Status, whose values come from its template. */
@@ -100,6 +101,9 @@
           if (kindOf === 'number' && !Number.isFinite(value)) return { steps: [], error: t('element.edit.err.number', { field: prop }) };
           steps.push({ tool: 'set_properties', args: { ids: [e.id], pset, properties: [{ name: prop, value }] } });
         } else if (pset || prop || raw) return { steps: [], error: t('element.edit.err.property') };
+        // A class off: by its code, or by its name when it has none; off the type when the type gives it.
+        const gone = s.clsRemove === '' ? null : s.classes[Number(s.clsRemove)] || null;
+        if (gone) steps.push({ tool: 'remove_classification', args: { ids: [gone.from_type && s.typed ? s.typed.id : e.id], system: String(gone.system), code: gone.code || null, name: gone.code ? null : gone.name || null } });
         // A class: of one of the model's systems (its edition too, so the same IfcClassification is taken) or of a new one.
         const chosen = s.clsSystem === NEW_SYSTEM ? null : s.systems[Number(s.clsSystem)] || null;
         const system = chosen ? String(chosen.name || '') : s.clsNew.trim();
@@ -194,13 +198,16 @@
         return h('div', { class: 'dm-row-wrap' }, parts);
       }
       /**
-       * Klassificering: the element's classes as a line (its type's marked), and a new class of one of the model's systems or a new
-       * one (named as Praxi does), with its code and name, on the element's type unless the person chooses the element alone.
+       * Klassificering: the element's classes as a line (its type's marked), one of them to take off, and a new class of one of the
+       * model's systems or a new one (named as Praxi does), with its code and name, on the element's type unless the person chooses
+       * the element alone. A class without a system cannot be named to the core, so it is not offered to take off.
        */
       function classRow() {
         const named = (c) => { const x = `${[c.code, c.name].filter(Boolean).join(' ') || '–'} (${[c.system, c.edition].filter(Boolean).join(' ') || '–'})`; return c.from_type ? t('element.edit.class.fromtype', { cls: x }) : x; };
         const line = h('p', { class: 'dm-help dm-xs', 'data-element-edit-classes': String(s.classes.length), text: t('element.edit.class.now', { list: s.classes.map(named).join(' · ') || t('element.edit.class.nothing') }) });
         const parts = [];
+        const removable = s.classes.map((c, i) => ({ value: String(i), label: named(c), c })).filter((x) => x.c.system);
+        if (removable.length) parts.push(basic.select(t('element.edit.class.remove'), [{ value: '', label: '–' }].concat(removable.map(({ value, label }) => ({ value, label }))), s.clsRemove, (v) => { s.clsRemove = v; }, { inline: '', title: t('element.edit.class.remove.tip'), 'data-element-edit-class-remove': '' }));
         if (s.typed) parts.push(basic.select(t('element.edit.class.on'), [{ value: 'type', label: t('element.edit.class.on.type', { name: s.typed.name || s.typed.ifc_class }) }, { value: 'element', label: t('element.edit.class.on.element') }], s.clsOn, (v) => { s.clsOn = v; }, { inline: '', title: t('element.edit.class.on.tip'), 'data-element-edit-class-on': '' }));
         if (s.systems.length) parts.push(basic.select(t('model.edit.class.system'), s.systems.map((x, i) => ({ value: String(i), label: [x.name, x.edition].filter(Boolean).join(' ') })).concat([{ value: NEW_SYSTEM, label: t('element.edit.class.new') }]), s.clsSystem, (v) => { s.clsSystem = v; render(); }, { inline: '', 'data-element-edit-class-system': '' }));
         if (s.clsSystem === NEW_SYSTEM) parts.push(textField('clsNew', t(s.systems.length ? 'element.edit.class.new' : 'model.edit.class.system'), { title: t('element.edit.class.system.tip'), 'data-element-edit-class-new': '' }));

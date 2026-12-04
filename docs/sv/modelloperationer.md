@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.1.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.2.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -20,6 +20,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`create_spaces`](#createspaces) | Gör rummen som väggarna omsluter till utrymmen (IfcSpace). | skapar | en per angivet rum |
 | [`set_properties`](#setproperties) | Sätter egenskaper i en egenskaps- eller mängduppsättning på element eller typer. | ändrar | – |
 | [`set_classification`](#setclassification) | Klassar element med en klass ur ett namngivet klassifikationssystem. | ändrar | – |
+| [`remove_classification`](#removeclassification) | Tar bort en klass i ett namngivet klassifikationssystem från element eller typer. | ändrar | – |
 | [`assign`](#assign) | Flyttar element till en våning, ger dem ett material eller båda. | ändrar | – |
 | [`set_material`](#setmaterial) | Ger ett material i modellen dess kategori, dess densitet eller den resurs i ett bibliotek som det står för. | ändrar | – |
 | [`edit_element`](#editelement) | Ändrar en vägg, ett bjälklag, en öppning eller ett tak på plats och behåller dess GlobalId. | ändrar | – |
@@ -105,6 +106,14 @@ Gränser: `max_ids` 500, `text_length` 200 tecken, `property_value_length` 1000 
 Klassar element med en klass ur ett namngivet klassifikationssystem.
 
 Argument: `ids` (lista med heltal | text), `system` (text), `name` (text), `code` (text | null), `uri` (text | null), `edition` (text | null), `source` (text | null), `dictionary_uri` (text | null).
+
+Gränser: `max_ids` 500, `text_length` 200 tecken.
+
+## remove_classification
+
+Tar bort en klass i ett namngivet klassifikationssystem från element eller typer.
+
+Argument: `ids` (lista med heltal | text), `system` (text), `code` (text | null), `name` (text | null).
 
 Gränser: `max_ids` 500, `text_length` 200 tecken.
 

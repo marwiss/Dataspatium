@@ -3,7 +3,8 @@
 /**
  * Tests of ai/model-ops, ifc-model-ops's catalogue as tools/model_ops.py writes it (fas 1 b): the module is the copied catalogue's,
  * the write tools take their tools, limits and value lists from it, and the catalogue's examples, one change set in its order,
- * become its operations through the write tools; set_material (core 1.5.0) is checked and described.
+ * become its operations through the write tools; set_material (core 1.5.0) and remove_classification (core 1.6.0) are checked and
+ * described.
  */
 (function () {
   'use strict';
@@ -82,5 +83,26 @@
       assert.ok(out.error && out.error.includes(words), `${JSON.stringify(args)}: ${out.error}`);
     }
     assert.equal(cs.ops.length, 1, 'nothing refused was added');
+  });
+
+  test('model-ops: remove_classification (core 1.6.0) needs its system, keeps code and name as given, and is described by the code first', async (assert) => {
+    await ready();
+    const writeTools = D.require('ai/write-tools');
+    const { t } = D.require('ui/i18n');
+    const cs = writeTools.create('model-ops');
+    const byCode = writeTools.call(cs, 'remove_classification', { ids: [12, 13], system: 'CoClass_KO', code: 'QQA', name: 'Yttervägg' });
+    assert.ok(byCode.ok, JSON.stringify(byCode));
+    assert.deepEqual(writeTools.toWheel(cs)[0], { tool: 'remove_classification', ids: [12, 13], system: 'CoClass_KO', code: 'QQA', name: 'Yttervägg' });
+    assert.equal(byCode.description, t('ai.change.remove_classification', { ids: '12, 13', system: 'CoClass_KO', cls: 'QQA' }), 'the core takes the code first');
+    const byName = writeTools.call(cs, 'remove_classification', { ids: [12], system: 'BSAB 96', name: 'Väggar' });
+    assert.equal(byName.description, t('ai.change.remove_classification', { ids: '12', system: 'BSAB 96', cls: 'Väggar' }));
+    const all = writeTools.call(cs, 'remove_classification', { ids: [12], system: 'BSAB 96' });
+    assert.deepEqual(writeTools.toWheel(cs)[2], { tool: 'remove_classification', ids: [12], system: 'BSAB 96', code: null, name: null });
+    assert.equal(all.description, t('ai.change.remove_classification', { ids: '12', system: 'BSAB 96', cls: t('ai.change.remove_classification.all') }), 'every class of the system');
+    for (const [args, words] of [[{ ids: [12], system: ' ' }, 'system is required'], [{ ids: [], system: 'BSAB 96' }, 'ids']]) {
+      const out = writeTools.call(cs, 'remove_classification', args);
+      assert.ok(out.error && out.error.includes(words), `${JSON.stringify(args)}: ${out.error}`);
+    }
+    assert.equal(cs.ops.length, 3, 'nothing refused was added');
   });
 })();
