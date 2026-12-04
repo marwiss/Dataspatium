@@ -25,9 +25,9 @@
       asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }],
       nodes: [
         { name: 'root', matrix: [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1], children: [1] },
-        { name: '2PlanGuid000000000000', extras: { class: 'IfcBuildingStorey', step: 7 }, children: [2, 3] },
-        { name: '1WallGuid00000000000A', mesh: 0, extras: { class: 'IfcWall', step: 101, storey: '2PlanGuid000000000000' } },
-        { name: '1SlabGuid00000000000B', mesh: 1, translation: [10, 0, 0], extras: { class: 'IfcSlab', step: 102, storey: '2PlanGuid000000000000' } },
+        { name: '2PlanGuid0000000000000', extras: { class: 'IfcBuildingStorey', step: 7 }, children: [2, 3] },
+        { name: '1WallGuid000000000000A', mesh: 0, extras: { class: 'IfcWall', step: 101, storey: '2PlanGuid0000000000000' } },
+        { name: '1SlabGuid000000000000B', mesh: 1, translation: [10, 0, 0], extras: { class: 'IfcSlab', step: 102, storey: '2PlanGuid0000000000000' } },
       ],
       meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] }, { primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 1 }] }],
       materials: [{ pbrMetallicRoughness: { baseColorFactor: [0.9, 0.2, 0.2, 1] } }, { pbrMetallicRoughness: { baseColorFactor: [0.2, 0.2, 0.9, 0.5] } }],
@@ -49,7 +49,7 @@
   test('model server: a binary glTF becomes the meshes the view draws, one element per node with its id, class, storey, box and colour', async (assert) => {
     const m = await gltf.meshes(glb());
     assert.equal(m.elements, 2, 'the storey node has no mesh and is no element');
-    assert.deepEqual(m.nodes.map((n) => [n.id, n.guid, n.cls, n.storey]), [[101, '1WallGuid00000000000A', 'IfcWall', '2PlanGuid000000000000'], [102, '1SlabGuid00000000000B', 'IfcSlab', '2PlanGuid000000000000']]);
+    assert.deepEqual(m.nodes.map((n) => [n.id, n.guid, n.cls, n.storey]), [[101, '1WallGuid000000000000A', 'IfcWall', '2PlanGuid0000000000000'], [102, '1SlabGuid000000000000B', 'IfcSlab', '2PlanGuid0000000000000']]);
     assert.equal(m.batches.length, 2, 'one batch per colour');
     assert.deepEqual(Array.from(m.ranges), [101, 0, 0, 36, 102, 1, 0, 36], 'id, batch, first index, count');
     const wall = m.stats.find((s) => s[0] === 101); const slab = m.stats.find((s) => s[0] === 102);
@@ -72,8 +72,8 @@
       geometry: async (_c, documentId, versionIndex, o) => { calls.push(['geometry', documentId, versionIndex, o.lod]); return glb().buffer; },
       query: async (_c, documentId, versionIndex, name, params) => {
         calls.push(['query', name, params.class || '']);
-        if (name === 'storeys') return { name, columns: ['global_id', 'name', 'elevation', 'elements', 'spaces'], rows: [['2PlanGuid000000000000', 'Plan 1', 0, 2, 0]], truncated: false };
-        if (name === 'elements' && params.class === 'IfcWall') return { name, columns: ['global_id', 'class', 'name', 'container'], rows: [['1WallGuid00000000000A', 'IfcWall', 'Vägg A', 'Plan 1']], truncated: false };
+        if (name === 'storeys') return { name, columns: ['global_id', 'name', 'elevation', 'elements', 'spaces'], rows: [['2PlanGuid0000000000000', 'Plan 1', 0, 2, 0]], truncated: false };
+        if (name === 'elements' && params.class === 'IfcWall') return { name, columns: ['global_id', 'class', 'name', 'container'], rows: [['1WallGuid000000000000A', 'IfcWall', 'Vägg A', 'Plan 1']], truncated: false };
         if (name === 'elements') return { name, columns: ['global_id', 'class', 'name', 'container'], rows: [], truncated: false };
         throw new Error('unknown query ' + name);
       },
@@ -92,7 +92,7 @@
     const rows = await datasets.query(meta.id);
     const pick = (r, n) => r[cols.indexOf(n)];
     assert.deepEqual(rows.map((r) => [pick(r, 'id'), pick(r, 'guid'), pick(r, 'typ'), pick(r, 'kategori'), pick(r, 'namn'), pick(r, 'vaning')]),
-      [[101, '1WallGuid00000000000A', 'IfcWall', 'byggdel', 'Vägg A', 'Plan 1'], [102, '1SlabGuid00000000000B', 'IfcSlab', 'byggdel', '', 'Plan 1']], 'a row per element, named by the query');
+      [[101, '1WallGuid000000000000A', 'IfcWall', 'byggdel', 'Vägg A', 'Plan 1'], [102, '1SlabGuid000000000000B', 'IfcSlab', 'byggdel', '', 'Plan 1']], 'a row per element, named by the query');
     assert.ok(modelServer.isServer(meta) && meta.model.lod === 'box' && meta.model.elements === 2 && meta.model.storeys[0].name === 'Plan 1', JSON.stringify(meta.model));
     assert.ok(meta.source && meta.source.cde && meta.source.cde.documentId === 'doc-1' && meta.source.cde.versionIndex === 2 && meta.source.large.lod === 'box', 'the CDE source as a fetched model has it');
     mark('rows read');
@@ -113,7 +113,7 @@
       names: async () => (withProperties ? ['entity', 'property', 'element-properties'] : ['entity', 'property']),
       query: async (_c, documentId, versionIndex, name, params) => {
         calls.push([name, documentId, versionIndex, params.global_id]);
-        if (name === 'entity') return { name, columns: ['global_id', 'class', 'step_id', 'attributes', 'references', 'referenced_by'], rows: [['1WallGuid00000000000A', 'IfcWall', 101, { GlobalId: '1WallGuid00000000000A', model_id: 'm', step_id: 101, ifc_class: 'IfcWall', Name: 'Vägg A', Tag: 'V-12', PredefinedType: 'SOLIDWALL', PredefinedType__type: 'IfcWallTypeEnum', Description: null, Layers: [1, 2] }, {}, {}]], truncated: false };
+        if (name === 'entity') return { name, columns: ['global_id', 'class', 'step_id', 'attributes', 'references', 'referenced_by'], rows: [['1WallGuid000000000000A', 'IfcWall', 101, { GlobalId: '1WallGuid000000000000A', model_id: 'm', step_id: 101, ifc_class: 'IfcWall', Name: 'Vägg A', Tag: 'V-12', PredefinedType: 'SOLIDWALL', PredefinedType__type: 'IfcWallTypeEnum', Description: null, Layers: [1, 2] }, {}, {}]], truncated: false };
         if (name === 'element-properties') return { name, columns: ['pset', 'property', 'value', 'type', 'source'], rows: [['Pset_WallCommon', 'FireRating', 'EI60', 'IFCLABEL', 'type'], ['Pset_WallCommon', 'IsExternal', true, 'IFCBOOLEAN', 'occurrence']], truncated: false };
         throw new Error('unknown query ' + name);
       },
@@ -124,18 +124,18 @@
     const connector = { id: 'cde-test', name: 'Testserver', baseUrl: 'https://cde.example.test/' };
     const cde = { connectorId: 'cde-test', host: 'cde.example.test', documentId: 'doc-1', versionIndex: 2 };
     const calls = [];
-    const got = await modelServer.readElement(cde, '1WallGuid00000000000A', { connector, io: entityIo(true, calls) });
+    const got = await modelServer.readElement(cde, '1WallGuid000000000000A', { connector, io: entityIo(true, calls) });
     assert.deepEqual(got.attributes, [{ name: 'Layers', value: '1, 2' }, { name: 'Name', value: 'Vägg A' }, { name: 'PredefinedType', value: 'SOLIDWALL' }, { name: 'Tag', value: 'V-12' }], 'the IFC attributes, without the graph\'s bookkeeping, the value types and the empty ones');
     assert.deepEqual(got.properties, [{ uppsattning: 'Pset_WallCommon', namn: 'FireRating', varde: 'EI60', kalla: 'typ' }, { uppsattning: 'Pset_WallCommon', namn: 'IsExternal', varde: 'true', kalla: '' }], 'the properties, the type\'s marked');
-    assert.deepEqual(calls, [['entity', 'doc-1', 2, '1WallGuid00000000000A'], ['element-properties', 'doc-1', 2, '1WallGuid00000000000A']]);
+    assert.deepEqual(calls, [['entity', 'doc-1', 2, '1WallGuid000000000000A'], ['element-properties', 'doc-1', 2, '1WallGuid000000000000A']]);
     calls.length = 0;
-    const only = await modelServer.readElement(cde, '1WallGuid00000000000A', { connector, io: entityIo(false, calls) });
+    const only = await modelServer.readElement(cde, '1WallGuid000000000000A', { connector, io: entityIo(false, calls) });
     assert.equal(only.properties, null, 'a server without the query gives no properties');
     assert.deepEqual(calls.map((c) => c[0]), ['entity'], 'and is not asked for them');
     const bad = await modelServer.readElement(cde, 'not a guid', { connector, io: entityIo(true, calls) }).catch((e) => e);
     assert.ok(bad instanceof Error && calls.length === 1, 'a GlobalId IFC-DB would refuse is refused here too, unasked');
     let failed = null;
-    try { await modelServer.readElement({ connectorId: 'no-such-source', host: 'gone.example.test', documentId: 'doc-1', versionIndex: 2 }, '1WallGuid00000000000A'); } catch (err) { failed = err; }
+    try { await modelServer.readElement({ connectorId: 'no-such-source', host: 'gone.example.test', documentId: 'doc-1', versionIndex: 2 }, '1WallGuid000000000000A'); } catch (err) { failed = err; }
     assert.ok(failed && failed.message.includes('gone.example.test'), 'a source no longer in the workspace says so');
     return 'ok';
   });
@@ -144,8 +144,8 @@
     const io = {
       geometry: async () => glb().buffer,
       query: async (_c, _d, _v, name, params) => {
-        if (name === 'storeys') return { name, columns: ['global_id', 'name', 'elevation'], rows: [['2PlanGuid000000000000', 'Plan 1', 0]], truncated: false };
-        if (name === 'elements' && params.class === 'IfcWall') return { name, columns: ['global_id', 'class', 'name', 'container'], rows: [['1WallGuid00000000000A', 'IfcWall', 'Vägg A', 'Plan 1']], truncated: false };
+        if (name === 'storeys') return { name, columns: ['global_id', 'name', 'elevation'], rows: [['2PlanGuid0000000000000', 'Plan 1', 0]], truncated: false };
+        if (name === 'elements' && params.class === 'IfcWall') return { name, columns: ['global_id', 'class', 'name', 'container'], rows: [['1WallGuid000000000000A', 'IfcWall', 'Vägg A', 'Plan 1']], truncated: false };
         return { name, columns: ['global_id', 'class', 'name', 'container'], rows: [], truncated: false };
       },
     };

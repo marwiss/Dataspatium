@@ -74,8 +74,6 @@
     const p = `/bcf/3.0/projects/${PROJECT}`;
     const m = (re) => re.exec(path);
     let r;
-    // Without a connection (PLAN 25 T3): what would be written does not reach the server.
-    if (world.offline && method !== 'GET' && /\/viewpoints$/.test(path)) return Promise.reject(new TypeError('Failed to fetch'));
     if (path === '/foundation/versions') return Promise.resolve(json({ versions: [{ api_id: 'foundation', version_id: '1.0' }, { api_id: 'bcf', version_id: '3.0' }, { api_id: 'documents', version_id: '1.0' }] }));
     if (path === '/foundation/1.0/auth') return Promise.resolve(json({ oauth2_auth_url: BASE + '/foundation/oauth2/auth', oauth2_token_url: BASE + '/foundation/oauth2/token', oauth2_revocation_url: BASE + '/foundation/oauth2/revoke', oauth2_dynamic_client_reg_url: BASE + '/foundation/oauth2/reg', oauth2_pkce_required: true }));
     if (path === '/foundation/oauth2/reg' && world.refuse) return Promise.resolve({ kind: 'text', data: JSON.stringify(world.refuse), status: 400 });
@@ -434,6 +432,10 @@
     assert.ok(exif.parse(withExif) && exif.parse(withExif).lat > 63, 'the photo has a position to begin with');
     const idb = D.require('platform/storage/idb');
     await idb.deleteSetting('issues.drafts');
+    // Without a connection: a view sent to the server fails as the network fails (api/http's kind 'network').
+    const before = http.request;
+    http.request = (req) => (world.offline && (req.method || 'GET') === 'POST' && /\/viewpoints$/.test(String(req.url)) ? Promise.reject(Object.assign(new Error('offline'), { kind: 'network' })) : before(req));
+    try {
     await withApp(async (shell, root) => {
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === model.id), 3000, 'dataset');
       shell.activate('bearbeta');
@@ -483,7 +485,7 @@
       assert.ok(bytes[0] === 0xFF && bytes[1] === 0xD8 && exif.parse(bytes) === null, 'without its metadata');
       assert.deepEqual(await idb.getSetting('issues.drafts', null), null, 'nothing kept');
     });
-    world.offline = false;
+    } finally { http.request = before; world.offline = false; }
     return 'ok';
   }, 90000);
 
