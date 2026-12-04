@@ -376,7 +376,7 @@
             : h('span', { class: 'dm-tree-spacer', 'aria-hidden': 'true' }));
           el.appendChild(main);
           if (n.trailing) el.appendChild(n.trailing);
-          // The check box last, in a column of its own at the right (Martin 2026-12-04): the toggle stands first at the left, and
+          // The check box last, in a column of its own at the right (decided 2026-12-04): the toggle stands first at the left, and
           // a row that cannot be checked keeps the column empty so that the boxes stay in line.
           if (o.checkable_) {
             el.appendChild(n.checkable === false ? h('span', { class: 'dm-tree-check', 'aria-hidden': 'true' })

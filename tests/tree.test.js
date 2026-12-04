@@ -608,7 +608,7 @@
       assert.ok(Math.abs(lineA.left - (toggleA.left + toggleA.width / 2)) <= 1.5, 'under the toggle: ' + lineA.left + ' and ' + (toggleA.left + toggleA.width / 2));
       const box = (id) => /** @type {HTMLElement} */ (f.row(id).querySelector('.dm-tree-check')).getBoundingClientRect().left;
       assert.ok(Math.abs(box('A') - box('b1')) <= 0.5, 'the check boxes in one column');
-      // The toggle first at the left, the box in its own column right of the name (Martin 2026-12-04).
+      // The toggle first at the left, the box in its own column right of the name (decided 2026-12-04).
       const rowA = f.row('A').getBoundingClientRect();
       assert.ok(toggleA.left - rowA.left <= 1, "the top level's toggle at the row's left edge: " + (toggleA.left - rowA.left));
       const label = /** @type {HTMLElement} */ (f.row('b1').querySelector('.dm-tree-label')).getBoundingClientRect();

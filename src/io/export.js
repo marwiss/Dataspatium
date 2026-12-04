@@ -414,7 +414,7 @@
       return whole && !whole.unavailable ? whole : null;
     }
     /**
-     * What a dataset leaves as by default, in its own format (Martin 2026-12-04): the file itself for a kind that keeps it as it
+     * What a dataset leaves as by default, in its own format (decided 2026-12-04): the file itself for a kind that keeps it as it
      * came (an IFC or DXF model, a raster, an IDS file, documents, pictures); otherwise an export in the format it was read from, when the app writes that
      * format (by the importer's format, then by the file's extension); then its kind's whole format; then GeoJSON for one with
      * geometry; then CSV.
