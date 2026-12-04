@@ -430,20 +430,27 @@
     return started.ctx;
   }
 
-  test('server send: an IFC model goes up as its own file unless an export is chosen, and the format is asked only for an export', async (assert) => {
+  test('server send: every dataset goes up in its own format: a model as its IFC file, a table read from a workbook as XLSX', async (assert) => {
     const ctx = await appCtx();
     const writer = D.require('ui/datasets/server-send').create(ctx);
-    const model = writer.choiceFields({ id: 'x-model', name: 'Hus', kind: 'model', model: { format: 'ifc' } });
+    const model = await writer.choiceFields({ id: 'x-model', name: 'Hus', kind: 'model', model: { format: 'ifc' } });
     const [what, format] = /** @type {any[]} */ (model.els);
-    assert.equal(what.value, 'original', 'the model\'s IFC file, not a table of its elements');
+    assert.equal(what.value, 'original', "the model's IFC file, not a table of its elements");
     assert.ok(format.hidden, 'no file format for the original');
     assert.equal(model.value().what, 'original');
     what.value = 'dataset'; what.dispatchEvent(new Event('change'));
     assert.ok(!format.hidden, 'an export asks for its format');
-    const table = writer.choiceFields({ id: 'x-table', name: 'Rum', kind: 'table' });
-    assert.equal(table.els[0].value, 'dataset', 'a table goes as an export');
-    assert.equal(table.els[1].value, 'csv', 'in CSV unless the person chooses otherwise');
-    assert.ok(!table.els[1].hidden);
+    const csv = await writer.choiceFields({ id: 'x-table', name: 'Rum', kind: 'table', source: { kind: 'file', format: 'csv', fileName: 'rum.csv' } });
+    assert.deepEqual(csv.value(), { what: 'dataset', format: 'csv' }, 'a CSV goes back as CSV');
+    const xlsx = await writer.choiceFields({ id: 'x-book', name: 'Bok', kind: 'table', source: { kind: 'file', format: 'excel', fileName: 'Bok.XLSX' } });
+    assert.deepEqual(xlsx.value(), { what: 'dataset', format: 'xlsx' }, 'a workbook as XLSX');
+    const made = await writer.choiceFields({ id: 'x-new', name: 'Ny', kind: 'table' });
+    assert.deepEqual(made.value(), { what: 'dataset', format: 'csv' }, 'a table made in the app as CSV');
+    const exporter = D.require('io/export');
+    assert.deepEqual(exporter.ownChoice({ kind: 'table', source: { format: 'geojson', fileName: 'punkter.geojson' } }, { geometry: true }), { what: 'dataset', format: 'geojson' }, 'a GeoJSON layer as GeoJSON');
+    assert.deepEqual(exporter.ownChoice({ kind: 'table', source: { format: 'geojson', fileName: 'punkter.geojson' } }, { geometry: false }), { what: 'dataset', format: 'csv' }, 'not without geometry');
+    assert.deepEqual(exporter.ownChoice({ kind: 'graph', source: { format: 'graph', fileName: 'natet.graphml' } }), { what: 'dataset', format: 'graphml' }, 'a graph as GraphML');
+    assert.deepEqual(exporter.ownChoice({ kind: 'table', source: { format: 'mif', fileName: 'lager.mif' } }, { geometry: true }), { what: 'dataset', format: 'geojson' }, 'a map layer in a format the app does not write: GeoJSON');
     return 'ok';
   });
 

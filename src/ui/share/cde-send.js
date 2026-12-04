@@ -205,7 +205,7 @@
       const { ui, shell, services } = ctx;
       // The OpenCDE family is part of the group 'families' (src/boot.js), which load() below has loaded before the panel is made.
       const opencde = D.require('api/families/opencde');
-      const s = { connectors: [], connector: null, projects: null, projectId: '', what: 'dataset', format: '', how: 'documents', busy: '', error: '', progress: null, done: '', message: '', messageMax: opencde.MESSAGE_MAX, conflict: null,
+      const s = { connectors: [], connector: null, projects: null, projectId: '', what: '', format: '', facts: {}, factsFor: '', how: 'documents', busy: '', error: '', progress: null, done: '', message: '', messageMax: opencde.MESSAGE_MAX, conflict: null,
         // The change proposal (F123 a): whether the server takes them, the model's own steps since it was fetched (for `stepsFor`,
         // read again when `stepsKey` changes), the last proposal computed with its note when it cannot go, and the one sent.
         takesChanges: false, takesFiles: false, steps: null, stepsKey: '', stepsFor: '', proposal: null, proposalNote: '', cde: null, proposed: null, approvingServer: false,
@@ -548,20 +548,25 @@
           }
           if (!d) nodes.push(h('p', { class: 'dm-help', text: t('dela.inspector.hint') }));
           else {
-            const profile = kinds.of(d);
             // The original file only where the export that carries it can work: a raster that kept none (a saved orthophoto, a file
-            // over the limits, a copy shared without them) has nothing to send.
-            const whole = profile.files ? services.exporter.formatsFor(d).find((f) => f.id === profile.wholeFormat) : null;
-            const original = !!profile.files && !(whole && whole.unavailable);
+            // over the limits, a copy shared without them) has nothing to send. Each dataset starts in its own format (io/export
+            // ownChoice): its own file, or an export in the format it was read from; the formats for places once it has geometry.
+            if (s.factsFor !== d.id) {
+              s.factsFor = d.id; s.facts = {}; s.what = ''; s.format = '';
+              services.exporter.geometrySource(d.id).then((x) => { if (s.factsFor === d.id) { s.facts = { geometry: !!x }; render(); } }, () => {});
+            }
+            const original = services.exporter.originalFormat(d, s.facts);
+            const ownFormat = services.exporter.ownChoice(d, s.facts);
+            if (!s.what) s.what = ownFormat.what;
             const what = /** @type {any} */ (h('dm-select', { label: t('dela.share.what') }));
             what.options = [{ value: 'dataset', label: t('cde.send.what.export', { name: d.name }) }].concat(original ? [{ value: 'original', label: t('cde.send.what.original') }] : []).concat([{ value: 'bundle', label: t('cde.send.what.bundle') }]);
             if (s.what === 'original' && !original) s.what = 'dataset';
             what.value = s.what;
             what.addEventListener('change', () => { s.what = what.value; render(); });
-            const formats = services.exporter.formatsFor(d).filter((f) => !f.places && !f.kind);
+            const formats = services.exporter.sendFormats(d, s.facts);
             const format = /** @type {any} */ (h('dm-select', { label: t('dela.share.format') }));
             format.options = formats.map((f) => ({ value: f.id, label: t(f.key) }));
-            if (!formats.some((f) => f.id === s.format)) s.format = formats[0] ? formats[0].id : '';
+            if (!formats.some((f) => f.id === s.format)) s.format = formats.some((f) => f.id === ownFormat.format) ? ownFormat.format : (formats.find((f) => f.id === 'csv') || formats[0] || { id: '' }).id;
             format.value = s.format;
             format.addEventListener('change', () => { s.format = format.value; });
             // A server of BCF API 2.1 alone has no Documents API, so a file goes as a BCF document or not at all, and one with the

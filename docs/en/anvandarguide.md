@@ -222,8 +222,10 @@ the server once more, and *Remove from Manage* in the context menu takes the pla
 sign-in stay in Import, and no passwords or keys are kept with the place.
 
 Drag a dataset to a project or a folder under the server to put it there. First you choose what goes up (an export in a
-format or the original file; an IFC model, a raster, an IDS file and documents go as their original file unless you
-choose an export, and the file format is asked only for an export), and everything goes through the review before sharing; the dataset itself is not changed. A
+format or the original file). Everything is offered in its own format: a model, a raster, an IDS file, documents and pictures
+as their own files, and a dataset read from a file as an export in that file's format when the app writes it (an Excel
+workbook as XLSX, a GeoJSON as GeoJSON); otherwise a map layer as GeoJSON and a table as CSV. The file format is asked only for
+an export, and everything goes through the review before sharing; the dataset itself is not changed. A
 server with information containers makes a new container at the folder's path, with the title, the identifier's fields from
 the project's template and a message for the version, and revision 1 is in progress (WIP). Other servers open their own
 page where you choose the project and the title. The dataset then remembers the version it became. A container's context

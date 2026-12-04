@@ -60,23 +60,24 @@
       const reload = (id) => { if (id) reloadRow(id); };
 
       /**
-       * The person's choice of what goes up: an export in a format, or the original file. A kind whose whole is its original file
-       * (a model's IFC, a raster, an IDS, documents) sends that file unless the person chooses an export, where the original can
-       * be sent: an IFC model goes up as IFC, not as a table of its elements. The format is asked only for an export.
+       * The person's choice of what goes up: the original file, or an export in a format. Each dataset is offered in its own format
+       * (io/export ownChoice): a model, a raster, an IDS file, documents and pictures as their own files, and a dataset read from a
+       * file as an export in that file's format where the app writes it (an Excel workbook as XLSX, a GeoJSON as GeoJSON). The format
+       * is asked only for an export; the formats for places are offered only when the dataset has geometry.
        */
-      function choiceFields(d) {
-        const profile = kinds.of(d);
-        const all = services.exporter.formatsFor(d);
-        const formats = all.filter((f) => !f.places && !f.kind);
-        const whole = profile.files ? all.find((f) => f.id === profile.wholeFormat) : null;
-        const original = !!profile.files && !(whole && whole.unavailable);
+      async function choiceFields(d) {
+        const exporter = services.exporter;
+        const geometry = await exporter.geometrySource(d.id).then((x) => !!x, () => false);
+        const facts = { geometry };
+        const formats = exporter.sendFormats(d, facts);
+        const original = exporter.originalFormat(d, facts);
+        const own = exporter.ownChoice(d, facts);
         const what = /** @type {any} */ (h('dm-select', { label: t('dela.share.what'), 'data-server-what': '' }));
         what.options = [{ value: 'dataset', label: t('cde.send.what.export', { name: d.name }) }].concat(original ? [{ value: 'original', label: t('cde.send.what.original') }] : []);
-        what.value = original && /original/.test(String(profile.wholeFormat || '')) ? 'original' : 'dataset';
+        what.value = own.what === 'original' && original ? 'original' : 'dataset';
         const format = /** @type {any} */ (h('dm-select', { label: t('dela.share.format'), 'data-server-format': '' }));
         format.options = formats.map((f) => ({ value: f.id, label: t(f.key) }));
-        // A table goes as CSV unless the person chooses otherwise; other kinds take their first format.
-        format.value = (formats.find((f) => f.id === 'csv') || formats[0] || { id: '' }).id;
+        format.value = own.what === 'dataset' && formats.some((f) => f.id === own.format) ? own.format : (formats.find((f) => f.id === 'csv') || formats[0] || { id: '' }).id;
         const shown = () => { format.hidden = what.value === 'original'; };
         what.addEventListener('change', shown);
         shown();
@@ -136,7 +137,7 @@
         const title = input(t('cde.container.title'), d.name, { 'data-server-title': '' });
         const path = input(t('cde.container.path'), at.path, { 'data-server-path': '' });
         const message = input(t('cde.container.message'), '', { 'data-server-message': '' });
-        const choice = choiceFields(d);
+        const choice = await choiceFields(d);
         const fields = fieldInputs(tpl && tpl.data, {});
         const ok = await ui.dialog.open({
           title: t('cde.container.new.title', { name: d.name }), help: 'anvandarguide#servern-i-hantera',
@@ -159,7 +160,7 @@
 
       /** Without containers: the Documents API's own page asks for the project and the title. */
       async function sendDocument(opencde, cdeSend, connector, at, d) {
-        const choice = choiceFields(d);
+        const choice = await choiceFields(d);
         const ok = await ui.dialog.open({
           title: t('cde.container.new.title', { name: d.name }), help: 'anvandarguide#servern-i-hantera',
           body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'document' }, h('p', { class: 'dm-help', text: t('cde.container.document.hint', { server: connector.name }) }), choice.els),
@@ -621,7 +622,7 @@
         if (!at || !d) return;
         const { opencde, cdeSend } = await family();
         const connector = await connectors.get(at.pl.connectorId);
-        const choice = choiceFields(d);
+        const choice = await choiceFields(d);
         const message = input(t('cde.container.message'), '', { 'data-server-message': '' });
         const ok = await ui.dialog.open({
           title: t('cde.container.version.title', { name: node.label }), help: 'anvandarguide#servern-i-hantera',

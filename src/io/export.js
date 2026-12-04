@@ -393,6 +393,47 @@
       return new Blob([JSON.stringify({ type: 'FeatureCollection', features })], { type: 'application/geo+json' });
     }
 
-    return { FORMATS, formatsFor, geometrySource, toModel, toGraph, toCsv, toJson, toGeoJson, toXlsx, toOds, toXml, toSqlite, toViaR, exportDataset };
+    /** The export of the importer's format (`source.format` in the dataset's meta) where the two ids differ. */
+    const OWN_FORMAT = { tsv: 'csv', excel: 'xlsx', geopackage: 'gpkg', spss: 'sav', stata: 'dta', rdata: 'rds', nodelink: 'graph-json', ndjson: 'json' };
+    /**
+     * The formats a dataset can leave in as a file sent elsewhere (a server, a share): every format that can work for it, except the
+     * one that carries its original file, which is a choice of its own. @param {any} meta @param {{geometry?: boolean}} [facts]
+     */
+    function sendFormats(meta, facts = {}) { return formatsFor(meta, facts).filter((f) => !f.unavailable && !CARRIES.has(f.id)); }
+    /** The whole formats that carry a dataset's own files as they came, rather than something written from its tables. */
+    const CARRIES = new Set(['model-original', 'raster-original', 'ids-original', 'document-originals', 'images-zip']);
+    /**
+     * The format that carries the dataset's own file (or files) as it came, when its kind keeps them and they are there: the model's
+     * IFC or DXF, the raster's GeoTIFF, the IDS file, the documents, the pictures. Null otherwise.
+     * @param {any} meta @param {{geometry?: boolean}} [facts]
+     */
+    function originalFormat(meta, facts = {}) {
+      const profile = kinds.of(meta);
+      if (!profile.files || !CARRIES.has(profile.wholeFormat)) return null;
+      const whole = formatsFor(meta, facts).find((f) => f.id === profile.wholeFormat);
+      return whole && !whole.unavailable ? whole : null;
+    }
+    /**
+     * What a dataset leaves as by default, in its own format (Martin 2026-12-04): the file itself for a kind that keeps it as it
+     * came (an IFC or DXF model, a raster, an IDS file, documents, pictures); otherwise an export in the format it was read from, when the app writes that
+     * format (by the importer's format, then by the file's extension); then its kind's whole format; then GeoJSON for one with
+     * geometry; then CSV.
+     * @param {any} meta @param {{geometry?: boolean}} [facts] @returns {{what: 'original'|'dataset', format: string}}
+     */
+    function ownChoice(meta, facts = {}) {
+      const profile = kinds.of(meta);
+      const whole = originalFormat(meta, facts);
+      if (whole) return { what: 'original', format: whole.id };
+      const list = sendFormats(meta, facts);
+      const has = (id) => !!id && list.some((f) => f.id === id);
+      const source = (meta && meta.source) || {};
+      const byFormat = source.format ? (OWN_FORMAT[source.format] || source.format) : '';
+      const ext = (String(source.fileName || '').split('/').pop().split('.').slice(1).pop() || '').toLowerCase();
+      // A kind's own format before a table's with the same extension (a graph's JSON before the table's); a ZIP says nothing.
+      const byExt = ext && ext !== 'zip' ? (list.filter((f) => f.ext === ext).sort((a, b) => (b.kind ? 1 : 0) - (a.kind ? 1 : 0))[0] || {}).id : '';
+      const format = [byFormat, byExt, profile.wholeFormat, facts.geometry ? 'geojson' : '', 'csv'].find(has) || (list[0] ? list[0].id : '');
+      return { what: 'dataset', format };
+    }
+    return { FORMATS, formatsFor, sendFormats, originalFormat, ownChoice, geometrySource, toModel, toGraph, toCsv, toJson, toGeoJson, toXlsx, toOds, toXml, toSqlite, toViaR, exportDataset };
   });
 })();
