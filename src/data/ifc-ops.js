@@ -262,16 +262,18 @@
      * What the inspector's Ändra (phase 3 a) needs of one element, read from the model's file (python/ `_ifc_edit_file`): what
      * edit_element reads of it (as parametersOf), the model's types it may take (a wall's or a slab's: id, guid and name) and the
      * property set templates of IfcOpenShell for its class, the common set first; the model's storeys by elevation, the element's
-     * storey and its material (for assign). Python starts as for classSearch; the dataset is untouched.
+     * storey and its material (for assign); its classes, the model's classification systems and its type (for set_classification,
+     * phase 3 b). Python starts as for classSearch; the dataset is untouched.
      * @param {string} datasetId @param {number|string} id a STEP id or a GlobalId
-     * @returns {Promise<{parameters: any, types: Array<{id: number, guid: string, name: string|null}>, templates: any[], storeys: string[], storey: string|null, material: any}>}
+     * @returns {Promise<{parameters: any, types: Array<{id: number, guid: string, name: string|null}>, templates: any[], storeys: string[], storey: string|null, material: any, classes: Array<{system: string|null, edition: string|null, code: string|null, name: string|null, from_type: boolean}>, systems: Array<{name: string, edition: string|null}>, typed: {id: number, name: string|null, ifc_class: string}|null}>}
      */
     async function editInfoOf(datasetId, id) {
       await modelMeta(datasetId);
       const handle = await datasets.ensureOpen(datasetId);
       const out = (await (await bridge()).runIfcEdit(await handle.engine.export(), id)) || {};
       const list = (x) => (Array.isArray(x) ? x : []);
-      return { parameters: out.parameters || {}, types: list(out.types), templates: list(out.templates), storeys: list(out.storeys), storey: out.storey || null, material: out.material || null };
+      return { parameters: out.parameters || {}, types: list(out.types), templates: list(out.templates), storeys: list(out.storeys), storey: out.storey || null, material: out.material || null,
+        classes: list(out.classes), systems: list(out.systems), typed: out.typed || null };
     }
     /**
      * The steps that change a model's file (ifc_stored, the server's own version, is not one); ifc_edited, a file saved in another

@@ -1201,7 +1201,8 @@ the storey's X axis (*From the last point*). Enter in a field does the same as t
 
 *Change* under the chosen element in the inspector changes an element that exists already, with steps in the same *Changes*. The
 app's Python starts and reads the element with IfcOpenShell: its name and measures, the model's types it may take, IfcOpenShell's
-property templates for its class, the storey it stands on and its material. Fill in what is to change; what you leave as it is does not change.
+property templates for its class, the storey it stands on, its material and its classification. Fill in what is to change; what you
+leave as it is does not change.
 
 - **Name**, and for a wall *Thickness*, *Height* and *Type* (the model's wall types), for a slab *Thickness* and *Type*, for a door, a
   window or an opening *Width*, *Height*, *Sill* and *Offset along the wall*, and for a roof *Pitch* and *Overhang* (`edit_element`).
@@ -1215,6 +1216,12 @@ property templates for its class, the storey it stands on and its material. Fill
   template's values, a number without its unit or a text, or in *A set of your own* with a name of your own, such as
   `SE-ACME-42_Acoustics` (`set_properties`). IsExternal on walls, doors, windows and roofs is not offered, since the app sets it from
   the topology.
+- **Classification**: the element's classes stand on a line, those that come from its type marked. A new class gets **System**,
+  **Code** and **Class** (`set_classification`). The system is one of the model's or a *New system*, one system per table named as
+  Praxi does, `[system]_[table]`, for example `CoClass_KO`. **Classify** puts the class on *The type* when the element has one, so that
+  every element of the type gets it; *The element only* gives the element a class of its own, which goes before the type's in the same
+  system. The app writes IFC's own classification (IfcClassification, IfcClassificationReference and
+  IfcRelAssociatesClassification), never a code in a property.
 
 *Add to Changes* puts the steps in the change set and closes the box; there you preview and approve them as other steps. If the write
 tools refuse one of the steps, none of them is put in, and the box says why.

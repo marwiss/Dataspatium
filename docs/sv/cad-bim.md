@@ -1162,7 +1162,8 @@ X-axel (*Från förra punkten*). Enter i ett fält gör detsamma som knappen bre
 
 *Ändra* under det valda elementet i inspektören ändrar ett element som redan finns, med steg i samma *Ändringar*. Appens Python
 startar och läser elementet med IfcOpenShell: dess namn och mått, modellens typer som det kan få, IfcOpenShells mallar för
-egenskaper som gäller för dess klass, våningen det står på och dess material. Fyll i det som ska ändras; det du lämnar som det är ändras inte.
+egenskaper som gäller för dess klass, våningen det står på, dess material och dess klassificering. Fyll i det som ska ändras; det du
+lämnar som det är ändras inte.
 
 - **Namn**, och för en vägg *Tjocklek*, *Höjd* och *Typ* (modellens väggtyper), för ett bjälklag *Tjocklek* och *Typ*, för en dörr,
   ett fönster eller en öppning *Bredd*, *Höjd*, *Bröstning* och *Läge längs väggen*, och för ett tak *Lutning* och *Takfot*
@@ -1175,6 +1176,11 @@ egenskaper som gäller för dess klass, våningen det står på och dess materia
 - **Uppsättning**, **Egenskap** och **Värde**: en egenskap ur IfcOpenShells mallar för klassen, med ja eller nej, ett av mallens
   värden, ett tal utan enhet eller en text, eller i en *Egen uppsättning* med eget namn, till exempel `SE-ACME-42_Akustik`
   (`set_properties`). IsExternal på väggar, dörrar, fönster och tak erbjuds inte, eftersom appen sätter den ur topologin.
+- **Klassificering**: elementets klasser står på en rad, och de som kommer från typen är märkta. En ny klass får **System**, **Kod**
+  och **Klass** (`set_classification`). Systemet väljs bland modellens eller skrivs som *Nytt system*, ett system per tabell med
+  Praxis namn `[system]_[tabell]`, till exempel `CoClass_KO`. **Klassa** lägger klassen på *Typen* när elementet har en, så att alla
+  element av typen får den; *Bara elementet* ger elementet en egen klass, som går före typens i samma system. Appen skriver IFC:s egen
+  klassificering (IfcClassification, IfcClassificationReference och IfcRelAssociatesClassification), aldrig en kod i en egenskap.
 
 *Lägg i Ändringar* lägger stegen i ändringssetet och stänger rutan; där förhandsvisar och godkänner du dem som andra steg. Avvisar
 skrivverktygen ett av stegen läggs inget av dem in, och rutan säger varför.

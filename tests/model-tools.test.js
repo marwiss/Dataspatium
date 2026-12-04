@@ -521,5 +521,51 @@
     } finally { ifcOps.editInfoOf = real; panel.destroy(); }
   }, 30000);
 
+  test('Ändra in the inspector: a class goes on the type first, of one of the model\'s systems with its edition or of a new one, and needs its system and name (phase 3 b)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const t = D.require('ui/i18n').t;
+    const ifcOps = D.require('data/ifc-ops');
+    const edit = D.require('ui/bearbeta/element-edit');
+    const own = ds || await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Ritad modell');
+    ds = own;
+    const handle = await datasets.ensureOpen(own.id);
+    const wallId = Number((await handle.engine.exec("select id from data where typ like 'IfcWall%' order by id limit 1"))[0].values[0][0]);
+    // Python is stubbed: a wall of the type YV1, which has a class in CoClass_KO, in a model with two systems.
+    const real = ifcOps.editInfoOf;
+    let info = { parameters: { id: wallId, kind: 'wall', name: 'Vägg 1.1', thickness: 0.22, height: 2.7, type: 'YV1' }, types: [], templates: [], storeys: ['Plan 1'], storey: 'Plan 1', material: null,
+      classes: [{ system: 'CoClass_KO', edition: '2.0', code: 'QQA', name: 'Yttervägg', from_type: true }], systems: [{ name: 'BSAB 96', edition: null }, { name: 'CoClass_KO', edition: '2.0' }], typed: { id: 501, name: 'YV1', ifc_class: 'IfcWallType' } };
+    ifcOps.editInfoOf = async () => JSON.parse(JSON.stringify(info));
+    const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: () => {} } }, { datasetId: own.id, mode: 'change', preview: () => {} });
+    const settled = (ed) => new Promise((resolve) => { const tick = () => (ed.state.loading ? setTimeout(tick, 20) : resolve(ed)); tick(); });
+    const open = () => settled(edit.create({ datasetId: own.id, element: { id: wallId, typ: 'IfcWall', namn: 'Vägg 1.1' }, add: (name, args) => panel.add(name, args), onDone: () => {} }));
+    try {
+      const a = await open();
+      const line = a.el.querySelector('[data-element-edit-classes]');
+      assert.ok(line && line.getAttribute('data-element-edit-classes') === '1' && line.textContent.includes('QQA Yttervägg (CoClass_KO 2.0)') && line.textContent.includes(t('element.edit.class.fromtype', { cls: '' }).trim()), 'the class of the type as a line: ' + (line && line.textContent));
+      const on = /** @type {any} */ (a.el.querySelector('[data-element-edit-class-on]'));
+      assert.deepEqual([on.options.map((o) => o.value), on.value], [['type', 'element'], 'type'], 'on the type first');
+      const system = /** @type {any} */ (a.el.querySelector('[data-element-edit-class-system]'));
+      assert.deepEqual(system.options.map((o) => o.value), ['0', '1', '*new'], 'the model\'s systems, then a new one');
+      assert.ok(!a.el.querySelector('[data-element-edit-class-new]'), 'no field for a new system until it is chosen');
+      a.state.clsSystem = '1'; a.state.clsCode = 'QQB'; a.state.clsName = 'Innervägg';
+      assert.equal(await a.apply(), 1, 'one step');
+      const op = panel.state.changeset.ops[panel.state.changeset.ops.length - 1];
+      assert.deepEqual([op.tool, op.ids, op.system, op.edition, op.code, op.name], ['set_classification', [501], 'CoClass_KO', '2.0', 'QQB', 'Innervägg'], 'on the type, in the system with its edition');
+      const b = await open();
+      b.state.clsOn = 'element'; b.state.clsSystem = '*new'; b.state.clsNew = 'CoClass_BD'; b.state.clsName = 'Vägg';
+      assert.equal(await b.apply(), 1);
+      const op2 = panel.state.changeset.ops[panel.state.changeset.ops.length - 1];
+      assert.deepEqual([op2.ids, op2.system, op2.edition, op2.code, op2.name], [[wallId], 'CoClass_BD', undefined, null, 'Vägg'], 'on the element alone, in a new system without a code');
+      const c = await open();
+      c.state.clsCode = 'QQC';
+      assert.equal(await c.apply(), 0);
+      assert.equal(c.state.error, t('element.edit.err.class'), 'a code needs its class');
+      info = Object.assign({}, info, { classes: [], systems: [], typed: null });
+      const d = await open();
+      assert.ok(!d.el.querySelector('[data-element-edit-class-on]') && !d.el.querySelector('[data-element-edit-class-system]') && d.el.querySelector('[data-element-edit-class-new]'), 'without a type or systems: a field for the system');
+      assert.ok(d.el.querySelector('[data-element-edit-classes]').textContent.includes(t('element.edit.class.nothing')), 'no classes');
+    } finally { ifcOps.editInfoOf = real; panel.destroy(); }
+  }, 30000);
+
   test('model tools: cleanup', async () => { if (ds) await datasets.remove(ds.id); });
 })();

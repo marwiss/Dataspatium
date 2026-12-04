@@ -2688,11 +2688,51 @@ def _ifc_material_brief(cs, e):
     return out
 
 
+def _ifc_class_refs(x):
+    """The classification references associated with an object or a type (IfcRelAssociatesClassification), in the file's order."""
+    return [r.RelatingClassification for r in (getattr(x, "HasAssociations", None) or ())
+            if r.is_a("IfcRelAssociatesClassification") and r.RelatingClassification is not None
+            and r.RelatingClassification.is_a("IfcClassificationReference")]
+
+
+def _ifc_class_system(ref):
+    """The IfcClassification of a reference, past the references it may hang under (a hierarchy of the same system)."""
+    source = ref.ReferencedSource
+    for _ in range(16):
+        if source is None or not source.is_a("IfcClassificationReference"):
+            break
+        source = source.ReferencedSource
+    return source if source is not None and source.is_a("IfcClassification") else None
+
+
+def _ifc_classes_brief(e, typ):
+    """An element's classes as the inspector shows them: its own references, then its type's in the systems it has none of its own
+    in (IFC 4.3: the type's class holds for its occurrences, and an occurrence's own goes first), each by system and code. Each is
+    {"system", "edition", "code", "name", "from_type"}; the code is Identification, ItemReference in IFC2X3."""
+    def brief(ref, from_type):
+        system = _ifc_class_system(ref)
+        code = getattr(ref, "Identification", None) if hasattr(ref, "Identification") else getattr(ref, "ItemReference", None)
+        return {"system": _ifc_text(system.Name) if system is not None else None,
+                "edition": _ifc_text(getattr(system, "Edition", None)) if system is not None else None,
+                "code": _ifc_text(code), "name": _ifc_text(ref.Name), "from_type": from_type}
+    own = _ifc_class_refs(e)
+    mine = {s.id() for s in (_ifc_class_system(r) for r in own) if s is not None}
+    inherited = []
+    for r in _ifc_class_refs(typ) if typ is not None else []:
+        system = _ifc_class_system(r)
+        if system is None or system.id() not in mine:
+            inherited.append(r)
+    order = lambda x: (str(x["system"] or "").lower(), str(x["code"] or ""), str(x["name"] or ""))  # noqa: E731
+    return sorted((brief(r, False) for r in own), key=order) + sorted((brief(r, True) for r in inherited), key=order)
+
+
 def _ifc_edit_file(in_file, ref, out_file):
     """What the inspector's Ändra (phase 3 a) needs of one element of the model kept in a dataset file: what edit_element reads of it
     (_ChangeSet.parameters), the types of the model it may take (a wall's wall types, a slab's slab types: id, GlobalId and name, by
     name), the property set templates of its class and PredefinedType (_ifc_templates), the storeys by elevation and the one it is in
-    (for assign) and its material (_ifc_material_brief). Nothing is written back, and the JSON is written to out_file and returned."""
+    (for assign), its material (_ifc_material_brief), and for set_classification (phase 3 b) its classes (_ifc_classes_brief), the
+    model's classification systems by name and its type ("typed": id, name and class), which the code goes on first. Nothing is
+    written back, and the JSON is written to out_file and returned."""
     import ifcopenshell.util.element as el
     _, data = _ifc_original_from(in_file)
     os.makedirs(os.path.dirname(out_file), exist_ok=True)
@@ -2710,10 +2750,21 @@ def _ifc_edit_file(in_file, ref, out_file):
     schema = getattr(model, "schema_identifier", None) or model.schema
     storeys = sorted(model.by_type("IfcBuildingStorey"), key=lambda x: (_topo_elevation(x, cs.scale), x.id()))
     container = cs.container(e)
+    try:
+        typ = el.get_type(e) if e.is_a("IfcObject") else None
+    except Exception:
+        typ = None
+    systems = {}
+    for c in model.by_type("IfcClassification"):
+        if c.Name:
+            systems.setdefault((_ifc_text(c.Name), _ifc_text(getattr(c, "Edition", None))), None)
     text = json.dumps({"parameters": parameters, "types": types, "templates": _ifc_templates(schema, e.is_a(), predefined),
                        "storeys": [_ifc_text(x.Name) for x in storeys if x.Name],
                        "storey": _ifc_text(container.Name) if container is not None and container.is_a("IfcBuildingStorey") else None,
-                       "material": _ifc_material_brief(cs, e)}, ensure_ascii=False, default=str)
+                       "material": _ifc_material_brief(cs, e), "classes": _ifc_classes_brief(e, typ),
+                       "systems": [{"name": n, "edition": ed} for n, ed in sorted(systems, key=lambda k: (str(k[0]).lower(), str(k[1] or "")))],
+                       "typed": {"id": typ.id(), "name": _ifc_text(typ.Name), "ifc_class": typ.is_a()} if typ is not None else None},
+                      ensure_ascii=False, default=str)
     with open(out_file, "w", encoding="utf-8") as fh:
         fh.write(text)
     return text

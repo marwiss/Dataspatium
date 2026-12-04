@@ -5,9 +5,10 @@
  * a), as the modelling tools and the AI make them. Its name; a wall's thickness, height and type, a slab's thickness and type, a door's,
  * a window's or an opening's width, height, sill and offset along its wall, and a roof's pitch and overhang (edit_element, as
  * get_parameters reads them); its storey, and the material of an element without layers or profiles (assign); its status in IFC's
- * common set; and one property from IfcOpenShell's templates for its class, or of a set of one's own (set_properties). Layers come
- * from a wall's or a slab's type and are shown, not edited: another type gives other layers. Python starts when the person opens
- * it, to read the measures, the types, the templates, the storeys and the material.
+ * common set; one property from IfcOpenShell's templates for its class, or of a set of one's own (set_properties); and a class of a
+ * classification system, the model's or a new one, on its type first (set_classification, phase 3 b). Layers come from a wall's or a
+ * slab's type and are shown, not edited: another type gives other layers. Python starts when the person opens it, to read the
+ * measures, the types, the templates, the storeys, the material and the classes.
  */
 (function () {
   'use strict';
@@ -22,6 +23,8 @@
     const TOPOLOGY = /^Ifc(Wall|WallStandardCase|Door|Window|Roof|CurtainWall)$/;
     /** The choice of a set of one's own among the templates. */
     const OWN = '*own';
+    /** The choice of a new classification system among the model's. */
+    const NEW_SYSTEM = '*new';
     /** The statuses the app names in words (the modelling tools' Egenskaper); a template's others are shown as IFC writes them. */
     const STATUSES = ['NEW', 'EXISTING', 'DEMOLISH', 'TEMPORARY'];
     const numberOf = (v) => { const x = String(v === null || v === undefined ? '' : v).replace(/[\s  ]/g, '').replace(',', '.'); return x && /^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(x) ? Number(x) : NaN; };
@@ -34,7 +37,7 @@
      */
     function create(options) {
       const e = options.element;
-      const s = { loading: true, error: '', parameters: null, types: [], templates: [], storeys: [], storeyNow: null, materialNow: null, values: { name: e.namn || '' }, type: '', status: '', storey: '', material: '', category: '', pset: '', prop: '', value: '', ownPset: '', ownProp: '', adding: false, gone: false };
+      const s = { loading: true, error: '', parameters: null, types: [], templates: [], storeys: [], storeyNow: null, materialNow: null, values: { name: e.namn || '' }, type: '', status: '', storey: '', material: '', category: '', pset: '', prop: '', value: '', ownPset: '', ownProp: '', classes: [], systems: [], typed: null, clsOn: 'type', clsSystem: NEW_SYSTEM, clsNew: '', clsCode: '', clsName: '', adding: false, gone: false };
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-element-edit': String(e.id) });
       const kind = () => (s.parameters && MEASURES[s.parameters.kind] ? s.parameters.kind : '');
       /** The common set of the class with Status, whose values come from its template. */
@@ -52,6 +55,9 @@
           s.parameters = got.parameters; s.types = got.types; s.templates = got.templates;
           s.storeys = Array.isArray(got.storeys) ? got.storeys : []; s.storeyNow = got.storey || null; s.materialNow = got.material || null;
           if (materialFree() && s.materialNow) { s.material = String(s.materialNow.name || ''); s.category = String(s.materialNow.category || ''); }
+          s.classes = Array.isArray(got.classes) ? got.classes : []; s.systems = Array.isArray(got.systems) ? got.systems : []; s.typed = got.typed || null;
+          if (s.systems.length) s.clsSystem = '0';
+          if (!s.typed) s.clsOn = 'element';
           if (s.parameters && s.parameters.name) s.values.name = s.parameters.name;
           for (const key of MEASURES[kind()] || []) if (Number.isFinite(Number(s.parameters[key]))) s.values[key] = String(s.parameters[key]);
         } catch (err) { s.error = String((err && err.message) || err); }
@@ -94,6 +100,16 @@
           if (kindOf === 'number' && !Number.isFinite(value)) return { steps: [], error: t('element.edit.err.number', { field: prop }) };
           steps.push({ tool: 'set_properties', args: { ids: [e.id], pset, properties: [{ name: prop, value }] } });
         } else if (pset || prop || raw) return { steps: [], error: t('element.edit.err.property') };
+        // A class: of one of the model's systems (its edition too, so the same IfcClassification is taken) or of a new one.
+        const chosen = s.clsSystem === NEW_SYSTEM ? null : s.systems[Number(s.clsSystem)] || null;
+        const system = chosen ? String(chosen.name || '') : s.clsNew.trim();
+        const code = s.clsCode.trim(); const cls = s.clsName.trim();
+        if (code || cls || (!chosen && system)) {
+          if (!system || !cls) return { steps: [], error: t('element.edit.err.class') };
+          const args = { ids: [s.typed && s.clsOn === 'type' ? s.typed.id : e.id], system, code: code || null, name: cls };
+          if (chosen && chosen.edition) args.edition = String(chosen.edition);
+          steps.push({ tool: 'set_classification', args });
+        }
         return { steps };
       }
       /**
@@ -121,6 +137,12 @@
         return added;
       }
 
+      /** A text field of the state's own key (an own set, a class). */
+      const textField = (key, label, attrs) => {
+        const input = /** @type {any} */ (h('dm-input', Object.assign({ label, value: s[key], inline: '' }, attrs || {})));
+        input.addEventListener('input', () => { s[key] = String(input.value || ''); });
+        return input;
+      };
       const field = (key, label, attrs) => {
         const input = /** @type {any} */ (h('dm-input', Object.assign({ label, value: s.values[key] === undefined ? '' : String(s.values[key]), inline: '', 'data-element-edit-field': key }, attrs || {})));
         input.addEventListener('input', () => { s.values[key] = String(input.value || ''); });
@@ -163,14 +185,27 @@
         const sets = [{ value: '', label: '–' }].concat(s.templates.filter((x) => offered(x).length).map((x) => ({ value: x.name, label: x.name })), [{ value: OWN, label: t('element.edit.own') }]);
         const parts = [basic.select(t('element.edit.pset'), sets, s.pset, (v) => { s.pset = v; s.prop = ''; s.value = ''; render(); }, { inline: '', 'data-element-edit-pset': '' })];
         if (s.pset === OWN) {
-          const text = (key, label) => { const i = /** @type {any} */ (h('dm-input', { label, value: s[key], inline: '', 'data-element-edit-own': key })); i.addEventListener('input', () => { s[key] = String(i.value || ''); }); return i; };
-          parts.push(text('ownPset', t('element.edit.own.pset')), text('ownProp', t('element.edit.prop')), valueField());
+          parts.push(textField('ownPset', t('element.edit.own.pset'), { 'data-element-edit-own': 'ownPset' }), textField('ownProp', t('element.edit.prop'), { 'data-element-edit-own': 'ownProp' }), valueField());
         } else if (s.pset) {
           const props = offered(template()).map((p) => ({ value: p.name, label: p.name }));
           parts.push(basic.select(t('element.edit.prop'), [{ value: '', label: '–' }].concat(props), s.prop, (v) => { s.prop = v; s.value = ''; render(); }, { inline: '', 'data-element-edit-prop': '' }));
           if (s.prop) parts.push(valueField());
         }
         return h('div', { class: 'dm-row-wrap' }, parts);
+      }
+      /**
+       * Klassificering: the element's classes as a line (its type's marked), and a new class of one of the model's systems or a new
+       * one (named as Praxi does), with its code and name, on the element's type unless the person chooses the element alone.
+       */
+      function classRow() {
+        const named = (c) => { const x = `${[c.code, c.name].filter(Boolean).join(' ') || '–'} (${[c.system, c.edition].filter(Boolean).join(' ') || '–'})`; return c.from_type ? t('element.edit.class.fromtype', { cls: x }) : x; };
+        const line = h('p', { class: 'dm-help dm-xs', 'data-element-edit-classes': String(s.classes.length), text: t('element.edit.class.now', { list: s.classes.map(named).join(' · ') || t('element.edit.class.nothing') }) });
+        const parts = [];
+        if (s.typed) parts.push(basic.select(t('element.edit.class.on'), [{ value: 'type', label: t('element.edit.class.on.type', { name: s.typed.name || s.typed.ifc_class }) }, { value: 'element', label: t('element.edit.class.on.element') }], s.clsOn, (v) => { s.clsOn = v; }, { inline: '', title: t('element.edit.class.on.tip'), 'data-element-edit-class-on': '' }));
+        if (s.systems.length) parts.push(basic.select(t('model.edit.class.system'), s.systems.map((x, i) => ({ value: String(i), label: [x.name, x.edition].filter(Boolean).join(' ') })).concat([{ value: NEW_SYSTEM, label: t('element.edit.class.new') }]), s.clsSystem, (v) => { s.clsSystem = v; render(); }, { inline: '', 'data-element-edit-class-system': '' }));
+        if (s.clsSystem === NEW_SYSTEM) parts.push(textField('clsNew', t(s.systems.length ? 'element.edit.class.new' : 'model.edit.class.system'), { title: t('element.edit.class.system.tip'), 'data-element-edit-class-new': '' }));
+        parts.push(textField('clsCode', t('model.edit.class.code'), { 'data-element-edit-class-code': '' }), textField('clsName', t('model.edit.class.name'), { 'data-element-edit-class-name': '' }));
+        return [line, h('div', { class: 'dm-row-wrap' }, parts)];
       }
       function render() {
         if (s.loading) { replace(el, h('strong', { class: 'dm-small', text: t('element.edit.title') }), h('p', { class: 'dm-help dm-xs', 'data-element-edit-loading': '', text: t('element.edit.loading') })); return; }
@@ -186,6 +221,7 @@
           note ? h('p', { class: 'dm-help dm-xs', 'data-element-edit-note': '', text: note }) : null,
           ...(s.parameters ? placeRow() : []),
           s.parameters ? propertyRow() : null,
+          ...(s.parameters ? classRow() : []),
           s.error ? h('p', { class: 'dm-error dm-small', 'data-element-edit-error': '', text: s.error }) : null,
           h('div', { class: 'dm-row-wrap' },
             s.parameters ? basic.button({ label: t('element.edit.add'), icon: 'plus', size: 'sm', loading: s.adding, title: t('element.edit.add.tip'), 'data-element-edit-add': '', onClick: () => apply() }) : null,

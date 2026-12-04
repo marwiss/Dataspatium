@@ -265,6 +265,31 @@
     return 'ok';
   }, 900000);
 
+  test('ai edit: Python reads the classes Ändra shows: the element\'s own, then its type\'s in the systems it has none of its own in, the model\'s systems and its type (phase 3 b)', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
+    const { meta, guid } = await buildBox();
+    const before = await ifcOps.editInfoOf(meta.id, guid['IfcWall Syd']);
+    assert.deepEqual([before.classes, before.systems], [[], []], 'no classes yet');
+    const typed = before.typed || {};
+    assert.ok(typed.name === 'YV1' && typed.ifc_class === 'IfcWallType' && Number.isInteger(typed.id), 'its type: ' + JSON.stringify(typed));
+    const cs = writeTools.create(meta.id);
+    const steps = [['set_classification', { ids: [typed.id], system: 'CoClass_KO', edition: '2.0', code: 'QQA', name: 'Yttervägg' }],
+      ['set_classification', { ids: [typed.id], system: 'BSAB 96', code: '27', name: 'Väggar' }],
+      ['set_classification', { ids: [guid['IfcWall Syd']], system: 'BSAB 96', code: '43', name: 'Ytterväggar' }]];
+    for (const [name, args] of steps) assert.ok(writeTools.call(cs, name, args).ok, name);
+    const res = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
+    assert.equal(res.report.errors, 0, JSON.stringify(res.report.findings));
+    const copy = await importer.run(new File([res.bytes], 'klassad.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Klassad');
+    created.push(copy.id);
+    const wall = await ifcOps.editInfoOf(copy.id, guid['IfcWall Syd']);
+    assert.deepEqual(wall.classes, [{ system: 'BSAB 96', edition: null, code: '43', name: 'Ytterväggar', from_type: false }, { system: 'CoClass_KO', edition: '2.0', code: 'QQA', name: 'Yttervägg', from_type: true }],
+      'its own, then its type\'s in the other system: ' + JSON.stringify(wall.classes));
+    assert.deepEqual(wall.systems, [{ name: 'BSAB 96', edition: null }, { name: 'CoClass_KO', edition: '2.0' }], 'the model\'s systems by name');
+    const other = await ifcOps.editInfoOf(copy.id, guid['IfcWall Norr']);
+    assert.deepEqual(other.classes.map((c) => [c.code, c.from_type]), [['27', true], ['QQA', true]], 'another wall of the type has the type\'s, by system');
+    return 'ok';
+  }, 900000);
+
   test('ai edit: Python gives what a change set made and changed an owner history of its own, by the app and owned by a neutral user that names no person (phase 3 e)', async (assert) => {
     if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
     const { meta, guid } = await buildBox();
