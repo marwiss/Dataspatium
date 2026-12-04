@@ -1161,6 +1161,10 @@ approved or proposed to the server the same way; one change set can mix steps ma
 - **Door** and **Window**: click a wall in the plan (*View*), a wall of the model or one the change set draws. The opening is centred
   on the click along the wall, on the grid and within the wall, with the width, height and sill set among the tools (door
   0.9 × 2.1 m, window 1.2 × 1.2 m with a 0.9 m sill). The 3D view has no wall axes, so there the tool asks for the plan.
+- **Classification** (for Wall, Slab, Door and Window): system, code and class, for example CoClass, NB and external wall
+  construction. Each element created then gets the class in a step of its own right after (`set_classification`), with IFC's own
+  classification and no property of its own, and *Undo step* takes both back. The line under the tools says which IFC class the tool
+  creates and which class the element gets.
 - **Move**: click the element, then a point to move from, such as a corner, and the point it should go to. A wall that moves takes
   its doors and windows along.
 - **Delete**: click the element. The deletion is confirmed again before the change is approved.

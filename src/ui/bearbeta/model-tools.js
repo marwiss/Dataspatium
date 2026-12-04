@@ -23,6 +23,8 @@
     const ICONS = { wall: 'ruler', slab: 'square-dashed', door: 'panel-left', window: 'square', move: 'arrow-right-left', delete: 'trash-2', measure: 'scan-line' };
     /** A door's and a window's size and sill to start from, in metres (the write tools' defaults for a door). */
     const OPENINGS = { door: { width: 0.9, height: 2.1, sill: 0 }, window: { width: 1.2, height: 1.2, sill: 0.9 } };
+    /** The tools that create an element, and the IFC class each creates (phase 2 g): Klassifikation goes on that element. */
+    const CLASSES = { wall: 'IfcWall', slab: 'IfcSlab', door: 'IfcDoor', window: 'IfcWindow' };
     /** How near (metres) a point must be to snap to a point drawn or a corner of an element. */
     const REACH = 0.25;
     /** The grid steps to choose from, in metres. */
@@ -94,7 +96,7 @@
      *   types the change set defines (Väggtyp offers its wall types)
      */
     function create(options) {
-      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, type: '', openings: JSON.parse(JSON.stringify(OPENINGS)), measure: /** @type {number[][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
+      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, type: '', openings: JSON.parse(JSON.stringify(OPENINGS)), cls: { system: '', code: '', name: '' }, clsOpen: false, measure: /** @type {number[][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
       const el = h('div', { class: 'dm-stack-sm', 'data-model-tools': '' });
       const storeys = () => (options.storeys() || []).filter((x) => x && x.name);
       const storey = () => storeys().find((x) => x.name === s.storey) || storeys()[0] || null;
@@ -179,11 +181,20 @@
         const m = measured();
         line.textContent = m ? t('model.edit.measure.result', { segment: mm(m.segment), total: mm(m.total), dx: mm(m.dx), dy: mm(m.dy) }) : '';
       }
-      /** A step in the change set; an error the write tools give is shown in the bar. */
+      /**
+       * A step in the change set; an error the write tools give is shown in the bar. An element created gets the class given under
+       * Klassifikation in a step of its own right after, IFC's own classification (set_classification), which Ångra steg takes back
+       * with it.
+       */
       function add(name, args) {
         const out = options.add(name, args) || {};
         s.error = out.error ? String(out.error) : '';
         if (!out.error && out.description) s.made.push({ description: String(out.description), start: name === 'create_wall' ? args.start : null, end: name === 'create_wall' ? args.end : null });
+        if (!out.error && out.ref && CLASSES[s.tool] && s.cls.system.trim() && s.cls.name.trim()) {
+          const c = options.add('set_classification', { ids: [out.ref], system: s.cls.system.trim(), code: s.cls.code.trim() || null, name: s.cls.name.trim() }) || {};
+          if (c.error) s.error = String(c.error);
+          else if (c.description) s.made.push({ description: String(c.description), start: null, end: null, classifies: true });
+        }
         if (options.onChange) options.onChange();
         return !out.error;
       }
@@ -197,15 +208,22 @@
         if (!out.removed) { s.error = t('model.edit.undo.none'); render(); return; }
         s.error = '';
         const top = s.made[s.made.length - 1];
+        let mine = null;
         if (top && top.description === out.removed) {
-          s.made.pop();
-          const last = s.chain[s.chain.length - 1];
-          if (top.end && last && last[0] === top.end[0] && last[1] === top.end[1]) {
-            s.chain.pop();
-            const i = s.drawn.findIndex((p) => p === top.start);
-            if (i >= 0) s.drawn.splice(i, 1);
-            if (!s.chain.length) s.chain.push(top.start);
+          mine = s.made.pop();
+          if (mine.classifies) {
+            // The class went; the element it was given with goes too.
+            const again = options.add('manage_changeset', { action: 'remove_last' }) || {};
+            const made = s.made[s.made.length - 1];
+            mine = !again.error && made && made.description === again.removed ? s.made.pop() : null;
           }
+        }
+        const last = s.chain[s.chain.length - 1];
+        if (mine && mine.end && last && last[0] === mine.end[0] && last[1] === mine.end[1]) {
+          s.chain.pop();
+          const i = s.drawn.findIndex((p) => p === mine.start);
+          if (i >= 0) s.drawn.splice(i, 1);
+          if (!s.chain.length) s.chain.push(mine.start);
         }
         if (options.onChange) options.onChange();
         drawSketch();
@@ -363,6 +381,18 @@
         input.addEventListener('change', () => { const v = Number(input.value); if (Number.isFinite(v) && (v > 0 || (zero && v === 0))) onSet(v); });
         return input;
       };
+      /** A text field of Klassificering. @param {'system'|'code'|'name'} key */
+      const clsField = (key) => {
+        const input = /** @type {any} */ (h('dm-input', { label: t('model.edit.class.' + key), value: s.cls[key], inline: '', 'data-model-tools-class': key }));
+        // Only the line naming the class changes, so the focus stays in the fields.
+        input.addEventListener('change', () => { s.cls[key] = String(input.value || ''); const line = el.querySelector('[data-model-tools-creates]'); if (line) line.textContent = createsText(); });
+        return input;
+      };
+      /** What the tool creates: its IFC class and, when given, the class it gets. */
+      const createsText = () => {
+        const name = [s.cls.code.trim(), s.cls.name.trim()].filter(Boolean).join(' ');
+        return s.cls.system.trim() && s.cls.name.trim() ? t('model.edit.class.with', { cls: CLASSES[s.tool], name, system: s.cls.system.trim() }) : t('model.edit.class.creates', { cls: CLASSES[s.tool] });
+      };
       /** The wall types of the change set (define_type steps of kind wall), for Väggtyp. */
       const wallTypes = () => (options.types ? options.types() : []).filter((x) => x && x.kind === 'wall' && x.ref);
       function render() {
@@ -374,6 +404,7 @@
           h('div', { class: 'dm-row-wrap', role: 'group', 'aria-label': t('model.edit.tools') },
             TOOLS.map((name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], size: 'sm', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, onClick: () => use(name) })),
             s.tool === 'wall' || s.tool === 'slab' || s.tool === 'move' || s.tool === 'measure' ? basic.button({ label: t('model.edit.exact'), icon: 'ruler', size: 'sm', variant: 'ghost', pressed: String(s.exact), title: t('model.edit.exact.tip'), 'data-model-tools-exact-toggle': '', onClick: () => { s.exact = !s.exact; render(); } }) : null,
+            CLASSES[s.tool] ? basic.button({ label: t('model.edit.class'), icon: 'tag', size: 'sm', variant: 'ghost', pressed: String(s.clsOpen), title: t('model.edit.class.tip'), 'data-model-tools-class-toggle': '', onClick: () => { s.clsOpen = !s.clsOpen; render(); } }) : null,
             basic.button({ label: t('model.edit.undo'), icon: 'rotate-ccw', size: 'sm', variant: 'ghost', title: t('model.edit.undo.tip'), 'data-model-tools-undo': '', onClick: undo }),
             s.chain.length || s.picked !== null || s.measure.length || s.outline.length ? basic.button({ label: t('model.edit.finish'), icon: 'check', size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', onClick: finish }) : null),
           list.length ? h('div', { class: 'dm-row-wrap' },
@@ -384,8 +415,10 @@
             s.tool === 'slab' ? num(t('model.edit.thickness'), s.slabThickness, { 'data-model-tools-slab-thickness': '' }, (v) => { s.slabThickness = v; }) : null,
             ...(s.tool === 'door' || s.tool === 'window' ? ['width', 'height', 'sill'].map((key) => num(t('model.edit.opening.' + key), s.openings[s.tool][key], { 'data-model-tools-opening': key }, (v) => { s.openings[s.tool][key] = v; }, key === 'sill')) : []),
             s.tool === 'wall' ? num(t('model.edit.height'), s.height, { 'data-model-tools-height': '' }, (v) => { s.height = v; }) : null) : h('p', { class: 'dm-help dm-xs', text: t('model.edit.nostorey') }),
+          CLASSES[s.tool] && s.clsOpen ? h('div', { class: 'dm-row-wrap' }, clsField('system'), clsField('code'), clsField('name')) : null,
           s.exact && (s.tool === 'wall' || s.tool === 'slab' || s.tool === 'measure' || (s.tool === 'move' && s.picked !== null)) ? exactRow() : null,
           h('p', { class: 'dm-help dm-xs', 'data-model-tools-hint': s.tool || 'none', text: t(hint) }),
+          CLASSES[s.tool] ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-creates': CLASSES[s.tool], text: createsText() }) : null,
           s.tool === 'wall' || s.tool === 'slab' || s.tool === 'move' || s.tool === 'measure' ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-snap': s.snapped, text: s.snapped ? t('model.edit.snap.' + s.snapped) : '' }) : null,
           s.tool === 'measure' ? h('p', { class: 'dm-small', 'data-model-tools-measure': '', 'aria-live': 'polite' }) : null,
           s.error ? h('p', { class: 'dm-error dm-small', 'data-model-tools-error': '', text: s.error }) : null);
@@ -398,6 +431,6 @@
       return { el, state: s, use, finish, attach, destroy, tool, render, setStorey, undo };
     }
 
-    return { create, snap, onPlane, frameOf, toStorey, fromStorey, TOOLS, REACH, RANK };
+    return { create, snap, onPlane, frameOf, toStorey, fromStorey, TOOLS, REACH, RANK, CLASSES };
   });
 })();

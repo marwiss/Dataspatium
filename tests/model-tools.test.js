@@ -291,5 +291,37 @@
     } finally { bar.destroy(); bar.el.remove(); }
   }, 30000);
 
+  test('model tools: Klassificering gives an element created IFC\'s own class in a step right after, which Ångra steg takes back with it (phase 2 g)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const tools = D.require('ui/bearbeta/model-tools');
+    const writeTools = D.require('ai/write-tools');
+    const { t } = D.require('ui/base');
+    const cs = writeTools.create('g');
+    const view = { tool: null, rayIfc: (x, y) => ({ origin: [x / 10, y / 10, 100], direction: [0, 0, -1] }), pickAt: () => null, snapNear: () => null, cornerNear: () => null, select() {}, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    const storey = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 } };
+    const bar = tools.create({ handle: () => view, storeys: () => [storey], add: (name, args) => writeTools.call(cs, name, args) });
+    document.body.appendChild(bar.el);
+    const q = (sel) => bar.el.querySelector(sel);
+    const field = (key, v) => { const f = /** @type {any} */ (q(`[data-model-tools-class="${key}"]`)); f.value = v; f.dispatchEvent(new Event('change')); };
+    try {
+      bar.use('measure');
+      assert.ok(!q('[data-model-tools-class-toggle]') && !q('[data-model-tools-creates]'), 'Mät creates nothing');
+      bar.use('wall');
+      assert.equal(q('[data-model-tools-creates]').textContent, t('model.edit.class.creates', { cls: 'IfcWall' }), 'the bar names the IFC class the tool creates');
+      q('[data-model-tools-class-toggle]').querySelector('button').click();
+      field('system', 'CoClass'); field('code', 'NB'); field('name', 'Ytterväggskonstruktion');
+      assert.equal(q('[data-model-tools-creates]').textContent, t('model.edit.class.with', { cls: 'IfcWall', name: 'NB Ytterväggskonstruktion', system: 'CoClass' }), 'and the class it gets');
+      bar.tool.click(0, 0, {}); bar.tool.click(40, 0, {});
+      assert.deepEqual(cs.ops.map((op) => op.tool), ['create_wall', 'set_classification']);
+      assert.deepEqual([cs.ops[1].ids, cs.ops[1].system, cs.ops[1].code, cs.ops[1].name], [['new-1'], 'CoClass', 'NB', 'Ytterväggskonstruktion'], 'the class on the wall, by its ref');
+      bar.undo();
+      assert.equal(cs.ops.length, 0, 'Ångra steg takes the class and the wall back');
+      assert.deepEqual(bar.state.chain, [[0, 0]], 'and the chain to the wall’s start');
+      field('name', '');
+      bar.tool.click(40, 0, {});
+      assert.deepEqual(cs.ops.map((op) => op.tool), ['create_wall'], 'without a class there is no classification step');
+    } finally { bar.destroy(); bar.el.remove(); }
+  }, 30000);
+
   test('model tools: cleanup', async () => { if (ds) await datasets.remove(ds.id); });
 })();

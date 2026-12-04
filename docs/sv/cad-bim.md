@@ -1123,6 +1123,10 @@ godkänns eller föreslås för servern på samma sätt; ett ändringsset kan bl
 - **Dörr** och **Fönster**: klicka på en vägg i planen (*Vy*), en vägg i modellen eller en som ändringssetet ritar. Hålet centreras på
   klicket längs väggen, på rutnätet och inom väggen, med bredd, höjd och bröstning som anges bland verktygen (dörr 0,9 × 2,1 m,
   fönster 1,2 × 1,2 m med 0,9 m bröstning). I 3D-vyn finns inga väggaxlar, så där ber verktyget om planen.
+- **Klassificering** (för Vägg, Bjälklag, Dörr och Fönster): system, kod och klass, till exempel CoClass, NB och
+  Ytterväggskonstruktion. Varje element som skapas får då klassen i ett eget steg direkt efter (`set_classification`), med IFC:s egen
+  klassificering och ingen egen egenskap, och *Ångra steg* tar tillbaka båda. Raden under verktygen säger vilken IFC-klass verktyget
+  skapar och vilken klass elementet får.
 - **Flytta**: klicka på elementet, sedan på en punkt att flytta från, till exempel ett hörn, och på den punkt den ska hamna på. En
   flyttad vägg tar med sina dörrar och fönster.
 - **Ta bort**: klicka på elementet. Borttagningen bekräftas igen innan ändringen godkänns.
