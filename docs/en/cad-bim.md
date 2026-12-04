@@ -401,7 +401,8 @@ or send it to a CDE. A model from Dataregium can instead send the changes as a c
 model to the app as a new dataset; see [Python in Dataspatium](python.md). The tools in Analyse and Python never change the
 dataset; only the actions in Process make a new version. `dm_changeset("name")` instead builds steps with the same operations
 as the AI, and `preview()` puts them in the model's change set in Process, where you preview and approve them; see
-[Python in Dataspatium](python.md#change-sets-with-the-modelling-operations).
+[Python in Dataspatium](python.md#change-sets-with-the-modelling-operations). Every operation with its arguments and limits is in
+[The modelling operations](modelloperationer.md).
 
 IfcOpenShell is LGPL-3.0 and is fetched unchanged as pinned wheels from IfcOpenShell's own index, see [Licences](licenser.md).
 

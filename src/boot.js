@@ -406,8 +406,10 @@
       'src/ui/kinds/comment-block.js',
       'src/ui/kinds/insight-cards.js',
     ] },
-    // A new IFC model (Inhämta's source Ny modell): the model's first steps, its responsible party and the AI's writing tools they use.
+    // A new IFC model (Inhämta's source Ny modell): the model's first steps, its responsible party and the AI's writing tools they use,
+    // with ifc-model-ops's catalogue they take their tools and limits from.
     { name: 'model-new', needs: [], scripts: [
+      'src/ai/model-ops.js',
       'src/ai/write-tools.js',
       'src/ui/bearbeta/party.js',
       'src/data/ifc-new.js',

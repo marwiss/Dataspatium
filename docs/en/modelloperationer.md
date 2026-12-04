@@ -1,0 +1,194 @@
+# The modelling operations
+
+These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
+set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.0.0 in the form `dataspatium-tools/1`, and this page is written from it.
+
+- Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
+- An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
+- A change set holds at most 200 steps. An argument that is `null` is not given.
+
+| Operation | Does | Effect | Ref |
+|---|---|---|---|
+| [`create_storeys_and_grid`](#createstoreysandgrid) | Add building storeys, a rectangular grid or both. | creates | – |
+| [`define_type`](#definetype) | Define a wall, slab, roof, covering, column, beam, footing, railing, door, window or curtain wall type. | creates | one |
+| [`create_wall`](#createwall) | Add a straight wall along an axis on a storey. | creates | one |
+| [`create_slab`](#createslab) | Add a floor slab with an outline on a storey. | creates | one |
+| [`create_roof`](#createroof) | Add a gable, hip, shed or flat roof of roof slabs over a rectangle. | creates | one |
+| [`create_opening`](#createopening) | Cut an opening in a wall, filled with a door or a window or empty. | creates | one |
+| [`create_element`](#createelement) | Add a building element without a tool of its own, a straight stair or a curtain wall. | creates | one |
+| [`create_spaces`](#createspaces) | Make the rooms the walls enclose into spaces. | creates | one per room listed |
+| [`set_properties`](#setproperties) | Set properties of one property or quantity set on elements or types. | changes | – |
+| [`set_classification`](#setclassification) | Classify elements with a class of a named classification system. | changes | – |
+| [`assign`](#assign) | Move elements to a storey, give them a material, or both. | changes | – |
+| [`edit_element`](#editelement) | Change a wall, slab, opening or roof in place, keeping its GlobalId. | changes | – |
+| [`transform_elements`](#transformelements) | Move elements by a displacement in their storey's plane. | changes | – |
+| [`delete_elements`](#deleteelements) | Delete elements with what depends on them. | deletes | – |
+| [`set_site`](#setsite) | Place the model on earth: the site's position and the map conversion. | changes the project | – |
+| [`set_responsible_party`](#setresponsibleparty) | Name the organisation that answers for the model, with its role. | changes the project | – |
+
+## create_storeys_and_grid
+
+Add building storeys, a rectangular grid or both.
+
+Add building storeys (name and elevation in metres above the first) and/or a grid to the change set. Name the storeys with one numbering for the whole project that follows their height from the lowest up (such as Plan 1, Plan 2 …, a basement below them), and say the entrance level in the description, such as "Plan 2 (Entré)"; description and long_name (a longer name) are optional, null when not given. The grid has x_count bays of x_spacing metres along X (axes A, B, …) and y_count bays of y_spacing along Y (axes 1, 2, …), with A1 at (0, 0). A storey that already exists is kept, and gets the description and long_name given. Either may be null.
+
+Arguments: `storeys` (list of object | null), `grid` (object | null).
+
+Limits: `text_length` 200 characters, `grid_max_bays` 100.
+
+## define_type
+
+Define a wall, slab, roof, covering, column, beam, footing, railing, door, window or curtain wall type.
+
+Define a type before the elements that use it. kind is wall (an IfcWallType), slab (an IfcSlabType), roof (an IfcSlabType ROOF for the roof slabs of create_roof) or covering (an IfcCoveringType), each with its material layers; or column, beam, footing, railing, door, window or curtain_wall (an IfcColumnType, IfcBeamType, IfcFootingType, IfcRailingType, IfcDoorType, IfcWindowType or IfcCurtainWallType; IfcDoorStyle and IfcWindowStyle in IFC2X3) with layers null and, when known, its material as material and material_category. name is the type's name, such as YV1. layers are its material layers, each {material, thickness in metres, category, role}: for a wall from its right side to its left as seen from its start toward its end (so the outside first when the outer walls run counter-clockwise), for a slab, a roof or a covering from the top down (a cladding from its outer face in). category (and material_category) is the material's IFC category (concrete, steel, aluminium, block, brick, stone, wood, glass, gypsum, plastic or earth) and role the layer's (load_bearing, insulation, inner_finish or outer_finish); give them only when known, else null. predefined_type is the type's PredefinedType from its class's list, such as SOLIDWALL or PARTITIONING for a wall, FLOOR or BASESLAB for a slab, FLOORING, CEILING or CLADDING for a covering, PAD_FOOTING or STRIP_FOOTING for a footing and HANDRAIL or GUARDRAIL for a railing (null: FLOOR for a slab, COLUMN, BEAM, DOOR and WINDOW, NOTDEFINED for the others; a roof type is ROOF). A door type has operation, its OperationType: SINGLE_SWING_LEFT (the default), SINGLE_SWING_RIGHT, DOUBLE_SWING_LEFT, DOUBLE_SWING_RIGHT, DOUBLE_DOOR_SINGLE_SWING, DOUBLE_DOOR_DOUBLE_SWING, SLIDING_TO_LEFT, SLIDING_TO_RIGHT or DOUBLE_DOOR_SLIDING, LEFT with the hinges on the left as seen in the direction it opens. A window type has partitioning, its PartitioningType: SINGLE_PANEL (the default), DOUBLE_PANEL_VERTICAL, DOUBLE_PANEL_HORIZONTAL, TRIPLE_PANEL_VERTICAL, TRIPLE_PANEL_HORIZONTAL, TRIPLE_PANEL_BOTTOM, TRIPLE_PANEL_TOP, TRIPLE_PANEL_LEFT or TRIPLE_PANEL_RIGHT. Both have width and height in metres (null: 0.9 × 2.1 for a door, 1.2 × 1.2 for a window) and lining_depth, the depth of the lining across the wall (at least 0.05 m, the default; the wall's thickness fills the reveal), and get their geometry from these. A curtain wall type's material and material_category are its frame's, the mullions' and transoms' (null: Aluminium), panel_material is its panels' glass (null: Glass), member_width and member_depth the members' width in the façade and depth across it (null: 0.05 and 0.15 m) and panel_thickness the panels' (null: 0.03 m, less than the depth); predefined_type stays null, and the app gives its panels an IfcPlateType CURTAIN_PANEL and its mullions and transoms an IfcMemberType MULLION of its name. Answers the ref of the type, which create_wall, create_slab, create_roof, create_element and create_opening take as type; put shared properties on the type with set_properties and its ref.
+
+Arguments: `kind` (text), `name` (text), `layers` (list of object | null), `predefined_type` (text | null), `material` (text | null), `material_category` (text | null), `operation` (text | null), `partitioning` (text | null), `width` (number | null), `height` (number | null), `lining_depth` (number | null), `panel_material` (text | null), `member_width` (number | null), `member_depth` (number | null), `panel_thickness` (number | null).
+
+Limits: `text_length` 200 characters, `max_layers` 20, `max_layers_thickness` 5 m, `fill_min_size` 0.3 m, `fill_max_size` 20 m, `lining_min_depth` 0.05 m, `lining_max_depth` 2 m, `member_min_width` 0.02 m, `member_max_width` 0.5 m, `member_min_depth` 0.02 m, `member_max_depth` 1 m, `panel_min_thickness` 0.004 m.
+
+## create_wall
+
+Add a straight wall along an axis on a storey.
+
+Add a wall on a storey (null: the lowest) from start [x, y] to end [x, y] in metres in the storey's plane, with its thickness centred on that line and its height from the storey. Defaults: thickness 0.2, height 3. partition true makes a non-load-bearing interior wall (PredefinedType PARTITIONING) when the wall has no type; otherwise the wall is SOLIDWALL or takes its PredefinedType from the type. With type (the ref of a define_type wall type, or a wall type's GlobalId or id) the wall takes its thickness from the type's layers, so leave thickness null. Walls whose lines meet at a corner, or that end on another wall's line, are joined by the app when the change set is applied: let them meet on their lines, and never lengthen or overlap them to close a corner. load_bearing is true for a wall that bears load and false for one that does not, as the brief or the person says; null when they do not say, never assumed. status is NEW, EXISTING, DEMOLISH or TEMPORARY as the brief says (EXISTING for a wall of an existing building), else null. The app sets IsExternal itself from the storey's topology. Answers the ref of the wall.
+
+Arguments: `storey` (text | null), `start` ([x, y] | null), `end` ([x, y] | null), `thickness` (number | null), `height` (number | null), `name` (text | null), `type` (whole number | text | null), `partition` (true or false | null), `load_bearing` (true or false | null), `status` (text | null).
+
+Limits: `text_length` 200 characters, `min_wall_length` 0.01 m, `type_tolerance` 0.0005 m.
+
+## create_slab
+
+Add a floor slab with an outline on a storey.
+
+Add a floor slab on a storey, with its top at the storey's elevation. outline is a list of [x, y] corners in metres, or null to follow the grid's extent. Default thickness 0.25. With type (the ref of a define_type slab type, or a slab type's GlobalId or id) the slab takes its thickness from the type's layers, so leave thickness null. load_bearing is true for a slab that bears load and false for one that does not, as the brief or the person says; null when they do not say, never assumed. status is NEW, EXISTING, DEMOLISH or TEMPORARY as the brief says, else null. Answers the ref of the slab.
+
+Arguments: `storey` (text | null), `outline` (list of [x, y] | null), `thickness` (number | null), `name` (text | null), `type` (whole number | text | null), `load_bearing` (true or false | null), `status` (text | null).
+
+Limits: `text_length` 200 characters, `min_outline_corners` 3, `type_tolerance` 0.0005 m.
+
+## create_roof
+
+Add a gable, hip, shed or flat roof of roof slabs over a rectangle.
+
+Add a roof on the walls of a storey (null: the top storey), as an IfcRoof of roof slabs: shape is gable, hip, shed or flat. outline is the [x, y] corners in metres of the rectangle it covers, or null for the bounding box of the storey's walls; an outline that is not a rectangle along x and y is replaced by its bounding box for now. pitch is degrees, more than 0 and at most 75 (defaults: 30 for gable and hip, 10 for shed; flat ignores it). overhang is metres beyond the outline at the eaves (default 0.4, for flat 0), thickness metres (default 0.25). ridge is x or y: for gable the direction of the ridge (null: along the longer side), for shed the axis it falls along, down toward negative x or y (null: y, so to the south when y points north); hip and flat ignore it. base is the eaves height in metres above the storey (null: the top of the storey's walls, else 2.7). With type (the ref of a define_type roof type, or a roof type's GlobalId or id) every roof slab takes its thickness from the type's layers, so leave thickness null. status is NEW, EXISTING, DEMOLISH or TEMPORARY as the brief says, else null; the app marks the roof external itself. Answers the ref of the roof.
+
+Arguments: `storey` (text | null), `shape` (text), `outline` (list of [x, y] | null), `pitch` (number | null), `overhang` (number | null), `thickness` (number | null), `ridge` (text | null), `base` (number | null), `name` (text | null), `type` (whole number | text | null), `status` (text | null).
+
+Limits: `text_length` 200 characters, `min_outline_corners` 3, `roof_max_pitch` 75°, `roof_min_span` 0.1 m, `type_tolerance` 0.0005 m.
+
+## create_opening
+
+Cut an opening in a wall, filled with a door or a window or empty.
+
+Cut an opening in a wall (wall_id: its id or ref), offset metres from the wall's start, width by height metres, sill metres above the storey, and fill it with a door or a window (fill: door, window or null). Defaults: width 0.9, height 2.1, sill 0. With type (the ref of a define_type door or window type, or such a type's GlobalId or id, with fill door or window) the door or window takes its width, height and geometry from the type, so leave width and height null; it stands flush with the wall's left face as seen from the wall's start toward its end (the inside of an outer wall drawn counter-clockwise), and a door opens toward that side, a LEFT door with its hinges at the opening's side nearest the wall's start; side right turns it around, flush with the right face and opening toward it (side null: left). Answers the ref of the door or window, or of the opening.
+
+Arguments: `wall_id` (whole number | text), `offset` (number | null), `width` (number | null), `height` (number | null), `sill` (number | null), `fill` (text | null), `name` (text | null), `type` (whole number | text | null), `side` (text | null).
+
+Limits: `text_length` 200 characters, `type_tolerance` 0.0005 m.
+
+## create_element
+
+Add a building element without a tool of its own, a straight stair or a curtain wall.
+
+Add a building element that has no tool of its own, of the most specific IFC class: IfcColumn, IfcBeam, IfcMember, IfcFooting, IfcPile, IfcCovering, IfcRailing, IfcChimney, IfcShadingDevice, IfcSanitaryTerminal, IfcFurniture (IfcFurnishingElement in IFC2X3), IfcStair for a straight stair or IfcCurtainWall for a glass façade; never IfcBuildingElementProxy. predefined_type is a value of the class's list (search_ifc_class gives them), such as COLUMN; BEAM or LINTEL; STUD or RAFTER; PAD_FOOTING or STRIP_FOOTING; BORED or DRIVEN; FLOORING, CEILING, CLADDING, ROOFING or INSULATION; HANDRAIL, GUARDRAIL or BALUSTRADE; JALOUSIE or AWNING; WASHHANDBASIN or TOILETPAN; TABLE or BED; null for NOTDEFINED or the type's, and USERDEFINED only with object_type. type is the ref of a define_type step of the class's kind (column, beam, footing, covering, railing or curtain_wall) or a type's GlobalId or id. at is [x, y] metres in the storey's plane, z metres above the storey and rotation degrees counter-clockwise from x. shape is the body: profile rectangle (x by y metres), circle (radius) or polygon (outline, [x, y] corners in the storey's plane; at and rotation are then ignored), extruded depth metres. along z (the default) stands the profile in the plan centred on at and extrudes it up from z: a column, footing, pile, covering, chimney, sanitary terminal or furniture (give a footing or a pile a negative z to reach down). along x lays the profile across, centred on a line at height z, and extrudes it from at in the direction of rotation, x its width and y its height: a beam, member or railing. A covering with a type takes its depth from the type's layers, so leave depth null. part_of (a ref, GlobalId or id) makes the element a part of a whole, such as a railing of a stair: aggregated in it and on its storey, not in the storey itself, so leave storey null. host (only for IfcCovering) is the element or space it covers. For IfcStair shape is null and stair is the flight: risers (the number of risers, from 2), riser_height and tread_length in metres, width (default 1), thickness (the waist at right angles to the slope, at least riser_height; default 0.2) and landing (the length in metres of a landing at the top, or null); at is the foot of the first riser's middle and rotation the direction it rises, and the last riser is the front edge of the landing or of the floor above. For IfcCurtainWall at, z, rotation, shape and stair are null and curtain is the façade, along its axis as a wall is: start and end [x, y] metres in the storey's plane, height (default 3) and base metres above the storey (default 0), and its even grid: bays, the number of bays along it, or bay_width, the most a bay is wide in metres, and rows or row_height up it the same way (both null: 1.5 m); predefined_type is null. The app makes its mullions and transoms (IfcMember MULLION) and its glass panels (IfcPlate CURTAIN_PANEL) as its parts, with the sizes and materials of its type (define_type curtain_wall; without one 0.05 × 0.15 m aluminium and 0.03 m glass), and sets its IsExternal from the topology, where it counts as a wall: let it meet the walls on their lines, as walls meet. Answers the ref of the element.
+
+Arguments: `storey` (text | null), `ifc_class` (text), `predefined_type` (text | null), `object_type` (text | null), `type` (whole number | text | null), `name` (text | null), `at` ([x, y] | null), `z` (number | null), `rotation` (number | null), `shape` (object | null), `stair` (object | null), `curtain` (object | null), `part_of` (whole number | text | null), `host` (whole number | text | null).
+
+Limits: `text_length` 200 characters, `min_outline_corners` 3, `max_outline` 500, `max_depth` 200 m, `type_tolerance` 0.0005 m, `min_risers` 2, `max_risers` 60, `curtain_min_length` 0.3 m, `curtain_max_height` 200 m, `curtain_max_bays` 100, `curtain_max_rows` 40, `curtain_max_panels` 200, `curtain_min_panel` 0.05 m, `part_name_length` 60 characters.
+
+## create_spaces
+
+Make the rooms the walls enclose into spaces.
+
+Create the rooms the walls enclose as spaces (IfcSpace), from the topology of the model as it stands at this step, so that walls created earlier in the change set count. Each space gets the room's outline extruded to its height, is aggregated in its storey, gets Qto_SpaceBaseQuantities, and gets space boundaries to the walls along its edge and to the doors and windows in them (a door created later in such a wall joins them). storey is the storey's name; null makes every room on every storey with rooms, and then rooms must be null. rooms lists the rooms: each by at, an [x, y] point inside it in metres in the storey's plane, or by index, its index in get_topology (the other null), with name from the room programme (such as Kitchen) and long_name or null; null makes every room, named Room 1, Room 2 … in the person's language. Give each listed room a number, unique in the building (such as the storey's number and two digits: 101, 102 … on Plan 1): the number becomes the space's Name, the name its LongName and long_name its description; with number null the name is the Name and long_name the LongName. room_type is the room's type when the brief gives one (such as Bedroom), written as ObjectType with PredefinedType USERDEFINED; null when not given. A room that a space covers already is left out. height is metres (null: up to the next storey, or the walls' height on the top storey). Answers one ref per listed room, in order; with rooms null the spaces get no refs.
+
+Arguments: `storey` (text | null), `rooms` (list of object | null), `height` (number | null).
+
+Limits: `text_length` 200 characters, `max_rooms` 200, `room_number_length` 60 characters.
+
+## set_properties
+
+Set properties of one property or quantity set on elements or types.
+
+Set properties in one property set (pset) on elements or types (ids: ids or refs): properties is a list of {name, value} with string, number or boolean values. Use IFC's own sets first (Pset_… for properties, Qto_… for quantities, such as Pset_WallCommon): the app checks them against the schema's templates when the change set is applied, so give the template's property names; a boolean is true or false, a measure a number without its unit (40, not "40 dB"; lengths in metres, areas m², volumes m³, angles degrees), an enumeration one of its values. A set of your own must never start with Pset_ or Qto_: name it country-origin-project_Name (such as SE-ACME-42_Acoustics), its properties in PascalCase without å, ä or ö, and its values without units. Never set IsExternal on walls, doors, windows or roofs, which the app sets from the topology, nor the base quantities, which it computes. Missing sets are created.
+
+Arguments: `ids` (list of whole number | text), `pset` (text), `properties` (list of object).
+
+Limits: `max_ids` 500, `text_length` 200 characters, `property_value_length` 1000 characters.
+
+## set_classification
+
+Classify elements with a class of a named classification system.
+
+Classify elements (ids or refs) with a class of the classification system the person names; never assume a system. The IFC class with its PredefinedType is the classification itself (choose it with search_ifc_class); this adds a system on top. system is that system's name, name the class name, code its code and uri its address (for a bSDD class its uri). Written as an IfcClassificationReference under the system's IfcClassification, shared only when the system, the code and the uri match. edition, source and dictionary_uri describe the system (its edition, its publisher and the dictionary's address) and are written on its IfcClassification; the same system with another edition or dictionary_uri is another IfcClassification. search_bsdd finds a class in a free bSDD dictionary: take its dictionary as system with its edition, source and dictionary_uri. Never invent a code or an edition; null when not known.
+
+Arguments: `ids` (list of whole number | text), `system` (text), `name` (text), `code` (text | null), `uri` (text | null), `edition` (text | null), `source` (text | null), `dictionary_uri` (text | null).
+
+Limits: `max_ids` 500, `text_length` 200 characters.
+
+## assign
+
+Move elements to a storey, give them a material, or both.
+
+Move elements (ids or refs) to a storey (by name) and/or give them a material (by name, created when missing). Either may be null. category is the material's IFC category (concrete, steel, aluminium, block, brick, stone, wood, glass, gypsum, plastic or earth), given with the material when known, else null.
+
+Arguments: `ids` (list of whole number | text), `storey` (text | null), `material` (text | null), `category` (text | null).
+
+Limits: `max_ids` 500, `text_length` 200 characters.
+
+## edit_element
+
+Change a wall, slab, opening or roof in place, keeping its GlobalId.
+
+Change an existing element in place, keeping its GlobalId: id is its id, GlobalId or ref, and every other field is null to keep it. A wall takes start and end ([x, y] metres in its storey's plane), thickness, height and type; its openings keep their place along it while its direction stays the same (else their offset from its start), the app joins it anew with the walls it meets, and the spaces along it follow the rooms the walls then enclose (the report names one they no longer enclose). A slab takes outline (its [x, y] corners in metres), thickness and type, its top staying where it is. An opening, or the door or window in it, takes offset (metres from the wall's start), width, height and sill; the opening and its door or window change together and must stay within the wall. A roof takes pitch, overhang and base (the eaves' height above the storey), and its roof slabs follow. Any element takes name. A typed wall or slab takes its thickness from its type, so give another wall or slab type (define_type) to change it. get_parameters reads an element's current measures. Change elements with this instead of deleting and recreating them.
+
+Arguments: `id` (whole number | text), `name` (text | null), `start` ([x, y] | null), `end` ([x, y] | null), `thickness` (number | null), `height` (number | null), `type` (whole number | text | null), `outline` (list of [x, y] | null), `offset` (number | null), `width` (number | null), `sill` (number | null), `pitch` (number | null), `overhang` (number | null), `base` (number | null).
+
+Limits: `text_length` 200 characters, `min_outline_corners` 3, `min_wall_length` 0.01 m, `roof_max_pitch` 75°, `type_tolerance` 0.0005 m.
+
+## transform_elements
+
+Move elements by a displacement in their storey's plane.
+
+Move elements (ids or refs) by dx, dy, dz metres in their storey's plane. A door or window moves with its opening and must stay within its wall; to slide one along its wall, edit_element with offset is better. A moved wall takes its doors and windows along, is joined anew with the walls it then meets, and the spaces along it follow the rooms the walls then enclose; the report names a space they no longer enclose, which keeps its outline until the person decides. The site, the building and the storeys are never moved: their place and heights are the whole project's.
+
+Arguments: `ids` (list of whole number | text), `dx` (number | null), `dy` (number | null), `dz` (number | null).
+
+Limits: `max_ids` 500.
+
+## delete_elements
+
+Delete elements with what depends on them.
+
+Delete elements (ids or refs) with what depends on them. Only when the person asked for it in this conversation; confirm must be true to say so, and the person confirms again before approval.
+
+Arguments: `ids` (list of whole number | text), `confirm` (true or false | null).
+
+Limits: `max_ids` 500.
+
+## set_site
+
+Place the model on earth: the site's position and the map conversion.
+
+Set the model's place on earth: the site's latitude and longitude in WGS 84 degrees (south and west negative), its elevation in metres above sea level, and, when the model is drawn in a projected coordinate system, the map conversion: crs is the EPSG code (such as EPSG:3006 for SWEREF 99 TM), eastings and northings the coordinates of the model's origin in metres, and rotation the angle in degrees from grid east (the map's x axis, along the eastings) to the model's X axis, counter-clockwise positive, as IfcMapConversion measures it (0 when null: the model's X axis points east and its Y axis north). crs, eastings and northings go together; site_name renames the site. For a building in Sweden prefer the local SWEREF 99 zone with RH 2000 heights as one compound code, EPSG:5846 to EPSG:5857 for the zones 12 00 to 23 15 in the order of EPSG:3007 to EPSG:3018 (such as EPSG:5850 for SWEREF 99 18 00 + RH 2000), when the eastings and northings are in that zone; coordinates in SWEREF 99 TM take EPSG:5845 (TM + RH 2000). Never convert coordinates between zones yourself: use the code of the coordinates you were given. vertical_datum is the height system of the elevation when the code does not give one (null: RH 2000 for EPSG:3006 to EPSG:3018). One call per model is enough: a second call replaces the first.
+
+Arguments: `latitude` (number), `longitude` (number), `elevation` (number | null), `crs` (text | null), `eastings` (number | null), `northings` (number | null), `rotation` (number | null), `site_name` (text | null), `vertical_datum` (text | null).
+
+Limits: `text_length` 200 characters, `max_latitude` 90°, `max_longitude` 180°, `vertical_datum_length` 60 characters.
+
+## set_responsible_party
+
+Name the organisation that answers for the model, with its role.
+
+Set the model's responsible party: the organisation (company or authority) that answers for this model file, only as the person or the brief names it; never guess one, and never write a person's name. organization is its name; role its discipline in IFC's list: ARCHITECT, STRUCTURALENGINEER, MECHANICALENGINEER, ELECTRICALENGINEER, CIVILENGINEER, ENGINEER, CONSULTANT, COSTENGINEER, COMMISSIONINGENGINEER, PROJECTMANAGER, CONSTRUCTIONMANAGER, FIELDCONSTRUCTIONMANAGER, CONTRACTOR, SUBCONTRACTOR, SUPPLIER, MANUFACTURER, RESELLER, CLIENT, OWNER, BUILDINGOWNER, BUILDINGOPERATOR, FACILITIESMANAGER, USERDEFINED (MECHANICALENGINEER for heating, ventilation and plumbing), USERDEFINED with user_role the role's own name, or null when not given. designation is the short designation the project gives the party, such as A for the architect, and contact_role whom to contact there as a role, such as project lead; null when not given. Written in IFC as an IfcActor of the IfcOrganization with its IfcActorRole, assigned to the IfcProject. One call per model is enough: a second call changes the party.
+
+Arguments: `organization` (text), `role` (text | null), `user_role` (text | null), `designation` (text | null), `contact_role` (text | null).
+
+Limits: `party_text_length` 255 characters.
+
+## manage_changeset
+
+The change set itself. List the open change set's steps, remove the last one, or clear it.
+
+Arguments: `action` (text).

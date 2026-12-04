@@ -1,0 +1,162 @@
+# Modelleringens operationer
+
+Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
+ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.0.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+
+- Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
+- Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
+- Ett ändringsset rymmer högst 200 steg. Ett argument som är `null` betyder att det inte anges.
+
+| Operation | Gör | Slag | Referens |
+|---|---|---|---|
+| [`create_storeys_and_grid`](#createstoreysandgrid) | Lägger till våningar, ett rektangulärt rutnät eller båda. | skapar | – |
+| [`define_type`](#definetype) | Definierar en typ för väggar, bjälklag, tak, beklädnader, pelare, balkar, fundament, räcken, dörrar, fönster eller glasfasader. | skapar | en |
+| [`create_wall`](#createwall) | Lägger till en rak vägg längs en axel på en våning. | skapar | en |
+| [`create_slab`](#createslab) | Lägger till ett bjälklag med en kontur på en våning. | skapar | en |
+| [`create_roof`](#createroof) | Lägger till ett sadeltak, valmat tak, pulpettak eller platt tak av takplattor över en rektangel. | skapar | en |
+| [`create_opening`](#createopening) | Tar upp en öppning i en vägg, med en dörr, ett fönster eller tom. | skapar | en |
+| [`create_element`](#createelement) | Lägger till en byggdel utan eget verktyg, en rak trappa eller en glasfasad. | skapar | en |
+| [`create_spaces`](#createspaces) | Gör rummen som väggarna omsluter till utrymmen (IfcSpace). | skapar | en per angivet rum |
+| [`set_properties`](#setproperties) | Sätter egenskaper i en egenskaps- eller mängduppsättning på element eller typer. | ändrar | – |
+| [`set_classification`](#setclassification) | Klassar element med en klass ur ett namngivet klassifikationssystem. | ändrar | – |
+| [`assign`](#assign) | Flyttar element till en våning, ger dem ett material eller båda. | ändrar | – |
+| [`edit_element`](#editelement) | Ändrar en vägg, ett bjälklag, en öppning eller ett tak på plats och behåller dess GlobalId. | ändrar | – |
+| [`transform_elements`](#transformelements) | Flyttar element en sträcka i våningens plan. | ändrar | – |
+| [`delete_elements`](#deleteelements) | Tar bort element med det som hänger på dem. | tar bort | – |
+| [`set_site`](#setsite) | Placerar modellen på jorden: platsens läge och kartkonverteringen. | ändrar projektet | – |
+| [`set_responsible_party`](#setresponsibleparty) | Anger organisationen som svarar för modellen, med dess roll. | ändrar projektet | – |
+
+## create_storeys_and_grid
+
+Lägger till våningar, ett rektangulärt rutnät eller båda.
+
+Argument: `storeys` (lista med objekt | null), `grid` (objekt | null).
+
+Gränser: `text_length` 200 tecken, `grid_max_bays` 100.
+
+## define_type
+
+Definierar en typ för väggar, bjälklag, tak, beklädnader, pelare, balkar, fundament, räcken, dörrar, fönster eller glasfasader.
+
+Argument: `kind` (text), `name` (text), `layers` (lista med objekt | null), `predefined_type` (text | null), `material` (text | null), `material_category` (text | null), `operation` (text | null), `partitioning` (text | null), `width` (tal | null), `height` (tal | null), `lining_depth` (tal | null), `panel_material` (text | null), `member_width` (tal | null), `member_depth` (tal | null), `panel_thickness` (tal | null).
+
+Gränser: `text_length` 200 tecken, `max_layers` 20, `max_layers_thickness` 5 m, `fill_min_size` 0,3 m, `fill_max_size` 20 m, `lining_min_depth` 0,05 m, `lining_max_depth` 2 m, `member_min_width` 0,02 m, `member_max_width` 0,5 m, `member_min_depth` 0,02 m, `member_max_depth` 1 m, `panel_min_thickness` 0,004 m.
+
+## create_wall
+
+Lägger till en rak vägg längs en axel på en våning.
+
+Argument: `storey` (text | null), `start` ([x, y] | null), `end` ([x, y] | null), `thickness` (tal | null), `height` (tal | null), `name` (text | null), `type` (heltal | text | null), `partition` (sant eller falskt | null), `load_bearing` (sant eller falskt | null), `status` (text | null).
+
+Gränser: `text_length` 200 tecken, `min_wall_length` 0,01 m, `type_tolerance` 0,0005 m.
+
+## create_slab
+
+Lägger till ett bjälklag med en kontur på en våning.
+
+Argument: `storey` (text | null), `outline` (lista med [x, y] | null), `thickness` (tal | null), `name` (text | null), `type` (heltal | text | null), `load_bearing` (sant eller falskt | null), `status` (text | null).
+
+Gränser: `text_length` 200 tecken, `min_outline_corners` 3, `type_tolerance` 0,0005 m.
+
+## create_roof
+
+Lägger till ett sadeltak, valmat tak, pulpettak eller platt tak av takplattor över en rektangel.
+
+Argument: `storey` (text | null), `shape` (text), `outline` (lista med [x, y] | null), `pitch` (tal | null), `overhang` (tal | null), `thickness` (tal | null), `ridge` (text | null), `base` (tal | null), `name` (text | null), `type` (heltal | text | null), `status` (text | null).
+
+Gränser: `text_length` 200 tecken, `min_outline_corners` 3, `roof_max_pitch` 75°, `roof_min_span` 0,1 m, `type_tolerance` 0,0005 m.
+
+## create_opening
+
+Tar upp en öppning i en vägg, med en dörr, ett fönster eller tom.
+
+Argument: `wall_id` (heltal | text), `offset` (tal | null), `width` (tal | null), `height` (tal | null), `sill` (tal | null), `fill` (text | null), `name` (text | null), `type` (heltal | text | null), `side` (text | null).
+
+Gränser: `text_length` 200 tecken, `type_tolerance` 0,0005 m.
+
+## create_element
+
+Lägger till en byggdel utan eget verktyg, en rak trappa eller en glasfasad.
+
+Argument: `storey` (text | null), `ifc_class` (text), `predefined_type` (text | null), `object_type` (text | null), `type` (heltal | text | null), `name` (text | null), `at` ([x, y] | null), `z` (tal | null), `rotation` (tal | null), `shape` (objekt | null), `stair` (objekt | null), `curtain` (objekt | null), `part_of` (heltal | text | null), `host` (heltal | text | null).
+
+Gränser: `text_length` 200 tecken, `min_outline_corners` 3, `max_outline` 500, `max_depth` 200 m, `type_tolerance` 0,0005 m, `min_risers` 2, `max_risers` 60, `curtain_min_length` 0,3 m, `curtain_max_height` 200 m, `curtain_max_bays` 100, `curtain_max_rows` 40, `curtain_max_panels` 200, `curtain_min_panel` 0,05 m, `part_name_length` 60 tecken.
+
+## create_spaces
+
+Gör rummen som väggarna omsluter till utrymmen (IfcSpace).
+
+Argument: `storey` (text | null), `rooms` (lista med objekt | null), `height` (tal | null).
+
+Gränser: `text_length` 200 tecken, `max_rooms` 200, `room_number_length` 60 tecken.
+
+## set_properties
+
+Sätter egenskaper i en egenskaps- eller mängduppsättning på element eller typer.
+
+Argument: `ids` (lista med heltal | text), `pset` (text), `properties` (lista med objekt).
+
+Gränser: `max_ids` 500, `text_length` 200 tecken, `property_value_length` 1000 tecken.
+
+## set_classification
+
+Klassar element med en klass ur ett namngivet klassifikationssystem.
+
+Argument: `ids` (lista med heltal | text), `system` (text), `name` (text), `code` (text | null), `uri` (text | null), `edition` (text | null), `source` (text | null), `dictionary_uri` (text | null).
+
+Gränser: `max_ids` 500, `text_length` 200 tecken.
+
+## assign
+
+Flyttar element till en våning, ger dem ett material eller båda.
+
+Argument: `ids` (lista med heltal | text), `storey` (text | null), `material` (text | null), `category` (text | null).
+
+Gränser: `max_ids` 500, `text_length` 200 tecken.
+
+## edit_element
+
+Ändrar en vägg, ett bjälklag, en öppning eller ett tak på plats och behåller dess GlobalId.
+
+Argument: `id` (heltal | text), `name` (text | null), `start` ([x, y] | null), `end` ([x, y] | null), `thickness` (tal | null), `height` (tal | null), `type` (heltal | text | null), `outline` (lista med [x, y] | null), `offset` (tal | null), `width` (tal | null), `sill` (tal | null), `pitch` (tal | null), `overhang` (tal | null), `base` (tal | null).
+
+Gränser: `text_length` 200 tecken, `min_outline_corners` 3, `min_wall_length` 0,01 m, `roof_max_pitch` 75°, `type_tolerance` 0,0005 m.
+
+## transform_elements
+
+Flyttar element en sträcka i våningens plan.
+
+Argument: `ids` (lista med heltal | text), `dx` (tal | null), `dy` (tal | null), `dz` (tal | null).
+
+Gränser: `max_ids` 500.
+
+## delete_elements
+
+Tar bort element med det som hänger på dem.
+
+Argument: `ids` (lista med heltal | text), `confirm` (sant eller falskt | null).
+
+Gränser: `max_ids` 500.
+
+## set_site
+
+Placerar modellen på jorden: platsens läge och kartkonverteringen.
+
+Argument: `latitude` (tal), `longitude` (tal), `elevation` (tal | null), `crs` (text | null), `eastings` (tal | null), `northings` (tal | null), `rotation` (tal | null), `site_name` (text | null), `vertical_datum` (text | null).
+
+Gränser: `text_length` 200 tecken, `max_latitude` 90°, `max_longitude` 180°, `vertical_datum_length` 60 tecken.
+
+## set_responsible_party
+
+Anger organisationen som svarar för modellen, med dess roll.
+
+Argument: `organization` (text), `role` (text | null), `user_role` (text | null), `designation` (text | null), `contact_role` (text | null).
+
+Gränser: `party_text_length` 255 tecken.
+
+## manage_changeset
+
+Ändringssetet självt. Listar det öppna ändringssetets steg, tar bort det sista eller tömmer det.
+
+Argument: `action` (text).

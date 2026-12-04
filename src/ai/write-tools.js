@@ -39,104 +39,53 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ai/write-tools', [], () => {
+  D.define('ai/write-tools', ['ai/model-ops'], () => {
     const t = (k, p) => D.t(k, p);
-    const MAX_OPS = 200;
-    const MAX_IDS = 500;
-    const str = () => ({ type: ['string', 'null'] });
-    const num = () => ({ type: ['number', 'null'] });
-    const xy = () => ({ type: ['array', 'null'], items: { type: 'number' } });
-    const ids = () => ({ type: 'array', items: { type: ['integer', 'string'] } });
-    const bool = () => ({ type: ['boolean', 'null'] });
+    /** ifc-model-ops's catalogue (tools/model_ops.py writes it): the tools, the limits and the value lists come from there. */
+    const CATALOGUE = D.require('ai/model-ops');
+    const { LIMITS, ENUMS } = CATALOGUE;
+    const MAX_OPS = LIMITS.max_steps;
+    const MAX_IDS = LIMITS.max_ids;
+    const TEXT = LIMITS.text_length;
     const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_opening', 'create_spaces', 'define_type', 'create_element'];
-    const ROOF_SHAPES = ['gable', 'hip', 'shed', 'flat'];
-    const MAX_ROOMS = 200;
+    const ROOF_SHAPES = ENUMS.roof_shapes;
+    const MAX_ROOMS = LIMITS.max_rooms;
     /** The kinds of define_type: with material layers, and without (a material at most; doors and windows with their geometry). */
     const LAYERED_KINDS = ['wall', 'slab', 'roof', 'covering'];
-    const ELEMENT_KINDS = ['column', 'beam', 'footing', 'railing', 'door', 'window', 'curtain_wall'];
-    const TYPE_KINDS = LAYERED_KINDS.concat(ELEMENT_KINDS);
+    const TYPE_KINDS = ENUMS.type_kinds;
+    const ELEMENT_KINDS = TYPE_KINDS.filter((k) => !LAYERED_KINDS.includes(k));
     /** The type class of each kind (IFC4 and later); slab and roof types are both IfcSlabType, so their names must differ. */
     const TYPE_CLASS = { wall: 'IfcWallType', slab: 'IfcSlabType', roof: 'IfcSlabType', covering: 'IfcCoveringType', column: 'IfcColumnType', beam: 'IfcBeamType', footing: 'IfcFootingType', railing: 'IfcRailingType', door: 'IfcDoorType', window: 'IfcWindowType', curtain_wall: 'IfcCurtainWallType' };
     /** The door OperationTypes and window PartitioningTypes whose geometry IfcOpenShell draws; the first is the default. */
-    const DOOR_OPERATIONS = ['SINGLE_SWING_LEFT', 'SINGLE_SWING_RIGHT', 'DOUBLE_SWING_LEFT', 'DOUBLE_SWING_RIGHT', 'DOUBLE_DOOR_SINGLE_SWING', 'DOUBLE_DOOR_DOUBLE_SWING', 'SLIDING_TO_LEFT', 'SLIDING_TO_RIGHT', 'DOUBLE_DOOR_SLIDING'];
-    const WINDOW_PARTITIONS = ['SINGLE_PANEL', 'DOUBLE_PANEL_VERTICAL', 'DOUBLE_PANEL_HORIZONTAL', 'TRIPLE_PANEL_VERTICAL', 'TRIPLE_PANEL_HORIZONTAL', 'TRIPLE_PANEL_BOTTOM', 'TRIPLE_PANEL_TOP', 'TRIPLE_PANEL_LEFT', 'TRIPLE_PANEL_RIGHT'];
+    const DOOR_OPERATIONS = ENUMS.door_operations;
+    const WINDOW_PARTITIONS = ENUMS.window_partitions;
     /** The classes create_element makes (IfcFurniture is IfcFurnishingElement in IFC2X3), and the define_type kind of those that have one. */
-    const ELEMENT_CLASSES = ['IfcColumn', 'IfcBeam', 'IfcMember', 'IfcFooting', 'IfcPile', 'IfcCovering', 'IfcRailing', 'IfcChimney', 'IfcShadingDevice', 'IfcSanitaryTerminal', 'IfcFurniture', 'IfcFurnishingElement', 'IfcStair', 'IfcCurtainWall'];
+    const ELEMENT_CLASSES = ENUMS.element_classes;
     const CLASS_KIND = { IfcColumn: 'column', IfcBeam: 'beam', IfcFooting: 'footing', IfcCovering: 'covering', IfcRailing: 'railing', IfcCurtainWall: 'curtain_wall' };
-    const MAX_RISERS = 60;
+    const MAX_RISERS = LIMITS.max_risers;
     /** A curtain wall's members' width and depth and its panels' thickness in metres without a type, as python/ CURTAIN_SIZES. */
     const CURTAIN_SIZES = { member_width: 0.05, member_depth: 0.15, panel_thickness: 0.03 };
     /** The most a bay is wide or a row high without a count or a spacing, and the most bays, rows and panels (python/ the same). */
     const CURTAIN_SPACING = 1.5;
-    const MAX_BAYS = 100;
-    const MAX_ROWS = 40;
-    const MAX_PANELS = 200;
-    const MAX_OUTLINE = 500;
-    const MAX_LAYERS = 20;
+    const MAX_BAYS = LIMITS.curtain_max_bays;
+    const MAX_ROWS = LIMITS.curtain_max_rows;
+    const MAX_PANELS = LIMITS.curtain_max_panels;
+    const MAX_OUTLINE = LIMITS.max_outline;
+    const MAX_LAYERS = LIMITS.max_layers;
     /** IfcMaterial.Category as IfcOpenShell recommends it, and the roles of IfcMaterialLayer.Category (the wheel spells them per schema). */
-    const MATERIAL_CATEGORIES = ['concrete', 'steel', 'aluminium', 'block', 'brick', 'stone', 'wood', 'glass', 'gypsum', 'plastic', 'earth'];
-    const LAYER_ROLES = ['load_bearing', 'insulation', 'inner_finish', 'outer_finish'];
-    const typeRef = () => ({ type: ['integer', 'string', 'null'] });
+    const MATERIAL_CATEGORIES = ENUMS.material_categories;
+    const LAYER_ROLES = ENUMS.layer_roles;
     /** Pset_*Common.Status: the schema's values for an element's life (the wheel checks them against the template). */
-    const STATUSES = ['NEW', 'EXISTING', 'DEMOLISH', 'TEMPORARY'];
+    const STATUSES = ENUMS.statuses;
     /** IfcRoleEnum as IFC4 and IFC4X3 spell it, the disciplines that design first (the wheel spells COMMISSIONINGENGINEER as IFC2X3 does there). */
-    const ROLES = ['ARCHITECT', 'STRUCTURALENGINEER', 'MECHANICALENGINEER', 'ELECTRICALENGINEER', 'CIVILENGINEER', 'ENGINEER', 'CONSULTANT', 'COSTENGINEER', 'COMMISSIONINGENGINEER',
-      'PROJECTMANAGER', 'CONSTRUCTIONMANAGER', 'FIELDCONSTRUCTIONMANAGER', 'CONTRACTOR', 'SUBCONTRACTOR', 'SUPPLIER', 'MANUFACTURER', 'RESELLER', 'CLIENT', 'OWNER', 'BUILDINGOWNER',
-      'BUILDINGOPERATOR', 'FACILITIESMANAGER', 'USERDEFINED'];
+    const ROLES = ENUMS.roles;
     /** Units a value might carry after its number ("40 dB"), in lower case without spaces, as python/dataspatium.py `_CS_UNITS`. */
-    const UNITS = new Set(['mm', 'cm', 'dm', 'm', 'km', 'mm2', 'cm2', 'dm2', 'm2', 'km2', 'mm²', 'cm²', 'dm²', 'm²', 'km²', 'mm3', 'cm3', 'dm3', 'm3', 'mm³', 'cm³',
-      'dm³', 'm³', 'l', 'liter', 'litre', 'g', 'kg', 't', 'ton', 'n', 'kn', 'pa', 'kpa', 'mpa', 'gpa', 'db', 'dba', 'db(a)', 'w', 'kw', 'mw',
-      'wh', 'kwh', 'mwh', 'w/m2k', 'w/m²k', 'w/(m2k)', 'w/(m²k)', 'w/m2,k', 'w/m²,k', 'w/(m2·k)', 'w/(m²·k)', 'w/m²·k', 'w/mk', 'w/(mk)',
-      'w/m·k', 'w/(m·k)', 'm2k/w', 'm²k/w', '°c', '°', 'deg', 'k', '%', 'h', 'min', 's', 'l/s', 'm3/h', 'm³/h', 'm3/s', 'm³/s', 'kg/m3',
-      'kg/m³', 'kg/m2', 'kg/m²', 'kg/m', 'lux', 'lx', 'st', 'pcs', 'kr', 'sek', 'nok', 'dkk', 'isk', 'eur', 'kgco2e', 'kgco2-ekv']);
+    const UNITS = new Set(ENUMS.value_units);
     /** A set of the model's own as the guidance names it: country, origin and project, then the set's name (SE-ACME-42_Acoustics). */
     const OWN_SET = /^[A-Z]{2}-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)?(?:_[A-Za-z0-9]+)?$/;
     const PASCAL = /^[A-Z][A-Za-z0-9]*$/;
-    /** The tools as the providers see them. */
-    const TOOLS = [
-      { name: 'create_storeys_and_grid', description: 'Add building storeys (name and elevation in metres above the first) and/or a grid to the change set. Name the storeys with one numbering for the whole project that follows their height from the lowest up (such as Plan 1, Plan 2 …, a basement below them), and say the entrance level in the description, such as "Plan 2 (Entré)"; description and long_name (a longer name) are optional, null when not given. The grid has x_count bays of x_spacing metres along X (axes A, B, …) and y_count bays of y_spacing along Y (axes 1, 2, …), with A1 at (0, 0). A storey that already exists is kept, and gets the description and long_name given. Either may be null.',
-        parameters: { type: 'object', properties: {
-          storeys: { type: ['array', 'null'], items: { type: 'object', properties: { name: { type: 'string' }, elevation: { type: 'number' }, description: str(), long_name: str() }, required: ['name', 'elevation', 'description', 'long_name'], additionalProperties: false } },
-          grid: { type: ['object', 'null'], properties: { x_spacing: { type: 'number' }, x_count: { type: 'integer' }, y_spacing: { type: 'number' }, y_count: { type: 'integer' } }, required: ['x_spacing', 'x_count', 'y_spacing', 'y_count'], additionalProperties: false } } } },
-      { name: 'define_type', description: 'Define a type before the elements that use it. kind is wall (an IfcWallType), slab (an IfcSlabType), roof (an IfcSlabType ROOF for the roof slabs of create_roof) or covering (an IfcCoveringType), each with its material layers; or column, beam, footing, railing, door, window or curtain_wall (an IfcColumnType, IfcBeamType, IfcFootingType, IfcRailingType, IfcDoorType, IfcWindowType or IfcCurtainWallType; IfcDoorStyle and IfcWindowStyle in IFC2X3) with layers null and, when known, its material as material and material_category. name is the type\'s name, such as YV1. layers are its material layers, each {material, thickness in metres, category, role}: for a wall from its right side to its left as seen from its start toward its end (so the outside first when the outer walls run counter-clockwise), for a slab, a roof or a covering from the top down (a cladding from its outer face in). category (and material_category) is the material\'s IFC category (concrete, steel, aluminium, block, brick, stone, wood, glass, gypsum, plastic or earth) and role the layer\'s (load_bearing, insulation, inner_finish or outer_finish); give them only when known, else null. predefined_type is the type\'s PredefinedType from its class\'s list, such as SOLIDWALL or PARTITIONING for a wall, FLOOR or BASESLAB for a slab, FLOORING, CEILING or CLADDING for a covering, PAD_FOOTING or STRIP_FOOTING for a footing and HANDRAIL or GUARDRAIL for a railing (null: FLOOR for a slab, COLUMN, BEAM, DOOR and WINDOW, NOTDEFINED for the others; a roof type is ROOF). A door type has operation, its OperationType: SINGLE_SWING_LEFT (the default), SINGLE_SWING_RIGHT, DOUBLE_SWING_LEFT, DOUBLE_SWING_RIGHT, DOUBLE_DOOR_SINGLE_SWING, DOUBLE_DOOR_DOUBLE_SWING, SLIDING_TO_LEFT, SLIDING_TO_RIGHT or DOUBLE_DOOR_SLIDING, LEFT with the hinges on the left as seen in the direction it opens. A window type has partitioning, its PartitioningType: SINGLE_PANEL (the default), DOUBLE_PANEL_VERTICAL, DOUBLE_PANEL_HORIZONTAL, TRIPLE_PANEL_VERTICAL, TRIPLE_PANEL_HORIZONTAL, TRIPLE_PANEL_BOTTOM, TRIPLE_PANEL_TOP, TRIPLE_PANEL_LEFT or TRIPLE_PANEL_RIGHT. Both have width and height in metres (null: 0.9 × 2.1 for a door, 1.2 × 1.2 for a window) and lining_depth, the depth of the lining across the wall (at least 0.05 m, the default; the wall\'s thickness fills the reveal), and get their geometry from these. A curtain wall type\'s material and material_category are its frame\'s, the mullions\' and transoms\' (null: Aluminium), panel_material is its panels\' glass (null: Glass), member_width and member_depth the members\' width in the façade and depth across it (null: 0.05 and 0.15 m) and panel_thickness the panels\' (null: 0.03 m, less than the depth); predefined_type stays null, and the app gives its panels an IfcPlateType CURTAIN_PANEL and its mullions and transoms an IfcMemberType MULLION of its name. Answers the ref of the type, which create_wall, create_slab, create_roof, create_element and create_opening take as type; put shared properties on the type with set_properties and its ref.',
-        parameters: { type: 'object', properties: { kind: { type: 'string' }, name: { type: 'string' }, layers: { type: ['array', 'null'], items: { type: 'object', properties: { material: { type: 'string' }, thickness: { type: 'number' }, category: str(), role: str() }, required: ['material', 'thickness', 'category', 'role'], additionalProperties: false } }, predefined_type: str(),
-          material: str(), material_category: str(), operation: str(), partitioning: str(), width: num(), height: num(), lining_depth: num(),
-          panel_material: str(), member_width: num(), member_depth: num(), panel_thickness: num() } } },
-      { name: 'create_wall', description: 'Add a wall on a storey (null: the lowest) from start [x, y] to end [x, y] in metres in the storey\'s plane, with its thickness centred on that line and its height from the storey. Defaults: thickness 0.2, height 3. partition true makes a non-load-bearing interior wall (PredefinedType PARTITIONING) when the wall has no type; otherwise the wall is SOLIDWALL or takes its PredefinedType from the type. With type (the ref of a define_type wall type, or a wall type\'s GlobalId or id) the wall takes its thickness from the type\'s layers, so leave thickness null. Walls whose lines meet at a corner, or that end on another wall\'s line, are joined by the app when the change set is applied: let them meet on their lines, and never lengthen or overlap them to close a corner. load_bearing is true for a wall that bears load and false for one that does not, as the brief or the person says; null when they do not say, never assumed. status is NEW, EXISTING, DEMOLISH or TEMPORARY as the brief says (EXISTING for a wall of an existing building), else null. The app sets IsExternal itself from the storey\'s topology. Answers the ref of the wall.',
-        parameters: { type: 'object', properties: { storey: str(), start: xy(), end: xy(), thickness: num(), height: num(), name: str(), type: typeRef(), partition: bool(), load_bearing: bool(), status: str() } } },
-      { name: 'create_slab', description: 'Add a floor slab on a storey, with its top at the storey\'s elevation. outline is a list of [x, y] corners in metres, or null to follow the grid\'s extent. Default thickness 0.25. With type (the ref of a define_type slab type, or a slab type\'s GlobalId or id) the slab takes its thickness from the type\'s layers, so leave thickness null. load_bearing is true for a slab that bears load and false for one that does not, as the brief or the person says; null when they do not say, never assumed. status is NEW, EXISTING, DEMOLISH or TEMPORARY as the brief says, else null. Answers the ref of the slab.',
-        parameters: { type: 'object', properties: { storey: str(), outline: { type: ['array', 'null'], items: { type: 'array', items: { type: 'number' } } }, thickness: num(), name: str(), type: typeRef(), load_bearing: bool(), status: str() } } },
-      { name: 'create_roof', description: 'Add a roof on the walls of a storey (null: the top storey), as an IfcRoof of roof slabs: shape is gable, hip, shed or flat. outline is the [x, y] corners in metres of the rectangle it covers, or null for the bounding box of the storey\'s walls; an outline that is not a rectangle along x and y is replaced by its bounding box for now. pitch is degrees, more than 0 and at most 75 (defaults: 30 for gable and hip, 10 for shed; flat ignores it). overhang is metres beyond the outline at the eaves (default 0.4, for flat 0), thickness metres (default 0.25). ridge is x or y: for gable the direction of the ridge (null: along the longer side), for shed the axis it falls along, down toward negative x or y (null: y, so to the south when y points north); hip and flat ignore it. base is the eaves height in metres above the storey (null: the top of the storey\'s walls, else 2.7). With type (the ref of a define_type roof type, or a roof type\'s GlobalId or id) every roof slab takes its thickness from the type\'s layers, so leave thickness null. status is NEW, EXISTING, DEMOLISH or TEMPORARY as the brief says, else null; the app marks the roof external itself. Answers the ref of the roof.',
-        parameters: { type: 'object', properties: { storey: str(), shape: { type: 'string' }, outline: { type: ['array', 'null'], items: { type: 'array', items: { type: 'number' } } }, pitch: num(), overhang: num(), thickness: num(), ridge: str(), base: num(), name: str(), type: typeRef(), status: str() } } },
-      { name: 'create_opening', description: 'Cut an opening in a wall (wall_id: its id or ref), offset metres from the wall\'s start, width by height metres, sill metres above the storey, and fill it with a door or a window (fill: door, window or null). Defaults: width 0.9, height 2.1, sill 0. With type (the ref of a define_type door or window type, or such a type\'s GlobalId or id, with fill door or window) the door or window takes its width, height and geometry from the type, so leave width and height null; it stands flush with the wall\'s left face as seen from the wall\'s start toward its end (the inside of an outer wall drawn counter-clockwise), and a door opens toward that side, a LEFT door with its hinges at the opening\'s side nearest the wall\'s start; side right turns it around, flush with the right face and opening toward it (side null: left). Answers the ref of the door or window, or of the opening.',
-        parameters: { type: 'object', properties: { wall_id: { type: ['integer', 'string'] }, offset: num(), width: num(), height: num(), sill: num(), fill: str(), name: str(), type: typeRef(), side: str() } } },
-      { name: 'create_element', description: 'Add a building element that has no tool of its own, of the most specific IFC class: IfcColumn, IfcBeam, IfcMember, IfcFooting, IfcPile, IfcCovering, IfcRailing, IfcChimney, IfcShadingDevice, IfcSanitaryTerminal, IfcFurniture (IfcFurnishingElement in IFC2X3), IfcStair for a straight stair or IfcCurtainWall for a glass façade; never IfcBuildingElementProxy. predefined_type is a value of the class\'s list (search_ifc_class gives them), such as COLUMN; BEAM or LINTEL; STUD or RAFTER; PAD_FOOTING or STRIP_FOOTING; BORED or DRIVEN; FLOORING, CEILING, CLADDING, ROOFING or INSULATION; HANDRAIL, GUARDRAIL or BALUSTRADE; JALOUSIE or AWNING; WASHHANDBASIN or TOILETPAN; TABLE or BED; null for NOTDEFINED or the type\'s, and USERDEFINED only with object_type. type is the ref of a define_type step of the class\'s kind (column, beam, footing, covering, railing or curtain_wall) or a type\'s GlobalId or id. at is [x, y] metres in the storey\'s plane, z metres above the storey and rotation degrees counter-clockwise from x. shape is the body: profile rectangle (x by y metres), circle (radius) or polygon (outline, [x, y] corners in the storey\'s plane; at and rotation are then ignored), extruded depth metres. along z (the default) stands the profile in the plan centred on at and extrudes it up from z: a column, footing, pile, covering, chimney, sanitary terminal or furniture (give a footing or a pile a negative z to reach down). along x lays the profile across, centred on a line at height z, and extrudes it from at in the direction of rotation, x its width and y its height: a beam, member or railing. A covering with a type takes its depth from the type\'s layers, so leave depth null. part_of (a ref, GlobalId or id) makes the element a part of a whole, such as a railing of a stair: aggregated in it and on its storey, not in the storey itself, so leave storey null. host (only for IfcCovering) is the element or space it covers. For IfcStair shape is null and stair is the flight: risers (the number of risers, from 2), riser_height and tread_length in metres, width (default 1), thickness (the waist at right angles to the slope, at least riser_height; default 0.2) and landing (the length in metres of a landing at the top, or null); at is the foot of the first riser\'s middle and rotation the direction it rises, and the last riser is the front edge of the landing or of the floor above. For IfcCurtainWall at, z, rotation, shape and stair are null and curtain is the façade, along its axis as a wall is: start and end [x, y] metres in the storey\'s plane, height (default 3) and base metres above the storey (default 0), and its even grid: bays, the number of bays along it, or bay_width, the most a bay is wide in metres, and rows or row_height up it the same way (both null: 1.5 m); predefined_type is null. The app makes its mullions and transoms (IfcMember MULLION) and its glass panels (IfcPlate CURTAIN_PANEL) as its parts, with the sizes and materials of its type (define_type curtain_wall; without one 0.05 × 0.15 m aluminium and 0.03 m glass), and sets its IsExternal from the topology, where it counts as a wall: let it meet the walls on their lines, as walls meet. Answers the ref of the element.',
-        parameters: { type: 'object', properties: { storey: str(), ifc_class: { type: 'string' }, predefined_type: str(), object_type: str(), type: typeRef(), name: str(), at: xy(), z: num(), rotation: num(),
-          shape: { type: ['object', 'null'], properties: { profile: { type: 'string' }, x: num(), y: num(), radius: num(), outline: { type: ['array', 'null'], items: { type: 'array', items: { type: 'number' } } }, depth: num(), along: str() }, required: ['profile', 'x', 'y', 'radius', 'outline', 'depth', 'along'], additionalProperties: false },
-          stair: { type: ['object', 'null'], properties: { risers: { type: ['integer', 'null'] }, riser_height: num(), tread_length: num(), width: num(), thickness: num(), landing: num() }, required: ['risers', 'riser_height', 'tread_length', 'width', 'thickness', 'landing'], additionalProperties: false },
-          curtain: { type: ['object', 'null'], properties: { start: xy(), end: xy(), height: num(), base: num(), bays: { type: ['integer', 'null'] }, bay_width: num(), rows: { type: ['integer', 'null'] }, row_height: num() }, required: ['start', 'end', 'height', 'base', 'bays', 'bay_width', 'rows', 'row_height'], additionalProperties: false },
-          part_of: typeRef(), host: typeRef() } } },
-      { name: 'create_spaces', description: 'Create the rooms the walls enclose as spaces (IfcSpace), from the topology of the model as it stands at this step, so that walls created earlier in the change set count. Each space gets the room\'s outline extruded to its height, is aggregated in its storey, gets Qto_SpaceBaseQuantities, and gets space boundaries to the walls along its edge and to the doors and windows in them (a door created later in such a wall joins them). storey is the storey\'s name; null makes every room on every storey with rooms, and then rooms must be null. rooms lists the rooms: each by at, an [x, y] point inside it in metres in the storey\'s plane, or by index, its index in get_topology (the other null), with name from the room programme (such as Kitchen) and long_name or null; null makes every room, named Room 1, Room 2 … in the person\'s language. Give each listed room a number, unique in the building (such as the storey\'s number and two digits: 101, 102 … on Plan 1): the number becomes the space\'s Name, the name its LongName and long_name its description; with number null the name is the Name and long_name the LongName. room_type is the room\'s type when the brief gives one (such as Bedroom), written as ObjectType with PredefinedType USERDEFINED; null when not given. A room that a space covers already is left out. height is metres (null: up to the next storey, or the walls\' height on the top storey). Answers one ref per listed room, in order; with rooms null the spaces get no refs.',
-        parameters: { type: 'object', properties: { storey: str(), rooms: { type: ['array', 'null'], items: { type: 'object', properties: { at: xy(), index: { type: ['integer', 'null'] }, name: { type: 'string' }, long_name: str(), number: str(), room_type: str() }, required: ['at', 'index', 'name', 'long_name', 'number', 'room_type'], additionalProperties: false } }, height: num() } } },
-      { name: 'set_properties', description: 'Set properties in one property set (pset) on elements or types (ids: ids or refs): properties is a list of {name, value} with string, number or boolean values. Use IFC\'s own sets first (Pset_… for properties, Qto_… for quantities, such as Pset_WallCommon): the app checks them against the schema\'s templates when the change set is applied, so give the template\'s property names; a boolean is true or false, a measure a number without its unit (40, not "40 dB"; lengths in metres, areas m², volumes m³, angles degrees), an enumeration one of its values. A set of your own must never start with Pset_ or Qto_: name it country-origin-project_Name (such as SE-ACME-42_Acoustics), its properties in PascalCase without å, ä or ö, and its values without units. Never set IsExternal on walls, doors, windows or roofs, which the app sets from the topology, nor the base quantities, which it computes. Missing sets are created.',
-        parameters: { type: 'object', properties: { ids: ids(), pset: { type: 'string' }, properties: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, value: { type: ['string', 'number', 'boolean'] } }, required: ['name', 'value'], additionalProperties: false } } } } },
-      { name: 'set_classification', description: 'Classify elements (ids or refs) with a class of the classification system the person names; never assume a system. The IFC class with its PredefinedType is the classification itself (choose it with search_ifc_class); this adds a system on top. system is that system\'s name, name the class name, code its code and uri its address (for a bSDD class its uri). Written as an IfcClassificationReference under the system\'s IfcClassification, shared only when the system, the code and the uri match. edition, source and dictionary_uri describe the system (its edition, its publisher and the dictionary\'s address) and are written on its IfcClassification; the same system with another edition or dictionary_uri is another IfcClassification. search_bsdd finds a class in a free bSDD dictionary: take its dictionary as system with its edition, source and dictionary_uri. Never invent a code or an edition; null when not known.',
-        parameters: { type: 'object', properties: { ids: ids(), system: { type: 'string' }, name: { type: 'string' }, code: str(), uri: str(), edition: str(), source: str(), dictionary_uri: str() } } },
-      { name: 'assign', description: 'Move elements (ids or refs) to a storey (by name) and/or give them a material (by name, created when missing). Either may be null. category is the material\'s IFC category (concrete, steel, aluminium, block, brick, stone, wood, glass, gypsum, plastic or earth), given with the material when known, else null.',
-        parameters: { type: 'object', properties: { ids: ids(), storey: str(), material: str(), category: str() } } },
-      { name: 'edit_element', description: 'Change an existing element in place, keeping its GlobalId: id is its id, GlobalId or ref, and every other field is null to keep it. A wall takes start and end ([x, y] metres in its storey\'s plane), thickness, height and type; its openings keep their place along it while its direction stays the same (else their offset from its start), the app joins it anew with the walls it meets, and the spaces along it follow the rooms the walls then enclose (the report names one they no longer enclose). A slab takes outline (its [x, y] corners in metres), thickness and type, its top staying where it is. An opening, or the door or window in it, takes offset (metres from the wall\'s start), width, height and sill; the opening and its door or window change together and must stay within the wall. A roof takes pitch, overhang and base (the eaves\' height above the storey), and its roof slabs follow. Any element takes name. A typed wall or slab takes its thickness from its type, so give another wall or slab type (define_type) to change it. get_parameters reads an element\'s current measures. Change elements with this instead of deleting and recreating them.',
-        parameters: { type: 'object', properties: { id: { type: ['integer', 'string'] }, name: str(), start: xy(), end: xy(), thickness: num(), height: num(), type: typeRef(), outline: { type: ['array', 'null'], items: { type: 'array', items: { type: 'number' } } }, offset: num(), width: num(), sill: num(), pitch: num(), overhang: num(), base: num() } } },
-      { name: 'transform_elements', description: 'Move elements (ids or refs) by dx, dy, dz metres in their storey\'s plane. A door or window moves with its opening and must stay within its wall; to slide one along its wall, edit_element with offset is better. A moved wall takes its doors and windows along, is joined anew with the walls it then meets, and the spaces along it follow the rooms the walls then enclose; the report names a space they no longer enclose, which keeps its outline until the person decides. The site, the building and the storeys are never moved: their place and heights are the whole project\'s.',
-        parameters: { type: 'object', properties: { ids: ids(), dx: num(), dy: num(), dz: num() } } },
-      { name: 'delete_elements', description: 'Delete elements (ids or refs) with what depends on them. Only when the person asked for it in this conversation; confirm must be true to say so, and the person confirms again before approval.',
-        parameters: { type: 'object', properties: { ids: ids(), confirm: { type: ['boolean', 'null'] } } } },
-      { name: 'set_site', description: 'Set the model\'s place on earth: the site\'s latitude and longitude in WGS 84 degrees (south and west negative), its elevation in metres above sea level, and, when the model is drawn in a projected coordinate system, the map conversion: crs is the EPSG code (such as EPSG:3006 for SWEREF 99 TM), eastings and northings the coordinates of the model\'s origin in metres, and rotation the angle in degrees from grid east (the map\'s x axis, along the eastings) to the model\'s X axis, counter-clockwise positive, as IfcMapConversion measures it (0 when null: the model\'s X axis points east and its Y axis north). crs, eastings and northings go together; site_name renames the site. For a building in Sweden prefer the local SWEREF 99 zone with RH 2000 heights as one compound code, EPSG:5846 to EPSG:5857 for the zones 12 00 to 23 15 in the order of EPSG:3007 to EPSG:3018 (such as EPSG:5850 for SWEREF 99 18 00 + RH 2000), when the eastings and northings are in that zone; coordinates in SWEREF 99 TM take EPSG:5845 (TM + RH 2000). Never convert coordinates between zones yourself: use the code of the coordinates you were given. vertical_datum is the height system of the elevation when the code does not give one (null: RH 2000 for EPSG:3006 to EPSG:3018). One call per model is enough: a second call replaces the first.',
-        parameters: { type: 'object', properties: { latitude: { type: 'number' }, longitude: { type: 'number' }, elevation: num(), crs: str(), eastings: num(), northings: num(), rotation: num(), site_name: str(), vertical_datum: str() } } },
-      { name: 'set_responsible_party', description: `Set the model's responsible party: the organisation (company or authority) that answers for this model file, only as the person or the brief names it; never guess one, and never write a person's name. organization is its name; role its discipline in IFC's list: ${ROLES.join(', ')} (MECHANICALENGINEER for heating, ventilation and plumbing), USERDEFINED with user_role the role's own name, or null when not given. designation is the short designation the project gives the party, such as A for the architect, and contact_role whom to contact there as a role, such as project lead; null when not given. Written in IFC as an IfcActor of the IfcOrganization with its IfcActorRole, assigned to the IfcProject. One call per model is enough: a second call changes the party.`,
-        parameters: { type: 'object', properties: { organization: { type: 'string' }, role: str(), user_role: str(), designation: str(), contact_role: str() } } },
-      { name: 'manage_changeset', description: 'The open change set: action list shows its steps, remove_last drops the last step, clear empties it.',
-        parameters: { type: 'object', properties: { action: { type: 'string' } } } },
-    ];
+    /** The tools as the providers see them: the catalogue's. */
+    const TOOLS = CATALOGUE.TOOLS;
     const has = (name) => TOOLS.some((tool) => tool.name === name);
 
     /** An empty change set for one model. @param {string} datasetId */
@@ -177,7 +126,7 @@
     function text(args, key, options = {}) {
       const v = args[key];
       if (!given(v)) { if (options.required) throw new Error(`${key} is required`); return null; }
-      return String(v).slice(0, 200);
+      return String(v).slice(0, TEXT);
     }
     function idList(cs, v) {
       if (!Array.isArray(v) || !v.length) throw new Error('ids must be a list of element ids or refs');
@@ -287,14 +236,14 @@
      * by it, with the name as its long name (recommendation 2 of the Praxi study). @param {any} r the call's room @param {any} room
      */
     function roomExtras(r, room) {
-      const number = given(r.number) ? String(r.number).trim().slice(0, 60) : '';
+      const number = given(r.number) ? String(r.number).trim().slice(0, LIMITS.room_number_length) : '';
       if (number) room.number = number;
       const type = text(r, 'room_type');
       if (type && type.trim()) room.room_type = type.trim();
       return room;
     }
     /** The compound EPSG codes of SWEREF 99 with RH 2000 heights: 5845 (TM) to 5857 (the local zones in the order of 3007 to 3018). */
-    const RH2000_CODES = [5845, 5857];
+    const RH2000_CODES = ENUMS.rh2000_codes;
     /**
      * set_site's optional vertical_datum on its operation, only when given (recommendation 3 of the Praxi study): the height system of
      * the elevation for a code without heights. A compound code names its own, so RH 2000 with one is dropped and another refused.
@@ -306,11 +255,11 @@
       if (!datum) return op;
       if (!crs) throw new Error('vertical_datum goes with a crs, such as EPSG:3006 with RH 2000');
       const code = Number(String(crs).slice(5));
-      if (code >= RH2000_CODES[0] && code <= RH2000_CODES[1]) {
+      if (RH2000_CODES.includes(code)) {
         if (datum.replace(/\s+/g, '').toUpperCase() === 'RH2000') return op;
         throw new Error(`${crs.toUpperCase()} gives its heights in RH 2000 already; leave vertical_datum null, or give the plan code EPSG:${code - 2839} with this vertical_datum`);
       }
-      op.vertical_datum = datum.slice(0, 60);
+      op.vertical_datum = datum.slice(0, LIMITS.vertical_datum_length);
       return op;
     }
     /** The fields edit_element takes per kind of element besides name (python/ _ChangeSet.EDITS), and the kind a create step makes. */
@@ -546,7 +495,7 @@
      * @param {any} a @param {{person?: boolean}} [options]
      */
     function partyOp(a, options = {}) {
-      const clean = (key) => (given(a[key]) ? String(a[key]).replace(/\s+/g, ' ').trim().slice(0, 255) : '');
+      const clean = (key) => (given(a[key]) ? String(a[key]).replace(/\s+/g, ' ').trim().slice(0, LIMITS.party_text_length) : '');
       const organization = clean('organization');
       if (!organization) throw new Error('organization is required: the name of the company or authority that answers for the model');
       const typed = clean('role').toUpperCase().replace(/[\s_-]+/g, '');
@@ -575,7 +524,7 @@
       const a = args || {};
       switch (name) {
         case 'create_storeys_and_grid': {
-          const storeys = Array.isArray(a.storeys) ? a.storeys.map((s) => { if (!s || !given(s.name)) throw new Error('every storey needs a name'); return storeyTexts(s, { name: String(s.name).slice(0, 200), elevation: finite(s.elevation) ? s.elevation : 0 }); }) : [];
+          const storeys = Array.isArray(a.storeys) ? a.storeys.map((s) => { if (!s || !given(s.name)) throw new Error('every storey needs a name'); return storeyTexts(s, { name: String(s.name).slice(0, TEXT), elevation: finite(s.elevation) ? s.elevation : 0 }); }) : [];
           let grid = null;
           if (a.grid && typeof a.grid === 'object') {
             grid = { x_spacing: number(a.grid, 'x_spacing', { required: true, positive: true }), x_count: number(a.grid, 'x_count', { fallback: 1, positive: true }), y_spacing: number(a.grid, 'y_spacing', { required: true, positive: true }), y_count: number(a.grid, 'y_count', { fallback: 1, positive: true }) };
@@ -599,7 +548,7 @@
             if (category && !MATERIAL_CATEGORIES.includes(category)) throw new Error(`${which}: category must be ${MATERIAL_CATEGORIES.join(', ')} or null`);
             const role = given(l.role) ? String(l.role).trim().toLowerCase().replace(/[\s-]+/g, '_') : null;
             if (role && !LAYER_ROLES.includes(role)) throw new Error(`${which}: role must be ${LAYER_ROLES.join(', ')} or null`);
-            return { material: String(l.material).trim().slice(0, 200), thickness: l.thickness, category: category || null, role: role || null };
+            return { material: String(l.material).trim().slice(0, TEXT), thickness: l.thickness, category: category || null, role: role || null };
           });
           if (layersThickness(layers) > 5) throw new Error('the layers add up to more than 5 m');
           const predefined = given(a.predefined_type) ? String(a.predefined_type).trim().toUpperCase() || null : null;
@@ -716,7 +665,7 @@
               if (given(r.index) && (!Number.isInteger(r.index) || r.index < 1)) throw new Error(`${which}: index must be a whole number from 1`);
               if (given(r.index) && indexes.has(r.index)) throw new Error(`${which}: index ${r.index} is listed twice`);
               if (given(r.index)) indexes.add(r.index);
-              return roomExtras(r, { at: given(r.at) ? point(r.at, `${which}: at`) : null, index: given(r.index) ? r.index : null, name: String(r.name).slice(0, 200), long_name: text(r, 'long_name') });
+              return roomExtras(r, { at: given(r.at) ? point(r.at, `${which}: at`) : null, index: given(r.index) ? r.index : null, name: String(r.name).slice(0, TEXT), long_name: text(r, 'long_name') });
             });
             // Said by position, not by the number itself: a message never quotes what the AI sent (prompt injection, SA-94).
             const twice = rooms.findIndex((r, i) => r.number && rooms.findIndex((o) => o.number === r.number) !== i);
@@ -734,7 +683,7 @@
             if (!p || !given(p.name) || !['string', 'number', 'boolean'].includes(typeof p.value)) throw new Error('every property needs a name and a string, number or boolean value');
             const unit = unitIn(p.value);
             if (unit) throw new Error(`property ${k + 1}: give the number only, without its unit (${unit[0].replace(',', '.')}): IFC gives the property its unit`);
-            properties[String(p.name).slice(0, 200)] = typeof p.value === 'string' ? p.value.slice(0, 1000) : p.value;
+            properties[String(p.name).slice(0, TEXT)] = typeof p.value === 'string' ? p.value.slice(0, LIMITS.property_value_length) : p.value;
           }
           return { tool: name, ids: idList(cs, a.ids), pset, properties };
         }

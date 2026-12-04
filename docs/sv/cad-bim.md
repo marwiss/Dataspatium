@@ -389,7 +389,8 @@ till ett CDE. En modell från Dataregium kan i stället skicka ändringarna som 
 skickar modellen till appen som en ny datamängd; se [Python i Dataspatium](python.md). Verktygen i Analysera och Python ändrar
 aldrig datamängden; bara åtgärderna i Bearbeta ger en ny version. `dm_changeset("namn")` bygger i stället steg med samma
 operationer som AI:n, och `preview()` lägger dem i modellens ändringsset i Bearbeta, där du förhandsvisar och godkänner dem; se
-[Python i Dataspatium](python.md#ändringsset-med-modelleringens-operationer).
+[Python i Dataspatium](python.md#ändringsset-med-modelleringens-operationer). Alla operationer med argument och gränser står i
+[Modelleringens operationer](modelloperationer.md).
 
 IfcOpenShell är LGPL-3.0 och hämtas oförändrat som pinnade hjul från IfcOpenShells egen förteckning, se [Licenser](licenser.md).
 

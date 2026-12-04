@@ -1,0 +1,219 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+"""Write src/ai/model-ops.js from ifc-model-ops's catalogue (python/ifc-model-ops/model-ops.json, copied unchanged from its
+repository: python/ifc-model-ops/LICENSE), so that the AI's write tools take their tools, limits and value lists from the
+catalogue instead of keeping their own (B-106, fas 1 b). src/ai/write-tools.js reads the module; its own checks stay where the
+catalogue has no field for them.
+
+The module holds the catalogue's form and version, every limit's value by its name, every value list by its name, the tools as the
+providers see them (each operation's AI tool and the catalogue's other tools: name, description and the JSON schema of the
+arguments) and each operation's effect, ref, server flag and the version it came in. It also holds the SHA-256 of the catalogue
+file, which tests/model-ops.test.js compares with the copy.
+
+It writes the handbook's reference of the operations as well, docs/sv/modelloperationer.md and docs/en/modelloperationer.md: each
+operation with what it does, its effect, its refs, its arguments and its limits. The Swedish summaries are kept here (SV), since the
+catalogue is in English; an operation without one stops the tool. Run tools/wrap_local.py afterwards, as after any change to docs/.
+
+Usage, from the repository's root:
+
+    python -I tools/model_ops.py            write src/ai/model-ops.js and the two documents
+    python -I tools/model_ops.py --check    exit 1 when one of them is not what the catalogue gives
+"""
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CATALOGUE = ROOT / "python" / "ifc-model-ops" / "model-ops.json"
+OUT = ROOT / "src" / "ai" / "model-ops.js"
+DOC = "modelloperationer.md"
+
+# What each operation does, in Swedish (the catalogue's summary is English).
+SV = {
+    "create_storeys_and_grid": "Lägger till våningar, ett rektangulärt rutnät eller båda.",
+    "define_type": "Definierar en typ för väggar, bjälklag, tak, beklädnader, pelare, balkar, fundament, räcken, dörrar, fönster eller glasfasader.",
+    "create_wall": "Lägger till en rak vägg längs en axel på en våning.",
+    "create_slab": "Lägger till ett bjälklag med en kontur på en våning.",
+    "create_roof": "Lägger till ett sadeltak, valmat tak, pulpettak eller platt tak av takplattor över en rektangel.",
+    "create_opening": "Tar upp en öppning i en vägg, med en dörr, ett fönster eller tom.",
+    "create_element": "Lägger till en byggdel utan eget verktyg, en rak trappa eller en glasfasad.",
+    "create_spaces": "Gör rummen som väggarna omsluter till utrymmen (IfcSpace).",
+    "set_properties": "Sätter egenskaper i en egenskaps- eller mängduppsättning på element eller typer.",
+    "set_classification": "Klassar element med en klass ur ett namngivet klassifikationssystem.",
+    "assign": "Flyttar element till en våning, ger dem ett material eller båda.",
+    "edit_element": "Ändrar en vägg, ett bjälklag, en öppning eller ett tak på plats och behåller dess GlobalId.",
+    "transform_elements": "Flyttar element en sträcka i våningens plan.",
+    "delete_elements": "Tar bort element med det som hänger på dem.",
+    "set_site": "Placerar modellen på jorden: platsens läge och kartkonverteringen.",
+    "set_responsible_party": "Anger organisationen som svarar för modellen, med dess roll.",
+    "manage_changeset": "Listar det öppna ändringssetets steg, tar bort det sista eller tömmer det.",
+}
+WORDS = {
+    "sv": {
+        "title": "Modelleringens operationer",
+        "intro": [
+            "Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett",
+            "ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i",
+            "[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog %(version)s i formen `%(form)s`, och sidan skrivs ur den.",
+        ],
+        "rules": [
+            "Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.",
+            "Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.",
+            "Ett ändringsset rymmer högst %(max_steps)d steg. Ett argument som är `null` betyder att det inte anges.",
+        ],
+        "table": ("Operation", "Gör", "Slag", "Referens"),
+        "effect": {"create": "skapar", "change": "ändrar", "delete": "tar bort", "project": "ändrar projektet", "read": "läser"},
+        "ref": {"none": "–", "one": "en", "per_item": "en per angivet rum"},
+        "args": "Argument", "limits": "Gränser", "other": "Ändringssetet självt",
+        "unit": {"count": "", "characters": " tecken", "m": " m", "deg": "°"},
+    },
+    "en": {
+        "title": "The modelling operations",
+        "intro": [
+            "These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change",
+            "set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of",
+            "[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue %(version)s in the form `%(form)s`, and this page is written from it.",
+        ],
+        "rules": [
+            "Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.",
+            "An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.",
+            "A change set holds at most %(max_steps)d steps. An argument that is `null` is not given.",
+        ],
+        "table": ("Operation", "Does", "Effect", "Ref"),
+        "effect": {"create": "creates", "change": "changes", "delete": "deletes", "project": "changes the project", "read": "reads"},
+        "ref": {"none": "–", "one": "one", "per_item": "one per room listed"},
+        "args": "Arguments", "limits": "Limits", "other": "The change set itself",
+        "unit": {"count": "", "characters": " characters", "m": " m", "deg": "°"},
+    },
+}
+
+
+def dump(value):
+    return json.dumps(value, ensure_ascii=False, separators=(", ", ": "))
+
+
+def module(raw):
+    cat = json.loads(raw)
+    sha = hashlib.sha256(raw).hexdigest()
+    tools = [{"name": op["name"], "description": op["description"], "parameters": op["tool"]} for op in cat["operations"]]
+    tools += [{"name": t["name"], "description": t["description"], "parameters": t["tool"]} for t in cat.get("tools", [])]
+    operations = {op["name"]: {"since": op["since"], "effect": op["effect"], "ref": op["ref"], "server": op["server"],
+                               "limits": op.get("limits", [])} for op in cat["operations"]}
+    lines = [
+        "// @ts-check",
+        "// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0",
+        "/**",
+        " * ifc-model-ops's catalogue of the modelling operations, for the AI's write tools (src/ai/write-tools.js). Written by",
+        " * tools/model_ops.py from python/ifc-model-ops/model-ops.json (catalogue %s, form %s); do not edit, run the tool." % (cat["catalogue"], cat["form"]),
+        " */",
+        "(function () {",
+        "  'use strict';",
+        "  const D = globalThis.Dataspatium;",
+        "  D.define('ai/model-ops', [], () => {",
+        "    const SHA256 = %s;" % dump(sha),
+        "    const FORM = %s;" % dump(cat["form"]),
+        "    const VERSION = %s;" % dump(cat["catalogue"]),
+        "    /** Each limit's value by its name, in the catalogue's unit (count, characters, m or deg). */",
+        "    const LIMITS = {",
+    ]
+    lines += ["      %s: %s," % (name, dump(v["value"])) for name, v in cat["limits"].items()]
+    lines += ["    };", "    /** Each value list by its name. */", "    const ENUMS = {"]
+    lines += ["      %s: %s," % (name, dump(v["values"])) for name, v in cat["enums"].items()]
+    lines += ["    };", "    /** Each operation's effect, the refs it gives, whether a server runs it, and the version it came in. */",
+              "    const OPERATIONS = {"]
+    lines += ["      %s: %s," % (name, dump(v)) for name, v in operations.items()]
+    lines += ["    };", "    /** The tools as the providers see them: the operations' AI tools, then the catalogue's other tools. */",
+              "    const TOOLS = ["]
+    lines += ["      %s," % dump(t) for t in tools]
+    lines += ["    ];",
+              "    return { SHA256, FORM, VERSION, LIMITS, ENUMS, OPERATIONS, TOOLS };",
+              "  });",
+              "})();",
+              ""]
+    return "\n".join(lines)
+
+
+TYPES = {
+    "sv": {"string": "text", "number": "tal", "integer": "heltal", "boolean": "sant eller falskt", "object": "objekt", "array": "lista",
+           "list of": "lista med %s"},
+    "en": {"string": "text", "number": "number", "integer": "whole number", "boolean": "true or false", "object": "object",
+           "array": "list", "list of": "list of %s"},
+}
+
+
+def kind(schema, lang):
+    """An argument's type in short: text, number, [x, y], a list, an object … with '| null' when it may be left out."""
+    names = TYPES[lang]
+    types = schema.get("type", [])
+    types = types if isinstance(types, list) else [types]
+    named = [t for t in types if t != "null"]
+    if named == ["array"]:
+        items = schema.get("items", {})
+        shown = "[x, y]" if items.get("type") == "number" else names["list of"] % kind(items, lang) if "type" in items else names["array"]
+    else:
+        shown = " | ".join(names.get(t, t) for t in named) or "–"
+    return shown + (" | null" if "null" in types else "")
+
+
+def document(cat, lang):
+    """The handbook's reference of the operations in one language, as Markdown."""
+    w = WORDS[lang]
+    missing = [op["name"] for op in cat["operations"] + cat.get("tools", []) if op["name"] not in SV]
+    if missing:
+        raise SystemExit("tools/model_ops.py: no Swedish summary (SV) for %s" % ", ".join(missing))
+    values = {"version": cat["catalogue"], "form": cat["form"], "max_steps": cat["limits"]["max_steps"]["value"]}
+    out = ["# %s" % w["title"], ""]
+    out += [line % values for line in w["intro"]] + [""]
+    out += ["- %s" % (line % values) for line in w["rules"]] + [""]
+    out += ["| %s |" % " | ".join(w["table"]), "|---|---|---|---|"]
+    summary = (lambda op: SV[op["name"]]) if lang == "sv" else (lambda op: op["summary"])
+    for op in cat["operations"]:
+        # The help's anchors keep letters, digits and hyphens (ui/help slug): create_wall is #createwall.
+        out.append("| [`%s`](#%s) | %s | %s | %s |" % (op["name"], op["name"].replace("_", ""), summary(op),
+                                                       w["effect"].get(op["effect"], op["effect"]), w["ref"].get(op["ref"], op["ref"])))
+    for op in cat["operations"]:
+        out += ["", "## %s" % op["name"], "", summary(op)]
+        if lang == "en":
+            out += ["", op["description"]]
+        args = op["tool"].get("properties", {})
+        out += ["", "%s: %s." % (w["args"], ", ".join("`%s` (%s)" % (name, kind(schema, lang)) for name, schema in args.items()))]
+        if op.get("limits"):
+            shown = []
+            for name in op["limits"]:
+                limit = cat["limits"][name]
+                value = str(limit["value"]).replace(".", ",") if lang == "sv" else str(limit["value"])  # 0,3 m in Swedish
+                shown.append("`%s` %s%s" % (name, value, w["unit"].get(limit.get("unit"), " " + str(limit.get("unit") or ""))))
+            out += ["", "%s: %s." % (w["limits"], ", ".join(shown))]
+    for tool in cat.get("tools", []):
+        out += ["", "## %s" % tool["name"], "", "%s. %s" % (w["other"], SV[tool["name"]] if lang == "sv" else tool["summary"])]
+        args = tool["tool"].get("properties", {})
+        out += ["", "%s: %s." % (w["args"], ", ".join("`%s` (%s)" % (name, kind(schema, lang)) for name, schema in args.items()))]
+    return "\n".join(out) + "\n"
+
+
+def outputs():
+    raw = CATALOGUE.read_bytes()
+    cat = json.loads(raw)
+    files = {OUT: module(raw)}
+    for lang in WORDS:
+        files[ROOT / "docs" / lang / DOC] = document(cat, lang)
+    return files
+
+
+def main(argv):
+    files = outputs()
+    if "--check" in argv:
+        stale = [path for path, text in files.items() if not path.exists() or path.read_text(encoding="utf-8") != text]
+        for path in stale:
+            print("%s is not what %s gives: run python -I tools/model_ops.py" % (path.relative_to(ROOT).as_posix(), CATALOGUE.relative_to(ROOT).as_posix()))
+        if not stale:
+            print("%s hold" % ", ".join(path.relative_to(ROOT).as_posix() for path in files))
+        return 1 if stale else 0
+    for path, text in files.items():
+        path.write_text(text, encoding="utf-8", newline="\n")
+        print("wrote %s" % path.relative_to(ROOT).as_posix())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -26,6 +26,8 @@ LOCAL_FILES = [
     "python/ifc-model-ops/ifc_model_ops.py",
     # Its first conformance case, Provhuset, the reference house, which the tests hold the write tools and the wheel to.
     "python/ifc-model-ops/conformance/provhuset.json",
+    # Its catalogue of the operations, from which tools/model_ops.py writes src/ai/model-ops.js; the tests compare the two.
+    "python/ifc-model-ops/model-ops.json",
     # Provhuset as a script with dm_changeset, a snippet of Analysera's Python console (presets pythonSnippets).
     "python/examples/provhuset.py",
     # IFC Three-Way Merge (formerly IfcMerge), copied unchanged from its repository (presets/ifc3way/LICENSE); data/ifc-merge runs it in
@@ -56,7 +58,7 @@ LOCAL_GZIP_GLOBS = [
 # Swedish lives in docs/, the other languages in docs/<lang>/. Developer documents are not embedded.
 HELP_DOCS = [
     "kom-igang", "anvandarguide", "lagen", "soka", "bearbeta", "visualisera", "anteckningsbok", "regex",
-    "format", "api-konfiguration", "kallor", "snabbstart", "r-guide", "python", "dokument", "kartor", "raster", "planer", "grafer", "cad-bim", "floden", "statistik", "insamling", "dokumentmallar", "dela", "mobil", "faq", "licenser", "sakerhet",
+    "format", "api-konfiguration", "kallor", "snabbstart", "r-guide", "python", "dokument", "kartor", "raster", "planer", "grafer", "cad-bim", "modelloperationer", "floden", "statistik", "insamling", "dokumentmallar", "dela", "mobil", "faq", "licenser", "sakerhet",
 ]
 HELP_LANGS = ["sv", "da", "nb", "nn", "fi", "is", "en"]
 # The languages that must have every document; the others fall back to English, then Swedish (ui/help).
