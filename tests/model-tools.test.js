@@ -323,6 +323,43 @@
     } finally { bar.destroy(); bar.el.remove(); }
   }, 30000);
 
+  test('model tools: Egenskaper gives a wall or a slab created its load-bearing, status and partition, as IFC’s common set takes them', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const tools = D.require('ui/bearbeta/model-tools');
+    const writeTools = D.require('ai/write-tools');
+    const cs = writeTools.create('p');
+    const view = { tool: null, rayIfc: (x, y) => ({ origin: [x / 10, y / 10, 100], direction: [0, 0, -1] }), pickAt: () => null, snapNear: () => null, cornerNear: () => null, select() {}, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    const storey = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 } };
+    const bar = tools.create({ handle: () => view, storeys: () => [storey], add: (name, args) => writeTools.call(cs, name, args) });
+    document.body.appendChild(bar.el);
+    const q = (sel) => /** @type {any} */ (bar.el.querySelector(sel));
+    const set = (key, v) => { const f = q(`[data-model-tools-prop="${key}"]`); f.value = v; f.dispatchEvent(new Event('change')); };
+    const props = () => Array.from(bar.el.querySelectorAll('[data-model-tools-prop]')).map((x) => x.getAttribute('data-model-tools-prop'));
+    try {
+      bar.use('measure');
+      assert.ok(!q('[data-model-tools-props-toggle]'), 'Mät creates nothing to give properties');
+      bar.use('wall');
+      assert.deepEqual(props(), [], 'the row is closed until asked for');
+      q('[data-model-tools-props-toggle]').querySelector('button').click();
+      assert.deepEqual(props(), ['load_bearing', 'status', 'partition']);
+      assert.deepEqual(q('[data-model-tools-prop="status"]').options.map((o) => o.value), [''].concat(writeTools.STATUSES), 'the statuses the catalogue gives');
+      bar.tool.click(0, 0, {}); bar.tool.click(40, 0, {});
+      const op = cs.ops[0];
+      assert.deepEqual(['load_bearing', 'status', 'partition'].map((k) => k in op), [false, false, false], 'none chosen: none given, never guessed');
+      set('load_bearing', 'false'); set('status', 'EXISTING');
+      bar.tool.click(40, 30, {});
+      assert.deepEqual([cs.ops[1].load_bearing, cs.ops[1].status], [false, 'EXISTING']);
+      set('load_bearing', 'true'); set('partition', 'true');
+      bar.tool.click(0, 30, {});
+      assert.ok(q('[data-model-tools-error]') && cs.ops.length === 2, 'a load-bearing partition is refused, and no step is made');
+      bar.use('slab');
+      assert.deepEqual(props(), ['load_bearing', 'status'], 'a slab is no partition');
+      set('status', 'DEMOLISH');
+      for (const p of [[0, 0], [40, 0], [40, 30], [0, 0]]) bar.tool.click(p[0], p[1], {});
+      assert.deepEqual([cs.ops[2].tool, cs.ops[2].load_bearing, cs.ops[2].status, 'partition' in cs.ops[2]], ['create_slab', true, 'DEMOLISH', false]);
+    } finally { bar.destroy(); bar.el.remove(); }
+  }, 30000);
+
   test('model tools: Provhuset’s ground floor modelled with the mouse alone gives the script’s walls, slab, doors and windows (phase 2, done when)', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
     const tools = D.require('ui/bearbeta/model-tools');
@@ -346,12 +383,16 @@
     try {
       bar.use('wall');
       set('[data-model-tools-type]', 'new-1'); set('[data-model-tools-height]', 2.75);
+      q('[data-model-tools-props-toggle]').querySelector('button').click();
+      set('[data-model-tools-prop="load_bearing"]', 'true'); set('[data-model-tools-prop="status"]', 'NEW');
       for (const p of [[0, 0], [10, 0], [10, 8], [0, 8], [0, 0]]) click(p);
       esc();
       set('[data-model-tools-type]', 'new-2');
+      set('[data-model-tools-prop="load_bearing"]', ''); set('[data-model-tools-prop="partition"]', 'true');
       click([6, 0]); click([6, 8]); esc();
       bar.use('slab');
       set('[data-model-tools-type]', 'new-3');
+      set('[data-model-tools-prop="load_bearing"]', 'true'); set('[data-model-tools-prop="status"]', '');
       for (const p of [[0, 0], [10, 0], [10, 8], [0, 8], [0, 0]]) click(p);
       bar.use('door');
       set('[data-model-tools-opening="width"]', 1);
@@ -367,12 +408,13 @@
       const slab = script.find((op) => op.tool === 'create_slab' && op.storey === 'Plan 1');
       const openings = script.filter((op) => op.tool === 'create_opening' && ['new-4', 'new-5', 'new-6', 'new-7', 'new-8'].includes(op.wall_id));
       assert.deepEqual(mine.map((op) => op.tool), walls.map((op) => op.tool).concat(['create_slab'], openings.map((op) => op.tool)), 'five walls, a slab and seven openings');
-      const WALL = ['storey', 'start', 'end', 'thickness', 'height', 'type'];
-      assert.deepEqual(mine.slice(0, 5).map((op) => pick(op, WALL)), walls.map((op) => pick(op, WALL)), 'the walls, with their types and the layers’ thickness');
-      assert.deepEqual(pick(mine[5], ['storey', 'outline', 'thickness', 'type']), pick(slab, ['storey', 'outline', 'thickness', 'type']), 'the slab');
+      const WALL = ['storey', 'start', 'end', 'thickness', 'height', 'type', 'load_bearing', 'status', 'partition'];
+      assert.deepEqual(mine.slice(0, 5).map((op) => pick(op, WALL)), walls.map((op) => pick(op, WALL)), 'the walls, with their types, the layers’ thickness and Egenskaper');
+      const SLAB = ['storey', 'outline', 'thickness', 'type', 'load_bearing', 'status'];
+      assert.deepEqual(pick(mine[5], SLAB), pick(slab, SLAB), 'the slab');
       const OPENING = ['wall_id', 'offset', 'width', 'height', 'sill', 'fill'];
       assert.deepEqual(mine.slice(6).map((op) => pick(op, OPENING)), openings.map((op) => pick(op, OPENING)), 'the doors and windows, in their walls by their refs');
-      // What the script says besides is information the inspector gives in phase 3: names, load-bearing, status and partition.
+      // What the script says besides is the names, which the inspector gives in phase 3.
       return `${mine.length} steps as the script’s, but for ${Array.from(new Set(walls.flatMap((op) => Object.keys(op).filter((k) => !WALL.includes(k) && k !== 'tool' && k !== 'ref')))).join(', ')}`;
     } finally { bar.destroy(); bar.el.remove(); }
   }, 30000);

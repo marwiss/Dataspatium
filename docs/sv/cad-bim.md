@@ -1128,6 +1128,9 @@ godkänns eller föreslås för servern på samma sätt; ett ändringsset kan bl
   Ytterväggskonstruktion. Varje element som skapas får då klassen i ett eget steg direkt efter (`set_classification`), med IFC:s egen
   klassificering och ingen egen egenskap, och *Ångra steg* tar tillbaka båda. Raden under verktygen säger vilken IFC-klass verktyget
   skapar och vilken klass elementet får.
+- **Egenskaper** (för Vägg och Bjälklag): *Bärande* (ja eller nej), *Status* (ny, befintlig, rivs eller tillfällig) och för
+  väggen *Mellanvägg (icke bärande)*. Det som väljs skrivs i IFC:s gemensamma egenskapsuppsättning (`Pset_WallCommon` och `Pset_SlabCommon`), och en
+  mellanvägg utan typ får PredefinedType PARTITIONING. Det som inte väljs lämnas bort och gissas aldrig. En bärande mellanvägg går inte.
 - **Flytta**: klicka på elementet, sedan på en punkt att flytta från, till exempel ett hörn, och på den punkt den ska hamna på. En
   flyttad vägg tar med sina dörrar och fönster.
 - **Ta bort**: klicka på elementet. Borttagningen bekräftas igen innan ändringen godkänns.

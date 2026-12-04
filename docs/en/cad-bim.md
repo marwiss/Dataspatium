@@ -1167,6 +1167,9 @@ approved or proposed to the server the same way; one change set can mix steps ma
   construction. Each element created then gets the class in a step of its own right after (`set_classification`), with IFC's own
   classification and no property of its own, and *Undo step* takes both back. The line under the tools says which IFC class the tool
   creates and which class the element gets.
+- **Properties** (for Wall and Slab): *Load-bearing* (yes or no), *Status* (new, existing, demolish or temporary) and for the
+  wall *Partition (not load-bearing)*. What is chosen is written in IFC's common property set (`Pset_WallCommon` and `Pset_SlabCommon`), and a partition
+  without a type gets PredefinedType PARTITIONING. What is not chosen is left out and never guessed. A load-bearing partition is refused.
 - **Move**: click the element, then a point to move from, such as a corner, and the point it should go to. A wall that moves takes
   its doors and windows along.
 - **Delete**: click the element. The deletion is confirmed again before the change is approved.

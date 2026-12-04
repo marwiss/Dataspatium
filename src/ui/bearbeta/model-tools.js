@@ -25,6 +25,8 @@
     const OPENINGS = { door: { width: 0.9, height: 2.1, sill: 0 }, window: { width: 1.2, height: 1.2, sill: 0.9 } };
     /** The tools that create an element, and the IFC class each creates (phase 2 g): Klassifikation goes on that element. */
     const CLASSES = { wall: 'IfcWall', slab: 'IfcSlab', door: 'IfcDoor', window: 'IfcWindow' };
+    /** The statuses of renovation in IFC's common sets (Pset_*Common.Status): the catalogue's, through the write tools. */
+    const statuses = () => (D.has('ai/write-tools') ? D.require('ai/write-tools').STATUSES : []);
     /** How near (metres) a point must be to snap to a point drawn or a corner of an element. */
     const REACH = 0.25;
     /** The grid steps to choose from, in metres. */
@@ -96,7 +98,7 @@
      *   types the change set defines, as {ref, kind, name, width} (Typ offers those of the tool's kind)
      */
     function create(options) {
-      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, types: { wall: '', slab: '', door: '', window: '' }, openings: JSON.parse(JSON.stringify(OPENINGS)), cls: { system: '', code: '', name: '' }, clsOpen: false, measure: /** @type {number[][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
+      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, types: { wall: '', slab: '', door: '', window: '' }, openings: JSON.parse(JSON.stringify(OPENINGS)), cls: { system: '', code: '', name: '' }, clsOpen: false, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
       const el = h('div', { class: 'dm-stack-sm', 'data-model-tools': '' });
       const storeys = () => (options.storeys() || []).filter((x) => x && x.name);
       const storey = () => storeys().find((x) => x.name === s.storey) || storeys()[0] || null;
@@ -273,7 +275,7 @@
           const last = s.chain[s.chain.length - 1];
           if (last && (last[0] !== q[0] || last[1] !== q[1])) {
             const type = s.types.wall;
-            const args = { storey: storey() ? storey().name : null, start: last, end: q, thickness: type ? null : s.thickness, height: s.height, type: type || null };
+            const args = Object.assign({ storey: storey() ? storey().name : null, start: last, end: q, thickness: type ? null : s.thickness, height: s.height, type: type || null }, propsArgs(true));
             if (!add('create_wall', args)) { render(); return; }
             s.drawn.push(last);
           }
@@ -285,7 +287,7 @@
           const first = s.outline[0];
           if (first && s.outline.length >= 3 && first[0] === q[0] && first[1] === q[1]) {
             const type = s.types.slab;
-            if (add('create_slab', { storey: storey() ? storey().name : null, outline: s.outline.slice(), thickness: type ? null : s.slabThickness, type: type || null })) s.drawn.push(...s.outline);
+            if (add('create_slab', Object.assign({ storey: storey() ? storey().name : null, outline: s.outline.slice(), thickness: type ? null : s.slabThickness, type: type || null }, propsArgs(false)))) s.drawn.push(...s.outline);
             s.outline = [];
           } else {
             const last = s.outline[s.outline.length - 1];
@@ -391,6 +393,27 @@
         input.addEventListener('change', () => { const v = Number(input.value); if (Number.isFinite(v) && (v > 0 || (zero && v === 0))) onSet(v); });
         return input;
       };
+      /**
+       * Egenskaper of a wall or a slab created (ahead of the inspector in phase 3 a): load-bearing and status, which the core writes in IFC's own common set
+       * (Pset_WallCommon, Pset_SlabCommon), and for a wall partition (PredefinedType PARTITIONING, not load-bearing); none given
+       * is left out. @param {boolean} wall
+       */
+      function propsArgs(wall) {
+        const out = {};
+        if (s.props.load_bearing) out.load_bearing = s.props.load_bearing === 'true';
+        if (s.props.status) out.status = s.props.status;
+        if (wall && s.props.partition === 'true') out.partition = true;
+        return out;
+      }
+      /** The selects of Egenskaper for the tool. */
+      const propsRow = () => {
+        const choose = (key, opts) => basic.select(t('model.edit.props.' + key), opts, s.props[key], (v) => { s.props[key] = v; }, { inline: '', 'data-model-tools-prop': key });
+        const unset = { value: '', label: t('model.edit.props.unset') };
+        return h('div', { class: 'dm-row-wrap' },
+          choose('load_bearing', [unset, { value: 'true', label: t('model.edit.props.yes') }, { value: 'false', label: t('model.edit.props.no') }]),
+          choose('status', [unset].concat(statuses().map((v) => ({ value: v, label: t('model.edit.props.status.' + v) })))),
+          s.tool === 'wall' ? choose('partition', [{ value: '', label: t('model.edit.props.no') }, { value: 'true', label: t('model.edit.props.yes') }]) : null);
+      };
       /** A text field of Klassificering. @param {'system'|'code'|'name'} key */
       const clsField = (key) => {
         const input = /** @type {any} */ (h('dm-input', { label: t('model.edit.class.' + key), value: s.cls[key], inline: '', 'data-model-tools-class': key }));
@@ -415,6 +438,7 @@
           h('div', { class: 'dm-row-wrap', role: 'group', 'aria-label': t('model.edit.tools') },
             TOOLS.map((name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], size: 'sm', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, onClick: () => use(name) })),
             s.tool === 'wall' || s.tool === 'slab' || s.tool === 'move' || s.tool === 'measure' ? basic.button({ label: t('model.edit.exact'), icon: 'ruler', size: 'sm', variant: 'ghost', pressed: String(s.exact), title: t('model.edit.exact.tip'), 'data-model-tools-exact-toggle': '', onClick: () => { s.exact = !s.exact; render(); } }) : null,
+            s.tool === 'wall' || s.tool === 'slab' ? basic.button({ label: t('model.edit.props'), icon: 'list', size: 'sm', variant: 'ghost', pressed: String(s.propsOpen), title: t('model.edit.props.tip'), 'data-model-tools-props-toggle': '', onClick: () => { s.propsOpen = !s.propsOpen; render(); } }) : null,
             CLASSES[s.tool] ? basic.button({ label: t('model.edit.class'), icon: 'tag', size: 'sm', variant: 'ghost', pressed: String(s.clsOpen), title: t('model.edit.class.tip'), 'data-model-tools-class-toggle': '', onClick: () => { s.clsOpen = !s.clsOpen; render(); } }) : null,
             basic.button({ label: t('model.edit.undo'), icon: 'rotate-ccw', size: 'sm', variant: 'ghost', title: t('model.edit.undo.tip'), 'data-model-tools-undo': '', onClick: undo }),
             s.chain.length || s.picked !== null || s.measure.length || s.outline.length ? basic.button({ label: t('model.edit.finish'), icon: 'check', size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', onClick: finish }) : null),
@@ -426,6 +450,7 @@
             s.tool === 'slab' && !typed ? num(t('model.edit.thickness'), s.slabThickness, { 'data-model-tools-slab-thickness': '' }, (v) => { s.slabThickness = v; }) : null,
             ...(s.tool === 'door' || s.tool === 'window' ? (typed ? ['sill'] : ['width', 'height', 'sill']).map((key) => num(t('model.edit.opening.' + key), s.openings[s.tool][key], { 'data-model-tools-opening': key }, (v) => { s.openings[s.tool][key] = v; }, key === 'sill')) : []),
             s.tool === 'wall' ? num(t('model.edit.height'), s.height, { 'data-model-tools-height': '' }, (v) => { s.height = v; }) : null) : h('p', { class: 'dm-help dm-xs', text: t('model.edit.nostorey') }),
+          (s.tool === 'wall' || s.tool === 'slab') && s.propsOpen ? propsRow() : null,
           CLASSES[s.tool] && s.clsOpen ? h('div', { class: 'dm-row-wrap' }, clsField('system'), clsField('code'), clsField('name')) : null,
           s.exact && (s.tool === 'wall' || s.tool === 'slab' || s.tool === 'measure' || (s.tool === 'move' && s.picked !== null)) ? exactRow() : null,
           h('p', { class: 'dm-help dm-xs', 'data-model-tools-hint': s.tool || 'none', text: t(hint) }),
