@@ -57,15 +57,18 @@
         axis: new ol.style.Style({ stroke: stroke(tk.text, 1.5) }),
         chosen: new ol.style.Style({ stroke: stroke(tk.accent, 3), fill: new ol.style.Fill({ color: olMod.rgba(tk.accent, 0.15) }) }),
         sketch: new ol.style.Style({ stroke: stroke(tk.accent, 2), image: new ol.style.Circle({ radius: 4, fill: new ol.style.Fill({ color: tk.accent }) }) }),
+        draft: new ol.style.Style({ stroke: stroke(tk.accent, 1.5, [6, 4]), fill: new ol.style.Fill({ color: olMod.rgba(tk.accent, 0.12) }) }),
       };
       const feature = (geometry, item, kind) => { const ft = new ol.Feature({ geometry }); ft.set('dmId', item.id); ft.set('dmKind', kind); ft.set('dmType', item.type); return ft; };
       const outlines = new ol.source.Vector({ features: (storey.outlines || []).map((o) => feature(new ol.geom.Polygon(o.rings), o, /Space/.test(o.type) ? 'space' : 'outline')) });
       const axes = new ol.source.Vector({ features: (storey.axes || []).map((a) => feature(new ol.geom.LineString(a.pts), a, 'axis')) });
       const sketch = new ol.source.Vector();
+      /** The change set's walls not yet previewed, drawn in JS (phase 2 b). */
+      const draft = new ol.source.Vector();
       const chosen = new Set();
       const styleOf = (ft) => (chosen.has(ft.get('dmId')) ? styles.chosen : styles[ft.get('dmKind')] || styles.outline);
       const layers = [new ol.layer.Vector({ source: outlines, style: styleOf, zIndex: 1 }), new ol.layer.Vector({ source: axes, style: styleOf, zIndex: 2 }),
-        new ol.layer.Vector({ source: sketch, style: styles.sketch, zIndex: 3 })];
+        new ol.layer.Vector({ source: draft, style: styles.draft, zIndex: 3 }), new ol.layer.Vector({ source: sketch, style: styles.sketch, zIndex: 4 })];
 
       const view = new ol.View({ projection, center: [0, 0], resolution: 0.05, constrainResolution: false, enableRotation: false });
       const map = new ol.Map({ target: el, view, layers, controls: [], interactions: ol.interaction.defaults.defaults({ keyboard: false, altShiftDragRotate: false, pinchRotate: false }) });
@@ -105,7 +108,7 @@
       /** The element under a point of the map (an axis before an outline), or null. */
       function pickAt(x, y) {
         let id = null;
-        map.forEachFeatureAtPixel([x, y], (ft) => { if (ft.get('dmId') === undefined) return false; id = ft.get('dmId'); return true; }, { hitTolerance: PICK, layerFilter: (l) => l.getSource() !== sketch });
+        map.forEachFeatureAtPixel([x, y], (ft) => { if (ft.get('dmId') === undefined) return false; id = ft.get('dmId'); return true; }, { hitTolerance: PICK, layerFilter: (l) => l.getSource() !== sketch && l.getSource() !== draft });
         return id;
       }
       /** The point of an element's axis or outline nearest a point in the model's own coordinates, within reach metres; null when none is. */
@@ -137,7 +140,7 @@
         const box = [q[0] - reach, q[1] - reach, q[0] + reach, q[1] + reach];
         /** The lines near the point: every segment of an axis or an outline's ring. */
         const lines = [];
-        for (const src of [axes, outlines]) {
+        for (const src of [axes, outlines, draft]) {
           for (const ft of src.getFeaturesInExtent(box)) {
             const g = ft.getGeometry();
             const parts = g.getType() === 'Polygon' ? g.getCoordinates() : [g.getCoordinates()];
@@ -173,6 +176,26 @@
         }
         return best ? { at: toWorld(frame, best.at, p[2] !== undefined ? p[2] - frame.origin[2] : 0), kind: best.kind } : null;
       }
+      /**
+       * The walls of the change set not yet previewed (phase 2 b), in the storey's plane: each its axis and, when it has a width, the
+       * band of that width along it; their lines snap as the model's do.
+       * @param {Array<{pts: number[][], width?: number}>} items
+       */
+      function setDraft(items) {
+        draft.clear();
+        for (const item of items || []) {
+          const [a, b] = item.pts || [];
+          if (!a || !b || (a[0] === b[0] && a[1] === b[1])) continue;
+          draft.addFeature(new ol.Feature(new ol.geom.LineString([a, b])));
+          const w = Number(item.width) / 2;
+          if (!(w > 0)) continue;
+          const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          const n = [-(b[1] - a[1]) / l * w, (b[0] - a[0]) / l * w];
+          draft.addFeature(new ol.Feature(new ol.geom.Polygon([[[a[0] + n[0], a[1] + n[1]], [b[0] + n[0], b[1] + n[1]], [b[0] - n[0], b[1] - n[1]], [a[0] - n[0], a[1] - n[1]], [a[0] + n[0], a[1] + n[1]]]])));
+        }
+      }
+      /** How many walls the draft shows. */
+      const drafted = () => draft.getFeatures().filter((ft) => ft.getGeometry().getType() === 'LineString').length;
       /** The tools' sketch, in the model's own coordinates, drawn in plan. @param {{lines?: number[][][], handles?: number[][]}|null} sk */
       function setSketch(sk) {
         sketch.clear();
@@ -188,7 +211,7 @@
       /** The elements drawn in the plan, by id. */
       const drawn = () => new Set(axes.getFeatures().concat(outlines.getFeatures()).map((ft) => ft.get('dmId')));
       function destroy() { el.removeEventListener('keydown', onKey); map.setTarget(null); delete /** @type {any} */ (el)._dmStorey; }
-      const api = { map, frame, name: storey.name, rayIfc, pickAt, cornerNear, snapNear, setSketch, setTool, select, fit, pixelOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
+      const api = { map, frame, name: storey.name, rayIfc, pickAt, cornerNear, snapNear, setSketch, setDraft, drafted, setTool, select, fit, pixelOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
       // The handle stays on the element, for the tests and the view that holds it.
       /** @type {any} */ (el)._dmStorey = api;
       return api;

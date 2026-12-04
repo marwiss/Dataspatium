@@ -105,7 +105,7 @@
               const steps = Array.isArray(askedAi.steps) ? askedAi.steps : null;
               if (!(steps && ai)) {
                 if (ai) ai.destroy();
-                ai = D.require('ui/bearbeta/ai-panel').create(ctx, { datasetId: dataset.id, preview: setPreview, bounds: boundsOf, pictures: picturesOf, mode: askedAi.mode || (steps ? 'change' : 'build'), brief: askedAi.brief || '' });
+                ai = D.require('ui/bearbeta/ai-panel').create(ctx, { datasetId: dataset.id, preview: setPreview, bounds: boundsOf, pictures: picturesOf, mode: askedAi.mode || (steps ? 'change' : 'build'), brief: askedAi.brief || '', onChange: drawDraft });
               }
               if (steps) ai.addSteps(steps);
               if (later) renderInspector();
@@ -238,7 +238,7 @@
         // The panel is a group of scripts of its own (src/boot.js), created at once when it is loaded already.
         D.ensure(['ai'], () => {
           if (ai || !slots || !ds) return;
-          ai = D.require('ui/bearbeta/ai-panel').create(ctx, { datasetId: ds.id, preview: setPreview, bounds: boundsOf, pictures: picturesOf });
+          ai = D.require('ui/bearbeta/ai-panel').create(ctx, { datasetId: ds.id, preview: setPreview, bounds: boundsOf, pictures: picturesOf, onChange: drawDraft });
           renderInspector();
         }).catch((err) => ctx.shell.partFailed(err));
       }
@@ -250,7 +250,7 @@
         if (modelTools) { closeModelTools(); renderInspector(); return; }
         D.ensure(['ai'], () => {
           if (modelTools || !slots || !ds) return;
-          if (!ai) ai = D.require('ui/bearbeta/ai-panel').create(ctx, { datasetId: ds.id, preview: setPreview, bounds: boundsOf, pictures: picturesOf, mode: 'change' });
+          if (!ai) ai = D.require('ui/bearbeta/ai-panel').create(ctx, { datasetId: ds.id, preview: setPreview, bounds: boundsOf, pictures: picturesOf, mode: 'change', onChange: drawDraft });
           else if (ai.state && ai.state.mode !== 'change' && ai.state.mode !== 'build') ai.setMode('change');
           modelTools = D.require('ui/bearbeta/model-tools').create({ handle: () => plan || handle, storeys: () => facts().storeys || [], add: (name, args) => (ai ? ai.add(name, args) : { error: t('model.edit.noai') }),
             onStorey: (name) => { if (s.plan && name !== s.plan) showPlan(name); } });
@@ -368,8 +368,22 @@
           if (stale() || s.plan !== storey.name) { view.destroy(); return; }
           plan = view;
           if (s.selected) plan.select([s.selected]);
+          drawDraft();
         }
         if (modelTools) { modelTools.setStorey(s.plan); modelTools.attach(); }
+      }
+      /**
+       * The walls of the change set on the storey in plan, drawn in JS before the core previews them (phase 2 b): each along its axis
+       * as thick as given. A shown preview has them in its candidate already, so then there is no draft.
+       */
+      function drawDraft() {
+        if (!plan) return;
+        const ops = !(s.preview && s.preview.bytes) && ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : [];
+        const storeys = (facts().storeys || []).filter((x) => x && x.name);
+        const lowest = storeys.slice().sort((a, b) => (Number(a.elevation) || 0) - (Number(b.elevation) || 0))[0];
+        const on = (op) => (op.storey || (lowest && lowest.name)) === plan.name;
+        plan.setDraft(ops.filter((op) => op.tool === 'create_wall' && Array.isArray(op.start) && Array.isArray(op.end) && on(op))
+          .map((op) => ({ pts: [op.start, op.end], width: Number(op.thickness) || 0 })));
       }
       function toggleSection() {
         s.sectionOpen = !s.sectionOpen;

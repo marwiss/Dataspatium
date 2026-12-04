@@ -96,7 +96,7 @@
       assert.equal(args.storey, 'Plan 1');
       assert.deepEqual([args.start, args.end], [[4.5, 0], [7, 0]], 'from the axis\'s end to the grid, in the storey\'s plane');
       bar.tool.move(...at([7, 2]), {});
-      assert.ok(view.map.getLayers().item(2).getSource().getFeatures().length >= 2, 'the sketch is drawn in the plan');
+      assert.ok(view.map.getLayers().item(3).getSource().getFeatures().length >= 2, 'the sketch is drawn in the plan');
       bar.use('wall');
       assert.equal(view.tool(), null, 'choosing the tool again gives the clicks back');
     } finally { bar.destroy(); view.destroy(); el.remove(); }
@@ -122,6 +122,13 @@
       assert.deepEqual(snapped([1.04, 0.1], [1, 2]), ['perp', [1, 0]], 'the foot of the perpendicular from the last point');
       assert.deepEqual(snapped([1.04, 0.1]), ['on', [1.04, 0]], 'without one, the nearest point on A');
       assert.equal(snapped([1, 1]), null, 'nothing within reach');
+      // A wall of the change set drawn in JS (phase 2 b): its axis and its band, and its lines snap as the model's do.
+      view.setDraft([{ pts: [[0, 1], [4, 1]], width: 0.2 }, { pts: [[1, 1], [1, 1]], width: 0.2 }]);
+      assert.equal(view.drafted(), 1, 'one wall drafted, the one without a length left out');
+      assert.deepEqual(snapped([2.02, 1.01]), ['mid', [2, 1]], 'the middle of the drafted wall');
+      assert.equal(view.pickAt(...view.pixelOf([2, 1])), null, 'a drafted wall is not an element to choose');
+      view.setDraft([]);
+      assert.equal(view.drafted(), 0);
       assert.equal(view.toWorld([0, 0])[2], 2, 'points at the storey\'s height');
       // The tools take the target before the grid; with Shift a point on a line gives way to the 45°, an end does not.
       assert.deepEqual(tools.snap([1.04, 0.1], { grid: 0.5, targets: [{ at: [1.04, 0], kind: 'on' }] }), { at: [1.04, 0], kind: 'on' });
@@ -184,6 +191,7 @@
       assert.equal(steps.length, 1, 'one wall from two clicks');
       const text = steps[0].textContent;
       assert.ok(text.includes('Plan 1') && text.includes('(0, 3)') && text.includes('(4, 3)'), 'from (0, 3) to (4, 3) on Plan 1: ' + text);
+      await waitFor(() => view.drafted() === 1, 3000, 'the wall drafted in the plan before the preview');
       // Back to 3D: the plan goes, the 3D view and its buttons come back.
       sel.value = '';
       sel.dispatchEvent(new Event('change'));

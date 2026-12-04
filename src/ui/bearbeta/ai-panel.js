@@ -40,7 +40,8 @@
 
       /**
        * @param {any} ctx shell context
-       * @param {{datasetId: string, mode?: string, brief?: string, tileFactory?: Function, onMarked?: Function, preview?: (preview: {bytes?: Uint8Array|null, colors?: Array<{color: string, ids: number[]}>}|null) => any, onApproved?: Function, bounds?: (ids: number[]) => ({min: number[], max: number[]}|null), pictures?: (shots: any[]) => Promise<string[]>}} options
+       * @param {{datasetId: string, mode?: string, brief?: string, tileFactory?: Function, onMarked?: Function, preview?: (preview: {bytes?: Uint8Array|null, colors?: Array<{color: string, ids: number[]}>}|null) => any, onApproved?: Function, bounds?: (ids: number[]) => ({min: number[], max: number[]}|null), pictures?: (shots: any[]) => Promise<string[]>, onChange?: (changeset: any) => void}} options
+       *   onChange: the panel drawn anew, with its change set (the plan view draws the walls not yet previewed)
        */
       function create(ctx, options) {
         const { shell } = ctx;
@@ -593,6 +594,7 @@
             h('p', { class: 'dm-help dm-xs', text: t('ai.change.python') }));
         }
         function render() {
+          if (options.onChange) options.onChange(s.changeset);
           const [sel, pol, mode, model] = controls(s, { modes: MODES, fail: (err) => { fail(err); render(); }, onMode: render, onProvider: () => keys.refresh().then(render) });
           const q = /** @type {any} */ (h('dm-input', { label: t(building() ? 'ai.build.brief' : 'ai.question'), rows: building() ? '6' : '3', placeholder: t(building() ? 'ai.build.placeholder' : checking() ? 'ai.check.placeholder' : changing() ? 'ai.question.placeholder.change' : 'ai.question.placeholder'), 'data-ai-question': '' }));
           q.value = s.question;

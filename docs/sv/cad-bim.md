@@ -1129,7 +1129,8 @@ den importeras igen. Förhandsvisningen kräver appens Python, som för AI:ns ä
 
 *Vy* i modellens verktygsrad visar modellen i 3D eller en våning i plan. Planen visar väggarnas axlar och elementens konturer i
 våningens eget plan, i meter, ur modellens egna representationer (Axis, FootPrint och profilen hos en extruderad kropp); ett element
-som saknar dem räknas under planen. När en ändring förhandsvisas visar planen förhandsvisningens modell. Ett klick väljer elementet
+som saknar dem räknas under planen. När en ändring förhandsvisas visar planen förhandsvisningens modell. Väggar i ändringssetet som
+ännu inte förhandsvisats ritas streckade i planen med sin tjocklek, och deras linjer fäster som modellens. Ett klick väljer elementet
 som i 3D, och tabellen och inspektören följer med. Verktygen under *Modellera* arbetar då i planen på den våning som visas: ett klick
 är en punkt i våningens plan, och väljs en annan våning bland verktygen följer planen med. I planen fäster ett klick också mot
 axlarna och konturerna inom 25 cm, i den här ordningen: en ändpunkt eller ett hörn, en skärning mellan två linjer, en mittpunkt,
