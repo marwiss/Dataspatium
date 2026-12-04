@@ -221,7 +221,8 @@ i snabbmenyn tar bort platsen ur trädet. Källan och inloggningen finns kvar i 
 sparas med platsen.
 
 Dra en datamängd till ett projekt eller en mapp under servern för att lägga den där. Först väljer du vad som går upp (en
-export i ett format eller originalfilen), och allt går genom granskningen före delning; datamängden själv ändras inte. En
+export i ett format eller originalfilen; en IFC-modell, ett raster, en IDS-fil och dokument går som sin originalfil om du inte
+väljer en export, och filformatet frågas bara för en export), och allt går genom granskningen före delning; datamängden själv ändras inte. En
 server med informationscontainrar skapar en ny container på mappens sökväg, med titel, identifierarens fält ur projektets
 mall och ett meddelande till versionen, och revision 1 står i arbete (WIP). Andra servrar öppnar sin egen sida där du
 väljer projekt och titel. Datamängden minns sedan versionen den blev. I en containers snabbmeny finns det som din roll får

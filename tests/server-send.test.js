@@ -430,6 +430,23 @@
     return started.ctx;
   }
 
+  test('server send: an IFC model goes up as its own file unless an export is chosen, and the format is asked only for an export', async (assert) => {
+    const ctx = await appCtx();
+    const writer = D.require('ui/datasets/server-send').create(ctx);
+    const model = writer.choiceFields({ id: 'x-model', name: 'Hus', kind: 'model', model: { format: 'ifc' } });
+    const [what, format] = /** @type {any[]} */ (model.els);
+    assert.equal(what.value, 'original', 'the model\'s IFC file, not a table of its elements');
+    assert.ok(format.hidden, 'no file format for the original');
+    assert.equal(model.value().what, 'original');
+    what.value = 'dataset'; what.dispatchEvent(new Event('change'));
+    assert.ok(!format.hidden, 'an export asks for its format');
+    const table = writer.choiceFields({ id: 'x-table', name: 'Rum', kind: 'table' });
+    assert.equal(table.els[0].value, 'dataset', 'a table goes as an export');
+    assert.equal(table.els[1].value, 'csv', 'in CSV unless the person chooses otherwise');
+    assert.ok(!table.els[1].hidden);
+    return 'ok';
+  });
+
   test('server send: cleanup', async (assert) => {
     for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();
     for (const id of pinned) await places.forget(id).catch(() => {});

@@ -38,9 +38,11 @@
     }
     /**
      * Sign in with the admin scope added to the connector's scopes (kept, so later sign-ins ask for it too).
-     * @param {any} connector @param {{popup?: Function, redirectUri?: string}} [options]
+     * The sign-in window opens before the scope is kept, while the click still counts.
+     * @param {any} connector @param {{popup?: Function, redirectUri?: string, window?: Window|null}} [options]
      */
     async function signInAsAdmin(connector, options = {}) {
+      if (!options.popup && options.window === undefined) options = Object.assign({}, options, { window: opencde.openLoginWindow() });
       const scopes = String((connector.auth && connector.auth.scope) || opencde.SCOPES).split(/\s+/).filter(Boolean);
       if (!scopes.includes(ADMIN_SCOPE)) {
         scopes.push(ADMIN_SCOPE);

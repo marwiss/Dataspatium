@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/api/opencde-view', ['ui/base', 'ui/basic', 'ui/overlays', 'api/families/opencde', 'api/families/opencde-admin', 'api/graph-source', 'api/secrets', 'api/runner', 'io/import', 'ui/api/cde-log-card', 'ui/api/admin-panel', 'ui/api/graph-workbench', 'ui/api/manage-panel', 'ui/api/cde-geo-panel', 'platform/tier', 'platform/storage/places'], (base, basic, overlays, opencde, admin, graphSource, secrets, runner, importer, cdeLogCard, adminPanel, workbench, managePanel, geoPanel, tier, places) => {
+  D.define('ui/api/opencde-view', ['ui/base', 'ui/basic', 'ui/overlays', 'api/families/opencde', 'api/families/opencde-admin', 'api/graph-source', 'api/secrets', 'api/runner', 'io/import', 'ui/api/cde-log-card', 'ui/api/admin-panel', 'ui/api/graph-workbench', 'ui/api/manage-panel', 'ui/api/cde-geo-panel', 'platform/tier', 'platform/storage/places', 'platform/consent'], (base, basic, overlays, opencde, admin, graphSource, secrets, runner, importer, cdeLogCard, adminPanel, workbench, managePanel, geoPanel, tier, places, consent) => {
     const { h, t, i18n, replace } = base;
     const PREVIEW_ROWS = 500;
     const KINDS = [
@@ -25,7 +25,11 @@
     /** @param {{connector: any, log?: Function, onDataset?: Function}} api */
     function create(api) {
       const { connector } = api;
-      const s = { busy: '', error: '', user: null, projects: null, projectId: '', result: null, saving: false, saved: '', manual: null, callback: '', files: null, rights: null, fetching: '', note: '' };
+      const s = { busy: '', error: '', user: null, projects: null, projectId: '', result: null, saving: false, saved: '', manual: null, callback: '', files: null, rights: null, fetching: '', note: '', fallback: false };
+      // The kept consent read now, without asking, so that Logga in can open its window while the click still counts.
+      consent.state('opencde').catch(() => null);
+      /** Stops listening for the callback page of a sign-in in a tab of its own (the fallback). */
+      let stopListening = () => {};
       const el = h('div', { class: 'dm-stack' });
       const unsubscribe = secrets.subscribe(() => render());
       /** Fäst i Hantera follows the places, also when the pin is taken away in Hantera. */
@@ -113,16 +117,27 @@
 
       async function signIn() {
         if (s.busy) return;
+        // Opened before anything is awaited: Firefox blocks a sign-in window opened later than the click.
+        const early = opencde.openLoginWindow();
         s.busy = 'login'; s.error = ''; render();
         try {
-          if (opencde.redirectUri()) await opencde.login(connector);
+          if (opencde.redirectUri()) await opencde.login(connector, { window: early });
           else { s.manual = await opencde.manualStart(connector, 'http://127.0.0.1/dataspatium-callback'); window.open(s.manual.url, '_blank', 'noopener'); s.busy = ''; render(); return; }
           await afterSignIn();
         } catch (err) {
-          // The popup could not answer (blocked, closed, or cut off by the server's opener policy): the same sign-in in a new tab,
-          // whose callback address the user pastes here, exactly as the callback page says. A wait the user stopped is no error.
+          if (early && !early.closed) { try { early.close(); } catch (_e) { /* already gone */ } }
+          // The popup could not answer (blocked, closed, or cut off by the server's opener policy): the same sign-in in a tab of its
+          // own. The app listens for its callback page and goes on by itself; the field for the address is the reserve. A blocked
+          // window is not opened again unasked (the browser would block it too): the user opens the tab with the button.
+          // A wait the user stopped is no error.
           if (isCancelled(err)) { /* the user pressed Avbryt */ } else if (opencde.redirectUri() && isPopupFailure(err)) {
-            try { s.manual = await opencde.manualStart(connector, opencde.redirectUri()); window.open(s.manual.url, '_blank', 'noopener'); s.note = t('opencde.manual.fallback'); } catch (err2) { fail(err2); }
+            try {
+              s.manual = await opencde.manualStart(connector, opencde.redirectUri());
+              const blocked = String(err.message) === t('opencde.err.popup');
+              listenForTab();
+              if (!blocked) window.open(s.manual.url, '_blank', 'noopener');
+              s.note = t(blocked ? 'opencde.manual.blocked' : 'opencde.manual.fallback'); s.fallback = true;
+            } catch (err2) { fail(err2); }
           } else fail(err);
         }
         s.busy = ''; render();
@@ -130,12 +145,25 @@
       }
       const isPopupFailure = (err) => { const m = String((err && err.message) || ''); return [t('opencde.err.popup'), t('opencde.err.timeout'), t('opencde.err.closed')].includes(m); };
       const isCancelled = (err) => String((err && err.message) || '') === t('opencde.err.cancelled');
+      /** The sign-in in its own tab answers through its callback page: only the address of this sign-in (its state) is taken. */
+      function listenForTab() {
+        stopListening();
+        const started = s.manual;
+        const ours = (href) => { try { return new URL(href).searchParams.get('state') === started.state; } catch (_e) { return false; } };
+        stopListening = opencde.listenCallback((href) => { if (s.manual !== started) return; s.callback = href; finishManual(); }, ours);
+      }
+      /** The fallback is over: signed in (here or in another card), or abandoned. */
+      function endFallback() {
+        stopListening(); stopListening = () => {};
+        s.manual = null; s.callback = '';
+        if (s.fallback) { s.note = ''; s.fallback = false; }
+      }
       /** Shown while a popup is waiting for the user, who may otherwise sit for five minutes if the window was closed unseen. */
       const cancelButton = () => basic.button({ label: t('common.cancel'), size: 'sm', title: t('opencde.cancel.hint'), 'data-opencde-cancel': '', onClick: () => opencde.cancelPopup() });
       async function finishManual() {
         if (!s.manual || !s.callback.trim()) return;
         s.busy = 'login'; s.error = ''; render();
-        try { await opencde.manualFinish(connector, s.manual, s.callback.trim()); s.manual = null; s.callback = ''; s.note = ''; await afterSignIn(); } catch (err) { fail(err); }
+        try { await opencde.manualFinish(connector, s.manual, s.callback.trim()); endFallback(); s.note = ''; await afterSignIn(); } catch (err) { fail(err); }
         s.busy = ''; render();
         await followLink();
       }
@@ -296,6 +324,7 @@
 
       function render() {
         const signed = opencde.signedIn(connector);
+        if (signed && (s.manual || s.fallback)) endFallback();
         const bcfApi = opencde.hasBcf(connector);
         const head = h('div', { class: 'dm-card dm-stack-sm' },
           h('div', { class: 'dm-row' }, h('strong', { text: t('opencde.title') }), h('dm-badge', { kind: signed ? 'ok' : 'warn', text: !signed ? t('opencde.status.out') : s.user && (s.user.name || s.user.id) ? t('opencde.status.in', { name: s.user.name || s.user.id }) : t('opencde.status.in.plain') })),
@@ -369,10 +398,10 @@
         input.value = s.callback;
         input.addEventListener('input', () => { s.callback = input.value; });
         return h('div', { class: 'dm-stack-sm' },
-          h('p', { class: 'dm-help dm-small', text: t('opencde.manual.hint') }),
+          h('p', { class: 'dm-help dm-small', text: t(s.fallback ? 'opencde.manual.hint.tab' : 'opencde.manual.hint') }),
           h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('opencde.manual.open'), icon: 'external-link', size: 'sm', onClick: () => window.open(s.manual.url, '_blank', 'noopener') })),
           input,
-          h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('opencde.manual.finish'), icon: 'check', variant: 'primary', size: 'sm', loading: s.busy === 'login', onClick: finishManual }), basic.button({ label: t('common.cancel'), variant: 'ghost', size: 'sm', onClick: () => { s.manual = null; s.callback = ''; render(); } })));
+          h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('opencde.manual.finish'), icon: 'check', variant: 'primary', size: 'sm', loading: s.busy === 'login', onClick: finishManual }), basic.button({ label: t('common.cancel'), variant: 'ghost', size: 'sm', onClick: () => { endFallback(); render(); } })));
       }
       function renderResult(resultEl) {
         const r = s.result; if (!r) { replace(resultEl); return; }
@@ -434,7 +463,7 @@
           Promise.resolve().then(async () => { try { await applyDeepLink(link); } catch (err) { fail(err); } render(); });
         }
       }
-      return { el, start, state: s, signIn, signOut, fetchKind, saveTable, fetchDocuments, loadFiles, fetchFile, changeVersion, graphSignIn, graph: () => graphBench, manage: () => manageUi, geo: () => geoUi, inspector: () => (graphBench ? graphBench.inspector() : null), destroy: () => { unsubscribe(); unsubPlaces(); logCard.destroy(); adminUi.destroy(); if (graphBench) graphBench.destroy(); }, KINDS };
+      return { el, start, state: s, signIn, signOut, fetchKind, saveTable, fetchDocuments, loadFiles, fetchFile, changeVersion, graphSignIn, graph: () => graphBench, manage: () => manageUi, geo: () => geoUi, inspector: () => (graphBench ? graphBench.inspector() : null), destroy: () => { stopListening(); unsubscribe(); unsubPlaces(); logCard.destroy(); adminUi.destroy(); if (graphBench) graphBench.destroy(); }, KINDS };
     }
     return { create, KINDS };
   });

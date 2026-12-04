@@ -165,7 +165,8 @@
     opencde.login = () => Promise.reject(new Error(t('opencde.err.closed')));
     opencde.manualStart = async (c, redirect) => ({ url: 'https://cde.example.org/auth?redirect_uri=' + encodeURIComponent(redirect), state: 's', verifier: 'v', redirectUri: redirect });
     opencde.redirectUri = () => 'http://127.0.0.1:8080/oauth-callback.html';
-    window.open = (url) => { opened.push(String(url)); return null; };
+    // The empty window opened at the click (over http with the consent given) is no sign-in tab.
+    window.open = (url) => { if (url) opened.push(String(url)); return null; };
     const ui = view.create({ connector: plain, ctx: {}, log: () => {}, onDataset: () => {} });
     document.body.appendChild(ui.el);
     try {
@@ -177,6 +178,68 @@
       assert.ok(ui.el.querySelector('dm-input[placeholder*="dataspatium-callback"]'), 'the field for the callback address is shown in http mode too');
       assert.equal(ui.state.error, '', 'no error line for a popup that was merely cut off');
     } finally { opencde.login = realLogin; opencde.manualStart = realStart; opencde.redirectUri = realRedirect; window.open = realOpen; ui.destroy(); ui.el.remove(); }
+    return 'ok';
+  }, 20000);
+
+  test('opencde VI: a blocked popup is not opened again unasked, the sign-in in its own tab goes on by itself, and the note goes once signed in', async (assert) => {
+    const view = D.require('ui/api/opencde-view');
+    const secrets = D.require('api/secrets');
+    const real = { login: opencde.login, start: opencde.manualStart, finish: opencde.manualFinish, redirect: opencde.redirectUri, open: window.open };
+    const opened = []; const finished = [];
+    opencde.login = () => Promise.reject(new Error(t('opencde.err.popup')));
+    opencde.manualStart = async (c, redirect) => ({ url: 'https://cde.example.org/auth?state=s9', state: 's9', verifier: 'v', redirect });
+    opencde.manualFinish = async (c, started, url) => { finished.push(url); };
+    opencde.redirectUri = () => REDIRECT;
+    window.open = (url) => { if (url) opened.push(String(url)); return null; };
+    const page = new BroadcastChannel(opencde.CALLBACK_CHANNEL);
+    const acks = [];
+    page.onmessage = (ev) => { if (ev.data && ev.data.type === 'dataspatium-oauth-ack') acks.push(ev.data.id); };
+    const ui = view.create({ connector: plain, ctx: {}, log: () => {}, onDataset: () => {} });
+    document.body.appendChild(ui.el);
+    try {
+      await ui.signIn();
+      assert.ok(ui.state.manual && ui.state.manual.state === 's9', 'the sign-in waits for its own tab');
+      assert.equal(opened.length, 0, 'the browser blocked the window, so the app does not open another one unasked: ' + opened.join());
+      assert.ok(ui.el.textContent.includes(t('opencde.manual.blocked')), 'the note says to press the button');
+      assert.ok(ui.el.textContent.includes(t('opencde.manual.hint.tab')), 'and that pasting is only the reserve');
+      assert.ok(!ui.el.textContent.includes(t('opencde.manual.hint')), 'no talk of file:// over http');
+      // A callback page of another sign-in (another state) is not taken; the page of this one is, and it is acknowledged.
+      page.postMessage({ type: 'dataspatium-oauth-callback', url: REDIRECT + '?code=c0&state=other', id: 'y0' });
+      await wait(150);
+      assert.equal(finished.length, 0, "another sign-in's address is left alone");
+      page.postMessage({ type: 'dataspatium-oauth-callback', url: REDIRECT + '?code=c9&state=s9', id: 'y9' });
+      await waitFor(() => finished.length === 1, 3000, 'the sign-in completed from the tab');
+      assert.equal(finished[0], REDIRECT + '?code=c9&state=s9');
+      await waitFor(() => acks.includes('y9'), 3000, 'the acknowledgement to the tab');
+      assert.ok(!acks.includes('y0'), 'the other page got no answer');
+      // Signed in through another card (as an administrator): the fallback and its note go.
+      ui.state.manual = { url: 'x', state: 's8', verifier: 'v', redirect: REDIRECT }; ui.state.fallback = true; ui.state.note = t('opencde.manual.fallback');
+      secrets.set(plain.id, { token: 'tok-elsewhere', expiresAt: String(Date.now() + 3600000) });
+      await waitFor(() => !ui.state.manual, 3000, 'the fallback ended');
+      assert.ok(!ui.el.textContent.includes(t('opencde.manual.fallback')), 'no stale note after signing in');
+    } finally {
+      opencde.login = real.login; opencde.manualStart = real.start; opencde.manualFinish = real.finish; opencde.redirectUri = real.redirect; window.open = real.open;
+      page.close(); ui.destroy(); ui.el.remove(); secrets.set(plain.id, {});
+    }
+    return 'ok';
+  }, 20000);
+
+  test('opencde VI: the popup flow points the window opened at the click, and the consent known without waiting', async (assert) => {
+    const realOpen = window.open;
+    let opens = 0;
+    window.open = () => { opens++; return null; };
+    const early = { closed: false, href: '', location: { replace(u) { early.href = u; } }, close() { this.closed = true; } };
+    const page = new BroadcastChannel(opencde.CALLBACK_CHANNEL);
+    try {
+      const p = opencde.popupFlow('https://cde.example.org/auth?x=1', /** @type {any} */ (early));
+      assert.equal(early.href, 'https://cde.example.org/auth?x=1', "the early window goes to the server's page");
+      assert.equal(opens, 0, 'no window opened after the click');
+      await wait(50);
+      page.postMessage({ type: 'dataspatium-oauth-callback', url: REDIRECT + '?code=e&state=e', id: 'e1' });
+      assert.equal(await p, REDIRECT + '?code=e&state=e');
+      assert.ok(early.closed, 'and closed after the callback');
+      assert.equal(D.require('platform/consent').known('opencde'), 'granted', "the test page's switch counts at once");
+    } finally { window.open = realOpen; page.close(); }
     return 'ok';
   }, 20000);
 

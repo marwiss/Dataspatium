@@ -44,9 +44,11 @@
       }
       async function signIn() {
         if (s.busy === 'write' || s.busy === 'signin') return;
+        // Opened before anything is awaited: Firefox blocks a sign-in window opened later than the click.
+        const early = opencde.openLoginWindow();
         if (loading) await loading;
         s.busy = 'signin'; s.error = ''; s.forbidden = false; render();
-        try { await admin.signInAsAdmin(connector); s.data = {}; } catch (err) { fail(err); }
+        try { await admin.signInAsAdmin(connector, { window: early }); s.data = {}; } catch (err) { fail(err); }
         s.busy = ''; render();
         if (admin.hasAdminScope(connector)) await load(s.tab);
       }

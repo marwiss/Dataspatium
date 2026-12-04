@@ -55,6 +55,12 @@
       return cache.get(purpose);
     }
 
+    /**
+     * The answer for a purpose as far as this page already knows it, without waiting: 'granted', 'denied' or null (not read yet,
+     * or ask). For what must happen while a click still counts, such as opening a window; state() reads the kept answer.
+     */
+    function known(purpose) { return override() ? 'granted' : (cache.get(purpose) || null); }
+
     /** @param {string} purpose @param {'granted'|'denied'|null} value */
     async function set(purpose, value) {
       cache.set(purpose, value);
@@ -230,6 +236,6 @@
     function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
     const hostOf = (url) => { try { return new URL(url).host; } catch (_e) { return String(url || ''); } };
 
-    return { PURPOSES, PER_HOST, state, set, all, require, allowHosts, hostState, setHost, hosts, setAsker, subscribe, hostOf, override, ConsentError };
+    return { PURPOSES, PER_HOST, state, known, set, all, require, allowHosts, hostState, setHost, hosts, setAsker, subscribe, hostOf, override, ConsentError };
   });
 })();

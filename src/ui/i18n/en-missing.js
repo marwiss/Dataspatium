@@ -1423,6 +1423,8 @@
     'servers.empty': 'No server added',
     'servers.empty.hint': 'Add an OpenCDE server, for example Dataregium, under OpenCDE in Import.',
     'servers.about': 'The list is read from the sources and the datasets here; nothing is fetched to show it. The sign-in holds for this session.',
+    'opencde.manual.blocked': 'The browser stopped the sign-in window. Press Open the sign-in again and sign in in the tab that opens; the app goes on by itself once you are signed in.',
+    'opencde.manual.hint.tab': 'If the app does not go on by itself after signing in, copy the address you land on and paste it here.',
     'opencde.err.file.step': 'The file is not an IFC file in STEP, so it cannot be proposed as a whole file.',
     'cde.git.commit': 'Commit on the server',
     'cde.commit.title': 'The version\'s commit {commit}',

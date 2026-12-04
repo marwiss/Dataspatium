@@ -59,17 +59,27 @@
       let reloadRow = (_id) => {};
       const reload = (id) => { if (id) reloadRow(id); };
 
-      /** The person's choice of what goes up: an export in a format, or the original file; null when cancelled. */
+      /**
+       * The person's choice of what goes up: an export in a format, or the original file. A kind whose whole is its original file
+       * (a model's IFC, a raster, an IDS, documents) sends that file unless the person chooses an export, where the original can
+       * be sent: an IFC model goes up as IFC, not as a table of its elements. The format is asked only for an export.
+       */
       function choiceFields(d) {
         const profile = kinds.of(d);
-        const formats = services.exporter.formatsFor(d).filter((f) => !f.places && !f.kind);
+        const all = services.exporter.formatsFor(d);
+        const formats = all.filter((f) => !f.places && !f.kind);
+        const whole = profile.files ? all.find((f) => f.id === profile.wholeFormat) : null;
+        const original = !!profile.files && !(whole && whole.unavailable);
         const what = /** @type {any} */ (h('dm-select', { label: t('dela.share.what'), 'data-server-what': '' }));
-        what.options = [{ value: 'dataset', label: t('cde.send.what.export', { name: d.name }) }].concat(profile.files ? [{ value: 'original', label: t('cde.send.what.original') }] : []);
-        what.value = profile.files && profile.wholeFormat === 'ifc' ? 'original' : 'dataset';
+        what.options = [{ value: 'dataset', label: t('cde.send.what.export', { name: d.name }) }].concat(original ? [{ value: 'original', label: t('cde.send.what.original') }] : []);
+        what.value = original && /original/.test(String(profile.wholeFormat || '')) ? 'original' : 'dataset';
         const format = /** @type {any} */ (h('dm-select', { label: t('dela.share.format'), 'data-server-format': '' }));
         format.options = formats.map((f) => ({ value: f.id, label: t(f.key) }));
         // A table goes as CSV unless the person chooses otherwise; other kinds take their first format.
         format.value = (formats.find((f) => f.id === 'csv') || formats[0] || { id: '' }).id;
+        const shown = () => { format.hidden = what.value === 'original'; };
+        what.addEventListener('change', shown);
+        shown();
         return { els: [what, format], value: () => ({ what: what.value === 'original' ? 'original' : 'dataset', format: format.value }) };
       }
 
@@ -634,7 +644,7 @@
         reload(at.projectRow);
       }
 
-      return { send, menu, edit, move, newVersion, newModel, editModel, deleteModel, member, canAdd, addTo, journal, newVersionOf, newRequirement, editRequirement, retireRequirement, containerRequirements, setReload: (fn) => { reloadRow = fn; } };
+      return { send, choiceFields, menu, edit, move, newVersion, newModel, editModel, deleteModel, member, canAdd, addTo, journal, newVersionOf, newRequirement, editRequirement, retireRequirement, containerRequirements, setReload: (fn) => { reloadRow = fn; } };
     }
 
     return { create, whereOf };

@@ -196,12 +196,49 @@
     }
     const CALLBACK_CHANNEL = 'dataspatium-oauth';
     const CALLBACK_KEY = 'dataspatium.oauth.callback';
+    const POPUP_NAME = 'dataspatium-opencde-login';
+    const POPUP_FEATURES = 'popup,width=520,height=760';
     /**
-     * Default popup: open the page and wait for the callback page (oauth-callback.html) to report its address: through
-     * window.opener when the browser lets the two talk, or through a BroadcastChannel (with a storage event as reserve) when the
-     * app is cross-origin isolated (sw-coi.js on http) and the popup lands in another browsing context group, where `win` looks
-     * closed and the page has no opener. The app acknowledges on the channel so that the page may close itself.
+     * Listen for the callback page (oauth-callback.html), which reports its address through window.opener when the browser lets the
+     * two talk, and through a BroadcastChannel (with a storage event as reserve) when it has no opener: a tab opened with noopener,
+     * or a popup in another browsing context group of an isolated app (sw-coi.js on http). The first address `accept` takes (all
+     * when it is left out) is acknowledged on the channel, so that the page may close itself, and handed to `onCallback` once.
+     * @param {(href: string) => void} onCallback @param {(href: string) => boolean} [accept]
+     * @returns {() => void} stops listening
      */
+    function listenCallback(onCallback, accept) {
+      let channel = null; let heard = false;
+      const stop = () => {
+        window.removeEventListener('message', onMessage); window.removeEventListener('storage', onStorage);
+        if (channel) { const c = channel; channel = null; setTimeout(() => c.close(), 2000); }
+      };
+      const hear = (href, id) => {
+        if (heard || (accept && !accept(String(href)))) return;
+        heard = true;
+        if (id && channel) { try { channel.postMessage({ type: 'dataspatium-oauth-ack', id }); } catch (_e) { /* the page closes anyway */ } }
+        stop();
+        onCallback(String(href));
+      };
+      const onMessage = (ev) => { if (ev.origin !== location.origin || !ev.data || ev.data.type !== 'dataspatium-oauth-callback') return; hear(ev.data.url, ev.data.id); };
+      const onStorage = (ev) => {
+        if (ev.key !== CALLBACK_KEY || !ev.newValue) return;
+        try { const data = JSON.parse(ev.newValue); localStorage.removeItem(CALLBACK_KEY); hear(data.url, data.id); } catch (_e) { /* not ours */ }
+      };
+      try { localStorage.removeItem(CALLBACK_KEY); } catch (_e) { /* storage blocked */ }
+      window.addEventListener('message', onMessage);
+      window.addEventListener('storage', onStorage);
+      try { channel = new BroadcastChannel(CALLBACK_CHANNEL); channel.onmessage = (ev) => { if (ev.data && ev.data.type === 'dataspatium-oauth-callback') hear(ev.data.url, ev.data.id); }; } catch (_e) { channel = null; }
+      return stop;
+    }
+    /**
+     * An empty sign-in window opened while the user's click still counts, for a flow that reaches the server's page only after its
+     * awaits: Firefox blocks a window opened after them, but lets the page point one it already has. Only over http(s) and when the
+     * consent is already known to be given (`consent.known`), so that no empty window covers the question; otherwise null.
+     */
+    function openLoginWindow() {
+      if (!redirectUri() || consent.known('opencde') !== 'granted') return null;
+      try { return window.open('', POPUP_NAME, POPUP_FEATURES) || null; } catch (_e) { return null; }
+    }
     /** The popup flows waiting for a callback page, so that the user can stop waiting (an isolated app cannot see a closed popup). */
     const pendingPopups = new Set();
     /** Stops every waiting popup flow: the popup is closed and the flow fails with `opencde.err.cancelled`. Returns how many. */
@@ -212,38 +249,29 @@
     }
     /** Whether a popup flow is waiting for the user. */
     const popupPending = () => pendingPopups.size > 0;
-    function popupFlow(url) {
+    /**
+     * Default popup: open the page (in `early`, the window openLoginWindow gave, when it is still open) and wait for the callback
+     * page through listenCallback. An isolated opener sees the popup as closed as soon as it leaves our origin, so that signal
+     * counts only when the app is not isolated.
+     * @param {string} url @param {Window|null} [early]
+     */
+    function popupFlow(url, early) {
       return new Promise((resolve, reject) => {
-        try { localStorage.removeItem(CALLBACK_KEY); } catch (_e) { /* storage blocked */ }
-        const win = window.open(url, 'dataspatium-opencde-login', 'popup,width=520,height=760');
+        let win = early && !early.closed ? early : null;
+        if (win) { try { win.location.replace(url); } catch (_e) { win = null; } }
+        if (!win) win = window.open(url, POPUP_NAME, POPUP_FEATURES);
         if (!win) { reject(new Error(t('opencde.err.popup'))); return; }
         const isolated = !!globalThis.crossOriginIsolated;
-        let channel = null;
         const flow = { cancel: () => { cleanup(); try { win.close(); } catch (_e) { /* already gone */ } reject(new Error(t('opencde.err.cancelled'))); } };
         pendingPopups.add(flow);
-        const cleanup = () => {
-          pendingPopups.delete(flow);
-          clearTimeout(timer); clearInterval(poll);
-          window.removeEventListener('message', onMessage); window.removeEventListener('storage', onStorage);
-          if (channel) { const c = channel; channel = null; setTimeout(() => c.close(), 2000); }
-        };
-        const finish = (href, id) => {
-          if (id && channel) { try { channel.postMessage({ type: 'dataspatium-oauth-ack', id }); } catch (_e) { /* the page closes anyway */ } }
+        const cleanup = () => { pendingPopups.delete(flow); clearTimeout(timer); clearInterval(poll); stop(); };
+        const timer = setTimeout(() => { cleanup(); reject(new Error(t('opencde.err.timeout'))); }, 300000);
+        const poll = setInterval(() => { if (!isolated && win.closed) { cleanup(); reject(new Error(t('opencde.err.closed'))); } }, 500);
+        const stop = listenCallback((href) => {
           cleanup();
           try { win.close(); } catch (_e) { /* the popup may already be gone */ }
-          resolve(String(href));
-        };
-        const timer = setTimeout(() => { cleanup(); reject(new Error(t('opencde.err.timeout'))); }, 300000);
-        // An isolated opener sees the popup as closed as soon as it leaves our origin, so that signal counts only when not isolated.
-        const poll = setInterval(() => { if (!isolated && win.closed) { cleanup(); reject(new Error(t('opencde.err.closed'))); } }, 500);
-        const onMessage = (ev) => { if (ev.origin !== location.origin || !ev.data || ev.data.type !== 'dataspatium-oauth-callback') return; finish(ev.data.url, ev.data.id); };
-        const onStorage = (ev) => {
-          if (ev.key !== CALLBACK_KEY || !ev.newValue) return;
-          try { const data = JSON.parse(ev.newValue); localStorage.removeItem(CALLBACK_KEY); finish(data.url, data.id); } catch (_e) { /* not ours */ }
-        };
-        window.addEventListener('message', onMessage);
-        window.addEventListener('storage', onStorage);
-        try { channel = new BroadcastChannel(CALLBACK_CHANNEL); channel.onmessage = (ev) => { if (ev.data && ev.data.type === 'dataspatium-oauth-callback') finish(ev.data.url, ev.data.id); }; } catch (_e) { channel = null; }
+          resolve(href);
+        });
       });
     }
     /**
@@ -287,9 +315,17 @@
     }
     /**
      * Sign in with the authorization code flow and PKCE. `options.popup(url)` must resolve with the callback address
-     * (the default opens a popup and listens for the callback page); `options.redirectUri` overrides the app's own.
+     * (the default opens a popup and listens for the callback page); `options.redirectUri` overrides the app's own. The default
+     * popup opens empty before the first await (openLoginWindow), unless `options.window` brings one opened earlier still.
      */
     async function login(connector, options = {}) {
+      const early = options.window !== undefined ? options.window : (options.popup ? null : openLoginWindow());
+      try { return await signInWith(connector, options, early); } catch (err) {
+        if (early && !early.closed) { try { early.close(); } catch (_e) { /* already gone */ } }
+        throw err;
+      }
+    }
+    async function signInWith(connector, options, early) {
       await consent.require('opencde', { host: hostOf(connector.baseUrl) });
       await ensureAuthUrls(connector);
       const auth = connector.auth || {};
@@ -300,7 +336,7 @@
       const url = new URL(auth.authUrl);
       const params = { response_type: 'code', client_id: auth.clientId, redirect_uri: redirect, scope: auth.scope === '' ? '' : (auth.scope || SCOPES), state, code_challenge: await challenge(v), code_challenge_method: 'S256' };
       for (const [k, val] of Object.entries(params)) if (val) url.searchParams.set(k, val);
-      const callback = await (options.popup || popupFlow)(withLang(connector, url.href));
+      const callback = await (options.popup || popupFlow)(withLang(connector, url.href), early);
       const code = parseCallback(callback, state);
       return tokenRequest(connector, { grant_type: 'authorization_code', code, code_verifier: v, redirect_uri: redirect });
     }
@@ -1090,7 +1126,7 @@
       if (message) entry.message = message;
       const started = await api(connector, '/documents/1.0/upload-documents', { method: 'POST', json: { callback: { url: redirect, expires_in: 600 }, files: [entry] } });
       if (Number(started.max_size_in_bytes) > 0 && file.size > Number(started.max_size_in_bytes)) throw new Error(t('cde.err.toolarge', { max: D.require('ui/i18n').formatBytes(Number(started.max_size_in_bytes)) }));
-      const callback = await (options.popup || popupFlow)(withLang(connector, started.upload_ui_url));
+      const callback = await (options.popup || popupFlow)(withLang(connector, started.upload_ui_url), options.window);
       const q = new URL(callback).searchParams;
       if (q.get('user_cancelled_upload') === 'true') return null;
       const instructionsUrl = q.get('upload_documents_url');
@@ -1972,7 +2008,7 @@
       const redirect = options.redirectUri || redirectUri();
       if (!redirect) throw new Error(t('opencde.err.file'));
       const started = await api(connector, '/documents/1.0/select-documents', { method: 'POST', json: Object.assign({ callback: { url: redirect, expires_in: 600 } }, options.extensions ? { supported_file_extensions: options.extensions } : {}) });
-      const callback = await (options.popup || popupFlow)(withLang(connector, started.select_documents_url));
+      const callback = await (options.popup || popupFlow)(withLang(connector, started.select_documents_url), options.window);
       const q = new URL(callback).searchParams;
       if (q.get('user_cancelled_selection') === 'true') return null;
       const url = q.get('selected_documents_url');
@@ -2006,7 +2042,7 @@
     }
 
     const tables = { topics: topicsTable, comments: commentsTable, components: componentsTable, events: eventsTable };
-    return { containersOf, containerTemplate, container, containerList, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, serverPage, readingOf, alignmentOf, mergeEngine, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, createDocumentReference,
+    return { containersOf, containerTemplate, container, containerList, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, serverPage, readingOf, alignmentOf, mergeEngine, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, createDocumentReference,
       topicMay, projectMay, topicFiles, filesBody, setTopicFiles, modelFile, linkTopic, attachDocument, identity };
   });
 })();
