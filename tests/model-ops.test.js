@@ -105,4 +105,24 @@
     }
     assert.equal(cs.ops.length, 3, 'nothing refused was added');
   });
+
+  test('model-ops: set_classification\'s parents (catalogue 1.3.0) are checked as the core checks them and named in its description', async (assert) => {
+    await ready();
+    const writeTools = D.require('ai/write-tools');
+    const { t } = D.require('ui/i18n');
+    const cs = writeTools.create('model-ops');
+    const parents = [{ code: '2', name: 'Byggdelar', uri: null }, { code: '21', name: 'Väggar' }];
+    const ok = writeTools.call(cs, 'set_classification', { ids: [12], system: 'Exempelsystem', code: '21.11', name: 'Bärande ytterväggar', parents });
+    assert.ok(ok.ok, JSON.stringify(ok));
+    assert.deepEqual(writeTools.toWheel(cs)[0].parents, [{ code: '2', name: 'Byggdelar', uri: null }, { code: '21', name: 'Väggar', uri: null }], 'every field given, null when left out');
+    assert.equal(ok.description, t('ai.change.set_classification', { ids: '12', system: 'Exempelsystem', cls: `21.11 Bärande ytterväggar (${t('ai.change.set_classification.under', { path: '2 › 21' })})` }));
+    const none = writeTools.call(cs, 'set_classification', { ids: [12], system: 'Exempelsystem', code: '21', name: 'Väggar', parents: [] });
+    assert.ok(none.ok && !('parents' in writeTools.toWheel(cs)[1]), 'an empty list is none');
+    for (const [p, words] of [[[{ code: '2' }, { code: '2' }], 'none may repeat'], [[{ code: '21.11' }], 'none may repeat'], [[{ uri: 'x' }], 'parent 1 needs a code or a name'],
+      [[{ code: '2', label: 'x' }], 'parent 1 is an object'], ['2', 'parents is a list'], [Array.from({ length: 17 }, (_, i) => ({ code: String(i) })), 'at most 16 parents']]) {
+      const out = writeTools.call(cs, 'set_classification', { ids: [12], system: 'Exempelsystem', code: '21.11', name: 'Bärande ytterväggar', parents: p });
+      assert.ok(out.error && out.error.includes(words), `${JSON.stringify(p)}: ${out.error}`);
+    }
+    assert.equal(cs.ops.length, 2, 'nothing refused was added');
+  });
 })();

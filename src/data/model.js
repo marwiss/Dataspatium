@@ -4,7 +4,8 @@
  * Datasets of kind "model": an IFC building model or a DXF drawing. Rows of `data` are the elements (IFC) or the
  * entities (DXF). An IFC dataset also has the long tables `_properties`, `_quantities` and `_entities`, and the facts
  * in `_meta.model`. The original file is kept in `_files`, so a model travels whole in bundles and through devices;
- * the 3D geometry is computed from it when the model is opened (engines/ifc) and the drawing of a DXF is kept as SVG.
+ * the 3D geometry is computed from it when the model is opened (engines/ifc) and the drawing of a DXF is kept as SVG. An IFC file
+ * without elements is refused unless it is a library (isLibrary).
  */
 (function () {
   'use strict';
@@ -18,6 +19,11 @@
     const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
 
     const isModel = (meta) => !!meta && meta.kind === 'model';
+    /**
+     * A library without elements of its own (an IfcProjectLibrary, or classification systems with their classes, such as a
+     * classification file): a model all the same, which Ändra takes classes from (data/class-library).
+     */
+    const isLibrary = (summary) => (summary.types || []).some((x) => x && (x.name === 'IfcProjectLibrary' || x.name === 'IfcClassificationReference') && x.count > 0);
     const isDxf = (meta) => isModel(meta) && !!meta.model && meta.model.format === 'dxf';
 
     async function saveFacts(handle, info) {
@@ -45,7 +51,7 @@
             else await e.insertRows('_entities', ENTITY_FIELDS, rows);
           },
         });
-        if (!summary.rows) throw new Error(D.t('model.err.noelements'));
+        if (!summary.rows && !isLibrary(summary)) throw new Error(D.t('model.err.noelements'));
         await e.run('create index _properties_id on _properties (id)');
         await e.run('create index _quantities_id on _quantities (id)');
         await files.put(handle, [{ name: input.fileName, kind: 'original', type: 'application/x-step', bytes: input.bytes }]);
@@ -99,7 +105,7 @@
           else await e.insertRows('_entities', ENTITY_FIELDS, rows);
         },
       });
-      if (!summary.rows) throw new Error(D.t('model.err.noelements'));
+      if (!summary.rows && !isLibrary(summary)) throw new Error(D.t('model.err.noelements'));
       await files.ensureTable(e);
       await e.run(`delete from ${files.TABLE} where kind = 'original'`);
       await e.insertRows(files.TABLE, ['name', 'kind', 'type', 'size', 'bytes'], [[fileName, 'original', 'application/x-step', bytes.byteLength, bytes]], 1);

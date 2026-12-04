@@ -8,6 +8,7 @@
  * their raw attributes. Quantities are converted to SI units with the project's unit assignment. For the review before
  * sharing it also lists what in the file can be personal data (personalOf). For a model edited in another program (data/ifc-edit) it
  * writes the STEP id guard into the outgoing file (guardedOf) and compares the file that came back with the model's (idCheckOf).
+ * For a library of classes (data/class-library) it lists the file's classification systems and classes (classesOf).
  * Geometry is not touched here, except the plan of each storey for the plan view (planOf: axes and outlines in plan); the rest goes
  * through engines/ifc. Standalone worker function: no references outside itself.
  */
@@ -1224,6 +1225,46 @@
       return out;
     }
 
+    /**
+     * The classification systems and classes of a file, for a library of classes (data/class-library): {systems: [{id, name,
+     * edition, source, uri}], classes: [{id, code, name, uri, parent, system}]}, `parent` the id of the class above it (null under
+     * the system) and `system` the id of the IfcClassification at the top of its chain. IFC4 and IFC4.3 hang a reference under
+     * another (ReferencedSource), which gives the hierarchy; IFC2X3 hangs it under the system. A class without a code and a name, or
+     * whose chain does not end in a named system, is left out, and a class under one left out hangs under the system.
+     */
+    function classesOf(f) {
+      var text = function (v) { if (v && typeof v === 'object' && v.t !== undefined) v = v.v; return typeof v === 'string' && v.trim() ? v.trim() : null; };
+      var ref = function (v) { return v && v.r !== undefined ? v.r : null; };
+      var systems = []; var isSystem = {}; var refs = []; var refOf = {};
+      for (var k = 0; k < f.count; k++) {
+        var n = f.typeNames[f.types[k]];
+        if (n === 'IFCCLASSIFICATION') {
+          var a = argsOf(f, k);
+          var sys = { id: f.ids[k], name: text(a[3]), edition: text(a[1]), source: text(a[0]), uri: text(a[5]) };
+          if (sys.name) { systems.push(sys); isSystem[sys.id] = true; }
+        } else if (n === 'IFCCLASSIFICATIONREFERENCE') {
+          var b = argsOf(f, k);
+          var r = { id: f.ids[k], code: text(b[1]), name: text(b[2]), uri: text(b[0]), parent: ref(b[3]) };
+          refs.push(r); refOf[r.id] = r;
+        }
+      }
+      var systemOf = function (r) {
+        var seen = {};
+        for (var at = r; at && !seen[at.id]; at = refOf[at.parent]) { seen[at.id] = true; if (isSystem[at.parent]) return at.parent; }
+        return null;
+      };
+      var kept = {};
+      refs.forEach(function (r) { if ((r.code || r.name) && systemOf(r) !== null) kept[r.id] = true; });
+      var classes = [];
+      refs.forEach(function (r) {
+        if (!kept[r.id]) return;
+        var up = r.parent;
+        while (up !== null && refOf[up] && !kept[up]) up = refOf[up].parent;
+        classes.push({ id: r.id, code: r.code, name: r.name, uri: r.uri, parent: up !== null && kept[up] ? up : null, system: systemOf(r) });
+      });
+      return { systems: systems, classes: classes };
+    }
+
     var parts = null;
     self.onmessage = function (ev) {
       var msg = ev.data || {};
@@ -1240,6 +1281,8 @@
         } else if (msg.type === 'guard') {
           var guarded = guardedOf(scan(new Uint8Array(msg.bytes), report), Math.floor(Number(msg.floor) || 0), !!msg.always);
           self.postMessage({ id: msg.id, ok: true, result: { bytes: guarded ? guarded.buffer : null } }, guarded ? [guarded.buffer] : []);
+        } else if (msg.type === 'classes') {
+          self.postMessage({ id: msg.id, ok: true, result: classesOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'personal') {
           self.postMessage({ id: msg.id, ok: true, result: personalOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'tables') {
@@ -1372,6 +1415,15 @@
       const a = before.slice().buffer; const b = after.slice().buffer;
       return call({ type: 'idcheck', before: a, after: b, floor: Number(known) || 0 }, null, [a, b]);
     }
-    return { summary, tables, climate, plan, personal, withGuard, idCheck, stop };
+    /**
+     * The classification systems and classes of an IFC file (classesOf in the worker), for a library of classes: {systems: [{id,
+     * name, edition, source, uri}], classes: [{id, code, name, uri, parent, system}]}. The worker stays.
+     * @param {Uint8Array} bytes @param {{onProgress?: (share: number) => void}} [options] @returns {Promise<{systems: any[], classes: any[]}>}
+     */
+    async function classes(bytes, options = {}) {
+      const copy = bytes.slice().buffer;
+      return call({ type: 'classes', bytes: copy }, options.onProgress, [copy]);
+    }
+    return { summary, tables, climate, plan, personal, classes, withGuard, idCheck, stop };
   });
 })();

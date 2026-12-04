@@ -1235,6 +1235,18 @@ leave as it is does not change.
   IfcRelAssociatesClassification), never a code in a property. **Take off a class** takes one of the element's classes off it
   (`remove_classification`). A class that comes from the type is taken off the type, and so off every element of the type. A class
   no other element has any more leaves the model, but the system stays.
+- **From a library** takes the class from a model in the workspace that has classification systems with classes, such as a
+  classification file (IfcProjectLibrary with IfcClassification and a tree of IfcClassificationReference) or another model already
+  classified. A classification file without elements is brought in as a model, like other IFC files. This model comes first when it has classes. **Find a class** searches the code from its start or part of the name, and
+  **Class** shows what it found in the order of the tree. The class fills in the system with its edition, publisher and address, the
+  code, the name and the class's address; when the model already has the system, that is taken. **With the classes above it** also
+  puts the classes above it into the model, so that the class hangs in the system's hierarchy as in the library (`parents`); without
+  them it hangs right under the system. When the code or the name is changed after the choice, only the system's facts come along.
+  Nothing is fetched from the network: the library is a dataset you have brought in. IFC2X3 has no hierarchy, so there the class
+  always hangs under the system.
+- **The site, the building and the storeys** cannot be chosen in 3D: choose their row in the table under the view (filter by type
+  if needed) and open *Change*. They take a name, properties and classes like other elements, so that they too are classified as
+  Praxi wants, but neither a storey nor a material, since they are the spatial structure themselves. The same holds for the rooms.
 
 *Add to Changes* puts the steps in the change set and closes the box; there you preview and approve them as other steps. If the write
 tools refuse one of the steps, none of them is put in, and the box says why.

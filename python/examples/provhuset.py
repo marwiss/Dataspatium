@@ -71,8 +71,10 @@ cs.set_material(material="Concrete", category=None, density=2400,
                 resource={"library": "Example climate database", "version": "2.0", "date": "2026-01-15",
                           "library_uri": "https://example.org/climate/2.0", "code": "R-011", "name": "Concrete, building, C30/37", "uri": None})
 
-# The inner walls as bearing in a second system; the upper one is not, so its class is taken off again.
+# The inner walls as bearing in a second system, under its class of bearing walls; the upper one is not, so its class is taken
+# off again.
 cs.set_classification(ids=inner, system="Second example system", code="B2", name="Bearing inner walls", uri=None,
-                      edition="1.0", source="Example publisher", dictionary_uri="https://example.org/second")
+                      edition="1.0", source="Example publisher", dictionary_uri="https://example.org/second",
+                      parents=[{"code": "B", "name": "Bearing walls", "uri": None}])
 cs.remove_classification(ids=inner[1:], system="Second example system", code="B2", name=None)
 cs.preview()

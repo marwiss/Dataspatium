@@ -640,6 +640,7 @@
     ] },
     { name: 'ai', needs: ['bearbeta', 'ai-tools', 'share', 'engines'], scripts: [
       'src/data/model-material.js',
+      'src/data/class-library.js',
       'src/ai/build-input.js',
       'src/ai/check-tools.js',
       'src/ai/agent.js',

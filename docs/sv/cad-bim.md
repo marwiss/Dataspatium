@@ -1193,6 +1193,17 @@ lämnar som det är ändras inte.
   klassificering (IfcClassification, IfcClassificationReference och IfcRelAssociatesClassification), aldrig en kod i en egenskap.
   **Ta bort klass** tar bort en av elementets klasser (`remove_classification`). En klass som kommer från typen tas bort från typen
   och därmed från alla element av typen. En klass som inget annat element har längre försvinner ur modellen, men systemet står kvar.
+- **Ur bibliotek** tar klassen ur en modell i arbetsytan som har klassifikationssystem med klasser, till exempel en klassifikationsfil
+  (IfcProjectLibrary med IfcClassification och ett träd av IfcClassificationReference) eller en annan modell som redan är klassad.
+  En klassifikationsfil utan byggdelar läses in som modell, som andra IFC-filer. Den här modellen står först när den har klasser. **Sök klass** söker på koden från början eller på en del av namnet, och **Klass**
+  visar träffarna i trädets ordning. Klassen fyller i systemet med dess utgåva, utgivare och adress, koden, namnet och klassens adress;
+  har modellen redan systemet tas det. **Med överordnade klasser** lägger också klasserna ovanför i modellen, så att klassen hänger i
+  systemets hierarki som i biblioteket (`parents`); utan dem hänger den direkt under systemet. Ändras koden eller namnet efter valet
+  följer bara systemets uppgifter med. Inget hämtas från nätet: biblioteket är en datamängd som du har lagt in. IFC2X3 har ingen
+  hierarki, så där hänger klassen alltid under systemet.
+- **Platsen, byggnaden och våningarna** går inte att välja i 3D: välj deras rad i tabellen under vyn (filtrera på typ vid behov) och
+  öppna *Ändra*. De får namn, egenskaper och klasser som andra element, så att även de klassas som Praxi vill, men varken våning eller
+  material, eftersom de själva är den rumsliga strukturen. Detsamma gäller rummen.
 
 *Lägg i Ändringar* lägger stegen i ändringssetet och stänger rutan; där förhandsvisar och godkänner du dem som andra steg. Avvisar
 skrivverktygen ett av stegen läggs inget av dem in, och rutan säger varför.

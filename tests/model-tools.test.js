@@ -580,7 +580,109 @@
       assert.ok(!d.el.querySelector('[data-element-edit-class-on]') && !d.el.querySelector('[data-element-edit-class-system]') && d.el.querySelector('[data-element-edit-class-new]'), 'without a type or systems: a field for the system');
       assert.ok(d.el.querySelector('[data-element-edit-classes]').textContent.includes(t('element.edit.class.nothing')), 'no classes');
       assert.ok(!d.el.querySelector('[data-element-edit-class-remove]'), 'nothing to take off');
+      // A storey, chosen in the table: a class of its own, but neither a storey nor a material (core 1.6.1).
+      info = Object.assign({}, info, { parameters: { id: 38, kind: null, name: 'Plan 1', note: 'edit_element changes only the name of a IfcBuildingStorey' }, storeys: ['Plan 1', 'Plan 2'], storey: null, material: null, systems: [{ name: 'CoClass_BS', edition: null }] });
+      const storey = await settled(edit.create({ datasetId: own.id, element: { id: 38, typ: 'IfcBuildingStorey', namn: 'Plan 1' }, add: (name, args) => panel.add(name, args), onDone: () => {} }));
+      assert.ok(!storey.el.querySelector('[data-element-edit-storey]') && !storey.el.querySelector('[data-element-edit-material]') && !storey.el.querySelector('[data-element-edit-category]'), 'no storey or material for a storey');
+      assert.ok(storey.el.querySelector('[data-element-edit-class-system]') && !storey.el.querySelector('[data-element-edit-class-on]'), 'a class of the model\'s systems, on the storey itself');
+      storey.state.storey = 'Plan 2'; storey.state.material = 'Betong'; storey.state.clsSystem = '0'; storey.state.clsCode = 'B1'; storey.state.clsName = 'Bostadsvåning';
+      assert.equal(await storey.apply(), 1, 'the class alone, whatever the hidden fields hold');
+      const op5 = panel.state.changeset.ops[panel.state.changeset.ops.length - 1];
+      assert.deepEqual([op5.tool, op5.ids, op5.system, op5.code, op5.name], ['set_classification', [38], 'CoClass_BS', 'B1', 'Bostadsvåning'], 'on the storey');
     } finally { ifcOps.editInfoOf = real; panel.destroy(); }
+  }, 30000);
+
+  /** A classification file: a system with a tree of four classes, a class without a system and a second system of one class. */
+  const LIBRARY = ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');",
+    "FILE_NAME('klasser.ifc','2026-12-04T12:00:00',('Testare'),('Testbolaget'),'Testverktyg','Testprogram 1.0','');", "FILE_SCHEMA(('IFC4'));", 'ENDSEC;', 'DATA;',
+    "#1=IFCPROJECT('2O2Fr$t4X7Zf8NOew3FLOH',$,'Klasser',$,$,$,$,$,$);",
+    "#2=IFCCLASSIFICATION('Exempelutgivare','2.0',$,'Exempel_KO',$,'https://example.org/ko',$);",
+    "#3=IFCCLASSIFICATIONREFERENCE($,'Q','Byggdelar',#2,$,$);",
+    "#4=IFCCLASSIFICATIONREFERENCE($,'QQ','V\\X2\\00E4\\X0\\ggar',#3,$,$);",
+    "#5=IFCCLASSIFICATIONREFERENCE('https://example.org/ko/QQA','QQA','Ytterv\\X2\\00E4\\X0\\gg',#4,$,$);",
+    "#6=IFCCLASSIFICATIONREFERENCE($,'QQB','Innerv\\X2\\00E4\\X0\\gg',#4,$,$);",
+    "#7=IFCCLASSIFICATIONREFERENCE($,'X','Utan system',$,$,$);",
+    "#8=IFCCLASSIFICATION($,$,$,'Annat_system',$,$,$);",
+    "#9=IFCCLASSIFICATIONREFERENCE($,'A1','Annan',#8,$,$);",
+    'ENDSEC;', 'END-ISO-10303-21;'].join('\n') + '\n';
+
+  test('Ändra in the inspector: a class from a library in the workspace fills the system with its facts, and the classes above it come along when asked (phase 3 b, core 1.7.0)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const ifcOps = D.require('data/ifc-ops');
+    const library = D.require('data/class-library');
+    const edit = D.require('ui/bearbeta/element-edit');
+    // The worker reads the systems and the classes; a class without a system is left out.
+    const read = await D.require('data/ifc-step').classes(new TextEncoder().encode(LIBRARY));
+    assert.deepEqual(read.systems.map((x) => [x.name, x.edition, x.source, x.uri]), [['Exempel_KO', '2.0', 'Exempelutgivare', 'https://example.org/ko'], ['Annat_system', null, null, null]], 'the systems with their facts');
+    assert.deepEqual(read.classes.map((c) => [c.code, c.parent, c.system]), [['Q', null, 2], ['QQ', 3, 2], ['QQA', 4, 2], ['QQB', 4, 2], ['A1', null, 8]], 'the classes with the one above them and their system');
+    const own = ds || await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Ritad modell');
+    ds = own;
+    const lib = await importer.run(new File([LIBRARY], 'klasser.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Klassbibliotek');
+    assert.equal(lib.rowCount, 0, 'a classification file is a model without elements');
+    const bare = LIBRARY.split('\n').filter((line) => !/CLASSIFICATION/.test(line)).join('\n');
+    let refused = '';
+    try { await importer.run(new File([bare], 'tom.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Tom'); } catch (err) { refused = String(err.message || err); }
+    assert.equal(refused, D.t('model.err.noelements'), 'a file with neither elements nor classes is refused');
+    const real = ifcOps.editInfoOf;
+    try {
+      const libs = await library.libraries(own.id);
+      const entry = libs.find((x) => x.id === lib.id);
+      assert.ok(entry && entry.count === 6 && !entry.current, 'the classification file is a library: ' + JSON.stringify(libs));
+      const tree = await library.classesOf(lib.id);
+      assert.deepEqual(tree.classes.map((c) => [c.code, c.depth]), [['Q', 0], ['QQ', 1], ['QQA', 2], ['QQB', 2], ['A1', 0]], 'the tree from the top of each system down');
+      assert.deepEqual(tree.classes[2].parents, [{ code: 'Q', name: 'Byggdelar', uri: null }, { code: 'QQ', name: 'Väggar', uri: null }], 'the classes above it, decoded');
+      assert.deepEqual(library.search(tree, 'qq').matches.map((c) => c.code), ['QQ', 'QQA', 'QQB'], 'a code from its start');
+      assert.deepEqual(library.search(tree, 'vägg').matches.map((c) => c.code), ['QQ', 'QQA', 'QQB'], 'part of a name');
+      assert.equal(library.search(tree, 'QA').total, 0, 'not inside a code');
+      // Python is stubbed: a wall in a model that already has the system without its edition.
+      const handle = await datasets.ensureOpen(own.id);
+      const wallId = Number((await handle.engine.exec("select id from data where typ like 'IfcWall%' order by id limit 1"))[0].values[0][0]);
+      ifcOps.editInfoOf = async () => ({ parameters: { id: wallId, kind: 'wall', name: 'Vägg 1.1', thickness: 0.22, height: 2.7, type: null }, types: [], templates: [], storeys: ['Plan 1'], storey: 'Plan 1', material: null,
+        classes: [], systems: [{ name: 'BSAB 96', edition: null }, { name: 'Exempel_KO', edition: null }], typed: null });
+      const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: () => {} } }, { datasetId: own.id, mode: 'change', preview: () => {} });
+      const settled = (ed) => new Promise((resolve) => { const tick = () => (ed.state.loading || ed.state.libLoading ? setTimeout(tick, 20) : resolve(ed)); tick(); });
+      const open = () => settled(edit.create({ datasetId: own.id, element: { id: wallId, typ: 'IfcWall', namn: 'Vägg 1.1' }, add: (name, args) => panel.add(name, args), onDone: () => {} }));
+      const choose = (ed, attr, value) => { const el = /** @type {any} */ (ed.el.querySelector(`[${attr}]`)); el.value = value; el.dispatchEvent(new Event('change')); };
+      try {
+        const a = await open();
+        const libSelect = /** @type {any} */ (a.el.querySelector('[data-element-edit-class-lib]'));
+        assert.ok(libSelect && libSelect.options.some((o) => o.value === lib.id), 'the library offered');
+        assert.ok(!a.el.querySelector('[data-element-edit-class-pick]'), 'no classes before a library is chosen');
+        choose(a, 'data-element-edit-class-lib', lib.id);
+        await settled(a);
+        const pick = /** @type {any} */ (a.el.querySelector('[data-element-edit-class-pick]'));
+        assert.deepEqual(pick.options.map((o) => o.value), ['', '3', '4', '5', '6', '9'], 'every class, in the order of the tree');
+        const search = /** @type {any} */ (a.el.querySelector('[data-element-edit-class-search]'));
+        search.value = 'qqa'; search.dispatchEvent(new Event('input'));
+        assert.deepEqual(/** @type {any} */ (a.el.querySelector('[data-element-edit-class-pick]')).options.map((o) => o.value), ['', '5'], 'the search narrows the list in place');
+        assert.equal(a.el.querySelector('[data-element-edit-class-search]'), search, 'and keeps its field');
+        choose(a, 'data-element-edit-class-pick', '5');
+        assert.deepEqual([a.state.clsSystem, a.state.clsCode, a.state.clsName], ['1', 'QQA', 'Yttervägg'], 'the model\'s system of the same name, the code and the name');
+        const along = /** @type {any} */ (a.el.querySelector('[data-element-edit-class-parents]'));
+        assert.ok(along && !along.checked && String(along.getAttribute('label')).includes('Q › QQ'), 'the classes above it offered, not taken unasked');
+        along.checked = true; along.dispatchEvent(new Event('change'));
+        assert.equal(await a.apply(), 1, 'one step');
+        const op = panel.state.changeset.ops[panel.state.changeset.ops.length - 1];
+        assert.deepEqual([op.tool, op.ids, op.system, op.code, op.name, op.uri, op.edition, op.source, op.dictionary_uri], ['set_classification', [wallId], 'Exempel_KO', 'QQA', 'Yttervägg', 'https://example.org/ko/QQA', '2.0', 'Exempelutgivare', 'https://example.org/ko'], 'the class with its address and its system\'s facts');
+        assert.deepEqual(op.parents, [{ code: 'Q', name: 'Byggdelar', uri: null }, { code: 'QQ', name: 'Väggar', uri: null }], 'and the classes above it');
+        // Without the classes above it; and a code changed after the choice keeps only the system's facts.
+        const b = await open();
+        choose(b, 'data-element-edit-class-lib', lib.id);
+        await settled(b);
+        choose(b, 'data-element-edit-class-pick', '6');
+        b.state.clsCode = 'QQC';
+        assert.equal(await b.apply(), 1);
+        const op2 = panel.state.changeset.ops[panel.state.changeset.ops.length - 1];
+        assert.deepEqual([op2.code, op2.name, op2.uri, op2.edition, op2.dictionary_uri, 'parents' in op2], ['QQC', 'Innervägg', null, '2.0', 'https://example.org/ko', false], 'the system\'s facts alone');
+        // A class of a system the model does not have: a new system of its name.
+        const c = await open();
+        choose(c, 'data-element-edit-class-lib', lib.id);
+        await settled(c);
+        choose(c, 'data-element-edit-class-pick', '9');
+        assert.deepEqual([c.state.clsSystem, c.state.clsNew, c.state.clsCode], ['*new', 'Annat_system', 'A1'], 'a new system');
+        assert.ok(!c.el.querySelector('[data-element-edit-class-parents]'), 'nothing above it to take');
+      } finally { panel.destroy(); }
+    } finally { ifcOps.editInfoOf = real; await datasets.remove(lib.id); }
   }, 30000);
 
   test('model tools: cleanup', async () => { if (ds) await datasets.remove(ds.id); });

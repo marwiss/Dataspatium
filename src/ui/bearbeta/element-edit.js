@@ -7,14 +7,17 @@
  * get_parameters reads them); its storey, and the material of an element without layers or profiles (assign); its status in IFC's
  * common set; one property from IfcOpenShell's templates for its class, or of a set of one's own (set_properties); a class of a
  * classification system, the model's or a new one, on its type first (set_classification, phase 3 b), and one of its classes taken off
- * it, or off its type when the type gives it (remove_classification, core 1.6.0). Layers come from a wall's or a
- * slab's type and are shown, not edited: another type gives other layers. Python starts when the person opens it, to read the
- * measures, the types, the templates, the storeys, the material and the classes.
+ * it, or off its type when the type gives it (remove_classification, core 1.6.0). A class can be taken from a library, a model of
+ * the workspace whose file has classes (data/class-library), with its system's facts and, when the person asks, the classes above it
+ * (parents, core 1.7.0). The site, the building, a storey and a space, chosen in the table under the view, take a name, properties
+ * and classes but neither a storey nor a material (core 1.6.1). Layers come from a wall's or a slab's type and are shown, not
+ * edited: another type gives other layers. Python starts when the person opens it, to read the measures, the types, the templates,
+ * the storeys, the material and the classes.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/element-edit', ['ui/base', 'ui/basic', 'data/ifc-ops', 'ai/write-tools'], (base, basic, ifcOps, writeTools) => {
+  D.define('ui/bearbeta/element-edit', ['ui/base', 'ui/basic', 'data/ifc-ops', 'data/class-library', 'ai/write-tools'], (base, basic, ifcOps, library, writeTools) => {
     const { h, t, i18n, replace } = base;
     /** The measures edit_element changes per kind of element, as get_parameters reads them. */
     const MEASURES = { wall: ['thickness', 'height'], slab: ['thickness'], opening: ['width', 'height', 'sill', 'offset'], roof: ['pitch', 'overhang'] };
@@ -22,6 +25,8 @@
     const ZERO = new Set(['sill', 'offset', 'overhang']);
     /** Classes whose IsExternal the core sets from the topology when a change set touches them: not offered here, as the AI is told. */
     const TOPOLOGY = /^Ifc(Wall|WallStandardCase|Door|Window|Roof|CurtainWall)$/;
+    /** The project and the spatial structure, which assign neither puts in a storey nor gives a material (core 1.6.1). */
+    const SPATIAL = /^Ifc(Project|ProjectLibrary|Site|Building|BuildingStorey|Space|SpatialZone|ExternalSpatialElement|Facility|FacilityPart|FacilityPartCommon|Bridge|BridgePart|Road|RoadPart|Railway|RailwayPart|MarineFacility|MarinePart)$/i;
     /** The choice of a set of one's own among the templates. */
     const OWN = '*own';
     /** The choice of a new classification system among the model's. */
@@ -38,14 +43,15 @@
      */
     function create(options) {
       const e = options.element;
-      const s = { loading: true, error: '', parameters: null, types: [], templates: [], storeys: [], storeyNow: null, materialNow: null, values: { name: e.namn || '' }, type: '', status: '', storey: '', material: '', category: '', pset: '', prop: '', value: '', ownPset: '', ownProp: '', classes: [], systems: [], typed: null, clsOn: 'type', clsSystem: NEW_SYSTEM, clsNew: '', clsCode: '', clsName: '', clsRemove: '', adding: false, gone: false };
+      const s = { loading: true, error: '', parameters: null, types: [], templates: [], storeys: [], storeyNow: null, materialNow: null, values: { name: e.namn || '' }, type: '', status: '', storey: '', material: '', category: '', pset: '', prop: '', value: '', ownPset: '', ownProp: '', classes: [], systems: [], typed: null, clsOn: 'type', clsSystem: NEW_SYSTEM, clsNew: '', clsCode: '', clsName: '', clsRemove: '', libs: [], lib: '', libTree: null, libLoading: false, libQuery: '', libPick: '', libFacts: null, clsParents: false, adding: false, gone: false };
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-element-edit': String(e.id) });
       const kind = () => (s.parameters && MEASURES[s.parameters.kind] ? s.parameters.kind : '');
       /** The common set of the class with Status, whose values come from its template. */
       const common = () => s.templates.find((x) => /Common$/.test(x.name) && x.properties.some((p) => p.name === 'Status' && p.kind === 'enum')) || null;
       const template = () => s.templates.find((x) => x.name === s.pset) || null;
       /** Whether the material is one IfcMaterial or none, which assign may set; layers, profiles and lists are left to the type. */
-      const materialFree = () => !s.materialNow || s.materialNow.kind === 'material';
+      const spatial = SPATIAL.test(String(e.typ || ''));
+      const materialFree = () => !spatial && (!s.materialNow || s.materialNow.kind === 'material');
       /** The template's properties offered: not Status of the common set (it has its own field), nor IsExternal where the topology sets it. */
       const offered = (tpl) => (tpl ? tpl.properties.filter((p) => !(p.name === 'Status' && tpl === common()) && !(p.name === 'IsExternal' && TOPOLOGY.test(e.typ))) : []);
 
@@ -61,6 +67,7 @@
           if (!s.typed) s.clsOn = 'element';
           if (s.parameters && s.parameters.name) s.values.name = s.parameters.name;
           for (const key of MEASURES[kind()] || []) if (Number.isFinite(Number(s.parameters[key]))) s.values[key] = String(s.parameters[key]);
+          try { s.libs = await library.libraries(options.datasetId); } catch (_err) { s.libs = []; }
         } catch (err) { s.error = String((err && err.message) || err); }
         s.loading = false;
         render();
@@ -81,7 +88,7 @@
         if (s.type) edit.type = Number(s.type);
         if (Object.keys(edit).length) steps.push({ tool: 'edit_element', args: Object.assign({ id: e.id }, edit) });
         const assign = {};
-        if (s.storey && s.storey !== s.storeyNow) assign.storey = s.storey;
+        if (!spatial && s.storey && s.storey !== s.storeyNow) assign.storey = s.storey;
         const material = String(s.material || '').trim(); const was = s.materialNow || {};
         if (materialFree() && material && (material !== String(was.name || '') || s.category !== String(was.category || ''))) {
           assign.material = material;
@@ -111,7 +118,16 @@
         if (code || cls || (!chosen && system)) {
           if (!system || !cls) return { steps: [], error: t('element.edit.err.class') };
           const args = { ids: [s.typed && s.clsOn === 'type' ? s.typed.id : e.id], system, code: code || null, name: cls };
-          if (chosen && chosen.edition) args.edition = String(chosen.edition);
+          // A class from a library brings its system's facts, and its address and the classes above it while it is as it was taken.
+          const facts = s.libFacts && s.libFacts.system === system ? s.libFacts : null;
+          const edition = (chosen && chosen.edition) || (facts && facts.edition);
+          if (edition) args.edition = String(edition);
+          if (facts && facts.source) args.source = facts.source;
+          if (facts && facts.dictionary_uri) args.dictionary_uri = facts.dictionary_uri;
+          if (facts && (facts.code || '') === code && (facts.name || '') === cls) {
+            if (facts.uri) args.uri = facts.uri;
+            if (s.clsParents && facts.parents.length) args.parents = facts.parents;
+          }
           steps.push({ tool: 'set_classification', args });
         }
         return { steps };
@@ -202,6 +218,69 @@
        * model's systems or a new one (named as Praxi does), with its code and name, on the element's type unless the person chooses
        * the element alone. A class without a system cannot be named to the core, so it is not offered to take off.
        */
+      /** A library chosen: its classes read (data/class-library), the earlier choice of a class let go. */
+      function chooseLibrary(id) {
+        s.lib = id; s.libTree = null; s.libPick = ''; s.libFacts = null; s.libQuery = '';
+        if (!id) { render(); return; }
+        s.libLoading = true; render();
+        library.classesOf(id).then((tree) => { if (s.lib === id) s.libTree = tree; }, (err) => { if (s.lib === id) s.error = String((err && err.message) || err); })
+          .finally(() => { if (s.lib !== id || s.gone) return; s.libLoading = false; render(); });
+      }
+      /**
+       * A class of the library chosen: its system (the model's of the same name and a matching edition, or a new one), its code and
+       * its name go into the fields, and its facts are kept for the step. @param {string} id
+       */
+      function pickClass(id) {
+        const c = s.libTree ? s.libTree.classes.find((x) => x.id === id) : null;
+        s.libPick = c ? id : ''; s.libFacts = null;
+        if (c) {
+          const sys = s.libTree.systems[c.system];
+          const at = s.systems.findIndex((x) => x.name === sys.name && !(x.edition && sys.edition && x.edition !== sys.edition));
+          if (at >= 0) s.clsSystem = String(at); else { s.clsSystem = NEW_SYSTEM; s.clsNew = sys.name; }
+          s.clsCode = c.code || ''; s.clsName = c.name || '';
+          s.libFacts = { system: sys.name, edition: sys.edition, source: sys.source, dictionary_uri: sys.uri, code: c.code, name: c.name, uri: c.uri, parents: c.parents };
+        }
+        render();
+      }
+      /** Ur bibliotek: the library, a search in it, the class and whether the classes above it come along. @returns {HTMLElement[]} */
+      function libraryRow() {
+        if (!s.libs.length) return [];
+        const libs = s.libs.map((x) => ({ value: x.id, label: x.current ? t('element.edit.class.lib.current', { name: x.name }) : x.name }));
+        const parts = [basic.select(t('element.edit.class.lib'), [{ value: '', label: '–' }].concat(libs), s.lib, (v) => chooseLibrary(v), { inline: '', title: t('element.edit.class.lib.tip'), 'data-element-edit-class-lib': '' })];
+        const out = [];
+        if (s.lib && s.libLoading) out.push(h('p', { class: 'dm-help dm-xs', 'data-element-edit-class-lib-loading': '', text: t('element.edit.class.lib.loading') }));
+        if (!s.lib || !s.libTree) return [h('div', { class: 'dm-row-wrap' }, parts), ...out];
+        const tree = s.libTree;
+        if (!tree.classes.length) return [h('div', { class: 'dm-row-wrap' }, parts), h('p', { class: 'dm-help dm-xs', 'data-element-edit-class-lib-empty': '', text: t('element.edit.class.lib.empty') })];
+        // The search changes the list of classes in place, so that the field keeps its focus while the person types.
+        const optionsOf = (q) => {
+          const found = library.search(tree, q);
+          const indent = q.trim() ? () => '' : (c) => '\u00a0\u00a0'.repeat(c.depth);
+          const group = tree.systems.length > 1 ? (c) => [tree.systems[c.system].name, tree.systems[c.system].edition].filter(Boolean).join(' ') : () => undefined;
+          return { found, options: [{ value: '', label: '–' }].concat(found.matches.map((c) => ({ value: c.id, label: indent(c) + ([c.code, c.name].filter(Boolean).join(' ')), group: group(c) }))) };
+        };
+        const first = optionsOf(s.libQuery);
+        const countText = (found) => (found.total > found.matches.length ? t('element.edit.class.lib.count', { n: i18n.formatNumber(found.matches.length), total: i18n.formatNumber(found.total) }) : found.total ? '' : t('element.edit.class.lib.none'));
+        const count = h('p', { class: 'dm-help dm-xs', 'data-element-edit-class-lib-count': '', text: countText(first.found) });
+        count.hidden = !countText(first.found);
+        const pick = basic.select(t('element.edit.class.lib.class'), first.options, s.libPick, (v) => pickClass(v), { inline: '', 'data-element-edit-class-pick': '' });
+        const query = /** @type {any} */ (h('dm-input', { label: t('element.edit.class.lib.search'), type: 'search', value: s.libQuery, inline: '', title: t('element.edit.class.lib.search.tip'), 'data-element-edit-class-search': '' }));
+        query.addEventListener('input', () => {
+          s.libQuery = String(query.value || '');
+          const next = optionsOf(s.libQuery);
+          /** @type {any} */ (pick).options = next.options;
+          const words = countText(next.found); count.textContent = words; count.hidden = !words;
+        });
+        parts.push(query, pick);
+        const picked = s.libFacts && s.libFacts.parents.length ? s.libFacts.parents : null;
+        if (picked) {
+          const along = /** @type {any} */ (h('dm-switch', { label: t('element.edit.class.lib.parents', { path: picked.map((p) => p.code || p.name).join(' › ') }), title: t('element.edit.class.lib.parents.tip'), 'data-element-edit-class-parents': '' }));
+          along.checked = s.clsParents;
+          along.addEventListener('change', () => { s.clsParents = !!along.checked; });
+          parts.push(along);
+        }
+        return [h('div', { class: 'dm-row-wrap' }, parts), count];
+      }
       function classRow() {
         const named = (c) => { const x = `${[c.code, c.name].filter(Boolean).join(' ') || '–'} (${[c.system, c.edition].filter(Boolean).join(' ') || '–'})`; return c.from_type ? t('element.edit.class.fromtype', { cls: x }) : x; };
         const line = h('p', { class: 'dm-help dm-xs', 'data-element-edit-classes': String(s.classes.length), text: t('element.edit.class.now', { list: s.classes.map(named).join(' · ') || t('element.edit.class.nothing') }) });
@@ -212,7 +291,7 @@
         if (s.systems.length) parts.push(basic.select(t('model.edit.class.system'), s.systems.map((x, i) => ({ value: String(i), label: [x.name, x.edition].filter(Boolean).join(' ') })).concat([{ value: NEW_SYSTEM, label: t('element.edit.class.new') }]), s.clsSystem, (v) => { s.clsSystem = v; render(); }, { inline: '', 'data-element-edit-class-system': '' }));
         if (s.clsSystem === NEW_SYSTEM) parts.push(textField('clsNew', t(s.systems.length ? 'element.edit.class.new' : 'model.edit.class.system'), { title: t('element.edit.class.system.tip'), 'data-element-edit-class-new': '' }));
         parts.push(textField('clsCode', t('model.edit.class.code'), { 'data-element-edit-class-code': '' }), textField('clsName', t('model.edit.class.name'), { 'data-element-edit-class-name': '' }));
-        return [line, h('div', { class: 'dm-row-wrap' }, parts)];
+        return [line, ...libraryRow(), h('div', { class: 'dm-row-wrap' }, parts)];
       }
       function render() {
         if (s.loading) { replace(el, h('strong', { class: 'dm-small', text: t('element.edit.title') }), h('p', { class: 'dm-help dm-xs', 'data-element-edit-loading': '', text: t('element.edit.loading') })); return; }
@@ -226,7 +305,7 @@
             (k === 'wall' || k === 'slab') && s.types.length ? basic.select(t('element.edit.type'), [{ value: '', label: s.parameters.type ? t('element.edit.type.keep', { name: s.parameters.type }) : t('element.edit.type.none') }].concat(s.types.map((x) => ({ value: String(x.id), label: x.name || `#${x.id}` }))), s.type, (v) => { s.type = v; }, { inline: '', 'data-element-edit-type': '' }) : null,
             c ? basic.select(t('element.edit.status'), [{ value: '', label: t('element.edit.unchanged') }].concat(c.properties.find((p) => p.name === 'Status').values.map((v) => ({ value: v, label: STATUSES.includes(v) ? t('model.edit.props.status.' + v) : v }))), s.status, (v) => { s.status = v; }, { inline: '', 'data-element-edit-status': '' }) : null) : null,
           note ? h('p', { class: 'dm-help dm-xs', 'data-element-edit-note': '', text: note }) : null,
-          ...(s.parameters ? placeRow() : []),
+          ...(s.parameters && !spatial ? placeRow() : []),
           s.parameters ? propertyRow() : null,
           ...(s.parameters ? classRow() : []),
           s.error ? h('p', { class: 'dm-error dm-small', 'data-element-edit-error': '', text: s.error }) : null,
