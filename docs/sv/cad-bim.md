@@ -1042,6 +1042,9 @@ bekräftas en gång till, och *Avvisa* kastar ändringssetet utan att röra mode
 knapparna. Varje ändringsset har ett eget slumpat id, och de nya elementens GlobalId härleds ur det. Förhandsvisningen och
 godkännandet ger därför ett element samma GlobalId, och steget ger samma GlobalId när receptet körs om. Ett ändringsset som
 föreslås till servern får serverns id när servern godkänner det, så där kan GlobalId bli andra än i förhandsvisningen.
+Det ändringssetet skapar får en gemensam ägarhistorik (IfcOwnerHistory) med ändringen *ADDED*, och varje element det ändrar får en
+kopia av sin egen med ändringen *MODIFIED*, samma skapelsedatum och appen och tiden som senaste ändring. Ägaren är en neutral
+användare utan namn och adress (personen "user" hos Dataspatium), aldrig du, så ingen personuppgift kommer in i modellen.
 
 Förhandsvisningen kontrollerar också modellens samband: en öppning utan vägg, en dörr eller ett fönster utan öppning, en byggdel
 utanför våningarna och ett samband utan innehåll räknas som fel, men bara när ändringssetet har orsakat dem; det som redan fanns i

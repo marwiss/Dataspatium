@@ -2551,7 +2551,8 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     report: what was created (with refs), changed and deleted, the schema findings and what the change set broke in the model's
     relationships (new against the base, counted as errors), counts for the log, the changes of
     existing instances in Dataregium's proposal form (`proposal`), `notes` about what an operation could not do in the
-    file's schema (the map conversion in IFC2X3), and the candidate's `topology` (_ifc_topology) on the storeys of the walls the
+    file's schema (the map conversion in IFC2X3), each element the change set made or changed given its own owner history (ADDED
+    or MODIFIED by the app, owned by a neutral user), and the candidate's `topology` (_ifc_topology) on the storeys of the walls the
     change set created, changed or deleted, or {"error"} when it could not be computed, and `steps`: what each step, and the work
     after the steps (step 0), did in IFC (ifc-model-ops's step_log: the classes it made, and the elements it created, changed and
     deleted).
@@ -2567,7 +2568,10 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     os.makedirs(os.path.dirname(out_file), exist_ok=True)
     model = _ifc_keep_ids(in_file, _ifc_open_bytes(os.path.join(os.path.dirname(out_file), "changeset-in.ifc"), data))
     ops = json.loads(changeset_json or "[]")
-    cs = _ChangeSet(model, changeset_id=opts.get("changeset_id") or None)
+    # The change set's own owner history (phase 3 e): what it made ADDED and what it changed MODIFIED, by the app at this time, owned
+    # by a neutral user that names no person (ifc-model-ops's stamp_history), as the app's new models are (_ifc_new_owner).
+    app = {"identifier": "Dataspatium", "name": "Dataspatium", "version": str(_state.get("version") or "0")[:255], "developer": "Dataspatium"}
+    cs = _ChangeSet(model, changeset_id=opts.get("changeset_id") or None, history={"application": app})
     cs.apply(ops)
     _ifc_keep_guard(model)
     findings, errors = cs.findings()

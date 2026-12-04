@@ -265,6 +265,31 @@
     return 'ok';
   }, 900000);
 
+  test('ai edit: Python gives what a change set made and changed an owner history of its own, by the app and owned by a neutral user that names no person (phase 3 e)', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
+    const { meta, guid } = await buildBox();
+    const cs = writeTools.create(meta.id);
+    for (const [name, args] of [['define_type', YV2]]) { const out = writeTools.call(cs, name, args); assert.ok(out.ok, name); }
+    assert.ok(edit(cs, { id: guid['IfcWall Syd'], name: 'Syd 2' }).ok, 'the rename');
+    const res = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
+    assert.equal(res.report.errors, 0, 'no errors: ' + JSON.stringify(res.report.findings));
+    const f = await factsOf(res.bytes, [
+      'def h(x):',
+      '    if x is None: return None',
+      '    p = x.OwningUser.ThePerson',
+      '    return [x.ChangeAction, x.OwningApplication.ApplicationIdentifier, (x.LastModifyingApplication or x.OwningApplication).ApplicationIdentifier, p[0], p.FamilyName, p.GivenName or "", bool(p.Addresses), x.LastModifiedDate is not None, x.CreationDate is not None]',
+      'wall = [w for w in m.by_type("IfcWall") if w.GlobalId == ' + JSON.stringify(guid['IfcWall Syd']) + '][0]',
+      'typ = [t for t in m.by_type("IfcWallType") if t.Name == "YV2"][0]',
+      'other = [w for w in m.by_type("IfcWall") if w.Name == "Norr"][0]',
+      'persons = sorted(set((p[0] or "", p.FamilyName or "", p.GivenName or "") for p in m.by_type("IfcPerson")))',
+      'print(json.dumps({"wall": h(wall.OwnerHistory), "type": h(typ.OwnerHistory), "same": wall.OwnerHistory == other.OwnerHistory, "persons": persons}))']);
+    assert.deepEqual(f.type, ['ADDED', 'Dataspatium', 'Dataspatium', 'user', 'User', '', false, true, true], 'the new type ADDED by the app, owned by the neutral user');
+    assert.deepEqual(f.wall.slice(0, 1).concat(f.wall.slice(2)), ['MODIFIED', 'Dataspatium', 'user', 'User', '', false, true, true], 'the renamed wall MODIFIED, the app the last to change it');
+    assert.equal(f.same, false, 'a wall it did not change keeps its own history');
+    assert.deepEqual(f.persons, [['user', 'User', '']], 'no person but the neutral user in the model');
+    return 'ok';
+  }, 900000);
+
   test('ai edit: Python changes walls, a door, a window, a slab and a roof in place, keeping their GlobalIds, with joins, layers and quantities made anew', async (assert) => {
     if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
     const { meta, guid, facts: was } = await buildBox();

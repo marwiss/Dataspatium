@@ -1077,6 +1077,9 @@ without touching the model. The AI can never save or publish: you do that with t
 from which the new elements' GlobalIds are derived. The preview and the approval therefore give an element the same GlobalId, and
 the step gives the same GlobalIds when the recipe runs again. A change set proposed to the server takes the server's id when the
 server approves it, so there the GlobalIds may differ from the preview's.
+What the change set creates shares one owner history (IfcOwnerHistory) with the change *ADDED*, and each element it changes gets a
+copy of its own with the change *MODIFIED*, the same creation date, and the app and the time as the last change. The owner is a
+neutral user without a name or an address (the person "user" of Dataspatium), never you, so no personal data comes into the model.
 
 The preview also checks the model's relationships: an opening without a wall, a door or window without an opening, an element outside
 the storeys and a relationship with nothing in it count as errors, but only when the change set caused them; what was already in the
