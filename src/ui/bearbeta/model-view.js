@@ -8,11 +8,13 @@
  * drawing together. The whole dataset as an ordinary table is one button away. Under the 3D view is the view bar (dm-view-bar,
  * F146) wired to the camera through viz/model-draw's adapter: pan, dolly, fit to all, turn, choose and clear the choice. The
  * inspector opens an IFC model in FreeCAD or Blender with Bonsai through the bridge, and follows that edit (ui/bearbeta/edit-apps).
+ * *Vy* shows a storey in plan instead of the 3D view (viz/ol-storey, phase 2 a): the axes and outlines of the model or of the
+ * preview's candidate, selection as in 3D, and the modelling tools on that storey.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/model-view', ['ui/base', 'data/datasets', 'data/model', 'viz/model-draw', 'viz/charts', 'ui/bearbeta/party', 'platform/tier', 'ui/view-bar', 'ui/bearbeta/edit-apps', 'ui/kinds/control-plan'], (base, datasets, model, draw, charts, party, tier, viewBar, editApps, controlPlan) => {
+  D.define('ui/bearbeta/model-view', ['ui/base', 'data/datasets', 'data/model', 'viz/model-draw', 'viz/charts', 'ui/bearbeta/party', 'platform/tier', 'ui/view-bar', 'ui/bearbeta/edit-apps', 'ui/kinds/control-plan', 'data/ifc-step', 'viz/ol-storey'], (base, datasets, model, draw, charts, party, tier, viewBar, editApps, controlPlan, ifcStep, olStorey) => {
     const { h, t, i18n, replace } = base;
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
 
@@ -21,7 +23,7 @@
      */
     function create(ctx, options) {
       const { ui, shell, store } = ctx;
-      const s = { id: null, filter: { typ: '', vaning: '', lager: '', search: '' }, selected: null, count: 0, hidden: new Set(), error: '', progress: null, preview: null };
+      const s = { id: null, filter: { typ: '', vaning: '', lager: '', search: '' }, selected: null, count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '' };
       let ds = null; let slots = null; let handle = null; let host = null; let table = null; let seq = 0; let searchTimer = 0;
       let svgEl = null; let box = null; let removeDrag = null; let barEl = null;
       /** The inspector follows the edit of the model in another program (its state, each save taken in or not). */
@@ -38,6 +40,9 @@
         });
       }
       /** The button for the orthographic view, whose state follows the view (the key O changes it too). */ let orthoBtn = null;
+      /** The storey in plan (viz/ol-storey) when *Vy* shows one, its box beside the 3D view's, and the 3D view's own buttons. */
+      let plan = null; let planHost = null; let navEl = null;
+      /** The plan drawn last: a drawing that a later one overtakes stops. */ let planSeq = 0;
       /** The button Visa bara markerade. */ let isolateBtn = null;
       /** The button Snitt and the section panel in the inspector, when open. */ let sectionBtn = null; let sectionEl = null;
       /** The issues panel, when open. */ let issues = null;
@@ -58,22 +63,24 @@
         seq++;
         clearTimeout(searchTimer);
         if (handle) { handle.destroy(); handle = null; }
+        if (plan) { plan.destroy(); plan = null; }
         if (removeDrag) { removeDrag(); removeDrag = null; }
         closeModelTools(); if (issues) { issues.destroy(); issues = null; } if (ai) { ai.destroy(); ai = null; } if (compare) { compare.destroy(); compare = null; }
         if (proposals) { proposals.destroy(); proposals = null; }
         if (unEdit) { unEdit(); unEdit = null; }
-        slots = null; host = null; table = null; svgEl = null; barEl = null;
+        slots = null; host = null; table = null; svgEl = null; barEl = null; planHost = null; navEl = null;
       }
 
       /** @param {any} dataset @param {{center: HTMLElement, right: HTMLElement}} target */
       async function render(dataset, target) {
         // A new drawing of the same model (a store update, a saved table) keeps the camera, its projection and its section.
         if (handle) { if (s.id === dataset.id && !(s.preview && s.preview.bytes)) s.lastView = handle.view(); handle.destroy(); handle = null; }
+        if (plan) { plan.destroy(); plan = null; }
         if (removeDrag) { removeDrag(); removeDrag = null; }
         slots = target;
         const my = ++seq;
         if (!unEdit) unEdit = editApps.subscribe((id) => { if (slots && ds && (id === ds.id || id === '*')) renderInspector(); });
-        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = { typ: '', vaning: '', lager: '', search: '' }; s.selected = null; s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; closeModelTools(); if (issues) { issues.destroy(); issues = null; } if (ai) { ai.destroy(); ai = null; } if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
+        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = { typ: '', vaning: '', lager: '', search: '' }; s.selected = null; s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.plan = ''; closeModelTools(); if (issues) { issues.destroy(); issues = null; } if (ai) { ai.destroy(); ai = null; } if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
         ds = dataset;
         if (!proposals && !isDxf()) proposals = D.require('ui/bearbeta/proposals-card').create(ctx, ds);
         // Hantera asks for the issues of the model; the panel opens with the view.
@@ -134,6 +141,7 @@
         search.value = s.filter.search;
         search.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { s.filter.search = search.value; applyFilter(); }, 300); });
         host = h('div', { class: dxfView ? 'dm-model-host dm-dxf-host' : 'dm-model-host', 'aria-label': t(dxfView ? 'model.view.dxf' : 'model.view.ifc') });
+        planHost = dxfView ? null : h('div', { class: 'dm-model-host dm-model-plan', 'data-model-plan': '', hidden: true });
         // The filtered elements can follow to the other modes.
         const classify = isDxf() ? null : ui.button({ label: t('model.classify'), icon: 'tag', title: t('model.classify.hint'), onClick: () => classifyShown().catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' })) });
         const useBtn = ui.button({ label: t('selection.use'), icon: 'list-checks', title: t('selection.use.hint'), onClick: async () => {
@@ -155,15 +163,16 @@
               isDxf() ? null : ui.button({ label: t('controlplan.new'), icon: 'square-check', title: t('controlplan.new.hint'), 'data-model-control-point': '', onClick: () => newControlPoint().catch((err) => shell.log(String((err && err.message) || err), 'error')) }),
               selects, search,
               // Both views fit from their view bar.
-              ui.button({ label: t('model.zoom.marked'), icon: 'circle-dot', 'icon-only': true, title: t('model.zoom.marked.hint'), 'data-model-zoom-marked': '', onClick: () => { if (handle) handle.fit(handle.marked()); else if (!zoomDxfTo(s.selected)) fitAll(); } }),
+              ui.button({ label: t('model.zoom.marked'), icon: 'circle-dot', 'icon-only': true, title: t('model.zoom.marked.hint'), 'data-model-zoom-marked': '', onClick: () => { if (plan) plan.fit(s.selected ? [s.selected] : []); else if (handle) handle.fit(handle.marked()); else if (!zoomDxfTo(s.selected)) fitAll(); } }),
               isDxf() ? null : (isolateBtn = ui.button({ label: t('model.isolate'), icon: 'eye', 'icon-only': true, title: t('model.isolate.hint'), 'data-model-isolate': '', onClick: () => toggleIsolate().catch((err) => shell.log(String((err && err.message) || err), 'error')) })),
               isDxf() ? null : (sectionBtn = ui.button({ label: t('model.section'), icon: 'layers', 'icon-only': true, title: t('model.section.hint'), 'data-model-section': '', onClick: toggleSection })),
-              isDxf() ? null : navSelect(),
+              isDxf() ? null : (navEl = navSelect()),
+              isDxf() ? null : viewSelect(),
               isDxf() ? null : (orthoBtn = ui.button({ label: t('model.ortho'), icon: 'square', 'icon-only': true, title: t('model.ortho.hint'), 'data-model-ortho': '', onClick: () => { if (handle) handle.setProjection(handle.projection() === 'orthographic' ? 'perspective' : 'orthographic'); } })),
               ui.button({ label: t('viz.save.as.chart'), icon: 'chart-column', title: t('model.chart.save.hint'), onClick: saveChart }),
               options.onActions && !isDxf() ? ui.button({ label: t('bearbeta.actions'), icon: 'sparkles', title: t('model.actions.hint'), 'data-model-actions': '', onClick: () => options.onActions() }) : null,
               ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('model.table.hint'), onClick: options.onTable })] }),
-          body: h('div', { class: 'dm-model-layout dm-center-fill' }, h('div', { class: 'dm-model-pane', 'data-model-pane': '' }, host, barEl), h('div', { class: 'dm-table-wrap dm-model-table-wrap' }, table)) }));
+          body: h('div', { class: 'dm-model-layout dm-center-fill' }, h('div', { class: 'dm-model-pane', 'data-model-pane': '' }, host, planHost, barEl), h('div', { class: 'dm-table-wrap dm-model-table-wrap' }, table)) }));
         renderInspector();
         fillTable();
         if (dxfView) await drawDxf(my); else await drawIfc(my);
@@ -243,7 +252,9 @@
           if (modelTools || !slots || !ds) return;
           if (!ai) ai = D.require('ui/bearbeta/ai-panel').create(ctx, { datasetId: ds.id, preview: setPreview, bounds: boundsOf, pictures: picturesOf, mode: 'change' });
           else if (ai.state && ai.state.mode !== 'change' && ai.state.mode !== 'build') ai.setMode('change');
-          modelTools = D.require('ui/bearbeta/model-tools').create({ handle: () => handle, storeys: () => facts().storeys || [], add: (name, args) => (ai ? ai.add(name, args) : { error: t('model.edit.noai') }) });
+          modelTools = D.require('ui/bearbeta/model-tools').create({ handle: () => plan || handle, storeys: () => facts().storeys || [], add: (name, args) => (ai ? ai.add(name, args) : { error: t('model.edit.noai') }),
+            onStorey: (name) => { if (s.plan && name !== s.plan) showPlan(name); } });
+          if (s.plan) modelTools.setStorey(s.plan);
           modelTools.attach();
           renderInspector();
         }).catch((err) => ctx.shell.partFailed(err));
@@ -296,6 +307,69 @@
           }
         });
         return sel;
+      }
+      /** Vy: the model in 3D, or one of its storeys in plan. */
+      function viewSelect() {
+        const sel = /** @type {any} */ (h('dm-select', { 'aria-label': t('model.plan.view'), inline: true, title: t('model.plan.view.hint'), 'data-model-view': '' }));
+        sel.options = [{ value: '', label: t('model.plan.3d') }].concat((facts().storeys || []).filter((x) => x && x.name).map((x) => ({ value: x.name, label: x.name })));
+        sel.value = s.plan;
+        sel.addEventListener('change', () => showPlan(sel.value));
+        return sel;
+      }
+      /** Shows a storey in plan, or the 3D view again (''); the modelling tools follow to the view shown. @param {string} name */
+      function showPlan(name) {
+        s.plan = name || '';
+        const sel = slots && slots.center.querySelector('[data-model-view]');
+        if (sel && /** @type {any} */ (sel).value !== s.plan) /** @type {any} */ (sel).value = s.plan;
+        if (!s.plan) { planSeq++; closePlan(); return Promise.resolve(); }
+        return quietly(drawPlan(seq));
+      }
+      /** Back to the 3D view: the plan goes, the 3D view's own buttons and its bar come back, and the tools work in 3D again. */
+      function closePlan() {
+        if (modelTools) modelTools.finish();
+        if (plan) { plan.destroy(); plan = null; }
+        if (planHost) { replace(planHost); planHost.hidden = true; }
+        is3d(true);
+        if (modelTools) modelTools.attach();
+      }
+      /** Whether the 3D view shows: its box, its bar and the buttons that only it answers. @param {boolean} on */
+      function is3d(on) {
+        if (host) host.hidden = !on;
+        if (barEl) barEl.hidden = !on;
+        for (const el of [isolateBtn, sectionBtn, orthoBtn, navEl]) if (el) el.toggleAttribute('disabled', !on);
+      }
+      /**
+       * Draws the storey chosen in *Vy* in plan, from the preview's candidate when one is shown, else from the model's file: the axes
+       * and outlines data/ifc-step reads, in the storey's own plane. A storey without them says so.
+       * @param {number} my
+       */
+      async function drawPlan(my) {
+        if (!planHost || !s.plan) return;
+        const mine = ++planSeq;
+        const stale = () => my !== seq || mine !== planSeq || !planHost || !s.plan;
+        if (modelTools) modelTools.finish();
+        if (plan) { plan.destroy(); plan = null; }
+        planHost.hidden = false;
+        is3d(false);
+        replace(planHost, h('div', { class: 'dm-stack-sm dm-model-loading' }, h('dm-progress', { indeterminate: true, label: t('model.plan.loading') })));
+        const bytes = s.preview && s.preview.bytes ? s.preview.bytes : ((await model.original(ds.id)) || {}).bytes;
+        if (stale()) return;
+        if (!bytes) { replace(planHost, h('p', { class: 'dm-error dm-small', text: t('model.err.nofile') })); return; }
+        const read = await ifcStep.plan(bytes);
+        if (stale()) return;
+        const storey = (read.storeys || []).find((x) => x.name === s.plan) || null;
+        const unread = storey ? Object.values(storey.unread || {}).reduce((a, n) => a + Number(n || 0), 0) : 0;
+        if (!storey || !((storey.axes || []).length || (storey.outlines || []).length)) {
+          replace(planHost, h('p', { class: 'dm-help dm-small dm-model-plan-empty', 'data-model-plan-empty': '', text: t('model.plan.empty', { name: s.plan }) }));
+        } else {
+          const mapEl = h('div', { class: 'dm-model-plan-map', 'aria-label': t('model.plan.canvas', { name: storey.name }) });
+          replace(planHost, mapEl, unread ? h('p', { class: 'dm-help dm-xs dm-model-plan-note', 'data-model-plan-unread': '', text: t('model.plan.unread', { n: unread }) }) : null);
+          const view = await olStorey.create(mapEl, storey, { onSelect: (id) => selectElement(id, 'plan') });
+          if (stale() || s.plan !== storey.name) { view.destroy(); return; }
+          plan = view;
+          if (s.selected) plan.select([s.selected]);
+        }
+        if (modelTools) { modelTools.setStorey(s.plan); modelTools.attach(); }
       }
       function toggleSection() {
         s.sectionOpen = !s.sectionOpen;
@@ -419,11 +493,12 @@
       // ---- selection ------------------------------------------------------------------------------------------
       async function selectElement(id, from) {
         s.selected = id;
-        if (handle && from !== 'draw') handle.select(id ? [id] : [], { fit: from === 'table' && !!id });
+        if (handle && from !== 'draw') handle.select(id ? [id] : [], { fit: from === 'table' && !!id && !plan });
+        if (plan && from !== 'plan') { plan.select(id ? [id] : []); if (from === 'table' && id && plan.drawn().has(id)) plan.fit([id]); }
         if (barEl) barEl.sync();
         if (svgEl) markDxf(id);
         if (svgEl && from === 'table' && id) zoomDxfTo(id);
-        if (from === 'draw' && id && table) {
+        if ((from === 'draw' || from === 'plan') && id && table) {
           const engine = (await datasets.ensureOpen(ds.id)).engine;
           const where = whereSql();
           const res = await engine.exec(`select count(*) from data${where ? where + ' and' : ' where'} id < ${Number(id)}`);
@@ -501,6 +576,8 @@
           replace(host, h('p', { class: 'dm-error dm-small', text: s.error }));
           shell.log(s.error, 'error');
         }
+        // The storey in plan is drawn anew with the 3D view: after a new version, or from the preview's candidate.
+        if (s.plan && my === seq && planHost) await drawPlan(my);
       }
 
       // ---- DXF ------------------------------------------------------------------------------------------------

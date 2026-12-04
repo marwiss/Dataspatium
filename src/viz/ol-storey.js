@@ -7,7 +7,8 @@
  * coordinates as viz/model-draw gives them. A click goes to the tool as in the 3D view, so the same tools model in plan.
  *
  * The ray of a point of the plan comes straight down through the storey's plane, so the tools find the point where the click was.
- * A corner is a point of the element's axis or outline (in plan, not the body's vertices).
+ * A corner is a point of the element's axis or outline (in plan, not the body's vertices). `snapNear` gives the tools more to snap
+ * to in plan (phase 2 c): the ends, crossings and middles of the axes and outlines, the foot of a perpendicular and a point on a line.
  */
 (function () {
   'use strict';
@@ -69,9 +70,16 @@
       const view = new ol.View({ projection, center: [0, 0], resolution: 0.05, constrainResolution: false, enableRotation: false });
       const map = new ol.Map({ target: el, view, layers, controls: [], interactions: ol.interaction.defaults.defaults({ keyboard: false, altShiftDragRotate: false, pinchRotate: false }) });
       /** @type {any} */ (el)._dmMap = map;
-      function fit() {
-        const ext = ol.extent.createEmpty();
-        for (const src of [outlines, axes]) if (src.getFeatures().length) ol.extent.extend(ext, src.getExtent());
+      /** Fits the view to the elements given, or to the whole storey when none of them is drawn in it. @param {Array<number>} [ids] */
+      function fit(ids) {
+        const only = ids && ids.length ? new Set(ids) : null;
+        const extentOf = (wanted) => {
+          const ext = ol.extent.createEmpty();
+          for (const src of [outlines, axes]) for (const ft of src.getFeatures()) if (!wanted || wanted.has(ft.get('dmId'))) ol.extent.extend(ext, ft.getGeometry().getExtent());
+          return ext;
+        };
+        let ext = only ? extentOf(only) : ol.extent.createEmpty();
+        if (ol.extent.isEmpty(ext)) ext = extentOf(null);
         if (!ol.extent.isEmpty(ext)) view.fit(ol.extent.buffer(ext, 1), { size: map.getSize(), padding: [16, 16, 16, 16] });
         map.renderSync();
       }
@@ -116,6 +124,55 @@
         }
         return out ? toWorld(frame, out, p[2] !== undefined ? p[2] - frame.origin[2] : 0) : null;
       }
+      /**
+       * Where a point snaps to the axes and outlines near it (phase 2 c): an end of an axis or a corner of an outline, where two of
+       * their lines cross, the middle of a line, the foot of the perpendicular from `from` and, last, the nearest point on a line;
+       * the first of these kinds within reach, the nearest of that kind. Points in the model's own coordinates.
+       * @param {number[]} p @param {number} reach metres @param {number[]|null} [from]
+       * @returns {{at: number[], kind: 'end'|'cross'|'mid'|'perp'|'on'}|null}
+       */
+      function snapNear(p, reach, from) {
+        const q = toPlan(frame, p);
+        const f = from ? toPlan(frame, from) : null;
+        const box = [q[0] - reach, q[1] - reach, q[0] + reach, q[1] + reach];
+        /** The lines near the point: every segment of an axis or an outline's ring. */
+        const lines = [];
+        for (const src of [axes, outlines]) {
+          for (const ft of src.getFeaturesInExtent(box)) {
+            const g = ft.getGeometry();
+            const parts = g.getType() === 'Polygon' ? g.getCoordinates() : [g.getCoordinates()];
+            for (const pts of parts) for (let i = 0; i + 1 < pts.length; i++) lines.push([pts[i], pts[i + 1]]);
+          }
+        }
+        const RANK = { end: 0, cross: 1, mid: 2, perp: 3, on: 4 };
+        let best = null;
+        const offer = (at, kind) => {
+          const d = Math.hypot(at[0] - q[0], at[1] - q[1]);
+          if (d > reach) return;
+          if (!best || RANK[kind] < RANK[best.kind] || (RANK[kind] === RANK[best.kind] && d < best.d)) best = { at, kind, d };
+        };
+        /** The parameter along a→b of the point nearest c, not clamped. */
+        const along = (a, b, c) => { const dx = b[0] - a[0]; const dy = b[1] - a[1]; const l2 = dx * dx + dy * dy; return l2 ? ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / l2 : 0; };
+        const at = (a, b, k) => [a[0] + k * (b[0] - a[0]), a[1] + k * (b[1] - a[1])];
+        const near = lines.filter(([a, b]) => { const k = Math.min(1, Math.max(0, along(a, b, q))); const c = at(a, b, k); return Math.hypot(c[0] - q[0], c[1] - q[1]) <= reach; });
+        for (const [a, b] of near) {
+          offer(a, 'end'); offer(b, 'end');
+          offer(at(a, b, 0.5), 'mid');
+          if (f) { const k = along(a, b, f); if (k >= 0 && k <= 1) offer(at(a, b, k), 'perp'); }
+          offer(at(a, b, Math.min(1, Math.max(0, along(a, b, q)))), 'on');
+        }
+        for (let i = 0; i < near.length; i++) {
+          for (let j = i + 1; j < near.length; j++) {
+            const [a, b] = near[i]; const [c, d] = near[j];
+            const den = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0]);
+            if (Math.abs(den) < 1e-12) continue;
+            const k = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / den;
+            const m = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / den;
+            if (k >= -1e-9 && k <= 1 + 1e-9 && m >= -1e-9 && m <= 1 + 1e-9) offer(at(a, b, k), 'cross');
+          }
+        }
+        return best ? { at: toWorld(frame, best.at, p[2] !== undefined ? p[2] - frame.origin[2] : 0), kind: best.kind } : null;
+      }
       /** The tools' sketch, in the model's own coordinates, drawn in plan. @param {{lines?: number[][][], handles?: number[][]}|null} sk */
       function setSketch(sk) {
         sketch.clear();
@@ -128,8 +185,13 @@
       function select(ids) { chosen.clear(); for (const id of ids || []) chosen.add(id); outlines.changed(); axes.changed(); }
       /** Where a point of the storey's plane is on the element, in pixels (tests, exact input). @param {number[]} q */
       const pixelOf = (q) => { map.renderSync(); return map.getPixelFromCoordinate(q); };
-      function destroy() { el.removeEventListener('keydown', onKey); map.setTarget(null); }
-      return { map, frame, rayIfc, pickAt, cornerNear, setSketch, setTool, select, fit, pixelOf, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
+      /** The elements drawn in the plan, by id. */
+      const drawn = () => new Set(axes.getFeatures().concat(outlines.getFeatures()).map((ft) => ft.get('dmId')));
+      function destroy() { el.removeEventListener('keydown', onKey); map.setTarget(null); delete /** @type {any} */ (el)._dmStorey; }
+      const api = { map, frame, name: storey.name, rayIfc, pickAt, cornerNear, snapNear, setSketch, setTool, select, fit, pixelOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
+      // The handle stays on the element, for the tests and the view that holds it.
+      /** @type {any} */ (el)._dmStorey = api;
+      return api;
     }
     return { create, toPlan, toWorld };
   });

@@ -1125,6 +1125,18 @@ Ett klick fäster mot punkter som redan satts ut och mot hörn på elementet und
 läge och vridning ur modellen; en modell som importerats före den här versionen får punkterna på våningens höjd utan förskjutning tills
 den importeras igen. Förhandsvisningen kräver appens Python, som för AI:ns ändringar.
 
+### Våningen i plan
+
+*Vy* i modellens verktygsrad visar modellen i 3D eller en våning i plan. Planen visar väggarnas axlar och elementens konturer i
+våningens eget plan, i meter, ur modellens egna representationer (Axis, FootPrint och profilen hos en extruderad kropp); ett element
+som saknar dem räknas under planen. När en ändring förhandsvisas visar planen förhandsvisningens modell. Ett klick väljer elementet
+som i 3D, och tabellen och inspektören följer med. Verktygen under *Modellera* arbetar då i planen på den våning som visas: ett klick
+är en punkt i våningens plan, och väljs en annan våning bland verktygen följer planen med. I planen fäster ett klick också mot
+axlarna och konturerna inom 25 cm, i den här ordningen: en ändpunkt eller ett hörn, en skärning mellan två linjer, en mittpunkt,
+foten av en vinkelrät linje från förra punkten och sist närmaste punkt på en linje. Med Skift gäller bara de tre första, annars låses
+vinkeln. Raden under verktygen säger vad punkten fäste mot. *Rörelse*, *Snitt*, *Visa bara markerade* och den ortografiska vyn gäller
+3D-vyn och är avstängda i planen.
+
 ## Rätt IFC-klass
 
 I IFC är klassen den första klassificeringen: den mest specifika klassen med sin PredefinedType, ObjectType bara när PredefinedType är

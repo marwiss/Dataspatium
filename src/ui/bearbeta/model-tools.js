@@ -1,9 +1,10 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Modelling with the mouse in the 3D view of an IFC model (AD, B-107): create walls, move an element by a handle and delete one, with
- * snapping to the grid, to the corners of the elements under the pointer and to the points already drawn, and Shift to keep a
- * line at a multiple of 45°. Every click becomes a step of the same change set the AI fills (ai/write-tools: create_wall,
+ * Modelling with the mouse in the 3D view of an IFC model (AD, B-107), or on a storey in plan (viz/ol-storey, phase 2 a): create
+ * walls, move an element by a handle and delete one, with snapping to the grid, to the points already drawn, to the corners of the
+ * element under the pointer in 3D and in plan to the ends, crossings and middles of the axes and outlines, the foot of a
+ * perpendicular and a point on a line (phase 2 c), and Shift to keep a line at a multiple of 45°. Every click becomes a step of the same change set the AI fills (ai/write-tools: create_wall,
  * transform_elements, delete_elements), shown, previewed, approved or proposed in the panel Ändra med AI, so a change made by hand
  * and one made by the AI are the same thing in the model, in the recipe and on the server.
  *
@@ -50,16 +51,25 @@
     }
     const round = (v, step) => Math.round(v / step) * step;
     const tidy = (v) => Math.round(v * 1e6) / 1e6;
+    /** The order the targets of the plan view win in (viz/ol-storey `snapNear`): an end, a crossing, a middle, a foot, on a line. */
+    const RANK = { end: 0, cross: 1, mid: 2, perp: 3, on: 4 };
+    /** The targets that win over the 45° Shift keeps: the points themselves, not the points found along a line. */
+    const FIRM = new Set(['end', 'cross', 'mid']);
     /**
-     * Where a point of a storey's plane snaps: to a point near it (drawn, or a corner of an element), else, with `from` and
-     * `ortho`, along a multiple of 45° from `from` at a length on the grid, else to the grid.
-     * @param {number[]} q @param {{grid: number, points?: number[][], from?: number[]|null, ortho?: boolean}} o
-     * @returns {{at: number[], kind: 'point'|'angle'|'grid'}}
+     * Where a point of a storey's plane snaps: to a point near it (drawn, or a corner of an element), else to a target the plan
+     * gives (an end, a crossing, a middle, the foot of a perpendicular, a point on a line; with Shift only the first three), else,
+     * with `from` and `ortho`, along a multiple of 45° from `from` at a length on the grid, else to the grid.
+     * @param {number[]} q @param {{grid: number, points?: number[][], targets?: Array<{at: number[], kind: string}>, from?: number[]|null, ortho?: boolean}} o
+     * @returns {{at: number[], kind: string}}
      */
     function snap(q, o) {
       let best = REACH * REACH; let near = null;
       for (const p of o.points || []) { const d = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2; if (d <= best) { best = d; near = p; } }
       if (near) return { at: [tidy(near[0]), tidy(near[1])], kind: 'point' };
+      const dist = (p) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+      const targets = (o.targets || []).filter((x) => x && RANK[x.kind] !== undefined && dist(x.at) <= REACH && (!(o.from && o.ortho) || FIRM.has(x.kind)))
+        .sort((a, b) => RANK[a.kind] - RANK[b.kind] || dist(a.at) - dist(b.at));
+      if (targets.length) return { at: [tidy(targets[0].at[0]), tidy(targets[0].at[1])], kind: targets[0].kind };
       const grid = o.grid > 0 ? o.grid : 0.1;
       if (o.from && o.ortho) {
         const dx = q[0] - o.from[0]; const dy = q[1] - o.from[1];
@@ -72,12 +82,12 @@
 
     /**
      * The modelling tools for one model view, in a bar over the AI panel.
-     * @param {{handle: () => any, storeys: () => any[], add: (name: string, args: any) => any, onChange?: () => void}} options
-     *   handle: the 3D view's handle now (viz/model-draw), storeys: the model's storeys, add: puts a step in the change set and
-     *   answers write-tools' result
+     * @param {{handle: () => any, storeys: () => any[], add: (name: string, args: any) => any, onChange?: () => void, onStorey?: (name: string) => void}} options
+     *   handle: the view's handle now (viz/model-draw in 3D, viz/ol-storey in plan), storeys: the model's storeys, add: puts a step in
+     *   the change set and answers write-tools' result, onStorey: the storey chosen in the bar (the plan view follows it)
      */
     function create(options) {
-      const s = { tool: '', storey: '', grid: 0.1, thickness: 0.2, height: 3, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
+      const s = { tool: '', storey: '', grid: 0.1, snapped: '', thickness: 0.2, height: 3, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
       const el = h('div', { class: 'dm-stack-sm', 'data-model-tools': '' });
       const storeys = () => (options.storeys() || []).filter((x) => x && x.name);
       const storey = () => storeys().find((x) => x.name === s.storey) || storeys()[0] || null;
@@ -91,12 +101,29 @@
         const hit = onPlane(view.rayIfc(x, y), f.origin[2]);
         if (!hit) return null;
         const points = s.drawn.concat(s.chain);
-        // The corner of the element under the pointer counts as a point to snap to.
-        const id = view.pickAt ? view.pickAt(x, y) : null;
-        const corner = id && view.cornerNear ? view.cornerNear(id, hit, REACH) : null;
-        if (corner) points.push(toStorey(f, corner));
         const from = s.tool === 'wall' ? s.chain[s.chain.length - 1] || null : s.tool === 'move' ? s.base : null;
-        return snap(toStorey(f, hit), { grid: s.grid, points, from, ortho: !!(ev && ev.shiftKey) }).at;
+        const targets = [];
+        if (view.snapNear) {
+          // In plan: the ends, crossings and middles of the axes and outlines near the pointer, a foot from the last point, a line.
+          const near = view.snapNear(hit, REACH, from ? fromStorey(f, from) : null);
+          if (near) targets.push({ at: toStorey(f, near.at), kind: near.kind });
+        } else {
+          // In 3D: the corner of the element under the pointer counts as a point to snap to.
+          const id = view.pickAt ? view.pickAt(x, y) : null;
+          const corner = id && view.cornerNear ? view.cornerNear(id, hit, REACH) : null;
+          if (corner) points.push(toStorey(f, corner));
+        }
+        const out = snap(toStorey(f, hit), { grid: s.grid, points, targets, from, ortho: !!(ev && ev.shiftKey) });
+        showSnap(out.kind);
+        return out.at;
+      }
+      /** What the last point snapped to, under the tools while one is chosen. @param {string} kind */
+      function showSnap(kind) {
+        s.snapped = kind || '';
+        const line = el.querySelector('[data-model-tools-snap]');
+        if (!line) return;
+        line.setAttribute('data-model-tools-snap', s.snapped);
+        line.textContent = s.snapped ? t('model.edit.snap.' + s.snapped) : '';
       }
       /** The sketch over the model: the chain of walls, the line to the pointer and the handles. */
       function drawSketch() {
@@ -167,7 +194,7 @@
       /** Ends the chain of walls, or lets go of the element to move; the tool stays chosen. */
       function finish() {
         if (s.chain.length) s.drawn.push(s.chain[s.chain.length - 1]);
-        s.chain = []; s.picked = null; s.base = null; s.hover = null;
+        s.chain = []; s.picked = null; s.base = null; s.hover = null; s.snapped = '';
         const view = options.handle();
         if (view && view.setSketch) view.setSketch(null);
         render();
@@ -197,18 +224,21 @@
             TOOLS.map((name) => basic.button({ label: t('model.edit.tool.' + name), icon: name === 'wall' ? 'ruler' : name === 'move' ? 'arrow-right-left' : 'trash-2', size: 'sm', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, onClick: () => use(name) })),
             s.chain.length || s.picked !== null ? basic.button({ label: t('model.edit.finish'), icon: 'check', size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', onClick: finish }) : null),
           list.length ? h('div', { class: 'dm-row-wrap' },
-            basic.select(t('model.edit.storey'), list.map((x) => ({ value: x.name, label: x.name })), s.storey, (v) => { finish(); s.storey = v; render(); }, { inline: '', 'data-model-tools-storey': '' }),
+            basic.select(t('model.edit.storey'), list.map((x) => ({ value: x.name, label: x.name })), s.storey, (v) => { finish(); s.storey = v; render(); if (options.onStorey) options.onStorey(v); }, { inline: '', 'data-model-tools-storey': '' }),
             basic.select(t('model.edit.grid'), GRIDS.map((g) => ({ value: String(g), label: i18n.formatNumber(g) + ' m' })), String(s.grid), (v) => { s.grid = Number(v) || 0.1; }, { inline: '', 'data-model-tools-grid': '' }),
             s.tool === 'wall' ? num(t('model.edit.thickness'), s.thickness, { 'data-model-tools-thickness': '' }, (v) => { s.thickness = v; }) : null,
             s.tool === 'wall' ? num(t('model.edit.height'), s.height, { 'data-model-tools-height': '' }, (v) => { s.height = v; }) : null) : h('p', { class: 'dm-help dm-xs', text: t('model.edit.nostorey') }),
           h('p', { class: 'dm-help dm-xs', 'data-model-tools-hint': s.tool || 'none', text: t(hint) }),
+          s.tool === 'wall' || s.tool === 'move' ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-snap': s.snapped, text: s.snapped ? t('model.edit.snap.' + s.snapped) : '' }) : null,
           s.error ? h('p', { class: 'dm-error dm-small', 'data-model-tools-error': '', text: s.error }) : null);
       }
+      /** Models on the storey given (the one the plan view shows); the chain drawn on another storey ends. @param {string} name */
+      function setStorey(name) { if (!name || name === s.storey) return; finish(); s.storey = name; render(); }
       function destroy() { const view = options.handle(); if (view && view.setTool) view.setTool(null); }
       render();
-      return { el, state: s, use, finish, attach, destroy, tool, render };
+      return { el, state: s, use, finish, attach, destroy, tool, render, setStorey };
     }
 
-    return { create, snap, onPlane, frameOf, toStorey, fromStorey, TOOLS, REACH };
+    return { create, snap, onPlane, frameOf, toStorey, fromStorey, TOOLS, REACH, RANK };
   });
 })();

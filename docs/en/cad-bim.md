@@ -1163,6 +1163,18 @@ A click snaps to points already placed and to corners of the element under the p
 storey's place and rotation from the model; a model imported before this version gets its points at the storey's height without an offset
 until it is imported again. The preview needs the app's Python, as for the AI's changes.
 
+### The storey in plan
+
+*View* in the model's toolbar shows the model in 3D or a storey in plan. The plan shows the walls' axes and the elements' outlines in
+the storey's own plane, in metres, from the model's own representations (Axis, FootPrint and the profile of an extruded body); an
+element without them is counted under the plan. While a change is previewed, the plan shows the preview's model. A click chooses the
+element as in 3D, and the table and the inspector follow. The tools under *Model* then work in the plan on the storey shown: a click
+is a point in the storey's plane, and choosing another storey among the tools takes the plan along. In the plan a click also snaps to
+the axes and outlines within 25 cm, in this order: an end or a corner, a crossing of two lines, a middle, the foot of a perpendicular
+from the last point and last the nearest point on a line. With Shift only the first three count, otherwise the angle is kept. The
+line under the tools says what the point snapped to. *Movement*, *Section*, *Show only marked* and the orthographic view belong to
+the 3D view and are turned off in the plan.
+
 ## The right IFC class
 
 In IFC the class is the first classification: the most specific class with its PredefinedType, an ObjectType only when the

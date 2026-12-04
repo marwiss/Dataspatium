@@ -3,14 +3,26 @@
 /**
  * Tests for a storey in plan (spike for phase 2 a, B-106; data/ifc-step `plan`, viz/ol-storey): the axes and outlines read from
  * the STEP text in the storey's own plane (a polyline, a trimmed line, an indexed polycurve as a footprint, a body extruded from a
- * closed profile), and the modelling tools (ui/bearbeta/model-tools) making walls in the plan through the same handle as the 3D
- * view, snapping to the end of an axis.
+ * closed profile), the modelling tools (ui/bearbeta/model-tools) making walls in the plan through the same handle as the 3D
+ * view, snapping to the end of an axis, and *Vy* in Bearbeta's model view (phase 2 a) showing a storey in plan, choosing in it
+ * and modelling on it.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
   const { test } = D.require('tests/harness');
   const step = D.require('data/ifc-step');
+  const fixtures = D.require('tests/fixtures/ifc');
+  const importer = D.require('io/import');
+  const datasets = D.require('data/datasets');
+  const draw = D.require('viz/model-draw');
+  const t = D.require('ui/i18n').t;
+  const created = [];
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function waitFor(fn, timeoutMs = 5000, label = 'condition') {
+    const t0 = performance.now();
+    for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label); await wait(40); }
+  }
 
   const guid = (n) => ('0Plan' + String(n).padStart(17, '0'));
   /**
@@ -89,4 +101,106 @@
       assert.equal(view.tool(), null, 'choosing the tool again gives the clicks back');
     } finally { bar.destroy(); view.destroy(); el.remove(); }
   }, 30000);
+
+  test('storey plan: a point snaps to an end, a crossing, a middle, a foot and a line, in that order, and Shift keeps only the first three (phase 2 c)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const olStorey = D.require('viz/ol-storey');
+    const tools = D.require('ui/bearbeta/model-tools');
+    // Two axes on a storey at 2 m: A from (0, 0) to (4, 0), B across it from (3, -1) to (3, 1).
+    const storey = { name: 'Plan 1', elevation: 2, frame: { origin: [0, 0, 2], angle: 0 }, outlines: [],
+      axes: [{ id: 1, type: 'IfcWall', name: 'A', pts: [[0, 0], [4, 0]] }, { id: 2, type: 'IfcWall', name: 'B', pts: [[3, -1], [3, 1]] }] };
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:400px';
+    document.body.appendChild(el);
+    const view = await olStorey.create(el, storey);
+    try {
+      const at = (q) => view.toWorld(q);
+      const snapped = (q, from) => { const s = view.snapNear(at(q), tools.REACH, from ? at(from) : null); return s ? [s.kind, view.toPlan(s.at).map((v) => Math.round(v * 1000) / 1000)] : null; };
+      assert.deepEqual(snapped([3.96, 0.05]), ['end', [4, 0]], 'the end of A');
+      assert.deepEqual(snapped([3.05, 0.05]), ['cross', [3, 0]], 'where B crosses A, before B\'s middle at the same point');
+      assert.deepEqual(snapped([1.95, 0.1]), ['mid', [2, 0]], 'the middle of A');
+      assert.deepEqual(snapped([1.04, 0.1], [1, 2]), ['perp', [1, 0]], 'the foot of the perpendicular from the last point');
+      assert.deepEqual(snapped([1.04, 0.1]), ['on', [1.04, 0]], 'without one, the nearest point on A');
+      assert.equal(snapped([1, 1]), null, 'nothing within reach');
+      assert.equal(view.toWorld([0, 0])[2], 2, 'points at the storey\'s height');
+      // The tools take the target before the grid; with Shift a point on a line gives way to the 45°, an end does not.
+      assert.deepEqual(tools.snap([1.04, 0.1], { grid: 0.5, targets: [{ at: [1.04, 0], kind: 'on' }] }), { at: [1.04, 0], kind: 'on' });
+      assert.deepEqual(tools.snap([1.04, 0.1], { grid: 0.5, from: [0, 2], ortho: true, targets: [{ at: [1.04, 0], kind: 'on' }] }).kind, 'angle');
+      assert.deepEqual(tools.snap([3.96, 0.05], { grid: 0.5, from: [0, 2], ortho: true, targets: [{ at: [4, 0], kind: 'end' }] }), { at: [4, 0], kind: 'end' });
+      assert.deepEqual(tools.snap([3.96, 0.05], { grid: 0.5, targets: [{ at: [3.9, 0], kind: 'on' }, { at: [4, 0], kind: 'end' }] }).kind, 'end', 'the rank, not the order given');
+      // The bar names what the point snapped to.
+      const bar = tools.create({ handle: () => view, storeys: () => [storey], add: () => ({}) });
+      document.body.appendChild(bar.el);
+      try {
+        bar.use('wall');
+        bar.tool.move(...view.pixelOf([1.95, 0.1]), {});
+        const line = bar.el.querySelector('[data-model-tools-snap]');
+        assert.equal(line.getAttribute('data-model-tools-snap'), 'mid');
+        assert.equal(line.textContent, D.require('ui/i18n').t('model.edit.snap.mid'));
+      } finally { bar.destroy(); bar.el.remove(); }
+    } finally { view.destroy(); el.remove(); }
+  }, 30000);
+
+  test('storey plan: Vy in Bearbeta shows a storey in plan, chooses in it, models on it with the tools and goes back to 3D', async (assert) => {
+    const root = document.createElement('div');
+    root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;';
+    document.body.appendChild(root);
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root);
+      // Two walls of 4 × 0.2 m on each storey, centred at x = 0 and x = 5 m (tests/fixtures/ifc-fixture.js).
+      const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Planvyhuset');
+      created.push(meta.id);
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 5000, 'dataset in the store');
+      shell.store.set({ selectedId: meta.id });
+      shell.activate('bearbeta');
+      const sel = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-view]'), 30000, 'the select Vy'));
+      assert.deepEqual(sel.options.map((o) => o.label), [t('model.plan.3d'), 'Plan 1', 'Plan 2'], '3D and the storeys');
+      await waitFor(() => root.querySelector('.dm-model-host .dm-model-canvas'), 30000, 'the 3D view');
+      sel.value = 'Plan 1';
+      sel.dispatchEvent(new Event('change'));
+      const mapEl = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-plan] .dm-model-plan-map'), 30000, 'the plan'));
+      const view = await waitFor(() => mapEl._dmStorey, 10000, 'the plan drawn');
+      assert.equal(view.name, 'Plan 1');
+      const box3d = /** @type {HTMLElement} */ (root.querySelector('.dm-model-pane > .dm-model-host:not(.dm-model-plan)'));
+      assert.ok(box3d.hidden, 'the 3D view gives way');
+      for (const name of ['[data-model-isolate]', '[data-model-section]', '[data-model-ortho]', '[data-model-nav]']) assert.ok(root.querySelector(name).hasAttribute('disabled'), name + ' is off in plan');
+      assert.equal(view.drawn().size, 3, 'two walls and the slab on Plan 1');
+      // A click in the outline of Vägg 1.2 chooses it, and its row in the table.
+      const at = view.pixelOf([5, 0]);
+      const wall = view.pickAt(at[0], at[1]);
+      assert.ok(wall, 'the wall is under the click');
+      view.map.dispatchEvent({ type: 'click', pixel: at, originalEvent: {} });
+      await waitFor(() => { const row = root.querySelector('.dm-model-table [aria-selected="true"]'); return row && row.textContent.includes('Vägg 1.2'); }, 8000, 'the row of the wall chosen');
+      // Modellera works in the plan: two clicks are a wall on Plan 1, in the storey's plane on the grid.
+      root.querySelector('[data-model-tools-toggle]').querySelector('button').click();
+      const wallTool = await waitFor(() => root.querySelector('[data-model-tool="wall"]'), 30000, 'the modelling tools');
+      assert.equal(/** @type {any} */ (root.querySelector('[data-model-tools-storey]')).value, 'Plan 1', 'the tools model on the storey shown');
+      wallTool.querySelector('button').click();
+      const tool = await waitFor(() => view.tool(), 3000, 'the plan gives its clicks to the tool');
+      tool.click(...view.pixelOf([0.02, 3.01]), {});
+      tool.click(...view.pixelOf([4.01, 2.98]), {});
+      const steps = await waitFor(() => { const li = root.querySelectorAll('[data-ai-changes] li'); return li.length ? li : null; }, 5000, 'the step in the change set');
+      assert.equal(steps.length, 1, 'one wall from two clicks');
+      const text = steps[0].textContent;
+      assert.ok(text.includes('Plan 1') && text.includes('(0, 3)') && text.includes('(4, 3)'), 'from (0, 3) to (4, 3) on Plan 1: ' + text);
+      // Back to 3D: the plan goes, the 3D view and its buttons come back.
+      sel.value = '';
+      sel.dispatchEvent(new Event('change'));
+      await waitFor(() => !box3d.hidden, 3000, 'the 3D view back');
+      assert.ok(root.querySelector('[data-model-plan]').hidden, 'the plan is gone');
+      assert.ok(!mapEl._dmStorey, 'and its map with it');
+      assert.ok(!root.querySelector('[data-model-isolate]').hasAttribute('disabled'), 'the 3D buttons answer again');
+      return 'ok';
+    } finally {
+      root.remove();
+      draw.clearCache();
+    }
+  }, 120000);
+
+  test('storey plan: cleanup', async () => {
+    for (const id of created) await datasets.remove(id).catch(() => {});
+    created.length = 0;
+    return 'ok';
+  });
 })();
