@@ -556,8 +556,10 @@ byggnaden (klimatdeklarationens sex skikt) och fraktion. Ingen klassifikation l�
 
 **2 b. Farliga ämnen.** Bara det en egenskap i modellen säger: en egenskap vars namn eller uppsättning gäller farliga ämnen eller
 farligt avfall (till exempel Pset_EnvironmentalImpactValues.HazardousWaste, eller en egen uppsättning med asbest eller PCB) och vars
-värde säger ja, på byggdelen, typen eller materialet. Appen gissar aldrig. Anger modellen inga farliga ämnen säger verktyget det,
-och en inventering av farliga ämnen behövs ändå.
+värde säger ja, på byggdelen, typen eller materialet. IFC 4.3:s uppsättning för risker, Pset_Risk, räknas när RiskType anger ett
+ämne (asbest, bly, kemiska ämnen, farligt damm, kvartsdamm eller annat i materialet), så som fältet *Farligt ämne* i *Ändra* skriver
+det; NatureOfRisk står då i samma rad. Risker i arbetet, till exempel fall, räknas inte. Appen gissar aldrig. Anger modellen inga
+farliga ämnen säger verktyget det, och en inventering av farliga ämnen behövs ändå.
 
 **Alla byggdelar och material** är raderna bakom summorna: mängden, materialets kategori, tjockleken, fraktionen med regeln,
 skiktet, densiteten och massan.
@@ -1183,6 +1185,10 @@ lämnar som det är ändras inte.
   typen, så som IFC föreskriver, och andra skikt får elementet genom en annan *Typ*. Profiler och andra materialuppsättningar visas
   också och ändras genom typen.
 - **Status** (ny, befintlig, rivs eller tillfällig) i klassens gemensamma uppsättning, till exempel Pset_WallCommon.
+- **Farligt ämne** (asbest, bly, kemiskt ämne som PCB, farligt damm, kvartsdamm eller annat i materialet) med **Vad och var**, till
+  exempel *PCB i fogmassan runt fönstren*, på elementet eller på typen. Ämnet skrivs som RiskType och texten som NatureOfRisk i
+  Pset_Risk, IFC:s uppsättning för risker (`set_properties`), och materialinventeringen läser dem. Fältet finns bara där
+  IfcOpenShells mallar erbjuder Pset_Risk för klassen, det vill säga i IFC 4.3; i IFC4 gäller uppsättningen bara processer.
 - **Uppsättning**, **Egenskap** och **Värde**: en egenskap ur IfcOpenShells mallar för klassen, med ja eller nej, ett av mallens
   värden, ett tal utan enhet eller en text, eller i en *Egen uppsättning* med eget namn, till exempel `SE-ACME-42_Akustik`
   (`set_properties`). IsExternal på väggar, dörrar, fönster och tak erbjuds inte, eftersom appen sätter den ur topologin.

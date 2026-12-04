@@ -86,15 +86,22 @@
     const HAZARD_WORDS = ['hazard', 'farlig', 'svhc', 'asbest', 'pcb', 'toxic', 'giftig', 'dangerous'];
     /** Names that hold such a word but say something else: NonHazardousWaste, FireHazardFactor. */
     const NOT_HAZARD = /^(non|fire)/i;
+    /**
+     * Pset_Risk's RiskType values that name a hazardous substance or hazard (IFC 4.3), which Ändra's Farligt ämne writes (F197 b);
+     * its other values (FALL, NOISE_EFFECTS …) are risks of the work, not of the material.
+     */
+    const RISK_TYPES = new Set(['HAZARD', 'ASBESTOSEFFECTS', 'LEADEFFECTS', 'CHEMICALEFFECTS', 'MATERIALEFFECTS', 'HAZARDOUSDUST', 'SILICADUST', 'WOODDUST']);
     const NO = new Set(['', 'false', 'f', '.f.', 'no', 'nej', 'nei', 'ei', 'none', 'ingen', 'inga', 'inget', 'ingenting', '0', '-', 'n/a', 'na']);
     /**
      * Whether a property says the element holds a hazardous substance or gives hazardous waste: its set or its name names such a
-     * thing (or it is Pset_Risk and its value does), and its value says yes (true, a number above zero, a text that is not a no).
+     * thing (or it is Pset_Risk and its value does: a RiskType of a substance, or a text naming one), and its value says yes (true, a
+     * number above zero, a text that is not a no).
      * @param {string} set @param {string} name @param {any} value
      */
     function saysHazard(set, name, value) {
       const named = HAZARD_WORDS.some((w) => (String(set || '') + ' ' + String(name || '')).toLowerCase().includes(w)) && !NOT_HAZARD.test(String(name || ''));
-      const risk = String(set || '') === 'Pset_Risk' && /hazard|asbest|dust|farlig/i.test(String(value === null || value === undefined ? '' : value));
+      const text = String(value === null || value === undefined ? '' : value).trim();
+      const risk = String(set || '') === 'Pset_Risk' && (text.toUpperCase().split(/\s*,\s*/).some((v) => RISK_TYPES.has(v)) || /dust/i.test(text) || HAZARD_WORDS.some((w) => text.toLowerCase().includes(w)));
       if (!named && !risk) return false;
       if (value === true) return true;
       if (value === false || value === null || value === undefined) return false;
@@ -298,9 +305,19 @@
         l.push({ set, name, value: String(value), source: source === 'objekt' ? 'objekt' : 'typ' });
         hazards.set(eid, l);
       }
+      // Pset_Risk's NatureOfRisk tells what and where the substance of its RiskType is: one row, the type and its text.
+      for (const [eid, set, name, value, , source] of await exec(id, "select id, uppsattning, namn, varde, tal, kalla from _properties where uppsattning = 'Pset_Risk' and namn = 'NatureOfRisk'")) {
+        const nature = String(value === null || value === undefined ? '' : value).trim();
+        const l = hazards.get(eid);
+        const from = source === 'objekt' ? 'objekt' : 'typ';
+        const kind = l && nature ? l.find((x) => x.set === set && x.name === 'RiskType' && x.source === from) : null;
+        if (!kind) continue;
+        kind.value = `${kind.value} – ${nature}`;
+        hazards.set(eid, l.filter((x) => !(x.set === set && x.name === name && x.source === from)));
+      }
       return Object.assign(data, { products, hazards });
     }
 
-    return { FRACTIONS, STEMS, HAZARD_WORDS, PRODUCT_FIELDS, fractionOf, saysHazard, gtinCheck, materialFacts, build, summarize, fractionTable, layerTable, elementTable, reuseTable, hazardTable, gather };
+    return { FRACTIONS, STEMS, HAZARD_WORDS, RISK_TYPES, PRODUCT_FIELDS, fractionOf, saysHazard, gtinCheck, materialFacts, build, summarize, fractionTable, layerTable, elementTable, reuseTable, hazardTable, gather };
   });
 })();

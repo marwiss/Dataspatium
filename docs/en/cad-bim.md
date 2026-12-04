@@ -575,8 +575,10 @@ six layers) and fraction. No classification is read.
 
 **2 b. Hazardous substances.** Only what a property in the model says: a property whose name or set is about hazardous substances or
 hazardous waste (for instance Pset_EnvironmentalImpactValues.HazardousWaste, or an own set with asbestos or PCB) and whose value
-says yes, on the element, the type or the material. The app never guesses. When the model names no hazardous substances the tool
-says so, and an inventory of hazardous substances is still needed.
+says yes, on the element, the type or the material. IFC 4.3's set for risks, Pset_Risk, counts when RiskType names a substance
+(asbestos, lead, chemicals, hazardous dust, silica dust or other in the material), as the field *Hazardous substance* in *Change*
+writes it; NatureOfRisk then goes in the same row. Risks of the work, such as a fall, do not count. The app never guesses. When the
+model names no hazardous substances the tool says so, and an inventory of hazardous substances is still needed.
 
 **All elements and materials** are the rows behind the sums: the quantity, the material's category, the thickness, the fraction with
 its rule, the layer, the density and the mass.
@@ -1223,6 +1225,11 @@ leave as it is does not change.
   type, as IFC prescribes, and the element gets other layers through another *Type*. Profiles and other material sets are shown too
   and change through the type.
 - **Status** (new, existing, demolish or temporary) in the class's common set, such as Pset_WallCommon.
+- **Hazardous substance** (asbestos, lead, a chemical such as PCB, hazardous dust, silica dust or other in the material) with **What
+  and where**, for example *PCB in the sealant around the windows*, on the element or on the type. The substance is written as
+  RiskType and the text as NatureOfRisk in Pset_Risk, IFC's set for risks (`set_properties`), and the material inventory reads
+  them. The field is there only where IfcOpenShell's templates offer Pset_Risk for the class, that is in IFC 4.3; in IFC4 the set
+  applies to processes only.
 - **Property set**, **Property** and **Value**: a property of IfcOpenShell's templates for the class, with yes or no, one of the
   template's values, a number without its unit or a text, or in *A set of your own* with a name of your own, such as
   `SE-ACME-42_Acoustics` (`set_properties`). IsExternal on walls, doors, windows and roofs is not offered, since the app sets it from

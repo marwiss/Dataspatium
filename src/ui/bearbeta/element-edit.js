@@ -5,7 +5,8 @@
  * a), as the modelling tools and the AI make them. Its name; a wall's thickness, height and type, a slab's thickness and type, a door's,
  * a window's or an opening's width, height, sill and offset along its wall, and a roof's pitch and overhang (edit_element, as
  * get_parameters reads them); its storey, and the material of an element without layers or profiles (assign); its status in IFC's
- * common set; one property from IfcOpenShell's templates for its class, or of a set of one's own (set_properties); a class of a
+ * common set; a hazardous substance in Pset_Risk (RiskType and NatureOfRisk) on it or its type, where the templates offer the set, that
+ * is in IFC 4.3 (F197 b); one property from IfcOpenShell's templates for its class, or of a set of one's own (set_properties); a class of a
  * classification system, the model's or a new one, on its type first (set_classification, phase 3 b), and one of its classes taken off
  * it, or off its type when the type gives it (remove_classification, core 1.6.0). A class can be taken from a library, a model of
  * the workspace whose file has classes (data/class-library), with its system's facts and, when the person asks, the classes above it
@@ -33,6 +34,8 @@
     const NEW_SYSTEM = '*new';
     /** The statuses the app names in words (the modelling tools' Egenskaper); a template's others are shown as IFC writes them. */
     const STATUSES = ['NEW', 'EXISTING', 'DEMOLISH', 'TEMPORARY'];
+    /** Pset_Risk's RiskType values for a substance in the material (IFC 4.3), offered as Farligt ämne where the template has them (F197 b). */
+    const SUBSTANCES = ['ASBESTOSEFFECTS', 'LEADEFFECTS', 'CHEMICALEFFECTS', 'HAZARDOUSDUST', 'SILICADUST', 'MATERIALEFFECTS'];
     const numberOf = (v) => { const x = String(v === null || v === undefined ? '' : v).replace(/[\s  ]/g, '').replace(',', '.'); return x && /^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(x) ? Number(x) : NaN; };
     const near = (a, b) => Math.abs(Number(a) - Number(b)) < 1e-9;
 
@@ -43,12 +46,15 @@
      */
     function create(options) {
       const e = options.element;
-      const s = { loading: true, error: '', parameters: null, types: [], templates: [], storeys: [], storeyNow: null, materialNow: null, values: { name: e.namn || '' }, type: '', status: '', storey: '', material: '', category: '', pset: '', prop: '', value: '', ownPset: '', ownProp: '', classes: [], systems: [], typed: null, clsOn: 'type', clsSystem: NEW_SYSTEM, clsNew: '', clsCode: '', clsName: '', clsRemove: '', libs: [], lib: '', libTree: null, libLoading: false, libQuery: '', libPick: '', libFacts: null, clsParents: false, adding: false, gone: false };
+      const s = { loading: true, error: '', parameters: null, types: [], templates: [], storeys: [], storeyNow: null, materialNow: null, values: { name: e.namn || '' }, type: '', status: '', hazard: '', hazardText: '', hazardOn: 'element', storey: '', material: '', category: '', pset: '', prop: '', value: '', ownPset: '', ownProp: '', classes: [], systems: [], typed: null, clsOn: 'type', clsSystem: NEW_SYSTEM, clsNew: '', clsCode: '', clsName: '', clsRemove: '', libs: [], lib: '', libTree: null, libLoading: false, libQuery: '', libPick: '', libFacts: null, clsParents: false, adding: false, gone: false };
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-element-edit': String(e.id) });
       const kind = () => (s.parameters && MEASURES[s.parameters.kind] ? s.parameters.kind : '');
       /** The common set of the class with Status, whose values come from its template. */
       const common = () => s.templates.find((x) => /Common$/.test(x.name) && x.properties.some((p) => p.name === 'Status' && p.kind === 'enum')) || null;
       const template = () => s.templates.find((x) => x.name === s.pset) || null;
+      /** Pset_Risk where the templates offer it for the class with RiskType as a choice (IFC 4.3, not IFC4), and its substances. */
+      const risk = () => s.templates.find((x) => x.name === 'Pset_Risk' && x.properties.some((p) => p.name === 'RiskType' && p.kind === 'enum')) || null;
+      const substances = (r) => { const p = r ? r.properties.find((x) => x.name === 'RiskType') : null; return p ? SUBSTANCES.filter((v) => (p.values || []).includes(v)) : []; };
       /** Whether the material is one IfcMaterial or none, which assign may set; layers, profiles and lists are left to the type. */
       const spatial = SPATIAL.test(String(e.typ || ''));
       const materialFree = () => !spatial && (!s.materialNow || s.materialNow.kind === 'material');
@@ -97,6 +103,13 @@
         if (Object.keys(assign).length) steps.push({ tool: 'assign', args: Object.assign({ ids: [e.id] }, assign) });
         const c = common();
         if (s.status && c) steps.push({ tool: 'set_properties', args: { ids: [e.id], pset: c.name, properties: [{ name: 'Status', value: s.status }] } });
+        // A hazardous substance: RiskType names it, NatureOfRisk tells where it is; on the element or its type.
+        const r = risk(); const nature = String(s.hazardText || '').trim();
+        if (r && s.hazard && substances(r).includes(s.hazard)) {
+          const props = [{ name: 'RiskType', value: s.hazard }];
+          if (nature && r.properties.some((p) => p.name === 'NatureOfRisk')) props.push({ name: 'NatureOfRisk', value: nature });
+          steps.push({ tool: 'set_properties', args: { ids: [s.typed && s.hazardOn === 'type' ? s.typed.id : e.id], pset: r.name, properties: props } });
+        } else if (r && nature) return { steps: [], error: t('element.edit.err.hazard') };
         const own = s.pset === OWN;
         const pset = own ? s.ownPset.trim() : s.pset;
         const prop = own ? s.ownProp.trim() : s.prop;
@@ -281,6 +294,15 @@
         }
         return [h('div', { class: 'dm-row-wrap' }, parts), count];
       }
+      /** Farligt ämne: the substance, what it is and where, and the element or its type; only where the templates offer Pset_Risk. */
+      function hazardRow() {
+        const r = risk(); const offer = substances(r);
+        if (!offer.length) return null;
+        const parts = [basic.select(t('element.edit.hazard'), [{ value: '', label: t('element.edit.unchanged') }].concat(offer.map((v) => ({ value: v, label: t('element.edit.hazard.' + v) }))), s.hazard, (v) => { s.hazard = v; }, { inline: '', title: t('element.edit.hazard.tip'), 'data-element-edit-hazard': '' })];
+        if (r && r.properties.some((p) => p.name === 'NatureOfRisk')) parts.push(textField('hazardText', t('element.edit.hazard.text'), { title: t('element.edit.hazard.text.tip'), 'data-element-edit-hazard-text': '' }));
+        if (s.typed) parts.push(basic.select(t('element.edit.hazard.on'), [{ value: 'element', label: t('element.edit.class.on.element') }, { value: 'type', label: t('element.edit.class.on.type', { name: s.typed.name || s.typed.ifc_class }) }], s.hazardOn, (v) => { s.hazardOn = v; }, { inline: '', title: t('element.edit.hazard.on.tip'), 'data-element-edit-hazard-on': '' }));
+        return h('div', { class: 'dm-row-wrap' }, parts);
+      }
       function classRow() {
         const named = (c) => { const x = `${[c.code, c.name].filter(Boolean).join(' ') || '–'} (${[c.system, c.edition].filter(Boolean).join(' ') || '–'})`; return c.from_type ? t('element.edit.class.fromtype', { cls: x }) : x; };
         const line = h('p', { class: 'dm-help dm-xs', 'data-element-edit-classes': String(s.classes.length), text: t('element.edit.class.now', { list: s.classes.map(named).join(' · ') || t('element.edit.class.nothing') }) });
@@ -305,6 +327,7 @@
             (k === 'wall' || k === 'slab') && s.types.length ? basic.select(t('element.edit.type'), [{ value: '', label: s.parameters.type ? t('element.edit.type.keep', { name: s.parameters.type }) : t('element.edit.type.none') }].concat(s.types.map((x) => ({ value: String(x.id), label: x.name || `#${x.id}` }))), s.type, (v) => { s.type = v; }, { inline: '', 'data-element-edit-type': '' }) : null,
             c ? basic.select(t('element.edit.status'), [{ value: '', label: t('element.edit.unchanged') }].concat(c.properties.find((p) => p.name === 'Status').values.map((v) => ({ value: v, label: STATUSES.includes(v) ? t('model.edit.props.status.' + v) : v }))), s.status, (v) => { s.status = v; }, { inline: '', 'data-element-edit-status': '' }) : null) : null,
           note ? h('p', { class: 'dm-help dm-xs', 'data-element-edit-note': '', text: note }) : null,
+          s.parameters ? hazardRow() : null,
           ...(s.parameters && !spatial ? placeRow() : []),
           s.parameters ? propertyRow() : null,
           ...(s.parameters ? classRow() : []),

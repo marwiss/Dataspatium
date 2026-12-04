@@ -62,6 +62,8 @@
     const associate = (on, mat) => add(`IFCRELASSOCIATESMATERIAL('${G()}',$,$,$,(#${on}),#${mat})`);
     const typed = (on, type) => add(`IFCRELDEFINESBYTYPE('${G()}',$,$,$,(#${on}),#${type})`);
     const label = (v) => `IFCLABEL('${v}')`; const ident = (v) => `IFCIDENTIFIER('${v}')`;
+    /** Pset_Risk as Ändra writes it in IFC 4.3: RiskType from its enumeration, NatureOfRisk as a label. */
+    const risk = (type, nature) => add(`IFCPROPERTYSET('${G()}',$,'Pset_Risk',$,(#${add(`IFCPROPERTYENUMERATEDVALUE('RiskType',$,(${label(type)}),$)`)},${props([['NatureOfRisk', label(step(nature))]])}))`);
     const maker = (gtin, model) => pset('Pset_ManufacturerTypeInformation', [['GlobalTradeItemNumber', ident(gtin)], ['Manufacturer', label('Provtillverkaren')], ['ModelLabel', label(model)]]);
 
     const betong = material('Betong', 'concrete');
@@ -98,15 +100,18 @@
     const tiles = el('IFCCOVERING', 'Golvplattor', null, '.FLOORING.');
     associate(tiles, material('Klinker', null));
     defines(tiles, pset('Farliga ämnen', [['Asbest', label('Ja')]]));
-    // A steel column with a type and its weight in the file.
+    // A steel column with a type and its weight in the file; its type is painted with lead (Pset_Risk, F197 b).
     const column = el('IFCCOLUMN', 'Pelare', box(200, 200, 3000), '.COLUMN.');
-    typed(column, add(`IFCCOLUMNTYPE('${G()}',$,'HEB 200',$,$,$,$,$,$,.COLUMN.)`));
+    typed(column, add(`IFCCOLUMNTYPE('${G()}',$,'HEB 200',$,$,(#${risk('LEADEFFECTS', 'Bly i rostskyddsfärgen')}),$,$,$,.COLUMN.)`));
     associate(column, material('Konstruktionsstål', 'steel'));
     defines(column, add(`IFCELEMENTQUANTITY('${G()}',$,'Qto_ColumnBaseQuantities',$,$,(#${add("IFCQUANTITYWEIGHT('NetWeight',$,$,300.,$)")}))`));
     // A pump with its product, and an element of no material.
     const pump = el('IFCPUMP', 'Pump 1', null, '.CIRCULATOR.');
     typed(pump, add(`IFCPUMPTYPE('${G()}',$,'Cirkulationspump',$,$,(#${maker('96385074', 'Pump 25')}),$,$,$,.CIRCULATOR.)`));
     const proxy = el('IFCBUILDINGELEMENTPROXY', 'Okänd', null, '.NOTDEFINED.');
+    // Its PCB as Ändra writes it, and a risk of the work that is no substance.
+    defines(proxy, risk('CHEMICALEFFECTS', 'PCB i fogmassan'));
+    defines(pump, risk('FALL', 'Fall från stegen'));
     const all = [outer, inner, door, windowEl, slab, tiles, column, pump, proxy];
     add(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${G()}',$,$,$,(${all.map((x) => '#' + x).join(',')}),#${storey})`);
     const head = ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [DesignTransferView]'),'2;1');",
@@ -151,8 +156,9 @@
     const says = ([set, name, value]) => inventory.saysHazard(set, name, value);
     assert.deepEqual([['Farliga ämnen', 'Bly', 'Ja'], ['X', 'Asbest', 'Nej'], ['X', 'ContainsHazardousSubstances', false], ['Pset_EnvironmentalImpactValues', 'HazardousWaste', 0.2],
       ['Pset_EnvironmentalImpactValues', 'HazardousWaste', 0], ['Pset_EnvironmentalImpactValues', 'NonHazardousWaste', 5], ['Pset_Risk', 'RiskType', 'HAZARD'], ['Pset_Risk', 'RiskName', 'Fall'],
-      ['Pset_MaterialCombustion', 'FireHazardFactor', 3], ['Pset_WallCommon', 'FireRating', 'EI60']].map(says),
-    [true, false, false, true, false, false, true, false, false, false]);
+      ['Pset_MaterialCombustion', 'FireHazardFactor', 3], ['Pset_WallCommon', 'FireRating', 'EI60'],
+      ['Pset_Risk', 'RiskType', 'LEADEFFECTS'], ['Pset_Risk', 'RiskType', 'FALL, CHEMICALEFFECTS'], ['Pset_Risk', 'RiskType', 'FALL'], ['Pset_Risk', 'NatureOfRisk', 'PCB i fogmassan']].map(says),
+    [true, false, false, true, false, false, true, false, false, false, true, true, false, true]);
     const facts = inventory.materialFacts([[1, 'Pset_MaterialCommon', 'MassDensity', 2400], [2, 'Farliga ämnen', 'PCB', true], [3, 'X', 'Asbest', 'Nej'], [4, 'Pset_MaterialCommon', 'MassDensity', 0]]);
     assert.deepEqual([Array.from(facts.density.entries()), Array.from(facts.hazards.keys())], [[[1, 2400]], [2]], 'a density above zero, a hazard that says yes');
     return 'ok';
@@ -198,7 +204,10 @@
 
     const hazards = inventory.hazardTable(built.elements, built.rows, data.hazards);
     const h = hazards.rows.map((r) => [r[3], r[6] + '.' + r[7], r[8]]);
-    assert.deepEqual(h.sort(), [['Fönster', 'Farliga ämnen.PCB', 'true'], ['Golvplattor', 'Farliga ämnen.Asbest', 'Ja'], ['Platta', 'Pset_EnvironmentalImpactValues.HazardousWaste', '0.2']], 'only what the model says: ' + JSON.stringify(h));
+    assert.deepEqual(h.sort(), [['Fönster', 'Farliga ämnen.PCB', 'true'], ['Golvplattor', 'Farliga ämnen.Asbest', 'Ja'], ['Okänd', 'Pset_Risk.RiskType', 'CHEMICALEFFECTS – PCB i fogmassan'],
+      ['Pelare', 'Pset_Risk.RiskType', 'LEADEFFECTS – Bly i rostskyddsfärgen'], ['Platta', 'Pset_EnvironmentalImpactValues.HazardousWaste', '0.2']],
+    'only what the model says, a RiskType with its NatureOfRisk in one row and not a risk of the work: ' + JSON.stringify(h));
+    assert.equal(hazards.rows.find((r) => r[3] === 'Pelare')[5], t('inventory.source.typ'), 'the column\'s from its type');
     const elements = inventory.elementTable(built.rows);
     assert.ok(['fraktion', 'regel', 'skikt', 'densitet', 'massa_kg', 'farliga_amnen'].every((c) => elements.columns.some((x) => x.name === c)) && elements.rows.length === built.rows.length);
     return 'ok';
@@ -256,7 +265,7 @@
       shell.store.set({ selectedId: meta.id, openModelTool: { datasetId: meta.id, tool: 'inventory' } });
       shell.activate('analysera');
       const reuse = await waitFor(() => root.querySelector('[data-inventory-result="reuse"]'), 30000, 'the reusable products');
-      assert.ok(reuse.textContent.includes(t('inventory.note.basis')) && reuse.textContent.includes(t('inventory.note.hazards', { n: 3 })), 'the basis and the hazards: ' + reuse.textContent);
+      assert.ok(reuse.textContent.includes(t('inventory.note.basis')) && reuse.textContent.includes(t('inventory.note.hazards', { n: 5 })), 'the basis and the hazards: ' + reuse.textContent);
       const view = (v) => { const el = /** @type {any} */ (root.querySelector('[data-inventory-view]')); el.value = v; el.dispatchEvent(new Event('change')); };
       view('fractions');
       const fractions = await waitFor(() => root.querySelector('[data-inventory-result="fractions"]'), 10000, 'the fractions');

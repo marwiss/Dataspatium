@@ -444,6 +444,7 @@
       assert.deepEqual(fields, ['name', 'thickness', 'height'], 'a wall\'s name, thickness and height');
       assert.equal(/** @type {any} */ (ed.el.querySelector('[data-element-edit-field="thickness"]')).value, '0.2', 'as get_parameters read them');
       assert.ok(ed.el.querySelector('[data-element-edit-type]') && ed.el.querySelector('[data-element-edit-status]'), 'the model\'s wall types and the common set\'s statuses');
+      assert.ok(!ed.el.querySelector('[data-element-edit-hazard]'), 'no Farligt ämne where the templates have no Pset_Risk (IFC4)');
       assert.equal(await ed.apply(), 0, 'nothing given, nothing added');
       assert.equal(ed.state.error, t('element.edit.err.none'));
       // The template's properties, without Status (its own field) and IsExternal (the topology's on a wall).
@@ -474,6 +475,50 @@
       ed3.state.values.height = ''; ed3.state.pset = '*own'; ed3.state.ownPset = 'SE-Prov-1_Akustik'; ed3.state.ownProp = 'Ljudklass'; ed3.state.value = '40';
       assert.equal(await ed3.apply(), 1);
       assert.deepEqual(panel.state.changeset.ops[3].properties, { Ljudklass: 40 });
+    } finally { ifcOps.editInfoOf = real; panel.destroy(); }
+  }, 30000);
+
+  test('Ändra in the inspector: Farligt ämne writes Pset_Risk\'s RiskType and NatureOfRisk on the element or its type, where the templates offer the set (F197 b)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const t = D.require('ui/i18n').t;
+    const ifcOps = D.require('data/ifc-ops');
+    const edit = D.require('ui/bearbeta/element-edit');
+    const own = ds || await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Ritad modell');
+    ds = own;
+    const handle = await datasets.ensureOpen(own.id);
+    const wallId = Number((await handle.engine.exec("select id from data where typ like 'IfcWall%' order by id limit 1"))[0].values[0][0]);
+    // Python is stubbed: a wall of a type, with IFC 4.3's Pset_Risk among its templates (RiskType's values in part).
+    const real = ifcOps.editInfoOf;
+    const info = { parameters: { id: wallId, kind: 'wall', name: 'Vägg 1.1', thickness: 0.22, height: 2.7, type: 'YV1' }, types: [], storeys: [], storey: null, material: null, classes: [], systems: [],
+      typed: { id: 501, name: 'YV1', ifc_class: 'IfcWallType' },
+      templates: [{ name: 'Pset_Risk', properties: [{ name: 'RiskName', kind: 'text' }, { name: 'RiskType', kind: 'enum', values: ['ASBESTOSEFFECTS', 'CHEMICALEFFECTS', 'FALL', 'HAZARD', 'LEADEFFECTS', 'OTHER'] }, { name: 'NatureOfRisk', kind: 'text' }] }] };
+    ifcOps.editInfoOf = async () => JSON.parse(JSON.stringify(info));
+    const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: () => {} } }, { datasetId: own.id, mode: 'change', preview: () => {} });
+    const settled = (ed) => new Promise((resolve) => { const tick = () => (ed.state.loading ? setTimeout(tick, 20) : resolve(ed)); tick(); });
+    const open = () => settled(edit.create({ datasetId: own.id, element: { id: wallId, typ: 'IfcWall', namn: 'Vägg 1.1' }, add: (name, args) => panel.add(name, args), onDone: () => {} }));
+    const last = () => panel.state.changeset.ops[panel.state.changeset.ops.length - 1];
+    try {
+      const a = await open();
+      const kind = /** @type {any} */ (a.el.querySelector('[data-element-edit-hazard]'));
+      assert.deepEqual(kind.options.map((o) => o.value), ['', 'ASBESTOSEFFECTS', 'LEADEFFECTS', 'CHEMICALEFFECTS'], 'the substances the template has, in the app\'s order; not the risks of the work');
+      assert.ok(kind.options[1].label === t('element.edit.hazard.ASBESTOSEFFECTS'), 'named in words');
+      assert.ok(a.el.querySelector('[data-element-edit-hazard-text]'), 'with NatureOfRisk');
+      const on = /** @type {any} */ (a.el.querySelector('[data-element-edit-hazard-on]'));
+      assert.deepEqual([on.options.map((o) => o.value), on.value], [['element', 'type'], 'element'], 'on the element first');
+      a.state.hazardText = 'PCB i fogmassan';
+      assert.equal(await a.apply(), 0, 'a text without a substance is refused');
+      assert.equal(a.state.error, t('element.edit.err.hazard'));
+      a.state.hazard = 'CHEMICALEFFECTS';
+      assert.equal(await a.apply(), 1, 'one step');
+      assert.deepEqual([last().tool, last().ids, last().pset, last().properties], ['set_properties', [wallId], 'Pset_Risk', { RiskType: 'CHEMICALEFFECTS', NatureOfRisk: 'PCB i fogmassan' }], 'RiskType and NatureOfRisk on the element');
+      const b = await open();
+      b.state.hazard = 'ASBESTOSEFFECTS'; b.state.hazardOn = 'type';
+      assert.equal(await b.apply(), 1);
+      assert.deepEqual([last().ids, last().properties], [[501], { RiskType: 'ASBESTOSEFFECTS' }], 'on the type, without a text');
+      // IFC4's templates offer Pset_Risk only for processes: no field.
+      info.templates = [{ name: 'Pset_Risk', properties: [{ name: 'RiskType', kind: 'text' }] }];
+      const c = await open();
+      assert.ok(!c.el.querySelector('[data-element-edit-hazard]'), 'no field without RiskType\'s values');
     } finally { ifcOps.editInfoOf = real; panel.destroy(); }
   }, 30000);
 
