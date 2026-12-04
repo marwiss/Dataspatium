@@ -51,7 +51,11 @@ Fler sätt att se modellen står under [Vyer och tangentbordet](#vyer-och-tangen
 
 - **Markera**: klicka på en byggdel i modellen eller på en rad i tabellen. Markeringen följer åt, och inspektören visar
   typ, våning, material, klassificering, egenskaper och mängder, samt yta och volym mätta på geometrin.
-- **Filtrera**: välj typ eller våning, eller sök på namn, material eller egenskap. Tabellen och modellen visar samma urval.
+- **Filtrera**: välj typ eller våning, eller sök på namn, material eller egenskap. Tabellen och modellen visar samma urval. När
+  modellen har dem kan du också välja system (IfcSystem, som IfcDistributionSystem och IfcBuildingSystem, genom
+  IfcRelAssignsToGroup), part (en IfcActor genom IfcRelAssignsToActor, med organisationens namn, annars aktörens beteckning eller
+  roll, aldrig en persons namn) och status (Status i byggdelens eller typens Pset_*Common, som NEW, EXISTING och DEMOLISH).
+  *Genomskinligt* visar det som filtret lämnar utanför genomskinligt i stället för att dölja det, så att urvalet syns i sitt sammanhang.
 - **Visa som tabell**: alla kolumner som en vanlig tabell med Bearbetas alla verktyg.
 - **Spara som diagram**: vyn med sitt filter och sin kameravinkel blir ett diagram i Visualisera.
 

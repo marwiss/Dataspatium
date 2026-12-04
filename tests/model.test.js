@@ -410,6 +410,57 @@
     }
   }, 120000);
 
+  test('ui: the model view filters by system, party and status as IFC has them, and shows what it leaves out see-through (PLAN 25 T1)', async (assert) => {
+    // Pure: the facts' groups, never a person's name, and the filter as SQL.
+    const text = fixtures.ifcText({ walls: 2, groups: true });
+    const { summary, parts } = await tablesOf(text);
+    const wallIds = parts.elements.filter((r) => r[2] === 'IfcWall').map((r) => Number(r[0])).sort((x, y) => x - y);
+    assert.equal(wallIds.length, 4);
+    const byName = (kind, name) => summary.groups.find((g) => g.kind === kind && g.name === name);
+    assert.deepEqual(summary.groups.map((g) => [g.kind, g.name, g.ids.length]), [['system', 'Stomme', 2], ['party', 'Byggbolaget', 4], ['party', 'CONTRACTOR', 1]], 'the system, the organisation and the role of a person alone');
+    assert.ok(!JSON.stringify(summary.groups).includes('Persson'), 'never the person\'s name');
+    assert.deepEqual(byName('party', 'Byggbolaget').ids, wallIds);
+    const where = model.whereOf({ system: 'Stomme', status: 'NEW' }, false, summary.groups);
+    assert.ok(where.includes(`id in (${byName('system', 'Stomme').ids.join(', ')})`) && where.includes("varde = 'NEW'"), where);
+    assert.ok(model.whereOf({ system: 'Ingen' }, false, summary.groups).endsWith(' 0'), 'a system the model lacks leaves nothing');
+    // In the app: the filters, the table and the see-through rest.
+    const root = document.createElement('div');
+    root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;';
+    document.body.appendChild(root);
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root);
+      const meta = await imports.run(new File([text], 'grupper.ifc'), { format: 'model' }, null, 'Grupphus');
+      created.push(meta.id);
+      assert.deepEqual(await model.statuses(meta.id), [{ name: 'EXISTING', count: 2 }, { name: 'NEW', count: 2 }], 'the statuses with their counts');
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 5000, 'dataset in the store');
+      shell.store.set({ selectedId: meta.id });
+      shell.activate('bearbeta');
+      const canvas = await waitFor(() => root.querySelector('.dm-model-canvas'), 30000, '3D canvas');
+      const select = (label) => root.querySelector(`.dm-view-head dm-select[aria-label="${label}"]`);
+      const status = await waitFor(() => select(t('model.filter.status')), 8000, 'the status filter');
+      assert.ok(select(t('model.filter.system')) && select(t('model.filter.party')), 'system and party offered');
+      const wallRows = () => Array.from(root.querySelectorAll('.dm-model-table [role="row"]')).filter((r) => r.textContent.includes('IfcWall')).length;
+      const choose = (el, value) => { /** @type {any} */ (el).value = value; el.dispatchEvent(new Event('change', { bubbles: true })); };
+      choose(select(t('model.filter.party')), 'CONTRACTOR');
+      await waitFor(() => wallRows() === 1, 8000, 'one wall for the role');
+      choose(select(t('model.filter.party')), '');
+      choose(select(t('model.filter.system')), 'Stomme');
+      choose(status, 'EXISTING');
+      await waitFor(() => wallRows() === 0, 8000, 'the system\'s walls are new');
+      choose(status, 'NEW');
+      await waitFor(() => wallRows() === 2, 8000, 'the two new walls of the system');
+      assert.equal(canvas.getAttribute('data-model-ghosts') || '0', '0', 'the rest hidden');
+      /** @type {any} */ (root.querySelector('[data-model-ghost]')).querySelector('button').click();
+      await waitFor(() => Number(canvas.getAttribute('data-model-ghosts')) > 0, 8000, 'the rest see-through');
+      assert.equal(root.querySelector('[data-model-ghost] button').getAttribute('aria-pressed'), 'true');
+      return 'ok';
+    } finally {
+      root.remove();
+      D.require('viz/model-draw').clearCache();
+    }
+  }, 120000);
+
   test('model: cleanup', async (assert) => {
     for (const id of created) await datasets.remove(id).catch(() => {});
     created.length = 0;

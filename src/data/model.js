@@ -209,6 +209,8 @@
     /** One element or entity. */
     async function element(id, elementId) { return (await rowsOf(id, `select * from data where id = ${Number(elementId)}`))[0] || null; }
     /** An element's properties, grouped in order by set. */
+    /** The values of Status in the elements' Pset_*Common, with how many elements have each (the filter Status, PLAN 25 T1). */
+    function statuses(id) { return rowsOf(id, "select varde as name, count(distinct id) as count from _properties where namn = 'Status' and uppsattning like 'Pset%Common' and varde is not null and varde <> '' group by varde order by varde"); }
     function properties(id, elementId) { return rowsOf(id, `select uppsattning, namn, varde, tal, enhet, kalla from _properties where id = ${Number(elementId)} order by kalla, uppsattning, namn`); }
     /** An element's quantities in SI units. */
     function quantities(id, elementId) { return rowsOf(id, `select uppsattning, namn, varde, slag, enhet from _quantities where id = ${Number(elementId)} order by uppsattning, namn`); }
@@ -217,11 +219,19 @@
      * WHERE clause of the view's filter (text search and, for IFC, type and storey; for DXF, layer and type).
      * @param {{search?: string, typ?: string, vaning?: string, lager?: string}} filter @param {boolean} dxfDrawing
      */
-    function whereOf(filter, dxfDrawing) {
+    function whereOf(filter, dxfDrawing, groups) {
       const parts = [];
       if (filter.typ) parts.push(`typ = ${q(filter.typ)}`);
       if (filter.vaning) parts.push(`vaning = ${q(filter.vaning)}`);
       if (filter.lager) parts.push(`lager = ${q(filter.lager)}`);
+      // Status as IFC has it, in Pset_*Common (PLAN 25 T1), on the element or its type.
+      if (filter.status) parts.push(`id in (select id from _properties where namn = 'Status' and uppsattning like 'Pset%Common' and varde = ${q(filter.status)})`);
+      // A system or a party: the elements the file assigns to it (the facts' groups, data/ifc-step groupsOf).
+      for (const kind of ['system', 'party']) {
+        if (!filter[kind]) continue;
+        const g = (groups || []).find((x) => x.kind === kind && x.name === filter[kind]);
+        parts.push(g && g.ids.length ? `id in (${g.ids.map(Number).filter(Number.isFinite).join(', ')})` : '0');
+      }
       const text = String(filter.search || '').trim().replace(/[%_]/g, ' ');
       if (text) {
         const like = q('%' + text + '%');
@@ -231,6 +241,6 @@
       return parts.length ? ' where ' + parts.join(' and ') : '';
     }
 
-    return { IFC_COLUMNS, DXF_COLUMNS, PROPERTY_FIELDS, QUANTITY_FIELDS, ENTITY_FIELDS, isModel, isDxf, createIfcDataset, createDxfDataset, replaceOriginal, raiseMaxId, original, drawing, cleanDrawing, element, properties, quantities, whereOf, rowsOf };
+    return { IFC_COLUMNS, DXF_COLUMNS, PROPERTY_FIELDS, QUANTITY_FIELDS, ENTITY_FIELDS, isModel, isDxf, createIfcDataset, createDxfDataset, replaceOriginal, raiseMaxId, original, drawing, cleanDrawing, element, properties, quantities, statuses, whereOf, rowsOf };
   });
 })();

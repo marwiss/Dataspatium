@@ -19,15 +19,17 @@
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
     /** The start of a model's file that its georeference is read from (as Pröva mot detaljplanen reads it). */
     const HEAD = 16 * 1024 * 1024;
+    /** The view's filter: type, storey, layer (DXF), search, and system, party and status with Genomskinligt (PLAN 25 T1). */
+    const emptyFilter = () => ({ typ: '', vaning: '', lager: '', search: '', system: '', party: '', status: '', ghost: false });
 
     /**
      * @param {any} ctx shell context @param {{onTable: () => void}} options
      */
     function create(ctx, options) {
       const { ui, shell, store } = ctx;
-      const s = { id: null, filter: { typ: '', vaning: '', lager: '', search: '' }, selected: null, count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true, planRead: /** @type {any} */ (null), siteOn: false, siteGround: /** @type {any} */ (null), siteLayers: /** @type {Map<string, any>} */ (new Map()) };
+      const s = { id: null, filter: emptyFilter(), selected: null, count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true, planRead: /** @type {any} */ (null), siteOn: false, siteGround: /** @type {any} */ (null), siteLayers: /** @type {Map<string, any>} */ (new Map()) };
       let ds = null; let slots = null; let handle = null; let host = null; let table = null; let seq = 0; let searchTimer = 0;
-      let svgEl = null; let box = null; let removeDrag = null; let barEl = null;
+      let svgEl = null; let box = null; let removeDrag = null; let barEl = null; let ghostBtn = null;
       /** The inspector follows the edit of the model in another program (its state, each save taken in or not). */
       let unEdit = null;
       /**
@@ -83,7 +85,7 @@
       const bcfShown = () => tier.shows('cde.bcf', { server: ds && ds.source && ds.source.cde ? ds.source.cde.connectorId : '' });
 
       const isDxf = () => model.isDxf(ds);
-      const whereSql = () => model.whereOf(s.filter, isDxf());
+      const whereSql = () => model.whereOf(s.filter, isDxf(), facts().groups);
       const facts = () => (ds && ds.model) || {};
       const fmt = (v, digits = 2) => (typeof v === 'number' ? i18n.formatNumber(Math.round(v * Math.pow(10, digits)) / Math.pow(10, digits)) : String(v === null || v === undefined ? '' : v));
 
@@ -108,7 +110,7 @@
         slots = target;
         const my = ++seq;
         if (!unEdit) unEdit = editApps.subscribe((id) => { if (slots && ds && (id === ds.id || id === '*')) renderInspector(); });
-        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = { typ: '', vaning: '', lager: '', search: '' }; s.selected = null; s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.plan = ''; s.siteOn = false; s.siteGround = null; s.siteLayers = new Map(); closeModelTools(); closeEditor(); closePlacing(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
+        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = emptyFilter(); s.selected = null; s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.plan = ''; s.siteOn = false; s.siteGround = null; s.siteLayers = new Map(); closeModelTools(); closeEditor(); closePlacing(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
         ds = dataset;
         if (!proposals && !isDxf()) proposals = D.require('ui/bearbeta/proposals-card').create(ctx, ds);
         // Hantera asks for the issues of the model; the panel opens with the view.
@@ -146,7 +148,7 @@
         const pending = ctx.store.get().openElement;
         if (pending && pending.datasetId === dataset.id) {
           ctx.store.set({ openElement: null });
-          s.filter = { typ: '', vaning: '', lager: '', search: '' };
+          s.filter = emptyFilter();
           s.selected = Number(pending.id);
           s.showSelected = true;
           // A control point (ui/kinds/control-plan): all its elements marked, seen from its own camera.
@@ -164,7 +166,24 @@
           selects.push(el);
         };
         if (dxfView) { addFilter('lager', 'model.filter.layer', facts().layers || []); addFilter('typ', 'model.filter.type', facts().types || []); }
-        else { addFilter('typ', 'model.filter.type', facts().elementTypes || []); addFilter('vaning', 'model.filter.storey', (facts().storeys || []).slice().reverse()); }
+        else {
+          addFilter('typ', 'model.filter.type', facts().elementTypes || []); addFilter('vaning', 'model.filter.storey', (facts().storeys || []).slice().reverse());
+          // System, party and status (PLAN 25 T1): offered when the model has them; the status from the properties, when read.
+          const groups = Array.isArray(facts().groups) ? facts().groups : [];
+          addFilter('system', 'model.filter.system', groups.filter((g) => g.kind === 'system').map((g) => ({ name: g.name, count: g.ids.length })));
+          addFilter('party', 'model.filter.party', groups.filter((g) => g.kind === 'party').map((g) => ({ name: g.name, count: g.ids.length })));
+          const statusAt = selects.length;
+          const id = dataset.id;
+          model.statuses(id).then((list) => {
+            if (!list.length || s.id !== id) return;
+            const before = selects.length;
+            addFilter('status', 'model.filter.status', list);
+            const el = selects.splice(before, 1)[0];
+            const next = selects[statusAt] || search;
+            if (next && next.parentNode) next.parentNode.insertBefore(el, next);
+          }).catch(() => { /* a model without the table of properties has no status to offer */ });
+          ghostBtn = ui.button({ label: t('model.filter.ghost'), icon: 'square-dashed', 'icon-only': true, pressed: String(!!s.filter.ghost), title: t('model.filter.ghost.hint'), 'data-model-ghost': '', onClick: () => { s.filter.ghost = !s.filter.ghost; ghostBtn.setAttribute('pressed', String(s.filter.ghost)); applyFilter(); } });
+        }
         const search = /** @type {any} */ (h('dm-input', { 'aria-label': t('model.filter.search'), placeholder: t('model.filter.search') }));
         search.value = s.filter.search;
         search.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { s.filter.search = search.value; applyFilter(); }, 300); });
@@ -190,7 +209,7 @@
               isDxf() ? null : ui.button({ label: t('place.button'), icon: 'map-pin', title: t('place.button.hint'), 'data-model-place-toggle': '', onClick: togglePlacing }),
               isDxf() ? null : ui.button({ label: t('compare.button'), icon: 'history', title: t('compare.button.hint'), 'data-model-compare-toggle': '', onClick: toggleCompare }),
               isDxf() ? null : ui.button({ label: t('controlplan.new'), icon: 'square-check', title: t('controlplan.new.hint'), 'data-model-control-point': '', onClick: () => newControlPoint().catch((err) => shell.log(String((err && err.message) || err), 'error')) }),
-              selects, search,
+              selects, search, isDxf() ? null : ghostBtn,
               // Both views fit from their view bar.
               ui.button({ label: t('model.zoom.marked'), icon: 'circle-dot', 'icon-only': true, title: t('model.zoom.marked.hint'), 'data-model-zoom-marked': '', onClick: () => { if (plan) plan.fit(s.selected ? [s.selected] : []); else if (handle) handle.fit(handle.marked()); else if (!zoomDxfTo(s.selected)) fitAll(); } }),
               isDxf() ? null : (isolateBtn = ui.button({ label: t('model.isolate'), icon: 'eye', 'icon-only': true, title: t('model.isolate.hint'), 'data-model-isolate': '', onClick: () => toggleIsolate().catch((err) => shell.log(String((err && err.message) || err), 'error')) })),
@@ -745,7 +764,8 @@
         if (!where) { handle.setVisible(null); return; }
         const engine = (await datasets.ensureOpen(ds.id)).engine;
         const res = await engine.exec(`select id from data${where}`);
-        if (handle) handle.setVisible(res[0] ? res[0].values.map((r) => Number(r[0])) : []);
+        // Genomskinligt: what the filter leaves out is drawn see-through instead of hidden (PLAN 25 T1).
+        if (handle) handle.setVisible(res[0] ? res[0].values.map((r) => Number(r[0])) : [], { ghost: !!s.filter.ghost });
       }
 
       // ---- selection ------------------------------------------------------------------------------------------

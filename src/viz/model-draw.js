@@ -286,6 +286,11 @@
       const colorMaterials = new Map();
       const highlight = new THREE.Group();
       scene.add(highlight);
+      /** The elements a filter leaves out, drawn see-through when it asks for it: neither picked nor counted when the view fits. */
+      const ghosts = new THREE.Group();
+      scene.add(ghosts);
+      const ghostMaterial = new THREE.MeshLambertMaterial({ color: new THREE.Color(tk.muted), transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
+      const ghostPoints = new THREE.PointsMaterial({ color: new THREE.Color(tk.muted), size: POINT_SIZE, sizeAttenuation: false, transparent: true, opacity: 0.2 });
       const pickTarget = new THREE.WebGLRenderTarget(1, 1);
 
       let destroyed = false; let scheduled = false;
@@ -441,6 +446,7 @@
         highlightMaterial.clippingPlanes = planes; highlightPoints.clippingPlanes = planes;
         pickMaterial.clippingPlanes = planes; pickPointMaterial.clippingPlanes = planes;
         for (const m of colorMaterials.values()) m.clippingPlanes = planes;
+        ghostMaterial.clippingPlanes = planes; ghostPoints.clippingPlanes = planes;
         schedule();
         if (options.onSection) options.onSection(section.map((c) => ({ location: c.location.slice(), direction: c.direction.slice() })));
         return section.length;
@@ -504,13 +510,28 @@
         schedule();
         return colored.children.length;
       }
-      /** Shows only these elements (null = all). */
-      function setVisible(ids) {
+      /**
+       * Shows only these elements (null = all); with {ghost: true} the others are drawn see-through instead of hidden (PLAN 25 T1).
+       * @param {number[]|null} ids @param {{ghost?: boolean}} [options]
+       */
+      function setVisible(ids, options) {
         visibleIds = ids ? ids.slice() : null;
         meshes.batches.forEach((b, no) => {
           const index = ids ? indexFor(meshes, no, ids) : b.index;
           parts[no].geometry.setIndex(new THREE.BufferAttribute(index, 1));
         });
+        while (ghosts.children.length) ghosts.children.pop().geometry.dispose();
+        let ghosted = 0;
+        if (ids && options && options.ghost) {
+          const kept = new Set(ids);
+          const rest = Array.from(meshes.byElement.keys()).filter((id) => !kept.has(id));
+          ghosted = rest.length;
+          meshes.batches.forEach((_b, no) => {
+            const index = indexFor(meshes, no, rest);
+            if (index.length) ghosts.add(drawnPart(no, index, ghostMaterial, ghostPoints));
+          });
+        }
+        canvas.setAttribute('data-model-ghosts', String(ghosted));
         schedule();
       }
       /** The element under a point of the canvas (CSS pixels from its top left), or null. */

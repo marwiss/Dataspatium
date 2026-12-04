@@ -110,7 +110,7 @@
           const about = people && si === 0 && w === 0 ? "'Kontakt bo.berg@example.se'" : '$';
           const wall = add(`IFCWALL('${G()}',#${owner},'Vägg ${si + 1}.${w + 1}',${about},'Yttervägg',#${placeAt(w * 5000, 0, 0, storeyPl[si])},#${shapeOf(s)},'V${si + 1}${w + 1}',.SOLIDWALL.)`);
           contained.push(wall); allWalls.push(wall);
-          const pset = add(`IFCPROPERTYSET('${G()}',#${owner},'Pset_WallCommon',$,(#${add(`IFCPROPERTYSINGLEVALUE('LoadBearing',$,IFCBOOLEAN(.T.),$)`)},#${add(`IFCPROPERTYSINGLEVALUE('FireRating',$,IFCLABEL('EI60'),$)`)},#${add(`IFCPROPERTYSINGLEVALUE('ThermalTransmittance',$,IFCTHERMALTRANSMITTANCEMEASURE(0.17),$)`)}))`);
+          const pset = add(`IFCPROPERTYSET('${G()}',#${owner},'Pset_WallCommon',$,(#${add(`IFCPROPERTYSINGLEVALUE('LoadBearing',$,IFCBOOLEAN(.T.),$)`)},#${add(`IFCPROPERTYSINGLEVALUE('FireRating',$,IFCLABEL('EI60'),$)`)},#${add(`IFCPROPERTYSINGLEVALUE('ThermalTransmittance',$,IFCTHERMALTRANSMITTANCEMEASURE(0.17),$)`)}${options.groups ? `,#${add(`IFCPROPERTYSINGLEVALUE('Status',$,IFCLABEL('${w === 0 ? 'NEW' : 'EXISTING'}'),$)`)}` : ''}))`);
           add(`IFCRELDEFINESBYPROPERTIES('${G()}',#${owner},$,$,(#${wall}),#${pset})`);
           const qto = add(`IFCELEMENTQUANTITY('${G()}',#${owner},'Qto_WallBaseQuantities',$,$,(#${add("IFCQUANTITYLENGTH('Length',$,$,4000.,$)")},#${add("IFCQUANTITYAREA('NetSideArea',$,$,10.,$)")},#${add("IFCQUANTITYVOLUME('NetVolume',$,$,2.,$)")}))`);
           add(`IFCRELDEFINESBYPROPERTIES('${G()}',#${owner},$,$,(#${wall}),#${qto})`);
@@ -138,6 +138,16 @@
       });
       add(`IFCRELDEFINESBYTYPE('${G()}',#${owner},$,$,(${allWalls.map((c) => '#' + c).join(',')}),#${wallType})`);
       add(`IFCRELASSOCIATESMATERIAL('${G()}',#${owner},$,$,(${allWalls.map((c) => '#' + c).join(',')}),#${usage})`);
+      if (options.groups) {
+        // For the model view's filters (PLAN 25 T1): the first wall of each storey in a system, every wall with a party, and
+        // a party that is only a person, whose name never becomes the filter's.
+        const system = add(`IFCBUILDINGSYSTEM('${G()}',#${owner},'Stomme',$,$,.LOADBEARING.,$)`);
+        add(`IFCRELASSIGNSTOGROUP('${G()}',#${owner},$,$,(${allWalls.filter((_x, i) => i % walls === 0).map((c) => '#' + c).join(',')}),$,#${system})`);
+        const builder = add(`IFCACTOR('${G()}',#${owner},'Stomentreprenör',$,$,#${add("IFCORGANIZATION($,'Byggbolaget',$,$,$)")})`);
+        add(`IFCRELASSIGNSTOACTOR('${G()}',#${owner},$,$,(${allWalls.map((c) => '#' + c).join(',')}),$,#${builder},$)`);
+        const alone = add(`IFCACTOR('${G()}',#${owner},$,$,$,#${add("IFCPERSON($,'Persson',$,$,$,$,$,$)")})`);
+        add(`IFCRELASSIGNSTOACTOR('${G()}',#${owner},$,$,(#${allWalls[0]}),$,#${alone},#${add("IFCACTORROLE(.CONTRACTOR.,$,$)")})`);
+      }
       return head.concat(lines, ['ENDSEC;', 'END-ISO-10303-21;']).join('\n') + '\n';
     }
     function ifcFile(options = {}) { return new File([ifcText(options)], options.name || 'testhus.ifc', { type: 'application/octet-stream' }); }

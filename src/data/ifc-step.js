@@ -305,7 +305,7 @@
         // maxId: the highest STEP id the file has had (its own highest and its guards'), which data/model keeps for the dataset so
         // that no id is given twice (ifcmerge). The guards are no part of the model and are left out of the counts.
         units: units.names, entities: f.count - guards.count, maxId: Math.max(f.indexOf.length - 1, guards.high), types: counts.map(function (t) { return { name: t.name, count: t.count }; }).slice(0, 400),
-        elementTypes: elementTypes.map(function (t) { return { name: t.name, count: t.count }; }), storeys: storeys, parties: partiesOf(f),
+        elementTypes: elementTypes.map(function (t) { return { name: t.name, count: t.count }; }), storeys: storeys, parties: partiesOf(f), groups: groupsOf(f),
       };
     }
 
@@ -376,6 +376,55 @@
       }
       // The project's parties first, then the building's and the site's, each in the file's order.
       return out.map(function (p, i) { return [p, i]; }).sort(function (x, y) { return RANK[x[0].on] - RANK[y[0].on] || x[1] - y[1]; }).map(function (x) { return x[0]; });
+    }
+    /**
+     * The elements' systems and parties, for the model view's filters (PLAN 25 T1): each IfcSystem (IfcDistributionSystem,
+     * IfcDistributionCircuit, IfcBuildingSystem, IfcBuiltSystem) that an IfcRelAssignsToGroup gives elements, by its Name, and each
+     * IfcActor that an IfcRelAssignsToActor gives elements, by its organisation's name, else its Name (the designation), else its
+     * role: never a person's name. {kind: 'system'|'party', name, ids: the elements' STEP ids}, at most 200 of each kind, sorted by
+     * name; the same name twice is one group.
+     */
+    function groupsOf(f) {
+      var at = function (v) { var id = v && v.r !== undefined ? v.r : null; var k = id === null ? -1 : f.indexOf[id]; return k === undefined || k < 0 ? -1 : k; };
+      var typeAt = function (k) { return k < 0 ? '' : f.typeNames[f.types[k]]; };
+      var str = function (v) { return typeof v === 'string' ? v.trim() : (v && v.t !== undefined && typeof v.v === 'string' ? v.v.trim() : ''); };
+      var SYSTEMS = { IFCSYSTEM: 1, IFCDISTRIBUTIONSYSTEM: 1, IFCDISTRIBUTIONCIRCUIT: 1, IFCBUILDINGSYSTEM: 1, IFCBUILTSYSTEM: 1 };
+      var NOT_ELEMENT = { IFCPROJECT: 1, IFCSITE: 1, IFCBUILDING: 1, IFCBUILDINGSTOREY: 1 };
+      var found = { system: new Map(), party: new Map() };
+      var add = function (kind, name, list) {
+        if (!name) return;
+        var ids = found[kind].get(name);
+        if (!ids) { if (found[kind].size >= 200) return; ids = []; found[kind].set(name, ids); }
+        (Array.isArray(list) ? list : []).forEach(function (x) { var k = at(x); if (k >= 0 && !NOT_ELEMENT[typeAt(k)] && ids.indexOf(f.ids[k]) < 0) ids.push(f.ids[k]); });
+      };
+      var partyName = function (actor) {
+        var act = argsOf(f, actor); var who = at(act[5]); var org = -1;
+        if (typeAt(who) === 'IFCORGANIZATION') org = who;
+        else if (typeAt(who) === 'IFCPERSONANDORGANIZATION') org = at(argsOf(f, who)[1]);
+        var orgName = typeAt(org) === 'IFCORGANIZATION' ? str(argsOf(f, org)[1]) : '';
+        return orgName || str(act[2]);
+      };
+      var group = f.typeNames.indexOf('IFCRELASSIGNSTOGROUP'); var byFactor = f.typeNames.indexOf('IFCRELASSIGNSTOGROUPBYFACTOR'); var actor = f.typeNames.indexOf('IFCRELASSIGNSTOACTOR');
+      if (group < 0 && byFactor < 0 && actor < 0) return [];
+      for (var k = 0; k < f.count; k++) {
+        var t = f.types[k];
+        if (t !== group && t !== byFactor && t !== actor) continue;
+        var a = argsOf(f, k);
+        if (t === actor) {
+          var who = at(a[6]);
+          if (typeAt(who) !== 'IFCACTOR') continue;
+          var role = at(a[7]); var roleName = typeAt(role) === 'IFCACTORROLE' ? (str(argsOf(f, role)[1]) || ((argsOf(f, role)[0] || {}).e || '')) : '';
+          add('party', partyName(who) || roleName, a[4]);
+        } else {
+          var g = at(a[6]);
+          if (SYSTEMS[typeAt(g)]) add('system', str(argsOf(f, g)[2]), a[4]);
+        }
+      }
+      var out = [];
+      ['system', 'party'].forEach(function (kind) {
+        found[kind].forEach(function (ids, name) { if (ids.length) out.push({ kind: kind, name: name, ids: ids.sort(function (x, y) { return x - y; }) }); });
+      });
+      return out.sort(function (x, y) { return x.kind === y.kind ? x.name.localeCompare(y.name) : (x.kind === 'system' ? -1 : 1); });
     }
     function isProductName(n) { return !ROOT_NOT_PRODUCT.test(n) && !NOT_ELEMENT[n] && ROOTED_NAME.test(n); }
     /** Names that can only be geometry or resources: never products, so the summary's list stays clean. */

@@ -54,6 +54,10 @@ building is not counted. More ways to look at the model are under [Views and the
 - **Select**: click an element in the model or a row in the table. The selection follows, and the inspector shows the
   type, storey, material, classification, properties and quantities, and the surface and volume measured on the geometry.
 - **Filter**: choose a type or a storey, or search for a name, material or property. The table and the model show the same selection.
+  When the model has them you can also choose a system (IfcSystem, such as IfcDistributionSystem and IfcBuildingSystem, through
+  IfcRelAssignsToGroup), a party (an IfcActor through IfcRelAssignsToActor, by its organisation's name, else the actor's designation
+  or role, never a person's name) and a status (Status in the element's or its type's Pset_*Common, such as NEW, EXISTING and
+  DEMOLISH). *See-through* shows what the filter leaves out see-through instead of hiding it, so that the selection is seen in its setting.
 - **Show as table**: every column as an ordinary table with all the tools of Process.
 - **Save as chart**: the view with its filter and camera angle becomes a chart in Visualise.
 
