@@ -489,7 +489,8 @@
       await waitFor(() => input(root, 'antal') && app.state.screen === 'fieldrow', 2000, 'the sent row opens');
       type(root, 'antal', '8');
       press(root, t('common.save'));
-      await waitFor(() => app.field.rows[0].revision === 2 && !app.field.rows[0].sentAt, 5000, 'changed after it was sent');
+      // The counts follow a moment later here too (LD-128, LD-135).
+      await waitFor(() => app.field.rows[0].revision === 2 && !app.field.rows[0].sentAt && (app.field.counts.get(form.id) || {}).unsent === 1, 5000, 'changed after it was sent');
       assert.equal(app.field.counts.get(form.id).unsent, 1);
       // The same form again does not bring the row back twice.
       await app.field.open(bundle);
