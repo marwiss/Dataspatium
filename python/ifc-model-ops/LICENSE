@@ -4,9 +4,9 @@ ifc-model-ops's core in Dataspatium
 ifc_model_ops.py in this folder is the file ifc_model_ops.py of the ifc-model-ops repository
 (https://github.com/marwiss/ifc-model-ops), copied unchanged, byte for byte:
 
-  commit   4fd3508b8b493933abaebbf81e686ddef59d6b23
-  version  1.1.0 (__version__), the catalogue model-ops.json 1.0.0
-  SHA-256  7186eb8a7575f0b3851308be7518fb3ffeea0b961ec7d9764f0a2df5c24d4ea5
+  commit   1f25887949d39ce1e9516e728b9523796219230a
+  version  1.2.0 (__version__), the catalogue model-ops.json 1.0.0
+  SHA-256  6c2edb26a5d7b85459409f8c13e830dca01515d272a440490be5c2a9dcebaa79
 
 ifc-model-ops is written by Dataspatium's own licensor. Its repository is licensed under AGPL-3.0-or-later with additional terms
 under section 7, and its copyright holder lets Dataspatium use its copy under Dataspatium's own licence (the repository's README,
@@ -22,7 +22,7 @@ commit and SHA-256 above and in src/data/python-bridge.js (CORE), and run tools/
   git -C <checkout> show <commit>:ifc_model_ops.py > python/ifc-model-ops/ifc_model_ops.py
 
 conformance/provhuset.json is the file conformance/provhuset.json of the same commit, copied unchanged in the same way (SHA-256
-48045c875fc5ed4086f015e933b95073df39001ea41434bd04f8e1c25d7ae63c): Provhuset, the reference house, whose steps and facts the
+2758c8401a5df77c3a54bd1d64cab4b63ce4f55c4fdb425c5d87768ffe86de5e): Provhuset, the reference house, whose steps and facts the
 tests hold the write tools, the wheel and dm_changeset to (tests/conformance.test.js, tests/ifcopenshell.test.js,
 tests/python.test.js):
 

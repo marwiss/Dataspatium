@@ -336,7 +336,7 @@
     return `${out.changes.length} changes`;
   }, 900000);
 
-  test('ifcopenshell: the wheel builds Provhuset, ifc-model-ops\'s reference house, from its steps and gives the case\'s facts on this IfcOpenShell (fas 1 d)', async (assert) => {
+  test('ifcopenshell: the wheel builds Provhuset, ifc-model-ops\'s reference house, from its steps and gives the case\'s facts on this IfcOpenShell, the GlobalIds derived from its change set id too (fas 1 d, e)', async (assert) => {
     if (!wantReal() && !(await catalog.cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them, about 13 MB more for IfcOpenShell)';
     const conformance = D.require('tests/fixtures/conformance');
     const house = await conformance.provhuset();
@@ -348,10 +348,15 @@
       'import json, ifcopenshell',
       'import dataspatium, ifc_model_ops',
       'case = json.load(open("/tmp/provhuset.json", encoding="utf-8"))',
+      'import time',
       'model = ifc_model_ops.new_model(**case["base"])',
-      'cs = dataspatium._ChangeSet(model)',
+      'cs = dataspatium._ChangeSet(model, changeset_id=case.get("changeset_id"))',
+      't = time.perf_counter()',
       'cs.apply(case["steps"])',
-      'print(json.dumps({"errors": cs.findings()[1], "version": ifcopenshell.version, "facts": ifc_model_ops.facts(model)}))',
+      'seconds = time.perf_counter() - t',
+      'facts = ifc_model_ops.facts(model)',
+      'if case.get("changeset_id") is not None: facts["global_ids"] = cs.global_ids()',
+      'print(json.dumps({"errors": cs.findings()[1], "version": ifcopenshell.version, "seconds": round(seconds, 2), "facts": facts}))',
     ].join('\n'));
     const lines = stdoutOf(res).trim().split('\n');
     let out = null;
@@ -359,7 +364,8 @@
     assert.equal(out.errors, 0, 'no schema errors');
     const diff = conformance.differences(house.facts, out.facts);
     assert.deepEqual(diff.slice(0, 12), [], `the facts of IfcOpenShell ${out.version} against those written with ${house.made_with.ifcopenshell}`);
-    return `IfcOpenShell ${out.version}; ${house.steps.length} steps; facts written with ${house.made_with.ifcopenshell}`;
+    assert.ok(house.changeset_id && house.facts.global_ids.length, 'the case has a change set id, and its facts the GlobalIds derived from it');
+    return `IfcOpenShell ${out.version}; ${house.steps.length} steps in ${out.seconds} s; ${house.facts.global_ids.length} GlobalIds derived as with ${house.made_with.ifcopenshell}`;
   }, 900000);
 
   test('ifcopenshell: cleanup', async () => {
