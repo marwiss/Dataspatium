@@ -13,12 +13,12 @@
     const guid = (n) => ('0Dataspatium' + String(n).padStart(10, '0')).slice(0, 22);
 
     /**
-     * The IFC text. @param {{walls?: number, name?: string, classes?: boolean, persons?: boolean, party?: boolean|'contact'}} [options] walls per storey (at least 2);
+     * The IFC text. @param {{walls?: number, name?: string, classes?: boolean, far?: boolean, persons?: boolean, party?: boolean|'contact'}} [options] walls per storey (at least 2);
      * classes adds a proxy, a USERDEFINED covering without ObjectType and furniture outside the spatial structure on the first storey;
      * persons gives made-up people for the review before sharing: the header's author, organisation and authorisation, a person with
      * a home address, e-mail and phone as the owner, an organisation with its own address, an actor and an occupant (other people),
      * an e-mail address in a wall's description and an identity number in a property of the type; party gives the model a responsible
-     * party (an organisation with its role assigned to the project; 'contact' with a contact at it); spaces gives each storey a room
+     * party (an organisation with its role assigned to the project; 'contact' with a contact at it); far gives a small proxy 80 m from the building; spaces gives each storey a room
      * of 4 × 3 m north of the first wall (101 Kök and 201 Sovrum, 2.5 m high) and the site a place on earth (63°49'30" N, 20°15'46" E,
      * 12 m above sea level), for the placement of a photo
      */
@@ -122,6 +122,10 @@
           const door = add(`IFCDOOR('${G()}',#${owner},'Dörr 1',$,$,#${placeAt(0, 0, 0, storeyPl[0])},$,'D1',2100.,900.,.DOOR.,$,$)`);
           contained.push(door);
           add(`IFCRELASSOCIATESCLASSIFICATION('${G()}',#${owner},$,$,(#${door}),#${code})`);
+          if (options.far) {
+            // A small proxy 80 m east and 60 m north of the building, as a site's marker far from the house.
+            contained.push(add(`IFCBUILDINGELEMENTPROXY('${G()}',#${owner},'Markor',$,$,#${placeAt(80000, 60000, 0, storeyPl[0])},#${shapeOf(solid(500, 500, 500))},'F1',$)`));
+          }
           if (options.classes) {
             // For the class check: a proxy, a covering USERDEFINED without ObjectType, and furniture outside the spatial structure.
             // The letters outside ASCII in STEP's own encoding, which IfcOpenShell reads (raw UTF-8 it drops).

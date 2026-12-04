@@ -103,7 +103,8 @@ view move in small steps. A DXF drawing has a bar of its own without turning and
 **Walk and fly.** The list *Movement* in the model's head switches between *Turn* (as above), *Walk* and *Fly*. When you walk the
 camera stands at eye height, 1.6 m over the floor below it, and follows the floor when its height changes: W, A, S and D or the
 arrows walk and turn, Shift runs, and a drag with the mouse looks around. From outside you start on the lowest floor in the middle
-of what is shown, from inside where the camera stands. When you fly you move freely, and E rises and Q sinks. Walls do not stop
+of what is shown, from inside where the camera stands; "the middle" is reckoned on most of the elements, so that a lone element
+far away does not put you in the empty space beside the house. Should the model still be gone, press F (*Fit to all*). When you fly you move freely, and E rises and Q sinks. Walls do not stop
 the camera. Back in *Turn* the view goes on the way you looked.
 
 ## Issues from a CDE

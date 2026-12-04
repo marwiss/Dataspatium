@@ -99,7 +99,9 @@ pilarna i 3D-vyn flyttar i små steg. En DXF-ritning har en egen rad utan rotati
 
 **Gå och flyg.** Listan *Rörelse* i modellens huvud växlar mellan *Vrid* (som ovan), *Gå* och *Flyg*. När du går står kameran i
 ögonhöjd, 1,6 m över golvet under den, och följer golvet när det ändrar höjd: W, A, S och D eller pilarna går och vänder, Skift
-springer, och ett drag med musen ser dig om. Utifrån börjar du på det lägsta golvet mitt i det som visas, inifrån där kameran står.
+springer, och ett drag med musen ser dig om. Utifrån börjar du på det lägsta golvet mitt i det som visas, inifrån där kameran står;
+"mitt i" räknas på de flesta byggdelarna, så att en ensam byggdel långt bort inte ställer dig i tomrummet bredvid huset.
+Försvinner modellen ändå, tryck F (*Anpassa till allt*).
 När du flyger rör du dig fritt, och E stiger och Q sjunker. Väggarna stoppar inte kameran. Tillbaka i *Vrid* fortsätter vyn åt det
 håll du tittade.
 

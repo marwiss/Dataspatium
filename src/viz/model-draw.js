@@ -762,6 +762,18 @@
         const hit = floorRay.intersectObjects(parts.filter((x) => !x.points && x.mesh.visible).map((x) => x.mesh), false)[0];
         return hit ? hit.point.y : null;
       }
+      /**
+       * The middle of what is shown on the ground, for a walk that starts outside: the median of the shown elements' centres, so that
+       * a few far elements (a site's marker, a lost object) do not put it in the empty space between them and the building.
+       */
+      function middleShown() {
+        const xs = []; const zs = [];
+        const list = visibleIds && visibleIds.length ? visibleIds : Array.from(meshes.stats.keys());
+        for (const id of list) { const s = meshes.stats.get(id); if (s) { xs.push((s.min[0] + s.max[0]) / 2); zs.push((s.min[2] + s.max[2]) / 2); } }
+        if (!xs.length) return sphereOf(null).centre;
+        const median = (a) => { a.sort((p, q) => p - q); const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
+        return new THREE.Vector3(median(xs), 0, median(zs));
+      }
       /** Put the camera at eye height over the floor below it (walking), when there is one. */
       function settle() { const y = floorUnder(camera.position); if (y !== null) camera.position.y = y + EYE; }
       const look = () => { camera.rotation.order = 'YXZ'; camera.rotation.set(pitch, yaw, 0); camera.updateMatrixWorld(); };
@@ -778,12 +790,13 @@
           const dir = new THREE.Vector3().subVectors(controls.target, camera.position).normalize();
           yaw = Math.atan2(-dir.x, -dir.z); pitch = next === 'walk' ? 0 : Math.asin(Math.max(-1, Math.min(1, dir.y)));
           if (next === 'walk') {
-            // From outside the building, walking starts on the lowest floor under the middle of what is shown; inside, where it is.
+            // From outside the building, walking starts on the lowest floor under the middle of what is shown (middleShown: the building,
+            // not the empty space between it and a far element); inside, where it is.
             const b = meshes.box; const p = camera.position;
             const inside = p.x >= b.min[0] && p.x <= b.max[0] && p.y >= b.min[1] && p.y <= b.max[1] && p.z >= b.min[2] && p.z <= b.max[2];
             if (inside) settle();
             else {
-              const { centre } = sphereOf(null);
+              const centre = middleShown();
               const below = floorUnder(new THREE.Vector3(centre.x, b.min[1] + EYE, centre.z));
               camera.position.set(centre.x, (below === null ? b.min[1] : below) + EYE, centre.z);
             }

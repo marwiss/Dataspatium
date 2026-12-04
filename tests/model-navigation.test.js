@@ -132,6 +132,29 @@
     return 'ok';
   }, 60000);
 
+  test('navigation: a walk from outside starts in the building, not in the empty space between it and a far element', async (assert) => {
+    const meta = await imports.run(fixtures.ifcFile({ walls: 3, far: true }), { format: 'model' }, null, 'Hus med markör');
+    created.push(meta.id);
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed; left:0; top:0; width:800px; height:500px; z-index:9000;';
+    document.body.appendChild(host);
+    let hd = null;
+    try {
+      hd = await draw.render(host, { datasetId: meta.id }, { navigation: true, label: 'test' });
+      hd.fit();
+      const stats = Array.from(hd.meshes.stats.values());
+      const centreX = (s) => (s.min[0] + s.max[0]) / 2;
+      const far = stats.reduce((a, b) => (centreX(b) > centreX(a) ? b : a));
+      const house = stats.filter((s) => s !== far);
+      const lo = [0, 2].map((k) => Math.min(...house.map((s) => s.min[k]))); const hi = [0, 2].map((k) => Math.max(...house.map((s) => s.max[k])));
+      assert.ok(centreX(far) - hi[0] > 50, 'the marker stands far away');
+      hd.setNavigation('walk');
+      const p = hd.camera.position;
+      assert.ok(p.x >= lo[0] && p.x <= hi[0] && p.z >= lo[1] && p.z <= hi[1], 'inside the house: ' + [p.x, p.z].map((v) => v.toFixed(2)).join(', ') + ' in ' + lo.concat(hi).map((v) => v.toFixed(1)).join(', '));
+    } finally { if (hd) hd.destroy(); host.remove(); }
+    return 'ok';
+  }, 60000);
+
   test('navigation: the orthographic view keeps the size, survives a saved view and goes into BCF', async (assert) => {
     await withView(async (hd) => {
       hd.standardView('iso');
