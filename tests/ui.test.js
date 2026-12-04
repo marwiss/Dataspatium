@@ -28,6 +28,18 @@
     assert.equal(i18n.formatDateTime('2026-11-02T17:45:00'), '2026-11-02 17:45');
   });
 
+  test('components: a link built with h() keeps its address only when it is relative or http(s), mailto, tel or blob', (assert) => {
+    const { h, safeHref } = D.require('ui/base');
+    const bad = ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', ' javascript:alert(1)', 'java\tscript:alert(1)', '\u0001javascript:alert(1)', 'java\nscript:x', 'vbscript:x', 'data:text/html,<b>x</b>', 'file:///C:/x', 'dataspatium-asset://x/y'];
+    for (const href of bad) {
+      assert.equal(safeHref(href), false, JSON.stringify(href));
+      assert.ok(!h('a', { href, text: 'x' }).hasAttribute('href'), 'no href: ' + JSON.stringify(href));
+    }
+    const good = ['https://example.org/a?b#c', 'HTTP://example.org/', 'mailto:a@example.org', 'tel:+4612345', 'blob:https://example.org/1', '#/hantera/x', '/docs/a.md', '../images/x.png', 'rapport.html?x=a:b', '?q=1'];
+    for (const href of good) assert.equal(h('a', { href, text: 'x' }).getAttribute('href'), href, href);
+    return 'ok';
+  });
+
   test('components: button, input, select, switch, table', async (assert) => {
     const host = document.createElement('div');
     host.style.cssText = 'position:absolute; left:-10000px; width:800px; height:400px;';

@@ -28,12 +28,26 @@
           else if (key === 'data' && typeof value === 'object') for (const [k, v] of Object.entries(value)) el.dataset[k] = String(v);
           else if (key === 'props' && typeof value === 'object') Object.assign(el, value);
           else if (key.startsWith('on') && typeof value === 'function') el.addEventListener(key.slice(2).toLowerCase(), value);
+          else if (key === 'href' && !safeHref(value)) continue;
           else if (value === true) el.setAttribute(key, '');
           else el.setAttribute(key, String(value));
         }
       }
       append(el, children);
       return el;
+    }
+
+    /** The schemes a link built here may have; an address with any other (javascript:, data:, vbscript:, file: …) gets no href. */
+    const HREF_SCHEMES = ['http', 'https', 'mailto', 'tel', 'blob'];
+    /**
+     * Whether an address may be a link's href: relative (a path, a query or a fragment) or with one of HREF_SCHEMES. The browser
+     * leaves out tabs and line breaks and leading control characters and spaces, and so does the check.
+     * @param {any} value
+     */
+    function safeHref(value) {
+      const s = String(value).replace(/^[\u0000-\u0020]+/, '').replace(/[\t\n\r]/g, '');
+      const scheme = /^([^:/?#]*):/.exec(s);
+      return !scheme || HREF_SCHEMES.includes(scheme[1].toLowerCase());
     }
 
     function append(parent, children) {
@@ -68,6 +82,6 @@
     /** Unique id for label/control association. */
     function uid(prefix = 'dm') { return `${prefix}-${++seq}`; }
 
-    return { h, append, replace, DmElement, define, uid, t: i18n.t, i18n };
+    return { h, append, replace, DmElement, define, uid, safeHref, t: i18n.t, i18n };
   });
 })();
