@@ -10,7 +10,8 @@
  * classification system, the model's or a new one, on its type first (set_classification, phase 3 b), and one of its classes taken off
  * it, or off its type when the type gives it (remove_classification, core 1.6.0). A class can be taken from a library, a model of
  * the workspace whose file has classes (data/class-library), with its system's facts and, when the person asks, the classes above it
- * (parents, core 1.7.0). The site, the building, a storey and a space, chosen in the table under the view, take a name, properties
+ * (parents, core 1.7.0). A class also goes on one of the element's materials by its name, and comes off it, through an
+ * IfcExternalReferenceRelationship (materials, core 1.8.0; F501 a). The site, the building, a storey and a space, chosen in the table under the view, take a name, properties
  * and classes but neither a storey nor a material (core 1.6.1). Layers come from a wall's or a slab's type and are shown, not
  * edited: another type gives other layers. Python starts when the person opens it, to read the measures, the types, the templates,
  * the storeys, the material and the classes.
@@ -32,6 +33,8 @@
     const OWN = '*own';
     /** The choice of a new classification system among the model's. */
     const NEW_SYSTEM = '*new';
+    /** The prefix of a material's choice, by its index, among Klassa's targets and the classes to take off. */
+    const MATERIAL = 'm';
     /** The statuses the app names in words (the modelling tools' Egenskaper); a template's others are shown as IFC writes them. */
     const STATUSES = ['NEW', 'EXISTING', 'DEMOLISH', 'TEMPORARY'];
     /** Pset_Risk's RiskType values for a substance in the material (IFC 4.3), offered as Farligt ämne where the template has them (F197 b). */
@@ -46,7 +49,7 @@
      */
     function create(options) {
       const e = options.element;
-      const s = { loading: true, error: '', parameters: null, types: [], templates: [], storeys: [], storeyNow: null, materialNow: null, values: { name: e.namn || '' }, type: '', status: '', hazard: '', hazardText: '', hazardOn: 'element', storey: '', material: '', category: '', pset: '', prop: '', value: '', ownPset: '', ownProp: '', classes: [], systems: [], typed: null, clsOn: 'type', clsSystem: NEW_SYSTEM, clsNew: '', clsCode: '', clsName: '', clsRemove: '', libs: [], lib: '', libTree: null, libLoading: false, libQuery: '', libPick: '', libFacts: null, clsParents: false, adding: false, gone: false };
+      const s = { loading: true, error: '', parameters: null, types: [], templates: [], storeys: [], storeyNow: null, materialNow: null, values: { name: e.namn || '' }, type: '', status: '', hazard: '', hazardText: '', hazardOn: 'element', storey: '', material: '', category: '', pset: '', prop: '', value: '', ownPset: '', ownProp: '', classes: [], materialClasses: { materials: [], classes: [] }, systems: [], typed: null, clsOn: 'type', clsSystem: NEW_SYSTEM, clsNew: '', clsCode: '', clsName: '', clsRemove: '', libs: [], lib: '', libTree: null, libLoading: false, libQuery: '', libPick: '', libFacts: null, clsParents: false, adding: false, gone: false };
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-element-edit': String(e.id) });
       const kind = () => (s.parameters && MEASURES[s.parameters.kind] ? s.parameters.kind : '');
       /** The common set of the class with Status, whose values come from its template. */
@@ -68,7 +71,8 @@
           s.parameters = got.parameters; s.types = got.types; s.templates = got.templates;
           s.storeys = Array.isArray(got.storeys) ? got.storeys : []; s.storeyNow = got.storey || null; s.materialNow = got.material || null;
           if (materialFree() && s.materialNow) { s.material = String(s.materialNow.name || ''); s.category = String(s.materialNow.category || ''); }
-          s.classes = Array.isArray(got.classes) ? got.classes : []; s.systems = Array.isArray(got.systems) ? got.systems : []; s.typed = got.typed || null;
+          s.classes = Array.isArray(got.classes) ? got.classes : []; if (got.materialClasses) s.materialClasses = got.materialClasses;
+          s.systems = Array.isArray(got.systems) ? got.systems : []; s.typed = got.typed || null;
           if (s.systems.length) s.clsSystem = '0';
           if (!s.typed) s.clsOn = 'element';
           if (s.parameters && s.parameters.name) s.values.name = s.parameters.name;
@@ -122,7 +126,10 @@
           steps.push({ tool: 'set_properties', args: { ids: [e.id], pset, properties: [{ name: prop, value }] } });
         } else if (pset || prop || raw) return { steps: [], error: t('element.edit.err.property') };
         // A class off: by its code, or by its name when it has none; off the type when the type gives it.
-        const gone = s.clsRemove === '' ? null : s.classes[Number(s.clsRemove)] || null;
+        // A material's class comes off the material by its name (core 1.8.0).
+        const goneMat = s.clsRemove.startsWith(MATERIAL) ? s.materialClasses.classes[Number(s.clsRemove.slice(MATERIAL.length))] || null : null;
+        const gone = s.clsRemove === '' || goneMat ? null : s.classes[Number(s.clsRemove)] || null;
+        if (goneMat) steps.push({ tool: 'remove_classification', args: { materials: [goneMat.material], system: String(goneMat.system), code: goneMat.code || null, name: goneMat.code ? null : goneMat.name || null } });
         if (gone) steps.push({ tool: 'remove_classification', args: { ids: [gone.from_type && s.typed ? s.typed.id : e.id], system: String(gone.system), code: gone.code || null, name: gone.code ? null : gone.name || null } });
         // A class: of one of the model's systems (its edition too, so the same IfcClassification is taken) or of a new one.
         const chosen = s.clsSystem === NEW_SYSTEM ? null : s.systems[Number(s.clsSystem)] || null;
@@ -130,7 +137,8 @@
         const code = s.clsCode.trim(); const cls = s.clsName.trim();
         if (code || cls || (!chosen && system)) {
           if (!system || !cls) return { steps: [], error: t('element.edit.err.class') };
-          const args = { ids: [s.typed && s.clsOn === 'type' ? s.typed.id : e.id], system, code: code || null, name: cls };
+          const onMaterial = s.clsOn.startsWith(MATERIAL) ? s.materialClasses.materials[Number(s.clsOn.slice(MATERIAL.length))] : null;
+          const args = Object.assign(onMaterial ? { materials: [onMaterial] } : { ids: [s.typed && s.clsOn === 'type' ? s.typed.id : e.id] }, { system, code: code || null, name: cls });
           // A class from a library brings its system's facts, and its address and the classes above it while it is as it was taken.
           const facts = s.libFacts && s.libFacts.system === system ? s.libFacts : null;
           const edition = (chosen && chosen.edition) || (facts && facts.edition);
@@ -305,11 +313,16 @@
       }
       function classRow() {
         const named = (c) => { const x = `${[c.code, c.name].filter(Boolean).join(' ') || '–'} (${[c.system, c.edition].filter(Boolean).join(' ') || '–'})`; return c.from_type ? t('element.edit.class.fromtype', { cls: x }) : x; };
-        const line = h('p', { class: 'dm-help dm-xs', 'data-element-edit-classes': String(s.classes.length), text: t('element.edit.class.now', { list: s.classes.map(named).join(' · ') || t('element.edit.class.nothing') }) });
+        const ofMaterial = (c) => t('element.edit.class.ofmaterial', { cls: `${[c.code, c.name].filter(Boolean).join(' ') || '–'} (${[c.system, c.edition].filter(Boolean).join(' ') || '–'})`, material: c.material });
+        const mats = s.materialClasses;
+        const list = s.classes.map(named).concat(mats.classes.map(ofMaterial));
+        const line = h('p', { class: 'dm-help dm-xs', 'data-element-edit-classes': String(s.classes.length), 'data-element-edit-material-classes': String(mats.classes.length), text: t('element.edit.class.now', { list: list.join(' · ') || t('element.edit.class.nothing') }) });
         const parts = [];
-        const removable = s.classes.map((c, i) => ({ value: String(i), label: named(c), c })).filter((x) => x.c.system);
+        const removable = s.classes.map((c, i) => ({ value: String(i), label: named(c), c })).concat(mats.classes.map((c, i) => ({ value: MATERIAL + i, label: ofMaterial(c), c }))).filter((x) => x.c.system);
         if (removable.length) parts.push(basic.select(t('element.edit.class.remove'), [{ value: '', label: '–' }].concat(removable.map(({ value, label }) => ({ value, label }))), s.clsRemove, (v) => { s.clsRemove = v; }, { inline: '', title: t('element.edit.class.remove.tip'), 'data-element-edit-class-remove': '' }));
-        if (s.typed) parts.push(basic.select(t('element.edit.class.on'), [{ value: 'type', label: t('element.edit.class.on.type', { name: s.typed.name || s.typed.ifc_class }) }, { value: 'element', label: t('element.edit.class.on.element') }], s.clsOn, (v) => { s.clsOn = v; }, { inline: '', title: t('element.edit.class.on.tip'), 'data-element-edit-class-on': '' }));
+        const targets = (s.typed ? [{ value: 'type', label: t('element.edit.class.on.type', { name: s.typed.name || s.typed.ifc_class }) }] : [])
+          .concat([{ value: 'element', label: t('element.edit.class.on.element') }], mats.materials.map((m, i) => ({ value: MATERIAL + i, label: t('element.edit.class.on.material', { name: m }) })));
+        if (targets.length > 1) parts.push(basic.select(t('element.edit.class.on'), targets, s.clsOn, (v) => { s.clsOn = v; }, { inline: '', title: t('element.edit.class.on.tip'), 'data-element-edit-class-on': '' }));
         if (s.systems.length) parts.push(basic.select(t('model.edit.class.system'), s.systems.map((x, i) => ({ value: String(i), label: [x.name, x.edition].filter(Boolean).join(' ') })).concat([{ value: NEW_SYSTEM, label: t('element.edit.class.new') }]), s.clsSystem, (v) => { s.clsSystem = v; render(); }, { inline: '', 'data-element-edit-class-system': '' }));
         if (s.clsSystem === NEW_SYSTEM) parts.push(textField('clsNew', t(s.systems.length ? 'element.edit.class.new' : 'model.edit.class.system'), { title: t('element.edit.class.system.tip'), 'data-element-edit-class-new': '' }));
         parts.push(textField('clsCode', t('model.edit.class.code'), { 'data-element-edit-class-code': '' }), textField('clsName', t('model.edit.class.name'), { 'data-element-edit-class-name': '' }));

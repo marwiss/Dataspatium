@@ -2726,12 +2726,54 @@ def _ifc_classes_brief(e, typ):
     return sorted((brief(r, False) for r in own), key=order) + sorted((brief(r, True) for r in inherited), key=order)
 
 
+def _ifc_material_classes_brief(e):
+    """The classes of an element's materials (core 1.8.0: IfcExternalReferenceRelationship from an IfcClassificationReference), as
+    {"materials": [name], "classes": [{"material", "system", "edition", "code", "name"}]}: the names of the materials its material
+    holds (one material, a set's layers, profiles or constituents, a list), each once, and each such material's classes by system and
+    code. IFC2X3 has no place for a material's class, so its classes are none."""
+    import ifcopenshell.util.element as el
+    try:
+        m = el.get_material(e, should_skip_usage=True)
+    except Exception:
+        m = None
+    found = []
+    if m is not None:
+        if m.is_a("IfcMaterial"):
+            found = [m]
+        elif m.is_a("IfcMaterialLayerSet"):
+            found = [x.Material for x in (m.MaterialLayers or [])]
+        elif m.is_a("IfcMaterialProfileSet"):
+            found = [x.Material for x in (m.MaterialProfiles or [])]
+        elif m.is_a("IfcMaterialConstituentSet"):
+            found = [x.Material for x in (m.MaterialConstituents or [])]
+        elif m.is_a("IfcMaterialList"):
+            found = list(m.Materials or [])
+    names, classes, seen = [], [], set()
+    for x in found:
+        name = _ifc_text(getattr(x, "Name", None)) if x is not None else None
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        names.append(name)
+        for rel in getattr(x, "HasExternalReferences", None) or ():
+            ref = rel.RelatingReference
+            if ref is None or not ref.is_a("IfcClassificationReference"):
+                continue
+            system = _ifc_class_system(ref)
+            classes.append({"material": name, "system": _ifc_text(system.Name) if system is not None else None,
+                            "edition": _ifc_text(getattr(system, "Edition", None)) if system is not None else None,
+                            "code": _ifc_text(getattr(ref, "Identification", None)), "name": _ifc_text(ref.Name)})
+    classes.sort(key=lambda c: (c["material"].lower(), str(c["system"] or "").lower(), str(c["code"] or ""), str(c["name"] or "")))
+    return {"materials": names, "classes": classes}
+
+
 def _ifc_edit_file(in_file, ref, out_file):
     """What the inspector's Ändra (phase 3 a) needs of one element of the model kept in a dataset file: what edit_element reads of it
     (_ChangeSet.parameters), the types of the model it may take (a wall's wall types, a slab's slab types: id, GlobalId and name, by
     name), the property set templates of its class and PredefinedType (_ifc_templates), the storeys by elevation and the one it is in
-    (for assign), its material (_ifc_material_brief), and for set_classification (phase 3 b) its classes (_ifc_classes_brief), the
-    model's classification systems by name and its type ("typed": id, name and class), which the code goes on first. Nothing is
+    (for assign), its material (_ifc_material_brief), and for set_classification (phase 3 b) its classes (_ifc_classes_brief), its
+    materials' names and classes (_ifc_material_classes_brief, core 1.8.0), the model's classification systems by name and its type
+    ("typed": id, name and class), which the code goes on first. Nothing is
     written back, and the JSON is written to out_file and returned."""
     import ifcopenshell.util.element as el
     _, data = _ifc_original_from(in_file)
@@ -2762,6 +2804,7 @@ def _ifc_edit_file(in_file, ref, out_file):
                        "storeys": [_ifc_text(x.Name) for x in storeys if x.Name],
                        "storey": _ifc_text(container.Name) if container is not None and container.is_a("IfcBuildingStorey") else None,
                        "material": _ifc_material_brief(cs, e), "classes": _ifc_classes_brief(e, typ),
+                       "material_classes": _ifc_material_classes_brief(e) if model.schema != "IFC2X3" else {"materials": [], "classes": []},
                        "systems": [{"name": n, "edition": ed} for n, ed in sorted(systems, key=lambda k: (str(k[0]).lower(), str(k[1] or "")))],
                        "typed": {"id": typ.id(), "name": _ifc_text(typ.Name), "ifc_class": typ.is_a()} if typ is not None else None},
                       ensure_ascii=False, default=str)

@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.3.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.4.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -105,7 +105,7 @@ Gränser: `max_ids` 500, `text_length` 200 tecken, `property_value_length` 1000 
 
 Klassar element med en klass ur ett namngivet klassifikationssystem.
 
-Argument: `ids` (lista med heltal | text), `system` (text), `name` (text), `code` (text | null), `uri` (text | null), `edition` (text | null), `source` (text | null), `dictionary_uri` (text | null), `parents` (lista med objekt | null).
+Argument: `ids` (lista med heltal | text), `materials` (lista med text | null), `system` (text), `name` (text), `code` (text | null), `uri` (text | null), `edition` (text | null), `source` (text | null), `dictionary_uri` (text | null), `parents` (lista med objekt | null).
 
 Gränser: `max_ids` 500, `max_parents` 16, `text_length` 200 tecken.
 
@@ -113,7 +113,7 @@ Gränser: `max_ids` 500, `max_parents` 16, `text_length` 200 tecken.
 
 Tar bort en klass i ett namngivet klassifikationssystem från element eller typer.
 
-Argument: `ids` (lista med heltal | text), `system` (text), `code` (text | null), `name` (text | null).
+Argument: `ids` (lista med heltal | text), `materials` (lista med text | null), `system` (text), `code` (text | null), `name` (text | null).
 
 Gränser: `max_ids` 500, `text_length` 200 tecken.
 

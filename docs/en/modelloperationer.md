@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.3.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.4.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -123,9 +123,9 @@ Limits: `max_ids` 500, `text_length` 200 characters, `property_value_length` 100
 
 Classify elements with a class of a named classification system.
 
-Classify elements (ids or refs) with a class of the classification system the person names; never assume a system. The IFC class with its PredefinedType is the classification itself (choose it with search_ifc_class); this adds a system on top. system is that system's name, name the class name, code its code and uri its address (for a bSDD class its uri). Written as an IfcClassificationReference under the system's IfcClassification, shared only when the system, the code and the uri match. parents (since catalogue 1.3.0) are the classes above it, from the top of the system down, each {code, name, uri} with a code or a name: the class then hangs in the system's hierarchy, each parent the system's class of its code (of its name without one), found or made; null or left out hangs it under the system. Give parents only as the system or the person gives them. edition, source and dictionary_uri describe the system (its edition, its publisher and the dictionary's address) and are written on its IfcClassification; the same system with another edition or dictionary_uri is another IfcClassification. search_bsdd finds a class in a free bSDD dictionary: take its dictionary as system with its edition, source and dictionary_uri. Never invent a code or an edition; null when not known.
+Classify elements (ids or refs) with a class of the classification system the person names; never assume a system. The IFC class with its PredefinedType is the classification itself (choose it with search_ifc_class); this adds a system on top. system is that system's name, name the class name, code its code and uri its address (for a bSDD class its uri). Written as an IfcClassificationReference under the system's IfcClassification, shared only when the system, the code and the uri match. parents (since catalogue 1.3.0) are the classes above it, from the top of the system down, each {code, name, uri} with a code or a name: the class then hangs in the system's hierarchy, each parent the system's class of its code (of its name without one), found or made; null or left out hangs it under the system. Give parents only as the system or the person gives them. edition, source and dictionary_uri describe the system (its edition, its publisher and the dictionary's address) and are written on its IfcClassification; the same system with another edition or dictionary_uri is another IfcClassification. search_bsdd finds a class in a free bSDD dictionary: take its dictionary as system with its edition, source and dictionary_uri. Never invent a code or an edition; null when not known. materials (since catalogue 1.4.0) are names of the model's materials: the class goes on every material of each name too, written as an IfcExternalReferenceRelationship from the same IfcClassificationReference (IFC2X3 has no place for it, which a note says). Give ids, materials or both.
 
-Arguments: `ids` (list of whole number | text), `system` (text), `name` (text), `code` (text | null), `uri` (text | null), `edition` (text | null), `source` (text | null), `dictionary_uri` (text | null), `parents` (list of object | null).
+Arguments: `ids` (list of whole number | text), `materials` (list of text | null), `system` (text), `name` (text), `code` (text | null), `uri` (text | null), `edition` (text | null), `source` (text | null), `dictionary_uri` (text | null), `parents` (list of object | null).
 
 Limits: `max_ids` 500, `max_parents` 16, `text_length` 200 characters.
 
@@ -133,9 +133,9 @@ Limits: `max_ids` 500, `max_parents` 16, `text_length` 200 characters.
 
 Take a class of a named classification system off elements or types.
 
-Take a class of a classification system off elements or types (ids or refs): the class with the code when code is given, else the class named name, else every class of the system. system is the system's name as the element's classes give it; never assume a system. Only a class the element itself has goes: a class its type gives stays with the type, so give the type's id to take it off there. A class nothing else has any more is removed from the model; the system stays.
+Take a class of a classification system off elements or types (ids or refs): the class with the code when code is given, else the class named name, else every class of the system. system is the system's name as the element's classes give it; never assume a system. Only a class the element itself has goes: a class its type gives stays with the type, so give the type's id to take it off there. A class nothing else has any more is removed from the model; the system stays. materials (since catalogue 1.4.0) are names of the model's materials, whose class of the system goes the same way. Give ids, materials or both.
 
-Arguments: `ids` (list of whole number | text), `system` (text), `code` (text | null), `name` (text | null).
+Arguments: `ids` (list of whole number | text), `materials` (list of text | null), `system` (text), `code` (text | null), `name` (text | null).
 
 Limits: `max_ids` 500, `text_length` 200 characters.
 

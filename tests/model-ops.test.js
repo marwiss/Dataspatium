@@ -125,4 +125,26 @@
     }
     assert.equal(cs.ops.length, 2, 'nothing refused was added');
   });
+
+  test('model-ops: set_classification and remove_classification take materials by name (catalogue 1.4.0), with ids or without', async (assert) => {
+    await ready();
+    const writeTools = D.require('ai/write-tools');
+    const { t } = D.require('ui/i18n');
+    const cs = writeTools.create('model-ops');
+    const set = writeTools.call(cs, 'set_classification', { materials: ['Betong', ' Puts ', 'Betong'], system: 'Exempelsystem', code: 'M1', name: 'Mineraliska material' });
+    assert.ok(set.ok, JSON.stringify(set));
+    assert.deepEqual(writeTools.toWheel(cs)[0], { tool: 'set_classification', materials: ['Betong', 'Puts'], system: 'Exempelsystem', code: 'M1', name: 'Mineraliska material', uri: null }, 'no ids, the names trimmed and once each');
+    assert.equal(set.description, t('ai.change.set_classification', { ids: t('ai.change.classification.materials', { n: 2, names: 'Betong, Puts' }), system: 'Exempelsystem', cls: 'M1 Mineraliska material' }));
+    const both = writeTools.call(cs, 'remove_classification', { ids: [12], materials: ['Puts'], system: 'Exempelsystem', code: 'M1' });
+    assert.ok(both.ok, JSON.stringify(both));
+    assert.deepEqual(writeTools.toWheel(cs)[1], { tool: 'remove_classification', ids: [12], materials: ['Puts'], system: 'Exempelsystem', code: 'M1', name: null });
+    assert.ok(both.description.includes('12, ' + t('ai.change.classification.materials', { n: 1, names: 'Puts' })), both.description);
+    for (const [args, words] of [[{ system: 'Exempelsystem', name: 'X' }, 'give ids (elements, types or the spatial structure), materials'],
+      [{ materials: [], system: 'Exempelsystem', name: 'X' }, 'materials must be a list'], [{ materials: 'Betong', system: 'Exempelsystem', name: 'X' }, 'materials must be a list'],
+      [{ materials: [' '], system: 'Exempelsystem', name: 'X' }, 'materials must be a list']]) {
+      const out = writeTools.call(cs, 'set_classification', args);
+      assert.ok(out.error && out.error.includes(words), `${JSON.stringify(args)}: ${out.error}`);
+    }
+    assert.equal(cs.ops.length, 2, 'nothing refused was added');
+  });
 })();

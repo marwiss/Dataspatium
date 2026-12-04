@@ -637,6 +637,45 @@
     } finally { ifcOps.editInfoOf = real; panel.destroy(); }
   }, 30000);
 
+  test('Ändra in the inspector: a class goes on one of the materials of the element by its name, and comes off it (core 1.8.0, F501 a)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const t = D.require('ui/i18n').t;
+    const ifcOps = D.require('data/ifc-ops');
+    const edit = D.require('ui/bearbeta/element-edit');
+    const own = ds || await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Ritad modell');
+    ds = own;
+    const handle = await datasets.ensureOpen(own.id);
+    const wallId = Number((await handle.engine.exec("select id from data where typ like 'IfcWall%' order by id limit 1"))[0].values[0][0]);
+    // Python is stubbed: a wall of the type YV1 with the layers Puts and Betong, whose concrete has a class in Exempel_M.
+    const real = ifcOps.editInfoOf;
+    const info = { parameters: { id: wallId, kind: 'wall', name: 'Vägg 1.1', thickness: 0.22, height: 2.7, type: 'YV1' }, types: [], templates: [], storeys: ['Plan 1'], storey: 'Plan 1',
+      material: { from_type: true, type: 'YV1', kind: 'layers', name: 'YV1', layers: [['Puts', 0.02], ['Betong', 0.2]] }, classes: [],
+      materialClasses: { materials: ['Puts', 'Betong'], classes: [{ material: 'Betong', system: 'Exempel_M', edition: null, code: 'M1', name: 'Mineraliska material' }] },
+      systems: [{ name: 'Exempel_M', edition: null }], typed: { id: 501, name: 'YV1', ifc_class: 'IfcWallType' } };
+    ifcOps.editInfoOf = async () => JSON.parse(JSON.stringify(info));
+    const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: () => {} } }, { datasetId: own.id, mode: 'change', preview: () => {} });
+    const settled = (ed) => new Promise((resolve) => { const tick = () => (ed.state.loading ? setTimeout(tick, 20) : resolve(ed)); tick(); });
+    const open = () => settled(edit.create({ datasetId: own.id, element: { id: wallId, typ: 'IfcWall', namn: 'Vägg 1.1' }, add: (name, args) => panel.add(name, args), onDone: () => {} }));
+    try {
+      const a = await open();
+      const line = a.el.querySelector('[data-element-edit-classes]');
+      assert.ok(line.getAttribute('data-element-edit-material-classes') === '1' && line.textContent.includes(t('element.edit.class.ofmaterial', { cls: 'M1 Mineraliska material (Exempel_M)', material: 'Betong' })), 'the class of the material in the line: ' + line.textContent);
+      const on = /** @type {any} */ (a.el.querySelector('[data-element-edit-class-on]'));
+      assert.deepEqual(on.options.map((o) => o.label), [t('element.edit.class.on.type', { name: 'YV1' }), t('element.edit.class.on.element'), t('element.edit.class.on.material', { name: 'Puts' }), t('element.edit.class.on.material', { name: 'Betong' })], 'the type, the element and each material');
+      a.state.clsOn = on.options[2].value; a.state.clsSystem = '0'; a.state.clsCode = 'M2'; a.state.clsName = 'Bruk';
+      assert.equal(await a.apply(), 1, 'one step');
+      const op = panel.state.changeset.ops[panel.state.changeset.ops.length - 1];
+      assert.deepEqual([op.tool, op.ids, op.materials, op.system, op.code, op.name], ['set_classification', undefined, ['Puts'], 'Exempel_M', 'M2', 'Bruk'], 'on the material by its name, without ids');
+      const r = await open();
+      const gone = /** @type {any} */ (r.el.querySelector('[data-element-edit-class-remove]'));
+      assert.deepEqual(gone.options.map((o) => o.value), ['', 'm0'], 'the class of the material to take off');
+      r.state.clsRemove = 'm0';
+      assert.equal(await r.apply(), 1);
+      const op2 = panel.state.changeset.ops[panel.state.changeset.ops.length - 1];
+      assert.deepEqual([op2.tool, op2.ids, op2.materials, op2.system, op2.code, op2.name], ['remove_classification', undefined, ['Betong'], 'Exempel_M', 'M1', null], 'off the material, by its code');
+    } finally { ifcOps.editInfoOf = real; panel.destroy(); }
+  }, 30000);
+
   /** A classification file: a system with a tree of four classes, a class without a system and a second system of one class. */
   const LIBRARY = ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');",
     "FILE_NAME('klasser.ifc','2026-12-04T12:00:00',('Testare'),('Testbolaget'),'Testverktyg','Testprogram 1.0','');", "FILE_SCHEMA(('IFC4'));", 'ENDSEC;', 'DATA;',

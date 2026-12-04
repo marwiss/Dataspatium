@@ -1199,6 +1199,11 @@ lämnar som det är ändras inte.
   klassificering (IfcClassification, IfcClassificationReference och IfcRelAssociatesClassification), aldrig en kod i en egenskap.
   **Ta bort klass** tar bort en av elementets klasser (`remove_classification`). En klass som kommer från typen tas bort från typen
   och därmed från alla element av typen. En klass som inget annat element har längre försvinner ur modellen, men systemet står kvar.
+- **Materialets klass**: elementets material står också i **Klassa**, ett per namn, till exempel *Materialet Betong* för ett skikt
+  i väggens typ. Klassen läggs då på materialet (`materials` i `set_classification`) och gäller materialet överallt i modellen, i
+  alla element och typer som har det. IFC kopplar en klass till ett material med IfcExternalReferenceRelationship, eftersom
+  IfcRelAssociatesClassification bara tar objekt och typer. Materialets klasser står på raden som *på materialet Betong*, och
+  **Ta bort klass** tar också bort dem. IFC2X3 har ingen plats för ett materials klass.
 - **Ur bibliotek** tar klassen ur en modell i arbetsytan som har klassifikationssystem med klasser, till exempel en klassifikationsfil
   (IfcProjectLibrary med IfcClassification och ett träd av IfcClassificationReference) eller en annan modell som redan är klassad.
   En klassifikationsfil utan byggdelar läses in som modell, som andra IFC-filer. Den här modellen står först när den har klasser. **Sök klass** söker på koden från början eller på en del av namnet, och **Klass**

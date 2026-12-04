@@ -265,7 +265,7 @@
     return 'ok';
   }, 900000);
 
-  test('ai edit: Python reads the classes Ändra shows: the element\'s own, then its type\'s in the systems it has none of its own in, the model\'s systems and its type (phase 3 b)', async (assert) => {
+  test('ai edit: Python reads the classes Ändra shows: the element\'s own, then its type\'s in the systems it has none of its own in, its materials\' (core 1.8.0), the model\'s systems and its type (phase 3 b)', async (assert) => {
     if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
     const { meta, guid } = await buildBox();
     const before = await ifcOps.editInfoOf(meta.id, guid['IfcWall Syd']);
@@ -275,7 +275,8 @@
     const cs = writeTools.create(meta.id);
     const steps = [['set_classification', { ids: [typed.id], system: 'CoClass_KO', edition: '2.0', code: 'QQA', name: 'Yttervägg' }],
       ['set_classification', { ids: [typed.id], system: 'BSAB 96', code: '27', name: 'Väggar' }],
-      ['set_classification', { ids: [guid['IfcWall Syd']], system: 'BSAB 96', code: '43', name: 'Ytterväggar' }]];
+      ['set_classification', { ids: [guid['IfcWall Syd']], system: 'BSAB 96', code: '43', name: 'Ytterväggar' }],
+      ['set_classification', { materials: ['Lättbetong'], system: 'Exempel_M', code: 'M1', name: 'Mineraliska material' }]];
     for (const [name, args] of steps) assert.ok(writeTools.call(cs, name, args).ok, name);
     const res = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
     assert.equal(res.report.errors, 0, JSON.stringify(res.report.findings));
@@ -284,7 +285,9 @@
     const wall = await ifcOps.editInfoOf(copy.id, guid['IfcWall Syd']);
     assert.deepEqual(wall.classes, [{ system: 'BSAB 96', edition: null, code: '43', name: 'Ytterväggar', from_type: false }, { system: 'CoClass_KO', edition: '2.0', code: 'QQA', name: 'Yttervägg', from_type: true }],
       'its own, then its type\'s in the other system: ' + JSON.stringify(wall.classes));
-    assert.deepEqual(wall.systems, [{ name: 'BSAB 96', edition: null }, { name: 'CoClass_KO', edition: '2.0' }], 'the model\'s systems by name');
+    assert.deepEqual(wall.systems, [{ name: 'BSAB 96', edition: null }, { name: 'CoClass_KO', edition: '2.0' }, { name: 'Exempel_M', edition: null }], 'the model\'s systems by name');
+    assert.deepEqual(wall.materialClasses, { materials: ['Puts', 'Lättbetong'], classes: [{ material: 'Lättbetong', system: 'Exempel_M', edition: null, code: 'M1', name: 'Mineraliska material' }] },
+      'its materials once each, and the class of the lightweight concrete (core 1.8.0): ' + JSON.stringify(wall.materialClasses));
     const other = await ifcOps.editInfoOf(copy.id, guid['IfcWall Norr']);
     assert.deepEqual(other.classes.map((c) => [c.code, c.from_type]), [['27', true], ['QQA', true]], 'another wall of the type has the type\'s, by system');
     return 'ok';

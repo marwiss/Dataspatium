@@ -170,6 +170,21 @@
       if (new Set(marks).size !== marks.length || marks.includes(code ? 'c:' + code : 'n:' + name)) throw new Error('each parent is another class: none may repeat another or the class itself');
       return out;
     }
+    /**
+     * set_classification's and remove_classification's targets (catalogue 1.4.0, core 1.8.0): ids, the names of the model's materials
+     * (materials) or both, each only when given. The core finds the materials by name and refuses one the model lacks.
+     */
+    function targetsOf(cs, a) {
+      const out = {};
+      if (given(a.ids)) out.ids = idList(cs, a.ids);
+      if (given(a.materials)) {
+        if (!Array.isArray(a.materials) || !a.materials.length || a.materials.some((m) => typeof m !== 'string' || !m.trim())) throw new Error("materials must be a list of the names of the model's materials, or null");
+        if (a.materials.length > MAX_IDS) throw new Error(`at most ${MAX_IDS} materials in one step`);
+        out.materials = [...new Set(a.materials.map((m) => m.trim().slice(0, TEXT)))];
+      }
+      if (!out.ids && !out.materials) throw new Error("give ids (elements, types or the spatial structure), materials (the names of the model's materials) or both");
+      return out;
+    }
     function idList(cs, v) {
       if (!Array.isArray(v) || !v.length) throw new Error('ids must be a list of element ids or refs');
       if (v.length > MAX_IDS) throw new Error(`at most ${MAX_IDS} ids in one step`);
@@ -732,14 +747,14 @@
         case 'set_classification': {
           const system = text(a, 'system', { required: true });
           const className = text(a, 'name', { required: true });
-          const op = { tool: name, ids: idList(cs, a.ids), system, code: text(a, 'code'), name: className, uri: text(a, 'uri') };
+          const op = { tool: name, ...targetsOf(cs, a), system, code: text(a, 'code'), name: className, uri: text(a, 'uri') };
           for (const key of ['edition', 'source', 'dictionary_uri']) { const v = text(a, key); if (v) op[key] = v; }  // the system's facts, when given
           const parents = parentsOf(a.parents, op.code, className);
           if (parents) op.parents = parents;  // the classes above it, when given (core 1.7.0)
           return op;
         }
         case 'remove_classification':  // the class of the code, else of the name, else every class of the system (core 1.6.0)
-          return { tool: name, ids: idList(cs, a.ids), system: text(a, 'system', { required: true }), code: text(a, 'code'), name: text(a, 'name') };
+          return { tool: name, ...targetsOf(cs, a), system: text(a, 'system', { required: true }), code: text(a, 'code'), name: text(a, 'name') };
         case 'assign': {
           const storey = text(a, 'storey'); const material = text(a, 'material');
           if (!storey && !material) throw new Error('give a storey, a material or both');
@@ -831,6 +846,8 @@
     }
     const fmt = (v) => (typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : String(v === null || v === undefined ? '' : v));
     const idsText = (list) => (list || []).map(fmt).join(', ');
+    /** A classification step's targets: its ids and its materials by name (catalogue 1.4.0). */
+    const targetsText = (op) => [idsText(op.ids), op.materials && op.materials.length ? t('ai.change.classification.materials', { n: op.materials.length, names: op.materials.join(', ') }) : ''].filter(Boolean).join(', ');
     /** The thickness of a step, a dash when the wheel takes it from a type of the model. */
     const thick = (op) => (op.thickness === null || op.thickness === undefined ? '–' : fmt(op.thickness));
     /** ", type new-1" after a typed wall, slab or roof. */
@@ -899,9 +916,9 @@
         case 'set_classification': {
           const cls = [op.code, op.name].filter(Boolean).join(' ');
           const path = (op.parents || []).map((p) => p.code || p.name).join(' › ');
-          return t('ai.change.set_classification', { ids: idsText(op.ids), system: [op.system, op.edition].filter(Boolean).join(' '), cls: path ? `${cls} (${t('ai.change.set_classification.under', { path })})` : cls });
+          return t('ai.change.set_classification', { ids: targetsText(op), system: [op.system, op.edition].filter(Boolean).join(' '), cls: path ? `${cls} (${t('ai.change.set_classification.under', { path })})` : cls });
         }
-        case 'remove_classification': return t('ai.change.remove_classification', { ids: idsText(op.ids), system: op.system, cls: op.code || op.name ? [op.code, op.code ? null : op.name].filter(Boolean).join(' ') : t('ai.change.remove_classification.all') });
+        case 'remove_classification': return t('ai.change.remove_classification', { ids: targetsText(op), system: op.system, cls: op.code || op.name ? [op.code, op.code ? null : op.name].filter(Boolean).join(' ') : t('ai.change.remove_classification.all') });
         case 'assign': return t('ai.change.assign', { ids: idsText(op.ids), storey: op.storey ? t('ai.change.assign.storey', { storey: op.storey }) : '', material: op.material ? t('ai.change.assign.material', { material: op.category ? `${op.material} (${op.category})` : op.material }) : '' });
         case 'set_material': {
           const r = op.resource;

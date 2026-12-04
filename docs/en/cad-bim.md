@@ -1242,6 +1242,11 @@ leave as it is does not change.
   IfcRelAssociatesClassification), never a code in a property. **Take off a class** takes one of the element's classes off it
   (`remove_classification`). A class that comes from the type is taken off the type, and so off every element of the type. A class
   no other element has any more leaves the model, but the system stays.
+- **The material's class**: the element's materials also stand in **Classify**, one per name, for example *The material Betong* for
+  a layer of the wall's type. The class then goes on the material (`materials` in `set_classification`) and holds for the material
+  everywhere in the model, in every element and type that has it. IFC relates a class to a material through
+  IfcExternalReferenceRelationship, since IfcRelAssociatesClassification takes objects and types only. The material's classes stand on
+  the line as *on the material Betong*, and **Take off a class** takes them off too. IFC2X3 has no place for a material's class.
 - **From a library** takes the class from a model in the workspace that has classification systems with classes, such as a
   classification file (IfcProjectLibrary with IfcClassification and a tree of IfcClassificationReference) or another model already
   classified. A classification file without elements is brought in as a model, like other IFC files. This model comes first when it has classes. **Find a class** searches the code from its start or part of the name, and
