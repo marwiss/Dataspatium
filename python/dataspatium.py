@@ -1835,6 +1835,15 @@ class _ChangeSet:
 
     CREATES = ("create_wall", "create_slab", "create_roof", "create_opening", "create_spaces", "define_type", "create_element")
     ROOF_TYPES = {"gable": "GABLE_ROOF", "hip": "HIP_ROOF", "shed": "SHED_ROOF", "flat": "FLAT_ROOF"}
+    # The limits the app's validator (src/ai/write-tools.js) checks, checked here too, so that every client is held to them
+    # (model-ops.json 1.0.0 in ifc-model-ops: max_ids, max_rooms, max_outline, max_depth, layers_thickness, min_wall_length).
+    MAX_IDS = 500
+    MAX_ROOMS = 200
+    MAX_OUTLINE = 500
+    MAX_DEPTH = 200.0
+    MAX_LAYERS_THICKNESS = 5.0
+    MIN_WALL = 0.01
+    GUID_CHARS = frozenset("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$")  # IFC's base 64
 
     def __init__(self, model):
         import ifcopenshell.util.unit
@@ -1872,7 +1881,7 @@ class _ChangeSet:
         ref of this change set."""
         if isinstance(ref, str) and ref in self.refs:
             return self.refs[ref]
-        if isinstance(ref, str) and len(ref) == 22 and not ref.isdigit():
+        if isinstance(ref, str) and len(ref) == 22 and not ref.isdigit() and self.GUID_CHARS.issuperset(ref):
             try:
                 e = self.m.by_guid(ref)
             except Exception:
@@ -1892,6 +1901,8 @@ class _ChangeSet:
         ids = op.get("ids")
         if not isinstance(ids, (list, tuple)) or not ids:
             raise DataspatiumError("ids must be a list of element ids or refs")
+        if len(ids) > self.MAX_IDS:
+            raise DataspatiumError("at most %d ids in one step" % self.MAX_IDS)
         return [self.entity(x) for x in ids]
 
     def storey(self, name, top=False):
@@ -2112,6 +2123,8 @@ class _ChangeSet:
             corners.pop()
         if len(corners) < 3:
             raise DataspatiumError("an outline needs at least three different corners")
+        if len(corners) > self.MAX_OUTLINE:
+            raise DataspatiumError("an outline has at most %d corners" % self.MAX_OUTLINE)
         pts = [self.point(x, y) for x, y in corners]
         return self.m.createIfcPolyline(pts + pts[:1])
 
@@ -2218,10 +2231,10 @@ class _ChangeSet:
     def make_grid(self, grid, storey):
         xs = _cs_num(grid, "x_spacing", positive=True)
         ys = _cs_num(grid, "y_spacing", positive=True)
-        xn = int(_cs_num(grid, "x_count", 1.0, positive=True))
-        yn = int(_cs_num(grid, "y_count", 1.0, positive=True))
-        if xn > 100 or yn > 100:
-            raise DataspatiumError("at most 100 bays per direction")
+        xc, yc = _cs_num(grid, "x_count", 1.0, positive=True), _cs_num(grid, "y_count", 1.0, positive=True)
+        if xc != int(xc) or yc != int(yc) or xc > 100 or yc > 100:
+            raise DataspatiumError("x_count and y_count must be whole numbers, at most 100")
+        xn, yn = int(xc), int(yc)
         width, depth = xs * xn, ys * yn
         u_axes = [self.m.createIfcGridAxis(_cs_label(i), self.m.createIfcPolyline([self.point(self.u(i * xs), 0), self.point(self.u(i * xs), self.u(depth))]), True) for i in range(xn + 1)]
         v_axes = [self.m.createIfcGridAxis(str(j + 1), self.m.createIfcPolyline([self.point(0, self.u(j * ys)), self.point(self.u(width), self.u(j * ys))]), True) for j in range(yn + 1)]
@@ -2238,8 +2251,8 @@ class _ChangeSet:
         x1, y1 = _cs_xy(op.get("start"), "start")
         x2, y2 = _cs_xy(op.get("end"), "end")
         length = math.hypot(x2 - x1, y2 - y1)
-        if length <= 0:
-            raise DataspatiumError("start and end are the same point")
+        if length < self.MIN_WALL:
+            raise DataspatiumError("start and end must be at least %g m apart" % self.MIN_WALL)
         thickness = _cs_num(op, "thickness", 0.2, positive=True)
         height = _cs_num(op, "height", 3.0, positive=True)
         wall = self.root("IfcWall", op.get("name") or "Wall")
@@ -2986,6 +2999,8 @@ class _ChangeSet:
         listed = rooms is not None
         if listed and (not isinstance(rooms, list) or not rooms):
             raise DataspatiumError("rooms must be a list of {at or index, name, long_name}, or null for every room")
+        if listed and len(rooms) > self.MAX_ROOMS:
+            raise DataspatiumError("at most %d rooms in one step" % self.MAX_ROOMS)
         named = str(op.get("storey") or "").strip()
         if listed and not named:
             raise DataspatiumError("name the storey the rooms are on; storey null goes with rooms null")
@@ -3169,6 +3184,8 @@ class _ChangeSet:
         rooms the walls now enclose or noted (fit_spaces). An opening that moves without its wall must stay within the wall's body
         (opening_outside)."""
         dx, dy, dz = _cs_num(op, "dx", 0.0), _cs_num(op, "dy", 0.0), _cs_num(op, "dz", 0.0)
+        if not (dx or dy or dz):
+            raise DataspatiumError("dx, dy and dz are all zero: nothing would move")
         moved = []
         for e in self.elements(op):
             if e.is_a("IfcSpatialStructureElement") and not e.is_a("IfcSpace"):
@@ -4420,6 +4437,8 @@ class _ChangeSet:
                 parsed.append((material, _cs_num(layer, "thickness", positive=True), category, role))
             except DataspatiumError as exc:
                 raise DataspatiumError("layer %d: %s" % (i + 1, exc))
+        if sum(p[1] for p in parsed) > self.MAX_LAYERS_THICKNESS:
+            raise DataspatiumError("the layers add up to more than %g m" % self.MAX_LAYERS_THICKNESS)
         twin = next((t for t in self.m.by_type(ifc_class) if str(t.Name or "").strip().lower() == name.lower()), None)
         if twin is not None:
             raise DataspatiumError("the model has an %s of the same name already (GlobalId %s, id %d); give its GlobalId as type, or choose another name"
@@ -4859,6 +4878,8 @@ class _ChangeSet:
         if along not in ("z", "x"):
             raise DataspatiumError("shape.along must be z (standing, extruded up) or x (lying, extruded along the rotation)")
         out = {"profile": profile, "along": along, "depth": None if shape.get("depth") is None else _cs_num(shape, "depth", positive=True)}
+        if out["depth"] is not None and out["depth"] > self.MAX_DEPTH:
+            raise DataspatiumError("shape.depth is at most %g m" % self.MAX_DEPTH)
         if profile == "rectangle":
             out.update(x=_cs_num(shape, "x", positive=True), y=_cs_num(shape, "y", positive=True))
         elif profile == "circle":
@@ -4867,8 +4888,8 @@ class _ChangeSet:
             if along != "z":
                 raise DataspatiumError("a polygon is an outline in the plan, so shape.along must be z")
             outline = shape.get("outline")
-            if not isinstance(outline, (list, tuple)) or len(outline) < 3:
-                raise DataspatiumError("shape.outline must be at least three [x, y] corners in metres")
+            if not isinstance(outline, (list, tuple)) or len(outline) < 3 or len(outline) > self.MAX_OUTLINE:
+                raise DataspatiumError("shape.outline must be three to %d [x, y] corners in metres" % self.MAX_OUTLINE)
             out.update(outline=[_cs_xy(p, "shape.outline") for p in outline])
         else:
             raise DataspatiumError("shape.profile must be rectangle, circle or polygon")
@@ -5238,6 +5259,8 @@ class _ChangeSet:
         if length < 0.3:
             raise DataspatiumError("curtain.start and curtain.end must be at least 0.3 m apart")
         height = _cs_num(c, "height", 3.0, positive=True)
+        if height > self.MAX_DEPTH:
+            raise DataspatiumError("curtain.height is at most %g m" % self.MAX_DEPTH)
         base = _cs_num(c, "base", 0.0)
         typ = self.element_type(op, "IfcCurtainWall")
         parts = self.curtain_parts(typ) if typ is not None else None
@@ -7729,7 +7752,7 @@ def _topo_plan(walls, tol, north=(1.0, 0.0, "model"), shapes=False):
     snapped = _topo_snap([w["line"] for w in walls], tol, [w.get("width") for w in walls])
     keep = [i for i, c in enumerate(snapped) if LineString(c).length > 1e-6]
     if not keep:
-        return {"rooms": [], "external": [], "dangles": [], "closed": False}
+        return {"rooms": [], "external": [], "dangles": [], "closed": False, "dangling": []}
     walls = [walls[i] for i in keep]
     geoms = [LineString(snapped[i]) for i in keep]
     noded = unary_union(geoms)
@@ -7740,6 +7763,9 @@ def _topo_plan(walls, tol, north=(1.0, 0.0, "model"), shapes=False):
             key = (round(c[0], 6), round(c[1], 6))
             degree[key] = degree.get(key, 0) + 1
     dangles = sorted([round(x, 3), round(y, 3)] for (x, y), n in degree.items() if n == 1)
+    # The walls whose line ends where an end dangles, by GlobalId (as Dataregium's copy has them).
+    loose = {key for key, n in degree.items() if n == 1}
+    dangling = sorted({walls[i].get("guid") for i, g in enumerate(geoms) for c in (g.coords[0], g.coords[-1]) if (round(c[0], 6), round(c[1], 6)) in loose} - {None})
     polygons = list(polygonize_full(edges)[0].geoms)
     rooms = sorted((p for p in polygons if p.area > TOPOLOGY_MIN_ROOM and not p.buffer(-TOPOLOGY_MIN_WIDTH / 2.0).is_empty),
                    key=lambda p: (round(p.centroid.y), round(p.centroid.x, 6), -round(p.area, 6)))  # a room around another comes first
@@ -7779,7 +7805,7 @@ def _topo_plan(walls, tol, north=(1.0, 0.0, "model"), shapes=False):
             if facing:
                 external.append({"wall": walls[j]["id"], "guid": walls[j].get("guid"), "name": walls[j].get("name"), "facing": facing, "length": round(part.length, 2)})
         external.sort(key=lambda e: (_FACINGS.index(e["facing"]), e["wall"]))
-    return {"rooms": out_rooms, "external": external, "dangles": dangles, "closed": bool(rooms) and not dangles}
+    return {"rooms": out_rooms, "external": external, "dangles": dangles, "closed": bool(rooms) and not dangles, "dangling": dangling}
 
 
 def _topo_elevation(storey, scale):
@@ -7797,8 +7823,9 @@ def _ifc_topology(model, tolerance=None, storeys=None, shapes=False):
 
         {"storey", "elevation" (m), "rooms": [{"index" (from 1), "area" (m²), "perimeter" (m), "walls": [wall ids], "neighbours":
          [room indices]}], "external": [{"wall", "guid", "name", "facing" (N, NE, E, SE, S, SW, W, NW), "length" (m)}], "dangles":
-         [[x, y], ...] (open wall ends, metres), "closed" (at least one room and nothing dangles), "walls" (on the storey), "unread"
-         (walls whose centreline could not be read), "tolerance" (m), "north" (map, true_north or model)}
+         [[x, y], ...] (open wall ends, metres), "dangling" ([GlobalIds] of the walls with an open end), "closed" (at least one room
+         and nothing dangles), "walls" (on the storey), "unread" (walls whose centreline could not be read), "unread_walls" ([their
+         GlobalIds]), "tolerance" (m), "north" (map, true_north or model)}
 
     A wall's centreline is its 'Axis' representation through its placement, else the long axis of its body's footprint
     (ifcopenshell.geom); a curtain wall with an 'Axis' (create_element's) counts as a wall, one without is left out (_topo_curtain).
@@ -7823,7 +7850,7 @@ def _ifc_topology(model, tolerance=None, storeys=None, shapes=False):
     settings = None
     out = []
     for s, walls in sorted(chosen, key=lambda x: _topo_elevation(x[0], scale)):
-        read, widths, unread = [], [], 0
+        read, widths, unread, missed = [], [], 0, []
         for w in walls:
             try:
                 line = _topo_axis(w, scale)
@@ -7839,6 +7866,7 @@ def _ifc_topology(model, tolerance=None, storeys=None, shapes=False):
                     line = None
             if not line or math.dist(line[0], line[-1]) <= 1e-6:
                 unread += 1
+                missed.append(getattr(w, "GlobalId", None))
                 continue
             read.append({"id": w.id(), "guid": getattr(w, "GlobalId", None), "name": _ifc_text(getattr(w, "Name", None)), "line": line, "width": width})
             if width:
@@ -7846,7 +7874,7 @@ def _ifc_topology(model, tolerance=None, storeys=None, shapes=False):
         tol = float(tolerance) if tolerance else max([x for x in widths if x <= 1.0] or [0.2]) / 2.0 + 0.05
         rec = {"storey": _ifc_text(s.Name), "elevation": round(_topo_elevation(s, scale), 3)}
         rec.update(_topo_plan(read, tol, north, shapes))
-        rec.update({"walls": len(walls), "unread": unread, "tolerance": round(tol, 3), "north": north[2]})
+        rec.update({"walls": len(walls), "unread": unread, "unread_walls": missed, "tolerance": round(tol, 3), "north": north[2]})
         if shapes:
             rec["_storey"] = s
         out.append(rec)

@@ -154,6 +154,7 @@
     const s = topology[0];
     assert.equal(s.closed, true, 'closed: ' + JSON.stringify(s.dangles));
     assert.equal(s.walls, 5); assert.equal(s.unread, 0); assert.equal(s.elevation, 6, 'metres from a millimetre file');
+    assert.deepEqual([s.dangling, s.unread_walls], [[], []], 'no wall with an open end, none unread');
     assert.deepEqual(s.rooms.map((r) => r.area), [48, 48], 'two rooms of 6 × 8 m');
     assert.deepEqual(s.rooms.map((r) => r.neighbours), [[2], [1]], 'which border each other');
     const facing = {};
@@ -163,11 +164,14 @@
     const open = (await ifcOps.previewChangeset(meta.id, build('Väst'))).report.topology[0];
     assert.equal(open.closed, false);
     assert.deepEqual(open.dangles, [[0, 0], [0, 8]], 'two open ends where the west wall is missing');
+    // The walls with those ends by GlobalId, as Dataregium's copy of the core gives them: the south and the north wall.
+    assert.ok(open.dangling.length === 2 && open.dangling.every((g) => /^[0-9A-Za-z_$]{22}$/.test(g)), 'the two walls with an open end: ' + JSON.stringify(open.dangling));
     // The model as it is: every storey, the fixture's walls (no Axis) through their footprint, 4 m apart and unjoined.
     const own = await ifcOps.topologyOf(meta.id);
     assert.deepEqual(own.map((x) => x.storey), ['Plan 1', 'Plan 2']);
     assert.ok(own.every((x) => x.walls === 2 && x.unread === 0 && x.rooms.length === 0 && !x.closed), JSON.stringify(own));
     assert.deepEqual(own[0].dangles, [[-2, 0], [2, 0], [3, 0], [7, 0]], 'the long axes of the footprints, in metres');
+    assert.ok(own[0].dangling.length === 2 && own.every((x) => Array.isArray(x.unread_walls) && !x.unread_walls.length), 'both walls open, none unread');
     return 'ok';
   }, 900000);
 
