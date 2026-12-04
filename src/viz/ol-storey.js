@@ -70,6 +70,9 @@
         vatten: new ol.style.Style({ stroke: stroke(olMod.rgba(tk.accent, 0.5), 1), fill: new ol.style.Fill({ color: olMod.rgba(tk.accent, 0.08) }) }),
         prick: new ol.style.Style({ stroke: stroke(tk.warn, 1, [2, 3]), fill: new ol.style.Fill({ color: olMod.rgba(tk.warn, 0.14) }) }),
         overview: new ol.style.Style({ stroke: stroke(tk.faint, 1, [6, 6]), fill: new ol.style.Fill({ color: olMod.rgba(tk.faint, 0.05) }) }),
+        // The workspace's map layers (P1 e, data/site-layers): property boundaries as lines, existing buildings as grey areas.
+        parcel: new ol.style.Style({ stroke: stroke(tk.text, 1, [8, 3]) }),
+        building: new ol.style.Style({ stroke: stroke(tk.muted, 1), fill: new ol.style.Fill({ color: olMod.rgba(tk.muted, 0.22) }) }),
       };
       const feature = (geometry, item, kind) => { const ft = new ol.Feature({ geometry }); ft.set('dmId', item.id); ft.set('dmKind', kind); ft.set('dmType', item.type); return ft; };
       const outlines = new ol.source.Vector({ features: (storey.outlines || []).map((o) => feature(new ol.geom.Polygon(o.rings), o, /Space/.test(o.type) ? 'space' : 'outline')) });
@@ -223,9 +226,10 @@
       function setUnderlay(items) {
         underlay.clear();
         for (const item of items || []) {
-          const rings = (item.rings || []).filter((r) => Array.isArray(r) && r.length >= 3).map((r) => r.map((p) => toPlan(frame, p)));
+          const line = item.kind === 'boundary' || !!item.line;
+          const rings = (item.rings || []).filter((r) => Array.isArray(r) && r.length >= (line ? 2 : 3)).map((r) => r.map((p) => toPlan(frame, p)));
           if (!rings.length) continue;
-          const geometry = item.kind === 'boundary' ? new ol.geom.MultiLineString(rings) : new ol.geom.Polygon(rings);
+          const geometry = line ? new ol.geom.MultiLineString(rings) : new ol.geom.Polygon(rings);
           const ft = new ol.Feature(geometry); ft.set('dmUnder', item.kind); ft.set('dmLabel', item.label || '');
           underlay.addFeature(ft);
         }

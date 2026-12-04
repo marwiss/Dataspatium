@@ -1326,6 +1326,13 @@ are counted as in *Check against the detailed plan*, so they are the same there,
 distances are measured to the plan's drawn lines, not to a surveyed property boundary. Without a detailed plan the numbers stand
 without limits.
 
+*Map layer under the plan* on the same line shows property boundaries or existing buildings from a dataset in the workspace under
+the storey, for example Lantmäteriet's property division and buildings that you fetched in Import (open geodata) or a
+municipality's WFS. What lies within 500 m of the model's origin is carried into the model's coordinates, and points snap to the
+corners and edges. A layer whose name or columns say building is drawn as grey areas, everything else as dashed boundaries. When the
+source has a column for positional uncertainty or accuracy it stands on the line; otherwise the line says that the source does not
+give it, and the lines are then the register's, not surveyed. The cross takes the layer away.
+
 *The plan at the place* (the map icon above the 3D view) shows the detailed plan's highest heights as translucent volumes where the
 model stands, in the plan's colours, so that you see where the building goes over them. A height over the ground stands on the
 ground at the middle of the area; a height over the zero plane (+45,0) shows only when the model gives the height of its zero plane

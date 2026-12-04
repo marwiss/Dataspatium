@@ -1280,6 +1280,13 @@ som en låda längs sin axel (0,2 m tjock och 3 m hög när typen bestämmer), e
 Talen räknas som i *Pröva mot detaljplanen*, så de blir desamma där, och ett värde över gränsen visas i rött. Avstånden mäts till
 planens ritade linjer, inte till en inmätt fastighetsgräns. Utan detaljplan står talen utan gränser.
 
+*Kartlager under planen* på samma rad visar fastighetsgränser eller befintliga byggnader ur en datamängd i arbetsytan under
+våningen, till exempel Lantmäteriets fastighetsindelning och byggnader som du hämtat i Inhämta (Öppna geodata) eller en
+kommuns WFS. Det som ligger inom 500 m från modellens origo förs in i modellens koordinater, och punkterna fäster mot hörnen och
+kanterna. Ett lager vars namn eller kolumner säger byggnad ritas som grå ytor, allt annat som streckade gränser. Har källan en
+kolumn för lägesosäkerhet eller noggrannhet står den på raden; annars står det att källan inte anger den, och då är linjerna
+registrets och inte inmätta. Krysset tar bort lagret.
+
 *Planen på platsen* (kartikonen ovanför 3D-vyn) visar detaljplanens högsta höjder som genomskinliga volymer där modellen står, i
 planens färger, så att det syns var byggnaden går över dem. En höjd över marken står på marken mitt i ytan; en höjd över
 nollplanet (+45,0) visas bara när modellen anger höjden för sitt nollplan (kartkonverteringens höjd eller platsens höjd). *Mark ur

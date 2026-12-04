@@ -12,7 +12,9 @@
  * P1 c): the change set's walls and slabs as parts, the distances to the plan's boundary and prickmark, the limits, and the meter
  * under the plan with the same numbers as the card. The plan at the place (data/plan-site, P1 d): the plan's height volumes in the
  * model's coordinates, the ground from a stubbed terrain model in the model's heights, and both in the model's 3D view, with the
- * card measuring over that ground. Own test data only; nothing is fetched.
+ * card measuring over that ground. The workspace's map layers under the storey (data/site-layers, P1 e): property boundaries and
+ * buildings near the model in its coordinates, with the source's accuracy, chosen in the line under the plan and snapped to. Own test
+ * data only; nothing is fetched.
  */
 (function () {
   'use strict';
@@ -497,6 +499,88 @@
       await waitFor(() => !canvas.hasAttribute('data-model-site') && !root.querySelector('[data-model-site-note]'), 5000, 'off again');
     } finally {
       heights.at = realAt;
+      root.remove();
+      D.require('viz/model-draw').clearCache();
+      for (const id of made) await datasets.remove(id).catch(() => {});
+    }
+    return 'ok';
+  }, 120000);
+
+  /** A table of property areas and one of buildings near the plan's origin, with one row far away and the source's accuracy. */
+  async function siteLayers(made) {
+    const dsFiles = D.require('data/dataset-files');
+    const parcels = await dsFiles.createDataset({ name: 'Fastigheter', columns: [{ name: 'fastighetsbeteckning', type: 'text' }, { name: 'lagesosakerhet', type: 'real' }, { name: 'geometri', type: 'text' }],
+      rows: [['Provby 1:1', 0.5, rect(0, 0, 30, 40)], ['Provby 1:2', 2, rect(30, 0, 60, 40)], ['Bortby 9:9', 1, rect(5000, 0, 5030, 40)]] });
+    made.push(parcels.id);
+    const houses = await dsFiles.createDataset({ name: 'Byggnader', columns: [{ name: 'husnummer', type: 'text' }, { name: 'geometri', type: 'text' }], rows: [['1', rect(40, 10, 50, 20)]] });
+    made.push(houses.id);
+    return { parcels, houses };
+  }
+
+  test('map layers under the storey: property boundaries and buildings near the model in its coordinates, with the source\'s accuracy (P1 e)', async (assert) => {
+    const sl = D.require('data/site-layers');
+    const datasets = D.require('data/datasets');
+    const made = [];
+    try {
+      const { parcels, houses } = await siteLayers(made);
+      const at = { toTM: (x, y) => [E0 + 10 + x, N0 + 10 + y], z0: 12 };
+      const p = await sl.layerOf(parcels.id, at);
+      assert.deepEqual([p.kind, p.rows, p.items.length, p.truncated, p.items[0].line, p.items[0].label], ['parcel', 2, 2, false, true, 'Provby 1:1'], 'the two near, as boundaries, with their designations');
+      const xs = p.items[0].rings[0].map((q) => Math.round(q[0] * 100) / 100); const ys = p.items[0].rings[0].map((q) => Math.round(q[1] * 100) / 100);
+      assert.deepEqual([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], [-10, 20, -10, 30], 'in the model\'s own metres');
+      assert.deepEqual(p.accuracy, { column: 'lagesosakerhet', min: 0.5, max: 2, words: [] }, 'the source\'s accuracy from its column');
+      const h = await sl.layerOf(houses.id, at);
+      assert.deepEqual([h.kind, h.items[0].line, h.accuracy], ['building', false, null], 'buildings by their name, as areas, without an accuracy');
+      assert.equal(await sl.layerOf(parcels.id, null), null, 'none for a model not on the map');
+      const list = [{ id: parcels.id, name: 'Fastigheter', kind: 'table' }, { id: houses.id, name: 'Byggnader', kind: 'table' }, { id: 'x', name: 'Planen', kind: 'plan' }];
+      assert.deepEqual((await sl.candidatesIn(list)).map((c) => c.name), ['Fastigheter', 'Byggnader'], 'tables with places only');
+      assert.deepEqual(sl.accuracyOf('kvalitet', ['God', 'God', 'Osäker', null]), { column: 'kvalitet', min: null, max: null, words: ['God', 'Osäker'] }, 'words as the values found');
+    } finally {
+      for (const id of made) await datasets.remove(id).catch(() => {});
+    }
+    return 'ok';
+  });
+
+  test('map layers under the storey: chosen in the line under the plan, drawn and snapped to, and taken away (P1 e)', async (assert) => {
+    const datasets = D.require('data/datasets');
+    const dsFiles = D.require('data/dataset-files');
+    const plan = D.require('data/plan');
+    const fixtures = D.require('tests/fixtures/ifc');
+    const text = fixtures.ifcText({ walls: 2 }).replace('ENDSEC;\nEND-ISO-10303-21;', `#990001=IFCPROJECTEDCRS('EPSG:3006',$,$,$,$,$,$);\n#990002=IFCMAPCONVERSION(#1,#990001,${E0 + 10}.,${N0 + 10}.,12.,1.,0.,1.);\nENDSEC;\nEND-ISO-10303-21;`);
+    const root = document.createElement('div');
+    root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;';
+    document.body.appendChild(root);
+    const made = [];
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const { parcels } = await siteLayers(made);
+      const shell = await D.require('app').start(root);
+      const meta = await D.require('io/import').run(new File([text], 'lager.ifc'), { format: 'model' }, null, 'Lagerhuset');
+      made.push(meta.id);
+      const rows = ROWS().map((o) => plan.DP_COLUMNS.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : null) : o[c.name])));
+      const p = await dsFiles.createDataset({ name: 'Lagerplan', kind: 'plan', columns: plan.DP_COLUMNS, rows, meta: { plan: { slag: 'detaljplan', namn: 'Lagerplan', beteckning: 'DP-3', crs: 'EPSG:3006' } } });
+      made.push(p.id);
+      await waitFor(() => [meta.id, p.id, parcels.id].every((id) => shell.store.get().datasets.some((d) => d.id === id)), 5000, 'all in the store');
+      shell.store.set({ selectedId: meta.id });
+      shell.activate('bearbeta');
+      const sel = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-view]'), 30000, 'the select Vy'));
+      sel.value = 'Plan 1';
+      sel.dispatchEvent(new Event('change'));
+      const mapEl = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-plan] .dm-model-plan-map'), 30000, 'the plan'));
+      const view = await waitFor(() => mapEl._dmStorey, 10000, 'the plan drawn');
+      const add = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-plan-layer-add]'), 30000, 'Kartlager under planen'));
+      assert.ok(add.options.some((o) => o.value === parcels.id) && !add.options.some((o) => o.value === p.id), 'the layers offered, not the plan');
+      add.value = parcels.id;
+      add.dispatchEvent(new Event('change'));
+      const line = /** @type {HTMLElement} */ (await waitFor(() => root.querySelector(`[data-model-plan-layer="${parcels.id}"]`), 10000, 'the layer named'));
+      assert.ok(line.textContent.includes('0,5') || line.textContent.includes('0.5'), 'with the accuracy: ' + line.textContent);
+      assert.equal(view.underlaid().parcel, 2, 'two boundaries under the storey: ' + JSON.stringify(view.underlaid()));
+      const z = view.frame.origin[2];
+      const snap = view.snapNear([20.2, 29.8, z], 0.5, null);
+      assert.ok(snap && snap.kind === 'end' && Math.hypot(snap.at[0] - 20, snap.at[1] - 30) < 1e-3, 'a point snaps to the property\'s corner: ' + JSON.stringify(snap));
+      /** @type {HTMLElement} */ (root.querySelector(`[data-model-plan-layer-remove="${parcels.id}"] button`)).click();
+      await waitFor(() => !view.underlaid().parcel, 5000, 'taken away');
+    } finally {
       root.remove();
       D.require('viz/model-draw').clearCache();
       for (const id of made) await datasets.remove(id).catch(() => {});

@@ -25,7 +25,7 @@
      */
     function create(ctx, options) {
       const { ui, shell, store } = ctx;
-      const s = { id: null, filter: { typ: '', vaning: '', lager: '', search: '' }, selected: null, count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true, planRead: /** @type {any} */ (null), siteOn: false, siteGround: /** @type {any} */ (null) };
+      const s = { id: null, filter: { typ: '', vaning: '', lager: '', search: '' }, selected: null, count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true, planRead: /** @type {any} */ (null), siteOn: false, siteGround: /** @type {any} */ (null), siteLayers: /** @type {Map<string, any>} */ (new Map()) };
       let ds = null; let slots = null; let handle = null; let host = null; let table = null; let seq = 0; let searchTimer = 0;
       let svgEl = null; let box = null; let removeDrag = null; let barEl = null;
       /** The inspector follows the edit of the model in another program (its state, each save taken in or not). */
@@ -108,7 +108,7 @@
         slots = target;
         const my = ++seq;
         if (!unEdit) unEdit = editApps.subscribe((id) => { if (slots && ds && (id === ds.id || id === '*')) renderInspector(); });
-        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = { typ: '', vaning: '', lager: '', search: '' }; s.selected = null; s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.plan = ''; s.siteOn = false; s.siteGround = null; closeModelTools(); closeEditor(); closePlacing(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
+        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = { typ: '', vaning: '', lager: '', search: '' }; s.selected = null; s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.plan = ''; s.siteOn = false; s.siteGround = null; s.siteLayers = new Map(); closeModelTools(); closeEditor(); closePlacing(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
         ds = dataset;
         if (!proposals && !isDxf()) proposals = D.require('ui/bearbeta/proposals-card').create(ctx, ds);
         // Hantera asks for the issues of the model; the panel opens with the view.
@@ -444,29 +444,66 @@
       /**
        * The plan at the model's place under the storey (PLAN 25 step 8 P1 b, data/plan-underlay): a detailed plan or area
        * regulations that hold the place, else the comprehensive plan's areas near it, with a line that names the plan and a button
-       * that hides or shows it. A model not on the map, or a place no plan of the workspace is near, has none.
+       * that hides or shows it. A model not on the map, or a place no plan of the workspace is near, has none. The workspace's map
+       * layers chosen in the line (P1 e, data/site-layers: property boundaries and existing buildings fetched in Inhämta) are drawn
+       * with the plan, each with its source's accuracy, and snapped to as the plan is.
        * @param {Uint8Array} bytes the model's file @param {HTMLElement} el the line @param {() => boolean} stale
        */
       async function drawUnderlay(bytes, el, stale) {
-        let got = null;
+        let got = null; let place = null; let layersMod = null; let candidates = [];
         try {
           // The plans and the georeference are read by the group Kontrollera, loaded the first time a storey is shown in plan.
-          const [planCheck, planUnderlay] = await D.ensure(['kontrollera'], () => [D.require('data/plan-check'), D.require('data/plan-underlay')]);
-          const place = planCheck.placementOf(new TextDecoder('latin1').decode(bytes.subarray(0, Math.min(bytes.length, HEAD))));
+          const [planCheck, planUnderlay, siteLayers] = await D.ensure(['kontrollera'], () => [D.require('data/plan-check'), D.require('data/plan-underlay'), D.require('data/site-layers')]);
+          layersMod = siteLayers;
+          place = planCheck.placementOf(new TextDecoder('latin1').decode(bytes.subarray(0, Math.min(bytes.length, HEAD))));
           got = await planUnderlay.underlayOf(ds.id, place, store.get().datasets || []);
+          if (got) candidates = await siteLayers.candidatesIn(store.get().datasets || []);
         } catch (err) { D.log('model-view', err); }
         if (stale() || !plan) return;
         s.under = got;
         measureSoon();
+        const mine = ds.id;
+        const accuracyText = (a) => {
+          if (!a) return t('model.plan.layer.accuracy.none');
+          if (a.min !== null) return t(a.min === a.max ? 'model.plan.layer.accuracy.one' : 'model.plan.layer.accuracy.range', { column: a.column, min: i18n.formatNumber(a.min), max: i18n.formatNumber(a.max) });
+          return a.words.length ? t('model.plan.layer.accuracy.words', { column: a.column, values: a.words.join(', ') }) : t('model.plan.layer.accuracy.none');
+        };
         const show = () => {
           if (!plan) return;
           const on = !!(got && got.items.length) && s.underOn;
-          plan.setUnderlay(on ? got.items : []);
-          if (!(got && got.items.length && got.plan)) { replace(el); return; }
+          const layers = Array.from(s.siteLayers.values());
+          plan.setUnderlay((on ? got.items : []).concat(s.underOn ? layers.flatMap((l) => l.items) : []));
+          if (!got) { replace(el); return; }
+          const parts = [];
           const p = got.plan;
-          const name = [p.namn || p.name, p.beteckning && p.beteckning !== p.namn ? `(${p.beteckning})` : ''].filter(Boolean).join(' ');
-          replace(el, h('span', { class: 'dm-help dm-xs', text: t(p.slag === 'oversiktsplan' ? 'model.plan.under.overview' : 'model.plan.under', { plan: name }) }),
-            ui.button({ label: t(s.underOn ? 'model.plan.under.hide' : 'model.plan.under.show'), size: 'sm', variant: 'ghost', title: t(s.underOn ? 'model.plan.under.hide.tip' : 'model.plan.under.show.tip'), 'data-model-plan-under-toggle': '', onClick: () => { s.underOn = !s.underOn; show(); } }));
+          if (got.items.length && p) {
+            const name = [p.namn || p.name, p.beteckning && p.beteckning !== p.namn ? `(${p.beteckning})` : ''].filter(Boolean).join(' ');
+            parts.push(h('span', { class: 'dm-help dm-xs', text: t(p.slag === 'oversiktsplan' ? 'model.plan.under.overview' : 'model.plan.under', { plan: name }) }));
+          }
+          for (const l of layers) {
+            parts.push(h('span', { class: 'dm-help dm-xs', 'data-model-plan-layer': l.id, 'data-model-plan-layer-kind': l.kind, text: t('model.plan.layer', { name: l.name, n: i18n.formatNumber(l.rows) }) + ' ' + accuracyText(l.accuracy) + (l.truncated ? ' ' + t('model.plan.layer.truncated', { n: i18n.formatNumber(l.items.length) }) : '') }),
+              ui.button({ label: t('model.plan.layer.remove', { name: l.name }), icon: 'x', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('model.plan.layer.remove', { name: l.name }), 'data-model-plan-layer-remove': l.id, onClick: () => { s.siteLayers.delete(l.id); show(); } }));
+          }
+          if ((got.items.length && p) || layers.length) parts.push(ui.button({ label: t(s.underOn ? 'model.plan.under.hide' : 'model.plan.under.show'), size: 'sm', variant: 'ghost', title: t(s.underOn ? 'model.plan.under.hide.tip' : 'model.plan.under.show.tip'), 'data-model-plan-under-toggle': '', onClick: () => { s.underOn = !s.underOn; show(); } }));
+          const free = candidates.filter((c) => !s.siteLayers.has(c.id));
+          if (free.length) {
+            const sel = /** @type {any} */ (h('dm-select', { 'aria-label': t('model.plan.layer.add'), inline: true, title: t('model.plan.layer.add.hint'), 'data-model-plan-layer-add': '' }));
+            sel.options = [{ value: '', label: t('model.plan.layer.add') }].concat(free.map((c) => ({ value: c.id, label: c.name })));
+            sel.value = '';
+            sel.addEventListener('change', async () => {
+              const id = sel.value;
+              if (!id || !layersMod || !place) return;
+              try {
+                const layer = await layersMod.layerOf(id, place);
+                if (!plan || ds.id !== mine) return;
+                if (!layer || !layer.items.length) { ui.toast.show(t('model.plan.layer.empty'), { kind: 'warn' }); show(); return; }
+                s.siteLayers.set(id, layer);
+              } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
+              show();
+            });
+            parts.push(sel);
+          } else if (!layers.length) parts.push(h('span', { class: 'dm-help dm-xs', 'data-model-plan-layer-none': '', text: t('model.plan.layer.none') }));
+          replace(el, ...parts);
         };
         show();
       }
