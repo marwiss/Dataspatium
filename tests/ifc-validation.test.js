@@ -178,7 +178,7 @@
     assert.equal(validation.whereOf(rep), "id in (12) or guid in ('1abcdefghijklmnopqrst$')", 'a GlobalId that is not one stays out of the SQL');
     assert.equal(validation.whereOf({ issues: [{ kind: 'global_rule', message: 'z' }] }), null, 'errors that name no element mark nothing');
     assert.deepEqual(validation.lineOf(rep.issues[0]), { instance: '#12', cls: 'IfcWall', text: 'The attribute GlobalId should be unique' });
-    assert.deepEqual(validation.localResult('ids', { summary: { specifications: 2, checks: 5, checks_pass: 4, checks_fail: 1 } }, { file: 'krav.ids' }), { file: 'krav.ids', specs: 2, checks: 5, pass: 4, fail: 1, specifications: [] }, 'with the verdict per specification, none without rows');
+    assert.deepEqual(validation.localResult('ids', { summary: { specifications: 2, checks: 5, checks_pass: 4, checks_fail: 1 } }, { file: 'krav.ids' }), { file: 'krav.ids', specs: 2, checks: 5, pass: 4, fail: 1, specifications: [], failures: [], failuresTotal: 0 }, 'with the verdict per specification, none without rows');
     assert.deepEqual(validation.localResult('validate', { total: 7 }, { express: true }), { findings: 7, express: true });
     assert.equal(validation.badgeKind('passed'), 'ok');
     assert.equal(validation.badgeKind('pending'), '');

@@ -142,7 +142,7 @@
       await waitFor(() => panel.el.querySelector('[data-ai-form="purpose"]'), 3000, 'the form');
       const pick = (selector, value) => { const el = /** @type {any} */ (panel.el.querySelector(selector)); el.value = value; el.dispatchEvent(new Event('change')); };
       pick('[data-ai-form="purpose"]', 'permit');
-      assert.ok(panel.state.detail === 'main' && panel.state.ids === 'SE-Dataspatium_Grund.ids', 'a building permit: main features and Grund');
+      assert.ok(panel.state.detail === 'main' && panel.state.ids === 'SE-Dataspatium_Bygglov.ids', 'a building permit: main features and the IDS for building permits');
       pick('[data-ai-form="purpose"]', 'volume');
       assert.ok(panel.state.detail === 'sketch' && panel.state.ids === 'SE-Dataspatium_Grund.ids', 'a massing study: a sketch');
       pick('[data-ai-form="purpose"]', 'climate');
