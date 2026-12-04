@@ -17,13 +17,15 @@
   D.define('ui/bearbeta/model-view', ['ui/base', 'data/datasets', 'data/model', 'viz/model-draw', 'viz/charts', 'ui/bearbeta/party', 'platform/tier', 'ui/view-bar', 'ui/bearbeta/edit-apps', 'ui/kinds/control-plan', 'data/ifc-step', 'viz/ol-storey'], (base, datasets, model, draw, charts, party, tier, viewBar, editApps, controlPlan, ifcStep, olStorey) => {
     const { h, t, i18n, replace } = base;
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
+    /** The start of a model's file that its georeference is read from (as Pröva mot detaljplanen reads it). */
+    const HEAD = 16 * 1024 * 1024;
 
     /**
      * @param {any} ctx shell context @param {{onTable: () => void}} options
      */
     function create(ctx, options) {
       const { ui, shell, store } = ctx;
-      const s = { id: null, filter: { typ: '', vaning: '', lager: '', search: '' }, selected: null, count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '' };
+      const s = { id: null, filter: { typ: '', vaning: '', lager: '', search: '' }, selected: null, count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true };
       let ds = null; let slots = null; let handle = null; let host = null; let table = null; let seq = 0; let searchTimer = 0;
       let svgEl = null; let box = null; let removeDrag = null; let barEl = null;
       /** The inspector follows the edit of the model in another program (its state, each save taken in or not). */
@@ -423,14 +425,44 @@
           replace(planHost, h('p', { class: 'dm-help dm-small dm-model-plan-empty', 'data-model-plan-empty': '', text: t('model.plan.empty', { name: s.plan }) }));
         } else {
           const mapEl = h('div', { class: 'dm-model-plan-map', 'aria-label': t('model.plan.canvas', { name: storey.name }) });
-          replace(planHost, mapEl, unread ? h('p', { class: 'dm-help dm-xs dm-model-plan-note', 'data-model-plan-unread': '', text: t('model.plan.unread', { n: unread }) }) : null);
+          const underEl = h('div', { class: 'dm-row-wrap dm-model-plan-note', 'data-model-plan-under': '' });
+          replace(planHost, mapEl, unread ? h('p', { class: 'dm-help dm-xs dm-model-plan-note', 'data-model-plan-unread': '', text: t('model.plan.unread', { n: unread }) }) : null, underEl);
           const view = await olStorey.create(mapEl, storey, { onSelect: (id) => selectElement(id, 'plan') });
           if (stale() || s.plan !== storey.name) { view.destroy(); return; }
           plan = view;
           if (s.selected) plan.select([s.selected]);
           drawDraft();
+          drawUnderlay(bytes, underEl, () => stale() || s.plan !== storey.name);
         }
         if (modelTools) { modelTools.setStorey(s.plan); modelTools.attach(); }
+      }
+      /**
+       * The plan at the model's place under the storey (PLAN 25 step 8 P1 b, data/plan-underlay): a detailed plan or area
+       * regulations that hold the place, else the comprehensive plan's areas near it, with a line that names the plan and a button
+       * that hides or shows it. A model not on the map, or a place no plan of the workspace is near, has none.
+       * @param {Uint8Array} bytes the model's file @param {HTMLElement} el the line @param {() => boolean} stale
+       */
+      async function drawUnderlay(bytes, el, stale) {
+        let got = null;
+        try {
+          // The plans and the georeference are read by the group Kontrollera, loaded the first time a storey is shown in plan.
+          const [planCheck, planUnderlay] = await D.ensure(['kontrollera'], () => [D.require('data/plan-check'), D.require('data/plan-underlay')]);
+          const place = planCheck.placementOf(new TextDecoder('latin1').decode(bytes.subarray(0, Math.min(bytes.length, HEAD))));
+          got = await planUnderlay.underlayOf(ds.id, place, store.get().datasets || []);
+        } catch (err) { D.log('model-view', err); }
+        if (stale() || !plan) return;
+        s.under = got;
+        const show = () => {
+          if (!plan) return;
+          const on = !!(got && got.items.length) && s.underOn;
+          plan.setUnderlay(on ? got.items : []);
+          if (!(got && got.items.length && got.plan)) { replace(el); return; }
+          const p = got.plan;
+          const name = [p.namn || p.name, p.beteckning && p.beteckning !== p.namn ? `(${p.beteckning})` : ''].filter(Boolean).join(' ');
+          replace(el, h('span', { class: 'dm-help dm-xs', text: t(p.slag === 'oversiktsplan' ? 'model.plan.under.overview' : 'model.plan.under', { plan: name }) }),
+            ui.button({ label: t(s.underOn ? 'model.plan.under.hide' : 'model.plan.under.show'), size: 'sm', variant: 'ghost', title: t(s.underOn ? 'model.plan.under.hide.tip' : 'model.plan.under.show.tip'), 'data-model-plan-under-toggle': '', onClick: () => { s.underOn = !s.underOn; show(); } }));
+        };
+        show();
       }
       /**
        * The walls and slabs of the change set on the storey in plan, drawn in JS before the core previews them (phase 2 b): a wall

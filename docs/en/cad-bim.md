@@ -1305,6 +1305,14 @@ from the last point and last the nearest point on a line. With Shift only the fi
 line under the tools says what the point snapped to. *Movement*, *Section*, *Show only marked* and the orthographic view belong to
 the 3D view and are turned off in the plan.
 
+When the model lies on the map, the plan at the place is drawn under the storey, from the plans in the workspace: a detailed plan or
+area regulations that cover the model's origin, with the plan boundary, the uses (kvartersmark, public place and water) and
+prickmark, and otherwise the comprehensive plan's areas as guidance. Only what lies within 500 m of the origin is drawn. The plan is
+converted from SWEREF 99 TM to the model's own coordinates through the map conversion, so it lands right also when the model is
+turned. Points snap to the plan's corners and edges as to the model's lines, but a click never chooses the plan. The line under the
+plan says which plan is shown, and *Hide the plan* takes it away. The planning basis of the place stands in *Check against the
+detailed plan* (see [planer.md](planer.md#the-planning-basis-of-the-place)).
+
 ## The right IFC class
 
 In IFC the class is the first classification: the most specific class with its PredefinedType, an ObjectType only when the

@@ -9,6 +9,8 @@
  * The ray of a point of the plan comes straight down through the storey's plane, so the tools find the point where the click was.
  * A corner is a point of the element's axis or outline (in plan, not the body's vertices). `snapNear` gives the tools more to snap
  * to in plan (phase 2 c): the ends, crossings and middles of the axes and outlines, the foot of a perpendicular and a point on a line.
+ * `setUnderlay` draws the plan at the place under the elements (PLAN 25 step 8 P1 b, data/plan-underlay): the plan's boundary, its
+ * uses, prickmark, or the comprehensive plan's areas; their edges snap as the elements' do, but they are never picked.
  */
 (function () {
   'use strict';
@@ -60,6 +62,15 @@
         draft: new ol.style.Style({ stroke: stroke(tk.accent, 1.5, [6, 4]), fill: new ol.style.Fill({ color: olMod.rgba(tk.accent, 0.12) }) }),
         grid: new ol.style.Style({ stroke: stroke(tk.faint, 1, [10, 4, 2, 4]) }),
       };
+      /** The plan under the storey, by kind (data/plan-underlay.KINDS). */
+      const under = {
+        boundary: new ol.style.Style({ stroke: stroke(tk.text, 2, [14, 4, 2, 4]) }),
+        kvarter: new ol.style.Style({ stroke: stroke(olMod.rgba(tk.ok, 0.5), 1), fill: new ol.style.Fill({ color: olMod.rgba(tk.ok, 0.07) }) }),
+        allman: new ol.style.Style({ stroke: stroke(olMod.rgba(tk.muted, 0.5), 1), fill: new ol.style.Fill({ color: olMod.rgba(tk.muted, 0.08) }) }),
+        vatten: new ol.style.Style({ stroke: stroke(olMod.rgba(tk.accent, 0.5), 1), fill: new ol.style.Fill({ color: olMod.rgba(tk.accent, 0.08) }) }),
+        prick: new ol.style.Style({ stroke: stroke(tk.warn, 1, [2, 3]), fill: new ol.style.Fill({ color: olMod.rgba(tk.warn, 0.14) }) }),
+        overview: new ol.style.Style({ stroke: stroke(tk.faint, 1, [6, 6]), fill: new ol.style.Fill({ color: olMod.rgba(tk.faint, 0.05) }) }),
+      };
       const feature = (geometry, item, kind) => { const ft = new ol.Feature({ geometry }); ft.set('dmId', item.id); ft.set('dmKind', kind); ft.set('dmType', item.type); return ft; };
       const outlines = new ol.source.Vector({ features: (storey.outlines || []).map((o) => feature(new ol.geom.Polygon(o.rings), o, /Space/.test(o.type) ? 'space' : 'outline')) });
       const axes = new ol.source.Vector({ features: (storey.axes || []).map((a) => feature(new ol.geom.LineString(a.pts), a, 'axis')) });
@@ -68,11 +79,14 @@
       const grids = new ol.source.Vector({ features: (storey.grids || []).filter((g) => Array.isArray(g.pts) && g.pts.length >= 2).map((g) => { const ft = new ol.Feature(new ol.geom.LineString(g.pts)); ft.set('dmGrid', g.tag || ''); return ft; }) });
       /** The change set's walls not yet previewed, drawn in JS (phase 2 b). */
       const draft = new ol.source.Vector();
+      /** The plan at the place, under everything (P1 b). */
+      const underlay = new ol.source.Vector();
       const chosen = new Set();
       const styleOf = (ft) => (chosen.has(ft.get('dmId')) ? styles.chosen : styles[ft.get('dmKind')] || styles.outline);
       const layers = [new ol.layer.Vector({ source: outlines, style: styleOf, zIndex: 1 }), new ol.layer.Vector({ source: axes, style: styleOf, zIndex: 2 }),
         new ol.layer.Vector({ source: draft, style: styles.draft, zIndex: 3 }), new ol.layer.Vector({ source: sketch, style: styles.sketch, zIndex: 4 }),
-        new ol.layer.Vector({ source: grids, style: styles.grid, zIndex: 0 })];
+        new ol.layer.Vector({ source: grids, style: styles.grid, zIndex: 0 }),
+        new ol.layer.Vector({ source: underlay, style: (ft) => under[ft.get('dmUnder')] || under.overview, zIndex: -1 })];
 
       const view = new ol.View({ projection, center: [0, 0], resolution: 0.05, constrainResolution: false, enableRotation: false });
       const map = new ol.Map({ target: el, view, layers, controls: [], interactions: ol.interaction.defaults.defaults({ keyboard: false, altShiftDragRotate: false, pinchRotate: false }) });
@@ -144,10 +158,10 @@
         const box = [q[0] - reach, q[1] - reach, q[0] + reach, q[1] + reach];
         /** The lines near the point: every segment of an axis or an outline's ring. */
         const lines = [];
-        for (const src of [axes, outlines, draft, grids]) {
+        for (const src of [axes, outlines, draft, grids, underlay]) {
           for (const ft of src.getFeaturesInExtent(box)) {
             const g = ft.getGeometry();
-            const parts = g.getType() === 'Polygon' ? g.getCoordinates() : [g.getCoordinates()];
+            const parts = g.getType() === 'Polygon' || g.getType() === 'MultiLineString' ? g.getCoordinates() : [g.getCoordinates()];
             for (const pts of parts) for (let i = 0; i + 1 < pts.length; i++) lines.push([pts[i], pts[i + 1]]);
           }
         }
@@ -201,6 +215,27 @@
           add(new ol.geom.Polygon([[[a[0] + n[0], a[1] + n[1]], [b[0] + n[0], b[1] + n[1]], [b[0] - n[0], b[1] - n[1]], [a[0] - n[0], a[1] - n[1]], [a[0] + n[0], a[1] + n[1]]]]), item, [a, b]);
         }
       }
+      /**
+       * The plan at the place under the storey (P1 b): each item's rings in the model's own coordinates, drawn in the storey's plane
+       * by its kind; a boundary as its line alone. Empty takes it away.
+       * @param {Array<{kind: string, rings: number[][][], label?: string}>} items
+       */
+      function setUnderlay(items) {
+        underlay.clear();
+        for (const item of items || []) {
+          const rings = (item.rings || []).filter((r) => Array.isArray(r) && r.length >= 3).map((r) => r.map((p) => toPlan(frame, p)));
+          if (!rings.length) continue;
+          const geometry = item.kind === 'boundary' ? new ol.geom.MultiLineString(rings) : new ol.geom.Polygon(rings);
+          const ft = new ol.Feature(geometry); ft.set('dmUnder', item.kind); ft.set('dmLabel', item.label || '');
+          underlay.addFeature(ft);
+        }
+      }
+      /** How many of the plan's areas and lines are drawn under the storey, by kind. @returns {Record<string, number>} */
+      function underlaid() {
+        const out = {};
+        for (const ft of underlay.getFeatures()) out[ft.get('dmUnder')] = (out[ft.get('dmUnder')] || 0) + 1;
+        return out;
+      }
       /** The drafted wall under a point of the map, as its step's ref and axis in the storey's plane, or null. */
       function draftAt(x, y) {
         let out = null;
@@ -248,7 +283,7 @@
       /** The elements drawn in the plan, by id. */
       const drawn = () => new Set(axes.getFeatures().concat(outlines.getFeatures()).map((ft) => ft.get('dmId')));
       function destroy() { el.removeEventListener('keydown', onKey); map.setTarget(null); delete /** @type {any} */ (el)._dmStorey; }
-      const api = { map, frame, name: storey.name, rayIfc, pickAt, cornerNear, snapNear, setSketch, setDraft, drafted, draftedSlabs, draftAt, axisOf, gridNear, setTool, select, fit, pixelOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
+      const api = { map, frame, name: storey.name, rayIfc, pickAt, cornerNear, snapNear, setSketch, setDraft, drafted, draftedSlabs, draftAt, axisOf, gridNear, setUnderlay, underlaid, setTool, select, fit, pixelOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
       // The handle stays on the element, for the tests and the view that holds it.
       /** @type {any} */ (el)._dmStorey = api;
       return api;

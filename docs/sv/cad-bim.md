@@ -1260,6 +1260,14 @@ foten av en vinkelrät linje från förra punkten och sist närmaste punkt på e
 vinkeln. Raden under verktygen säger vad punkten fäste mot. *Rörelse*, *Snitt*, *Visa bara markerade* och den ortografiska vyn gäller
 3D-vyn och är avstängda i planen.
 
+När modellen ligger på kartan ritas planen på platsen under våningen, ur planerna i arbetsytan: en detaljplan eller
+områdesbestämmelser som täcker modellens origo, med plangränsen, användningen (kvartersmark, allmän plats och vatten) och
+prickmarken, och annars översiktsplanens områden som vägledning. Bara det som ligger inom 500 m från origo ritas. Planen räknas om
+från SWEREF 99 TM till modellens egna koordinater genom kartkonverteringen, så den hamnar rätt också när modellen är vriden. Punkterna
+fäster mot planens hörn och kanter som mot modellens linjer, men ett klick väljer aldrig planen. Raden under planen säger vilken plan
+som visas, och *Dölj planen* tar bort den. Platsens prövningsgrund står i *Pröva mot detaljplanen* (se
+[planer.md](planer.md#platsens-prövningsgrund)).
+
 ## Rätt IFC-klass
 
 I IFC är klassen den första klassificeringen: den mest specifika klassen med sin PredefinedType, ObjectType bara när PredefinedType är

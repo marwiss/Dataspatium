@@ -660,6 +660,7 @@
       'src/data/photo-plans.js',
       'src/data/plan-check.js',
       'src/data/plan-basis.js',
+      'src/data/plan-underlay.js',
       'src/ui/kinds/plan-basis-view.js',
       'src/ui/kinds/photo-place.js',
       'src/ui/kinds/plan-check-card.js',

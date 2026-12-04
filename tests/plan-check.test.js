@@ -6,7 +6,9 @@
  * outside the plan), height (over the ground, over the zero plane) and building area, passing and failing; then a small IFC model
  * with a map conversion checked in Kontrollera's card and shown in the plan's 3D view. The place's basis (data/plan-basis, PLAN 25
  * step 8 P1 a): detaljplan, områdesbestämmelser, ingen plan and okänt, the plans that do not apply, the comprehensive plan as
- * guidance, and the person's confirmation of no plan kept in the model's dataset. Own test data only; nothing is fetched.
+ * guidance, and the person's confirmation of no plan kept in the model's dataset. The plan under a storey in plan
+ * (data/plan-underlay, P1 b): the georeference inverted, the plan's boundary, uses and prickmark carried into the model's own
+ * coordinates, drawn and snapped to in the storey's plan, and hidden and shown again. Own test data only; nothing is fetched.
  */
 (function () {
   'use strict';
@@ -245,6 +247,79 @@
     }
     return 'ok';
   }, 60000);
+
+  test('plan under the storey: the georeference inverted, and the plan\'s areas near the place carried into the model\'s own coordinates by kind (P1 b)', (assert) => {
+    const pc = D.require('data/plan-check');
+    const pu = D.require('data/plan-underlay');
+    const conv = (crs, e, n, a, b, k) => `#1=IFCPROJECTEDCRS('${crs}',$,$,$,$,$,$);\n#2=IFCMAPCONVERSION(#9,#1,${e},${n},0.,${a},${b},${k});`;
+    for (const [crs, e, n] of [['EPSG:3006', E0 + '.', N0 + '.'], ['EPSG:3011', '150000.', '6580000.']]) {
+      const place = pc.placementOf(conv(crs, e, n, '0.8', '0.6', '1.'));
+      const back = pu.fromTMOf(place);
+      const worst = [[0, 0], [37.5, -12.25], [-200, 310]].reduce((m, [x, y]) => { const tm = place.toTM(x, y); const q = back(tm[0], tm[1]); return Math.max(m, Math.hypot(q[0] - x, q[1] - y)); }, 0);
+      assert.ok(worst < 1e-3, crs + ' and back within a millimetre: ' + worst);
+    }
+    const shifted = { toTM: (x, y) => [E0 + 10 + x, N0 + 10 + y] };
+    const areas = ROWS().map(pc.areaOf).filter(Boolean);
+    const items = pu.itemsOf(areas, /** @type {any} */ (pu.fromTMOf(shifted)), { e: E0 + 10, n: N0 + 10 }, (a) => pu.kindOf(a.row, null));
+    assert.deepEqual(items.map((i) => i.kind), ['allman', 'kvarter', 'prick', 'boundary'], 'the uses, prickmark and the boundary, bottom first; the other provisions are not drawn');
+    const kvarter = items.find((i) => i.kind === 'kvarter');
+    assert.ok(kvarter.rings[0].some((q) => Math.hypot(q[0] + 10, q[1] + 10) < 1e-3) && kvarter.rings[0].some((q) => Math.hypot(q[0] - 50, q[1] - 90) < 1e-3), 'the kvartersmark from −10, −10 to 50, 90 in the model, within a millimetre (the fixture rounds its degrees): ' + JSON.stringify(kvarter.rings[0]));
+    assert.equal(kvarter.label, 'B', 'with its designation');
+    assert.equal(pu.itemsOf(areas, /** @type {any} */ (pu.fromTMOf(shifted)), { e: E0 + 5000, n: N0 }, () => 'overview').length, 0, 'nothing beyond reach');
+    return 'ok';
+  });
+
+  test('plan under the storey: Vy in Bearbeta draws the plan of the workspace under the storey, snaps to its corners and hides it (P1 b)', async (assert) => {
+    const datasets = D.require('data/datasets');
+    const dsFiles = D.require('data/dataset-files');
+    const plan = D.require('data/plan');
+    const fixtures = D.require('tests/fixtures/ifc');
+    const t = D.require('ui/i18n').t;
+    // The model's origin at E0 + 10, N0 + 10: the plan's corner at E0, N0 is −10, −10 in the model.
+    const text = fixtures.ifcText({ walls: 2 }).replace('ENDSEC;\nEND-ISO-10303-21;', `#990001=IFCPROJECTEDCRS('EPSG:3006',$,$,$,$,$,$);\n#990002=IFCMAPCONVERSION(#1,#990001,${E0 + 10}.,${N0 + 10}.,12.,1.,0.,1.);\nENDSEC;\nEND-ISO-10303-21;`);
+    const root = document.createElement('div');
+    root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;';
+    document.body.appendChild(root);
+    const made = [];
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root);
+      const meta = await D.require('io/import').run(new File([text], 'underlag.ifc'), { format: 'model' }, null, 'Underlagshuset');
+      made.push(meta.id);
+      assert.equal(await D.require('data/plan-underlay').underlayOf(meta.id, null, []), null, 'none for a model not on the map');
+      const rows = ROWS().map((o) => plan.DP_COLUMNS.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : null) : o[c.name])));
+      const p = await dsFiles.createDataset({ name: 'Provplan', kind: 'plan', columns: plan.DP_COLUMNS, rows, meta: { plan: { slag: 'detaljplan', namn: 'Provplan', beteckning: 'DP-1', crs: 'EPSG:3006' } } });
+      made.push(p.id);
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id) && shell.store.get().datasets.some((d) => d.id === p.id), 5000, 'both in the store');
+      shell.store.set({ selectedId: meta.id });
+      shell.activate('bearbeta');
+      const sel = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-view]'), 30000, 'the select Vy'));
+      sel.value = 'Plan 1';
+      sel.dispatchEvent(new Event('change'));
+      const mapEl = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-plan] .dm-model-plan-map'), 30000, 'the plan'));
+      const view = await waitFor(() => mapEl._dmStorey, 10000, 'the plan drawn');
+      const toggle = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-plan-under-toggle]'), 30000, 'the plan under the storey'));
+      assert.deepEqual(view.underlaid(), { allman: 1, kvarter: 1, prick: 1, boundary: 1 }, 'the boundary, the uses and prickmark');
+      const line = root.querySelector('[data-model-plan-under]').textContent;
+      assert.ok(line.includes('Provplan (DP-1)'), 'the plan named: ' + line);
+      const z = view.frame.origin[2];
+      const snap = view.snapNear([-10.2, -9.85, z], 0.5, null);
+      assert.ok(snap && snap.kind === 'end' && Math.hypot(snap.at[0] + 10, snap.at[1] + 10) < 1e-3, 'a point snaps to the plan\'s corner: ' + JSON.stringify(snap));
+      (toggle.querySelector('button') || toggle).click();
+      await waitFor(() => !Object.keys(view.underlaid()).length, 5000, 'hidden');
+      const again = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-plan-under-toggle]'), 5000, 'the button again'));
+      assert.ok(again.textContent.includes(t('model.plan.under.show')), 'the button shows it again');
+      const far = view.snapNear([-10.2, -9.85, z], 0.5, null);
+      assert.ok(!far || Math.hypot(far.at[0] + 10, far.at[1] + 10) > 1e-3, 'a hidden plan is not snapped to');
+      (again.querySelector('button') || again).click();
+      await waitFor(() => view.underlaid().boundary === 1, 5000, 'shown again');
+    } finally {
+      root.remove();
+      D.require('viz/model-draw').clearCache();
+      for (const id of made) await datasets.remove(id).catch(() => {});
+    }
+    return 'ok';
+  }, 120000);
 
   test('plan check: an IFC model with a map conversion checked in Kontrollera\'s card against a plan of the workspace, and shown on the plan in 3D', async (assert) => {
     const datasets = D.require('data/datasets');

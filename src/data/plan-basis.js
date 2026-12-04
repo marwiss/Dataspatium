@@ -130,6 +130,6 @@
     /** The confirmation taken back. @param {string} modelId */
     async function withdraw(modelId) { await datasets.updateMeta(modelId, { placeBasis: null }); }
 
-    return { BASES, NEAR, GONE, isRegulation, planFrom, basisAt, plansIn, basisOf, confirmationOf, confirmNone, withdraw };
+    return { BASES, NEAR, GONE, isRegulation, planFrom, basisAt, planOf, plansIn, basisOf, confirmationOf, confirmNone, withdraw };
   });
 })();
