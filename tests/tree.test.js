@@ -521,6 +521,9 @@
       assert.ok(view.drawn() < 120, 'still only the rows in view');
       key(last, 'ArrowUp');
       assert.equal(document.activeElement.closest('[data-key]').getAttribute('data-key'), 'b1f9r49e17', 'Up from there');
+      // A person scrolls back later, not in the same task as End: Firefox sends no scroll event when the position is back where
+      // it was at the last frame.
+      await wait(50);
       host.scrollTop = 0;
       await waitFor(() => view.el.querySelector('[data-key="s"]'), 2000, 'the top drawn after a scroll');
       assert.ok(view.el.querySelector('[data-key="b1f9r49e17"]'), 'the row with the focus stays drawn');
