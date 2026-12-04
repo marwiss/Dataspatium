@@ -371,15 +371,17 @@
           if (n.count !== undefined && n.count !== null && n.count !== '') main.appendChild(h('span', { class: 'dm-tree-count', text: typeof n.count === 'number' ? i18n.formatNumber(n.count) : String(n.count) }));
           const cls = (r.folder ? 'dm-tree-folder-row' : 'dm-tree-row') + (n.cut || (cut && cut.ids.has(n.id)) ? ' dm-tree-cut' : '') + (st === 'all' ? ' dm-tree-checked' : '') + (isCurrent ? ' dm-tree-current' : '');
           el = h('div', Object.assign({}, n.rowAttrs || {}, { class: cls, role: 'none', 'data-key': n.id, 'data-tree-row': '' }));
-          if (o.checkable_) {
-            el.appendChild(n.checkable === false ? h('span', { class: 'dm-tree-check', 'aria-hidden': 'true' })
-              : h('label', { class: 'dm-tree-check', 'aria-hidden': 'true' }, h('input', { type: 'checkbox', 'data-part': 'box', tabindex: '-1', props: { checked: st === 'all', indeterminate: st === 'some' } })));
-          }
           el.appendChild(r.folder
             ? h('button', { type: 'button', class: 'dm-tree-toggle', 'data-part': 'toggle', tabindex: '-1', 'aria-hidden': buttons && n.opens ? null : 'true', 'aria-expanded': String(r.open), 'aria-label': t(r.open ? 'tree.collapse' : 'tree.expand', { name: n.label }), 'data-tip': t(r.open ? 'tree.collapse' : 'tree.expand', { name: n.label }) }, icons.icon(r.open ? 'chevron-down' : 'chevron-right', 14))
             : h('span', { class: 'dm-tree-spacer', 'aria-hidden': 'true' }));
           el.appendChild(main);
           if (n.trailing) el.appendChild(n.trailing);
+          // The check box last, in a column of its own at the right (Martin 2026-12-04): the toggle stands first at the left, and
+          // a row that cannot be checked keeps the column empty so that the boxes stay in line.
+          if (o.checkable_) {
+            el.appendChild(n.checkable === false ? h('span', { class: 'dm-tree-check', 'aria-hidden': 'true' })
+              : h('label', { class: 'dm-tree-check', 'aria-hidden': 'true' }, h('input', { type: 'checkbox', 'data-part': 'box', tabindex: '-1', props: { checked: st === 'all', indeterminate: st === 'some' } })));
+          }
         }
         el.style.setProperty('--dm-depth', String(r.level));
         if (o.guides && (r.level > 0 || r.hasKids)) guidesInto(el, r);

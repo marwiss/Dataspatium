@@ -145,7 +145,8 @@ takes the trash along only if you switch on *Include the trash*, and then it goe
 restored; in a bundle you choose datasets from the trash under *The trash* in the dialog. The portable folder has the
 trash with it.
 
-**Selecting.** The checkboxes select datasets. A folder's checkbox, or a click on the folder, selects everything in the
+**Selecting.** The checkboxes stand in a column of their own right of the names, and the arrow at the far left opens and
+closes a folder. The checkboxes select datasets. A folder's checkbox, or a click on the folder, selects everything in the
 folder and its subfolders; a folder of which only a part is selected shows a dash in its box. Ctrl and a click select
 one more row, and Shift and a click select all rows from the previous one. On a touch screen the checkboxes show only
 after you tap *Select* at the top of the panel; a tap then selects instead of opening, and *Done* goes back.

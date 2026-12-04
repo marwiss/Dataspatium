@@ -605,6 +605,12 @@
       assert.ok(Math.abs(lineA.left - (toggleA.left + toggleA.width / 2)) <= 1.5, 'under the toggle: ' + lineA.left + ' and ' + (toggleA.left + toggleA.width / 2));
       const box = (id) => /** @type {HTMLElement} */ (f.row(id).querySelector('.dm-tree-check')).getBoundingClientRect().left;
       assert.ok(Math.abs(box('A') - box('b1')) <= 0.5, 'the check boxes in one column');
+      // The toggle first at the left, the box in its own column right of the name (Martin 2026-12-04).
+      const rowA = f.row('A').getBoundingClientRect();
+      assert.ok(toggleA.left - rowA.left <= 1, "the top level's toggle at the row's left edge: " + (toggleA.left - rowA.left));
+      const label = /** @type {HTMLElement} */ (f.row('b1').querySelector('.dm-tree-label')).getBoundingClientRect();
+      assert.ok(box('b1') >= label.right, 'the box right of the name');
+      assert.equal(f.row('b1').lastElementChild.classList.contains('dm-tree-check'), true, 'last in the row');
       const toggleB = /** @type {HTMLElement} */ (f.row('B').querySelector('.dm-tree-toggle')).getBoundingClientRect();
       assert.ok(lineA.left < toggleB.left, 'the line runs left of the child folder\'s toggle, between the levels');
       // Without the option there are none.

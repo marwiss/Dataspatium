@@ -158,7 +158,8 @@ säkerhetskopia tar med papperskorgen bara om du slår på *Ta med papperskorgen
 när kopian återställs; i ett paket väljer du datamängder ur papperskorgen under *Papperskorgen* i dialogen. Den
 portabla mappen har papperskorgen med sig.
 
-**Markera.** Kryssrutorna markerar datamängder. Kryssrutan för en mapp, eller ett klick på mappen, markerar allt i mappen
+**Markera.** Kryssrutorna står i en egen kolumn till höger om namnen, och pilen längst till vänster fäller ut och in en
+mapp. Kryssrutorna markerar datamängder. Kryssrutan för en mapp, eller ett klick på mappen, markerar allt i mappen
 och dess undermappar; en mapp där bara en del är markerad visar ett streck i rutan. Ctrl och ett klick markerar en rad
 till, och Skift och ett klick markerar alla rader från den förra. På en pekskärm visas kryssrutorna först när du trycker
 på *Välj* i panelens överkant; då markerar ett tryck i stället för att öppna, och *Klar* går tillbaka.

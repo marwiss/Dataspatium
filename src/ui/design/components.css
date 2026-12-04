@@ -311,7 +311,8 @@ dm-input input[type="range"].dm-field { padding: 0; border: none; background: no
 .dm-tree .dm-tree-main dm-badge { flex: 0 0 auto; }
 .dm-tree-check { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; align-self: stretch; width: var(--dm-s-6); cursor: pointer; }
 .dm-tree-check > input[type="checkbox"] { margin: 0; accent-color: var(--dm-accent); cursor: pointer; }
-/* The indent stands before the toggle, so that the check boxes keep one column and the guide lines run between the levels. */
+/* The toggle stands first, after the indent, so that the guide lines run between the levels; the check boxes keep one column at
+   the right, after the row's trailing part. */
 .dm-tree-toggle, .dm-tree-spacer { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: var(--dm-s-5); height: var(--dm-s-5); padding: 0; margin-left: calc(var(--dm-depth, 0) * var(--dm-tree-indent)); }
 .dm-tree-toggle { border: 0; border-radius: var(--dm-radius-sm); background: none; color: var(--dm-text-muted); cursor: pointer; }
 .dm-tree-toggle:hover { background: var(--dm-surface-hover); color: var(--dm-text); }
@@ -332,9 +333,9 @@ dm-input input[type="range"].dm-field { padding: 0; border: none; background: no
   color: var(--dm-text); box-shadow: var(--dm-shadow-lg); font-size: var(--dm-text-sm); pointer-events: none;
 }
 /* Guide lines (option guides): a column under each ancestor's toggle, at the toggle's centre; the lead is what stands before the
-   toggle in a row (the check box and the gap). A pipe runs through the row, a tee branches to it, an elbow ends at it. */
+   toggle in a row (nothing since the check boxes moved to the right). A pipe runs through the row, a tee branches to it, an elbow
+   ends at it. */
 .dm-tree { --dm-tree-toggle-w: var(--dm-s-5); --dm-tree-lead: 0px; }
-.dm-tree.dm-tree-checkable { --dm-tree-lead: calc(var(--dm-s-6) + var(--dm-s-1)); }
 .dm-tree-guides:not(.dm-tree-virtual) > .dm-tree-row, .dm-tree-guides:not(.dm-tree-virtual) > .dm-tree-folder-row { position: relative; }
 .dm-tree-guide {
   position: absolute; top: 0; bottom: 0; pointer-events: none;
@@ -352,13 +353,10 @@ dm-input input[type="range"].dm-field { padding: 0; border: none; background: no
 /* Touch screens: the check boxes show only in Välj. Narrow screens: wide targets; the second line goes under 760 px. */
 @media (pointer: coarse) {
   .dm-tree:not([data-selecting]) .dm-tree-check { display: none; }
-  .dm-tree.dm-tree-checkable:not([data-selecting]) { --dm-tree-lead: 0px; }
 }
 @media (max-width: 1099px) {
   .dm-tree-toggle, .dm-tree-spacer, .dm-tree-check { min-width: 44px; min-height: 44px; }
   .dm-tree { --dm-tree-toggle-w: 44px; }
-  .dm-tree.dm-tree-checkable { --dm-tree-lead: calc(44px + var(--dm-s-1)); }
-  @media (pointer: coarse) { .dm-tree.dm-tree-checkable:not([data-selecting]) { --dm-tree-lead: 0px; } }
 }
 @media (max-width: 759px) { .dm-tree .dm-list-sub { display: none; } }
 
