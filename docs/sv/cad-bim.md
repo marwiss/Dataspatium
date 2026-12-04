@@ -1119,6 +1119,8 @@ godkänns eller föreslås för servern på samma sätt; ett ändringsset kan bl
 - **Flytta**: klicka på elementet, sedan på en punkt att flytta från, till exempel ett hörn, och på den punkt den ska hamna på. En
   flyttad vägg tar med sina dörrar och fönster.
 - **Ta bort**: klicka på elementet. Borttagningen bekräftas igen innan ändringen godkänns.
+- **Ångra steg** (eller Ctrl+Z i vyn) tar bort det senaste steget i ändringssetet, också ett som AI:n lagt dit. Var det en vägg i
+  kedjan som ritas går kedjan tillbaka till väggens början, så att nästa klick ritar den på nytt.
 
 Ett klick fäster mot punkter som redan satts ut och mot hörn på elementet under pekaren inom 25 cm, annars mot rutnätet (5 cm, 1 dm,
 5 dm eller 1 m). Med Skift låses linjen till en multipel av 45° från förra punkten. Punkterna ligger i våningens plan, med våningens

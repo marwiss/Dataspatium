@@ -1157,6 +1157,8 @@ approved or proposed to the server the same way; one change set can mix steps ma
 - **Move**: click the element, then a point to move from, such as a corner, and the point it should go to. A wall that moves takes
   its doors and windows along.
 - **Delete**: click the element. The deletion is confirmed again before the change is approved.
+- **Undo step** (or Ctrl+Z in the view) removes the last step of the change set, also one the AI put there. When it was a wall of the
+  chain being drawn, the chain goes back to the wall's start, so the next click draws it anew.
 
 A click snaps to points already placed and to corners of the element under the pointer within 25 cm, otherwise to the grid (5 cm,
 1 dm, 5 dm or 1 m). With Shift the line keeps to a multiple of 45° from the last point. The points lie in the storey's plane, with the

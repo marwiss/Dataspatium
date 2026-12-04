@@ -163,5 +163,40 @@
     } finally { bar.destroy(); bar.el.remove(); }
   }, 30000);
 
+  test('model tools: Ångra steg and Ctrl+Z take the last step back, and the chain of walls goes back with it (phase 2 f)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const tools = D.require('ui/bearbeta/model-tools');
+    const writeTools = D.require('ai/write-tools');
+    const cs = writeTools.create('undo');
+    // A view seen from straight above: a pixel is a decimetre.
+    const view = { tool: null, rayIfc: (x, y) => ({ origin: [x / 10, y / 10, 100], direction: [0, 0, -1] }), pickAt: () => null, cornerNear: () => null, select() {}, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    const storey = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 } };
+    const bar = tools.create({ handle: () => view, storeys: () => [storey], add: (name, args) => writeTools.call(cs, name, args) });
+    document.body.appendChild(bar.el);
+    const ctrlZ = () => bar.tool.key({ key: 'z', ctrlKey: true, preventDefault() {} });
+    try {
+      bar.use('wall');
+      bar.tool.click(0, 0, {}); bar.tool.click(40, 0, {}); bar.tool.click(40, 30, {});
+      assert.equal(cs.ops.length, 2, 'two walls');
+      bar.el.querySelector('[data-model-tools-undo]').querySelector('button').click();
+      assert.equal(cs.ops.length, 1, 'Ångra steg takes the second back');
+      assert.deepEqual(bar.state.chain, [[0, 0], [4, 0]], 'the chain goes back to its start');
+      bar.tool.click(40, 20, {});
+      assert.deepEqual([cs.ops[1].start, cs.ops[1].end], [[4, 0], [4, 2]], 'the next click draws it anew from there');
+      ctrlZ(); ctrlZ();
+      assert.equal(cs.ops.length, 0, 'Ctrl+Z twice takes both back');
+      assert.deepEqual(bar.state.chain, [[0, 0]], 'and the chain to its first point');
+      assert.equal(cs.refs, 0, 'with their refs');
+      ctrlZ();
+      assert.equal(bar.el.querySelector('[data-model-tools-error]').textContent, D.require('ui/i18n').t('model.edit.undo.none'), 'nothing left to undo');
+      // A step the tools did not make goes too, and leaves the chain as it is.
+      bar.tool.click(0, 30, {});
+      writeTools.call(cs, 'delete_elements', { ids: [7], confirm: true });
+      bar.undo();
+      assert.deepEqual(cs.ops.map((op) => op.tool), ['create_wall'], 'the deletion went');
+      assert.deepEqual(bar.state.chain[bar.state.chain.length - 1], [0, 3], 'the chain stays');
+    } finally { bar.destroy(); bar.el.remove(); }
+  }, 30000);
+
   test('model tools: cleanup', async () => { if (ds) await datasets.remove(ds.id); });
 })();

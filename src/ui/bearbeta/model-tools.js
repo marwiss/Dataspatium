@@ -89,7 +89,7 @@
      *   the change set and answers write-tools' result, onStorey: the storey chosen in the bar (the plan view follows it)
      */
     function create(options) {
-      const s = { tool: '', storey: '', grid: 0.1, snapped: '', exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
+      const s = { tool: '', storey: '', grid: 0.1, snapped: '', made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
       const el = h('div', { class: 'dm-stack-sm', 'data-model-tools': '' });
       const storeys = () => (options.storeys() || []).filter((x) => x && x.name);
       const storey = () => storeys().find((x) => x.name === s.storey) || storeys()[0] || null;
@@ -147,8 +147,33 @@
       function add(name, args) {
         const out = options.add(name, args) || {};
         s.error = out.error ? String(out.error) : '';
+        if (!out.error && out.description) s.made.push({ description: String(out.description), start: name === 'create_wall' ? args.start : null, end: name === 'create_wall' ? args.end : null });
         if (options.onChange) options.onChange();
         return !out.error;
+      }
+      /**
+       * Ångra steg (phase 2 f): the last step of the change set goes, whoever made it. When it was a wall of the chain being drawn,
+       * the chain goes back to that wall's start, so the next click draws it anew.
+       */
+      function undo() {
+        const out = options.add('manage_changeset', { action: 'remove_last' }) || {};
+        if (out.error) { s.error = String(out.error); render(); return; }
+        if (!out.removed) { s.error = t('model.edit.undo.none'); render(); return; }
+        s.error = '';
+        const top = s.made[s.made.length - 1];
+        if (top && top.description === out.removed) {
+          s.made.pop();
+          const last = s.chain[s.chain.length - 1];
+          if (top.end && last && last[0] === top.end[0] && last[1] === top.end[1]) {
+            s.chain.pop();
+            const i = s.drawn.findIndex((p) => p === top.start);
+            if (i >= 0) s.drawn.splice(i, 1);
+            if (!s.chain.length) s.chain.push(top.start);
+          }
+        }
+        if (options.onChange) options.onChange();
+        drawSketch();
+        render();
       }
       const tool = {
         /** @param {number} x @param {number} y @param {MouseEvent} ev */
@@ -172,8 +197,11 @@
         },
         /** @param {number} x @param {number} y @param {MouseEvent} ev */
         move(x, y, ev) { s.hover = pointAt(x, y, ev); drawSketch(); },
-        /** Esc ends the chain of walls or lets go of the element to move. @param {KeyboardEvent} ev */
-        key(ev) { if (ev.key === 'Escape') { ev.preventDefault(); finish(); } },
+        /** Esc ends the chain of walls or lets go of the element to move; Ctrl+Z takes the last step back. @param {KeyboardEvent} ev */
+        key(ev) {
+          if (ev.key === 'Escape') { ev.preventDefault(); finish(); }
+          else if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && String(ev.key).toLowerCase() === 'z') { ev.preventDefault(); undo(); }
+        },
       };
       /**
        * A point of the storey's plane, from a click or given exactly: the next corner of the chain of walls (a wall from the last), or
@@ -270,6 +298,7 @@
           h('div', { class: 'dm-row-wrap', role: 'group', 'aria-label': t('model.edit.tools') },
             TOOLS.map((name) => basic.button({ label: t('model.edit.tool.' + name), icon: name === 'wall' ? 'ruler' : name === 'move' ? 'arrow-right-left' : 'trash-2', size: 'sm', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, onClick: () => use(name) })),
             s.tool === 'wall' || s.tool === 'move' ? basic.button({ label: t('model.edit.exact'), icon: 'ruler', size: 'sm', variant: 'ghost', pressed: String(s.exact), title: t('model.edit.exact.tip'), 'data-model-tools-exact-toggle': '', onClick: () => { s.exact = !s.exact; render(); } }) : null,
+            basic.button({ label: t('model.edit.undo'), icon: 'rotate-ccw', size: 'sm', variant: 'ghost', title: t('model.edit.undo.tip'), 'data-model-tools-undo': '', onClick: undo }),
             s.chain.length || s.picked !== null ? basic.button({ label: t('model.edit.finish'), icon: 'check', size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', onClick: finish }) : null),
           list.length ? h('div', { class: 'dm-row-wrap' },
             basic.select(t('model.edit.storey'), list.map((x) => ({ value: x.name, label: x.name })), s.storey, (v) => { finish(); s.storey = v; render(); if (options.onStorey) options.onStorey(v); }, { inline: '', 'data-model-tools-storey': '' }),
@@ -285,7 +314,7 @@
       function setStorey(name) { if (!name || name === s.storey) return; finish(); s.storey = name; render(); }
       function destroy() { const view = options.handle(); if (view && view.setTool) view.setTool(null); }
       render();
-      return { el, state: s, use, finish, attach, destroy, tool, render, setStorey };
+      return { el, state: s, use, finish, attach, destroy, tool, render, setStorey, undo };
     }
 
     return { create, snap, onPlane, frameOf, toStorey, fromStorey, TOOLS, REACH, RANK };
