@@ -93,7 +93,7 @@
      * @param {string} key the object type
      */
     function dpSymbol(key) {
-      if (key === 'anvandning') return { mark: 'polygon', color: '#4a4f57', weight: 1, fill: null, fillOpacity: 0.6, planMap: true, byRow: (row) => plan.fillOf(row) || '#dadde1' };
+      if (key === 'anvandning') return { mark: 'polygon', color: '#4a4f57', weight: 1, fill: null, fillOpacity: 0.6, planMap: true, byRow: (row) => theme.mapColour(plan.fillOf(row) || '#dadde1') };
       const o = OUTLINE_STYLES[key] || OUTLINE_STYLES.annan;
       return { color: o.color, weight: o.weight, dash: o.dashArray, fill: null, fillOpacity: o.fillOpacity, planMap: true };
     }

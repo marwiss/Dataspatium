@@ -110,6 +110,11 @@ property boundary coincide. A lower boundary is not drawn where a higher one lie
 under it and the plan area boundary hides both. Lines with symbols, such as *No exit allowed* and *A fence is required*, are drawn
 with their circles.
 
+In the dark theme the plan map and its legend are turned over: black ink becomes white on a black ground, and every colour becomes
+dark in its own hue, so that light green becomes dark green and light yellow dark yellow. The OpenStreetMap background map is
+darkened the same way, while orthophotos and WMS maps are shown as they are. The QGIS styles that come with an export always have
+the light colours.
+
 The designations stand as on a paper plan map. The use stands large in the middle of the area, with the property designations in rows
 under it and the height in a rhombus. Indices are written below the line (e₁, GATA₁). A detailed plan is legally binding, so either
 every designation in view is shown or none. The app first tries to place each designation inside its area. If it does not fit, it is

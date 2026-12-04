@@ -43,8 +43,11 @@
   --dm-n-0: #ffffff;
   /* QR codes stay white on every theme, so that cameras read them. */
   --dm-qr-bg: #ffffff;
-  /* A plan map is paper on every theme (BFS 2020:6: black ink on white), and so are its symbols in the list of provisions. */
+  /* A plan map's paper (BFS 2020:6: black ink on white), under its symbols in the list of provisions; black in the dark theme,
+     where the ink turns white and the colours dark (B-118). */
   --dm-plan-paper: #ffffff;
+  /* A street map under a plan: as it is, and darkened in the dark theme so that the plan's white lines and text show on it. */
+  --dm-plan-map-filter: none;
   --dm-n-50: #f7f8fa;
   --dm-n-100: #eef0f3;
   --dm-n-200: #e1e4e9;
@@ -149,6 +152,8 @@
 /* Dark theme: explicit choice ... */
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --dm-plan-paper: #000000;
+  --dm-plan-map-filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9);
   --dm-bg: #12161c;
   --dm-surface: #1a2029;
   --dm-surface-2: #222a35;
@@ -184,6 +189,8 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
+    --dm-plan-paper: #000000;
+    --dm-plan-map-filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9);
     --dm-bg: #12161c;
     --dm-surface: #1a2029;
     --dm-surface-2: #222a35;

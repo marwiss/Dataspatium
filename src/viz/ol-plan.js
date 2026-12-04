@@ -97,8 +97,8 @@
       const patternCtx = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
       /** The fill of a detailed plan's area: its use colour (lighter over a background map), its pattern, or clear (to be clicked). */
       function dpFill(a, ratio) {
-        if (a.kind === 'use') { const c = plan.fillOf(a.row); return cached('use:' + c + ':' + state.basemapShown, () => new ol.style.Fill({ color: state.basemapShown ? rgba(c, 0.6) : c })); }
-        if (a.symbol && patternCtx) return cached('pat:' + a.symbol + ':' + ratio, () => new ol.style.Fill({ color: symbols.pattern(patternCtx, a.symbol, ratio) }));
+        if (a.kind === 'use') { const c = theme.mapColour(plan.fillOf(a.row)); return cached('use:' + c + ':' + state.basemapShown, () => new ol.style.Fill({ color: state.basemapShown ? rgba(c, 0.6) : c })); }
+        if (a.symbol && patternCtx) return cached('pat:' + a.symbol + ':' + ratio + ':' + theme.isDark(), () => new ol.style.Fill({ color: symbols.pattern(patternCtx, a.symbol, ratio) }));
         return clear;
       }
       const planEdge = new ol.style.Stroke({ color: 'rgba(0,0,0,0)', width: 8 });
@@ -107,7 +107,7 @@
         const ctx = st.context; const p = st.pixelRatio;
         if (Array.isArray(coords[0])) (symbols.SYMBOLS[sym] || symbols.PLAIN_LINE).draw(ctx, /** @type {any} */ (coords), p);
         else if (symbols.SYMBOLS[sym]) symbols.SYMBOLS[sym].draw(ctx, [/** @type {any} */ (coords)], p, text);
-        else { ctx.save(); ctx.fillStyle = symbols.INK; ctx.beginPath(); ctx.arc(coords[0], coords[1], 3 * p, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+        else { ctx.save(); ctx.fillStyle = symbols.ink(); ctx.beginPath(); ctx.arc(coords[0], coords[1], 3 * p, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
       }, hitDetectionRenderer: (coords, st) => { const ctx = st.context; ctx.beginPath(); if (Array.isArray(coords[0])) { ctx.moveTo(coords[0][0], coords[0][1]); for (const c of coords) ctx.lineTo(c[0], c[1]); ctx.lineWidth = 8; ctx.stroke(); } else { ctx.arc(coords[0], coords[1], 8, 0, Math.PI * 2); ctx.fill(); } } }));
       /** A layer symbol of ui/viz/layer-list as an OpenLayers style, in the row's own colour where it has one. */
       function layerStyle(sym, row, type, z) {
@@ -150,7 +150,7 @@
         if (!shown(f)) return null;
         const ratio = map ? map.getPixelRatio() : 1;
         const a = f.get('area');
-        if (a) return a.kind === 'plan' ? cached('plan', () => withZ(0, noted(new ol.style.Style({ stroke: planEdge }), null, null))) : cached('area:' + a.kind + ':' + (a.kind === 'use' ? plan.fillOf(a.row) : a.symbol) + ':' + ratio + ':' + state.basemapShown, () => withZ(KIND_Z[a.kind] || 2, noted(new ol.style.Style({ fill: dpFill(a, ratio) }), a.kind === 'use' ? plan.fillOf(a.row) : a.symbol || null, null)));
+        if (a) return a.kind === 'plan' ? cached('plan', () => withZ(0, noted(new ol.style.Style({ stroke: planEdge }), null, null))) : cached('area:' + a.kind + ':' + (a.kind === 'use' ? plan.fillOf(a.row) : a.symbol) + ':' + ratio + ':' + state.basemapShown + ':' + theme.isDark(), () => withZ(KIND_Z[a.kind] || 2, noted(new ol.style.Style({ fill: dpFill(a, ratio) }), a.kind === 'use' ? plan.fillOf(a.row) : a.symbol || null, null)));
         if (f.get('symbol') !== undefined) return symbolStyle(f.get('symbol') || '', f.get('text') || '');
         void resolution;
         if (!isDp) return opStyle(f, ratio);
@@ -195,6 +195,8 @@
       if (o.basemap && o.basemap.basemap && o.basemap.basemap !== 'none') {
         basemapLayer = await olMod.basemap(o.basemap, { tileFactory: o.tileFactory }, info, proj);
         if (basemapLayer) { basemapLayer.setZIndex(0); map.getLayers().insertAt(0, basemapLayer); state.basemapShown = true; }
+        // A street map turns dark with the theme (B-118, --dm-plan-map-filter); an orthophoto or a WMS keeps its own look.
+        el.toggleAttribute('data-plan-street-map', !!basemapLayer && o.basemap.basemap === 'osm');
       }
 
       // ---- boundaries and designations ---------------------------------------------------------------------------

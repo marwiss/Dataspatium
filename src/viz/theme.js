@@ -116,6 +116,54 @@
       return Object.assign({}, tk, { label: 11, small: 10, title: 16, subtitle: 12, strokeWidth: 2, interpolateSeq: (t) => interpolateHex(tk.sequential[0], tk.sequential[1], t), interpolateDiv: diverging(tk.diverging[0], tk.diverging[1], tk.diverging[2]) });
     }
 
-    return { tokens, vegaConfig, d3Style, interpolateHex, diverging, cssColor, FALLBACK_PALETTE, locale };
+    // ---- a plan map in the dark theme (B-118) ------------------------------------------------------------------------
+    /** Whether the dark theme shows, kept as the theme changes so that a map's renderers can ask it for every feature. */
+    let dark = uiTheme.effective() === 'dark';
+    uiTheme.onChange(() => { dark = uiTheme.effective() === 'dark'; darkColours.clear(); });
+    const isDark = () => dark;
+    const darkColours = new Map();
+    /** A colour as [r, g, b, a] (0–255, a 0–1) from #rgb, #rrggbb, rgb() or rgba(), else null. @param {any} color */
+    function parseColour(color) {
+      const v = String(color || '').trim().toLowerCase();
+      let m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(v);
+      if (m) { const [r, g, b] = hexToRgb(v); return [r, g, b, 1]; }
+      m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/.exec(v);
+      if (m) return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
+      return null;
+    }
+    /**
+     * A plan map's colour for the dark theme (B-118): a colour keeps its hue and becomes dark where it was light (light green
+     * dark green, light yellow dark yellow), and a grey turns over (black ink white, white paper black, light grey dark grey).
+     * #rgb and #rrggbb give #rrggbb, rgb() and rgba() give rgba(); anything else is returned as it was.
+     * @param {string} color @returns {string}
+     */
+    function darkColour(color) {
+      const key = String(color);
+      if (darkColours.has(key)) return darkColours.get(key);
+      const c = parseColour(color);
+      let out = color;
+      if (c) {
+        const [r, g, b] = c.slice(0, 3).map((x) => x / 255);
+        const max = Math.max(r, g, b); const min = Math.min(r, g, b); const l = (max + min) / 2; const d = max - min;
+        const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+        let hue = 0;
+        if (d) hue = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+        hue = (hue * 60 + 360) % 360;
+        // A grey turns over; a colour goes to the dark band, the lightest the darkest, so that neighbours stay apart.
+        const grey = s < 0.12 || d < 0.06;
+        const l2 = grey ? 1 - l : Math.max(0.16, Math.min(0.5, 0.1 + (1 - l) * 0.55));
+        const s2 = grey ? s : Math.min(1, s);
+        const k = (1 - Math.abs(2 * l2 - 1)) * s2; const x = k * (1 - Math.abs(((hue / 60) % 2) - 1)); const m0 = l2 - k / 2;
+        const [r1, g1, b1] = hue < 60 ? [k, x, 0] : hue < 120 ? [x, k, 0] : hue < 180 ? [0, k, x] : hue < 240 ? [0, x, k] : hue < 300 ? [x, 0, k] : [k, 0, x];
+        const rgb = [r1 + m0, g1 + m0, b1 + m0].map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255));
+        out = /^\s*#/.test(key) ? toHex(rgb) : `rgba(${rgb.join(',')},${c[3]})`;
+      }
+      darkColours.set(key, out);
+      return out;
+    }
+    /** A plan map's colour as the theme shows it: darkColour in the dark theme, the colour itself in the light. @param {string} color */
+    const mapColour = (color) => (dark ? darkColour(color) : color);
+
+    return { tokens, vegaConfig, d3Style, interpolateHex, diverging, cssColor, FALLBACK_PALETTE, locale, isDark, darkColour, mapColour };
   });
 })();

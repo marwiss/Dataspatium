@@ -14,6 +14,8 @@
   const symbols = D.require('viz/plan-symbols');
   const labels = D.require('viz/plan-labels');
   const t = D.require('ui/i18n').t;
+  /** A test of the plan map's paper colours, run in the light theme whatever the system's (the dark theme turns them, B-118). */
+  const inLight = (fn) => async (assert) => { const ui = D.require('ui/theme'); const kept = ui.get(); ui.set('light'); try { return await fn(assert); } finally { ui.set(kept); } };
   const sq = (x0, y0, x1, y1) => [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]];
   /** The fixture Kv Väktaren in metres: the plan, two uses, a property area and a secondary area that shares three of its edges. */
   const fixture = () => [
@@ -77,7 +79,7 @@
     assert.deepEqual(area('a').rings[0][2], [100, 100], 'in the map\'s grid, to the millimetre');
   });
 
-  test('plan symbols: the list\'s swatch is drawn by the map\'s own function, pixel for pixel', async (assert) => {
+  test('plan symbols: the list\'s swatch is drawn by the map\'s own function, pixel for pixel', inLight(async (assert) => {
     const p = Math.min(3, globalThis.devicePixelRatio || 1);
     for (const d of symbols.LINE_TYPES) {
       const sw = symbols.lineSwatch(d.id);
@@ -95,7 +97,7 @@
     const dark = (cv) => { const px = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 0 && px[i] < 200) n++; return n; };
     const counts = ['prick', 'kors', 'ring'].map((k) => dark(symbols.patternSwatch(k)));
     assert.ok(counts.every((n) => n > 10) && new Set(counts).size === 3, 'three patterns: ' + counts.join(', '));
-  });
+  }));
 
   test('plan symbols: the section Planbestämmelser lists the provisions as on a paper plan map, every heading and category folding', async (assert) => {
     const provisions = D.require('ui/bearbeta/plan-provisions');
@@ -191,7 +193,7 @@
   const box = (x) => JSON.stringify({ type: 'Polygon', coordinates: [[[x, 59], [x + 0.01, 59], [x + 0.01, 59.01], [x, 59.01], [x, 59]]] });
   const row = (o) => Object.assign({ objektid: '', tema: '', innehallstyp: '', namn: '', anvandningsstatus: '', farg: '', lager: '', egenskaper: '', geometrityp: 'Polygon', geometri: box(15) }, o);
 
-  test('op symbols: each category of the ÖP model gets its group and symbol: land use filled and hatched when new, national interests hatched by kind, the themes as overlays, the boundary as an edge', async (assert) => {
+  test('op symbols: each category of the ÖP model gets its group and symbol: land use filled and hatched when new, national interests hatched by kind, the themes as overlays, the boundary as an edge', inLight(async (assert) => {
     const use = op.symbolOf(row({ tema: 'markochvattenanvandning', innehallstyp: 'Bostadsbebyggelse', anvandningsstatus: 'Pågående' }));
     assert.deepEqual([use.group, use.fill, use.hatch, use.planned], ['markochvattenanvandning', planData.OP_USE_COLORS.bostadsbebyggelse, null, false], 'housing in its colour, solid');
     const nu = op.symbolOf(row({ tema: 'markochvattenanvandning', innehallstyp: 'Bostadsbebyggelse', anvandningsstatus: 'Ny' }));
@@ -214,7 +216,7 @@
     const pt = op.symbolOf(row({ tema: 'riksintressen', innehallstyp: 'Friluftsliv', geometrityp: 'Point' }));
     assert.ok(pt.mark === 'point' && pt.shape === 'square' && pt.fill === pt.stroke, 'a national interest point as a square');
     return 'ok';
-  });
+  }));
 
   test('op symbols: layers of other names are mapped to the ÖP model by their words, and what stays unknown is an outline of its own', async (assert) => {
     const props = (o) => JSON.stringify(o);
@@ -264,6 +266,48 @@
     assert.equal(styles[0].getFill().getColor(), 'rgba(' + [1, 3, 5].map((i) => parseInt(uses[1].sym.fill.slice(i, i + 2), 16)).join(',') + ',1)', 'solid on the paper');
     const edge = op.olStyles(ol, lg[5].entries[0].sym, { ctx, ratio: 1, basemap: false });
     assert.ok(!edge[0].getFill(), 'the boundary has no fill to be clicked');
+    return 'ok';
+  });
+
+  test('plan symbols: the dark theme turns the ink white on black and the colours dark in their own hue (B-118)', async (assert) => {
+    const theme = D.require('viz/theme');
+    const uiTheme = D.require('ui/theme');
+    const op = D.require('viz/op-symbols');
+    const hsl = (hex) => {
+      const n = parseInt(hex.slice(1), 16); const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((x) => x / 255);
+      const max = Math.max(...c); const min = Math.min(...c); const d = max - min; const l = (max + min) / 2;
+      let hue = 0; if (d) hue = max === c[0] ? ((c[1] - c[2]) / d) % 6 : max === c[1] ? (c[2] - c[0]) / d + 2 : (c[0] - c[1]) / d + 4;
+      return { h: (hue * 60 + 360) % 360, l };
+    };
+    assert.equal(theme.darkColour('#000000'), '#ffffff', 'black ink turns white');
+    assert.equal(theme.darkColour('#ffffff'), '#000000', 'white paper turns black');
+    for (const light of ['#cdeac0', '#fff3a8', '#f7b0b0', '#a8d8f0']) {
+      const a = hsl(light); const b = hsl(theme.darkColour(light));
+      assert.ok(b.l < 0.3 && b.l < a.l, light + ' becomes dark: ' + theme.darkColour(light));
+      assert.ok(Math.abs(a.h - b.h) < 3 || Math.abs(a.h - b.h) > 357, light + ' keeps its hue');
+    }
+    assert.ok(/^rgba\(\d+,\d+,\d+,0\.6\)$/.test(theme.darkColour('rgba(205,234,192,0.6)')), 'rgba keeps its alpha');
+    assert.equal(theme.darkColour('url(x)'), 'url(x)', 'what is not a colour stays');
+    const kept = uiTheme.get();
+    try {
+      uiTheme.set('light');
+      assert.equal(symbols.ink(), '#000000'); assert.equal(theme.mapColour('#cdeac0'), '#cdeac0', 'the light theme is paper');
+      const paperUse = op.symbolOf({ tema: 'markochvattenanvandning', innehallstyp: 'bostäder' }, 'polygon');
+      uiTheme.set('dark');
+      assert.equal(symbols.ink(), '#ffffff', 'the ink is white');
+      assert.equal(symbols.paper(), '#000000', 'on black paper');
+      assert.equal(theme.mapColour('#cdeac0'), theme.darkColour('#cdeac0'), 'the map colours are the dark ones');
+      const darkUse = op.symbolOf({ tema: 'markochvattenanvandning', innehallstyp: 'bostäder' }, 'polygon');
+      assert.equal(darkUse.fill, theme.darkColour(paperUse.fill), "a comprehensive plan's land use is dark in its hue");
+      assert.ok(darkUse.key !== paperUse.key, 'and kept apart from the light one');
+      const sw = symbols.useSwatch('#cdeac0', 'B');
+      const px = sw.getContext('2d').getImageData(3, 3, 1, 1).data;
+      const want = parseInt(theme.darkColour('#cdeac0').slice(1), 16);
+      assert.ok(Math.abs(px[0] - ((want >> 16) & 255)) < 3 && Math.abs(px[1] - ((want >> 8) & 255)) < 3, "the list's swatch is drawn dark");
+      assert.equal(getComputedStyle(document.documentElement).getPropertyValue('--dm-plan-paper').trim(), '#000000', 'the swatches stand on black');
+    } finally {
+      uiTheme.set(kept);
+    }
     return 'ok';
   });
 })();

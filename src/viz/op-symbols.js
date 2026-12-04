@@ -22,7 +22,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/op-symbols', ['data/plan', 'data/plan-catalog', 'ui/i18n'], (plan, catalog, i18n) => {
+  D.define('viz/op-symbols', ['data/plan', 'data/plan-catalog', 'ui/i18n', 'viz/theme'], (plan, catalog, i18n, theme) => {
     const { t } = i18n;
     /**
      * The legend's groups in the order of BFS 2024:2 3 kap. (tables 1–14 as amended by BFS 2025:15), then the plan's own areas,
@@ -188,6 +188,14 @@
      * (`farg`) goes first. @param {any} row @param {string} [mark] @returns {OpSymbol}
      */
     function symbolOf(row, mark) {
+      const sym = paperSymbolOf(row, mark);
+      if (!theme.isDark()) return sym;
+      // The dark theme (B-118): every colour dark in its own hue, the black boundary white; the key keeps the two apart.
+      const c = (v) => (v ? theme.darkColour(v) : v);
+      return Object.assign({}, sym, { key: sym.key + '|dark', fill: c(sym.fill), stroke: c(sym.stroke), hatchColor: c(sym.hatchColor) });
+    }
+    /** The symbol as on paper (symbolOf in the light theme). @param {any} row @param {string} [mark] @returns {OpSymbol} */
+    function paperSymbolOf(row, mark) {
       const m = mark || markOf(row);
       const group = groupOf(row);
       const own = catalog.colorFor(row && row.farg);

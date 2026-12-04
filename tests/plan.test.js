@@ -17,6 +17,8 @@
   const importer = D.require('io/import');
   const sqlite = D.require('engines/sqlite');
   const t = D.require('ui/i18n').t;
+  /** A test of the plan map's paper colours, run in the light theme whatever the system's (the dark theme turns them, B-118). */
+  const inLight = (fn) => async (assert) => { const ui = D.require('ui/theme'); const kept = ui.get(); ui.set('light'); try { return await fn(assert); } finally { ui.set(kept); } };
   const B_UUID = 'f9e056a6-cda8-4b92-a15d-dc70d61dfa36';
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   /** A tab for the view or the table in Bearbeta's head (F506 a), by its text. */
@@ -123,7 +125,7 @@
     return 'ok';
   });
 
-  test('plan: a plan file imports through io/import as a plan dataset, opens as a plan map in Bearbeta with Boverket colours and designations, and the Plan tab lists provisions', async (assert) => {
+  test('plan: a plan file imports through io/import as a plan dataset, opens as a plan map in Bearbeta with Boverket colours and designations, and the Plan tab lists provisions', inLight(async (assert) => {
     const root = document.createElement('div');
     root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
     document.body.appendChild(root);
@@ -187,7 +189,7 @@
       if (meta) await datasets.remove(meta.id).catch(() => {});
       root.remove();
     }
-  }, 120000);
+  }), 120000);
 
   test('plan: an ÖP-model GeoPackage imports whole as a comprehensive plan with its themes', async (assert) => {
     // Build a small GeoPackage with sql.js: one land-use layer and the plan table, geometry as GPB (SWEREF 99 TM).

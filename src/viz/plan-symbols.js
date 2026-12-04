@@ -14,7 +14,9 @@
  * - The designation block of B-85: the use large, the properties in rows under it, the height in a romb, with a halo.
  *
  * Sizes are CSS pixels at the map's scale on screen, multiplied by the pixel ratio `p`. The ink and the halo are the plan map's
- * own (black on white, as on paper), data of the definition like the use colours of data/plan-catalog; the type is the app's.
+ * own (black on white, as on paper), data of the definition like the use colours of data/plan-catalog; the type is the app's. In
+ * the dark theme the screen turns them over (B-118): white ink on black paper, the use colours dark in their own hue
+ * (viz/theme.mapColour); INK, HALO and PAPER stay the paper's, for the QGIS styles (viz/plan-qml) and the exports.
  * The proportions follow the figures of BFS 2020:6 and the CC0 QGIS style *Detaljplaner (Bfs 2020:6)* (hub.qgis.org/styles/238).
  */
 (function () {
@@ -25,6 +27,10 @@
     const INK = '#000000';
     const HALO = 'rgba(255,255,255,0.9)';
     const PAPER = '#ffffff';
+    /** The ink, the halo and the paper as the screen shows them now: turned over in the dark theme (B-118). */
+    const ink = () => (theme.isDark() ? '#ffffff' : INK);
+    const haloColour = () => (theme.isDark() ? 'rgba(0,0,0,0.85)' : HALO);
+    const paper = () => (theme.isDark() ? '#000000' : PAPER);
 
     // ---- walking a polyline ---------------------------------------------------------------------------------------------
     /**
@@ -47,17 +53,17 @@
     function dashed(ctx, coords, p, width, dash) {
       path(ctx, coords);
       ctx.lineWidth = width * p; ctx.setLineDash(dash.map((d) => d * p)); ctx.lineDashOffset = 0;
-      ctx.lineCap = 'butt'; ctx.lineJoin = 'miter'; ctx.strokeStyle = INK; ctx.stroke(); ctx.setLineDash([]);
+      ctx.lineCap = 'butt'; ctx.lineJoin = 'miter'; ctx.strokeStyle = ink(); ctx.stroke(); ctx.setLineDash([]);
     }
     /** A short stroke across the line, `len` long, at x, y. */
     function across(ctx, x, y, ux, uy, len, width) {
       ctx.beginPath(); ctx.moveTo(x - (uy * len) / 2, y + (ux * len) / 2); ctx.lineTo(x + (uy * len) / 2, y - (ux * len) / 2);
-      ctx.lineWidth = width; ctx.strokeStyle = INK; ctx.lineCap = 'butt'; ctx.stroke();
+      ctx.lineWidth = width; ctx.strokeStyle = ink(); ctx.lineCap = 'butt'; ctx.stroke();
     }
     /** A short stroke along the line, `len` long, centred at x, y. */
     function alongStroke(ctx, x, y, ux, uy, len, width) {
       ctx.beginPath(); ctx.moveTo(x - (ux * len) / 2, y - (uy * len) / 2); ctx.lineTo(x + (ux * len) / 2, y + (uy * len) / 2);
-      ctx.lineWidth = width; ctx.strokeStyle = INK; ctx.lineCap = 'butt'; ctx.stroke();
+      ctx.lineWidth = width; ctx.strokeStyle = ink(); ctx.lineCap = 'butt'; ctx.stroke();
     }
 
     // ---- the measures, the one definition the drawing functions and the QGIS styles (viz/plan-qml) read ------------------
@@ -92,7 +98,7 @@
     const LINE_TYPES = [
       { id: 'plan', rank: 0, labelKey: 'plan.line.plan', draw(ctx, coords, p) {
         const d = L.plan; ctx.save(); dashed(ctx, coords, p, d.width, d.dash);
-        ctx.fillStyle = INK;
+        ctx.fillStyle = ink();
         along(coords, d.dot.offset * p, d.dot.interval * p, (x, y) => { ctx.beginPath(); ctx.arc(x, y, d.dot.r * p, 0, Math.PI * 2); ctx.fill(); });
         ctx.restore();
       } },
@@ -114,9 +120,9 @@
     // ---- the patterns of property areas ---------------------------------------------------------------------------------
     /** The pattern tiles {size, draw(c, p)} in CSS px: prickmark, korsmark, ringmark. */
     const PATTERNS = {
-      prick: { labelKey: 'plan.pattern.prick', size: SPEC.pattern.prick.size, draw(c, p) { const d = SPEC.pattern.prick; const m = d.size / 2; c.fillStyle = INK; c.beginPath(); c.arc(m * p, m * p, d.r * p, 0, Math.PI * 2); c.fill(); } },
-      kors: { labelKey: 'plan.pattern.kors', size: SPEC.pattern.kors.size, draw(c, p) { const d = SPEC.pattern.kors; const m = d.size / 2; c.strokeStyle = INK; c.lineWidth = d.width * p; c.beginPath(); c.moveTo(m * p, (m - d.arm) * p); c.lineTo(m * p, (m + d.arm) * p); c.moveTo((m - d.arm) * p, m * p); c.lineTo((m + d.arm) * p, m * p); c.stroke(); } },
-      ring: { labelKey: 'plan.pattern.ring', size: SPEC.pattern.ring.size, draw(c, p) { const d = SPEC.pattern.ring; const m = d.size / 2; c.strokeStyle = INK; c.lineWidth = d.width * p; c.beginPath(); c.arc(m * p, m * p, d.r * p, 0, Math.PI * 2); c.stroke(); } },
+      prick: { labelKey: 'plan.pattern.prick', size: SPEC.pattern.prick.size, draw(c, p) { const d = SPEC.pattern.prick; const m = d.size / 2; c.fillStyle = ink(); c.beginPath(); c.arc(m * p, m * p, d.r * p, 0, Math.PI * 2); c.fill(); } },
+      kors: { labelKey: 'plan.pattern.kors', size: SPEC.pattern.kors.size, draw(c, p) { const d = SPEC.pattern.kors; const m = d.size / 2; c.strokeStyle = ink(); c.lineWidth = d.width * p; c.beginPath(); c.moveTo(m * p, (m - d.arm) * p); c.lineTo(m * p, (m + d.arm) * p); c.moveTo((m - d.arm) * p, m * p); c.lineTo((m + d.arm) * p, m * p); c.stroke(); } },
+      ring: { labelKey: 'plan.pattern.ring', size: SPEC.pattern.ring.size, draw(c, p) { const d = SPEC.pattern.ring; const m = d.size / 2; c.strokeStyle = ink(); c.lineWidth = d.width * p; c.beginPath(); c.arc(m * p, m * p, d.r * p, 0, Math.PI * 2); c.stroke(); } },
     };
     const patterns = new Map();
     /**
@@ -126,7 +132,7 @@
     function pattern(ctx, kind, p = 1) {
       const def = PATTERNS[kind];
       if (!def || typeof document === 'undefined') return null;
-      const key = kind + ':' + p;
+      const key = kind + ':' + p + ':' + theme.isDark();
       let tile = patterns.get(key);
       if (!tile) {
         tile = document.createElement('canvas');
@@ -142,10 +148,10 @@
     function circles(ctx, coords, p, filled) {
       ctx.save();
       const d = SPEC.circles;
-      path(ctx, coords); ctx.lineWidth = d.line * p; ctx.strokeStyle = INK; ctx.setLineDash([]); ctx.stroke();
+      path(ctx, coords); ctx.lineWidth = d.line * p; ctx.strokeStyle = ink(); ctx.setLineDash([]); ctx.stroke();
       along(coords, d.offset * p, d.interval * p, (x, y) => {
         ctx.beginPath(); ctx.arc(x, y, d.r * p, 0, Math.PI * 2);
-        ctx.fillStyle = filled ? INK : PAPER; ctx.fill(); ctx.lineWidth = d.width * p; ctx.strokeStyle = INK; ctx.stroke();
+        ctx.fillStyle = filled ? ink() : paper(); ctx.fill(); ctx.lineWidth = d.width * p; ctx.strokeStyle = ink(); ctx.stroke();
       });
       ctx.restore();
     }
@@ -156,7 +162,7 @@
       nollplan: { labelKey: 'plan.symbol.nollplan', draw(ctx, coords, p, text) {
         const [x, y] = coords[0];
         const k = SPEC.nollplan.half;
-        ctx.save(); ctx.strokeStyle = INK; ctx.lineWidth = SPEC.nollplan.width * p;
+        ctx.save(); ctx.strokeStyle = ink(); ctx.lineWidth = SPEC.nollplan.width * p;
         ctx.beginPath(); ctx.moveTo(x - k * p, y - k * p); ctx.lineTo(x + k * p, y + k * p); ctx.moveTo(x - k * p, y + k * p); ctx.lineTo(x + k * p, y - k * p); ctx.stroke();
         if (text) { ctx.font = `${11 * textScale * p}px ${font()}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; halo(ctx, text, x + 6 * p, y, p); }
         ctx.restore();
@@ -187,8 +193,8 @@
     const layouts = new Map();
     /** Text with a halo, centred where the context's alignment says. */
     function halo(ctx, text, x, y, p) {
-      ctx.lineJoin = 'round'; ctx.lineWidth = 3 * p; ctx.strokeStyle = HALO; ctx.strokeText(text, x, y);
-      ctx.fillStyle = INK; ctx.fillText(text, x, y);
+      ctx.lineJoin = 'round'; ctx.lineWidth = 3 * p; ctx.strokeStyle = haloColour(); ctx.strokeText(text, x, y);
+      ctx.fillStyle = ink(); ctx.fillText(text, x, y);
     }
     /**
      * A block's size and items in CSS px from its top left, measured once per text.
@@ -218,8 +224,8 @@
     function romb(ctx, x, y, w, h, p, text) {
       const hw = (w / 2) * p; const hh = (h / 2) * p;
       ctx.beginPath(); ctx.moveTo(x - hw, y); ctx.lineTo(x, y - hh); ctx.lineTo(x + hw, y); ctx.lineTo(x, y + hh); ctx.closePath();
-      ctx.fillStyle = PAPER; ctx.fill(); ctx.lineWidth = 1 * p; ctx.strokeStyle = INK; ctx.setLineDash([]); ctx.stroke();
-      ctx.fillStyle = INK; ctx.fillText(text, x, y);
+      ctx.fillStyle = paper(); ctx.fill(); ctx.lineWidth = 1 * p; ctx.strokeStyle = ink(); ctx.setLineDash([]); ctx.stroke();
+      ctx.fillStyle = ink(); ctx.fillText(text, x, y);
     }
     /**
      * Draw a block centred at x, y (device px) with pixel ratio p. `angle` turns it on the canvas: OpenLayers draws a vector layer
@@ -243,8 +249,8 @@
     }
     /** A leader line from an area to its block moved out (B-85.1): a thin line with a dot in the area. */
     function drawLeader(ctx, coords, p) {
-      ctx.save(); path(ctx, coords); ctx.lineWidth = 0.8 * p; ctx.strokeStyle = INK; ctx.setLineDash([]); ctx.stroke();
-      ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(coords[0][0], coords[0][1], 1.8 * p, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      ctx.save(); path(ctx, coords); ctx.lineWidth = 0.8 * p; ctx.strokeStyle = ink(); ctx.setLineDash([]); ctx.stroke();
+      ctx.fillStyle = ink(); ctx.beginPath(); ctx.arc(coords[0][0], coords[0][1], 1.8 * p, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     }
 
     // ---- swatches for the list of provisions -----------------------------------------------------------------------------
@@ -286,8 +292,8 @@
       return atLegendSize(() => {
         const l = code ? layout({ big: code }) : { w: 0, h: 0 };
         return swatch(Math.max(W, Math.ceil(l.w) + 12), Math.max(H, Math.ceil(l.h) + 6), (ctx, p, w, h) => {
-          ctx.fillStyle = color; ctx.fillRect(0, 0, w * p, h * p);
-          ctx.strokeStyle = INK; ctx.lineWidth = 1 * p; ctx.strokeRect(0.5 * p, 0.5 * p, (w - 1) * p, (h - 1) * p);
+          ctx.fillStyle = theme.mapColour(color); ctx.fillRect(0, 0, w * p, h * p);
+          ctx.strokeStyle = ink(); ctx.lineWidth = 1 * p; ctx.strokeRect(0.5 * p, 0.5 * p, (w - 1) * p, (h - 1) * p);
           if (code) drawBlock(ctx, (w / 2) * p, (h / 2) * p, p, { big: code });
         });
       });
@@ -318,6 +324,6 @@
       return c;
     }
 
-    return { INK, HALO, PAPER, SPEC, SIZE_BIG, SIZE_ROW, along, LINE_TYPES, LINE, PATTERNS, pattern, SYMBOLS, PLAIN_LINE, TEXT_STEPS, setTextScale, stepTextScale, getTextScale, layout, drawBlock, drawLeader, swatch, lineSwatch, useSwatch, patternSwatch, blockSwatch, symbolSwatch };
+    return { INK, HALO, PAPER, ink, haloColour, paper, SPEC, SIZE_BIG, SIZE_ROW, along, LINE_TYPES, LINE, PATTERNS, pattern, SYMBOLS, PLAIN_LINE, TEXT_STEPS, setTextScale, stepTextScale, getTextScale, layout, drawBlock, drawLeader, swatch, lineSwatch, useSwatch, patternSwatch, blockSwatch, symbolSwatch };
   });
 })();

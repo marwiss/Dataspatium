@@ -670,6 +670,7 @@ body.dm-presenting { overflow: hidden; }
 .dm-plan-provision-swatch { display: flex; justify-content: center; align-items: center; }
 .dm-plan-provision-text { min-width: 0; overflow-wrap: anywhere; }
 .dm-plan-swatch { display: block; background: var(--dm-plan-paper); }
+.dm-ol[data-plan-street-map] .dm-ol-basemap { filter: var(--dm-plan-map-filter); }
 @media (max-width: 1099px) { .dm-plan-provision { min-height: 44px; } }
 /* A comprehensive plan's legend (ui/bearbeta/op-legend) and its ställningstaganden under their themes beside the map (B-95): the
    swatches are the map's own symbols on paper. */

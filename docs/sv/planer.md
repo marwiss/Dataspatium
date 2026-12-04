@@ -106,6 +106,10 @@ användningsgräns, egenskapsgräns och sekundär egenskapsgräns, och en egen l
 sammanfaller. En lägre gräns ritas inte där en högre ligger, så en användningsgräns döljer egenskapsgränsen under sig och
 planområdesgränsen döljer båda. Linjer med symboler, som *Utfart får inte finnas* och *Stängsel ska finnas*, ritas med sina cirklar.
 
+I mörkt tema vänds plankartan och teckenförklaringen: svart bläck blir vitt mot svart botten, och varje färg blir mörk i sin egen
+nyans, så att ljusgrönt blir mörkgrönt och ljusgult mörkgult. Bakgrundskartan OpenStreetMap mörkas på samma sätt, medan ortofoton
+och WMS-kartor visas som de är. QGIS-stilarna som följer med en export har alltid de ljusa färgerna.
+
 Beteckningarna står som på en analog plankarta. Användningen står stort mitt i ytan, med egenskapernas beteckningar i rader under och
 höjden i en romb. Index skrivs nedsänkta (e₁, GATA₁). En detaljplan är juridiskt bindande, så antingen visas alla beteckningar som
 syns i kartan eller inga. Appen försöker först placera varje beteckning inuti sin yta. Går det inte flyttas den en bit utanför med en
