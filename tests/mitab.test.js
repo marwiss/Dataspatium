@@ -274,7 +274,8 @@ Rect 674000 6580000 674010 6580010
     const refused = async (files) => { try { await importer.preview(mif.bundle(files)[0], {}); return ''; } catch (err) { return err.message; } };
     const [tab, map, dat] = table('ensam');
     assert.equal(await refused([tab, map, dat]), t('import.err.mapinfo.tab.parts', { names: 'ensam.id' }));
-    assert.equal(await refused([tab]), t('import.err.mapinfo.tab.parts', { names: 'ensam.map, ensam.dat, ensam.id' }));
+    // A new choice of the .tab alone (a File the earlier choice did not bundle).
+    assert.equal(await refused([table('ensam')[0]]), t('import.err.mapinfo.tab.parts', { names: 'ensam.map, ensam.dat, ensam.id' }));
     const raster = '!table\n!version 300\n!charset WindowsLatin1\n\nDefinition Table\n  File "ortofoto.tif"\n  Type "RASTER"\n';
     assert.equal(await refused([new File([raster], 'ortofoto.tab')]), t('import.err.mapinfo.tab.type', { type: 'RASTER' }));
     const files = table('trasig');
