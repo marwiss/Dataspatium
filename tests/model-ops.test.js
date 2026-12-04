@@ -3,7 +3,7 @@
 /**
  * Tests of ai/model-ops, ifc-model-ops's catalogue as tools/model_ops.py writes it (fas 1 b): the module is the copied catalogue's,
  * the write tools take their tools, limits and value lists from it, and the catalogue's examples, one change set in its order,
- * become its operations through the write tools.
+ * become its operations through the write tools; set_material (core 1.5.0) is checked and described.
  */
 (function () {
   'use strict';
@@ -60,5 +60,27 @@
     const steps = writeTools.toWheel(cs);
     assert.equal(steps.length, examples.length);
     for (const [i, { name, example }] of examples.entries()) assert.deepEqual(conformance.canon(words(steps[i])), conformance.canon(words(example.operation)), `example ${i + 1} (${name})`);
+  });
+
+  test('model-ops: set_material (core 1.5.0) is checked as the core checks it, and described in the language of the person', async (assert) => {
+    await ready();
+    const writeTools = D.require('ai/write-tools');
+    const { t } = D.require('ui/i18n');
+    const cs = writeTools.create('model-ops');
+    const resource = { library: 'Boverkets klimatdatabas', version: '09.09.000', date: null, library_uri: null, code: '7124', name: 'Betong C30/37', uri: null };
+    const ok = writeTools.call(cs, 'set_material', { material: 'Betong', category: 'Concrete', density: 2400, resource });
+    assert.ok(ok.ok, JSON.stringify(ok));
+    assert.deepEqual(writeTools.toWheel(cs)[0], { tool: 'set_material', material: 'Betong', category: 'concrete', density: 2400, resource });
+    assert.equal(ok.description || writeTools.describe(cs.ops[0]), t('ai.change.set_material', { material: 'Betong', facts: [t('ai.change.set_material.category', { category: 'concrete' }),
+      t('ai.change.set_material.density', { density: '2400' }), t('ai.change.set_material.resource', { resource: '7124 Betong C30/37', library: 'Boverkets klimatdatabas 09.09.000' })].join(', ') }));
+    for (const [args, words] of [[{ material: 'Betong' }, 'give a category, a density, a resource'], [{ material: ' ', density: 2400 }, 'material is required'],
+      [{ material: 'Betong', category: 'mud' }, 'category must be'], [{ material: 'Betong', density: 0 }, 'greater than zero'],
+      [{ material: 'Betong', density: 40000 }, 'at most 30000'], [{ material: 'Betong', density: '2400 kg/m3' }, 'must be a number'],
+      [{ material: 'Betong', resource: { library: 'L' } }, 'its own name'], [{ material: 'Betong', resource: { library: 'L', name: 'N', date: '1/2/2026' } }, 'YYYY-MM-DD'],
+      [{ material: 'Betong', resource: { library: 'L', name: 'N', publisher: 'X' } }, 'no field publisher'], [{ material: 'Betong', resource: 'Betong C30/37' }, 'resource is an object']]) {
+      const out = writeTools.call(cs, 'set_material', args);
+      assert.ok(out.error && out.error.includes(words), `${JSON.stringify(args)}: ${out.error}`);
+    }
+    assert.equal(cs.ops.length, 1, 'nothing refused was added');
   });
 })();

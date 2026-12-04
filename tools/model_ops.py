@@ -41,6 +41,7 @@ SV = {
     "set_properties": "Sätter egenskaper i en egenskaps- eller mängduppsättning på element eller typer.",
     "set_classification": "Klassar element med en klass ur ett namngivet klassifikationssystem.",
     "assign": "Flyttar element till en våning, ger dem ett material eller båda.",
+    "set_material": "Ger ett material i modellen dess kategori, dess densitet eller den resurs i ett bibliotek som det står för.",
     "edit_element": "Ändrar en vägg, ett bjälklag, en öppning eller ett tak på plats och behåller dess GlobalId.",
     "transform_elements": "Flyttar element en sträcka i våningens plan.",
     "delete_elements": "Tar bort element med det som hänger på dem.",

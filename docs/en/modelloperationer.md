@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.0.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.1.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -21,6 +21,7 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`set_properties`](#setproperties) | Set properties of one property or quantity set on elements or types. | changes | – |
 | [`set_classification`](#setclassification) | Classify elements with a class of a named classification system. | changes | – |
 | [`assign`](#assign) | Move elements to a storey, give them a material, or both. | changes | – |
+| [`set_material`](#setmaterial) | Give a material of the model its category, its density or the library resource it stands for. | changes | – |
 | [`edit_element`](#editelement) | Change a wall, slab, opening or roof in place, keeping its GlobalId. | changes | – |
 | [`transform_elements`](#transformelements) | Move elements by a displacement in their storey's plane. | changes | – |
 | [`delete_elements`](#deleteelements) | Delete elements with what depends on them. | deletes | – |
@@ -136,6 +137,16 @@ Move elements (ids or refs) to a storey (by name) and/or give them a material (b
 Arguments: `ids` (list of whole number | text), `storey` (text | null), `material` (text | null), `category` (text | null).
 
 Limits: `max_ids` 500, `text_length` 200 characters.
+
+## set_material
+
+Give a material of the model its category, its density or the library resource it stands for.
+
+Facts of the model's material of that name (every material of the name): category is its IFC category (concrete, steel, aluminium, block, brick, stone, wood, glass, gypsum, plastic or earth) and replaces the one it has; density is kg/m³, written as Pset_MaterialCommon.MassDensity; resource is the entry of a library or database the material stands for, such as a building product of a climate database: library is the library's name, version and date (YYYY-MM-DD) its edition, library_uri its address, code the entry's identifier in it, name the entry's name and uri its own address. A resource replaces the material's earlier one from the same library. Give at least one of category, density and resource, the others null. Never invent a resource, a version or a density; take them from the library.
+
+Arguments: `material` (text), `category` (text | null), `density` (number | null), `resource` (object | null).
+
+Limits: `text_length` 200 characters.
 
 ## edit_element
 

@@ -74,6 +74,10 @@
     const MAX_LAYERS = LIMITS.max_layers;
     /** IfcMaterial.Category as IfcOpenShell recommends it, and the roles of IfcMaterialLayer.Category (the wheel spells them per schema). */
     const MATERIAL_CATEGORIES = ENUMS.material_categories;
+    /** set_material's density: kg/m³ above zero and at most this (the catalogue's maximum, above the densest metal). */
+    const MAX_DENSITY = 30000;
+    /** The fields of set_material's resource, the entry of a library a material stands for. */
+    const RESOURCE_KEYS = ['library', 'version', 'date', 'library_uri', 'code', 'name', 'uri'];
     const LAYER_ROLES = ENUMS.layer_roles;
     /** Pset_*Common.Status: the schema's values for an element's life (the wheel checks them against the template). */
     const STATUSES = ENUMS.statuses;
@@ -132,6 +136,18 @@
       const v = args[key];
       if (!given(v)) { if (options.required) throw new Error(`${key} is required`); return null; }
       return String(v).slice(0, TEXT);
+    }
+    /** set_material's resource checked: null, or every field of RESOURCE_KEYS as a text or null, with library and name given. */
+    function resourceOf(v) {
+      if (!given(v)) return null;
+      if (typeof v !== 'object' || Array.isArray(v)) throw new Error(`resource is an object {${RESOURCE_KEYS.join(', ')}}, or null`);
+      const unknown = Object.keys(v).filter((k) => !RESOURCE_KEYS.includes(k));
+      if (unknown.length) throw new Error(`resource has no field ${unknown.join(', ')}; its fields are ${RESOURCE_KEYS.join(', ')}`);
+      const out = {};
+      for (const k of RESOURCE_KEYS) out[k] = text(v, k);
+      if (!out.library || !out.name) throw new Error("a resource needs the library's name (library) and its own name (name)");
+      if (out.date && !/^\d{4}-\d{2}-\d{2}$/.test(out.date)) throw new Error('resource.date is a date, YYYY-MM-DD');
+      return out;
     }
     function idList(cs, v) {
       if (!Array.isArray(v) || !v.length) throw new Error('ids must be a list of element ids or refs');
@@ -711,6 +727,19 @@
           }
           return op;
         }
+        case 'set_material': {
+          const material = text(a, 'material', { required: true });
+          let category = null;
+          if (given(a.category)) {
+            category = String(a.category).trim().toLowerCase();
+            if (!MATERIAL_CATEGORIES.includes(category)) throw new Error(`category must be ${MATERIAL_CATEGORIES.join(', ')} or null`);
+          }
+          const density = number(a, 'density', { unit: 'kg/m³', positive: true });
+          if (density !== null && density > MAX_DENSITY) throw new Error(`density is kg/m³, at most ${MAX_DENSITY}`);
+          const resource = resourceOf(a.resource);
+          if (category === null && density === null && !resource) throw new Error('give a category, a density, a resource or more of them');
+          return { tool: name, material, category, density, resource };  // IfcMaterial.Category, Pset_MaterialCommon.MassDensity, IfcLibraryReference
+        }
         case 'edit_element': return editOp(cs, a);
         case 'transform_elements': {
           const op = { tool: name, ids: idList(cs, a.ids), dx: number(a, 'dx', { fallback: 0 }), dy: number(a, 'dy', { fallback: 0 }), dz: number(a, 'dz', { fallback: 0 }) };
@@ -844,6 +873,13 @@
         case 'set_properties': return t('ai.change.set_properties', { pset: op.pset, ids: idsText(op.ids), props: Object.entries(op.properties || {}).map(([k, v]) => `${k} = ${fmt(v)}`).join(', ') });
         case 'set_classification': return t('ai.change.set_classification', { ids: idsText(op.ids), system: [op.system, op.edition].filter(Boolean).join(' '), cls: [op.code, op.name].filter(Boolean).join(' ') });
         case 'assign': return t('ai.change.assign', { ids: idsText(op.ids), storey: op.storey ? t('ai.change.assign.storey', { storey: op.storey }) : '', material: op.material ? t('ai.change.assign.material', { material: op.category ? `${op.material} (${op.category})` : op.material }) : '' });
+        case 'set_material': {
+          const r = op.resource;
+          const facts = [op.category ? t('ai.change.set_material.category', { category: op.category }) : null,
+            op.density !== null && op.density !== undefined ? t('ai.change.set_material.density', { density: fmt(op.density) }) : null,
+            r ? t('ai.change.set_material.resource', { resource: [r.code, r.name].filter(Boolean).join(' '), library: [r.library, r.version].filter(Boolean).join(' ') }) : null];
+          return t('ai.change.set_material', { material: op.material, facts: facts.filter(Boolean).join(', ') });
+        }
         case 'edit_element': return t('ai.change.edit_element', { id: fmt(op.id), changes: editText(op) });
         case 'transform_elements': return t('ai.change.transform_elements', { ids: idsText(op.ids), dx: fmt(op.dx), dy: fmt(op.dy), dz: fmt(op.dz) });
         case 'delete_elements': return t('ai.change.delete_elements', { ids: idsText(op.ids) });

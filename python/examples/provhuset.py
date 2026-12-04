@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 # Provhuset, the reference house of ifc-model-ops (its conformance case conformance/provhuset.json), built with dm_changeset:
-# two storeys of 10 x 8 metres with typed walls, floor slabs, a gable roof, doors, windows, rooms, classification and the site on
-# a made-up lot near Lund. Make an empty building model named Provhuset first (Hantera, Ny datamängd), then run this and choose
-# Förhandsvisa i Bearbeta under the output: the steps are checked, previewed in 3D and approved there.
+# two storeys of 10 x 8 metres with typed walls, floor slabs, a gable roof, doors, windows, rooms, classification, the site on a
+# made-up lot near Lund and the concrete's climate resource. Make an empty building model named Provhuset first (Hantera, Ny
+# datamängd), then run this and choose Förhandsvisa i Bearbeta under the output: the steps are checked, previewed in 3D and
+# approved there.
 cs = dm_changeset("Provhuset")
 cs.create_storeys_and_grid(
     storeys=[{"name": "Plan 1", "elevation": 0, "description": "Plan 1 (Entrance)", "long_name": None},
@@ -64,4 +65,9 @@ cs.set_properties(ids=outer, pset="Pset_WallCommon", properties=[{"name": "FireR
                                                                   {"name": "ThermalTransmittance", "value": 0.18}])
 cs.set_site(latitude=55.7, longitude=13.2, elevation=40, crs="EPSG:5845", eastings=386876.654, northings=6174159.341,
             rotation=0, site_name="Provtomten")
+
+# The concrete's density and its building product in an example climate database (the climate tool writes Boverket's so).
+cs.set_material(material="Concrete", category=None, density=2400,
+                resource={"library": "Example climate database", "version": "2.0", "date": "2026-01-15",
+                          "library_uri": "https://example.org/climate/2.0", "code": "R-011", "name": "Concrete, building, C30/37", "uri": None})
 cs.preview()

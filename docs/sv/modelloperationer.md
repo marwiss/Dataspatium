@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.0.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.1.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -21,6 +21,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`set_properties`](#setproperties) | Sätter egenskaper i en egenskaps- eller mängduppsättning på element eller typer. | ändrar | – |
 | [`set_classification`](#setclassification) | Klassar element med en klass ur ett namngivet klassifikationssystem. | ändrar | – |
 | [`assign`](#assign) | Flyttar element till en våning, ger dem ett material eller båda. | ändrar | – |
+| [`set_material`](#setmaterial) | Ger ett material i modellen dess kategori, dess densitet eller den resurs i ett bibliotek som det står för. | ändrar | – |
 | [`edit_element`](#editelement) | Ändrar en vägg, ett bjälklag, en öppning eller ett tak på plats och behåller dess GlobalId. | ändrar | – |
 | [`transform_elements`](#transformelements) | Flyttar element en sträcka i våningens plan. | ändrar | – |
 | [`delete_elements`](#deleteelements) | Tar bort element med det som hänger på dem. | tar bort | – |
@@ -114,6 +115,14 @@ Flyttar element till en våning, ger dem ett material eller båda.
 Argument: `ids` (lista med heltal | text), `storey` (text | null), `material` (text | null), `category` (text | null).
 
 Gränser: `max_ids` 500, `text_length` 200 tecken.
+
+## set_material
+
+Ger ett material i modellen dess kategori, dess densitet eller den resurs i ett bibliotek som det står för.
+
+Argument: `material` (text), `category` (text | null), `density` (tal | null), `resource` (objekt | null).
+
+Gränser: `text_length` 200 tecken.
 
 ## edit_element
 
