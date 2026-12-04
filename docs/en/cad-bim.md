@@ -1203,8 +1203,11 @@ the AI. Closing the AI or the tools leaves the steps in *Changes* until you appr
 - **Delete**: click the element. The deletion is confirmed again before the change is approved.
 - **Measure**: click the points. The line under the tools shows the last stretch (to the pointer while it moves), the whole chain's
   length and the stretch's difference in X and Y, in metres in the storey's plane, with the same snapping and exact input as the
-  tools. A measurement makes no step, and Esc or *Done* starts again. When the storey has a grid (IfcGrid), the line in the plan
-  also shows the point's distance to the nearest grid line, at right angles to it, with the line's tag.
+  tools. A measurement makes no step. Esc starts again, and *Done* keeps the measurement drawn until another tool is chosen. When the
+  storey has a grid (IfcGrid), the line in the plan also shows the point's distance to the nearest grid line, at right angles to it,
+  with the line's tag. When the view is saved to an issue (*New issue* or *Add the view as a viewpoint*), the measurements go with it as BCF lines
+  in the model's own coordinates, and when the issue is opened again they are drawn in the 3D view and their lengths shown under the
+  snapshot.
 - **Undo step** (or Ctrl+Z in the view) removes the last step of the change set, also one the AI put there. When it was a wall of the
   chain being drawn, the chain goes back to the wall's start, so the next click draws it anew.
 

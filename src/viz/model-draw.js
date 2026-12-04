@@ -390,6 +390,8 @@
        * @param {any} vp
        */
       function setViewpoint(vp) {
+        // The viewpoint's lines (a saved view's measurements) are drawn also when it has no camera.
+        setLines(vp && Array.isArray(vp.lines) ? vp.lines : []);
         const pc = vp && vp.perspective_camera; const oc = vp && vp.orthogonal_camera;
         const c = pc || oc;
         const xyz = (p) => { const v = p ? [Number(p.x), Number(p.y), Number(p.z)] : []; return v.length === 3 && v.every(Number.isFinite) ? v : null; };
@@ -626,6 +628,31 @@
         const handles = (sketch && sketch.handles) || [];
         if (handles.length) sketchLayer.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(handles.map((p) => new THREE.Vector3(...at(p)))), sketchPoint));
         schedule();
+      }
+      const markLayer = new THREE.Group();
+      markLayer.renderOrder = 11;
+      scene.add(markLayer);
+      const markLine = new THREE.LineBasicMaterial({ color: new THREE.Color(tk.warn), depthTest: false, transparent: true });
+      const markPoint = new THREE.PointsMaterial({ color: new THREE.Color(tk.warn), size: 7, sizeAttenuation: false, depthTest: false, transparent: true });
+      /**
+       * Draws a viewpoint's lines over the model (BCF lines, as the measurements of a saved view), replacing those before, in the
+       * model's own coordinates. Empty clears them. Returns how many were drawn.
+       * @param {Array<{start_point: {x: number, y: number, z: number}, end_point: {x: number, y: number, z: number}}>} lines
+       */
+      function setLines(lines) {
+        while (markLayer.children.length) markLayer.children.pop().geometry.dispose();
+        const at = (p) => { const v = p ? [Number(p.x), Number(p.y), Number(p.z)] : []; return v.length === 3 && v.every(Number.isFinite) ? new THREE.Vector3(...fromIfc(meshes.coordination, v)) : null; };
+        const ends = [];
+        for (const l of Array.isArray(lines) ? lines : []) {
+          const a = at(l && l.start_point); const b = at(l && l.end_point);
+          if (!a || !b) continue;
+          markLayer.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), markLine));
+          ends.push(a, b);
+        }
+        if (ends.length) markLayer.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(ends), markPoint));
+        canvas.setAttribute('data-model-lines', String(ends.length / 2));
+        schedule();
+        return ends.length / 2;
       }
       // ---- the plan at the model's place (PLAN 25 step 8 P1 d, data/plan-site): its height volumes and the ground ----------------
       const siteLayer = new THREE.Group();
@@ -878,7 +905,7 @@
         /** The camera in use. */
         get camera() { return camera; },
         fit, select, setVisible, setColors, pickAt, pointAt, pivotAt, resize, redraw: draw, adapter, setNavigation, stepBy,
-        rayIfc, cornerNear, setSketch, setSite,
+        rayIfc, cornerNear, setSketch, setLines, setSite,
         /** The tool that takes the clicks (ui/bearbeta/model-tools), or null for the selection. */
         setTool(next) { tool = next || null; canvas.toggleAttribute('data-drawing', !!tool); if (!tool) setSketch(null); },
         /** The way the view moves now: 'orbit', 'walk' or 'fly'. */

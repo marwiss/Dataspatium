@@ -1163,8 +1163,10 @@ verktygen står stegen kvar i *Ändringar* tills du godkänner eller avvisar dem
 - **Ta bort**: klicka på elementet. Borttagningen bekräftas igen innan ändringen godkänns.
 - **Mät**: klicka på punkterna. Raden under verktygen visar den senaste sträckan (till pekaren medan den rör sig), hela kedjans längd
   och sträckans skillnad i X och Y, i meter i våningens plan, med samma fästning och exakta inmatning som verktygen. Mätningen blir
-  inget steg, och Esc eller *Klar* börjar om. Har våningen ett rutnät (IfcGrid) visar raden i planen också punktens avstånd till
-  närmaste stomlinje, vinkelrätt mot den, med linjens beteckning.
+  inget steg. Esc börjar om, och *Klar* behåller mätningen ritad tills ett annat verktyg väljs. Har våningen ett rutnät (IfcGrid) visar
+  raden i planen också punktens avstånd till närmaste stomlinje, vinkelrätt mot den, med linjens beteckning. När vyn sparas i ett
+  ärende (*Nytt ärende* eller *Lägg till vyn som viewpoint*) följer måtten med som BCF-linjer i modellens egna koordinater, och när ärendet öppnas igen
+  ritas de i 3D-vyn och deras längder står under ögonblicksbilden.
 - **Ångra steg** (eller Ctrl+Z i vyn) tar bort det senaste steget i ändringssetet, också ett som AI:n lagt dit. Var det en vägg i
   kedjan som ritas går kedjan tillbaka till väggens början, så att nästa klick ritar den på nytt.
 

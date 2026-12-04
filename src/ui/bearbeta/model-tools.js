@@ -98,7 +98,7 @@
      *   types the change set defines, as {ref, kind, name, width} (Typ offers those of the tool's kind)
      */
     function create(options) {
-      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, types: { wall: '', slab: '', door: '', window: '' }, openings: JSON.parse(JSON.stringify(OPENINGS)), cls: { system: '', code: '', name: '' }, clsOpen: false, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
+      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, types: { wall: '', slab: '', door: '', window: '' }, openings: JSON.parse(JSON.stringify(OPENINGS)), cls: { system: '', code: '', name: '' }, clsOpen: false, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
       const el = h('div', { class: 'dm-stack-sm', 'data-model-tools': '' });
       const storeys = () => (options.storeys() || []).filter((x) => x && x.name);
       const storey = () => storeys().find((x) => x.name === s.storey) || storeys()[0] || null;
@@ -154,6 +154,8 @@
           if (s.hover) lines.push([w(s.outline[s.outline.length - 1]), w(s.hover), w(s.outline[0])]);
           for (const q of s.outline) handles.push(w(q));
         }
+        // Measurements finished with Klar stay drawn, in the model's own coordinates, until another tool is chosen.
+        for (const chain of s.kept) { lines.push(chain.map((p) => [p[0], p[1], p[2] + 0.01])); for (const p of chain) handles.push([p[0], p[1], p[2] + 0.01]); }
         if (s.measure.length) {
           lines.push(s.measure.map(w));
           if (s.hover) lines.push([w(s.measure[s.measure.length - 1]), w(s.hover)]);
@@ -261,7 +263,7 @@
         move(x, y, ev) { s.hover = pointAt(x, y, ev); drawSketch(); },
         /** Esc ends the chain of walls or lets go of the element to move; Ctrl+Z takes the last step back. @param {KeyboardEvent} ev */
         key(ev) {
-          if (ev.key === 'Escape') { ev.preventDefault(); finish(); }
+          if (ev.key === 'Escape') { ev.preventDefault(); if (s.tool === 'measure') s.measure = []; finish(); }
           else if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && String(ev.key).toLowerCase() === 'z') { ev.preventDefault(); undo(); }
         },
       };
@@ -369,18 +371,31 @@
         const offset = Math.min(length - width, Math.max(0, round(k - width / 2, s.grid > 0 ? s.grid : 0.1)));
         add('create_opening', Object.assign({ wall_id: id || drafted.ref, offset: tidy(offset), sill: o.sill, fill: s.tool }, typed ? { type: typed.ref, width: null, height: null } : { width: o.width, height: o.height }));
       }
-      /** Ends the chain of walls, or lets go of the element to move; the tool stays chosen. */
+      /** Ends the chain of walls, or lets go of the element to move; the tool stays chosen. A measurement is kept, drawn. */
       function finish() {
         if (s.chain.length) s.drawn.push(s.chain[s.chain.length - 1]);
+        if (s.measure.length >= 2) { const f = frame(); s.kept.push(s.measure.map((q) => fromStorey(f, q))); }
         s.chain = []; s.picked = null; s.base = null; s.hover = null; s.snapped = ''; s.measure = []; s.outline = [];
         const view = options.handle();
-        if (view && view.setSketch) view.setSketch(null);
+        if (view && view.setSketch) { if (s.kept.length) drawSketch(); else view.setSketch(null); }
         render();
+      }
+      /**
+       * The measurements as stretches in the model's own coordinates (Z up, metres), those kept and the one being taken, for a saved
+       * view (BCF lines, PLAN 25 T1). @returns {Array<{start: number[], end: number[]}>}
+       */
+      function measureLines() {
+        const f = frame();
+        const chains = s.kept.concat(s.measure.length >= 2 ? [s.measure.map((q) => fromStorey(f, q))] : []);
+        const out = [];
+        for (const chain of chains) for (let i = 1; i < chain.length; i++) out.push({ start: chain[i - 1].slice(), end: chain[i].slice() });
+        return out;
       }
       /** Chooses a tool, or none ('') to give the clicks back to the selection. @param {string} name */
       function use(name) {
         const next = TOOLS.includes(name) && name !== s.tool ? name : '';
         finish();
+        if (next !== 'measure') s.kept = [];
         s.tool = next; s.error = '';
         const view = options.handle();
         if (view && view.setTool) view.setTool(next ? tool : null);
@@ -464,7 +479,7 @@
       function setStorey(name) { if (!name || name === s.storey) return; finish(); s.storey = name; render(); }
       function destroy() { const view = options.handle(); if (view && view.setTool) view.setTool(null); }
       render();
-      return { el, state: s, use, finish, attach, destroy, tool, render, setStorey, undo };
+      return { el, state: s, use, finish, attach, destroy, tool, render, setStorey, undo, measureLines };
     }
 
     return { create, snap, onPlane, frameOf, toStorey, fromStorey, TOOLS, REACH, RANK, CLASSES };

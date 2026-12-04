@@ -316,6 +316,36 @@
     return 'ok';
   }, 60000);
 
+  test('bcf 2.1: a view saved with its measurements goes as BCF lines and opens again with the same measurements (PLAN 25 T1)', async (assert) => {
+    world = freshWorld();
+    const connector = (await addSource(ONLY)).connector;
+    await opencde.login(connector, { popup: fakePopup, redirectUri: REDIRECT });
+    const model = await importer.run(fixtures.ifcFile({ walls: 1 }), { format: 'model' }, null, 'Mätt');
+    made.datasets.push(model.id);
+    const ctx = { ui: { button: basic.button, toast: overlays.toast, dialog: overlays.dialog }, shell: { log() {} }, services: { files: { download() {}, safeName: (n, e) => `${n}.${e}` } } };
+    const shown = [];
+    const panel = D.require('ui/bearbeta/model-issues').create(ctx, model, { connectorId: connector.id, projectId: PROJECT, select() {}, camera: () => true,
+      view: () => ({ position: [0, 0, 5], target: [0, 0, 0], up: [0, 1, 0], fov: 50, aspect: 1.5 }), marked: () => [],
+      lines: () => [{ start: [1, 2, 3], end: [4, 6.0004, 3] }], showLines: (lines) => shown.push(lines) });
+    document.body.appendChild(panel.el);
+    try {
+      await panel.start();
+      await waitFor(() => panel.state.topics, 8000, 'the topics');
+      await panel.choose(panel.state.topics[0]);
+      assert.deepEqual(shown[shown.length - 1], [], 'a topic without measurements draws none');
+      assert.ok(!panel.el.querySelector('[data-issue-lines]'));
+      /** @type {any} */ (await waitFor(() => panel.el.querySelector('[data-issue-viewpoint]'), 5000, 'the button')).click();
+      await waitFor(() => world.viewpoints['t-1'].length === 2, 8000, 'the viewpoint sent');
+      assert.deepEqual(world.viewpoints['t-1'][1].lines, [{ start_point: { x: 1, y: 2, z: 3 }, end_point: { x: 4, y: 6, z: 3 } }], 'the measurement as a BCF line, to the millimetre');
+      const again = await waitFor(() => panel.el.querySelector('[data-issue-lines]'), 8000, 'the measurements shown');
+      assert.equal(again.getAttribute('data-issue-lines'), '1');
+      assert.ok(again.textContent.includes(D.require('ui/i18n').formatNumber(5, { maximumFractionDigits: 3 }) + ' m'), again.textContent);
+      assert.deepEqual(shown[shown.length - 1], world.viewpoints['t-1'][1].lines, 'and drawn again in the view');
+    } finally { panel.destroy(); panel.el.remove(); }
+    assert.deepEqual(shown[shown.length - 1], [], 'closing the panel takes them away');
+    return 'ok';
+  }, 60000);
+
   test('bcf 2.1: sending to a server without the Documents API goes as a BCF document', async (assert) => {
     world = freshWorld();
     const connector = (await addSource(ONLY)).connector;

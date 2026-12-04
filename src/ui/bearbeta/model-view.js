@@ -228,6 +228,8 @@
           select: (ids, fit) => { if (handle) handle.select(ids, { fit }); if (barEl) barEl.sync(); },
           camera: (vp) => { if (handle) return handle.setViewpoint(vp); s.pendingViewpoint = vp; return true; },
           view: bcfView,
+          lines: () => (modelTools ? modelTools.measureLines() : []),
+          showLines: (lines) => { if (handle && handle.setLines) handle.setLines(lines || []); },
           png: () => (handle ? handle.png() : ''),
           marked: () => (handle ? handle.marked() : (s.selected ? [s.selected] : [])),
           setColors: (groups) => { if (handle) handle.setColors(groups || []); },

@@ -191,6 +191,17 @@
       assert.ok(lookOf(hd.view())[2] < -0.99, 'looking north as the viewpoint did');
       assert.equal(hd.setViewpoint({ components: {} }), false, 'no camera, no move');
       assert.ok(hd.setViewpoint(vp) && hd.projection() === 'perspective', 'a perspective viewpoint leaves the orthographic view');
+      // A saved view's measurements (BCF lines, PLAN 25 T1) are drawn with it, also without a camera, and go with the next one.
+      const canvas = hd.renderer.domElement;
+      const line = { start_point: { x: 0, y: 0, z: 0 }, end_point: { x: 3, y: 4, z: 0 } };
+      hd.setViewpoint(Object.assign({}, vp, { lines: [line, line, { start_point: { x: 'a' }, end_point: null }] }));
+      assert.equal(canvas.getAttribute('data-model-lines'), '2', 'two lines drawn, the broken one left out');
+      assert.equal(hd.setViewpoint({ lines: [line] }), false, 'no camera');
+      assert.equal(canvas.getAttribute('data-model-lines'), '1', 'but the line drawn');
+      hd.setViewpoint(vp);
+      assert.equal(canvas.getAttribute('data-model-lines'), '0', 'a viewpoint without lines takes them away');
+      assert.equal(hd.setLines([line]), 1);
+      assert.equal(hd.setLines([]), 0);
     });
     return 'ok';
   }, 60000);

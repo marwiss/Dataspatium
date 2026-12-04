@@ -107,11 +107,15 @@
         const res = await engine.exec(`select guid from data where id in (${ids.map(() => '?').join(', ')}) and guid is not null`, ids);
         return (res[0] ? res[0].values : []).map((r) => String(r[0]));
       }
+      /** The lines of the first viewpoint that has any (BCF lines: the measurements of a saved view). */
+      const linesOf = (viewpoints) => { const v = (viewpoints || []).find((x) => Array.isArray(x.lines) && x.lines.length); return v ? v.lines : []; };
+      const lengthOf = (l) => Math.hypot(l.end_point.x - l.start_point.x, l.end_point.y - l.start_point.y, l.end_point.z - l.start_point.z);
       const elementIds = (tp) => (s.parts.get(tp.guid) || []).map((c) => s.elements.get(c.guid)).filter((id) => id !== undefined);
       const current = () => (s.selected && s.topics ? s.topics.find((tp) => tp.guid === s.selected) : null);
 
       async function choose(tp) {
         s.selected = tp.guid; s.comments = []; s.viewpoints = []; s.replyTo = ''; clearSnapshot();
+        if (hooks.showLines) hooks.showLines([]);
         hooks.select(elementIds(tp), true);
         render();
         try {
@@ -121,6 +125,8 @@
           // The view goes where the viewpoint's camera stood; without a camera it stays on the elements.
           const withCamera = viewpoints.find((v) => v.perspective_camera || v.orthogonal_camera);
           if (withCamera && hooks.camera) hooks.camera(withCamera);
+          // The measurements saved with a view (BCF lines) are drawn again, also from a viewpoint without a camera.
+          if (hooks.showLines) hooks.showLines(linesOf(viewpoints));
           const withPicture = viewpoints.find((v) => v.snapshot);
           if (withPicture) {
             const got = await opencde.binary(s.connector, `${opencde.bcfBase(s.connector)}/projects/${encodeURIComponent(s.projectId)}/topics/${encodeURIComponent(tp.guid)}/viewpoints/${encodeURIComponent(withPicture.guid)}/snapshot`, 'image/*');
@@ -210,7 +216,11 @@
         const fitted = picture ? await bcfXml.fitDataUrl(picture) : null;
         if (fitted) vp.snapshot = { snapshot_type: fitted.snapshotType, snapshot_data: fitted.base64 };
         vp.components = { selection: guids.map((g) => ({ ifc_guid: g, originating_system: 'Dataspatium' })), visibility: { default_visibility: true } };
-        if (!view && !picture && !guids.length) return null;
+        // The measurements taken with Mät go with the view as BCF lines, in the model's own coordinates (PLAN 25 T1).
+        const measured = hooks.lines ? hooks.lines() || [] : [];
+        const xyz = (v) => ({ x: Math.round(v[0] * 1000) / 1000, y: Math.round(v[1] * 1000) / 1000, z: Math.round(v[2] * 1000) / 1000 });
+        if (measured.length) vp.lines = measured.map((l) => ({ start_point: xyz(l.start), end_point: xyz(l.end) }));
+        if (!view && !picture && !guids.length && !measured.length) return null;
         return vp;
       }
       /**
@@ -422,6 +432,7 @@
           chosen.description ? h('p', { class: 'dm-small', text: chosen.description }) : null,
           h('p', { class: 'dm-help dm-small', text: [chosen.creation_author, chosen.creation_date ? i18n.formatDateTime(chosen.creation_date) : '', chosen.priority, chosen.stage, Array.isArray(chosen.labels) ? chosen.labels.join(', ') : '', chosen.assigned_to ? t('issues.assigned', { who: chosen.assigned_to }) : '', chosen.due_date ? t('issues.due', { date: String(chosen.due_date).slice(0, 10) }) : ''].filter(Boolean).join(' · ') }),
           s.snapshot ? h('img', { class: 'dm-model-issue-snapshot', src: s.snapshot, alt: t('issues.snapshot') }) : null,
+          linesOf(s.viewpoints).length ? h('p', { class: 'dm-small', 'data-issue-lines': String(linesOf(s.viewpoints).length), text: t('issues.lines', { lengths: linesOf(s.viewpoints).map((l) => i18n.formatNumber(lengthOf(l), { maximumFractionDigits: 3 }) + ' m').join(' · ') }) }) : null,
           s.comments.length ? h('ul', { class: 'dm-stack-xs' }, s.comments.map((c) => commentItem(c, canAnswer))) : h('p', { class: 'dm-help dm-small', text: t('issues.comments.none') }),
         ];
         if (may('topic', 'createComment')) {
@@ -441,7 +452,7 @@
         if (may('topic', 'createViewpoint') && hooks.view) nodes.push(h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('issues.viewpoint.add'), icon: 'scan-line', size: 'sm', loading: s.busy === 'write', title: t('issues.viewpoint.add.hint'), 'data-issue-viewpoint': '', onClick: addViewpoint })));
         return h('div', { class: 'dm-card dm-stack-xs', 'data-issue-detail': '' }, nodes);
       }
-      function destroy() { alive = false; clearSnapshot(); if (hooks.setColors) hooks.setColors([]); }
+      function destroy() { alive = false; clearSnapshot(); if (hooks.setColors) hooks.setColors([]); if (hooks.showLines) hooks.showLines([]); }
 
       return { el, start, load, choose, newTopic, sendComment, setStatus, saveBcf, saveTable, saveChart, currentColors, destroy, state: s };
     }

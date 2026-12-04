@@ -224,6 +224,17 @@
       bar.tool.key({ key: 'Escape', preventDefault() {} });
       assert.deepEqual(bar.state.measure, [], 'Esc starts again');
       assert.equal(shown(), '');
+      assert.deepEqual(bar.measureLines(), [], 'and keeps nothing');
+      // Klar keeps the measurement, drawn, for a saved view (BCF lines, PLAN 25 T1), in the model's own coordinates.
+      storey.frame = { origin: [10, 20, 3], angle: 0 };
+      bar.tool.click(100, 200, {}); bar.tool.click(140, 200, {}); bar.tool.click(140, 230, {});
+      bar.finish();
+      assert.deepEqual(bar.measureLines(), [{ start: [10, 20, 3], end: [14, 20, 3] }, { start: [14, 20, 3], end: [14, 23, 3] }], 'the two stretches kept');
+      assert.ok(view.sketch && view.sketch.lines.length === 1, 'and still drawn');
+      bar.tool.click(100, 200, {}); bar.tool.click(100, 210, {});
+      assert.equal(bar.measureLines().length, 3, 'with the one being taken');
+      bar.use('wall');
+      assert.deepEqual(bar.measureLines(), [], 'another tool lets them go');
     } finally { bar.destroy(); bar.el.remove(); }
   }, 30000);
 
