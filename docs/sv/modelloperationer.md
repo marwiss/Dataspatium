@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.4.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.5.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -28,6 +28,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`delete_elements`](#deleteelements) | Tar bort element med det som hänger på dem. | tar bort | – |
 | [`set_site`](#setsite) | Placerar modellen på jorden: platsens läge och kartkonverteringen. | ändrar projektet | – |
 | [`set_responsible_party`](#setresponsibleparty) | Anger organisationen som svarar för modellen, med dess roll. | ändrar projektet | – |
+| [`set_document`](#setdocument) | Hänvisar element till ett dokument utanför modellen, som detaljplanen platsen ligger i. | ändrar | – |
 
 ## create_storeys_and_grid
 
@@ -172,6 +173,14 @@ Anger organisationen som svarar för modellen, med dess roll.
 Argument: `organization` (text), `role` (text | null), `user_role` (text | null), `designation` (text | null), `contact_role` (text | null).
 
 Gränser: `party_text_length` 255 tecken.
+
+## set_document
+
+Hänvisar element till ett dokument utanför modellen, som detaljplanen platsen ligger i.
+
+Argument: `ids` (lista med heltal | text), `name` (text | null), `identification` (text | null), `location` (text | null), `description` (text | null), `remove` (sant eller falskt | null).
+
+Gränser: `max_ids` 500, `document_text_length` 255 tecken, `location_length` 2000 tecken.
 
 ## manage_changeset
 

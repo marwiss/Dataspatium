@@ -1250,6 +1250,21 @@ ingen plan eller okänt, ur planerna i arbetsytan och med källa och datum. Den 
 arbetsytan täcker platsen kan du hämta planer eller bekräfta att kommunen säger att det inte finns någon (se
 [planer.md](planer.md#platsens-prövningsgrund)).
 
+**Hämta ur planen** skriver det som gäller på platsen på IFC:s egna platser, som steg i Ändringar. Planen själv stannar i
+arbetsytan, och modellen pekar bara på den:
+
+- den plan som binder platsen (detaljplan eller områdesbestämmelser) som en dokumenthänvisning på platsen (IfcSite), med planens
+  beteckning och namn (`set_document`: IfcDocumentReference genom IfcRelAssociatesDocument);
+- planens gränsvärden där modellens mitt står, i `Pset_SiteCommon`: **BuildingHeightLimit** (den lägsta högsta höjden över marken),
+  **BuildableArea** (största byggnadsarea i m²) och **SiteCoverageRatio** (största byggnadsarea som andel). En höjd över nollplanet,
+  en lägsta höjd, antalet våningar och avståndet till gräns har ingen plats i IFC; de stannar i planen och prövas i *Pröva mot
+  detaljplanen*;
+- fastigheten ur ett fastighetslager i arbetsytan vars yta täcker platsen, i `Pset_LandRegistration.LandID`. Registerkartan är inte
+  gränsen på marken, och rutan säger vilket lager beteckningen kom ifrån.
+
+Tomtens kontur skrivs inte: var den hör hemma i IFC är inte avgjort. AI:n läser samma uppgifter med verktyget `get_site_rules`, som
+fakta och aldrig som ett besked.
+
 ### Våningen i plan
 
 *Vy* i modellens verktygsrad visar modellen i 3D eller en våning i plan. Planen visar väggarnas axlar och elementens konturer i

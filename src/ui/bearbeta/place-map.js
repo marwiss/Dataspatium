@@ -9,7 +9,9 @@
  * `checks`) stand at the top. The model's extent is drawn on the map at the place given. Nothing is fetched until the person
  * chooses a background map and gives the consent for background maps (ui/viz/basemap-choice). Under the checks stands the place's
  * basis (prövningsgrund, PLAN 25 step 8 P1 a, ui/kinds/plan-basis-view) at the middle of the model's extent as it is placed, from
- * the workspace's plans, when the host gives them.
+ * the workspace's plans, when the host gives them. Hämta ur planen (PLAN 25 step 8 P2, data/site-facts) adds the steps that write
+ * what applies at the place on IFC's own places: the binding plan as a document reference on the IfcSite, its limits there in
+ * Pset_SiteCommon, and the property from a property layer of the workspace in Pset_LandRegistration; each step stands in Ändringar.
  */
 (function () {
   'use strict';
@@ -32,7 +34,8 @@
      */
     function create(options) {
       const s = { loading: true, error: '', level: 0, findings: /** @type {any[]} */ ([]), crs: '3006', values: { eastings: '', northings: '', height: '', rotation: '0' },
-        pairs: [{ x: '', y: '', e: '', n: '' }, { x: '', y: '', e: '', n: '' }], fitted: /** @type {any} */ (null), fitError: '', basemap: 'none', orthos: [], note: '', adding: false, gone: false };
+        pairs: [{ x: '', y: '', e: '', n: '' }, { x: '', y: '', e: '', n: '' }], fitted: /** @type {any} */ (null), fitError: '', basemap: 'none', orthos: [], note: '', adding: false, gone: false,
+        fromPlan: /** @type {{busy: boolean, lines: string[], error: string, done: boolean}} */ ({ busy: false, lines: [], error: '', done: false }) };
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-place-map': '' });
       const mapEl = h('div', { 'aria-label': t('place.map'), 'data-place-map-view': '' });
       let handle = null; let marks = null; let seq = 0; let bounds = null;
@@ -174,6 +177,42 @@
         return { args: { latitude: Math.round(ll[1] * 1e8) / 1e8, longitude: Math.round(ll[0] * 1e8) / 1e8, elevation: Number.isFinite(height) ? height : null,
           crs: crsName(), eastings: p.eastings, northings: p.northings, rotation: p.rotation, site_name: null, vertical_datum: null } };
       }
+      /**
+       * Hämta ur planen: what applies at the place given, written as steps on IFC's places (data/site-facts). The place is the one in
+       * the fields, so the person may fetch before the model is placed. @returns {Promise<number>} the steps added
+       */
+      async function fromPlan() {
+        const f = s.fromPlan;
+        if (f.busy || s.loading) return 0;
+        const p = place();
+        if (!p) { f.error = t('place.err.origin'); render(); return 0; }
+        f.busy = true; f.error = ''; f.lines = []; f.done = false; render();
+        let added = 0;
+        try {
+          const siteFacts = await D.ensure(['kontrollera'], () => D.require('data/site-facts'));
+          const crs = crsName();
+          const at = { toTM: (x, y) => { const m = georef.toMap(p, x, y); const ll = m ? georef.lonLatOf(crs, m[0], m[1]) : null; return ll ? geo.wgs84ToSweref(ll[0], ll[1]) : [NaN, NaN]; } };
+          const middle = bounds ? [(bounds.min[0] + bounds.max[0]) / 2, (bounds.min[1] + bounds.max[1]) / 2] : [0, 0];
+          const siteId = siteFacts.siteIdOf(await options.text());
+          if (!siteId) throw new Error(t('place.fromplan.nosite'));
+          const facts = await siteFacts.factsAt(options.datasetId, at, middle, options.datasets ? options.datasets() : []);
+          const steps = siteFacts.stepsOf(facts, siteId);
+          if (!steps.length) f.error = t(facts.plan ? 'place.fromplan.nolimits' : 'place.fromplan.none', { basis: t('planbasis.' + facts.basis) });
+          for (const [tool, args] of steps) {
+            const out = (await options.add(tool, args)) || {};
+            if (out.error) { f.error = String(out.error); break; }
+            added++;
+            f.lines.push(String(out.description || tool));
+          }
+          if (facts.land) f.lines.push(t('place.fromplan.land', { layer: facts.land.layer }));
+          f.done = added > 0;
+        } catch (err) {
+          f.error = String((err && err.message) || err);
+        }
+        f.busy = false;
+        if (!s.gone) render();
+        return added;
+      }
       /** The step into Ändringar; closes when it is in. @returns {Promise<number>} */
       async function apply() {
         if (s.adding || s.loading) return 0;
@@ -217,6 +256,15 @@
           f ? h('p', { class: 'dm-help dm-xs', 'data-place-map-fit-result': '', text: t('place.fit.result', { rotation: fmt(f.rotation, 4), eastings: fmt(f.eastings), northings: fmt(f.northings), residuals: f.residuals.map((d) => fmt(d, 3)).join(' · '), rms: fmt(f.rms, 3), scale: fmt(f.scale, 6) }) }) : null,
           s.fitError ? h('p', { class: 'dm-error dm-small', text: s.fitError }) : null);
       }
+      function fromPlanPart() {
+        const f = s.fromPlan;
+        return h('div', { class: 'dm-stack-xs', 'data-place-map-from-plan': '' },
+          h('div', { class: 'dm-row-wrap' },
+            basic.button({ label: t('place.fromplan'), icon: 'file-text', size: 'sm', variant: 'ghost', loading: f.busy, title: t('place.fromplan.tip'), 'data-place-map-from-plan-run': '', onClick: () => fromPlan() })),
+          f.lines.length ? h('ul', { class: 'dm-stack-xs', 'data-place-map-from-plan-result': '' }, ...f.lines.map((line) => h('li', { class: 'dm-help dm-xs', text: line }))) : null,
+          f.done ? h('p', { class: 'dm-help dm-xs', text: t('place.fromplan.done') }) : null,
+          f.error ? h('p', { class: 'dm-warn dm-xs', 'data-place-map-from-plan-error': '', text: f.error }) : null);
+      }
       function render() {
         if (s.gone) return;
         if (s.loading) { replace(el, h('strong', { class: 'dm-small', text: t('place.title') }), h('p', { class: 'dm-help dm-xs', text: t('element.edit.loading') })); return; }
@@ -227,6 +275,7 @@
           h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: t('place.title') }), h('span', { class: 'dm-help dm-xs', 'data-place-map-level': String(s.level), text: 'LoGeoRef ' + s.level })),
           h('ul', { class: 'dm-stack-xs' }, ...s.findings.map(findingLine)),
           basis ? basis.el : null,
+          basis ? fromPlanPart() : null,
           h('p', { class: 'dm-help dm-xs', text: t('place.hint') }),
           h('div', { class: 'dm-row-wrap' },
             basic.select(t('place.crs'), systems, s.crs, (v) => { s.crs = v; render(); mark(); }, { inline: '', 'data-place-map-crs': '' }),
@@ -244,7 +293,7 @@
       }
       render();
       load();
-      return { el, state: s, setOrigin, apply, fitPoints, destroy: () => { s.gone = true; seq++; if (handle) { handle.finalize(); handle = null; } } };
+      return { el, state: s, setOrigin, apply, fitPoints, fromPlan, destroy: () => { s.gone = true; seq++; if (handle) { handle.finalize(); handle = null; } } };
     }
     return { create };
   });

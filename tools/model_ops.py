@@ -48,6 +48,7 @@ SV = {
     "delete_elements": "Tar bort element med det som hänger på dem.",
     "set_site": "Placerar modellen på jorden: platsens läge och kartkonverteringen.",
     "set_responsible_party": "Anger organisationen som svarar för modellen, med dess roll.",
+    "set_document": "Hänvisar element till ett dokument utanför modellen, som detaljplanen platsen ligger i.",
     "manage_changeset": "Listar det öppna ändringssetets steg, tar bort det sista eller tömmer det.",
 }
 WORDS = {

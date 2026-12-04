@@ -1,0 +1,120 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * The place in IFC (PLAN 25 step 8 P2, B-106, the plan's E12): what applies where a model stands, read from the workspace, and
+ * the steps that write it on IFC's own places. The plan stays a plan in its own standard; the model only points at it and carries
+ * the limits IFC has a place for:
+ * - the binding plan (a detailed plan or area regulations, data/plan-basis) as a document reference on the IfcSite (set_document,
+ *   ifc-model-ops 1.9.0): its designation as the identification, its name, and its kind as the description;
+ * - the limits its provisions give where the model stands, in Pset_SiteCommon (set_properties): BuildingHeightLimit, the least
+ *   highest height above the ground (viz/plan-3d.heightOf; a height over the zero plane stays in the plan), BuildableArea, the
+ *   least Största byggnadsarea in m², and SiteCoverageRatio, the least as a share (data/plan-check.buildingAreaLimit). IFC has no
+ *   place for a lowest height, the number of storeys, a distance to the boundary or how a height is measured; those stay in the
+ *   plan and the card Pröva mot detaljplanen tries them;
+ * - the property (fastighet) from a property layer of the workspace whose area holds the place (data/site-layers), as
+ *   Pset_LandRegistration.LandID. The property register's map is not the boundary on the ground, so the source is told.
+ * Where the site's own outline goes in IFC is not decided (the plan's D3): it is not written.
+ * The same facts reach the AI (ai/model-tools get_site_rules) as facts, never as a decision: the board decides.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('data/site-facts', ['data/plan-basis', 'data/plan-check', 'data/plan-meter', 'data/plan-geometry', 'data/site-layers', 'viz/plan-3d'], (planBasis, planCheck, planMeter, pg, siteLayers, plan3d) => {
+    const str = (v) => (v === null || v === undefined ? '' : String(v));
+    const r3 = (v) => Math.round(v * 1000) / 1000;
+    /** At most this many provisions at the place are told. */
+    const MAX_PROVISIONS = 20;
+    /** A GlobalId of the model's IfcSite in its STEP text. */
+    const SITE = /#\d+\s*=\s*IFCSITE\s*\(\s*'([0-9A-Za-z_$]{22})'/i;
+
+    /** The GlobalId of the model's IfcSite, or null. @param {string} text the STEP text (its start) */
+    const siteIdOf = (text) => { const m = SITE.exec(str(text)); return m ? m[1] : null; };
+    const inArea = (a, x, y) => x >= a.box[0] && x <= a.box[2] && y >= a.box[1] && y <= a.box[3]
+      && a.polys.some((rings) => pg.inRing(x, y, rings[0]) && !rings.slice(1).some((ring) => pg.inRing(x, y, ring)));
+
+    /**
+     * The limits a plan's provisions give at a point: the rows whose area holds it, the least highest height above the ground, and
+     * the least Största byggnadsarea in m² and as a share. Pure: the plan's rows (data/plan.fromRows) in, numbers out.
+     * @param {any[]} rows @param {{e: number, n: number}} at SWEREF 99 TM
+     * @returns {{height: number|null, absolute: number|null, area: number|null, coverage: number|null, provisions: string[]}}
+     */
+    function limitsAt(rows, at) {
+      let height = null; let absolute = null; let area = null; let coverage = null;
+      const provisions = [];
+      for (const row of rows || []) {
+        const a = planCheck.areaOf(row);
+        if (!a || !inArea(a, at.e, at.n)) continue;
+        const text = str(row.formulering).trim();
+        if (text && provisions.length < MAX_PROVISIONS && !provisions.includes(text)) provisions.push(text);
+        const hgt = plan3d.heightOf(row);
+        if (hgt.height !== null) height = height === null ? hgt.height : Math.min(height, hgt.height);
+        if (hgt.absolute !== null) absolute = absolute === null ? hgt.absolute : Math.min(absolute, hgt.absolute);
+        const b = planCheck.buildingAreaLimit(row);
+        if (b && b.m2) area = area === null ? b.m2 : Math.min(area, b.m2);
+        if (b && b.percent) coverage = coverage === null ? b.percent / 100 : Math.min(coverage, b.percent / 100);
+      }
+      return { height, absolute, area, coverage: coverage === null ? null : r3(coverage), provisions };
+    }
+
+    /**
+     * The property whose area holds a point of the model, from the workspace's layers that are not buildings: its designation and
+     * the layer, or null. @param {any[]} list the workspace's datasets @param {{toTM: (x: number, y: number) => number[]}} place
+     * @param {number[]} middle [x, y] in the model's own metres
+     */
+    async function landAt(list, place, middle) {
+      for (const c of await siteLayers.candidatesIn(list)) {
+        if (siteLayers.isBuildings(c.name, [])) continue;
+        let layer = null;
+        try { layer = await siteLayers.layerOf(c.id, place); } catch (err) { D.log('site-facts', err); }
+        if (!layer) continue;
+        for (const item of layer.items) {
+          const ring = item.rings[0];
+          if (item.kind !== 'parcel' || !item.label || !ring || ring.length < 4 || !pg.inRing(middle[0], middle[1], ring)) continue;
+          return { label: item.label, layer: layer.name, accuracy: layer.accuracy };
+        }
+      }
+      return null;
+    }
+
+    /**
+     * What applies where a model stands: the basis, the binding plan with its limits there, the comprehensive plan's guidance and
+     * the property. @param {string} modelId @param {{toTM: (x: number, y: number) => number[]}} place
+     * @param {number[]} middle the model's middle [x, y] in its own metres @param {any[]} list the workspace's datasets
+     */
+    async function factsAt(modelId, place, middle, list) {
+      const tm = place.toTM(middle[0], middle[1]);
+      const at = { e: tm[0], n: tm[1] };
+      const r = await planBasis.basisOf(modelId, at, list);
+      const p = r.plans[0] || null;
+      let limits = { height: null, absolute: null, area: null, coverage: null, provisions: [] };
+      if (p) limits = limitsAt((await planMeter.planOf(p.id)).rows, at);
+      const land = await landAt(list, place, middle);
+      return { at: { e: Math.round(at.e * 10) / 10, n: Math.round(at.n * 10) / 10 }, basis: r.basis,
+        plan: p ? { id: p.id, name: p.name, namn: p.namn, beteckning: p.beteckning, slag: p.slag, status: p.status, datum: p.datum, kommun: p.kommun, from: p.from } : null,
+        limits, overview: r.overview, land };
+    }
+
+    /**
+     * The steps that write the facts on IFC's places, as [tool, arguments] for the write tools; none for what is not known.
+     * @param {any} facts factsAt @param {string} siteId the IfcSite's GlobalId @returns {Array<[string, any]>}
+     */
+    function stepsOf(facts, siteId) {
+      const out = [];
+      if (!siteId) return out;
+      const p = facts.plan;
+      if (p && (p.beteckning || p.namn || p.name)) {
+        out.push(['set_document', { ids: [siteId], name: p.namn || p.name || null, identification: p.beteckning || null, location: null, description: D.t('planbasis.' + p.slag) }]);
+      }
+      const l = facts.limits || {};
+      const props = [];
+      if (l.height !== null && l.height !== undefined) props.push({ name: 'BuildingHeightLimit', value: l.height });
+      if (l.area !== null && l.area !== undefined) props.push({ name: 'BuildableArea', value: l.area });
+      if (l.coverage !== null && l.coverage !== undefined) props.push({ name: 'SiteCoverageRatio', value: l.coverage });
+      if (props.length) out.push(['set_properties', { ids: [siteId], pset: 'Pset_SiteCommon', properties: props }]);
+      if (facts.land && facts.land.label) out.push(['set_properties', { ids: [siteId], pset: 'Pset_LandRegistration', properties: [{ name: 'LandID', value: facts.land.label }] }]);
+      return out;
+    }
+
+    return { MAX_PROVISIONS, siteIdOf, limitsAt, landAt, factsAt, stepsOf };
+  });
+})();

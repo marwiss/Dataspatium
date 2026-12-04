@@ -804,6 +804,15 @@
           return verticalDatum(a, crs, { tool: name, latitude, longitude, elevation: number(a, 'elevation'), crs: crs ? crs.toUpperCase() : null, eastings, northings, rotation: number(a, 'rotation', { fallback: 0, unit: 'degrees' }), site_name: text(a, 'site_name') });
         }
         case 'set_responsible_party': return partyOp(a);
+        case 'set_document': {  // a reference to a document outside the model, such as the plan on the IfcSite (core 1.9.0)
+          const cut = (key, n) => (given(a[key]) ? String(a[key]).trim().slice(0, n) || null : null);
+          const op = { tool: name, ids: idList(cs, a.ids), name: cut('name', LIMITS.document_text_length), identification: cut('identification', LIMITS.document_text_length),
+            location: cut('location', LIMITS.location_length), description: cut('description', LIMITS.document_text_length) };
+          if (op.location && !/^[a-zA-Z][a-zA-Z0-9+.-]*:\S+$/.test(op.location)) throw new Error('location must be an address (a URI such as https://...), or null');
+          if (!op.name && !op.identification && !op.location) throw new Error('name, identification or location is required: say which document');
+          if (a.remove === true) op.remove = true;
+          return op;
+        }
         default: throw new Error(`unknown tool ${name}`);
       }
     }
@@ -939,6 +948,7 @@
         case 'set_responsible_party': return t('ai.change.set_responsible_party', { organization: op.organization, role: op.role ? ` (${partyRole(op)})` : '' })
           + (op.designation ? t('ai.change.party.designation', { designation: op.designation }) : '') + (op.contact_role ? t('ai.change.party.contact', { contact: op.contact_role }) : '')
           + (op.contact_person ? t('ai.change.party.person') : op.contact_person === '' ? t('ai.change.party.noperson') : '');
+        case 'set_document': return t(op.remove ? 'ai.change.set_document.remove' : 'ai.change.set_document', { ids: idsText(op.ids), doc: [op.identification, op.name].filter(Boolean).join(' ') || op.location });
         default: return String(op.tool);
       }
     }

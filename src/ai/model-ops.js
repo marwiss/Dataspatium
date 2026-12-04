@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * ifc-model-ops's catalogue of the modelling operations, for the AI's write tools (src/ai/write-tools.js). Written by
- * tools/model_ops.py from python/ifc-model-ops/model-ops.json (catalogue 1.4.0, form dataspatium-tools/1); do not edit, run the tool.
+ * tools/model_ops.py from python/ifc-model-ops/model-ops.json (catalogue 1.5.0, form dataspatium-tools/1); do not edit, run the tool.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('ai/model-ops', [], () => {
-    const SHA256 = "1e7c1db9cdaa5c212e7623d6a67eef2f000658de7f9546fa8e86e0adc00bd3a7";
+    const SHA256 = "b843a7ac8f5f8d837b6eb900051948580e8d73cdbfe2765f0ae6689f8049cf60";
     const FORM = "dataspatium-tools/1";
-    const VERSION = "1.4.0";
+    const VERSION = "1.5.0";
     /** Each limit's value by its name, in the catalogue's unit (count, characters, m or deg). */
     const LIMITS = {
       max_steps: 200,
@@ -23,6 +23,8 @@
       vertical_datum_length: 60,
       part_name_length: 60,
       party_text_length: 255,
+      document_text_length: 255,
+      location_length: 2000,
       max_rooms: 200,
       min_outline_corners: 3,
       max_outline: 500,
@@ -88,6 +90,7 @@
       delete_elements: {"since": "1.0.0", "effect": "delete", "ref": "none", "server": true, "limits": ["max_ids"]},
       set_site: {"since": "1.0.0", "effect": "project", "ref": "none", "server": true, "limits": ["text_length", "max_latitude", "max_longitude", "vertical_datum_length"]},
       set_responsible_party: {"since": "1.0.0", "effect": "project", "ref": "none", "server": true, "limits": ["party_text_length"]},
+      set_document: {"since": "1.9.0", "effect": "change", "ref": "none", "server": true, "limits": ["max_ids", "document_text_length", "location_length"]},
     };
     /** The tools as the providers see them: the operations' AI tools, then the catalogue's other tools. */
     const TOOLS = [
@@ -109,6 +112,7 @@
       {"name": "delete_elements", "description": "Delete elements (ids or refs) with what depends on them. Only when the person asked for it in this conversation; confirm must be true to say so, and the person confirms again before approval.", "parameters": {"type": "object", "properties": {"ids": {"type": "array", "items": {"type": ["integer", "string"]}}, "confirm": {"type": ["boolean", "null"]}}}},
       {"name": "set_site", "description": "Set the model's place on earth: the site's latitude and longitude in WGS 84 degrees (south and west negative), its elevation in metres above sea level, and, when the model is drawn in a projected coordinate system, the map conversion: crs is the EPSG code (such as EPSG:3006 for SWEREF 99 TM), eastings and northings the coordinates of the model's origin in metres, and rotation the angle in degrees from grid east (the map's x axis, along the eastings) to the model's X axis, counter-clockwise positive, as IfcMapConversion measures it (0 when null: the model's X axis points east and its Y axis north). crs, eastings and northings go together; site_name renames the site. For a building in Sweden prefer the local SWEREF 99 zone with RH 2000 heights as one compound code, EPSG:5846 to EPSG:5857 for the zones 12 00 to 23 15 in the order of EPSG:3007 to EPSG:3018 (such as EPSG:5850 for SWEREF 99 18 00 + RH 2000), when the eastings and northings are in that zone; coordinates in SWEREF 99 TM take EPSG:5845 (TM + RH 2000). Never convert coordinates between zones yourself: use the code of the coordinates you were given. vertical_datum is the height system of the elevation when the code does not give one (null: RH 2000 for EPSG:3006 to EPSG:3018). One call per model is enough: a second call replaces the first.", "parameters": {"type": "object", "properties": {"latitude": {"type": "number"}, "longitude": {"type": "number"}, "elevation": {"type": ["number", "null"]}, "crs": {"type": ["string", "null"]}, "eastings": {"type": ["number", "null"]}, "northings": {"type": ["number", "null"]}, "rotation": {"type": ["number", "null"]}, "site_name": {"type": ["string", "null"]}, "vertical_datum": {"type": ["string", "null"]}}}},
       {"name": "set_responsible_party", "description": "Set the model's responsible party: the organisation (company or authority) that answers for this model file, only as the person or the brief names it; never guess one, and never write a person's name. organization is its name; role its discipline in IFC's list: ARCHITECT, STRUCTURALENGINEER, MECHANICALENGINEER, ELECTRICALENGINEER, CIVILENGINEER, ENGINEER, CONSULTANT, COSTENGINEER, COMMISSIONINGENGINEER, PROJECTMANAGER, CONSTRUCTIONMANAGER, FIELDCONSTRUCTIONMANAGER, CONTRACTOR, SUBCONTRACTOR, SUPPLIER, MANUFACTURER, RESELLER, CLIENT, OWNER, BUILDINGOWNER, BUILDINGOPERATOR, FACILITIESMANAGER, USERDEFINED (MECHANICALENGINEER for heating, ventilation and plumbing), USERDEFINED with user_role the role's own name, or null when not given. designation is the short designation the project gives the party, such as A for the architect, and contact_role whom to contact there as a role, such as project lead; null when not given. Written in IFC as an IfcActor of the IfcOrganization with its IfcActorRole, assigned to the IfcProject. One call per model is enough: a second call changes the party.", "parameters": {"type": "object", "properties": {"organization": {"type": "string"}, "role": {"type": ["string", "null"]}, "user_role": {"type": ["string", "null"]}, "designation": {"type": ["string", "null"]}, "contact_role": {"type": ["string", "null"]}}}},
+      {"name": "set_document", "description": "Refer elements, types or the spatial structure (ids or refs) to a document that stays outside the model: location is its address (a URI such as https://...), identification its identity in its register (such as the plan's designation), name its title and description what it is; null when not known, and never guessed. Give at least one of name, identification and location. Such as the detailed plan on the IfcSite: the plan stays a plan in its own standard, and the model only points at it. Written in IFC as an IfcDocumentReference related to the elements by an IfcRelAssociatesDocument (ItemReference for identification in IFC2X3, which has no description). The model's reference of the same identification, else of the same location, else of the same name, is changed in place, so a second call adds elements and changes the reference's fields. With remove true the reference comes off the elements given, and a reference on nothing any more is removed.", "parameters": {"type": "object", "properties": {"ids": {"type": "array", "items": {"type": ["integer", "string"]}}, "name": {"type": ["string", "null"]}, "identification": {"type": ["string", "null"]}, "location": {"type": ["string", "null"]}, "description": {"type": ["string", "null"]}, "remove": {"type": ["boolean", "null"]}}}},
       {"name": "manage_changeset", "description": "The open change set: action list shows its steps, remove_last drops the last step, clear empties it.", "parameters": {"type": "object", "properties": {"action": {"type": "string"}}}},
     ];
     return { SHA256, FORM, VERSION, LIMITS, ENUMS, OPERATIONS, TOOLS };

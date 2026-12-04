@@ -640,6 +640,80 @@
     return 'ok';
   }, 120000);
 
+  test('the place in IFC: the limits of the plan where the model stands, and the steps that write the plan, the limits and the property on IfcSite (P2)', (assert) => {
+    const sf = D.require('data/site-facts');
+    const { t } = D.require('ui/i18n');
+    const l = sf.limitsAt(ROWS(), { e: E0 + 10, n: N0 + 10 });
+    assert.deepEqual([l.height, l.absolute, l.area, l.coverage], [8, 20, 200, null], 'nockhöjd 8 m, +20,0 over the zero plane and 200 m² at the place');
+    assert.ok(l.provisions.includes('Högsta nockhöjd är 8 meter') && l.provisions.includes('Bostäder'), 'the provisions there: ' + JSON.stringify(l.provisions));
+    const out = sf.limitsAt(ROWS(), { e: E0 + 40, n: N0 + 80 });
+    assert.deepEqual([out.height, out.area], [8, null], 'outside the area with Största byggnadsarea');
+    assert.equal(sf.siteIdOf("#5=IFCSITE('2O2Fr$t4X7Zf8NOew3FLOH',#2,'Tomt',$,$,#6,$,$,.ELEMENT.,$,$,$,$,$);"), '2O2Fr$t4X7Zf8NOew3FLOH');
+    assert.equal(sf.siteIdOf('#5=IFCWALL(...);'), null);
+    const facts = { plan: { beteckning: 'DP-7', namn: 'Provplanen', name: 'Provplanen', slag: 'detaljplan' }, limits: { height: 8, absolute: 20, area: null, coverage: 0.3 }, land: { label: 'Provby 1:1', layer: 'Fastigheter' } };
+    assert.deepEqual(sf.stepsOf(facts, 'S'), [
+      ['set_document', { ids: ['S'], name: 'Provplanen', identification: 'DP-7', location: null, description: t('planbasis.detaljplan') }],
+      ['set_properties', { ids: ['S'], pset: 'Pset_SiteCommon', properties: [{ name: 'BuildingHeightLimit', value: 8 }, { name: 'SiteCoverageRatio', value: 0.3 }] }],
+      ['set_properties', { ids: ['S'], pset: 'Pset_LandRegistration', properties: [{ name: 'LandID', value: 'Provby 1:1' }] }],
+    ], 'the plan as a reference, the limits IFC has a place for, the property; a height over the zero plane stays in the plan');
+    assert.deepEqual(sf.stepsOf({ plan: null, limits: {}, land: null }, 'S'), [], 'nothing without a plan or a property');
+    assert.deepEqual(sf.stepsOf(facts, null), [], 'nothing without a site');
+    return 'ok';
+  });
+
+  test('the place in IFC: Hämta ur planen in Placera på kartan reads the plan and the property at the place given and adds the steps on the IfcSite (P2)', async (assert) => {
+    const datasets = D.require('data/datasets');
+    const dsFiles = D.require('data/dataset-files');
+    const plan = D.require('data/plan');
+    const { t } = D.require('ui/i18n');
+    await D.ensure(['kontrollera'], () => null);
+    const made = []; const added = [];
+    const mount = document.createElement('div'); mount.style.width = '600px'; document.body.appendChild(mount);
+    try {
+      const rows = ROWS().map((o) => plan.DP_COLUMNS.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : null) : o[c.name])));
+      const p = await dsFiles.createDataset({ name: 'Provplanen', kind: 'plan', columns: plan.DP_COLUMNS, rows, meta: { plan: { slag: 'detaljplan', namn: 'Provplanen', beteckning: 'DP-7', crs: 'EPSG:3006' } } });
+      made.push(p.id);
+      const { parcels } = await siteLayers(made);
+      const list = [Object.assign({ kind: 'plan', name: 'Provplanen' }, p), { id: parcels.id, name: 'Fastigheter', kind: 'table' }];
+      const text = D.require('tests/fixtures/ifc').ifcText({ walls: 1 });
+      const siteId = D.require('data/site-facts').siteIdOf(text);
+      assert.ok(siteId, 'the fixture has a site');
+      const panel = D.require('ui/bearbeta/place-map').create({ datasetId: 'x', text: async () => text, bounds: () => null, datasets: () => list,
+        add: (name, args) => { added.push([name, args]); return { ok: true, description: name }; }, onDone: () => {}, tileFactory: () => { throw new Error('no tiles'); } });
+      mount.appendChild(panel.el);
+      await waitFor(() => !panel.state.loading, 5000, 'the panel');
+      Object.assign(panel.state.values, { eastings: String(E0 + 10), northings: String(N0 + 10), rotation: '0' });
+      panel.state.crs = '3006';
+      const n = await panel.fromPlan();
+      assert.equal(n, 3, 'three steps: ' + JSON.stringify(added) + ' ' + panel.state.fromPlan.error);
+      assert.deepEqual(added[0], ['set_document', { ids: [siteId], name: 'Provplanen', identification: 'DP-7', location: null, description: t('planbasis.detaljplan') }], 'the plan on the site');
+      assert.deepEqual(added[1], ['set_properties', { ids: [siteId], pset: 'Pset_SiteCommon', properties: [{ name: 'BuildingHeightLimit', value: 8 }, { name: 'BuildableArea', value: 200 }] }], 'its limits there');
+      assert.deepEqual(added[2], ['set_properties', { ids: [siteId], pset: 'Pset_LandRegistration', properties: [{ name: 'LandID', value: 'Provby 1:1' }] }], 'the property from the layer');
+      const shown = panel.el.querySelector('[data-place-map-from-plan-result]');
+      assert.ok(shown && shown.textContent.includes('Fastigheter'), 'the steps and the property\'s source told');
+      // Far from the plan and the properties: nothing to write, said so.
+      added.length = 0;
+      Object.assign(panel.state.values, { eastings: String(E0 + 9000), northings: String(N0 + 9000) });
+      assert.equal(await panel.fromPlan(), 0);
+      assert.equal(added.length, 0);
+      assert.ok(panel.el.querySelector('[data-place-map-from-plan-error]').textContent.includes(t('planbasis.okand')), 'the basis told');
+      panel.destroy();
+      // The AI reads the same facts for a model on the map (get_site_rules).
+      const conv = text.replace('ENDSEC;\nEND-ISO-10303-21;', `#990001=IFCPROJECTEDCRS('EPSG:3006',$,$,$,$,$,$);\n#990002=IFCMAPCONVERSION(#1,#990001,${E0 + 10}.,${N0 + 10}.,12.,1.,0.,1.);\nENDSEC;\nEND-ISO-10303-21;`);
+      const meta = await D.require('io/import').run(new File([conv], 'regler.ifc'), { format: 'model' }, null, 'Regelhuset');
+      made.push(meta.id);
+      const realList = datasets.list;
+      datasets.list = async () => list;
+      let rules = null;
+      try { rules = await D.require('ai/model-tools').call(meta.id, 'get_site_rules', {}); } finally { datasets.list = realList; }
+      assert.deepEqual([rules.basis, rules.plan && rules.plan.designation, rules.limits.height, rules.limits.area, rules.land && rules.land.designation], ['detaljplan', 'DP-7', 8, 200, 'Provby 1:1'], 'the AI\'s facts: ' + JSON.stringify(rules));
+    } finally {
+      mount.remove();
+      for (const id of made) await datasets.remove(id).catch(() => {});
+    }
+    return 'ok';
+  }, 90000);
+
   test('plan check: an IFC model with a map conversion checked in Kontrollera\'s card against a plan of the workspace, and shown on the plan in 3D', async (assert) => {
     const datasets = D.require('data/datasets');
     const dsFiles = D.require('data/dataset-files');

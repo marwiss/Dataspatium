@@ -1295,6 +1295,21 @@ plan or unknown, from the plans in the workspace and with source and date. It fo
 workspace covers the place you can fetch plans or confirm that the municipality says there is none (see
 [planer.md](planer.md#the-planning-basis-of-the-place)).
 
+**Take from the plan** writes what applies at the place on IFC's own places, as steps in Changes. The plan itself stays in the
+workspace, and the model only points at it:
+
+- the plan that binds the place (a detailed plan or area regulations) as a document reference on the site (IfcSite), with the plan's
+  designation and name (`set_document`: IfcDocumentReference through IfcRelAssociatesDocument);
+- the plan's limits where the middle of the model stands, in `Pset_SiteCommon`: **BuildingHeightLimit** (the least highest height
+  above the ground), **BuildableArea** (the largest building area in m²) and **SiteCoverageRatio** (the largest building area as a
+  share). A height over the zero plane, a lowest height, the number of storeys and the distance to the boundary have no place in
+  IFC; they stay in the plan and are tried in *Check against the detailed plan*;
+- the property from a property layer of the workspace whose area covers the place, in `Pset_LandRegistration.LandID`. The register
+  map is not the boundary on the ground, and the box says which layer the designation came from.
+
+The site's outline is not written: where it belongs in IFC is not decided. The AI reads the same facts with the tool
+`get_site_rules`, as facts and never as a decision.
+
 ### The storey in plan
 
 *View* in the model's toolbar shows the model in 3D or a storey in plan. The plan shows the walls' axes and the elements' outlines in

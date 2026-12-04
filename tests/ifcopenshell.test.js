@@ -368,6 +368,42 @@
     return `IfcOpenShell ${out.version}; ${house.steps.length} steps in ${out.seconds} s; ${house.facts.global_ids.length} GlobalIds derived as with ${house.made_with.ifcopenshell}`;
   }, 900000);
 
+  test('ifcopenshell: Hämta ur planen\'s steps write the plan, its limits and the property on IfcSite\'s own places, read back from the file, with no set of our own (P2)', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them, about 13 MB more for IfcOpenShell)';
+    const sf = D.require('data/site-facts');
+    const writeTools = D.require('ai/write-tools');
+    const cs = writeTools.create('site-facts');
+    const facts = { plan: { beteckning: 'DP-7', namn: 'Provplanen', slag: 'detaljplan' }, limits: { height: 8, absolute: null, area: 200, coverage: 0.3 }, land: { label: 'Provby 1:1', layer: 'Fastigheter' } };
+    for (const [tool, args] of sf.stepsOf(facts, 'SITE_GLOBALID_PLACEHOLD')) { const r = writeTools.call(cs, tool, args); assert.ok(r.ok, tool + ': ' + JSON.stringify(r)); }
+    await bridge.start();
+    await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
+    await bridge.engine.writeFile('/tmp/sitesteps.json', new TextEncoder().encode(JSON.stringify(writeTools.toWheel(cs))).buffer);
+    const res = await bridge.run([
+      'import json, ifcopenshell, ifcopenshell.util.element as el',
+      'import dataspatium, ifc_model_ops',
+      'steps = open("/tmp/sitesteps.json", encoding="utf-8").read()',
+      'model = ifc_model_ops.new_model(schema="IFC4X3_ADD2")',
+      'site = model.by_type("IfcSite")[0]',
+      'cs = dataspatium._ChangeSet(model)',
+      'cs.apply(json.loads(steps.replace("SITE_GLOBALID_PLACEHOLD", site.GlobalId)))',
+      'model.write("/tmp/sitesteps.ifc")',
+      'back = ifcopenshell.open("/tmp/sitesteps.ifc")',
+      'site = back.by_type("IfcSite")[0]',
+      'docs = [[r.RelatingDocument.Identification, r.RelatingDocument.Name, r.RelatingDocument.Description] for r in site.HasAssociations if r.is_a("IfcRelAssociatesDocument")]',
+      'psets = {k: {p: v for p, v in d.items() if p != "id"} for k, d in el.get_psets(site).items()}',
+      'print(json.dumps({"errors": cs.findings()[1], "docs": docs, "psets": psets}))',
+    ].join('\n'));
+    const lines = stdoutOf(res).trim().split('\n');
+    let out = null;
+    try { out = JSON.parse(lines[lines.length - 1]); } catch (_e) { throw new Error('nothing printed: ' + JSON.stringify(res.entries.map((e) => (e.text || '').slice(0, 400)))); }
+    assert.equal(out.errors, 0, 'no schema errors');
+    assert.deepEqual(out.docs, [['DP-7', 'Provplanen', D.t('planbasis.detaljplan')]], 'the plan as an IfcDocumentReference on the site');
+    assert.deepEqual(out.psets.Pset_SiteCommon, { BuildingHeightLimit: 8, BuildableArea: 200, SiteCoverageRatio: 0.3 }, 'the limits in Pset_SiteCommon');
+    assert.equal(out.psets.Pset_LandRegistration.LandID, 'Provby 1:1', 'the property in Pset_LandRegistration');
+    assert.deepEqual(Object.keys(out.psets).filter((k) => !k.startsWith('Pset_')), [], 'no set of our own: ' + JSON.stringify(Object.keys(out.psets)));
+    return 'ok';
+  }, 900000);
+
   test('ifcopenshell: cleanup', async () => {
     for (const id of created) await datasets.remove(id).catch(() => {});
     return 'ok';

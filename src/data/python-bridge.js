@@ -24,7 +24,7 @@
     const CHANGESET_BYTES = 4 * 1024 * 1024;
     /** The core's copy (python/ifc-model-ops/LICENSE): ifc-model-ops at this commit, byte for byte (B-113, F190 a). */
     const CORE = Object.freeze({ asset: 'python/ifc-model-ops/ifc_model_ops.py', module: 'ifc_model_ops.py', repository: 'https://github.com/marwiss/ifc-model-ops',
-      commit: '2f6faa889eb59b583c0bca4caf2d865476d89812', sha256: '2fdd8202de47bd411b9893753c0299f3c4d111419f5f7390da3ec29edadd87d7', version: '1.8.0',
+      commit: '9ef2217d37d142244e9c6eb630957e4fe6b98fc9', sha256: 'e47bb56d37bf52fa3e9d55ce7a4e8bdac9197393808cfd9ff294c1e0595f8b4e', version: '1.9.0',
       conformance: 'python/ifc-model-ops/conformance/provhuset.json' });
 
     class PythonBridge {

@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.4.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.5.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -28,6 +28,7 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`delete_elements`](#deleteelements) | Delete elements with what depends on them. | deletes | – |
 | [`set_site`](#setsite) | Place the model on earth: the site's position and the map conversion. | changes the project | – |
 | [`set_responsible_party`](#setresponsibleparty) | Name the organisation that answers for the model, with its role. | changes the project | – |
+| [`set_document`](#setdocument) | Refer elements to a document outside the model, such as the detailed plan a site lies in. | changes | – |
 
 ## create_storeys_and_grid
 
@@ -208,6 +209,16 @@ Set the model's responsible party: the organisation (company or authority) that 
 Arguments: `organization` (text), `role` (text | null), `user_role` (text | null), `designation` (text | null), `contact_role` (text | null).
 
 Limits: `party_text_length` 255 characters.
+
+## set_document
+
+Refer elements to a document outside the model, such as the detailed plan a site lies in.
+
+Refer elements, types or the spatial structure (ids or refs) to a document that stays outside the model: location is its address (a URI such as https://...), identification its identity in its register (such as the plan's designation), name its title and description what it is; null when not known, and never guessed. Give at least one of name, identification and location. Such as the detailed plan on the IfcSite: the plan stays a plan in its own standard, and the model only points at it. Written in IFC as an IfcDocumentReference related to the elements by an IfcRelAssociatesDocument (ItemReference for identification in IFC2X3, which has no description). The model's reference of the same identification, else of the same location, else of the same name, is changed in place, so a second call adds elements and changes the reference's fields. With remove true the reference comes off the elements given, and a reference on nothing any more is removed.
+
+Arguments: `ids` (list of whole number | text), `name` (text | null), `identification` (text | null), `location` (text | null), `description` (text | null), `remove` (true or false | null).
+
+Limits: `max_ids` 500, `document_text_length` 255 characters, `location_length` 2000 characters.
 
 ## manage_changeset
 
