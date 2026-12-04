@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * A model edited in another program on the computer (FreeCAD with its BIM workbench, or Blender with Bonsai; PLAN 21, B-91): the
- * file that goes out and the one that comes back. `outgoing` is the model's file with the STEP id guard written in when its own
- * highest id is below the highest the model has had (decision F70 d), so that the program, which numbers new instances above the
- * file's highest, never gives an id the model has had (LD-63). `check` compares a saved file with the model's file now: new instances
+ * file that goes out and the one that comes back. `outgoing` is the model's file with the STEP id guard always written in, of the
+ * highest id the model has had or the file's own (decision F193 a, beyond F70 d), so that the program, which numbers new instances
+ * above the file's highest, never gives an id the model has had (LD-63), nor one it deleted itself and saved before it opened the
+ * file anew. `check` compares a saved file with the model's file now: new instances
  * on an id the model has had, ids whose GlobalId changed or went, and a file that lost the guard. `adopt` makes the saved file the
  * model as the undoable step `ifc_edited` (data/ifc-ops), in the history and not the recipe, after which the model's `maxId` is
  * at least the file's (never lowered). `mergeWith` merges the program's save with what changed in the app meanwhile (IFC Three-Way
@@ -30,12 +31,13 @@
     }
 
     /**
-     * The file to open in the program: the model's own, with the guard of its `maxId` when the file's highest id is below it.
+     * The file to open in the program: the model's own with a guard last in DATA (decision F193 a), of its `maxId` or the file's own
+     * highest id, unless the file already ends on a guard above them.
      * @param {string} datasetId @returns {Promise<{name: string, bytes: Uint8Array, guarded: boolean, floor: number}>}
      */
     async function outgoing(datasetId) {
       const { own, floor } = await modelFile(datasetId);
-      const guarded = floor > 0 ? await step.withGuard(own.bytes, floor) : null;
+      const guarded = await step.withGuard(own.bytes, floor, { always: true });
       return { name: own.name, bytes: guarded || own.bytes, guarded: !!guarded, floor };
     }
 

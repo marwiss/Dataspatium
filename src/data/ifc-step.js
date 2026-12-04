@@ -311,10 +311,11 @@
     /**
      * The file's STEP id guards (decision F70 d; python/dataspatium.py `_ifc_hold_ids`): IfcDocumentReference named StepIdGuard
      * whose Identification (ItemReference in IFC2X3, attribute 2 in all three schemas) is the highest id the document has had.
-     * Not rooted and not kept, so the tables never show one. {count, high: the highest protected id, byType: count per type index}.
+     * Not rooted and not kept, so the tables never show one. {count, high: the highest protected id, at: the highest guard's own id,
+     * byType: count per type index}.
      */
     function guardsOf(f) {
-      var out = { count: 0, high: 0, byType: {} };
+      var out = { count: 0, high: 0, at: 0, byType: {} };
       var types = {}; var any = false;
       f.typeNames.forEach(function (n, i) { if (n === 'IFCDOCUMENTREFERENCE') { types[i] = true; any = true; } });
       if (!any) return out;
@@ -326,6 +327,7 @@
         out.count++;
         out.byType[f.types[k]] = (out.byType[f.types[k]] || 0) + 1;
         if (n > out.high) out.high = n;
+        if (f.ids[k] > out.at) out.at = f.ids[k];
       }
       return out;
     }
@@ -1168,10 +1170,19 @@
      * The file with a STEP id guard of `floor` (decision F70 d, the form python/dataspatium.py and Dataregium write) at the fresh id
      * floor + 1 before the ENDSEC of DATA, when the file's own highest id and its guards' are below `floor`; null when it needs none
      * or has no DATA section to close. Another program that opens it then numbers new instances above every id the model has had.
+     * With `always` (decision F193 a, the file that goes to another program) the guard is written also when nothing was deleted, of
+     * the highest of `floor`, the file's own highest id and its guards', unless the file already ends on a guard above them all: the
+     * program then numbers above the guard and never gives an id again that it deleted itself and saved before opening the file anew.
      */
-    function guardedOf(f, floor) {
-      var top = Math.max(f.indexOf.length - 1, guardsOf(f).high);
-      if (!(floor > top) || f.dataEnd >= f.b.length || f.b[f.dataEnd] !== 69) return null;
+    function guardedOf(f, floor, always) {
+      var guards = guardsOf(f);
+      var own = f.indexOf.length - 1;
+      var top = Math.max(own, guards.high);
+      if (always) {
+        if (guards.at === own && own >= floor && own > guards.high) return null;
+        floor = Math.max(floor, top);
+      } else if (!(floor > top)) return null;
+      if (!(floor > 0) || f.dataEnd >= f.b.length || f.b[f.dataEnd] !== 69) return null;
       var old = /^IFC2X3/i.test(headerFacts(f).schema || '');
       var line = '#' + (floor + 1) + "=IFCDOCUMENTREFERENCE($,'" + floor + "','StepIdGuard'" + (old ? '' : ',$,$') + ');\n';
       var add = new Uint8Array(line.length);
@@ -1227,7 +1238,7 @@
         } else if (msg.type === 'idcheck') {
           self.postMessage({ id: msg.id, ok: true, result: idCheckOf(scan(new Uint8Array(msg.before), report), scan(new Uint8Array(msg.after), report), Number(msg.floor) || 0) });
         } else if (msg.type === 'guard') {
-          var guarded = guardedOf(scan(new Uint8Array(msg.bytes), report), Math.floor(Number(msg.floor) || 0));
+          var guarded = guardedOf(scan(new Uint8Array(msg.bytes), report), Math.floor(Number(msg.floor) || 0), !!msg.always);
           self.postMessage({ id: msg.id, ok: true, result: { bytes: guarded ? guarded.buffer : null } }, guarded ? [guarded.buffer] : []);
         } else if (msg.type === 'personal') {
           self.postMessage({ id: msg.id, ok: true, result: personalOf(scan(new Uint8Array(msg.bytes), report)) });
@@ -1343,11 +1354,13 @@
     }
     /**
      * The file with the STEP id guard of `floor` written in when its own highest id and its guards' are below it (decision F70 d),
-     * or null when it needs none. The worker stays. @param {Uint8Array} bytes @param {number} floor @returns {Promise<Uint8Array|null>}
+     * or null when it needs none; with `always` (decision F193 a) a guard of the highest id unless the file already ends on one. The
+     * worker stays. @param {Uint8Array} bytes @param {number} floor @param {{always?: boolean}} [options]
+     * @returns {Promise<Uint8Array|null>}
      */
-    async function withGuard(bytes, floor) {
+    async function withGuard(bytes, floor, options = {}) {
       const copy = bytes.slice().buffer;
-      const r = await call({ type: 'guard', bytes: copy, floor: Math.floor(Number(floor) || 0) }, null, [copy]);
+      const r = await call({ type: 'guard', bytes: copy, floor: Math.floor(Number(floor) || 0), always: !!options.always }, null, [copy]);
       return r && r.bytes ? new Uint8Array(r.bytes) : null;
     }
     /**

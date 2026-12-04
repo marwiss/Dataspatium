@@ -601,8 +601,9 @@ eftersom filen kommer från programmet. Svarar du *Inte nu* frågar appen igen v
 frågar om den senaste på nytt. **Avsluta redigeringen** gör att appen slutar följa filen; programmet stängs inte, och datamängden
 behåller de versioner du har tagit in. Appen minns redigeringen bara medan sidan är öppen.
 
-Innan filen lämnas till programmet skriver appen in id-vakten (se [Ändra med AI](#ändra-med-ai)) när filens högsta id är lägre än det
-högsta som modellen har haft, så att programmet numrerar nya instanser över alla id som modellen har haft. På det som kommer tillbaka
+Innan filen lämnas till programmet skriver appen alltid in id-vakten (se [Ändra med AI](#ändra-med-ai)) sist i filen, på det högsta
+id som modellen eller filen har haft, om inte filen redan slutar med en vakt. Programmet numrerar då nya instanser över alla id som
+modellen har haft, och ger aldrig ut ett id igen som det själv har tagit bort, när filen sparas och öppnas på nytt. På det som kommer tillbaka
 prövar appen id:na mot modellen, och frågan varnar när nya instanser har fått id som modellen redan har haft (IFC Three-Way Merge läser dem som
 ändringar av det som togs bort), när ett id har fått ett annat GlobalId eller inget, när filen har tappat vakten (appen minns det
 högsta id:t ändå).

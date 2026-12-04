@@ -621,8 +621,10 @@ in the recipe, since the file comes from the program. If you answer *Not now*, t
 the latest save** asks about the latest again. **End the edit** makes the app stop following the file; the program is not closed,
 and the dataset keeps the versions you have taken in. The app remembers the edit only while the page is open.
 
-Before the file goes to the program, the app writes the id guard into it (see [Change with AI](#change-with-ai)) when the file's
-highest id is below the highest the model has had, so that the program numbers new instances above every id the model has had. On
+Before the file goes to the program, the app always writes the id guard into it (see [Change with AI](#change-with-ai)) last in
+the file, of the highest id the model or the file has had, unless the file already ends on a guard. The program then numbers new
+instances above every id the model has had, and never gives an id again that it deleted itself, when the file is saved and opened
+anew. On
 what comes back the app checks the ids against the model, and the question warns when new instances have got ids the model has
 already had (IFC Three-Way Merge reads them as changes of what was deleted), when an id has got a different GlobalId or none, when the file has
 lost the guard (the app remembers the highest id anyway).

@@ -3,7 +3,7 @@
 /**
  * Tests for Öppna i FreeCAD and Öppna i Bonsai (PLAN 21, B-91) against a fake bridge (api/bridge's transport; no program, no
  * network): the bridge's edit routes only with --allow-edit and the buttons only for the programs it found; the file that goes out
- * with the STEP id guard when the model has had higher ids (F70 d), and the check of what comes back (an id the model has had given
+ * always with the STEP id guard, of the highest id the model or the file has had (F193 a beyond F70 d), and the check of what comes back (an id the model has had given
  * to something new, a GlobalId changed on an old id, a lost guard; LD-63); a question after each save, a yes as the undoable step
  * ifc_edited that a proposal carries, a no that waits for the next save, a warning when the model changed in the app meanwhile, the
  * program's end and Avsluta redigeringen; and the polling, which asks nothing and pauses without the consent kept for good.
@@ -123,13 +123,17 @@
     } finally { await bridge.disconnect(); bridge.setTransport(null); }
   });
 
-  test('edit apps: the file goes out with the id guard when its highest id is below the model\'s, and what comes back is checked for reused ids, a new GlobalId on an old id and a lost guard', async (assert) => {
+  test('edit apps: the file goes out with the id guard always, of the highest id the model or the file has had, and what comes back is checked for reused ids, a new GlobalId on an old id and a lost guard', async (assert) => {
     const ifcEdit = D.require('data/ifc-edit');
     const ds = await modelOf('Redigera id');
     const own = await fileOf(ds.id);
     const top = topOf(own);
     let out = await ifcEdit.outgoing(ds.id);
-    assert.ok(!out.guarded && dec.decode(out.bytes) === own, 'the file as it is when no higher id has been');
+    const atTop = `#${top + 1}=IFCDOCUMENTREFERENCE($,'${top}','StepIdGuard',$,$);`;
+    assert.ok(out.guarded && dec.decode(out.bytes) === own.replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, atTop + '\nENDSEC;\nEND-ISO-10303-21;\n'), 'a guard of the file\'s highest id also when nothing was deleted (F193 a)');
+    const step = D.require('data/ifc-step');
+    assert.equal(await step.withGuard(out.bytes, top + 1, { always: true }), null, 'a file that ends on a guard goes as it is');
+    assert.equal(await step.withGuard(enc.encode(own), top), null, 'F70 d alone writes none when nothing was deleted');
     await model().raiseMaxId(ds.id, top + 50);
     out = await ifcEdit.outgoing(ds.id);
     const sent = dec.decode(out.bytes);
@@ -174,7 +178,7 @@
       const s = await editApps.start(ctx, ds, 'freecad');
       const sent = srv.calls.find((c) => c.path === '/edit' && c.method === 'POST').body;
       assert.equal(sent.app, 'freecad'); assert.equal(sent.name, 'Redigera sparningar.ifc', 'the model\'s file name');
-      assert.equal(dec.decode(unb64(sent.bytes)), own, 'the model\'s file');
+      assert.equal(dec.decode(unb64(sent.bytes)), withRecords(own, [`#${topOf(own) + 1}=IFCDOCUMENTREFERENCE($,'${topOf(own)}','StepIdGuard',$,$);`]), 'the model\'s file with the guard (F193 a)');
       assert.equal(editApps.of(ds.id), s);
       let el = editApps.panel(ctx, ds);
       assert.ok(el.hasAttribute('data-edit-session') && el.querySelector('[data-edit-state="open"]') && el.querySelector('[data-edit-end]') && !el.querySelector('[data-edit-take]'), 'the edit followed, nothing saved yet');
