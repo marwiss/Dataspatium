@@ -922,6 +922,8 @@
     if (known) return known;
     const group = groups.find((g) => g.name === name);
     if (!group) return Promise.reject(new Error('Unknown group of scripts: ' + name));
+    // After a new version took over the page (watchVersion), its scripts would not fit those that have run: a reload instead.
+    if (updated) return Promise.reject(new Error(D.t ? D.t('app.updated') : 'A new version of the app has been installed: reload the page.'));
     const run = Promise.all([ensure(group.needs), load(group.scripts)]).then(() => { loaded.add(name); loading.delete(name); runHooks(name); });
     run.catch(() => { loading.delete(name); });
     loading.set(name, run);
@@ -985,6 +987,8 @@
     start: () => (PAGE === 'mobile' ? MOBILE : full).slice(),
     /** True when every group was loaded at start (the test page, ?groups=all). */
     everything,
+    /** True once a new version of the app has taken over the running page (watchVersion); no group loads after that. */
+    get updated() { return updated; },
     whenLoaded,
     prefetch,
     /**
@@ -997,6 +1001,23 @@
   };
 
   /**
+   * A new version that takes over a page already running: sw-coi.js claims every page when another tab has loaded the new
+   * version, and the groups not loaded yet would then come from it and not fit the scripts that have run (an importer asking
+   * for a module the old lists lack, LD-146). The page then says so once with the event dataspatium:updated, the app asks for a
+   * reload, and no group loads any more. Only a page that a service worker controlled from its start is watched.
+   */
+  let updated = false;
+  function watchVersion() {
+    const sw = 'serviceWorker' in navigator ? navigator.serviceWorker : null;
+    if (!sw || !sw.controller) return;
+    sw.addEventListener('controllerchange', () => {
+      if (updated) return;
+      updated = true;
+      announce('dataspatium:updated');
+    });
+  }
+
+  /**
    * The start: the page is ready when the last script of its list has run; the first one that fails ends the start with
    * its path, after one reload over http(s).
    */
@@ -1007,6 +1028,7 @@
     load(scripts).then(() => {
       if (everything) for (const g of groups) { loaded.add(g.name); runHooks(g.name); }
       try { sessionStorage.removeItem(RETRY); } catch (_e) { /* no session storage */ }
+      if (web) watchVersion();
       announce('dataspatium:ready');
     }, (err) => {
       let again = false;

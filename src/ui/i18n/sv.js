@@ -1060,6 +1060,8 @@
 
     // ---- strings moved out of the code modules (errors, descriptions, generated text) ----
     'app.started': 'Dataspatium {version} startad från {protocol}',
+    'app.updated': 'En ny version av appen har installerats, i den här fliken eller en annan. Ladda om sidan för att fortsätta: det du gjort finns kvar i webbläsaren.',
+    'app.updated.reload': 'Ladda om',
     'shell.modes': 'Lägen',
     'datasets.backup.stats': '({count} datamängder, {size})',
     'r.snippet.comment': '# df är datamängden "{name}"',

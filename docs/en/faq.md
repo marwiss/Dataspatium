@@ -110,7 +110,10 @@ server are separate; move between them with a backup or a bundle.
 From a web server, including <https://marwiss.github.io/Dataspatium/>, the app can be installed as an app of its own:
 in Edge and Chrome through the *Install* icon in the address bar or the browser menu. It then gets its own window and
 icon, the files are stored in the browser so that it works without a network, and storage becomes persistent. New
-versions are fetched when the app is opened again with a network.
+versions are fetched when the app is opened again with a network. If you open the new version in one tab while the app is
+already open in another, the new version takes over the older tab too. That tab then says *A new version of the app has been
+installed* with the button *Reload*: what you have done is kept in the browser, but the parts of the app not loaded yet would
+come from the new version and not fit the rest, so the tab loads no new parts until it has been reloaded.
 
 ## How do I set up the app for an organisation?
 

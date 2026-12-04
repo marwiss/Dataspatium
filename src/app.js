@@ -33,6 +33,13 @@
         // Then the groups of the next steps, one per idle period (src/boot.js prefetch): it asks nothing and fetches only the app's own
         // files; shell.prefetch.cancel() drops those not yet begun.
         shell.prefetch = D.groups.prefetch(PREFETCH[shell.store.get().mode] || []);
+        // A new version that took over the running page (src/boot.js watchVersion, LD-146): what is not loaded yet would not fit,
+        // so the page asks for a reload; the work is kept in the browser's storage.
+        const updated = () => {
+          shell.prefetch.cancel();
+          shell.ctx.ui.toast.show(D.t('app.updated'), { kind: 'warn', timeout: 0, action: { label: D.t('app.updated.reload'), onClick: () => location.reload() } });
+        };
+        if (D.groups.updated) updated(); else document.addEventListener('dataspatium:updated', updated, { once: true });
         // Resume auto-save to the portable folder when it was on (Chromium only, see data/workspace.js).
         D.require('data/workspace').initFolder().catch((err) => D.log('folder', 'init failed', err));
         // Exposed on the Dataspatium namespace for debugging and for tools/screenshot.ps1 -EvalFile scripts.

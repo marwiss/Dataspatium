@@ -23,6 +23,39 @@
     await assert.throws(() => D.require('tests/tmp/c1'), /Circular/);
   });
 
+  test('registry: a dependency that fails names its own error the next time, never a circular dependency (LD-146)', async (assert) => {
+    let tries = 0;
+    D.define('tests/tmp/f1', ['tests/tmp/f2'], (f2) => ({ value: f2.value + 1 }));
+    D.define('tests/tmp/f2', [], () => { tries += 1; if (tries < 3) throw new Error('Unknown module: tests/tmp/missing'); return { value: 1 }; });
+    await assert.throws(() => D.require('tests/tmp/f1'), /Unknown module: tests\/tmp\/missing/);
+    await assert.throws(() => D.require('tests/tmp/f1'), /Unknown module: tests\/tmp\/missing/, 'the same error again, not Circular');
+    assert.equal(D.require('tests/tmp/f1').value, 2, 'and the module once its dependency works');
+  });
+
+  test('app: a new version that takes over the running page asks for a reload, and the work stays (LD-146)', async (assert) => {
+    const t = D.require('ui/i18n').t;
+    const root = document.createElement('div');
+    root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
+    document.body.appendChild(root);
+    const ours = () => Array.from(document.querySelectorAll('.dm-toast')).filter((el) => el.textContent.includes(t('app.updated')));
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      await D.require('app').start(root);
+      assert.equal(D.groups.updated, false, 'not updated on the test page');
+      assert.equal(ours().length, 0);
+      document.dispatchEvent(new CustomEvent('dataspatium:updated'));
+      const toast = ours()[0];
+      assert.ok(toast && toast.getAttribute('data-kind') === 'warn', 'the page says so');
+      assert.ok(Array.from(toast.querySelectorAll('dm-button')).some((b) => b.textContent.trim() === t('app.updated.reload')), 'with Ladda om');
+      await new Promise((r) => setTimeout(r, 50));
+      assert.ok(toast.isConnected, 'it stays until it is closed');
+      return 'ok';
+    } finally {
+      for (const el of ours()) el.remove();
+      root.remove();
+    }
+  });
+
   test('assets: base64 and gzip decoding', async (assert) => {
     assert.equal(new TextDecoder().decode(D.assets.decodeBase64('aGVsbG8=')), 'hello');
     const gz = D.assets.decodeBase64('H4sIAAAAAAAAA8tIzcnJBwCGphA2BQAAAA==');

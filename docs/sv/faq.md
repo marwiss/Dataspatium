@@ -110,7 +110,10 @@ flytta mellan dem med säkerhetskopia eller paket.
 Från en webbserver, även <https://marwiss.github.io/Dataspatium/>, kan appen installeras som en egen app: i Edge och
 Chrome via ikonen *Installera* i adressfältet eller webbläsarens meny. Den får då ett eget fönster och en egen ikon,
 filerna sparas i webbläsaren så att den fungerar utan nätverk, och lagringen blir beständig. Nya versioner hämtas
-när appen öppnas igen med nätverk.
+när appen öppnas igen med nätverk. Öppnar du den nya versionen i en flik medan appen redan är öppen i en annan, tar den nya
+versionen över också den äldre fliken. Den fliken säger då *En ny version av appen har installerats* med knappen *Ladda om*: det
+du gjort finns kvar i webbläsaren, men de delar av appen som inte har laddats ännu skulle komma från den nya versionen och inte
+passa ihop med resten, så fliken laddar inga nya delar förrän den laddats om.
 
 ## Hur ställer man in appen för en organisation?
 

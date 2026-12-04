@@ -39,8 +39,15 @@
     if (m.state === 'ready') return m.exports;
     if (m.state === 'loading') throw new Error('Circular dependency while loading ' + name);
     m.state = 'loading';
-    const resolved = m.deps.map((d) => Dataspatium.require(d));
-    m.exports = m.factory(...resolved) || {};
+    // A dependency or the factory that fails leaves the module as it was, so that the next require names the real error again
+    // instead of a circular dependency (LD-146).
+    try {
+      const resolved = m.deps.map((d) => Dataspatium.require(d));
+      m.exports = m.factory(...resolved) || {};
+    } catch (err) {
+      m.state = 'defined';
+      throw err;
+    }
     m.state = 'ready';
     return m.exports;
   };
