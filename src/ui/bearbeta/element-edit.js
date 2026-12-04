@@ -4,13 +4,15 @@
  * Ändra in the inspector (phase 3 a): the chosen element of an IFC model changed by steps of the change set, the card Ändringar (F191
  * a), as the modelling tools and the AI make them. Its name; a wall's thickness, height and type, a slab's thickness and type, a door's,
  * a window's or an opening's width, height, sill and offset along its wall, and a roof's pitch and overhang (edit_element, as
- * get_parameters reads them); its status in IFC's common set; and one property from IfcOpenShell's templates for its class, or of a set
- * of one's own (set_properties). Python starts when the person opens it, to read the measures, the types and the templates.
+ * get_parameters reads them); its storey, and the material of an element without layers or profiles (assign); its status in IFC's
+ * common set; and one property from IfcOpenShell's templates for its class, or of a set of one's own (set_properties). Layers come
+ * from a wall's or a slab's type and are shown, not edited: another type gives other layers. Python starts when the person opens
+ * it, to read the measures, the types, the templates, the storeys and the material.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/element-edit', ['ui/base', 'ui/basic', 'data/ifc-ops'], (base, basic, ifcOps) => {
+  D.define('ui/bearbeta/element-edit', ['ui/base', 'ui/basic', 'data/ifc-ops', 'ai/write-tools'], (base, basic, ifcOps, writeTools) => {
     const { h, t, i18n, replace } = base;
     /** The measures edit_element changes per kind of element, as get_parameters reads them. */
     const MEASURES = { wall: ['thickness', 'height'], slab: ['thickness'], opening: ['width', 'height', 'sill', 'offset'], roof: ['pitch', 'overhang'] };
@@ -32,12 +34,14 @@
      */
     function create(options) {
       const e = options.element;
-      const s = { loading: true, error: '', parameters: null, types: [], templates: [], values: { name: e.namn || '' }, type: '', status: '', pset: '', prop: '', value: '', ownPset: '', ownProp: '', adding: false, gone: false };
+      const s = { loading: true, error: '', parameters: null, types: [], templates: [], storeys: [], storeyNow: null, materialNow: null, values: { name: e.namn || '' }, type: '', status: '', storey: '', material: '', category: '', pset: '', prop: '', value: '', ownPset: '', ownProp: '', adding: false, gone: false };
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-element-edit': String(e.id) });
       const kind = () => (s.parameters && MEASURES[s.parameters.kind] ? s.parameters.kind : '');
       /** The common set of the class with Status, whose values come from its template. */
       const common = () => s.templates.find((x) => /Common$/.test(x.name) && x.properties.some((p) => p.name === 'Status' && p.kind === 'enum')) || null;
       const template = () => s.templates.find((x) => x.name === s.pset) || null;
+      /** Whether the material is one IfcMaterial or none, which assign may set; layers, profiles and lists are left to the type. */
+      const materialFree = () => !s.materialNow || s.materialNow.kind === 'material';
       /** The template's properties offered: not Status of the common set (it has its own field), nor IsExternal where the topology sets it. */
       const offered = (tpl) => (tpl ? tpl.properties.filter((p) => !(p.name === 'Status' && tpl === common()) && !(p.name === 'IsExternal' && TOPOLOGY.test(e.typ))) : []);
 
@@ -46,6 +50,8 @@
           const got = await ifcOps.editInfoOf(options.datasetId, e.id);
           if (s.gone) return;
           s.parameters = got.parameters; s.types = got.types; s.templates = got.templates;
+          s.storeys = Array.isArray(got.storeys) ? got.storeys : []; s.storeyNow = got.storey || null; s.materialNow = got.material || null;
+          if (materialFree() && s.materialNow) { s.material = String(s.materialNow.name || ''); s.category = String(s.materialNow.category || ''); }
           if (s.parameters && s.parameters.name) s.values.name = s.parameters.name;
           for (const key of MEASURES[kind()] || []) if (Number.isFinite(Number(s.parameters[key]))) s.values[key] = String(s.parameters[key]);
         } catch (err) { s.error = String((err && err.message) || err); }
@@ -67,6 +73,14 @@
         }
         if (s.type) edit.type = Number(s.type);
         if (Object.keys(edit).length) steps.push({ tool: 'edit_element', args: Object.assign({ id: e.id }, edit) });
+        const assign = {};
+        if (s.storey && s.storey !== s.storeyNow) assign.storey = s.storey;
+        const material = String(s.material || '').trim(); const was = s.materialNow || {};
+        if (materialFree() && material && (material !== String(was.name || '') || s.category !== String(was.category || ''))) {
+          assign.material = material;
+          if (s.category) assign.category = s.category;
+        } else if (materialFree() && !material && s.category) return { steps: [], error: t('element.edit.err.category') };
+        if (Object.keys(assign).length) steps.push({ tool: 'assign', args: Object.assign({ ids: [e.id] }, assign) });
         const c = common();
         if (s.status && c) steps.push({ tool: 'set_properties', args: { ids: [e.id], pset: c.name, properties: [{ name: 'Status', value: s.status }] } });
         const own = s.pset === OWN;
@@ -124,6 +138,27 @@
         input.addEventListener('input', () => { s.value = String(input.value || ''); });
         return input;
       }
+      /** The storey and the material: a choice of storey, and the material's name and category, or its layers or parts as a line. */
+      function placeRow() {
+        const parts = [];
+        if (s.storeys.length > 1 || (s.storeys.length && !s.storeyNow)) {
+          parts.push(basic.select(t('element.edit.storey'), [{ value: '', label: s.storeyNow ? t('element.edit.type.keep', { name: s.storeyNow }) : t('element.edit.unchanged') }].concat(s.storeys.map((x) => ({ value: x, label: x }))), s.storey, (v) => { s.storey = v; }, { inline: '', 'data-element-edit-storey': '' }));
+        }
+        let line = null;
+        const m = s.materialNow;
+        if (materialFree()) {
+          const input = /** @type {any} */ (h('dm-input', { label: t('element.edit.material'), value: s.material, inline: '', 'data-element-edit-material': '' }));
+          input.addEventListener('input', () => { s.material = String(input.value || ''); });
+          const cats = [{ value: '', label: '–' }].concat(writeTools.MATERIAL_CATEGORIES.map((c) => ({ value: c, label: t('element.edit.category.' + c) })));
+          parts.push(input, basic.select(t('element.edit.category'), cats, s.category, (v) => { s.category = v; }, { inline: '', 'data-element-edit-category': '' }));
+        } else if (m.kind === 'layers') {
+          const list = (m.layers || []).map(([name, th]) => `${name || '–'} ${i18n.formatNumber(Number(th) || 0)} m`).join(' · ');
+          line = h('p', { class: 'dm-help dm-xs', 'data-element-edit-layers': String((m.layers || []).length), text: m.from_type && m.type ? t('element.edit.layers.type', { type: m.type, list }) : t('element.edit.layers.own', { name: m.name || '–', list }) });
+        } else {
+          line = h('p', { class: 'dm-help dm-xs', 'data-element-edit-parts': m.kind, text: t('element.edit.material.parts', { list: (m.parts || []).map((x) => x || '–').join(' · ') }) });
+        }
+        return [parts.length ? h('div', { class: 'dm-row-wrap' }, parts) : null, line];
+      }
       function propertyRow() {
         const sets = [{ value: '', label: '–' }].concat(s.templates.filter((x) => offered(x).length).map((x) => ({ value: x.name, label: x.name })), [{ value: OWN, label: t('element.edit.own') }]);
         const parts = [basic.select(t('element.edit.pset'), sets, s.pset, (v) => { s.pset = v; s.prop = ''; s.value = ''; render(); }, { inline: '', 'data-element-edit-pset': '' })];
@@ -149,6 +184,7 @@
             (k === 'wall' || k === 'slab') && s.types.length ? basic.select(t('element.edit.type'), [{ value: '', label: s.parameters.type ? t('element.edit.type.keep', { name: s.parameters.type }) : t('element.edit.type.none') }].concat(s.types.map((x) => ({ value: String(x.id), label: x.name || `#${x.id}` }))), s.type, (v) => { s.type = v; }, { inline: '', 'data-element-edit-type': '' }) : null,
             c ? basic.select(t('element.edit.status'), [{ value: '', label: t('element.edit.unchanged') }].concat(c.properties.find((p) => p.name === 'Status').values.map((v) => ({ value: v, label: STATUSES.includes(v) ? t('model.edit.props.status.' + v) : v }))), s.status, (v) => { s.status = v; }, { inline: '', 'data-element-edit-status': '' }) : null) : null,
           note ? h('p', { class: 'dm-help dm-xs', 'data-element-edit-note': '', text: note }) : null,
+          ...(s.parameters ? placeRow() : []),
           s.parameters ? propertyRow() : null,
           s.error ? h('p', { class: 'dm-error dm-small', 'data-element-edit-error': '', text: s.error }) : null,
           h('div', { class: 'dm-row-wrap' },

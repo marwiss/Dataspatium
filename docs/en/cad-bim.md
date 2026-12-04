@@ -1197,12 +1197,16 @@ the storey's X axis (*From the last point*). Enter in a field does the same as t
 ### Changing an element
 
 *Change* under the chosen element in the inspector changes an element that exists already, with steps in the same *Changes*. The
-app's Python starts and reads the element with IfcOpenShell: its name and measures, the model's types it may take and IfcOpenShell's
-property templates for its class. Fill in what is to change; what you leave as it is does not change.
+app's Python starts and reads the element with IfcOpenShell: its name and measures, the model's types it may take, IfcOpenShell's
+property templates for its class, the storey it stands on and its material. Fill in what is to change; what you leave as it is does not change.
 
 - **Name**, and for a wall *Thickness*, *Height* and *Type* (the model's wall types), for a slab *Thickness* and *Type*, for a door, a
   window or an opening *Width*, *Height*, *Sill* and *Offset along the wall*, and for a roof *Pitch* and *Overhang* (`edit_element`).
   Another kind of element can only be renamed.
+- **Storey**, when the model has several, and **Material** with **Category** for an element with one material or none (`assign`; the
+  material is created when missing). A wall's or a slab's layers are shown with their materials and thicknesses; they come from the
+  type, as IFC prescribes, and the element gets other layers through another *Type*. Profiles and other material sets are shown too
+  and change through the type.
 - **Status** (new, existing, demolish or temporary) in the class's common set, such as Pset_WallCommon.
 - **Property set**, **Property** and **Value**: a property of IfcOpenShell's templates for the class, with yes or no, one of the
   template's values, a number without its unit or a text, or in *A set of your own* with a name of your own, such as

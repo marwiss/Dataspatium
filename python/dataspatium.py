@@ -2647,11 +2647,48 @@ def _ifc_parameters_file(in_file, ids_json, out_file):
     return text
 
 
+def _ifc_material_brief(cs, e):
+    """An element's material as the inspector shows it, or None: {"kind": "material", "name", "category"} for one IfcMaterial,
+    {"kind": "layers", "name", "layers": [[material, thickness in metres]]} for a layer set (through its usage),
+    {"kind": "profiles"|"constituents"|"list", "name", "parts": [material]} for the others, each with "from_type": whether it comes
+    from the element's type (a layer set: the type has the set the element's usage uses) and "type": the type's name."""
+    import ifcopenshell.util.element as el
+    try:
+        m = el.get_material(e, should_skip_usage=True)
+        own = el.get_material(e, should_skip_usage=True, should_inherit=False)
+    except Exception:
+        return None
+    if m is None:
+        return None
+    name = lambda x: _ifc_text(getattr(x, "Name", None)) if x is not None else None  # noqa: E731
+    try:
+        typ = el.get_type(e)
+        given = el.get_material(typ, should_skip_usage=True) if typ is not None else None
+    except Exception:
+        typ, given = None, None
+    # A layer set sits on the type and its usage on the element (IFC 4.3): it comes from the type when the type has the same set.
+    out = {"from_type": own is None or (given is not None and given.id() == m.id()), "type": name(typ)}
+    if m.is_a("IfcMaterial"):
+        out.update(kind="material", name=name(m), category=_ifc_text(getattr(m, "Category", None)))
+    elif m.is_a("IfcMaterialLayerSet"):
+        out.update(kind="layers", name=_ifc_text(m.LayerSetName),
+                   layers=[[name(x.Material), round(float(x.LayerThickness or 0) * cs.scale, 4)] for x in (m.MaterialLayers or [])])
+    elif m.is_a("IfcMaterialProfileSet"):
+        out.update(kind="profiles", name=name(m), parts=[name(x.Material) for x in (m.MaterialProfiles or [])])
+    elif m.is_a("IfcMaterialConstituentSet"):
+        out.update(kind="constituents", name=name(m), parts=[name(x.Material) for x in (m.MaterialConstituents or [])])
+    elif m.is_a("IfcMaterialList"):
+        out.update(kind="list", name=None, parts=[name(x) for x in (m.Materials or [])])
+    else:
+        return None
+    return out
+
+
 def _ifc_edit_file(in_file, ref, out_file):
     """What the inspector's Ändra (phase 3 a) needs of one element of the model kept in a dataset file: what edit_element reads of it
     (_ChangeSet.parameters), the types of the model it may take (a wall's wall types, a slab's slab types: id, GlobalId and name, by
-    name) and the property set templates of its class and PredefinedType (_ifc_templates). Nothing is written back, and the JSON is
-    written to out_file and returned."""
+    name), the property set templates of its class and PredefinedType (_ifc_templates), the storeys by elevation and the one it is in
+    (for assign) and its material (_ifc_material_brief). Nothing is written back, and the JSON is written to out_file and returned."""
     import ifcopenshell.util.element as el
     _, data = _ifc_original_from(in_file)
     os.makedirs(os.path.dirname(out_file), exist_ok=True)
@@ -2667,7 +2704,12 @@ def _ifc_edit_file(in_file, ref, out_file):
     except Exception:
         predefined = ""
     schema = getattr(model, "schema_identifier", None) or model.schema
-    text = json.dumps({"parameters": parameters, "types": types, "templates": _ifc_templates(schema, e.is_a(), predefined)}, ensure_ascii=False, default=str)
+    storeys = sorted(model.by_type("IfcBuildingStorey"), key=lambda x: (_topo_elevation(x, cs.scale), x.id()))
+    container = cs.container(e)
+    text = json.dumps({"parameters": parameters, "types": types, "templates": _ifc_templates(schema, e.is_a(), predefined),
+                       "storeys": [_ifc_text(x.Name) for x in storeys if x.Name],
+                       "storey": _ifc_text(container.Name) if container is not None and container.is_a("IfcBuildingStorey") else None,
+                       "material": _ifc_material_brief(cs, e)}, ensure_ascii=False, default=str)
     with open(out_file, "w", encoding="utf-8") as fh:
         fh.write(text)
     return text

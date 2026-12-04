@@ -477,5 +477,49 @@
     } finally { ifcOps.editInfoOf = real; panel.destroy(); }
   }, 30000);
 
+  test('Ändra in the inspector: the storey and the material of an element without layers go to one assign; a layered wall shows its type's layers (phase 3 a)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const t = D.require('ui/i18n').t;
+    const ifcOps = D.require('data/ifc-ops');
+    const edit = D.require('ui/bearbeta/element-edit');
+    const own = ds || await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Ritad modell');
+    ds = own;
+    const handle = await datasets.ensureOpen(own.id);
+    const wallId = Number((await handle.engine.exec("select id from data where typ like 'IfcWall%' order by id limit 1"))[0].values[0][0]);
+    // Python is stubbed: a column of concrete on Plan 1, and a wall whose layers come from its type.
+    const real = ifcOps.editInfoOf;
+    const infos = {
+      column: { parameters: { id: 77, kind: null, name: 'Pelare 1', note: 'edit_element changes the name only' }, types: [], templates: [], storeys: ['Plan 1', 'Plan 2'], storey: 'Plan 1', material: { from_type: false, type: null, kind: 'material', name: 'Betong', category: 'concrete' } },
+      wall: { parameters: { id: wallId, kind: 'wall', name: 'Vägg 1.1', thickness: 0.22, height: 2.7, type: 'YV1' }, types: [], templates: [], storeys: ['Plan 1'], storey: 'Plan 1', material: { from_type: true, type: 'YV1', kind: 'layers', name: 'YV1', layers: [['Puts', 0.02], ['Betong', 0.2]] } } };
+    let which = 'column';
+    ifcOps.editInfoOf = async () => JSON.parse(JSON.stringify(infos[which]));
+    const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: () => {} } }, { datasetId: own.id, mode: 'change', preview: () => {} });
+    const settled = (ed) => new Promise((resolve) => { const tick = () => (ed.state.loading ? setTimeout(tick, 20) : resolve(ed)); tick(); });
+    const open = (element) => settled(edit.create({ datasetId: own.id, element, add: (name, args) => panel.add(name, args), onDone: () => {} }));
+    try {
+      const col = await open({ id: wallId, typ: 'IfcColumn', namn: 'Pelare 1' });
+      const storey = /** @type {any} */ (col.el.querySelector('[data-element-edit-storey]'));
+      assert.deepEqual(storey.options.map((o) => o.value), ['', 'Plan 1', 'Plan 2'], 'the storeys by elevation, unchanged first');
+      assert.equal(/** @type {any} */ (col.el.querySelector('[data-element-edit-material]')).value, 'Betong', 'the material as it is');
+      const cats = /** @type {any} */ (col.el.querySelector('[data-element-edit-category]'));
+      assert.deepEqual(cats.options.map((o) => o.value), [''].concat(D.require('ai/write-tools').MATERIAL_CATEGORIES), 'the catalogue's categories');
+      assert.equal(cats.value, 'concrete');
+      assert.equal(await col.apply(), 0, 'as it is, nothing to add');
+      col.state.storey = 'Plan 2'; col.state.material = 'Stål'; col.state.category = 'steel';
+      assert.equal(await col.apply(), 1, 'one step');
+      const op = panel.state.changeset.ops[0];
+      assert.deepEqual([op.tool, op.ids, op.storey, op.material, op.category], ['assign', [wallId], 'Plan 2', 'Stål', 'steel'], 'the storey and the material in one assign');
+      const col2 = await open({ id: wallId, typ: 'IfcColumn', namn: 'Pelare 1' });
+      col2.state.material = ''; col2.state.category = 'wood';
+      assert.equal(await col2.apply(), 0);
+      assert.equal(col2.state.error, t('element.edit.err.category'), 'a category needs its material');
+      which = 'wall';
+      const wall = await open({ id: wallId, typ: 'IfcWall', namn: 'Vägg 1.1' });
+      assert.ok(!wall.el.querySelector('[data-element-edit-material]') && !wall.el.querySelector('[data-element-edit-storey]'), 'no material field for layers, no storey choice with one storey');
+      const layers = wall.el.querySelector('[data-element-edit-layers]');
+      assert.ok(layers && layers.getAttribute('data-element-edit-layers') === '2' && layers.textContent.includes('YV1') && layers.textContent.includes('Puts'), 'the type's layers as a line: ' + (layers && layers.textContent));
+    } finally { ifcOps.editInfoOf = real; panel.destroy(); }
+  }, 30000);
+
   test('model tools: cleanup', async () => { if (ds) await datasets.remove(ds.id); });
 })();

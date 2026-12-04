@@ -1158,12 +1158,16 @@ X-axel (*Från förra punkten*). Enter i ett fält gör detsamma som knappen bre
 ### Ändra ett element
 
 *Ändra* under det valda elementet i inspektören ändrar ett element som redan finns, med steg i samma *Ändringar*. Appens Python
-startar och läser elementet med IfcOpenShell: dess namn och mått, modellens typer som det kan få och IfcOpenShells mallar för
-egenskaper som gäller för dess klass. Fyll i det som ska ändras; det du lämnar som det är ändras inte.
+startar och läser elementet med IfcOpenShell: dess namn och mått, modellens typer som det kan få, IfcOpenShells mallar för
+egenskaper som gäller för dess klass, våningen det står på och dess material. Fyll i det som ska ändras; det du lämnar som det är ändras inte.
 
 - **Namn**, och för en vägg *Tjocklek*, *Höjd* och *Typ* (modellens väggtyper), för ett bjälklag *Tjocklek* och *Typ*, för en dörr,
   ett fönster eller en öppning *Bredd*, *Höjd*, *Bröstning* och *Läge längs väggen*, och för ett tak *Lutning* och *Takfot*
   (`edit_element`). Ett annat slags element kan bara byta namn.
+- **Våning**, när modellen har flera, och **Material** med **Kategori** för ett element som har ett enda material eller inget
+  (`assign`; materialet skapas när det saknas). En väggs eller ett bjälklags skikt visas med material och tjocklek; de kommer från
+  typen, så som IFC föreskriver, och andra skikt får elementet genom en annan *Typ*. Profiler och andra materialuppsättningar visas
+  också och ändras genom typen.
 - **Status** (ny, befintlig, rivs eller tillfällig) i klassens gemensamma uppsättning, till exempel Pset_WallCommon.
 - **Uppsättning**, **Egenskap** och **Värde**: en egenskap ur IfcOpenShells mallar för klassen, med ja eller nej, ett av mallens
   värden, ett tal utan enhet eller en text, eller i en *Egen uppsättning* med eget namn, till exempel `SE-ACME-42_Akustik`

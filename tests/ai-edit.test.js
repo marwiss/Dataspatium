@@ -242,7 +242,7 @@
     return 'ok';
   }, 900000);
 
-  test('ai edit: Python reads what the inspector\'s Ändra needs: the measures, the model\'s types of the kind and the class\'s templates (phase 3 a)', async (assert) => {
+  test('ai edit: Python reads what the inspector\'s Ändra needs: the measures, the model\'s types of the kind, the class\'s templates, the storeys and the material (phase 3 a)', async (assert) => {
     if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
     const { meta, guid } = await buildBox();
     const wall = await ifcOps.editInfoOf(meta.id, guid['IfcWall Syd']);
@@ -257,6 +257,11 @@
     assert.ok(wall.templates.some((x) => x.name === 'Pset_Condition'), 'and the other sets that apply to a wall');
     const door = await ifcOps.editInfoOf(meta.id, guid['IfcDoor Dörr']);
     assert.deepEqual([door.parameters.kind, door.types, door.templates[0].name], ['opening', [], 'Pset_DoorCommon'], 'a door: its opening\'s measures, no types to take, its common set');
+    // The storeys and the material: the wall's layers from its type, as its usage uses them.
+    assert.deepEqual([wall.storeys, wall.storey], [['Plan 3'], 'Plan 3'], 'the model\'s storeys and the wall\'s');
+    const m = wall.material || {};
+    assert.deepEqual([m.kind, m.from_type, m.type, (m.layers || []).map((x) => x[0])], ['layers', true, 'YV1', ['Puts', 'Lättbetong', 'Puts']], 'the layers from the type: ' + JSON.stringify(m));
+    assert.ok(Math.abs(m.layers[1][1] - 0.25) < 1e-9, 'their thicknesses in metres');
     return 'ok';
   }, 900000);
 
