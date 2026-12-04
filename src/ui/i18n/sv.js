@@ -4713,7 +4713,7 @@
     'climate.topology.hint': 'Läser byggnadens topologi med appens Python, som startar nu om den inte körs, och härleder IsExternal där filen inte anger det ({n} väggar, dörrar och fönster). Dörrar och fönster får värdet från väggen de sitter i.',
     'climate.topology.done': 'IsExternal härledd ur topologin för {n} väggar.',
     'climate.write': 'Skriv i modellen',
-    'climate.write.hint': 'Lägger de avgöranden som har en plats i IFC som steg i Ändringar i Bearbeta, där du förhandsvisar och godkänner dem: IsExternal som härletts och det dina val av kategori säger om IsExternal och LoadBearing, för {n} byggdelar. Val som IFC saknar plats för stannar i webbläsaren ({kept} byggdelar), liksom valen av resurs per material.',
+    'climate.write.hint': 'Lägger de avgöranden som har en plats i IFC som steg i Ändringar i Bearbeta, där du förhandsvisar och godkänner dem: IsExternal som härletts och det dina val av kategori säger om IsExternal och LoadBearing, för {n} byggdelar, och resursen du valt i klimatdatabasen för {m} material, med densiteten där filen saknar den. Val som IFC saknar plats för stannar i webbläsaren ({kept} byggdelar), liksom förslag som du inte har godkänt.',
     'climate.loading': 'Läser modellen …',
     'climate.note.summary': 'Preliminär klimatdeklaration per kategori, A1–A5 i kg CO₂e. Inte för registrering hos Boverket: mängderna är modellens och klimatdata generiska.',
     'climate.note.layers': 'Preliminär, A1–A5 i kg CO₂e per skikt i byggnaden. Skikten 4 och 6 och ytskikten i 5 ingår inte i deklarationen i dag.',

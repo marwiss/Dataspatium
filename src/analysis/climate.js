@@ -19,6 +19,8 @@
  * The decisions that have a place in IFC become steps for the model's change set (`stepsOf`, phase 3 d of B-106): IsExternal
  * derived from the topology or from the wall, and what a person's category says about IsExternal and LoadBearing, written in the
  * element's own Pset_*Common only where the file gives no value and only when the rules then decide the same category for sure.
+ * The resource the person chose for a material becomes the material's library resource, with the database's density where the
+ * file gives the material none (`materialStepsOf`, set_material of ifc-model-ops 1.5.0).
  */
 (function () {
   'use strict';
@@ -295,6 +297,43 @@
       const steps = [];
       for (const g of groups.values()) for (let i = 0; i < g.ids.length; i += STEP_IDS) steps.push({ tool: 'set_properties', args: { ids: g.ids.slice(i, i + STEP_IDS), pset: g.pset, properties: g.properties } });
       return { steps, written, kept };
+    }
+
+    /**
+     * The person's choices of resource as steps set_material (phase 3 d): per material whose resource the person chose, the
+     * database's building product as the material's library resource (code its id, name its Swedish name, the library with the
+     * database's version, publication date and address), and its density as Pset_MaterialCommon.MassDensity where the file gives
+     * none of the model's materials of that name one and the product is counted in kilograms. A proposal the person has not
+     * confirmed, a choice of none and a door or window keyed by its type stay in the browser.
+     * @param {any[]} posts decide().posts @param {any} db the kept database {version, published, resources}
+     * @param {Record<string, string>} choices @param {{library: string, uri: string|null}} library klimatdatabas.library
+     * @param {any[][]} [materialProps] gather().materialProps: [material id, set, name, value]
+     * @returns {{steps: Array<{tool: string, args: any}>, written: number}}
+     */
+    function materialStepsOf(posts, db, choices, library, materialProps) {
+      if (!db || !library) return { steps: [], written: 0 };
+      const dense = new Set((materialProps || []).filter((r) => r[1] === 'Pset_MaterialCommon' && r[2] === 'MassDensity' && typeof r[3] === 'number' && r[3] > 0).map((r) => r[0]));
+      const ids = new Map();
+      for (const p of posts || []) {
+        if (!String(p.key || '').startsWith('m:') || p.material === null || p.material === undefined) continue;
+        if (!ids.has(p.key)) ids.set(p.key, new Set());
+        ids.get(p.key).add(p.material);
+      }
+      const list = materialsOf(posts || []);
+      const picked = resolve(list, db, choices || {});
+      const published = String(db.published || '');
+      const date = /^\d{4}-\d{2}-\d{2}/.test(published) ? published.slice(0, 10) : null;
+      const steps = [];
+      for (const m of list) {
+        const pick = picked.get(m.key);
+        if (!String(m.key).startsWith('m:') || !m.name || !pick || !pick.chosen || !pick.resource) continue;
+        const r = pick.resource;
+        const own = Array.from(ids.get(m.key) || []);
+        const density = r.unit === 'kg' && r.density > 0 && !own.some((id) => dense.has(id)) ? r.density : null;
+        steps.push({ tool: 'set_material', args: { material: m.name, category: null, density,
+          resource: { library: library.library, version: db.version ? String(db.version) : null, date, library_uri: library.uri || null, code: String(r.id), name: String(r.name), uri: null } } });
+      }
+      return { steps, written: steps.length };
     }
 
     // ---- quantities --------------------------------------------------------------------------------------------------
@@ -676,6 +715,6 @@
     }
 
     return { CATEGORIES, DECLARED, LAYERS, RULES, SERVICES, MATERIAL_GROUPS, classify, predefinedOf, bool, externalFromTopology, decide, quantitiesOf, postsOf, materialKey, typeKey, kindsOf, compatible, groupsOf, score, suggest, materialsOf, resolve, amountOf, compute,
-      choices, choose, settled, settle, summarize, summaryTable, elementTable, settleTable, settleGroups, stepsOf, gather, round };
+      choices, choose, settled, settle, summarize, summaryTable, elementTable, settleTable, settleGroups, stepsOf, materialStepsOf, gather, round };
   });
 })();

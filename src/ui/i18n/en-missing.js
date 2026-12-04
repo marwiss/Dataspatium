@@ -850,7 +850,7 @@
     'mesh.err.gltfPacked': 'The surfaces in the file are packed with {names}, which the app does not read. Save it again without mesh compression.',
     'mesh.err.gltfExternal': 'The file takes its data from a file of its own ({uri}), and the app fetches no files. Save it again as GLB (binary glTF) or as glTF with embedded data.',
     'climate.write': 'Write into the model',
-    'climate.write.hint': 'Puts the decisions that have a place in IFC as steps in Changes in Bearbeta, where you preview and approve them: the IsExternal derived and what your choices of category say about IsExternal and LoadBearing, for {n} building elements. Choices IFC has no place for stay in the browser ({kept} building elements), as do the choices of resource per material.',
+    'climate.write.hint': 'Puts the decisions that have a place in IFC as steps in Changes in Bearbeta, where you preview and approve them: the IsExternal derived and what your choices of category say about IsExternal and LoadBearing, for {n} building elements, and the resource you chose in the climate database for {m} materials, with its density where the file lacks one. Choices IFC has no place for stay in the browser ({kept} building elements), as do proposals you have not accepted.',
     'flows.last.skipped': 'Not run at start {when}: {reason}.',
     'commands.err.attended': 'The command {name} may have to ask you, so a flow at start does not run it. Run the flow by hand.',
     'flows.block.packages': 'packages not fetched yet: {names}',

@@ -4691,7 +4691,7 @@
     'climate.topology.hint': 'Reads the building\'s topology with the app\'s Python, which starts now if it is not running, and derives IsExternal where the file does not give it ({n} walls, doors and windows). Doors and windows take the value of the wall they sit in.',
     'climate.topology.done': 'IsExternal derived from the topology for {n} walls.',
     'climate.write': 'Write into the model',
-    'climate.write.hint': 'Puts the decisions that have a place in IFC as steps in Changes in Bearbeta, where you preview and approve them: the IsExternal derived and what your choices of category say about IsExternal and LoadBearing, for {n} building elements. Choices IFC has no place for stay in the browser ({kept} building elements), as do the choices of resource per material.',
+    'climate.write.hint': 'Puts the decisions that have a place in IFC as steps in Changes in Bearbeta, where you preview and approve them: the IsExternal derived and what your choices of category say about IsExternal and LoadBearing, for {n} building elements, and the resource you chose in the climate database for {m} materials, with its density where the file lacks one. Choices IFC has no place for stay in the browser ({kept} building elements), as do proposals you have not accepted.',
     'climate.loading': 'Reading the model …',
     'climate.note.summary': 'Preliminary climate declaration per category, A1–A5 in kg CO₂e. Not for registration with Boverket: the quantities are the model\'s and the climate data generic.',
     'climate.note.layers': 'Preliminary, A1–A5 in kg CO₂e per layer of the building. Layers 4 and 6 and the surface layers in 5 are not part of the declaration today.',

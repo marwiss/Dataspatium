@@ -7,13 +7,16 @@
  * person presses the button, and api/http asks the consent for the purpose api and the host api.boverket.se. The answer is kept
  * in the browser in a compact form (per resource: names, unit, density or mass per area, waste factor, Boverket's own category
  * with its code, and GWP-GHG for A1–A3 typical and conservative, A4 and A5.1) with its version. Energy resources (MJ, kWh) are
- * left out: they are not building products.
+ * left out: they are not building products. `library` names the database as a library of IFC for the material's resource
+ * (set_material in the climate tool's Skriv i modellen): its name and the address of a version's resources, which names the version.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('api/klimatdatabas', ['api/connectors', 'platform/storage/idb'], (connectors, idb) => {
     const CONNECTOR = 'boverket-klimatdatabas';
+    /** The database's own name, the same in every language of the app, as the name of its library in IFC. */
+    const LIBRARY = 'Boverkets klimatdatabas';
     const CACHE_KEY = 'klimat:databas';
     /** The units a building product is counted in. */
     const UNITS = ['kg', 'm²'];
@@ -82,6 +85,17 @@
       await idb.setSetting(CACHE_KEY, db);
       return db;
     }
+    /**
+     * The database as a library of IFC: its name and the address of one version's resources in Swedish, from the preset, so that
+     * the address names the version (IFC 4.3's convention for a library's edition). Reads no network.
+     * @param {string} version @returns {Promise<{library: string, uri: string|null}>}
+     */
+    async function library(version) {
+      const c = await connector();
+      const ep = endpoint(c, 'resurser');
+      const uri = c.baseUrl && ep.path && version ? String(c.baseUrl).replace(/\/+$/, '') + String(ep.path).replace('{version}', encodeURIComponent(version)).replace('{culture}', 'sv') : null;
+      return { library: LIBRARY, uri };
+    }
     /** The database kept in the browser, or null; never asks the network. */
     async function cached() { return (await idb.getSetting(CACHE_KEY, null)) || null; }
     /** Keep a database (the tests put one there). @param {any} db */
@@ -89,6 +103,6 @@
     /** Forget the kept database. */
     async function forget() { await idb.deleteSetting(CACHE_KEY); }
 
-    return { CONNECTOR, setConnector, compact, fetchLatest, cached, store, forget };
+    return { CONNECTOR, LIBRARY, setConnector, compact, fetchLatest, library, cached, store, forget };
   });
 })();

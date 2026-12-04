@@ -504,8 +504,10 @@ i webbläsaren tills du låter reglerna avgöra igen.
 godkänner dem: IsExternal som härletts ur topologin eller väggen, och det ditt val av kategori säger om IsExternal och LoadBearing i
 byggdelens egen Pset_*Common. Ett värde skrivs bara där filen saknar det, och ett val bara när reglerna med värdet avgör samma
 kategori säkert: en innervägg som du gör bärande får LoadBearing sant och IsExternal falskt, en dörr i klimatskärmen IsExternal sant.
-Därefter avgör reglerna samma sak ur filen, också i andra program. Val som IFC saknar plats för, som *Ingår inte*, stannar i
-webbläsaren, liksom valen av resurs per material.
+Därefter avgör reglerna samma sak ur filen, också i andra program. Resursen du har valt i klimatdatabasen för ett material
+blir materialets resurs i ett bibliotek (IfcLibraryReference, med databasens version i adressen), och produktens densitet blir
+materialets MassDensity i Pset_MaterialCommon där filen saknar den. Val som IFC saknar plats för, som *Ingår inte*, stannar i
+webbläsaren, liksom förslag som du inte har godkänt.
 
 **Mängder.** Volym, area och vikt tas ur filens mängder, nettomått före bruttomått och väggens sidoarea. Har filen inga mängder räknas
 volymen ur geometrin när byggdelen är en enkel extrudering: profilens area gånger djupet (rektangel, cirkel, I-profil, polylinje med

@@ -521,8 +521,10 @@ element (GlobalId) in the browser until you let the rules decide again.
 them: the IsExternal derived from the topology or the wall, and what your choice of category says about IsExternal and LoadBearing in
 the element's own Pset_*Common. A value is written only where the file lacks it, and a choice only when the rules, given the value,
 decide the same category for sure: an interior wall you make load-bearing gets LoadBearing true and IsExternal false, a door in the
-envelope IsExternal true. After that the rules decide the same from the file, in other programs too. Choices IFC has no place for,
-such as *Not included*, stay in the browser, as do the choices of resource per material.
+envelope IsExternal true. After that the rules decide the same from the file, in other programs too. The resource you chose in the
+climate database for a material becomes the material's resource in a library (IfcLibraryReference, with the database's version in
+its address), and the product's density becomes the material's MassDensity in Pset_MaterialCommon where the file lacks one. Choices
+IFC has no place for, such as *Not included*, stay in the browser, as do proposals you have not accepted.
 
 **Quantities.** Volume, area and weight come from the file's quantity sets, net before gross and a wall's side area. When the file has
 no quantities, the volume is counted from the geometry when the element is a simple extrusion: the profile's area times the depth

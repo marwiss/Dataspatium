@@ -7,7 +7,8 @@
  * quantity sets, the extrusions (rectangle, polyline, circle, I-shape through a mapped item, a tilted roof), a door's size or
  * none, the proposals by IfcMaterial.Category and by name, GWP summed per post, category and layer, the database fetched only
  * on the button through the preset (a virtual address here) and refused without consent for the real host, the tool in
- * Analysera, and the decisions with a place in IFC as steps for Ändringar in Bearbeta (phase 3 d). Own test data only: the IFC is written here and the database's values are made up in Boverket's form.
+ * Analysera, and the decisions with a place in IFC, the materials' resources among them, as steps for Ändringar in Bearbeta
+ * (phase 3 d). Own test data only: the IFC is written here and the database's values are made up in Boverket's form.
  */
 (function () {
   'use strict';
@@ -258,6 +259,31 @@
     return 'ok';
   });
 
+  test('climate: the resources the person chose become steps set_material with the database as the library, and the density only where the file has none (phase 3 d)', (assert) => {
+    const post = (key, name, material) => ({ key, label: name, name, material, materialCategory: null, volume: 1, area: null, mass: null });
+    const posts = [post('m:betong', 'Betong', 11), post('m:betong', 'Betong', 12), post('m:gips', 'Gips', 13), post('m:trä', 'Trä', 14),
+      post('m:isolering', 'Isolering', 15), post('t:ifcdoor', 'Dörr', null)];
+    const r = (id, name, unit, density) => ({ id, name, unit, density, areal: null, a1a3: { typical: 1, conservative: 1.25 } });
+    const db = { version: '09.09.000', published: '2026-01-01T00:00:00Z', resources: [r('1', 'Fabriksbetong C30/37', 'kg', 2400), r('2', 'Gipsskiva', 'kg', 700), r('3', 'Konstruktionsvirke', 'kg', 470), r('4', 'Isolering', 'm²', null)] };
+    const choices = { 'm:betong': '1', 'm:gips': '2', 'm:isolering': '4', 't:ifcdoor': '1' };
+    const library = { library: 'Boverkets klimatdatabas', uri: 'https://example.org/klimat/09.09.000/sv/json' };
+    const props = [[12, 'Pset_MaterialCommon', 'MassDensity', 2300], [13, 'Pset_MaterialCommon', 'Porosity', 0.1]];
+    const out = climate.materialStepsOf(posts, db, choices, library, props);
+    assert.deepEqual(out.steps.map((x) => [x.tool, x.args.material, x.args.density, x.args.resource.code, x.args.resource.name]), [
+      ['set_material', 'Betong', null, '1', 'Fabriksbetong C30/37'],
+      ['set_material', 'Gips', 700, '2', 'Gipsskiva'],
+      ['set_material', 'Isolering', null, '4', 'Isolering'],
+    ], 'a concrete with its own density keeps it, a product per m² gives none, the proposal for the wood and the door keyed by its type stay in the browser');
+    assert.deepEqual(out.steps[0].args.resource, { library: 'Boverkets klimatdatabas', version: '09.09.000', date: '2026-01-01', library_uri: library.uri, code: '1', name: 'Fabriksbetong C30/37', uri: null });
+    assert.deepEqual([out.steps[0].args.category, out.written], [null, 3], 'the category stays the file\'s');
+    assert.deepEqual(climate.materialStepsOf(posts, null, choices, library, props).steps, [], 'without a database nothing');
+    // Each step is one the write tools take as it is.
+    const writeTools = D.require('ai/write-tools');
+    const cs = writeTools.create('climate');
+    for (const x of out.steps) assert.ok(writeTools.call(cs, x.tool, x.args).ok, JSON.stringify(x.args));
+    return 'ok';
+  });
+
   /** An IFC4 storey in millimetres with a glass partition (IsExternal false) and a façade without IsExternal, each a curtain wall
    * that aggregates a mullion, a panel and a moulding, written for these tests. */
   function glazedText() {
@@ -457,6 +483,7 @@
       assert.deepEqual(served, { latest: 1, resources: 1 }, 'the latest version, then its resources');
       assert.ok(db.version === '09.09.000' && db.resources.length === 7 && db.fetchedAt, 'kept in its compact form');
       assert.equal((await klimatdb.cached()).version, '09.09.000', 'read back without the network');
+      assert.deepEqual(await klimatdb.library('09.09.000'), { library: 'Boverkets klimatdatabas', uri: BASE + '/api/Klimat/v2/GetAllResources/09.09.000/sv/json' }, 'the library of IFC, its address naming the version');
       assert.deepEqual(served, { latest: 1, resources: 1 });
     } finally { klimatdb.setConnector(null); }
     // The real host: a refusal stops the call before anything leaves the browser.
@@ -525,9 +552,10 @@
       // Skriv i modellen: LoadBearing for the wall the person made load-bearing, as a step in Ändringar in Bearbeta (phase 3 d).
       const write = /** @type {any} */ (await waitFor(() => root.querySelector('[data-climate-write]'), 10000, 'the button Skriv i modellen'));
       assert.ok(Number(write.getAttribute('data-climate-write')) >= 1, 'at least the settled wall');
+      assert.ok(Number(write.getAttribute('data-climate-write-materials')) >= 1, 'at least the concrete, whose proposal the person accepted');
       write.click();
-      const listed = await waitFor(() => root.querySelector('[data-ai-changes] li'), 30000, 'the steps in Ändringar');
-      assert.ok(!shell.store.get().openModelAi && listed, 'handed over and listed');
+      const listed = await waitFor(() => Array.from(root.querySelectorAll('[data-ai-changes] li')).find((li) => li.textContent.includes('Fabriksbetong, prov C25/30')), 30000, 'the concrete\'s resource in Ändringar');
+      assert.ok(!shell.store.get().openModelAi && listed.textContent.includes(t('ai.change.set_material.resource', { resource: '9000000001 Fabriksbetong, prov C25/30', library: 'Boverkets klimatdatabas 09.09.000' })), 'handed over and listed: ' + listed.textContent);
     } finally {
       klimatdb.setConnector(null);
       for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();
