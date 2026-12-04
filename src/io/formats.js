@@ -50,6 +50,8 @@
       { id: 'cityjson', name: 'CityJSON', ext: ['json'], group: 'geo', kind: 'table', importer: 'cityjson', text: true, content: true },
       { id: 'cityjsonseq', name: 'CityJSONSeq', ext: ['jsonl'], group: 'geo', kind: 'table', importer: 'cityjson', content: true },
       { id: 'osm', name: 'OpenStreetMap XML', ext: ['osm'], group: 'geo', kind: 'table', importer: 'osm', text: true },
+      { id: 'osmpbf', name: 'OpenStreetMap PBF', ext: ['pbf'], group: 'geo', kind: 'table', importer: 'osm' },
+      { id: 'osmbz2', name: 'OpenStreetMap XML (bzip2)', ext: ['bz2'], group: 'geo', kind: 'table', importer: 'osm' },
       { id: 'mif', nameKey: 'import.formats.mif', ext: ['mif'], parts: ['mid'], group: 'geo', kind: 'table', importer: 'mif' },
       { id: 'fgb', name: 'FlatGeobuf', ext: ['fgb'], group: 'geo', kind: 'table', importer: 'fgb' },
       { id: 'shapefile', nameKey: 'import.formats.shapefile', ext: ['shp', 'zip'], parts: ['dbf', 'prj', 'cpg', 'shx'], group: 'geo', kind: 'table', importer: 'shapefile' },

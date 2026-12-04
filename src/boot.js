@@ -498,6 +498,7 @@
       'src/io/importers/landxml.js',
       'src/io/importers/fgb.js',
       'src/io/xml-scan.js',
+      'src/io/bzip2.js',
       'src/io/importers/osm.js',
       'src/io/importers/citygml.js',
       'src/io/importers/ids.js',

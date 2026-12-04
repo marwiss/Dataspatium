@@ -140,6 +140,8 @@
       if (/^HEADER RECORD\*{7}LIB(RARY|V8) HEADER RECORD!{7}/.test(ascii(b, 0, 48))) return hit('xpt', 'SAS XPORT');
       if (ascii(b, 0, 4) === 'PAR1' && file.size >= 12) return ascii(await bytesOf(file, file.size - 4, file.size), 0, 4) === 'PAR1' ? hit('parquet', 'Parquet') : null;
       if (/^RD[AX][23]\n/.test(ascii(b, 0, 5))) return hit('rdata', 'RData');
+      // OpenStreetMap PBF: the first blob header's length, and its type `OSMHeader`.
+      if (b[0] === 0 && b[1] === 0 && b[4] === 0x0a && b[5] === 9 && ascii(b, 6, 15) === 'OSMHeader') return hit('pbf', 'OpenStreetMap PBF', 'application/vnd.openstreetmap.data+pbf');
       // FlatGeobuf: `fgb`, the major version, `fgb` and the patch version.
       if (ascii(b, 0, 3) === 'fgb' && ascii(b, 4, 7) === 'fgb') return hit('fgb', 'FlatGeobuf');
       // A LAS point cloud (LAZ too, which io/importers/las refuses with a message): the signature `LASF`.
