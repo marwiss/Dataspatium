@@ -220,6 +220,97 @@
     return JSON.stringify(results);
   }, 300000);
 
+  // ---- GeoParquet (PLAN 12 c) ----
+  /** A Parquet file's frame around a footer: PAR1, (no data), the footer, its length and PAR1. @param {Uint8Array} footer */
+  function parquetAround(footer) {
+    const out = new Uint8Array(4 + footer.length + 8);
+    out.set([0x50, 0x41, 0x52, 0x31], 0); out.set(footer, 4);
+    new DataView(out.buffer).setUint32(4 + footer.length, footer.length, true);
+    out.set([0x50, 0x41, 0x52, 0x31], 8 + footer.length);
+    return out;
+  }
+  /** A footer in Thrift's compact protocol: version, a schema with one element (skipped), and the key-value metadata. */
+  function footerWith(pairs) {
+    const enc = new TextEncoder(); const b = [];
+    const str = (x) => { const u = enc.encode(x); let n = u.length; while (n >= 0x80) { b.push((n & 0x7f) | 0x80); n = Math.floor(n / 128); } b.push(n); b.push(...u); };
+    b.push(0x15, 0x04); // 1: version i32 2
+    b.push(0x19, 0x1c, 0x48); str('x'); b.push(0x15, 0x02, 0x00); // 2: schema, one element: name (4), num_children (5)
+    b.push(0x39, (pairs.length << 4) | 0x0c); // 5: key_value_metadata, a list of structs
+    for (const [k, v] of pairs) { b.push(0x18); str(k); b.push(0x18); str(v); b.push(0x00); }
+    b.push(0x00);
+    return new Uint8Array(b);
+  }
+  const GEO = (encoding, crs) => JSON.stringify({ version: '1.1.0', primary_column: 'geom', columns: { geom: Object.assign({ encoding, geometry_types: ['Point', 'Polygon'] }, crs === undefined ? {} : { crs }) } });
+  const SWEREF = { type: 'ProjectedCRS', name: 'SWEREF99 TM', id: { authority: 'EPSG', code: 3006 } };
+
+  test('formats: a GeoParquet footer is read for its metadata, its system and its encoding, without R (PLAN 12 c)', async (assert) => {
+    const meta = rFormats.footerMetadata(footerWith([['ARROW:schema', 'abc'], ['geo', GEO('WKB', SWEREF)]]));
+    assert.deepEqual(Object.keys(meta), ['ARROW:schema', 'geo']);
+    const geo = await rFormats.geoOf(new File([parquetAround(footerWith([['geo', GEO('WKB', SWEREF)]]))], 'hus.parquet'));
+    assert.ok(geo && geo.primary === 'geom', JSON.stringify(geo));
+    assert.equal(rFormats.crsOfColumn(geo.columns.geom), 'EPSG:3006');
+    assert.equal(rFormats.crsOfColumn({ encoding: 'WKB' }), 'EPSG:4326', 'no crs is OGC:CRS84');
+    assert.equal(rFormats.crsOfColumn({ crs: null }), '', 'a crs of null is unknown');
+    assert.equal(rFormats.crsOfColumn({ crs: { id: { authority: 'OGC', code: 'CRS84' } } }), 'EPSG:4326');
+    assert.equal(rFormats.crsOfColumn({ crs: { type: 'CompoundCRS', components: [{ id: { authority: 'EPSG', code: 3006 } }, { id: { authority: 'EPSG', code: 5613 } }] } }), 'EPSG:3006');
+    assert.equal(await rFormats.geoOf(new File([parquetAround(footerWith([['pandas', '{}']]))], 'tabell.parquet')), null, 'plain Parquet');
+    assert.equal(await rFormats.geoOf(new File(['PAR1 inte en parquetfil'], 'trasig.parquet')), null, 'not Parquet');
+    const p = await importer.preview(new File([parquetAround(footerWith([['geo', GEO('WKB', SWEREF)]]))], 'hus.parquet'), {});
+    assert.ok(p.viaR && p.geo === true && p.crs === 'EPSG:3006', JSON.stringify(p));
+    let err = null;
+    try { await rFormats.geoTable(new File([parquetAround(footerWith([['geo', GEO('point', SWEREF)]]))], 'punkter.parquet')); } catch (e) { err = e; }
+    assert.ok(err && err.message === D.t('import.err.geoparquet.encoding', { column: 'geom', encoding: 'point' }), 'GeoArrow encodings are refused before R starts: ' + (err && err.message));
+    return 'ok';
+  });
+
+  test('formats via R: a GeoParquet file is a map layer with its geometry as GeoJSON and its system kept (PLAN 12 c)', async (assert) => {
+    const bridge = D.require('data/r-bridge').bridge;
+    const hex = (bytes) => Array.from(bytes, (x) => x.toString(16).padStart(2, '0')).join('');
+    const wkb = (type, rings) => {
+      const pts = type === 1 ? rings[0] : rings.flat();
+      const size = 5 + (type === 3 ? 4 + rings.length * 4 : 0) + pts.length * 16;
+      const dv = new DataView(new ArrayBuffer(size)); let at = 0;
+      dv.setUint8(at, 1); dv.setUint32(at + 1, type, true); at += 5;
+      if (type === 3) { dv.setUint32(at, rings.length, true); at += 4; }
+      for (const ring of (type === 3 ? rings : [rings[0]])) {
+        if (type === 3) { dv.setUint32(at, ring.length, true); at += 4; }
+        for (const [x, y] of ring) { dv.setFloat64(at, x, true); dv.setFloat64(at + 8, y, true); at += 16; }
+      }
+      return hex(new Uint8Array(dv.buffer));
+    };
+    const point = wkb(1, [[[319000, 6399000]]]);
+    const square = wkb(3, [[[319010, 6399010], [319020, 6399010], [319020, 6399020], [319010, 6399020], [319010, 6399010]]]);
+    const code = [
+      'suppressPackageStartupMessages(library(nanoparquet))',
+      'h <- function(s) as.raw(strtoi(substring(s, seq(1, nchar(s), 2), seq(2, nchar(s), 2)), 16L))',
+      'df <- data.frame(namn = c("Brunnen", "Tomten"), hojd = c(12.5, 14))',
+      'df$geom <- list(h("' + point + '"), h("' + square + '"))',
+      'nanoparquet::write_parquet(df, "/tmp/geo-test.parquet", metadata = c(geo = ' + JSON.stringify(GEO('WKB', SWEREF)) + '))',
+    ].join('\n');
+    const res = await bridge.run(code);
+    const error = res.entries.find((e) => e.kind === 'error');
+    assert.ok(!error, error ? error.text : 'written');
+    const bytes = await bridge.readFile('/tmp/geo-test.parquet');
+    await bridge.removeFile('/tmp/geo-test.parquet');
+    const file = new File([bytes], 'brunnar.parquet');
+    const geo = await rFormats.geoOf(file);
+    assert.ok(geo && geo.primary === 'geom', 'nanoparquet keeps the key geo');
+    const meta = await importer.run(file, {}, null, 'GeoParquet-test');
+    created.push(meta.id);
+    assert.equal(meta.rowCount, 2);
+    const cols = await datasets.columns(meta.id);
+    assert.deepEqual(cols.map((c) => c.name), ['namn', 'hojd', 'geom'], 'a name the map knows is kept');
+    const rows = await datasets.query(meta.id, { orderBy: 'namn' });
+    assert.deepEqual(JSON.parse(rows[0][2]), { type: 'Point', coordinates: [319000, 6399000] });
+    const poly = JSON.parse(rows[1][2]);
+    assert.ok(poly.type === 'Polygon' && poly.coordinates[0].length === 5 && poly.coordinates[0][2][0] === 319020, rows[1][2]);
+    assert.equal(Number(rows[0][1]), 12.5);
+    const full = await datasets.get(meta.id);
+    assert.equal(full.importOptions && full.importOptions.crs, 'EPSG:3006', 'the system is kept as the import option');
+    assert.ok(D.require('viz/leaflet').layerFor(cols, full), 'a map layer');
+    return 'ok';
+  }, 300000);
+
   const PX = ['CHARSET="ANSI";', 'AXIS-VERSION="2000";', 'CODEPAGE="utf-8";', 'LANGUAGE="sv";', 'DECIMALS=0;', 'SUBJECT-AREA="Befolkning";',
     'SUBJECT-CODE="BE";', 'MATRIX="BE0101TEST";', 'TITLE="Folkmängd efter region och år";', 'CONTENTS="Folkmängd";', 'UNITS="antal";',
     'STUB="region";', 'HEADING="år";', 'VALUES("region")="Stockholm","Göteborg";', 'VALUES("år")="2020","2021";', 'DATA=', '975551 978770', '583056 587549;'].join('\r\n') + '\r\n';

@@ -13,7 +13,7 @@ Under ytan står formaten som appen läser, grupperade efter vad de används til
 - **Byggnadsmodeller och ritningar**: IFC, IFCZIP, DXF, OBJ, STL, glTF och LAS-punktmoln (slaget modell) BCF-ärenden (en tabell med ärenden) och IDS-filer med informationskrav (slaget IDS).
 - **Planer**: detaljplaner och översiktsplaner i GeoJSON och GeoPackage, arkivpaket med plan och en översiktsplan i flera filer
   (slaget plan).
-- **Geodata och kartor**: GeoJSON, GeoJSON Lines, TopoJSON, KML, KMZ, GPX, GML, CityGML, CityJSON, LandXML, FlatGeobuf, OpenStreetMap XML, MapInfo MIF/MID, shapefile och GeoPackage (tabeller med
+- **Geodata och kartor**: GeoJSON, GeoJSON Lines, TopoJSON, KML, KMZ, GPX, GML, CityGML, CityJSON, LandXML, FlatGeobuf, GeoParquet, OpenStreetMap XML, MapInfo MIF/MID, shapefile och GeoPackage (tabeller med
   geometri som ritas på kartan), GeoTIFF (slaget raster) och QGIS-projekt (blir en kartvy i Visualisera).
 - **Tabeller**: CSV och annan avgränsad text, TSV, text med fasta kolumnbredder, Excel, ODS, FODS, Excel 2003 XML, äldre
   kalkylblad, JSON, JSON Lines, XML, tabeller i HTML och LaTeX, Parquet och datapaket.
@@ -68,6 +68,7 @@ säger mer om varje format.
 | SAS sas7bdat, xpt | Ja | Nej | Via haven |
 | PX (PC-Axis, SCB) | Ja | Nej | Via R-paketet pxR; teckenkodningen läses ur filens CODEPAGE eller CHARSET. Resultatet är en lång tabell med en värdekolumn |
 | Parquet | Ja | Ja | Via R-paketet nanoparquet; behåller typer exakt |
+| GeoParquet (1.0 och 1.1; `.parquet`) | Ja | Nej | En Parquet-fil med nyckeln `geo` i sin sidfot blir ett kartlager: R läser tabellen, och geometrikolumnerna (kodade som WKB) blir GeoJSON i koordinatsystemet som huvudkolumnen anger (EPSG-koden ur PROJJSON; utan angivet system WGS 84). Heter huvudkolumnen något annat än geometry, geom eller shape får den namnet geometry. GeoArrows egna kodningar (point, polygon och så vidare) vägras med ett meddelande; spara då filen med WKB, till exempel med GDAL eller GeoPandas. Höjden läses inte |
 | RDS, RData | Ja | rds | R-objekt; en RData-fil måste innehålla en data.frame |
 | Inklistrad text | Ja | | Formatet känns igen som för en fil utan filändelse; se [Inklistrad text](#inklistrad-text) |
 

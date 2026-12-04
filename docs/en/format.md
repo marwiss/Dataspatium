@@ -14,7 +14,7 @@ Under the area are the formats the app reads, grouped by what they are used for:
 - **Building models and drawings**: IFC, IFCZIP, DXF, OBJ, STL, glTF and LAS point clouds (the kind model) BCF issues (a table of issues) and IDS files with information requirements (the kind IDS).
 - **Plans**: detailed and comprehensive plans in GeoJSON and GeoPackage, archive packages with a plan and a comprehensive plan in
   several files (the kind plan).
-- **Geodata and maps**: GeoJSON, GeoJSON Lines, TopoJSON, KML, KMZ, GPX, GML, CityGML, CityJSON, LandXML, FlatGeobuf, OpenStreetMap XML, MapInfo MIF/MID, shapefile and GeoPackage (tables with
+- **Geodata and maps**: GeoJSON, GeoJSON Lines, TopoJSON, KML, KMZ, GPX, GML, CityGML, CityJSON, LandXML, FlatGeobuf, GeoParquet, OpenStreetMap XML, MapInfo MIF/MID, shapefile and GeoPackage (tables with
   geometry that the map draws), GeoTIFF (the kind raster) and QGIS projects (a map view in Visualise).
 - **Tables**: CSV and other delimited text, TSV, fixed-width text, Excel, ODS, FODS, Excel 2003 XML, older spreadsheets, JSON,
   JSON Lines, XML, tables in HTML and LaTeX, Parquet and data packages.
@@ -69,6 +69,7 @@ table below says more about each format.
 | SAS sas7bdat, xpt | Yes | No | Through haven |
 | PX (PC-Axis, used by the Nordic statistics offices) | Yes | No | Through the R package pxR; the character encoding is read from the file's CODEPAGE or CHARSET. The result is a long table with one value column |
 | Parquet | Yes | Yes | Through the R package nanoparquet; keeps types exactly |
+| GeoParquet (1.0 and 1.1; `.parquet`) | Yes | No | A Parquet file with the key `geo` in its footer becomes a map layer: R reads the table, and the geometry columns (encoded as WKB) become GeoJSON in the coordinate system the primary column gives (the EPSG code from PROJJSON; WGS 84 when none is given). A primary column called anything but geometry, geom or shape is named geometry. GeoArrow's own encodings (point, polygon and so on) are refused with a message; save the file with WKB then, for example with GDAL or GeoPandas. Heights are not read |
 | RDS, RData | Yes | rds | R objects; an RData file must contain a data.frame |
 | Pasted text | Yes | | The format is recognised as for a file without an extension; see [Pasted text](#pasted-text) |
 

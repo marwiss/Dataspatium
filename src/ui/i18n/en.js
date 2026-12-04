@@ -1223,6 +1223,7 @@
     'import.err.noshp': 'The file contains no shapefile (.shp).',
     'import.err.notshp': 'The file is not a shapefile (wrong file code).',
     'import.err.wkb': 'Unknown WKB geometry type: {type}',
+    'import.err.geoparquet.encoding': 'The GeoParquet column {column} is encoded as {encoding}. The app reads geometry encoded as WKB; save the file with the WKB encoding (for example with GDAL or GeoPandas) and import it again.',
     'import.err.notsqlite': 'The file is not a SQLite database.',
     'import.err.notables': 'The file contains no table.',
     'import.err.notxml': 'The file is not valid XML.',

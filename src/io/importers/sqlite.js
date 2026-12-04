@@ -37,6 +37,12 @@
         default: throw new Error(D.t('import.err.wkb', { type }));
       }
     }
+    /** Plain WKB (or EWKB) bytes -> GeoJSON text, or null when they are empty or cannot be read (GeoParquet, PLAN 12 c). */
+    function wkbToGeoJson(bytes) {
+      if (!(bytes instanceof Uint8Array) || bytes.length < 5) return null;
+      const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      try { const geom = readWkb(dv, { pos: 0 }); return geom ? JSON.stringify(geom) : null; } catch (_err) { return null; }
+    }
     /** GeoPackage binary (GPB) blob -> GeoJSON text, or null for empty geometries. */
     function gpbToGeoJson(blob) {
       if (!(blob instanceof Uint8Array) || blob.length < 8 || blob[0] !== 0x47 || blob[1] !== 0x50) return null;
@@ -211,6 +217,6 @@
       }
       return out;
     }
-    return { id: 'sqlite', detect, preview, parse, openFile, describe, gpbToGeoJson, readRows, featureLayers, tableColumns };
+    return { id: 'sqlite', detect, preview, parse, openFile, describe, gpbToGeoJson, wkbToGeoJson, readRows, featureLayers, tableColumns };
   });
 })();

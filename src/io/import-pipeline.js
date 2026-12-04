@@ -325,14 +325,16 @@
       if (importer.id === 'sqlite' && options.plan) return delivery.importDelivery([file], options, name, progress);
       // Any GeoPackage whole: every feature layer in one dataset of the kind layers.
       if (importer.id === 'sqlite' && options.layers) return delivery.importLayers(file, options, name, progress);
-      if (importer.viaR) return importer.importViaR(file, name || baseName(file.name), options);
+      // A GeoParquet file is read by R but comes back as a table with its geometry, which goes the way below (PLAN 12 c).
+      const geoTable = importer.viaR && importer.geoTable ? await importer.geoTable(file) : null;
+      if (importer.viaR && !geoTable) return importer.importViaR(file, name || baseName(file.name), options);
       if (importer.id === 'sqlite') {
         // A Dataspatium file is restored with its metadata, log and versions intact.
         const info = await sqliteImp.preview(file, Object.assign({}, options, { previewRows: 1 }));
         if (info.dataspatium) return datasets.importBytes(await file.arrayBuffer(), name ? { name } : {});
       }
       if (importer.id === 'csv' && (options.stream || file.size >= STREAM_BYTES)) return runStream(file, options, specs, name, progress);
-      const table = await importer.parse(file, options);
+      const table = geoTable || await importer.parse(file, options);
       table.columns = types.cleanColumnNames(table.columns);
       const columnSpecs = specs || types.inferColumns(table.columns, table.rows, { decimal: options.decimal }).map((c) => Object.assign({ include: true }, c));
       const { columns, rows } = materialize(table, columnSpecs, options);

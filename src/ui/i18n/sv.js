@@ -1243,6 +1243,7 @@
     'import.err.noshp': 'Filen innehåller ingen shapefile (.shp).',
     'import.err.notshp': 'Filen är inte en shapefile (fel filkod).',
     'import.err.wkb': 'Okänd WKB-geometrityp: {type}',
+    'import.err.geoparquet.encoding': 'GeoParquet-kolumnen {column} är kodad som {encoding}. Appen läser geometri kodad som WKB; spara filen med WKB-kodning (till exempel med GDAL eller GeoPandas) och importera den igen.',
     'import.err.notsqlite': 'Filen är inte en SQLite-databas.',
     'import.err.notables': 'Filen innehåller ingen tabell.',
     'import.err.notxml': 'Filen är inte giltig XML.',

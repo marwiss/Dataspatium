@@ -60,6 +60,7 @@
     'api.err.jwt.missing': 'The sign-in gave no token.',
     'api.auth.summary.jwt': 'Username and password, a sign-in that gives a token',
     'api.schema.readonly.param': 'endpoints.{id}.readOnly.param points to the unknown parameter {name}',
+    'import.err.geoparquet.encoding': 'The GeoParquet column {column} is encoded as {encoding}. The app reads geometry encoded as WKB; save the file with the WKB encoding (for example with GDAL or GeoPandas) and import it again.',
     'snippet.provhuset': 'Example: Provhuset with dm_changeset',
     'preset.lomma-op.name': 'Comprehensive plan Lomma 2020 (Sweden)',
     'preset.lomma-op.description': 'Lomma municipality\'s Översiktsplan 2020 with its plan map for 2030: areas for new housing and businesses, nature, the coast, ecological corridors and flood risk, in the national specification\'s exchange format for comprehensive plans (GeoJSON, SWEREF 99 13 30). Real data; Dataspatium has placed Lomma\'s layers in the categories of Boverket\'s ÖP catalogue and added the municipal boundary from SCB as the plan\'s boundary.',
