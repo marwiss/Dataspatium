@@ -88,8 +88,13 @@
     const TOOLS = CATALOGUE.TOOLS;
     const has = (name) => TOOLS.some((tool) => tool.name === name);
 
-    /** An empty change set for one model. @param {string} datasetId */
-    const create = (datasetId) => ({ datasetId, ops: [], refs: 0 });
+    /**
+     * A change set's own id, 32 random hex digits, from which the wheel derives the GlobalIds its steps make (ifc-model-ops's
+     * derived_global_id, Dataregium's ADR 0036), so that the preview and the approval give an element the same GlobalId.
+     */
+    const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+    /** An empty change set for one model, with its own id. @param {string} datasetId */
+    const create = (datasetId) => ({ datasetId, ops: [], refs: 0, id: newId() });
 
     const finite = (v) => typeof v === 'number' && Number.isFinite(v);
     /** A value given: a text of spaces only counts as none, as the wheel reads it. */

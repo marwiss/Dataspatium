@@ -425,6 +425,33 @@
     return 'ok: ' + brief(f);
   }, 900000);
 
+  test('ai stepids: a change set\'s id gives its preview and its approval the same GlobalIds, derived from it, and another id others (fas 1 e)', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
+    const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'GlobalId ur id');
+    created.push(meta.id);
+    await startPython();
+    const steps = changesOf([['create_wall', { storey: 'Plan 1', start: [0, 0], end: [5, 0], thickness: 0.2, height: 3, name: 'Härledd', type: null }]], meta.id);
+    const id = writeTools.create(meta.id).id;
+    assert.ok(/^[0-9a-f]{32}$/.test(id) && id !== writeTools.create(meta.id).id, 'each change set its own random id');
+    const guids = (report) => (report.created || []).map((c) => c.guid);
+    const first = guids((await ifcOps.previewChangeset(meta.id, steps, { changesetId: id })).report);
+    const again = guids((await ifcOps.previewChangeset(meta.id, steps, { changesetId: id })).report);
+    const other = guids((await ifcOps.previewChangeset(meta.id, steps, { changesetId: writeTools.create(meta.id).id })).report);
+    const random = guids((await ifcOps.previewChangeset(meta.id, steps)).report);
+    assert.ok(first.length === 1 && /^[0-9A-Za-z_$]{22}$/.test(first[0]), 'the wall\'s GlobalId');
+    assert.deepEqual(again, first, 'the same id, the same GlobalId');
+    assert.notDeepEqual(other, first, 'another id, another GlobalId');
+    assert.notDeepEqual(random, first, 'without an id, a random one');
+    const result = await recipes.apply(meta.id, 'ifc_changeset', { changes: JSON.stringify(steps), changeset_id: id });
+    assert.deepEqual(guids(result.report), first, 'the approval gives the GlobalId the preview showed');
+    assert.ok(new TextDecoder('latin1').decode((await model.original(meta.id)).bytes).includes(`'${first[0]}'`), 'in the new version');
+    // The same change set once more on its own result is refused: the GlobalId is the model's already.
+    let refused = '';
+    try { await ifcOps.previewChangeset(meta.id, steps, { changesetId: id }); } catch (err) { refused = String(err && err.message || err); }
+    assert.ok(refused.includes(first[0]), 'refused, naming the GlobalId: ' + refused.slice(0, 200));
+    return `GlobalId ${first[0]}`;
+  }, 900000);
+
   test('ai stepids: cleanup', async () => {
     if (connector) { await opencde.logout(connector).catch(() => {}); await connectors.remove(connector.id); }
     for (const id of created) await datasets.remove(id).catch(() => {});

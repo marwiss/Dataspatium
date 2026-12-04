@@ -185,7 +185,7 @@
       const { bridge } = D.require('data/python-bridge');
       if (!bridge || (bridge.state !== 'ready' && bridge.state !== 'busy')) return { error: 'the preview needs the app\'s Python, which is not running; the person can press Preview once to start it' };
       try {
-        const out = await D.require('data/ifc-ops').previewChangeset(datasetId, writeTools.toWheel(changeset), options && options.ids ? { ids: options.ids } : {});
+        const out = await D.require('data/ifc-ops').previewChangeset(datasetId, writeTools.toWheel(changeset), Object.assign({ changesetId: changeset.id || null }, options && options.ids ? { ids: options.ids } : {}));
         const r = out.report || {};
         // The rules' findings go in their own list, by rule.
         const errors = (r.findings || []).filter((f) => String(f.level) === 'error' && f.kind !== 'rule');

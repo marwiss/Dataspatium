@@ -2556,15 +2556,16 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
 
     Also `rules`, buildingSMART's rules on what the change set made or changed (_ifc_rules_new: the new findings carry their rule
     among the findings, errors counted and warnings apart). options_json (optional): {"express": true} runs the schema's EXPRESS rules
-    as well, at approval (`express`, _ifc_express_new; new errors counted), and {"ids": path} tries the candidate against an IDS file
-    (`ids`, _ifc_ids_brief; not counted as errors).
+    as well, at approval (`express`, _ifc_express_new; new errors counted), {"ids": path} tries the candidate against an IDS file
+    (`ids`, _ifc_ids_brief; not counted as errors), and {"changeset_id": id} derives the GlobalIds the steps make from the change
+    set's id (ifc-model-ops's derived_global_id), so that the preview and the approval give the same ones.
     """
     opts = json.loads(options_json or "{}")
     file_name, data = _ifc_original_from(in_file)
     os.makedirs(os.path.dirname(out_file), exist_ok=True)
     model = _ifc_keep_ids(in_file, _ifc_open_bytes(os.path.join(os.path.dirname(out_file), "changeset-in.ifc"), data))
     ops = json.loads(changeset_json or "[]")
-    cs = _ChangeSet(model)
+    cs = _ChangeSet(model, changeset_id=opts.get("changeset_id") or None)
     cs.apply(ops)
     _ifc_keep_guard(model)
     findings, errors = cs.findings()

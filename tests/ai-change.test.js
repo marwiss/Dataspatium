@@ -152,8 +152,8 @@
     const wallId = Number((await engine.exec("select id from data where namn = 'Vägg 1.1'"))[0].values[0][0]);
     const changed = new TextEncoder().encode(fixtures.ifcText({ walls: 2 }).replace("'Vägg 1.1'", "'Vägg AI'"));
     const real = bridge.runIfcChangeset;
-    const calls = [];
-    bridge.runIfcChangeset = async (changes) => { calls.push(changes); return { bytes: changed, info: { elements: 6, entities: 1, file: 'testhus.ifc', operations: changes.length, created: [], changed: [{ id: wallId, ifc_class: 'IfcWall', name: 'Vägg AI' }], deleted: [], findings: [], errors: 0 }, log: [] }; };
+    const calls = []; const changesetIds = [];
+    bridge.runIfcChangeset = async (changes, _bytes, opts) => { calls.push(changes); changesetIds.push(opts && opts.changesetId); return { bytes: changed, info: { elements: 6, entities: 1, file: 'testhus.ifc', operations: changes.length, created: [], changed: [{ id: wallId, ifc_class: 'IfcWall', name: 'Vägg AI' }], deleted: [], findings: [], errors: 0 }, log: [] }; };
     const previews = [];
     const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: () => {} } }, { datasetId: ds.id, preview: (p) => { previews.push(p); } });
     document.body.appendChild(panel.el);
@@ -172,7 +172,11 @@
       assert.ok(panel.el.querySelector('[data-ai-report]'), 'the report shown'); assert.equal(panel.el.querySelector('[data-ai-findings]').getAttribute('data-ai-findings'), '0');
       assert.ok(!(/** @type {any} */ (panel.el.querySelector('[data-ai-approve]')).disabled), 'approval possible');
       const before = new TextDecoder().decode((await model.original(ds.id)).bytes);
+      const changesetId = panel.state.changeset.id;
       await panel.approve();
+      assert.ok(/^[0-9a-f]{32}$/.test(changesetId), 'the change set has its own id');
+      assert.deepEqual(changesetIds, [changesetId, changesetId], 'the preview and the approval derive the GlobalIds from the same id');
+      assert.ok(panel.state.changeset.id && panel.state.changeset.id !== changesetId, 'the next change set has a new id');
       assert.equal(panel.state.error, '', 'approved without error');
       assert.ok(new TextDecoder().decode((await model.original(ds.id)).bytes).includes("'Vägg AI'"), 'the approved change set is the model');
       assert.equal((await model.rowsOf(ds.id, "select namn from data where namn = 'Vägg AI'")).length, 1, 'the tables rebuilt');
@@ -183,6 +187,7 @@
       const step = steps.find((st) => st.op === 'ifc_changeset');
       assert.ok(step, 'a recipe step');
       assert.equal(JSON.parse(step.params.changes).length, 3); assert.equal(JSON.parse(step.params.provenance).model, provider.model, 'the provenance names the model');
+      assert.equal(step.params.changeset_id, changesetId, 'the recipe step keeps the id, so that a replay gives the same GlobalIds');
       assert.ok(recipes.canUndo(ds.id));
       await recipes.undo(ds.id);
       assert.equal(new TextDecoder().decode((await model.original(ds.id)).bytes), before, 'undo restores the file exactly');

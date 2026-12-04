@@ -391,7 +391,7 @@
           if (s.previewing || s.busy || !s.changeset.ops.length) return;
           s.previewing = true; s.error = ''; render();
           try {
-            const out = await ifcOps.previewChangeset(options.datasetId, writeTools.toWheel(s.changeset), { ids: building() ? await requirements() : null });
+            const out = await ifcOps.previewChangeset(options.datasetId, writeTools.toWheel(s.changeset), { ids: building() ? await requirements() : null, changesetId: s.changeset.id });
             s.preview = { report: out.report || {}, bytes: out.bytes, server: null };
             if (options.preview) await options.preview({ bytes: out.bytes, colors: colorsOf(out.report) });
             await precheckOf(out.bytes);
@@ -526,7 +526,7 @@
             // The colours first: the redraw that the new version causes then shows them on the changed model.
             s.preview = null;
             if (options.preview) await options.preview(colors.length ? { colors } : null);
-            const result = await recipes.apply(options.datasetId, 'ifc_changeset', { changes: JSON.stringify(writeTools.toWheel(s.changeset)), provenance: JSON.stringify(provenance) });
+            const result = await recipes.apply(options.datasetId, 'ifc_changeset', { changes: JSON.stringify(writeTools.toWheel(s.changeset)), provenance: JSON.stringify(provenance), changeset_id: s.changeset.id });
             const express = result && result.report && result.report.express;
             if (express) log(express.ran ? t('ai.change.express.ok') : t('ai.change.express.skipped', { note: String(express.note || '') }), express.ran ? 'ok' : 'warn');
             s.changeset = writeTools.create(options.datasetId);

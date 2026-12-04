@@ -89,10 +89,12 @@
     /** The approved change set of Ändra med AI: the wheel applies it, the written IFC becomes the model's new version (undoable). */
     const changeset = ops.define({
       id: 'ifc_changeset', group: 'model', manualPreview: true,
-      params: [{ name: 'changes', type: 'text', required: true }, { name: 'provenance', type: 'text' }],
+      // changeset_id: the change set's own id, from which the wheel derives the GlobalIds (ai/write-tools); a step without one, as
+      // before it, gets random GlobalIds.
+      params: [{ name: 'changes', type: 'text', required: true }, { name: 'provenance', type: 'text' }, { name: 'changeset_id', type: 'text' }],
       async prepare(ctx, p) {
         const meta = await modelOf(ctx);
-        const res = await (await bridge()).runIfcChangeset(parseChanges(p.changes), await ctx.engine.export(), { name: meta.name, express: true, ask: ctx.ask });
+        const res = await (await bridge()).runIfcChangeset(parseChanges(p.changes), await ctx.engine.export(), { name: meta.name, express: true, ask: ctx.ask, changesetId: p.changeset_id || null });
         ctx._ifc = { bytes: res.bytes, info: res.info, fileName: fileNameOf(meta, res.info) };
       },
       // The refusal in apply, whose failure rolls the step back and takes it off the undo stack.
@@ -184,14 +186,15 @@
      * A change set applied to a copy of the model, for the preview: the candidate IFC and the wheel's report (created, changed,
      * deleted, findings with buildingSMART's rules, errors; with `ids`, the specifications of that IDS file that fail). The dataset
      * is untouched.
-     * @param {string} datasetId @param {any[]} changes @param {{ids?: {name: string, text: string}|null}} [options]
+     * @param {string} datasetId @param {any[]} changes @param {{ids?: {name: string, text: string}|null, changesetId?: string|null}} [options]
+     *   `changesetId`: the change set's id, so that the preview gives the GlobalIds the approval will
      * @returns {Promise<{bytes: Uint8Array, report: any, log: any[]}>}
      */
     async function previewChangeset(datasetId, changes, options = {}) {
       const meta = await datasets.get(datasetId);
       if (!meta || !model.isModel(meta) || model.isDxf(meta)) throw new Error(D.t('op.err.ifc.notmodel'));
       const handle = await datasets.ensureOpen(datasetId);
-      const res = await (await bridge()).runIfcChangeset(parseChanges(changes), await handle.engine.export(), Object.assign({ name: meta.name }, options && options.ids ? { ids: options.ids } : {}));
+      const res = await (await bridge()).runIfcChangeset(parseChanges(changes), await handle.engine.export(), Object.assign({ name: meta.name }, options && options.ids ? { ids: options.ids } : {}, options && options.changesetId ? { changesetId: options.changesetId } : {}));
       return { bytes: res.bytes, report: res.info || {}, log: res.log || [] };
     }
     /**

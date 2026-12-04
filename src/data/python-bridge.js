@@ -435,8 +435,9 @@
        * `express` also runs the schema's EXPRESS rules (at approval; pytest is fetched for them as a component) and `ids` tries the
        * candidate against an IDS file given as its name and text (ifctester), both reported by the wheel (`express`, `ids`).
        * @param {any[]} changes @param {ArrayBuffer|Uint8Array} bytes the dataset's SQLite file
-       * @param {{name?: string, express?: boolean, ids?: {name: string, text: string}|null, ask?: boolean}} [options] `ask: false`:
-       *   replayed by a flow at start (see run())
+       * @param {{name?: string, express?: boolean, ids?: {name: string, text: string}|null, ask?: boolean, changesetId?: string|null}} [options]
+       *   `ask: false`: replayed by a flow at start (see run()); `changesetId`: the change set's id, from which the core derives the
+       *   GlobalIds its steps make (ifc-model-ops 1.2.0)
        * @returns {Promise<{bytes: Uint8Array, info: any, log: Array<{kind: string, text: string}>}>}
        */
       async runIfcChangeset(changes, bytes, options = {}) {
@@ -446,6 +447,7 @@
           const idsPath = options.ids && options.ids.text ? '/data/ids/' + String(options.ids.name || 'krav.ids').replace(/[^\w.-]+/g, '_') : '';
           if (idsPath) { await this.engine.mkdir('/data/ids'); await this.engine.writeFile(idsPath, new TextEncoder().encode(String(options.ids.text))); wheel.ids = idsPath; }
           if (options.express) wheel.express = true;
+          if (options.changesetId) wheel.changeset_id = String(options.changesetId).slice(0, 200);
           await this.ensurePackages(['ifcopenshell'].concat(options.express ? ['pytest'] : [], idsPath ? ['ifctester'] : []), options);
           this.streams = [];
           const info = await this.engine.evalJson(`_dataspatium._ifc_changeset("/data/step/model.sqlite", ${JSON.stringify(JSON.stringify(changes))}, "/data/step/model-out.ifc", ${JSON.stringify(JSON.stringify(wheel))})`);

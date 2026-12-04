@@ -1069,7 +1069,9 @@ first time), draws the result in 3D with new elements green and changed ones yel
 together with the schema check's findings. *Approve* makes the changes the recipe step *AI change*: the model gets a new version in the
 workspace, the tables are rebuilt, and the step can be undone exactly. The step carries the provenance (provider, model and the
 questions). A change set with schema errors cannot be approved, deletions are confirmed once more, and *Reject* drops the change set
-without touching the model. The AI can never save or publish: you do that with the buttons.
+without touching the model. The AI can never save or publish: you do that with the buttons. Each change set has its own random id,
+from which the new elements' GlobalIds are derived. The preview and the approval therefore give an element the same GlobalId, and
+the step gives the same GlobalIds when the recipe runs again.
 
 The preview also checks the model's relationships: an opening without a wall, a door or window without an opening, an element outside
 the storeys and a relationship with nothing in it count as errors, but only when the change set caused them; what was already in the
