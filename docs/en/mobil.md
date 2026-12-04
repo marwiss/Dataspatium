@@ -91,7 +91,9 @@ filter by storey, class, system, party and status, and save the view with its me
 on the phone, so it opens also where the coverage is poor. A tap on an element shows it in the inspector; in a large model
 **Read on the server** fetches the element's attributes, and its properties where the server gives them. An issue with a photo
 from the site is made with *Issues* → *New issue* → *Photo*; without a connection it waits as a draft until you send it (see
-[cad-bim.md](cad-bim.md)).
+[cad-bim.md](cad-bim.md)). A control point is verified on the card *Control plan* in Check with *Verification*, where *Add attachments*
+takes a photo; the verification stays in the dataset until *Send to CDE* sends it, and the server signs it where it has the
+control-plan extension.
 
 ## Requirements and limitations
 

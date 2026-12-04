@@ -89,7 +89,9 @@ liten eller som **Stor modell** om den är stor (se [cad-bim.md](cad-bim.md)). I
 våning, klass, system, ansvarig och status, och spara vyn med måtten som en BCF-vy på ett ärende. Modellen ligger kvar i telefonen,
 så den går att öppna också där täckningen är dålig. Ett tryck på ett element visar det i inspektören; i en stor modell hämtar
 **Läs på servern** elementets attribut, och dess egenskaper där servern ger dem. Ett ärende med foto från platsen skapas med
-*Ärenden* → *Nytt ärende* → *Foto*; utan nät väntar det som utkast tills du skickar det (se [cad-bim.md](cad-bim.md)).
+*Ärenden* → *Nytt ärende* → *Foto*; utan nät väntar det som utkast tills du skickar det (se [cad-bim.md](cad-bim.md)). En kontrollpunkt verifieras på kortet
+*Kontrollplan* i Kontrollera med *Verifikat*, där *Lägg till bilagor* tar ett foto; verifikatet ligger kvar i datamängden tills
+*Skicka till CDE* skickar det, och servern signerar det där den har kontrollplanens tillägg.
 
 ## Krav och begränsningar
 
