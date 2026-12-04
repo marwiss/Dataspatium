@@ -82,4 +82,8 @@ cs.remove_classification(ids=inner[1:], system="Second example system", code="B2
 # so its class is taken off again.
 cs.set_classification(materials=["Concrete", "Render"], system="Example system", code="M1", name="Mineral materials", uri=None)
 cs.remove_classification(materials=["Render"], system="Example system", code="M1", name=None)
+
+# The outer wall type refers to its detail drawing, a document outside the model (core 1.9.0).
+cs.set_document(ids=[yv1], name="Outer wall detail", identification="A-50-001", location="https://example.org/details/A-50-001",
+                description="Detail of the outer wall", remove=None)
 cs.preview()

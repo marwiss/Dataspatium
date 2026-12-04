@@ -375,7 +375,7 @@
     const writeTools = D.require('ai/write-tools');
     const cs = writeTools.create('site-facts');
     const facts = { plan: { beteckning: 'DP-7', namn: 'Provplanen', slag: 'detaljplan' }, limits: { height: 8, absolute: null, area: 200, coverage: 0.3 }, land: { label: 'Provby 1:1', layer: 'Fastigheter' } };
-    for (const [tool, args] of sf.stepsOf(facts, 'SITE_GLOBALID_PLACEHOLD')) { const r = writeTools.call(cs, tool, args); assert.ok(r.ok, tool + ': ' + JSON.stringify(r)); }
+    for (const [tool, args] of sf.stepsOf(facts, 'SITEGLOBALIDPLACEHOLD0')) { const r = writeTools.call(cs, tool, args); assert.ok(r.ok, tool + ': ' + JSON.stringify(r)); }
     await bridge.start();
     await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
     await bridge.engine.writeFile('/tmp/sitesteps.json', new TextEncoder().encode(JSON.stringify(writeTools.toWheel(cs))).buffer);
@@ -386,7 +386,7 @@
       'model = ifc_model_ops.new_model(schema="IFC4X3_ADD2")',
       'site = model.by_type("IfcSite")[0]',
       'cs = dataspatium._ChangeSet(model)',
-      'cs.apply(json.loads(steps.replace("SITE_GLOBALID_PLACEHOLD", site.GlobalId)))',
+      'cs.apply(json.loads(steps.replace("SITEGLOBALIDPLACEHOLD0", site.GlobalId)))',
       'model.write("/tmp/sitesteps.ifc")',
       'back = ifcopenshell.open("/tmp/sitesteps.ifc")',
       'site = back.by_type("IfcSite")[0]',
