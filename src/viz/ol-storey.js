@@ -177,25 +177,41 @@
         return best ? { at: toWorld(frame, best.at, p[2] !== undefined ? p[2] - frame.origin[2] : 0), kind: best.kind } : null;
       }
       /**
-       * The walls of the change set not yet previewed (phase 2 b), in the storey's plane: each its axis and, when it has a width, the
-       * band of that width along it; their lines snap as the model's do.
-       * @param {Array<{pts: number[][], width?: number}>} items
+       * The walls and slabs of the change set not yet previewed (phase 2 b and e), in the storey's plane: a wall's axis and, when it
+       * has a width, the band of that width along it; a slab's outline. Their lines snap as the model's do, and a click on a wall's
+       * axis or band finds it by its step's ref (draftAt).
+       * @param {Array<{pts?: number[][], width?: number, outline?: number[][], ref?: string|null}>} items
        */
       function setDraft(items) {
         draft.clear();
+        const add = (geometry, item, wall) => { const ft = new ol.Feature(geometry); ft.set('dmRef', item.ref || null); if (wall) ft.set('dmAxis', wall); draft.addFeature(ft); };
         for (const item of items || []) {
+          if (Array.isArray(item.outline) && item.outline.length >= 3) { add(new ol.geom.Polygon([item.outline.concat([item.outline[0]])]), item, null); continue; }
           const [a, b] = item.pts || [];
           if (!a || !b || (a[0] === b[0] && a[1] === b[1])) continue;
-          draft.addFeature(new ol.Feature(new ol.geom.LineString([a, b])));
+          add(new ol.geom.LineString([a, b]), item, [a, b]);
           const w = Number(item.width) / 2;
           if (!(w > 0)) continue;
           const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
           const n = [-(b[1] - a[1]) / l * w, (b[0] - a[0]) / l * w];
-          draft.addFeature(new ol.Feature(new ol.geom.Polygon([[[a[0] + n[0], a[1] + n[1]], [b[0] + n[0], b[1] + n[1]], [b[0] - n[0], b[1] - n[1]], [a[0] - n[0], a[1] - n[1]], [a[0] + n[0], a[1] + n[1]]]])));
+          add(new ol.geom.Polygon([[[a[0] + n[0], a[1] + n[1]], [b[0] + n[0], b[1] + n[1]], [b[0] - n[0], b[1] - n[1]], [a[0] - n[0], a[1] - n[1]], [a[0] + n[0], a[1] + n[1]]]]), item, [a, b]);
         }
+      }
+      /** The drafted wall under a point of the map, as its step's ref and axis in the storey's plane, or null. */
+      function draftAt(x, y) {
+        let out = null;
+        map.forEachFeatureAtPixel([x, y], (ft) => { if (!ft.get('dmAxis') || !ft.get('dmRef')) return false; out = { ref: ft.get('dmRef'), pts: ft.get('dmAxis') }; return true; }, { hitTolerance: PICK, layerFilter: (l) => l.getSource() === draft });
+        return out;
+      }
+      /** An element's axis in the storey's plane, from its start to its end, or null when it has none drawn. @param {number} id */
+      function axisOf(id) {
+        const ft = axes.getFeatures().find((f) => f.get('dmId') === id);
+        return ft ? ft.getGeometry().getCoordinates() : null;
       }
       /** How many walls the draft shows. */
       const drafted = () => draft.getFeatures().filter((ft) => ft.getGeometry().getType() === 'LineString').length;
+      /** How many slabs the draft shows. */
+      const draftedSlabs = () => draft.getFeatures().filter((ft) => !ft.get('dmAxis')).length;
       /** The tools' sketch, in the model's own coordinates, drawn in plan. @param {{lines?: number[][][], handles?: number[][]}|null} sk */
       function setSketch(sk) {
         sketch.clear();
@@ -211,7 +227,7 @@
       /** The elements drawn in the plan, by id. */
       const drawn = () => new Set(axes.getFeatures().concat(outlines.getFeatures()).map((ft) => ft.get('dmId')));
       function destroy() { el.removeEventListener('keydown', onKey); map.setTarget(null); delete /** @type {any} */ (el)._dmStorey; }
-      const api = { map, frame, name: storey.name, rayIfc, pickAt, cornerNear, snapNear, setSketch, setDraft, drafted, setTool, select, fit, pixelOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
+      const api = { map, frame, name: storey.name, rayIfc, pickAt, cornerNear, snapNear, setSketch, setDraft, drafted, draftedSlabs, draftAt, axisOf, setTool, select, fit, pixelOf, drawn, tool: () => tool, toPlan: (p) => toPlan(frame, p), toWorld: (q) => toWorld(frame, q), destroy };
       // The handle stays on the element, for the tests and the view that holds it.
       /** @type {any} */ (el)._dmStorey = api;
       return api;

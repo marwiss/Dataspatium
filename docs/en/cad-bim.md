@@ -1148,12 +1148,19 @@ approved as the others are.
 ## Modelling with the mouse
 
 *Model* beside *Ask AI* opens the panel *Change with AI* with the modelling tools above it. What is done with the mouse becomes steps in
-the same change set as the AI's, with the same tools (`create_wall`, `transform_elements` and `delete_elements`), and is previewed,
+the same change set as the AI's, with the same tools (`create_wall`, `create_slab`, `create_opening`, `transform_elements` and
+`delete_elements`), and is previewed,
 approved or proposed to the server the same way; one change set can mix steps made with the mouse and the AI's. The word is
 *model*, not draw, since a building model is information as much as geometry.
 
 - **Wall**: click where the wall starts and where it ends. The next wall starts where the last one ended, and Esc or *Done* ends the
-  chain. Thickness and height are set among the tools, and the wall goes on the chosen storey.
+  chain. Thickness and height are set among the tools, and the wall goes on the chosen storey. When the change set has a wall type
+  (`define_type`) it can be chosen under *Wall type*; the wall then gets the type and its thickness from the type's layers.
+- **Slab**: click the corners in turn and last the first one again. The slab then becomes a step with the outline and the thickness
+  set among the tools. Esc or *Done* discards an outline that is not closed.
+- **Door** and **Window**: click a wall in the plan (*View*), a wall of the model or one the change set draws. The opening is centred
+  on the click along the wall, on the grid and within the wall, with the width, height and sill set among the tools (door
+  0.9 × 2.1 m, window 1.2 × 1.2 m with a 0.9 m sill). The 3D view has no wall axes, so there the tool asks for the plan.
 - **Move**: click the element, then a point to move from, such as a corner, and the point it should go to. A wall that moves takes
   its doors and windows along.
 - **Delete**: click the element. The deletion is confirmed again before the change is approved.
@@ -1168,7 +1175,7 @@ A click snaps to points already placed and to corners of the element under the p
 storey's place and rotation from the model; a model imported before this version gets its points at the storey's height without an offset
 until it is imported again. The preview needs the app's Python, as for the AI's changes.
 
-*Exact input* among the tools gives the next point as numbers instead of a click, for *Wall* and *Measure* and, once the element is
+*Exact input* among the tools gives the next point as numbers instead of a click, for *Wall*, *Slab* and *Measure* and, once the element is
 chosen, for *Move*: X and Y in metres in the storey's plane (*Add the point*), or a length and an angle from the last point, counter-clockwise from
 the storey's X axis (*From the last point*). Enter in a field does the same as the button beside it, and a decimal comma is fine.
 

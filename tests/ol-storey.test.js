@@ -127,6 +127,13 @@
       assert.equal(view.drafted(), 1, 'one wall drafted, the one without a length left out');
       assert.deepEqual(snapped([2.02, 1.01]), ['mid', [2, 1]], 'the middle of the drafted wall');
       assert.equal(view.pickAt(...view.pixelOf([2, 1])), null, 'a drafted wall is not an element to choose');
+      // A door or a window finds a wall's axis: the model's by its id, a drafted one by its step's ref (phase 2 e).
+      assert.deepEqual(view.axisOf(2), [[3, -1], [3, 1]], 'B\'s axis');
+      assert.equal(view.axisOf(9), null, 'no axis for an element not drawn');
+      view.setDraft([{ pts: [[0, 1], [4, 1]], width: 0.2, ref: 'new-1' }, { outline: [[0, 2], [4, 2], [4, 3]], ref: 'new-2' }]);
+      assert.deepEqual([view.drafted(), view.draftedSlabs()], [1, 1], 'a wall and a slab drafted');
+      assert.deepEqual(view.draftAt(...view.pixelOf([2, 1.05])), { ref: 'new-1', pts: [[0, 1], [4, 1]] }, 'the drafted wall under the pointer, by its ref');
+      assert.equal(view.draftAt(...view.pixelOf([3.5, 2.4])), null, 'a slab is no wall');
       view.setDraft([]);
       assert.equal(view.drafted(), 0);
       assert.equal(view.toWorld([0, 0])[2], 2, 'points at the storey\'s height');

@@ -1110,12 +1110,19 @@ dem. Ett förslag som hel fil, från appen eller från en annan klient, står so
 ## Modellera med musen
 
 *Modellera* bredvid *Fråga AI* öppnar panelen *Ändra med AI* med modelleringsverktygen över den. Det som görs med musen blir steg i
-samma ändringsset som AI:ns, med samma verktyg (`create_wall`, `transform_elements` och `delete_elements`), och förhandsvisas,
+samma ändringsset som AI:ns, med samma verktyg (`create_wall`, `create_slab`, `create_opening`, `transform_elements` och
+`delete_elements`), och förhandsvisas,
 godkänns eller föreslås för servern på samma sätt; ett ändringsset kan blandas av steg gjorda med musen och AI:ns. Ordet är
 *modellera*, inte rita, eftersom en byggnadsmodell är information lika mycket som geometri.
 
 - **Vägg**: klicka där väggen börjar och där den slutar. Nästa vägg börjar där den förra slutade, och Esc eller *Klar* avslutar
-  kedjan. Tjocklek och höjd anges bland verktygen, och väggen hamnar på den valda våningen.
+  kedjan. Tjocklek och höjd anges bland verktygen, och väggen hamnar på den valda våningen. Har ändringssetet en väggtyp (`define_type`)
+  kan den väljas under *Väggtyp*; då får väggen typen och tjockleken från typens skikt.
+- **Bjälklag**: klicka hörnen i tur och ordning och sist på det första igen. Då blir bjälklaget ett steg med konturen och tjockleken
+  som anges bland verktygen. Esc eller *Klar* kastar en kontur som inte är sluten.
+- **Dörr** och **Fönster**: klicka på en vägg i planen (*Vy*), en vägg i modellen eller en som ändringssetet ritar. Hålet centreras på
+  klicket längs väggen, på rutnätet och inom väggen, med bredd, höjd och bröstning som anges bland verktygen (dörr 0,9 × 2,1 m,
+  fönster 1,2 × 1,2 m med 0,9 m bröstning). I 3D-vyn finns inga väggaxlar, så där ber verktyget om planen.
 - **Flytta**: klicka på elementet, sedan på en punkt att flytta från, till exempel ett hörn, och på den punkt den ska hamna på. En
   flyttad vägg tar med sina dörrar och fönster.
 - **Ta bort**: klicka på elementet. Borttagningen bekräftas igen innan ändringen godkänns.
@@ -1130,7 +1137,7 @@ Ett klick fäster mot punkter som redan satts ut och mot hörn på elementet und
 läge och vridning ur modellen; en modell som importerats före den här versionen får punkterna på våningens höjd utan förskjutning tills
 den importeras igen. Förhandsvisningen kräver appens Python, som för AI:ns ändringar.
 
-*Exakt inmatning* bland verktygen ger nästa punkt med siffror i stället för ett klick, för *Vägg* och *Mät* och, när elementet är
+*Exakt inmatning* bland verktygen ger nästa punkt med siffror i stället för ett klick, för *Vägg*, *Bjälklag* och *Mät* och, när elementet är
 valt, för *Flytta*: X och Y i meter i våningens plan (*Lägg till punkten*), eller längd och vinkel från förra punkten, moturs från våningens
 X-axel (*Från förra punkten*). Enter i ett fält gör detsamma som knappen bredvid, och decimalkomma går bra.
 

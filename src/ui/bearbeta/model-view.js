@@ -253,7 +253,8 @@
           if (!ai) ai = D.require('ui/bearbeta/ai-panel').create(ctx, { datasetId: ds.id, preview: setPreview, bounds: boundsOf, pictures: picturesOf, mode: 'change', onChange: drawDraft });
           else if (ai.state && ai.state.mode !== 'change' && ai.state.mode !== 'build') ai.setMode('change');
           modelTools = D.require('ui/bearbeta/model-tools').create({ handle: () => plan || handle, storeys: () => facts().storeys || [], add: (name, args) => (ai ? ai.add(name, args) : { error: t('model.edit.noai') }),
-            onStorey: (name) => { if (s.plan && name !== s.plan) showPlan(name); } });
+            onStorey: (name) => { if (s.plan && name !== s.plan) showPlan(name); },
+            types: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []).filter((op) => op.tool === 'define_type').map((op) => ({ ref: op.ref, kind: op.kind, name: op.name || null })) });
           if (s.plan) modelTools.setStorey(s.plan);
           modelTools.attach();
           renderInspector();
@@ -373,8 +374,9 @@
         if (modelTools) { modelTools.setStorey(s.plan); modelTools.attach(); }
       }
       /**
-       * The walls of the change set on the storey in plan, drawn in JS before the core previews them (phase 2 b): each along its axis
-       * as thick as given. A shown preview has them in its candidate already, so then there is no draft.
+       * The walls and slabs of the change set on the storey in plan, drawn in JS before the core previews them (phase 2 b): a wall
+       * along its axis as thick as given, a slab by its outline. A shown preview has them in its candidate already, so then there is
+       * no draft.
        */
       function drawDraft() {
         if (!plan) return;
@@ -382,8 +384,8 @@
         const storeys = (facts().storeys || []).filter((x) => x && x.name);
         const lowest = storeys.slice().sort((a, b) => (Number(a.elevation) || 0) - (Number(b.elevation) || 0))[0];
         const on = (op) => (op.storey || (lowest && lowest.name)) === plan.name;
-        plan.setDraft(ops.filter((op) => op.tool === 'create_wall' && Array.isArray(op.start) && Array.isArray(op.end) && on(op))
-          .map((op) => ({ pts: [op.start, op.end], width: Number(op.thickness) || 0 })));
+        plan.setDraft(ops.filter((op) => on(op) && ((op.tool === 'create_wall' && Array.isArray(op.start) && Array.isArray(op.end)) || (op.tool === 'create_slab' && Array.isArray(op.outline))))
+          .map((op) => (op.tool === 'create_slab' ? { outline: op.outline, ref: op.ref || null } : { pts: [op.start, op.end], width: Number(op.thickness) || 0, ref: op.ref || null })));
       }
       function toggleSection() {
         s.sectionOpen = !s.sectionOpen;

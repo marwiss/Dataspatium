@@ -227,5 +227,69 @@
     } finally { bar.destroy(); bar.el.remove(); }
   }, 30000);
 
+  test('model tools: Väggtyp from the change set\'s types, Bjälklag by its corners, and Dörr and Fönster by a click on a wall (phase 2 e)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const tools = D.require('ui/bearbeta/model-tools');
+    const writeTools = D.require('ai/write-tools');
+    const { t } = D.require('ui/base');
+    const cs = writeTools.create('e');
+    // A plan seen from above, a pixel a decimetre: the model's wall 42 along y = 0 from x 0 to 6, and the drafted wall new-2 found by
+    // its ref along x = 10.
+    const view = { tool: null, rayIfc: (x, y) => ({ origin: [x / 10, y / 10, 100], direction: [0, 0, -1] }), pickAt: (x, y) => (Math.abs(y) < 2 && x >= 0 && x <= 60 ? 42 : null),
+      axisOf: (id) => (id === 42 ? [[0, 0], [6, 0]] : null), draftAt: (x) => (Math.abs(x - 100) < 2 ? { ref: 'new-2', pts: [[10, 0], [10, 4]] } : null),
+      snapNear: () => null, cornerNear: () => null, select() {}, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    const storey = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 } };
+    const types = () => cs.ops.filter((op) => op.tool === 'define_type').map((op) => ({ ref: op.ref, kind: op.kind, name: op.name }));
+    const bar = tools.create({ handle: () => view, storeys: () => [storey], add: (name, args) => writeTools.call(cs, name, args), types });
+    document.body.appendChild(bar.el);
+    const q = (sel) => bar.el.querySelector(sel);
+    const last = () => cs.ops[cs.ops.length - 1];
+    const esc = () => bar.tool.key({ key: 'Escape', preventDefault() {} });
+    try {
+      bar.use('wall');
+      assert.ok(!q('[data-model-tools-type]'), 'no Väggtyp while the change set defines no wall type');
+      writeTools.call(cs, 'define_type', { kind: 'wall', name: 'YV-01', layers: [{ material: 'Betong', thickness: 0.24 }] });
+      bar.render();
+      const select = /** @type {any} */ (q('[data-model-tools-type]'));
+      assert.ok(select && q('[data-model-tools-thickness]'), 'Väggtyp offers it, and the thickness is the tool’s own until a type is chosen');
+      select.value = 'new-1'; select.dispatchEvent(new Event('change'));
+      assert.ok(!q('[data-model-tools-thickness]'), 'with a type the layers give the thickness');
+      bar.tool.click(100, 0, {}); bar.tool.click(100, 40, {});
+      assert.deepEqual([last().tool, last().ref, last().type, last().thickness], ['create_wall', 'new-2', 'new-1', 0.24], 'the wall has the type and its layers’ thickness');
+      esc();
+
+      bar.use('door');
+      assert.equal(q('[data-model-tools-hint]').textContent, t('model.edit.opening.pick'));
+      assert.deepEqual(Array.from(bar.el.querySelectorAll('[data-model-tools-opening]')).map((x) => x.getAttribute('data-model-tools-opening')), ['width', 'height', 'sill'], 'the door’s size and sill');
+      bar.tool.click(32.3, 1, {});
+      assert.deepEqual([last().tool, last().wall_id, last().fill, last().offset, last().width, last().height, last().sill], ['create_opening', 42, 'door', 2.8, 0.9, 2.1, 0],
+        'a door centred on the click along the model’s wall, on the grid');
+      bar.use('window');
+      bar.tool.click(101, 20, {});
+      assert.deepEqual([last().wall_id, last().fill, last().offset, last().width, last().height, last().sill], ['new-2', 'window', 1.4, 1.2, 1.2, 0.9], 'a window in the drafted wall, by its ref');
+      bar.tool.click(59, 0, {});
+      assert.equal(last().offset, 4.8, 'near the wall’s end the opening stays within it');
+      const n = cs.ops.length;
+      bar.tool.click(300, 300, {});
+      assert.equal(q('[data-model-tools-error]').textContent, t('model.edit.opening.nowall'), 'no wall there');
+      const axisOf = view.axisOf; delete view.axisOf;
+      bar.tool.click(30, 0, {});
+      assert.equal(q('[data-model-tools-error]').textContent, t('model.edit.opening.plan'), 'the 3D view has no axes: the plan is asked for');
+      view.axisOf = axisOf;
+      assert.equal(cs.ops.length, n, 'neither made a step');
+
+      bar.use('slab');
+      assert.ok(q('[data-model-tools-slab-thickness]'), 'the slab’s thickness');
+      bar.tool.click(0, 0, {}); bar.tool.click(40, 0, {}); bar.tool.click(40, 30, {});
+      assert.equal(q('[data-model-tools-hint]').textContent, t('model.edit.slab.close'), 'three corners: the first again closes it');
+      bar.tool.click(0, 30, {}); bar.tool.click(0.4, 0.3, {});
+      assert.deepEqual([last().tool, last().outline, last().thickness, last().storey], ['create_slab', [[0, 0], [4, 0], [4, 3], [0, 3]], 0.25, 'Plan 1'], 'the slab by its outline');
+      assert.deepEqual(bar.state.outline, [], 'and a new outline begins');
+      bar.tool.click(0, 0, {}); bar.tool.click(20, 0, {});
+      esc();
+      assert.deepEqual([bar.state.outline, last().tool], [[], 'create_slab'], 'Esc discards an outline not closed');
+    } finally { bar.destroy(); bar.el.remove(); }
+  }, 30000);
+
   test('model tools: cleanup', async () => { if (ds) await datasets.remove(ds.id); });
 })();
