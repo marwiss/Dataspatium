@@ -170,9 +170,9 @@
     assert.equal(report.errors, 0, 'no errors: ' + JSON.stringify(report.findings));
     assert.ok(!(report.notes || []).some((n) => String(n).startsWith('GRF003')), 'the CRS is set: ' + JSON.stringify(report.notes));
     const out = textOf(res.bytes);
-    assert.ok(/IFCSPACE\('[^']*',\$,'101',\$,'Kok',#\d+,#\d+,'Kok',\.ELEMENT\.,\.USERDEFINED\.,/.test(out), 'room 101: the number, its type as ObjectType with USERDEFINED, the name as LongName');
-    assert.ok(/IFCSPACE\('[^']*',\$,'102','Vardagsrum med matplats',\$,#\d+,#\d+,'Vardagsrum',\.ELEMENT\.,\.SPACE\.,/.test(out), 'room 102: the long name as its description');
-    assert.ok(/IFCBUILDINGSTOREY\('[^']*',\$,'Plan 1','Plan 1 \(Entreplan\)',\$,#\d+,\$,'Bottenvaning',/.test(out) && /IFCBUILDINGSTOREY\('[^']*',\$,'Plan 2','Plan 2',/.test(out), 'the storeys\' texts, also on the one that existed');
+    assert.ok(/IFCSPACE\('[^']*',#\d+,'101',\$,'Kok',#\d+,#\d+,'Kok',\.ELEMENT\.,\.USERDEFINED\.,/.test(out), 'room 101: the number, its type as ObjectType with USERDEFINED, the name as LongName');
+    assert.ok(/IFCSPACE\('[^']*',#\d+,'102','Vardagsrum med matplats',\$,#\d+,#\d+,'Vardagsrum',\.ELEMENT\.,\.SPACE\.,/.test(out), 'room 102: the long name as its description');
+    assert.ok(/IFCBUILDINGSTOREY\('[^']*',#\d+,'Plan 1','Plan 1 \(Entreplan\)',\$,#\d+,\$,'Bottenvaning',/.test(out) && /IFCBUILDINGSTOREY\('[^']*',#\d+,'Plan 2','Plan 2',/.test(out), 'the storeys\' texts, also on the one that existed');
     assert.ok(out.includes("IFCPROJECTEDCRS('EPSG:5850','SWEREF 99 18 00 + RH 2000','SWEREF99',$,'Transverse Mercator','18 00',#"), 'the compound code in plain words, no separate vertical datum');
     assert.equal(count(out, 'IFCMAPCONVERSION('), 1, 'one parent context, one conversion');
     assert.ok(/IFCMAPCONVERSION\(#\d+,#\d+,154000\.,6580822\.,12\.5,1\.,0\.,1\.\);/.test(out), 'the conversion in metres with Scale 1 and the height above RH 2000: ' + (out.match(/IFCMAPCONVERSION\([^;]*;/) || [''])[0]);

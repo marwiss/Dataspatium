@@ -477,7 +477,7 @@
     } finally { ifcOps.editInfoOf = real; panel.destroy(); }
   }, 30000);
 
-  test('Ändra in the inspector: the storey and the material of an element without layers go to one assign; a layered wall shows its type's layers (phase 3 a)', async (assert) => {
+  test('Ändra in the inspector: the storey and the material of an element without layers go to one assign; a layered wall shows the layers of its type (phase 3 a)', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
     const t = D.require('ui/i18n').t;
     const ifcOps = D.require('data/ifc-ops');
@@ -502,7 +502,7 @@
       assert.deepEqual(storey.options.map((o) => o.value), ['', 'Plan 1', 'Plan 2'], 'the storeys by elevation, unchanged first');
       assert.equal(/** @type {any} */ (col.el.querySelector('[data-element-edit-material]')).value, 'Betong', 'the material as it is');
       const cats = /** @type {any} */ (col.el.querySelector('[data-element-edit-category]'));
-      assert.deepEqual(cats.options.map((o) => o.value), [''].concat(D.require('ai/write-tools').MATERIAL_CATEGORIES), 'the catalogue's categories');
+      assert.deepEqual(cats.options.map((o) => o.value), [''].concat(D.require('ai/write-tools').MATERIAL_CATEGORIES), 'the categories of the catalogue');
       assert.equal(cats.value, 'concrete');
       assert.equal(await col.apply(), 0, 'as it is, nothing to add');
       col.state.storey = 'Plan 2'; col.state.material = 'Stål'; col.state.category = 'steel';
@@ -517,7 +517,7 @@
       const wall = await open({ id: wallId, typ: 'IfcWall', namn: 'Vägg 1.1' });
       assert.ok(!wall.el.querySelector('[data-element-edit-material]') && !wall.el.querySelector('[data-element-edit-storey]'), 'no material field for layers, no storey choice with one storey');
       const layers = wall.el.querySelector('[data-element-edit-layers]');
-      assert.ok(layers && layers.getAttribute('data-element-edit-layers') === '2' && layers.textContent.includes('YV1') && layers.textContent.includes('Puts'), 'the type's layers as a line: ' + (layers && layers.textContent));
+      assert.ok(layers && layers.getAttribute('data-element-edit-layers') === '2' && layers.textContent.includes('YV1') && layers.textContent.includes('Puts'), 'the layers of the type as a line: ' + (layers && layers.textContent));
     } finally { ifcOps.editInfoOf = real; panel.destroy(); }
   }, 30000);
 
