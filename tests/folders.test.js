@@ -224,7 +224,8 @@
       f.again({ selectedIds: [], selectedId: 'tc' });
       assert.deepEqual(on(), ['newfolder', 'rename', 'cut', 'copy', 'move', 'delete'], 'nothing checked: the current dataset');
       const rowA = f.container.querySelector('.dm-tree-row[data-id="ta"]');
-      assert.ok(rowA.lastElementChild.classList.contains('dm-test-trail'), 'the trailing node ends the row');
+      // The trailing node ends the row's own part; the check box column stands after it at the right (Martin 2026-12-04).
+      assert.ok(rowA.lastElementChild.classList.contains('dm-tree-check') && rowA.lastElementChild.previousElementSibling.classList.contains('dm-test-trail'), 'the trailing node before the check box');
       assert.ok(!f.container.querySelector('.dm-tree-row[data-id="tc"] .dm-test-trail'), 'null adds nothing');
       return 'ok';
     } finally { f.done(); }
