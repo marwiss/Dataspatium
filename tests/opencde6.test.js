@@ -131,7 +131,10 @@
       card.querySelector('[data-cde-log-toggle]').click();
       const server = await waitFor(() => card.querySelector('[data-cde-log-server]'), 5000, 'the server log line');
       assert.ok(server.textContent.includes('72'), server.textContent);
-      assert.ok(server.querySelector('a').getAttribute('href').endsWith('/admin/requests'));
+      // The test server's address has the app's own scheme, which ui/base never makes a link of (safeHref); an http(s) server's is one.
+      const open = server.querySelector('a');
+      assert.ok(open && open.textContent === t('cdelog.server.open') && open.getAttribute('href') === null, 'the link, without the virtual address');
+      assert.ok(D.require('ui/base').safeHref('https://cde.example.test/admin/requests'));
       view.destroy();
       const view2 = D.require('ui/api/opencde-view').create({ connector: plain, log() {}, onDataset() {} });
       root.appendChild(view2.el);
