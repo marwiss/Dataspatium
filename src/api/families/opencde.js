@@ -1330,6 +1330,28 @@
       const list = await api(connector, (await requirementUrl(connector, owner)) + (options.retired ? '?retired=true' : ''));
       return Array.isArray(list) ? list : [];
     }
+    /** A file type as requirements name it: lower case, without a leading dot. @param {any} v */
+    const fileTypeOf = (v) => String(v || '').trim().toLowerCase().replace(/^\./, '');
+    /**
+     * The IDS files a project's requirements set for a file (F502 d): its PIR that are not retired, whose check is an IDS document
+     * and whose file types name the file's type, or none (every type). No reference to the requirement or the IDS goes into the file:
+     * the project's requirements say it. @param {any} connector @param {string} projectId @param {string} fileName the model's file
+     * @returns {Promise<Array<{requirementId: string, code: string, title: string, documentId: string}>>}
+     */
+    async function projectIds(connector, projectId, fileName) { return idsRequirementsOf(await informationRequirements(connector, projectId), fileName); }
+    /** projectIds on a list of requirements already read. @param {any[]} list @param {string} fileName */
+    function idsRequirementsOf(list, fileName) {
+      const type = fileTypeOf(String(fileName || '').split('.').pop());
+      return (list || []).filter((r) => r && r.level === 'PIR' && !r.retired_at && r.check && r.check.kind === 'ids' && r.check.ids_document_id
+        && (!Array.isArray(r.file_types) || !r.file_types.length || r.file_types.map(fileTypeOf).includes(type)))
+        .map((r) => ({ requirementId: String(r.requirement_id || ''), code: String(r.code || ''), title: String(r.title || ''), documentId: String(r.check.ids_document_id) }));
+    }
+    /** The latest version of a document on the server as a File, or null when it has none. @param {any} connector @param {string} documentId */
+    async function latestFile(connector, documentId) {
+      const versions = await documentVersions(connector, [documentId]);
+      const v = versions.filter((x) => x && x.links && x.links.document_version_download).sort((a, b) => Number(b.version_index) - Number(a.version_index))[0];
+      return v ? downloadVersion(connector, v) : null;
+    }
     /**
      * A new requirement, by a manager: in a project {level PIR|EIR, team_id (EIR), …}, in an organisation {level OIR|AIR, asset_id
      * (AIR), …}, both with code, title, description?, check, container_types?, classifications?; a code the owner has already is
@@ -1974,7 +1996,7 @@
     }
 
     const tables = { topics: topicsTable, comments: commentsTable, components: componentsTable, events: eventsTable };
-    return { containersOf, containerTemplate, container, containerList, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, serverPage, readingOf, alignmentOf, mergeEngine, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, createDocumentReference,
+    return { containersOf, containerTemplate, container, containerList, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, serverPage, readingOf, alignmentOf, mergeEngine, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, createDocumentReference,
       topicMay, projectMay, topicFiles, filesBody, setTopicFiles, modelFile, linkTopic, attachDocument, identity };
   });
 })();

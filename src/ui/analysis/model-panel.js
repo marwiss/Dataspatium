@@ -7,7 +7,8 @@
  * saved as a dataset. The logic lives in analysis/model. The tool Ärenden counts the issues of a saved issue table (from the
  * model view's panel) per status, type, element type or storey; data/issues does the counting. The tool Klimatdeklaration is
  * ui/analysis/climate-panel and the tool Materialinventering ui/analysis/inventory-panel; IDS-kontroll lists the app's own IDS files
- * (analysis/ids-presets) beside the person's.
+ * (analysis/ids-presets) beside the person's, and for a model of a project on a server the IDS its PIR set for the model's file type
+ * (F502 d, PLAN 25 step 7 f), read from the server when the person presses Projektets IDS.
  */
 (function () {
   'use strict';
@@ -21,6 +22,8 @@
     const DXF_TOOLS = ['summary', 'quantities', 'entities'];
     /** The prefix of an IDS dataset's id among the IDS files offered. */
     const DS = 'ds:';
+    /** The prefix of the IDS document of a PIR on the server (F502 d). */
+    const PIR = 'pir:';
     /**
      * The IDS file of a dataset of the kind ids (its original), as a picked file ({name, bytes}), or null.
      * @param {string} id @returns {Promise<{name: string, bytes: Uint8Array}|null>}
@@ -35,7 +38,7 @@
     /** @param {any} ctx shell context @param {{rerenderRight?: () => void}} [options] */
     function create(ctx, options = {}) {
       const { ui, store, shell } = ctx;
-      const s = { tool: 'summary', group1: 'typ', group2: '', source: 'file', category: 'byggdel', property: '', layer1: 'lager', layer2: '', issuesId: '', igroup1: 'topic_status', igroup2: 'element_typ', express: false, ifcClass: 'IfcElement', qtos: false, query: '', ids: null, idsPreset: '',
+      const s = { tool: 'summary', group1: 'typ', group2: '', source: 'file', category: 'byggdel', property: '', layer1: 'lager', layer2: '', issuesId: '', igroup1: 'topic_status', igroup2: 'element_typ', express: false, ifcClass: 'IfcElement', qtos: false, query: '', ids: null, idsPreset: '', pirs: /** @type {any[]|null} */ (null), pirBusy: false, pirError: '',
         clash: { typeA: '', other: '', typeB: '', mode: 'intersection', tolerance: 2, clearance: 50, busy: false, progress: '', error: '', result: null, resultFor: '', where: 'here' } };
       let fieldsEl = null; let resultEl = null; let seq = 0;
       /** @type {{id: string, list: any[]}|null} */ let names = null;
@@ -124,6 +127,14 @@
             parts.push(h('div', { class: 'dm-row-wrap' },
               select(t('model.ids.preset'), [{ value: '', label: t('model.ids.preset.own') }].concat(presets.map((p) => ({ value: p.name, label: p.title }))), s.idsPreset || '', (v) => { choosePreset(v).then(() => { renderFields(); run(); }); }, { 'data-ifc-ids-preset': '', title: t('model.ids.preset.hint') }),
               s.idsPreset && s.ids ? ui.button({ label: t('model.ids.preset.save'), icon: 'download', size: 'sm', variant: 'ghost', title: t('model.ids.preset.save.hint'), 'data-ifc-ids-save': '', onClick: () => D.require('platform/files').download(new Blob([s.ids.bytes], { type: 'application/xml' }), s.ids.name) }) : null));
+          }
+          const cde = ds.source && ds.source.cde && ds.source.cde.connectorId && ds.source.cde.projectId ? ds.source.cde : null;
+          if (cde) {
+            const many = s.pirs && s.pirs.length > 1;
+            parts.push(h('div', { class: 'dm-row-wrap', 'data-ifc-ids-pirs': s.pirs ? String(s.pirs.length) : '' },
+              ui.button({ label: t('model.ids.pir'), icon: 'list-checks', size: 'sm', variant: 'ghost', loading: s.pirBusy, title: t('model.ids.pir.hint', { host: cde.host || '' }), 'data-ifc-ids-pir': '', onClick: () => projectIdsFor(ds).then(() => { renderFields(); if (s.ids) run(); }) }),
+              many ? select(t('model.ids.pir.which'), s.pirs.map((p) => ({ value: p.documentId, label: [p.code, p.title].filter(Boolean).join(' ') })), s.idsPreset.startsWith(PIR) ? s.idsPreset.slice(PIR.length) : '', (v) => { pirIds(ds, s.pirs.find((p) => p.documentId === v)).then(() => { renderFields(); run(); }); }, { 'data-ifc-ids-pir-which': '' }) : null,
+              s.pirError ? h('span', { class: 'dm-warn dm-xs', 'data-ifc-ids-pir-error': '', text: s.pirError }) : null));
           }
           parts.push(h('div', { class: 'dm-row-wrap' },
             ui.button({ label: t('model.ids.pick'), icon: 'folder-open', size: 'sm', 'data-ifc-ids-pick': '', onClick: () => input.click() }),
@@ -468,6 +479,39 @@
         return items;
       }
       /** Choose one of the app's IDS files for IDS-kontroll ('' for the person's own file). @param {string} name */
+      /** The server's connection for a model of a project there, signed in. */
+      async function cdeConnector(cde) {
+        const opencde = await openCde();
+        const connector = await D.require('api/connectors').get(cde.connectorId);
+        if (!connector) throw new Error(t('cde.err.noconnector', { host: cde.host }));
+        if (!opencde.signedIn(connector)) { if (!opencde.redirectUri()) throw new Error(t('issues.err.file')); await opencde.login(connector); }
+        return { opencde, connector };
+      }
+      /** Projektets IDS: the PIR of the model's project that set an IDS for its file type; one is taken at once, several are offered. */
+      async function projectIdsFor(ds) {
+        const cde = ds.source.cde;
+        if (s.pirBusy) return;
+        s.pirBusy = true; s.pirError = ''; renderFields();
+        try {
+          const { opencde, connector } = await cdeConnector(cde);
+          const file = (ds.model && ds.model.file) || (ds.source && ds.source.fileName) || 'model.ifc';
+          s.pirs = await opencde.projectIds(connector, cde.projectId, file);
+          if (!s.pirs.length) s.pirError = t('model.ids.pir.none');
+          else if (s.pirs.length === 1) await pirIds(ds, s.pirs[0], { opencde, connector });
+        } catch (err) { s.pirError = String((err && err.message) || err); }
+        s.pirBusy = false;
+      }
+      /** The IDS file of a PIR, fetched from the server, as the file the check runs with. */
+      async function pirIds(ds, pir, got) {
+        if (!pir) return;
+        try {
+          const { opencde, connector } = got || (await cdeConnector(ds.source.cde));
+          const file = await opencde.latestFile(connector, pir.documentId);
+          if (!file) throw new Error(t('model.ids.pir.nofile', { code: pir.code || pir.title }));
+          s.ids = { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
+          s.idsPreset = PIR + pir.documentId;
+        } catch (err) { s.pirError = String((err && err.message) || err); }
+      }
       async function choosePreset(name) {
         if (!name) { s.idsPreset = ''; s.ids = null; return; }
         try {

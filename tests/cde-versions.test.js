@@ -53,6 +53,8 @@
     if (path === '/complete') return Promise.resolve({ kind: 'text', data: '      ' + JSON.stringify(world.completion) });
     if (path === '/documents/1.0/documents/doc-r/versions/2/metadata') return Promise.resolve(json({ metadata: world.metadata }));
     if (path === '/documents/1.0/documents/doc-r/versions/2/download') return Promise.resolve({ kind: 'text', data: world.stored });
+    if (path === '/documents/1.0/document-versions') return Promise.resolve(json({ versions: [{ document_id: 'doc-ids', version_index: 3, version_number: '3', title: 'Krav', file_description: { name: 'krav.ids', size_in_bytes: 20 }, links: { document_version_download: { url: BASE + '/documents/1.0/documents/doc-ids/versions/3/download' } } }] }));
+    if (path === '/documents/1.0/documents/doc-ids/versions/3/download') return Promise.resolve({ kind: 'text', data: '<ids:ids>krav</ids:ids>' });
     return Promise.resolve(json({ message: 'Not Found' }, 404));
   });
   let connector = null;
@@ -259,6 +261,19 @@
       if (card) card.remove();
       await opencde.logout(git).catch(() => {}); await connectors.remove(git.id);
     }
+    return 'ok';
+  }, 30000);
+
+  test('cde versions: the IDS a project\'s PIR set for a model\'s file type, and its file fetched from the server (F502 d)', async (assert) => {
+    const req = (o) => Object.assign({ requirement_id: 'r', level: 'PIR', code: 'K1', title: 'Modellkrav', check: { kind: 'ids', ids_document_id: 'doc-ids' }, file_types: ['ifc'] }, o);
+    const list = [req({}), req({ requirement_id: 'r2', code: 'K2', file_types: ['.IFCZIP', 'csv'] }), req({ requirement_id: 'r3', code: 'K3', file_types: [] }),
+      req({ requirement_id: 'r4', level: 'EIR' }), req({ requirement_id: 'r5', retired_at: '2026-01-01' }), req({ requirement_id: 'r6', check: { kind: 'manual' } })];
+    assert.deepEqual(opencde.idsRequirementsOf(list, 'hus.ifc').map((r) => r.code), ['K1', 'K3'], 'PIR with an IDS for .ifc, or for every type; not EIR, retired or manual');
+    assert.deepEqual(opencde.idsRequirementsOf(list, 'Hus.IFCZIP').map((r) => r.code), ['K2', 'K3'], 'a file type in any case, with or without its dot');
+    assert.deepEqual(opencde.idsRequirementsOf(list, 'hus.ifc')[0], { requirementId: 'r', code: 'K1', title: 'Modellkrav', documentId: 'doc-ids' });
+    await signedIn();
+    const file = await opencde.latestFile(connector, 'doc-ids');
+    assert.ok(file && file.name === 'krav.ids' && (await file.text()) === '<ids:ids>krav</ids:ids>', 'the IDS file of its latest version');
     return 'ok';
   }, 30000);
 

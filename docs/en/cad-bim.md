@@ -381,6 +381,10 @@ AGPL-3.0-or-later (see *Licences*).
   Under *IDS in the app* you choose one of the app's own IDS files instead, for instance *Avfallshantering* (see *Material inventory
   for the waste management plan*), which is checked the same way; *Save the IDS file* saves the chosen one on the computer. An IDS file imported in Import (the
   kind IDS) is in the same list, and Check opens the tool with it chosen.
+  For a model fetched from a project on a server, *The project's IDS* fetches the IDS file that the project's requirements (PIR) set
+  for the model's file type, in its latest version, and runs the check with it; when the project has several such requirements you
+  choose among them. No reference to the requirement is written into the IFC file: the project's requirements say which IDS
+  applies. When the project has no such requirement the app says so, and you choose an IDS by hand.
 
 **In Process** the model has two actions under *Actions* (the button is in the model view and in the table view), in the group
 *Model*:

@@ -370,6 +370,10 @@ servern. Uses ifc-model-ops, <https://github.com/marwiss/ifc-model-ops>, license
   Under *IDS i appen* väljer du i stället en av appens egna IDS-filer, till exempel *Avfallshantering* (se *Materialinventering för
   avfallshanteringsplanen*), som prövas på samma sätt; *Spara IDS-filen* sparar den valda på datorn. En IDS-fil som hämtats i Inhämta (slaget IDS) står i
   samma lista, och Kontrollera öppnar verktyget med den vald.
+  För en modell som hämtats ur ett projekt på en server hämtar *Projektets IDS* den IDS-fil som projektets krav (PIR) anger för
+  modellens filtyp, i sin senaste version, och kör kontrollen med den; har projektet flera sådana krav väljer du bland dem. Ingen
+  hänvisning till kravet skrivs i IFC-filen: det är projektets krav som säger vilken IDS som gäller. Har projektet inget sådant krav
+  säger appen det, och du väljer en IDS för hand.
 
 **I Bearbeta** har modellen två åtgärder under *Åtgärder* (knappen finns i modellvyn och i tabellvyn), i gruppen *Modell*:
 
