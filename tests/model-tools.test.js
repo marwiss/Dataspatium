@@ -87,5 +87,37 @@
     } finally { bar.destroy(); panel.el.remove(); bar.el.remove(); }
   }, 30000);
 
+  test('model tools: steps from Python (dm_changeset) go into the AI panel\'s change set with their refs moved past those it holds, whole or not at all', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const writeTools = D.require('ai/write-tools');
+    assert.deepEqual(writeTools.rebase({ wall_id: 'new-1', ids: ['new-2', 7, 'abc'], type: 'new-3', name: 'new-1', storey: null }, 4),
+      { wall_id: 'new-5', ids: ['new-6', 7, 'abc'], type: 'new-7', name: 'new-1', storey: null }, 'refs in the keys that name elements, and nothing else');
+    assert.deepEqual(writeTools.rebase({ id: 'new-1' }, 0), { id: 'new-1' }, 'nothing to move in an empty change set');
+    if (!ds) ds = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Ritad modell');
+    const logged = [];
+    const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: (text, level) => logged.push({ text, level }) } }, { datasetId: ds.id, mode: 'build', preview: () => {} });
+    document.body.appendChild(panel.el);
+    try {
+      const wall = (start, end) => ({ storey: null, start, end, thickness: 0.2, height: 3 });
+      assert.equal(panel.add('create_wall', wall([0, 0], [6, 0])).ref, 'new-1', 'a wall drawn by hand first');
+      const fromPython = [{ tool: 'create_wall', args: wall([6, 0], [6, 4]) }, { tool: 'create_opening', args: { wall_id: 'new-1', offset: 1, width: 0.9, height: 2.1, sill: 0, fill: 'door' } }];
+      const out = panel.addSteps(fromPython);
+      assert.deepEqual(out, { added: 2, refused: null });
+      const ops = panel.state.changeset.ops;
+      assert.deepEqual(ops.map((op) => op.ref), ['new-1', 'new-2', 'new-3'], 'numbered on from the change set\'s own');
+      assert.equal(ops[2].wall_id, 'new-2', 'the door in Python\'s wall, not in the one drawn by hand');
+      assert.equal(panel.state.mode, 'change', 'the panel turns to Ändra');
+      assert.equal(logged.pop().level, 'ok');
+      const bad = panel.addSteps([{ tool: 'create_wall', args: wall([0, 4], [6, 4]) }, { tool: 'create_wall', args: wall([0, 0], [0.001, 0]) }, { tool: 'create_wall', args: wall([0, 0], [0, 4]) }]);
+      assert.equal(bad.added, 0); assert.equal(bad.refused.step, 2); assert.equal(bad.refused.tool, 'create_wall');
+      assert.equal(panel.state.changeset.ops.length, 3, 'the step before the refused one is taken back');
+      assert.equal(panel.state.changeset.refs, 3, 'and its ref');
+      assert.equal(logged.pop().level, 'error');
+      assert.equal(panel.addSteps([{ tool: 'manage_changeset', args: { action: 'clear' } }]).refused.tool, 'manage_changeset', 'listing or clearing is no step');
+      assert.equal(panel.state.changeset.ops.length, 3, 'nothing cleared');
+      assert.equal(panel.el.querySelectorAll('[data-ai-changes] li').length, 3, 'the panel lists every step');
+    } finally { panel.destroy(); panel.el.remove(); }
+  }, 30000);
+
   test('model tools: cleanup', async () => { if (ds) await datasets.remove(ds.id); });
 })();

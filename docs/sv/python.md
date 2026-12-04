@@ -63,6 +63,31 @@ ax.set_xlabel("Tusental")
 
 Hela IfcOpenShells API finns att använda: `model.by_type("IfcWall")`, `ifcopenshell.util.element.get_psets(e)`, `ifcopenshell.api` med flera. Steget *Python på modellen* i Bearbeta kör samma slags kod som en funktion `step(model)` och gör resultatet till en ny version av datamängden; se [CAD och BIM](cad-bim.md).
 
+### Ändringsset med modelleringens operationer
+
+`dm_changeset("modell")` ger ett ändringsset för en modell-datamängd med samma operationer som AI-panelen och modelleringsverktygen
+i Bearbeta. De kommer ur katalogen i [ifc-model-ops](https://github.com/marwiss/ifc-model-ops). Varje operation är en metod som tar
+AI-verktygets argument med namn, till exempel `cs.create_wall(storey="Plan 1", start=[0, 0], end=[5, 0], thickness=0.2, height=2.7)`.
+`dir(cs)` listar dem.
+
+- En operation som skapar något (vägg, bjälklag, tak, öppning, element, typ) returnerar sin referens, `new-1`, `new-2` och så
+  vidare, som senare steg pekar ut den med. `create_spaces` returnerar en referens per rum.
+- `cs.preview()` lämnar stegen till appen. I konsolen visas *Förhandsvisa i Bearbeta*, som öppnar modellen och lägger stegen i
+  ändringssetet. Där prövas de som AI:ns steg, förhandsvisas i 3D och godkänns som ett receptsteg med ångra.
+- Stegen tas emot helt eller inte alls. Om ett steg inte godtas läggs inget av dem in, och meddelandet säger vilket steg och varför.
+  Rätta koden och kör den igen.
+- Ett ändringsset rymmer högst 200 steg.
+- Python ändrar aldrig datamängden själv, och IfcOpenShell behövs inte förrän stegen förhandsvisas.
+
+```python
+cs = dm_changeset("Huset")
+hörn = [[0, 0], [10, 0], [10, 8], [0, 8]]
+for a, b in zip(hörn, hörn[1:] + hörn[:1]):
+    vägg = cs.create_wall(storey="Plan 1", start=a, end=b, thickness=0.3, height=2.7)
+cs.create_opening(wall_id=vägg, offset=2, width=0.9, height=2.1, sill=0, fill="door")
+cs.preview()
+```
+
 ## Diagram
 
 matplotlib ritar utan skärm (Agg) och varje öppen figur visas i konsolen som SVG när kommandot är klart; figurerna

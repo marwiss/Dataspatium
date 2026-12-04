@@ -628,11 +628,36 @@
           if (asked && asked !== shownQuestion) aiRun.reveal(el);
           shownQuestion = asked;
         }
+        /**
+         * Steps made elsewhere (Python's dm_changeset, B-113 fas 1 c), each {tool, args} with refs counted from its own first step:
+         * the write tools check them as the AI's, in order. They are taken whole or not at all: the first step refused takes back those
+         * before it, so that the code can be corrected and run again without doubling them. The panel turns to Ändra.
+         * @param {Array<{tool: string, args: any}>} steps
+         * @returns {{added: number, refused: {step: number, tool: string, error: string}|null}}
+         */
+        function addSteps(steps) {
+          const offset = s.changeset.refs; const held = s.changeset.ops.length;
+          let added = 0; let refused = null;
+          for (const [i, step] of (Array.isArray(steps) ? steps : []).entries()) {
+            const tool = String((step && step.tool) || '');
+            // Operations only: manage_changeset is the AI's way to list or clear the change set, not a step.
+            const out = tool === 'manage_changeset' ? { error: `unknown tool ${tool}` } : writeTools.call(s.changeset, tool, writeTools.rebase((step && step.args) || {}, offset));
+            if (out.error) { refused = { step: i + 1, tool, error: String(out.error) }; break; }
+            added++;
+          }
+          if (refused) { s.changeset.ops.length = held; s.changeset.refs = offset; added = 0; }
+          if (added) dropPreview().catch((err) => fail(err));
+          s.mode = 'change';
+          log(refused ? t('ai.steps.refused', { n: i18n.formatNumber(steps.length), step: String(refused.step), tool: refused.tool, error: refused.error }) : t('ai.steps.added', { n: i18n.formatNumber(added) }), refused ? 'error' : 'ok');
+          render();
+          return { added, refused };
+        }
         function destroy() { unsubscribe(); keys.destroy(); cancel(); run.stop(); site.destroy(); if (s.preview && options.preview) { s.preview = null; Promise.resolve(options.preview(null)).catch(() => {}); } }
         load().then(render);
         return { el, destroy, state: s, run, check, site, ask: (question) => { s.question = question; return askNow(); }, attach: (list) => { s.attachments = s.attachments.concat(list || []); render(); }, addFacts, mark, load, preview: previewNow, approve: approveNow, reject: rejectNow, propose: proposeNow, approveOnServer: flow.approve, resolveConflicts: flow.resolve, setMode: (m) => { s.mode = MODES.includes(m) ? m : 'ask'; render(); },
           /** A step made by hand (ui/bearbeta/model-tools) in the same change set as the AI's: write-tools' result, and the preview dropped. */
-          add: (name, args) => { const out = writeTools.call(s.changeset, name, args); if (!out.error) dropPreview().catch((err) => fail(err)); render(); return out; } };
+          add: (name, args) => { const out = writeTools.call(s.changeset, name, args); if (!out.error) dropPreview().catch((err) => fail(err)); render(); return out; },
+          addSteps };
       }
 
       /**

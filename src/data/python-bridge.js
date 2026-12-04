@@ -19,6 +19,9 @@
     const OUT_DIR = '/data/out';
     const HELPER_DIR = '/home/pyodide';
     const MIRROR_LIMIT = 50 * 1024 * 1024;
+    /** A change set from dm_changeset(): at most as many steps as the AI panel's (ai/write-tools MAX_OPS) and this many bytes. */
+    const CHANGESET_STEPS = 200;
+    const CHANGESET_BYTES = 4 * 1024 * 1024;
     /** The core's copy (python/ifc-model-ops/LICENSE): ifc-model-ops at this commit, byte for byte (B-113, F190 a). */
     const CORE = Object.freeze({ asset: 'python/ifc-model-ops/ifc_model_ops.py', module: 'ifc_model_ops.py', repository: 'https://github.com/marwiss/ifc-model-ops',
       commit: 'e4ac3be4d831d19f2230e1277387709e2344d993', sha256: '6ebe487b8d5256b6175bebd842b42cf76ce6df3da34d02471133cf27030b5eeb', version: '1.0.0' });
@@ -297,6 +300,7 @@
           }
         } catch (err) { D.log('python', 'plot collection failed', err); }
         for (const meta of await this.collectOutputs()) entries.push({ kind: 'dataset', meta });
+        for (const changeset of await this.collectChangesets()) entries.push({ kind: 'changeset', changeset });
         if (this.state === 'busy') this.setState('ready');
         return { entries, ms: performance.now() - t0 };
       }
@@ -337,6 +341,33 @@
           try { await this.engine.unlink(path); } catch (_err) { /* ignore */ }
         }
         return created;
+      }
+
+      /**
+       * The change sets that dm_changeset().preview() left in /data/out (*.changeset.json), read and removed: each names its
+       * dataset and holds its steps as {tool, args}. They are not applied here; Analysera hands them to the model's AI panel,
+       * whose checks (ai/write-tools) take them step by step (fas 1 c, B-113).
+       * @returns {Promise<Array<{dataset: string, name: string, steps: Array<{tool: string, args: Record<string, any>}>}>>}
+       */
+      async collectChangesets() {
+        if (!this.engine) return [];
+        let names = [];
+        try { names = (await this.engine.listdir(OUT_DIR)).filter((n) => n.endsWith('.changeset.json')).sort(); } catch (_err) { return []; }
+        const out = [];
+        for (const name of names) {
+          const path = `${OUT_DIR}/${name}`;
+          try {
+            const bytes = await this.engine.readFile(path);
+            if (bytes.byteLength > CHANGESET_BYTES) throw new Error('too large');
+            const cs = JSON.parse(new TextDecoder().decode(bytes));
+            const steps = cs && Array.isArray(cs.steps) ? cs.steps : null;
+            if (!cs || typeof cs.dataset !== 'string' || !cs.dataset || !steps || !steps.length || steps.length > CHANGESET_STEPS) throw new Error('not a change set');
+            if (!steps.every((st) => st && typeof st.tool === 'string' && st.args && typeof st.args === 'object' && !Array.isArray(st.args))) throw new Error('not a change set');
+            out.push({ dataset: cs.dataset, name: String(cs.name || cs.dataset), steps: steps.map((st) => ({ tool: st.tool, args: st.args })) });
+          } catch (err) { D.log('python', 'change set from Python refused', err); }
+          try { await this.engine.unlink(path); } catch (_err) { /* ignore */ }
+        }
+        return out;
       }
 
       /**

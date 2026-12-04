@@ -147,6 +147,20 @@
     const given = (v) => v !== null && v !== undefined && v !== '' && !(typeof v === 'string' && !v.trim());
     /** A ref of this change set: new-1, new-2 … (never new-01, which the wheel would not find). */
     const REF = /^new-[1-9]\d*$/;
+    /** The arguments that name an element or a type, and so may name it by a ref. */
+    const REF_KEYS = ['id', 'ids', 'type', 'wall_id', 'part_of', 'host'];
+    /**
+     * A tool's arguments made elsewhere (Python's dm_changeset), whose refs count from their own first step, for a change set that
+     * has made `offset` refs already: new-1 becomes new-(1 + offset) in the arguments that name elements, and nothing else changes.
+     * @param {any} args @param {number} offset @returns {any}
+     */
+    function rebase(args, offset) {
+      if (!args || typeof args !== 'object' || Array.isArray(args) || !(offset > 0)) return args;
+      const shift = (v) => (typeof v === 'string' && REF.test(v) ? `new-${Number(v.slice(4)) + offset}` : v);
+      const out = Object.assign({}, args);
+      for (const key of REF_KEYS) if (key in out) out[key] = Array.isArray(out[key]) ? out[key].map(shift) : shift(out[key]);
+      return out;
+    }
     const err = (message) => ({ error: message });
     function number(args, key, options = {}) {
       const v = args[key];
@@ -913,6 +927,6 @@
     }
     const toWheel = (cs) => cs.ops.map((op) => { const o = Object.assign({}, op); delete o.ref; delete o.refs; return o; });
 
-    return { withGuids, TOOLS, CREATES, MAX_OPS, MATERIAL_CATEGORIES, LAYER_ROLES, STATUSES, ROLES, EDITS, TYPE_KINDS, ELEMENT_CLASSES, DOOR_OPERATIONS, WINDOW_PARTITIONS, CURTAIN_SIZES, has, create, call, describe, summary, toWheel, unitIn, partyOp, partyRole };
+    return { withGuids, TOOLS, CREATES, MAX_OPS, MATERIAL_CATEGORIES, LAYER_ROLES, STATUSES, ROLES, EDITS, TYPE_KINDS, ELEMENT_CLASSES, DOOR_OPERATIONS, WINDOW_PARTITIONS, CURTAIN_SIZES, has, create, call, rebase, describe, summary, toWheel, unitIn, partyOp, partyRole };
   });
 })();

@@ -94,8 +94,13 @@
             let later = false;
             D.ensure(['ai'], () => {
               if (!slots || !ds || ds.id !== dataset.id) return;
-              if (ai) ai.destroy();
-              ai = D.require('ui/bearbeta/ai-panel').create(ctx, { datasetId: dataset.id, preview: setPreview, bounds: boundsOf, pictures: picturesOf, mode: askedAi.mode || 'build', brief: askedAi.brief || '' });
+              // Steps from Python (dm_changeset) join the change set that is open, and otherwise one in a new panel in Ändra.
+              const steps = Array.isArray(askedAi.steps) ? askedAi.steps : null;
+              if (!(steps && ai)) {
+                if (ai) ai.destroy();
+                ai = D.require('ui/bearbeta/ai-panel').create(ctx, { datasetId: dataset.id, preview: setPreview, bounds: boundsOf, pictures: picturesOf, mode: askedAi.mode || (steps ? 'change' : 'build'), brief: askedAi.brief || '' });
+              }
+              if (steps) ai.addSteps(steps);
               if (later) renderInspector();
             }).catch((err) => ctx.shell.partFailed(err));
             later = true;

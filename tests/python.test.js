@@ -180,6 +180,43 @@
     return 'ok';
   }, 30000);
 
+  test('python: the bridge turns the change sets dm_changeset().preview() leaves into console entries, refuses those not in its form and removes every file', async (assert) => {
+    const fs = new Map();
+    const json = (o) => new TextEncoder().encode(typeof o === 'string' ? o : JSON.stringify(o));
+    const steps = [{ tool: 'create_wall', args: { storey: null, start: [0, 0], end: [5, 0] } }];
+    const fake = {
+      python: '3.13.2', version: '0.29.5', handlers: {},
+      on(ev, fn) { this.handlers[ev] = fn; return this; },
+      async start() { return this; },
+      async mkdir(p) { fs.set(p + '/', true); },
+      async writeFile(p, bytes) { fs.set(p, bytes); },
+      async readFile(p) { return new Uint8Array(fs.get(p)); },
+      async listdir(p) { return Array.from(fs.keys()).filter((k) => k.startsWith(p + '/') && k !== p + '/').map((k) => k.slice(p.length + 1)); },
+      async unlink(p) { fs.delete(p); },
+      async shipAssets() { return []; },
+      async loadPackages() { return []; },
+      async run(code) {
+        if (code.includes('cs.preview')) {
+          fs.set('/data/out/cs1.changeset.json', json({ dataset: 'ds-1', name: 'Huset', steps }));
+          fs.set('/data/out/cs2.changeset.json', json({ dataset: 'ds-1', steps: [] }));
+          fs.set('/data/out/cs3.changeset.json', json({ dataset: 'ds-1', steps: [{ tool: 'create_wall', args: [1, 2] }] }));
+          fs.set('/data/out/cs4.changeset.json', json('{"dataset": "ds-1", "steps": ['));
+          fs.set('/data/out/cs5.changeset.json', json({ dataset: 'ds-1', steps: Array.from({ length: 201 }, () => steps[0]) }));
+        }
+        return { ok: true, value: null };
+      },
+      async evalJson() { return null; },
+      interrupt() {}, async close() {},
+    };
+    const b = new PythonBridge({ createEngine: () => fake });
+    await b.start();
+    const res = await b.run('cs.preview()');
+    const sets = res.entries.filter((e) => e.kind === 'changeset');
+    assert.equal(sets.length, 1, 'only the change set in its form: ' + JSON.stringify(sets));
+    assert.deepEqual(sets[0].changeset, { dataset: 'ds-1', name: 'Huset', steps });
+    assert.deepEqual(Array.from(fs.keys()).filter((k) => k.endsWith('.changeset.json')), [], 'every file removed, the refused ones too');
+  });
+
   test('python: once the person refuses one of the worker\'s questions about the internet, its next ones are refused unasked until the next command, which the plots collected after a run are not', async (assert) => {
     // No Pyodide: the engine's own bookkeeping, with a worker that only takes the requests.
     const { PythonEngine } = D.require('engines/python');
@@ -299,6 +336,39 @@
     }
     return `${bridge.version}; startup ${Math.round(bridge.startupMs)} ms${memory}`;
   }, 900000);
+
+  test('python: dm_changeset gives the operations of ifc-model-ops with refs, preview() hands them over as a change set, and the model\'s AI panel takes them (fas 1 c)', async (assert) => {
+    if (!real) return 'skipped: Pyodide not started in this run';
+    const model = await importer.run(D.require('tests/fixtures/ifc').ifcFile({ walls: 2 }), { format: 'model' }, null, 'Pyändring');
+    created.push(model.id);
+    const built = await bridge.run([
+      'import numpy as np',
+      'cs = dm_changeset("Pyändring")',
+      'w = cs.create_wall(storey=None, start=np.array([0.0, 0.0]), end=[5, 0], thickness=0.2, height=np.float64(2.7))',
+      'd = cs.create_opening(wall_id=w, offset=1, width=0.9, height=2.1, sill=0, fill="door")',
+      'try:\n    cs.no_such_step()\nexcept AttributeError as e:\n    unknown = "create_wall" in str(e)',
+      'try:\n    cs.create_wall("Plan 1")\nexcept TypeError:\n    positional = True',
+      'print(w, d, len(cs), unknown, positional, "create_wall" in dir(cs), "manage_changeset" in dir(cs))',
+      'cs.preview()',
+    ].join('\n'));
+    assert.equal(stdoutOf(built).trim().split('\n')[0], 'new-1 new-2 2 True True True False', JSON.stringify(built.entries.map((e) => e.kind + ':' + (e.text || '').slice(0, 300))));
+    const entry = built.entries.find((e) => e.kind === 'changeset');
+    assert.ok(entry, 'a change set entry');
+    assert.equal(entry.changeset.dataset, model.id);
+    assert.equal(entry.changeset.name, 'Pyändring');
+    assert.deepEqual(entry.changeset.steps[0].args.start, [0, 0], 'numpy\'s array as a list');
+    assert.equal(entry.changeset.steps[0].args.height, 2.7, 'and its number as a number');
+    const empty = await bridge.run('dm_changeset("Pyändring").preview()');
+    assert.ok(empty.entries.some((e) => e.kind === 'error' && /DataspatiumError/.test(e.text)), 'an empty change set is not handed over');
+    assert.ok(!empty.entries.some((e) => e.kind === 'changeset'));
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: () => {} } }, { datasetId: model.id, mode: 'change', preview: () => {} });
+    try {
+      assert.deepEqual(panel.addSteps(entry.changeset.steps), { added: 2, refused: null }, 'the write tools take Python\'s steps as the AI\'s');
+      assert.deepEqual(panel.state.changeset.ops.map((op) => op.tool), ['create_wall', 'create_opening']);
+      assert.equal(panel.state.changeset.ops[1].wall_id, 'new-1');
+    } finally { panel.destroy(); }
+  }, 120000);
 
   test('python: Python opens no sockets: its socket functions name pyfetch, a socket past them finds no WebSocket in the emulation, and pyfetch still reads', async (assert) => {
     if (!wantReal() && !(await catalog.cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them from jsDelivr)';

@@ -387,7 +387,9 @@ till ett CDE. En modell från Dataregium kan i stället skicka ändringarna som 
 `ifcopenshell.file`. Hjälparna `dm_ifc_elements`, `dm_ifc_psets`, `dm_ifc_tree`, `dm_ifc_validate`, `dm_ifc_select` och
 `dm_ifc_geometry` ger tabeller, `dm_ifc_set(model, df)` skriver en tabell in i modellen och `dm_ifc_write(model, "namn")`
 skickar modellen till appen som en ny datamängd; se [Python i Dataspatium](python.md). Verktygen i Analysera och Python ändrar
-aldrig datamängden; bara åtgärderna i Bearbeta ger en ny version.
+aldrig datamängden; bara åtgärderna i Bearbeta ger en ny version. `dm_changeset("namn")` bygger i stället steg med samma
+operationer som AI:n, och `preview()` lägger dem i modellens ändringsset i Bearbeta, där du förhandsvisar och godkänner dem; se
+[Python i Dataspatium](python.md#ändringsset-med-modelleringens-operationer).
 
 IfcOpenShell är LGPL-3.0 och hämtas oförändrat som pinnade hjul från IfcOpenShells egen förteckning, se [Licenser](licenser.md).
 

@@ -389,6 +389,7 @@
           appendEntries(lang, res.entries);
           appendEntries(lang, [{ kind: 'meta', text: t('analysera.took', { ms: i18n.formatNumber(Math.round(res.ms)) }) }]);
           for (const e of res.entries) if (e.kind === 'dataset') { shell.log(t(CONSOLE[lang].datasetCreated, { name: e.meta.name, rows: i18n.formatNumber(e.meta.rowCount) }), 'ok'); }
+          for (const e of res.entries) if (e.kind === 'changeset') shell.log(t('python.changeset.ready', { n: i18n.formatNumber(e.changeset.steps.length), name: e.changeset.name }), 'ok');
           store.set({ lastRun: { lang, at: Date.now(), ok: !res.entries.some((e) => e.kind === 'error') } });
         } catch (err) {
           appendEntries(lang, [{ kind: 'error', text: (err && err.message) || String(err) }]);
@@ -399,6 +400,23 @@
 
       async function restart(lang) {
         try { await bridges[lang].restart(); shell.log(t(CONSOLE[lang].restarted), 'ok'); } catch (err) { shell.log(CONSOLE[lang].prefix + ': ' + ((err && err.message) || err), 'error'); }
+      }
+
+      /**
+       * A change set from dm_changeset().preview(): its steps go to the model's AI panel in Bearbeta, which checks them as the
+       * AI's and lists them in the change set; the person previews and approves them there (fas 1 c).
+       * @param {{dataset: string, name: string, steps: any[]}} cs
+       */
+      function changesetEntry(cs) {
+        const open = () => {
+          const ds = store.get().datasets.find((d) => d.id === cs.dataset);
+          if (!ds || kinds.of(ds).view !== 'model') { shell.log(t('python.changeset.notmodel', { name: cs.name }), 'error'); return; }
+          store.set({ selectedId: ds.id, openModelAi: { datasetId: ds.id, mode: 'change', steps: cs.steps } });
+          shell.activate('bearbeta');
+        };
+        return h('div', { class: 'dm-console-dataset', 'data-console-changeset': '' }, ui.icon('box', 14),
+          h('span', { text: t('python.changeset.ready', { n: i18n.formatNumber(cs.steps.length), name: cs.name }) }),
+          ui.button({ label: t('python.changeset.open'), size: 'sm', title: t('python.changeset.open.hint'), onClick: open }));
       }
 
       function appendEntries(lang, entries) {
@@ -413,6 +431,7 @@
           else if (e.kind === 'meta') node = h('div', { class: 'dm-console-meta', text: e.text });
           else if (e.kind === 'packages') node = h('div', { class: 'dm-console-meta', text: t('analysera.packages.installed', { names: e.names.join(', ') }) });
           else if (e.kind === 'plot') node = plotEntry(lang, e);
+          else if (e.kind === 'changeset') node = changesetEntry(e.changeset);
           else if (e.kind === 'dataset') node = h('div', { class: 'dm-console-dataset' }, ui.icon('table', 14), h('span', { text: t(CONSOLE[lang].datasetCreated, { name: e.meta.name, rows: i18n.formatNumber(e.meta.rowCount) }) }), ui.button({ label: t('analysera.open.bearbeta'), size: 'sm', onClick: () => { store.set({ selectedId: e.meta.id }); shell.activate('bearbeta'); } }));
           if (node) outputEl.appendChild(node);
         }

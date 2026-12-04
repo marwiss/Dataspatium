@@ -64,6 +64,31 @@ ax.set_xlabel("Thousands")
 
 The whole IfcOpenShell API is available: `model.by_type("IfcWall")`, `ifcopenshell.util.element.get_psets(e)`, `ifcopenshell.api` and more. The step *Python on the model* in Process runs the same kind of code as a function `step(model)` and makes the result a new version of the dataset; see [CAD and BIM](cad-bim.md).
 
+### Change sets with the modelling operations
+
+`dm_changeset("model")` gives a change set for a model dataset with the same operations as the AI panel and the modelling tools in
+Process. They come from the catalogue of [ifc-model-ops](https://github.com/marwiss/ifc-model-ops). Each operation is a method that
+takes its AI tool's arguments by name, for example `cs.create_wall(storey="Plan 1", start=[0, 0], end=[5, 0], thickness=0.2, height=2.7)`.
+`dir(cs)` lists them.
+
+- An operation that creates something (wall, slab, roof, opening, element, type) returns its ref, `new-1`, `new-2` and so on, by
+  which later steps name it. `create_spaces` returns a ref per room.
+- `cs.preview()` hands the steps to the app. The console shows *Preview in Process*, which opens the model and puts the steps in its
+  change set. There they are checked like the AI's steps, previewed in 3D and approved as a recipe step with undo.
+- The steps are taken whole or not at all. If one step is not accepted, none of them is put in, and the message says which step and
+  why. Correct the code and run it again.
+- A change set holds at most 200 steps.
+- Python never changes the dataset itself, and IfcOpenShell is not needed until the steps are previewed.
+
+```python
+cs = dm_changeset("House")
+corners = [[0, 0], [10, 0], [10, 8], [0, 8]]
+for a, b in zip(corners, corners[1:] + corners[:1]):
+    wall = cs.create_wall(storey="Plan 1", start=a, end=b, thickness=0.3, height=2.7)
+cs.create_opening(wall_id=wall, offset=2, width=0.9, height=2.1, sill=0, fill="door")
+cs.preview()
+```
+
 ## Charts
 
 matplotlib draws without a screen (Agg) and every open figure is shown in the console as SVG when the command has

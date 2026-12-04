@@ -399,7 +399,9 @@ or send it to a CDE. A model from Dataregium can instead send the changes as a c
 `ifcopenshell.file`. The helpers `dm_ifc_elements`, `dm_ifc_psets`, `dm_ifc_tree`, `dm_ifc_validate`, `dm_ifc_select` and
 `dm_ifc_geometry` give tables, `dm_ifc_set(model, df)` writes a table into the model and `dm_ifc_write(model, "name")` sends the
 model to the app as a new dataset; see [Python in Dataspatium](python.md). The tools in Analyse and Python never change the
-dataset; only the actions in Process make a new version.
+dataset; only the actions in Process make a new version. `dm_changeset("name")` instead builds steps with the same operations
+as the AI, and `preview()` puts them in the model's change set in Process, where you preview and approve them; see
+[Python in Dataspatium](python.md#change-sets-with-the-modelling-operations).
 
 IfcOpenShell is LGPL-3.0 and is fetched unchanged as pinned wheels from IfcOpenShell's own index, see [Licences](licenser.md).
 

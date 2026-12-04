@@ -38,7 +38,7 @@ from ifc_model_ops import (
 
 __all__ = ["dm_list", "dm_read", "dm_read_nodes", "dm_read_edges", "dm_read_properties", "dm_read_quantities", "dm_write", "dm_find", "dm_index", "dm_value_labels", "dm_palette",
            "theme_dataspatium", "dm_setup", "DataspatiumError", "dm_ifc", "dm_ifc_write", "dm_ifc_elements", "dm_ifc_psets", "dm_ifc_tree", "dm_ifc_validate",
-           "dm_ifc_select", "dm_ifc_set", "dm_ifc_geometry", "dm_ifc_ids"]
+           "dm_ifc_select", "dm_ifc_set", "dm_ifc_geometry", "dm_ifc_ids", "dm_changeset", "ModelOpsError"]
 
 DATA_DIR = "/data"
 OUT_DIR = "/data/out"
@@ -73,6 +73,11 @@ MESSAGES = {
         "ifc.notmodel": "Datamängden är ingen IFC-modell (saknar originalfil).",
         "ifc.nofile": "Modellens originalfil saknas i datamängden.",
         "ifc.needs": "Hjälparen behöver en modell från dm_ifc().",
+        "cs.tool": "Ändringssetet har inget steg som heter %s. Stegen är %s.",
+        "cs.args": "Ge stegets argument med namn, till exempel cs.create_wall(storey=\"Plan 1\", start=[0, 0], end=[5, 0]).",
+        "cs.empty": "Ändringssetet har inga steg att förhandsvisa.",
+        "cs.many": "Ändringssetet har %d steg; som mest %d kan förhandsvisas och godkännas på en gång.",
+        "cs.preview": "%d steg för \"%s\" lämnade till appen: förhandsvisa och godkänn dem i Bearbeta.",
         "ifc.written": "Modellen \"%s\" skickas till appen som ny datamängd.",
         "ifc.changed": "ändrad",
         "ifc.default": "Modell",
@@ -247,6 +252,11 @@ MESSAGES = {
         "ifc.notmodel": "The dataset is not an IFC model (no original file).",
         "ifc.nofile": "The model's original file is missing from the dataset.",
         "ifc.needs": "The helper needs a model from dm_ifc().",
+        "cs.tool": "The change set has no step called %s. The steps are %s.",
+        "cs.args": "Give the step's arguments by name, for example cs.create_wall(storey=\"Plan 1\", start=[0, 0], end=[5, 0]).",
+        "cs.empty": "The change set has no steps to preview.",
+        "cs.many": "The change set has %d steps; at most %d can be previewed and approved at once.",
+        "cs.preview": "%d steps for \"%s\" handed to the app: preview and approve them in Process.",
         "ifc.written": "The model \"%s\" is sent to the app as a new dataset.",
         "ifc.changed": "changed",
         "ifc.default": "Model",
@@ -261,8 +271,9 @@ MESSAGES = {
 
 def _msg(key, *args):
     """Message in the session language, formatted with % when arguments are given."""
-    table = MESSAGES.get(_state["lang"]) or MESSAGES["sv"]
-    text = table.get(key) or MESSAGES["sv"].get(key) or key
+    table = MESSAGES.get(_state["lang"]) or MESSAGES["en"]
+    # A text only in Swedish and English (F49 a) is shown in English in the other languages.
+    text = table.get(key) or MESSAGES["en"].get(key) or MESSAGES["sv"].get(key) or key
     return text % args if args else text
 
 
@@ -911,6 +922,91 @@ def dm_ifc_write(model, name=None, description=""):
     print("[dataspatium:write] %s" % path)
     print(_msg("ifc.written", name), file=sys.stderr)
     return did
+
+
+# ---- change sets from Python (ifc-model-ops's operations, previewed and approved in the app) --------------------------------
+
+CHANGESET_MAX_STEPS = 200  # the most steps the app previews and approves at once (ai/write-tools MAX_OPS)
+CHANGESET_TOOLS = tuple(m[3:] for m in dir(_CoreChangeSet) if m.startswith("op_"))
+
+
+class _DmChangeSet:
+    """Steps for one model dataset, built in Python and handed to the app by preview(); see dm_changeset."""
+
+    def __init__(self, did, name):
+        self.dataset = did
+        self.name = name
+        self.steps = []
+        self._refs = 0
+
+    def __getattr__(self, tool):
+        if tool.startswith("_") or tool not in CHANGESET_TOOLS:
+            raise AttributeError(_msg("cs.tool", tool, ", ".join(sorted(CHANGESET_TOOLS))))
+
+        def step(*args, **kwargs):
+            if args:
+                raise TypeError(_msg("cs.args"))
+            return self._add(tool, kwargs)
+        step.__name__ = tool
+        step.__doc__ = "The operation %s of the catalogue (ifc-model-ops): its AI tool's arguments, by name." % tool
+        return step
+
+    def __dir__(self):
+        return sorted(set(object.__dir__(self)) | set(CHANGESET_TOOLS))
+
+    def __len__(self):
+        return len(self.steps)
+
+    def __repr__(self):
+        return "<dm_changeset %r: %d steps>" % (self.name, len(self.steps))
+
+    def _add(self, tool, kwargs):
+        """A step as the AI's tools take it; the ref of what it creates, as the app numbers them (new-1, new-2 …), counted from
+        this change set's first step."""
+        self.steps.append({"tool": tool, "args": kwargs})
+        if tool == "create_spaces":
+            rooms = kwargs.get("rooms") or []
+            refs = ["new-%d" % (self._refs + i + 1) for i in range(len(rooms))]
+            self._refs += len(refs)
+            return refs
+        if tool in _CoreChangeSet.CREATES:
+            self._refs += 1
+            return "new-%d" % self._refs
+        return None
+
+    def preview(self):
+        """Hand the steps to the app, which checks them as it checks the AI's and lists them in the model's change set in Bearbeta,
+        where the person previews and approves them. The dataset is not changed before that. Returns the number of steps."""
+        if not self.steps:
+            raise DataspatiumError(_msg("cs.empty"))
+        if len(self.steps) > CHANGESET_MAX_STEPS:
+            raise DataspatiumError(_msg("cs.many", len(self.steps), CHANGESET_MAX_STEPS))
+        os.makedirs(OUT_DIR, exist_ok=True)
+        stamp = _dt.datetime.now(_dt.timezone.utc).strftime("%Y%m%d%H%M%S")
+        path = os.path.join(OUT_DIR, "cs%s%04d.changeset.json" % (stamp, random.randint(0, 9999)))
+
+        def plain(o):
+            # numpy's arrays and numbers and pandas's values as Python's, anything else as its text
+            if hasattr(o, "tolist"):
+                return o.tolist()
+            return o.item() if hasattr(o, "item") else str(o)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"dataset": self.dataset, "name": self.name, "steps": self.steps}, fh, ensure_ascii=False, default=plain)
+        print(_msg("cs.preview", len(self.steps), self.name), file=sys.stderr)
+        return len(self.steps)
+
+
+def dm_changeset(x):
+    """A change set for a building model (a model dataset), built in Python with the operations of ifc-model-ops's catalogue.
+
+    Each operation is a method that takes its AI tool's arguments by name, such as cs.create_wall(storey="Plan 1", start=[0, 0],
+    end=[5, 0], thickness=0.2, height=2.7); an operation that creates something returns its ref (new-1, new-2 …), which later
+    steps name it by. cs.preview() hands the steps to the app: Bearbeta checks them as it checks the AI's, lists them in the
+    model's change set and previews them, and the person approves them there. Nothing changes the dataset before that.
+    """
+    did = dm_find(x)
+    info = next((r for r in dm_index() if r["id"] == did), {})
+    return _DmChangeSet(did, info.get("name") or str(x))
 
 
 def _ifc_material_name(mat):
