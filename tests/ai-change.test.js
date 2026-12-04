@@ -54,6 +54,10 @@
     const door = writeTools.call(cs, 'create_opening', { wall_id: 'new-1', offset: 1, width: null, height: null, sill: null, fill: 'door', name: 'Dörr' });
     assert.equal(door.ref, 'new-3'); assert.equal(cs.ops[3].fill, 'door');
     assert.ok(writeTools.call(cs, 'create_opening', { wall_id: 'new-9', offset: 1, width: null, height: null, sill: null, fill: null, name: null }).error, 'a ref that does not exist');
+    // As model-ops.json 1.0.0 states the form: no ref with a leading zero, and a name of spaces only is no name.
+    assert.ok(writeTools.call(cs, 'create_opening', { wall_id: 'new-01', offset: 1, width: null, height: null, sill: null, fill: null, name: null }).error, 'new-01 is no ref');
+    assert.ok(writeTools.call(cs, 'create_storeys_and_grid', { storeys: [{ name: '   ', elevation: 6 }], grid: null }).error, 'a storey named with spaces only');
+    assert.ok(writeTools.call(cs, 'set_properties', { ids: ['new-1'], pset: '  ', properties: [{ name: 'a', value: 1 }] }).error, 'a set named with spaces only');
     assert.ok(writeTools.call(cs, 'create_wall', { storey: null, start: [0, 0], end: [0, 0], thickness: 0.2, height: 3, name: null }).error, 'a wall without length');
     assert.ok(writeTools.call(cs, 'create_wall', { storey: null, start: [0, 0], end: [1, 0], thickness: -1, height: 3, name: null }).error, 'a negative thickness');
     const props = writeTools.call(cs, 'set_properties', { ids: ['new-1', 12], pset: 'Pset_WallCommon', properties: [{ name: 'IsExternal', value: true }, { name: 'FireRating', value: 'EI60' }] });

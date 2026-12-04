@@ -186,6 +186,8 @@
     assert.ok(refused(element({ predefined_type: 'pad footing' }), 'not a value').includes('predefined_type'));
     assert.ok(refused(element({ predefined_type: 'USERDEFINED' }), 'USERDEFINED without object_type').includes('object_type'));
     assert.ok(writeTools.call(cs, 'create_element', element({ predefined_type: 'USERDEFINED', object_type: 'Stolpe' })).ok, 'USERDEFINED with object_type');
+    // A blank PredefinedType is none (null), never "" in the operation (model-ops.json 1.0.0 refuses "").
+    assert.ok(writeTools.call(cs, 'create_element', element({ predefined_type: '  ' })).ok && cs.ops[cs.ops.length - 1].predefined_type === null, 'a blank predefined_type is null');
     assert.ok(refused(element({ shape: null }), 'no shape').includes('shape must be'));
     assert.ok(refused(element({ shape: Object.assign(rect(0.3, 0.3, 3), { profile: 'hexagon' }) }), 'another profile').includes('rectangle, circle or polygon'));
     assert.ok(refused(element({ shape: rect(0.3, null, 3) }), 'a rectangle without y').includes('shape.y'));

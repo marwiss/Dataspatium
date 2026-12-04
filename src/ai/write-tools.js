@@ -143,7 +143,10 @@
     const create = (datasetId) => ({ datasetId, ops: [], refs: 0 });
 
     const finite = (v) => typeof v === 'number' && Number.isFinite(v);
-    const given = (v) => v !== null && v !== undefined && v !== '';
+    /** A value given: a text of spaces only counts as none, as the wheel reads it. */
+    const given = (v) => v !== null && v !== undefined && v !== '' && !(typeof v === 'string' && !v.trim());
+    /** A ref of this change set: new-1, new-2 … (never new-01, which the wheel would not find). */
+    const REF = /^new-[1-9]\d*$/;
     const err = (message) => ({ error: message });
     function number(args, key, options = {}) {
       const v = args[key];
@@ -170,7 +173,7 @@
     /** An IFC GlobalId: 22 characters of IFC's base 64 (a proposal to a server names elements so; decision F34 a at Dataregium). */
     const GUID = /^[0-9A-Za-z_$]{22}$/;
     function idOrRef(cs, x, key) {
-      if (typeof x === 'string' && /^new-\d+$/.test(x)) {
+      if (typeof x === 'string' && REF.test(x)) {
         if (Number(x.slice(4)) < 1 || Number(x.slice(4)) > cs.refs) throw new Error(`${x} is not a ref of this change set (${cs.refs ? 'new-1 to new-' + cs.refs : 'none yet'})`);
         return x;
       }
@@ -207,7 +210,7 @@
     function typeOf(cs, a, kind, tool) {
       if (!given(a.type)) return null;
       const ref = idOrRef(cs, a.type, 'type');
-      if (typeof ref !== 'string' || !/^new-\d+$/.test(ref)) return { ref, thickness: null };
+      if (typeof ref !== 'string' || !REF.test(ref)) return { ref, thickness: null };
       const def = cs.ops.find((op) => op.ref === ref);
       if (!def || def.tool !== 'define_type') throw new Error(`type ${ref} is not a type; give the ref of a define_type step, or a type's id`);
       if (def.kind !== kind) throw new Error(`type ${ref} is a ${def.kind} type; ${tool} takes a ${kind} type`);
@@ -308,8 +311,9 @@
     function editOp(cs, a) {
       if (!given(a.id)) throw new Error('id is required: the element\'s id, GlobalId or ref (new-1, …)');
       const op = { tool: 'edit_element', id: idOrRef(cs, a.id, 'id') };
+      // A name of spaces only is no name, and here that is said rather than read as nothing to change.
+      if (typeof a.name === 'string' && a.name !== '' && !a.name.trim()) throw new Error('name must not be empty; null keeps it');
       const label = text(a, 'name');
-      if (label !== null && !label.trim()) throw new Error('name must not be empty; null keeps it');
       if (label !== null) op.name = label.trim();
       if (given(a.start)) op.start = point(a.start, 'start');
       if (given(a.end)) op.end = point(a.end, 'end');
@@ -331,13 +335,13 @@
       if (!measures.length && label === null) throw new Error(`nothing to change: ${EDIT_KINDS}; give at least one, and null for the rest`);
       let kinds = Object.keys(EDITS).filter((k) => measures.every((m) => EDITS[k].includes(m)));
       if (measures.length && !kinds.length) throw new Error(`${measures.join(', ')} do not go together: ${EDIT_KINDS}`);
-      const made = typeof op.id === 'string' && /^new-\d+$/.test(op.id) ? cs.ops.find((o) => o.ref === op.id || (o.refs || []).includes(op.id)) : null;
+      const made = typeof op.id === 'string' && REF.test(op.id) ? cs.ops.find((o) => o.ref === op.id || (o.refs || []).includes(op.id)) : null;
       if (made && measures.length && !kinds.includes(EDIT_OF[made.tool])) throw new Error(`${op.id} is made by ${made.tool}, so it takes ${EDIT_OF[made.tool] ? EDITS[EDIT_OF[made.tool]].join(', ') + ' or name' : 'only name'}`);
       if (made && EDIT_OF[made.tool]) kinds = [EDIT_OF[made.tool]];
       if (given(a.type)) {
         const kind = kinds.length === 1 ? kinds[0] : null;
         const ref = idOrRef(cs, a.type, 'type');
-        if (typeof ref === 'string' && /^new-\d+$/.test(ref)) {
+        if (typeof ref === 'string' && REF.test(ref)) {
           const def = cs.ops.find((o) => o.ref === ref);
           if (!def || def.tool !== 'define_type') throw new Error(`type ${ref} is not a type; give the ref of a define_type step, or a type's id`);
           if (!kinds.includes(def.kind)) throw new Error(`type ${ref} is a ${def.kind} type; edit_element gives ${kind ? 'a ' + kind : 'a wall or a slab'} a type of its own kind`);
@@ -353,7 +357,7 @@
     const either = (words) => words.slice(0, -1).join(', ') + ' or ' + words[words.length - 1];
     /** A ref of this change set and the step that made it (a space of create_spaces by its refs), or null for an id or GlobalId. */
     function stepOf(cs, ref) {
-      if (typeof ref !== 'string' || !/^new-\d+$/.test(ref)) return null;
+      if (typeof ref !== 'string' || !REF.test(ref)) return null;
       return cs.ops.find((op) => op.ref === ref || (op.refs || []).includes(ref)) || null;
     }
     /**
@@ -365,7 +369,7 @@
       if (!given(a.type)) return null;
       const ref = idOrRef(cs, a.type, 'type');
       const def = stepOf(cs, ref);
-      if (typeof ref !== 'string' || !/^new-\d+$/.test(ref)) {
+      if (typeof ref !== 'string' || !REF.test(ref)) {
         if (!fill) throw new Error('with a type of the model, give fill door or window');
         return { ref, fill, width: null, height: null };
       }
@@ -390,7 +394,7 @@
       if (!given(a.type)) return null;
       const ref = idOrRef(cs, a.type, 'type');
       const kind = CLASS_KIND[cls] || null;
-      if (typeof ref !== 'string' || !/^new-\d+$/.test(ref)) return { ref, kind, thickness: null, member_width: null };
+      if (typeof ref !== 'string' || !REF.test(ref)) return { ref, kind, thickness: null, member_width: null };
       const def = stepOf(cs, ref);
       if (!def || def.tool !== 'define_type') throw new Error(`type ${ref} is not a type; give the ref of a define_type step, or a type's id or GlobalId`);
       if (!kind) throw new Error(`define_type makes no type for ${cls}; give a type of the model by its GlobalId or id, or null`);
@@ -497,7 +501,7 @@
     /** define_type for a kind without layers: its material, and a door's operation or a window's partitioning with the size and lining. */
     function elementTypeOp(cs, tool, kind, typeName, a) {
       if (Array.isArray(a.layers) ? a.layers.length : given(a.layers)) throw new Error(`a ${kind} type has no layers; give its material as material, or null`);
-      const predefined = given(a.predefined_type) ? String(a.predefined_type).trim().toUpperCase() : null;
+      const predefined = given(a.predefined_type) ? String(a.predefined_type).trim().toUpperCase() || null : null;
       if (predefined && !/^[A-Z][A-Z0-9_]*$/.test(predefined)) throw new Error('predefined_type must be a PredefinedType such as COLUMN, BEAM, PAD_FOOTING, HANDRAIL, DOOR or WINDOW, or null');
       if (predefined === 'USERDEFINED') throw new Error('USERDEFINED needs the name of a kind of its own, which define_type does not take; choose a value from the class\'s list, or NOTDEFINED');
       noTwin(cs, kind, typeName);
@@ -584,7 +588,7 @@
             return { material: String(l.material).trim().slice(0, 200), thickness: l.thickness, category: category || null, role: role || null };
           });
           if (layersThickness(layers) > 5) throw new Error('the layers add up to more than 5 m');
-          const predefined = given(a.predefined_type) ? String(a.predefined_type).trim().toUpperCase() : null;
+          const predefined = given(a.predefined_type) ? String(a.predefined_type).trim().toUpperCase() || null : null;
           if (predefined && !/^[A-Z][A-Z0-9_]*$/.test(predefined)) throw new Error('predefined_type must be a PredefinedType such as SOLIDWALL, PARTITIONING, FLOOR or BASESLAB, or null');
           if (predefined === 'USERDEFINED') throw new Error('USERDEFINED needs the name of a kind of its own, which define_type does not take; choose a value from the class\'s list, or NOTDEFINED');
           if (kind === 'roof' && predefined && predefined !== 'ROOF') throw new Error('a roof type is an IfcSlabType ROOF; leave predefined_type null');
@@ -594,7 +598,7 @@
         case 'create_element': {
           const cls = given(a.ifc_class) ? ELEMENT_CLASSES.find((c) => c.toLowerCase() === String(a.ifc_class).trim().toLowerCase()) : undefined;
           if (!cls) throw new Error(`ifc_class must be ${either(ELEMENT_CLASSES)}; walls, slabs, roofs, openings with their doors and windows, and spaces have tools of their own, and IfcBuildingElementProxy is never used`);
-          const predefined = given(a.predefined_type) ? String(a.predefined_type).trim().toUpperCase() : null;
+          const predefined = given(a.predefined_type) ? String(a.predefined_type).trim().toUpperCase() || null : null;
           if (predefined && !/^[A-Z][A-Z0-9_]*$/.test(predefined)) throw new Error('predefined_type must be a value of the class\'s list, such as COLUMN or STRIP_FOOTING (search_ifc_class gives them), or null');
           const objectType = text(a, 'object_type') ? text(a, 'object_type').trim() : null;
           if (predefined === 'USERDEFINED' && !objectType) throw new Error('USERDEFINED needs object_type, the name of its kind; or choose a value of the class\'s list (search_ifc_class)');
@@ -659,7 +663,7 @@
           if (!flat && (pitch <= 0 || pitch > 75)) throw new Error('pitch must be more than 0 and at most 75 degrees; use shape flat for a flat roof');
           const overhang = number(a, 'overhang', { fallback: flat ? 0 : 0.4 });
           if (overhang < 0) throw new Error('overhang must be zero or more (metres)');
-          const ridge = given(a.ridge) ? String(a.ridge).toLowerCase() : null;
+          const ridge = given(a.ridge) ? String(a.ridge).toLowerCase() || null : null;
           if (ridge && ridge !== 'x' && ridge !== 'y') throw new Error('ridge must be x, y or null');
           const typed = typeOf(cs, a, 'roof', name);
           const op = { tool: name, storey: text(a, 'storey'), shape, outline, pitch, overhang, thickness: typed ? typedThickness(a, typed) : number(a, 'thickness', { fallback: 0.25, positive: true }), ridge: shape === 'gable' || shape === 'shed' ? ridge : null, base: number(a, 'base'), name: text(a, 'name') };
@@ -667,7 +671,7 @@
           return common(a, op, false);
         }
         case 'create_opening': {
-          let fill = given(a.fill) ? String(a.fill).toLowerCase() : null;
+          let fill = given(a.fill) ? String(a.fill).toLowerCase() || null : null;
           if (fill && fill !== 'door' && fill !== 'window') throw new Error('fill must be door, window or null');
           if (!given(a.wall_id)) throw new Error('wall_id is required');
           const typed = fillType(cs, a, fill);
