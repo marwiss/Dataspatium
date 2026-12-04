@@ -10,7 +10,8 @@
  * classification system, the model's or a new one, on its type first (set_classification, phase 3 b), and one of its classes taken off
  * it, or off its type when the type gives it (remove_classification, core 1.6.0). A class can be taken from a library, a model of
  * the workspace whose file has classes (data/class-library), with its system's facts and, when the person asks, the classes above it
- * (parents, core 1.7.0). A class also goes on one of the element's materials by its name, and comes off it, through an
+ * (parents, core 1.7.0); a building's purpose from Boverket's catalogue of purposes (api/purposes, PLAN 25 step 9 L1), fetched when the
+ * person chooses it. A class also goes on one of the element's materials by its name, and comes off it, through an
  * IfcExternalReferenceRelationship (materials, core 1.8.0; F501 a). The site, the building, a storey and a space, chosen in the table under the view, take a name, properties
  * and classes but neither a storey nor a material (core 1.6.1). Layers come from a wall's or a slab's type and are shown, not
  * edited: another type gives other layers. Python starts when the person opens it, to read the measures, the types, the templates,
@@ -77,7 +78,7 @@
           if (!s.typed) s.clsOn = 'element';
           if (s.parameters && s.parameters.name) s.values.name = s.parameters.name;
           for (const key of MEASURES[kind()] || []) if (Number.isFinite(Number(s.parameters[key]))) s.values[key] = String(s.parameters[key]);
-          try { s.libs = await library.libraries(options.datasetId); } catch (_err) { s.libs = []; }
+          try { s.libs = await library.libraries(options.datasetId, { purposes: /^IfcBuilding$/i.test(String(e.typ || '')) }); } catch (_err) { s.libs = []; }
         } catch (err) { s.error = String((err && err.message) || err); }
         s.loading = false;
         render();

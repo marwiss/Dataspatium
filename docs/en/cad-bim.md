@@ -1260,6 +1260,10 @@ leave as it is does not change.
   them it hangs right under the system. When the code or the name is changed after the choice, only the system's facts come along.
   Nothing is fetched from the network: the library is a dataset you have brought in. IFC2X3 has no hierarchy, so there the class
   always hangs under the system.
+  For the building, **Boverket's catalogue of purposes** comes first among the libraries. It is fetched from Boverket's open API only
+  when you choose it, after consent for API fetches to api.boverket.se, and the building's purpose (for instance 010101 Friliggande
+  enbostadshus) becomes a class in the system `Boverket_Andamalskatalogen` with the catalogue's date as the edition and the concept's
+  address, so that the use can be checked against the plan. The source is Boverket and Ändamålskatalogen.
 - **The site, the building and the storeys** cannot be chosen in 3D: choose their row in the table under the view (filter by type
   if needed) and open *Change*. They take a name, properties and classes like other elements, so that they too are classified as
   Praxi wants, but neither a storey nor a material, since they are the spatial structure themselves. The same holds for the rooms.
@@ -1431,9 +1435,28 @@ The app has IDS files of its own in `presets/ids/`, written from open rules:
 - **SE-Dataspatium_Klimatdeklaration.ids**: LoadBearing on walls, slabs, roofs, columns and beams, IsExternal on walls, doors and
   windows, materials on the building elements, a category on every material and base quantities: what the preliminary climate
   declaration reads.
+- **SE-Dataspatium_Bygglov.ids**: what the countries that take models in building permits ask for in common: SWEREF 99 (preferably
+  compound with RH 2000) and a map conversion, the property in `Pset_LandRegistration.LandID`, the building's id in
+  `Pset_BuildingCommon.BuildingID`, the building's purpose from Boverket's catalogue of purposes, `AboveGround` on the storeys, rooms
+  with `LongName` and net area, `IsExternal` and `Status` (new, existing, demolished) on the walls. It is the app's proposal until
+  Boverket publishes a national specification for permit models.
 
 IDS names a class without its subclasses, so the IFC4 classes …StandardCase have specifications of their own, and a specification
-applies only to the IFC versions it names. The brief picks a file by its purpose, and the IDS check in Analyse can run them.
+applies only to the IFC versions it names. The brief picks a file by its purpose (the purpose Building permit picks
+SE-Dataspatium_Bygglov), and the IDS check in Analyse can run them.
+
+## Ready for a building permit
+
+The card **Ready for a building permit** in Check tries at once whether the model can go with an application for a building permit.
+*Check* starts Python and runs the IDS file SE-Dataspatium_Bygglov, the schema check and the georeference's checks from Basic
+requirements, and reads what applies where the model stands. The card says whether the model is ready or how many things remain, and
+shows each requirement of the IDS file as met, missing or not applying, with what to do and some of the elements when it is missing;
+the schema's errors (the warnings do not stand in the way), the georeference and the place. Within a detailed plan or area
+regulations the card shows the plan and its limits and points to *Check against the detailed plan*. When the place has no detailed
+plan according to the municipality the card says that the building committee tries the location against chapters 2 and 8 of the
+Planning and Building Act and that an advance ruling can try it first, and the comprehensive plan is shown as guidance. When no plan
+is found at all, the card says that this does not mean the place has none. The card is a support, not a decision: the committee
+decides on the application. The model is not changed.
 
 ## Compare versions
 

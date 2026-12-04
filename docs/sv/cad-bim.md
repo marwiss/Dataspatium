@@ -1216,6 +1216,10 @@ lämnar som det är ändras inte.
   systemets hierarki som i biblioteket (`parents`); utan dem hänger den direkt under systemet. Ändras koden eller namnet efter valet
   följer bara systemets uppgifter med. Inget hämtas från nätet: biblioteket är en datamängd som du har lagt in. IFC2X3 har ingen
   hierarki, så där hänger klassen alltid under systemet.
+  För byggnaden står **Boverkets ändamålskatalog** först bland biblioteken. Den hämtas från Boverkets öppna API först när du väljer
+  den, efter samtycke för API-hämtning till api.boverket.se, och byggnadens ändamål (till exempel 010101 Friliggande enbostadshus)
+  blir en klass i systemet `Boverket_Andamalskatalogen` med katalogens datum som utgåva och begreppets adress, så att användningen kan
+  prövas mot planen. Källan är Boverket och Ändamålskatalogen.
 - **Platsen, byggnaden och våningarna** går inte att välja i 3D: välj deras rad i tabellen under vyn (filtrera på typ vid behov) och
   öppna *Ändra*. De får namn, egenskaper och klasser som andra element, så att även de klassas som Praxi vill, men varken våning eller
   material, eftersom de själva är den rumsliga strukturen. Detsamma gäller rummen.
@@ -1381,9 +1385,26 @@ Appen har egna IDS-filer i `presets/ids/`, skrivna efter öppna regler:
   dörrar, fönster och beklädnader (USERDEFINED godtas med ett namn).
 - **SE-Dataspatium_Klimatdeklaration.ids**: LoadBearing på väggar, bjälklag, tak, pelare och balkar, IsExternal på väggar, dörrar och
   fönster, material på byggdelarna, en kategori på varje material och basmängder: det som den preliminära klimatdeklarationen läser.
+- **SE-Dataspatium_Bygglov.ids**: det som länder som tar emot modeller i bygglov kräver gemensamt: SWEREF 99 (gärna sammansatt med
+  RH 2000) och en kartkonvertering, fastigheten i `Pset_LandRegistration.LandID`, byggnadens id i `Pset_BuildingCommon.BuildingID`,
+  byggnadens ändamål ur Boverkets ändamålskatalog, `AboveGround` på våningarna, rum med `LongName` och nettoarea, `IsExternal` och
+  `Status` (ny, befintlig, rivs) på väggarna. Det är appens förslag tills Boverket ger ut en nationell specifikation för lovmodeller.
 
 IDS nämner en klass utan dess underklasser, så IFC4:s klasser …StandardCase har egna specifikationer, och en specifikation gäller bara
-de IFC-versioner den anger. Uppdragsbeskrivningen väljer en fil efter syftet, och IDS-kontroll i Analysera kan köra dem.
+de IFC-versioner den anger. Uppdragsbeskrivningen väljer en fil efter syftet (syftet Bygglov väljer SE-Dataspatium_Bygglov), och
+IDS-kontroll i Analysera kan köra dem.
+
+## Redo för bygglov
+
+Kortet **Redo för bygglov** i Kontrollera prövar på en gång om modellen kan följa med en ansökan om bygglov. *Pröva* startar Python
+och kör IDS-filen SE-Dataspatium_Bygglov, schemakontrollen och georefereringens kontroller ur Grunduppgifter, och läser vad som gäller
+där modellen står. Kortet säger om modellen är redo eller hur många saker som återstår, och visar varje krav i IDS-filen som uppfyllt,
+saknas eller gäller inte, med vad du ska göra och några av elementen när det saknas; schemats fel (varningarna hindrar inte),
+georeferensen och platsen. Inom en detaljplan eller områdesbestämmelser visar kortet planen och dess gränser och hänvisar till *Pröva
+mot detaljplanen*. Har platsen ingen detaljplan enligt kommunen säger kortet att byggnadsnämnden prövar lokaliseringen mot 2 och 8 kap.
+plan- och bygglagen och att ett förhandsbesked kan pröva den först, och översiktsplanen visas som vägledning. Hittas ingen plan alls
+säger kortet att det inte betyder att platsen saknar plan. Kortet är ett stöd, inte ett besked: nämnden avgör ansökan. Modellen ändras
+inte.
 
 ## Jämför versioner
 

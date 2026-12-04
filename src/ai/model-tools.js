@@ -17,8 +17,6 @@
   D.define('ai/model-tools', ['data/datasets', 'data/selection', 'api/connectors', 'api/families/opencde', 'platform/tier', 'ai/view-tools'], (datasets, selection, connectors, opencde, tier, viewTools) => {
     const LIMIT = 200;
     const MAX_LIMIT = 500;
-    /** The bytes of a model file read for its georeference (its start). */
-    const SITE_HEAD = 16 * 1024 * 1024;
     const str = (nullable = true) => ({ type: nullable ? ['string', 'null'] : 'string' });
     const int = () => ({ type: ['integer', 'null'] });
     const bool = () => ({ type: ['boolean', 'null'] });
@@ -194,11 +192,9 @@
      * @param {string} datasetId
      */
     async function siteRules(datasetId) {
-      const [planCheck, siteFacts] = await D.ensure(['kontrollera'], () => [D.require('data/plan-check'), D.require('data/site-facts')]);
-      const file = await D.require('data/model').original(datasetId);
-      const place = file && file.bytes ? planCheck.placementOf(new TextDecoder('latin1').decode(file.bytes.subarray(0, Math.min(file.bytes.length, SITE_HEAD)))) : null;
-      if (!place) return { place: null, note: 'The model has no georeference. The person places it with Placera på kartan in Bearbeta; then the rules of the place can be read.' };
-      const f = await siteFacts.factsAt(datasetId, place, [0, 0], await datasets.list());
+      const siteFacts = await D.ensure(['kontrollera'], () => D.require('data/site-facts'));
+      const f = await siteFacts.forModel(datasetId, await datasets.list());
+      if (!f.place) return { place: null, note: 'The model has no georeference. The person places it with Placera på kartan in Bearbeta; then the rules of the place can be read.' };
       return { place: { e: f.at.e, n: f.at.n, crs: 'EPSG:3006' }, basis: f.basis,
         plan: f.plan ? { designation: f.plan.beteckning || null, name: f.plan.namn || f.plan.name || null, kind: f.plan.slag, status: f.plan.status || null, date: f.plan.datum || null, municipality: f.plan.kommun || null, source: f.plan.from || null } : null,
         limits: { height: f.limits.height, absolute: f.limits.absolute, area: f.limits.area, coverage: f.limits.coverage }, provisions: f.limits.provisions,

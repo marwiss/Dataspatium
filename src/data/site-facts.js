@@ -19,7 +19,9 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/site-facts', ['data/plan-basis', 'data/plan-check', 'data/plan-meter', 'data/plan-geometry', 'data/site-layers', 'viz/plan-3d'], (planBasis, planCheck, planMeter, pg, siteLayers, plan3d) => {
+  D.define('data/site-facts', ['data/plan-basis', 'data/plan-check', 'data/plan-meter', 'data/plan-geometry', 'data/site-layers', 'viz/plan-3d', 'data/model'], (planBasis, planCheck, planMeter, pg, siteLayers, plan3d, model) => {
+    /** The start of a model's file read for its georeference, where exporters write it. */
+    const HEAD = 16 * 1024 * 1024;
     const str = (v) => (v === null || v === undefined ? '' : String(v));
     const r3 = (v) => Math.round(v * 1000) / 1000;
     /** At most this many provisions at the place are told. */
@@ -115,6 +117,18 @@
       return out;
     }
 
-    return { MAX_PROVISIONS, siteIdOf, limitsAt, landAt, factsAt, stepsOf };
+    /**
+     * What applies where a model dataset stands, from its georeference read from the file's start, at its origin: factsAt with the
+     * placement, or `{place: null}` when the model has none (ai/model-tools get_site_rules, data/permit-ready).
+     * @param {string} modelId @param {any[]} list the workspace's datasets
+     */
+    async function forModel(modelId, list) {
+      const file = await model.original(modelId);
+      const place = file && file.bytes ? planCheck.placementOf(new TextDecoder('latin1').decode(file.bytes.subarray(0, Math.min(file.bytes.length, HEAD)))) : null;
+      if (!place) return { place: null, basis: null, plan: null, limits: null, overview: null, land: null };
+      return Object.assign({ place }, await factsAt(modelId, place, [0, 0], list));
+    }
+
+    return { MAX_PROVISIONS, siteIdOf, limitsAt, landAt, factsAt, forModel, stepsOf };
   });
 })();

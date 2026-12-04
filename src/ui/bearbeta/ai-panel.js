@@ -256,7 +256,7 @@
         const DETAILS = ['sketch', 'main', 'detailed']; const LABELS = ['photo', 'north', 'east', 'south', 'west', 'inside', 'drawing'];
         // The purpose picks the level of detail and the IDS file it starts from; the person may change both afterwards.
         const PURPOSES = ['volume', 'permit', 'climate', 'management', 'waste', 'other'];
-        const PURPOSE_DEFAULTS = { volume: ['sketch', 'SE-Dataspatium_Grund.ids'], permit: ['main', 'SE-Dataspatium_Grund.ids'], climate: ['main', 'SE-Dataspatium_Klimatdeklaration.ids'],
+        const PURPOSE_DEFAULTS = { volume: ['sketch', 'SE-Dataspatium_Grund.ids'], permit: ['main', 'SE-Dataspatium_Bygglov.ids'], climate: ['main', 'SE-Dataspatium_Klimatdeklaration.ids'],
           management: ['detailed', 'SE-Dataspatium_Grund.ids'], waste: ['detailed', 'SE-Dataspatium_Avfallshantering.ids'], other: ['main', ''] };
         const STAGES = ['feasibility', 'proposal', 'documents', 'construction', 'existing'];
         // The app's IDS files (analysis/ids-presets), by file name; their titles label the choice once read.

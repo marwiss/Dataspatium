@@ -250,6 +250,7 @@
     const checked = await bridge.ifcTool(meta.id, 'ids', { ids: '/data/ids/prov.ids' });
     assert.deepEqual(checked.columns.map((c) => c.name), ['specifikation', 'krav', 'status', 'guid', 'typ', 'namn', 'orsak']);
     assert.ok(checked.summary && checked.summary.specifications === 1 && checked.summary.checks > 0 && checked.summary.checks_fail > 0 && checked.summary.checks_pass > 0, JSON.stringify(checked.summary));
+    assert.deepEqual(checked.summary.specs, [{ name: 'Väggar har brandklass och ljudklass', status: false }], 'the status of each specification, for Redo för bygglov');
     const statuses = new Set(checked.rows.map((r) => r[2]));
     assert.ok(statuses.has('godkänd') && statuses.has('underkänd'), 'FireRating passes and AcousticRating fails: ' + JSON.stringify(checked.rows.slice(0, 4)));
     assert.ok(checked.rows.filter((r) => r[2] === 'underkänd').every((r) => r[4] === 'IfcWall' && r[6]), 'the failed rows name the wall and a reason');

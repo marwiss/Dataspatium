@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0 -->
+<!-- Dataspatium's own requirements on a model for a building permit (PLAN 25 step 9 L1), written from what the countries that ask
+     for a model require in common (the plan's E13): the national coordinate and height system, the property, the building's lasting
+     id and its purpose, storeys above or below ground, rooms with their use and areas, the climate envelope apart from the inside,
+     and new, existing or demolished. The places are IFC's own (IfcProjectedCRS and IfcMapConversion, Pset_LandRegistration,
+     Pset_BuildingCommon, Pset_BuildingStoreyCommon, Qto_SpaceBaseQuantities, Pset_WallCommon) and the purpose is a class from
+     Boverket's catalogue of purposes (IfcClassificationReference, system Boverket_Andamalskatalogen). No text, list or file of
+     another body is copied. Sweden has no national specification for a permit model yet: this is a proposal that is replaced when
+     Boverket publishes one. IDS names a class without its subtypes, so IfcWallStandardCase has specifications of its own. -->
+<ids xmlns="http://standards.buildingsmart.org/IDS" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://standards.buildingsmart.org/IDS http://standards.buildingsmart.org/IDS/1.0/ids.xsd">
+  <info>
+    <title>SE-Dataspatium_Bygglov</title>
+    <copyright>Dataspatium</copyright>
+    <version>1.0</version>
+    <description>Krav på en modell som underlag för bygglov: SWEREF 99 och kartkonvertering, fastigheten, byggnadens id och ändamål, våningar över eller under mark, rum med användning och area, klimatskalet och status. Ett förslag tills Boverket ger ut en nationell specifikation för lovmodeller.</description>
+    <date>2026-12-04</date>
+    <purpose>Bygglov</purpose>
+  </info>
+  <specifications>
+    <specification name="Modellen ligger i SWEREF 99" ifcVersion="IFC4 IFC4X3_ADD2" identifier="L01" description="Modellen har ett IfcProjectedCRS med en EPSG-kod i SWEREF 99: TM eller en lokal zon (EPSG:3006–3018), eller sammansatt med RH 2000 (EPSG:5845–5857)." instructions="Placera modellen på kartan i SWEREF 99 med höjder i RH 2000 (Placera på kartan i Bearbeta).">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCPROJECTEDCRS</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <attribute cardinality="required"><name><simpleValue>Name</simpleValue></name><value><xs:restriction base="xs:string"><xs:pattern value="EPSG:(3006|30(0[7-9]|1[0-8])|58(4[5-9]|5[0-7]))"/></xs:restriction></value></attribute>
+      </requirements>
+    </specification>
+    <specification name="Modellen har en kartkonvertering" ifcVersion="IFC4 IFC4X3_ADD2" identifier="L02" description="IfcMapConversion för modellens koordinater till kartans, så att byggnaden hamnar rätt på kartan och mot planen." instructions="Placera modellen på kartan (Placera på kartan i Bearbeta).">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCMAPCONVERSION</simpleValue></name></entity>
+      </applicability>
+    </specification>
+    <specification name="Platsen bär fastigheten" ifcVersion="IFC2X3 IFC4 IFC4X3_ADD2" identifier="L03" description="Pset_LandRegistration.LandID på IfcSite är fastighetsbeteckningen." instructions="Ange fastigheten (Hämta ur planen i Placera på kartan, eller Ändra på platsen).">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCSITE</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCIDENTIFIER" cardinality="required"><propertySet><simpleValue>Pset_LandRegistration</simpleValue></propertySet><baseName><simpleValue>LandID</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+    <specification name="Byggnaden har ett varaktigt id" ifcVersion="IFC2X3 IFC4 IFC4X3_ADD2" identifier="L04" description="Pset_BuildingCommon.BuildingID på IfcBuilding, byggnadens nationella id när det finns." instructions="Ange byggnadens id i Pset_BuildingCommon.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCBUILDING</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCIDENTIFIER" cardinality="required"><propertySet><simpleValue>Pset_BuildingCommon</simpleValue></propertySet><baseName><simpleValue>BuildingID</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+    <specification name="Byggnaden har ett ändamål ur Boverkets ändamålskatalog" ifcVersion="IFC2X3 IFC4 IFC4X3_ADD2" identifier="L05" description="IfcBuilding är klassad i systemet Boverket_Andamalskatalogen, så att användningen kan prövas mot planen." instructions="Välj byggnaden och Ändra › Klassa › Boverkets ändamålskatalog.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCBUILDING</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <classification cardinality="required"><system><simpleValue>Boverket_Andamalskatalogen</simpleValue></system></classification>
+      </requirements>
+    </specification>
+    <specification name="Våningen säger om den ligger över mark" ifcVersion="IFC2X3 IFC4 IFC4X3_ADD2" identifier="L06" description="Pset_BuildingStoreyCommon.AboveGround på varje IfcBuildingStorey." instructions="Ange AboveGround på våningen (Ändra › Egenskaper).">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCBUILDINGSTOREY</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCLOGICAL" cardinality="required"><propertySet><simpleValue>Pset_BuildingStoreyCommon</simpleValue></propertySet><baseName><simpleValue>AboveGround</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+    <specification name="Byggnaden har rum" ifcVersion="IFC2X3 IFC4 IFC4X3_ADD2" identifier="L07" description="Modellen har minst ett IfcSpace." instructions="Skapa rummen (Rum i modelleringsverktygen).">
+      <applicability minOccurs="1" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCSPACE</simpleValue></name></entity>
+      </applicability>
+    </specification>
+    <specification name="Rummet säger sin användning" ifcVersion="IFC2X3 IFC4 IFC4X3_ADD2" identifier="L08" description="IfcSpace.LongName är satt: rummets namn och användning (kök, sovrum, förråd)." instructions="Ge rummet ett namn i LongName.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCSPACE</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <attribute cardinality="required"><name><simpleValue>LongName</simpleValue></name></attribute>
+      </requirements>
+    </specification>
+    <specification name="Rummet har sin area" ifcVersion="IFC2X3 IFC4 IFC4X3_ADD2" identifier="L09" description="Qto_SpaceBaseQuantities.NetFloorArea på varje IfcSpace." instructions="Skapa rummen med modelleringsverktygen, som räknar areorna.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCSPACE</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCAREAMEASURE" cardinality="required"><propertySet><simpleValue>Qto_SpaceBaseQuantities</simpleValue></propertySet><baseName><simpleValue>NetFloorArea</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+    <specification name="Väggen säger om den hör till klimatskalet" ifcVersion="IFC2X3 IFC4 IFC4X3_ADD2" identifier="L10" description="Pset_WallCommon.IsExternal på varje IfcWall, så att klimatskalet skiljs från det inre." instructions="Ange IsExternal, till exempel genom att köra Ändringar, som sätter den ur topologin.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCWALL</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCBOOLEAN" cardinality="required"><propertySet><simpleValue>Pset_WallCommon</simpleValue></propertySet><baseName><simpleValue>IsExternal</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+    <specification name="Väggen (IfcWallStandardCase) säger om den hör till klimatskalet" ifcVersion="IFC2X3 IFC4" identifier="L11" description="Pset_WallCommon.IsExternal på varje IfcWallStandardCase." instructions="Ange IsExternal på väggen.">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCWALLSTANDARDCASE</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCBOOLEAN" cardinality="required"><propertySet><simpleValue>Pset_WallCommon</simpleValue></propertySet><baseName><simpleValue>IsExternal</simpleValue></baseName></property>
+      </requirements>
+    </specification>
+    <specification name="Väggen är ny, befintlig eller rivs" ifcVersion="IFC4 IFC4X3_ADD2" identifier="L12" description="Pset_WallCommon.Status på varje IfcWall: NEW, EXISTING, DEMOLISH eller TEMPORARY." instructions="Ange väggens status (Ändra › Status).">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCWALL</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCLABEL" cardinality="required"><propertySet><simpleValue>Pset_WallCommon</simpleValue></propertySet><baseName><simpleValue>Status</simpleValue></baseName><value><xs:restriction base="xs:string"><xs:enumeration value="NEW"/><xs:enumeration value="EXISTING"/><xs:enumeration value="DEMOLISH"/><xs:enumeration value="TEMPORARY"/></xs:restriction></value></property>
+      </requirements>
+    </specification>
+    <specification name="Väggen (IfcWallStandardCase) är ny, befintlig eller rivs" ifcVersion="IFC4" identifier="L13" description="Pset_WallCommon.Status på varje IfcWallStandardCase." instructions="Ange väggens status (Ändra › Status).">
+      <applicability minOccurs="0" maxOccurs="unbounded">
+        <entity><name><simpleValue>IFCWALLSTANDARDCASE</simpleValue></name></entity>
+      </applicability>
+      <requirements>
+        <property dataType="IFCLABEL" cardinality="required"><propertySet><simpleValue>Pset_WallCommon</simpleValue></propertySet><baseName><simpleValue>Status</simpleValue></baseName><value><xs:restriction base="xs:string"><xs:enumeration value="NEW"/><xs:enumeration value="EXISTING"/><xs:enumeration value="DEMOLISH"/><xs:enumeration value="TEMPORARY"/></xs:restriction></value></property>
+      </requirements>
+    </specification>
+  </specifications>
+</ids>

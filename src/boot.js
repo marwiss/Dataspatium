@@ -640,6 +640,7 @@
     ] },
     { name: 'ai', needs: ['bearbeta', 'ai-tools', 'share', 'engines'], scripts: [
       'src/data/model-material.js',
+      'src/api/purposes.js',
       'src/data/class-library.js',
       'src/ai/build-input.js',
       'src/ai/check-tools.js',
@@ -668,6 +669,8 @@
       'src/ui/kinds/plan-basis-view.js',
       'src/ui/kinds/photo-place.js',
       'src/ui/kinds/plan-check-card.js',
+      'src/data/permit-ready.js',
+      'src/ui/kinds/permit-card.js',
       'src/data/georef.js',
       'src/ui/bearbeta/place-map.js',
       'src/ui/modes/kontrollera.js',

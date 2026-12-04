@@ -5,12 +5,15 @@
  * such as a classification file (IfcProjectLibrary with IfcClassification and a tree of IfcClassificationReference) or a model
  * already classified, the current one too. Ändra takes a class from one with its system's edition, publisher and address and, when
  * the person asks, the classes above it (set_classification's parents). The classes are read from the model's own file by
- * data/ifc-step's worker; nothing is fetched.
+ * data/ifc-step's worker; nothing is fetched. For a building, Boverket's catalogue of purposes (api/purposes) is offered first, and it
+ * is fetched, after the consent, only when the person chooses it (PLAN 25 step 9 L1).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/class-library', ['data/datasets', 'data/model', 'data/ifc-step'], (datasets, model, step) => {
+  D.define('data/class-library', ['data/datasets', 'data/model', 'data/ifc-step', 'api/purposes'], (datasets, model, step, purposes) => {
+    /** The id of Boverket's catalogue of purposes among the libraries. */
+    const PURPOSES = 'boverket:andamal';
     /** The most classes a search gives. */
     const MAX_MATCHES = 200;
     /** A library's classes per dataset, kept while its content is the same (datasets.version). */
@@ -18,17 +21,21 @@
     const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
     /**
-     * The models that can be libraries: IFC models whose files have classes, the current one first, then by name.
-     * @param {string} [currentId] @returns {Promise<Array<{id: string, name: string, count: number, current: boolean}>>}
+     * The models that can be libraries: IFC models whose files have classes, the current one first, then by name; with `purposes`
+     * (a building), Boverket's catalogue of purposes before them, whose classes are counted only when it has been fetched.
+     * @param {string} [currentId] @param {{purposes?: boolean}} [options]
+     * @returns {Promise<Array<{id: string, name: string, count: number, current: boolean, remote?: boolean}>>}
      */
-    async function libraries(currentId) {
+    async function libraries(currentId, options = {}) {
       const out = [];
       for (const r of await datasets.list()) {
         const types = r && r.model && r.model.format === 'ifc' && Array.isArray(r.model.types) ? r.model.types : [];
         const refs = types.find((x) => x && x.name === 'IfcClassificationReference');
         if (refs && refs.count > 0) out.push({ id: String(r.id), name: String(r.name || r.id), count: Number(refs.count), current: r.id === currentId });
       }
-      return out.sort((a, b) => Number(b.current) - Number(a.current) || collator.compare(a.name, b.name));
+      out.sort((a, b) => Number(b.current) - Number(a.current) || collator.compare(a.name, b.name));
+      if (options.purposes) out.unshift({ id: PURPOSES, name: D.t('purposes.library'), count: 0, current: false, remote: true });
+      return out;
     }
 
     /**
@@ -64,6 +71,7 @@
      * @param {string} id @returns {Promise<ReturnType<typeof treeOf>>}
      */
     async function classesOf(id) {
+      if (id === PURPOSES) return purposes.tree();
       const stamp = await datasets.version(id);
       const kept = cache.get(id);
       if (kept && kept.stamp === stamp) return kept.tree;
@@ -85,6 +93,6 @@
       return { matches: all.slice(0, MAX_MATCHES), total: all.length };
     }
 
-    return { libraries, classesOf, search, treeOf, MAX_MATCHES };
+    return { libraries, classesOf, search, treeOf, MAX_MATCHES, PURPOSES };
   });
 })();

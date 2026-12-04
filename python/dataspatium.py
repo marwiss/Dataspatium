@@ -1253,7 +1253,8 @@ def dm_ifc_ids(model, source, name=None):
 
     source: a path in Python's file system, the IDS as XML text, or bytes. Returns a table with one row per requirement and
     element: specifikation, krav, status (godkänd, underkänd or ej tillämpligt), guid, typ, namn, orsak. The summary of the
-    check (specifications, requirements, checks, passed and failed) is in df.attrs["ids"]. ifctester is LGPL-3.0 and travels
+    check (specifications, requirements, checks, passed and failed, and each specification's name and status, which also tells a
+    specification that asks for at least one element and found none) is in df.attrs["ids"]. ifctester is LGPL-3.0 and travels
     with the app without its web app; see docs/sv/licenser.md.
     """
     import pandas as pd
@@ -1290,6 +1291,7 @@ def dm_ifc_ids(model, source, name=None):
         "specifications_pass": int(res.get("total_specifications_pass") or 0), "requirements": int(res.get("total_requirements") or 0),
         "requirements_pass": int(res.get("total_requirements_pass") or 0), "checks": int(res.get("total_checks") or 0),
         "checks_pass": int(res.get("total_checks_pass") or 0), "checks_fail": int(res.get("total_checks_fail") or 0),
+        "specs": [{"name": spec.get("name") or "", "status": bool(spec.get("status"))} for spec in res.get("specifications", [])],
     }
     return df
 
