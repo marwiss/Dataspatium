@@ -220,6 +220,79 @@
     return 'ok';
   }, 20000);
 
+  test('model compare: Gå tillbaka hit on an older version of the server\'s document asks first, posts it on the version this copy came from, says when someone got there first, and changes nothing here (F199 b)', async (assert) => {
+    const opencde = D.require('api/families/opencde');
+    const families = D.require('api/families/databases');
+    const connectors = D.require('api/connectors');
+    const overlays = D.require('ui/overlays');
+    const http = D.require('api/http');
+    const CDE = 'dataspatium-asset://tests/revert-cde';
+    const REDIRECT = 'http://127.0.0.1:8080/oauth-callback.html';
+    const json = (data, status) => ({ kind: 'text', data: JSON.stringify(data), status });
+    const world = { answer: 201, posts: [] };
+    D.net.virtual('tests/revert-cde/', (url) => {
+      const path = (url.startsWith(CDE) ? url.slice(CDE.length) : new URL(url).pathname).split('?')[0];
+      if (path === '/.well-known/dataregium') return Promise.resolve(json({ server: { name: 'Dataregium', version: '0.4.0' }, apis: { foundation: '1.0', documents: '1.0' }, extensions: { ifc_diff: { enabled: true, url: '/documents/1.0/documents/{document_id}/versions/{version_index}/ifc-diff/{other_index}', max_entries: 10000 }, revert: { enabled: true } } }));
+      if (path === '/documents/1.0/document-versions') return Promise.resolve(json({ versions: [1, 2, 3].map((n) => ({ document_id: 'doc-r', version_index: n, version_number: String(n) })) }));
+      if (path === '/foundation/versions') return Promise.resolve(json({ versions: [{ api_id: 'foundation', version_id: '1.0' }, { api_id: 'documents', version_id: '1.0' }] }));
+      if (path === '/foundation/1.0/auth') return Promise.resolve(json({ oauth2_auth_url: CDE + '/foundation/oauth2/auth', oauth2_token_url: CDE + '/foundation/oauth2/token' }));
+      if (path === '/foundation/oauth2/token') return Promise.resolve(json({ access_token: 'tok', refresh_token: 'r', expires_in: 3600 }));
+      if (path === '/documents/1.0/documents/doc-r/revert') {
+        if (world.answer === 412) return Promise.resolve(json({ code: 'version_conflict', message: 'version 4 exists' }, 412));
+        return Promise.resolve(json({ document_id: 'doc-r', version_index: 4, version_number: '4', reverted_from_version_index: 1, base_version_index: 3 }, 201));
+      }
+      return Promise.resolve(json({ message: 'Not Found' }, 404));
+    });
+    const realRequest = http.request;
+    http.request = (req) => { if (/\/revert$/.test(String(req.url))) world.posts.push({ method: req.method, body: JSON.parse(String(req.body)) }); return realRequest(req); };
+    const realConfirm = overlays.dialog.confirm;
+    const asked = [];
+    let yes = false;
+    overlays.dialog.confirm = async (text) => { asked.push(text); return yes; };
+    const { connector } = await families.createConnector('opencde', { baseUrl: CDE, clientId: 'dataspatium', clientSecret: '' });
+    let panel = null;
+    try {
+      await opencde.login(connector, { popup: (url) => Promise.resolve(`${new URL(url).searchParams.get('redirect_uri')}?code=abc&state=${new URL(url).searchParams.get('state')}`), redirectUri: REDIRECT });
+      const before = await datasets.version(a.id);
+      const ds = Object.assign({}, a, { source: { kind: 'file', cde: { connectorId: connector.id, connectorName: connector.name, host: 'tests', projectId: 'p-1', documentId: 'doc-r', versionIndex: 3 } } });
+      panel = D.require('ui/bearbeta/model-compare').create({ shell: { log: () => {} } }, ds, { preview: () => {} });
+      document.body.appendChild(panel.el);
+      await waitFor(() => panel.el.querySelector('[data-compare-server-versions]'), 3000, 'the versions button');
+      assert.ok(!panel.el.querySelector('[data-compare-revert]'), 'nothing to go back to before the versions are read');
+      await panel.loadServerVersions();
+      assert.equal(panel.state.canRevert, true, 'the server announces revert');
+      assert.equal(panel.el.querySelector('[data-compare-revert]').getAttribute('data-compare-revert'), '2', 'the newest other version chosen');
+      panel.state.choice = 'server:1';
+      const sel = /** @type {any} */ (panel.el.querySelector('[data-compare-with]'));
+      sel.value = 'server:1'; sel.dispatchEvent(new Event('change'));
+      assert.equal(panel.el.querySelector('[data-compare-revert]').getAttribute('data-compare-revert'), '1', 'the button follows the choice');
+      // No: nothing is sent.
+      assert.equal(await panel.revertTo(), false);
+      assert.ok(asked[0] && asked[0].includes('1') && asked[0].includes('3'), 'the question names the version and the base: ' + asked[0]);
+      assert.equal(world.posts.length, 0, 'nothing sent without a yes');
+      // Yes: the revert on the version this copy came from.
+      yes = true;
+      assert.equal(await panel.revertTo(), true);
+      assert.deepEqual(world.posts[0], { method: 'POST', body: { version_index: 1, base_version_index: 3, message: t('compare.revert.message', { n: '1' }) } }, 'the version, the base and the message');
+      const after = panel.el.querySelector('[data-compare-reverted]');
+      assert.ok(after && after.getAttribute('data-compare-reverted') === '4' && after.textContent.includes('4'), 'the new version told');
+      assert.equal(await datasets.version(a.id), before, 'the dataset here is as before');
+      // Someone got there first: 412 says so.
+      world.answer = 412;
+      assert.equal(await panel.revertTo(), false);
+      assert.equal(panel.state.serverError, t('compare.revert.conflict', { base: '3' }), '412 in words');
+      // Whether a server announces it.
+      assert.equal(opencde.canRevert({ extensions: {} }), false);
+      assert.equal(opencde.canRevert({ extensions: { revert: { enabled: true } } }), true);
+    } finally {
+      overlays.dialog.confirm = realConfirm;
+      http.request = realRequest;
+      if (panel) { panel.destroy(); panel.el.remove(); }
+      await opencde.logout(connector).catch(() => {}); await connectors.remove(connector.id);
+    }
+    return 'ok';
+  }, 30000);
+
   test('model compare: cleanup', async () => {
     selection.clear();
     if (a) await datasets.remove(a.id);

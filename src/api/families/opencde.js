@@ -788,6 +788,30 @@
       if (decision && /^\d{4}-\d{2}-\d{2}$/.test(String(decision.decision_date || ''))) body.decision_date = decision.decision_date;
       return api(connector, capPath(caps, 'publication', 'url', PUBLICATION, { document_id: documentId, version_index: versionIndex }), Object.keys(body).length ? { method: 'POST', json: body } : { method: 'POST' });
     }
+    const REVERT = '/documents/1.0/documents/{document_id}/revert';
+    /** Whether the server can go back to an older version of a document (Dataregium's `extensions.revert`, its ADR 0037). @param {any} caps */
+    const canRevert = (caps) => hasExtension(caps, 'revert');
+    /**
+     * Go back to an older version of a document on the server (Dataregium's revert, its F248 b and ADR 0037; F199 b): the server makes
+     * a new version with the content of `versionIndex`, on top of `baseVersionIndex`, the version this copy came from, as an upload
+     * does. Nothing is lost: the versions after the older one stay in the history. 412 version_conflict when someone added a version
+     * after the base, 422 when the version cannot be gone back to (`field` version_index), 403 without the right, 404 for a version
+     * that is not the document's. The person's own action only: nothing calls it unasked.
+     * @param {any} connector @param {string} documentId @param {number} versionIndex @param {number} baseVersionIndex @param {string} [message]
+     * @returns {Promise<{versionIndex: number|null, versionNumber: string, revertedFrom: number|null, baseVersionIndex: number|null}>}
+     */
+    async function revert(connector, documentId, versionIndex, baseVersionIndex, message) {
+      const caps = await capabilities(connector);
+      if (!canRevert(caps)) throw new Error(t('cde.revert.unsupported'));
+      const v = Number(versionIndex); const b = Number(baseVersionIndex);
+      if (!Number.isInteger(v) || v < 1 || !Number.isInteger(b) || b < 1) throw new Error(t('cde.revert.invalid'));
+      const body = { version_index: v, base_version_index: b };
+      const text = versionMessage(message, await messageMax(connector));
+      if (text) body.message = text;
+      const out = await api(connector, capPath(caps, 'revert', 'url', REVERT, { document_id: documentId }), { method: 'POST', json: body });
+      return { versionIndex: intOrNull(out && out.version_index), versionNumber: String((out && (out.version_number || out.version_index)) || ''),
+        revertedFrom: intOrNull(out && out.reverted_from_version_index), baseVersionIndex: intOrNull(out && out.base_version_index) };
+    }
     /** The published archive (.ifczip, or .zip for another file) as a File. */
     async function publicationFile(connector, documentId, versionIndex, fileName) {
       const caps = await capabilities(connector);
@@ -1950,7 +1974,7 @@
     }
 
     const tables = { topics: topicsTable, comments: commentsTable, components: componentsTable, events: eventsTable };
-    return { containersOf, containerTemplate, container, containerList, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, serverPage, readingOf, alignmentOf, mergeEngine, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, createDocumentReference,
+    return { containersOf, containerTemplate, container, containerList, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, serverPage, readingOf, alignmentOf, mergeEngine, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, createDocumentReference,
       topicMay, projectMay, topicFiles, filesBody, setTopicFiles, modelFile, linkTopic, attachDocument, identity };
   });
 })();

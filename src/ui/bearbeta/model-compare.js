@@ -10,8 +10,10 @@
  * server's diff by STEP id (its phase 5.1) also names the instances under each element, and the instances no object reaches or that
  * too many share. A server that keeps the document's history in git (its phase 5.5) gives the commits as pages to choose from, each
  * compared with this version through the diff of two sides, and Dela opens the panel on the branch of an upload that did not merge,
- * compared with the latest version. Pure reading: nothing is changed; the diff comes from data/model-diff, or from the server in the
- * same shape.
+ * compared with the latest version. The diff comes from data/model-diff, or from the server in the same shape, and nothing is changed
+ * here, with one exception the person asks for: Gå tillbaka hit (F199 b) on an older version of the server's document, when the
+ * server announces it, makes a new version on the server with that version's content, on top of the version this copy came from
+ * (a 412 says someone got there first); the dataset here stays as it is until the person fetches the new version.
  */
 (function () {
   'use strict';
@@ -33,7 +35,7 @@
      * @param {{preview?: (preview: {bytes?: Uint8Array|null, colors?: Array<{color: string, ids: number[]}>}|null) => any, conflict?: {commit: string, latest: number, expiresAt?: string|null, diff?: any}}} options
      */
     function create(ctx, ds, options) {
-      const s = { choices: [], choice: '', busy: false, result: null, showOther: false, error: '', server: null, serverBusy: false, serverError: '', history: null };
+      const s = { choices: [], choice: '', busy: false, result: null, showOther: false, error: '', server: null, serverBusy: false, serverError: '', history: null, canRevert: false, reverting: false, reverted: /** @type {any} */ (null) };
       const cde = ds && ds.source && ds.source.cde && ds.source.cde.connectorId && ds.source.cde.documentId && ds.source.cde.versionIndex ? ds.source.cde : null;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-compare-panel': '' });
       const keyOf = (c) => (c.server ? `server:${c.server}` : c.snapshot ? `v${c.snapshot}` : c.datasetId);
@@ -122,6 +124,7 @@
         try {
           const connector = await connectorOf();
           const caps = await opencde.capabilities(connector);
+          s.canRevert = opencde.canRevert(caps);
           if (opencde.canHistory(caps)) {
             await loadHistory(connector, 0);
             if (!serverChoices.length && !s.history.more) throw new Error(t('compare.server.noversions'));
@@ -189,6 +192,34 @@
         return String(v);
       }
       const serverKey = (c) => (c.step_id !== undefined && c.step_id !== null ? '#' + c.step_id : String(c.guid || '') + (c.path ? '/' + c.path : ''));
+      /** The version of the server's document a choice is, when it is one (not a commit, a snapshot or another model). */
+      function versionOfChoice(c) {
+        if (!c || !cde) return null;
+        const v = typeof c.server === 'number' ? c.server : c.sides && typeof c.sides.a === 'number' && typeof c.sides.b === 'number' ? c.sides.b : null;
+        return v && v !== Number(cde.versionIndex) ? v : null;
+      }
+      /**
+       * Gå tillbaka hit: the chosen version of the server's document becomes its newest again, as a new version on the server, after the
+       * person has said yes. @returns {Promise<boolean>}
+       */
+      async function revertTo() {
+        const c = s.choices.find((x) => keyOf(x) === s.choice);
+        const v = versionOfChoice(c);
+        if (!v || s.reverting || !s.canRevert) return false;
+        const base = Number(cde.versionIndex);
+        if (!(await overlays.dialog.confirm(t('compare.revert.confirm', { n: String(v), base: String(base) }), { okLabel: t('compare.revert.ok') }))) return false;
+        s.reverting = true; s.serverError = ''; s.reverted = null; render();
+        try {
+          const out = await opencde.revert(await connectorOf(), cde.documentId, v, base, t('compare.revert.message', { n: String(v) }));
+          s.reverted = { from: v, to: out.versionIndex, number: out.versionNumber };
+          overlays.toast.show(t('compare.revert.done', { n: String(v), to: out.versionNumber || String(out.versionIndex || '') }), { kind: 'ok' });
+        } catch (err) {
+          const status = err && err.status;
+          s.serverError = status === 412 ? t('compare.revert.conflict', { base: String(base) }) : status === 403 ? t('compare.revert.forbidden') : status === 422 ? t('compare.revert.refused', { n: String(v) }) : String((err && err.message) || err);
+        }
+        s.reverting = false; render();
+        return !!s.reverted;
+      }
       /** Where in the history the choices are, and the way to newer and older commits. */
       function historyPages() {
         const p = s.history;
@@ -202,6 +233,13 @@
             h('span', { class: 'dm-small', 'data-compare-history-page': String(page), text: pages ? t('compare.history.page', { page: i18n.formatNumber(page), pages: i18n.formatNumber(pages) }) : t('compare.history.page.open', { page: i18n.formatNumber(page) }) }),
             basic.button({ label: t('compare.history.older'), icon: 'chevron-right', size: 'sm', disabled: !p.more || s.serverBusy, title: t('compare.history.older.hint'), 'data-compare-history-older': '', onClick: () => pageHistory(1) })));
       }
+      /** Gå tillbaka hit, for the chosen older version of the server's document, and what it made. */
+      function revertPart() {
+        const v = s.canRevert ? versionOfChoice(s.choices.find((x) => keyOf(x) === s.choice)) : null;
+        return h('div', { class: 'dm-stack-xs' },
+          v ? h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('compare.revert', { n: String(v) }), icon: 'history', size: 'sm', variant: 'ghost', loading: s.reverting, title: t('compare.revert.tip', { n: String(v) }), 'data-compare-revert': String(v), onClick: () => revertTo() })) : null,
+          s.reverted ? h('p', { class: 'dm-help dm-small', 'data-compare-reverted': String(s.reverted.to || ''), text: t('compare.revert.after', { n: String(s.reverted.from), to: s.reverted.number || String(s.reverted.to || '') }) }) : null);
+      }
       function renderServer() {
         if (!cde) return null;
         const sv = s.server;
@@ -211,6 +249,7 @@
             basic.button({ label: t('compare.server.load', { n: String(cde.versionIndex) }), icon: 'download', size: 'sm', loading: s.serverBusy, title: t('compare.server.hint'), 'data-compare-server-load': '', onClick: loadServer }),
             sv && sv.changes.length ? basic.button({ label: t('compare.server.mark', { n: i18n.formatNumber(sv.changes.length) }), icon: 'list-checks', size: 'sm', 'data-compare-server-mark': '', onClick: markServer }) : null),
           historyPages(),
+          revertPart(),
           s.serverError ? h('p', { class: 'dm-error', text: s.serverError }) : null,
           sv && !sv.set ? h('p', { class: 'dm-help dm-small', 'data-compare-server-none': '', text: t('compare.server.none', { n: String(sv.version) }) }) : null,
           sv && sv.set ? h('div', { class: 'dm-stack-sm', 'data-compare-server-result': String(sv.changes.length) },
@@ -257,7 +296,7 @@
         const sel = /** @type {any} */ (h('dm-select', { label: t('compare.with'), 'data-compare-with': '' }));
         sel.options = s.choices.map((c) => ({ value: keyOf(c), label: c.label }));
         sel.value = s.choice;
-        sel.addEventListener('change', () => { s.choice = sel.value; });
+        sel.addEventListener('change', () => { s.choice = sel.value; render(); });
         const r = s.result;
         const nothing = r && !r.counts.onlyHere && !r.counts.onlyThere && !r.counts.changed;
         replace(el,
@@ -285,7 +324,7 @@
         render();
         return conflict ? run() : undefined;
       }).catch((err) => D.log('compare', err));
-      return { el, destroy, state: s, ready, load, run, toggleOther, mark, loadServer, markServer, loadServerVersions, pageHistory };
+      return { el, destroy, state: s, ready, load, run, toggleOther, mark, loadServer, markServer, loadServerVersions, pageHistory, revertTo };
     }
     return { create };
   });

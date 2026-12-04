@@ -1411,6 +1411,12 @@ valda punkten jämförs med den här versionen genom serverns jämförelse av tv
 och visas som listorna och färgerna ovan. En konflikt sparas bara en tid; efter den säger panelen att den inte finns kvar. Utan
 historiken på servern hämtar knappen versionerna som förut.
 
+Kan servern gå tillbaka till en äldre version (Dataregiums återgång) står *Gå tillbaka till version …* under listan när en äldre
+version av dokumentet är vald. Efter ditt ja lägger servern upp en ny version med den äldre versionens innehåll, byggd på den version
+som den här kopian kom från. Inget försvinner: versionerna efter den äldre finns kvar i historiken. Har någon lagt upp en nyare
+version under tiden vägrar servern, och panelen ber dig hämta den senaste först. Datamängden här ändras inte; hämta den nya
+versionen för att arbeta vidare i den.
+
 ## Dubbletter mellan modeller
 
 Kortet **Dubbletter mellan modeller** i Kontrollera prövar den valda IFC-modellen mot andra IFC-modeller av samma byggnad i

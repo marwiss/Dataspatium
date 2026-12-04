@@ -1461,6 +1461,12 @@ subject. The chosen point is compared with this version through the server's com
 number or a commit, and shown as the lists and colours above. A conflict is kept only for a while; after that the panel says it is
 gone. Without the history on the server the button fetches the versions as before.
 
+When the server can go back to an older version (Dataregium's revert), *Go back to version …* stands under the list while an older
+version of the document is chosen. After your yes the server adds a new version with the older version's content, built on the
+version this copy came from. Nothing is lost: the versions after the older one stay in the history. When someone has added a newer
+version meanwhile the server refuses, and the panel asks you to fetch the latest first. The dataset here is not changed; fetch the new
+version to go on working in it.
+
 ## Duplicates between models
 
 The card **Duplicates between models** in Check tries the chosen IFC model against other IFC models of the same building in the

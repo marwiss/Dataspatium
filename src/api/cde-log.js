@@ -40,6 +40,7 @@
       [/\/documents\/[\d.]+\/documents\/[^/]+\/versions\/[^/]+\/metadata$/, 'documents', 'metadata'],
       [/\/documents\/[\d.]+\/documents\/[^/]+\/versions\/[^/]+\/ifc-validation$/, 'documents', 'ifc_validation'],
       [/\/documents\/[\d.]+\/documents\/[^/]+\/versions$/, 'documents', 'versions'],
+      [/\/documents\/[\d.]+\/documents\/[^/]+\/revert$/, 'documents', 'revert'],
       [/\/documents\/[\d.]+\/documents\/[^/]+\/versions\/[^/]+$/, 'documents', 'version'],
       [/\/upload-sessions\/[^/]+\/instructions$/, 'documents', 'upload_instructions'],
       [/\/complete$/, 'documents', 'upload_complete'],
