@@ -109,7 +109,7 @@
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
     assert.equal(Array.from(digest).map((b) => b.toString(16).padStart(2, '0')).join(''), CORE.sha256, 'the SHA-256 of the copied file');
     assert.ok(text.includes(`__version__ = "${CORE.version}"`) && text.includes('FORM = "dataspatium-tools/1"'), 'ifc-model-ops ' + CORE.version);
-    assert.equal(CORE.commit, '3b457953bfd34538e7eaa31dc087d145783926f7');
+    assert.equal(CORE.commit, '024d35d424ebc9cbe76523661778f59a6873e992');
     const wheel = await D.assets.loadText('python/dataspatium.py');
     assert.ok(wheel.includes('from ifc_model_ops import (') && wheel.includes('class _ChangeSet(_CoreChangeSet):') && !wheel.includes('def op_create_wall'), 'the helper imports the core and keeps none of it');
     return 'ok';
