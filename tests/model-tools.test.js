@@ -198,5 +198,34 @@
     } finally { bar.destroy(); bar.el.remove(); }
   }, 30000);
 
+  test('model tools: Mät gives the stretch, the chain\'s length and ΔX and ΔY with the same snapping, and makes no step (phase 2 h)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const tools = D.require('ui/bearbeta/model-tools');
+    const { t, i18n } = D.require('ui/base');
+    const view = { tool: null, sketch: null, rayIfc: (x, y) => ({ origin: [x / 10, y / 10, 100], direction: [0, 0, -1] }), pickAt: () => null, cornerNear: () => null, select() {}, setSketch(sk) { this.sketch = sk; }, setTool(tl) { this.tool = tl; } };
+    const storey = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 } };
+    const steps = [];
+    const bar = tools.create({ handle: () => view, storeys: () => [storey], add: (name, args) => { steps.push(name); return {}; } });
+    document.body.appendChild(bar.el);
+    const shown = () => bar.el.querySelector('[data-model-tools-measure]').textContent;
+    const result = (segment, total, dx, dy) => t('model.edit.measure.result', { segment: i18n.formatNumber(segment), total: i18n.formatNumber(total), dx: i18n.formatNumber(dx), dy: i18n.formatNumber(dy) });
+    try {
+      bar.use('measure');
+      assert.equal(shown(), '', 'nothing measured yet');
+      bar.tool.click(0, 0, {}); bar.tool.click(40.4, 0.3, {});
+      assert.equal(shown(), result(4, 4, 4, 0), 'the first stretch, on the grid');
+      bar.tool.move(40, 30, {});
+      assert.equal(shown(), result(3, 7, 0, 3), 'to the pointer, and the chain with it');
+      assert.equal(view.sketch.lines.length, 2, 'the chain and the line to the pointer are drawn');
+      bar.tool.click(40, 30, {});
+      bar.tool.move(1, 1, {});
+      assert.equal(shown(), result(5, 12, -4, -3), 'back to the first point, snapped to it');
+      assert.equal(steps.length, 0, 'a measurement makes no step');
+      bar.tool.key({ key: 'Escape', preventDefault() {} });
+      assert.deepEqual(bar.state.measure, [], 'Esc starts again');
+      assert.equal(shown(), '');
+    } finally { bar.destroy(); bar.el.remove(); }
+  }, 30000);
+
   test('model tools: cleanup', async () => { if (ds) await datasets.remove(ds.id); });
 })();

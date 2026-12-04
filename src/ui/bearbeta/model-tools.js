@@ -18,7 +18,9 @@
   D.define('ui/bearbeta/model-tools', ['ui/base', 'ui/basic'], (base, basic) => {
     const { h, t, i18n, replace } = base;
     /** The tools, in the order of their buttons. */
-    const TOOLS = ['wall', 'move', 'delete'];
+    const TOOLS = ['wall', 'move', 'delete', 'measure'];
+    /** Each tool's icon, from the app's icon bundle. */
+    const ICONS = { wall: 'ruler', move: 'arrow-right-left', delete: 'trash-2', measure: 'scan-line' };
     /** How near (metres) a point must be to snap to a point drawn or a corner of an element. */
     const REACH = 0.25;
     /** The grid steps to choose from, in metres. */
@@ -89,7 +91,7 @@
      *   the change set and answers write-tools' result, onStorey: the storey chosen in the bar (the plan view follows it)
      */
     function create(options) {
-      const s = { tool: '', storey: '', grid: 0.1, snapped: '', made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
+      const s = { tool: '', storey: '', grid: 0.1, snapped: '', measure: /** @type {number[][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
       const el = h('div', { class: 'dm-stack-sm', 'data-model-tools': '' });
       const storeys = () => (options.storeys() || []).filter((x) => x && x.name);
       const storey = () => storeys().find((x) => x.name === s.storey) || storeys()[0] || null;
@@ -102,8 +104,8 @@
         const f = frame();
         const hit = onPlane(view.rayIfc(x, y), f.origin[2]);
         if (!hit) return null;
-        const points = s.drawn.concat(s.chain);
-        const from = s.tool === 'wall' ? s.chain[s.chain.length - 1] || null : s.tool === 'move' ? s.base : null;
+        const points = s.drawn.concat(s.chain, s.measure);
+        const from = lastPoint();
         const targets = [];
         if (view.snapNear) {
           // In plan: the ends, crossings and middles of the axes and outlines near the pointer, a foot from the last point, a line.
@@ -140,8 +142,34 @@
           for (const q of s.chain) handles.push(w(q));
         }
         if (s.base) { handles.push(w(s.base)); if (s.hover) lines.push([w(s.base), w(s.hover)]); }
+        if (s.measure.length) {
+          lines.push(s.measure.map(w));
+          if (s.hover) lines.push([w(s.measure[s.measure.length - 1]), w(s.hover)]);
+          for (const q of s.measure) handles.push(w(q));
+        }
         if (s.hover) handles.push(w(s.hover));
         view.setSketch({ lines, handles });
+        showMeasure();
+      }
+      /**
+       * Mät (phase 2 h): the last stretch (to the pointer while it moves), the chain's length with it, and the stretch's ΔX and ΔY in
+       * the storey's plane; nothing goes into the change set. @returns {{segment: number, total: number, dx: number, dy: number}|null}
+       */
+      function measured() {
+        const pts = s.hover && s.measure.length ? s.measure.concat([s.hover]) : s.measure;
+        if (pts.length < 2) return null;
+        let total = 0;
+        for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+        const a = pts[pts.length - 2]; const b = pts[pts.length - 1];
+        return { segment: Math.hypot(b[0] - a[0], b[1] - a[1]), total, dx: b[0] - a[0], dy: b[1] - a[1] };
+      }
+      const mm = (v) => i18n.formatNumber(Math.round(v * 1000) / 1000);
+      /** The measurement under the tools, without drawing the bar anew. */
+      function showMeasure() {
+        const line = el.querySelector('[data-model-tools-measure]');
+        if (!line) return;
+        const m = measured();
+        line.textContent = m ? t('model.edit.measure.result', { segment: mm(m.segment), total: mm(m.total), dx: mm(m.dx), dy: mm(m.dy) }) : '';
       }
       /** A step in the change set; an error the write tools give is shown in the bar. */
       function add(name, args) {
@@ -217,6 +245,8 @@
             s.drawn.push(last);
           }
           if (!last || last[0] !== q[0] || last[1] !== q[1]) s.chain.push(q);
+        } else if (s.tool === 'measure') {
+          s.measure.push(q);
         } else if (s.tool === 'move') {
           if (s.picked === null) return;
           if (!s.base) s.base = q;
@@ -231,7 +261,7 @@
         render();
       }
       /** The last point given: the end of the chain of walls, or the point to move from. */
-      const lastPoint = () => (s.tool === 'wall' ? s.chain[s.chain.length - 1] || null : s.tool === 'move' ? s.base : null);
+      function lastPoint() { return s.tool === 'wall' ? s.chain[s.chain.length - 1] || null : s.tool === 'move' ? s.base : s.tool === 'measure' ? s.measure[s.measure.length - 1] || null : null; }
       /**
        * Exakt inmatning (phase 2 d): a point as X and Y in the storey's plane, or as a length and an angle from the last point,
        * counter-clockwise from the storey's X axis; Enter in a field gives it. The values stay while the bar is drawn again.
@@ -269,7 +299,7 @@
       /** Ends the chain of walls, or lets go of the element to move; the tool stays chosen. */
       function finish() {
         if (s.chain.length) s.drawn.push(s.chain[s.chain.length - 1]);
-        s.chain = []; s.picked = null; s.base = null; s.hover = null; s.snapped = '';
+        s.chain = []; s.picked = null; s.base = null; s.hover = null; s.snapped = ''; s.measure = [];
         const view = options.handle();
         if (view && view.setSketch) view.setSketch(null);
         render();
@@ -293,22 +323,24 @@
       function render() {
         const list = storeys();
         if (!s.storey && list.length) s.storey = list[0].name;
-        const hint = s.tool === 'wall' ? (s.chain.length ? 'model.edit.wall.next' : 'model.edit.wall.first') : s.tool === 'move' ? (s.picked === null ? 'model.edit.move.pick' : s.base ? 'model.edit.move.to' : 'model.edit.move.from') : s.tool === 'delete' ? 'model.edit.delete.pick' : 'model.edit.none';
+        const hint = s.tool === 'wall' ? (s.chain.length ? 'model.edit.wall.next' : 'model.edit.wall.first') : s.tool === 'move' ? (s.picked === null ? 'model.edit.move.pick' : s.base ? 'model.edit.move.to' : 'model.edit.move.from') : s.tool === 'delete' ? 'model.edit.delete.pick' : s.tool === 'measure' ? (s.measure.length ? 'model.edit.measure.next' : 'model.edit.measure.first') : 'model.edit.none';
         replace(el,
           h('div', { class: 'dm-row-wrap', role: 'group', 'aria-label': t('model.edit.tools') },
-            TOOLS.map((name) => basic.button({ label: t('model.edit.tool.' + name), icon: name === 'wall' ? 'ruler' : name === 'move' ? 'arrow-right-left' : 'trash-2', size: 'sm', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, onClick: () => use(name) })),
-            s.tool === 'wall' || s.tool === 'move' ? basic.button({ label: t('model.edit.exact'), icon: 'ruler', size: 'sm', variant: 'ghost', pressed: String(s.exact), title: t('model.edit.exact.tip'), 'data-model-tools-exact-toggle': '', onClick: () => { s.exact = !s.exact; render(); } }) : null,
+            TOOLS.map((name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], size: 'sm', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, onClick: () => use(name) })),
+            s.tool === 'wall' || s.tool === 'move' || s.tool === 'measure' ? basic.button({ label: t('model.edit.exact'), icon: 'ruler', size: 'sm', variant: 'ghost', pressed: String(s.exact), title: t('model.edit.exact.tip'), 'data-model-tools-exact-toggle': '', onClick: () => { s.exact = !s.exact; render(); } }) : null,
             basic.button({ label: t('model.edit.undo'), icon: 'rotate-ccw', size: 'sm', variant: 'ghost', title: t('model.edit.undo.tip'), 'data-model-tools-undo': '', onClick: undo }),
-            s.chain.length || s.picked !== null ? basic.button({ label: t('model.edit.finish'), icon: 'check', size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', onClick: finish }) : null),
+            s.chain.length || s.picked !== null || s.measure.length ? basic.button({ label: t('model.edit.finish'), icon: 'check', size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', onClick: finish }) : null),
           list.length ? h('div', { class: 'dm-row-wrap' },
             basic.select(t('model.edit.storey'), list.map((x) => ({ value: x.name, label: x.name })), s.storey, (v) => { finish(); s.storey = v; render(); if (options.onStorey) options.onStorey(v); }, { inline: '', 'data-model-tools-storey': '' }),
             basic.select(t('model.edit.grid'), GRIDS.map((g) => ({ value: String(g), label: i18n.formatNumber(g) + ' m' })), String(s.grid), (v) => { s.grid = Number(v) || 0.1; }, { inline: '', 'data-model-tools-grid': '' }),
             s.tool === 'wall' ? num(t('model.edit.thickness'), s.thickness, { 'data-model-tools-thickness': '' }, (v) => { s.thickness = v; }) : null,
             s.tool === 'wall' ? num(t('model.edit.height'), s.height, { 'data-model-tools-height': '' }, (v) => { s.height = v; }) : null) : h('p', { class: 'dm-help dm-xs', text: t('model.edit.nostorey') }),
-          s.exact && (s.tool === 'wall' || (s.tool === 'move' && s.picked !== null)) ? exactRow() : null,
+          s.exact && (s.tool === 'wall' || s.tool === 'measure' || (s.tool === 'move' && s.picked !== null)) ? exactRow() : null,
           h('p', { class: 'dm-help dm-xs', 'data-model-tools-hint': s.tool || 'none', text: t(hint) }),
-          s.tool === 'wall' || s.tool === 'move' ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-snap': s.snapped, text: s.snapped ? t('model.edit.snap.' + s.snapped) : '' }) : null,
+          s.tool === 'wall' || s.tool === 'move' || s.tool === 'measure' ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-snap': s.snapped, text: s.snapped ? t('model.edit.snap.' + s.snapped) : '' }) : null,
+          s.tool === 'measure' ? h('p', { class: 'dm-small', 'data-model-tools-measure': '', 'aria-live': 'polite' }) : null,
           s.error ? h('p', { class: 'dm-error dm-small', 'data-model-tools-error': '', text: s.error }) : null);
+        showMeasure();
       }
       /** Models on the storey given (the one the plan view shows); the chain drawn on another storey ends. @param {string} name */
       function setStorey(name) { if (!name || name === s.storey) return; finish(); s.storey = name; render(); }

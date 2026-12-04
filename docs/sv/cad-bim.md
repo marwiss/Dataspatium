@@ -1119,6 +1119,9 @@ godkänns eller föreslås för servern på samma sätt; ett ändringsset kan bl
 - **Flytta**: klicka på elementet, sedan på en punkt att flytta från, till exempel ett hörn, och på den punkt den ska hamna på. En
   flyttad vägg tar med sina dörrar och fönster.
 - **Ta bort**: klicka på elementet. Borttagningen bekräftas igen innan ändringen godkänns.
+- **Mät**: klicka på punkterna. Raden under verktygen visar den senaste sträckan (till pekaren medan den rör sig), hela kedjans längd
+  och sträckans skillnad i X och Y, i meter i våningens plan, med samma fästning och exakta inmatning som verktygen. Mätningen blir
+  inget steg, och Esc eller *Klar* börjar om.
 - **Ångra steg** (eller Ctrl+Z i vyn) tar bort det senaste steget i ändringssetet, också ett som AI:n lagt dit. Var det en vägg i
   kedjan som ritas går kedjan tillbaka till väggens början, så att nästa klick ritar den på nytt.
 
@@ -1127,8 +1130,8 @@ Ett klick fäster mot punkter som redan satts ut och mot hörn på elementet und
 läge och vridning ur modellen; en modell som importerats före den här versionen får punkterna på våningens höjd utan förskjutning tills
 den importeras igen. Förhandsvisningen kräver appens Python, som för AI:ns ändringar.
 
-*Exakt inmatning* bland verktygen ger nästa punkt med siffror i stället för ett klick, för *Vägg* och, när elementet är valt, för
-*Flytta*: X och Y i meter i våningens plan (*Lägg till punkten*), eller längd och vinkel från förra punkten, moturs från våningens
+*Exakt inmatning* bland verktygen ger nästa punkt med siffror i stället för ett klick, för *Vägg* och *Mät* och, när elementet är
+valt, för *Flytta*: X och Y i meter i våningens plan (*Lägg till punkten*), eller längd och vinkel från förra punkten, moturs från våningens
 X-axel (*Från förra punkten*). Enter i ett fält gör detsamma som knappen bredvid, och decimalkomma går bra.
 
 ### Våningen i plan
