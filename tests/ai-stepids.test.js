@@ -440,8 +440,8 @@
     const random = guids((await ifcOps.previewChangeset(meta.id, steps)).report);
     assert.ok(first.length === 1 && /^[0-9A-Za-z_$]{22}$/.test(first[0]), 'the wall\'s GlobalId');
     assert.deepEqual(again, first, 'the same id, the same GlobalId');
-    assert.notDeepEqual(other, first, 'another id, another GlobalId');
-    assert.notDeepEqual(random, first, 'without an id, a random one');
+    assert.ok(other.length === 1 && other[0] !== first[0], 'another id, another GlobalId');
+    assert.ok(random.length === 1 && random[0] !== first[0], 'without an id, a random one');
     const result = await recipes.apply(meta.id, 'ifc_changeset', { changes: JSON.stringify(steps), changeset_id: id });
     assert.deepEqual(guids(result.report), first, 'the approval gives the GlobalId the preview showed');
     assert.ok(new TextDecoder('latin1').decode((await model.original(meta.id)).bytes).includes(`'${first[0]}'`), 'in the new version');
