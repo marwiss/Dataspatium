@@ -209,7 +209,7 @@
     const res = writeTools.call(cs, 'set_classification', { ids: [1], system: 'IFC', code: 'IfcWall', name: 'Wall', uri: OPEN[0] + '/class/IfcWall', edition: '4.3', source: 'buildingSMART International', dictionary_uri: OPEN[0] });
     assert.ok(res.ok && /IFC 4\.3/.test(res.description) && /IfcWall Wall/.test(res.description), JSON.stringify(res));
     assert.deepEqual(writeTools.toWheel(cs)[0], { tool: 'set_classification', ids: [1], system: 'IFC', code: 'IfcWall', name: 'Wall', uri: OPEN[0] + '/class/IfcWall', edition: '4.3', source: 'buildingSMART International', dictionary_uri: OPEN[0] });
-    assert.deepEqual(Object.keys(writeTools.TOOLS.find((x) => x.name === 'set_classification').parameters.properties), ['ids', 'system', 'name', 'code', 'uri', 'edition', 'source', 'dictionary_uri', 'parents']);
+    assert.deepEqual(Object.keys(writeTools.TOOLS.find((x) => x.name === 'set_classification').parameters.properties), ['ids', 'materials', 'system', 'name', 'code', 'uri', 'edition', 'source', 'dictionary_uri', 'parents']);
     return 'ok';
   });
 

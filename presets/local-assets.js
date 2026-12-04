@@ -38,9 +38,9 @@ Dataspatium.assets.addEntries({
  "python/examples/provhuset.py": {
   "file": "python/examples/provhuset.py.js",
   "encoding": "text",
-  "size": 6458,
+  "size": 6845,
   "library": "dataspatium",
-  "fileSize": 7116
+  "fileSize": 7524
  },
  "presets/ifc3way/ifc3way.js": {
   "file": "presets/ifc3way/ifc3way.js.js",

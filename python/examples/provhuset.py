@@ -77,4 +77,9 @@ cs.set_classification(ids=inner, system="Second example system", code="B2", name
                       edition="1.0", source="Example publisher", dictionary_uri="https://example.org/second",
                       parents=[{"code": "B", "name": "Bearing walls", "uri": None}])
 cs.remove_classification(ids=inner[1:], system="Second example system", code="B2", name=None)
+
+# The concrete and the render as mineral materials in the first system (a material's class, catalogue 1.4.0); the render is not,
+# so its class is taken off again.
+cs.set_classification(materials=["Concrete", "Render"], system="Example system", code="M1", name="Mineral materials", uri=None)
+cs.remove_classification(materials=["Render"], system="Example system", code="M1", name=None)
 cs.preview()
