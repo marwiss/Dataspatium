@@ -119,5 +119,49 @@
     } finally { panel.destroy(); panel.el.remove(); }
   }, 30000);
 
+  test('model tools: Exakt inmatning gives a point as X and Y or as a length and an angle from the last one, and moves by them (phase 2 d)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const tools = D.require('ui/bearbeta/model-tools');
+    const view = { picked: [], tool: null, rayIfc: () => null, pickAt: (x, y) => (x === 500 ? 42 : null), cornerNear: () => null, select(ids) { this.picked = ids; }, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    const steps = [];
+    const storey = { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 } };
+    const bar = tools.create({ handle: () => view, storeys: () => [storey], add: (name, args) => { steps.push([name, args]); return {}; } });
+    document.body.appendChild(bar.el);
+    const field = (name) => /** @type {any} */ (bar.el.querySelector(`[data-model-tools-exact-field="${name}"]`));
+    const give = (values) => { for (const [name, value] of Object.entries(values)) { const f = field(name); f.value = value; f.dispatchEvent(new Event('input')); } };
+    const press = (name) => bar.el.querySelector(`[data-model-tools-exact-${name}]`).querySelector('button').click();
+    try {
+      assert.ok(!bar.el.querySelector('[data-model-tools-exact-toggle]'), 'no exact input without a tool');
+      bar.use('wall');
+      bar.el.querySelector('[data-model-tools-exact-toggle]').querySelector('button').click();
+      assert.ok(bar.el.querySelector('[data-model-tools-exact]'), 'the fields open');
+      give({ length: '5', angle: '90' });
+      press('polar');
+      assert.ok(bar.el.querySelector('[data-model-tools-error]'), 'a length and an angle need a first point');
+      assert.equal(steps.length, 0);
+      give({ x: '0', y: '0' });
+      press('point');
+      give({ length: '5', angle: '90' });
+      press('polar');
+      give({ x: '2,5', y: '5' });
+      press('point');
+      assert.deepEqual(steps.map(([name, args]) => [name, args.start, args.end]), [['create_wall', [0, 0], [0, 5]], ['create_wall', [0, 5], [2.5, 5]]], 'up the storey\'s Y, then along X, with a decimal comma');
+      give({ x: 'fyra' });
+      press('point');
+      assert.ok(field('x').getAttribute('error'), 'a word is no number');
+      assert.equal(steps.length, 2);
+      // Flytta: the element first, then the points to move from and to, given exactly.
+      bar.use('move');
+      assert.ok(!bar.el.querySelector('[data-model-tools-exact]'), 'no fields before the element to move is chosen');
+      bar.tool.click(500, 500, {});
+      give({ x: '1', y: '1' });
+      press('point');
+      give({ length: '2', angle: '180' });
+      press('polar');
+      const [name, args] = steps[2];
+      assert.deepEqual([name, args.ids, args.dx, args.dy], ['transform_elements', [42], -2, 0], 'two metres back along X');
+    } finally { bar.destroy(); bar.el.remove(); }
+  }, 30000);
+
   test('model tools: cleanup', async () => { if (ds) await datasets.remove(ds.id); });
 })();

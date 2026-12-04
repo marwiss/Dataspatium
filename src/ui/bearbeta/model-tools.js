@@ -50,6 +50,8 @@
       return [ray.origin[0] + k * ray.direction[0], ray.origin[1] + k * ray.direction[1], z];
     }
     const round = (v, step) => Math.round(v / step) * step;
+    /** A number written with a decimal comma or point and spaces between the thousands; NaN when it is none. */
+    const numberOf = (v) => { const x = String(v === null || v === undefined ? '' : v).replace(/[\s\u00a0\u202f]/g, '').replace(',', '.'); return x && /^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(x) ? Number(x) : NaN; };
     const tidy = (v) => Math.round(v * 1e6) / 1e6;
     /** The order the targets of the plan view win in (viz/ol-storey `snapNear`): an end, a crossing, a middle, a foot, on a line. */
     const RANK = { end: 0, cross: 1, mid: 2, perp: 3, on: 4 };
@@ -87,7 +89,7 @@
      *   the change set and answers write-tools' result, onStorey: the storey chosen in the bar (the plan view follows it)
      */
     function create(options) {
-      const s = { tool: '', storey: '', grid: 0.1, snapped: '', thickness: 0.2, height: 3, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
+      const s = { tool: '', storey: '', grid: 0.1, snapped: '', exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
       const el = h('div', { class: 'dm-stack-sm', 'data-model-tools': '' });
       const storeys = () => (options.storeys() || []).filter((x) => x && x.name);
       const storey = () => storeys().find((x) => x.name === s.storey) || storeys()[0] || null;
@@ -166,31 +168,76 @@
           }
           const q = pointAt(x, y, ev);
           if (!q) return;
-          if (s.tool === 'wall') {
-            const last = s.chain[s.chain.length - 1];
-            if (last && (last[0] !== q[0] || last[1] !== q[1])) {
-              const args = { storey: storey() ? storey().name : null, start: last, end: q, thickness: s.thickness, height: s.height };
-              if (!add('create_wall', args)) { render(); return; }
-              s.drawn.push(last);
-            }
-            if (!last || last[0] !== q[0] || last[1] !== q[1]) s.chain.push(q);
-          } else if (s.tool === 'move') {
-            if (!s.base) s.base = q;
-            else {
-              const d = [q[0] - s.base[0], q[1] - s.base[1]];
-              if (d[0] || d[1]) add('transform_elements', { ids: [s.picked], dx: tidy(d[0]), dy: tidy(d[1]), dz: 0 });
-              s.picked = null; s.base = null;
-              if (view && view.select) view.select([]);
-            }
-          }
-          drawSketch();
-          render();
+          place(q);
         },
         /** @param {number} x @param {number} y @param {MouseEvent} ev */
         move(x, y, ev) { s.hover = pointAt(x, y, ev); drawSketch(); },
         /** Esc ends the chain of walls or lets go of the element to move. @param {KeyboardEvent} ev */
         key(ev) { if (ev.key === 'Escape') { ev.preventDefault(); finish(); } },
       };
+      /**
+       * A point of the storey's plane, from a click or given exactly: the next corner of the chain of walls (a wall from the last), or
+       * the point to move from and then to. @param {number[]} q
+       */
+      function place(q) {
+        const view = options.handle();
+        if (s.tool === 'wall') {
+          const last = s.chain[s.chain.length - 1];
+          if (last && (last[0] !== q[0] || last[1] !== q[1])) {
+            const args = { storey: storey() ? storey().name : null, start: last, end: q, thickness: s.thickness, height: s.height };
+            if (!add('create_wall', args)) { render(); return; }
+            s.drawn.push(last);
+          }
+          if (!last || last[0] !== q[0] || last[1] !== q[1]) s.chain.push(q);
+        } else if (s.tool === 'move') {
+          if (s.picked === null) return;
+          if (!s.base) s.base = q;
+          else {
+            const d = [q[0] - s.base[0], q[1] - s.base[1]];
+            if (d[0] || d[1]) add('transform_elements', { ids: [s.picked], dx: tidy(d[0]), dy: tidy(d[1]), dz: 0 });
+            s.picked = null; s.base = null;
+            if (view && view.select) view.select([]);
+          }
+        }
+        drawSketch();
+        render();
+      }
+      /** The last point given: the end of the chain of walls, or the point to move from. */
+      const lastPoint = () => (s.tool === 'wall' ? s.chain[s.chain.length - 1] || null : s.tool === 'move' ? s.base : null);
+      /**
+       * Exakt inmatning (phase 2 d): a point as X and Y in the storey's plane, or as a length and an angle from the last point,
+       * counter-clockwise from the storey's X axis; Enter in a field gives it. The values stay while the bar is drawn again.
+       */
+      function exactRow() {
+        const field = (name) => {
+          const input = /** @type {any} */ (h('dm-input', { label: t('model.edit.exact.' + name), inputmode: 'decimal', inline: '', 'data-model-tools-exact-field': name, value: s.exactValues[name] || '' }));
+          input.addEventListener('input', () => { s.exactValues[name] = input.value; input.error = ''; });
+          return input;
+        };
+        const els = { x: field('x'), y: field('y'), length: field('length'), angle: field('angle') };
+        /** The numbers of fields, or null with the faulty ones marked. */
+        const read = (...names) => {
+          const out = names.map((n) => numberOf(els[n].value));
+          names.forEach((n, i) => { els[n].error = Number.isFinite(out[i]) ? '' : t('model.edit.exact.err.number'); });
+          return out.every(Number.isFinite) ? out : null;
+        };
+        const point = () => { const v = read('x', 'y'); if (v) place([tidy(v[0]), tidy(v[1])]); };
+        const polar = () => {
+          const v = read('length', 'angle');
+          if (!v) return;
+          const from = lastPoint();
+          if (!from) { s.error = t('model.edit.exact.err.first'); render(); return; }
+          const a = (v[1] * Math.PI) / 180;
+          place([tidy(from[0] + v[0] * Math.cos(a)), tidy(from[1] + v[0] * Math.sin(a))]);
+        };
+        const enter = (fn) => (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); fn(); } };
+        els.x.addEventListener('keydown', enter(point)); els.y.addEventListener('keydown', enter(point));
+        els.length.addEventListener('keydown', enter(polar)); els.angle.addEventListener('keydown', enter(polar));
+        return h('div', { class: 'dm-stack-sm', 'data-model-tools-exact': '' },
+          h('div', { class: 'dm-row-wrap' }, els.x, els.y, basic.button({ label: t('model.edit.exact.point'), icon: 'map-pin', size: 'sm', title: t('model.edit.exact.point.tip'), 'data-model-tools-exact-point': '', onClick: point })),
+          h('div', { class: 'dm-row-wrap' }, els.length, els.angle, basic.button({ label: t('model.edit.exact.polar'), icon: 'trending-up', size: 'sm', title: t('model.edit.exact.polar.tip'), 'data-model-tools-exact-polar': '', onClick: polar })),
+          h('p', { class: 'dm-help dm-xs', text: t('model.edit.exact.plane') }));
+      }
       /** Ends the chain of walls, or lets go of the element to move; the tool stays chosen. */
       function finish() {
         if (s.chain.length) s.drawn.push(s.chain[s.chain.length - 1]);
@@ -222,12 +269,14 @@
         replace(el,
           h('div', { class: 'dm-row-wrap', role: 'group', 'aria-label': t('model.edit.tools') },
             TOOLS.map((name) => basic.button({ label: t('model.edit.tool.' + name), icon: name === 'wall' ? 'ruler' : name === 'move' ? 'arrow-right-left' : 'trash-2', size: 'sm', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, onClick: () => use(name) })),
+            s.tool === 'wall' || s.tool === 'move' ? basic.button({ label: t('model.edit.exact'), icon: 'ruler', size: 'sm', variant: 'ghost', pressed: String(s.exact), title: t('model.edit.exact.tip'), 'data-model-tools-exact-toggle': '', onClick: () => { s.exact = !s.exact; render(); } }) : null,
             s.chain.length || s.picked !== null ? basic.button({ label: t('model.edit.finish'), icon: 'check', size: 'sm', variant: 'ghost', title: t('model.edit.finish.tip'), 'data-model-tools-finish': '', onClick: finish }) : null),
           list.length ? h('div', { class: 'dm-row-wrap' },
             basic.select(t('model.edit.storey'), list.map((x) => ({ value: x.name, label: x.name })), s.storey, (v) => { finish(); s.storey = v; render(); if (options.onStorey) options.onStorey(v); }, { inline: '', 'data-model-tools-storey': '' }),
             basic.select(t('model.edit.grid'), GRIDS.map((g) => ({ value: String(g), label: i18n.formatNumber(g) + ' m' })), String(s.grid), (v) => { s.grid = Number(v) || 0.1; }, { inline: '', 'data-model-tools-grid': '' }),
             s.tool === 'wall' ? num(t('model.edit.thickness'), s.thickness, { 'data-model-tools-thickness': '' }, (v) => { s.thickness = v; }) : null,
             s.tool === 'wall' ? num(t('model.edit.height'), s.height, { 'data-model-tools-height': '' }, (v) => { s.height = v; }) : null) : h('p', { class: 'dm-help dm-xs', text: t('model.edit.nostorey') }),
+          s.exact && (s.tool === 'wall' || (s.tool === 'move' && s.picked !== null)) ? exactRow() : null,
           h('p', { class: 'dm-help dm-xs', 'data-model-tools-hint': s.tool || 'none', text: t(hint) }),
           s.tool === 'wall' || s.tool === 'move' ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-snap': s.snapped, text: s.snapped ? t('model.edit.snap.' + s.snapped) : '' }) : null,
           s.error ? h('p', { class: 'dm-error dm-small', 'data-model-tools-error': '', text: s.error }) : null);

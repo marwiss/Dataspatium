@@ -1125,6 +1125,10 @@ Ett klick fäster mot punkter som redan satts ut och mot hörn på elementet und
 läge och vridning ur modellen; en modell som importerats före den här versionen får punkterna på våningens höjd utan förskjutning tills
 den importeras igen. Förhandsvisningen kräver appens Python, som för AI:ns ändringar.
 
+*Exakt inmatning* bland verktygen ger nästa punkt med siffror i stället för ett klick, för *Vägg* och, när elementet är valt, för
+*Flytta*: X och Y i meter i våningens plan (*Lägg till punkten*), eller längd och vinkel från förra punkten, moturs från våningens
+X-axel (*Från förra punkten*). Enter i ett fält gör detsamma som knappen bredvid, och decimalkomma går bra.
+
 ### Våningen i plan
 
 *Vy* i modellens verktygsrad visar modellen i 3D eller en våning i plan. Planen visar väggarnas axlar och elementens konturer i

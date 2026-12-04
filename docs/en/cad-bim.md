@@ -1163,6 +1163,10 @@ A click snaps to points already placed and to corners of the element under the p
 storey's place and rotation from the model; a model imported before this version gets its points at the storey's height without an offset
 until it is imported again. The preview needs the app's Python, as for the AI's changes.
 
+*Exact input* among the tools gives the next point as numbers instead of a click, for *Wall* and, once the element is chosen, for
+*Move*: X and Y in metres in the storey's plane (*Add the point*), or a length and an angle from the last point, counter-clockwise from
+the storey's X axis (*From the last point*). Enter in a field does the same as the button beside it, and a decimal comma is fine.
+
 ### The storey in plan
 
 *View* in the model's toolbar shows the model in 3D or a storey in plan. The plan shows the walls' axes and the elements' outlines in
