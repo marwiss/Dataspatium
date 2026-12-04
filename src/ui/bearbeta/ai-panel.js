@@ -563,6 +563,26 @@
               onclick: () => overlays.dialog.open({ title: t('ai.picture.title'), size: 'lg', body: h('div', { class: 'dm-photos-preview' }, h('img', { src, alt })), actions: [{ label: t('common.close'), value: true, primary: true }] }) },
             h('img', { src, alt })) : null);
         }
+        /**
+         * What a step did in IFC, from the preview's report (ifc-model-ops's step_log: the rooted classes and the resources it made,
+         * and the elements it created, changed and deleted), folded under the step; null without a record. Paragraphs, not list
+         * items, so that the steps' list stays one item per step.
+         * @param {any} rec @param {string} [label]
+         */
+        function ifcOf(rec, label) {
+          if (!rec || typeof rec !== 'object') return null;
+          const pairs = (x) => (Array.isArray(x) ? x.filter((p) => Array.isArray(p) && p.length === 2) : []);
+          const made = pairs(rec.made); const resources = pairs(rec.resources);
+          const list = (x) => x.map(([c, n]) => `${c} × ${i18n.formatNumber(Number(n) || 0)}`).join(', ');
+          const count = (x) => i18n.formatNumber(Array.isArray(x) ? x.length : 0);
+          return h('details', { class: 'dm-more', 'data-ai-step-ifc': String(Number(rec.step) || 0) },
+            h('summary', { class: 'dm-xs', text: label || t('changes.ifc', { classes: made.slice(0, 3).map((p) => String(p[0])).join(', ') || t('changes.ifc.nothing') }) }),
+            h('div', { class: 'dm-stack-sm' },
+              made.length ? h('p', { class: 'dm-xs', text: t('changes.ifc.made', { list: list(made) }) }) : null,
+              resources.length ? h('p', { class: 'dm-help dm-xs', text: t('changes.ifc.resources', { list: list(resources) }) }) : null,
+              Number(rec.more) > 0 ? h('p', { class: 'dm-help dm-xs', text: t('changes.ifc.more', { n: i18n.formatNumber(Number(rec.more)) }) }) : null,
+              h('p', { class: 'dm-help dm-xs', text: t('changes.ifc.elements', { created: count(rec.created), changed: count(rec.changed), deleted: count(rec.deleted) }) })));
+        }
         let stepsEl = null;
         function renderSteps() { if (stepsEl) replace(stepsEl, s.steps.length ? h('ol', { class: 'dm-list dm-xs', 'data-ai-steps': '' }, s.steps.map(stepLine)) : null); }
         function renderChanges() {
@@ -577,11 +597,17 @@
           const ruleWarnings = report && report.rules ? Number(report.rules.warnings) || 0 : 0;
           const ids = report && report.ids;
           const apart = !!options.changesApart;
+          // What each step did in IFC (phase 3 g): the preview's records by step number, step 0 the work after the steps.
+          const records = report && Array.isArray(report.steps) ? report.steps.filter((r) => r && typeof r === 'object') : [];
+          const byStep = new Map(records.filter((r) => Number(r.step) > 0).map((r) => [Number(r.step), r]));
+          const after = records.filter((r) => Number(r.step) === 0).pop();
           return h('div', { class: 'dm-stack-sm', 'data-ai-changeset': '' },
             h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow', text: t(apart ? 'changes.title' : 'ai.change.title') }), h('span', { class: 'dm-help dm-xs', 'data-ai-change-count': '', text: t('ai.change.steps', { n: i18n.formatNumber(cs.ops.length) }) })),
             apart ? h('p', { class: 'dm-help dm-xs', text: t('changes.hint') }) : null,
             apart && s.error && s.errorAt === 'changes' ? h('p', { class: 'dm-error', 'data-changes-error': '', text: s.error }) : null,
-            cs.ops.length ? h('ol', { class: 'dm-list dm-xs', 'data-ai-changes': '' }, cs.ops.map((op) => h('li', { class: op.tool === 'delete_elements' ? 'dm-small dm-error' : 'dm-small', text: writeTools.describe(op) }))) : h('p', { class: 'dm-help dm-xs', text: t('ai.change.empty') }),
+            cs.ops.length ? h('ol', { class: 'dm-list dm-xs', 'data-ai-changes': '' }, cs.ops.map((op, i) => h('li', { class: op.tool === 'delete_elements' ? 'dm-small dm-error' : 'dm-small' },
+              h('span', { text: writeTools.describe(op) }), ifcOf(byStep.get(i + 1))))) : h('p', { class: 'dm-help dm-xs', text: t('ai.change.empty') }),
+            cs.ops.length && after ? ifcOf(after, t('changes.ifc.after')) : null,
             report ? h('div', { class: 'dm-stack-sm', 'data-ai-report': '' },
               h('p', { class: 'dm-small', text: t('ai.change.report', { created: i18n.formatNumber((report.created || []).length), changed: i18n.formatNumber((report.changed || []).length), deleted: i18n.formatNumber((report.deleted || []).length) }) }),
               h('p', { class: errors ? 'dm-error dm-small' : 'dm-help dm-xs', 'data-ai-findings': String(errors), text: errors ? t('ai.change.findings', { n: i18n.formatNumber(errors) }) : t('ai.change.findings.none') }),

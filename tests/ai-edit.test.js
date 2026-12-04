@@ -278,6 +278,12 @@
     assert.deepEqual((res.report.notes || []).filter((n) => !String(n).startsWith('GRF003')), [], 'nothing left out (the note that the model has no CRS yet, GRF003, aside)');
     assert.deepEqual((res.report.created || []).map((e) => [e.ref, e.ifc_class, e.name]), [['new-1', 'IfcWallType', 'YV2']], 'only the new type is created');
     assert.deepEqual(res.report.deleted || [], [], 'nothing is deleted');
+    // What each step did in IFC (phase 3 g): a record per step and one for the work after them (step 0).
+    const recs = res.report.steps || [];
+    assert.deepEqual(recs.map((r) => [r.step, r.tool]), steps.map(([name], i) => [i + 1, name]).concat([[0, null]]), 'a record per step, and step 0 after them');
+    const classes = (r, key) => (r[key] || []).map((p) => p[0]);
+    assert.ok(classes(recs[0], 'made').includes('IfcWallType') && classes(recs[0], 'resources').includes('IfcMaterialLayerSet') && recs[0].created.length === 1, 'define_type makes the type and its layer set: ' + JSON.stringify(recs[0]));
+    assert.ok(classes(recs[2], 'made').includes('IfcRelDefinesByType') && classes(recs[2], 'resources').includes('IfcMaterialLayerSetUsage') && !recs[2].created.length && recs[2].changed.length >= 1, 'the new type assigned with IfcRelDefinesByType, its layers used: ' + JSON.stringify(recs[2]));
     const changed = new Set((res.report.changed || []).map((e) => e.guid));
     for (const key of ['IfcWall Mitt', 'IfcWall Öst', 'IfcWall Syd', 'IfcWall Norr', 'IfcDoor Dörr', 'IfcWindow Fönster', 'IfcSlab Bjälklag', 'IfcRoof Tak', 'IfcSlab Tak 1', 'IfcSlab Tak 2']) assert.ok(changed.has(guid[key]), key + ' is changed, by its GlobalId');
     const f = await factsOf(res.bytes, FACTS);

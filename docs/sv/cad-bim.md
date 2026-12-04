@@ -1032,6 +1032,10 @@ skriver appen inte.
 
 *Förhandsvisa* kör ändringssetet på en kopia av modellen med IfcOpenShell i appens Python (komponenterna hämtas efter samtycke första
 gången), ritar resultatet i 3D med nytt grönt och ändrat gult, och visar vad som skapas, ändras och raderas samt schemakontrollens fynd.
+Under varje steg visar *I IFC* vad steget gjorde i filen: de objekt, typer, relationer och egenskapsuppsättningar det skapade (till
+exempel `IfcWall`, `IfcRelContainedInSpatialStructure` och `IfcRelDefinesByType`), geometrin, placeringarna och värdena under dem, och
+hur många element det skapade, ändrade och tog bort. Under listan visar *Efter stegen i IFC* det som kärnan gör sist: väggskarvar,
+mängder, rumsgränser och egenskaper. Så syns det att modellen skrivs på standardens sätt.
 *Godkänn* gör ändringarna till receptsteget *AI-ändring*: modellen får en ny version i arbetsytan, tabellerna byggs om, och steget kan
 ångras exakt. Steget bär proveniensen (leverantör, modell och frågorna). Ett ändringsset med schemafel kan inte godkännas, raderingar
 bekräftas en gång till, och *Avvisa* kastar ändringssetet utan att röra modellen. AI:n kan aldrig spara eller publicera: det gör du med

@@ -1066,7 +1066,11 @@ write second-level boundaries (for energy calculations).
 
 *Preview* runs the change set on a copy of the model with IfcOpenShell in the app's Python (the components are fetched after consent the
 first time), draws the result in 3D with new elements green and changed ones yellow, and shows what is created, changed and deleted
-together with the schema check's findings. *Approve* makes the changes the recipe step *AI change*: the model gets a new version in the
+together with the schema check's findings. Under each step, *In IFC* shows what the step did in the file: the objects, types,
+relationships and property sets it created (for example `IfcWall`, `IfcRelContainedInSpatialStructure` and `IfcRelDefinesByType`), the
+geometry, placements and values under them, and how many elements it created, changed and deleted. Under the list, *After the steps in
+IFC* shows what the core does last: wall joins, quantities, space boundaries and properties. So you can see that the model is written
+the standard's way. *Approve* makes the changes the recipe step *AI change*: the model gets a new version in the
 workspace, the tables are rebuilt, and the step can be undone exactly. The step carries the provenance (provider, model and the
 questions). A change set with schema errors cannot be approved, deletions are confirmed once more, and *Reject* drops the change set
 without touching the model. The AI can never save or publish: you do that with the buttons. Each change set has its own random id,

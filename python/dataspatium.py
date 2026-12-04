@@ -2552,7 +2552,9 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     relationships (new against the base, counted as errors), counts for the log, the changes of
     existing instances in Dataregium's proposal form (`proposal`), `notes` about what an operation could not do in the
     file's schema (the map conversion in IFC2X3), and the candidate's `topology` (_ifc_topology) on the storeys of the walls the
-    change set created, changed or deleted, or {"error"} when it could not be computed.
+    change set created, changed or deleted, or {"error"} when it could not be computed, and `steps`: what each step, and the work
+    after the steps (step 0), did in IFC (ifc-model-ops's step_log: the classes it made, and the elements it created, changed and
+    deleted).
 
     Also `rules`, buildingSMART's rules on what the change set made or changed (_ifc_rules_new: the new findings carry their rule
     among the findings, errors counted and warnings apart). options_json (optional): {"express": true} runs the schema's EXPRESS rules
@@ -2606,7 +2608,7 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
         extra["ids"] = _ifc_ids_brief(model, opts["ids"])
     return json.dumps(dict({"elements": len(model.by_type("IfcElement")), "entities": len(list(model)), "file": file_name, "operations": len(ops),
                             "created": cs.created, "changed": list(cs.changed.values()), "deleted": cs.deleted, "findings": findings, "errors": errors,
-                            "proposal": proposal, "notes": cs.notes, "topology": topology}, **extra),
+                            "proposal": proposal, "notes": cs.notes, "topology": topology, "steps": cs.step_log}, **extra),
                       ensure_ascii=False, default=str)
 
 

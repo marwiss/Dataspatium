@@ -147,13 +147,18 @@
     return 'ok';
   }, 20000);
 
+  /** What the wheel's steps did in IFC (ifc-model-ops's step_log), as a preview reports it: no record for the third step. */
+  const STEP_LOG = [
+    { step: 1, tool: 'create_storeys_and_grid', made: [['IfcBuildingStorey', 1], ['IfcGrid', 1]], resources: [['IfcLocalPlacement', 2]], more: 0, instances: 4, created: [101], changed: [], deleted: [] },
+    { step: 2, tool: 'create_wall', made: [['IfcWall', 1], ['IfcRelContainedInSpatialStructure', 1]], resources: [['IfcExtrudedAreaSolid', 1], ['<b>x</b>', 1]], more: 3, instances: 8, created: [102], changed: [], deleted: [] },
+    { step: 0, tool: null, made: [['IfcRelConnectsPathElements', 1]], resources: [], more: 0, instances: 1, created: [], changed: [102], deleted: [] }];
   test('ai change: the panel previews the candidate in 3D, approves it as a recipe step with provenance, undo restores the file exactly, and schema errors block approval', async (assert) => {
     const engine = (await datasets.ensureOpen(ds.id)).engine;
     const wallId = Number((await engine.exec("select id from data where namn = 'Vägg 1.1'"))[0].values[0][0]);
     const changed = new TextEncoder().encode(fixtures.ifcText({ walls: 2 }).replace("'Vägg 1.1'", "'Vägg AI'"));
     const real = bridge.runIfcChangeset;
     const calls = []; const changesetIds = [];
-    bridge.runIfcChangeset = async (changes, _bytes, opts) => { calls.push(changes); changesetIds.push(opts && opts.changesetId); return { bytes: changed, info: { elements: 6, entities: 1, file: 'testhus.ifc', operations: changes.length, created: [], changed: [{ id: wallId, ifc_class: 'IfcWall', name: 'Vägg AI' }], deleted: [], findings: [], errors: 0 }, log: [] }; };
+    bridge.runIfcChangeset = async (changes, _bytes, opts) => { calls.push(changes); changesetIds.push(opts && opts.changesetId); return { bytes: changed, info: { elements: 6, entities: 1, file: 'testhus.ifc', operations: changes.length, created: [], changed: [{ id: wallId, ifc_class: 'IfcWall', name: 'Vägg AI' }], deleted: [], findings: [], errors: 0, steps: STEP_LOG }, log: [] }; };
     const previews = [];
     const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: () => {} } }, { datasetId: ds.id, preview: (p) => { previews.push(p); } });
     document.body.appendChild(panel.el);
@@ -171,6 +176,14 @@
       assert.ok(previews[0] && previews[0].bytes === changed && previews[0].colors.length === 1 && previews[0].colors[0].ids[0] === wallId, 'the candidate drawn with the changed wall coloured');
       assert.ok(panel.el.querySelector('[data-ai-report]'), 'the report shown'); assert.equal(panel.el.querySelector('[data-ai-findings]').getAttribute('data-ai-findings'), '0');
       assert.ok(!(/** @type {any} */ (panel.el.querySelector('[data-ai-approve]')).disabled), 'approval possible');
+      // What each step did in IFC (phase 3 g): folded under its step, and the work after the steps under the list.
+      const ifc = panel.el.querySelectorAll('[data-ai-changes] [data-ai-step-ifc]');
+      assert.deepEqual(Array.from(ifc).map((d) => d.getAttribute('data-ai-step-ifc')), ['1', '2'], 'under the steps that have a record');
+      assert.equal(panel.el.querySelectorAll('[data-ai-changes] li').length, 3, 'still one item per step');
+      assert.ok(ifc[1].querySelector('summary').textContent.includes('IfcWall, IfcRelContainedInSpatialStructure'), 'the summary names what the step made: ' + ifc[1].textContent);
+      assert.ok(ifc[1].textContent.includes('IfcExtrudedAreaSolid × 1') && ifc[1].textContent.includes('<b>x</b> × 1') && !ifc[1].querySelector('b'), 'the resources as text, never as markup');
+      const afterSteps = panel.el.querySelector('[data-ai-changeset] > [data-ai-step-ifc="0"]');
+      assert.ok(afterSteps && afterSteps.textContent.includes('IfcRelConnectsPathElements × 1'), 'the work after the steps under the list');
       const before = new TextDecoder().decode((await model.original(ds.id)).bytes);
       const changesetId = panel.state.changeset.id;
       await panel.approve();
