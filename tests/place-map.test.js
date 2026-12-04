@@ -105,9 +105,13 @@
       assert.ok(near(args.latitude, ll[1], 1e-7) && near(args.longitude, ll[0], 1e-7), 'the site\'s latitude and longitude at the origin');
       assert.equal(closed, 1, 'closed when the step is in');
       // The bearing of project north sets the rotation; a fit gives the origin and the rotation.
-      const p2 = D.require('ui/bearbeta/place-map').create({ datasetId: 'x', text: async () => MAPPED, bounds: () => null, add: (n, a) => { added.push([n, a]); return { ok: true }; }, onDone: () => {}, tileFactory: () => { throw new Error('no tiles'); } });
+      const p2 = D.require('ui/bearbeta/place-map').create({ datasetId: 'x', text: async () => MAPPED, bounds: () => null, add: (n, a) => { added.push([n, a]); return { ok: true }; }, onDone: () => {}, tileFactory: () => { throw new Error('no tiles'); }, datasets: () => [] });
       mount.appendChild(p2.el);
       await waitFor(() => !p2.state.loading, 5000, 'the second panel');
+      // The place's basis at the origin: no plan in the workspace is unknown, never no plan (PLAN 25 step 8 P1 a).
+      const basis = await waitFor(() => p2.el.querySelector('[data-plan-basis-is]'), 5000, 'the basis');
+      assert.ok(basis.getAttribute('data-plan-basis-is') === 'okand' && p2.el.querySelector('[data-plan-basis-confirm]') && p2.el.querySelector('[data-plan-basis]').textContent.includes('154'), 'unknown, with the confirmation offered: ' + p2.el.querySelector('[data-plan-basis]').textContent);
+      assert.ok(!panel.el.querySelector('[data-plan-basis]'), 'none without the workspace datasets');
       assert.ok(p2.state.crs === '3006' && p2.state.values.eastings === '154000' && near(Number(p2.state.values.rotation), 30), 'the place the model has');
       assert.ok(p2.el.querySelector('[data-place-map-check="scale.grid"]') && p2.el.querySelector('[data-place-map-north]').textContent.includes('330'), 'the grid factor, and project north 330° from grid north');
       const bearing = /** @type {any} */ (p2.el.querySelector('[data-place-map-field="bearing"]'));

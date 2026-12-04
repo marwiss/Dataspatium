@@ -4,7 +4,9 @@
  * Tests for a building checked against a detailed plan (data/plan-check, ui/kinds/plan-check-card, F169 d): the model's place from
  * IfcMapConversion or IfcSite, the building area per SS 21054 as far as the model allows (F170 b), and the checks of placement (kvartersmark, allmän plats, prickmark,
  * outside the plan), height (over the ground, over the zero plane) and building area, passing and failing; then a small IFC model
- * with a map conversion checked in Kontrollera's card and shown in the plan's 3D view. Own test data only; nothing is fetched.
+ * with a map conversion checked in Kontrollera's card and shown in the plan's 3D view. The place's basis (data/plan-basis, PLAN 25
+ * step 8 P1 a): detaljplan, områdesbestämmelser, ingen plan and okänt, the plans that do not apply, the comprehensive plan as
+ * guidance, and the person's confirmation of no plan kept in the model's dataset. Own test data only; nothing is fetched.
  */
 (function () {
   'use strict';
@@ -182,6 +184,68 @@
     return 'ok';
   }, 30000);
 
+  test('plan basis: a detailed plan, area regulations, no plan as confirmed and unknown, with the plans that do not apply and the comprehensive plan as guidance (P1 a)', (assert) => {
+    const pb = D.require('data/plan-basis');
+    const full = (rows) => rows.map((o) => Object.assign({ objekttyp: '', geometri: '' }, o));
+    const source = { connectorName: 'Provkälla', fetchedAt: '2026-12-01T10:00:00Z' };
+    const dp = pb.planFrom({ id: 'dp1', name: 'Provplan', plan: { slag: 'detaljplan', beteckning: 'DP-1', namn: 'Provplan', status: 'Laga kraft', datumLagakraft: '2020-05-01' }, source }, ROWS());
+    const old = pb.planFrom({ id: 'dp0', name: 'Gamla planen', plan: { slag: 'detaljplan', namn: 'Gamla planen', status: 'Upphävd', datumLagakraft: '1975-01-01' } }, full([{ objekttyp: 'planomrade', geometri: rect(0, 0, 100, 100) }]));
+    const ob = pb.planFrom({ id: 'ob1', name: 'Provbestämmelser', plan: { slag: 'detaljplan', typ: 'Områdesbestämmelser', namn: 'Provbestämmelser' }, createdAt: '2026-11-30T08:00:00Z' }, full([{ objekttyp: 'planomrade', geometri: rect(200, 0, 300, 100) }]));
+    const op = pb.planFrom({ id: 'op1', name: 'Provöversiktsplan', plan: { slag: 'oversiktsplan', namn: 'Provöversiktsplan' } },
+      full([{ tema: 'Mark- och vattenanvändning', namn: 'Bostäder', geometri: rect(-500, -500, 150, 500) }, { tema: 'Plangeometri', namn: 'Hela kommunen', geometri: rect(-1000, -1000, 1000, 1000) }]));
+    assert.deepEqual([dp.slag, old.slag, ob.slag, op.slag, op.areas.length], ['detaljplan', 'detaljplan', 'omradesbestammelser', 'oversiktsplan', 1], 'the kinds, and the comprehensive plan\'s outline is no guidance');
+    const plans = [old, dp, ob, op];
+    const at = (x, y, confirmed) => pb.basisAt({ e: E0 + x, n: N0 + y }, plans, confirmed);
+    const inPlan = at(10, 10);
+    assert.deepEqual([inPlan.basis, inPlan.plans.map((p) => p.id), inPlan.gone.map((p) => p.id), inPlan.held], ['detaljplan', ['dp1'], ['dp0'], 3], 'in the plan that applies; the repealed one told apart');
+    const p = inPlan.plans[0];
+    assert.deepEqual([p.beteckning, p.status, p.datum, p.from, p.got, p.areas], ['DP-1', 'Laga kraft', '2020-05-01', 'Provkälla', '2026-12-01', undefined], 'its designation, status, date and source, without its areas');
+    assert.deepEqual(inPlan.overview, [{ plan: 'Provöversiktsplan', tema: 'Mark- och vattenanvändning', namn: 'Bostäder', precisering: '' }], 'the comprehensive plan as guidance');
+    const regulated = at(250, 50);
+    assert.deepEqual([regulated.basis, regulated.plans.map((x) => x.id), regulated.overview.length, regulated.plans[0].got], ['omradesbestammelser', ['ob1'], 0, '2026-11-30'], 'area regulations where no detailed plan holds the place');
+    assert.deepEqual([at(400, 50).basis, at(400, 50).held], ['okand', 3], 'no plan of the workspace here is unknown, not no plan');
+    const confirmed = { date: '2026-12-04', e: E0 + 400, n: N0 + 50 };
+    assert.deepEqual([at(400, 50, confirmed).basis, at(450, 80, confirmed).basis, at(600, 50, confirmed).basis], ['ingen', 'ingen', 'okand'], 'the confirmation holds within 100 m of its place');
+    assert.equal(at(10, 10, Object.assign({}, confirmed, { e: E0 + 10, n: N0 + 10 })).basis, 'detaljplan', 'a plan of the workspace goes before a confirmation');
+    assert.deepEqual([pb.basisAt({ e: E0, n: N0 }, []).basis, pb.basisAt({ e: E0, n: N0 }, []).held], ['okand', 0], 'no plans at all');
+    assert.ok(pb.isRegulation({ typ: '', namn: 'Områdesbestämmelser för Provbyn' }) && !pb.isRegulation({ typ: 'Detaljplan', namn: 'Provplan' }), 'area regulations by their type or name');
+    return 'ok';
+  });
+
+  test('plan basis: the view offers to fetch plans or confirm that the municipality says there is none, keeps the confirmation in the model\'s dataset and takes it back (P1 a)', async (assert) => {
+    const datasets = D.require('data/datasets');
+    const pb = D.require('data/plan-basis');
+    const t = D.require('ui/i18n').t;
+    const meta = await D.require('io/import').run(D.require('tests/fixtures/ifc').ifcFile({ walls: 1 }), { format: 'model' }, null, 'Utan plan');
+    const mount = document.createElement('div'); document.body.appendChild(mount);
+    try {
+      let fetched = 0;
+      const view = D.require('ui/kinds/plan-basis-view').create({ modelId: meta.id, datasets: () => [], onFetch: () => { fetched++; } });
+      mount.appendChild(view.el);
+      await view.update(null);
+      assert.ok(view.el.querySelector('[data-plan-basis-noplace]'), 'a model not on the map is told so');
+      await view.update({ e: E0 + 400, n: N0 + 50 }, 'extent');
+      assert.equal(view.el.querySelector('[data-plan-basis-is]').getAttribute('data-plan-basis-is'), 'okand');
+      assert.ok(view.el.textContent.includes(t('planbasis.okand.none')), 'no plan in the workspace');
+      /** @type {any} */ (view.el.querySelector('[data-plan-basis-fetch] button') || view.el.querySelector('[data-plan-basis-fetch]')).click();
+      assert.equal(fetched, 1, 'Hämta planer opens where plans are fetched');
+      /** @type {any} */ (view.el.querySelector('[data-plan-basis-confirm] button') || view.el.querySelector('[data-plan-basis-confirm]')).click();
+      await waitFor(() => view.el.querySelector('[data-plan-basis-is="ingen"]'), 5000, 'no plan');
+      const kept = await pb.confirmationOf(meta.id);
+      assert.ok(kept && /^\d{4}-\d{2}-\d{2}$/.test(kept.date) && Math.abs(kept.e - (E0 + 400)) < 0.1, 'kept with its date and place: ' + JSON.stringify(kept));
+      assert.ok(view.el.textContent.includes(kept.date), 'and told with its date');
+      datasets.close(meta.id);
+      assert.ok(await pb.confirmationOf(meta.id), 'still there when the dataset is opened again');
+      /** @type {any} */ (view.el.querySelector('[data-plan-basis-withdraw] button') || view.el.querySelector('[data-plan-basis-withdraw]')).click();
+      await waitFor(() => view.el.querySelector('[data-plan-basis-is="okand"]'), 5000, 'unknown again');
+      assert.equal(await pb.confirmationOf(meta.id), null, 'taken back');
+    } finally {
+      mount.remove();
+      await datasets.remove(meta.id).catch(() => {});
+    }
+    return 'ok';
+  }, 60000);
+
   test('plan check: an IFC model with a map conversion checked in Kontrollera\'s card against a plan of the workspace, and shown on the plan in 3D', async (assert) => {
     const datasets = D.require('data/datasets');
     const dsFiles = D.require('data/dataset-files');
@@ -206,6 +270,10 @@
       shell.store.set({ selectedId: meta.id });
       shell.activate('kontrollera');
       const card = await waitFor(() => root.querySelector('[data-card="plan-check"]'), 20000, 'the card');
+      // The place's basis at the model's origin: the plan of the workspace that holds it, chosen (P1 a).
+      const basis = await waitFor(() => card.querySelector('[data-plan-basis-is]'), 20000, 'the basis');
+      assert.ok(basis.getAttribute('data-plan-basis-is') === 'detaljplan' && card.querySelector(`[data-plan-basis-plan="${p.id}"]`), 'in the plan: ' + card.querySelector('[data-plan-basis]').textContent);
+      await waitFor(() => /** @type {any} */ (card.querySelector('[data-plancheck-plan]')).value === p.id, 5000, 'the plan chosen');
       const sel = /** @type {any} */ (card.querySelector('[data-plancheck-plan]'));
       sel.value = p.id; sel.dispatchEvent(new Event('change'));
       /** @type {any} */ (root.querySelector('[data-card="plan-check"] [data-plancheck-run] button')).click();
@@ -216,6 +284,7 @@
       assert.equal(result.getAttribute('data-plancheck-result'), 'ok');
       assert.ok(result.textContent.includes(D.require('ui/i18n').t('plancheck.storeys')), 'the building area per storey (F170 c)');
       assert.ok(root.querySelector('[data-plancheck-assumption]'), 'the ground assumed from the model, said so');
+      assert.ok(card.querySelector('[data-plan-basis]').textContent.includes(D.require('ui/i18n').t('planbasis.at.building', { e: '', n: '' }).slice(0, 12)), 'the basis at the middle of the building after the check');
       const check = shell.store.get().planCheck;
       assert.ok(check && check.planId === p.id && check.height > 5 && check.height < 6.5 && check.ring.length >= 4 && !check.failed, 'the building kept for the 3D view: ' + JSON.stringify(check && { h: check.height, n: check.ring.length }));
       // Visa i planen: the plan map at the provision's area; Visa i 3D: the plan in 3D with the building on it.

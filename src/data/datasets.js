@@ -5,7 +5,8 @@
  * IndexedDB. Each file has four tables:
  *   data       the rows, one column per dataset column
  *   _columns   position, name, type, label, format, source_name
- *   _meta      key/value: id, name, description, createdAt, updatedAt, rowCount, columnCount, source, importOptions
+ *   _meta      key/value: id, name, description, createdAt, updatedAt, rowCount, columnCount, source, importOptions, placeBasis (a model's
+ *              confirmation that its place has no plan, data/plan-basis)
  *   _log       ts, action, details (JSON) – the operations log that later becomes "recept"
  * The same file is what R reads through RSQLite, so the schema is the contract between JS and R.
  */
@@ -16,7 +17,7 @@
     /** @type {Map<string, {engine: any, meta: any, columns: any[]}>} */
     const openHandles = new Map();
     const listeners = new Set();
-    const META_KEYS = ['id', 'name', 'shortName', 'description', 'createdAt', 'updatedAt', 'rowCount', 'columnCount', 'source', 'importOptions', 'rules', 'folder', 'tags', 'kind'];
+    const META_KEYS = ['id', 'name', 'shortName', 'description', 'createdAt', 'updatedAt', 'rowCount', 'columnCount', 'source', 'importOptions', 'rules', 'folder', 'tags', 'kind', 'placeBasis'];
     /** Metadata of the dataset kinds (set by their importers), restored with the file on undo and version restore. */
     const KIND_META_KEYS = ['graph', 'plan', 'documents', 'images', 'model', 'models', 'field', 'facets', 'dcat', 'raster', 'layers', 'ids'];
     /** Kinds of datasets: what the file holds and which views apply (data/kinds says what each one is). */
@@ -144,7 +145,7 @@
     function rowsToMeta(rows) {
       const meta = {};
       for (const [k, v] of rows) {
-        if (k === 'rowCount' || k === 'columnCount' || k === 'source' || k === 'importOptions' || k === 'rules' || k === 'tags' || KIND_META_KEYS.includes(k)) { try { meta[k] = JSON.parse(v); } catch (_e) { meta[k] = v; } }
+        if (k === 'rowCount' || k === 'columnCount' || k === 'source' || k === 'importOptions' || k === 'rules' || k === 'tags' || k === 'placeBasis' || KIND_META_KEYS.includes(k)) { try { meta[k] = JSON.parse(v); } catch (_e) { meta[k] = v; } }
         else meta[k] = v;
       }
       return meta;

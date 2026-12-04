@@ -205,7 +205,8 @@ Begränsningar i det här steget:
 
 ### Pröva en byggnad mot planen
 
-I Kontrollera har en IFC-modell kortet **Pröva mot detaljplanen**. Välj en detaljplan i arbetsytan och tryck på *Pröva*:
+I Kontrollera har en IFC-modell kortet **Pröva mot detaljplanen**. Överst visar kortet platsens prövningsgrund (se nedan). Välj en
+detaljplan i arbetsytan och tryck på *Pröva*:
 
 - **Placeringen** läses ur modellens georeferens: IfcMapConversion (östlig och nordlig koordinat, riktning, skala och höjd i ett
   SWEREF 99-system) eller annars IfcSite (latitud, longitud och höjd, med modellens norr). En modell utan georeferens kan inte prövas,
@@ -241,6 +242,32 @@ Prövningarna, var och en *Går igenom*, *Går inte igenom* eller *Okänt*, med 
 
 En andel under en procent av byggnadsarean räknas som att byggnaden bara nuddar gränsen. *Visa i 3D* öppnar planen i 3D med
 byggnaden som det konvexa höljet av sin byggnadsarea upphöjt till sin höjd, grå när allt går igenom och röd när någon prövning inte gör det.
+
+#### Platsens prövningsgrund
+
+Överst i kortet står platsens **prövningsgrund**, alltså vad som gäller på platsen och därmed vad byggnaden kan prövas mot. Den
+läses ur planerna i arbetsytan, vid modellens origo när kortet öppnas och vid byggnadens mitt efter en prövning. Inget hämtas.
+
+- **Detaljplan:** en detaljplan i arbetsytan täcker platsen. Planens bestämmelser är bindande. Den nyaste planen som gäller väljs
+  för prövningen tills du själv väljer en plan.
+- **Områdesbestämmelser:** områdesbestämmelser i arbetsytan täcker platsen, men ingen detaljplan gör det. De är bindande i det de
+  reglerar. I övrigt prövar byggnadsnämnden om platsen är lämplig (2 och 8 kap. PBL).
+- **Ingen plan:** du har bekräftat att kommunen säger att platsen saknar både detaljplan och områdesbestämmelser. Byggnadsnämnden
+  prövar då om platsen är lämplig. Översiktsplanen och kartlagren är underlag för den bedömningen, inte gränser.
+- **Okänt:** ingen plan i arbetsytan täcker platsen. Det betyder inte att platsen saknar plan, eftersom Lantmäteriets
+  geodataplattform bara har de planer som kommunerna har levererat. *Hämta planer* öppnar Inhämta. *Ingen plan enligt kommunen*
+  bekräftar att kommunen har sagt att det inte finns någon plan.
+
+Bekräftelsen sparas med dagens datum i modellens datamängd och gäller inom 100 m från platsen där den gavs. *Ta tillbaka
+bekräftelsen* tar bort den. En plan i arbetsytan som täcker platsen går alltid före en bekräftelse.
+
+Varje plan visas med namn och beteckning, status och datum (laga kraft, annars antagande), och med källan och dagen den kom till
+arbetsytan. Planer som är upphävda, ersatta eller ännu inte antagna (samråd, granskning) gäller inte. De nämns men väljs inte.
+Områdesbestämmelser känns igen på planens typ eller namn. Ett område i en översiktsplan som täcker platsen visas med tema och namn,
+som vägledning: översiktsplanen är inte bindande.
+
+Samma prövningsgrund står i *Placera på kartan*, vid mitten av modellen som den är placerad (se
+[cad-bim.md](cad-bim.md#placera-på-kartan)).
 
 ## En digital översiktsplan: lager, ställningstaganden och filer
 

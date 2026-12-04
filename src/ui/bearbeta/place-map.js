@@ -7,12 +7,14 @@
  * how far grid north is from true north. Inpassning finds the rotation and the origin from two or more points measured on the site
  * (data/georef `fit`, the scale held at 1), with each point's residual. The checks of the georeference the model has (data/georef
  * `checks`) stand at the top. The model's extent is drawn on the map at the place given. Nothing is fetched until the person
- * chooses a background map and gives the consent for background maps (ui/viz/basemap-choice).
+ * chooses a background map and gives the consent for background maps (ui/viz/basemap-choice). Under the checks stands the place's
+ * basis (prövningsgrund, PLAN 25 step 8 P1 a, ui/kinds/plan-basis-view) at the middle of the model's extent as it is placed, from
+ * the workspace's plans, when the host gives them.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/place-map', ['ui/base', 'ui/basic', 'data/georef', 'data/geo', 'viz/ol-map', 'ui/viz/basemap-choice'], (base, basic, georef, geo, olMap, basemapChoice) => {
+  D.define('ui/bearbeta/place-map', ['ui/base', 'ui/basic', 'data/georef', 'data/geo', 'viz/ol-map', 'ui/viz/basemap-choice', 'ui/kinds/plan-basis-view'], (base, basic, georef, geo, olMap, basemapChoice, basisView) => {
     const { h, t, i18n, replace } = base;
     const HEIGHT = 260;
     /** Close enough to see a house. */
@@ -23,8 +25,9 @@
     const fmt = (v, digits = 3) => i18n.formatNumber(Number(v), { maximumFractionDigits: digits });
 
     /**
-     * @param {{datasetId: string, text: () => Promise<string>, bounds: () => ({min: number[], max: number[]}|null), add: (name: string, args: any) => any, onDone: (added: number) => void, tileFactory?: Function}} options
-     *   text: the model's STEP text (its start); bounds: the model's extent in its own metres; add: a step into Ändringar ({error} when refused)
+     * @param {{datasetId: string, text: () => Promise<string>, bounds: () => ({min: number[], max: number[]}|null), add: (name: string, args: any) => any, onDone: (added: number) => void, tileFactory?: Function, datasets?: () => any[], onFetch?: () => void}} options
+     *   text: the model's STEP text (its start); bounds: the model's extent in its own metres; add: a step into Ändringar ({error} when refused);
+     *   datasets: the workspace's datasets, for the place's basis (none without them); onFetch: open the place where plans are fetched
      * @returns {{el: HTMLElement, state: any, setOrigin: (e: number, n: number) => void, apply: () => Promise<number>, fitPoints: () => any, destroy: () => void}}
      */
     function create(options) {
@@ -33,6 +36,8 @@
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-place-map': '' });
       const mapEl = h('div', { 'aria-label': t('place.map'), 'data-place-map-view': '' });
       let handle = null; let marks = null; let seq = 0; let bounds = null;
+      const basis = options.datasets ? basisView.create({ modelId: options.datasetId, datasets: options.datasets, onFetch: options.onFetch }) : null;
+      let basisAt = '';
       const crsName = () => 'EPSG:' + s.crs;
       const num = (key) => numberOf(s.values[key]);
       const rotation = () => { const r = num('rotation'); return Number.isFinite(r) ? r : 0; };
@@ -60,6 +65,7 @@
         } catch (err) { s.error = String((err && err.message) || err); }
         s.loading = false;
         render();
+        placeBasis();
         draw();
       }
 
@@ -68,8 +74,23 @@
         s.values.eastings = String(Math.round(e * 1000) / 1000); s.values.northings = String(Math.round(n * 1000) / 1000);
         render(); mark();
       }
+      /** The place's basis at the middle of the model's extent (its origin without one), in SWEREF 99 TM, when the place has moved. */
+      function placeBasis() {
+        if (!basis) return;
+        const p = place();
+        const x = bounds ? (bounds.min[0] + bounds.max[0]) / 2 : 0; const y = bounds ? (bounds.min[1] + bounds.max[1]) / 2 : 0;
+        const m = p ? georef.toMap(p, x, y) : null;
+        const ll = m ? georef.lonLatOf(crsName(), m[0], m[1]) : null;
+        const tm = ll ? geo.wgs84ToSweref(ll[0], ll[1]) : null;
+        const at = tm && Number.isFinite(tm[0]) && Number.isFinite(tm[1]) ? { e: tm[0], n: tm[1] } : null;
+        const key = at ? `${Math.round(at.e)},${Math.round(at.n)}` : 'none';
+        if (key === basisAt) return;
+        basisAt = key;
+        basis.update(at, bounds ? 'extent' : 'origin');
+      }
       /** The model's extent and its origin on the map, at the place given. */
       function mark() {
+        placeBasis();
         if (!handle) return;
         if (marks) { marks.remove(); marks = null; }
         const p = place();
@@ -205,6 +226,7 @@
         replace(el,
           h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: t('place.title') }), h('span', { class: 'dm-help dm-xs', 'data-place-map-level': String(s.level), text: 'LoGeoRef ' + s.level })),
           h('ul', { class: 'dm-stack-xs' }, ...s.findings.map(findingLine)),
+          basis ? basis.el : null,
           h('p', { class: 'dm-help dm-xs', text: t('place.hint') }),
           h('div', { class: 'dm-row-wrap' },
             basic.select(t('place.crs'), systems, s.crs, (v) => { s.crs = v; render(); mark(); }, { inline: '', 'data-place-map-crs': '' }),

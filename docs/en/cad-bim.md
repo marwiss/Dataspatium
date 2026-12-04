@@ -1285,6 +1285,11 @@ point, their root mean square and the scale a free fit would give; a scale far f
 *Add to Changes* puts in the step `set_site`: the latitude and longitude of the site at the origin and the map conversion to the
 system, in every context and with Scale as the length unit of the file. There you preview and approve it as other steps.
 
+Under the checks stands the place's **planning basis** at the middle of the model as it is placed: detailed plan, area regulations, no
+plan or unknown, from the plans in the workspace and with source and date. It follows when you move the origin. Where no plan in the
+workspace covers the place you can fetch plans or confirm that the municipality says there is none (see
+[planer.md](planer.md#the-planning-basis-of-the-place)).
+
 ### The storey in plan
 
 *View* in the model's toolbar shows the model in 3D or a storey in plan. The plan shows the walls' axes and the elements' outlines in

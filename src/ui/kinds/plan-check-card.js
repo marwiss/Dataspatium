@@ -7,11 +7,13 @@
  * from the file, and data/plan-check gives the building area per SS 21054 as far as the model allows, the height and the findings. Each finding has its status, the provision's text and the
  * numbers; *Visa i planen* opens the plan map in Bearbeta at the provision's area, and *Visa i 3D* the plan in 3D with the building
  * raised on it, red when a check failed. Nothing is fetched: the terrain is used only when the plan's 3D view has read it.
+ * At the top the place's basis (prövningsgrund, PLAN 25 step 8 P1 a, ui/kinds/plan-basis-view): at the model's origin when the card
+ * opens and at the middle of the building after a check; a detailed plan that holds the place is chosen until the person chooses.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/plan-check-card', ['ui/base', 'data/datasets', 'data/model', 'data/plan', 'data/plan-catalog', 'data/plan-check', 'data/photo-plans', 'viz/model-draw', 'viz/plan-3d', 'data/geo'], (base, datasets, model, plan, catalog, planCheck, photoPlans, draw, plan3d, geo) => {
+  D.define('ui/kinds/plan-check-card', ['ui/base', 'data/datasets', 'data/model', 'data/plan', 'data/plan-catalog', 'data/plan-check', 'data/photo-plans', 'viz/model-draw', 'viz/plan-3d', 'data/geo', 'ui/kinds/plan-basis-view'], (base, datasets, model, plan, catalog, planCheck, photoPlans, draw, plan3d, geo, basisView) => {
     const { h, t, i18n, replace } = base;
     /** The kinds of element that are no part of the building's body. */
     const LEFT_OUT = ['IfcSite', 'IfcSpace', 'IfcOpeningElement', 'IfcGeographicElement', 'IfcAnnotation', 'IfcGrid', 'IfcVirtualElement'];
@@ -68,6 +70,21 @@
       const building = await planCheck.buildingOf(parts, place, { groundAt, turn });
       return Object.assign(building, { from: place.from, crs: place.crs });
     }
+    /** The model's origin in SWEREF 99 TM, from its georeference, or null when it has none. @param {string} id */
+    async function originOf(id) {
+      const file = await model.original(id);
+      if (!file) return null;
+      const place = planCheck.placementOf(new TextDecoder('latin1').decode(file.bytes.subarray(0, Math.min(file.bytes.length, HEAD))));
+      const tm = place ? place.toTM(0, 0) : null;
+      return tm && Number.isFinite(tm[0]) && Number.isFinite(tm[1]) ? { e: tm[0], n: tm[1] } : null;
+    }
+    /** The middle of a building's footprint (SWEREF 99 TM), or null. @param {any} b */
+    function middleOf(b) {
+      const ring = (b && b.ring) || [];
+      if (!ring.length) return null;
+      const box = ring.reduce((m, p) => [Math.min(m[0], p[0]), Math.min(m[1], p[1]), Math.max(m[2], p[0]), Math.max(m[3], p[1])], [Infinity, Infinity, -Infinity, -Infinity]);
+      return { e: (box[0] + box[2]) / 2, n: (box[1] + box[3]) / 2 };
+    }
     /** A plan's rows and the catalogue's entries (their symbols). @param {string} id */
     async function planOf(id) {
       const names = (await datasets.columns(id)).map((c) => c.name);
@@ -96,13 +113,23 @@
     function card(ctx, ds) {
       const { ui, store, shell } = ctx;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'plan-check' });
-      const st = { busy: false, error: '', result: /** @type {any} */ (null), planId: '' };
+      const st = { busy: false, error: '', result: /** @type {any} */ (null), planId: '', chosen: false };
       const plans = () => plansIn(store.get().datasets || []);
+      // The place's basis; a detailed plan or area regulations that hold the place are chosen until the person chooses.
+      const basis = basisView.create({ modelId: ds.id, datasets: () => store.get().datasets || [], onFetch: () => shell.activate('inhamta'),
+        onBasis: (r) => {
+          const first = r.plans[0];
+          if (st.chosen || !first || first.id === st.planId || !plans().some((p) => p.id === first.id)) return;
+          st.planId = first.id; st.result = null; drawCard();
+        } });
+      originOf(ds.id).then((at) => basis.update(at, 'origin')).catch((err) => { D.log('plan-check', err); basis.update(null); });
       async function go() {
         if (st.busy || !st.planId) return;
         st.busy = true; st.error = ''; st.result = null; drawCard();
         try {
           st.result = await run(ds.id, st.planId);
+          const middle = middleOf(st.result.building);
+          if (middle) basis.update(middle, 'building');
           const failed = st.result.findings.some((f) => f.status === 'fail');
           store.set({ planCheck: { planId: st.planId, modelId: ds.id, ring: st.result.building.ringLonLat, height: st.result.building.height, failed } });
         } catch (err) { st.error = String((err && err.message) || err); D.log('plan-check', err); }
@@ -141,7 +168,7 @@
         const sel = /** @type {any} */ (h('dm-select', { label: t('plancheck.plan'), 'data-plancheck-plan': '' }));
         sel.options = list.map((p) => ({ value: p.id, label: p.name }));
         sel.value = st.planId;
-        sel.addEventListener('change', () => { st.planId = sel.value; st.result = null; drawCard(); });
+        sel.addEventListener('change', () => { st.planId = sel.value; st.chosen = true; st.result = null; drawCard(); });
         const r = st.result;
         const b = r ? r.building : null;
         const kv = /** @type {any} */ (h('dm-kv'));
@@ -159,6 +186,7 @@
         replace(el,
           h('h3', { text: t('plancheck.title') }),
           h('p', { class: 'dm-help', text: t('plancheck.help') }),
+          basis.el,
           list.length ? sel : h('p', { class: 'dm-help dm-small', 'data-plancheck-none': '', text: t('plancheck.noplan') }),
           list.length ? h('div', { class: 'dm-row-wrap' },
             ui.button({ label: t('plancheck.run'), icon: 'scan-line', size: 'sm', loading: st.busy, title: t('plancheck.run.hint'), 'data-plancheck-run': '', onClick: go }),

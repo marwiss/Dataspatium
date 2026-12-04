@@ -319,7 +319,9 @@ från samma kamera bredvid eller över fotot, och placeringen sparas som ett BCF
 Kortet *Pröva mot detaljplanen* prövar byggnaden mot en detaljplan i arbetsytan: att den står på kvartersmark och inte på prickmark
 eller allmän plats, att den inte är högre än planen tillåter och att byggnadsarean ryms. Varje fynd visar bestämmelsen och siffrorna,
 *Visa i planen* öppnar plankartan vid området och *Visa i 3D* visar byggnaden på planen i 3D (se
-[planer.md](planer.md#pröva-en-byggnad-mot-planen)).
+[planer.md](planer.md#pröva-en-byggnad-mot-planen)). Överst står platsens prövningsgrund: detaljplan, områdesbestämmelser, ingen plan
+eller okänt, med källa och datum. Att ingen plan i arbetsytan täcker platsen är okänt, inte ingen plan, tills du bekräftat kommunens
+besked (se [planer.md](planer.md#platsens-prövningsgrund)).
 
 ## Analysera
 

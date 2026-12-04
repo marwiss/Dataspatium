@@ -204,7 +204,8 @@ Limitations in this step:
 
 ### Check a building against the plan
 
-In Check an IFC model has the card **Check against the detailed plan**. Choose a detailed plan in the workspace and press *Check*:
+In Check an IFC model has the card **Check against the detailed plan**. At the top the card shows the place's planning basis (see
+below). Choose a detailed plan in the workspace and press *Check*:
 
 - **The placement** is read from the model's georeference: IfcMapConversion (easting and northing, direction, scale and height in a
   SWEREF 99 system), or else IfcSite (latitude, longitude and elevation, with the model's north). A model without a georeference
@@ -244,6 +245,34 @@ The checks, each *Passes*, *Fails* or *Unknown*, with the provision's text, the 
 
 A share below one per cent of the building area counts as the building only touching the border. *Show in 3D* opens the plan in 3D
 with the building as the convex hull of its building area raised to its height, grey when everything passes and red when some check fails.
+
+#### The planning basis of the place
+
+At the top of the card stands the place's **planning basis**: what applies at the place, and so what the building can be checked
+against. It is read from the plans in the workspace, at the model's origin when the card opens and at the middle of the building after
+a check. Nothing is fetched.
+
+- **Detailed plan:** a detailed plan in the workspace covers the place. The plan's provisions bind. The newest plan that applies is
+  chosen for the check until you choose a plan yourself.
+- **Area regulations:** area regulations in the workspace cover the place, but no detailed plan does. They bind in what they
+  regulate. Otherwise the building committee decides whether the place is suitable (chapters 2 and 8 of PBL).
+- **No plan:** you have confirmed that the municipality says the place has neither a detailed plan nor area regulations. The
+  building committee then decides whether the place is suitable. The comprehensive plan and the map layers are a basis for that
+  judgement, not limits.
+- **Unknown:** no plan in the workspace covers the place. This does not mean that the place has no plan, since Lantmäteriet's
+  geodata platform has only the plans the municipalities have delivered. *Fetch plans* opens Inhämta. *No plan according to the
+  municipality* confirms that the municipality has said there is no plan.
+
+The confirmation is kept with today's date in the model's dataset and holds within 100 m of the place where it was given. *Take the
+confirmation back* removes it. A plan in the workspace that covers the place always goes before a confirmation.
+
+Each plan is shown with its name and designation, its status and date (legal force, else adoption), and with its source and the day it
+came to the workspace. Plans that are repealed, replaced or not yet adopted (consultation, review) do not apply. They are named but not
+chosen. Area regulations are recognised by the plan's type or name. An area of a comprehensive plan that covers the place is shown
+with its theme and name, as guidance: the comprehensive plan does not bind.
+
+The same planning basis stands in *Place on the map*, at the middle of the model as it is placed (see
+[cad-bim.md](cad-bim.md#placing-on-the-map)).
 
 ## A digital comprehensive plan: layers, positions and files
 

@@ -1240,6 +1240,11 @@ fyller i origo och vridning.
 *Lägg i Ändringar* lägger steget `set_site`: platsens latitud och longitud vid origo och kartkonverteringen till systemet, i alla
 sammanhang och med Scale som filens längdenhet. Där förhandsvisar och godkänner du det som andra steg.
 
+Under kontrollerna står platsens **prövningsgrund** vid mitten av modellen som den är placerad: detaljplan, områdesbestämmelser,
+ingen plan eller okänt, ur planerna i arbetsytan och med källa och datum. Den följer med när du flyttar origo. Där ingen plan i
+arbetsytan täcker platsen kan du hämta planer eller bekräfta att kommunen säger att det inte finns någon (se
+[planer.md](planer.md#platsens-prövningsgrund)).
+
 ### Våningen i plan
 
 *Vy* i modellens verktygsrad visar modellen i 3D eller en våning i plan. Planen visar väggarnas axlar och elementens konturer i

@@ -313,6 +313,7 @@
           placing = D.require('ui/bearbeta/place-map').create({ datasetId: id,
             text: async () => { const file = await model.original(id); return file ? new TextDecoder('latin1').decode(file.bytes.subarray(0, 4 * 1024 * 1024)) : ''; },
             bounds: () => (handle ? handle.boundsIfc(null) : null),
+            datasets: () => ctx.store.get().datasets || [], onFetch: () => ctx.shell.activate('inhamta'),
             add: (name, args) => session('change').add(name, args),
             onDone: () => { closePlacing(); dropSession(); renderInspector(); } });
           renderInspector();

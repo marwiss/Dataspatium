@@ -306,7 +306,9 @@ photo (see [cad-bim.md](cad-bim.md)).
 The card *Check against the detailed plan* checks the building against a detailed plan in the workspace: that it stands on kvartersmark
 and not on prickmark or a public place, that it is no higher than the plan allows and that the building area fits. Each finding shows
 the provision and the numbers, *Show in the plan* opens the plan map at the area and *Show in 3D* shows the building on the plan in
-3D (see [planer.md](planer.md#check-a-building-against-the-plan)).
+3D (see [planer.md](planer.md#check-a-building-against-the-plan)). At the top stands the place's planning basis: detailed plan, area
+regulations, no plan or unknown, with source and date. No plan in the workspace covering the place is unknown, not no plan, until you
+have confirmed the municipality's word (see [planer.md](planer.md#the-planning-basis-of-the-place)).
 
 ## Analyse
 
