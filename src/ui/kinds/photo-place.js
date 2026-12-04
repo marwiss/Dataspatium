@@ -376,8 +376,12 @@
             // The collection chosen stays chosen when the view draws again (it did go back to the first one, and its pictures with it).
             if (s.collection && sources.some((d) => d.id === s.collection)) which.value = s.collection;
             const picture = /** @type {any} */ (h('dm-select', { label: t('photo.picture'), 'data-photo-picture': '' }));
+            // The last collection asked for wins: a list read for the one chosen before may come back after it (LD-134).
+            let asked = 0;
             const fill = async () => {
+              const mine = ++asked;
               const list = await dsFiles.list(which.value, 'preview').catch(() => []);
+              if (mine !== asked) return;
               picture.options = [{ value: '', label: t('photo.picture.choose') }].concat(list.map((f) => ({ value: f.name, label: f.name })));
               picture.value = '';
             };
