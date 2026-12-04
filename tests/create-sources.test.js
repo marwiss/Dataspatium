@@ -403,6 +403,9 @@
       await planEdit.addProvision(meta.id, { objekttyp: 'planomrade', geometry: square(E, N, 300) });
       const useId = await planEdit.addProvision(meta.id, { objekttyp: 'anvandning', geometry: rect(E, N, E + 150, N + 300), entry: await catalog.get(B) });
       const chosen = (o) => box.right.querySelector(`[data-plan-area-edit="${o}"]`);
+      // Each change draws the view anew (a new map, then the inspector): the next step waits for both, or its click lands on the old map.
+      const drawn = () => ({ map: box.center.querySelector('.dm-plan-view'), use: chosen(useId) });
+      const redrawn = (before, label) => waitFor(() => { const m = box.center.querySelector('.dm-plan-view'); const c = chosen(useId); return m && c && m !== before.map && c !== before.use && view.handle && view.handle.el === m ? c : null; }, 10000, label);
       view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, tileFactory: () => ({}) });
       await view.render(await datasets.get(meta.id), { center: box.center, right: box.right });
       click(await waitFor(() => box.center.querySelector('[data-plan-edit="start"]'), 8000, 'Redigera planen'));
@@ -416,31 +419,36 @@
       await waitFor(() => box.center.querySelector('.dm-plan-view[data-plan-drawing="line"]'), 5000, 'drawing the line');
       await olh.clickAt(view, at(-20, 100));
       await olh.clickAt(view, at(170, 100));
+      let before = drawn();
       click(await waitFor(() => box.center.querySelector('[data-plan-draw-finish]'), 3000, 'Avsluta formen'));
       await waitFor(async () => (await uses()).length === 2, 10000, 'two uses');
       let list = await uses();
       const sizes = list.map(areaOf).sort((a, b) => a - b);
       assert.ok(near(sizes[0], 15000, 1000) && near(sizes[1], 30000, 1000) && near(sizes[0] + sizes[1], 45000, 50), 'cut at the line, the parts the whole: ' + sizes.map(Math.round));
       // The first part keeps the use's objektidentitet and is chosen.
-      await waitFor(() => chosen(useId), 5000, 'the first part chosen');
+      await redrawn(before, 'the first part chosen');
       const northFirst = list.find((u) => u.id === useId).rings[0].some((p) => p[1] > N + 150);
       // Slå ihop: the other part added with Shift, one use again, the first's.
       await olh.clickAt(view, northFirst ? at(75, 50) : at(75, 200), true);
-      click(await waitFor(() => box.right.querySelector('[data-plan-join]'), 5000, 'Slå ihop'));
+      const joinBtn = await waitFor(() => box.right.querySelector('[data-plan-join]'), 5000, 'Slå ihop');
+      before = drawn();
+      click(joinBtn);
       await waitFor(async () => (await uses()).length === 1, 10000, 'one use');
       list = await uses();
       assert.equal(list[0].id, useId, 'the first part keeps it');
       assert.ok(list[0].type === 'Polygon' && near(areaOf(list[0]), 45000, 50), 'the whole again: ' + Math.round(areaOf(list[0])));
       // Hål: a square of 50 m drawn inside the use, which is chosen after the join, is taken out of it.
-      await waitFor(() => chosen(useId), 5000, 'the joined use chosen');
+      await redrawn(before, 'the joined use chosen');
       click(await waitFor(() => box.right.querySelector('[data-plan-cut]'), 5000, 'Hål'));
       await waitFor(() => box.center.querySelector('.dm-plan-view[data-plan-drawing="polygon"]'), 5000, 'drawing the hole');
       for (const [e, n] of [[50, 150], [100, 150], [100, 200], [50, 200]]) await olh.clickAt(view, at(e, n));
+      before = drawn();
       click(await waitFor(() => box.center.querySelector('[data-plan-draw-finish]'), 3000, 'Avsluta formen'));
       await waitFor(async () => { const u = await uses(); return u.length === 1 && u[0].rings.length === 2; }, 10000, 'the use with a hole');
       assert.ok(near(areaOf((await uses())[0]), 45000 - 2500, 100), 'the hole taken out: ' + Math.round(areaOf((await uses())[0])));
       // Fyll en lucka: a click in the east half, with no use, makes it a use with the same border as its neighbour.
-      click(await waitFor(() => box.center.querySelector('[data-plan-fill]'), 5000, 'Fyll en lucka'));
+      await redrawn(before, 'the use with its hole chosen');
+      click(await waitFor(() => { const b = box.center.querySelector('[data-plan-fill]'); const inner = b && b.querySelector('button'); return b && !(inner || b).disabled ? b : null; }, 5000, 'Fyll en lucka'));
       await waitFor(() => box.center.querySelector('.dm-plan-view[data-plan-filling]'), 3000, 'waiting for the click');
       await olh.clickAt(view, at(225, 150));
       await waitFor(async () => (await uses()).length === 2, 10000, 'the gap filled');

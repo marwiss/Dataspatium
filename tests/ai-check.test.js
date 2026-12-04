@@ -175,7 +175,8 @@
     const realDownload = platformFiles.download;
     const downloads = [];
     try {
-      await waitFor(() => panel.state.providers.length, 3000, 'the providers');
+      // The providers first, then the panel drawn with them (under load the second comes a moment later).
+      await waitFor(() => panel.state.providers.length && panel.el.querySelector('[data-ai-mode]'), 3000, 'the providers');
       assert.equal(panel.state.mode, 'check');
       assert.equal(/** @type {any} */ (panel.el.querySelector('[data-ai-mode]')).value, 'check');
       assert.ok(panel.el.textContent.includes(t('ai.title.check')), 'the title');
