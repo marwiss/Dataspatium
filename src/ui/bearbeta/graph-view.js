@@ -61,7 +61,7 @@
         canvasEl.addEventListener('pointerdown', () => { if (canvasEl && document.activeElement !== canvasEl) canvasEl.focus({ preventScroll: true }); });
         barEl = viewBar.create({ actions: {}, target: canvasEl, state: () => ({ mode: handle && handle.boxMode && handle.boxMode() ? 'box' : 'select', chosen: s.chosen.length || (s.selected ? 1 : 0) }) });
         replace(slots.center, viewBar.frame({ attrs: { 'data-graph-frame': '' }, body: canvasEl, bar: barEl,
-          head: viewBar.head({ icon: 'share-2', title: dataset.name,
+          head: viewBar.head({ icon: 'share-2', title: dataset.name, tabs: options.tabs ? options.tabs() : null,
             badges: [t('graph.nodes.n', { n: i18n.formatNumber(s.count.nodes) }), t('graph.edges.n', { n: i18n.formatNumber(s.count.edges) }), s.info && s.info.directed === false ? { kind: 'accent', text: t('graph.undirected') } : null],
             actions: [modeSel, layoutSel, labels,
               ui.button({ label: t('selection.use'), icon: 'list-checks', title: t('selection.use.graph.hint'), onClick: async () => {
@@ -72,7 +72,7 @@
               } }),
               ui.button({ label: t('graph.layout.save'), icon: 'save', title: t('graph.layout.save.hint'), onClick: saveLayout }),
               ui.button({ label: t('viz.save.as.chart'), icon: 'chart-column', title: t('graph.chart.save.hint'), onClick: saveChart }),
-              ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('graph.table.hint'), onClick: options.onTable })] }) }));
+              options.tabs ? null : ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('graph.table.hint'), onClick: options.onTable })] }) }));
         renderInspector();
         await redraw();
       }

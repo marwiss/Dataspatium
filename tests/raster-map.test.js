@@ -25,6 +25,8 @@
   const fixture = D.require('tests/fixtures/geotiff');
   const created = [];
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  /** A tab for the view or the table in Bearbeta's head (F506 a), by its text. */
+  const viewTab = (text) => /** @type {HTMLElement} */ (Array.from(document.querySelectorAll('[data-view-tabs] [role="tab"]')).find((b) => b.textContent.trim() === text));
   async function waitFor(fn, timeoutMs = 5000, label = 'condition') {
     const t0 = performance.now();
     for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label); await wait(40); }
@@ -208,7 +210,8 @@
       const head = /** @type {HTMLElement} */ (root.querySelector('.dm-center .dm-view-head'));
       assert.equal(head.querySelector('dm-badge').textContent, kinds.summary(meta), 'counted in files');
       const labels = Array.from(head.querySelectorAll('dm-button')).map((b) => b.textContent.trim());
-      assert.ok(labels.includes(t('bearbeta.view.table')), 'the table one button away');
+      const tabs = Array.from(head.querySelectorAll('[data-view-tabs] [role="tab"]')).map((b) => b.textContent.trim());
+      assert.deepEqual(tabs, [t('bearbeta.tab.map'), t('bearbeta.tab.table')], 'the map and the table as tabs');
       // Spara ortofotot stands beside Hämta ortofoto för vyn and shows with it, when Lantmäteriet's orthophoto is the background.
       const load = /** @type {HTMLElement} */ (head.querySelector('[data-map-ortho-load]')); const save = /** @type {HTMLElement} */ (head.querySelector('[data-ortho-save]'));
       assert.ok(load && save && load.nextElementSibling === save && load.hidden && save.hidden, 'the save button waits beside the load button');
@@ -222,10 +225,10 @@
       field.value = '0.5';
       field.dispatchEvent(new Event('input', { bubbles: true }));
       assert.ok(pictures().every((l) => l.getOpacity() === 0.5), 'the pictures follow at once');
-      // Below the facts, the table: Bearbeta's own button leads there and back to the map.
-      press(buttonIn(head, t('bearbeta.view.table')));
+      // The table is the tab beside the map, and the map the tab back.
+      press(viewTab(t('bearbeta.tab.table')));
       await waitFor(() => root.querySelectorAll('.dm-center dm-table .dm-tr').length === 3, 8000, 'the table of three files');
-      const back = await waitFor(() => buttonIn(root.querySelector('.dm-center .dm-page-head'), t('bearbeta.view.map')), 5000, 'the button back to the map');
+      const back = await waitFor(() => root.querySelector('.dm-center .dm-page-head') && viewTab(t('bearbeta.tab.map')), 5000, 'the tab back to the map');
       press(back);
       await waitFor(() => root.querySelector('.dm-center .dm-map-view.dm-ol[data-map-rasters="2"]'), 8000, 'the map again');
       // A hit in Söka names the file: Bearbeta opens the raster's map on it.

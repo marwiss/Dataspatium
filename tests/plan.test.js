@@ -19,6 +19,8 @@
   const t = D.require('ui/i18n').t;
   const B_UUID = 'f9e056a6-cda8-4b92-a15d-dc70d61dfa36';
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  /** A tab for the view or the table in Bearbeta's head (F506 a), by its text. */
+  const viewTab = (text) => /** @type {HTMLElement} */ (Array.from(document.querySelectorAll('[data-view-tabs] [role="tab"]')).find((b) => b.textContent.trim() === text));
   async function waitFor(fn, timeoutMs = 5000, label = 'condition') {
     const t0 = performance.now();
     for (;;) { const v = fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label); await wait(50); }
@@ -166,8 +168,8 @@
       const px = swatch.getContext('2d').getImageData(3, 3, 1, 1).data;
       assert.ok(px[0] === 255 && px[1] === 255 && px[2] === 206, 'B is yellow: ' + Array.from(px).join(','));
       assert.equal(root.querySelectorAll('.dm-right .dm-plan-layers dm-switch').length, 3, 'layer switches for plan area, uses and property provisions');
-      assert.ok(buttonByText(t('bearbeta.view.table')), 'table button');
-      buttonByText(t('bearbeta.view.table')).click();
+      assert.ok(viewTab(t('bearbeta.tab.table')), 'the Tabell tab');
+      viewTab(t('bearbeta.tab.table')).click();
       await waitFor(() => root.querySelectorAll('dm-table .dm-tr').length === 4, 5000, 'four rows in the table');
       // Hantera shows the plan with its button; Analysera gets the Plan tab with the tools.
       shell.activate('hantera');

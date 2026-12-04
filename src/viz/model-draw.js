@@ -532,6 +532,7 @@
           });
         }
         canvas.setAttribute('data-model-ghosts', String(ghosted));
+        canvas.setAttribute('data-model-shown', ids ? String(ids.length) : 'all');
         schedule();
       }
       /** The element under a point of the canvas (CSS pixels from its top left), or null. */

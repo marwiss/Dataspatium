@@ -65,6 +65,7 @@
         replace(slots.center,
           h('div', { class: 'dm-page-head' },
             h('h1', null, ui.icon('images', 20), dataset.name),
+            options.tabs ? options.tabs() : null,
             h('div', { class: 'dm-toolbar' }, searchInput, sortSel, countEl,
               options.onMap && hasPlaces ? ui.button({ label: t('gallery.view.map'), icon: 'map', title: t('gallery.view.map.hint'), onClick: options.onMap }) : null,
               ui.button({ label: t('selection.use'), icon: 'list-checks', title: t('selection.use.hint'), onClick: () => {
@@ -72,7 +73,7 @@
                 ui.toast.show(made ? t('selection.made', { n: i18n.formatNumber(made.rowids.length) }) : t('selection.none'), { kind: made ? 'ok' : 'info' });
               } }),
               ui.button({ label: t('ocr.action'), icon: 'scan-line', title: t('ocr.gallery.hint'), onClick: readAll }),
-              ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('bearbeta.view.table.hint'), onClick: options.onTable }))),
+              options.tabs ? null : ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('bearbeta.view.table.hint'), onClick: options.onTable }))),
           h('p', { class: 'dm-help', text: t('gallery.hint') }),
           gridEl);
         renderGrid(); renderInspector();

@@ -278,7 +278,7 @@
         shell.activate('bearbeta');
         const cube = await waitFor(() => root.querySelector('.dm-model-pane > .dm-model-host dm-viewcube'), 60000, 'the 3D view');
         const frame = root.querySelector('.dm-center > .dm-view-frame[data-model-frame]');
-        assert.ok(frame && frame.querySelector(':scope > .dm-view-head > h1.dm-view-title dm-badge') && frame.querySelector(':scope > .dm-model-layout > .dm-model-pane') && frame.querySelector(':scope > .dm-model-layout > .dm-model-table-wrap dm-table'), 'the head, the view with its bar and the table under it');
+        assert.ok(frame && frame.querySelector(':scope > .dm-view-head > h1.dm-view-title dm-badge') && frame.querySelector(':scope > .dm-model-layout > .dm-model-pane') && !frame.querySelector('dm-table') && frame.querySelector(':scope > .dm-view-head > [class="dm-view-tabs-wrap"] [data-view-tabs]'), 'the head with the tabs, and the view with its bar without a table under it');
         const center = /** @type {HTMLElement} */ (root.querySelector('.dm-center'));
         assert.equal(getComputedStyle(center).paddingLeft, '0px', 'no margins');
         const bar = await barIn(root, '.dm-model-pane > dm-view-bar');

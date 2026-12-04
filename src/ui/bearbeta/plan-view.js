@@ -177,7 +177,7 @@
       /** The head: the plan's title with its kind and status, and its actions. */
       function head(dataset) {
         const info = s.info || {};
-        return viewBar.head({ icon: 'layers', title: dataset.name, attrs: { class: 'dm-plan-head', 'data-plan-head': '' }, titleClass: 'dm-plan-title', actions: toolbar(dataset),
+        return viewBar.head({ icon: 'layers', title: dataset.name, tabs: options.tabs ? options.tabs() : null, attrs: { class: 'dm-plan-head', 'data-plan-head': '' }, titleClass: 'dm-plan-title', actions: toolbar(dataset),
           badges: [t('plan.slag.' + s.slag), info.land && info.land !== 'SE' ? t('plan.land.' + info.land) : null, info.status ? { kind: /laga kraft|antagen|vedtaget|í gildi|voimassa|^13$/i.test(info.status) ? 'ok' : 'accent', text: info.status } : null] });
       }
       /**
@@ -198,7 +198,7 @@
           ...editor.buttons(),
           exportBtn,
           editSlot,
-          ui.button({ label: t('bearbeta.view.table'), icon: 'table', size: 'sm', title: t('bearbeta.view.table.hint'), onClick: options.onTable }),
+          options.tabs ? null : ui.button({ label: t('bearbeta.view.table'), icon: 'table', size: 'sm', title: t('bearbeta.view.table.hint'), onClick: options.onTable }),
           aiShown() ? ui.button({ label: t('plan.ai.button'), icon: 'cpu', size: 'sm', title: t('plan.ai.button.hint'), pressed: ai ? 'true' : 'false', 'data-plan-ai-toggle': '', onClick: () => { if (ai) { ai.destroy(); ai = null; renderInspector(); syncAi(); } else openAi({}); } }) : null);
       }
       /**

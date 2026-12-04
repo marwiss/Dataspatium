@@ -117,8 +117,8 @@
         fillEdit();
         barEl = viewBar.create({ actions: {}, target: mapEl, state: () => ({ mode: '', chosen: s.selected || (options.overlays && options.overlays.selected) ? 1 : 0 }) });
         replace(slots.center, viewBar.frame({ attrs: { 'data-layers-frame': '' }, body: mapEl, bar: barEl,
-          head: viewBar.head({ icon: 'layers', title: dataset.name, badges: kinds.badges(dataset), actions: [...(tier.shows('map.basemap') ? [basemapSel, orthoBtn] : []), editSlot,
-            ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('bearbeta.view.table.hint'), onClick: options.onTable })] }) }));
+          head: viewBar.head({ icon: 'layers', title: dataset.name, badges: kinds.badges(dataset), tabs: options.tabs ? options.tabs() : null, actions: [...(tier.shows('map.basemap') ? [basemapSel, orthoBtn] : []), editSlot,
+            options.tabs ? null : ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('bearbeta.view.table.hint'), onClick: options.onTable })] }) }));
         await draw();
         renderInspector();
       }

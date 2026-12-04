@@ -229,8 +229,15 @@ is fetched the first time.
 ## Documents, images and maps
 
 Document and image collections open in Process in a view of their own (a reading view and a gallery), and datasets
-with geometry or coordinates as a map to zoom and pan in; the button *Show as table* gives the ordinary table. Every
-action here applies to the table: filter paragraphs or features, correct text, remove rows, add computed columns.
+with geometry or coordinates as a map to zoom and pan in. The view and the table are tabs in the head of the work area, beside
+the name: the kind's own view (*3D*, *Drawing*, *Map*, *Plan*, *Graph*, *Documents*, *Pictures*, *Map layers* or *IDS*) and
+*Table*. What you mark follows both ways: an element or a feature you choose in the view is the row marked when you change to
+*Table*, and a row you choose in the table is what is marked in the view when you change back.
+
+*Detach* beside the tabs puts the table in a floating panel over the view, so that you see both at once; the mark then follows
+at once, both ways. When you close the panel, the table is a tab again. Below 1100 px wide there are only the tabs.
+
+Every action here applies to the table: filter paragraphs or features, correct text, remove rows, add computed columns.
 See [dokument.md](dokument.md) and [kartor.md](kartor.md).
 
 ## The SQL console

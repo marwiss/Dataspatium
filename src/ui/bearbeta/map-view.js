@@ -110,13 +110,13 @@
         barEl = viewBar.create({ actions: {}, target: mapEl, state: () => ({ mode: '', chosen: s.selected || (overlays && overlays.selected) ? 1 : 0 }) });
         replace(slots.center, viewBar.frame({ attrs: { 'data-map-frame': '' }, between: [editor.bar()], body: mapEl, bar: barEl,
           // A collection counts itself in its own units (files and resolution for a raster), a table in rows.
-          head: viewBar.head({ icon: 'map', title: dataset.name, badges: [kinds.isCollection(dataset) ? kinds.summary(dataset) : t('common.rows', { n: i18n.formatNumber(dataset.rowCount || 0) })],
+          head: viewBar.head({ icon: 'map', title: dataset.name, tabs: options.tabs ? options.tabs() : null, badges: [kinds.isCollection(dataset) ? kinds.summary(dataset) : t('common.rows', { n: i18n.formatNumber(dataset.rowCount || 0) })],
             actions: [basemapSel, orthoBtn, orthoSave,
               tier.shows('chart:map') ? ui.button({ label: t('map.save.chart'), icon: 'save', title: t('map.save.chart.hint'), onClick: saveChart }) : null,
               ui.button({ label: t('selection.use.map'), icon: 'list-checks', title: t('selection.use.map.hint'), onClick: () => useWhatShows().catch((err) => shell.log(String((err && err.message) || err), 'error')) }),
               ...editor.buttons(),
-              options.onOwnView ? ui.button({ label: t('bearbeta.view.' + dataset.kind), icon: 'chevron-left', title: t('bearbeta.view.' + dataset.kind + '.hint'), onClick: options.onOwnView }) : null,
-              ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('bearbeta.view.table.hint'), onClick: options.onTable })] }) }));
+              options.onOwnView && !options.tabs ? ui.button({ label: t('bearbeta.view.' + dataset.kind), icon: 'chevron-left', title: t('bearbeta.view.' + dataset.kind + '.hint'), onClick: options.onOwnView }) : null,
+              options.tabs ? null : ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('bearbeta.view.table.hint'), onClick: options.onTable })] }) }));
         await draw();
         renderInspector();
       }
@@ -127,7 +127,7 @@
         mapEl.replaceChildren();
         try {
           // A raster can be a drone's image of a few metres: its map may come as close as the background maps go.
-          const hd = await olMap.create(mapEl, s.chart, Object.assign({ onSelect: (sel) => { s.selected = sel; if (overlays) overlays.clear(); renderInspector(); syncBar(); }, onFit: fitAll, tileFactory: options.tileFactory }, isRaster() ? { fitMaxZoom: 19 } : {}));
+          const hd = await olMap.create(mapEl, s.chart, Object.assign({ onSelect: (sel) => { s.selected = sel; if (overlays) overlays.clear(); renderInspector(); syncBar(); markOut(sel); }, onFit: fitAll, tileFactory: options.tileFactory }, isRaster() ? { fitMaxZoom: 19 } : {}));
           if (my !== seq) { hd.finalize(); return; }
           handle = hd;
           // Avmarkera (Esc) lets go of the feature chosen, on this dataset or on one over it.
@@ -145,6 +145,9 @@
           if (hd.info.basemapView) { const load = orthoLoad; orthoLoad = false; await loadOrtho(hd, load); if (my !== seq) return; }
           if (hd.info.crsUnknown.length) ui.toast.show(t('map.crs.unknown', { crs: hd.info.crsUnknown.join(', ') }), { kind: 'warn', timeout: 9000 });
           await markSelection();
+          // The row marked in the table (F506 a) stays marked on the map.
+          const markedRow = options.marked ? options.marked(ds.id) : null;
+          if (markedRow !== null && markedRow !== undefined) { rowMark = null; await mark(markedRow, false); if (my !== seq) return; }
           await showPending();
           editor.mapDrawn(hd);
           renderInspector();
@@ -258,22 +261,43 @@
         if (marks) { marks.remove(); marks = null; }
         const chosen = D.require('data/selection').get();
         if (!handle || !ds || !chosen || chosen.datasetId !== ds.id || !chosen.rowids.length) return;
+        const shapes = await shapesOf(chosen.rowids.slice(0, MAX_MARKS));
+        if (!shapes.length || !handle) return;
+        marks = handle.mark(shapes, { width: 3, fillOpacity: 0.2, radius: 8 });
+      }
+      /** The feature chosen on the map is the row marked in the dataset's table (F506 a). */
+      function markOut(sel) {
+        if (!options.onMark) return;
+        const rowid = sel && sel.properties ? sel.properties._rowid : undefined;
+        options.onMark(rowid === undefined || rowid === null ? null : Number(rowid));
+      }
+      /** The row marked in the table floating over the map: its place marked and in view. */
+      let rowMark = null;
+      async function mark(rowid, fit = true) {
+        if (rowMark) { rowMark.remove(); rowMark = null; }
+        if (!handle || !ds) return;
+        const shapes = await shapesOf([rowid]);
+        if (!shapes.length || !handle) return;
+        rowMark = handle.mark(shapes, { width: 3, fillOpacity: 0.3, radius: 9 });
+        if (fit && rowMark && rowMark.extent && handle.fitExtent) handle.fitExtent(rowMark.extent, { pad: 0.5, maxZoom: 18 });
+      }
+      /** The places of rows, in WGS 84, from their geometry or their longitude and latitude. @param {number[]} rowids */
+      async function shapesOf(rowids) {
         const geoMod = D.require('data/geo');
         const dsHandle = await D.require('data/datasets').ensureOpen(ds.id);
         const geometry = leaflet.geometryColumn(dsHandle.columns);
         const coords = geometry ? null : leaflet.coordinateColumns(dsHandle.columns);
-        if (!geometry && !coords) return;
+        if (!geometry && !coords) return [];
         const name = (c) => '"' + String(c).replace(/"/g, '""') + '"';
         const cols = geometry ? name(geometry) : `${name(coords.lon)}, ${name(coords.lat)}`;
-        const r = await dsHandle.engine.exec(`select ${cols} from data where rowid in (${chosen.rowids.slice(0, MAX_MARKS).map(Number).join(',')})`);
+        const r = await dsHandle.engine.exec(`select ${cols} from data where rowid in (${rowids.map(Number).join(',')})`);
         const features = [];
         for (const row of r[0] ? r[0].values : []) {
           const shape = geometry ? geoMod.parseGeometry(row[0]) : (typeof row[0] === 'number' && typeof row[1] === 'number' ? { type: 'Point', coordinates: [row[0], row[1]] } : null);
           const place = shape && geoMod.isProjected([shape]) ? geoMod.toWgs84(shape, geoMod.crsOfMeta(ds) || undefined) : shape;
-          if (place) features.push({ type: 'Feature', properties: {}, geometry: place });
+          if (place) features.push(place);
         }
-        if (!features.length || !handle) return;
-        marks = handle.mark(features.map((f) => f.geometry), { width: 3, fillOpacity: 0.2, radius: 8 });
+        return features;
       }
       /** What the map shows right now becomes the selection, so that it can follow to the other modes. */
       async function useWhatShows() {
@@ -315,7 +339,7 @@
       }
 
       function destroy() { seq++; editor.destroy(); if (overlays) overlays.detach(); if (handle) { handle.finalize(); handle = null; } mapEl = null; slots = null; barEl = null; }
-      return { render, destroy, state: s, editor, get handle() { return handle; }, get marks() { return marks; }, get viewBar() { return barEl; } };
+      return { render, destroy, mark, state: s, editor, get handle() { return handle; }, get marks() { return marks; }, get viewBar() { return barEl; } };
     }
     return { create };
   });

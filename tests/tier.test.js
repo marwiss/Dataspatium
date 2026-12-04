@@ -537,7 +537,7 @@
       assert.ok(notice.textContent.includes(t('tier.bim-gis')) && notice.textContent.includes(t('tier.documents')), 'it names the tier it needs and the one in effect');
       assert.ok(!root.querySelector('.dm-center .dm-map-view'), 'no map in Dokument');
       const labels = Array.from(root.querySelectorAll('.dm-center .dm-page-head dm-button')).map((b) => b.textContent.trim());
-      assert.ok(!labels.includes(t('bearbeta.view.map')), 'and no button to it: ' + labels.join(' | '));
+      assert.ok(!labels.includes(t('bearbeta.view.map')) && !root.querySelector('.dm-center [data-view-tabs]'), 'and no button nor tab to it: ' + labels.join(' | '));
       // Kontrollera checks its table of files, a function of Dokument, with no notice.
       shell.activate('kontrollera');
       const summary = await waitFor(() => root.querySelector('.dm-center [data-kontrollera-summary]'), 8000, 'the check of the table');

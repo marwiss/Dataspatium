@@ -128,7 +128,6 @@ At the top of the work area stand the plan's name with its kind and status, and 
 - *Plan provisions*, which opens the plan's provisions in the inspector;
 - *Edit the plan* (see [Edit the plan](#edit-the-plan));
 - *Export*, with *Export as detailed plan* or *Export as a delivery* and *Plan provisions as Markdown*;
-- *Show as table*;
 - *Ask AI*, for a comprehensive plan.
 
 The map fills the area under the bar without margins. It has the zoom buttons with *Fit to all layers* beside them, a scale and a

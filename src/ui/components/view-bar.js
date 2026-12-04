@@ -120,8 +120,9 @@
 
     /**
      * The head over a view, one look for all of them (the plan map's, PLAN 19): the title with the kind's icon, the dataset's name
-     * and its badges, and the row of actions. `attrs` and `titleAttrs` add classes and data attributes a view keeps.
-     * @param {{icon: string, title: string, badges?: Array<any>, actions?: Array<any>|Element, attrs?: Record<string, any>, titleClass?: string, actionsClass?: string}} o
+     * and its badges, the tabs for the view and the table (Bearbeta, F506 a), and the row of actions. `attrs` and `titleAttrs` add
+     * classes and data attributes a view keeps.
+     * @param {{icon: string, title: string, badges?: Array<any>, tabs?: Element|null, actions?: Array<any>|Element, attrs?: Record<string, any>, titleClass?: string, actionsClass?: string}} o
      *   badges are texts or {text, kind} or elements; actions elements (or one element, the row itself)
      * @returns {HTMLElement}
      */
@@ -133,6 +134,7 @@
       const actions = o.actions instanceof Element ? o.actions : h('div', { class: ['dm-toolbar dm-view-actions', o.actionsClass].filter(Boolean).join(' ') }, ...(o.actions || []).filter(Boolean));
       return h('div', Object.assign({ class: cls }, attrs),
         h('h1', { class: ['dm-view-title', o.titleClass].filter(Boolean).join(' ') }, icons.icon(o.icon, 20), h('span', { class: 'dm-truncate', text: o.title }), ...badges),
+        o.tabs || null,
         actions);
     }
     /**

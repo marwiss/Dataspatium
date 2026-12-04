@@ -18,6 +18,8 @@
   const exporter = D.require('io/export');
   const t = D.require('ui/i18n').t;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  /** A tab for the view or the table in Bearbeta's head (F506 a), by its text. */
+  const viewTab = (text) => /** @type {HTMLElement} */ (Array.from(document.querySelectorAll('[data-view-tabs] [role="tab"]')).find((b) => b.textContent.trim() === text));
   async function waitFor(fn, timeoutMs = 5000, label = 'condition') {
     const t0 = performance.now();
     for (;;) { const v = fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label); await wait(50); }
@@ -247,7 +249,7 @@
       assert.ok(Array.from(root.querySelectorAll('.dm-graph-view canvas')).every((c) => c.getBoundingClientRect().width > 0), 'the graph canvases have their width on screen');
       assert.ok(globalThis.cytoscape && globalThis.cytoscapeFcose && globalThis.cytoscapeExpandCollapse, 'graph libraries loaded on demand');
       await waitFor(() => root.querySelectorAll('.dm-right .dm-graph-legend li').length >= 3, 5000, 'legend with labels');
-      assert.ok(buttonByText(t('bearbeta.view.table')), 'table button');
+      assert.ok(viewTab(t('bearbeta.tab.table')), 'the Tabell tab');
       // Search finds Cecilia and focuses on her neighbourhood.
       const search = /** @type {any} */ (root.querySelector('.dm-right dm-input'));
       search.value = 'Cecilia'; search.dispatchEvent(new Event('input'));
@@ -255,7 +257,7 @@
       await waitFor(() => root.querySelectorAll('.dm-right .dm-graph-hits .dm-list-item').length === 1, 5000, 'one hit');
       /** @type {HTMLElement} */ (root.querySelector('.dm-right .dm-graph-hits .dm-list-item')).click();
       await waitFor(() => root.querySelector('.dm-right .dm-graph-hits') === null || /Cecilia/.test(root.querySelector('.dm-right').textContent), 5000, 'focus');
-      buttonByText(t('bearbeta.view.table')).click();
+      viewTab(t('bearbeta.tab.table')).click();
       await waitFor(() => root.querySelectorAll('dm-table .dm-tr').length === 5, 5000, 'five node rows');
       shell.activate('hantera');
       await waitFor(() => buttonByText(t('hantera.view.graph')), 5000, 'Visa graf button');

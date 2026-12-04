@@ -90,9 +90,10 @@
         replace(slots.center,
           h('div', { class: 'dm-page-head' },
             h('h1', null, ui.icon('book-open', 20), dataset.name, ' ', h('dm-badge', { text: t('document.files.n', { n: documents.length }) })),
+            options.tabs ? options.tabs() : null,
             h('div', { class: 'dm-toolbar' },
               documents.length > 1 ? docSel : null, searchInput,
-              ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('bearbeta.view.table.hint'), onClick: options.onTable }))),
+              options.tabs ? null : ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('bearbeta.view.table.hint'), onClick: options.onTable }))),
           navEl, readingEl, bodyEl);
         renderNav(); renderBody(); renderInspector();
       }

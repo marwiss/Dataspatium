@@ -25,6 +25,8 @@
   const olh = D.require('tests/ol-helpers');
   const created = [];
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  /** A tab for the view or the table in Bearbeta's head (F506 a), by its text. */
+  const viewTab = (text) => /** @type {HTMLElement} */ (Array.from(document.querySelectorAll('[data-view-tabs] [role="tab"]')).find((b) => b.textContent.trim() === text));
   async function waitFor(fn, timeoutMs = 8000, label = 'condition') {
     const t0 = performance.now();
     for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label); await wait(40); }
@@ -131,9 +133,9 @@
       assert.deepEqual(legendGroups(right), [f.areas.name, f.points.name], 'the map\'s own dataset and the one over it, each a group');
       // The table has no toggles; back on the map they come again, with the choice kept.
       const buttonByText = (text) => Array.from(root.querySelectorAll('.dm-center dm-button')).find((b) => b.textContent.trim() === text);
-      press(await waitFor(() => buttonByText(t('bearbeta.view.table')), 5000, 'Visa som tabell'));
+      press(await waitFor(() => viewTab(t('bearbeta.tab.table')), 5000, 'Visa som tabell'));
       await waitFor(() => root.querySelector('.dm-center dm-table') && !left.querySelector('[data-overlay-toggle]'), 8000, 'no toggles beside the table');
-      press(await waitFor(() => buttonByText(t('bearbeta.view.map')), 5000, 'Visa som karta'));
+      press(await waitFor(() => viewTab(t('bearbeta.tab.map')), 5000, 'Visa som karta'));
       await waitFor(() => toggleOf(f.points.id) && toggleOf(f.points.id).querySelector('button[aria-pressed="true"]') && right.querySelector('.dm-map-overlays[data-overlays="1"]'), 10000, 'the map again with its overlay');
       // Taken off again.
       press(toggleOf(f.points.id));

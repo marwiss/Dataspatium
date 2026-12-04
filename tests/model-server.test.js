@@ -166,8 +166,13 @@
       await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 5000, 'dataset in the store');
       shell.store.set({ selectedId: meta.id });
       shell.activate('bearbeta');
-      const row = await waitFor(() => Array.from(root.querySelectorAll('.dm-model-table [role="row"]')).find((r) => r.textContent.includes('Vägg A')), 30000, 'the wall row');
+      // The row in the table laid over the view (Lossa, F506 a) chooses the wall.
+      /** @type {any} */ (await waitFor(() => root.querySelector('[data-table-loose]'), 8000, 'Lossa')).querySelector('button').click();
+      const loosePanel = /** @type {HTMLElement} */ (await waitFor(() => document.querySelector('[data-table-floating]'), 5000, 'the table over the view'));
+      const closeLoose = () => /** @type {any} */ (Array.from(loosePanel.querySelectorAll('.dm-floating-head dm-button')).pop()).querySelector('button').click();
+      const row = await waitFor(() => Array.from(loosePanel.querySelectorAll('[role="row"]')).find((r) => r.textContent.includes('Vägg A')), 30000, 'the wall row');
       /** @type {any} */ (row.querySelector('[role="gridcell"], .dm-td') || row).click();
+      closeLoose();
       const read = await waitFor(() => root.querySelector('.dm-right [data-model-server-read]'), 8000, 'the button');
       assert.equal(calls.length, 0, 'nothing asked before the button');
       assert.ok(!root.querySelector('.dm-right [data-model-edit-element]'), 'no Ändra without the file');

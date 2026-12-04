@@ -23,6 +23,8 @@
   const exporter = D.require('io/export');
   const created = [];
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  /** A tab for the view or the table in Bearbeta's head (F506 a), by its text. */
+  const viewTab = (text) => /** @type {HTMLElement} */ (Array.from(document.querySelectorAll('[data-view-tabs] [role="tab"]')).find((b) => b.textContent.trim() === text));
   async function waitFor(fn, timeoutMs = 5000, label = 'condition') {
     const t0 = performance.now();
     for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label); await wait(30); }
@@ -302,7 +304,7 @@
       shell.store.set({ selectedId: money.id });
       shell.activate('bearbeta');
       await waitFor(() => Array.from(root.querySelectorAll('dm-button')).some((b) => b.textContent.trim() === t('bearbeta.profile')), 5000, 'the table');
-      assert.ok(!Array.from(root.querySelectorAll('dm-button')).some((b) => b.textContent.trim() === t('bearbeta.view.map')), 'no map button for a budget');
+      assert.ok(!Array.from(root.querySelectorAll('dm-button')).some((b) => b.textContent.trim() === t('bearbeta.view.map')) && !viewTab(t('bearbeta.tab.map')), 'no map button nor tab for a budget');
       shell.activate('analysera');
       await waitFor(() => root.querySelector('dm-tabs [role="tab"]'), 3000, 'tabs');
       await wait(300);

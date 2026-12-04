@@ -270,10 +270,10 @@ SQL code. Versions save snapshots to go back to. See [bearbeta.md](bearbeta.md).
 
 **Document collections** (PDF, Word, OpenDocument, Markdown, text) open as a reading view: choose a document,
 turn the pages, show the PDF page as an image, search the whole collection and download the original. **Image collections** open as a gallery with thumbnails, a filter, a sort order and the picture's EXIF details in the
-inspector, where the description can be edited. *Show as table* gives the ordinary table with every action in both
+inspector, where the description can be edited. The *Table* tab gives the ordinary table with every action in both
 cases. See [dokument.md](dokument.md).
 
-Datasets with geometry or coordinates open as a **map** to zoom and pan in; a click on a feature shows its attributes, a background map after consent, *Save as map view* for Visualise. *Show as table* gives the table (see [kartor.md](kartor.md)).
+Datasets with geometry or coordinates open as a **map** to zoom and pan in; a click on a feature shows its attributes, a background map after consent, *Save as map view* for Visualise. The *Table* tab gives the table, and *Detach* lays it over the map (see [bearbeta.md](bearbeta.md#documents-images-and-maps) and see [kartor.md](kartor.md)).
 
 A selection from Search is marked in the 3D model, and the camera turns to it.
 

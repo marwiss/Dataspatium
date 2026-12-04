@@ -228,7 +228,14 @@ kommentar, i R-exporten körs R-steget som kod och Python-steget står som komme
 ## Dokument, bilder och kartor
 
 Dokumentsamlingar och bildsamlingar öppnas i Bearbeta i en egen vy (läsvy respektive galleri), och datamängder med
-geometri eller koordinater som en karta att zooma och panorera i; knappen *Visa som tabell* ger den vanliga tabellen.
+geometri eller koordinater som en karta att zooma och panorera i. Vyn och tabellen är flikar i arbetsytans huvud, bredvid
+namnet: slagets egen vy (*3D*, *Ritning*, *Karta*, *Plan*, *Graf*, *Dokument*, *Bilder*, *Kartlager* eller *IDS*) och *Tabell*.
+Det du markerar följer med åt båda håll: en byggdel eller ett objekt som du väljer i vyn är den markerade raden när du byter till
+*Tabell*, och en rad som du väljer i tabellen är det markerade i vyn när du byter tillbaka.
+
+*Lossa* bredvid flikarna lägger tabellen i en flytande panel över vyn, så att du ser båda på en gång; markeringen följer då med
+direkt, åt båda håll. När du stänger panelen är tabellen en flik igen. Under 1100 px bredd finns bara flikarna.
+
 Alla åtgärder här gäller tabellen: filtrera stycken eller objekt, rätta text, ta bort rader, lägga till beräknade
 kolumner. Se [dokument.md](dokument.md) och [kartor.md](kartor.md).
 

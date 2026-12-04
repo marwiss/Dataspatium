@@ -49,7 +49,7 @@ Kan en fil inte läsas säger appen varför och vad du kan göra:
 
 - I Bearbeta öppnas rastret som karta: varje fils förhandsvisning på sin plats, med filernas konturer ovanpå och filnamnet som
   etikett. Inspektören visar rastrets uppgifter, *Täckning (0–1)*, som gäller direkt, och hur många filer som saknar läge.
-  *Visa som tabell* ger tabellen över filerna.
+  Fliken *Tabell* ger tabellen över filerna.
 - Tabellen är listan över filerna. Tar du bort en rad försvinner filens bild från kartorna, ur exporten och ur kopior som delas, och
   antalet filer räknas efter raderna.
 - Bilderna ligger över bakgrundskartan och tjänsternas lager och under objekten. Krediteringen står i kartans hörn som text, med

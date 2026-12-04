@@ -113,6 +113,8 @@
   --dm-drawer-min-h: 96px;
   --dm-drawer-max-h: 560px;
   --dm-floating-w: 400px;
+  /* The table floating over a view in Bearbeta (Lossa, F506 a). */
+  --dm-floating-table-w: 720px;
   --dm-statusbar-h: 28px;
   --dm-sheet-w: 360px;
   --dm-panel-min-w: 200px;

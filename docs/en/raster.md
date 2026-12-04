@@ -50,8 +50,8 @@ When a file cannot be read, the app says why and what you can do:
 ## The raster on the map
 
 - In Process the raster opens as a map: each file's preview at its place, with the files' outlines on top and the file name as
-  label. The inspector shows the raster's facts, *Opacity (0–1)*, which applies at once, and how many files have no place. *Show as
-  table* gives the table of files.
+  label. The inspector shows the raster's facts, *Opacity (0–1)*, which applies at once, and how many files have no place. The *Table*
+  tab gives the table of files.
 - The table is the list of files. When you remove a row, the file's image leaves the maps, the export and the copies that are
   shared, and the files are counted by the rows.
 - The images lie above the background map and the services' layers and under the features. The attribution stands in the corner of

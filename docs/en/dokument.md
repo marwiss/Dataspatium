@@ -43,7 +43,7 @@ the inspector shows page, number, type and character count with a button to copy
 inspector are the document's title, author, pages, paragraphs and words, with the button *Download the original*.
 
 The search field searches the whole collection and lists the hits with context (keywords in context); click a hit to
-jump to its page. *Show as table* gives the ordinary table with every action in Process, and *Show as document*
+jump to its page. The *Table* tab gives the ordinary table with every action in Process, and the *Documents* tab
 takes you back. The dataset itself is always the table: what you do in the table (filter, correct, remove rows) shows
 in the reading view too.
 
@@ -84,7 +84,7 @@ and from Manage with the button *Show pictures*; the overview tab there shows th
 opens it in the gallery. Click a picture and the inspector shows a larger preview, type, size, dimensions, date,
 camera, position and altitude, and the description, which can be edited and saved: the change is logged as a recipe
 step like every other cell edit and can be undone. Double-click to see the picture large, or download the preview to
-your computer. *Show as table* gives the table with every action.
+your computer. The *Table* tab gives the table with every action.
 
 ## The Images tool in Analyse
 

@@ -16,6 +16,8 @@
   const exif = D.require('data/exif');
   const created = [];
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  /** A tab for the view or the table in Bearbeta's head (F506 a), by its text. */
+  const viewTab = (text) => /** @type {HTMLElement} */ (Array.from(document.querySelectorAll('[data-view-tabs] [role="tab"]')).find((b) => b.textContent.trim() === text));
   async function waitFor(fn, timeoutMs = 5000, label = 'condition') {
     const t0 = performance.now();
     for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label); await wait(30); }
@@ -106,8 +108,8 @@
       const canvas = /** @type {HTMLCanvasElement} */ (await waitFor(() => root.querySelector('.dm-map-view.dm-ol .dm-ol-features canvas'), 8000, 'the map'));
       assert.ok(Math.abs(canvas.getBoundingClientRect().width - /** @type {HTMLElement} */ (canvas.closest('.dm-ol')).getBoundingClientRect().width) < 1, 'as wide on screen as its map');
       await waitFor(() => painted(canvas), 3000, 'painted places');
-      const back = await waitFor(() => Array.from(root.querySelectorAll('dm-button')).find((b) => b.textContent.trim() === t('bearbeta.view.images')), 2000, 'the way back');
-      /** @type {HTMLElement} */ (back.querySelector('button')).click();
+      const back = await waitFor(() => viewTab(t('bearbeta.tab.images')), 2000, 'the way back, a tab');
+      back.click();
       await waitFor(() => Array.from(root.querySelectorAll('dm-button')).some((b) => b.textContent.trim() === t('gallery.view.map')), 3000, 'the gallery again');
       // A map view of its own: a click on a place shows the picture.
       const host = document.createElement('div');

@@ -285,9 +285,9 @@ kan ångras, spelas upp på en annan datamängd och exporteras som R- eller SQL-
 **Dokumentsamlingar** (PDF, Word, OpenDocument, Markdown, text) öppnas som läsvy: välj dokument, bläddra
 sida för sida, visa PDF-sidan som bild, sök i hela samlingen och hämta originalet. **Bildsamlingar**
 öppnas som galleri med miniatyrer, filter, sortering och bildens EXIF-uppgifter i inspektören, där beskrivningen kan
-ändras. *Visa som tabell* ger i båda fallen den vanliga tabellen med alla åtgärder. Se [dokument.md](dokument.md).
+ändras. Fliken *Tabell* ger i båda fallen den vanliga tabellen med alla åtgärder. Se [dokument.md](dokument.md).
 
-Datamängder med geometri eller koordinater öppnas som en **karta** att zooma och panorera i; klick på ett objekt visar attributen, bakgrundskarta efter samtycke, *Spara som kartvy* för Visualisera. *Visa som tabell* ger tabellen (se [kartor.md](kartor.md)).
+Datamängder med geometri eller koordinater öppnas som en **karta** att zooma och panorera i; klick på ett objekt visar attributen, bakgrundskarta efter samtycke, *Spara som kartvy* för Visualisera. Fliken *Tabell* ger tabellen, och *Lossa* lägger den över kartan (se [bearbeta.md](bearbeta.md#dokument-bilder-och-kartor) och [kartor.md](kartor.md)).
 
 Ett urval från Söka markeras i 3D-modellen, och kameran riktas mot det.
 

@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/bearbeta', ['ui/base', 'ui/dialogs', 'data/recipes', 'ui/bearbeta/document-view', 'ui/bearbeta/gallery-view', 'ui/bearbeta/map-view', 'ui/bearbeta/plan-view', 'ui/bearbeta/graph-view', 'ui/bearbeta/model-view', 'ui/bearbeta/layers-view', 'ui/bearbeta/ids-view', 'viz/leaflet', 'data/kinds', 'platform/tier', 'ui/settings/tier', 'ui/viz/map-overlays'], (base, dialogs, recipes, documentViewModule, galleryViewModule, mapViewModule, planViewModule, graphViewModule, modelViewModule, layersViewModule, idsViewModule, leaflet, kinds, tier, tierUi, mapOverlays) => {
+  D.define('ui/modes/bearbeta', ['ui/base', 'ui/dialogs', 'data/recipes', 'ui/bearbeta/document-view', 'ui/bearbeta/gallery-view', 'ui/bearbeta/map-view', 'ui/bearbeta/plan-view', 'ui/bearbeta/graph-view', 'ui/bearbeta/model-view', 'ui/bearbeta/layers-view', 'ui/bearbeta/ids-view', 'viz/leaflet', 'data/kinds', 'platform/tier', 'ui/settings/tier', 'ui/viz/map-overlays', 'ui/overlays'], (base, dialogs, recipes, documentViewModule, galleryViewModule, mapViewModule, planViewModule, graphViewModule, modelViewModule, layersViewModule, idsViewModule, leaflet, kinds, tier, tierUi, mapOverlays, floatingOverlays) => {
     const { h, t, i18n, replace } = base;
     /**
      * Views of their own: document collections, image collections and (for tables with geometry) the map; the table
@@ -32,6 +32,16 @@
       let undoBtn = null; let selectedColumn = null;
       /** Table or kind view for the current dataset; the kind view is created once per view id. */
       let showTable = true; let kindView = null; let kindViewFor = null; let lastUpdated = null; let viewId = null;
+      /**
+       * The row marked in the view or in the table (F506 a), by its rowid in the dataset: it follows from one tab to the other, and
+       * between the view and the table loosened into a floating panel (Lossa).
+       * @type {{datasetId: string, rowid: number}|null}
+       */
+      let marked = null;
+      /** The table loosened over the view (overlays.floating), or null while the table is a tab. */
+      let loose = null;
+      /** The tabs drawn last, with the view they were drawn for. @type {{el: HTMLElement, own: string}|null} */
+      let tabsShown = null;
       /** Other datasets over the map shown (the map, a plan's map, kartlager): the list has a toggle Visa i kartan while one shows. */
       const overlays = mapOverlays.create(ctx, { onHost: () => renderList() });
       /**
@@ -49,7 +59,7 @@
         unsubscribe = store.subscribe((state, changed) => { if (changed.includes('datasets') || changed.includes('selectedId')) render(); });
         render();
       }
-      function deactivate() { slots = null; table = null; currentId = null; if (unsubscribe) unsubscribe(); if (kindView) { kindView.destroy(); kindView = null; kindViewFor = null; } overlays.detach(); }
+      function deactivate() { closeLoose(); slots = null; table = null; currentId = null; if (unsubscribe) unsubscribe(); if (kindView) { kindView.destroy(); kindView = null; kindViewFor = null; } overlays.detach(); }
 
       function current() { const state = store.get(); return state.datasets.find((d) => d.id === state.selectedId) || null; }
 
@@ -77,23 +87,28 @@
           return;
         }
         if (currentId !== ds.id) {
+          closeLoose();
           search = ''; selectedColumn = null; activeList = null; listWhere = null; usingSelection = false; currentId = ds.id; lastUpdated = ds.updatedAt;
           defaultView(ds).then((id) => { if (currentId !== ds.id || !slots) return; viewId = id; showTable = !id; renderMain(ds); });
         } else if (showTable) { if (table) { refresh(ds); updateUndo(); } }
-        else if (ds.updatedAt !== lastUpdated) { lastUpdated = ds.updatedAt; renderMain(ds); }
+        else if (ds.updatedAt !== lastUpdated) { lastUpdated = ds.updatedAt; renderMain(ds); if (loose && table) refresh(ds); }
       }
 
       /** The table, or the document, gallery or map view; a map view the tier now hides gives way to the kind's own view or the table. */
       function renderMain(ds) {
         if (viewId === 'map' && !tier.shows('view:map')) { viewId = kinds.ownView(ds); showTable = !viewId; }
         const mod = viewId ? KIND_VIEWS[viewId] : null;
-        if (showTable || !mod) { overlays.detach(); renderList(); drawTable(ds); renderInspector(ds); return; }
-        table = null;
+        if (showTable || !mod) { closeLoose(); overlays.detach(); renderList(); drawTable(ds); renderInspector(ds); return; }
+        if (!loose) table = null;
         if (kindView && kindViewFor !== viewId) { kindView.destroy(); kindView = null; }
         if (!kindView) {
           kindView = mod.create(ctx, {
             overlays,
-            onTable: () => { showTable = true; const d = current(); if (d) renderMain(d); },
+            onTable: () => { closeLoose(); showTable = true; const d = current(); if (d) renderMain(d); },
+            // The tabs for the view and the table in the view's head (F506 a), and the row marked in either.
+            tabs: () => viewTabs(viewId),
+            marked: (datasetId) => (marked && marked.datasetId === datasetId ? marked.rowid : null),
+            onMark: (rowid) => markFromView(rowid),
             onActions: async () => { const d = current(); if (d) await dialogs.palette(dialogCtx(d, await services.datasets.columns(d.id))); },
             onChanged: () => updateUndo(),
             onLeft: () => renderList(),
@@ -182,22 +197,18 @@
           drawTable(current());
         } });
         undoBtn = ui.button({ label: t('common.undo'), icon: 'history', onClick: async () => { try { const label = await recipes.undo(ds.id); shell.log(t('bearbeta.undone', { label }), 'ok'); refresh(current()); if (selectedColumn) showStats(current(), selectedColumn); } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'warn' }); } updateUndo(); } });
-        table = /** @type {any} */ (h('dm-table'));
-        table.editable = true;
-        table.addEventListener('dm-column', (e) => { selectedColumn = /** @type {any} */ (e).detail.column.key; showStats(ds, selectedColumn); });
-        table.addEventListener('dm-cell-commit', (e) => commitCell(ds, /** @type {any} */ (e).detail));
-        table.addEventListener('dm-row', (e) => showRowPictures(ds, /** @type {any} */ (e).detail.row).catch((err) => D.log('bearbeta', err)));
+        table = newTable(ds);
         replace(slots.center,
           h('div', { class: 'dm-page-head' },
             h('h1', null, ui.icon('wand-sparkles', 20), ds.name),
+            // The tabs to the dataset's own view: documents, pictures, or the map for a table with geometry or coordinates (F506 a).
+            ownView ? viewTabs(viewId && viewId !== kinds.ownView(ds) && viewId === 'map' ? 'map' : ownView) : null,
             h('div', { class: 'dm-toolbar' },
               searchInput, myLists.length || chosen ? listSel : null, countBadge, useBtn,
               ui.button({ label: t('bearbeta.actions'), icon: 'sparkles', variant: 'primary', 'data-course': 'actions', onClick: async () => dialogs.palette(dialogCtx(current(), await services.datasets.columns(ds.id))) }),
               undoBtn,
               // A plain table is filled in by hand too (Inhämta's Ny tabell): a new, empty row at the end, its cells edited in place.
               (ds.kind || 'table') === 'table' ? ui.button({ label: t('bearbeta.row.add'), icon: 'plus', title: t('bearbeta.row.add.hint'), 'data-row-add': '', onClick: () => addRow(ds) }) : null,
-              // Back to the dataset's own view: documents, pictures, or the map for a table with geometry or coordinates.
-              ownView ? ui.button({ label: t('bearbeta.view.' + ownView), icon: VIEW_ICONS[ownView], title: t('bearbeta.view.' + ownView + '.hint'), onClick: () => { viewId = ownView; showTable = false; const d = current(); if (d) renderMain(d); } }) : null,
               ui.button({ label: t('bearbeta.profile'), icon: 'circle-check', onClick: async () => dialogs.profileDialog(dialogCtx(current(), await services.datasets.columns(ds.id))) }),
               ui.button({ label: t('bearbeta.rules'), icon: 'circle-alert', onClick: async () => dialogs.rulesDialog(dialogCtx(current(), await services.datasets.columns(ds.id))) }),
               ui.button({ label: t('bearbeta.versions'), icon: 'history', onClick: async () => dialogs.versionsDialog(dialogCtx(current(), await services.datasets.columns(ds.id))) }),
@@ -216,7 +227,116 @@
           const engine = (await services.datasets.ensureOpen(ds.id)).engine;
           const before = await engine.exec('select count(*) from data where rowid < ?', [Number(pending.rowid)]);
           if (table) table.selectRow(Number(before[0].values[0][0]), true);
-        }
+        } else if (marked && marked.datasetId === ds.id) await selectMarked(ds);
+      }
+
+      // ---- the view and the table as tabs (F506 a) ----
+      /**
+       * The tabs in the head of the view and of the table: the kind's own view (3D, Karta, Plan …), the map where a collection is
+       * shown on one, and Tabell; Lossa beside them puts the table in a floating panel over the view (not under 1100 px).
+       * @param {string|null} own the view shown, or the one the dataset has besides the table
+       * @returns {HTMLElement|null}
+       */
+      function viewTabs(own) {
+        const ds = current();
+        if (!ds || !own) return null;
+        const kindOwn = kinds.ownView(ds);
+        const ids = [kindOwn && kindOwn !== own ? kindOwn : null, own, 'table'].filter(Boolean);
+        const label = (id) => (id === 'model' && ds.model && ds.model.format === 'dxf' ? t('bearbeta.tab.drawing') : t('bearbeta.tab.' + id));
+        const tabs = /** @type {any} */ (h('dm-tabs', { class: 'dm-view-tabs', 'aria-label': t('bearbeta.tabs'), 'data-view-tabs': '' }));
+        tabs.tabs = ids.map((id) => ({ id, label: label(id), icon: id === 'table' ? 'table' : VIEW_ICONS[id], hint: t(id === 'table' ? 'bearbeta.view.table.hint' : 'bearbeta.view.' + id + '.hint') }));
+        tabs.active = showTable && !loose ? 'table' : own;
+        tabs.addEventListener('dm-change', (/** @type {any} */ e) => {
+          const id = e.detail.id;
+          const d = current();
+          if (!d) return;
+          if (id === 'table') { closeLoose(); showTable = true; } else { viewId = id; showTable = false; }
+          renderMain(d);
+        });
+        const lossa = loose ? null : ui.button({ label: t('bearbeta.loose'), icon: 'external-link', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('bearbeta.loose.hint'), 'data-table-loose': '', onClick: () => loosen(own) });
+        const wrap = h('div', { class: 'dm-view-tabs-wrap' }, tabs, lossa);
+        tabsShown = { el: wrap, own };
+        return wrap;
+      }
+      /** The tabs drawn anew where they stand, without drawing the view again (Lossa opened or closed over it). */
+      function redrawTabs() {
+        const was = tabsShown;
+        if (was && was.el.isConnected) { const next = viewTabs(was.own); if (next) was.el.replaceWith(next); }
+      }
+      /** Lossa: the view in the workspace and the table over it in a floating panel; closed, the table is a tab again. */
+      function loosen(own) {
+        const ds = current();
+        if (!ds || loose || !slots) return;
+        const panel = floatingOverlays.floating({
+          onClose: () => {
+            if (loose !== panel) return;
+            loose = null; table = null;
+            redrawTabs();
+          },
+        });
+        panel.el.classList.add('dm-floating-table');
+        panel.el.setAttribute('data-table-floating', '');
+        loose = panel;
+        const wasTable = showTable;
+        viewId = own; showTable = false;
+        const searchInput = /** @type {any} */ (h('dm-input', { type: 'search', placeholder: t('table.filter.placeholder'), 'aria-label': t('common.filter'), inline: true }));
+        searchInput.value = search;
+        searchInput.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { search = searchInput.value.trim(); refresh(current()); }, 300); });
+        const countBadge = h('dm-badge', { text: '' });
+        table = newTable(ds);
+        table.countBadge = countBadge;
+        panel.update({ title: t('bearbeta.loose.title', { name: ds.name }), body: [h('div', { class: 'dm-toolbar' }, searchInput, countBadge), h('div', { class: 'dm-table-wrap' }, table)] });
+        // From the view's head the view stays as it is; from the table's, the view takes the workspace.
+        if (wasTable || kindViewFor !== own || !kindView) renderMain(ds); else redrawTabs();
+        refresh(ds).then(() => { const d = current(); return d && loose === panel && marked && marked.datasetId === d.id ? selectMarked(d) : null; }).catch((err) => D.log('bearbeta', err));
+      }
+      /** Closes the floating table (the next drawing of the view shows Tabell as a tab again). */
+      function closeLoose() {
+        if (!loose) return;
+        const panel = loose;
+        loose = null; table = null;
+        panel.close();
+      }
+      /** The table's row for the marked rowid, chosen and in view (not in a sorted table, where its place is not counted). */
+      async function selectMarked(ds) {
+        if (!table || !marked || marked.datasetId !== ds.id || table.sort) return;
+        const rowid = marked.rowid;
+        const narrowed = (op) => ({ sql: (listWhere ? '(' + listWhere.sql + ') and ' : '') + 'rowid ' + op + ' ?', params: (listWhere ? listWhere.params || [] : []).concat([rowid]) });
+        const shown = await services.datasets.count(ds.id, { search, where: narrowed('=') }).catch(() => 0);
+        if (!shown) return;
+        const before = await services.datasets.count(ds.id, { search, where: narrowed('<') }).catch(() => null);
+        if (before === null || !table || !marked || marked.rowid !== rowid) return;
+        table.selectRow(before, true);
+      }
+      /** A row chosen in the view: marked, and chosen in the floating table too. */
+      function markFromView(rowid) {
+        const ds = current();
+        if (!ds) return;
+        if (rowid === null || rowid === undefined) { marked = null; return; }
+        if (marked && marked.datasetId === ds.id && marked.rowid === Number(rowid)) return;
+        marked = { datasetId: ds.id, rowid: Number(rowid) };
+        if (loose && table) selectMarked(ds).catch((err) => D.log('bearbeta', err));
+      }
+      /** A row chosen in the table: marked, and chosen in the view when the table floats over it. */
+      function markFromTable(ds, index) {
+        const rowid = rowIds.get(index);
+        if (rowid === undefined) return;
+        if (marked && marked.datasetId === ds.id && marked.rowid === Number(rowid)) return;
+        marked = { datasetId: ds.id, rowid: Number(rowid) };
+        if (loose && kindView && kindView.mark) Promise.resolve(kindView.mark(Number(rowid))).catch((err) => D.log('bearbeta', err));
+      }
+      /** The dataset's table: cells edited in place, a column's statistics, and the row marked. */
+      function newTable(ds) {
+        const el = /** @type {any} */ (h('dm-table'));
+        el.editable = true;
+        el.addEventListener('dm-column', (e) => { selectedColumn = /** @type {any} */ (e).detail.column.key; showStats(ds, selectedColumn); });
+        el.addEventListener('dm-cell-commit', (e) => commitCell(ds, /** @type {any} */ (e).detail));
+        el.addEventListener('dm-row', (e) => {
+          const d = /** @type {any} */ (e).detail;
+          markFromTable(ds, d.index);
+          if (!loose) showRowPictures(ds, d.row).catch((err) => D.log('bearbeta', err));
+        });
+        return el;
       }
 
       /** The own view a dataset can switch to from the table (any table with geometry or coordinates gets the map). */

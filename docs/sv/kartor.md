@@ -14,7 +14,7 @@ hämtas från nätet förrän du väljer en bakgrundskarta och ger ditt samtycke
 | Projicerade koordinater | Räknas om till WGS 84 med filens koordinatsystem, eller som SWEREF 99 TM när filen inte anger något (se [Koordinatsystem](#koordinatsystem)) |
 
 Datamängder med en geometrikolumn eller kolumner som heter longitud och latitud öppnas som karta direkt; för andra
-koordinatkolumner (till exempel `x` och `y`) väljer du *Visa som karta* i tabellens verktygsrad.
+koordinatkolumner (till exempel `x` och `y`) väljer du fliken *Karta* i tabellens huvud.
 
 Geodata kan också hämtas direkt från öppna tjänster: *Geodatakälla* i Inhämta listar färdiga tjänster, *Egen geodatakälla*
 gör en källa av adressen till en annan WFS-, OGC API Features- eller ArcGIS-tjänst, också en WFS som bara ger GML, och vyn *Geodataportalen* söker i den nationella katalogen och
@@ -40,8 +40,8 @@ F och Esc när kartan har fokus). Zooma med hjulet eller knapparna, panorera gen
 avståndet i meter; norrpilen står uppe till höger, och kartan vrids inte), och *Anpassa till alla lager* bredvid zoomknapparna visar
 allt igen. Håll pekaren över ett objekt så visas dess etikett, och klicka på det så visar inspektören dess attribut; *Redigera i
 tabellen* tar dig till raden i tabellen. Verktygsraden har bakgrundskarta (ingen, OpenStreetMap eller ett
-[ortofoto](#ortofoton)), *Spara som kartvy* (sparar kartan med lager och aktuell vy som ett diagram i Visualisera) och *Visa som
-tabell*. Allt du gör i tabellen (filtrera, rätta, ta bort rader) syns på kartan.
+[ortofoto](#ortofoton)) och *Spara som kartvy* (sparar kartan med lager och aktuell vy som ett diagram i Visualisera); fliken *Tabell* står bredvid
+namnet. Allt du gör i tabellen (filtrera, rätta, ta bort rader) syns på kartan.
 
 Kartan minns bakgrundskartan för varje datamängd, liksom plankartan (med WMS-tjänsten och koordinatsystemet) och kartan över
 platsen för en ny byggnad: byter du datamängd och kommer tillbaka är samma bakgrundskarta vald igen, också efter en omladdning.

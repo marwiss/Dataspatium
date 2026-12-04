@@ -334,7 +334,8 @@
     const root = document.createElement('div');
     root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;';
     document.body.appendChild(root);
-    const buttonByText = (text) => Array.from(root.querySelectorAll('dm-button')).find((b) => b.textContent.trim() === text);
+    const tabByText = (text) => /** @type {HTMLElement} */ (Array.from(root.querySelectorAll('[data-view-tabs] [role="tab"]')).find((b) => b.textContent.trim() === text));
+    const floating = () => /** @type {HTMLElement} */ (document.querySelector('[data-table-floating]'));
     try {
       history.replaceState(null, '', location.pathname + location.search);
       const shell = await D.require('app').start(root);
@@ -346,12 +347,18 @@
       const canvas = await waitFor(() => root.querySelector('.dm-model-canvas'), 30000, '3D canvas');
       assert.ok(canvas.getBoundingClientRect().width > 100, 'the canvas has its size on screen: ' + canvas.getBoundingClientRect().width);
       assert.ok(canvas.getBoundingClientRect().height > 100);
-      const rows = await waitFor(() => { const l = root.querySelectorAll('.dm-model-table [role="row"]'); return l.length > 3 ? l : null; }, 8000, 'rows in the table');
+      // The view and the table are tabs (F506 a): no table under the view, and Lossa lays the table over it.
+      assert.ok(!root.querySelector('.dm-model-layout dm-table'), 'no table under the view');
+      assert.equal(tabByText(t('bearbeta.tab.model')).getAttribute('aria-selected'), 'true', 'the 3D tab chosen');
+      assert.ok(tabByText(t('bearbeta.tab.table')), 'and Tabell beside it');
+      /** @type {any} */ (root.querySelector('[data-table-loose]')).querySelector('button').click();
+      const rows = await waitFor(() => { const f = floating(); const l = f ? f.querySelectorAll('[role="row"]') : []; return l.length > 3 ? l : null; }, 8000, 'rows in the floating table');
       assert.ok(rows.length > 3);
+      assert.ok(root.querySelector('.dm-model-canvas'), 'the view stays');
       // The model draws something: the centre of the view is not background.
       await waitFor(() => { const gl = canvas.getContext('webgl2'); return !!gl; }, 2000, 'a WebGL context');
       // A row selects the element and the inspector shows its properties.
-      const row = await waitFor(() => Array.from(root.querySelectorAll('.dm-model-table [role="row"]')).find((r) => r.textContent.includes('Vägg 1.1')), 5000, 'the wall row');
+      const row = await waitFor(() => Array.from(floating().querySelectorAll('[role="row"]')).find((r) => r.textContent.includes('Vägg 1.1')), 5000, 'the wall row');
       /** @type {any} */ (row.querySelector('[role="gridcell"], .dm-td') || row).click();
       await waitFor(() => root.querySelector('.dm-right') && root.querySelector('.dm-right').textContent.includes('EI60'), 5000, 'properties in the inspector');
       assert.ok(root.querySelector('.dm-right').textContent.includes('Qto_WallBaseQuantities'), 'quantities in the inspector');
@@ -369,19 +376,24 @@
         canvas.dispatchEvent(new PointerEvent('pointerdown', opts));
         canvas.dispatchEvent(new PointerEvent('pointerup', opts));
         await wait(200);
-        if (root.querySelector('.dm-model-table [aria-selected="true"]')) { picked = root.querySelector('.dm-model-table [aria-selected="true"]').textContent; if (!picked.includes('Vägg 1.1')) break; }
+        const marked = floating().querySelector('[aria-selected="true"]');
+        if (marked && !marked.textContent.includes('Vägg 1.1')) { picked = marked.textContent; break; }
       }
-      assert.ok(picked, 'a click selects a row');
-      // The filter narrows the table.
+      assert.ok(picked, 'a click marks the row in the floating table');
+      // The filter narrows the drawing.
       const typeFilter = Array.from(root.querySelectorAll('.dm-view-head dm-select'))[0];
       /** @type {any} */ (typeFilter).value = 'IfcSlab';
       typeFilter.dispatchEvent(new Event('change', { bubbles: true }));
-      await waitFor(() => { const l = Array.from(root.querySelectorAll('.dm-model-table [role="row"]')).filter((r) => r.textContent.includes('Ifc')); return l.length === 1; }, 5000, 'one slab row');
-      // The table is one button away and the model one button back, and Analysera has the tab.
-      buttonByText(t('bearbeta.view.table')).click();
-      assert.ok(t('bearbeta.view.model') !== 'bearbeta.view.model' && t('bearbeta.view.model.hint') !== 'bearbeta.view.model.hint', 'the button has its text');
-      const back = await waitFor(() => buttonByText(t('bearbeta.view.model')), 8000, 'the model button in the table toolbar');
-      back.click();
+      await waitFor(() => canvas.getAttribute('data-model-shown') === '1', 5000, 'one slab shown');
+      // Closed, the panel leaves the table as a tab again, where the element chosen is the row marked; 3D is one tab back.
+      const head = /** @type {HTMLElement} */ (floating().querySelector('.dm-floating-head'));
+      /** @type {any} */ (Array.from(head.querySelectorAll('dm-button')).pop()).querySelector('button').click();
+      await waitFor(() => !floating() && root.querySelector('[data-table-loose]'), 5000, 'the panel closed, Lossa again');
+      tabByText(t('bearbeta.tab.table')).click();
+      const markedRow = await waitFor(() => root.querySelector('.dm-center dm-table [aria-selected="true"]'), 8000, 'the row marked in the table tab');
+      assert.equal(markedRow.textContent, picked, 'the element chosen in 3D');
+      assert.equal(tabByText(t('bearbeta.tab.table')).getAttribute('aria-selected'), 'true');
+      tabByText(t('bearbeta.tab.model')).click();
       await waitFor(() => root.querySelector('.dm-model-canvas'), 30000, 'the model again');
       shell.activate('analysera');
       const tab = await waitFor(() => Array.from(root.querySelectorAll('.dm-center [role="tab"], .dm-center dm-tabs button')).find((b) => b.textContent.trim() === t('analysera.tabs.model')), 5000, 'the Mängder tab');
@@ -403,8 +415,10 @@
       /** @type {any} */ (layerSwitch).checked = false;
       layerSwitch.dispatchEvent(new Event('change', { bubbles: true }));
       assert.equal(/** @type {any} */ (svg.querySelector('[data-layer="Väggar"]')).style.display, 'none', 'a layer can be hidden');
+      assert.ok(tabByText(t('bearbeta.tab.drawing')), 'the drawing\'s tab says Ritning');
       return 'ok';
     } finally {
+      for (const el of Array.from(document.querySelectorAll('[data-table-floating]'))) el.remove();
       root.remove();
       D.require('viz/model-draw').clearCache();
     }
@@ -440,7 +454,7 @@
       const select = (label) => root.querySelector(`.dm-view-head dm-select[aria-label="${label}"]`);
       const status = await waitFor(() => select(t('model.filter.status')), 8000, 'the status filter');
       assert.ok(select(t('model.filter.system')) && select(t('model.filter.party')), 'system and party offered');
-      const wallRows = () => Array.from(root.querySelectorAll('.dm-model-table [role="row"]')).filter((r) => r.textContent.includes('IfcWall')).length;
+      const wallRows = () => { const n = canvas.getAttribute('data-model-shown'); return n === null || n === 'all' ? -1 : Number(n); };
       const choose = (el, value) => { /** @type {any} */ (el).value = value; el.dispatchEvent(new Event('change', { bubbles: true })); };
       choose(select(t('model.filter.party')), 'CONTRACTOR');
       await waitFor(() => wallRows() === 1, 8000, 'one wall for the role');

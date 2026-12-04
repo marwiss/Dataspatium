@@ -1,11 +1,11 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * Model view in Bearbeta for datasets of kind "model". An IFC model is drawn in 3D (viz/model-draw) above a table of
- * its elements; a DXF drawing is shown as its SVG above a table of its entities. Selection follows in both directions:
- * a row marks the element in the drawing, a click in the drawing selects the row, and the inspector shows the element
- * with its properties and quantities. Filters on type, storey or layer and a text search narrow the table and the
- * drawing together. The whole dataset as an ordinary table is one button away. Under the 3D view is the view bar (dm-view-bar,
+ * Model view in Bearbeta for datasets of kind "model". An IFC model is drawn in 3D (viz/model-draw), a DXF drawing as its SVG;
+ * the inspector shows the element chosen with its properties and quantities. The dataset as a table is the tab beside the view
+ * (F506 a, ui/modes/bearbeta), or floats over it (Lossa): the element chosen in the view is the row marked in the table, and the
+ * other way round (options.marked, options.onMark and mark). Filters on type, storey or layer and a text search narrow the
+ * drawing. Under the 3D view is the view bar (dm-view-bar,
  * F146) wired to the camera through viz/model-draw's adapter: pan, dolly, fit to all, turn, choose and clear the choice. The
  * inspector opens an IFC model in FreeCAD or Blender with Bonsai through the bridge, and follows that edit (ui/bearbeta/edit-apps).
  * *Vy* shows a storey in plan instead of the 3D view (viz/ol-storey, phase 2 a): the axes and outlines of the model or of the
@@ -23,12 +23,13 @@
     const emptyFilter = () => ({ typ: '', vaning: '', lager: '', search: '', system: '', party: '', status: '', ghost: false });
 
     /**
-     * @param {any} ctx shell context @param {{onTable: () => void}} options
+     * @param {any} ctx shell context
+     * @param {{onTable: () => void, tabs?: () => HTMLElement|null, marked?: (datasetId: string) => number|null, onMark?: (rowid: number|null) => void, onActions?: () => void}} options
      */
     function create(ctx, options) {
       const { ui, shell, store } = ctx;
       const s = { id: null, filter: emptyFilter(), selected: null, count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true, planRead: /** @type {any} */ (null), siteOn: false, siteGround: /** @type {any} */ (null), siteLayers: /** @type {Map<string, any>} */ (new Map()) };
-      let ds = null; let slots = null; let handle = null; let host = null; let table = null; let seq = 0; let searchTimer = 0;
+      let ds = null; let slots = null; let handle = null; let host = null; let seq = 0; let searchTimer = 0;
       let svgEl = null; let box = null; let removeDrag = null; let barEl = null; let ghostBtn = null;
       /** The inspector follows the edit of the model in another program (its state, each save taken in or not). */
       let unEdit = null;
@@ -98,7 +99,7 @@
         closeModelTools(); closeEditor(); closePlacing(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; }
         if (proposals) { proposals.destroy(); proposals = null; }
         if (unEdit) { unEdit(); unEdit = null; }
-        slots = null; host = null; table = null; svgEl = null; barEl = null; planHost = null; navEl = null;
+        slots = null; host = null; svgEl = null; barEl = null; planHost = null; navEl = null;
       }
 
       /** @param {any} dataset @param {{center: HTMLElement, right: HTMLElement}} target */
@@ -154,6 +155,14 @@
           // A control point (ui/kinds/control-plan): all its elements marked, seen from its own camera.
           s.pendingIds = Array.isArray(pending.ids) && pending.ids.length ? pending.ids.map(Number) : null;
           if (pending.viewpoint) s.pendingViewpoint = pending.viewpoint;
+        } else if (options.marked) {
+          // The row marked in the table (F506 a) is the element chosen here, shown in view.
+          const rowid = options.marked(dataset.id);
+          if (rowid !== null && rowid !== undefined) {
+            const id = await idOfRow(rowid);
+            if (my !== seq) return;
+            if (id && id !== s.selected) { s.selected = id; s.showSelected = true; }
+          }
         }
         const dxfView = isDxf();
         const selects = [];
@@ -197,11 +206,9 @@
         } });
         // The view bar under the 3D view and under a DXF drawing; the drawing keeps its own keys (the bar then answers none of them).
         barEl = viewBar.create({ actions: {}, target: dxfView ? null : host, label: t('viewbar.label'), state: () => ({ mode: 'select', chosen: handle ? handle.marked().length : (s.selected ? 1 : 0) }) });
-        table = /** @type {any} */ (h('dm-table', { class: 'dm-model-table' }));
-        table.addEventListener('dm-row', (ev) => { const row = ev.detail.row; if (row && Number(row[0]) !== s.selected) selectElement(Number(row[0]), 'table'); });
-        // The model's frame without margins, as the plan map's (PLAN 19): the head, then the view with its bar and the table under it.
+        // The model's frame without margins, as the plan map's (PLAN 19): the head with the tabs, then the view with its bar.
         replace(slots.center, viewBar.frame({ attrs: { 'data-model-frame': '' },
-          head: viewBar.head({ icon: 'box', title: dataset.name, badges: [t(dxfView ? 'model.entities.n' : 'model.elements.n', { n: i18n.formatNumber(dxfView ? (dataset.rowCount || 0) : (facts().elements || 0)) })],
+          head: viewBar.head({ icon: 'box', title: dataset.name, tabs: options.tabs ? options.tabs() : null, badges: [t(dxfView ? 'model.entities.n' : 'model.elements.n', { n: i18n.formatNumber(dxfView ? (dataset.rowCount || 0) : (facts().elements || 0)) })],
             actions: [classify, useBtn,
               isDxf() || !bcfShown() ? null : ui.button({ label: t('issues.title'), icon: 'message-square', title: t('issues.button.hint'), 'data-model-issues-toggle': '', onClick: toggleIssues }),
               isDxf() ? null : ui.button({ label: t('ai.button'), icon: 'cpu', title: t('ai.button.hint'), 'data-model-ai-toggle': '', onClick: toggleAi }),
@@ -220,10 +227,9 @@
               isDxf() ? null : (orthoBtn = ui.button({ label: t('model.ortho'), icon: 'square', 'icon-only': true, title: t('model.ortho.hint'), 'data-model-ortho': '', onClick: () => { if (handle) handle.setProjection(handle.projection() === 'orthographic' ? 'perspective' : 'orthographic'); } })),
               ui.button({ label: t('viz.save.as.chart'), icon: 'chart-column', title: t('model.chart.save.hint'), onClick: saveChart }),
               options.onActions && !isDxf() ? ui.button({ label: t('bearbeta.actions'), icon: 'sparkles', title: t('model.actions.hint'), 'data-model-actions': '', onClick: () => options.onActions() }) : null,
-              ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('model.table.hint'), onClick: options.onTable })] }),
-          body: h('div', { class: 'dm-model-layout dm-center-fill' }, h('div', { class: 'dm-model-pane', 'data-model-pane': '' }, host, planHost, barEl), h('div', { class: 'dm-table-wrap dm-model-table-wrap' }, table)) }));
+              options.tabs ? null : ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('model.table.hint'), onClick: options.onTable })] }),
+          body: h('div', { class: 'dm-model-layout dm-center-fill' }, h('div', { class: 'dm-model-pane', 'data-model-pane': '' }, host, planHost, barEl)) }));
         renderInspector();
-        fillTable();
         if (dxfView) await drawDxf(my); else await drawIfc(my);
       }
 
@@ -734,30 +740,28 @@
         else if (svgEl && box) { box = Object.assign({}, svgEl.dmHome); svgEl.setAttribute('viewBox', `${box.x} ${box.y} ${box.w} ${box.h}`); }
       }
 
-      // ---- the table ------------------------------------------------------------------------------------------
-      function fillTable() { return quietly(loadTable()); }
-      async function loadTable() {
-        const my = seq;
-        const where = whereSql();
-        const engine = (await datasets.ensureOpen(ds.id)).engine;
-        const counted = await engine.exec(`select count(*) from data${where}`);
-        if (my !== seq || !table) return;
-        s.count = Number(counted[0].values[0][0]);
-        const keys = isDxf() ? [['id', 'integer'], ['typ', 'text'], ['lager', 'text'], ['langd', 'number'], ['area', 'number'], ['text', 'text']] : [['id', 'integer'], ['typ', 'text'], ['namn', 'text'], ['vaning', 'text'], ['material', 'text'], ['tagg', 'text']];
-        table.setData({
-          columns: keys.map(([key, type]) => ({ key, label: t('model.col.' + key), type })),
-          rowCount: s.count,
-          rowProvider: async (start, count) => {
-            const res = await engine.exec(`select ${keys.map(([k]) => q(k)).join(', ')} from data${where} order by id limit ${Number(count)} offset ${Number(start)}`);
-            return res[0] ? res[0].values : [];
-          },
-        });
+      // ---- the row in the dataset's table (F506 a) ----------------------------------------------------------
+      /** The element of a row of the dataset's table. @param {number} rowid @returns {Promise<number|null>} */
+      async function idOfRow(rowid) {
+        const res = await (await datasets.ensureOpen(ds.id)).engine.exec('select id from data where rowid = ?', [Number(rowid)]);
+        return res[0] && res[0].values[0] && res[0].values[0][0] !== null ? Number(res[0].values[0][0]) : null;
       }
-      /** Filters narrow the table and the drawing together; a new filter ends an isolation. */
+      /** The row of an element in the dataset's table. @param {number} id @returns {Promise<number|null>} */
+      async function rowOfId(id) {
+        const res = await (await datasets.ensureOpen(ds.id)).engine.exec('select rowid from data where id = ?', [Number(id)]);
+        return res[0] && res[0].values[0] ? Number(res[0].values[0][0]) : null;
+      }
+      /** A row marked in the table floating over the view: its element chosen here and shown. @param {number} rowid */
+      async function mark(rowid) {
+        if (!ds) return;
+        const id = await idOfRow(rowid);
+        if (id && id !== s.selected) await selectElement(id, 'table');
+      }
+
+      /** Filters narrow the drawing; a new filter ends an isolation. */
       function applyFilter() { return quietly(filterNow()); }
       async function filterNow() {
         setIsolated(null);
-        fillTable();
         if (isDxf()) { applyLayers(); return; }
         if (!handle) return;
         const where = whereSql();
@@ -776,11 +780,10 @@
         if (barEl) barEl.sync();
         if (svgEl) markDxf(id);
         if (svgEl && from === 'table' && id) zoomDxfTo(id);
-        if ((from === 'draw' || from === 'plan') && id && table) {
-          const engine = (await datasets.ensureOpen(ds.id)).engine;
-          const where = whereSql();
-          const res = await engine.exec(`select count(*) from data${where ? where + ' and' : ' where'} id < ${Number(id)}`);
-          if (table && s.selected === id) table.selectRow(Number(res[0].values[0][0]), true);
+        // The row follows in the dataset's table (F506 a); a row chosen there is already marked.
+        if (options.onMark && from !== 'table') {
+          const rowid = id ? await rowOfId(id).catch(() => null) : null;
+          if (s.selected === id) options.onMark(rowid);
         }
         renderInspector();
       }
@@ -1146,7 +1149,7 @@
         } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
       }
 
-      return { render, destroy, state: s, get handle() { return handle; } };
+      return { render, destroy, mark, state: s, get handle() { return handle; } };
     }
     return { create };
   });

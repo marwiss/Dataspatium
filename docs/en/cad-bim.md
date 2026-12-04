@@ -48,19 +48,20 @@ and colours. Quantities, the IFC tools and the clash detection are not available
 
 ## The model in Process
 
-The model opens in a frame without margins, like the plan map: the name and buttons at the top, then the 3D view with its bar and the table of the building elements below it. Drag to turn, scroll to zoom towards the
+The model opens in a frame without margins, like the plan map: the name with the tabs *3D* (*Drawing* for a DXF drawing) and *Table* and the buttons at the top, then the 3D view with its bar. Drag to turn, scroll to zoom towards the
 pointer, and drag with the right button or with Shift to move; on a touch screen one finger turns, and two pinch and move.
 Double-click an element to turn about that very point. *Fit to all* in the bar under the view shows everything shown; the odd object far from the
 building is not counted. More ways to look at the model are under [Views and the keyboard](#views-and-the-keyboard).
 
-- **Select**: click an element in the model or a row in the table. The selection follows, and the inspector shows the
+- **Select**: click an element in the model, or a row in the *Table* tab or in the table that *Detach* lays over the view
+  (see [Process](bearbeta.md#documents-images-and-maps)). The selection follows, and the inspector shows the
   type, storey, material, classification, properties and quantities, and the surface and volume measured on the geometry.
-- **Filter**: choose a type or a storey, or search for a name, material or property. The table and the model show the same selection.
+- **Filter**: choose a type or a storey, or search for a name, material or property; the model shows the selection.
   When the model has them you can also choose a system (IfcSystem, such as IfcDistributionSystem and IfcBuildingSystem, through
   IfcRelAssignsToGroup), a party (an IfcActor through IfcRelAssignsToActor, by its organisation's name, else the actor's designation
   or role, never a person's name) and a status (Status in the element's or its type's Pset_*Common, such as NEW, EXISTING and
   DEMOLISH). *See-through* shows what the filter leaves out see-through instead of hiding it, so that the selection is seen in its setting.
-- **Show as table**: every column as an ordinary table with all the tools of Process.
+- **Table**: the tab with every column as an ordinary table with all the tools of Process, the element chosen as the row marked.
 - **Save as chart**: the view with its filter and camera angle becomes a chart in Visualise.
 
 The geometry is computed from the original file the first time the model opens in a session, and it is used only for
@@ -1282,8 +1283,8 @@ leave as it is does not change.
   when you choose it, after consent for API fetches to api.boverket.se, and the building's purpose (for instance 010101 Friliggande
   enbostadshus) becomes a class in the system `Boverket_Andamalskatalogen` with the catalogue's date as the edition and the concept's
   address, so that the use can be checked against the plan. The source is Boverket and Ändamålskatalogen.
-- **The site, the building and the storeys** cannot be chosen in 3D: choose their row in the table under the view (filter by type
-  if needed) and open *Change*. They take a name, properties and classes like other elements, so that they too are classified as
+- **The site, the building and the storeys** cannot be chosen in 3D: choose their row in the table that *Detach* lays over the
+  view (search for the type if needed) and open *Change*. They take a name, properties and classes like other elements, so that they too are classified as
   Praxi wants, but neither a storey nor a material, since they are the spatial structure themselves. The same holds for the rooms.
 
 *Add to Changes* puts the steps in the change set and closes the box; there you preview and approve them as other steps. If the write

@@ -14,7 +14,7 @@ fetched from the net until you choose a background map and give your consent.
 | Projected coordinates | Converted to WGS 84 by the file's coordinate system, or as SWEREF 99 TM when the file names none (see [Coordinate systems](#coordinate-systems)) |
 
 Datasets with a geometry column or columns named longitude and latitude open as a map at once; for other coordinate
-columns (such as `x` and `y`) choose *Show as map* in the table's toolbar.
+columns (such as `x` and `y`) choose the *Map* tab in the table's head.
 
 Geodata can also be fetched straight from open services: *Geodata source* in Acquire lists ready-made services, *Your own
 geodata source* makes a source of the address of another WFS, OGC API Features or ArcGIS service, also a WFS that gives
@@ -41,8 +41,8 @@ F and Esc while the map has focus). Zoom with the wheel or the buttons, pan by d
 distance in metres; the north arrow is at the top right, and the map does not turn), and *Fit to all layers* beside the zoom
 buttons shows everything again. Hold the pointer over a feature to see its label, and click it to see its attributes in the
 inspector; *Edit in the table* takes you to the row in the table. The toolbar has the background map (none, OpenStreetMap or an
-[orthophoto](#orthophotos)), *Save as map view* (saves the map with its layers and current view as a chart in Visualise) and
-*Show as table*. Everything you do in the table (filter, correct, remove rows) shows on the map.
+[orthophoto](#orthophotos)) and *Save as map view* (saves the map with its layers and current view as a chart in Visualise); the *Table* tab stands beside
+the name. Everything you do in the table (filter, correct, remove rows) shows on the map.
 
 The map remembers the background map for each dataset, as do the plan map (with its WMS service and coordinate system) and
 the map of the place of a new building: switch to another dataset and back, and the same background map is chosen again, also

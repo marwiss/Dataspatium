@@ -50,9 +50,10 @@
         replace(slots.center,
           h('div', { class: 'dm-page-head' },
             h('h1', null, ui.icon('list-checks', 20), dataset.name, ' ', h('dm-badge', { text: kinds.summary(full) })),
+            options.tabs ? options.tabs() : null,
             h('div', { class: 'dm-toolbar' },
               ui.button({ label: t('ids.check'), icon: 'circle-check', title: t('ids.check.hint'), 'data-ids-check': '', onClick: () => { store.set({ selectedId: dataset.id }); shell.activate('kontrollera'); } }),
-              ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('bearbeta.view.table.hint'), onClick: options.onTable }))),
+              options.tabs ? null : ui.button({ label: t('bearbeta.view.table'), icon: 'table', title: t('bearbeta.view.table.hint'), onClick: options.onTable }))),
           h('div', { class: 'dm-stack', 'data-ids-view': '' }, cards,
             total > rows.length ? h('p', { class: 'dm-help', text: t('ids.more', { shown: i18n.formatNumber(rows.length), n: i18n.formatNumber(total) }) }) : null));
         const kv = /** @type {any} */ (h('dm-kv'));

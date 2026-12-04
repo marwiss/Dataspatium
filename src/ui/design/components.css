@@ -67,6 +67,11 @@ dm-tabs [role="tab"] {
 }
 dm-tabs [role="tab"]:hover { color: var(--dm-text); }
 dm-tabs [role="tab"][aria-selected="true"] { color: var(--dm-accent); border-bottom-color: var(--dm-accent); }
+/* The view and the table as tabs in the head of a view in Bearbeta (F506 a), next to the title, with Lossa beside them; the actions
+   keep the right. Lossa (the table floating over the view) is not offered under 1100 px, where the inspector is a sheet. */
+.dm-view-tabs-wrap { display: inline-flex; align-items: center; gap: var(--dm-s-1); margin-right: auto; min-width: 0; }
+.dm-view-tabs [role="tablist"] { border-bottom: 0; }
+@media (max-width: 1099px) { .dm-view-tabs-wrap [data-table-loose] { display: none; } }
 
 /* Panel */
 dm-panel { display: flex; flex-direction: column; min-height: 0; }
@@ -116,6 +121,10 @@ dialog.dm-dialog .dm-dialog-actions { display: flex; justify-content: flex-end; 
 .dm-floating:focus-within { border-color: var(--dm-focus); }
 .dm-floating-body { display: flex; flex-direction: column; gap: var(--dm-s-2); padding: 0 var(--dm-s-4) var(--dm-s-3); overflow: auto; font-size: var(--dm-text-sm); }
 .dm-floating-body p { margin: 0; }
+/* The table loosened from Bearbeta's tabs (Lossa, F506 a): wider and taller than the course, the table filling the body. */
+.dm-floating.dm-floating-table { width: min(var(--dm-floating-table-w), calc(100vw - 2 * var(--dm-s-4))); height: min(60vh, var(--dm-floating-max-h)); }
+.dm-floating-table .dm-floating-body { flex: 1 1 auto; min-height: 0; }
+.dm-floating-table .dm-table-wrap { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .dm-floating-actions { display: flex; align-items: center; gap: var(--dm-s-2); padding: var(--dm-s-3) var(--dm-s-4); border-top: 1px solid var(--dm-border); }
 .dm-floating-actions > :first-child { margin-right: auto; }
 .dm-floating[data-collapsed] .dm-floating-body, .dm-floating[data-collapsed] .dm-floating-actions { display: none; }

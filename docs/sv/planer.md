@@ -124,7 +124,6 @@ döljs de fortfarande.
 - *Planbestämmelser*, som öppnar planens bestämmelser i egenskapspanelen;
 - *Redigera planen* (se [Redigera planen](#redigera-planen));
 - *Exportera*, med *Exportera som detaljplan* eller *Exportera som leverans* och *Planbestämmelser som Markdown*;
-- *Visa som tabell*;
 - *Fråga AI*, för en översiktsplan.
 
 Kartan fyller ytan under raden utan marginaler. Den har zoomknapparna med *Anpassa till alla lager* bredvid, en skala och en norrpil.

@@ -17,6 +17,8 @@
   const t = D.require('ui/i18n').t;
   const created = [];
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  /** A tab for the view or the table in Bearbeta's head (F506 a), by its text. */
+  const viewTab = (text) => /** @type {HTMLElement} */ (Array.from(document.querySelectorAll('[data-view-tabs] [role="tab"]')).find((b) => b.textContent.trim() === text));
   async function waitFor(fn, timeoutMs = 5000, label = 'condition') {
     const t0 = performance.now();
     for (;;) { const v = fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label); await wait(50); }
@@ -158,10 +160,10 @@
       await waitFor(() => root.querySelector('.dm-document-text'), 5000, 'back to the text after a hit');
       /** @type {any} */ (root.querySelector('.dm-document-text p')).click();
       await waitFor(() => Array.from(root.querySelectorAll('.dm-right h4')).some((e) => e.textContent === t('document.selected')), 3000, 'selected paragraph in the inspector');
-      buttonByText(t('bearbeta.view.table')).click();
+      viewTab(t('bearbeta.tab.table')).click();
       await waitFor(() => root.querySelector('dm-table .dm-tr'), 5000, 'table rows');
       assert.equal(root.querySelectorAll('dm-table .dm-tr').length, 5, 'five paragraph rows');
-      buttonByText(t('bearbeta.view.document')).click();
+      viewTab(t('bearbeta.tab.document')).click();
       await waitFor(() => root.querySelector('.dm-document-text'), 5000, 'document view again');
       // Gallery: thumbnails, inspector with the picture's details on click.
       shell.store.set({ selectedId: imgMeta.id });
@@ -170,7 +172,7 @@
       /** @type {any} */ (root.querySelector('.dm-photos-item')).click();
       await waitFor(() => root.querySelector('.dm-right .dm-photos-inspector-preview img'), 5000, 'preview in the inspector');
       assert.ok(Array.from(root.querySelectorAll('.dm-right dm-kv *')).some((e) => /Kamera A/.test(e.textContent || '')), 'camera in the inspector');
-      buttonByText(t('bearbeta.view.table')).click();
+      viewTab(t('bearbeta.tab.table')).click();
       await waitFor(() => root.querySelectorAll('dm-table .dm-tr').length === 2, 5000, 'image rows');
       // Analysera: the Bilder tab for the image collection, the Text tab for the documents.
       shell.activate('analysera');

@@ -330,9 +330,14 @@
       const isolate = root.querySelector('[data-model-isolate]');
       isolate.querySelector('button').click();
       assert.ok(!isolate.hasAttribute('active'), 'nothing marked, nothing isolated');
-      const row = await waitFor(() => Array.from(root.querySelectorAll('.dm-model-table [role="row"]')).find((r) => r.textContent.includes('Vägg 1.1')), 8000, 'the wall row');
+      // The row in the table laid over the view (Lossa, F506 a) chooses the wall.
+      /** @type {any} */ (await waitFor(() => root.querySelector('[data-table-loose]'), 8000, 'Lossa')).querySelector('button').click();
+      const loosePanel = /** @type {HTMLElement} */ (await waitFor(() => document.querySelector('[data-table-floating]'), 5000, 'the table over the view'));
+      const closeLoose = () => /** @type {any} */ (Array.from(loosePanel.querySelectorAll('.dm-floating-head dm-button')).pop()).querySelector('button').click();
+      const row = await waitFor(() => Array.from(loosePanel.querySelectorAll('[role="row"]')).find((r) => r.textContent.includes('Vägg 1.1')), 8000, 'the wall row');
       /** @type {any} */ (row.querySelector('[role="gridcell"], .dm-td') || row).click();
       await waitFor(() => root.querySelector('.dm-right') && root.querySelector('.dm-right').textContent.includes('EI60'), 5000, 'the wall in the inspector');
+      closeLoose();
       isolate.querySelector('button').click();
       await waitFor(() => isolate.hasAttribute('active'), 3000, 'isolated');
       root.querySelector('[data-model-zoom-marked] button').click();
@@ -480,10 +485,14 @@
       at(1, r.width * 0.45, 'pointerup'); at(2, r.width * 0.75, 'pointerup');
       assert.ok(vb()[2] < home[2] * 0.8, 'a pinch zooms in: ' + vb()[2] + ' < ' + home[2]);
       key('Home');
-      // A row in the table zooms to its object.
-      const row = await waitFor(() => root.querySelectorAll('.dm-model-table [role="row"]')[1], 5000, 'a row');
+      // A row in the table laid over the drawing (Lossa, F506 a) zooms to its object.
+      /** @type {any} */ (await waitFor(() => root.querySelector('[data-table-loose]'), 8000, 'Lossa')).querySelector('button').click();
+      const loosePanel = /** @type {HTMLElement} */ (await waitFor(() => document.querySelector('[data-table-floating]'), 5000, 'the table over the view'));
+      const closeLoose = () => /** @type {any} */ (Array.from(loosePanel.querySelectorAll('.dm-floating-head dm-button')).pop()).querySelector('button').click();
+      const row = await waitFor(() => loosePanel.querySelectorAll('[role="row"]')[1], 5000, 'a row');
       /** @type {any} */ (row.querySelector('[role="gridcell"], .dm-td') || row).click();
       await waitFor(() => vb()[2] < home[2] * 0.999 || vb()[0] !== home[0], 3000, 'the drawing zoomed to the object');
+      closeLoose();
       key('Home');
       root.querySelector('[data-model-zoom-marked] button').click();
       assert.ok(JSON.stringify(vb()) !== JSON.stringify(home), 'Zooma till markerade zooms to the marked object');

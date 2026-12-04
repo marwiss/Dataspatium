@@ -22,6 +22,8 @@
   const t = D.require('ui/i18n').t;
   const created = [];
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  /** A tab for the view or the table in Bearbeta's head (F506 a), by its text. */
+  const viewTab = (text) => /** @type {HTMLElement} */ (Array.from(document.querySelectorAll('[data-view-tabs] [role="tab"]')).find((b) => b.textContent.trim() === text));
   async function waitFor(fn, timeoutMs = 5000, label = 'condition') {
     const t0 = performance.now();
     for (;;) { const v = fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label); await wait(50); }
@@ -588,11 +590,11 @@
       shell.activate('bearbeta');
       shell.store.set({ selectedId: areas.id });
       await assertLayerVisible(assert, await waitFor(() => root.querySelector('.dm-map-view.dm-ol .dm-ol-features canvas'), 8000, 'map in Bearbeta'), 'Bearbeta');
-      assert.ok(buttonByText(t('bearbeta.view.table')), 'table button');
-      buttonByText(t('bearbeta.view.table')).click();
+      assert.ok(viewTab(t('bearbeta.tab.table')), 'the Tabell tab');
+      viewTab(t('bearbeta.tab.table')).click();
       await waitFor(() => root.querySelectorAll('dm-table .dm-tr').length === 3, 5000, 'three rows in the table');
-      await waitFor(() => buttonByText(t('bearbeta.view.map')), 3000, 'map button in the table toolbar');
-      buttonByText(t('bearbeta.view.map')).click();
+      await waitFor(() => viewTab(t('bearbeta.tab.map')), 3000, 'the Karta tab in the table\'s head');
+      viewTab(t('bearbeta.tab.map')).click();
       await waitFor(() => root.querySelector('.dm-map-view.dm-ol'), 8000, 'map again');
       // Analysera: the Geo tab, a measure run and its result table.
       shell.activate('analysera');

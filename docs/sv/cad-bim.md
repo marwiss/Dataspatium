@@ -46,19 +46,20 @@ kollisionskontrollen finns inte för punktmoln. LAZ packas upp med laz-perf, som
 
 ## Modellen i Bearbeta
 
-Modellen öppnas i en ram utan marginaler, som plankartan: överst namnet och knapparna, sedan 3D-vyn med sin rad och tabellen över byggdelarna under. Dra för att vrida, rulla för att zooma mot muspekaren och
+Modellen öppnas i en ram utan marginaler, som plankartan: överst namnet med flikarna *3D* (*Ritning* för en DXF-ritning) och *Tabell* och knapparna, sedan 3D-vyn med sin rad. Dra för att vrida, rulla för att zooma mot muspekaren och
 högerdra eller Skift-dra för att flytta; på en pekskärm vrider ett finger, och två nyper och flyttar. Dubbelklicka på en byggdel
 för att vrida runt just den punkten. *Anpassa till allt* i raden under vyn visar allt som visas; enstaka objekt långt från byggnaden räknas inte med.
 Fler sätt att se modellen står under [Vyer och tangentbordet](#vyer-och-tangentbordet).
 
-- **Markera**: klicka på en byggdel i modellen eller på en rad i tabellen. Markeringen följer åt, och inspektören visar
+- **Markera**: klicka på en byggdel i modellen, eller på en rad i fliken *Tabell* eller i tabellen som *Lossa* lägger över vyn
+  (se [Bearbeta](bearbeta.md#dokument-bilder-och-kartor)). Markeringen följer åt, och inspektören visar
   typ, våning, material, klassificering, egenskaper och mängder, samt yta och volym mätta på geometrin.
-- **Filtrera**: välj typ eller våning, eller sök på namn, material eller egenskap. Tabellen och modellen visar samma urval. När
+- **Filtrera**: välj typ eller våning, eller sök på namn, material eller egenskap; modellen visar urvalet. När
   modellen har dem kan du också välja system (IfcSystem, som IfcDistributionSystem och IfcBuildingSystem, genom
   IfcRelAssignsToGroup), part (en IfcActor genom IfcRelAssignsToActor, med organisationens namn, annars aktörens beteckning eller
   roll, aldrig en persons namn) och status (Status i byggdelens eller typens Pset_*Common, som NEW, EXISTING och DEMOLISH).
   *Genomskinligt* visar det som filtret lämnar utanför genomskinligt i stället för att dölja det, så att urvalet syns i sitt sammanhang.
-- **Visa som tabell**: alla kolumner som en vanlig tabell med Bearbetas alla verktyg.
+- **Tabell**: fliken med alla kolumner som en vanlig tabell med Bearbetas alla verktyg, med den valda byggdelen som markerad rad.
 - **Spara som diagram**: vyn med sitt filter och sin kameravinkel blir ett diagram i Visualisera.
 
 Geometrin räknas fram ur originalfilen första gången modellen öppnas i en session, och den används bara för att rita och
@@ -1237,8 +1238,8 @@ lämnar som det är ändras inte.
   den, efter samtycke för API-hämtning till api.boverket.se, och byggnadens ändamål (till exempel 010101 Friliggande enbostadshus)
   blir en klass i systemet `Boverket_Andamalskatalogen` med katalogens datum som utgåva och begreppets adress, så att användningen kan
   prövas mot planen. Källan är Boverket och Ändamålskatalogen.
-- **Platsen, byggnaden och våningarna** går inte att välja i 3D: välj deras rad i tabellen under vyn (filtrera på typ vid behov) och
-  öppna *Ändra*. De får namn, egenskaper och klasser som andra element, så att även de klassas som Praxi vill, men varken våning eller
+- **Platsen, byggnaden och våningarna** går inte att välja i 3D: välj deras rad i tabellen som *Lossa* lägger över vyn (sök på
+  typen vid behov) och öppna *Ändra*. De får namn, egenskaper och klasser som andra element, så att även de klassas som Praxi vill, men varken våning eller
   material, eftersom de själva är den rumsliga strukturen. Detsamma gäller rummen.
 
 *Lägg i Ändringar* lägger stegen i ändringssetet och stänger rutan; där förhandsvisar och godkänner du dem som andra steg. Avvisar

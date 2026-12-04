@@ -224,7 +224,7 @@
       const COLS = ['specifikation', 'krav', 'status', 'guid', 'typ', 'namn', 'orsak'].map((name) => ({ name }));
       await validation.record(meta.id, 'ids', validation.localResult('ids', { columns: COLS, rows: [['Väggar har brandklass', 'Pset_WallCommon.FireRating', 'underkänd', wallRow.guid, 'IfcWall', 'Vägg 1.2', 'Egenskapen saknas'], ['Väggar har brandklass', 'Pset_WallCommon.FireRating', 'godkänd', 'x'.repeat(22), 'IfcWall', 'Vägg 1.1', null]], summary: { specifications: 1, checks: 2, checks_pass: 1, checks_fail: 1 } }, { file: 'krav.ids' }));
       view.map.dispatchEvent({ type: 'click', pixel: at, originalEvent: {} });
-      await waitFor(() => { const row = root.querySelector('.dm-model-table [aria-selected="true"]'); return row && row.textContent.includes('Vägg 1.2'); }, 8000, 'the row of the wall chosen');
+      await waitFor(() => { const right = root.querySelector('.dm-right'); return right && right.textContent.includes('Vägg 1.2'); }, 8000, 'the wall chosen in the inspector');
       const lacks = await waitFor(() => root.querySelector('[data-model-requirements]'), 8000, 'what the wall lacks');
       assert.equal(lacks.getAttribute('data-model-requirements'), '1');
       assert.ok(lacks.textContent.includes('Väggar har brandklass: Pset_WallCommon.FireRating – Egenskapen saknas') && lacks.textContent.includes('krav.ids'), lacks.textContent);

@@ -42,8 +42,8 @@ sida, nummer, typ och antal tecken med en knapp för att kopiera texten; längst
 titel, författare, sidor, stycken och ord, med knappen *Hämta originalet*.
 
 Sökfältet söker i hela samlingen och listar träffarna med sammanhang (nyckelord i kontext); klicka på en träff för
-att hoppa till sidan. *Visa som tabell* ger den vanliga tabellen med alla åtgärder i Bearbeta, och *Visa som
-dokument* tar dig tillbaka. Datamängden i sig är alltid tabellen: det du gör i tabellen (filtrera, rätta, ta bort
+att hoppa till sidan. Fliken *Tabell* ger den vanliga tabellen med alla åtgärder i Bearbeta, och fliken *Dokument*
+tar dig tillbaka. Datamängden i sig är alltid tabellen: det du gör i tabellen (filtrera, rätta, ta bort
 rader) syns också i läsvyn.
 
 ## Verktyget Text i Analysera
@@ -81,8 +81,8 @@ En bildsamling öppnas i Bearbeta som galleri med miniatyrer, filter och sorteri
 Hantera med knappen *Visa bilder*; översiktsfliken där visar de första miniatyrerna, och ett klick på en av dem öppnar
 den i galleriet. Klicka på en bild så visar inspektören en större förhandsvisning, typ, storlek, mått, datum, kamera,
 position och höjd samt beskrivningen, som kan ändras och sparas: ändringen loggas som receptsteg som alla andra
-celländringar och kan ångras. Dubbelklicka för att se bilden stor, eller hämta förhandsvisningen till datorn. *Visa som
-tabell* ger tabellen med alla åtgärder.
+celländringar och kan ångras. Dubbelklicka för att se bilden stor, eller hämta förhandsvisningen till datorn. Fliken
+*Tabell* ger tabellen med alla åtgärder.
 
 ## Verktyget Bilder i Analysera
 
