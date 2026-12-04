@@ -5,8 +5,9 @@
  * coordinate system as GeoKeys in SWEREF 99 TM's metres, LAS 1.4 with point format 6, the 64-bit count only and the WKT of a
  * compound system in an extended VLR, LAS 1.0 without classes. The points become a model of a part per class drawn as points
  * (a glTF of points read by engines/gltf), coloured by RGB, class or height; a point budget thins regularly and says so; the
- * table has a row per class. The 3D view draws, picks, marks and hides the points. LAZ, other versions, other point formats and
- * a file cut short are refused with a message, and a file without a name is recognised by `LASF`.
+ * table has a row per class. The 3D view draws, picks, marks and hides the points. LAZ is unpacked by engines/laz (here a
+ * stand-in that hands back the records) and read as LAS; other versions, other point formats and a file cut short are refused
+ * with a message, and a file without a name is recognised by `LASF`.
  */
 (function () {
   'use strict';
@@ -186,11 +187,51 @@
     return 'ok';
   });
 
-  test('las: LAZ, other versions and point formats and a file cut short are refused with a message', async (assert) => {
+  test('las: LAZ is unpacked by engines/laz and read as LAS, by bit 7 or by the laszip VLR, and an engine that fails says so (PLAN 12 c)', async (assert) => {
+    const engine = D.require('engines/laz');
+    const opened = [];
+    // A stand-in for laz-perf: the test's "LAZ" holds its records unpacked, which the stand-in hands back a slice at a time.
+    engine.setEngine(async (bytes) => {
+      const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const offset = dv.getUint32(96, true); const length = dv.getUint16(105, true); const count = dv.getUint32(107, true);
+      let at = 0; const slices = [];
+      opened.push(slices);
+      return {
+        count, length, format: bytes[104] & 0x3f,
+        next: async (max) => { const n = Math.min(max, count - at); slices.push(n); const out = bytes.slice(offset + at * length, offset + (at + n) * length).buffer; at += n; return out; },
+        close: async () => {},
+      };
+    });
+    try {
+      const vlrs = [{ user: 'LASF_Projection', id: 34735, payload: geoKeys(3006) }];
+      const plain = lasFile({ points: swerefPoints(), format: 2, vlrs });
+      const packed = lasFile({ points: swerefPoints(), format: 2, laz: true, vlrs: vlrs.concat([{ user: 'laszip encoded', id: 22204, payload: new Uint8Array(34) }]) });
+      const a = await importer.preview(new File([plain], 'moln.las'), {});
+      const b = await importer.preview(new File([packed], 'moln.laz'), {});
+      assert.equal(b.importer, 'las');
+      assert.deepEqual(b.dataRows, a.dataRows, 'the same classes and counts');
+      assert.equal(b.crs, 'EPSG:3006');
+      assert.equal(b.model.schema, 'LAZ (LAS 1.2)');
+      assert.equal(opened.length, 1, 'unpacked once');
+      const vlrOnly = lasFile({ points: swerefPoints(), format: 2, vlrs: vlrs.concat([{ user: 'laszip encoded', id: 22204, payload: new Uint8Array(34) }]) });
+      const c = await importer.preview(new File([vlrOnly], 'packad.las'), {});
+      assert.ok(c.model.schema === 'LAZ (LAS 1.2)' && opened.length === 2, 'the laszip VLR alone');
+      const meta = await importer.run(new File([packed], 'moln.laz'), {}, null, 'LAZ-prov');
+      created.push(meta.id);
+      const full = await datasets.get(meta.id);
+      assert.equal(full.source.format, 'laz');
+      assert.equal(full.importOptions && full.importOptions.crs, 'EPSG:3006');
+      engine.setEngine(async () => { throw new Error('unsupported point format'); });
+      let msg = '';
+      try { await importer.preview(new File([packed], 'trasig.laz'), {}); } catch (err) { msg = err.message; }
+      assert.equal(msg, t('las.err.laz.read', { detail: 'unsupported point format' }));
+    } finally { engine.setEngine(null); }
+    return 'ok';
+  });
+
+  test('las: other versions and point formats and a file cut short are refused with a message', async (assert) => {
     const pts = [{ x: 0, y: 0, z: 0, cls: 2 }];
     const refused = async (bytes, name) => { try { await importer.preview(new File([bytes], name), {}); return ''; } catch (err) { return err.message; } };
-    assert.equal(await refused(lasFile({ points: pts, laz: true }), 'packad.laz'), t('las.err.laz'), 'bit 7 of the point format');
-    assert.equal(await refused(lasFile({ points: pts, vlrs: [{ user: 'laszip encoded', id: 22204, payload: new Uint8Array(34) }] }), 'packad.las'), t('las.err.laz'), 'the laszip VLR');
     assert.equal(await refused(lasFile({ points: pts, major: 2 }), 'ny.las'), t('las.err.version', { version: '2.2' }));
     const odd = lasFile({ points: pts }); odd[104] = 11;
     assert.equal(await refused(odd, 'udda.las'), t('las.err.format', { format: 11 }));

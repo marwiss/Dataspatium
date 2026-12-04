@@ -41,7 +41,8 @@ oavsett avstånd. Ett klick väljer klassen under pekaren, en rad i tabellen mar
 färgas som en byggdel; dubbelklick vrider kring punkten närmast pekaren. Färgen väljs när filen läses: RGB, annars klass, annars
 höjd, och modellens fakta säger vilken. Högst 2 miljoner punkter visas; fler glesas ut jämnt (var n:e punkt), och fakta säger
 hur många som visas av hur många. Punkterna exporteras som glTF med punkter och färger. Mängder, IFC:s verktyg och
-kollisionskontrollen finns inte för punktmoln, och LAZ läses inte.
+kollisionskontrollen finns inte för punktmoln. LAZ packas upp med laz-perf, som hämtas efter samtycke första gången (se
+[format.md](format.md)).
 
 ## Modellen i Bearbeta
 

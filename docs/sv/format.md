@@ -128,8 +128,10 @@ punkterna är klassade, annars höjden. Högst 2 miljoner punkter visas; en stö
 och modellens fakta säger hur många som visas av hur många, medan antalen och gränserna per klass räknar alla punkter.
 Koordinatsystemet tas ur filens GeoKeys eller WKT (även i de utökade posterna i LAS 1.4) och behålls; i ett sammansatt system
 (till exempel SWEREF 99 TM + RH 2000) gäller den plana delen. Punkterna läses i bitar ur filen, så stora filer går att läsa utan
-att hela filen ligger i minnet; filen sparas med datamängden när den är högst 100 MB. LAZ (komprimerad LAS) läses inte: packa upp
-den till LAS med laszip, PDAL, QGIS eller CloudCompare. Vågformer, intensitet, returer och GPS-tid läses inte. Känns igen på `LASF`
+att hela filen ligger i minnet; filen sparas med datamängden när den är högst 100 MB. LAZ (komprimerad LAS) packas upp i webbläsaren
+med laz-perf, som hämtas efter ditt samtycke första gången (cirka 300 kB) och sedan finns kvar under Komponenter i Hantera; en
+LAZ-fil på högst 400 MB läses, och punkterna läses sedan som ur en LAS-fil. Är filen större, eller går den inte att packa upp, packa
+upp den till LAS med laszip, PDAL, QGIS eller CloudCompare. Vågformer, intensitet, returer och GPS-tid läses inte. Känns igen på `LASF`
 först i filen. Se [cad-bim.md](cad-bim.md#punktmoln).
 
 **glTF 2.0** (slaget modell): som JSON (`.gltf`) eller binär (`.glb`). Varje nod med ett nät blir en byggdel; nät i nodens barn
@@ -172,7 +174,7 @@ känns igen på innehållet när kännetecknet är säkert. Formaten prövas i d
 | OBJ, STL | Bara OBJ-satser (`v`, `f`, `o`, `g`, `usemtl` och liknande) med minst tre hörn; `solid` följt av `facet normal`; en binär STL på sin storlek (84 byte och 50 per triangel) | `.obj`, `.stl` |
 | FlatGeobuf | `fgb`, versionen och `fgb` igen först i filen | `.fgb` |
 | OpenStreetMap PBF | Längden på det första blockhuvudet och typen `OSMHeader` | `.pbf` |
-| LAS | `LASF` först i filen (även LAZ, som inte läses) | `.las` |
+| LAS, LAZ | `LASF` först i filen | `.las`, `.laz` |
 | glTF | Binär glTF på `glTF` och version 2 först i filen; glTF som JSON på ett `asset` med `version` och en lista med noder, nät, scener, accessorer eller buffertar | `.glb`, `.gltf` |
 | JSON | `{` eller `[` som håller som JSON i hela den lästa början; GeoJSON, TopoJSON, JSON Lines och appens egna format (fältet `format`, till exempel `dataspatium-viz/1`) | `.json`, `.geojson`, `.topojson`, `.ndjson` |
 | XML, HTML | Rotelementet: KML, GPX, GraphML, GEXF, QGIS, LandXML, OpenStreetMap (`osm`, blir `.osm`), IDS (`ids` i buildingSMART:s namnrymd för IDS, blir `.ids`), HTML, FODS och Excel 2003 XML; CityGML (en `CityModel` i CityGML:s namnrymd, blir `.gml`); GML med objekt (en FeatureCollection eller objekt med `gml:id`); annan XML med XML-deklaration eller namnrymd | formatets ändelse (`.gml` för GML), annars `.xml` |

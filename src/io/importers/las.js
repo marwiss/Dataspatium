@@ -14,8 +14,10 @@
  * has any, else the class's colour when the points are classified (more than 0 and 1), else the height on a ramp. The positions are
  * turned from LAS's Z up to the view's Y up and moved by whole metres near zero before they become 32-bit floats.
  *
- * LAZ (LASzip-compressed LAS: bit 7 of the point format, or the laszip VLR) is refused with a message, since reading it needs a
- * library the app does not have. The file itself is kept as the source up to KEEP_MAX bytes; a larger one is not, and the facts say so.
+ * LAZ (LASzip-compressed LAS: bit 7 of the point format, or the laszip VLR) is unpacked by engines/laz (laz-perf, a component
+ * fetched after consent the first time) up to LAZ_MAX bytes: the whole file goes to its worker, and the points come back as LAS
+ * records a slice at a time and are read like a LAS file's. The file itself is kept as the source up to KEEP_MAX bytes; a larger
+ * one is not, and the facts say so.
  */
 (function () {
   'use strict';
@@ -29,6 +31,8 @@
     const SLICE_MS = 25;
     /** The largest file kept in the dataset as its source. */
     const KEEP_MAX = 100 * 1024 * 1024;
+    /** The largest LAZ file unpacked: it is held whole in the worker's memory while its points are read. */
+    const LAZ_MAX = 400 * 1024 * 1024;
     /** The smallest record of each point format. */
     const RECORD = [20, 28, 26, 34, 57, 63, 30, 36, 38, 59, 67];
     /** Where RGB lies in a record of each point format that has it. */
@@ -70,7 +74,6 @@
       const major = b[24]; const minor = b[25];
       if (major !== 1 || minor > 4) throw new Error(D.t('las.err.version', { version: major + '.' + minor }));
       const rawFormat = b[104];
-      if (rawFormat & 0xc0) throw new Error(D.t('las.err.laz'));
       const format = rawFormat & 0x3f;
       if (format > 10) throw new Error(D.t('las.err.format', { format }));
       const recordLength = dv.getUint16(105, true);
@@ -83,7 +86,7 @@
         shift: [dv.getFloat64(155, true), dv.getFloat64(163, true), dv.getFloat64(171, true)],
         min: [dv.getFloat64(187, true), dv.getFloat64(203, true), dv.getFloat64(219, true)],
         max: [dv.getFloat64(179, true), dv.getFloat64(195, true), dv.getFloat64(211, true)],
-        evlrStart: 0, evlrs: 0,
+        evlrStart: 0, evlrs: 0, laz: !!(rawFormat & 0xc0),
       };
       // LAS 1.4: the 64-bit count, and the extended VLRs after the points.
       if (minor >= 4 && h.headerSize >= 375 && b.length >= 375) {
@@ -92,6 +95,8 @@
         if (wide) h.count = wide;
       }
       if (!h.scale.every((s) => Number.isFinite(s) && s !== 0)) throw new Error(D.t('las.err.signature'));
+      // A LAZ file's points are packed, so its size says nothing of their count.
+      if (h.laz) return h;
       const end = h.evlrStart > h.offset && h.evlrStart <= size ? h.evlrStart : size;
       const room = Math.max(0, Math.floor((end - h.offset) / recordLength));
       if (h.count > room) throw new Error(D.t('las.err.truncated', { n: h.count, m: room }));
@@ -166,15 +171,15 @@
         if (user === 'LASF_Projection' && (id === 2112 || id === 34735) && len < (1 << 20)) take(user, id, new Uint8Array(await file.slice(e + 60, e + 60 + len).arrayBuffer()));
         e += 60 + len;
       }
-      if (found.laz) throw new Error(D.t('las.err.laz'));
-      return { crs: found.wkt || found.geoKeys || null };
+      return { crs: found.wkt || found.geoKeys || null, laz: found.laz };
     }
 
     /**
      * Every point read, for the counts and bounds per class, and every `step`:th kept, in glTF's frame (Y up, moved by `origin`).
-     * @param {Blob} file @param {any} h @param {{budget?: number}} options
+     * The records come from the file, or from `source(n)` (a LAZ file unpacked by engines/laz) when it is given.
+     * @param {Blob} file @param {any} h @param {{budget?: number, onProgress?: Function}} options @param {((n: number) => Promise<ArrayBuffer>)|null} [source]
      */
-    async function scan(file, h, options) {
+    async function scan(file, h, options, source) {
       const budget = Math.max(1, Math.floor(options.budget || BUDGET));
       const total = h.count;
       const step = Math.max(1, Math.ceil(total / budget));
@@ -192,7 +197,8 @@
       let rgbMax = 0; let since = performance.now();
       for (let start = 0; start < total; start += per) {
         const n = Math.min(per, total - start);
-        const buf = await file.slice(h.offset + start * len, h.offset + (start + n) * len).arrayBuffer();
+        const buf = source ? await source(n) : await file.slice(h.offset + start * len, h.offset + (start + n) * len).arrayBuffer();
+        if (buf.byteLength < n * len) throw new Error(D.t('las.err.laz.read', { detail: 'short' }));
         const dv = new DataView(buf);
         for (let r = 0; r < n; r++) {
           const base = r * len; const i = start + r;
@@ -293,9 +299,25 @@
           const first = new Uint8Array(await file.slice(0, 375).arrayBuffer());
           const h = header(first, file.size);
           const head = h.offset <= first.length ? first : new Uint8Array(await file.slice(0, Math.min(h.offset, file.size)).arrayBuffer());
-          const { crs } = await records(file, h, head);
-          const s = await scan(file, h, options);
-          return { header: h, crs, scan: s };
+          const { crs, laz } = await records(file, h, head);
+          if (!(h.laz || laz)) return { header: h, crs, scan: await scan(file, h, options) };
+          // LAZ: unpacked by engines/laz, which fetches laz-perf after consent the first time.
+          h.laz = true;
+          const mb = (n) => Math.round(n / 1048576) + ' MB';
+          if (file.size > LAZ_MAX) throw new Error(D.t('las.err.laz.large', { size: mb(file.size), max: mb(LAZ_MAX) }));
+          const engine = D.require('engines/laz');
+          let opened;
+          try { opened = await engine.open(new Uint8Array(await file.arrayBuffer()), { onProgress: options.onDownload }); } catch (err) {
+            if (err && (err.name === 'ConsentError' || err.integrity || err.aborted || /consent/i.test(String(err.name)))) throw err;
+            D.log('las', err);
+            throw new Error(D.t('las.err.laz.read', { detail: String((err && err.message) || err) }));
+          }
+          try {
+            if (opened.length < RECORD[h.format]) throw new Error(D.t('las.err.record', { format: h.format, length: opened.length }));
+            h.recordLength = opened.length;
+            h.count = Math.min(h.count || opened.count, opened.count);
+            return { header: h, crs, scan: await scan(file, h, options, (n) => opened.next(n)) };
+          } finally { await opened.close().catch(() => {}); }
         })();
         if (!options.budget) cache.set(file, p);
         p.catch(() => cache.delete(file));
@@ -303,7 +325,7 @@
       return p;
     }
     const baseName = (name) => String(name || 'LAS').replace(/\.[^.]+$/, '');
-    const schemaOf = (h) => 'LAS ' + h.version;
+    const schemaOf = (h) => (h.laz ? 'LAZ (LAS ' + h.version + ')' : 'LAS ' + h.version);
     /** What the model facts say about the points (data/kinds pointsText reads it). */
     const factsOf = (got, extra = {}) => Object.assign({
       points: got.scan.shown, pointsTotal: got.scan.total, step: got.scan.step, budget: got.scan.budget, pointFormat: got.header.format, version: got.header.version,
@@ -315,7 +337,7 @@
       const got = await read(file, { budget: options.budget });
       const rows = got.scan.classes.map((c) => [c.code, className(c.code), c.count]);
       return {
-        kind: 'model', format: 'las', model: Object.assign({ schema: schemaOf(got.header), format: 'las', geometry: 'mesh', elements: rows.length, triangles: 0 }, factsOf(got, { kept: file.size <= KEEP_MAX })),
+        kind: 'model', format: got.header.laz ? 'laz' : 'las', model: Object.assign({ schema: schemaOf(got.header), format: got.header.laz ? 'laz' : 'las', geometry: 'mesh', elements: rows.length, triangles: 0 }, factsOf(got, { kept: file.size <= KEEP_MAX })),
         header: true, columns: ['klass', 'namn', 'punkter'], declaredTypes: ['integer', 'text', 'integer'], dataRows: rows.slice(0, 100), totalRows: rows.length, crs: got.crs, datasetName: baseName(file.name),
       };
     }
@@ -343,14 +365,14 @@
       const kept = file.size <= KEEP_MAX;
       const crsCode = got.crs && /^EPSG:\d+$/.test(got.crs) ? got.crs : null;
       return mesh.create({
-        name: name || baseName(file.name), format: 'las', schema: schemaOf(got.header), fileName: file.name, type: 'application/vnd.las',
+        name: name || baseName(file.name), format: got.header.laz ? 'laz' : 'las', schema: schemaOf(got.header), fileName: file.name, type: got.header.laz ? 'application/vnd.laszip' : 'application/vnd.las',
         bytes: kept ? new Uint8Array(await file.arrayBuffer()) : undefined, glb, origin: s.origin, parts: [], rows, properties, up: 'z',
         facts: factsOf(got, { colorBy: by, kept, bounds: { min: got.header.min, max: got.header.max } }),
         importOptions: crsCode ? { crs: crsCode } : undefined,
-        source: { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: 'las' },
+        source: { kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: got.header.laz ? 'laz' : 'las' },
       });
     }
 
-    return { id: 'las', kind: 'model', detect, preview, parse, importFile, header, wktCrs, geoKeysCrs, isLas, BUDGET, KEEP_MAX };
+    return { id: 'las', kind: 'model', detect, preview, parse, importFile, header, wktCrs, geoKeysCrs, isLas, BUDGET, KEEP_MAX, LAZ_MAX };
   });
 })();

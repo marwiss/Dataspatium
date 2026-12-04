@@ -43,7 +43,8 @@ points two pixels wide whatever the distance. A click chooses the class under th
 points, and a class can be hidden and coloured as an element; a double click turns about the point nearest the pointer. The colour
 is chosen when the file is read: RGB, else class, else height, and the model's facts say which. At most 2 million points are shown;
 more are thinned evenly (every nth point), and the facts say how many are shown of how many. The points export as glTF with points
-and colours. Quantities, the IFC tools and the clash detection are not available for point clouds, and LAZ is not read.
+and colours. Quantities, the IFC tools and the clash detection are not available for point clouds. LAZ is unpacked with laz-perf, which is fetched after consent the first time (see
+[format.md](format.md)).
 
 ## The model in Process
 

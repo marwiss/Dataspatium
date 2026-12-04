@@ -513,6 +513,7 @@
       'src/io/importers/graph.js',
       'src/io/importers/model.js',
       'src/io/importers/mesh.js',
+      'src/engines/laz/laz-engine.js',
       'src/io/importers/las.js',
       'src/io/importers/qgis.js',
       'src/io/sniff.js',

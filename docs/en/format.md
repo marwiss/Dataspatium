@@ -130,7 +130,9 @@ colour when the points are classified, else the height. At most 2 million points
 count every point. The coordinate system is taken from the file's GeoKeys or WKT (also in the extended records of LAS 1.4) and
 kept; in a compound system (for example SWEREF 99 TM + RH 2000) the horizontal part counts. The points are read from the file in
 pieces, so large files can be read without the whole file in memory; the file is kept with the dataset when it is at most 100 MB.
-LAZ (compressed LAS) is not read: unpack it to LAS with laszip, PDAL, QGIS or CloudCompare. Waveforms, intensity, returns and GPS
+LAZ (compressed LAS) is unpacked in the browser with laz-perf, which is fetched after your consent the first time (about 300 kB)
+and then stays under Components in Manage; a LAZ file of at most 400 MB is read, and its points are then read as from a LAS file.
+When the file is larger, or cannot be unpacked, unpack it to LAS with laszip, PDAL, QGIS or CloudCompare. Waveforms, intensity, returns and GPS
 time are not read. Recognised by `LASF` at the start of the file. See [cad-bim.md](cad-bim.md#point-clouds).
 
 **glTF 2.0** (kind model): as JSON (`.gltf`) or binary (`.glb`). Each node with a mesh becomes an element; meshes in the node's
@@ -173,7 +175,7 @@ end), and the file is recognised by its contents when the signature is sure. The
 | OBJ, STL | Only OBJ statements (`v`, `f`, `o`, `g`, `usemtl` and the like) with at least three vertices; `solid` followed by `facet normal`; a binary STL by its size (84 bytes and 50 per triangle) | `.obj`, `.stl` |
 | FlatGeobuf | `fgb`, the version and `fgb` again at the start of the file | `.fgb` |
 | OpenStreetMap PBF | The length of the first blob header and the type `OSMHeader` | `.pbf` |
-| LAS | `LASF` at the start of the file (LAZ too, which is not read) | `.las` |
+| LAS, LAZ | `LASF` at the start of the file | `.las`, `.laz` |
 | glTF | Binary glTF by `glTF` and version 2 at the start of the file; glTF as JSON by an `asset` with a `version` and a list of nodes, meshes, scenes, accessors or buffers | `.glb`, `.gltf` |
 | JSON | `{` or `[` that holds as JSON through the whole start that is read; GeoJSON, TopoJSON, JSON Lines and the app's own formats (the field `format`, for example `dataspatium-viz/1`) | `.json`, `.geojson`, `.topojson`, `.ndjson` |
 | XML, HTML | The root element: KML, GPX, GraphML, GEXF, QGIS, LandXML, OpenStreetMap (`osm`, becomes `.osm`), IDS (`ids` in buildingSMART's IDS namespace, becomes `.ids`), HTML, FODS and Excel 2003 XML; CityGML (a `CityModel` in the CityGML namespace, becomes `.gml`); GML with features (a FeatureCollection or features with `gml:id`); other XML with an XML declaration or a namespace | the format's extension (`.gml` for GML), otherwise `.xml` |
