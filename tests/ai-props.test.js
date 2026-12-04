@@ -99,7 +99,7 @@
     '    try:',
     '        D._ChangeSet(fresh(schema, "refused")).apply(base + ops)',
     '        return None',
-    '    except D.DataspatiumError as exc:',
+    '    except D.ModelOpsError as exc:',
     '        return str(exc)',
     'def props(pset, values):',
     '    return [{"tool": "set_properties", "ids": ["new-2"], "pset": pset, "properties": values}]',

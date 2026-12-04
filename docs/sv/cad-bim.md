@@ -349,6 +349,10 @@ Appen kan läsa, kontrollera och ändra IFC-modeller med IfcOpenShell, samma bib
 körs i Python i webbläsaren, hämtas första gången det används (cirka 13 MB, efter ditt samtycke för komponenter) och sparas
 sedan i webbläsaren. Inget skickas någonstans; modellen lämnar inte datorn.
 
+Ändringsseten (från AI-panelen och verktygen under *Modellera*), modellens topologi och skyddet av STEP-id utförs av en gemensam kärna,
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), som också Dataregium bygger på: samma steg ger samma modell i appen och på
+servern. Uses ifc-model-ops, <https://github.com/marwiss/ifc-model-ops>, licensed under AGPL-3.0-or-later (se *Licenser*).
+
 **I Analysera, fliken Mängder**, har en IFC-modell fem verktyg till:
 
 - **Validering** kontrollerar modellen mot sitt IFC-schema: attribut, typer och referenser, valfritt även schemats regler.

@@ -103,6 +103,18 @@
     return entry.file + ', ' + whole + ' bytes';
   });
 
+  test('python: the core is the file of ifc-model-ops at its commit, loaded as an asset, and the helper imports every name of it (B-113)', async (assert) => {
+    const { CORE } = D.require('data/python-bridge');
+    const text = await D.assets.loadText(CORE.asset);
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+    assert.equal(Array.from(digest).map((b) => b.toString(16).padStart(2, '0')).join(''), CORE.sha256, 'the SHA-256 of the copied file');
+    assert.ok(text.includes(`__version__ = "${CORE.version}"`) && text.includes('FORM = "dataspatium-tools/1"'), 'ifc-model-ops ' + CORE.version);
+    assert.equal(CORE.commit, 'e4ac3be4d831d19f2230e1277387709e2344d993');
+    const wheel = await D.assets.loadText('python/dataspatium.py');
+    assert.ok(wheel.includes('from ifc_model_ops import (') && wheel.includes('class _ChangeSet(_CoreChangeSet):') && !wheel.includes('def op_create_wall'), 'the helper imports the core and keeps none of it');
+    return 'ok';
+  });
+
   test('python: the bridge mirrors datasets, turns output into console entries and imports dm_write() files', async (assert) => {
     const file = new File(['kommun;befolkning\nStockholm;984748\nGöteborg;596841\n'], 'pytest.csv', { type: 'text/csv' });
     const meta = await importer.run(file, {}, null, 'Pythontest');
@@ -137,6 +149,7 @@
     assert.deepEqual(states, ['starting', 'ready']);
     assert.ok(ran[0].includes('from dataspatium import *') && ran[0].includes('dm_setup(lang="sv"'), ran[0]);
     assert.ok(fs.has('/home/pyodide/dataspatium.py') && fs.has('/data/index.tsv'), 'helper and index written');
+    assert.ok(fs.has('/home/pyodide/ifc_model_ops.py'), 'the core beside the helper, which imports it');
     assert.ok(fs.has(`/data/${meta.id}.sqlite`), 'dataset mirrored at start');
     const index = new TextDecoder().decode(new Uint8Array(fs.get('/data/index.tsv')));
     assert.ok(index.includes('Pythontest') && index.includes(meta.shortName), index.split('\n')[1]);

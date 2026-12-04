@@ -15,8 +15,11 @@ import sys
 from pathlib import Path
 
 OWN = "LicenseRef-PolyForm-Strict-1.0.0"
-# The deployment file (F74 a), and third-party test data that keeps its own licence (buildingSMART's BCF schemas).
-EXCEPTIONS = {"dataspatium.config.js": "0BSD", "tests/fixtures/bcf-schemas/schemas.js": "CC-BY-ND-4.0"}
+# The deployment file (F74 a), third-party test data that keeps its own licence (buildingSMART's BCF schemas), and ifc-model-ops's
+# core, an unchanged copy whose line names its repository's licence; Dataspatium uses the copy under its own (B-113, F190 a,
+# python/ifc-model-ops/LICENSE).
+EXCEPTIONS = {"dataspatium.config.js": "0BSD", "tests/fixtures/bcf-schemas/schemas.js": "CC-BY-ND-4.0",
+              "python/ifc-model-ops/ifc_model_ops.py": "AGPL-3.0-or-later"}
 FOLDERS = ("src/", "tests/", "tools/", "r/", "python/", "m/")
 SUFFIXES = (".js", ".py", ".ps1", ".R", ".css")
 GENERATED = re.compile(r"(\.json\.js|\.R\.js|\.py\.js)$|^docs/help/")

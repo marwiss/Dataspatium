@@ -135,7 +135,7 @@
     assert.equal(report.type_conflicts.count, 4, 'the fixture\'s walls are SOLIDWALL under a STANDARD type (OJT001)');
     assert.ok(report.untyped.by_class.IfcSlab === 1 && report.untyped.by_class.IfcDoor === 1, 'the untyped slab and door: ' + JSON.stringify(report.untyped.by_class));
     const run = await bridge.run(['import ifcopenshell, ifcopenshell.guid', 'm = ifcopenshell.file(schema="IFC4")', 'w = m.create_entity("IfcWall", GlobalId=ifcopenshell.guid.new())',
-      'try:', '    _dataspatium._ChangeSet(m).predefined(w, "BIG")', '    print("accepted")', 'except _dataspatium.DataspatiumError as exc:', '    print("refused: " + str(exc))'].join('\n'));
+      'try:', '    _dataspatium._ChangeSet(m).predefined(w, "BIG")', '    print("accepted")', 'except _dataspatium.ModelOpsError as exc:', '    print("refused: " + str(exc))'].join('\n'));
     const said = run.entries.filter((e) => e.kind === 'stdout').map((e) => e.text).join('');
     assert.ok(said.includes('refused: BIG is not a PredefinedType of IfcWall in IFC4; it takes') && said.includes('SOLIDWALL') && said.includes('PARTITIONING'), 'the valid values named: ' + said);
     return 'ok';

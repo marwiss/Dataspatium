@@ -7,7 +7,9 @@
  * (/data/index.tsv) that python/dataspatium.py reads. Before each command the datasets referenced with
  * dm_read("…") are mirrored (if changed) and the wheels the code imports are fetched (after consent) and
  * shipped; the command runs in the worker; matplotlib figures are collected as SVG and PNG and kept for
- * export; files written by dm_write() in /data/out are imported back as new datasets.
+ * export; files written by dm_write() in /data/out are imported back as new datasets. The core that python/dataspatium.py imports
+ * (the change set, the topology and the guard of the STEP ids) is ifc-model-ops's ifc_model_ops.py, an unchanged copy (CORE), written
+ * beside it.
  */
 (function () {
   'use strict';
@@ -17,6 +19,9 @@
     const OUT_DIR = '/data/out';
     const HELPER_DIR = '/home/pyodide';
     const MIRROR_LIMIT = 50 * 1024 * 1024;
+    /** The core's copy (python/ifc-model-ops/LICENSE): ifc-model-ops at this commit, byte for byte (B-113, F190 a). */
+    const CORE = Object.freeze({ asset: 'python/ifc-model-ops/ifc_model_ops.py', module: 'ifc_model_ops.py', repository: 'https://github.com/marwiss/ifc-model-ops',
+      commit: 'e4ac3be4d831d19f2230e1277387709e2344d993', sha256: '6ebe487b8d5256b6175bebd842b42cf76ce6df3da34d02471133cf27030b5eeb', version: '1.0.0' });
 
     class PythonBridge {
       /** @param {{createEngine?: () => any}} [options] a factory for tests */
@@ -64,10 +69,12 @@
             this.engine.on('closed', (err) => { this.error = D.t('python.err.closed'); this.setState('error'); D.log('python', 'worker closed', err); });
             await this.engine.start({ ask: options.ask });
             this.progress = null;
-            const src = await D.assets.loadText('python/dataspatium.py');
+            const [src, core] = await Promise.all([D.assets.loadText('python/dataspatium.py'), D.assets.loadText(CORE.asset)]);
             await this.engine.mkdir(DATA_DIR);
             await this.engine.mkdir(OUT_DIR);
             await this.engine.mkdir(HELPER_DIR);
+            // The core first: dataspatium.py imports it.
+            await this.engine.writeFile(`${HELPER_DIR}/${CORE.module}`, new TextEncoder().encode(core).buffer);
             await this.engine.writeFile(`${HELPER_DIR}/dataspatium.py`, new TextEncoder().encode(src).buffer);
             // User-facing messages follow the app's language (see MESSAGES in python/dataspatium.py).
             const lang = D.require('ui/i18n').language();
@@ -650,6 +657,6 @@
     function unattendedRefusal(err) { return !!(err && err.name === 'ConsentError' && err.reason === 'unattended'); }
 
     const bridge = new PythonBridge();
-    return { bridge, PythonBridge };
+    return { bridge, PythonBridge, CORE };
   });
 })();

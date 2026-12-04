@@ -21,6 +21,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 LOCAL_FILES = [
     "r/dataspatium.R",
     "python/dataspatium.py",
+    # ifc-model-ops's core, copied unchanged from its repository (python/ifc-model-ops/LICENSE); data/python-bridge writes it beside
+    # dataspatium.py, which imports it.
+    "python/ifc-model-ops/ifc_model_ops.py",
     # IFC Three-Way Merge (formerly IfcMerge), copied unchanged from its repository (presets/ifc3way/LICENSE); data/ifc-merge runs it in
     # a worker.
     "presets/ifc3way/ifc3way.js",
