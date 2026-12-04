@@ -267,18 +267,21 @@
     async function issue(ctx, info) {
       const texts = Object.assign({}, info.texts || {});
       const hits = await shareScan.personalTexts(texts);
-      if (!hits.length && !info.snapshot) return { texts, snapshot: false };
-      const choices = { texts: 'mask', snapshot: 'keep' };
+      if (!hits.length && !info.snapshot && !info.photo) return { texts, snapshot: false, photo: false };
+      const choices = { texts: 'mask', snapshot: 'keep', photo: 'keep' };
       const dialog = (ctx && ctx.ui && ctx.ui.dialog) || D.require('ui/overlays').dialog;
       const body = h('div', { class: 'dm-stack', 'data-review-issue': '' },
         h('p', { text: t('review.issue.help', { server: String(info.server || ''), project: String(info.project || '') }) }),
         hits.length ? picker(t('review.issue.texts', { n: i18n.formatNumber(hits.length) }), ['mask', 'keep'], choices.texts, (v) => { choices.texts = v; }, { 'data-review-issue-texts': '' }) : null,
         info.snapshot ? picker(t('review.issue.snapshot'), ['keep', 'remove'], choices.snapshot, (v) => { choices.snapshot = v; }, { 'data-review-issue-snapshot': '' }) : null,
-        info.snapshot ? h('p', { class: 'dm-help dm-small', text: t('review.points.pictures.unread') }) : null);
+        // A photo from the site always leaves without its metadata (where, when and with what it was taken; data/exif.strip).
+        info.photo ? picker(t('review.issue.photo'), ['keep', 'remove'], choices.photo, (v) => { choices.photo = v; }, { 'data-review-issue-photo': '' }) : null,
+        info.photo ? h('p', { class: 'dm-help dm-small', text: t('review.issue.photo.exif') }) : null,
+        info.snapshot || info.photo ? h('p', { class: 'dm-help dm-small', text: t('review.points.pictures.unread') }) : null);
       const ok = await dialog.open({ title: t('review.title'), help: 'dela#granskning-före-delning', body, actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true }] });
       if (ok !== true) return null;
       if (choices.texts === 'mask') for (const k of hits) texts[k] = await shareScan.maskText(texts[k]);
-      return { texts, snapshot: !!info.snapshot && choices.snapshot === 'keep' };
+      return { texts, snapshot: !!info.snapshot && choices.snapshot === 'keep', photo: !!info.photo && choices.photo === 'keep' };
     }
 
     /** A short line for the log: what was changed in the copy. */

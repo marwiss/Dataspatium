@@ -116,6 +116,10 @@ komponenter. I ett valt ärende kan du skriva en kommentar, byta status och läg
 Innan något går till servern går det genom granskningen före delning: personuppgifter i det du skrivit (till exempel en
 e-postadress eller ett telefonnummer) maskeras som förval eller behålls, och ögonblicksbilden av vyn följer med eller lämnas
 utanför. Bilden granskas inte. En ny status är ett ord ur projektets egen lista, så där frågar granskningen ingenting.
+**Foto** i dialogen tar ett foto med telefonens kamera eller väljer en bild (JPEG eller PNG); det följer med ärendet som en egen
+viewpoint med de markerade byggdelarna, och fotots metadata (var, när och med vad det togs) tas alltid bort innan det skickas.
+Går servern inte att nå sparas ärendet som utkast i webbläsaren, med det som redan kommit fram; panelen visar hur många utkast som
+väntar, och *Skicka utkasten* skickar resten när nätet finns, utan att något skickas två gånger.
 *Spara som BCF* ger alla projektets ärenden med kommentarer, viewpoints och ögonblicksbilder som en BCF-fil, som verktyg utan
 API kan öppna. En BCF-fil går också att läsa in i Inhämta: ärendena blir en tabell, kommentarer och komponenter tabeller bredvid.
 

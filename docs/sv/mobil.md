@@ -88,7 +88,8 @@ knapparna är stora nog att träffa med fingret. Logga in på servern i *Inhämt
 liten eller som **Stor modell** om den är stor (se [cad-bim.md](cad-bim.md)). I *Bearbeta* kan du sedan mäta, snitta, filtrera per
 våning, klass, system, ansvarig och status, och spara vyn med måtten som en BCF-vy på ett ärende. Modellen ligger kvar i telefonen,
 så den går att öppna också där täckningen är dålig. Ett tryck på ett element visar det i inspektören; i en stor modell hämtar
-**Läs på servern** elementets attribut, och dess egenskaper där servern ger dem.
+**Läs på servern** elementets attribut, och dess egenskaper där servern ger dem. Ett ärende med foto från platsen skapas med
+*Ärenden* → *Nytt ärende* → *Foto*; utan nät väntar det som utkast tills du skickar det (se [cad-bim.md](cad-bim.md)).
 
 ## Krav och begränsningar
 

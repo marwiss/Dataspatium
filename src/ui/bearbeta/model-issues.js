@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/model-issues', ['ui/base', 'data/datasets', 'api/families/opencde', 'api/connectors', 'data/bcf-xml', 'data/issues', 'viz/charts', 'api/runner', 'ui/bearbeta/issue-fields', 'platform/tier'], (base, datasets, opencde, connectors, bcfXml, issuesLogic, charts, runner, issueFields, tier) => {
+  D.define('ui/bearbeta/model-issues', ['ui/base', 'data/datasets', 'api/families/opencde', 'api/connectors', 'data/bcf-xml', 'data/issues', 'viz/charts', 'api/runner', 'ui/bearbeta/issue-fields', 'platform/tier', 'platform/storage/idb', 'data/exif'], (base, datasets, opencde, connectors, bcfXml, issuesLogic, charts, runner, issueFields, tier, idb, exif) => {
     const { h, t, i18n, replace } = base;
     /** Badge colours follow what a status means (data/issues.badgeKind, where the start's cards find it too). */
     const badgeKind = issuesLogic.badgeKind;
@@ -20,6 +20,17 @@
     const SERVER_FIELDS = ['guid', 'server_assigned_id', 'creation_author', 'creation_date', 'modified_author', 'modified_date', 'authorization'];
     /** The review before anything leaves (ui/share/review), in the group 'share' (src/boot.js), loaded on the person's press. */
     const reviewer = () => D.ensure(['share'], () => D.require('ui/share/review'));
+    /**
+     * New issues that could not reach the server (PLAN 25 T3): kept in this browser, with what of them did reach it, until the person
+     * sends them again. One list for every server and project; each draft names its own.
+     */
+    const DRAFTS = 'issues.drafts';
+    /** Whether an error means that the server could not be reached, so that the issue waits as a draft. */
+    const isOffline = (err) => !!(err && err.kind === 'network') || (typeof navigator !== 'undefined' && navigator.onLine === false);
+    async function readDrafts() { const all = await idb.getSetting(DRAFTS, []); return Array.isArray(all) ? all : []; }
+    async function writeDrafts(all) { if (all.length) await idb.setSetting(DRAFTS, all); else await idb.deleteSetting(DRAFTS); }
+    /** The picture types a BCF snapshot may have. */
+    const PHOTO_TYPES = 'image/jpeg,image/png';
 
     /**
      * @param {any} ctx shell context
@@ -29,7 +40,7 @@
     function create(ctx, ds, hooks) {
       const { ui, shell, services } = ctx;
       const cde = (ds.source && ds.source.cde) || {};
-      const s = { connector: null, connectors: [], projects: null, projectId: hooks.projectId || cde.projectId || '', ext: null, rights: null, topics: null, parts: new Map(), elements: new Map(), selected: null, comments: [], viewpoints: [], snapshot: '', busy: '', error: '', missing: 0, comment: '', replyTo: '' };
+      const s = { connector: null, connectors: [], projects: null, projectId: hooks.projectId || cde.projectId || '', ext: null, rights: null, topics: null, parts: new Map(), elements: new Map(), selected: null, comments: [], viewpoints: [], snapshot: '', busy: '', error: '', missing: 0, comment: '', replyTo: '', drafts: [] };
       const el = h('div', { class: 'dm-stack-sm dm-model-issues', 'data-model-issues': '' });
       /** Colours by status in the 3D view, and the legend they get. */
       s.colored = false; s.legend = []; s.groups = [];
@@ -41,6 +52,7 @@
         // The servers whose own tier holds the BCF API (platform/tier); one that announces Dokument offers no issues.
         s.connectors = (await connectors.list()).filter((c) => opencde.isOpenCde(c) && tier.shows('cde.bcf', { server: c.id }));
         s.connector = s.connectors.find((c) => c.id === (hooks.connectorId || cde.connectorId)) || s.connectors[0] || null;
+        await refreshDrafts();
         render();
         if (s.connector && opencde.signedIn(s.connector) && s.projectId) await load();
       }
@@ -233,6 +245,59 @@
           if (await opencde.linkTopic(s.connector, s.projectId, topic, s.ext, file)) shell.log(t('issues.files.linked', { file: file.filename || file.reference || '' }), 'info');
         } catch (err) { shell.log(t('issues.files.failed', { message: String((err && err.message) || err) }), 'warn'); }
       }
+      // ---- drafts and photos (PLAN 25 T3) ------------------------------------------------------------------------
+      const mine = (d) => !!(s.connector && d && d.connectorId === s.connector.id && d.projectId === s.projectId);
+      async function refreshDrafts() { s.drafts = (await readDrafts()).filter(mine); }
+      /**
+       * Sends what of a draft has not reached the server: the topic, then its viewpoints one by one, then the tie to the model's file;
+       * the draft keeps track, so that a break halfway sends nothing twice.
+       */
+      async function sendDraft(draft) {
+        if (!draft.topic) draft.topic = await opencde.createTopic(s.connector, s.projectId, draft.body);
+        while (draft.viewpoints.length) { await opencde.createViewpoint(s.connector, s.projectId, draft.topic.guid, draft.viewpoints[0]); draft.viewpoints.shift(); }
+        if (!draft.linked) { await linkToModel(draft.topic); draft.linked = true; }
+        return draft.topic;
+      }
+      /** Keeps a draft that did not reach the server, in place of an older copy of itself. */
+      async function keepDraft(draft) {
+        const all = (await readDrafts()).filter((d) => d.id !== draft.id);
+        all.push(draft);
+        await writeDrafts(all);
+        await refreshDrafts();
+      }
+      /** Sends the drafts of this server and project, oldest first, until one does not get through. */
+      async function sendDrafts() {
+        s.busy = 'drafts'; s.error = ''; render();
+        const all = await readDrafts();
+        let sent = 0;
+        try {
+          for (const d of all.filter(mine)) {
+            try { await sendDraft(d); } catch (err) { if (!isOffline(err)) fail(err); else ui.toast.show(t('issues.drafts.offline'), { kind: 'warn' }); break; }
+            all.splice(all.indexOf(d), 1);
+            sent++;
+          }
+        } finally { await writeDrafts(all); await refreshDrafts(); s.busy = ''; }
+        if (sent) {
+          const text = t('issues.drafts.sent', { n: i18n.formatNumber(sent) });
+          shell.log(text, 'ok');
+          ui.toast.show(text, { kind: 'ok' });
+          await load();
+        } else render();
+      }
+      /**
+       * A photo from the site as a viewpoint of its own: the picture without its metadata (where and with what it was taken), at most
+       * 1500 px, with the marked elements as the selection. Null for a picture that is no JPEG or PNG.
+       */
+      async function photoViewpoint(file, ids) {
+        const clean = exif.strip(new Uint8Array(await file.arrayBuffer()));
+        const jpeg = clean[0] === 0xFF && clean[1] === 0xD8; const png = clean[0] === 0x89 && clean[1] === 0x50;
+        if (!jpeg && !png) return null;
+        const fitted = await bcfXml.fitSnapshot({ bytes: clean, type: jpeg ? 'image/jpeg' : 'image/png' });
+        let text = '';
+        for (let i = 0; i < fitted.bytes.length; i += 0x8000) text += String.fromCharCode.apply(null, Array.from(fitted.bytes.subarray(i, i + 0x8000)));
+        const guids = await guidsOf(ids || []);
+        return { snapshot: { snapshot_type: fitted.type === 'image/jpeg' ? 'jpg' : 'png', snapshot_data: btoa(text) }, components: { selection: guids.map((g) => ({ ifc_guid: g, originating_system: 'Dataspatium' })), visibility: { default_visibility: true } } };
+      }
       /** A new issue from what is marked: the dialog takes the words, the view gives the viewpoint. */
       async function newTopic() {
         const marked = hooks.marked ? hooks.marked() : [];
@@ -244,24 +309,40 @@
         // The party's form is the group 'model-new' (src/boot.js), which Bearbeta loads with it.
         const party = await D.ensure(['model-new'], () => D.require('ui/bearbeta/party'));
         const fields = issueFields.create(ext, { required: ['topic_type', 'topic_status'], initial: { responsible: party.labels((await datasets.get(ds.id)) || ds) } });
+        // A photo from the site, from the phone's camera or a file, goes with the issue as a viewpoint of its own (PLAN 25 T3).
+        let photo = null;
+        const photoName = h('span', { class: 'dm-help dm-small', 'data-issue-photo-name': '', text: t('issues.photo.none') });
+        const photoInput = /** @type {any} */ (h('input', { type: 'file', accept: PHOTO_TYPES, capture: 'environment', hidden: '', 'data-issue-photo-input': '' }));
+        photoInput.addEventListener('change', () => { photo = (photoInput.files && photoInput.files[0]) || null; photoName.textContent = photo ? photo.name : t('issues.photo.none'); });
+        const photoRow = h('div', { class: 'dm-row-wrap', 'data-issue-photo': '' }, photoInput, ui.button({ label: t('issues.photo'), icon: 'image', size: 'sm', title: t('issues.photo.hint'), onClick: () => photoInput.click() }), photoName);
         const ok = await ui.dialog.open({
           title: t('issues.new'), size: 'md', help: 'cad-bim#ärenden-från-ett-cde',
-          body: h('div', { class: 'dm-stack' }, h('p', { class: 'dm-help', text: marked.length ? t('issues.new.marked', { n: i18n.formatNumber(marked.length) }) : t('issues.new.unmarked') }), title, description, ...fields.nodes),
+          body: h('div', { class: 'dm-stack' }, h('p', { class: 'dm-help', text: marked.length ? t('issues.new.marked', { n: i18n.formatNumber(marked.length) }) : t('issues.new.unmarked') }), title, description, ...fields.nodes, photoRow),
           actions: [{ label: t('common.cancel'), value: false }, { label: t('issues.new.create'), variant: 'primary', value: true, primary: true }],
         });
         if (ok !== true) return;
         if (!title.value.trim()) { ui.toast.show(t('issues.err.title'), { kind: 'warn' }); return; }
         // What leaves goes through the review: the typed texts and the snapshot of the view.
-        const out = await (await reviewer()).issue(ctx, { texts: { title: title.value.trim(), description: description.value.trim() }, snapshot: !!hooks.png, server: s.connector.name, project: projectName() });
+        const out = await (await reviewer()).issue(ctx, { texts: { title: title.value.trim(), description: description.value.trim() }, snapshot: !!hooks.png, photo: !!photo, server: s.connector.name, project: projectName() });
         if (!out) return;
         s.busy = 'write'; s.error = ''; render();
+        const body = Object.assign({ title: out.texts.title }, fields.values());
+        if (out.texts.description) body.description = out.texts.description;
+        const photoVp = photo && out.photo ? await photoViewpoint(photo, marked) : null;
+        if (photo && out.photo && !photoVp) ui.toast.show(t('issues.photo.type'), { kind: 'warn' });
+        const draft = { id: 'draft-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8), connectorId: s.connector.id, projectId: s.projectId, datasetId: ds.id, at: new Date().toISOString(), body, viewpoints: [await viewpointFromView(marked, out.snapshot), photoVp].filter(Boolean), topic: null, linked: false };
         try {
-          const body = Object.assign({ title: out.texts.title }, fields.values());
-          if (out.texts.description) body.description = out.texts.description;
-          const topic = await opencde.createTopic(s.connector, s.projectId, body);
-          const vp = await viewpointFromView(marked, out.snapshot);
-          if (vp) await opencde.createViewpoint(s.connector, s.projectId, topic.guid, vp);
-          await linkToModel(topic);
+          let topic;
+          try { topic = await sendDraft(draft); } catch (err) {
+            if (!isOffline(err)) throw err;
+            // Without a connection the issue waits in this browser, with what of it did get through, until it is sent again.
+            await keepDraft(draft);
+            const text = t('issues.draft.kept', { title: body.title });
+            shell.log(text, 'warn');
+            ui.toast.show(text, { kind: 'warn' });
+            s.busy = ''; render();
+            return;
+          }
           shell.log(t('issues.created', { id: topic.server_assigned_id || topic.guid, title: topic.title }), 'ok');
           ui.toast.show(t('issues.created', { id: topic.server_assigned_id || topic.guid, title: topic.title }), { kind: 'ok' });
           s.busy = '';
@@ -385,6 +466,10 @@
             s.topics && s.topics.length ? ui.button({ label: t('issues.table.save'), icon: 'table', size: 'sm', loading: s.busy === 'table', title: t('issues.table.save.hint'), 'data-issue-table': '', onClick: saveTable }) : null));
         }
         if (s.error) parts.push(h('p', { class: 'dm-error dm-small', text: s.error }));
+        if (s.drafts.length && s.connector && opencde.signedIn(s.connector)) {
+          parts.push(h('div', { class: 'dm-row-wrap', 'data-issue-drafts': String(s.drafts.length) }, h('span', { class: 'dm-help dm-small', text: t('issues.drafts', { n: i18n.formatNumber(s.drafts.length) }) }),
+            ui.button({ label: t('issues.drafts.send'), icon: 'upload', size: 'sm', loading: s.busy === 'drafts', title: t('issues.drafts.send.hint'), 'data-issue-drafts-send': '', onClick: () => sendDrafts().catch(fail) })));
+        }
         if (s.topics) {
           const inModel = s.topics.filter((tp) => elementIds(tp).length);
           parts.push(h('p', { class: 'dm-help dm-small', text: t('issues.summary', { n: i18n.formatNumber(s.topics.length), model: i18n.formatNumber(inModel.length) }) }));
@@ -454,7 +539,7 @@
       }
       function destroy() { alive = false; clearSnapshot(); if (hooks.setColors) hooks.setColors([]); if (hooks.showLines) hooks.showLines([]); }
 
-      return { el, start, load, choose, newTopic, sendComment, setStatus, saveBcf, saveTable, saveChart, currentColors, destroy, state: s };
+      return { el, start, load, choose, newTopic, sendDrafts, sendComment, setStatus, saveBcf, saveTable, saveChart, currentColors, destroy, state: s };
     }
 
     return { create, badgeKind };

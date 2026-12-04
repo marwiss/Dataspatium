@@ -74,6 +74,8 @@
     const p = `/bcf/3.0/projects/${PROJECT}`;
     const m = (re) => re.exec(path);
     let r;
+    // Without a connection (PLAN 25 T3): what would be written does not reach the server.
+    if (world.offline && method !== 'GET' && /\/viewpoints$/.test(path)) return Promise.reject(new TypeError('Failed to fetch'));
     if (path === '/foundation/versions') return Promise.resolve(json({ versions: [{ api_id: 'foundation', version_id: '1.0' }, { api_id: 'bcf', version_id: '3.0' }, { api_id: 'documents', version_id: '1.0' }] }));
     if (path === '/foundation/1.0/auth') return Promise.resolve(json({ oauth2_auth_url: BASE + '/foundation/oauth2/auth', oauth2_token_url: BASE + '/foundation/oauth2/token', oauth2_revocation_url: BASE + '/foundation/oauth2/revoke', oauth2_dynamic_client_reg_url: BASE + '/foundation/oauth2/reg', oauth2_pkce_required: true }));
     if (path === '/foundation/oauth2/reg' && world.refuse) return Promise.resolve({ kind: 'text', data: JSON.stringify(world.refuse), status: 400 });
@@ -420,6 +422,68 @@
         assert.ok((await datasets.log(table.id)).some((e) => e.action === 'shared'), 'the sharing is in the history');
       });
     } finally { cdeSend.setPopup(null); }
+    return 'ok';
+  }, 90000);
+
+  test('opencde III: a new issue with a photo from the site goes without the photo\'s metadata, and without a connection waits as a draft that is sent once (PLAN 25 T3)', async (assert) => {
+    const exif = D.require('data/exif');
+    const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 48;
+    const g = canvas.getContext('2d'); g.fillStyle = '#d55e00'; g.fillRect(0, 0, 64, 48);
+    const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+    const withExif = exif.insertApp1(new Uint8Array(await jpeg.arrayBuffer()), exif.buildApp1({ lat: 63.8258, lon: 20.263, make: 'Testkamera' }));
+    assert.ok(exif.parse(withExif) && exif.parse(withExif).lat > 63, 'the photo has a position to begin with');
+    const idb = D.require('platform/storage/idb');
+    await idb.deleteSetting('issues.drafts');
+    await withApp(async (shell, root) => {
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === model.id), 3000, 'dataset');
+      shell.activate('bearbeta');
+      shell.store.set({ selectedId: model.id });
+      const toggle = await waitFor(() => root.querySelector('[data-model-issues-toggle]'), 8000, 'the button');
+      await waitFor(() => root.querySelector('.dm-model-canvas'), 15000, 'the 3D view');
+      toggle.click();
+      const panel = await waitFor(() => root.querySelector('[data-model-issues]'), 5000, 'the panel');
+      (await waitFor(() => buttonIn(panel, t('issues.fetch')), 5000, 'fetch button')).click();
+      (await waitFor(() => panel.querySelector('[data-issue-new]'), 8000, 'the new button')).click();
+      const dlg = await waitFor(openDialog, 3000, 'dialog');
+      /** @type {any} */ (Array.from(dlg.querySelectorAll('dm-input')).find((x) => x.getAttribute('label') === t('issues.new.title'))).value = 'Sprickan i bjälklaget';
+      const input = /** @type {HTMLInputElement} */ (dlg.querySelector('[data-issue-photo-input]'));
+      assert.ok(input && input.getAttribute('capture') === 'environment' && input.accept === 'image/jpeg,image/png', 'the camera is offered');
+      const dt = new DataTransfer();
+      dt.items.add(new File([withExif], 'plats.jpg', { type: 'image/jpeg' }));
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change'));
+      assert.equal(dlg.querySelector('[data-issue-photo-name]').textContent, 'plats.jpg');
+      world.offline = true;
+      const topicsBefore = world.topics.length;
+      buttonIn(dlg, t('issues.new.create')).click();
+      const rev = await waitFor(() => { const d = openDialog(); return d && d.querySelector('[data-review-issue]') ? d : null; }, 5000, 'the review');
+      assert.ok(rev.querySelector('[data-review-issue-photo]') && rev.textContent.includes(t('review.issue.photo.exif')), 'the review names the photo and says its metadata goes');
+      buttonIn(rev, t('review.continue')).click();
+      const drafts = await waitFor(() => panel.querySelector('[data-issue-drafts]'), 15000, 'the draft');
+      assert.equal(drafts.getAttribute('data-issue-drafts'), '1');
+      assert.equal(world.topics.length, topicsBefore + 1, 'the topic got through before the connection went');
+      const made = world.topics[world.topics.length - 1];
+      assert.equal((world.viewpoints.get(made.guid) || []).length, 0, 'its views did not');
+      const kept = await idb.getSetting('issues.drafts', []);
+      assert.ok(kept.length === 1 && kept[0].topic && kept[0].topic.guid === made.guid && kept[0].viewpoints.length === 2, 'the draft knows the topic and keeps the view and the photo');
+      // Still without a connection: nothing is lost.
+      buttonIn(panel, t('issues.drafts.send')).click();
+      await waitFor(() => document.body.textContent.includes(t('issues.drafts.offline')), 15000, 'the warning');
+      await waitFor(() => buttonIn(panel, t('issues.drafts.send')), 5000, 'the button again');
+      assert.equal((await idb.getSetting('issues.drafts', [])).length, 1, 'the draft stays');
+      world.offline = false;
+      (await waitFor(() => buttonIn(panel, t('issues.drafts.send')), 5000, 'the send button')).click();
+      await waitFor(() => !panel.querySelector('[data-issue-drafts]'), 15000, 'the drafts sent');
+      assert.equal(world.topics.length, topicsBefore + 1, 'the topic was not sent twice');
+      const vps = world.viewpoints.get(made.guid) || [];
+      assert.equal(vps.length, 2, 'the view and the photo');
+      const photo = vps.find((v) => !v.perspective_camera && v.snapshot);
+      assert.ok(photo && photo.snapshot.snapshot_type === 'jpg', 'the photo as a JPEG snapshot of its own');
+      const bytes = Uint8Array.from(atob(photo.snapshot.snapshot_data), (c) => c.charCodeAt(0));
+      assert.ok(bytes[0] === 0xFF && bytes[1] === 0xD8 && exif.parse(bytes) === null, 'without its metadata');
+      assert.deepEqual(await idb.getSetting('issues.drafts', null), null, 'nothing kept');
+    });
+    world.offline = false;
     return 'ok';
   }, 90000);
 

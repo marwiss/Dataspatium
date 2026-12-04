@@ -89,7 +89,9 @@ and the buttons are large enough to hit with a finger. Sign in to the server in 
 file if it is small or as a **Large model** if it is large (see [cad-bim.md](cad-bim.md)). In *Process* you can then measure, cut,
 filter by storey, class, system, party and status, and save the view with its measurements as a BCF view on an issue. The model stays
 on the phone, so it opens also where the coverage is poor. A tap on an element shows it in the inspector; in a large model
-**Read on the server** fetches the element's attributes, and its properties where the server gives them.
+**Read on the server** fetches the element's attributes, and its properties where the server gives them. An issue with a photo
+from the site is made with *Issues* → *New issue* → *Photo*; without a connection it waits as a draft until you send it (see
+[cad-bim.md](cad-bim.md)).
 
 ## Requirements and limitations
 

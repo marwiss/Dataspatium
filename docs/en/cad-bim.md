@@ -121,6 +121,11 @@ example) is masked by default or kept, and the snapshot of the view goes along o
 status is a word from the project's own list, so there the review asks nothing. *Save as BCF* gives all
 the project's issues with comments, viewpoints and snapshots as a BCF file, which tools without an API can open. A BCF file can
 also be read in Import: the issues become a table, comments and components tables beside it.
+**Photo** in the dialog takes a photo with the phone's camera or chooses a picture (JPEG or PNG); it goes with the issue as a
+viewpoint of its own with the marked elements, and the photo's metadata (where, when and with what it was taken) is always removed
+before it is sent. When the server cannot be reached the issue is kept as a draft in the browser, with what already got through; the
+panel shows how many drafts are waiting, and *Send the drafts* sends the rest when there is a connection, without sending anything
+twice.
 
 *Colour by status* gives the elements the colour of their most open issue: red for open, amber for in progress, green for closed,
 with a legend under the list. *Save as table* gives the project's issues as a table with one row per issue and element (type, name
