@@ -54,6 +54,10 @@
     assert.ok(findingOf(res, 'plan.gaps').params.share > 5, 'the gap between C and GATA: ' + findingOf(res, 'plan.gaps').params.share);
     assert.deepEqual(findingOf(res, 'plan.overlaps').objects.map((o) => o.objektid).sort(), ['b', 'c'], 'B and C overlap');
     assert.deepEqual(findingOf(res, 'plan.designation').objects.map((o) => o.objektid).sort(), ['e1', 'e2'], 'e1 for two wordings');
+    // The structure as the plan editor reads it while drawing (B-105 c), with fewer points: the same objects.
+    const live = D.require('data/kind-checks').planStructure(BROKEN, 1000);
+    assert.deepEqual([live.boundary, live.outside.map((r) => r.objektid), live.overlaps.map((p) => p.map((r) => r.objektid).sort()), live.propsOutside.map((r) => r.objektid)], [true, ['b'], [['b', 'c']], ['e2']], 'outside, overlapping and outside the uses');
+    assert.ok(live.gaps > 5, 'the gap: ' + live.gaps);
     // The same plan put right passes the structure.
     const good = await planDataset('Prov rätt', [BROKEN[0], Object.assign({}, BROKEN[1], { geometri: rect(0, 0, 60, 100) }), Object.assign({}, BROKEN[3], { geometri: rect(60, 0, 100, 100) }), BROKEN[4]]);
     const ok = keys(await D.require('data/kind-checks').run(good, 'plan'));

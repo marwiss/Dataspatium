@@ -788,6 +788,60 @@
      */
     const applyChanges = (id, steps, provenance) => run(id, 'plan_changeset', { steps: JSON.stringify(stepsOf(steps)), provenance: JSON.stringify(provenance || {}) });
 
+    /** The sections a comprehensive plan's area is linked to [{avsnitt, dokument, typ, kalla}], without making the tables. */
+    async function areaLinks(ctx, a) {
+      if (isDp(ctx)) return [];
+      const has = rowsOf(await ctx.engine.exec("select 1 from sqlite_master where type = 'table' and name = ?", [LINKS])).length > 0;
+      if (!has) return [];
+      return rowsOf(await ctx.engine.exec(`select avsnitt, coalesce(dokument, ''), coalesce(typ, ''), coalesce(kalla, '') from ${LINKS} where ${KEY('objektid')} = ? order by rowid`, [keyOf(a.objektid)]))
+        .map((r) => ({ avsnitt: str(r[0]), dokument: str(r[1]), typ: str(r[2]), kalla: str(r[3]) }));
+    }
+    /**
+     * The steps that make an area into parts (B-105 b, split with a line): the first part becomes the area's shape, and each other
+     * part a new area with the same fields, facts and (in a comprehensive plan) links, and an objektidentitet of its own; applied
+     * as one change set (`applyChanges`).
+     * @param {string} id @param {string} objektid @param {any[]} parts GeoJSON geometries in WGS 84
+     * @returns {Promise<{steps: Array<{op: string, params: any}>, ids: string[]}>} the steps, and the parts' objektidentiteter
+     */
+    async function partSteps(id, objektid, parts) {
+      const handle = await datasets.ensureOpen(id);
+      const ctx = ops.makeContext(handle.engine, handle.columns);
+      requireArea(ctx);
+      const a = await areaOrFail(ctx, objektid);
+      const links = await areaLinks(ctx, a);
+      const steps = [{ op: 'plan_area_geometry', params: { objektid: str(a.objektid), geometri: JSON.stringify(checkGeometry(parts[0])) } }];
+      const ids = [str(a.objektid)];
+      for (const g of parts.slice(1)) {
+        const row = Object.assign({}, a, { objektid: newId(), geometri: JSON.stringify(checkGeometry(g)), ordning: null });
+        steps.push({ op: 'plan_area_add', params: links.length ? { row: JSON.stringify(row), links: JSON.stringify(links) } : { row: JSON.stringify(row) } });
+        ids.push(row.objektid);
+      }
+      return { steps, ids };
+    }
+    /**
+     * The steps that join areas into the first (B-105 b): it gets the shape given, the links of the others (a comprehensive plan's)
+     * and keeps its own fields; the others are removed. Only areas of one kind join: a detailed plan's of one object type, a
+     * comprehensive plan's of one theme. @param {string} id @param {string[]} objektids @param {any} geometry GeoJSON in WGS 84
+     * @returns {Promise<Array<{op: string, params: any}>>}
+     */
+    async function joinSteps(id, objektids, geometry) {
+      const handle = await datasets.ensureOpen(id);
+      const ctx = ops.makeContext(handle.engine, handle.columns);
+      requireArea(ctx);
+      const areas = [];
+      for (const o of objektids) areas.push(await areaOrFail(ctx, o));
+      const kind = (a) => str(isDp(ctx) ? a.objekttyp : a.tema);
+      if (areas.length < 2 || areas.some((a) => kind(a) !== kind(areas[0]))) throw new Error(t('plan.edit.join.err.kind'));
+      const first = areas[0];
+      const steps = [];
+      for (const a of areas.slice(1)) {
+        for (const l of await areaLinks(ctx, a)) steps.push({ op: 'plan_link', params: { avsnitt: l.avsnitt, dokument: l.dokument, typ: l.typ, objekt: JSON.stringify([str(first.objektid)]) } });
+      }
+      steps.push({ op: 'plan_area_geometry', params: { objektid: str(first.objektid), geometri: JSON.stringify(checkGeometry(geometry)) } });
+      for (const a of areas.slice(1)) steps.push({ op: 'plan_area_delete', params: { objektid: str(a.objektid) } });
+      return steps;
+    }
+
     /**
      * The content types to choose from per theme: the value lists of the plan's GeoPackage in Boverket's model (the ÖP catalogue,
      * tables `innehall_op_<tema>_lookup`), the land uses the app knows, and those the plan's rows already use.
@@ -836,7 +890,7 @@
       variablesOf, provisionFields, valuesIn, provisionRow, addProvision,
       validBookmark, bookmarkName, newId, cleanLine, cleanText, bodyOf, composeText, spansHeading, isStatement, checkGeometry, layerFamily, familyOf, tableFor,
       editSection, addSection, deleteSection, link, unlink, addArea, editArea, setGeometry, deleteArea, undo, catalogue,
-      STEPS, areaRow, documentFor, tryChanges, applyChanges,
+      STEPS, areaRow, documentFor, tryChanges, applyChanges, partSteps, joinSteps,
     };
   });
 })();

@@ -251,6 +251,38 @@
     return 'ok';
   }, 60000);
 
+  test('plan edit: an area split in two keeps its fields and links in both parts, and joined again takes the other\'s links (B-105 b)', async (assert) => {
+    const meta = await deliveredPlan();
+    const id = meta.id;
+    const linksOf = async (o) => (await delivery.sectionsForObject(id, o)).map((s) => s.avsnitt + '|' + s.dokument).sort();
+    const before = await linksOf(AREA(1));
+    assert.ok(before.length >= 1, 'the area is linked: ' + before.join(', '));
+    const made = await edit.partSteps(id, AREA(1), [wgsSquare(15.2, 59.27, 0.002), wgsSquare(15.202, 59.27, 0.002)]);
+    assert.deepEqual(made.steps.map((s) => s.op), ['plan_area_geometry', 'plan_area_add'], 'the first part keeps the area, the second is new');
+    const steps = (await recipes.steps(id)).length;
+    await edit.applyChanges(id, made.steps, { tool: 'test' });
+    assert.equal((await recipes.steps(id)).length, steps + 1, 'one step');
+    const [first, second] = made.ids;
+    assert.ok(second && plain(second) !== plain(first), 'an objektidentitet of its own');
+    assert.deepEqual(await linksOf(second), before, 'the new part has the area\'s links');
+    const fields = await rowsOf(id, `select objektid, tema, innehallstyp, namn from data where objektid in ('${first}', '${second}')`);
+    assert.equal(fields.length, 2);
+    assert.deepEqual(fields[0].slice(1), fields[1].slice(1), 'and its fields');
+    // The first part loses a link; joined, it takes the second's back, and the second is gone.
+    const [avsnitt, dokument] = before[0].split('|');
+    await edit.unlink(id, { avsnitt, dokument }, [first]);
+    assert.ok(!(await linksOf(first)).includes(before[0]), 'unlinked');
+    await edit.applyChanges(id, await edit.joinSteps(id, [first, second], wgsSquare(15.2, 59.27, 0.004)), { tool: 'test' });
+    assert.deepEqual(await linksOf(first), before, 'the joined area has both parts\' links');
+    assert.equal((await rowsOf(id, `select count(*) from data where objektid = '${second}'`))[0][0], 0, 'the second part is gone');
+    assert.ok(sameShape(JSON.parse((await rowsOf(id, `select geometri from data where objektid = '${first}'`))[0][0]), wgsSquare(15.2, 59.27, 0.004)), 'with the shape given');
+    // Only areas of one kind join.
+    const [[otherTema]] = await rowsOf(id, `select tema from data where objektid = '${first}'`);
+    const [[other]] = await rowsOf(id, `select objektid from data where coalesce(tema, '') <> '${otherTema}' and geometrityp like '%Polygon' limit 1`);
+    if (other) await assert.throws(() => edit.joinSteps(id, [first, other], wgsSquare(15.2, 59.27, 0.004)), new RegExp(t('plan.edit.join.err.kind').slice(0, 20)));
+    return 'ok';
+  }, 60000);
+
   test('plan edit: every edit is undone with the app\'s undo, back to the plan as it was', async (assert) => {
     const meta = await deliveredPlan();
     const id = meta.id;
@@ -408,7 +440,21 @@
       assert.equal(snaps().length, 2, 'on again, it snaps to the plan and to the dataset over it');
       const finish = /** @type {any} */ (await waitFor(() => center.querySelector('[data-plan-draw-finish]'), 3000, 'Avsluta formen'));
       const olh = D.require('tests/ol-helpers');
+      const measure = () => /** @type {HTMLElement} */ (center.querySelector('[data-plan-measure]'));
+      assert.equal(measure().textContent, t('plan.edit.measure.none'), 'no measurements before the first point');
       for (const at of [[15.21, 59.27], [15.215, 59.27], [15.215, 59.275]]) await olh.clickAt(view, at);
+      // The pointer moved on: the segment it draws is from the last point to it (B-105 c), geodesic like ol.sphere's.
+      // Twice: Draw lets the first move after a click go when it is farther than a click from it, as a hand never moves only once.
+      for (let i = 0; i < 2; i++) olh.pointer(view, 'pointermove', [15.21, 59.275], { buttons: 0 });
+      await waitFor(() => measure().textContent !== t('plan.edit.measure.none'), 3000, 'the measurements');
+      const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const shape = esc(t('plan.edit.measure.area', { area: '\u0001', perimeter: '\u0002', segment: '\u0003' })).replace('\u0001', '(.+)').replace('\u0002', '(.+)').replace('\u0003', '(.+)');
+      const parts = new RegExp('^' + shape + '$').exec(measure().textContent);
+      assert.ok(parts, 'area, perimeter and segment: ' + measure().textContent);
+      const metres = (s) => { const m = /^([\d\s  .,]+?)\s*(km|m)$/.exec(String(s).trim()); return m ? parseFloat(m[1].replace(/[\s  ]/g, '').replace(',', '.')) * (m[2] === 'km' ? 1000 : 1) : NaN; };
+      const expected = ol.sphere.getDistance([15.215, 59.275], [15.21, 59.275]);
+      assert.ok(Math.abs(metres(parts[3]) - expected) < 15, `the last segment ${parts[3]} is about ${Math.round(expected)} m`);
+      assert.ok(metres(parts[2]) > 2 * expected, 'the perimeter round the shape: ' + parts[2]);
       finish.click();
       await waitFor(async () => (await datasets.get(meta.id)).rowCount === rows + 1, 10000, 'the new area');
       const added = await waitFor(() => right.querySelector('[data-plan-area-edit]'), 10000, 'the new area in the inspector');

@@ -267,6 +267,10 @@
       const bar = await waitFor(() => box.center.querySelector('[data-plan-edit-bar]') && view.handle ? box.center.querySelector('[data-plan-edit-bar]') : null, 10000, 'the edit bar');
       const olh = D.require('tests/ol-helpers');
       assert.equal(/** @type {any} */ (bar.querySelector('[data-plan-edit-target]')).value, 'dp:planomrade', 'the boundary first');
+      // The plan's structure under the bar as it is drawn (B-105 c): no boundary yet.
+      const structure = () => /** @type {HTMLElement} */ (box.center.querySelector('[data-plan-structure]'));
+      assert.equal(structure().getAttribute('data-plan-structure'), 'fail');
+      assert.ok(structure().textContent.includes(t('kindcheck.plan.noboundary')), 'no boundary yet');
       assert.ok(!box.center.querySelector('[data-plan-text]'), 'no pane of ställningstaganden beside a detaljplan being edited');
       assert.ok(bar.querySelector('[data-plan-draw="line"] button').disabled, 'a boundary is an area');
       // A square drawn with clicks on the map (OpenLayers' Draw), the place in view first.
@@ -281,6 +285,8 @@
       await drawSquare(59.27, 15.2, 0.01);
       await waitFor(async () => (await datasets.get(meta.id)).rowCount === 1, 10000, 'the boundary');
       assert.deepEqual(await rowsOf(meta.id, 'select objekttyp, objektid from data'), [['planomrade', meta.plan.objektid]]);
+      await waitFor(() => structure() && structure().textContent.includes(t('kindcheck.plan.gaps', { share: 100 })), 5000, 'the whole plan area in no use');
+      assert.ok(!structure().querySelector('[data-plan-structure-show]'), 'nothing to show for a gap');
       // The bar moves on to the uses, with the common provisions to choose from.
       const pick = /** @type {any} */ (await waitFor(() => { const el = /** @type {any} */ (box.center.querySelector('[data-plan-dp-provision]')); return el && el.options && el.options.length >= 10 ? el : null; }, 10000, 'the common provisions'));
       assert.equal(/** @type {any} */ (box.center.querySelector('[data-plan-edit-target]')).value, 'dp:anvandning');
@@ -293,6 +299,155 @@
       assert.ok(edit.querySelector('[data-plan-area-delete]') && edit.querySelector('[data-plan-shape-edit="vertices"]'), 'its shape and Ta bort');
       click(await waitFor(() => { const b = box.center.querySelector('[data-plan-edit-undo] button'); return b && !b.disabled ? b : null; }, 8000, 'Ångra'));
       await waitFor(async () => (await datasets.get(meta.id)).rowCount === 1, 10000, 'the use undone');
+      // A use across the plan boundary is said at once, and Visa chooses it.
+      await drawSquare(59.278, 15.208, 0.004);
+      await waitFor(async () => (await datasets.get(meta.id)).rowCount === 2, 10000, 'a use across the boundary');
+      const show = await waitFor(() => structure() && structure().querySelector('[data-plan-structure-show]'), 5000, 'Visa');
+      assert.ok(structure().textContent.includes(t('kindcheck.plan.use.outside', { n: 1 })), 'the use outside the boundary');
+      assert.equal(structure().getAttribute('data-plan-structure'), 'fail');
+      const [[acrossId]] = await rowsOf(meta.id, "select objektid from data where objekttyp = 'anvandning'");
+      // The boundary chosen by its edge first, so that Visa is seen to choose the use.
+      view.handle.view.fit(olh.extentOf(view, [15.195, 59.265], [15.215, 59.285]), { duration: 0 });
+      await wait(100);
+      await olh.clickAt(view, [15.2, 59.275]);
+      await waitFor(() => box.right.querySelector(`[data-plan-area-edit="${meta.plan.objektid}"]`), 5000, 'the boundary chosen');
+      const again = await waitFor(() => structure().querySelector('[data-plan-structure-show]'), 5000, 'Visa still there');
+      click(again.querySelector('button') || again);
+      await waitFor(() => box.right.querySelector(`[data-plan-area-edit="${acrossId}"]`), 5000, 'the use chosen');
+      // Exact input (B-105 d): a use of 100 × 100 m in the plan's grid, a corner by N and E, then lengths and directions.
+      // The use with a corner at a point of the grid, its ring in the grid.
+      const useAt = async (e, n) => {
+        const rings = (await rowsOf(meta.id, "select geometri from data where objekttyp = 'anvandning'")).map(([g]) => (typeof g === 'string' ? JSON.parse(g) : g).coordinates[0].map(([lon, lat]) => geo.fromWgs84(lon, lat, 3006)));
+        return rings.find((ring) => ring.some((p) => Math.hypot(p[0] - e, p[1] - n) < 1)) || [];
+      };
+      const shown = (ring) => JSON.stringify(ring.map((p) => p.map((v) => Math.round(v * 100) / 100)));
+      click(box.center.querySelector('[data-plan-draw="polygon"]'));
+      await waitFor(() => box.center.querySelector('.dm-plan-view[data-plan-drawing="polygon"]'), 3000, 'drawing');
+      click(await waitFor(() => box.center.querySelector('[data-plan-exact]'), 3000, 'Exakt inmatning'));
+      const field = (name) => /** @type {any} */ (box.center.querySelector(`[data-plan-exact-field="${name}"]`));
+      await waitFor(() => field('n') && field('length'), 3000, 'the fields');
+      const [e0, n0] = geo.fromWgs84(15.202, 59.271, 3006);
+      field('n').value = String(n0).replace('.', ','); field('e').value = String(e0);
+      click(box.center.querySelector('[data-plan-exact-point]'));
+      for (const [len, dir] of [[100, 90], [100, 0], [100, 270]]) {
+        field('length').value = String(len); field('direction').value = String(dir);
+        click(box.center.querySelector('[data-plan-exact-polar]'));
+      }
+      click(box.center.querySelector('[data-plan-draw-finish]'));
+      await waitFor(async () => (await datasets.get(meta.id)).rowCount === 3, 10000, 'the use given exactly');
+      const exact = await useAt(e0, n0);
+      const want = [[e0, n0], [e0 + 100, n0], [e0 + 100, n0 + 100], [e0, n0 + 100]];
+      assert.ok(want.every((w) => exact.some((p) => Math.hypot(p[0] - w[0], p[1] - w[1]) < 0.01)) && exact.length === 5, 'the corners within a centimetre: ' + shown(exact));
+      // A word for a number is refused in the field, and nothing is added.
+      click(box.center.querySelector('[data-plan-draw="polygon"]'));
+      await waitFor(() => field('n'), 3000, 'the fields again');
+      field('n').value = 'norr';
+      click(box.center.querySelector('[data-plan-exact-point]'));
+      assert.equal(field('n').getAttribute('error'), t('plan.edit.exact.err.number'), 'not a number');
+      click(box.center.querySelector('[data-plan-draw-cancel]'));
+      await waitFor(() => !box.center.querySelector('.dm-plan-view[data-plan-drawing]'), 3000, 'drawing cancelled');
+      // Shift locks the direction to 15° steps from the last segment: a corner clicked 2° off a right angle lands on it.
+      const drawWith = async (corners, shiftFrom) => {
+        click(box.center.querySelector('[data-plan-draw="polygon"]'));
+        await waitFor(() => box.center.querySelector('.dm-plan-view[data-plan-drawing="polygon"]'), 3000, 'drawing');
+        for (let i = 0; i < corners.length; i++) await olh.clickAt(view, corners[i], i >= shiftFrom);
+        click(await waitFor(() => box.center.querySelector('[data-plan-draw-finish]'), 3000, 'Avsluta formen'));
+      };
+      const [ea, na] = geo.fromWgs84(15.2025, 59.2735, 3006);
+      const corner = (de, dn) => geo.toWgs84({ type: 'Point', coordinates: [ea + de, na + dn] }, 3006).coordinates;
+      view.handle.view.fit(olh.extentOf(view, corner(-100, -100), corner(300, 300)), { duration: 0 });
+      await wait(100);
+      // From A east 150 m, then 150 m "north" but 2° to the east of it, and a third corner to close.
+      const off = 150 * Math.tan((2 * Math.PI) / 180);
+      await drawWith([corner(0, 0), corner(150, 0), corner(150 + off, 150), corner(0, 150)], 2);
+      await waitFor(async () => (await datasets.get(meta.id)).rowCount === 4, 10000, 'the use drawn with Shift');
+      const locked = await useAt(ea, na);
+      const third = locked.reduce((best, p) => (Math.hypot(p[0] - ea - 150, p[1] - na - 150) < Math.hypot(best[0] - ea - 150, best[1] - na - 150) ? p : best));
+      assert.ok(Math.abs(third[0] - (ea + 150)) < 1.5, `the third corner square to the first segment, not ${Math.round(off * 10) / 10} m off: ` + shown(locked));
+      assert.ok(!asked.length, 'nothing asked');
+    } finally {
+      if (view) view.destroy();
+      consent.setAsker(null);
+      for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();
+      box.el.remove(); root.remove();
+    }
+    return 'ok';
+  }, 90000);
+
+  test('create sources: a detailed plan\'s use is split with a line, joined again, given a hole, and a gap is filled (B-105 b)', async (assert) => {
+    if (typeof document === 'undefined') return 'ok';
+    const planNew = D.require('data/plan-new');
+    const pg = D.require('data/plan-geometry');
+    const consent = D.require('platform/consent');
+    const asked = [];
+    consent.setAsker(async (purpose) => { asked.push(purpose); return { allow: false, remember: false }; });
+    const root = document.createElement('div');
+    root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
+    document.body.appendChild(root);
+    const box = host();
+    let view = null;
+    const E = 512000; const N = 6571000;
+    const rect = (e0, n0, e1, n1) => geo.toWgs84({ type: 'Polygon', coordinates: [[[e0, n0], [e1, n0], [e1, n1], [e0, n1], [e0, n0]]] }, 'EPSG:3006');
+    const at = (e, n) => geo.toWgs84({ type: 'Point', coordinates: [E + e, N + n] }, 'EPSG:3006').coordinates;
+    // The uses with their rings in SWEREF 99 TM, and an area less its holes.
+    const uses = async () => (await rowsOf(meta.id, "select objektid, geometri from data where objekttyp = 'anvandning'")).map(([id, g]) => {
+      const geom = typeof g === 'string' ? JSON.parse(g) : g;
+      return { id, type: geom.type, rings: geom.type === 'Polygon' ? geom.coordinates.map((r) => r.map(([lon, lat]) => geo.fromWgs84(lon, lat, 3006))) : [] };
+    });
+    const areaOf = (u) => u.rings.reduce((s, r, i) => s + (i ? -1 : 1) * Math.abs(pg.ringArea(r)), 0);
+    let meta = null;
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root);
+      meta = keep(await planNew.createDetailed({ name: 'Delad detaljplan' }));
+      await planEdit.addProvision(meta.id, { objekttyp: 'planomrade', geometry: square(E, N, 300) });
+      const useId = await planEdit.addProvision(meta.id, { objekttyp: 'anvandning', geometry: rect(E, N, E + 150, N + 300), entry: await catalog.get(B) });
+      const chosen = (o) => box.right.querySelector(`[data-plan-area-edit="${o}"]`);
+      view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, tileFactory: () => ({}) });
+      await view.render(await datasets.get(meta.id), { center: box.center, right: box.right });
+      click(await waitFor(() => box.center.querySelector('[data-plan-edit="start"]'), 8000, 'Redigera planen'));
+      await waitFor(() => box.center.querySelector('[data-plan-edit-bar]') && view.handle, 10000, 'the edit bar');
+      const olh = D.require('tests/ol-helpers');
+      view.handle.view.fit(olh.extentOf(view, at(-50, -50), at(350, 350)), { duration: 0 });
+      await wait(100);
+      // Dela med linje: the use chosen on the map, a line across it at N + 100 m.
+      await olh.clickAt(view, at(75, 200));
+      click(await waitFor(() => box.right.querySelector('[data-plan-split]'), 5000, 'Dela med linje'));
+      await waitFor(() => box.center.querySelector('.dm-plan-view[data-plan-drawing="line"]'), 5000, 'drawing the line');
+      await olh.clickAt(view, at(-20, 100));
+      await olh.clickAt(view, at(170, 100));
+      click(await waitFor(() => box.center.querySelector('[data-plan-draw-finish]'), 3000, 'Avsluta formen'));
+      await waitFor(async () => (await uses()).length === 2, 10000, 'two uses');
+      let list = await uses();
+      const sizes = list.map(areaOf).sort((a, b) => a - b);
+      assert.ok(near(sizes[0], 15000, 1000) && near(sizes[1], 30000, 1000) && near(sizes[0] + sizes[1], 45000, 50), 'cut at the line, the parts the whole: ' + sizes.map(Math.round));
+      // The first part keeps the use's objektidentitet and is chosen.
+      await waitFor(() => chosen(useId), 5000, 'the first part chosen');
+      const northFirst = list.find((u) => u.id === useId).rings[0].some((p) => p[1] > N + 150);
+      // Slå ihop: the other part added with Shift, one use again, the first's.
+      await olh.clickAt(view, northFirst ? at(75, 50) : at(75, 200), true);
+      click(await waitFor(() => box.right.querySelector('[data-plan-join]'), 5000, 'Slå ihop'));
+      await waitFor(async () => (await uses()).length === 1, 10000, 'one use');
+      list = await uses();
+      assert.equal(list[0].id, useId, 'the first part keeps it');
+      assert.ok(list[0].type === 'Polygon' && near(areaOf(list[0]), 45000, 50), 'the whole again: ' + Math.round(areaOf(list[0])));
+      // Hål: a square of 50 m drawn inside the use, which is chosen after the join, is taken out of it.
+      await waitFor(() => chosen(useId), 5000, 'the joined use chosen');
+      click(await waitFor(() => box.right.querySelector('[data-plan-cut]'), 5000, 'Hål'));
+      await waitFor(() => box.center.querySelector('.dm-plan-view[data-plan-drawing="polygon"]'), 5000, 'drawing the hole');
+      for (const [e, n] of [[50, 150], [100, 150], [100, 200], [50, 200]]) await olh.clickAt(view, at(e, n));
+      click(await waitFor(() => box.center.querySelector('[data-plan-draw-finish]'), 3000, 'Avsluta formen'));
+      await waitFor(async () => { const u = await uses(); return u.length === 1 && u[0].rings.length === 2; }, 10000, 'the use with a hole');
+      assert.ok(near(areaOf((await uses())[0]), 45000 - 2500, 100), 'the hole taken out: ' + Math.round(areaOf((await uses())[0])));
+      // Fyll en lucka: a click in the east half, with no use, makes it a use with the same border as its neighbour.
+      click(await waitFor(() => box.center.querySelector('[data-plan-fill]'), 5000, 'Fyll en lucka'));
+      await waitFor(() => box.center.querySelector('.dm-plan-view[data-plan-filling]'), 3000, 'waiting for the click');
+      await olh.clickAt(view, at(225, 150));
+      await waitFor(async () => (await uses()).length === 2, 10000, 'the gap filled');
+      const filled = (await uses()).find((u) => u.rings.length === 1);
+      assert.ok(filled && near(areaOf(filled), 45000, 50), 'the east half: ' + (filled && Math.round(areaOf(filled))));
+      const [[provision]] = await rowsOf(meta.id, `select katalogreferens from data where objektid = '${filled.id}'`);
+      assert.equal(provision, B, 'with the provision chosen');
       assert.ok(!asked.length, 'nothing asked');
     } finally {
       if (view) view.destroy();

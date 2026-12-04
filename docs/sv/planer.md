@@ -438,6 +438,11 @@ I redigeringsläget väljer raden ovanför kartan vad som ritas: *Plangräns*, *
   bestämmelser.
 - Katalogen följer med appen (release 2025-12-01), så allt detta fungerar utan nät. En nyare release kan läsas från Boverket med
   källan *Boverket Planbestämmelsekatalogen* under Inhämta, efter samtycke.
+- Under raden står planens struktur medan du ritar, med samma prövning som Kontrollera gör enligt BFS 2020:6: om plangränsen
+  saknas, om ett användningsområde går utanför den, hur stor del av planområdet som saknar användning, om två användningsområden
+  överlappar och om ett egenskapsområde ligger utanför användningsområdena. *Visa* väljer objekten det gäller i kartan.
+- *Fyll en lucka* och ett klick i en del av planområdet som saknar användning gör den delen till ett användningsområde med den
+  valda bestämmelsen. Det får samma gränser som plangränsen och grannarna, så att inget glapp eller överlapp uppstår.
 
 Ett nytt område får en ny objektidentitet och bestämmelsens katalogreferens, kod, kategori, användningsform, beteckning och färg.
 Klicka på ett område för att ändra det i inspektören:
@@ -446,7 +451,8 @@ Klicka på ett område för att ändra det i inspektören:
 - fylla i bestämmelsens värden, till exempel höjden i *Högsta nockhöjd är [höjd] meter*. Formuleringen fylls i med värdet, och
   mallen sparas med området;
 - ändra beteckningen på plankartan (till exempel e1) och skriva motivet;
-- *Redigera formen*, *Flytta* och *Ta bort området*, som för en översiktsplan.
+- *Redigera formen*, *Flytta*, *Dela med linje*, *Hål* och *Ta bort området*, som för en översiktsplan. *Slå ihop* gör
+  valda områden av samma slag till ett: användningsområden med användningsområden och egenskapsområden med egenskapsområden.
 
 Varje ändring är ett steg i datamängdens logg och ångras med *Ångra* i redigeringsraden.
 
@@ -493,7 +499,11 @@ till markerade* och *Ta bort*.
 Redigeringsraden ovanför kartan väljer var nya objekt hamnar: ett lager i planen eller ett tema ur ÖP-modellen. *Rita yta*,
 *Rita linje* och *Rita punkt* ritar i kartan: klicka ut hörnen och avsluta på det första hörnet, med ett dubbelklick eller med
 *Avsluta formen*. Ett hörn som hamnar nära ett befintligt hörn eller en befintlig gräns fästs exakt på det, och ett hörn på en grannes gräns läggs in i grannen också, så att de delar hörnet. Hörnen fästs också mot hörn och kanter i de datamängder som visas över planen (*Visa i kartan* i
-listan), till exempel fastighetsgränser och byggnader; *Fäst mot andra lager* i raden slår av och på det. Ett lager tar bara sin sorts geometri, och temana Område och Plangeometri bara ytor. Det nya området får en
+listan), till exempel fastighetsgränser och byggnader; *Fäst mot andra lager* i raden slår av och på det. Medan du ritar visar
+raden under kartans knappar måtten: en linjes längd, en ytas area och omkrets, och längden på sträckan från förra hörnet till
+pekaren. Med Skift låses riktningen i steg om 15° från förra sträckan (den första från norr). *Exakt inmatning* i raden ger
+fält för hörnen: N och E i planens koordinatsystem och *Lägg till hörnet*, eller längd och riktning (grader medurs från norr) och
+*Från förra hörnet*; för en punkt blir koordinaterna punkten. Ett lager tar bara sin sorts geometri, och temana Område och Plangeometri bara ytor. Det nya området får en
 ny objektidentitet (UUID) och hamnar i temats tabell i plankartans GeoPackage-fil, till exempel `innehall_op_lis_point`, när
 planen inte redan har ett sådant lager.
 
@@ -504,7 +514,13 @@ Klicka på ett område så kan inspektören ändra det:
 - *Redigera formen* låter dig dra hörnen. Ett hörn som området delar med sina grannar flyttas i alla, och ett hörn som läggs på en
   delad gräns hamnar i båda områdena. Alt och ett klick tar bort ett hörn. *Flytta* drar hela formen. *Spara formen* sparar alla
   områden som ändrades som ett steg, som ångras på en gång, och *Avbryt* släpper ändringen;
+- *Dela med linje*: rita en linje över området. Det delas längs linjen, som förlängs rakt ut från sina ändar, och varje del får
+  områdets uppgifter och kopplingar; den första delen behåller områdets objektidentitet, de andra får nya;
+- *Hål*: rita en yta som tas bort ur området, till exempel ett hål mitt i det eller ett hörn av det;
 - *Ta bort området* tar bort området och dess kopplingar, efter en fråga.
+
+Med två eller fler områden i samma tema valda gör *Slå ihop* dem till ett. Det får det först valda områdets uppgifter och allas
+kopplingar, och områdena måste dela en gräns. Varje delning, hål och sammanslagning är ett steg som ångras på en gång.
 
 Planens antal objekt per tema och per lager hålls aktuella.
 

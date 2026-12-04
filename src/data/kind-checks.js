@@ -26,6 +26,8 @@
     const SAMPLES = 4000;
     /** Metres within which a vertex counts as on a border. */
     const TOLERANCE = 0.05;
+    /** The share of the plan area in no use, in percent, from which the gaps are a finding. */
+    const GAP_SHARE = 0.5;
     /** At most this many objects are named per finding. */
     const NAMED = 200;
     const str = (v) => (v === null || v === undefined ? '' : String(v));
@@ -80,6 +82,36 @@
     const planObject = (r) => ({ objektid: str(r.objektid), label: [pg.subscript(r.beteckning), str(r.formulering || r.namn || r.innehallstyp)].filter(Boolean).join(' ') || str(r.objektid) });
 
     // ---- detailed plan ------------------------------------------------------------------------------------------------
+    /**
+     * A detailed plan's structure (BFS 2020:6) as far as the rows show it, for Kontrollera and for the plan editor while it draws
+     * (B-105 c): `boundary` whether it has a plan boundary; `outside` the use areas outside it; `gaps` the share in percent of the
+     * plan area in no use (null without a boundary); `overlaps` the pairs of uses that share area; `propsOutside` the property areas
+     * in no use. The rows are the plan's objects with `objekttyp`, `objektid` and `geometri` (GeoJSON in WGS 84).
+     * @param {any[]} rows
+     * @param {number} [samples] the points over the plan area for the gaps and overlaps (fewer while drawing)
+     * @returns {{boundary: boolean, uses: number, props: number, outside: any[], gaps: number|null, overlaps: any[][], propsOutside: any[]}}
+     */
+    function planStructure(rows, samples = SAMPLES) {
+      const boundary = rows.filter((r) => r.objekttyp === 'planomrade').map(polygonsOf).filter(Boolean);
+      const uses = rows.filter((r) => r.objekttyp === 'anvandning').map(polygonsOf).filter(Boolean);
+      const props = rows.filter((r) => r.objekttyp === 'egenskap').map(polygonsOf).filter(Boolean);
+      const out = { boundary: boundary.length > 0, uses: uses.length, props: props.length, outside: /** @type {any[]} */ ([]), gaps: /** @type {number|null} */ (null), overlaps: /** @type {any[][]} */ ([]), propsOutside: /** @type {any[]} */ ([]) };
+      if (boundary.length) {
+        out.outside = uses.filter((a) => outsideOf(a, boundary)).map((a) => a.row);
+        // Gaps and overlaps: points over the plan area in no use, or in two.
+        const pts = gridOver(boundary, samples);
+        let gaps = 0; const pairs = new Map();
+        for (const [x, y] of pts) {
+          const hit = uses.filter((a) => inside(a, x, y));
+          if (!hit.length) gaps++;
+          if (hit.length > 1) { const k = hit.slice(0, 2).map((a) => str(a.row.objektid)).sort().join('\u0000'); pairs.set(k, { a: hit[0].row, b: hit[1].row, n: (pairs.has(k) ? pairs.get(k).n : 0) + 1 }); }
+        }
+        out.gaps = pts.length ? Math.round((gaps / pts.length) * 1000) / 10 : 0;
+        out.overlaps = Array.from(pairs.values()).filter((p) => p.n >= 2).map((p) => [p.a, p.b]);
+      }
+      if (uses.length) out.propsOutside = props.filter((a) => outsideOf(a, uses)).map((a) => a.row);
+      return out;
+    }
     async function detailedPlan(rows, meta) {
       const sections = [];
       // The catalogue: as the tab Plan in Analysera checks it; Swedish plans only.
@@ -99,31 +131,20 @@
       }
       // The structure of BFS 2020:6.
       const list = [];
-      const boundary = rows.filter((r) => r.objekttyp === 'planomrade').map(polygonsOf).filter(Boolean);
-      const uses = rows.filter((r) => r.objekttyp === 'anvandning').map(polygonsOf).filter(Boolean);
-      const props = rows.filter((r) => r.objekttyp === 'egenskap').map(polygonsOf).filter(Boolean);
+      const structure = planStructure(rows);
       const placeless = rows.filter((r) => (r.objekttyp === 'anvandning' || r.objekttyp === 'egenskap') && !geo.parseGeometry(r.geometri)).map(planObject);
-      if (!boundary.length) list.push(finding('warn', 'kindcheck.plan.noboundary'));
+      if (!structure.boundary) list.push(finding('warn', 'kindcheck.plan.noboundary'));
       else {
-        const out = uses.filter((a) => outsideOf(a, boundary)).map((a) => planObject(a.row));
-        list.push(out.length ? finding('fail', 'kindcheck.plan.use.outside', { n: out.length }, out) : finding('ok', 'kindcheck.plan.use.inside', { n: uses.length }));
-        // Gaps and overlaps: points over the plan area in no use, or in two.
-        const pts = gridOver(boundary, SAMPLES);
-        let gaps = 0; const pairs = new Map();
-        for (const [x, y] of pts) {
-          const hit = uses.filter((a) => inside(a, x, y));
-          if (!hit.length) gaps++;
-          if (hit.length > 1) { const k = hit.slice(0, 2).map((a) => str(a.row.objektid)).sort().join('\u0000'); pairs.set(k, { a: hit[0].row, b: hit[1].row, n: (pairs.has(k) ? pairs.get(k).n : 0) + 1 }); }
-        }
-        const share = pts.length ? Math.round((gaps / pts.length) * 1000) / 10 : 0;
-        if (share >= 0.5) list.push(finding('fail', 'kindcheck.plan.gaps', { share }));
-        else if (uses.length) list.push(finding('ok', 'kindcheck.plan.nogaps'));
-        const overlaps = Array.from(pairs.values()).filter((p) => p.n >= 2);
-        if (overlaps.length) list.push(finding('fail', 'kindcheck.plan.overlaps', { n: overlaps.length }, overlaps.flatMap((p) => [planObject(p.a), planObject(p.b)])));
+        const out = structure.outside.map(planObject);
+        list.push(out.length ? finding('fail', 'kindcheck.plan.use.outside', { n: out.length }, out) : finding('ok', 'kindcheck.plan.use.inside', { n: structure.uses }));
+        const share = /** @type {number} */ (structure.gaps);
+        if (share >= GAP_SHARE) list.push(finding('fail', 'kindcheck.plan.gaps', { share }));
+        else if (structure.uses) list.push(finding('ok', 'kindcheck.plan.nogaps'));
+        if (structure.overlaps.length) list.push(finding('fail', 'kindcheck.plan.overlaps', { n: structure.overlaps.length }, structure.overlaps.flatMap((p) => p.map(planObject))));
       }
-      if (uses.length) {
-        const out = props.filter((a) => outsideOf(a, uses)).map((a) => planObject(a.row));
-        list.push(out.length ? finding('fail', 'kindcheck.plan.prop.outside', { n: out.length }, out) : finding('ok', 'kindcheck.plan.prop.inside', { n: props.length }));
+      if (structure.uses) {
+        const out = structure.propsOutside.map(planObject);
+        list.push(out.length ? finding('fail', 'kindcheck.plan.prop.outside', { n: out.length }, out) : finding('ok', 'kindcheck.plan.prop.inside', { n: structure.props }));
       }
       if (placeless.length) list.push(finding('warn', 'kindcheck.plan.placeless', { n: placeless.length }, placeless));
       // A designation is one provision in its kind: the same one for two wordings is a mistake.
@@ -327,6 +348,6 @@
       if (checker === 'images') return images(rows);
       return [];
     }
-    return { run, geometryProblem, selfCrossing, detailedPlan, comprehensivePlan, layers, graph, documents, images, SAMPLES };
+    return { run, geometryProblem, selfCrossing, detailedPlan, planStructure, comprehensivePlan, layers, graph, documents, images, SAMPLES, GAP_SHARE };
   });
 })();

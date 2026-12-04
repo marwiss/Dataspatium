@@ -445,6 +445,11 @@ In edit mode the bar above the map chooses what is drawn: *Plan boundary*, *Use 
   angle, smallest plot size, exit ban and lifted shore protection. *Search the catalogue* searches every provision in force.
 - The catalogue ships with the app (release 2025-12-01), so all of this works without the network. A newer release can be read
   from Boverket with the source *Boverket Planbestämmelsekatalogen* under Import, after consent.
+- Under the bar the plan's structure is shown while you draw, with the same check as Check makes per BFS 2020:6: whether the
+  plan boundary is missing, whether a use area goes outside it, how much of the plan area has no use, whether two use areas
+  overlap and whether a property area lies outside the use areas. *Show* chooses the objects concerned on the map.
+- *Fill a gap* and a click in a part of the plan area with no use makes that part a use area with the provision chosen. It gets
+  the same boundaries as the plan boundary and its neighbours, so that no gap or overlap is left.
 
 A new area gets a new object identity and the provision's catalogue reference, code, category, use form, designation and
 colour. Click an area to change it in the inspector:
@@ -453,7 +458,8 @@ colour. Click an area to change it in the inspector:
 - fill in the provision's values, for example the height in *Högsta nockhöjd är [höjd] meter*. The formulation is filled in
   with the value, and the template is kept with the area;
 - change the designation on the plan map (e1, for example) and write the motive;
-- *Edit the shape*, *Move* and *Remove the area*, as for a comprehensive plan.
+- *Edit the shape*, *Move*, *Split with a line*, *Hole* and *Remove the area*, as for a comprehensive plan. *Join* makes chosen
+  areas of the same kind one: use areas with use areas and property areas with property areas.
 
 Every change is a step in the dataset's log and is undone with *Undo* in the edit bar.
 
@@ -500,7 +506,12 @@ areas* and *Delete*.
 The edit bar above the map chooses where new objects go: a layer of the plan or a theme of the ÖP model. *Draw an area*, *Draw
 a line* and *Draw a point* draw on the map: click the corners and finish on the first corner, with a double click or with
 *Finish the shape*. A corner placed near an existing corner or boundary is fixed exactly on it, and a corner on a neighbour's boundary goes into the neighbour too, so that they share it. Corners also snap to the corners and edges of the datasets shown over the plan (*Show on the map* in the
-list), such as property boundaries and buildings; *Snap to other layers* in the bar turns that off and on. A layer takes only its own kind of geometry, and the themes Area and Plan geometry only areas. The new area
+list), such as property boundaries and buildings; *Snap to other layers* in the bar turns that off and on. While you draw, the
+line under the map's buttons shows the measurements: a line's length, an area's area and perimeter, and the length of the
+segment from the last corner to the pointer. Shift locks the direction in steps of 15° from the last segment (the first from
+north). *Exact input* in the bar gives fields for the corners: N and E in the plan's coordinate system and *Add the corner*, or a
+length and direction (degrees clockwise from north) and *From the last corner*; for a point the coordinates become the point. A
+layer takes only its own kind of geometry, and the themes Area and Plan geometry only areas. The new area
 gets a new objektidentitet (UUID) and goes into the theme's table in the plan map's GeoPackage file, for example
 `innehall_op_lis_point`, when the plan has no such layer yet.
 
@@ -511,7 +522,13 @@ Click an area and the inspector can change it:
 - *Edit the shape* lets you drag the corners. A corner the area shares with its neighbours moves in all of them, and a corner put on
   a shared boundary goes into both areas. Alt and a click removes a corner. *Move* drags the whole shape. *Save the shape* saves every
   area that changed as one step, undone at once, and *Cancel* drops the change;
+- *Split with a line*: draw a line across the area. It is split along the line, which is extended straight out from its ends, and
+  each part gets the area's attributes and links; the first part keeps the area's objektidentitet, the others get new ones;
+- *Hole*: draw a shape that is taken out of the area, for example a hole in its middle or a corner of it;
 - *Remove the area* removes the area and its links, after a question.
+
+With two or more areas of the same theme chosen, *Join* makes them one. It gets the attributes of the area chosen first and the
+links of them all, and the areas must share a boundary. Each split, hole and join is a step undone at once.
 
 The plan's counts of objects per theme and per layer are kept up to date.
 
