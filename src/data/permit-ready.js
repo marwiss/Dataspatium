@@ -92,10 +92,13 @@
       await bridge.writeFile(path, preset.bytes.slice());
       const analysis = D.require('analysis/model');
       const ids = await analysis.ifcTool(datasetId, 'ids', { ids: path });
-      const validation = await analysis.ifcTool(datasetId, 'validate', { express: false });
+      // Kept as the latest IDS check, so that the inspector in Bearbeta shows what each element lacks (PLAN 25 step 7 f).
+      const validation = D.require('data/ifc-validation');
+      await validation.record(datasetId, 'ids', validation.localResult('ids', ids, { file: preset.name })).catch((err) => D.log('validation', err));
+      const schema = await analysis.ifcTool(datasetId, 'validate', { express: false });
       const basics = await ifcOps.basicsOf(datasetId);
       const site = await siteFacts.forModel(datasetId, await datasets.list());
-      return summarize({ specs: specsOf(preset.text), ids, validation, basics, site });
+      return summarize({ specs: specsOf(preset.text), ids, validation: schema, basics, site });
     }
 
     return { IDS, specsOf, summarize, run };

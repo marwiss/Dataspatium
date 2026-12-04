@@ -374,6 +374,9 @@ servern. Uses ifc-model-ops, <https://github.com/marwiss/ifc-model-ops>, license
   modellens filtyp, i sin senaste version, och kör kontrollen med den; har projektet flera sådana krav väljer du bland dem. Ingen
   hänvisning till kravet skrivs i IFC-filen: det är projektets krav som säger vilken IDS som gäller. Har projektet inget sådant krav
   säger appen det, och du väljer en IDS för hand.
+  Den senaste IDS-kontrollen här, också den i *Redo för bygglov*, sparar vilka krav varje element inte uppfyller. När du väljer ett
+  element i Bearbeta visar inspektören under **Krav som inte uppfylls** dess krav med orsaken, eller att det uppfyller dem, och vilken
+  IDS-fil och när kontrollen kördes. Kör kontrollen igen efter en ändring; modellen ändras inte av den.
 
 **I Bearbeta** har modellen två åtgärder under *Åtgärder* (knappen finns i modellvyn och i tabellvyn), i gruppen *Modell*:
 

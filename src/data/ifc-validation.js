@@ -5,7 +5,8 @@
  * the server's, which Dataregium (from 3.0.0) makes of every IFC file uploaded as a document version and reports in the
  * version's metadata (`ifc_validation_*`) with a report of every error; and the checks run here with IfcOpenShell
  * (validation against the schema, and IDS). The latest result of each is kept as a setting per dataset
- * (`validation:<id>`), so that showing or recording one never changes the dataset itself.
+ * (`validation:<id>`), so that showing or recording one never changes the dataset itself. The latest IDS check here also keeps its
+ * failed requirements per element (GlobalId), so that the inspector in Bearbeta shows what the chosen element lacks (PLAN 25 step 7 f).
  */
 (function () {
   'use strict';
@@ -25,6 +26,8 @@
       { name: 'step_id', type: 'integer' }, { name: 'global_id', type: 'text' }, { name: 'attribute', type: 'text' },
     ];
     const GUID = /^[0-9A-Za-z_$]{22}$/;
+    /** The most failed requirements kept from one IDS check. */
+    const MAX_FAILURES = 2000;
     const str = (v) => (v === null || v === undefined || v === '' ? null : String(v));
 
     /**
@@ -186,11 +189,34 @@
     function localResult(tool, out, extra = {}) {
       if (tool === 'ids') {
         const s = (out && out.summary) || {};
-        return { file: extra.file || '', specs: Number(s.specifications) || 0, checks: Number(s.checks) || 0, pass: Number(s.checks_pass) || 0, fail: Number(s.checks_fail) || 0, specifications: perSpecification(out) };
+        const failures = failuresOf(out);
+        return { file: extra.file || '', specs: Number(s.specifications) || 0, checks: Number(s.checks) || 0, pass: Number(s.checks_pass) || 0, fail: Number(s.checks_fail) || 0, specifications: perSpecification(out),
+          failures: failures.slice(0, MAX_FAILURES), failuresTotal: failures.length };
       }
       return { findings: Number(out && out.total) || 0, express: !!extra.express };
     }
 
+    /**
+     * The failed requirements of an IDS check per element, from the model tool's rows (specifikation, krav, status, guid, orsak):
+     * each with the element's GlobalId, the specification, the requirement and the reason. @param {any} out
+     * @returns {Array<{guid: string, spec: string, req: string, why: string}>}
+     */
+    function failuresOf(out) {
+      const cols = (out && out.columns) || [];
+      const at = (name) => cols.findIndex((c) => (c && typeof c === 'object' ? c.name : c) === name);
+      const [iSpec, iReq, iStatus, iGuid, iWhy] = ['specifikation', 'krav', 'status', 'guid', 'orsak'].map(at);
+      if (iStatus < 0 || iGuid < 0) return [];
+      return ((out && out.rows) || []).filter((r) => r[iStatus] === 'underkänd' && GUID.test(String(r[iGuid] || '')))
+        .map((r) => ({ guid: String(r[iGuid]), spec: String(r[iSpec] || ''), req: String((iReq >= 0 && r[iReq]) || ''), why: String((iWhy >= 0 && r[iWhy]) || '') }));
+    }
+    /**
+     * What one element lacks by the latest IDS check here: its failed requirements, or null when no check here kept them.
+     * @param {any} ids the result `results(id).ids` @param {string} guid @returns {Array<{guid: string, spec: string, req: string, why: string}>|null}
+     */
+    function failuresFor(ids, guid) {
+      if (!ids || !Array.isArray(ids.failures)) return null;
+      return ids.failures.filter((f) => f && f.guid === guid);
+    }
     /**
      * The verdicts of an IDS check per specification, from the model tool's rows (specifikation, krav, status): how many checks
      * passed and failed and how many requirements did not apply (KPL-9, a control point from IDS gets its verifikat from them).
@@ -211,6 +237,6 @@
       }
       return Array.from(map.values());
     }
-    return { PREFIX, STATUSES, KINDS, COLUMNS, perSpecification, fromMetadata, tableOf, counts, checksOf, specsSummary, byKind, whereOf, lineOf, badgeKind, results, record, localResult };
+    return { PREFIX, STATUSES, KINDS, COLUMNS, MAX_FAILURES, perSpecification, failuresOf, failuresFor, fromMetadata, tableOf, counts, checksOf, specsSummary, byKind, whereOf, lineOf, badgeKind, results, record, localResult };
   });
 })();

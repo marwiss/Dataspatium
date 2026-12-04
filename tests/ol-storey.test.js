@@ -218,8 +218,16 @@
       const at = view.pixelOf([5, 0]);
       const wall = view.pickAt(at[0], at[1]);
       assert.ok(wall, 'the wall is under the click');
+      // What the wall lacks by the latest IDS check here shows under it in the inspector (PLAN 25 step 7 f).
+      const validation = D.require('data/ifc-validation');
+      const wallRow = await D.require('data/model').element(meta.id, wall);
+      const COLS = ['specifikation', 'krav', 'status', 'guid', 'typ', 'namn', 'orsak'].map((name) => ({ name }));
+      await validation.record(meta.id, 'ids', validation.localResult('ids', { columns: COLS, rows: [['Väggar har brandklass', 'Pset_WallCommon.FireRating', 'underkänd', wallRow.guid, 'IfcWall', 'Vägg 1.2', 'Egenskapen saknas'], ['Väggar har brandklass', 'Pset_WallCommon.FireRating', 'godkänd', 'x'.repeat(22), 'IfcWall', 'Vägg 1.1', null]], summary: { specifications: 1, checks: 2, checks_pass: 1, checks_fail: 1 } }, { file: 'krav.ids' }));
       view.map.dispatchEvent({ type: 'click', pixel: at, originalEvent: {} });
       await waitFor(() => { const row = root.querySelector('.dm-model-table [aria-selected="true"]'); return row && row.textContent.includes('Vägg 1.2'); }, 8000, 'the row of the wall chosen');
+      const lacks = await waitFor(() => root.querySelector('[data-model-requirements]'), 8000, 'what the wall lacks');
+      assert.equal(lacks.getAttribute('data-model-requirements'), '1');
+      assert.ok(lacks.textContent.includes('Väggar har brandklass: Pset_WallCommon.FireRating – Egenskapen saknas') && lacks.textContent.includes('krav.ids'), lacks.textContent);
       // Modellera works in the plan: two clicks are a wall on Plan 1, in the storey's plane on the grid.
       root.querySelector('[data-model-tools-toggle]').querySelector('button').click();
       const wallTool = await waitFor(() => root.querySelector('[data-model-tool="wall"]'), 30000, 'the modelling tools');

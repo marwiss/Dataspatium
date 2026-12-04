@@ -1034,6 +1034,24 @@
         ui.toast.show(text, { kind: 'ok' });
         if (s.selected) renderInspector();
       }
+      /**
+       * What the chosen element lacks by the latest IDS check of the model here (the project's IDS from its PIR, the app's, or one
+       * chosen by hand; PLAN 25 step 7 f): the failed requirements with the reason, and which file and when; nothing before a check.
+       */
+      async function requirementsOf(e) {
+        const validation = D.require('data/ifc-validation');
+        const ids = e.guid ? (await validation.results(ds.id)).ids : null;
+        const failed = ids ? validation.failuresFor(ids, e.guid) : null;
+        if (!failed) return [];
+        const when = ids.at ? i18n.formatDateTime(ids.at) : '';
+        const source = h('p', { class: 'dm-help dm-xs', text: t('model.requirements.source', { file: ids.file || 'IDS', when }) });
+        if (!failed.length) return [h('div', { class: 'dm-stack-xs', 'data-model-requirements': '0' }, h('h4', { text: t('model.requirements') }), h('p', { class: 'dm-small', text: t('model.requirements.met') }), source)];
+        return [h('div', { class: 'dm-stack-xs', 'data-model-requirements': String(failed.length) }, h('h4', { text: t('model.requirements') }),
+          h('ul', { class: 'dm-stack-xs' }, failed.slice(0, 20).map((f) => h('li', { class: 'dm-small', text: [f.spec, f.req].filter(Boolean).join(': ') + (f.why ? ' – ' + f.why : '') }))),
+          failed.length > 20 ? h('p', { class: 'dm-help dm-xs', text: t('kontrollera.classes.more', { n: i18n.formatNumber(failed.length - 20) }) }) : null,
+          ids.failuresTotal > ids.failures.length ? h('p', { class: 'dm-help dm-xs', text: t('model.requirements.cut', { n: i18n.formatNumber(ids.failures.length) }) }) : null,
+          source)];
+      }
       async function ifcSelected(e) {
         const out = [h('h4', { text: t('model.selected') }), kv([
           { label: t('model.col.typ'), value: e.typ }, e.namn ? { label: t('model.col.namn'), value: e.namn } : null,
@@ -1050,6 +1068,7 @@
           out.push(h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('element.edit.open'), icon: 'pencil', size: 'sm', title: t('element.edit.open.tip'), 'data-model-edit-element': '', pressed: String(!!(editor && editor.id === Number(e.id))), onClick: () => { if (editor && editor.id === Number(e.id)) { closeEditor(); renderInspector(); } else openEditor(e); } })));
           if (editor && editor.id === Number(e.id)) out.push(editor.el);
         }
+        out.push(...(await requirementsOf(e)));
         const st = handle && handle.meshes.stats.get(Number(e.id));
         if (st) out.push(h('h4', { text: t('model.measured') }), kv([{ label: t('model.measured.area'), value: fmt(st.area) + ' m²' }, { label: t('model.measured.volume'), value: fmt(st.volume, 3) + ' m³' }]));
         const group = (rows, valueOf) => {

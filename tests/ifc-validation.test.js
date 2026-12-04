@@ -263,6 +263,22 @@
     return 'ok';
   }, 60000);
 
+  test('validation: an IDS check here keeps its failed requirements per element, at most MAX_FAILURES, for the inspector (PLAN 25 step 7 f)', async (assert) => {
+    const G1 = '0'.repeat(21) + '1'; const G2 = '0'.repeat(21) + '2';
+    const out = { columns: ['specifikation', 'krav', 'status', 'guid', 'typ', 'namn', 'orsak'].map((name) => ({ name })), summary: { specifications: 2 },
+      rows: [['S1', 'Name', 'underkänd', G1, 'IfcWall', 'A', 'saknas'], ['S2', 'LongName', 'underkänd', G1, 'IfcWall', 'A', null], ['S1', 'Name', 'godkänd', G2, 'IfcWall', 'B', null], ['S3', 'IFCSPACE', 'underkänd', null, null, null, 'inga rum']] };
+    const r = validation.localResult('ids', out, { file: 'krav.ids' });
+    assert.deepEqual(r.failures, [{ guid: G1, spec: 'S1', req: 'Name', why: 'saknas' }, { guid: G1, spec: 'S2', req: 'LongName', why: '' }], 'the failed rows that name an element');
+    assert.equal(r.failuresTotal, 2);
+    assert.equal(validation.failuresFor(r, G1).length, 2);
+    assert.deepEqual(validation.failuresFor(r, G2), [], 'an element that passed lacks nothing');
+    assert.equal(validation.failuresFor({ specs: 1 }, G1), null, 'an older result without them says nothing');
+    const many = Object.assign({}, out, { rows: [...Array(validation.MAX_FAILURES + 5)].map(() => out.rows[0]) });
+    const cut = validation.localResult('ids', many);
+    assert.deepEqual([cut.failures.length, cut.failuresTotal], [validation.MAX_FAILURES, validation.MAX_FAILURES + 5], 'kept up to the limit, the total told');
+    return 'ok';
+  });
+
   test('validation: a check run here keeps its latest result, and the card opens the IDS check in Analysera', async (assert) => {
     await validation.record(model.id, 'schema', validation.localResult('validate', { total: 4 }));
     await validation.record(model.id, 'ids', validation.localResult('ids', { summary: { specifications: 1, checks: 6, checks_pass: 5, checks_fail: 1 } }, { file: 'krav.ids' }));

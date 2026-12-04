@@ -385,6 +385,9 @@ AGPL-3.0-or-later (see *Licences*).
   for the model's file type, in its latest version, and runs the check with it; when the project has several such requirements you
   choose among them. No reference to the requirement is written into the IFC file: the project's requirements say which IDS
   applies. When the project has no such requirement the app says so, and you choose an IDS by hand.
+  The latest IDS check here, also the one in *Ready for a building permit*, keeps which requirements each element does not meet.
+  When you choose an element in Process, the inspector shows them under **Requirements not met** with the reason, or that it meets
+  them, and which IDS file and when the check ran. Run the check again after a change; it does not change the model.
 
 **In Process** the model has two actions under *Actions* (the button is in the model view and in the table view), in the group
 *Model*:
