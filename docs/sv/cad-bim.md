@@ -18,7 +18,8 @@ byggdelarnas nät, *Lådor per byggdel* bara en låda var för en snabb överbli
 bakgrundstråd och gör en modelldatamängd med en rad per byggdel (id, GlobalId, klass, namn och våning ur serverns namngivna frågor).
 Geometrin sparas med datamängden, så 3D-vyn, markering, urval och ärenden fungerar som för en modell ur en fil. Egenskaper och mängder
 följer inte med, och det som behöver IFC-filen, som kollisionskontrollen i appen och export av originalet, saknas; serverns krocktest
-och frågor går som vanligt. Kortet i Hantera visar *Geometri: Från servern*.
+och frågor går som vanligt. Kortet i Hantera visar *Geometri: Från servern*. **Läs på servern** i inspektören hämtar det valda
+elementets attribut från servern, och dess egenskaper där servern ger dem; inget hämtas förrän du trycker.
 
 ## 3D-nät utan IFC
 

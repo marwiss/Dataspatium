@@ -188,6 +188,9 @@
       const el = app.treeView.el;
       assert.ok(root.contains(el) && el.classList.contains('dm-m-tree') && el.classList.contains('dm-tree-simple'), 'the received list is the tree in the simple mode');
       assert.equal(el.getAttribute('aria-label'), t('mobile.received.title'));
+      // The models on the server open in the whole app (PLAN 25 T2, F505 a).
+      const models = root.querySelector('[data-mobile-models]');
+      assert.ok(models && models.textContent.includes(t('mobile.models.open')), 'the start page leads to the models on the server');
       assert.deepEqual(ids(), ['b:' + B, 'b:' + F], 'newest first, the bundle folded at first');
       assert.ok(!el.querySelector('input[type="checkbox"]') && !el.querySelector('[draggable]'), 'no check boxes and no dragging');
       // A tap on the bundle folds it out: the folders first, then the datasets, each with its kind's symbol and a second line.

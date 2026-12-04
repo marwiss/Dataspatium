@@ -20,7 +20,8 @@ geometry as binary glTF, reads it in a background thread and makes a model datas
 and storey from the server's named queries). The geometry is kept with the dataset, so the 3D view, highlighting, selections and issues
 work as for a model from a file. Properties and quantities do not come along, and what needs the IFC file, such as the clash check in
 the app and the export of the original, is missing; the server's clash test and queries work as usual. The card in Manage shows
-*Geometry: From the server*.
+*Geometry: From the server*. **Read on the server** in the inspector fetches the chosen element's attributes from the server, and its
+properties where the server gives them; nothing is fetched until you press it.
 
 ## 3D meshes without IFC
 

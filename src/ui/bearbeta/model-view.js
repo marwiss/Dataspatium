@@ -1074,6 +1074,20 @@
           ids.failuresTotal > ids.failures.length ? h('p', { class: 'dm-help dm-xs', text: t('model.requirements.cut', { n: i18n.formatNumber(ids.failures.length) }) }) : null,
           source)];
       }
+      /** What the server said of the elements of a model from it, by GlobalId, for as long as the view is open (PLAN 25 T2). */
+      const serverReads = new Map();
+      /** The GlobalId being read on the server, or null. */
+      let serverReading = null;
+      async function readOnServer(e) {
+        serverReading = e.guid;
+        renderInspector();
+        try { serverReads.set(e.guid, await D.require('data/model-server').readElement(ds.source.cde, e.guid)); }
+        catch (err) {
+          const text = t('model.server.read.failed', { error: err && err.message ? err.message : String(err) });
+          shell.log(text, 'error');
+          ui.toast.show(text, { kind: 'error' });
+        } finally { serverReading = null; renderInspector(); }
+      }
       async function ifcSelected(e) {
         const out = [h('h4', { text: t('model.selected') }), kv([
           { label: t('model.col.typ'), value: e.typ }, e.namn ? { label: t('model.col.namn'), value: e.namn } : null,
@@ -1090,6 +1104,13 @@
           out.push(h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('element.edit.open'), icon: 'pencil', size: 'sm', title: t('element.edit.open.tip'), 'data-model-edit-element': '', pressed: String(!!(editor && editor.id === Number(e.id))), onClick: () => { if (editor && editor.id === Number(e.id)) { closeEditor(); renderInspector(); } else openEditor(e); } })));
           if (editor && editor.id === Number(e.id)) out.push(editor.el);
         }
+        // A model from the server without its file: the element's own record is read there on the person's asking (PLAN 25 T2).
+        const fromServer = facts().geometry === 'server' && ds.source && ds.source.cde && e.guid ? serverReads.get(e.guid) || null : undefined;
+        if (fromServer !== undefined) {
+          out.push(h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('model.server.read'), icon: 'download', size: 'sm', title: t('model.server.read.hint'), loading: serverReading === e.guid, 'data-model-server-read': '', onClick: () => readOnServer(e) })));
+          if (fromServer && fromServer.attributes.length) out.push(h('h4', { text: t('model.server.attributes') }), h('div', { 'data-model-server-attributes': String(fromServer.attributes.length) }, kv(fromServer.attributes.map((a) => ({ label: a.name, value: a.value })))));
+          if (fromServer && !fromServer.properties) out.push(h('p', { class: 'dm-help dm-xs', 'data-model-server-noproperties': '', text: t('model.server.noproperties') }));
+        }
         out.push(...(await requirementsOf(e)));
         const st = handle && handle.meshes.stats.get(Number(e.id));
         if (st) out.push(h('h4', { text: t('model.measured') }), kv([{ label: t('model.measured.area'), value: fmt(st.area) + ' m²' }, { label: t('model.measured.volume'), value: fmt(st.volume, 3) + ' m³' }]));
@@ -1100,8 +1121,8 @@
         };
         const quantities = await model.quantities(ds.id, e.id);
         if (quantities.length) out.push(h('h4', { text: t('model.quantities') }), ...group(quantities, (r) => fmt(r.varde, 3) + (r.enhet ? ' ' + r.enhet : '')));
-        const properties = await model.properties(ds.id, e.id);
-        if (properties.length) out.push(h('h4', { text: t('model.properties') }), ...group(properties, (r) => {
+        const properties = fromServer && fromServer.properties ? fromServer.properties.map((r) => Object.assign({ tal: null, enhet: '' }, r)) : await model.properties(ds.id, e.id);
+        if (properties.length) out.push(h('h4', { text: t('model.properties'), 'data-model-properties': String(properties.length) }), ...group(properties, (r) => {
           const shown = r.varde === 'true' ? t('common.yes') : (r.varde === 'false' ? t('common.no') : (r.tal !== null ? fmt(r.tal, 3) : (r.varde === null ? '' : r.varde)));
           return shown + (r.enhet ? ' ' + r.enhet : '') + (r.kalla === 'typ' ? ' ' + t('model.from.type') : '');
         }));

@@ -81,6 +81,15 @@ punkt; koden innehåller bara punktens id.
 På datorn tas raderna emot som andra fältrader. *Från telefonen* på kortet gör sedan varje ny rad till ett verifikat med fotona som
 bilagor, en gång, och en underkänd kontroll med en åtgärd till en avvikelse.
 
+## Modellerna på servern
+
+Kortet *Modeller på servern* på telefonens startsida öppnar hela appen, som fungerar i telefonen: panelerna blir flak, och
+knapparna är stora nog att träffa med fingret. Logga in på servern i *Inhämta → OpenCDE* och hämta modellen, som IFC-fil om den är
+liten eller som **Stor modell** om den är stor (se [cad-bim.md](cad-bim.md)). I *Bearbeta* kan du sedan mäta, snitta, filtrera per
+våning, klass, system, ansvarig och status, och spara vyn med måtten som en BCF-vy på ett ärende. Modellen ligger kvar i telefonen,
+så den går att öppna också där täckningen är dålig. Ett tryck på ett element visar det i inspektören; i en stor modell hämtar
+**Läs på servern** elementets attribut, och dess egenskaper där servern ger dem.
+
 ## Krav och begränsningar
 
 - Enheterna måste nå varandra på nätverket. På hemmanätverk och de flesta kontorsnätverk fungerar det; nätverk

@@ -505,7 +505,10 @@
             ? this.tree(t('mobile.received.title'), nodes, { menu: (node) => this.treeMenu(node), filter: s.treeFilter || '' })
             : h('p', { class: 'dm-help', text: t('mobile.received.none') });
           const receivedCard = h('section', { class: 'dm-m-card' }, h('h2', { text: t('mobile.received.title') }), this.treeSearch(nodes), list);
-          return [this.field.startCard(), connectCard, receivedCard].filter(Boolean);
+          // The models on the server open in the whole app, which is the phone's model view (PLAN 25 T2, F505 a).
+          const modelsCard = h('section', { class: 'dm-m-card', 'data-mobile-models': '' }, h('h2', { text: t('mobile.models.title') }), h('p', { class: 'dm-help', text: t('mobile.models.hint') }),
+            h('div', { class: 'dm-m-actions' }, button({ label: t('mobile.models.open'), icon: 'box', title: t('mobile.models.hint'), onClick: () => { location.href = '../#/inhamta'; } })));
+          return [this.field.startCard(), connectCard, modelsCard, receivedCard].filter(Boolean);
         }
         connectScreen() {
           const s = this.state; const session = s.session;

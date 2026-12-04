@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/model-server', ['data/datasets', 'data/dataset-files', 'data/model', 'api/families/opencde', 'engines/gltf'], (datasets, files, model, opencde, gltf) => {
+  D.define('data/model-server', ['data/datasets', 'data/dataset-files', 'data/model', 'api/families/opencde', 'engines/gltf', 'api/connectors'], (datasets, files, model, opencde, gltf, connectors) => {
     const GEOMETRY_FILE = 'geometry.glb';
     const LODS = ['full', 'box'];
 
@@ -89,6 +89,43 @@
         return datasets.get(meta.id);
       } catch (err) { datasets.abortImport(handle); throw err; }
     }
-    return { GEOMETRY_FILE, LODS, geometry, isServer, fetchLarge };
+    /** The keys of the graph's own bookkeeping on a node, which are no IFC attributes. */
+    const BOOKKEEPING = new Set(['model_id', 'step_id', 'ifc_class', 'GlobalId']);
+    /** An attribute's value as text: lists joined, objects as JSON. */
+    const shownValue = (v) => (Array.isArray(v) ? v.map(shownValue).join(', ') : (v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v)));
+    /** The query the server gives an element's properties by, where it offers it (proposed to Dataregium, PLAN 25 T2). */
+    const PROPERTIES_QUERY = 'element-properties';
+
+    /**
+     * What the server knows of one element of a model fetched from it (PLAN 25 T2, F505 a): the element's own attributes from the
+     * named query `entity`, and its properties from `element-properties` where the server offers that query (else null). Only on
+     * the person's asking; the model's rows have no properties, since the IFC file stays on the server.
+     * @param {{connectorId: string, host?: string, documentId: string, versionIndex: number}} cde the dataset's source.cde @param {string} guid
+     * @param {{connector?: any, io?: {query?: Function, names?: Function}}} [options] connector and io replace the source's and the server calls (tests)
+     * @returns {Promise<{attributes: {name: string, value: string}[], properties: {uppsattning: string, namn: string, varde: string, kalla: string}[]|null}>}
+     */
+    async function readElement(cde, guid, options = {}) {
+      const connector = options.connector || (await connectors.get(cde.connectorId));
+      if (!connector) throw new Error(D.t('cde.err.noconnector', { host: cde.host || '' }));
+      const io = Object.assign({ query: opencde.ifcQuery, names: opencde.ifcQueryNames }, options.io || {});
+      const names = await io.names(connector, cde.documentId, cde.versionIndex).catch(() => []);
+      const entity = await io.query(connector, cde.documentId, cde.versionIndex, 'entity', { global_id: guid });
+      const row = entity && Array.isArray(entity.rows) ? entity.rows[0] : null;
+      const raw = row ? row[column(entity, 'attributes')] : null;
+      const attributes = [];
+      for (const [name, value] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
+        if (BOOKKEEPING.has(name) || name.endsWith('__type') || value === null || value === undefined || value === '') continue;
+        attributes.push({ name, value: shownValue(value) });
+      }
+      attributes.sort((a, b) => a.name.localeCompare(b.name));
+      let properties = null;
+      if (names.includes(PROPERTIES_QUERY)) {
+        const out = await io.query(connector, cde.documentId, cde.versionIndex, PROPERTIES_QUERY, { global_id: guid });
+        const p = column(out, 'pset'); const n = column(out, 'property'); const v = column(out, 'value'); const src = column(out, 'source');
+        properties = ((out && out.rows) || []).map((r) => ({ uppsattning: String(r[p] || ''), namn: String(r[n] || ''), varde: r[v] === null || r[v] === undefined ? '' : shownValue(r[v]), kalla: src >= 0 && r[src] === 'type' ? 'typ' : '' }));
+      }
+      return { attributes, properties };
+    }
+    return { GEOMETRY_FILE, LODS, PROPERTIES_QUERY, geometry, isServer, fetchLarge, readElement };
   });
 })();

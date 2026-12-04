@@ -107,6 +107,83 @@
     return 'ok';
   });
 
+  /** A server that offers the element's properties (the query proposed to Dataregium) or only its attributes. */
+  function entityIo(withProperties, calls) {
+    return {
+      names: async () => (withProperties ? ['entity', 'property', 'element-properties'] : ['entity', 'property']),
+      query: async (_c, documentId, versionIndex, name, params) => {
+        calls.push([name, documentId, versionIndex, params.global_id]);
+        if (name === 'entity') return { name, columns: ['global_id', 'class', 'step_id', 'attributes', 'references', 'referenced_by'], rows: [['1WallGuid00000000000A', 'IfcWall', 101, { GlobalId: '1WallGuid00000000000A', model_id: 'm', step_id: 101, ifc_class: 'IfcWall', Name: 'Vägg A', Tag: 'V-12', PredefinedType: 'SOLIDWALL', PredefinedType__type: 'IfcWallTypeEnum', Description: null, Layers: [1, 2] }, {}, {}]], truncated: false };
+        if (name === 'element-properties') return { name, columns: ['pset', 'property', 'value', 'type', 'source'], rows: [['Pset_WallCommon', 'FireRating', 'EI60', 'IFCLABEL', 'type'], ['Pset_WallCommon', 'IsExternal', true, 'IFCBOOLEAN', 'occurrence']], truncated: false };
+        throw new Error('unknown query ' + name);
+      },
+    };
+  }
+
+  test('model server: an element of a model from the server is read there on asking, its attributes and, where the server offers them, its properties (PLAN 25 T2)', async (assert) => {
+    const connector = { id: 'cde-test', name: 'Testserver', baseUrl: 'https://cde.example.test/' };
+    const cde = { connectorId: 'cde-test', host: 'cde.example.test', documentId: 'doc-1', versionIndex: 2 };
+    const calls = [];
+    const got = await modelServer.readElement(cde, '1WallGuid00000000000A', { connector, io: entityIo(true, calls) });
+    assert.deepEqual(got.attributes, [{ name: 'Layers', value: '1, 2' }, { name: 'Name', value: 'Vägg A' }, { name: 'PredefinedType', value: 'SOLIDWALL' }, { name: 'Tag', value: 'V-12' }], 'the IFC attributes, without the graph\'s bookkeeping, the value types and the empty ones');
+    assert.deepEqual(got.properties, [{ uppsattning: 'Pset_WallCommon', namn: 'FireRating', varde: 'EI60', kalla: 'typ' }, { uppsattning: 'Pset_WallCommon', namn: 'IsExternal', varde: 'true', kalla: '' }], 'the properties, the type\'s marked');
+    assert.deepEqual(calls, [['entity', 'doc-1', 2, '1WallGuid00000000000A'], ['element-properties', 'doc-1', 2, '1WallGuid00000000000A']]);
+    calls.length = 0;
+    const only = await modelServer.readElement(cde, '1WallGuid00000000000A', { connector, io: entityIo(false, calls) });
+    assert.equal(only.properties, null, 'a server without the query gives no properties');
+    assert.deepEqual(calls.map((c) => c[0]), ['entity'], 'and is not asked for them');
+    let failed = null;
+    try { await modelServer.readElement({ connectorId: 'no-such-source', host: 'gone.example.test', documentId: 'doc-1', versionIndex: 2 }, 'x'); } catch (err) { failed = err; }
+    assert.ok(failed && failed.message.includes('gone.example.test'), 'a source no longer in the workspace says so');
+    return 'ok';
+  });
+
+  test('model server: in the model view, Läs på servern shows what the server knows of the element, and nothing is fetched before (PLAN 25 T2)', async (assert) => {
+    const io = {
+      geometry: async () => glb().buffer,
+      query: async (_c, _d, _v, name, params) => {
+        if (name === 'storeys') return { name, columns: ['global_id', 'name', 'elevation'], rows: [['2PlanGuid000000000000', 'Plan 1', 0]], truncated: false };
+        if (name === 'elements' && params.class === 'IfcWall') return { name, columns: ['global_id', 'class', 'name', 'container'], rows: [['1WallGuid00000000000A', 'IfcWall', 'Vägg A', 'Plan 1']], truncated: false };
+        return { name, columns: ['global_id', 'class', 'name', 'container'], rows: [], truncated: false };
+      },
+    };
+    const connector = { id: 'cde-test', name: 'Testserver', baseUrl: 'https://cde.example.test/' };
+    const meta = await modelServer.fetchLarge(connector, { project_id: 'p1', name: 'Projektet' }, { documentId: 'doc-1', versionIndex: 2, filename: 'server-hus.ifc', reference: 'r1' }, { lod: 'box', io });
+    created.push(meta.id);
+    const calls = [];
+    const real = modelServer.readElement;
+    modelServer.readElement = (cde, guid) => real(cde, guid, { connector, io: entityIo(true, calls) });
+    const root = document.createElement('div');
+    root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;';
+    document.body.appendChild(root);
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const waitFor = async (fn, ms, label) => { const t0 = performance.now(); for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > ms) throw new Error('timeout waiting for ' + label); await wait(50); } };
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root);
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 5000, 'dataset in the store');
+      shell.store.set({ selectedId: meta.id });
+      shell.activate('bearbeta');
+      const row = await waitFor(() => Array.from(root.querySelectorAll('.dm-model-table [role="row"]')).find((r) => r.textContent.includes('Vägg A')), 30000, 'the wall row');
+      /** @type {any} */ (row.querySelector('[role="gridcell"], .dm-td') || row).click();
+      const read = await waitFor(() => root.querySelector('.dm-right [data-model-server-read]'), 8000, 'the button');
+      assert.equal(calls.length, 0, 'nothing asked before the button');
+      assert.ok(!root.querySelector('.dm-right [data-model-edit-element]'), 'no Ändra without the file');
+      /** @type {any} */ (read.querySelector('button') || read).click();
+      const attrs = await waitFor(() => root.querySelector('.dm-right [data-model-server-attributes]'), 8000, 'the attributes');
+      assert.equal(attrs.getAttribute('data-model-server-attributes'), '4');
+      assert.ok(attrs.textContent.includes('V-12'), attrs.textContent);
+      const props = await waitFor(() => root.querySelector('.dm-right [data-model-properties]'), 8000, 'the properties');
+      assert.equal(props.getAttribute('data-model-properties'), '2');
+      assert.ok(root.querySelector('.dm-right').textContent.includes('EI60'), 'the property shown');
+      return 'ok';
+    } finally {
+      modelServer.readElement = real;
+      root.remove();
+      D.require('viz/model-draw').clearCache();
+    }
+  }, 120000);
+
   test('model server: cleanup', async (assert) => {
     for (const id of created) await datasets.remove(id).catch(() => {});
     D.require('viz/model-draw').clearCache();
