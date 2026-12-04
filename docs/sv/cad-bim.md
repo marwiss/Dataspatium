@@ -1273,6 +1273,13 @@ fäster mot planens hörn och kanter som mot modellens linjer, men ett klick vä
 som visas, och *Dölj planen* tar bort den. Platsens prövningsgrund står i *Pröva mot detaljplanen* (se
 [planer.md](planer.md#platsens-prövningsgrund)).
 
+Byggrättsmätaren står på raden under: byggnadsarean och höjden, med planens gränsvärden när en detaljplan eller
+områdesbestämmelser täcker platsen, om byggnaden står på prickmark eller utanför kvartersmark, och det minsta avståndet till
+plangränsen och till prickmarken. Väggarna och bjälklagen i *Ändringar* räknas med medan du ritar, innan de förhandsvisats: en vägg
+som en låda längs sin axel (0,2 m tjock och 3 m hög när typen bestämmer), ett bjälklag med ovansidan vid våningen (0,25 m tjockt).
+Talen räknas som i *Pröva mot detaljplanen*, så de blir desamma där, och ett värde över gränsen visas i rött. Avstånden mäts till
+planens ritade linjer, inte till en inmätt fastighetsgräns. Utan detaljplan står talen utan gränser.
+
 ## Rätt IFC-klass
 
 I IFC är klassen den första klassificeringen: den mest specifika klassen med sin PredefinedType, ObjectType bara när PredefinedType är

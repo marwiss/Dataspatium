@@ -1,0 +1,214 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * The building right meter (byggrättsmätaren, PLAN 25 step 8 P1 c, B-106 A5 item 23): the building of a model with the walls and
+ * slabs of its change set not yet previewed, measured as the card *Pröva mot detaljplanen* measures it (data/plan-check), so that a
+ * breach shows while it is drawn. The model's elements are read once per version of the dataset from the 3D view's meshes (the
+ * card reads them the same way, `partsOf`); a draft wall is a box along its axis as thick and high as given (else 0.2 m and 3 m), a
+ * draft slab its outline with its top at the storey (else 0.25 m thick), both in the storey's own plane. Against a detailed plan or
+ * area regulations the meter gives the building area, the height and the plan's limits for them, whether the building stands on
+ * prickmark or outside kvartersmark, and the least distance from the building to the plan's boundary and to prickmark; without a
+ * plan (a comprehensive plan only, or none) the numbers without limits. The distances are in SWEREF 99 TM, so to the plan's
+ * drawn lines, not to a surveyed boundary. Nothing is fetched: the terrain is used only when the plan's 3D view has read it.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('data/plan-meter', ['ui/i18n', 'data/datasets', 'data/model', 'data/plan', 'data/plan-catalog', 'data/plan-geometry', 'data/plan-check', 'data/photo-plans', 'viz/model-draw', 'viz/plan-3d', 'data/geo', 'data/mesh-model'],
+    (i18n, datasets, model, plan, catalog, pg, planCheck, photoPlans, draw, plan3d, geo, meshModel) => {
+      const { t } = i18n;
+      /** The kinds of element that are no part of the building's body. */
+      const LEFT_OUT = ['IfcSite', 'IfcSpace', 'IfcOpeningElement', 'IfcGeographicElement', 'IfcAnnotation', 'IfcGrid', 'IfcVirtualElement'];
+      /** The file read for the georeference: the whole up to 64 MB, else its first 16 MB, where exporters write it. */
+      const WHOLE = 64 * 1024 * 1024; const HEAD = 16 * 1024 * 1024;
+      /** A draft wall's thickness and height, and a draft slab's thickness, when the step leaves them to a type (metres). */
+      const WALL = { thickness: 0.2, height: 3 }; const SLAB = 0.25;
+      const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
+      const r2 = (v) => Math.round(v * 100) / 100;
+      /** The parts of a model per dataset, kept for its version. @type {Map<string, {v: any, p: any}>} */
+      const cache = new Map();
+
+      /**
+       * A model's elements as parts for data/plan-check.buildingOf, in its own coordinates, with its placement. Throws with words a
+       * person can act on when the model has no file, no georeference or no elements.
+       * @param {string} id @returns {Promise<{parts: Array<{tris: number[], roof: boolean, storey: string, kind: string}>, place: any}>}
+       */
+      async function partsOf(id) {
+        const v = await datasets.version(id).catch(() => null);
+        const hit = cache.get(id);
+        if (hit && v !== null && hit.v === v) return hit.p;
+        const file = await model.original(id);
+        if (!file) throw new Error(t('plancheck.err.file'));
+        const bytes = file.bytes.length > WHOLE ? file.bytes.subarray(0, HEAD) : file.bytes;
+        const text = new TextDecoder('latin1').decode(bytes);
+        const place = planCheck.placementOf(text);
+        if (!place) throw new Error(t('plancheck.err.place'));
+        const meshes = await draw.meshesOf(id);
+        const engine = (await datasets.ensureOpen(id)).engine;
+        const r = await engine.exec('select id, typ, vaning from data');
+        const kinds = ((r[0] && r[0].values) || []);
+        // Each element's storey and kind, so that the building area can be told per storey and building part (F170 c).
+        const about = new Map(kinds.map((row) => [Number(row[0]), { kind: String(row[1] || ''), storey: String(row[2] || '') }]));
+        const skip = new Set(kinds.filter((row) => LEFT_OUT.includes(String(row[1]))).map((row) => Number(row[0])));
+        const roofs = planCheck.roofIdsOf(text);
+        for (const row of kinds) if (String(row[1]) === 'IfcRoof') roofs.add(Number(row[0]));
+        const toModel = photoPlans.affineOf((p) => draw.toIfc(meshes.coordination, p));
+        const parts = [];
+        let n = 0;
+        for (const [el, list] of meshes.byElement) {
+          if (skip.has(el)) continue;
+          const xyz = [];
+          const info = about.get(el) || { kind: '', storey: '' };
+          parts.push({ tris: xyz, roof: roofs.has(el), storey: info.storey, kind: info.kind });
+          for (let k = 0; k < list.length; k += 3) {
+            const b = meshes.batches[list[k]];
+            if (!b || b.points) continue;
+            const pos = b.positions; const index = b.index;
+            for (let i = list[k + 1]; i < list[k + 1] + list[k + 2]; i++) {
+              const q = toModel(pos[index[i] * 3], pos[index[i] * 3 + 1], pos[index[i] * 3 + 2]);
+              xyz.push(q[0], q[1], q[2]);
+            }
+            if (++n % 200 === 0) await turn();
+          }
+        }
+        const p = { parts, place };
+        if (v !== null) cache.set(id, { v, p });
+        return p;
+      }
+
+      /** A point of a storey's plane in the model's own coordinates. @param {{origin: number[], angle: number}} f @param {number[]} q @param {number} z */
+      const toWorld = (f, q, z) => { const c = Math.cos(f.angle); const s = Math.sin(f.angle); return [f.origin[0] + c * q[0] - s * q[1], f.origin[1] + s * q[0] + c * q[1], f.origin[2] + z]; };
+      /** A storey's plane as data/ifc-step gives it. */
+      const frameOf = (st) => (st && st.frame && Array.isArray(st.frame.origin) ? { origin: st.frame.origin.map(Number), angle: Number(st.frame.angle) || 0 } : { origin: [0, 0, Number(st && st.elevation) || 0], angle: 0 });
+      /** A closed prism's triangles: a ring of the plane (counter-clockwise or not) from z0 to z1. @param {number[][]} ring @param {any} f */
+      function prism(ring, f, z0, z1) {
+        const out = [];
+        const idx = meshModel.triangulate([ring.map((q) => [q[0], q[1], 0])]);
+        const lo = ring.map((q) => toWorld(f, q, z0)); const hi = ring.map((q) => toWorld(f, q, z1));
+        for (let i = 0; i + 2 < idx.length; i += 3) for (const set of [lo, hi]) for (const k of [idx[i], idx[i + 1], idx[i + 2]]) out.push(...set[k]);
+        for (let i = 0; i < ring.length; i++) {
+          const j = (i + 1) % ring.length;
+          out.push(...lo[i], ...lo[j], ...hi[j], ...lo[i], ...hi[j], ...hi[i]);
+        }
+        return out;
+      }
+      /**
+       * The walls and slabs of a change set as parts, in the model's own coordinates: create_wall and create_slab steps whose points
+       * are given, on their storey (else the lowest). A step on a storey the model lacks is left out.
+       * @param {any[]} ops the change set's operations @param {Array<{name: string, elevation?: number|null, frame?: any}>} storeys data/ifc-step's
+       * @returns {Array<{tris: number[], roof: boolean, storey: string, kind: string}>}
+       */
+      function draftParts(ops, storeys) {
+        const list = (storeys || []).filter((x) => x && x.name);
+        const lowest = list.slice().sort((a, b) => frameOf(a).origin[2] - frameOf(b).origin[2])[0];
+        const out = [];
+        for (const op of ops || []) {
+          const wall = op && op.tool === 'create_wall' && Array.isArray(op.start) && Array.isArray(op.end);
+          const slab = op && op.tool === 'create_slab' && Array.isArray(op.outline) && op.outline.length >= 3;
+          if (!wall && !slab) continue;
+          const st = op.storey ? list.find((x) => x.name === op.storey) : lowest;
+          if (!st) continue;
+          const f = frameOf(st);
+          if (wall) {
+            const a = op.start.map(Number); const b = op.end.map(Number);
+            const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            if (!(l > 1e-6)) continue;
+            const w = (Number(op.thickness) > 0 ? Number(op.thickness) : WALL.thickness) / 2;
+            const n = [-(b[1] - a[1]) / l * w, (b[0] - a[0]) / l * w];
+            const ring = [[a[0] + n[0], a[1] + n[1]], [a[0] - n[0], a[1] - n[1]], [b[0] - n[0], b[1] - n[1]], [b[0] + n[0], b[1] + n[1]]];
+            out.push({ tris: prism(ring, f, 0, Number(op.height) > 0 ? Number(op.height) : WALL.height), roof: false, storey: st.name, kind: 'IfcWall' });
+          } else {
+            const th = Number(op.thickness) > 0 ? Number(op.thickness) : SLAB;
+            out.push({ tris: prism(op.outline.map((q) => [Number(q[0]), Number(q[1])]), f, -th, 0), roof: false, storey: st.name, kind: 'IfcSlab' });
+          }
+        }
+        return out;
+      }
+
+      /** A plan's rows and the catalogue's entries (their symbols). @param {string} id */
+      async function planOf(id) {
+        const names = (await datasets.columns(id)).map((c) => c.name);
+        const handle = await datasets.ensureOpen(id);
+        const r = await handle.engine.exec(`select ${names.map((n) => '"' + n.replace(/"/g, '""') + '"').join(', ')} from data order by ordning, rowid`);
+        const rows = plan.fromRows(names, r[0] ? r[0].values : []);
+        const cat = await catalog.load().catch(() => null);
+        return { rows, entryOf: (row) => (row.katalogreferens && cat ? cat.byId.get(String(row.katalogreferens).toLowerCase()) || null : null) };
+      }
+      /** The distance from a point to a segment. */
+      const toSegment = (p, q, r) => {
+        const dx = r[0] - q[0]; const dy = r[1] - q[1]; const l2 = dx * dx + dy * dy;
+        const k = l2 > 0 ? Math.max(0, Math.min(1, ((p[0] - q[0]) * dx + (p[1] - q[1]) * dy) / l2)) : 0;
+        return Math.hypot(p[0] - q[0] - k * dx, p[1] - q[1] - k * dy);
+      };
+      /** The least distance between two closed rings' edges (metres), or null. */
+      function edgeDistance(a, b) {
+        let best = Infinity;
+        for (const [x, y] of [[a, b], [b, a]]) for (const p of x) for (let i = 0; i + 1 < y.length; i++) best = Math.min(best, toSegment(p, y[i], y[i + 1]));
+        return Number.isFinite(best) ? best : null;
+      }
+      /** As edgeDistance, but 0 when either ring has a corner inside the other (they overlap). */
+      const ringDistance = (a, b) => (a.some((p) => pg.inRing(p[0], p[1], b)) || b.some((p) => pg.inRing(p[0], p[1], a)) ? 0 : edgeDistance(a, b));
+      /**
+       * The least distance from a building's outline to the plan's boundary (inward, the building inside it) and to prickmark, in
+       * metres, or null for what the plan does not have. @param {any} building planCheck.buildingOf @param {any[]} rows
+       * @param {(row: any) => any} [entryOf] @returns {{boundary: number|null, prick: number|null}}
+       */
+      function distancesOf(building, rows, entryOf = () => null) {
+        const ring = (building && building.ring) || [];
+        if (ring.length < 4) return { boundary: null, prick: null };
+        const areas = (rows || []).filter((r) => r.objekttyp === 'planomrade' || r.objekttyp === 'egenskap').map(planCheck.areaOf).filter(Boolean);
+        const least = (list) => {
+          let best = null;
+          for (const a of list) for (const rings of a.polys) for (const outline of rings) {
+            const d = a.row.objekttyp === 'planomrade' ? edgeDistance(ring, outline) : ringDistance(ring, outline);
+            if (d !== null && (best === null || d < best)) best = d;
+          }
+          return best === null ? null : r2(best);
+        };
+        return { boundary: least(areas.filter((a) => a.row.objekttyp === 'planomrade')), prick: least(areas.filter((a) => a.row.objekttyp === 'egenskap' && pg.patternOf(a.row, entryOf(a.row)) === 'prick')) };
+      }
+      /**
+       * The meter's numbers from a building and, with a plan, its findings and distances: the building area and the least limit
+       * on it, the height over the ground and the least limit, whether it stands on prickmark or off kvartersmark, and the
+       * distances. A status is 'ok' or 'fail' only where the plan gives a limit, else null.
+       * @param {any} building @param {{findings: any[], ground: any}|null} checked @param {{boundary: number|null, prick: number|null}|null} distances
+       */
+      function summaryOf(building, checked, distances) {
+        const find = (check) => (checked ? checked.findings.filter((f) => f.check === check) : []);
+        const tightest = (list) => list.reduce((m, f) => (m === null || f.limit < m.limit || (f.limit === m.limit && f.status === 'fail') ? f : m), null);
+        const area = tightest(find('area')); const height = tightest(find('height'));
+        const placed = checked ? (find('prick').length ? 'prick' : find('outside').length ? 'outside' : find('use').some((f) => f.status === 'fail') ? 'use' : 'ok') : null;
+        const ground = checked ? checked.ground.from : building.ground.from;
+        const over = checked && checked.ground.from === 'terrain' && building.topAbs !== null ? r2(building.topAbs - checked.ground.height) : building.height;
+        return {
+          area: { value: area ? area.value : building.area, limit: area ? area.limit : null, status: area ? (find('area').some((f) => f.status === 'fail') ? 'fail' : 'ok') : null },
+          height: { value: height ? height.value : over, limit: height ? height.limit : null, status: height ? (find('height').some((f) => f.status === 'fail') ? 'fail' : 'ok') : null, ground },
+          placed, boundary: distances ? distances.boundary : null, prick: distances ? distances.prick : null,
+        };
+      }
+
+      /**
+       * The building of a model with the draft of its change set, measured against a plan when one is given.
+       * @param {string} modelId @param {string|null} planId a detailed plan or area regulations, or null
+       * @param {{ops?: any[], storeys?: any[]}} [o] the change set's operations not yet previewed and data/ifc-step's storeys
+       */
+      async function measure(modelId, planId, o = {}) {
+        const base = await partsOf(modelId);
+        const extra = draftParts(o.ops || [], o.storeys || []);
+        const parts = base.parts.concat(extra);
+        if (!parts.some((p) => p.tris.length)) throw new Error(t('plancheck.err.empty'));
+        const ground = planId ? plan3d.groundOf(planId) : null;
+        const groundAt = ground ? (e, n) => { const ll = geo.swerefToWgs84(e, n); return ground(ll[0], ll[1]); } : null;
+        const building = await planCheck.buildingOf(parts, base.place, { groundAt, turn });
+        let checked = null; let distances = null;
+        if (planId) {
+          const { rows, entryOf } = await planOf(planId);
+          checked = planCheck.check(building, rows, { entryOf, groundAt });
+          distances = distancesOf(building, rows, entryOf);
+        }
+        return { building, checked, distances, drafted: extra.length, summary: summaryOf(building, checked, distances) };
+      }
+
+      return { LEFT_OUT, WALL, SLAB, partsOf, draftParts, planOf, distancesOf, summaryOf, measure };
+    });
+})();

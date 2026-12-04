@@ -13,12 +13,10 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/plan-check-card', ['ui/base', 'data/datasets', 'data/model', 'data/plan', 'data/plan-catalog', 'data/plan-check', 'data/photo-plans', 'viz/model-draw', 'viz/plan-3d', 'data/geo', 'ui/kinds/plan-basis-view'], (base, datasets, model, plan, catalog, planCheck, photoPlans, draw, plan3d, geo, basisView) => {
+  D.define('ui/kinds/plan-check-card', ['ui/base', 'data/model', 'data/plan-check', 'data/plan-meter', 'viz/plan-3d', 'data/geo', 'ui/kinds/plan-basis-view'], (base, model, planCheck, planMeter, plan3d, geo, basisView) => {
     const { h, t, i18n, replace } = base;
-    /** The kinds of element that are no part of the building's body. */
-    const LEFT_OUT = ['IfcSite', 'IfcSpace', 'IfcOpeningElement', 'IfcGeographicElement', 'IfcAnnotation', 'IfcGrid', 'IfcVirtualElement'];
-    /** The file read for the georeference: the whole up to 64 MB, else its first 16 MB, where exporters write it. */
-    const WHOLE = 64 * 1024 * 1024; const HEAD = 16 * 1024 * 1024;
+    /** The start of the file read for the model's origin, where exporters write the georeference. */
+    const HEAD = 16 * 1024 * 1024;
     const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
     const num = (v, d = 1) => i18n.formatNumber(Number(v) || 0, { maximumFractionDigits: d });
 
@@ -26,46 +24,12 @@
     const plansIn = (list) => list.filter((d) => d.kind === 'plan' && !(d.plan && d.plan.slag === 'oversiktsplan') && (!d.plan || !d.plan.land || d.plan.land === 'SE'));
 
     /**
-     * The building of a model dataset: its placement and its elements' triangles, read for the check and drawn from above in slices.
-     * Throws with words a person can act on when the model has no file or no georeference.
+     * The building of a model dataset: its placement and its elements' triangles (data/plan-meter.partsOf, kept per version), drawn
+     * from above in slices. Throws with words a person can act on when the model has no file, no georeference or no elements.
      * @param {string} id @param {((e: number, n: number) => number|null)|null} [groundAt] @returns {Promise<any>}
      */
     async function buildingOf(id, groundAt = null) {
-      const file = await model.original(id);
-      if (!file) throw new Error(t('plancheck.err.file'));
-      const bytes = file.bytes.length > WHOLE ? file.bytes.subarray(0, HEAD) : file.bytes;
-      const text = new TextDecoder('latin1').decode(bytes);
-      const place = planCheck.placementOf(text);
-      if (!place) throw new Error(t('plancheck.err.place'));
-      const meshes = await draw.meshesOf(id);
-      const engine = (await datasets.ensureOpen(id)).engine;
-      const r = await engine.exec('select id, typ, vaning from data');
-      const kinds = ((r[0] && r[0].values) || []);
-      // Each element's storey and kind, so that the building area can be told per storey and building part (F170 c).
-      const about = new Map(kinds.map((row) => [Number(row[0]), { kind: String(row[1] || ''), storey: String(row[2] || '') }]));
-      const skip = new Set(kinds.filter((row) => LEFT_OUT.includes(String(row[1]))).map((row) => Number(row[0])));
-      const roofs = planCheck.roofIdsOf(text);
-      for (const row of kinds) if (String(row[1]) === 'IfcRoof') roofs.add(Number(row[0]));
-      const toModel = photoPlans.affineOf((p) => draw.toIfc(meshes.coordination, p));
-      const parts = [];
-      let n = 0;
-      for (const [el, list] of meshes.byElement) {
-        if (skip.has(el)) continue;
-        const xyz = [];
-        const info = about.get(el) || { kind: '', storey: '' };
-        parts.push({ tris: xyz, roof: roofs.has(el), storey: info.storey, kind: info.kind });
-        for (let k = 0; k < list.length; k += 3) {
-          const b = meshes.batches[list[k]];
-          if (!b || b.points) continue;
-          const pos = b.positions; const index = b.index;
-          for (let i = list[k + 1]; i < list[k + 1] + list[k + 2]; i++) {
-            const v = index[i] * 3;
-            const q = toModel(pos[v], pos[v + 1], pos[v + 2]);
-            xyz.push(q[0], q[1], q[2]);
-          }
-          if (++n % 200 === 0) await turn();
-        }
-      }
+      const { parts, place } = await planMeter.partsOf(id);
       if (!parts.some((p) => p.tris.length)) throw new Error(t('plancheck.err.empty'));
       const building = await planCheck.buildingOf(parts, place, { groundAt, turn });
       return Object.assign(building, { from: place.from, crs: place.crs });
@@ -85,15 +49,6 @@
       const box = ring.reduce((m, p) => [Math.min(m[0], p[0]), Math.min(m[1], p[1]), Math.max(m[2], p[0]), Math.max(m[3], p[1])], [Infinity, Infinity, -Infinity, -Infinity]);
       return { e: (box[0] + box[2]) / 2, n: (box[1] + box[3]) / 2 };
     }
-    /** A plan's rows and the catalogue's entries (their symbols). @param {string} id */
-    async function planOf(id) {
-      const names = (await datasets.columns(id)).map((c) => c.name);
-      const handle = await datasets.ensureOpen(id);
-      const r = await handle.engine.exec(`select ${names.map((n) => '"' + n.replace(/"/g, '""') + '"').join(', ')} from data order by ordning, rowid`);
-      const rows = plan.fromRows(names, r[0] ? r[0].values : []);
-      const cat = await catalog.load().catch(() => null);
-      return { rows, entryOf: (row) => (row.katalogreferens && cat ? cat.byId.get(String(row.katalogreferens).toLowerCase()) || null : null) };
-    }
     /**
      * Check a model against a plan: the building, the findings and the ground used. The terrain only when the plan's 3D view has
      * read it (viz/plan-3d.groundOf), else the model's own lowest point.
@@ -103,7 +58,7 @@
       const ground = plan3d.groundOf(planId);
       const groundAt = ground ? (e, n) => { const ll = geo.swerefToWgs84(e, n); return ground(ll[0], ll[1]); } : null;
       const building = await buildingOf(modelId, groundAt);
-      const { rows, entryOf } = await planOf(planId);
+      const { rows, entryOf } = await planMeter.planOf(planId);
       return Object.assign({ building }, planCheck.check(building, rows, { entryOf, groundAt }));
     }
 
@@ -202,6 +157,6 @@
       drawCard();
       return el;
     }
-    return { card, run, buildingOf, plansIn, LEFT_OUT };
+    return { card, run, buildingOf, plansIn, LEFT_OUT: planMeter.LEFT_OUT };
   });
 })();

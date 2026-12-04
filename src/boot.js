@@ -661,6 +661,7 @@
       'src/data/plan-check.js',
       'src/data/plan-basis.js',
       'src/data/plan-underlay.js',
+      'src/data/plan-meter.js',
       'src/ui/kinds/plan-basis-view.js',
       'src/ui/kinds/photo-place.js',
       'src/ui/kinds/plan-check-card.js',

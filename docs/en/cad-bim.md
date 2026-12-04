@@ -1318,6 +1318,14 @@ turned. Points snap to the plan's corners and edges as to the model's lines, but
 plan says which plan is shown, and *Hide the plan* takes it away. The planning basis of the place stands in *Check against the
 detailed plan* (see [planer.md](planer.md#the-planning-basis-of-the-place)).
 
+The building right meter stands on the line below: the building area and the height, with the plan's limits when a detailed plan
+or area regulations cover the place, whether the building stands on prickmark or off kvartersmark, and the least distance to the
+plan boundary and to prickmark. The walls and slabs in *Changes* are counted while you draw, before they are previewed: a wall as a
+box along its axis (0.2 m thick and 3 m high when the type decides), a slab with its top at the storey (0.25 m thick). The numbers
+are counted as in *Check against the detailed plan*, so they are the same there, and a value over its limit shows in red. The
+distances are measured to the plan's drawn lines, not to a surveyed property boundary. Without a detailed plan the numbers stand
+without limits.
+
 ## The right IFC class
 
 In IFC the class is the first classification: the most specific class with its PredefinedType, an ObjectType only when the

@@ -25,7 +25,7 @@
      */
     function create(ctx, options) {
       const { ui, shell, store } = ctx;
-      const s = { id: null, filter: { typ: '', vaning: '', lager: '', search: '' }, selected: null, count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true };
+      const s = { id: null, filter: { typ: '', vaning: '', lager: '', search: '' }, selected: null, count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true, planRead: /** @type {any} */ (null) };
       let ds = null; let slots = null; let handle = null; let host = null; let table = null; let seq = 0; let searchTimer = 0;
       let svgEl = null; let box = null; let removeDrag = null; let barEl = null;
       /** The inspector follows the edit of the model in another program (its state, each save taken in or not). */
@@ -45,6 +45,7 @@
       /** The storey in plan (viz/ol-storey) when *Vy* shows one, its box beside the 3D view's, and the 3D view's own buttons. */
       let plan = null; let planHost = null; let navEl = null;
       /** The plan drawn last: a drawing that a later one overtakes stops. */ let planSeq = 0;
+      /** The building right meter's line under the plan, its pending measure and the measure taken last (P1 c). */ let meterEl = null; let meterTimer = 0; let meterSeq = 0;
       /** The button Visa bara markerade. */ let isolateBtn = null;
       /** The button Snitt and the section panel in the inspector, when open. */ let sectionBtn = null; let sectionEl = null;
       /** The issues panel, when open. */ let issues = null;
@@ -87,7 +88,7 @@
 
       function destroy() {
         seq++;
-        clearTimeout(searchTimer);
+        clearTimeout(searchTimer); clearTimeout(meterTimer); meterEl = null;
         if (handle) { handle.destroy(); handle = null; }
         if (plan) { plan.destroy(); plan = null; }
         if (removeDrag) { removeDrag(); removeDrag = null; }
@@ -419,6 +420,7 @@
         if (!bytes) { replace(planHost, h('p', { class: 'dm-error dm-small', text: t('model.err.nofile') })); return; }
         const read = await ifcStep.plan(bytes);
         if (stale()) return;
+        s.planRead = read;
         const storey = (read.storeys || []).find((x) => x.name === s.plan) || null;
         const unread = storey ? Object.values(storey.unread || {}).reduce((a, n) => a + Number(n || 0), 0) : 0;
         if (!storey || !((storey.axes || []).length || (storey.outlines || []).length)) {
@@ -426,7 +428,8 @@
         } else {
           const mapEl = h('div', { class: 'dm-model-plan-map', 'aria-label': t('model.plan.canvas', { name: storey.name }) });
           const underEl = h('div', { class: 'dm-row-wrap dm-model-plan-note', 'data-model-plan-under': '' });
-          replace(planHost, mapEl, unread ? h('p', { class: 'dm-help dm-xs dm-model-plan-note', 'data-model-plan-unread': '', text: t('model.plan.unread', { n: unread }) }) : null, underEl);
+          meterEl = h('div', { class: 'dm-row-wrap dm-model-plan-note', 'data-model-plan-meter': '' });
+          replace(planHost, mapEl, unread ? h('p', { class: 'dm-help dm-xs dm-model-plan-note', 'data-model-plan-unread': '', text: t('model.plan.unread', { n: unread }) }) : null, underEl, meterEl);
           const view = await olStorey.create(mapEl, storey, { onSelect: (id) => selectElement(id, 'plan') });
           if (stale() || s.plan !== storey.name) { view.destroy(); return; }
           plan = view;
@@ -452,6 +455,7 @@
         } catch (err) { D.log('model-view', err); }
         if (stale() || !plan) return;
         s.under = got;
+        measureSoon();
         const show = () => {
           if (!plan) return;
           const on = !!(got && got.items.length) && s.underOn;
@@ -463,6 +467,45 @@
             ui.button({ label: t(s.underOn ? 'model.plan.under.hide' : 'model.plan.under.show'), size: 'sm', variant: 'ghost', title: t(s.underOn ? 'model.plan.under.hide.tip' : 'model.plan.under.show.tip'), 'data-model-plan-under-toggle': '', onClick: () => { s.underOn = !s.underOn; show(); } }));
         };
         show();
+      }
+      /** The meter measured again a moment after the last change of the draft, so that drawing a wall stays smooth. */
+      function measureSoon() {
+        clearTimeout(meterTimer);
+        meterTimer = setTimeout(() => { measure().catch((err) => D.log('model-view', err)); }, 300);
+      }
+      /**
+       * The building right meter under the plan (PLAN 25 step 8 P1 c, data/plan-meter): the model with the walls and slabs of the
+       * change set not yet previewed, its building area and height with the plan's limits, whether it stands on prickmark or off
+       * kvartersmark, and the least distances to the plan's boundary and to prickmark. Measured as the card Pröva mot detaljplanen
+       * measures, against the detailed plan or area regulations under the storey; without one the numbers stand without limits. A
+       * model not on the map has no meter.
+       */
+      async function measure() {
+        const el = meterEl; const mine = ++meterSeq;
+        if (!el || !plan || !s.under) { if (el) replace(el); return; }
+        const p = s.under.plan;
+        const planId = p && p.slag !== 'oversiktsplan' ? p.id : null;
+        const ops = !(s.preview && s.preview.bytes) && ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : [];
+        let got = null;
+        try {
+          const meter = await D.ensure(['kontrollera'], () => D.require('data/plan-meter'));
+          got = await meter.measure(ds.id, planId, { ops, storeys: (s.planRead && s.planRead.storeys) || [] });
+        } catch (err) { D.log('model-view', err); }
+        if (mine !== meterSeq || el !== meterEl) return;
+        /** @type {any} */ (el)._dmMeter = got;
+        if (!got) { replace(el); return; }
+        const m = got.summary;
+        const n = (v, d = 1) => i18n.formatNumber(Number(v) || 0, { maximumFractionDigits: d });
+        const item = (key, text, failed) => h('span', { class: failed ? 'dm-error dm-xs' : 'dm-help dm-xs', ['data-model-plan-meter-' + key]: failed ? 'fail' : m[key] && m[key].status ? m[key].status : '', text });
+        const items = [
+          item('area', t(m.area.limit === null ? 'model.plan.meter.area' : 'model.plan.meter.area.limit', { value: n(m.area.value, 0), limit: n(m.area.limit, 0) }), m.area.status === 'fail'),
+          item('height', t(m.height.limit === null ? 'model.plan.meter.height' : 'model.plan.meter.height.limit', { value: n(m.height.value), limit: n(m.height.limit) }), m.height.status === 'fail'),
+          m.placed && m.placed !== 'ok' ? item('placed', t('model.plan.meter.placed.' + m.placed), true) : null,
+          m.boundary !== null ? item('boundary', t('model.plan.meter.boundary', { value: n(m.boundary) }), false) : null,
+          m.prick !== null && m.placed !== 'prick' ? item('prick', t('model.plan.meter.prick', { value: n(m.prick) }), false) : null,
+        ];
+        replace(el, h('strong', { class: 'dm-xs', text: t('model.plan.meter') }), ...items,
+          h('span', { class: 'dm-help dm-xs', 'data-model-plan-meter-note': '', text: [planId ? '' : t('model.plan.meter.noplan'), got.drafted ? t('model.plan.meter.drafted', { n: got.drafted }) : ''].filter(Boolean).join(' ') }));
       }
       /**
        * The walls and slabs of the change set on the storey in plan, drawn in JS before the core previews them (phase 2 b): a wall
@@ -477,6 +520,7 @@
         const on = (op) => (op.storey || (lowest && lowest.name)) === plan.name;
         plan.setDraft(ops.filter((op) => on(op) && ((op.tool === 'create_wall' && Array.isArray(op.start) && Array.isArray(op.end)) || (op.tool === 'create_slab' && Array.isArray(op.outline))))
           .map((op) => (op.tool === 'create_slab' ? { outline: op.outline, ref: op.ref || null } : { pts: [op.start, op.end], width: Number(op.thickness) || 0, ref: op.ref || null })));
+        if (s.under) measureSoon();
       }
       function toggleSection() {
         s.sectionOpen = !s.sectionOpen;

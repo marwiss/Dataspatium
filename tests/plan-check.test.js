@@ -8,7 +8,9 @@
  * step 8 P1 a): detaljplan, områdesbestämmelser, ingen plan and okänt, the plans that do not apply, the comprehensive plan as
  * guidance, and the person's confirmation of no plan kept in the model's dataset. The plan under a storey in plan
  * (data/plan-underlay, P1 b): the georeference inverted, the plan's boundary, uses and prickmark carried into the model's own
- * coordinates, drawn and snapped to in the storey's plan, and hidden and shown again. Own test data only; nothing is fetched.
+ * coordinates, drawn and snapped to in the storey's plan, and hidden and shown again. The building right meter (data/plan-meter,
+ * P1 c): the change set's walls and slabs as parts, the distances to the plan's boundary and prickmark, the limits, and the meter
+ * under the plan with the same numbers as the card. Own test data only; nothing is fetched.
  */
 (function () {
   'use strict';
@@ -313,6 +315,96 @@
       assert.ok(!far || Math.hypot(far.at[0] + 10, far.at[1] + 10) > 1e-3, 'a hidden plan is not snapped to');
       (again.querySelector('button') || again).click();
       await waitFor(() => view.underlaid().boundary === 1, 5000, 'shown again');
+    } finally {
+      root.remove();
+      D.require('viz/model-draw').clearCache();
+      for (const id of made) await datasets.remove(id).catch(() => {});
+    }
+    return 'ok';
+  }, 120000);
+
+  test('building right meter: the change set\'s walls and slabs as parts in the model\'s coordinates, on their storey\'s plane (P1 c)', (assert) => {
+    const pm = D.require('data/plan-meter');
+    const boundsOf = (tris) => { const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; for (let i = 0; i < tris.length; i += 3) for (let k = 0; k < 3; k++) { b[k] = Math.min(b[k], tris[i + k]); b[k + 3] = Math.max(b[k + 3], tris[i + k]); } return b.map((v) => Math.round(v * 1000) / 1000); };
+    const storeys = [{ name: 'Plan 2', elevation: 3, frame: { origin: [0, 0, 3], angle: 0 } }, { name: 'Plan 1', elevation: 0, frame: { origin: [0, 0, 0], angle: 0 } },
+      { name: 'Vriden', elevation: 0, frame: { origin: [10, 0, 6], angle: Math.PI / 2 } }];
+    const parts = pm.draftParts([
+      { tool: 'create_wall', start: [0, 0], end: [4, 0], thickness: null, height: null },
+      { tool: 'create_wall', storey: 'Plan 2', start: [0, 0], end: [0, 5], thickness: 0.3, height: 2.5 },
+      { tool: 'create_slab', storey: 'Plan 1', outline: [[0, 0], [4, 0], [4, 5], [0, 5]], thickness: null },
+      { tool: 'create_wall', storey: 'Vriden', start: [0, 0], end: [2, 0], thickness: 0.2, height: 1 },
+      { tool: 'create_wall', storey: 'Okänd', start: [0, 0], end: [2, 0] },
+      { tool: 'create_door', host: 'new-1' }], storeys);
+    assert.deepEqual(parts.map((p) => [p.storey, p.kind]), [['Plan 1', 'IfcWall'], ['Plan 2', 'IfcWall'], ['Plan 1', 'IfcSlab'], ['Vriden', 'IfcWall']], 'walls and slabs only, on the lowest storey without one, none on a storey the model lacks');
+    assert.deepEqual(boundsOf(parts[0].tris), [0, -0.1, 0, 4, 0.1, 3], 'a wall as thick and high as a type would leave it, 0.2 m and 3 m');
+    assert.deepEqual(boundsOf(parts[1].tris), [-0.15, 0, 3, 0.15, 5, 5.5], 'a wall on its storey');
+    assert.deepEqual(boundsOf(parts[2].tris), [0, 0, -0.25, 4, 5, 0], 'a slab with its top at the storey');
+    assert.deepEqual(boundsOf(parts[3].tris), [9.9, 0, 6, 10.1, 2, 7], 'a storey turned a quarter: its X axis to the north');
+    assert.equal(parts[0].tris.length, 12 * 9, 'a box of twelve triangles');
+    return 'ok';
+  });
+
+  test('building right meter: the least distances to the plan\'s boundary and to prickmark, and the numbers with the plan\'s limits (P1 c)', async (assert) => {
+    const pc = D.require('data/plan-check');
+    const pm = D.require('data/plan-meter');
+    const rows = ROWS();
+    const near = await pc.buildingOf(box(5, 60, 15, 70, 7), place(10));
+    assert.deepEqual(pm.distancesOf(near, rows), { boundary: 5, prick: 15 }, '5 m to the boundary on the west, 15 m to the prickmark on the east');
+    const ok = pm.summaryOf(near, pc.check(near, rows), pm.distancesOf(near, rows));
+    assert.deepEqual([ok.area.value, ok.area.limit, ok.area.status], [100, null, null], 'no limit on the building area outside e1');
+    assert.deepEqual([ok.height.value, ok.height.limit, ok.height.status, ok.placed], [7, 8, 'ok', 'ok'], 'the height under h1');
+    const big = await pc.buildingOf(box(5, 10, 25, 30, 9), place(10));
+    const bad = pm.summaryOf(big, pc.check(big, rows), pm.distancesOf(big, rows));
+    assert.deepEqual([bad.area.value, bad.area.limit, bad.area.status], [400, 200, 'fail'], 'over the building area of e1');
+    assert.deepEqual([bad.height.limit, bad.height.status], [8, 'fail'], 'over the height of h1');
+    const on = await pc.buildingOf(box(25, 60, 35, 70, 5), place(10));
+    const d = pm.distancesOf(on, rows);
+    assert.equal(d.prick, 0, 'on the prickmark');
+    assert.equal(pm.summaryOf(on, pc.check(on, rows), d).placed, 'prick');
+    const free = pm.summaryOf(near, null, null);
+    assert.deepEqual([free.area.limit, free.height.limit, free.placed, free.boundary], [null, null, null, null], 'without a plan, the numbers alone');
+    return 'ok';
+  });
+
+  test('building right meter: under the plan in Bearbeta with the card\'s numbers, and the change set\'s walls counted (P1 c)', async (assert) => {
+    const datasets = D.require('data/datasets');
+    const dsFiles = D.require('data/dataset-files');
+    const plan = D.require('data/plan');
+    const fixtures = D.require('tests/fixtures/ifc');
+    const text = fixtures.ifcText({ walls: 2 }).replace('ENDSEC;\nEND-ISO-10303-21;', `#990001=IFCPROJECTEDCRS('EPSG:3006',$,$,$,$,$,$);\n#990002=IFCMAPCONVERSION(#1,#990001,${E0 + 10}.,${N0 + 10}.,12.,1.,0.,1.);\nENDSEC;\nEND-ISO-10303-21;`);
+    const root = document.createElement('div');
+    root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;';
+    document.body.appendChild(root);
+    const made = [];
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root);
+      const meta = await D.require('io/import').run(new File([text], 'matare.ifc'), { format: 'model' }, null, 'Mätarhuset');
+      made.push(meta.id);
+      const rows = ROWS().map((o) => plan.DP_COLUMNS.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : null) : o[c.name])));
+      const p = await dsFiles.createDataset({ name: 'Provplan', kind: 'plan', columns: plan.DP_COLUMNS, rows, meta: { plan: { slag: 'detaljplan', namn: 'Provplan', beteckning: 'DP-1', crs: 'EPSG:3006' } } });
+      made.push(p.id);
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id) && shell.store.get().datasets.some((d) => d.id === p.id), 5000, 'both in the store');
+      shell.store.set({ selectedId: meta.id });
+      shell.activate('bearbeta');
+      const sel = /** @type {any} */ (await waitFor(() => root.querySelector('[data-model-view]'), 30000, 'the select Vy'));
+      sel.value = 'Plan 1';
+      sel.dispatchEvent(new Event('change'));
+      const meterEl = /** @type {any} */ (await waitFor(() => { const el = root.querySelector('[data-model-plan-meter]'); return el && el._dmMeter ? el : null; }, 60000, 'the meter'));
+      const got = meterEl._dmMeter;
+      const card = await D.require('ui/kinds/plan-check-card').run(meta.id, p.id);
+      assert.equal(got.building.area, card.building.area, 'the building area as the card gives it');
+      const h1 = card.findings.find((f) => f.check === 'height');
+      assert.ok(h1 && got.summary.height.value === h1.value && got.summary.height.limit === 8, 'the height and its limit as the card gives them: ' + JSON.stringify(got.summary.height));
+      assert.ok(meterEl.querySelector('[data-model-plan-meter-area]') && meterEl.querySelector('[data-model-plan-meter-height]').getAttribute('data-model-plan-meter-height') === 'ok', 'the line: ' + meterEl.textContent);
+      assert.ok(meterEl.querySelector('[data-model-plan-meter-boundary]') && got.summary.boundary > 0, 'the distance to the boundary');
+      // A wall of the change set 20 m long: the building area grows by its footprint.
+      const storeys = (await D.require('data/ifc-step').plan((await D.require('data/model').original(meta.id)).bytes)).storeys;
+      const more = await D.require('data/plan-meter').measure(meta.id, p.id, { ops: [{ tool: 'create_wall', storey: 'Plan 1', start: [-5, 0], end: [-5, 20], thickness: 0.5, height: 4 }], storeys });
+      assert.equal(more.drafted, 1);
+      assert.ok(Math.abs(more.building.area - got.building.area - 10) < 1, 'the wall\'s 10 m² counted: ' + more.building.area + ' against ' + got.building.area);
+      const onPrick = await D.require('data/plan-meter').measure(meta.id, p.id, { ops: [{ tool: 'create_slab', storey: 'Plan 1', outline: [[25, 0], [40, 0], [40, 10], [25, 10]] }], storeys });
+      assert.equal(onPrick.summary.placed, 'prick', 'a slab drawn onto the prickmark shows at once');
     } finally {
       root.remove();
       D.require('viz/model-draw').clearCache();
