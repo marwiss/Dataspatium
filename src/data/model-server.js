@@ -105,6 +105,8 @@
      * @returns {Promise<{attributes: {name: string, value: string}[], properties: {uppsattning: string, namn: string, varde: string, kalla: string}[]|null}>}
      */
     async function readElement(cde, guid, options = {}) {
+      // A GlobalId as IFC-DB checks its argument (22 characters of IFC's base64), so that both sides refuse the same (SA-315).
+      if (!/^[0-9A-Za-z_$]{22}$/.test(String(guid))) throw new Error(D.t('model.server.read.guid'));
       const connector = options.connector || (await connectors.get(cde.connectorId));
       if (!connector) throw new Error(D.t('cde.err.noconnector', { host: cde.host || '' }));
       const io = Object.assign({ query: opencde.ifcQuery, names: opencde.ifcQueryNames }, options.io || {});

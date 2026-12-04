@@ -908,6 +908,7 @@
     'model.server.read': 'Read on the server',
     'model.server.read.hint': 'Fetches the element\'s attributes and, where the server offers them, its properties from the server the model comes from. The model\'s IFC file stays on the server, so the properties are not here until you ask for them.',
     'model.server.read.failed': 'Could not read the element on the server: {error}. Check that you are signed in to the server in Import and try again.',
+    'model.server.read.guid': 'The element has no valid GlobalId (22 characters), so the server cannot be asked for it.',
     'model.server.attributes': 'Attributes on the server',
     'model.server.noproperties': 'The server does not give an element\'s properties yet, only its attributes. Fetch the model as an IFC file to see the properties.',
     'model.requirements.met': 'The element meets the requirements that apply to it.',

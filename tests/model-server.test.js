@@ -132,8 +132,10 @@
     const only = await modelServer.readElement(cde, '1WallGuid00000000000A', { connector, io: entityIo(false, calls) });
     assert.equal(only.properties, null, 'a server without the query gives no properties');
     assert.deepEqual(calls.map((c) => c[0]), ['entity'], 'and is not asked for them');
+    const bad = await modelServer.readElement(cde, 'not a guid', { connector, io: entityIo(true, calls) }).catch((e) => e);
+    assert.ok(bad instanceof Error && calls.length === 1, 'a GlobalId IFC-DB would refuse is refused here too, unasked');
     let failed = null;
-    try { await modelServer.readElement({ connectorId: 'no-such-source', host: 'gone.example.test', documentId: 'doc-1', versionIndex: 2 }, 'x'); } catch (err) { failed = err; }
+    try { await modelServer.readElement({ connectorId: 'no-such-source', host: 'gone.example.test', documentId: 'doc-1', versionIndex: 2 }, '1WallGuid00000000000A'); } catch (err) { failed = err; }
     assert.ok(failed && failed.message.includes('gone.example.test'), 'a source no longer in the workspace says so');
     return 'ok';
   });

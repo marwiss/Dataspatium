@@ -4687,6 +4687,7 @@
     'model.server.read': 'Läs på servern',
     'model.server.read.hint': 'Hämtar elementets attribut och, där servern erbjuder det, dess egenskaper från servern som modellen kommer från. Modellens IFC-fil ligger kvar på servern, så egenskaperna finns inte här förrän du ber om dem.',
     'model.server.read.failed': 'Kunde inte läsa elementet på servern: {error}. Kontrollera att du är inloggad på servern i Inhämta och försök igen.',
+    'model.server.read.guid': 'Elementet har inget giltigt GlobalId (22 tecken), så servern kan inte fråga efter det.',
     'model.server.attributes': 'Attribut på servern',
     'model.server.noproperties': 'Servern ger inte ett elements egenskaper ännu, bara dess attribut. Hämta modellen som IFC-fil för att se egenskaperna.',
     'model.requirements.met': 'Elementet uppfyller kraven som gäller det.',
