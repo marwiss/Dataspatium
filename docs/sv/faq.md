@@ -111,7 +111,7 @@ Från en webbserver, även <https://marwiss.github.io/Dataspatium/>, kan appen i
 Chrome via ikonen *Installera* i adressfältet eller webbläsarens meny. Den får då ett eget fönster och en egen ikon,
 filerna sparas i webbläsaren så att den fungerar utan nätverk, och lagringen blir beständig. Nya versioner hämtas
 när appen öppnas igen med nätverk. Öppnar du den nya versionen i en flik medan appen redan är öppen i en annan, tar den nya
-versionen över också den äldre fliken. Den fliken säger då *En ny version av appen har installerats* med knappen *Ladda om*: det
+versionen över också den äldre fliken. Den fliken säger då *En ny version av appen har installerats sedan sidan öppnades* med knappen *Ladda om*: det
 du gjort finns kvar i webbläsaren, men de delar av appen som inte har laddats ännu skulle komma från den nya versionen och inte
 passa ihop med resten, så fliken laddar inga nya delar förrän den laddats om.
 
@@ -152,6 +152,9 @@ Ladda ned den nya versionen och packa upp den i en ny mapp. Dina data ligger i w
 finns kvar när du öppnar den nya versionens `index.html` på samma dator och i samma webbläsare. Under hjälpknappen
 finns *Sök efter uppdatering*, som jämför din version med den senaste utgåvan på GitHub. Kontrollen görs bara när
 du klickar.
+
+Packar du i stället upp den nya versionen över den gamla mappen medan appen är öppen, säger den öppna fliken samma sak som
+ovan när den ska ladda en ny del: ladda om sidan, så går allt vidare med den nya versionen.
 
 ## Kan jag byta språk?
 

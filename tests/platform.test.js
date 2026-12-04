@@ -56,6 +56,14 @@
     }
   });
 
+  test('boot: build.js names the same version as the page, so groups load; another name would ask for a reload', async (assert) => {
+    assert.ok(/^dataspatium-\d+\.\d+\.\d+-\d{8}-\d{4}$/.test(D.groups.build), 'the build: ' + D.groups.build);
+    assert.equal(await D.groups.sameBuild(), true, 'build.js gives the same name');
+    assert.equal(D.build, D.groups.build, 'the name of the files is kept');
+    assert.equal(D.groups.updated, false);
+    return D.groups.build;
+  });
+
   test('assets: base64 and gzip decoding', async (assert) => {
     assert.equal(new TextDecoder().decode(D.assets.decodeBase64('aGVsbG8=')), 'hello');
     const gz = D.assets.decodeBase64('H4sIAAAAAAAAA8tIzcnJBwCGphA2BQAAAA==');

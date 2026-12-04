@@ -816,6 +816,8 @@
   D.boot.inFlight = IN_FLIGHT;
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
+  /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
+  const BUILD = 'dataspatium-0.4.0-20261204-2321';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */
@@ -891,6 +893,8 @@
   const loaded = new Set();
   /** name → the promise of a group on its way; a failed one is forgotten, so that it can be tried again. */
   const loading = new Map();
+  /** name → the promise of a group whose version check (sameBuild) has not answered yet. */
+  const checking = new Map();
   /** name → what runs once the group has loaded (whenLoaded), before the callers that await it. @type {Map<string, Function[]>} */
   const hooks = new Map();
   /** @param {string} name */
@@ -914,17 +918,31 @@
    * Load a group (GROUPS above), the groups it needs first. Safe to call again: the same promise while it loads, a
    * resolved one once it has, and a new try after a failure (the scripts that did run are not added again).
    * @param {string} name
+   * @param {boolean} [checked] the version was checked by the group that needs this one
    * @returns {Promise<void>}
    */
-  function loadGroup(name) {
+  function loadGroup(name, checked) {
     if (loaded.has(name)) return Promise.resolve();
-    const known = loading.get(name);
+    const known = loading.get(name) || (checked ? null : checking.get(name));
     if (known) return known;
     const group = groups.find((g) => g.name === name);
     if (!group) return Promise.reject(new Error('Unknown group of scripts: ' + name));
-    // After a new version took over the page (watchVersion), its scripts would not fit those that have run: a reload instead.
-    if (updated) return Promise.reject(new Error(D.t ? D.t('app.updated') : 'A new version of the app has been installed: reload the page.'));
-    const run = Promise.all([ensure(group.needs), load(group.scripts)]).then(() => { loaded.add(name); loading.delete(name); runHooks(name); });
+    // After a new version took over the page (watchVersion, sameBuild), its scripts would not fit those that have run: a reload instead.
+    const stale = () => new Error(D.t ? D.t('app.updated') : 'A new version of the app has been installed: reload the page.');
+    if (updated) return Promise.reject(stale());
+    if (!checked) {
+      // The version first; then the group and those it needs are added at once, in order, even those waiting for a check of their own.
+      const check = sameBuild().then((same) => {
+        if (!same) { markUpdated(); throw stale(); }
+        return loadGroup(name, true);
+      });
+      const forget = () => { checking.delete(name); };
+      check.then(forget, forget);
+      checking.set(name, check);
+      return check;
+    }
+    const run = Promise.all([Promise.all(group.needs.map((n) => loadGroup(n, true))), load(group.scripts)])
+      .then(() => { loaded.add(name); loading.delete(name); runHooks(name); });
     run.catch(() => { loading.delete(name); });
     loading.set(name, run);
     return run;
@@ -944,7 +962,7 @@
       if (!then) return Promise.resolve();
       try { return Promise.resolve(then()); } catch (err) { return Promise.reject(err); }
     }
-    return Promise.all(list.map(loadGroup)).then(() => (then ? then() : undefined));
+    return Promise.all(list.map((n) => loadGroup(n))).then(() => (then ? then() : undefined));
   }
 
   /**
@@ -974,7 +992,7 @@
     return { cancel() { cancelled = true; }, done };
   }
 
-  D.loadGroup = loadGroup;
+  D.loadGroup = (name) => loadGroup(name);
   D.ensure = ensure;
   D.groups = {
     /** The groups of this page in load order, as copies {name, needs, scripts}. */
@@ -987,8 +1005,11 @@
     start: () => (PAGE === 'mobile' ? MOBILE : full).slice(),
     /** True when every group was loaded at start (the test page, ?groups=all). */
     everything,
-    /** True once a new version of the app has taken over the running page (watchVersion); no group loads after that. */
+    /** True once a new version of the app has taken over the running page (watchVersion, sameBuild); no group loads after that. */
     get updated() { return updated; },
+    /** The version of the files the page started with: the service worker's cache name (tools/bump_cache.py writes both). */
+    build: BUILD,
+    sameBuild,
     whenLoaded,
     prefetch,
     /**
@@ -1007,14 +1028,44 @@
    * reload, and no group loads any more. Only a page that a service worker controlled from its start is watched.
    */
   let updated = false;
+  function markUpdated() {
+    if (updated) return;
+    updated = true;
+    announce('dataspatium:updated');
+  }
+  /** Whether a service worker controls the page: it then serves one version's files, and watchVersion tells when that changes. */
+  function controlled() {
+    return 'serviceWorker' in navigator && !!navigator.serviceWorker.controller;
+  }
   function watchVersion() {
-    const sw = 'serviceWorker' in navigator ? navigator.serviceWorker : null;
-    if (!sw || !sw.controller) return;
-    sw.addEventListener('controllerchange', () => {
-      if (updated) return;
-      updated = true;
-      announce('dataspatium:updated');
+    if (!controlled()) return;
+    navigator.serviceWorker.addEventListener('controllerchange', markUpdated);
+  }
+  /**
+   * Whether the files are still those of the page's own version (BUILD): build.js is read again before a group loads, on a page
+   * no service worker controls (file://, a server without one), where a folder updated or unpacked over the old one would
+   * otherwise give new group scripts to old lists. A build.js that cannot be read (a copy without it) counts as the same.
+   * @returns {Promise<boolean>}
+   */
+  let reading = null;
+  function sameBuild() {
+    if (controlled()) return Promise.resolve(true);
+    // One reading at a time: the groups asked for together share it.
+    if (reading) return reading;
+    reading = new Promise((resolve) => {
+      D.build = undefined;
+      const el = document.createElement('script');
+      el.src = base + 'build.js?' + Date.now();
+      const done = () => {
+        el.remove();
+        reading = null;
+        resolve(D.build === undefined || D.build === BUILD);
+      };
+      el.onload = done;
+      el.onerror = done;
+      document.head.appendChild(el);
     });
+    return reading;
   }
 
   /**

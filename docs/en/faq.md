@@ -112,7 +112,7 @@ in Edge and Chrome through the *Install* icon in the address bar or the browser 
 icon, the files are stored in the browser so that it works without a network, and storage becomes persistent. New
 versions are fetched when the app is opened again with a network. If you open the new version in one tab while the app is
 already open in another, the new version takes over the older tab too. That tab then says *A new version of the app has been
-installed* with the button *Reload*: what you have done is kept in the browser, but the parts of the app not loaded yet would
+installed since the page was opened* with the button *Reload*: what you have done is kept in the browser, but the parts of the app not loaded yet would
 come from the new version and not fit the rest, so the tab loads no new parts until it has been reloaded.
 
 ## How do I set up the app for an organisation?
@@ -153,6 +153,9 @@ Download the new version and unpack it into a new folder. Your data lives in the
 remains when you open the new version's `index.html` on the same computer and in the same browser. Under the help
 button there is *Check for updates*, which compares your version with the latest release on GitHub. The check is
 made only when you click.
+
+If you instead unpack the new version over the old folder while the app is open, the open tab says the same as above when
+it is to load a new part: reload the page, and everything goes on with the new version.
 
 ## Can I change the language?
 

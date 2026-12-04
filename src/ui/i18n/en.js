@@ -1040,7 +1040,7 @@
     'dialog.confirm.title': 'Confirm',
     'dialog.prompt.title': 'Enter value',
     'app.started': 'Dataspatium {version} started from {protocol}',
-    'app.updated': 'A new version of the app has been installed, in this tab or another. Reload the page to go on: what you have done is kept in the browser.',
+    'app.updated': 'A new version of the app has been installed since the page was opened, in this tab, another or in the folder. Reload the page to go on: what you have done is kept in the browser.',
     'app.updated.reload': 'Reload',
     'shell.modes': 'Modes',
     'datasets.backup.stats': '({count} datasets, {size})',

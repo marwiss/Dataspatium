@@ -30,6 +30,16 @@ def main() -> int:
         print("no CACHE line in sw-coi.js")
         return 1
     path.write_bytes(new.encode("utf-8"))
+    # The same name in src/boot.js BUILD and build.js, which an open page compares before it loads more scripts.
+    for rel, pattern, line in (("src/boot.js", r"const BUILD = '[^']*';", f"const BUILD = '{name}';"),
+                               ("build.js", r"Dataspatium\.build = '[^']*';", f"Dataspatium.build = '{name}';")):
+        other = root / rel
+        text = other.read_bytes().decode("utf-8")
+        text, n = re.subn(pattern, line, text, count=1)
+        if n != 1:
+            print(f"no build line in {rel}")
+            return 1
+        other.write_bytes(text.encode("utf-8"))
     print(name)
     return 0
 

@@ -57,7 +57,7 @@
     'presets.try.hint': 'Opens Example data in Import, where each example shows what it is, where it comes from and its licence',
     'api.save.table': 'Save as table',
     'api.save.table.hint': 'Saves the answer as an ordinary dataset with one row per object, not as a plan',
-    'app.updated': 'A new version of the app has been installed, in this tab or another. Reload the page to go on: what you have done is kept in the browser.',
+    'app.updated': 'A new version of the app has been installed since the page was opened, in this tab, another or in the folder. Reload the page to go on: what you have done is kept in the browser.',
     'app.updated.reload': 'Reload',
     'api.err.jwt.missing': 'The sign-in gave no token.',
     'api.auth.summary.jwt': 'Username and password, a sign-in that gives a token',
