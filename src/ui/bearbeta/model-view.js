@@ -46,9 +46,29 @@
       /** The button Visa bara markerade. */ let isolateBtn = null;
       /** The button Snitt and the section panel in the inspector, when open. */ let sectionBtn = null; let sectionEl = null;
       /** The issues panel, when open. */ let issues = null;
-      /** The panel Fråga AI, when open. */ let ai = null;
-      /** The modelling tools (ui/bearbeta/model-tools), when open: their steps go to the AI panel's change set. */ let modelTools = null;
+      /**
+       * The session of the change set (ui/bearbeta/ai-panel with `changesApart`): it holds the change set, drawn as the card Ändringar,
+       * and its AI part shows only after Fråga AI (`aiShown`), so that Modellera and Python's steps need no AI (F191 a).
+       */
+      let ai = null; let aiShown = false;
+      /** The modelling tools (ui/bearbeta/model-tools), when open: their steps go to the session's change set. */ let modelTools = null;
       const closeModelTools = () => { if (modelTools) { modelTools.destroy(); modelTools = null; } };
+      const closeSession = () => { if (ai) { ai.destroy(); ai = null; } aiShown = false; };
+      /** The session, made when first needed in the mode given and with the brief given; one that exists keeps its mode. */
+      function session(mode, brief) {
+        if (!ai) ai = D.require('ui/bearbeta/ai-panel').create(ctx, { datasetId: ds.id, preview: setPreview, bounds: boundsOf, pictures: picturesOf, mode, brief: brief || '', onChange: onSessionChange, changesApart: true });
+        return ai;
+      }
+      /** The session closed when nothing holds it any more: no AI shown, no tools, and an empty change set without a preview or work. */
+      function dropSession() {
+        const st = ai && ai.state;
+        if (st && !aiShown && !modelTools && !st.changeset.ops.length && !st.preview && !st.busy && !st.previewing && !st.approving && !st.proposing) closeSession();
+      }
+      /** Whether the card Ändringar shows: with the tools, with the AI in a mode that changes, and whenever the change set has steps. */
+      const changesShown = () => !!ai && (!!modelTools || (aiShown && ai.state.mode !== 'ask') || ai.state.changeset.ops.length > 0 || !!ai.state.preview);
+      /** Whether the inspector drawn last has the card Ändringar: a change set that empties or fills draws the inspector again. */
+      let changesIn = false;
+      function onSessionChange() { drawDraft(); if (slots && ai && changesShown() !== changesIn) renderInspector(); }
       /** The panel Jämför versioner, when open. */ let compare = null;
       /** The card Ändringsförslag på servern, for a model fetched from a Dataregium (decision F43 b, step 5). */ let proposals = null;
       /** Whether the BCF issues show: the tier, and for a model from a CDE that server's own tier (platform/tier). */
@@ -65,7 +85,7 @@
         if (handle) { handle.destroy(); handle = null; }
         if (plan) { plan.destroy(); plan = null; }
         if (removeDrag) { removeDrag(); removeDrag = null; }
-        closeModelTools(); if (issues) { issues.destroy(); issues = null; } if (ai) { ai.destroy(); ai = null; } if (compare) { compare.destroy(); compare = null; }
+        closeModelTools(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; }
         if (proposals) { proposals.destroy(); proposals = null; }
         if (unEdit) { unEdit(); unEdit = null; }
         slots = null; host = null; table = null; svgEl = null; barEl = null; planHost = null; navEl = null;
@@ -80,7 +100,7 @@
         slots = target;
         const my = ++seq;
         if (!unEdit) unEdit = editApps.subscribe((id) => { if (slots && ds && (id === ds.id || id === '*')) renderInspector(); });
-        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = { typ: '', vaning: '', lager: '', search: '' }; s.selected = null; s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.plan = ''; closeModelTools(); if (issues) { issues.destroy(); issues = null; } if (ai) { ai.destroy(); ai = null; } if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
+        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = { typ: '', vaning: '', lager: '', search: '' }; s.selected = null; s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.plan = ''; closeModelTools(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
         ds = dataset;
         if (!proposals && !isDxf()) proposals = D.require('ui/bearbeta/proposals-card').create(ctx, ds);
         // Hantera asks for the issues of the model; the panel opens with the view.
@@ -101,13 +121,13 @@
             let later = false;
             D.ensure(['ai'], () => {
               if (!slots || !ds || ds.id !== dataset.id) return;
-              // Steps from Python (dm_changeset) join the change set that is open, and otherwise one in a new panel in Ändra.
+              // Steps from Python (dm_changeset) join the change set that is open, and otherwise a new one, in Ändringar without the AI.
               const steps = Array.isArray(askedAi.steps) ? askedAi.steps : null;
-              if (!(steps && ai)) {
-                if (ai) ai.destroy();
-                ai = D.require('ui/bearbeta/ai-panel').create(ctx, { datasetId: dataset.id, preview: setPreview, bounds: boundsOf, pictures: picturesOf, mode: askedAi.mode || (steps ? 'change' : 'build'), brief: askedAi.brief || '', onChange: drawDraft });
+              if (steps) { session('change').addSteps(steps); dropSession(); } else {
+                closeSession();
+                session(askedAi.mode || 'build', askedAi.brief);
+                aiShown = true;
               }
-              if (steps) ai.addSteps(steps);
               if (later) renderInspector();
             }).catch((err) => ctx.shell.partFailed(err));
             later = true;
@@ -234,24 +254,26 @@
       }
       /** The panel Fråga AI om modellen, in the inspector; the elements of an answer are marked through data/selection. */
       function toggleAi() {
-        if (ai) { closeModelTools(); ai.destroy(); ai = null; renderInspector(); return; }
+        // Closing the AI leaves the tools and the card Ändringar with its steps.
+        if (aiShown) { aiShown = false; dropSession(); renderInspector(); return; }
         // The panel is a group of scripts of its own (src/boot.js), created at once when it is loaded already.
         D.ensure(['ai'], () => {
-          if (ai || !slots || !ds) return;
-          ai = D.require('ui/bearbeta/ai-panel').create(ctx, { datasetId: ds.id, preview: setPreview, bounds: boundsOf, pictures: picturesOf, onChange: drawDraft });
+          if (aiShown || !slots || !ds) return;
+          session('ask');
+          aiShown = true;
           renderInspector();
         }).catch((err) => ctx.shell.partFailed(err));
       }
       /**
-       * Modellera: the modelling tools over the AI panel in the mode Ändra, whose change set takes the steps made with the mouse; closing the
-       * tools leaves the panel and its steps.
+       * Modellera: the modelling tools over the card Ändringar, whose change set takes the steps made with the mouse, without the AI
+       * (F191 a); an AI that shows turns to Ändra. Closing the tools leaves the card and its steps.
        */
       function toggleModelTools() {
-        if (modelTools) { closeModelTools(); renderInspector(); return; }
+        if (modelTools) { closeModelTools(); dropSession(); renderInspector(); return; }
         D.ensure(['ai'], () => {
           if (modelTools || !slots || !ds) return;
-          if (!ai) ai = D.require('ui/bearbeta/ai-panel').create(ctx, { datasetId: ds.id, preview: setPreview, bounds: boundsOf, pictures: picturesOf, mode: 'change', onChange: drawDraft });
-          else if (ai.state && ai.state.mode !== 'change' && ai.state.mode !== 'build') ai.setMode('change');
+          if (ai && ai.state.mode !== 'change' && ai.state.mode !== 'build') ai.setMode('change');
+          session('change');
           modelTools = D.require('ui/bearbeta/model-tools').create({ handle: () => plan || handle, storeys: () => facts().storeys || [], add: (name, args) => (ai ? ai.add(name, args) : { error: t('model.edit.noai') }),
             onStorey: (name) => { if (s.plan && name !== s.plan) showPlan(name); },
             types: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []).filter((op) => op.tool === 'define_type').map((op) => ({ ref: op.ref, kind: op.kind, name: op.name || null, width: op.width || null })) });
@@ -754,7 +776,9 @@
         const selected = s.selected ? await model.element(ds.id, s.selected) : null;
         if (my !== seq || !slots) return;
         if (s.sectionOpen && sectionEl && !isDxf()) parts.unshift(sectionEl);
-        if (ai) parts.unshift(ai.el);
+        changesIn = changesShown();
+        if (changesIn) parts.unshift(ai.changesEl);
+        if (ai && aiShown) parts.unshift(ai.el);
         if (modelTools && !isDxf()) parts.unshift(modelTools.el);
         if (compare) parts.unshift(compare.el);
         if (issues) parts.unshift(issues.el);

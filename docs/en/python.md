@@ -74,7 +74,7 @@ takes its AI tool's arguments by name, for example `cs.create_wall(storey="Plan 
 - An operation that creates something (wall, slab, roof, opening, element, type) returns its ref, `new-1`, `new-2` and so on, by
   which later steps name it. `create_spaces` returns a ref per room.
 - `cs.preview()` hands the steps to the app. The console shows *Preview in Process*, which opens the model and puts the steps in its
-  change set. There they are checked like the AI's steps, previewed in 3D and approved as a recipe step with undo.
+  change set in the panel *Changes*, without the AI. There they are checked like the AI's steps, previewed in 3D and approved as a recipe step with undo.
 - The steps are taken whole or not at all. If one step is not accepted, none of them is put in, and the message says which step and
   why. Correct the code and run it again.
 - A change set holds at most 200 steps.

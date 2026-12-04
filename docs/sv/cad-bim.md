@@ -1109,10 +1109,11 @@ dem. Ett förslag som hel fil, från appen eller från en annan klient, står so
 
 ## Modellera med musen
 
-*Modellera* bredvid *Fråga AI* öppnar panelen *Ändra med AI* med modelleringsverktygen över den. Det som görs med musen blir steg i
-samma ändringsset som AI:ns, med samma verktyg (`create_wall`, `create_slab`, `create_opening`, `transform_elements` och
-`delete_elements`), och förhandsvisas,
-godkänns eller föreslås för servern på samma sätt; ett ändringsset kan blandas av steg gjorda med musen och AI:ns. Ordet är
+*Modellera* bredvid *Fråga AI* öppnar modelleringsverktygen och under dem panelen *Ändringar*, utan AI. Det som görs med musen blir
+steg i samma ändringsset som AI:ns, med samma verktyg (`create_wall`, `create_slab`, `create_opening`, `transform_elements` och
+`delete_elements`), och förhandsvisas, godkänns eller föreslås för servern i *Ändringar* på samma sätt. Öppnar du *Fråga AI* samtidigt
+hamnar AI:ns steg i samma ändringsset, så att det kan blandas av steg gjorda med musen, med Python och av AI:n. Stänger du AI:n eller
+verktygen står stegen kvar i *Ändringar* tills du godkänner eller avvisar dem. Ordet är
 *modellera*, inte rita, eftersom en byggnadsmodell är information lika mycket som geometri.
 
 - **Vägg**: klicka där väggen börjar och där den slutar. Nästa vägg börjar där den förra slutade, och Esc eller *Klar* avslutar

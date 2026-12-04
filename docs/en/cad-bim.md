@@ -1147,10 +1147,11 @@ approved as the others are.
 
 ## Modelling with the mouse
 
-*Model* beside *Ask AI* opens the panel *Change with AI* with the modelling tools above it. What is done with the mouse becomes steps in
-the same change set as the AI's, with the same tools (`create_wall`, `create_slab`, `create_opening`, `transform_elements` and
-`delete_elements`), and is previewed,
-approved or proposed to the server the same way; one change set can mix steps made with the mouse and the AI's. The word is
+*Model* beside *Ask AI* opens the modelling tools and under them the panel *Changes*, without the AI. What is done with the mouse
+becomes steps in the same change set as the AI's, with the same tools (`create_wall`, `create_slab`, `create_opening`,
+`transform_elements` and `delete_elements`), and is previewed, approved or proposed to the server in *Changes* the same way. If you
+open *Ask AI* as well, the AI's steps go into the same change set, so that it can mix steps made with the mouse, with Python and by
+the AI. Closing the AI or the tools leaves the steps in *Changes* until you approve or reject them. The word is
 *model*, not draw, since a building model is information as much as geometry.
 
 - **Wall**: click where the wall starts and where it ends. The next wall starts where the last one ended, and Esc or *Done* ends the

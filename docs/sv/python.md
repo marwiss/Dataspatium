@@ -73,7 +73,7 @@ AI-verktygets argument med namn, till exempel `cs.create_wall(storey="Plan 1", s
 - En operation som skapar något (vägg, bjälklag, tak, öppning, element, typ) returnerar sin referens, `new-1`, `new-2` och så
   vidare, som senare steg pekar ut den med. `create_spaces` returnerar en referens per rum.
 - `cs.preview()` lämnar stegen till appen. I konsolen visas *Förhandsvisa i Bearbeta*, som öppnar modellen och lägger stegen i
-  ändringssetet. Där prövas de som AI:ns steg, förhandsvisas i 3D och godkänns som ett receptsteg med ångra.
+  ändringssetet i panelen *Ändringar*, utan AI. Där prövas de som AI:ns steg, förhandsvisas i 3D och godkänns som ett receptsteg med ångra.
 - Stegen tas emot helt eller inte alls. Om ett steg inte godtas läggs inget av dem in, och meddelandet säger vilket steg och varför.
   Rätta koden och kör den igen.
 - Ett ändringsset rymmer högst 200 steg.

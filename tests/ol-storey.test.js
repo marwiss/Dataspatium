@@ -233,6 +233,18 @@
       const text = steps[0].textContent;
       assert.ok(text.includes('Plan 1') && text.includes('(0, 3)') && text.includes('(4, 3)'), 'from (0, 3) to (4, 3) on Plan 1: ' + text);
       await waitFor(() => view.drafted() === 1, 3000, 'the wall drafted in the plan before the preview');
+      // The step is in the card Ändringar, which needs no AI (F191 a): Fråga AI shows the AI beside it, and closing it leaves the step.
+      assert.ok(!root.querySelector('[data-ai-panel]'), 'Modellera opens without the AI');
+      assert.ok(root.querySelector('[data-changes-panel] [data-ai-changes]'), 'the steps in the card Ändringar');
+      assert.ok(root.querySelector('[data-changes-panel]').textContent.includes(t('changes.title')), 'the card is called Ändringar');
+      root.querySelector('[data-model-ai-toggle]').querySelector('button').click();
+      await waitFor(() => root.querySelector('[data-ai-panel]'), 30000, 'Fråga AI beside the card');
+      assert.equal(root.querySelectorAll('[data-changes-panel]').length, 1, 'one card Ändringar, not one in the AI too');
+      assert.ok(!root.querySelector('[data-ai-panel] [data-ai-changeset]'), 'the change set is not drawn in the AI panel');
+      root.querySelector('[data-model-ai-toggle]').querySelector('button').click();
+      await waitFor(() => !root.querySelector('[data-ai-panel]'), 5000, 'the AI closed');
+      assert.ok(root.querySelector('[data-model-tool="wall"]'), 'the tools stay');
+      assert.equal(root.querySelectorAll('[data-changes-panel] [data-ai-changes] li').length, 1, 'and the step with them');
       // Back to 3D: the plan goes, the 3D view and its buttons come back.
       sel.value = '';
       sel.dispatchEvent(new Event('change'));

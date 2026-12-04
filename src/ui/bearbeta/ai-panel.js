@@ -27,6 +27,8 @@
  * spinning; a change or build that proposed nothing says so, with Fråga igen and Ändra frågan. The model is chosen in the panel, and
  * the providers' dialog (ui/bearbeta/ai-providers) says where each key is and can try it. A picture the AI asked for with
  * render_view or plan_or_section (ai/view-tools) is shown small in its step, and whole on a press, so that the person sees what it saw.
+ * The model view shows the change set apart, as the card Ändringar (`changesApart`, F191 a): the panel is then the session that holds
+ * it, and its AI part shows only when the person asks the AI, so that Modellera, the inspector and Python's steps need no AI.
  */
 (function () {
   'use strict';
@@ -40,8 +42,9 @@
 
       /**
        * @param {any} ctx shell context
-       * @param {{datasetId: string, mode?: string, brief?: string, tileFactory?: Function, onMarked?: Function, preview?: (preview: {bytes?: Uint8Array|null, colors?: Array<{color: string, ids: number[]}>}|null) => any, onApproved?: Function, bounds?: (ids: number[]) => ({min: number[], max: number[]}|null), pictures?: (shots: any[]) => Promise<string[]>, onChange?: (changeset: any) => void}} options
+       * @param {{datasetId: string, mode?: string, brief?: string, tileFactory?: Function, onMarked?: Function, preview?: (preview: {bytes?: Uint8Array|null, colors?: Array<{color: string, ids: number[]}>}|null) => any, onApproved?: Function, bounds?: (ids: number[]) => ({min: number[], max: number[]}|null), pictures?: (shots: any[]) => Promise<string[]>, onChange?: (changeset: any) => void, changesApart?: boolean}} options
        *   onChange: the panel drawn anew, with its change set (the plan view draws the walls not yet previewed)
+       *   changesApart: the change set drawn in `changesEl`, the card Ändringar that the caller shows, instead of in the panel
        */
       function create(ctx, options) {
         const { shell } = ctx;
@@ -51,6 +54,8 @@
           form: { building: '', storeys: '', length: '', width: '', height: '', foundation: '', roof: '', purpose: '', purposeText: '', stage: '' }, detail: 'main', ids: '', idsTitles: {}, nextLabel: 'photo', material: null, uploading: false, opsForm: null, heightsSource: false, factsHeights: false, canPropose: null, projectPolicy: undefined,
           findings: checkTools.create(options.datasetId), none: false, lastQuestion: '' };
         const el = h('div', { class: 'dm-card dm-stack-sm', 'data-ai-panel': '' });
+        // The card Ändringar (F191 a): the change set apart from the AI, when the caller shows it as a card of its own.
+        const changesEl = h('div', { class: 'dm-card dm-stack-sm', 'data-changes-panel': '' });
         let abort = null;
         // What the run does now, and the question brought forward once when it comes (B-83).
         const run = aiRun.create({ onChange: () => render() });
@@ -59,7 +64,9 @@
         // Where the chosen provider's key is (session, stored, locked, missing), kept up to date (B-83).
         const keys = aiProviders.keyWatch(() => provider(), () => render());
         const log = (msg, kind) => { if (shell && shell.log) shell.log(msg, kind || 'ok'); };
-        const fail = (err) => { s.error = String((err && err.message) || err); log(`AI: ${s.error}`, 'error'); };
+        const fail = (err, at) => { s.error = String((err && err.message) || err); s.errorAt = at || 'ai'; log(`AI: ${s.error}`, 'error'); };
+        /** A failure of the change set (preview, approval, proposal): shown in the card Ändringar when that stands apart. */
+        const failChange = (err) => fail(err, 'changes');
         const changing = () => s.mode === 'change' || s.mode === 'build' || s.mode === 'check';
         const building = () => s.mode === 'build';
         const checking = () => s.mode === 'check';
@@ -70,7 +77,7 @@
         // between the panel's drawings, so that an open map is not drawn again.
         const site = siteMap.create(ctx, { tileFactory: options.tileFactory });
         // The proposal on the server once it is sent: its trial, approval and collisions (shared with Dela's Till CDE).
-        const flow = changeProposal.create({ state: s, log, fail, render: () => render(), busy: () => s.busy });
+        const flow = changeProposal.create({ state: s, log, fail: failChange, render: () => render(), busy: () => s.busy });
 
         async function load() {
           // The providers are set last, so that a panel with its providers is one whose lists are all in place.
@@ -396,7 +403,7 @@
             s.preview = { report: out.report || {}, bytes: out.bytes, server: null };
             if (options.preview) await options.preview({ bytes: out.bytes, colors: colorsOf(out.report) });
             await precheckOf(out.bytes);
-          } catch (err) { fail(err); }
+          } catch (err) { failChange(err); }
           s.previewing = false; render();
         }
         /** The server's precheck of the candidate, for a model fetched from a Dataregium the user is signed in to; its failure is a line, not an error. */
@@ -449,9 +456,9 @@
           if (s.proposing || s.busy || !proposal || !cde) return;
           const withOps = !!s.opsForm && s.changeset.ops.length > 0;
           const whole = asFile(proposal);
-          if (!proposal.changes.length && !withOps && !whole) { fail(new Error(t('ai.change.propose.none'))); render(); return; }
+          if (!proposal.changes.length && !withOps && !whole) { failChange(new Error(t('ai.change.propose.none'))); render(); return; }
           const connector = await connectors.get(cde.connectorId);
-          if (!connector) { fail(new Error(t('cde.err.noconnector', { host: cde.host }))); render(); return; }
+          if (!connector) { failChange(new Error(t('cde.err.noconnector', { host: cde.host }))); render(); return; }
           const project = cde.projectName || cde.projectId;
           const last = s.exchanges.length ? s.exchanges[s.exchanges.length - 1].question : '';
           const defaults = { project, title: (last || t('ai.change.title')).replace(/\s+/g, ' ').slice(0, 120), description: s.changeset.ops.map((op) => writeTools.describe(op)).join('\n') + '\n\n' + proposalText(proposal) };
@@ -461,14 +468,14 @@
           // What leaves the app goes through the review (CLAUDE.md): new values that look like personal data are kept or struck.
           const reviewed = await review.changeSet(ctx, { changes: proposal.changes, server: connector.name, project });
           if (!reviewed) return;
-          if (!reviewed.changes.length && !withOps) { fail(new Error(t('cde.propose.none.left'))); render(); return; }
+          if (!reviewed.changes.length && !withOps) { failChange(new Error(t('cde.propose.none.left'))); render(); return; }
           if (reviewed.dropped) log(t('cde.propose.dropped', { n: i18n.formatNumber(reviewed.dropped) }), 'info');
           s.proposing = true; s.error = ''; render();
           try {
             const p = provider();
             await flow.send(connector, { title: values.title || defaults.title, description: values.description || defaults.description, changes: reviewed.changes,
               aiModel: p ? p.model : null, toolCall: s.changeset.ops.map((op) => op.tool).join(',') || null, ops: withOps ? await guidOps(writeTools.toWheel(s.changeset)) : undefined });
-          } catch (err) { fail(err); if (err && err.status === 403) s.error = t('ai.change.propose.role'); }
+          } catch (err) { failChange(err); if (err && err.status === 403) s.error = t('ai.change.propose.role'); }
           s.proposing = false; render();
         }
         /**
@@ -492,7 +499,7 @@
             const p = provider();
             await flow.sendFile(connector, { title: values.title || defaults.title, description: values.description || defaults.description, bytes, fileName: name,
               aiModel: p ? p.model : null, toolCall: s.changeset.ops.map((op) => op.tool).join(',') || null });
-          } catch (err) { fail(err); if (err && err.status === 403) s.error = t('ai.change.propose.role'); }
+          } catch (err) { failChange(err); if (err && err.status === 403) s.error = t('ai.change.propose.role'); }
           s.proposing = false; render();
         }
         /** The operations with the model's GlobalIds for its STEP ids, read from the dataset's own table (decision F34 a at Dataregium). */
@@ -534,7 +541,7 @@
             const msg = t('ai.change.approved', { created: i18n.formatNumber((report.created || []).length), changed: i18n.formatNumber((report.changed || []).length), deleted: i18n.formatNumber((report.deleted || []).length) });
             log(msg, 'ok'); overlays.toast.show(msg, { kind: 'ok', timeout: 8000 });
             if (options.onApproved) options.onApproved(result);
-          } catch (err) { fail(err); }
+          } catch (err) { failChange(err); }
           s.approving = false; render();
         }
         async function rejectNow() {
@@ -569,8 +576,11 @@
           const finding = (f) => h('li', { class: f.kind === 'rule' && f.level !== 'error' ? 'dm-xs dm-help' : 'dm-xs', 'data-ai-rule': f.rule || null, text: `${f.rule ? f.rule + ' · ' : ''}${f.ifc_class || ''}${f.id ? ' #' + f.id : ''}${f.attribute ? ' ' + f.attribute : ''}: ${f.message || ''}` });
           const ruleWarnings = report && report.rules ? Number(report.rules.warnings) || 0 : 0;
           const ids = report && report.ids;
+          const apart = !!options.changesApart;
           return h('div', { class: 'dm-stack-sm', 'data-ai-changeset': '' },
-            h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow', text: t('ai.change.title') }), h('span', { class: 'dm-help dm-xs', 'data-ai-change-count': '', text: t('ai.change.steps', { n: i18n.formatNumber(cs.ops.length) }) })),
+            h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow', text: t(apart ? 'changes.title' : 'ai.change.title') }), h('span', { class: 'dm-help dm-xs', 'data-ai-change-count': '', text: t('ai.change.steps', { n: i18n.formatNumber(cs.ops.length) }) })),
+            apart ? h('p', { class: 'dm-help dm-xs', text: t('changes.hint') }) : null,
+            apart && s.error && s.errorAt === 'changes' ? h('p', { class: 'dm-error', 'data-changes-error': '', text: s.error }) : null,
             cs.ops.length ? h('ol', { class: 'dm-list dm-xs', 'data-ai-changes': '' }, cs.ops.map((op) => h('li', { class: op.tool === 'delete_elements' ? 'dm-small dm-error' : 'dm-small', text: writeTools.describe(op) }))) : h('p', { class: 'dm-help dm-xs', text: t('ai.change.empty') }),
             report ? h('div', { class: 'dm-stack-sm', 'data-ai-report': '' },
               h('p', { class: 'dm-small', text: t('ai.change.report', { created: i18n.formatNumber((report.created || []).length), changed: i18n.formatNumber((report.changed || []).length), deleted: i18n.formatNumber((report.deleted || []).length) }) }),
@@ -617,15 +627,16 @@
               s.busy ? basic.button({ label: t('common.cancel'), size: 'sm', title: t('ai.run.cancel.hint'), 'data-ai-cancel': '', onClick: cancel }) : null,
               s.elements.length && !s.busy ? basic.button({ label: t('ai.mark', { n: i18n.formatNumber(s.elements.length) }), icon: 'list-checks', size: 'sm', 'data-ai-mark': '', onClick: mark }) : null),
             run.view(),
-            s.error ? h('p', { class: 'dm-error', 'data-ai-error': '', text: s.error }) : null,
+            s.error && !(options.changesApart && s.errorAt === 'changes') ? h('p', { class: 'dm-error', 'data-ai-error': '', text: s.error }) : null,
             s.answer && s.none && !s.busy ? aiRun.noChanges({ answer: s.answer, onAgain: askAgain, onRefine: refineQuestion }) : null,
             s.answer && !(s.none && !s.busy) ? h('div', { class: 'dm-stack-sm', 'data-ai-answer': '' }, s.answer.split(/\n{2,}/).map((para) => h('p', { class: 'dm-small', text: para }))) : null,
             checking() ? check.view() : null,
             stepsEl,
-            changing() ? renderChanges() : null,
+            changing() && !options.changesApart ? renderChanges() : null,
             s.usage ? h('p', { class: 'dm-help dm-xs', 'data-ai-usage': '', text: t('ai.usage', { input: i18n.formatNumber(s.usage.input), output: i18n.formatNumber(s.usage.output) }) }) : null,
             s.exchanges.length > 1 ? h('p', { class: 'dm-help dm-xs', text: t('ai.history', { n: String(s.exchanges.length) }) }) : null);
           renderSteps();
+          if (options.changesApart) replace(changesEl, renderChanges());
           const asked = s.questionBox ? s.questionBox.q : null;
           if (asked && asked !== shownQuestion) aiRun.reveal(el);
           shownQuestion = asked;
@@ -648,7 +659,7 @@
             added++;
           }
           if (refused) { s.changeset.ops.length = held; s.changeset.refs = offset; added = 0; }
-          if (added) dropPreview().catch((err) => fail(err));
+          if (added) dropPreview().catch((err) => failChange(err));
           s.mode = 'change';
           log(refused ? t('ai.steps.refused', { n: i18n.formatNumber(steps.length), step: String(refused.step), tool: refused.tool, error: refused.error }) : t('ai.steps.added', { n: i18n.formatNumber(added) }), refused ? 'error' : 'ok');
           render();
@@ -656,9 +667,9 @@
         }
         function destroy() { unsubscribe(); keys.destroy(); cancel(); run.stop(); site.destroy(); if (s.preview && options.preview) { s.preview = null; Promise.resolve(options.preview(null)).catch(() => {}); } }
         load().then(render);
-        return { el, destroy, state: s, run, check, site, ask: (question) => { s.question = question; return askNow(); }, attach: (list) => { s.attachments = s.attachments.concat(list || []); render(); }, addFacts, mark, load, preview: previewNow, approve: approveNow, reject: rejectNow, propose: proposeNow, approveOnServer: flow.approve, resolveConflicts: flow.resolve, setMode: (m) => { s.mode = MODES.includes(m) ? m : 'ask'; render(); },
+        return { el, changesEl, destroy, state: s, run, check, site, ask: (question) => { s.question = question; return askNow(); }, attach: (list) => { s.attachments = s.attachments.concat(list || []); render(); }, addFacts, mark, load, preview: previewNow, approve: approveNow, reject: rejectNow, propose: proposeNow, approveOnServer: flow.approve, resolveConflicts: flow.resolve, setMode: (m) => { s.mode = MODES.includes(m) ? m : 'ask'; render(); },
           /** A step made by hand (ui/bearbeta/model-tools) in the same change set as the AI's: write-tools' result, and the preview dropped. */
-          add: (name, args) => { const out = writeTools.call(s.changeset, name, args); if (!out.error) dropPreview().catch((err) => fail(err)); render(); return out; },
+          add: (name, args) => { const out = writeTools.call(s.changeset, name, args); if (!out.error) dropPreview().catch((err) => failChange(err)); render(); return out; },
           addSteps };
       }
 
