@@ -15,6 +15,8 @@
     const DIRS = [45, 135, 315, 225, 90, 270, 0, 180].map((d) => (d * Math.PI) / 180);
     /** The share of the smaller of two labels that may lie under the other (B-97). */
     const TOL = 0.35;
+    /** The shortest leader line, in CSS px from the area's pole to the box. */
+    const LEADER_MIN = 14;
 
     /** Whether segment a–b crosses the open box. */
     function segmentHitsBox(ax, ay, bx, by, x0, y0, x1, y1) {
@@ -104,10 +106,15 @@
             if (boxInside(b, c.px) && free(b)) { put(c, b, null); inside++; done = true; break; }
           }
         }
-        for (let r = 6; !done && r <= maxDist; r += 8) {
+        // Out of the area the block stands in a box (viz/plan-symbols drawBlock framed) with room around it, and its leader line is
+        // long enough to be seen (LEADER_MIN), so that it is read as pointing at its area, not as lying in the one beneath it.
+        const boxed = { w: c.w + 2 * symbols.FRAME_PAD, h: c.h + 2 * symbols.FRAME_PAD };
+        for (let r = LEADER_MIN; !done && r <= Math.max(maxDist, LEADER_MIN); r += 8) {
           for (const a of DIRS) {
             const ux = Math.cos(a); const uy = -Math.sin(a);
-            const b = boxAt(c, c.anchor[0] + ux * (r + c.w / 2), c.anchor[1] + uy * (r + c.h / 2));
+            // The box's nearest corner or side r from the pole, also on a diagonal, so that the leader line is at least r long.
+            const sx = Math.abs(ux) < 1e-9 ? 0 : Math.sign(ux); const sy = Math.abs(uy) < 1e-9 ? 0 : Math.sign(uy);
+            const b = boxAt(boxed, c.anchor[0] + ux * r + sx * boxed.w / 2, c.anchor[1] + uy * r + sy * boxed.h / 2);
             if (!free(b)) continue;
             const nx = Math.max(b.x0, Math.min(c.anchor[0], b.x1)); const ny = Math.max(b.y0, Math.min(c.anchor[1], b.y1));
             put(c, b, [[c.anchor[0], c.anchor[1]], [nx, ny]]);

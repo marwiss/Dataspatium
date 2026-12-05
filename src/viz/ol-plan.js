@@ -166,7 +166,7 @@
       }
       /** The boundary line types, each drawn by its own function from viz/plan-symbols (the list of provisions draws with it). */
       const lineStyle = (type) => cached('line:' + type, () => new ol.style.Style({ renderer: (coords, st) => symbols.LINE[type].draw(st.context, /** @type {any} */ (coords), st.pixelRatio) }));
-      const blockStyle = (block) => cached('block:' + JSON.stringify(block), () => new ol.style.Style({ renderer: (c, st) => symbols.drawBlock(st.context, /** @type {any} */ (c)[0], /** @type {any} */ (c)[1], st.pixelRatio, block, -(st.rotation || 0)) }));
+      const blockStyle = (block, framed) => cached('block:' + Boolean(framed) + JSON.stringify(block), () => new ol.style.Style({ renderer: (c, st) => symbols.drawBlock(st.context, /** @type {any} */ (c)[0], /** @type {any} */ (c)[1], st.pixelRatio, block, -(st.rotation || 0), Boolean(framed)) }));
       const leaderStyle = cached('leader', () => new ol.style.Style({ renderer: (coords, st) => symbols.drawLeader(st.context, /** @type {any} */ (coords), st.pixelRatio) }));
       const pickStyle = new ol.style.Style({ stroke: new ol.style.Stroke({ color: tk.error, width: 4 }), image: new ol.style.Circle({ radius: 8, stroke: new ol.style.Stroke({ color: tk.error, width: 3 }), fill: clear }) });
       const markStyle = new ol.style.Style({ stroke: new ol.style.Stroke({ color: tk.accent, width: 4 }), fill: new ol.style.Fill({ color: rgba(tk.accent, 0.15) }), image: new ol.style.Circle({ radius: 9, stroke: new ol.style.Stroke({ color: tk.accent, width: 4 }), fill: new ol.style.Fill({ color: rgba(tk.accent, 0.2) }) }) });
@@ -178,7 +178,7 @@
       // the other datasets' features above it (`nextZ`), then the marks, the choice, the designations and the shapes.
       const areaLayer = new Kind({ className: 'dm-ol-areas', source: areaSource, style: areaStyle, zIndex: FEATURES_Z });
       const lineLayer = new Kind({ className: 'dm-ol-lines', source: lineSource, style: (f) => lineStyle(f.get('type')), zIndex: FEATURES_Z + 1 });
-      const labelLayer = new ol.layer.Vector({ className: 'dm-ol-labels', source: labelSource, declutter: false, style: (f) => (f.get('leader') ? leaderStyle : blockStyle(f.get('block'))), zIndex: TOP_Z + 2 });
+      const labelLayer = new ol.layer.Vector({ className: 'dm-ol-labels', source: labelSource, declutter: false, style: (f) => (f.get('leader') ? leaderStyle : blockStyle(f.get('block'), f.get('framed'))), zIndex: TOP_Z + 2 });
       const pickLayer = new ol.layer.Vector({ className: 'dm-ol-picked', source: pickSource, style: pickStyle, zIndex: TOP_Z + 1 });
       const markLayer = new ol.layer.Vector({ className: 'dm-ol-marked', source: markSource, style: markStyle, zIndex: TOP_Z });
       const shapeLayer = new ol.layer.Vector({ className: 'dm-ol-shapes', source: shapeSource, zIndex: TOP_Z + 3 });
@@ -238,7 +238,7 @@
           const cands = placer.candidates(near, toPx, box);
           res = placer.place(cands, box);
           if (res.ok) for (const p of res.placed) {
-            feats.push(new ol.Feature({ geometry: new ol.geom.Point(map.getCoordinateFromPixel([(p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2])), block: p.c.block }));
+            feats.push(new ol.Feature({ geometry: new ol.geom.Point(map.getCoordinateFromPixel([(p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2])), block: p.c.block, framed: Boolean(p.leader) }));
             if (p.leader) feats.push(new ol.Feature({ geometry: new ol.geom.LineString(p.leader.map((q) => map.getCoordinateFromPixel(q))), leader: true }));
           }
           message.hidden = res.ok || !cands.length;

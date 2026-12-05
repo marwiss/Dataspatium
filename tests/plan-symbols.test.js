@@ -207,6 +207,16 @@
     const narrow = [{ id: 'u', ids: ['u'], block: { rows: ['u₁'] }, rings: sq(50, 0, 52, 100), anchor: [51, 50], area: 200, box: [50, 0, 52, 100] }];
     const res = labels.place(labels.candidates(narrow, (c) => [c[0] * 3, 300 - c[1] * 3], { w: 300, h: 300 }), { w: 300, h: 300 });
     assert.ok(res.ok && res.leaders === 1 && res.placed[0].leader, 'a leader line');
+    // Long enough to be seen, and the block in its box, so that it is read as pointing at the strip, not lying where it stands.
+    const [from, to] = res.placed[0].leader;
+    assert.ok(Math.hypot(to[0] - from[0], to[1] - from[1]) >= 13, 'the leader line is at least about 14 px: ' + JSON.stringify(res.placed[0].leader));
+    const drawn = [];
+    const rec = new Proxy({}, { get: (_t, k) => (k === 'canvas' ? null : (...a) => { drawn.push(String(k)); return a; }), set: () => true });
+    symbols.drawBlock(/** @type {any} */ (rec), 50, 50, 1, { rows: ['u₁'] }, 0, true);
+    assert.ok(drawn.includes('strokeRect') && drawn.includes('fillRect'), 'a block on a leader line is drawn in a box: ' + drawn.join(','));
+    drawn.length = 0;
+    symbols.drawBlock(/** @type {any} */ (rec), 50, 50, 1, { rows: ['u₁'] });
+    assert.ok(!drawn.includes('strokeRect'), 'a block in its area is not');
     // B-97: a step further out than before they still show, overlapping a little (A− makes them smaller).
     // At the map's size 1, whatever another test or A+ left it at: the layout and the placing must agree on it.
     const keptScale = symbols.getTextScale(); symbols.setTextScale(1);

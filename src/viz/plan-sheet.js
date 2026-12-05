@@ -261,7 +261,7 @@
       const at = (x, y) => [frame.x + x * PT, frame.y + y * PT];
       if (res.ok) {
         for (const p of res.placed) if (p.leader) symbols.drawLeader(ctx, p.leader.map((q) => at(q[0], q[1])), PT);
-        for (const p of res.placed) { const c = at((p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2); symbols.drawBlock(ctx, c[0], c[1], PT, p.c.block); }
+        for (const p of res.placed) { const c = at((p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2); symbols.drawBlock(ctx, c[0], c[1], PT, p.c.block, 0, Boolean(p.leader)); }
       } else {
         how = 'anchored';
         for (const c of cands) { const q = at(c.anchor[0], c.anchor[1]); symbols.drawBlock(ctx, q[0], q[1], PT, c.block); }

@@ -240,17 +240,28 @@
       ctx.fillStyle = paper(); ctx.fill(); ctx.lineWidth = 1 * p; ctx.strokeStyle = ink(); ctx.setLineDash([]); ctx.stroke();
       ctx.fillStyle = ink(); ctx.fillText(text, x, y);
     }
+    /** The room between a framed block's text and its box, in CSS px. */
+    const FRAME_PAD = 2;
     /**
      * Draw a block centred at x, y (device px) with pixel ratio p. `angle` turns it on the canvas: OpenLayers draws a vector layer
      * unrotated and turns its canvas with CSS by the view's rotation, so a style renderer passes -rotation to keep it upright (LD-104).
+     * `framed` draws it in a box, for a block on a leader line.
      * @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y @param {number} p @param {any} block @param {number} [angle]
+     * @param {boolean} [framed]
      */
-    function drawBlock(ctx, x, y, p, block, angle = 0) {
+    function drawBlock(ctx, x, y, p, block, angle = 0, framed = false) {
       const l = layout(block);
       const family = font();
       ctx.save();
       if (angle) { ctx.translate(x, y); ctx.rotate(angle); x = 0; y = 0; }
       const top = y - (l.h / 2) * p;
+      // A block moved out of its area with a leader line stands in a box (a "ruta"), as on a paper plan map, so that it is read as
+      // pointing at that area and not as lying in the one it stands on.
+      if (framed) {
+        const fw = (l.w + 2 * FRAME_PAD) * p; const fh = (l.h + 2 * FRAME_PAD) * p;
+        ctx.setLineDash([]); ctx.fillStyle = haloColour(); ctx.fillRect(x - fw / 2, y - fh / 2, fw, fh);
+        ctx.lineWidth = 0.8 * p; ctx.strokeStyle = ink(); ctx.strokeRect(x - fw / 2, y - fh / 2, fw, fh);
+      }
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       for (const it of l.items) {
         const cy = top + it.y * p;
@@ -344,6 +355,6 @@
     /** A symbol line's or point's swatch. @param {string} id @param {string} [text] */
     const symbolSwatch = (id, text) => swatchCanvas({ kind: 'symbol', symbol: id, height: text });
 
-    return { ready, onPaper, INK, HALO, PAPER, ink, haloColour, paper, SPEC, SIZE_BIG, SIZE_ROW, along, LINE_TYPES, LINE, PATTERNS, pattern, SYMBOLS, PLAIN_LINE, TEXT_STEPS, setTextScale, stepTextScale, getTextScale, layout, drawBlock, drawLeader, swatch, swatchOf, paintSwatch, swatchCanvas, lineSwatch, useSwatch, patternSwatch, blockSwatch, symbolSwatch };
+    return { FRAME_PAD, ready, onPaper, INK, HALO, PAPER, ink, haloColour, paper, SPEC, SIZE_BIG, SIZE_ROW, along, LINE_TYPES, LINE, PATTERNS, pattern, SYMBOLS, PLAIN_LINE, TEXT_STEPS, setTextScale, stepTextScale, getTextScale, layout, drawBlock, drawLeader, swatch, swatchOf, paintSwatch, swatchCanvas, lineSwatch, useSwatch, patternSwatch, blockSwatch, symbolSwatch };
   });
 })();

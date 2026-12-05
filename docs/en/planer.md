@@ -118,7 +118,10 @@ Visualisera, the exports as SVG, PNG and PDF, published pages and the QGIS style
 The designations stand as on a paper plan map. The use stands large in the middle of the area, with the property designations in rows
 under it and the height in a rhombus. Indices are written below the line (e₁, GATA₁). A detailed plan is legally binding, so either
 every designation in view is shown or none. The app first tries to place each designation inside its area. If it does not fit, it is
-moved a short way out with a leader line to the area, and a little overlap is tolerated as long as the text can be read. If any
+moved a short way out with a leader line to the area, and a little overlap is tolerated as long as the text can be read. A
+designation outside its area stands in a box, and the leader line ends in a dot inside the area, as on a paper plan map; so u₁ by a
+narrow land reservation is read as pointing at the reservation, not as holding in the area it stands on. The same goes for the
+sheet as PDF and SVG. If any
 designation does not fit, none is shown, and the map says *Zoom in to see the plan's designations*. A provision that holds in the
 whole plan area has no designation on the map. A comprehensive plan's labels show one by one where they fit. The designations
 keep their size on the screen when you zoom; **A−** and **A+** in the bar under the map (the keys < and >) make them a step smaller

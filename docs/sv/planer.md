@@ -114,7 +114,9 @@ publicerade sidor och QGIS-stilarna har alltid papperets ljusa färger.
 Beteckningarna står som på en analog plankarta. Användningen står stort mitt i ytan, med egenskapernas beteckningar i rader under och
 höjden i en romb. Index skrivs nedsänkta (e₁, GATA₁). En detaljplan är juridiskt bindande, så antingen visas alla beteckningar som
 syns i kartan eller inga. Appen försöker först placera varje beteckning inuti sin yta. Går det inte flyttas den en bit utanför med en
-hänvisningslinje till ytan, och lite överlappning tolereras så länge texten går att läsa. Får någon beteckning inte plats visas inga,
+hänvisningslinje till ytan, och lite överlappning tolereras så länge texten går att läsa. En beteckning utanför sin yta står i en
+ruta, och hänvisningslinjen slutar i en punkt inne i ytan, som på en analog plankarta; så läses till exempel u₁ vid ett smalt
+markreservat som att den pekar på reservatet och inte gäller ytan den står på. Det gäller också kartbladet som PDF och SVG. Får någon beteckning inte plats visas inga,
 och kartan säger *Zooma in för att se planens beteckningar*. En bestämmelse som gäller hela planområdet har ingen beteckning på
 kartan. En översiktsplans etiketter visas var för sig där de får plats. Beteckningarna behåller sin storlek på skärmen när du zoomar;
 **A−** och **A+** i raden under kartan (tangenterna < och >) gör dem ett steg mindre eller större, och storleken gäller sedan i
