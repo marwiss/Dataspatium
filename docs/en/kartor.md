@@ -145,7 +145,7 @@ Mercator, so the tile set shown is WebMercatorQuad or another one with the same 
 `/tileMatrixSets`). Tiles are fetched at the zoom levels the service has and enlarged beyond them. Image tiles (PNG, JPEG,
 WebP) are shown; vector tiles (Mapbox Vector Tiles) and tile sets in other coordinate systems, such as SWEREF 99 TM, are
 listed but cannot be shown, and the dialog says why. The service's attribution is filled in and shown in the map's corner
-as plain text. Services that need a login or a key are not supported yet. On a plan shown in its own system the background
+as plain text. A service that needs a login gets it with *Login* (see [Logins to map services](#logins-to-map-services)). On a plan shown in its own system the background
 can only come from a WMS service.
 
 **WMTS** (Web Map Tile Service, for example the map tiles of Lantmäteriet, Kartverket and GeoServer) is read in the same
@@ -243,6 +243,23 @@ in Process, in the map views in Visualise, on the plan map and under the place o
   ordered in Geotorget. The token goes only to `dl1.lantmateriet.se`, and the Geotorget login works as for the orthophoto.
 - The attribution in the map's corner is "Topografisk webbkarta © Lantmäteriet (year), processed for the map (CC BY 4.0)". The map
   cannot be kept as a raster; only the orthophoto can.
+
+## Logins to map services
+
+A WMS, WMTS or tile service that requires a login, such as Lantmäteriet's cache service for those with an agreement or a
+municipality's own service, gets its login with the button **Login** beside the service's address: at the WMS service and the
+own map server in the map view's settings, and in the plan map's WMS dialog. Choose **User name and password (Basic)** or **Token
+(Bearer)**, then *Use in this session* or *Save encrypted* with the same passphrase as the app's other keys. *Forget the login*
+removes it.
+
+- The login belongs to one host, such as `maps.example.se`, and is sent only there: only over https (http only to your own
+  computer), never on when the service points to another address, and never in an address. It is never stored in plain text and
+  never goes along when a map, a package or a workspace is shared.
+- The map pictures from such a host are fetched with the login and shown from the browser's memory, and the service's list of
+  layers (*Read layers*, WMTS and OGC API – Tiles) is read the same way. The consent for background maps applies as before.
+- The service must allow logins from browsers (CORS that lets the Authorization header through). If it does not, the map shows no
+  pictures from it.
+- If the service answers that the login is missing or not accepted, the app says so once per map, with the button *Login*.
 
 ## Geo tools in Analyse
 

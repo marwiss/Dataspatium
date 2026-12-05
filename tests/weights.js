@@ -80,6 +80,7 @@
     'orthophoto.test.js': 0.4,
     'orthophoto-cog.test.js': 1.1,
     'topo-map.test.js': 1,
+    'map-logins.test.js': 1,
     'raster.test.js': 2.4,
     'raster-map.test.js': 1.5,
     'geodata.test.js': 2.0,

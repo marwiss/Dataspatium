@@ -143,7 +143,7 @@ rutuppsättning. Kartan ritas i Web Mercator, så den rutuppsättning som visas 
 rutnät (appen läser definitionen under `/tileMatrixSets`). Rutorna hämtas på de zoomnivåer tjänsten har och förstoras
 därutöver. Bildrutor (PNG, JPEG, WebP) visas; vektorrutor (Mapbox Vector Tiles) och rutuppsättningar i andra
 koordinatsystem, till exempel SWEREF 99 TM, listas men kan inte visas, och dialogen säger varför. Tjänstens källtext fylls
-i och visas i kartans hörn som ren text. Tjänster som kräver inloggning eller nyckel stöds inte än. I en plan som visas i
+i och visas i kartans hörn som ren text. En tjänst som kräver inloggning får den med *Inloggning* (se [Inloggning till karttjänster](#inloggning-till-karttjänster)). I en plan som visas i
 sitt eget system kan bakgrunden bara komma från en WMS-tjänst.
 
 **WMTS** (Web Map Tile Service, till exempel Lantmäteriets, Kartverkets och GeoServers kartrutor) läses i samma dialog: ange
@@ -237,6 +237,23 @@ Bearbeta, i kartvyerna i Visualisera, på plankartan och under platsen för en n
   i Geotorget. Token skickas bara till `dl1.lantmateriet.se`, och Geotorget-inloggningen fungerar på samma sätt som för ortofotot.
 - Källangivelsen i kartans hörn är "Topografisk webbkarta © Lantmäteriet (år), bearbetad för kartan (CC BY 4.0)". Kartan kan inte
   sparas som raster; det gör bara ortofotot.
+
+## Inloggning till karttjänster
+
+En WMS-, WMTS- eller kartrutetjänst som kräver inloggning, till exempel Lantmäteriets cachetjänst för den som har avtal eller en
+kommuns egen tjänst, får sin inloggning med knappen **Inloggning** bredvid tjänstens adress: vid WMS-tjänsten och den egna
+kartservern i kartvyns inställningar och i plankartans dialog för WMS. Välj **Användarnamn och lösenord (Basic)** eller **Token
+(Bearer)**, och sedan *Använd i den här sessionen* eller *Spara krypterat* med samma lösenfras som appens andra nycklar. *Glöm
+inloggningen* tar bort den.
+
+- Inloggningen hör till en värd, till exempel `maps.example.se`, och skickas bara dit: bara över https (http bara till den egna
+  datorn), aldrig vidare när tjänsten hänvisar till en annan adress och aldrig i en adress. Den lagras aldrig i klartext och följer
+  aldrig med när en karta, ett paket eller en arbetsyta delas.
+- Kartbilderna från en sådan värd hämtas med inloggningen och visas ur webbläsarens minne, och tjänstens lagerlista (*Läs lager*,
+  WMTS och OGC API – Tiles) läses på samma sätt. Samtycket till bakgrundskartor gäller som förut.
+- Tjänsten måste tillåta inloggning från webbläsare (CORS som släpper igenom rubriken Authorization). Gör den inte det visar kartan
+  inga bilder från den.
+- Svarar tjänsten att inloggningen saknas eller inte godtas säger appen det en gång per karta, med knappen *Inloggning*.
 
 ## Geoverktyg i Analysera
 

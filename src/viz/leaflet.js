@@ -17,7 +17,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/leaflet', ['viz/theme', 'viz/export', 'viz/data', 'data/datasets', 'data/geo', 'data/boundaries', 'platform/consent', 'viz/orthophotos', 'platform/tier', 'data/dataset-files'], (theme, vizExport, vizData, datasets, geo, boundaries, consent, orthophotos, tier, dsFiles) => {
+  D.define('viz/leaflet', ['viz/theme', 'viz/export', 'viz/data', 'data/datasets', 'data/geo', 'data/boundaries', 'platform/consent', 'viz/orthophotos', 'platform/tier', 'data/dataset-files', 'api/map-logins'], (theme, vizExport, vizData, datasets, geo, boundaries, consent, orthophotos, tier, dsFiles, logins) => {
     const BASEMAPS = ['none', 'osm', 'custom', 'wms', 'tiles'];
     const WMS_DEFAULTS = { url: '', layers: '', format: 'image/png', transparent: false, attribution: '', version: '1.3.0' };
     const OSM = { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attributionKey: 'map.attribution.osm', maxZoom: 19 };
@@ -510,7 +510,9 @@
       const base = wmsUrl(url);
       if (!/^(https?|dataspatium-asset):\/\//i.test(base)) throw new Error(D.t('families.err.url', { field: D.t('map.wms.url') }));
       await consent.require('basemaps', { host: hostOf(base), url: base, perHost: !!options.perHost });
-      const res = await globalThis.fetch(base + (base.includes('?') ? '&' : '?') + 'service=WMS&request=GetCapabilities', { headers: { Accept: 'application/xml, text/xml, */*;q=0.5' } });
+      // A host with a login (api/map-logins) gets it, only over https and never across a redirect.
+      const res = await logins.fetchWith(base + (base.includes('?') ? '&' : '?') + 'service=WMS&request=GetCapabilities', { headers: { Accept: 'application/xml, text/xml, */*;q=0.5' } });
+      if ((res.status === 401 || res.status === 403) && logins.hostOf(base)) throw Object.assign(new Error(D.t(logins.get(logins.hostOf(base)) ? 'map.login.refused' : 'map.login.needed', { host: logins.hostOf(base) })), { host: logins.hostOf(base), login: true });
       if (!res.ok) throw new Error(D.t('geodata.err.http', { status: res.status }));
       const doc = new DOMParser().parseFromString(await res.text(), 'application/xml');
       if (doc.getElementsByTagName('parsererror').length) throw new Error(D.t('import.err.notxml'));

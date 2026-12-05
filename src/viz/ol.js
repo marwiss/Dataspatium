@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/ol', ['data/geo', 'viz/leaflet'], (geo, leaflet) => {
+  D.define('viz/ol', ['data/geo', 'viz/leaflet', 'api/map-logins'], (geo, leaflet, logins) => {
     const VENDOR = 'vendor/ol/ol.js';
     /** The grids' extents: Lantmäteriet's tile grid for SWEREF 99 TM, the local zones' usual extents, the Nordic grids'. */
     const EXTENTS = { 3006: [-1200000, 4700000, 2600000, 8500000], 3067: [-548576, 6291456, 1548576, 8388608], 3057: [0, 0, 1000000, 1000000] };
@@ -70,7 +70,8 @@
     /**
      * A factory for viz/leaflet's background layers that makes OpenLayers layers in a projection: a WMS as one image per view
      * (in a grid of its own with WMS 1.1.1, x before y, as the Leaflet maps ask), tiles from a template in Web Mercator, or in the
-     * app's tile grid for a projected grid (as viz/leaflet's gridCrs). Attributions are viz/leaflet's escaped HTML.
+     * app's tile grid for a projected grid (as viz/leaflet's gridCrs). Attributions are viz/leaflet's escaped HTML. A host with a
+     * login (api/map-logins, PLAN 27 b) gets its pictures fetched with it; the others load as OpenLayers loads them.
      * @param {any} proj the view's projection @param {boolean} grid whether it is a grid of its own (not Web Mercator)
      * @param {string} [crossOrigin] 'anonymous' for a picture read back from its canvas (the 3D view's ground, viz/plan-3d); the
      *   same addresses, asked with CORS, so that a service without it gives no picture instead of a tainted canvas
@@ -83,14 +84,14 @@
         if (opts.layers) {
           const params = { LAYERS: opts.layers, FORMAT: opts.format || 'image/png', TRANSPARENT: !!opts.transparent, VERSION: opts.version || '1.3.0' };
           for (const [k, v] of Object.entries(opts)) if (!OWN.has(k) && v !== undefined && v !== null) params[k] = v;
-          return new ol.layer.Image({ className: 'dm-ol-basemap', opacity, source: new ol.source.ImageWMS({ url, params, projection: proj, attributions, ratio: 1, crossOrigin }) });
+          return new ol.layer.Image({ className: 'dm-ol-basemap', opacity, source: new ol.source.ImageWMS({ url, params, projection: proj, attributions, ratio: 1, crossOrigin, imageLoadFunction: logins.loader() }) });
         }
         let template = String(url).replace(/\{s\}/g, 'a').replace(/\{r\}/g, '');
         if (opts.dmkey) template = template.replace('{dmkey}', opts.dmkey);
         const native = { maxZoom: opts.maxNativeZoom || opts.maxZoom || 19, minZoom: opts.minNativeZoom || 0 };
         const source = grid
-          ? new ol.source.XYZ({ url: template, projection: proj, attributions, crossOrigin, tileGrid: new ol.tilegrid.TileGrid({ origin: leaflet.GRID_ORIGIN, resolutions: leaflet.GRID_RESOLUTIONS.slice(0, native.maxZoom + 1), tileSize: 256 }) })
-          : new ol.source.XYZ({ url: template, attributions, crossOrigin, maxZoom: native.maxZoom, minZoom: native.minZoom });
+          ? new ol.source.XYZ({ url: template, projection: proj, attributions, crossOrigin, tileLoadFunction: logins.loader(), tileGrid: new ol.tilegrid.TileGrid({ origin: leaflet.GRID_ORIGIN, resolutions: leaflet.GRID_RESOLUTIONS.slice(0, native.maxZoom + 1), tileSize: 256 }) })
+          : new ol.source.XYZ({ url: template, attributions, crossOrigin, tileLoadFunction: logins.loader(), maxZoom: native.maxZoom, minZoom: native.minZoom });
         return new ol.layer.Tile({ className: 'dm-ol-basemap', opacity, source });
       };
     }

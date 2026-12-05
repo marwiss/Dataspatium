@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/viz/map-panel', ['ui/base', 'ui/basic', 'viz/leaflet', 'viz/ol-map', 'data/datasets', 'data/boundaries', 'data/kinds', 'ui/viz/basemap-choice', 'ui/viz/tiles-dialog', 'platform/tier', 'ui/view-bar', 'viz/sld', 'platform/files'], (base, basic, leaflet, olMap, datasets, boundaries, kinds, basemapChoice, tilesDialog, tier, viewBar, sld, files) => {
+  D.define('ui/viz/map-panel', ['ui/base', 'ui/basic', 'viz/leaflet', 'viz/ol-map', 'data/datasets', 'data/boundaries', 'data/kinds', 'ui/viz/basemap-choice', 'ui/viz/tiles-dialog', 'platform/tier', 'ui/view-bar', 'viz/sld', 'platform/files', 'ui/viz/map-login'], (base, basic, leaflet, olMap, datasets, boundaries, kinds, basemapChoice, tilesDialog, tier, viewBar, sld, files, mapLogin) => {
     const { h, t, i18n, replace } = base;
     const MODES = ['none', 'category', 'graduated'];
     /** A comprehensive plan's own symbols (viz/op-symbols), offered where a layer has them (a saved plan map, PLAN 23 b). */
@@ -131,6 +131,7 @@
         }
         if (services && def.basemap === 'custom') {
           items.push(input(t('map.custom.url'), def.custom.url, (v) => { def.custom.url = v.trim(); changed(); }, { placeholder: 'https://…/{z}/{x}/{y}.png', help: t('map.custom.url.help') }));
+          items.push(h('div', { class: 'dm-row-wrap' }, mapLogin.button(() => def.custom.url, () => changed())));
           items.push(input(t('map.custom.attribution'), def.custom.attribution, (v) => { def.custom.attribution = v.trim(); changed(); }));
         }
         if (services && def.basemap === 'wms') items.push(wmsFields(def.wms, () => changed()));
@@ -163,7 +164,7 @@
         } });
         return h('div', { class: 'dm-stack-sm dm-map-wms' },
           input(t('map.wms.url'), w.url, (v) => { w.url = v.trim(); onChange(); }, { placeholder: 'https://…/wms', help: t('map.wms.url.help') }),
-          h('div', { class: 'dm-row-end' }, layersInput, read),
+          h('div', { class: 'dm-row-end' }, layersInput, read, mapLogin.button(() => w.url, () => onChange())),
           picked,
           h('div', { class: 'dm-row-wrap' },
             select(t('map.wms.format'), [{ value: 'image/png', label: 'PNG' }, { value: 'image/jpeg', label: 'JPEG' }], w.format || 'image/png', (v) => { w.format = v; onChange(); }),

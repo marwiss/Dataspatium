@@ -298,6 +298,7 @@
     // and the guard of protected columns, which the recipes check before every step.
     { name: 'maps', needs: [], scripts: [
       'src/viz/orthophotos.js',
+      'src/api/map-logins.js',
       'src/viz/leaflet.js',
       'src/viz/ol.js',
       'src/viz/ol-map.js',
@@ -615,6 +616,7 @@
       'src/analysis/cypher-write.js',
       'src/ui/op-dialog.js',
       'src/ui/dialogs.js',
+      'src/ui/viz/map-login.js',
       'src/ui/viz/basemap-choice.js',
       'src/ui/viz/basemap-memory.js',
       'src/ui/viz/layer-list.js',

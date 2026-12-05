@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('api/ogc-tiles', ['platform/consent'], (consent) => {
+  D.define('api/ogc-tiles', ['platform/consent', 'api/map-logins'], (consent, logins) => {
     const t = (k, p) => D.t(k, p);
     const REL = 'http://www.opengis.net/def/rel/ogc/1.0/';
     const RASTER = /^image\/(png|jpe?g|webp)\b/i;
@@ -64,7 +64,7 @@
     /**
      * A reading of one service: GETs JSON after consent "basemaps", asked once for this client (one action of the person).
      * Tests and other callers may pass their own `fetch`; `perHost` (an address from content, such as a catalogue post) asks
-     * consent for its host (F102 a, F103 a).
+     * consent for its host (F102 a, F103 a). A host with a login (api/map-logins, PLAN 27 b) gets it.
      * @param {{fetch?: (url: string, init?: any) => Promise<Response>, perHost?: boolean}} [options]
      */
     function client(options = {}) {
@@ -75,7 +75,7 @@
         async get(url) {
           if (!/^(https?|dataspatium-asset):\/\//i.test(String(url))) throw new Error(t('families.err.url', { field: t('map.tiles.url') }));
           if (!allowed) { await ask(url); allowed = true; }
-          const res = await (options.fetch || globalThis.fetch)(withJson(url), { headers: { Accept: 'application/json, application/geo+json;q=0.9, */*;q=0.5' } });
+          const res = await (options.fetch || logins.fetchWith)(withJson(url), { headers: { Accept: 'application/json, application/geo+json;q=0.9, */*;q=0.5' } });
           if (!res.ok) throw new Error(t('geodata.err.http', { status: res.status }));
           const text = await res.text();
           try { return JSON.parse(text); } catch (_e) { throw new Error(t('map.tiles.err.json')); }
@@ -84,7 +84,7 @@
         async getText(url) {
           if (!/^(https?|dataspatium-asset):\/\//i.test(String(url))) throw new Error(t('families.err.url', { field: t('map.tiles.url') }));
           if (!allowed) { await ask(url); allowed = true; }
-          const res = await (options.fetch || globalThis.fetch)(url, { headers: { Accept: 'application/xml, text/xml;q=0.9, */*;q=0.5' } });
+          const res = await (options.fetch || logins.fetchWith)(url, { headers: { Accept: 'application/xml, text/xml;q=0.9, */*;q=0.5' } });
           if (!res.ok) throw new Error(t('geodata.err.http', { status: res.status }));
           return res.text();
         },
