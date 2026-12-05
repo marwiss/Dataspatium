@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Modelling with the mouse in the 3D view of an IFC model (AD, B-107), or on a storey in plan (viz/ol-storey, phase 2 a): create
- * walls, move an element by a handle and delete one, with snapping to the grid, to the points already drawn, to the corners of the
+ * walls, move, copy, turn and mirror elements (the marked ones, when the one clicked is among them; fas 4), drag a wall's end in plan
+ * and delete one, with snapping to the grid, to the points already drawn, to the corners of the
  * element under the pointer in 3D and in plan to the ends, crossings and middles of the axes and outlines, the foot of a
  * perpendicular and a point on a line (phase 2 c), and Shift to keep a line at a multiple of 45°. Every click becomes a step of the same change set the AI fills (ai/write-tools: create_wall,
- * transform_elements, delete_elements), shown, previewed, approved or proposed in the panel Ändra med AI, so a change made by hand
+ * transform_elements, copy_elements, rotate_elements, mirror_elements, edit_element, delete_elements), shown, previewed, approved or proposed in the panel Ändra med AI, so a change made by hand
  * and one made by the AI are the same thing in the model, in the recipe and on the server.
  *
  * Coordinates: the 3D view gives a ray in the model's own coordinates (viz/model-draw `rayIfc`); it meets the storey's plane at
@@ -18,9 +19,13 @@
   D.define('ui/bearbeta/model-tools', ['ui/base', 'ui/basic'], (base, basic) => {
     const { h, t, i18n, replace } = base;
     /** The tools, in the order of their buttons. */
-    const TOOLS = ['wall', 'slab', 'door', 'window', 'move', 'delete', 'measure'];
+    const TOOLS = ['wall', 'slab', 'door', 'window', 'move', 'copy', 'rotate', 'mirror', 'ends', 'delete', 'measure'];
+    /** The tools that take elements and then points (fas 4): pick, then the points of the move, the copy, the turn or the line. */
+    const TRANSFORMS = ['move', 'copy', 'rotate', 'mirror'];
+    /** The tools whose points snap and can be given exactly once an element is picked (or straight away). */
+    const POINTED = ['wall', 'slab', 'measure', 'move', 'copy', 'rotate', 'mirror', 'ends'];
     /** Each tool's icon, from the app's icon bundle. */
-    const ICONS = { wall: 'ruler', slab: 'square-dashed', door: 'panel-left', window: 'square', move: 'arrow-right-left', delete: 'trash-2', measure: 'scan-line' };
+    const ICONS = { wall: 'ruler', slab: 'square-dashed', door: 'panel-left', window: 'square', move: 'arrow-right-left', copy: 'copy', rotate: 'rotate-cw', mirror: 'align-center-vertical', ends: 'grip-vertical', delete: 'trash-2', measure: 'scan-line' };
     /** A door's and a window's size and sill to start from, in metres (the write tools' defaults for a door). */
     const OPENINGS = { door: { width: 0.9, height: 2.1, sill: 0 }, window: { width: 1.2, height: 1.2, sill: 0.9 } };
     /** The tools that create an element, and the IFC class each creates (phase 2 g): Klassifikation goes on that element. */
@@ -61,6 +66,17 @@
     /** A number written with a decimal comma or point and spaces between the thousands; NaN when it is none. */
     const numberOf = (v) => { const x = String(v === null || v === undefined ? '' : v).replace(/[\s\u00a0\u202f]/g, '').replace(',', '.'); return x && /^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(x) ? Number(x) : NaN; };
     const tidy = (v) => Math.round(v * 1e6) / 1e6;
+    /**
+     * The angle (degrees, counter-clockwise, in (-180, 180], to a hundredth) that turns the line from a centre through one point to
+     * the line through another (Vrid, fas 4); 0 when either point is the centre. @param {number[]} c @param {number[]} a @param {number[]} b
+     */
+    function turnOf(c, a, b) {
+      if ((a[0] === c[0] && a[1] === c[1]) || (b[0] === c[0] && b[1] === c[1])) return 0;
+      let d = (Math.atan2(b[1] - c[1], b[0] - c[0]) - Math.atan2(a[1] - c[1], a[0] - c[0])) * 180 / Math.PI;
+      while (d <= -180) d += 360;
+      while (d > 180) d -= 360;
+      return Math.round(d * 100) / 100;
+    }
     /** The order the targets of the plan view win in (viz/ol-storey `snapNear`): an end, a crossing, a middle, a foot, on a line. */
     const RANK = { end: 0, cross: 1, mid: 2, perp: 3, on: 4 };
     /** The targets that win over the 45° Shift keeps: the points themselves, not the points found along a line. */
@@ -98,7 +114,7 @@
      *   types the change set defines, as {ref, kind, name, width} (Typ offers those of the tool's kind)
      */
     function create(options) {
-      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, types: { wall: '', slab: '', door: '', window: '' }, openings: JSON.parse(JSON.stringify(OPENINGS)), cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
+      const s = { tool: '', storey: '', grid: 0.1, snapped: '', outline: /** @type {number[][]} */ ([]), slabThickness: 0.25, types: { wall: '', slab: '', door: '', window: '' }, openings: JSON.parse(JSON.stringify(OPENINGS)), cls: { system: '', code: '', name: '' }, clsOpen: false, typesOpen: false, props: { load_bearing: '', status: '', partition: '' }, propsOpen: false, measure: /** @type {number[][]} */ ([]), kept: /** @type {number[][][]} */ ([]), made: /** @type {Array<{description: string, start: number[]|null, end: number[]|null}>} */ ([]), exact: false, exactValues: /** @type {Record<string, string>} */ ({}), thickness: 0.2, height: 3, chain: /** @type {number[][]} */ ([]), drawn: /** @type {number[][]} */ ([]), picked: /** @type {number|null} */ (null), group: /** @type {Array<number|string>} */ ([]), ref: /** @type {number[]|null} */ (null), axis: /** @type {number[][]|null} */ (null), end: '', base: /** @type {number[]|null} */ (null), hover: /** @type {number[]|null} */ (null), error: '' };
       const el = h('div', { class: 'dm-stack-sm', 'data-model-tools': '' });
       const storeys = () => (options.storeys() || []).filter((x) => x && x.name);
       const storey = () => storeys().find((x) => x.name === s.storey) || storeys()[0] || null;
@@ -148,7 +164,13 @@
           if (s.hover) lines.push([w(s.chain[s.chain.length - 1]), w(s.hover)]);
           for (const q of s.chain) handles.push(w(q));
         }
-        if (s.base) { handles.push(w(s.base)); if (s.hover) lines.push([w(s.base), w(s.hover)]); }
+        if (s.ref && s.base) { handles.push(w(s.ref)); lines.push([w(s.base), w(s.ref)]); }  // Vrid: the line turned from
+        if (s.axis) for (const q of [s.axis[0], s.axis[s.axis.length - 1]]) handles.push(w(q));  // Ändpunkter: the wall's ends
+        if (s.base) {
+          handles.push(w(s.base));
+          if (s.hover && s.tool === 'mirror') { const d = [s.hover[0] - s.base[0], s.hover[1] - s.base[1]]; lines.push([w([s.base[0] - d[0], s.base[1] - d[1]]), w([s.hover[0] + d[0], s.hover[1] + d[1]])]); }
+          else if (s.hover) lines.push([w(s.base), w(s.hover)]);
+        }
         if (s.outline.length) {
           lines.push(s.outline.map(w));
           if (s.hover) lines.push([w(s.outline[s.outline.length - 1]), w(s.hover), w(s.outline[0])]);
@@ -248,10 +270,26 @@
             render();
             return;
           }
-          if (s.tool === 'move' && s.picked === null) {
+          if (TRANSFORMS.includes(s.tool) && s.picked === null) {
             const id = view && view.pickAt ? view.pickAt(x, y) : null;
-            if (id) { s.picked = id; if (view.select) view.select([id]); }
+            if (id) {
+              // The marked elements go together when the one clicked is among them; else the one clicked alone.
+              const marked = options.marked ? options.marked() || [] : [];
+              s.picked = id;
+              s.group = marked.length > 1 && marked.some((m) => String(m) === String(id)) ? marked.slice() : [id];
+              if (view.select) view.select(s.group);
+            }
             render();
+            return;
+          }
+          if (s.tool === 'ends' && s.picked === null) {
+            if (!view || !view.axisOf) { s.error = t('model.edit.ends.plan'); render(); return; }
+            const id = view.pickAt ? view.pickAt(x, y) : null;
+            const axis = id ? view.axisOf(id) : null;
+            if (!axis || axis.length < 2) { s.error = id ? t('model.edit.ends.nowall') : ''; render(); return; }
+            s.picked = id; s.axis = axis.map((q) => q.slice(0, 2)); s.error = '';
+            if (view.select) view.select([id]);
+            drawSketch(); render();
             return;
           }
           if (s.tool === 'door' || s.tool === 'window') { opening(view, x, y); render(); return; }
@@ -295,21 +333,45 @@
             const last = s.outline[s.outline.length - 1];
             if (!last || last[0] !== q[0] || last[1] !== q[1]) s.outline.push(q);
           }
-        } else if (s.tool === 'move') {
+        } else if (TRANSFORMS.includes(s.tool)) {
           if (s.picked === null) return;
+          const ids = s.group.length ? s.group.slice() : [s.picked];
           if (!s.base) s.base = q;
+          else if (s.tool === 'rotate' && !s.ref) { if (q[0] !== s.base[0] || q[1] !== s.base[1]) s.ref = q; }
           else {
-            const d = [q[0] - s.base[0], q[1] - s.base[1]];
-            if (d[0] || d[1]) add('transform_elements', { ids: [s.picked], dx: tidy(d[0]), dy: tidy(d[1]), dz: 0 });
-            s.picked = null; s.base = null;
-            if (view && view.select) view.select([]);
+            if (s.tool === 'move' || s.tool === 'copy') {
+              const d = [q[0] - s.base[0], q[1] - s.base[1]];
+              if (d[0] || d[1] || s.tool === 'copy') add(s.tool === 'move' ? 'transform_elements' : 'copy_elements', { ids, dx: tidy(d[0]), dy: tidy(d[1]), dz: 0 });
+            } else if (s.tool === 'rotate') {
+              const angle = turnOf(s.base, /** @type {number[]} */ (s.ref), q);
+              if (angle) add('rotate_elements', { ids, angle, about: s.base });
+            } else if (q[0] !== s.base[0] || q[1] !== s.base[1]) {
+              add('mirror_elements', { ids, start: s.base, end: q });
+            }
+            letGo(view);
+          }
+        } else if (s.tool === 'ends') {
+          if (s.picked === null || !s.axis) return;
+          if (!s.end) {
+            // The end nearer the click is the one to drag.
+            const a = s.axis[0]; const b = s.axis[s.axis.length - 1];
+            s.end = Math.hypot(q[0] - a[0], q[1] - a[1]) <= Math.hypot(q[0] - b[0], q[1] - b[1]) ? 'start' : 'end';
+            s.base = s.end === 'start' ? a : b;
+          } else {
+            if (q[0] !== s.base[0] || q[1] !== s.base[1]) add('edit_element', { id: s.picked, [s.end]: q });
+            letGo(view);
           }
         }
         drawSketch();
         render();
       }
-      /** The last point given: the end of the chain of walls, or the point to move from. */
-      function lastPoint() { return s.tool === 'wall' ? s.chain[s.chain.length - 1] || null : s.tool === 'move' ? s.base : s.tool === 'measure' ? s.measure[s.measure.length - 1] || null : s.tool === 'slab' ? s.outline[s.outline.length - 1] || null : null; }
+      /** Lets go of the elements picked and the points given for them. @param {any} view */
+      function letGo(view) {
+        s.picked = null; s.group = []; s.base = null; s.ref = null; s.axis = null; s.end = '';
+        if (view && view.select) view.select([]);
+      }
+      /** The last point given: the end of the chain of walls, or the point to move, copy, turn or mirror from. */
+      function lastPoint() { return s.tool === 'wall' ? s.chain[s.chain.length - 1] || null : TRANSFORMS.includes(s.tool) || s.tool === 'ends' ? s.base : s.tool === 'measure' ? s.measure[s.measure.length - 1] || null : s.tool === 'slab' ? s.outline[s.outline.length - 1] || null : null; }
       /**
        * Exakt inmatning (phase 2 d): a point as X and Y in the storey's plane, or as a length and an angle from the last point,
        * counter-clockwise from the storey's X axis; Enter in a field gives it. The values stay while the bar is drawn again.
@@ -375,7 +437,7 @@
       function finish() {
         if (s.chain.length) s.drawn.push(s.chain[s.chain.length - 1]);
         if (s.measure.length >= 2) { const f = frame(); s.kept.push(s.measure.map((q) => fromStorey(f, q))); }
-        s.chain = []; s.picked = null; s.base = null; s.hover = null; s.snapped = ''; s.measure = []; s.outline = [];
+        s.chain = []; s.picked = null; s.group = []; s.ref = null; s.axis = null; s.end = ''; s.base = null; s.hover = null; s.snapped = ''; s.measure = []; s.outline = [];
         const view = options.handle();
         if (view && view.setSketch) { if (s.kept.length) drawSketch(); else view.setSketch(null); }
         render();
@@ -456,11 +518,11 @@
         if (!s.storey && list.length) s.storey = list[0].name;
         for (const kind of Object.keys(s.types)) if (s.types[kind] && !typesOf(kind).some((x) => x.ref === s.types[kind])) s.types[kind] = '';  // its step was taken back
         const typed = CLASSES[s.tool] ? s.types[s.tool] : '';
-        const hint = s.tool === 'wall' ? (s.chain.length ? 'model.edit.wall.next' : 'model.edit.wall.first') : s.tool === 'move' ? (s.picked === null ? 'model.edit.move.pick' : s.base ? 'model.edit.move.to' : 'model.edit.move.from') : s.tool === 'delete' ? 'model.edit.delete.pick' : s.tool === 'measure' ? (s.measure.length ? 'model.edit.measure.next' : 'model.edit.measure.first') : s.tool === 'slab' ? (s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first') : s.tool === 'door' || s.tool === 'window' ? 'model.edit.opening.pick' : 'model.edit.none';
+        const hint = s.tool === 'wall' ? (s.chain.length ? 'model.edit.wall.next' : 'model.edit.wall.first') : s.tool === 'move' || s.tool === 'copy' ? (s.picked === null ? `model.edit.${s.tool}.pick` : s.base ? 'model.edit.move.to' : 'model.edit.move.from') : s.tool === 'rotate' ? (s.picked === null ? 'model.edit.rotate.pick' : !s.base ? 'model.edit.rotate.centre' : !s.ref ? 'model.edit.rotate.from' : 'model.edit.rotate.to') : s.tool === 'mirror' ? (s.picked === null ? 'model.edit.mirror.pick' : s.base ? 'model.edit.mirror.second' : 'model.edit.mirror.first') : s.tool === 'ends' ? (s.picked === null ? 'model.edit.ends.pick' : s.end ? 'model.edit.ends.to' : 'model.edit.ends.which') : s.tool === 'delete' ? 'model.edit.delete.pick' : s.tool === 'measure' ? (s.measure.length ? 'model.edit.measure.next' : 'model.edit.measure.first') : s.tool === 'slab' ? (s.outline.length >= 3 ? 'model.edit.slab.close' : s.outline.length ? 'model.edit.slab.next' : 'model.edit.slab.first') : s.tool === 'door' || s.tool === 'window' ? 'model.edit.opening.pick' : 'model.edit.none';
         replace(el,
           h('div', { class: 'dm-row-wrap', role: 'group', 'aria-label': t('model.edit.tools') },
             TOOLS.map((name) => basic.button({ label: t('model.edit.tool.' + name), icon: ICONS[name], size: 'sm', pressed: String(s.tool === name), title: t('model.edit.tool.' + name + '.tip'), 'data-model-tool': name, onClick: () => use(name) })),
-            s.tool === 'wall' || s.tool === 'slab' || s.tool === 'move' || s.tool === 'measure' ? basic.button({ label: t('model.edit.exact'), icon: 'ruler', size: 'sm', variant: 'ghost', pressed: String(s.exact), title: t('model.edit.exact.tip'), 'data-model-tools-exact-toggle': '', onClick: () => { s.exact = !s.exact; render(); } }) : null,
+            POINTED.includes(s.tool) ? basic.button({ label: t('model.edit.exact'), icon: 'ruler', size: 'sm', variant: 'ghost', pressed: String(s.exact), title: t('model.edit.exact.tip'), 'data-model-tools-exact-toggle': '', onClick: () => { s.exact = !s.exact; render(); } }) : null,
             s.tool === 'wall' || s.tool === 'slab' ? basic.button({ label: t('model.edit.props'), icon: 'list', size: 'sm', variant: 'ghost', pressed: String(s.propsOpen), title: t('model.edit.props.tip'), 'data-model-tools-props-toggle': '', onClick: () => { s.propsOpen = !s.propsOpen; render(); } }) : null,
             options.datasetId ? basic.button({ label: t('model.types.open'), icon: 'package', size: 'sm', variant: 'ghost', pressed: String(s.typesOpen), title: t('model.types.open.tip'), 'data-model-tools-types-toggle': '', onClick: () => { s.typesOpen = !s.typesOpen; render(); } }) : null,
             CLASSES[s.tool] ? basic.button({ label: t('model.edit.class'), icon: 'tag', size: 'sm', variant: 'ghost', pressed: String(s.clsOpen), title: t('model.edit.class.tip'), 'data-model-tools-class-toggle': '', onClick: () => { s.clsOpen = !s.clsOpen; render(); } }) : null,
@@ -477,10 +539,10 @@
           (s.tool === 'wall' || s.tool === 'slab') && s.propsOpen ? propsRow() : null,
           CLASSES[s.tool] && s.clsOpen ? h('div', { class: 'dm-row-wrap' }, clsField('system'), clsField('code'), clsField('name')) : null,
           s.typesOpen ? typesPanel() : null,
-          s.exact && (s.tool === 'wall' || s.tool === 'slab' || s.tool === 'measure' || (s.tool === 'move' && s.picked !== null)) ? exactRow() : null,
+          s.exact && POINTED.includes(s.tool) && (!(TRANSFORMS.includes(s.tool) || s.tool === 'ends') || s.picked !== null) ? exactRow() : null,
           h('p', { class: 'dm-help dm-xs', 'data-model-tools-hint': s.tool || 'none', text: t(hint) }),
           CLASSES[s.tool] ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-creates': CLASSES[s.tool], text: createsText() }) : null,
-          s.tool === 'wall' || s.tool === 'slab' || s.tool === 'move' || s.tool === 'measure' ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-snap': s.snapped, text: s.snapped ? t('model.edit.snap.' + s.snapped) : '' }) : null,
+          POINTED.includes(s.tool) ? h('p', { class: 'dm-help dm-xs', 'data-model-tools-snap': s.snapped, text: s.snapped ? t('model.edit.snap.' + s.snapped) : '' }) : null,
           s.tool === 'measure' ? h('p', { class: 'dm-small', 'data-model-tools-measure': '', 'aria-live': 'polite' }) : null,
           s.error ? h('p', { class: 'dm-error dm-small', 'data-model-tools-error': '', text: s.error }) : null);
         showMeasure();
@@ -492,6 +554,6 @@
       return { el, state: s, use, finish, attach, destroy, tool, render, setStorey, undo, measureLines };
     }
 
-    return { create, snap, onPlane, frameOf, toStorey, fromStorey, TOOLS, REACH, RANK, CLASSES };
+    return { create, snap, onPlane, frameOf, toStorey, fromStorey, turnOf, TOOLS, REACH, RANK, CLASSES };
   });
 })();

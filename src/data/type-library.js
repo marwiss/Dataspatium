@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Libraries of types (fas 4, F509 a): the IFC models of the workspace whose files hold types, such as an organisation's or a
- * project's library (an IfcProjectLibrary of types) or another model. A step of append_type or update_type (ifc-model-ops 1.10.0)
- * names its library by the dataset's id; the wheel gets the library's file with its name, address and version, which the core writes
+ * project's library (an IfcProjectLibrary of types) or another model. A step of append_type or update_type (ifc-model-ops 1.10.0),
+ * or of lift_type (1.11.0, which takes a type of another model into a library), names its library by the dataset's id; the wheel gets the library's file with its name, address and version, which the core writes
  * as the type's origin (an IfcLibraryReference). The types are read from the library's own file by data/ifc-step's worker; nothing is
- * fetched. `nameOf` gives ai/write-tools a library's name, so that a step is described by it.
+ * fetched. `nameOf` gives ai/write-tools a library's name, so that a step is described by it. `stale` lists a model's types whose
+ * library has changed since they were taken, from the origin the core wrote (the library's name and version).
  */
 (function () {
   'use strict';
@@ -24,6 +25,11 @@
     /** @param {{ifcClass: string, predefinedType?: string|null}} x */
     const kindOf = (x) => (x.ifcClass === 'IfcSlabType' && x.predefinedType === 'ROOF' ? 'roof' : KIND[x.ifcClass] || null);
     /** A summary's type entities: the IfcTypeObjects counted per class (IFC*Type but the relationships, and the old styles). */
+    /** When a library's dataset last changed (ISO 8601), whose minute is the version the core writes in a type's origin. */
+    function versionOf(meta) {
+      const at = meta && meta.updatedAt ? new Date(meta.updatedAt) : null;
+      return at && !Number.isNaN(at.getTime()) ? at.toISOString() : null;
+    }
     const typeCount = (types) => (types || []).filter((x) => x && /Type$/.test(String(x.name)) && !/^IfcRel/.test(String(x.name)) || x && /^Ifc(Door|Window)Style$/.test(String(x.name)))
       .reduce((n, x) => n + Number(x.count || 0), 0);
 
@@ -45,7 +51,7 @@
     /**
      * A library's types, read from its file, by class and name; each with its define_type kind when the modelling tools have one.
      * @param {string} id
-     * @returns {Promise<Array<{guid: string, name: string|null, ifcClass: string, predefinedType: string|null, description: string|null, kind: string|null}>>}
+     * @returns {Promise<Array<{guid: string, name: string|null, ifcClass: string, predefinedType: string|null, description: string|null, kind: string|null, origin: {library: string, version: string|null}|null}>>}
      */
     async function typesOf(id) {
       id = String(id);
@@ -82,13 +88,12 @@
      * @returns {Promise<Array<{key: string, bytes: Uint8Array, name: string, uri: null, version: string|null, date: string|null}>>}
      */
     async function forChanges(changes) {
-      const keys = Array.from(new Set((changes || []).filter((op) => op && (op.tool === 'append_type' || op.tool === 'update_type') && op.library).map((op) => String(op.library))));
+      const keys = Array.from(new Set((changes || []).filter((op) => op && ['append_type', 'update_type', 'lift_type'].includes(op.tool) && op.library).map((op) => String(op.library))));
       const out = [];
       for (const key of keys) {
         const meta = await datasets.get(key).catch(() => null);
         if (!meta) continue;
-        const at = meta.updatedAt ? new Date(meta.updatedAt) : null;
-        const when = at && !Number.isNaN(at.getTime()) ? at.toISOString() : null;
+        const when = versionOf(meta);
         names.set(key, String(meta.name || key));
         const raw = await datasets.exportBytes(key);
         out.push({ key, bytes: raw instanceof Uint8Array ? raw : new Uint8Array(raw), name: String(meta.name || key), uri: null, version: when ? when.slice(0, 16).replace('T', ' ') : null, date: when ? when.slice(0, 10) : null });
@@ -96,6 +101,31 @@
       return out;
     }
 
-    return { libraries, typesOf, typeIn, forChanges, kindOf, nameOf };
+    /**
+     * The types of a model taken from a library of the workspace that has changed since (the check of fas 4): each type whose origin
+     * names a library by its name and a version, when a model of that name holds a type of the same GlobalId and its version now is
+     * another. Each with the library's id, for update_type, and both versions. A library that is not in the workspace is left out.
+     * @param {string} currentId
+     * @returns {Promise<Array<{guid: string, name: string|null, ifcClass: string, library: string, libraryName: string, was: string, now: string}>>}
+     */
+    async function stale(currentId) {
+      const taken = (await typesOf(currentId)).filter((x) => x.origin && x.origin.version);
+      if (!taken.length) return [];
+      const libs = await libraries(currentId);
+      const out = [];
+      for (const x of taken) {
+        for (const lib of libs.filter((l) => l.name === x.origin.library)) {
+          const when = versionOf(await datasets.get(lib.id).catch(() => null));
+          const now = when ? when.slice(0, 16).replace('T', ' ') : null;
+          if (!now || now === x.origin.version) continue;
+          if (!(await typesOf(lib.id)).some((y) => y.guid === x.guid)) continue;
+          out.push({ guid: x.guid, name: x.name, ifcClass: x.ifcClass, library: lib.id, libraryName: lib.name, was: x.origin.version, now });
+          break;
+        }
+      }
+      return out;
+    }
+
+    return { libraries, typesOf, typeIn, forChanges, stale, kindOf, nameOf };
   });
 })();

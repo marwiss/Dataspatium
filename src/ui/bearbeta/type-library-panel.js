@@ -4,7 +4,9 @@
  * Typer under Modellera (fas 4, F509 a): the types of the libraries (data/type-library) as steps of the change set the AI and
  * the mouse fill (ai/write-tools): *Hämta typ* takes a library's type into the model with its origin (append_type), *Uppdatera från
  * biblioteket* makes a type the model holds as its library's is now (update_type), *Byt typ* gives the elements marked in the view
- * another type (change_type), and *Rensa oanvänt* removes the types, materials, profiles and styles nothing uses (purge_unused),
+ * another type (change_type), *Lyft hit* copies a type of another model into this one as into a library, keeping its GlobalId
+ * (lift_type), *Ändrade i biblioteket* lists the model's types whose library has changed since they were taken, each with *Uppdatera*
+ * (data/type-library stale), and *Rensa oanvänt* removes the types, materials, profiles and styles nothing uses (purge_unused),
  * after a question. The panel reads the libraries and the model's own types from their files; nothing is fetched.
  */
 (function () {
@@ -22,7 +24,7 @@
      */
     function create(options) {
       const el = h('div', { class: 'dm-stack-sm', 'data-type-library': '' });
-      const s = { libs: /** @type {any[]} */ ([]), lib: '', libTypes: /** @type {any[]} */ ([]), type: '', own: /** @type {any[]} */ ([]), update: '', target: '', loading: true, error: '' };
+      const s = { libs: /** @type {any[]} */ ([]), lib: '', libTypes: /** @type {any[]} */ ([]), type: '', own: /** @type {any[]} */ ([]), stale: /** @type {any[]} */ ([]), update: '', target: '', loading: true, error: '' };
 
       async function load() {
         s.loading = true; render();
@@ -33,6 +35,7 @@
           s.libTypes = s.lib ? await typeLibrary.typesOf(s.lib) : [];
           if (!s.libTypes.some((x) => x.guid === s.type)) s.type = s.libTypes.length ? s.libTypes[0].guid : '';
           s.own = id ? await typeLibrary.typesOf(id) : [];
+          s.stale = id ? await typeLibrary.stale(id) : [];
           s.error = '';
         } catch (err) {
           s.error = String((err && err.message) || err);
@@ -53,13 +56,20 @@
         const to = targets();
         if (!to.some((x) => x.value === s.target)) s.target = to.length ? to[0].value : '';
         const marked = options.marked();
+        const held = Boolean(s.type) && s.own.some((x) => x.guid === s.type);
         replace(el,
           h('h4', { text: t('model.types.title') }),
           s.libs.length ? h('div', { class: 'dm-row-wrap' },
             basic.select(t('model.types.library'), s.libs.map((x) => ({ value: x.id, label: `${x.name} (${x.count})` })), s.lib, (v) => { s.lib = v; void load(); }, { inline: '', 'data-type-library-lib': '' }),
             basic.select(t('model.types.type'), s.libTypes.map((x) => ({ value: x.guid, label: labelOf(x) })), s.type, (v) => { s.type = v; }, { inline: '', 'data-type-library-type': '' }),
-            basic.button({ label: t('model.types.append'), icon: 'download', size: 'sm', title: t('model.types.append.tip'), disabled: s.type ? null : true, 'data-type-library-append': '', onClick: () => step('append_type', { library: s.lib, type: s.type }) }))
+            basic.button({ label: t('model.types.append'), icon: 'download', size: 'sm', title: t('model.types.append.tip'), disabled: s.type ? null : true, 'data-type-library-append': '', onClick: () => step('append_type', { library: s.lib, type: s.type }) }),
+            basic.button({ label: t('model.types.lift'), icon: 'upload', size: 'sm', variant: 'ghost', title: held ? t('model.types.lift.held') : t('model.types.lift.tip'), disabled: s.type && !held ? null : true, 'data-type-library-lift': '', onClick: () => step('lift_type', { library: s.lib, type: s.type }) }))
             : h('p', { class: 'dm-help dm-small', 'data-type-library-none': '', text: t('model.types.none') }),
+          s.stale.length ? h('div', { class: 'dm-stack-sm', 'data-type-library-stale': String(s.stale.length) },
+            h('h5', { text: t('model.types.stale') }),
+            ...s.stale.map((x) => h('div', { class: 'dm-row-wrap', 'data-type-library-stale-type': x.guid },
+              h('span', { class: 'dm-small', text: t('model.types.stale.item', { name: labelOf(x), library: x.libraryName, was: x.was, now: x.now }) }),
+              basic.button({ label: t('model.types.stale.update'), icon: 'refresh-cw', size: 'sm', title: t('model.types.stale.tip'), 'data-type-library-stale-update': x.guid, onClick: () => step('update_type', { id: x.guid, library: x.library }) })))) : null,
           up.length ? h('div', { class: 'dm-row-wrap' },
             basic.select(t('model.types.update.type'), up.map((x) => ({ value: x.guid, label: labelOf(x) })), s.update, (v) => { s.update = v; }, { inline: '', 'data-type-library-update-type': '' }),
             basic.button({ label: t('model.types.update'), icon: 'refresh-cw', size: 'sm', title: t('model.types.update.tip'), 'data-type-library-update': '', onClick: () => step('update_type', { id: s.update, library: s.lib }) })) : null,

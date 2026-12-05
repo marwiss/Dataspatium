@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.6.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.7.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -33,6 +33,10 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`update_type`](#updatetype) | Uppdaterar en typ i modellen från biblioteket den kom ifrån. | ändrar | – |
 | [`change_type`](#changetype) | Ger element en annan typ av deras klass. | ändrar | – |
 | [`purge_unused`](#purgeunused) | Tar bort typer, materialuppsättningar, material och profiler som inget använder. | tar bort | – |
+| [`rotate_elements`](#rotateelements) | Vrider element kring en lodrät linje i våningens plan. | ändrar | – |
+| [`mirror_elements`](#mirrorelements) | Speglar element på plats i en linje i våningens plan. | ändrar | – |
+| [`copy_elements`](#copyelements) | Kopierar element med en förskjutning i våningens plan. | skapar | en per angivet rum |
+| [`lift_type`](#lifttype) | Lyfter en typ ur en annan modell till den här modellen, ett typbibliotek. | skapar | en |
 
 ## create_storeys_and_grid
 
@@ -215,6 +219,38 @@ Gränser: `max_ids` 500.
 Tar bort typer, materialuppsättningar, material och profiler som inget använder.
 
 Argument: `confirm` (sant eller falskt | null).
+
+## rotate_elements
+
+Vrider element kring en lodrät linje i våningens plan.
+
+Argument: `ids` (lista med heltal | text), `angle` (tal), `about` ([x, y]).
+
+Gränser: `max_ids` 500.
+
+## mirror_elements
+
+Speglar element på plats i en linje i våningens plan.
+
+Argument: `ids` (lista med heltal | text), `start` ([x, y]), `end` ([x, y]).
+
+Gränser: `max_ids` 500.
+
+## copy_elements
+
+Kopierar element med en förskjutning i våningens plan.
+
+Argument: `ids` (lista med heltal | text), `dx` (tal | null), `dy` (tal | null), `dz` (tal | null).
+
+Gränser: `max_ids` 500.
+
+## lift_type
+
+Lyfter en typ ur en annan modell till den här modellen, ett typbibliotek.
+
+Argument: `library` (text), `type` (text).
+
+Gränser: `library_length` 2000 tecken, `text_length` 200 tecken.
 
 ## manage_changeset
 

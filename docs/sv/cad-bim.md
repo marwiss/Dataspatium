@@ -1175,7 +1175,21 @@ verktygen står stegen kvar i *Ändringar* tills du godkänner eller avvisar dem
   väggen *Mellanvägg (icke bärande)*. Det som väljs skrivs i IFC:s gemensamma egenskapsuppsättning (`Pset_WallCommon` och `Pset_SlabCommon`), och en
   mellanvägg utan typ får PredefinedType PARTITIONING. Det som inte väljs lämnas bort och gissas aldrig. En bärande mellanvägg går inte.
 - **Flytta**: klicka på elementet, sedan på en punkt att flytta från, till exempel ett hörn, och på den punkt den ska hamna på. En
-  flyttad vägg tar med sina dörrar och fönster.
+  flyttad vägg tar med sina dörrar och fönster. Klickar du på ett av de element som är markerade i vyn flyttas alla markerade; det
+  gäller också *Kopiera*, *Vrid* och *Spegla*.
+- **Kopiera**: som *Flytta*, men elementen står kvar och kopior med nya GlobalId hamnar på den nya platsen (`copy_elements`). En vägg
+  kopieras med sina öppningar, dörrar och fönster, och en helhet som ett tak eller en trappa med sina delar. Kopiorna får samma typ,
+  material, våning, klassifikation och grupper, och väggarna skarvas där de möter andra väggar.
+- **Vrid**: klicka på elementet, sedan på vridningens mittpunkt, på en punkt att vrida från och där den punkten ska hamna
+  (`rotate_elements`). Med Skift går vinkeln i steg om 45°. Dörrar och fönster följer med sina väggar, och väggarna skarvas på nytt.
+- **Spegla**: klicka på elementet och sedan på två punkter på spegellinjen (`mirror_elements`). Elementen speglas på plats och behåller
+  sina GlobalId. En vägg går sedan från spegelbilden av sitt slut till spegelbilden av sin början, så att skikten hamnar på den
+  speglade sidan, och dess öppningar hamnar där deras spegelbilder ligger. Bjälklag och rum får spegelvända konturer. En dörr eller
+  ett fönster behåller sin typ, vars form inte speglas, och speglas bara med sin vägg. Andra element, som pelare, vrids till sin
+  spegelbilds läge utan att formen speglas, och steget säger det. Vill du ha både originalen och spegelbilderna: kopiera först med samma
+  punkt två gånger, så att kopiorna står kvar där originalen stod, och spegla sedan originalen.
+- **Ändpunkter** (i planen): klicka på en vägg, sedan nära den ände som ska flyttas och där den ska hamna (`edit_element` med `start`
+  eller `end`). Väggens öppningar står kvar längs den och måste rymmas, och väggen skarvas på nytt.
 - **Ta bort**: klicka på elementet. Borttagningen bekräftas igen innan ändringen godkänns.
 - **Mät**: klicka på punkterna. Raden under verktygen visar den senaste sträckan (till pekaren medan den rör sig), hela kedjans längd
   och sträckans skillnad i X och Y, i meter i våningens plan, med samma fästning och exakta inmatning som verktygen. Mätningen blir
@@ -1192,7 +1206,7 @@ läge och vridning ur modellen; en modell som importerats före den här version
 den importeras igen. Förhandsvisningen kräver appens Python, som för AI:ns ändringar.
 
 *Exakt inmatning* bland verktygen ger nästa punkt med siffror i stället för ett klick, för *Vägg*, *Bjälklag* och *Mät* och, när elementet är
-valt, för *Flytta*: X och Y i meter i våningens plan (*Lägg till punkten*), eller längd och vinkel från förra punkten, moturs från våningens
+valt, för *Flytta*, *Kopiera*, *Vrid*, *Spegla* och *Ändpunkter*: X och Y i meter i våningens plan (*Lägg till punkten*), eller längd och vinkel från förra punkten, moturs från våningens
 X-axel (*Från förra punkten*). Enter i ett fält gör detsamma som knappen bredvid, och decimalkomma går bra.
 
 ### Typer och bibliotek
@@ -1210,6 +1224,13 @@ biblioteken och modellens egna typer. Allt blir steg i *Ändringar*, som det and
 - **Byt typ på markerade** ger de element som är markerade i vyn en annan typ (`change_type`), modellens egen eller en som
   ändringarna skapar eller hämtar.
 - **Rensa oanvänt** tar bort typer, material, profiler och stilar som inget element använder (`purge_unused`), efter en fråga.
+- **Lyft hit** kopierar den valda typen ur den valda modellen till den här modellen som till ett typbibliotek (`lift_type`). Öppna
+  biblioteket, välj modellen typen finns i och typen. Typen behåller sitt GlobalId, deklareras i bibliotekets IfcProjectLibrary (som
+  skapas med projektets namn om biblioteket saknar ett) och får inget ursprung, eftersom biblioteket nu är dess ursprung. Modellen den
+  kom från kan sedan uppdatera den härifrån med *Uppdatera från biblioteket*. IFC2X3 har inget projektbibliotek.
+- **Ändrade i biblioteket** listar modellens typer som hämtats ur ett bibliotek i arbetsytan som har ändrats sedan dess: typens
+  ursprung säger bibliotekets namn och version, och biblioteket har nu en annan version och samma typ. *Uppdatera* bredvid typen
+  hämtar den som den är nu. Versionen är när biblioteket senast ändrades, så typen själv kan vara oförändrad.
 
 AI:n når samma bibliotek med verktyget `list_type_libraries` och samma steg. Biblioteket är en datamängd med egen historik, så en ny
 version av biblioteket läses in eller ändras som andra modeller.

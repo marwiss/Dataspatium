@@ -49,7 +49,7 @@
     /** set_classification's parents, the classes above the class (catalogue 1.3.0, core 1.7.0). */
     const MAX_PARENTS = LIMITS.max_parents;
     const TEXT = LIMITS.text_length;
-    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type'];
+    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type'];
     const ROOF_SHAPES = ENUMS.roof_shapes;
     const MAX_ROOMS = LIMITS.max_rooms;
     /** The kinds of define_type: with material layers, and without (a material at most; doors and windows with their geometry). */
@@ -223,7 +223,7 @@
     /** The total of a type's layers in metres. @param {Array<{thickness: number}>} layers */
     const layersThickness = (layers) => Math.round(layers.reduce((s, l) => s + l.thickness, 0) * 1e6) / 1e6;
     /** Whether a step is an append_type: its type is a library's, whose class and layers the wheel knows and checks. @param {any} def */
-    const appended = (def) => Boolean(def && def.tool === 'append_type');
+    const appended = (def) => Boolean(def && (def.tool === 'append_type' || def.tool === 'lift_type'));
     /**
      * The type a create step names, as {ref, thickness}: the ref of a define_type step of the kind, checked here and with its layers'
      * thickness, or a type's id or GlobalId in the model, which the wheel checks (thickness null); null without a type.
@@ -791,6 +791,19 @@
           if (!op.dx && !op.dy && !op.dz) throw new Error('nothing to move: dx, dy and dz are all zero');
           return op;
         }
+        // Turn, mirror and copy (core 1.11.0, fas 4): in the storey's plane, in metres and degrees.
+        case 'rotate_elements': {
+          const op = { tool: name, ids: idList(cs, a.ids), angle: number(a, 'angle', { required: true, unit: 'degrees' }), about: point(a.about, 'about') };
+          const rest = op.angle % 360;
+          if (Math.abs(rest) < 1e-9 || Math.abs(Math.abs(rest) - 360) < 1e-9) throw new Error('nothing to turn: angle is a whole turn');
+          return op;
+        }
+        case 'mirror_elements': {
+          const op = { tool: name, ids: idList(cs, a.ids), start: point(a.start, 'start'), end: point(a.end, 'end') };
+          if (Math.hypot(op.end[0] - op.start[0], op.end[1] - op.start[1]) < 0.01) throw new Error('start and end are the same point: give two points of the mirror line');
+          return op;
+        }
+        case 'copy_elements': return { tool: name, ids: idList(cs, a.ids), dx: number(a, 'dx', { fallback: 0 }), dy: number(a, 'dy', { fallback: 0 }), dz: number(a, 'dz', { fallback: 0 }) };
         case 'delete_elements': {
           if (a.confirm !== true) throw new Error('deleting needs confirm: true, and only when the person asked for it in this conversation');
           return { tool: name, ids: idList(cs, a.ids), confirm: true };
@@ -826,6 +839,7 @@
         case 'append_type': return { tool: name, library: libraryOf(a), type: text(a, 'type', { required: true }).trim() };
         case 'update_type': return { tool: name, id: idOrRef(cs, a.id, 'id'), library: libraryOf(a) };
         case 'change_type': return { tool: name, ids: idList(cs, a.ids), type: idOrRef(cs, a.type, 'type') };
+        case 'lift_type': return { tool: name, library: libraryOf(a), type: text(a, 'type', { required: true }).trim() };
         case 'purge_unused': {
           if (a.confirm !== true) throw new Error('purging needs confirm: true, and only when the person asked for it in this conversation');
           return { tool: name, confirm: true };
@@ -864,8 +878,10 @@
       if (cs.ops.length >= MAX_OPS) return err(`the change set holds ${MAX_OPS} steps already; ask the person to approve it first`);
       let op;
       try { op = build(cs, name, args); } catch (e) { return err(String((e && e.message) || e)); }
-      // create_spaces gets a ref per listed room, in their order, as the wheel numbers them; the other creates one each.
+      // create_spaces gets a ref per listed room and copy_elements one per element given, in their order, as the wheel numbers
+      // them; the other creates one each.
       if (name === 'create_spaces') op.refs = (op.rooms || []).map(() => `new-${++cs.refs}`);
+      else if (name === 'copy_elements') op.refs = op.ids.map(() => `new-${++cs.refs}`);
       else if (CREATES.includes(name)) { cs.refs++; op.ref = `new-${cs.refs}`; }
       cs.ops.push(op);
       const out = { ok: true, step: cs.ops.length, description: describe(op) };
@@ -979,6 +995,10 @@
         case 'update_type': return t('ai.change.update_type', { id: fmt(op.id), library: libraryName(op.library) });
         case 'change_type': return t('ai.change.change_type', { ids: idsText(op.ids), type: fmt(op.type) });
         case 'purge_unused': return t('ai.change.purge_unused');
+        case 'rotate_elements': return t('ai.change.rotate_elements', { ids: idsText(op.ids), angle: fmt(op.angle), x: fmt(op.about[0]), y: fmt(op.about[1]) });
+        case 'mirror_elements': return t('ai.change.mirror_elements', { ids: idsText(op.ids), x1: fmt(op.start[0]), y1: fmt(op.start[1]), x2: fmt(op.end[0]), y2: fmt(op.end[1]) });
+        case 'copy_elements': return t('ai.change.copy_elements', { ids: idsText(op.ids), dx: fmt(op.dx), dy: fmt(op.dy), dz: fmt(op.dz) });
+        case 'lift_type': return t('ai.change.lift_type', { type: op.type, library: libraryName(op.library) });
         default: return String(op.tool);
       }
     }

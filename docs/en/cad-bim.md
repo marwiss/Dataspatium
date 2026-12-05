@@ -1214,7 +1214,22 @@ the AI. Closing the AI or the tools leaves the steps in *Changes* until you appr
   wall *Partition (not load-bearing)*. What is chosen is written in IFC's common property set (`Pset_WallCommon` and `Pset_SlabCommon`), and a partition
   without a type gets PredefinedType PARTITIONING. What is not chosen is left out and never guessed. A load-bearing partition is refused.
 - **Move**: click the element, then a point to move from, such as a corner, and the point it should go to. A wall that moves takes
-  its doors and windows along.
+  its doors and windows along. If you click one of the elements marked in the view, all the marked ones move; the same holds for
+  *Copy*, *Turn* and *Mirror*.
+- **Copy**: as *Move*, but the elements stay and copies with new GlobalIds go to the new place (`copy_elements`). A wall is copied
+  with its openings, doors and windows, and a whole such as a roof or a stair with its parts. The copies get the same type,
+  material, storey, classification and groups, and the walls are joined where they meet other walls.
+- **Turn**: click the element, then the centre of the turn, a point to turn from and where that point should go
+  (`rotate_elements`). With Shift the angle goes in steps of 45°. Doors and windows go along with their walls, and the walls are
+  joined anew.
+- **Mirror**: click the element and then two points of the mirror line (`mirror_elements`). The elements are mirrored in place and
+  keep their GlobalIds. A wall then runs from the mirror image of its end to that of its start, so that its layers lie on the
+  mirrored side, and its openings lie where their mirror images lie. Slabs and spaces get mirrored outlines. A door or a window keeps
+  its type, whose shape is not mirrored, and is mirrored only with its wall. Other elements, such as columns, are turned to lie as
+  their mirror images would, their shapes not mirrored, which the step says. To have both the originals and their mirror images, copy first
+  with the same point twice, so that the copies stay where the originals stood, and then mirror the originals.
+- **Ends** (in plan): click a wall, then near the end to move and where it should go (`edit_element` with `start` or `end`). The
+  wall's openings stay along it and must fit, and the wall is joined anew.
 - **Delete**: click the element. The deletion is confirmed again before the change is approved.
 - **Measure**: click the points. The line under the tools shows the last stretch (to the pointer while it moves), the whole chain's
   length and the stretch's difference in X and Y, in metres in the storey's plane, with the same snapping and exact input as the
@@ -1232,7 +1247,7 @@ storey's place and rotation from the model; a model imported before this version
 until it is imported again. The preview needs the app's Python, as for the AI's changes.
 
 *Exact input* among the tools gives the next point as numbers instead of a click, for *Wall*, *Slab* and *Measure* and, once the element is
-chosen, for *Move*: X and Y in metres in the storey's plane (*Add the point*), or a length and an angle from the last point, counter-clockwise from
+chosen, for *Move*, *Copy*, *Turn*, *Mirror* and *Ends*: X and Y in metres in the storey's plane (*Add the point*), or a length and an angle from the last point, counter-clockwise from
 the storey's X axis (*From the last point*). Enter in a field does the same as the button beside it, and a decimal comma is fine.
 
 ### Types and libraries
@@ -1251,6 +1266,13 @@ net.
 - **Change type of marked** gives the elements marked in the view another type (`change_type`), the model's own or one the changes
   make or take.
 - **Purge unused** removes the types, materials, profiles and styles no element uses (`purge_unused`), after a question.
+- **Lift here** copies the type chosen from the model chosen into this model as into a type library (`lift_type`). Open the
+  library, choose the model the type is in and the type. The type keeps its GlobalId, is declared to the library's
+  IfcProjectLibrary (made with the project's name when the library has none) and gets no origin, since the library is its origin now.
+  The model it came from can then update it from here with *Update from the library*. IFC2X3 has no project library.
+- **Changed in the library** lists the model's types taken from a library of the workspace that has changed since: the type's
+  origin names the library and its version, and the library now has another version and the same type. *Update* beside the type
+  takes it as it is now. The version is when the library last changed, so the type itself may be unchanged.
 
 The AI reaches the same libraries with the tool `list_type_libraries` and the same steps. The library is a dataset with its own
 history, so a new version of the library is read in or changed like other models.

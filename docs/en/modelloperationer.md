@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.6.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.7.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -33,6 +33,10 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`update_type`](#updatetype) | Update a type in the model from the library it came from. | changes | – |
 | [`change_type`](#changetype) | Give occurrences another type of their class. | changes | – |
 | [`purge_unused`](#purgeunused) | Remove types, material sets, materials and profiles that nothing uses. | deletes | – |
+| [`rotate_elements`](#rotateelements) | Turn elements about a vertical line in their storey's plane. | changes | – |
+| [`mirror_elements`](#mirrorelements) | Mirror elements in place across a line in their storey's plane. | changes | – |
+| [`copy_elements`](#copyelements) | Copy elements, moved by a displacement in their storey's plane. | creates | one per room listed |
+| [`lift_type`](#lifttype) | Lift a type of another model into this model, a library of types. | creates | one |
 
 ## create_storeys_and_grid
 
@@ -261,6 +265,46 @@ Remove types, material sets, materials and profiles that nothing uses.
 Remove what nothing in the model uses any more: types without occurrences that no library declares, material layer, profile and constituent sets and material lists, then materials that only their own properties, representations or references point to, then profiles. Only when the person asked for it in this conversation; confirm must be true to say so, and the person confirms again before approval. Each type removed is listed as deleted, and a note gives the counts.
 
 Arguments: `confirm` (true or false | null).
+
+## rotate_elements
+
+Turn elements about a vertical line in their storey's plane.
+
+Turn elements (ids or refs) by angle degrees, counter-clockwise seen from above, about the vertical line through about ([x, y] metres in their storey's plane), keeping their GlobalIds; their shapes are their own and only their placements turn. What goes along is as for transform_elements: a door or window turns with its opening and the opening with its doors and windows, and must stay within its wall, so turn the wall with them; a turned wall is joined anew with the walls it then meets, and the spaces along it follow the rooms the walls then enclose; the report names a space they no longer enclose. The site, the building and the storeys are never turned.
+
+Arguments: `ids` (list of whole number | text), `angle` (number), `about` ([x, y]).
+
+Limits: `max_ids` 500.
+
+## mirror_elements
+
+Mirror elements in place across a line in their storey's plane.
+
+Mirror elements (ids or refs) in place, keeping their GlobalIds, in the vertical plane through the line from start to end ([x, y] metres in their storey's plane). A wall made as create_wall makes it then runs from the mirror image of its end to that of its start, so that its layers lie on the mirrored side, and its openings, doors and windows lie where their mirror images lie along it; a slab and a space made as create_slab and create_spaces make them get their outlines mirrored. A door or window keeps its type, whose shape is not mirrored, so it opens as its type does; a door, window or opening is mirrored only with its wall. Any other element, such as a column or a stair, is turned to lie as its mirror image would, its shape not mirrored, which a note says. Mirrored walls are joined anew, and the spaces along them follow the rooms. To keep the original as well, copy_elements first with dx, dy and dz 0 and mirror the copies. The site, the building and the storeys are never mirrored.
+
+Arguments: `ids` (list of whole number | text), `start` ([x, y]), `end` ([x, y]).
+
+Limits: `max_ids` 500.
+
+## copy_elements
+
+Copy elements, moved by a displacement in their storey's plane.
+
+Copy elements (ids or refs) by dx, dy, dz metres in their storey's plane (null: 0), each copy with new GlobalIds, its own placement, shape and property sets and the same type, material, storey, classes and groups. A wall is copied with its openings, doors and windows, a whole (a roof, a stair, a curtain wall) with its parts, and a door or window with its opening in the same wall, where the copy must stay within the wall. Spaces can be copied too. Connections are made anew: copied walls are joined where they meet other walls, and spaces get their boundaries. Each element given gets a ref to its copy, in the order given, for later steps. With dx, dy and dz all 0 the copies lie on the originals, to be mirrored or turned next. The site, the building, the storeys, grids and types are never copied.
+
+Arguments: `ids` (list of whole number | text), `dx` (number | null), `dy` (number | null), `dz` (number | null).
+
+Limits: `max_ids` 500.
+
+## lift_type
+
+Lift a type of another model into this model, a library of types.
+
+When this model is a library of types: copy a type of another model (library, which the program applying the change set has opened like a library) into it, as append_type does, keeping its GlobalId so that the model it came from can take later versions of it with update_type. type is the type's GlobalId there, or its name when that is unique. The type is declared to this library's IfcProjectLibrary by an IfcRelDeclares, and the library gets one, named as its project, when it has none. No origin is written, since the library is where the type comes from now. A type the library holds already is refused: update it with update_type, the other model named as its library. IFC2X3 has no project library.
+
+Arguments: `library` (text), `type` (text).
+
+Limits: `library_length` 2000 characters, `text_length` 200 characters.
 
 ## manage_changeset
 

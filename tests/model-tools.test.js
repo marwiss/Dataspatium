@@ -87,6 +87,54 @@
     } finally { bar.destroy(); panel.el.remove(); bar.el.remove(); }
   }, 30000);
 
+  test('model tools: Kopiera, Vrid and Spegla take the marked elements and their points, and Ändpunkter drags a wall\'s end (fas 4)', async (assert) => {
+    const tools = D.require('ui/bearbeta/model-tools');
+    assert.equal(tools.turnOf([0, 0], [1, 0], [0, 1]), 90); assert.equal(tools.turnOf([0, 0], [0, 1], [1, 0]), -90);
+    assert.equal(tools.turnOf([1, 1], [2, 1], [0, 1]), 180); assert.equal(tools.turnOf([0, 0], [0, 0], [1, 0]), 0, 'a point on the centre turns nothing');
+    if (!ds) ds = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Ritad modell');
+    const storeys = (await datasets.get(ds.id)).model.storeys;
+    const view = { picked: [], tool: null,
+      rayIfc: (x, y) => ({ origin: [x / 10, y / 10, 100], direction: [0, 0, -1] }),
+      pickAt: (x, y) => (x === 500 && y === 500 ? 42 : null), axisOf: (id) => (id === 42 ? [[0, 0], [6, 0]] : null),
+      cornerNear: () => null, select(ids) { this.picked = ids; }, setSketch() {}, setTool(tl) { this.tool = tl; } };
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: () => {} } }, { datasetId: ds.id, mode: 'change', preview: () => {} });
+    document.body.appendChild(panel.el);
+    let marked = [42, 43];
+    const bar = tools.create({ handle: () => view, storeys: () => storeys, add: (name, args) => panel.add(name, args), marked: () => marked });
+    document.body.appendChild(bar.el);
+    const last = (tool) => panel.state.changeset.ops.filter((op) => op.tool === tool).pop();
+    try {
+      bar.use('copy');
+      bar.tool.click(500, 500, {});
+      assert.deepEqual(view.picked, [42, 43], 'the element clicked is marked, so the marked ones go together');
+      bar.tool.click(10, 10, {}); bar.tool.click(10, 50, {});
+      const copy = last('copy_elements');
+      assert.ok(copy && copy.ids.join() === '42,43' && copy.dx === 0 && Math.abs(copy.dy) === 4 && copy.refs.length === 2, 'copied four metres: ' + JSON.stringify(copy));
+      assert.deepEqual(view.picked, [], 'let go after the copy');
+      marked = [7];
+      bar.use('rotate');
+      bar.tool.click(500, 500, {});
+      assert.deepEqual(view.picked, [42], 'not among the marked: alone');
+      bar.tool.click(0, 0, {}); bar.tool.click(10, 0, {}); bar.tool.click(0, 10, {});
+      const turn = last('rotate_elements');
+      assert.ok(turn && turn.ids.join() === '42' && Math.abs(turn.angle) === 90 && turn.about.join() === '0,0', 'a quarter turn about the centre: ' + JSON.stringify(turn));
+      bar.use('mirror');
+      bar.tool.click(500, 500, {}); bar.tool.click(30, 0, {}); bar.tool.click(30, 50, {});
+      const mirror = last('mirror_elements');
+      assert.ok(mirror && mirror.start[0] === 3 && mirror.end[0] === 3 && mirror.start[1] !== mirror.end[1], 'across the line through the two points: ' + JSON.stringify(mirror));
+      bar.use('ends');
+      bar.tool.click(500, 500, {}); bar.tool.click(55, 1, {}); bar.tool.click(80, 0, {});
+      const edit = last('edit_element');
+      assert.ok(edit && edit.id === 42 && edit.end && edit.end[0] === 8 && !edit.start, 'the wall\'s end nearer the click moved: ' + JSON.stringify(edit));
+      const noAxis = Object.assign({}, view, { axisOf: undefined });
+      const bar3d = tools.create({ handle: () => noAxis, storeys: () => storeys, add: (name, args) => panel.add(name, args) });
+      bar3d.use('ends'); bar3d.tool.click(500, 500, {});
+      assert.ok(bar3d.el.querySelector('[data-model-tools-error]'), 'in 3D Ändpunkter asks for the plan');
+      bar3d.destroy();
+    } finally { bar.destroy(); panel.el.remove(); bar.el.remove(); }
+  }, 30000);
+
   test('model tools: steps from Python (dm_changeset) go into the AI panel\'s change set with their refs moved past those it holds, whole or not at all', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
     const writeTools = D.require('ai/write-tools');

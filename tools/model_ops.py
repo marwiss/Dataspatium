@@ -53,6 +53,10 @@ SV = {
     "update_type": "Uppdaterar en typ i modellen från biblioteket den kom ifrån.",
     "change_type": "Ger element en annan typ av deras klass.",
     "purge_unused": "Tar bort typer, materialuppsättningar, material och profiler som inget använder.",
+    "rotate_elements": "Vrider element kring en lodrät linje i våningens plan.",
+    "mirror_elements": "Speglar element på plats i en linje i våningens plan.",
+    "copy_elements": "Kopierar element med en förskjutning i våningens plan.",
+    "lift_type": "Lyfter en typ ur en annan modell till den här modellen, ett typbibliotek.",
     "manage_changeset": "Listar det öppna ändringssetets steg, tar bort det sista eller tömmer det.",
 }
 WORDS = {

@@ -1317,21 +1317,39 @@
 
     /**
      * The types of an IFC file (every IfcTypeObject: IFC*TYPE but the relationships, and IFC2X3's door and window styles), for a
-     * library of types: {types: [{guid, name, ifcClass, predefinedType, description}]}, in the file's order. A type without a
-     * GlobalId of 22 characters is left out.
+     * library of types: {types: [{guid, name, ifcClass, predefinedType, description, origin}]}, in the file's order. A type without
+     * a GlobalId of 22 characters is left out. `origin` is the library a type was taken from (append_type, fas 4): {library, version}
+     * from its IfcLibraryReference's IfcLibraryInformation (Name and Version), or the reference's Description for the library's name
+     * (IFC 4.3's form, without a version); null for a type of the file's own.
      */
     function typesOf(f) {
       var text = function (v) { if (v && typeof v === 'object' && v.t !== undefined) v = v.v; return typeof v === 'string' && v.trim() ? v.trim() : null; };
-      var out = [];
+      var ref = function (v) { return v && v.r !== undefined ? v.r : null; };
+      var out = []; var infos = {}; var refs = {}; var originOf = {};
       for (var k = 0; k < f.count; k++) {
         var n = f.typeNames[f.types[k]];
+        if (n === 'IFCLIBRARYINFORMATION') { var li = argsOf(f, k); infos[f.ids[k]] = { name: text(li[0]), version: text(li[1]) }; continue; }
+        if (n === 'IFCLIBRARYREFERENCE') { var lr = argsOf(f, k); refs[f.ids[k]] = { description: text(lr[3]), library: ref(lr[5]) }; continue; }
+        if (n === 'IFCRELASSOCIATESLIBRARY') {
+          var rl = argsOf(f, k);
+          var to = ref(rl[5]);
+          (Array.isArray(rl[4]) ? rl[4] : []).forEach(function (x) { var id = ref(x); if (id !== null && to !== null) originOf[id] = to; });
+          continue;
+        }
         if (!(/TYPE$/.test(n) && !/^IFCREL/.test(n)) && n !== 'IFCDOORSTYLE' && n !== 'IFCWINDOWSTYLE') continue;
         var a = argsOf(f, k);
         var guid = text(a[0]);
         if (!guid || guid.length !== 22) continue;
         var last = a.length > 9 ? a[9] : null;
-        out.push({ guid: guid, name: text(a[2]), ifcClass: prettyType(n), predefinedType: last && last.e ? last.e : null, description: text(a[3]) });
+        out.push({ guid: guid, name: text(a[2]), ifcClass: prettyType(n), predefinedType: last && last.e ? last.e : null, description: text(a[3]), id: f.ids[k] });
       }
+      out.forEach(function (x) {
+        var r = refs[originOf[x.id]];
+        var info = r && r.library !== null ? infos[r.library] : null;
+        var library = (info && info.name) || (r && r.description) || null;
+        x.origin = library ? { library: library, version: (info && info.version) || null } : null;
+        delete x.id;
+      });
       return { types: out };
     }
 
@@ -1498,7 +1516,7 @@
     }
     /**
      * The types of an IFC file (typesOf in the worker), for a library of types: {types: [{guid, name, ifcClass, predefinedType,
-     * description}]}. The worker stays. @param {Uint8Array} bytes @param {{onProgress?: (share: number) => void}} [options]
+     * description, origin}]}, origin the library a type was taken from ({library, version}) or null. The worker stays. @param {Uint8Array} bytes @param {{onProgress?: (share: number) => void}} [options]
      * @returns {Promise<{types: any[]}>}
      */
     async function types(bytes, options = {}) {
