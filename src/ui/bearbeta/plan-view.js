@@ -49,7 +49,9 @@
       // `selected` is the area chosen last, `picked` every area chosen (Shift-click, a rectangle), `boxMode` true after Markera med rektangel.
       const s = { id: null, view: 'map', viewBox: /** @type {number[]|null} */ (null), basemap: 'none', wms: null, tiles: null, projection: 'web', tone: false, grid: /** @type {number|null} */ (null), labels: true, hidden: new Set(), selected: null, picked: [], boxMode: false, many: false, hiddenCats: /** @type {Set<string>} */ (new Set()), rows: [], byId: new Map(), info: null, slag: 'detaljplan', updatedAt: null, layers: [], marked: [],
         /** The catalogue's entries by UUID (their symbols: prickmark, utfart …), and the boundaries the map drew with every layer shown. */
-        entries: /** @type {Map<string, any>|null} */ (null), lineTypes: /** @type {string[]|null} */ (null) };
+        entries: /** @type {Map<string, any>|null} */ (null), lineTypes: /** @type {string[]|null} */ (null),
+        /** A boundary line chosen on the map ({type, coords}), and whether the inspector shows what was chosen on the map once more. */
+        boundary: /** @type {{type: string, coords: number[][]}|null} */ (null), reveal: false };
       let ds = null; let slots = null; let mapEl = null; let handle = null; let seq = 0;
       /** The plan in 3D (viz/plan-3d) while the switch Karta / 3D is on 3D; then `handle` (the map) is null. */
       let h3 = null;
@@ -99,6 +101,8 @@
       let orthoLoad = false;
       /** A background map remembered for the plan, checked against the choices once they are known. */
       let restored = false;
+      /** The wait before the part of the map in view is remembered. */
+      let viewTimer = 0;
       /** The plan's background map, its WMS or tiles and the map's grid, remembered for the plan when the person changes them. */
       const keep = () => memory.remember('plan', s.id, { basemap: s.basemap, projection: s.projection, wms: s.basemap === 'wms' ? s.wms : null, tiles: s.basemap === 'tiles' ? s.tiles : null, tone: s.tone, grid: s.grid, mapGrid: s.projection === 'plan' ? planGrid() : 3857 });
       async function loadOrtho(hd, load) {
@@ -114,7 +118,7 @@
         s.info = dataset.plan || {};
         s.slag = s.info.slag === 'oversiktsplan' ? 'oversiktsplan' : 'detaljplan';
         if (s.id !== dataset.id) {
-          s.id = dataset.id; s.view = 'map'; s.viewBox = null; s.selected = null; s.picked = []; s.boxMode = false; s.many = false; s.hiddenCats = new Set(); s.hidden = new Set(); s.basemap = 'none'; s.tone = false; s.grid = null; restored = false;
+          s.id = dataset.id; s.view = 'map'; s.viewBox = null; s.selected = null; s.picked = []; s.boundary = null; s.boxMode = false; s.many = false; s.hiddenCats = new Set(); s.hidden = new Set(); s.basemap = 'none'; s.tone = false; s.grid = null; restored = false;
           if (ai) { ai.destroy(); ai = null; }
           // Another plan starts with the background map and grid it had last (ui/viz/basemap-memory asks nothing); a plan
           // without one keeps the grid shown, as before.
@@ -371,6 +375,9 @@
             crs: s.projection === 'plan' ? planGrid() : 3857, rows: s.rows, slag: s.slag, layers: s.layers, symbols, hidden: s.hidden, entryOf,
             basemap: tier.shows('map.basemap') ? def : null, basemapTone: s.tone, room: s.slag === 'detaljplan' ? sheetRoom() : 1, tileFactory: options.tileFactory, labels: s.labels, labelText,
             onPick: (rows, opts) => mapPick(rows, opts), onBox: (rows, add) => { setBoxMode(false); pick(rows, { add }); }, boxMode: () => s.boxMode, onFit: fit, hiddenCats: s.hiddenCats,
+            onPickBoundary: (b) => pickBoundary(b),
+            // The part of the map in view, for the plan sheet's *Kartvyn i Bearbeta* (F519 a), once the map has stopped moving.
+            onMoved: () => { clearTimeout(viewTimer); viewTimer = setTimeout(() => { if (handle && handle.viewBox) memory.rememberView(ds.id, handle.viewBox()); }, 400); },
           });
           if (my !== seq) { hd.finalize(); return; }
           handle = hd;
@@ -478,7 +485,7 @@
       }
       /** The chosen areas drawn with a heavy edge in the error colour, above the others. */
       function highlightPicked() {
-        if (handle) handle.highlight(s.picked);
+        if (handle) { handle.highlight(s.picked); if (handle.highlightBoundary) handle.highlightBoundary(s.boundary ? s.boundary.coords : null); }
         else if (h3) h3.highlight(s.picked);
         else if (mapEl) mapEl.setAttribute('data-plan-picked', String(s.picked.length));
         if (barEl) barEl.sync();
@@ -497,6 +504,7 @@
         if (s.hiddenCats.size) next = next.filter((r) => !categoryHidden(r));
         // A choice on the plan lets go of the feature chosen on another dataset over it.
         if (options.overlays) options.overlays.clear();
+        s.boundary = null;
         s.picked = next;
         s.selected = next[next.length - 1] || null;
         highlightPicked();
@@ -511,8 +519,19 @@
        */
       function mapPick(rows, opts = {}) {
         const toggle = !!opts.toggle || s.many;
-        if (!toggle && opts.tap && rows.length === 1 && s.picked.length === 1 && s.picked[0] === rows[0]) { pick([]); return; }
+        if (!toggle && opts.tap && rows.length === s.picked.length && rows.every((r) => s.picked.includes(r))) { pick([]); return; }
+        // What was clicked is shown in Planbestämmelser too: its heading opened and its line marked and in view.
+        s.reveal = true;
         pick(rows, { toggle });
+      }
+      /** A boundary line clicked on the map: chosen alone (a second click lets it go), and its line in Planbestämmelser shown. @param {{type: string, coords: number[][]}} b */
+      function pickBoundary(b) {
+        const same = s.boundary && s.boundary.type === b.type && JSON.stringify(s.boundary.coords) === JSON.stringify(b.coords);
+        pick([]);
+        if (same) return;
+        s.boundary = b; s.reveal = true;
+        highlightPicked();
+        renderInspector();
       }
       /** Markera flera on or off (the view bar): every tap on an area then adds it or takes it away. */
       function selectMany() {
@@ -686,7 +705,7 @@
           info.datumAntagande ? { label: t('plan.field.antagande'), value: info.datumAntagande } : null,
           info.datumOverklagat ? { label: t('plan.field.overklagat'), value: info.datumOverklagat } : null,
           info.datumPaborjat ? { label: t('plan.field.paborjat'), value: info.datumPaborjat } : null,
-          info.genomforandetid ? { label: t('plan.field.genomforandetid'), value: info.genomforandetid } : null,
+          info.genomforandetid ? timeItem(info) : null,
           info.diarienummer ? { label: t('plan.field.diarienummer'), value: info.diarienummer } : null,
           info.beslutstyp ? { label: t('plan.field.beslutstyp'), value: info.beslutstyp } : null,
           info.planbeskrivning ? { label: t('plan.field.planbeskrivning'), value: info.planbeskrivning } : null,
@@ -716,7 +735,7 @@
         if (s.picked.length > 1) focus.push(pickedBlock());
         else if (s.selected) {
           focus.push(fold('selected', t('plan.selected'), [editor.inspector(s.selected) || selectedDetails(s.selected), s.slag === 'oversiktsplan' ? h('p', { class: 'dm-help dm-small', text: t('plan.select.hint') }) : null]));
-        }
+        } else if (s.boundary) focus.push(fold('selected', t('plan.selected'), [boundaryDetails(s.boundary)]));
         // In edit mode the areas chosen can be linked to a ställningstagande (ui/bearbeta/plan-edit).
         const linking = editor.selection();
         if (linking) focus.push(linking);
@@ -741,7 +760,8 @@
         if (over) { if (options.overlays.selected) items.unshift(over); else items.push(over); }
         if (s.slag === 'detaljplan') {
           // The plan's provisions as on a paper plan map (BFS 2020:6), with the map's own symbols (ui/bearbeta/plan-provisions).
-          items.push(planProvisions.create({ rows: s.rows, info, lineTypes: s.lineTypes, entryOf: (r) => (r.katalogreferens && s.entries ? s.entries.get(String(r.katalogreferens).toLowerCase()) || null : null), pick: (rows) => pick(rows) }));
+          items.push(planProvisions.create({ rows: s.rows, info, lineTypes: s.lineTypes, entryOf: (r) => (r.katalogreferens && s.entries ? s.entries.get(String(r.katalogreferens).toLowerCase()) || null : null), pick: (rows) => pick(rows),
+            chosen: s.picked, chosenLine: s.boundary ? s.boundary.type : null }));
         } else {
           // The legend as on a printed plan map (B-95): the groups of BFS 2024:2 in order, each category in the map's own symbol,
           // and the ställningstaganden of each group's areas; only what shows.
@@ -757,6 +777,7 @@
         const was = act && slots.right.contains(act) ? act.closest('[data-op-eye], [data-op-entry]') : null;
         const again = was ? (was.hasAttribute('data-op-eye') ? ['data-op-eye', was.getAttribute('data-op-eye')] : ['data-op-entry', was.getAttribute('data-op-entry')]) : null;
         replace(slots.right, items);
+        if (s.reveal) { s.reveal = false; planProvisions.reveal(slots.right); }
         if (again) {
           const el = /** @type {any} */ (slots.right.querySelector(`[${again[0]}="${CSS.escape(again[1])}"]`));
           if (el) (el.tagName === 'DM-BUTTON' ? el.querySelector('button') || el : el).focus();
@@ -865,6 +886,25 @@
         const text = (r) => (s.slag === 'oversiktsplan' ? [r.innehallstyp, r.namn].filter(Boolean).join(' – ') : [r.beteckning, r.formulering].filter(Boolean).join(' ')) || r.objektid || '–';
         return h('details', { class: 'dm-more', 'data-plan-unplaced': '' }, h('summary', { text: t('plan.unplaced', { n: rows.length }) }),
           h('ul', { class: 'dm-plan-provisions' }, rows.slice(0, 200).map((r) => h('li', { onclick: () => pick([r]) }, h('span', { text: text(r) })))));
+      }
+      /**
+       * The genomförandetid in the facts: its length in years (NS Detaljplan keeps months), from when and to when, and whether it
+       * has run out (data/plan-legend timeOf); a value that is no number as it stands.
+       * @param {any} info
+       */
+      function timeItem(info) {
+        const tm = D.require('data/plan-legend').timeOf(info);
+        if (!tm) return { label: t('plan.field.genomforandetid'), value: String(info.genomforandetid) };
+        const length = tm.years !== null ? t('plan.time.years', { n: tm.years }) : t('plan.time.months', { n: tm.months });
+        const span = tm.start ? t('plan.time.span', { start: tm.start, end: tm.end }) + ' ' + t(tm.over ? 'plan.time.over' : 'plan.time.running') : t('plan.time.nostart');
+        return { label: t('plan.provisions.time'), value: `${length} (${t('plan.time.months', { n: tm.months })}), ${span}` };
+      }
+      /** A boundary line clicked: its kind and what it bounds (BFS 2020:6), and the way to let it go. @param {{type: string}} b */
+      function boundaryDetails(b) {
+        const kv = /** @type {any} */ (h('dm-kv'));
+        kv.items = [{ label: t('plan.field.objekttyp'), value: t('plan.line.title') }, { label: t('common.name'), value: t('plan.line.' + b.type) }];
+        return h('div', { class: 'dm-stack-sm', 'data-plan-boundary': b.type }, kv, h('p', { class: 'dm-small', text: t('plan.line.' + b.type + '.about') }),
+          h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('common.close'), icon: 'x', size: 'sm', variant: 'ghost', onClick: () => pick([]) })));
       }
       /** The clicked object: its facts, and the catalogue's facts about the provision it refers to. */
       function selectedDetails(row) {

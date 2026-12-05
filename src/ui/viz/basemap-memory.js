@@ -148,6 +148,18 @@
     /** Forget this session's choices and read the setting again on the next recall, as after a reload (for the tests). */
     function reset() { session.clear(); stored = null; }
 
-    return { SETTING, MAX, remember, recall, latest, within, trim, reset, rememberLayers, recallLayers };
+    /** The part of each dataset's map last in view, this session only (never in the setting): dataset id → box in degrees. */
+    const views = new Map();
+    /**
+     * Remember the part of a dataset's map in view, [west, south, east, north] in degrees, for this session only (the plan sheet's
+     * *Kartvyn i Bearbeta*, F519 a). @param {string} datasetId @param {number[]} box
+     */
+    function rememberView(datasetId, box) {
+      if (datasetId && Array.isArray(box) && box.length === 4 && box.every(Number.isFinite) && box[2] > box[0] && box[3] > box[1]) views.set(datasetId, box.slice());
+    }
+    /** The part of a dataset's map last in view in this session, or null. @param {string} datasetId @returns {number[]|null} */
+    function recallView(datasetId) { const b = views.get(datasetId); return b ? b.slice() : null; }
+
+    return { SETTING, MAX, remember, recall, latest, within, trim, reset, rememberLayers, recallLayers, rememberView, recallView };
   });
 })();

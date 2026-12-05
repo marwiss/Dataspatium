@@ -38,7 +38,9 @@
      * @param {{crs: number, rows: any[], slag: string, layers: any[], symbols: Map<string, any>, hidden: Set<string>,
      *   entryOf?: (row: any) => any, basemap?: any, tileFactory?: Function, labels?: boolean, labelText?: (row: any) => string,
      *   onPick?: (rows: any[], opts: {toggle?: boolean}) => void, onBox?: (rows: any[], add: boolean) => void, boxMode?: () => boolean,
-     *   onMoved?: () => void, onFit?: () => void, hiddenCats?: Iterable<string>, basemapTone?: boolean, room?: number}} o `basemapTone` the
+     *   onMoved?: () => void, onFit?: () => void, hiddenCats?: Iterable<string>, basemapTone?: boolean, room?: number,
+     *   onPickBoundary?: (b: {type: string, coords: number[][]}) => void}} o `onPickBoundary` a click on a boundary line (its type and
+     *   its chain); `basemapTone` the
      *   background map toned down in grey (F512 a); `room` the first view's surroundings, times the plan's size (F514 a); `hiddenCats` a comprehensive plan's categories hidden
      *   (the legend's eyes); `onPick` gets `tap` for a click and `toggle` for Shift, Ctrl or a long press `onFit` is what the fit button and the view bar do (the plan view's fit, with
      *   the other datasets over the plan)
@@ -70,11 +72,14 @@
       const shapeSource = new ol.source.Vector();
       /** A detailed plan's areas (data/plan-geometry) by row, for the boundaries and the designations. */
       let dpAreas = [];
+      /** A detailed plan's areas by their id (a multipolygon's parts share it), for a click on a designation. */
+      const areaById = new Map();
       const featureByRow = new Map();
       const addFeature = (f, row) => { f.set('row', row); f.set('layer', keyByRow.get(row) || layerKey(row)); areaSource.addFeature(f); if (!featureByRow.has(row)) featureByRow.set(row, []); featureByRow.get(row).push(f); };
       if (isDp) {
         const { areas, lines } = pg.featuresOf(o.rows, toMap, o.entryOf);
         dpAreas = areas;
+        for (const a of areas) { if (!areaById.has(a.id)) areaById.set(a.id, []); areaById.get(a.id).push(a); }
         const placed = new Set();
         // A use area with several uses (BD) is one feature, found from each of its rows; its first row is the one a click chooses.
         for (const a of areas) {
@@ -238,7 +243,7 @@
           const cands = placer.candidates(near, toPx, box);
           res = placer.place(cands, box);
           if (res.ok) for (const p of res.placed) {
-            feats.push(new ol.Feature({ geometry: new ol.geom.Point(map.getCoordinateFromPixel([(p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2])), block: p.c.block, framed: Boolean(p.leader) }));
+            feats.push(new ol.Feature({ geometry: new ol.geom.Point(map.getCoordinateFromPixel([(p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2])), block: p.c.block, framed: Boolean(p.leader), areaId: p.c.id, ids: p.c.ids || [p.c.id] }));
             if (p.leader) feats.push(new ol.Feature({ geometry: new ol.geom.LineString(p.leader.map((q) => map.getCoordinateFromPixel(q))), leader: true }));
           }
           message.hidden = res.ok || !cands.length;
@@ -296,10 +301,47 @@
       map.on('change:size', schedule);
 
       // ---- choosing ----------------------------------------------------------------------------------------------
-      /** The row of the topmost feature at a pixel that is not the plan area's inside (its edge can be clicked). */
-      function rowAt(pixel) {
+      /**
+       * The row of the topmost feature at a pixel that is not the plan area's inside (its edge can be clicked); a line or point
+       * provision (an exit, a symbol) before the area it lies in. `areasToo` false: only a line or point.
+       */
+      function rowAt(pixel, areasToo = true) {
+        let area = null; let line = null;
+        map.forEachFeatureAtPixel(pixel, (f) => {
+          const r = f.get('row'); if (!r) return false;
+          const tp = f.getGeometry() ? f.getGeometry().getType() : '';
+          if (tp === 'Polygon' || tp === 'MultiPolygon') { if (!area) area = r; return false; }
+          line = r; return true;
+        }, { layerFilter: (l) => l === areaLayer, hitTolerance: 3 });
+        return line || (areasToo ? area : null);
+      }
+      /**
+       * The provisions of the designation at a pixel: a use's (its area's uses), a property designation's (the rows of that
+       * designation among the block's areas) or a height's; null where no designation is drawn.
+       */
+      function labelRowsAt(pixel) {
+        const fs = labelSource.getFeatures();
+        for (let i = fs.length - 1; i >= 0; i--) {
+          const f = fs[i]; const block = f.get('block');
+          if (!block || !f.get('ids')) continue;
+          const c = map.getPixelFromCoordinate(/** @type {any} */ (f.getGeometry()).getCoordinates());
+          if (!c) continue;
+          const hit = symbols.hitBlock(block, pixel[0] - c[0], pixel[1] - c[1], Boolean(f.get('framed')));
+          if (!hit) continue;
+          const areas = f.get('ids').flatMap((id) => areaById.get(id) || []);
+          let rows = [];
+          if (hit.part === 'big') rows = (areaById.get(f.get('areaId')) || []).flatMap((a) => a.rows || [a.row]);
+          else if (hit.part === 'height') rows = areas.filter((a) => a.block && a.block.height === hit.text).map((a) => a.row);
+          else rows = areas.filter((a) => a.kind !== 'use' && String(a.code || '').split(/\s+/).includes(hit.text)).map((a) => a.row);
+          if (!rows.length) rows = areas.map((a) => a.row);
+          return Array.from(new Set(rows));
+        }
+        return null;
+      }
+      /** The boundary line at a pixel (data/plan-geometry boundaries): its type and its chain, or null. */
+      function boundaryAt(pixel) {
         let hit = null;
-        map.forEachFeatureAtPixel(pixel, (f) => { const r = f.get('row'); if (r) { hit = r; return true; } return false; }, { layerFilter: (l) => l === areaLayer, hitTolerance: 3 });
+        map.forEachFeatureAtPixel(pixel, (f) => { if (f.get('type')) { hit = { type: f.get('type'), coords: /** @type {any} */ (f.getGeometry()).getCoordinates() }; return true; } return false; }, { layerFilter: (l) => l === lineLayer, hitTolerance: 4 });
         return hit;
       }
       let noClickUntil = 0;
@@ -308,11 +350,20 @@
         active: () => state.interactive && Date.now() >= noClickUntil,
         click: (e) => {
           if (!o.onPick) return;
-          const row = rowAt(e.pixel);
           const oe = e.originalEvent || {};
-          if (row) o.onPick([row], { toggle: !!(oe.shiftKey || oe.ctrlKey || oe.metaKey), tap: true });
+          const toggle = !!(oe.shiftKey || oe.ctrlKey || oe.metaKey);
+          // What lies on top is chosen: a designation (the provision it stands for), a line or point provision, a boundary line,
+          // else the area.
+          const labelled = labelRowsAt(e.pixel);
+          if (labelled && labelled.length) { o.onPick(labelled, { toggle, tap: true, label: true }); return; }
+          const line = rowAt(e.pixel, false);
+          if (line) { o.onPick([line], { toggle, tap: true }); return; }
+          const edge = !toggle && o.onPickBoundary ? boundaryAt(e.pixel) : null;
+          if (edge) { o.onPickBoundary(edge); return; }
+          const row = rowAt(e.pixel);
+          if (row) o.onPick([row], { toggle, tap: true });
         },
-        hover: (pixel) => !!rowAt(pixel),
+        hover: (pixel) => !!(labelRowsAt(pixel) || rowAt(pixel) || (o.onPickBoundary && boundaryAt(pixel))),
       });
       // A long press on an area (about half a second, one finger or the mouse held still) adds it to the areas chosen or takes it
       // away, without a key: the way to choose several on a tablet. A second finger (a pinch) or a move of more than a few pixels
@@ -419,6 +470,11 @@
         pickSource.addFeatures(geometriesOf(rows || []).map((g) => new ol.Feature({ geometry: g })));
         el.setAttribute('data-plan-picked', String((rows || []).length));
       }
+      /** A boundary line chosen, drawn heavy in the error colour as the areas chosen are (after `highlight`). @param {number[][]|null} coords */
+      function highlightBoundary(coords) {
+        if (coords && coords.length > 1) pickSource.addFeature(new ol.Feature({ geometry: new ol.geom.LineString(coords) }));
+        el.toggleAttribute('data-plan-boundary-picked', Boolean(coords));
+      }
       /** Mark areas (a section's), above the layers whether they show or not; returns how many. @param {any[]} rows */
       function mark(rows) {
         markSource.clear(true);
@@ -520,7 +576,7 @@
         get lineTypes() { return state.lineTypes; },
         get basemap() { return basemapLayer; },
         hasBasemap: (made) => !!(basemapLayer && basemapLayer.get('dmMade') === made),
-        fit, setHidden, setHiddenCategories, setLabels, refreshLabels, highlight, mark, fitMarks, zoomTo, drawShapes, fitShapes, rowsIn, rowAt, extentOf,
+        fit, setHidden, setHiddenCategories, setLabels, refreshLabels, highlight, highlightBoundary, labelRowsAt, boundaryAt, mark, fitMarks, zoomTo, drawShapes, fitShapes, rowsIn, rowAt, extentOf,
         /** The boundaries and designations again from the areas as the map has them now (after Modify or Translate). */
         syncAreas: () => { for (const f of areaSource.getFeatures()) { const a = f.get('area'); if (a) a.rings = f.getGeometry().getCoordinates(); } rebuild(); refreshLabels(); },
         /** Whether a feature shows (its layer is not hidden). */
@@ -529,6 +585,8 @@
         clickFeature: (f, opts = {}) => { if (o.onPick && f && f.get('row')) o.onPick([f.get('row')], { toggle: !!opts.shift, tap: true }); },
         /** The colours a feature is drawn in: {fill, stroke} (CSS colours, or null). */
         styleOf: (f) => { const st = areaStyle(f, view.getResolution()); const one = Array.isArray(st) ? st[0] : st; return (one && colours.get(one)) || { fill: null, stroke: null }; },
+        /** The designations' features on the map (a block, where it is drawn, and the areas it stands for). */
+        labelFeatures: () => labelSource.getFeatures().filter((f) => f.get('block')),
         /** The designations shown, as their text (the use, then the rows, then the height). */
         labelTexts: () => labelSource.getFeatures().filter((f) => f.get('block')).map((f) => { const b = f.get('block'); return [b.big, ...(b.rows || []), b.height].filter(Boolean).join(' '); }),
         /** The extent the view shows. */

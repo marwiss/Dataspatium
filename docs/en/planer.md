@@ -167,7 +167,10 @@ datasets' features above it. Click such a feature and the inspector shows its fa
 let go; click the plan again and its area is chosen.
 
 Click an object and the inspector shows its facts and what the catalogue says about the provision: code, type, validity and the
-catalogue's formulation. The inspector's sections (*Selected object*, *About the plan*, *Layers* and *Plan provisions*) fold in and
+catalogue's formulation. What lies on top where you click is chosen: a designation (click B in a block and the use is chosen, e₁
+and that property provision), a line or point provision such as an exit, a boundary line, or else the area. A boundary line is shown
+with its type and what it bounds after BFS 2020:6. What you clicked is marked under *Plan provisions* too: the headings above it
+open and its line is brought into view, so that you can read the provision. Click once more to let the choice go. The inspector's sections (*Selected object*, *About the plan*, *Layers* and *Plan provisions*) fold in and
 out, and the app remembers how they were folded. Under *Layers* the layers are switched on and off per type, and *Designations*
 switches the designations on and off.
 
@@ -184,7 +187,11 @@ since it is the plan's own information that is missing.
   coloured squares with the designation;
 - *Property provisions for public places*, *for development land* and *for water areas*, under their categories in italics, with
   designations, patterns and the symbols of height and exit;
-- *Administrative provisions* and *Implementation period* last.
+- *Administrative provisions* and *Implementation period* last. The implementation period is written as in Boverket's catalogue,
+  for example "The implementation period is 5 years from the day the plan gains legal force." The national specification gives it
+  in months (60 is 5 years; the law allows 5–15 years), and it starts the day the plan gained legal force unless the plan gives a
+  day of its own. Under *About the plan* it stands with its first and last day and whether it has run out. A value that only
+  repeats the wording is not written a second time.
 
 Every heading and every category folds in and out on its own. Click a provision and its areas are chosen on the map.
 
@@ -209,6 +216,14 @@ BFS 2020:6, Lantmäteriet's HMK and the municipalities' plan maps):
   seen in its surroundings as on the municipalities' plan maps (1:400 only when chosen). The scale is given per format (*Skala 1:1 000 (A1), 1:2 000 (A3)*; on A2 only its own) with a scale bar in metres and a
   north arrow. The margins are 20 mm on the left and 10 mm elsewhere on A3, 30 and 15 mm on A2, 40 and 20 mm on A1. The sheet,
   the scale, the document's status and the day it was drawn up can be chosen in Export, with a preview of the sheet.
+- **The designations** are larger on a larger sheet, as on the municipalities' plan maps: the sheet's size applies at 1:1000 and
+  larger scales, and at a smaller scale they shrink as the areas do, down to their base size. The size on the map in Bearbeta (A+)
+  does not affect the sheet.
+- **More options** in Export: *Size of the designations* (by the sheet and the scale, smaller or larger), *Extent* (the whole plan
+  with its surroundings or the map view in Bearbeta, what the plan map last showed in the session), *Base map* (the datasets over
+  the plan or none), *Background map* (none or the one shown in Bearbeta, toned down like the background picture and marked as a
+  background, not a base map; it is fetched with the consent for background maps and not drawn when the service does not allow
+  it), *Sheet orientation* (landscape or portrait) and *Coordinate crosses and values* (on or off).
 - **The map** has a frame with coordinate values (*N* and *E*) along its edges and crosses inside, in the plan's coordinate
   system. Its lower left corner gives the base map with its source and date, the coordinate and height systems, and the base map's
   symbols (*Grundkartans beteckningar*).
@@ -220,7 +235,7 @@ BFS 2020:6, Lantmäteriet's HMK and the municipalities' plan maps):
 - **The background picture** is the raster maps shown over the plan, for example an orthophoto or a scanned map. It lies under
   everything else, in grey and so pale that the plan reads above it, and the box in the lower left corner calls it *Background
   picture (not a base map)* with its dataset, attribution, licence and date, since a picture is no base map. Only pictures the
-  datasets hold are used; background maps from a service are not drawn on the sheet.
+  datasets hold are used; a background map from a service is drawn only when chosen under *More options*.
 - **PLANBESTÄMMELSER** (the plan provisions) stand on the right, with the same content and order as the section *Plan provisions*
   in the inspector: the opening sentences, the boundary lines, the uses of public places, blocks and water with coloured boxes, the
   property provisions under their categories in alphabetical order, the administrative provisions and the implementation period.

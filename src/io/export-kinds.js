@@ -277,18 +277,25 @@
 
     /**
      * A detailed plan's sheet (viz/plan-sheet ofDataset), with the datasets shown over the plan in Bearbeta as its base map
-     * (ui/viz/map-overlays, which the mobile page lacks); for the export and its preview.
-     * @param {string} id @param {{paper?: string, scale?: number, status?: string, date?: string}} [options] @param {any} [meta]
+     * (ui/viz/map-overlays, which the mobile page lacks); for the export and its preview. The choices under *Fler alternativ*
+     * (F518 a, F519 a): `text` the designations' size, `orientation` 'portrait', `grid` false without the frame's crosses and
+     * values, `view` 'map' for the part of the plan map in view in Bearbeta (this session; else the whole plan), `ground` 'none'
+     * without the datasets over the plan, and `basemap` 'shown' for the background map shown in Bearbeta drawn toned down under the
+     * plan and named as no base map (after the consent for background maps, as on the map; nothing when it cannot be read back).
+     * @param {string} id @param {{paper?: string, scale?: number, status?: string, date?: string, text?: string, orientation?: string,
+     *   grid?: boolean, view?: string, ground?: string, basemap?: string}} [options] @param {any} [meta]
      * @returns {Promise<any>} the sheet: {pages, width, height, paper, scale, labels}
      */
     async function planSheet(id, options = {}, meta = null) {
       meta = meta || (await datasets.get(id));
       const overlays = D.has('ui/viz/map-overlays') ? D.require('ui/viz/map-overlays') : null;
-      const ground = overlays ? await overlays.groundOf(id).catch((err) => { D.log('export', err); return []; }) : [];
+      const ground = overlays && options.ground !== 'none' ? await overlays.groundOf(id).catch((err) => { D.log('export', err); return []; }) : [];
       const pick = {};
-      for (const k of ['paper', 'scale', 'status', 'date']) if (options[k]) pick[k] = options[k];
+      for (const k of ['paper', 'scale', 'status', 'date', 'text', 'orientation']) if (options[k]) pick[k] = options[k];
+      if (options.grid === false) pick.grid = false;
       // A plan that names no grid is drawn in the one chosen for it in Bearbeta (F513 a), else the one viz/plan-sheet assumes.
       const memory = D.has('ui/viz/basemap-memory') ? D.require('ui/viz/basemap-memory') : null;
+      if (options.view === 'map' && memory) { const box = memory.recallView(id); if (box) pick.viewBox = box; }
       const kept = memory && !D.require('data/geo').crsCode((meta.plan || {}).crs) ? await memory.recall('plan', id).catch(() => null) : null;
       if (kept && Number(kept.grid) > 0) pick.crs = Number(kept.grid);
       const sheets = D.require('viz/plan-sheet');
@@ -296,15 +303,63 @@
       const sheet = await sheets.ofDataset(meta, rows, Object.assign({}, pick, { ground }));
       // The rasters shown over the plan become the background picture: made for the frame the sheet got, then drawn on the same
       // paper and scale (PLAN 26 e).
-      const back = overlays && overlays.backgroundOf ? await overlays.backgroundOf(id).catch((err) => { D.log('export', err); return []; }) : [];
+      const back = overlays && overlays.backgroundOf && options.ground !== 'none' ? await overlays.backgroundOf(id).catch((err) => { D.log('export', err); return []; }) : [];
+      // The background map shown in Bearbeta, under the rasters, when chosen (F519 a).
+      const map = options.basemap === 'shown' && memory ? await basemapPicture(id, sheet.view, memory).catch((err) => { D.log('export', err); return null; }) : null;
+      if (map) back.unshift(map);
       if (!back.length) return sheet;
       const maker = D.require('viz/plan-backdrop');
       const owner = back.flatMap((b, i) => b.files.map(() => i));
       const picture = await maker.make(sheet.view, back.flatMap((b) => b.files)).catch((err) => { D.log('export', err); return null; });
       if (!picture) return sheet;
-      // Only the datasets whose pictures reach the frame are named.
+      // Only the sources whose pictures reach the frame are named.
       const named = back.filter((b, i) => picture.used.some((u) => owner[u] === i));
       return sheets.ofDataset(meta, rows, Object.assign({}, pick, { ground, paper: sheet.paper, scale: sheet.scale, backdrop: { href: picture.href, about: maker.aboutOf(named) } }));
+    }
+
+    /** A background map's name: the map's own words for OpenStreetMap and services, else the orthophoto's or the raster's name. */
+    async function basemapName(id, choice) {
+      const t = D.require('ui/i18n').t;
+      if (['osm', 'wms', 'tiles', 'custom'].includes(id)) return t('map.basemap.' + id);
+      if (choice && id.startsWith(choice.RASTER)) { const ds = await datasets.get(id.slice(choice.RASTER.length)).catch(() => null); if (ds && ds.name) return ds.name; }
+      if (D.has('viz/orthophotos')) { const preset = await D.require('viz/orthophotos').get(id).catch(() => null); if (preset && preset.name) return preset.name; }
+      return id;
+    }
+    /** The last background map picture made for a sheet: its key and the picture, so that the preview does not fetch it again. */
+    let lastMap = { key: '', made: /** @type {any} */ (null) };
+    /**
+     * The plan map's background map in Bearbeta as one picture over a sheet's frame in Web Mercator (viz/plan-3d groundPicture: the
+     * map's consent, keys and addresses), as a source for viz/plan-backdrop {files: [{blob, bounds}], name, attribution}; null when
+     * the plan map shows none or the picture cannot be read back. @param {string} id @param {any} view the sheet's view
+     * @param {any} memory ui/viz/basemap-memory @returns {Promise<any|null>}
+     */
+    async function basemapPicture(id, view, memory) {
+      const kept = await memory.recall('plan', id);
+      if (!kept || !kept.basemap || kept.basemap === 'none') return null;
+      const { frame, scale, cx, cy, grid } = view;
+      const hw = (frame.w * scale) / 2000; const hh = (frame.h * scale) / 2000;
+      const corners = [[cx - hw, cy - hh], [cx + hw, cy - hh], [cx + hw, cy + hh], [cx - hw, cy + hh]]
+        .map((p) => geo.toWgs84({ type: 'Point', coordinates: p }, 'EPSG:' + grid)).map((g) => (g && g.coordinates ? g.coordinates : null));
+      if (corners.some((c) => !c)) return null;
+      const lon = corners.map((c) => c[0]); const lat = corners.map((c) => c[1]);
+      const box = [Math.min(...lon), Math.min(...lat), Math.max(...lon), Math.max(...lat)];
+      const def = { basemap: kept.basemap, wms: kept.wms || undefined, tiles: kept.tiles || undefined, custom: { url: '', attribution: '' } };
+      const key = JSON.stringify([id, def, box]);
+      if (lastMap.key === key) return lastMap.made;
+      if (!D.has('viz/plan-3d')) return null;
+      const plan3d = D.require('viz/plan-3d');
+      const choice = D.has('ui/viz/basemap-choice') ? D.require('ui/viz/basemap-choice') : null;
+      const info = { basemapDenied: false, basemapProjection: false, basemapKey: '', basemapView: '', attribution: '' };
+      const sw = geo.fromWgs84(box[0], box[1], 3857); const ne = geo.fromWgs84(box[2], box[3], 3857);
+      if (!sw || !ne) return null;
+      const canvas = await plan3d.groundPicture({ basemap: def, image: choice ? (ground) => choice.drawView(ground, { load: true }) : undefined }, info, sw, ne);
+      if (!canvas) return null;
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) return null;
+      const t = D.require('ui/i18n').t;
+      const made = { files: [{ blob, bounds: [[box[3], box[0]], [box[1], box[2]]] }], name: t('plan.sheet.basemap', { name: await basemapName(kept.basemap, choice) }), attribution: info.attribution || '' };
+      lastMap = { key, made };
+      return made;
     }
 
     // ---- models -----------------------------------------------------------------------------------------------------------

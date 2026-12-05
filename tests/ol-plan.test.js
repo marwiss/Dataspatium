@@ -156,6 +156,53 @@
     return 'ok';
   }, 60000);
 
+  test('ol plan: a click on a designation or a boundary chooses what it stands for, and Planbestämmelser shows it marked, opened and in view', async (assert) => {
+    const ds = await detailed('OL klick på beteckning');
+    const symbols = D.require('viz/plan-symbols');
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds);
+      try {
+        const hd = pv.view.handle; const map = hd.map; const { center, right } = pv.where;
+        const el = /** @type {HTMLElement} */ (center.querySelector('.dm-plan-view'));
+        // B's block has its use and the property designation e₁ of the area at its pole.
+        const f = await waitFor(() => hd.labelFeatures().find((x) => (x.get('block').rows || []).includes('e₁')), 5000, 'the block B e₁');
+        const block = f.get('block');
+        assert.equal(block.big, 'B', 'B and e₁ in one block');
+        const at = (part) => {
+          const c = map.getPixelFromCoordinate(f.getGeometry().getCoordinates());
+          const l = symbols.layout(block); const top = -l.h / 2;
+          const it = l.items.find((i) => i.part === part);
+          const x = part === 'row' ? (it.tokens[0].x0 + it.tokens[0].x1) / 2 : 0;
+          return hd.toLonLat(map.getCoordinateFromPixel([c[0] + x, c[1] + top + (it.y0 + it.y1) / 2]));
+        };
+        const chosenLine = () => /** @type {HTMLElement|null} */ (right.querySelector('[data-plan-provision-chosen]'));
+        const opened = (x) => { for (let p = x.parentElement; p; p = p.parentElement) if (p.tagName === 'DM-COLLAPSIBLE' && !(/** @type {any} */ (p)).open) return false; return true; };
+        // A click on e₁ chooses the property provision, not B under it, and its line in the list is marked with its headings open.
+        await olh.clickAt(pv.view, at('row'));
+        await waitFor(() => pv.view.state.selected && pv.view.state.selected.objektid === 'e', 3000, 'e₁ chosen by its designation');
+        const line = await waitFor(chosenLine, 3000, 'the provision marked in the list');
+        assert.equal(line.getAttribute('data-plan-provision'), 'e', 'the line of e₁');
+        assert.ok(line.classList.contains('is-chosen') && line.getAttribute('aria-current') === 'true' && opened(line), 'marked, every heading above it open');
+        assert.equal(right.querySelectorAll('[data-plan-provision-chosen]').length, 1, 'only that line');
+        // A click on B chooses the use.
+        await olh.clickAt(pv.view, at('big'));
+        await waitFor(() => pv.view.state.selected && pv.view.state.selected.objektid === 'b', 3000, 'B chosen by its designation');
+        await waitFor(() => chosenLine() && chosenLine().getAttribute('data-plan-provision') === 'b', 3000, 'the line of B marked');
+        // A click on the use boundary between B and GATA chooses the boundary: drawn as chosen, explained, and its line marked.
+        await olh.clickAt(pv.view, [15.21, 59.2775]);
+        await waitFor(() => el.hasAttribute('data-plan-boundary-picked') && right.querySelector('[data-plan-boundary="use"]'), 3000, 'the boundary chosen');
+        assert.ok(!pv.view.state.picked.length, 'no area chosen with it');
+        assert.ok(right.querySelector('[data-plan-boundary="use"]').textContent.includes(t('plan.line.use.about')), 'what a use boundary is');
+        const marked = await waitFor(chosenLine, 3000, 'its line marked');
+        assert.ok(marked.querySelector('[data-plan-line="use"]') && opened(marked), 'the line Användningsgräns, its heading open');
+        // A second click lets it go.
+        await olh.clickAt(pv.view, [15.21, 59.2775]);
+        await waitFor(() => !el.hasAttribute('data-plan-boundary-picked') && !chosenLine(), 3000, 'let go');
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
   test('ol plan: Modify moves a vertex two areas share in both, and both are kept as one step, undone at once', async (assert) => {
     const ds = await detailed('OL delade hörn');
     const edit = D.require('data/plan-edit');

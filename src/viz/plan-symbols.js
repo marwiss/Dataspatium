@@ -222,11 +222,18 @@
       measurer = measurer || (typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null);
       const width = (f, text) => { if (!measurer) return text.length * (f === bigFont ? 9 : 7); measurer.font = f; return measurer.measureText(text).width; };
       const items = []; let y = 0; let w = 0;
-      if (block.big) { const tw = width(bigFont, block.big); items.push({ kind: 'text', size: sizeBig, bold: true, text: block.big, y: y + lineBig / 2, w: tw }); w = Math.max(w, tw); y += lineBig; }
-      for (const row of block.rows || []) { const tw = width(rowFont, row); items.push({ kind: 'text', size: sizeRow, text: row, y: y + lineRow / 2, w: tw }); w = Math.max(w, tw); y += lineRow; }
+      // Each item keeps its band (y0–y1) and a row its designations' spans from the centre (x0–x1), so that a click on the map can
+      // tell which designation of a block it met (hitBlock).
+      if (block.big) { const tw = width(bigFont, block.big); items.push({ kind: 'text', part: 'big', size: sizeBig, bold: true, text: block.big, y: y + lineBig / 2, y0: y, y1: y + lineBig, w: tw }); w = Math.max(w, tw); y += lineBig; }
+      for (const row of block.rows || []) {
+        const tw = width(rowFont, row); const space = width(rowFont, ' ');
+        const tokens = []; let x = -tw / 2;
+        for (const tok of String(row).split(' ')) { const ww = width(rowFont, tok); if (tok) tokens.push({ text: tok, x0: x, x1: x + ww }); x += ww + space; }
+        items.push({ kind: 'text', part: 'row', size: sizeRow, text: row, y: y + lineRow / 2, y0: y, y1: y + lineRow, w: tw, tokens }); w = Math.max(w, tw); y += lineRow;
+      }
       if (block.height) {
         const tw = width(rowFont, block.height); const rw = tw + 14; const rh = 16;
-        items.push({ kind: 'romb', size: SIZE_ROW, text: block.height, y: y + rh / 2 + 1, w: rw, h: rh });
+        items.push({ kind: 'romb', part: 'height', size: SIZE_ROW, text: block.height, y: y + rh / 2 + 1, y0: y, y1: y + rh + 2, w: rw, h: rh });
         w = Math.max(w, rw); y += rh + 2;
       }
       const out = { w: Math.ceil(w) + 4, h: Math.ceil(y) + 2, items };
@@ -270,6 +277,27 @@
         else halo(ctx, it.text, x, cy, p);
       }
       ctx.restore();
+    }
+    /**
+     * What of a block lies at x, y (CSS px from the block's centre): its use designation (`big`), one property designation of a row
+     * (`token`) or its height (`height`); null outside the block (with its box when `framed`). A point between two designations
+     * of a row meets the nearer one.
+     * @param {any} block @param {number} x @param {number} y @param {boolean} [framed]
+     * @returns {{part: 'big'|'token'|'height', text: string}|null}
+     */
+    function hitBlock(block, x, y, framed = false) {
+      const l = layout(block);
+      const pad = framed ? FRAME_PAD : 0;
+      if (Math.abs(x) > l.w / 2 + pad || Math.abs(y) > l.h / 2 + pad) return null;
+      const top = -l.h / 2;
+      let it = l.items.find((i) => y >= top + i.y0 && y < top + i.y1);
+      if (!it) it = y < top ? l.items[0] : l.items[l.items.length - 1];
+      if (!it) return null;
+      if (it.part === 'big') return { part: 'big', text: it.text };
+      if (it.part === 'height') return { part: 'height', text: it.text };
+      let best = null; let gap = Infinity;
+      for (const tk of it.tokens || []) { const d = x < tk.x0 ? tk.x0 - x : x > tk.x1 ? x - tk.x1 : 0; if (d < gap) { gap = d; best = tk; } }
+      return best ? { part: 'token', text: best.text } : null;
     }
     /** A leader line from an area to its block moved out (B-85.1): a thin line with a dot in the area. */
     function drawLeader(ctx, coords, p) {
@@ -355,6 +383,6 @@
     /** A symbol line's or point's swatch. @param {string} id @param {string} [text] */
     const symbolSwatch = (id, text) => swatchCanvas({ kind: 'symbol', symbol: id, height: text });
 
-    return { FRAME_PAD, ready, onPaper, INK, HALO, PAPER, ink, haloColour, paper, SPEC, SIZE_BIG, SIZE_ROW, along, LINE_TYPES, LINE, PATTERNS, pattern, SYMBOLS, PLAIN_LINE, TEXT_STEPS, setTextScale, stepTextScale, getTextScale, layout, drawBlock, drawLeader, swatch, swatchOf, paintSwatch, swatchCanvas, lineSwatch, useSwatch, patternSwatch, blockSwatch, symbolSwatch };
+    return { FRAME_PAD, hitBlock, ready, onPaper, INK, HALO, PAPER, ink, haloColour, paper, SPEC, SIZE_BIG, SIZE_ROW, along, LINE_TYPES, LINE, PATTERNS, pattern, SYMBOLS, PLAIN_LINE, TEXT_STEPS, setTextScale, stepTextScale, getTextScale, layout, drawBlock, drawLeader, swatch, swatchOf, paintSwatch, swatchCanvas, lineSwatch, useSwatch, patternSwatch, blockSwatch, symbolSwatch };
   });
 })();

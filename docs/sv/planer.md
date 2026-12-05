@@ -161,7 +161,11 @@ objekt ovanpå den. Klicka på ett sådant objekt, så visar inspektören dess u
 klicka på planen igen, så väljs dess område.
 
 Klicka på ett objekt, så visar egenskapspanelen dess uppgifter och vad Planbestämmelsekatalogen säger om bestämmelsen: kod, typ,
-giltighet och katalogens formulering. Egenskapspanelens avsnitt (*Valt objekt*, *Om planen*, *Lager* och *Planbestämmelser*) fälls
+giltighet och katalogens formulering. Det som ligger överst där du klickar väljs: en beteckning (klicka på B i ett block så väljs
+användningen, på e₁ så väljs den egenskapsbestämmelsen), en linje- eller punktbestämmelse som en utfart, en gränslinje eller annars
+området. En gränslinje visas med sin typ och vad den avgränsar enligt BFS 2020:6. Det du klickade på markeras också under
+*Planbestämmelser*: rubrikerna över det fälls ut och raden visas, så att du kan läsa bestämmelsen. Klicka en gång till för att släppa
+valet. Egenskapspanelens avsnitt (*Valt objekt*, *Om planen*, *Lager* och *Planbestämmelser*) fälls
 ut och in, och appen kommer ihåg hur de var fällda. Under *Lager* slås lagren av och på per typ, och *Beteckningar* slår av och på
 beteckningarna.
 
@@ -178,7 +182,10 @@ formuleringen står den kvar som leveransen lämnade den, till exempel *Bestämm
   beteckningen;
 - *Egenskapsbestämmelser för allmän plats*, *för kvartersmark* och *för vattenområde*, under sina kategorier i kursiv, med
   beteckningar, mönster och symboler för höjd och utfart;
-- *Administrativa bestämmelser* och *Genomförandetid* sist.
+- *Administrativa bestämmelser* och *Genomförandetid* sist. Genomförandetiden står som i Boverkets katalog, till exempel
+  "Genomförandetiden är 5 år från den dag planen vinner laga kraft." Den nationella specifikationen anger den i månader (60 är 5 år;
+  lagen tillåter 5–15 år), och den börjar den dag planen vann laga kraft om planen inte anger en egen dag. Under *Om planen* står
+  den med sin första och sista dag och om den har gått ut. Ett värde som bara upprepar formuleringen skrivs inte en gång till.
 
 Varje rubrik och varje kategori fälls ut och in för sig. Klicka på en bestämmelse, så markeras dess områden på kartan.
 
@@ -211,6 +218,14 @@ HMK och kommunernas plankartor):
   (*Skala 1:1 000 (A1), 1:2 000 (A3)*; på A2 bara den egna) med en skalstock i meter och en norrpil. Marginalerna är 20 mm till
   vänster och 10 mm runt om på A3, 30 och 15 mm på A2, 40 och 20 mm på A1. Bladet, skalan, handlingens status och dagen den
   upprättades kan väljas i Exportera, med en förhandsvisning av bladet.
+- **Beteckningarna** är större på ett större blad, som på kommunernas plankartor: bladets storlek gäller i 1:1000 och större skala,
+  och i mindre skala krymper de i samma mån som ytorna, ned till sin grundstorlek. Storleken på kartan i Bearbeta (A+) påverkar
+  inte bladet.
+- **Fler alternativ** i Exportera: *Beteckningarnas storlek* (efter bladet och skalan, mindre eller större), *Utsnitt* (hela planen
+  med omgivning eller kartvyn i Bearbeta, det som syntes senast i plankartan under sessionen), *Grundkarta* (datamängderna över
+  planen eller ingen), *Bakgrundskarta* (ingen eller den som visas i Bearbeta, nedtonad som bakgrundsbilden och märkt som
+  bakgrund, inte grundkarta; den hämtas med samtycke till bakgrundskartor och ritas inte om tjänsten inte tillåter det),
+  *Bladets riktning* (liggande eller stående) och *Koordinatkryss och koordinatvärden* (på eller av).
 - **Kartan** har en ram med koordinatvärden (*N* och *E*) längs kanterna och kryss inuti, i planens koordinatsystem. I nedre
   vänstra hörnet står vad som är grundkarta med källa och datum, koordinatsystemet och höjdsystemet, och *Grundkartans
   beteckningar*.
@@ -222,7 +237,7 @@ HMK och kommunernas plankartor):
 - **Bakgrundsbilden** är de rasterkartor som visas över planen, till exempel ett ortofoto eller en skannad karta. Den läggs under
   allt annat, i grått och så ljus att planen läses ovanpå, och rutan i nedre vänstra hörnet kallar den *Bakgrundsbild (inte
   grundkarta)* med datamängd, kreditering, licens och datum, eftersom en bild inte är en grundkarta. Bara de bilder som datamängderna
-  själva har används; bakgrundskartor från en tjänst ritas inte på bladet.
+  själva har används; en bakgrundskarta från en tjänst ritas bara när den väljs under *Fler alternativ*.
 - **PLANBESTÄMMELSER** står till höger, med samma innehåll och ordning som avsnittet *Planbestämmelser* i inspektören:
   inledningen, gränslinjerna, användningen av allmän plats, kvartersmark och vatten med färgrutor, egenskapsbestämmelserna under
   sina kategorier i bokstavsordning, de administrativa bestämmelserna och genomförandetiden. En egenskapsbestämmelse vars

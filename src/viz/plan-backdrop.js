@@ -3,8 +3,8 @@
 /**
  * A plan sheet's background picture (PLAN 26 e): the rasters shown over the plan in Bearbeta (ui/viz/map-overlays.backgroundOf),
  * whose previews lie in Web Mercator, warped onto the sheet's frame in the plan's grid and toned down in grey, so the plan reads
- * above it. The sheet names it as no base map, with its sources (viz/plan-sheet). Only pictures the datasets hold are used:
- * nothing is fetched, and backgrounds from a service are not drawn.
+ * above it. The sheet names it as no base map, with its sources (viz/plan-sheet). Nothing is fetched here: the pictures are the
+ * datasets' own and, when the person chose it, the plan map's background map read once by io/export-kinds (F519 a).
  * The work goes in slices so the main thread is never held for long.
  */
 (function () {

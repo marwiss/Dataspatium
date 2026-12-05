@@ -35,8 +35,27 @@
     const ROOM = 1.3;
     /** The scales a person may choose for the sheet, also 1:1500 that some municipalities draw in. */
     const CHOICES = [400, 500, 1000, 1500, 2000, 4000, 5000, 10000];
-    /** The size of the designations on the map per paper (a step of viz/plan-symbols TEXT_STEPS; 1 = their size in points). */
+    /**
+     * The size of the designations on the map per paper (a step of viz/plan-symbols TEXT_STEPS; 1 = their size in points), at
+     * 1:1000 and larger scales; at a smaller scale they shrink as the areas do, down to 1 (F518 a).
+     */
     const TEXT_ON = { A3: 1.25, A2: 1.5, A1: 2 };
+    /**
+     * The designations' size on a sheet (F518 a): the paper's at 1:1000 or larger, shrinking with the areas at a smaller scale down
+     * to 1, then a step smaller or larger when chosen. Returns the step of viz/plan-symbols TEXT_STEPS.
+     * @param {string} paperName @param {number} scale @param {string} [choice] 'smaller', 'larger' or the size after the sheet
+     */
+    function textSize(paperName, scale, choice) {
+      const base = TEXT_ON[paperName] || 1;
+      const k = scale > 1000 ? Math.max(1, (base * 1000) / scale) : base;
+      // Down to the nearest step, so that a size between two steps never grows.
+      const steps = symbols.TEXT_STEPS;
+      let i = steps.reduce((best, v, j) => (v <= k + 1e-9 ? j : best), 0);
+      if (choice === 'smaller') i -= 1; else if (choice === 'larger') i += 1;
+      return steps[Math.max(0, Math.min(steps.length - 1, i))];
+    }
+    /** A paper turned on its side for `portrait` (F519 a): the list's column stays on the right and the binding margin on the left. */
+    const paperOf = (name, orientation) => { const P = PAPERS[name]; return orientation === 'portrait' ? Object.assign({}, P, { w: P.h, h: P.w }) : P; };
     /** Font sizes in points. */
     const SIZE = { status: 14, name: 12, head: 9, body: 8, small: 6.5, frame: 6 };
     /** The swatches of the list, smaller than in the inspector. */
@@ -79,9 +98,16 @@
      * (ROOM), so that the map shows the plan in its surroundings as plan maps do; else the largest at which the plan alone fits.
      * Matched against ten of Sundsvall's plan maps (2026-12-05), nine of which it gives the same sheet and scale.
      */
-    function scaleFor(ext, w, h) {
+    function scaleFor(ext, w, h, room = ROOM) {
       const fit = (k) => { const ew = Math.max(1, ext[2] - ext[0]) * k; const eh = Math.max(1, ext[3] - ext[1]) * k; return SCALES.find((s) => (ew * 1000) / s <= w && (eh * 1000) / s <= h); };
-      return fit(ROOM) || fit(1.02) || SCALES[SCALES.length - 1];
+      return fit(room) || fit(1.02) || SCALES[SCALES.length - 1];
+    }
+    /** A box in degrees [west, south, east, north] as an extent in a grid (metres), through its corners and edge midpoints. */
+    function viewExtent(b, grid) {
+      const pts = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]], [(b[0] + b[2]) / 2, b[1]], [(b[0] + b[2]) / 2, b[3]], [b[0], (b[1] + b[3]) / 2], [b[2], (b[1] + b[3]) / 2]]
+        .map((p) => geo.fromWgs84(p[0], p[1], grid)).filter(Boolean);
+      if (!pts.length) return null;
+      return [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1]))];
     }
     /** A round interval near `v` (1, 2, 2.5, 5 × 10ⁿ). */
     function nice(v) {
@@ -92,7 +118,10 @@
     /**
      * The sheet(s) of a plan.
      * @param {{rows: any[], info?: any, crs?: any, entryOf?: (row: any) => any, title?: string, paper?: string, scale?: number|null, status?: string, date?: string, ground?: any[],
-     *   backdrop?: {href: string, about: string[]}|null}} o
+     *   backdrop?: {href: string, about: string[]}|null, text?: string, orientation?: string, viewBox?: number[]|null, grid?: boolean}} o
+     *   text the designations' size ('smaller', 'larger', else after the sheet and scale, F518 a); orientation 'portrait' or landscape;
+     *   viewBox the part of the map to show instead of the plan with its surroundings, [west, south, east, north] in degrees (the
+     *   plan view's map); grid false leaves out the frame's crosses and coordinates (F519 a);
      *   paper 'A3', 'A2' or 'A1' (else the smallest that holds the plan at 1:1000 or larger and its list on one sheet, else A1); scale a denominator, or the largest that fits; status the document's status (else the plan's when it is one, such as Granskningshandling);
      *   date the day it was drawn up (else the sheet says the day it was printed); ground the base map (ui/viz/map-overlays.groundOf), none when left out;
      *   backdrop a background picture made for this sheet's frame (viz/plan-backdrop, from `view`), toned down under the plan and
@@ -118,19 +147,23 @@
     function drawSheet(o) {
       const info = o.info || {};
       const g = geometryOf(o);
+      // The part of the map the plan view showed, when that is chosen, in the plan's grid; it is shown as it is, without room around.
+      const box = Array.isArray(o.viewBox) && o.viewBox.length === 4 && o.viewBox.every(Number.isFinite) ? viewExtent(o.viewBox, g.grid) : null;
+      const ext = box || g.ext; const room = box ? 1.02 : ROOM;
       const frameOf = (P) => ({ x: P.left, y: P.top, w: P.w - P.left - P.right - P.gap - P.column, h: P.h - P.top - P.bottom });
       // The smallest paper that holds the plan with its surroundings at 1:1000 or larger, as the municipalities draw their plan
       // maps (a larger sheet before a smaller scale); a plan too large for that goes on A1 (the largest sheet; NS Detaljplan 4.1).
-      const paperName = PAPERS[o.paper] ? String(o.paper) : (['A3', 'A2', 'A1'].find((name) => { const f = frameOf(PAPERS[name]); return scaleFor(g.ext, f.w, f.h) <= 1000; }) || 'A1');
-      const P = PAPERS[paperName];
+      const paperName = PAPERS[o.paper] ? String(o.paper) : (['A3', 'A2', 'A1'].find((name) => { const f = frameOf(paperOf(name, o.orientation)); return scaleFor(ext, f.w, f.h, room) <= 1000; }) || 'A1');
+      const P = paperOf(paperName, o.orientation);
       const frame = frameOf(P);
-      const scale = Number(o.scale) > 0 ? Number(o.scale) : scaleFor(g.ext, frame.w, frame.h);
-      const cx = (g.ext[0] + g.ext[2]) / 2; const cy = (g.ext[1] + g.ext[3]) / 2;
+      const scale = Number(o.scale) > 0 ? Number(o.scale) : scaleFor(ext, frame.w, frame.h, room);
+      const cx = (ext[0] + ext[2]) / 2; const cy = (ext[1] + ext[3]) / 2;
       /** A point of the grid on the paper (mm). */
       const toMm = (c) => [frame.x + frame.w / 2 + ((c[0] - cx) * 1000) / scale, frame.y + frame.h / 2 - ((c[1] - cy) * 1000) / scale];
       const keptText = symbols.getTextScale();
-      // The designations larger on a larger sheet, as on the municipalities' plan maps, where they are read from further away.
-      symbols.setTextScale(TEXT_ON[paperName] || 1);
+      // The designations larger on a larger sheet, as on the municipalities' plan maps, but no larger than the areas allow at a
+      // smaller scale, and a step smaller or larger when chosen (F518 a).
+      const text = symbols.setTextScale(textSize(paperName, scale, o.text));
       try {
         return symbols.onPaper(() => {
           const page1 = svgContext.create({ idPrefix: 'ps1' });
@@ -138,7 +171,7 @@
           // Only a PNG made by viz/plan-backdrop is taken as the background picture; anything else is neither drawn nor named.
           const backdrop = o.backdrop && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(String(o.backdrop.href)) ? o.backdrop : null;
           const labels = drawMap(page1, g, frame, toMm, ground, backdrop);
-          drawFrame(page1, frame, scale, toMm, cx, cy);
+          drawFrame(page1, frame, scale, toMm, cx, cy, o.grid !== false);
           drawDeclaration(page1, frame, info, g.grid, ground, backdrop);
           const col = { x: P.w - P.right - P.column, y: P.top, w: P.column, h: P.h - P.top - P.bottom };
           const titleH = drawTitle(null, col, o, info, paperName, scale, 1, 1);
@@ -169,7 +202,7 @@
             drawTitle(page, col, o, info, paperName, scale, k + 2, pages);
             out.push(wrapSvg(page, P));
           });
-          return { pages: out, width: P.w, height: P.h, paper: paperName, scale, labels, view: { grid: g.grid, cx, cy, scale, frame } };
+          return { pages: out, width: P.w, height: P.h, paper: paperName, scale, labels, text, orientation: o.orientation === 'portrait' ? 'portrait' : 'landscape', view: { grid: g.grid, cx, cy, scale, frame } };
         });
       } finally { symbols.setTextScale(keptText); }
     }
@@ -269,13 +302,14 @@
       ctx.raw('</g>');
       return how;
     }
-    /** The frame with the grid's values along it and crosses inside (HMK – Kartografi 3.4.2). */
-    function drawFrame(ctx, frame, scale, toMm, cx, cy) {
+    /** The frame with the grid's values along it and crosses inside (HMK – Kartografi 3.4.2); only the frame without `marks` (F519 a). */
+    function drawFrame(ctx, frame, scale, toMm, cx, cy, marks = true) {
       const step = nice(scale / 10);
       const halfW = (frame.w / 2) * scale / 1000; const halfH = (frame.h / 2) * scale / 1000;
       const e0 = cx - halfW; const e1 = cx + halfW; const n0 = cy - halfH; const n1 = cy + halfH;
       ctx.setLineDash([]); ctx.strokeStyle = '#000000'; ctx.fillStyle = '#000000';
       ctx.lineWidth = LINE_FRAME; ctx.strokeRect(frame.x, frame.y, frame.w, frame.h);
+      if (!marks) return;
       ctx.font = `${SIZE.frame * PT}px ${planFont.family()}`;
       ctx.lineWidth = LINE_THIN;
       const arm = 2.5;
@@ -640,6 +674,6 @@
       const entryOf = (r) => (r && r.katalogreferens && cat ? cat.byId.get(String(r.katalogreferens).toLowerCase()) || null : null);
       return { rows: rows.map((r, i) => Object.assign({ _i: i }, r)), info, crs: info.crs, entryOf, title: info.namn || meta.name };
     }
-    return { build, picture, inputOf, toPdf, toSvg, ofDataset, ROOM, PAPERS, SCALES, CHOICES, PT, scaleFor };
+    return { build, picture, inputOf, toPdf, toSvg, ofDataset, ROOM, PAPERS, SCALES, CHOICES, PT, TEXT_ON, scaleFor, textSize, viewExtent };
   });
 })();

@@ -17,6 +17,35 @@
     const LINES = ['plan', 'use', 'prop', 'sec', 'both'];
     const str = (v) => (v === null || v === undefined ? '' : String(v));
 
+    /** Text for comparing: lower case, single spaces, no closing punctuation. */
+    const plain = (v) => str(v).toLowerCase().replace(/\s+/g, ' ').replace(/[.;:,\s]+$/, '').trim();
+    /** Whether a value says nothing the wording does not (a text value repeating it, as many plans keep it: "Körbar utfart"). */
+    const inWording = (value, wording) => { const v = plain(value); return !!v && plain(wording).includes(v); };
+    /**
+     * The plan's genomförandetid (NS Detaljplan: a number of months; PBL 4 kap. 21 § allows 5 to 15 years): its length, the day it
+     * starts (genomforandetidStartar when it is a date, else the day the plan gained legal force) and the day it ends, with the
+     * sentence a plan map has (Boverket's catalogue: "Genomförandetiden är … år från den dag planen vinner laga kraft").
+     * @param {any} info the plan's facts
+     * @param {string} [today] YYYY-MM-DD
+     * @returns {{months: number, years: number|null, start: string, end: string, over: boolean, text: string}|null}
+     */
+    function timeOf(info, today = new Date().toISOString().slice(0, 10)) {
+      const months = Number(str(info && info.genomforandetid).replace(',', '.'));
+      if (!Number.isFinite(months) || months <= 0) return null;
+      const years = months % 12 === 0 ? months / 12 : null;
+      const day = (v) => (/^\d{4}-\d{2}-\d{2}/.test(str(v)) ? str(v).slice(0, 10) : '');
+      const own = day(info.genomforandetidStartar);
+      const start = own || day(info.datumLagakraft);
+      let end = '';
+      if (start) {
+        const [y, m, d] = start.split('-').map(Number);
+        const e = new Date(Date.UTC(y, m - 1 + months, d));
+        end = e.toISOString().slice(0, 10);
+      }
+      const length = years !== null ? i18n.t('plan.time.years', { n: years }) : i18n.t('plan.time.months', { n: months });
+      const text = own ? i18n.t('plan.time.from', { length, start: own }) : i18n.t('plan.time.lagakraft', { length });
+      return { months, years, start, end, over: !!end && end <= today, text };
+    }
     /** The boundaries a plan has (data/plan-geometry), its rows projected to SWEREF 99 TM. @param {any[]} rows @returns {string[]} */
     function lineTypesOf(rows) {
       const { areas } = pg.featuresOf(rows, (p) => geo.wgs84ToSweref(p[0], p[1]));
@@ -48,7 +77,7 @@
      * @param {{rows: any[], info?: any, lineTypes?: string[]|null, entryOf?: (row: any) => any}} o lineTypes the boundaries the map
      *   drew (else computed here), entryOf the catalogue's entry of a row (its symbol)
      * @returns {{unmarked: boolean, parts: Array<{id: string, headingKey: string, subKey?: string, items?: any[], groups?: Array<{id: string, category: string, items: any[]}>, text?: string}>}}
-     *   items: {swatch, text, note, value, part, rows}; `note` the use's huvudmannaskap, `value` the value with its unit where the
+     *   items: {swatch, text, note, value, part, rows, line?}; `line` a boundary's type; `note` the use's huvudmannaskap, `value` the value with its unit where the
      *   wording has no number, `part` the uses a property provision applies to when only some of an area's
      */
     function sections(o) {
@@ -82,14 +111,15 @@
         for (const r of list) { const k = str(r.kategori).trim() || i18n.t('plan.provisions.uncategorised'); if (!byCat.has(k)) byCat.set(k, []); byCat.get(k).push(r); }
         return Array.from(byCat.entries()).sort((a, b) => a[0].localeCompare(b[0], 'sv')).map(([category, rs]) => ({ id: prefix + ':' + category, category, items: distinct(rs).map((e) => {
           const v = valueText(e.row);
-          return item(e, { value: v && !/\d/.test(str(e.row.formulering)) ? `${v}${e.row.enhet ? ' ' + e.row.enhet : ''}` : '', part: partOf(e) });
+          // The value only where the wording has no number and does not already say it.
+          return item(e, { value: v && !/\d/.test(str(e.row.formulering)) && !inWording(v, e.row.formulering) ? `${v}${e.row.enhet ? ' ' + e.row.enhet : ''}` : '', part: partOf(e) });
         }) }));
       };
       const parts = [];
       // The standard sentences (BFS 2020:6), the last only when some provision holds where there is no designation.
       const unmarked = rows.some((r) => !str(r.beteckning).trim() && r.objekttyp !== 'anvandning' && !pg.patternOf(r, entryOf(r)) && !pg.lineSymbolOf(r, entryOf(r)));
       const lines = LINES.filter((id) => types.includes(id));
-      if (lines.length) parts.push({ id: 'lines', headingKey: 'plan.provisions.lines', items: lines.map((id) => ({ swatch: { kind: 'line', id }, text: i18n.t('plan.line.' + id), note: '', value: '', part: '', rows: [] })) });
+      if (lines.length) parts.push({ id: 'lines', headingKey: 'plan.provisions.lines', items: lines.map((id) => ({ swatch: { kind: 'line', id }, line: id, text: i18n.t('plan.line.' + id), note: '', value: '', part: '', rows: [] })) });
       const uses = rows.filter((r) => r.objekttyp === 'anvandning');
       for (const form of FORMS) {
         const list = distinct(uses.filter((r) => pg.formOf(r) === form));
@@ -106,11 +136,11 @@
       const otherAdmin = admin.filter((r) => !isTime(r));
       if (otherAdmin.length) parts.push({ id: 'admin', headingKey: 'plan.provisions.admin', groups: categories('admin', otherAdmin) });
       const time = admin.filter(isTime);
-      if (time.length || info.genomforandetid) parts.push({ id: 'time', headingKey: 'plan.provisions.time', items: distinct(time).map((e) => item(e, { text: str(e.row.formulering) })), text: time.length ? '' : str(info.genomforandetid) });
+      if (time.length || info.genomforandetid) parts.push({ id: 'time', headingKey: 'plan.provisions.time', items: distinct(time).map((e) => item(e, { text: str(e.row.formulering) })), text: time.length ? '' : (timeOf(info) || { text: str(info.genomforandetid) }).text });
       const other = rows.filter((r) => !['anvandning', 'egenskap', 'administrativ', 'overgang'].includes(r.objekttyp));
       if (other.length) parts.push({ id: 'other', headingKey: 'plan.type.annan', items: distinct(other).map((e) => item(e)) });
       return { unmarked, parts };
     }
-    return { sections, lineTypesOf, distinct, FORMS };
+    return { sections, lineTypesOf, distinct, timeOf, inWording, FORMS };
   });
 })();

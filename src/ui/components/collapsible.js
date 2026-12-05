@@ -36,7 +36,7 @@
         // The memory is read from the browser once per key; a fold made before it is read wins over it.
         let byHand = false;
         summary.addEventListener('click', () => { byHand = true; });
-        if (mem) mem.ready.then(() => { if (this.details && !byHand) this.details.open = read(); });
+        if (mem) mem.ready.then(() => { if (this.details && !byHand && !this.revealed) this.details.open = read(); });
         this.details.addEventListener('toggle', () => {
           this.toggleAttribute('data-open', this.details.open);
           if (mem && byHand) mem.setOpen(id, def ? this.details.open : !this.details.open);
@@ -48,6 +48,8 @@
       attributeChangedCallback() { if (this.titleEl) { this.titleEl.textContent = this.attr('heading'); this.countEl.textContent = this.attr('count'); } }
       get open() { return !!(this.details && this.details.open); }
       set open(on) { if (this.details) this.details.open = !!on; }
+      /** Open it to show something inside, without changing what the browser remembers (nor letting the memory fold it again). */
+      reveal() { this.revealed = true; if (this.details) this.details.open = true; }
       get bodyEl() { return this.body; }
       /** Replace the body's content. */
       set content(nodes) { base.replace(this.body, nodes); }

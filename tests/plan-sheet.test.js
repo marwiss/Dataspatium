@@ -71,6 +71,26 @@
     assert.deepEqual(Array.from(el.querySelectorAll('[data-plan-provisions-part]')).map((x) => x.getAttribute('data-plan-provisions-part')).filter((id) => !id.includes(':')), model.parts.map((p) => p.id), 'the inspector shows the same parts');
   });
 
+  test('plan sheet: the genomförandetid as a plan map says it, in years from laga kraft, and a text value that repeats the wording is not written twice', async (assert) => {
+    const legend = D.require('data/plan-legend'); const t = D.require('ui/i18n').t;
+    // NS Detaljplan keeps months: 60 is five years (PBL allows 5–15), from the day the plan gained legal force.
+    const tm = legend.timeOf({ genomforandetid: '60', datumLagakraft: '2016-02-18' }, '2026-12-05');
+    assert.deepEqual([tm.months, tm.years, tm.start, tm.end, tm.over], [60, 5, '2016-02-18', '2021-02-18', true], 'five years, ended');
+    assert.equal(tm.text, t('plan.time.lagakraft', { length: t('plan.time.years', { n: 5 }) }), 'the catalogue\'s sentence');
+    const own = legend.timeOf({ genomforandetid: 18, genomforandetidStartar: '2026-07-01', datumLagakraft: '2026-03-01' }, '2026-12-05');
+    assert.deepEqual([own.years, own.start, own.end, own.over], [null, '2026-07-01', '2028-01-01', false], 'its own start, in months when not whole years');
+    assert.ok(own.text.includes('2026-07-01') && own.text.includes(t('plan.time.months', { n: 18 })), own.text);
+    assert.equal(legend.timeOf({ genomforandetid: '' }), null, 'none without a length');
+    const model = legend.sections({ rows: [], lineTypes: [], info: { genomforandetid: '60', datumLagakraft: '2016-02-18' } });
+    assert.equal(model.parts.find((p) => p.id === 'time').text, tm.text, 'the list says the sentence, not a bare 60');
+    // A text value that repeats the wording (as VALLÅS 1:5 keeps it) is not added after it; one that adds something is.
+    assert.ok(legend.inWording('Körbar utfart', 'Körbar utfart får inte finnas') && legend.inWording('Inom detta område', 'Strandskyddet är upphävt. Inom detta område.'), 'repeats');
+    assert.ok(!legend.inWording('allmän gångväg', 'Markreservat för allmännyttig'), 'adds');
+    const rows = [{ objektid: 'n3', objekttyp: 'egenskap', beteckning: 'n3', formulering: 'Skogen ska bibehållas', varde: 'Skogen ska bibehållas', kategori: 'Markens anordnande och vegetation', anvandningsform: 'Kvartersmark', geometri: '' }];
+    const item = legend.sections({ rows, lineTypes: [] }).parts.find((p) => p.id === 'prop.kvarter').groups[0].items[0];
+    assert.equal(item.value, '', 'Skogen ska bibehållas once');
+  });
+
   test('plan sheet: the plan to scale on A3 with the uses\' colours, prickmark, boundaries, frame, list and title block, black on white in the dark theme', async (assert) => {
     const ui = D.require('ui/theme'); const kept = ui.get(); ui.set('dark');
     try {
@@ -106,6 +126,45 @@
       const a1 = D.require('viz/plan-sheet').build(Object.assign({ entryOf, paper: 'A1', scale: 1000 }, f));
       assert.ok(a1.pages[0].includes('Skala 1:1 000 (A1), 1:2 000 (A3)'), 'the scale per format');
     } finally { ui.set(kept); }
+  });
+
+  test('plan sheet: the designations\' size by sheet and scale, smaller or larger; standing, without crosses, and the plan map\'s view (F518 a, F519 a)', async (assert) => {
+    await D.require('viz/plan-symbols').ready();
+    const ps = D.require('viz/plan-sheet');
+    // The sheet's size at 1:1000 and larger; at a smaller scale as the areas shrink, down to the nearest step and never below 1.
+    assert.deepEqual([ps.textSize('A1', 1000), ps.textSize('A1', 500), ps.textSize('A1', 1500), ps.textSize('A1', 4000), ps.textSize('A3', 2000), ps.textSize('A2', 1000)], [2, 2, 1.25, 1, 1, 1.5]);
+    assert.deepEqual([ps.textSize('A1', 1000, 'smaller'), ps.textSize('A1', 1000, 'larger'), ps.textSize('A3', 4000, 'smaller'), ps.textSize('A3', 1000, 'larger')], [1.75, 2.5, 0.8, 1.5], 'a step smaller or larger');
+    const f = fixture(400000, 6600000);
+    const kept = D.require('viz/plan-symbols').getTextScale();
+    const a1 = ps.build(Object.assign({ entryOf, paper: 'A1', scale: 4000 }, f));
+    assert.equal(a1.text, 1, 'A1 at 1:4000 writes the designations at their own size');
+    assert.equal(D.require('viz/plan-symbols').getTextScale(), kept, 'the map\'s own size is left as it was');
+    const plain = ps.build(Object.assign({ entryOf }, f));
+    const standing = ps.build(Object.assign({ entryOf, paper: 'A3', orientation: 'portrait', grid: false }, f));
+    assert.deepEqual([standing.width, standing.height, standing.orientation], [297, 420, 'portrait'], 'A3 standing');
+    assert.ok(standing.pages[0].includes('width="297mm" height="420mm"'));
+    assert.ok((plain.pages[0].includes('400 000') || plain.pages[0].includes('6 600 000')) && !standing.pages[0].includes('400 000') && !standing.pages[0].includes('6 600 000'), 'no grid values without crosses');
+    // The view: a box of 40 × 30 m in the plan's south-west corner, shown as it is, at a larger scale.
+    const sw = geo.swerefToWgs84(400000, 6600000); const ne = geo.swerefToWgs84(400040, 6600030);
+    const part = ps.build(Object.assign({ entryOf, viewBox: [sw[0], sw[1], ne[0], ne[1]] }, f));
+    assert.ok(part.scale < plain.scale && Math.abs(part.view.cx - 400020) < 1 && Math.abs(part.view.cy - 6600015) < 1, 'the view at 1:' + part.scale);
+    const odd = ps.build(Object.assign({ entryOf, viewBox: [1, 2, 'x', 4] }, f));
+    assert.equal(odd.scale, plain.scale, 'a box that is not four numbers shows the whole plan');
+    // The export reads the plan map's view of this session; without one it shows the whole plan.
+    const datasets = D.require('data/datasets'); const memory = D.require('ui/viz/basemap-memory');
+    const columns = ['objektid', 'objekttyp', 'beteckning', 'formulering', 'farg', 'geometri'].map((name) => ({ name, type: 'text' }));
+    const area = JSON.stringify({ type: 'Polygon', coordinates: [[[15, 60], [15.004, 60], [15.004, 60.002], [15, 60.002], [15, 60]]] });
+    const plan = await datasets.create({ name: 'Provplan för utsnittet', kind: 'plan', columns, rows: [['o1', 'anvandning', 'B', 'Bostäder', 'brun', area]] });
+    try {
+      const kinds = D.require('io/export-kinds');
+      const whole = await kinds.planSheet(plan.id, { view: 'map' });
+      memory.rememberView(plan.id, [15, 60, 15.001, 60.0005]);
+      assert.deepEqual(memory.recallView(plan.id), [15, 60, 15.001, 60.0005]);
+      const view = await kinds.planSheet(plan.id, { view: 'map' });
+      assert.ok(view.scale < whole.scale, `the view at 1:${view.scale}, the plan at 1:${whole.scale}`);
+      const none = await kinds.planSheet(plan.id, { basemap: 'shown', ground: 'none' });
+      assert.ok(!none.pages[0].includes(t('plan.sheet.backdrop')), 'no background map remembered: nothing drawn or named');
+    } finally { await datasets.remove(plan.id).catch(() => {}); }
   });
 
   test('plan sheet: a list too long for the column goes on to sheet 2(2) with the title block again', async (assert) => {
@@ -205,7 +264,22 @@
       paper.value = 'A1'; paper.dispatchEvent(new Event('change'));
       assert.equal(choice.paper, 'A1', 'the choice is what the export reads');
       assert.ok(await until(() => img.src !== first && about.textContent.includes('A1')), 'drawn again: ' + about.textContent);
-      assert.equal(form.el.querySelectorAll('dm-select').length, 3); assert.ok(form.el.querySelector('[data-sheet-date]'), 'paper, scale, status and date');
+      assert.equal(form.el.querySelectorAll(':scope > .dm-form-grid dm-select').length, 3); assert.ok(form.el.querySelector('[data-sheet-date]'), 'paper, scale, status and date');
+      // Fler alternativ (F518 a, F519 a): each default leaves the choice unset; a change is what the export reads.
+      const more = form.el.querySelector('[data-sheet-more]');
+      assert.ok(more && more.tagName === 'DETAILS' && !(/** @type {any} */ (more).open), 'under Fler alternativ, closed');
+      for (const key of ['text', 'view', 'ground', 'basemap', 'orientation']) assert.ok(more.querySelector(`[data-sheet-${key}]`), key);
+      assert.deepEqual(Object.keys(choice), ['paper'], 'the defaults set nothing');
+      const turn = /** @type {any} */ (more.querySelector('[data-sheet-orientation]'));
+      const before = img.src;
+      turn.value = 'portrait'; turn.dispatchEvent(new Event('change'));
+      const grid = /** @type {any} */ (more.querySelector('[data-sheet-grid]'));
+      assert.ok(grid.checked, 'crosses and values on');
+      grid.checked = false; grid.dispatchEvent(new Event('change'));
+      assert.deepEqual([choice.orientation, choice.grid], ['portrait', false]);
+      assert.ok(await until(() => img.src !== before), 'drawn again');
+      const portrait = await (await kinds.make(plan.id, 'plan-sheet-svg', choice)).text();
+      assert.ok(portrait.includes('width="594mm" height="841mm"'), 'A1 standing');
       return 'ok';
     } finally {
       if (form) { form.dispose(); form.el.remove(); }
