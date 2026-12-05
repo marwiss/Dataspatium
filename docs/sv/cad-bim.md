@@ -1084,8 +1084,10 @@ modellen spärrar ingenting. Raderas en vägg följer dess dörrar och fönster 
 själv sitt ändringsset innan du ser det och rättar det som hjulet hittar, högst två gånger; godkännandet är fortfarande ditt.
 
 En modell hämtad från Dataregium publiceras som ny version i Dela med dokumentets basversion, den version du hämtade. Har dokumentet
-fått en nyare version under tiden avvisar servern publiceringen (412 version_conflict); hämta då den nyaste versionen, gör om
-ändringarna och publicera igen. Har servern ifcmerge (Dataregium från fas 5.3) sammanfogar den i stället versionen med det som
+fått en nyare version under tiden sammanfogar appen först det som kommit emellan med dina ändringar, på samma sätt som före ett
+förslag: blir det rent blir den sammanfogade filen modellen här, som ett steg du kan ångra, och versionen bygger på den senaste;
+krockar det listar Dela krockarna och inget skickas. Kan den senaste versionen inte läsas skickas versionen på sin bas, och
+servern avvisar den då (412 version_conflict). Har servern ifcmerge (Dataregium från fas 5.3) sammanfogar den i stället versionen med det som
 kommit under tiden, och den sparade versionen hämtas och blir modellen här; ändrade båda samma sak listar Dela krockarna (basen,
 din och den senaste versionens värde) och säger vad du gör. Svaret avgörs av serverns felkod också när en lång kontroll svarar
 med status 200. Har filen

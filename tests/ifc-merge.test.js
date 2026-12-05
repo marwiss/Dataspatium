@@ -263,10 +263,15 @@
   const json = (data, status) => Object.assign({ kind: 'text', data: JSON.stringify(data) }, status ? { status } : {});
   /** The server's versions of the document (2 the base, 3 the latest), the latest's highest STEP id, and what it was asked. */
   const W = { latest: 3, files: /** @type {Record<number, string|Uint8Array|null>} */ ({}), maxStep: null, hits: [], sent: {} };
-  D.net.virtual('tests/ifc-merge-cde/', (url) => {
+  D.net.virtual('tests/ifc-merge-cde/', async (url) => {
     const rest = url.startsWith(BASE) ? url.slice(BASE.length) : new URL(url).pathname;
     const path = rest.split('?')[0];
     W.hits.push(path);
+    // Skicka som version through the Documents API's upload flow: the file's bytes are kept, and the next version is answered.
+    if (path === '/documents/1.0/upload-documents') return json({ upload_ui_url: BASE + '/upload-ui', expires_in: 600, max_size_in_bytes: 0 });
+    if (path === '/documents/1.0/upload-sessions/s1/instructions') return json({ documents_to_upload: [{ session_file_id: 'f1', upload_file_parts: [{ url: BASE + '/upload-part', http_method: 'PUT', content_range_start: 0, content_range_end: W.uploadSize - 1 }], upload_completion: { url: BASE + '/documents/1.0/upload-sessions/s1/complete', http_method: 'POST' } }] });
+    if (path === '/upload-part') { const body = W.sent['/upload-part'].raw; const raw = body && typeof body.arrayBuffer === 'function' ? await body.arrayBuffer() : body; W.uploaded = dec.decode(new Uint8Array(raw)); return { kind: 'text', data: '' }; }
+    if (path === '/documents/1.0/upload-sessions/s1/complete') return json({ document_id: 'doc-m', version_index: W.latest + 1, version_number: String(W.latest + 1), title: 'Modell' });
     if (path === '/.well-known/dataregium') return Promise.resolve(json({ server: { name: 'Dataregium', version: '3.0.0' }, apis: { foundation: '1.0', bcf: '3.0', documents: '1.0' }, extensions: { ifc_changes: { enabled: true, schema: '/documents/1.0/ifc-changes/schema', snippet_type: 'DataregiumIfcChangeSet', max_changes: 10000, proposal_url: '/bcf/3.0/projects/{project_id}/topics/{topic_guid}/ifc-proposal', approve_url: '/bcf/3.0/projects/{project_id}/topics/{topic_guid}/ifc-proposal/approve', tried: true } } }));
     if (path === '/foundation/versions') return Promise.resolve(json({ versions: [{ api_id: 'foundation', version_id: '1.0' }, { api_id: 'bcf', version_id: '3.0' }, { api_id: 'documents', version_id: '1.0' }] }));
     if (path === '/foundation/1.0/auth') return Promise.resolve(json({ oauth2_auth_url: BASE + '/foundation/oauth2/auth', oauth2_token_url: BASE + '/foundation/oauth2/token' }));
@@ -285,7 +290,7 @@
     return Promise.resolve(json({ message: 'Not Found' }, 404));
   });
   let realRequest = null;
-  const spyRequest = (req) => { const u = String(req.url); if (u.startsWith(BASE) && req.body !== undefined) W.sent[u.slice(BASE.length).split('?')[0]] = { method: req.method, body: String(req.body) }; return realRequest(req); };
+  const spyRequest = (req) => { const u = String(req.url); if (u.startsWith(BASE) && req.body !== undefined) W.sent[u.slice(BASE.length).split('?')[0]] = { method: req.method, body: String(req.body), raw: req.body }; return realRequest(req); };
   const snippet = () => JSON.parse(W.sent['/bcf/3.0/projects/p-m/topics/t-m/snippet'].body);
   const CHANGE = { guid: '1MergeCorpusGuid000008', attribute: 'Name', op: 'set', old: 'Wall 1', new: 'Wall X' };
   const wheel = { seen: [] };
@@ -439,6 +444,33 @@
     } finally { ctx.ui.dialog.open = open; }
     return 'ok';
   }, 90000);
+
+  test('ifc merge in Dela: Skicka som version on a base that is no longer the latest merges first and builds on the latest; with conflicts nothing goes', async (assert) => {
+    const cdeSend = D.require('ui/share/cde-send');
+    const c = corpus.cases['22-id-floor'];
+    assert.equal(await opencde.mergesUploads(connector), false, 'this server does not merge uploads itself');
+    const ds = await proposing('22-id-floor', { floor: 500 });
+    W.uploadSize = new TextEncoder().encode(file(c.expectedFile)).length; W.uploaded = null;
+    cdeSend.setPopup(() => Promise.resolve(`${REDIRECT}?upload_documents_url=${encodeURIComponent(BASE + '/documents/1.0/upload-sessions/s1/instructions')}`), REDIRECT);
+    try {
+      await panel.send({ asVersionOf: 'doc-m' });
+      assert.equal(panel.state.error, '', 'no error');
+      const started = JSON.parse(W.sent['/documents/1.0/upload-documents'].body);
+      assert.equal(started.files[0].base_version_index, 3, 'the version builds on the latest');
+      assert.equal(W.uploaded, file(c.expectedFile), 'and is the merged model');
+      assert.equal(wheel.seen.length, 0, 'no proposal computed');
+      assert.ok(panel.el.querySelector('[data-cde-merge="clean"]'), 'the merge told in Dela');
+      assert.equal((await datasets.get(ds.id)).source.cde.versionIndex, 4, 'the dataset points at its new version');
+      // Conflicts with the latest: shown, and no upload starts.
+      await proposing('05-same-attribute-conflict');
+      delete W.sent['/documents/1.0/upload-documents']; W.uploaded = null;
+      await panel.send({ asVersionOf: 'doc-m' });
+      assert.ok(!W.sent['/documents/1.0/upload-documents'] && W.uploaded === null, 'nothing went up');
+      const box = panel.el.querySelector('[data-cde-merge="conflicts"]');
+      assert.ok(box && box.getAttribute('data-cde-merge-conflicts') === '1', 'the conflict in Dela');
+    } finally { cdeSend.setPopup(null); }
+    return 'ok';
+  }, 60000);
 
   test('ifc merge: cleanup', async () => {
     bridge.runIfcProposal = realProposal; bridge.runIfcApply = realApply;

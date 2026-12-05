@@ -232,7 +232,8 @@ igen.
 
 Är modellen oförändrad mot basversionen säger appen det vid knappen. Tar servern inte emot hela filer säger appen det också när
 ändringarna bara är nya element, när inget av det som ändrats kan uttryckas eller när ändringarna är fler än ett förslag kan bära.
-Använd då *Skicka som version*, så sammanfogar servern hela filen med det som kommit emellan.
+Använd då *Skicka som version*: appen sammanfogar först hela filen med det som kommit emellan, eller servern gör det när den har
+ifcmerge.
 
 Från Dataregium 0.4.0 sammanfogar servern alltid med IFC Three-Way Merge. Är filen skriven på nytt med nya id, till exempel exporterad
 på nytt ur ett modelleringsprogram, parar servern först dess poster med versionen den byggde på och slår sedan samman. Appen säger då

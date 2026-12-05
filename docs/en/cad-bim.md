@@ -1120,8 +1120,10 @@ model blocks nothing. When a wall is deleted, its doors and windows go with it. 
 previews its change set itself before you see it and mends what the wheel finds, at most twice; the approval is still yours.
 
 A model fetched from Dataregium is published as a new version in Share with the document's base version, the version you fetched. If
-the document has got a newer version meanwhile, the server refuses the publish (412 version_conflict); fetch the newest version, redo
-the changes and publish again. When the server has ifcmerge (Dataregium from phase 5.3), it merges the version with what came
+the document has got a newer version meanwhile, the app first merges what came between with your changes, as before a proposal:
+when the merge is clean, the merged file becomes the model here, as a step you can undo, and the version builds on the latest; when
+it has conflicts, Share lists them and nothing is sent. When the latest version cannot be read, the version goes on its base, and
+the server then refuses it (412 version_conflict). When the server has ifcmerge (Dataregium from phase 5.3), it merges the version with what came
 meanwhile instead, and the stored version is fetched and becomes the model here; when both changed the same thing, Share lists
 the conflicts (the base's, yours and the latest version's value) and says what to do. The server's error code decides also when a
 long check answers with status 200. When the file

@@ -237,7 +237,7 @@ the changes and propose again.
 
 When the model does not differ from the base version the app says so at the button. When the server does not take whole files the
 app also says so when the changes are only new elements, when nothing that changed can be expressed, or when the changes are more
-than a proposal can carry. Use *Send as version* then, and the server merges the whole file with what came between.
+than a proposal can carry. Use *Send as version* then: the app first merges the whole file with what came between, or the server does when it has ifcmerge.
 
 From Dataregium 0.4.0 the server always merges with IFC Three-Way Merge. When the file was written anew with new ids, for example
 exported again from a modelling program, the server first pairs its records with the version it was built on and then merges. After

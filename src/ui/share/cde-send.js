@@ -211,7 +211,7 @@
         takesChanges: false, takesFiles: false, steps: null, stepsKey: '', stepsFor: '', proposal: null, proposalNote: '', cde: null, proposed: null, approvingServer: false,
         // The app's own merge with a newer version before a proposal goes (data/ifc-merge): its share done while it runs, then what
         // it gave (clean, conflicts or failed) for the dataset it was made for.
-        merging: null, merge: null,
+        merging: null, merge: null, again: null,
         // The encodings the person named for a merge's files ({datasetId, map}), and the words the proposal was given, for *Merge again*.
         encodings: null, words: undefined };
       const el = h('div', { class: 'dm-stack' });
@@ -270,14 +270,24 @@
        * @param {{asVersionOf?: string}} [options]
        */
       async function send(options = {}) {
-        const d = ds();
+        let d = ds();
         // Only a BCF document needs the project chosen here; the Documents API's page asks for the project itself.
         const bcfDocument = s.how === 'bcf' && !options.asVersionOf;
         if (!d || !s.connector || s.busy || (bcfDocument && !s.projectId)) return;
         // A BCF document belongs to the BCF API, BIM och GIS (platform/tier), also capped by the server's own tier.
         if (bcfDocument && !tier.shows('cde.bcf', { server: s.connector.id })) return;
-        s.busy = 'send'; s.error = ''; s.done = ''; s.progress = null; s.conflict = null; render();
+        s.busy = 'send'; s.error = ''; s.done = ''; s.progress = null; s.conflict = null; s.merge = null; render();
         try {
+          // A model sent as the next version of its own document is first merged here with what came on the server since it was
+          // fetched (PLAN 18), when the server does not merge uploads itself: conflicts are shown and nothing goes, and a clean merge
+          // becomes the model, so that the version builds on the latest.
+          const own = options.asVersionOf && d.source && d.source.cde && d.source.cde.documentId === options.asVersionOf && d.source.cde.connectorId === s.connector.id ? d.source.cde : null;
+          if (own && s.what !== 'bundle' && model.isModel(d) && !model.isDxf(d) && !(await opencde.mergesUploads(s.connector))) {
+            s.again = () => send(options);
+            const fresh = await upToDate(d, own, { base: false });
+            if (!fresh) { s.busy = ''; render(); return; }
+            if (fresh.cde !== own) d = Object.assign({}, d, await datasets.get(d.id));
+          }
           const file = await fileToSend(d);
           if (!file) { s.busy = ''; render(); return; }
           let result;
@@ -403,14 +413,18 @@
        * and the dataset then points at the latest version, so that the proposal is made against it; its fetch time stays, so that the
        * steps since then are still the person's own. Conflicts are shown here and nothing goes. When the latest version cannot be read
        * or the merge cannot run, the proposal goes against the base as before, and the server decides with its 412.
-       * @param {any} d @param {any} cde the dataset's source.cde
-       * @returns {Promise<{cde: any, baseBytes: Uint8Array}|null>} what to propose against, or null when the merge has conflicts
+       * Skicka som version merges the same way before its upload (send).
+       * @param {any} d @param {any} cde the dataset's source.cde @param {{base?: boolean}} [options] base false: the base's file is
+       *   fetched only when there is something to merge
+       * @returns {Promise<{cde: any, baseBytes: Uint8Array|null}|null>} what to propose against, or null when the merge has conflicts
        */
-      async function upToDate(d, cde) {
+      async function upToDate(d, cde, options = {}) {
         let latest = null;
         try { latest = await opencde.newerVersion(s.connector, d); } catch (err) { D.log('cde', 'the latest version not read', err); }
         const from = Number(cde.versionIndex);
         const to = latest && latest.newer && latest.version ? Number(latest.version.version_index) : 0;
+        // A version sent as a whole file needs the base only to merge (options.base false).
+        if (!(to > from) && options.base === false) return { cde, baseBytes: null };
         const baseBytes = await opencde.baseFile(s.connector, cde);
         if (!(to > from)) return { cde, baseBytes };
         let result = null; let theirs = null;
@@ -457,6 +471,7 @@
         try {
           // Dataregium's floor for proposing is the role editor (its F35 a).
           if (!(await opencde.canPropose(s.connector, start.projectId).catch(() => true))) throw new Error(t('ai.change.propose.role.none'));
+          s.again = () => propose(s.words);
           const fresh = await upToDate(d, start);
           if (!fresh) return;
           const cde = fresh.cde;
@@ -493,13 +508,16 @@
       /** The proposal under the buttons: why it cannot go, what the last one computed carries, and the one sent with its trial. */
       function proposalView() {
         const d = ds();
-        mergingEl = s.merging !== null ? h('div', { 'data-cde-merging': '' }) : null;
         return h('div', { class: 'dm-stack-sm', 'data-cde-proposal-box': '' },
-          mergingEl,
-          s.merge && d && s.merge.datasetId === d.id ? mergeView(s.merge, mergeWords(s.merge), { again: (map) => { s.encodings = { datasetId: d.id, map }; propose(s.words); } }) : null,
+          ...mergeBox(d),
           s.proposalNote ? h('p', { class: 'dm-help dm-small', 'data-cde-propose-note': '', text: s.proposalNote }) : null,
           s.proposal && !s.proposalNote ? h('p', { class: 'dm-help dm-xs', 'data-cde-proposal': String(s.proposal.changes.length), text: proposalLines(s.proposal).join(' ') }) : null,
           ...flow.view());
+      }
+      /** The merge with the latest version, running or done, for a proposal or a version (`s.again` sends it again). @param {any} d */
+      function mergeBox(d) {
+        mergingEl = s.merging !== null ? h('div', { 'data-cde-merging': '' }) : null;
+        return [mergingEl, s.merge && d && s.merge.datasetId === d.id ? mergeView(s.merge, mergeWords(s.merge), { again: (map) => { s.encodings = { datasetId: d.id, map }; if (s.again) s.again(); } }) : null];
       }
       let mergingEl = null;
       /** How far the merge with the latest version has come, while it runs in its worker. */
@@ -600,7 +618,7 @@
                 offer ? ui.button({ label: t('cde.propose'), icon: 'share-2', loading: s.busy === 'propose', title: s.proposalNote || t('cde.propose.hint'), 'data-cde-propose': '', onClick: () => propose() }) : null,
                 s.busy === 'send' ? cancelButton() : null),
               progressEl,
-              offer ? proposalView() : null);
+              offer ? proposalView() : own ? h('div', { class: 'dm-stack-sm' }, ...mergeBox(d)) : null);
           }
         }
         if (s.error) nodes.push(h('p', { class: 'dm-error', text: s.error }));
