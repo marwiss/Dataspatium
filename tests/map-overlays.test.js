@@ -342,6 +342,16 @@
         assert.ok(pictures.group.getZIndex() < areas.getZIndex(), 'the raster under the plan');
         assert.ok(dotLayer.getZIndex() > areas.getZIndex() && dotLayer.getZIndex() < marks.getZIndex(), `the points above the plan, under the marks: ${dotLayer.getZIndex()}`);
         assert.equal(olh.featuresOf(dotLayer).length, 3, 'three points');
+        // For a view without a map of its own (a plan in 3D): the vector datasets as layers of another map, and each change told.
+        const ground = await overlays.groundLayers(hd.ol, hd.ol.proj.get('EPSG:3857'));
+        assert.ok(ground.length === 1 && ground[0].getSource().getFeatures().length === 3, 'the points as a layer of another map, the raster left out: ' + ground.length);
+        const told = [];
+        const stop = overlays.onChange(() => told.push(overlays.shown.length));
+        await overlays.toggle(f.raster.id);
+        stop();
+        await overlays.toggle(f.raster.id);
+        assert.deepEqual(told, [1], 'a change to what is shown told, until stopped');
+        await waitFor(() => overlays.groups(f.raster.id)[0] && !overlays.busy, 5000, 'the raster again');
         // The fit takes the plan and everything over it.
         hd.adapter.fit();
         const all = hd.map.getView().calculateExtent(hd.map.getSize());

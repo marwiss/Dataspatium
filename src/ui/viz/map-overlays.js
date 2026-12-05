@@ -15,7 +15,8 @@
  *
  * A map view takes part through four calls: `attach(handle, dataset, opts)` once its own layers are drawn (and before it fits),
  * `extend(bounds)` or `bounds()` in its fit, `block()` in its inspector and `detach()` when it goes. Bearbeta gives the list
- * `itemTrailing`.
+ * `itemTrailing`. A view without an OpenLayers map of its own (a plan in 3D) takes the datasets shown as layers of another map
+ * (`groundLayers`) and hears of each change to what is shown (`onChange`).
  */
 (function () {
   'use strict';
@@ -167,6 +168,9 @@
       const alive = (my) => my === seq && mapAlive();
       const refresh = () => { if (host && host.opts.refresh) host.opts.refresh(); };
       const shownEntries = () => st.shown.map((id) => (drawn.has(id) ? cache.get(id) : null)).filter(Boolean);
+      /** Those told when the datasets shown or their layers shown change. @type {Set<() => void>} */
+      const watchers = new Set();
+      const notify = () => { for (const fn of Array.from(watchers)) { try { fn(); } catch (err) { D.log('overlays', err); } } };
 
       // ---- reading ----
       /**
@@ -372,7 +376,7 @@
         if (mapAlive()) layerList.apply(listed().map((l) => ({ key: l.info.key, group: l.group })), st.hidden);
         if (!entries.length) { ctl = null; return; }
         const layers = listed().map((l) => l.info).concat(entries.flatMap((e) => e.infos));
-        ctl = layerList.create({ layers, symbols: syms, hidden: st.hidden, onChange: (hidden) => { if (mapAlive()) layerList.apply(allGroups(), hidden); } });
+        ctl = layerList.create({ layers, symbols: syms, hidden: st.hidden, onChange: (hidden) => { if (mapAlive()) layerList.apply(allGroups(), hidden); notify(); } });
       }
       const allGroups = () => listed().map((l) => ({ key: l.info.key, group: l.group })).concat(Array.from(drawn.values()).flatMap((d) => d.groups));
       /** Take the overlays off the map they are on. */
@@ -398,6 +402,7 @@
         cache.delete(id);
         if (st.selected && st.selected.entry.id === id) { st.selected = null; picked = null; }
         mark(id, false);
+        notify();
         if (!host) return;
         if (busy || !wasLast) { redraw().catch((err) => D.log('overlays', err)); return; }
         const d = drawn.get(id);
@@ -461,6 +466,7 @@
         st.shown = st.shown.concat([id]);
         remember(host.dataset.id, st.shown);
         mark(id, true);
+        notify();
         // A drawing under way starts again with the new list; otherwise the dataset is drawn after the others.
         if (busy) { await redraw(); return; }
         if (!mapAlive()) return;
@@ -606,8 +612,46 @@
         if (options.onHost) options.onHost();
       }
 
+      /**
+       * The datasets shown as layers of another OpenLayers map in `proj` (the ground of a plan in 3D, viz/plan-3d): each layer shown
+       * with its symbol, its features added in slices; a dataset not read yet is read. Rasters are left out.
+       * @param {any} ol @param {any} proj @returns {Promise<any[]>}
+       */
+      async function groundLayers(ol, proj) {
+        const format = new ol.format.GeoJSON();
+        let z = RASTER_Z + MAX_SHOWN + 10;
+        const hd = { ol, nextZ: () => z++, readGeometry: (g) => { try { return g && g.type ? format.readGeometry(g, { dataProjection: 'EPSG:4326', featureProjection: proj }) : null; } catch (_e) { return null; } } };
+        const entries = [];
+        for (const id of st.shown.slice()) {
+          try { const e = await load(id); if (e && !e.raster) entries.push(e); } catch (err) { D.log('overlays', err); }
+        }
+        const symbols = symbolsFor();
+        const clock = slicer();
+        const out = [];
+        for (const entry of entries) {
+          for (const info of entry.infos) {
+            const sym = symbols.get(info.key);
+            if (!sym || st.hidden.has(info.key)) continue;
+            const { layer, source } = layerList.layerFor(hd, sym, { count: (info.rows || []).length });
+            let batch = [];
+            for (const row of info.rows || []) {
+              const f = row && row._g && row._g.type ? layerList.featureOf(hd, row, row._g) : null;
+              if (f) batch.push(f);
+              if (batch.length < CHUNK) continue;
+              source.addFeatures(batch); batch = [];
+              if (clock.due()) await clock.next();
+            }
+            if (batch.length) source.addFeatures(batch);
+            out.push(layer);
+          }
+        }
+        return out;
+      }
+
       return {
-        attach, detach, itemTrailing, toggle, block, bounds, extend, clear,
+        attach, detach, itemTrailing, toggle, block, bounds, extend, clear, groundLayers,
+        /** Hear of each change to the datasets shown or their layers shown; returns the way to stop. @param {() => void} fn */
+        onChange(fn) { watchers.add(fn); return () => watchers.delete(fn); },
         /** The ids shown over the map, in order. */
         get shown() { return st.shown.slice(); },
         /** The feature chosen on an overlay, or null. */

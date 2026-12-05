@@ -66,7 +66,6 @@
     return { view, where, close: () => { view.destroy(); where.host.remove(); } };
   }
   const rowOf = (view, id) => view.state.rows.find((r) => r.objektid === id);
-  /** A click without a drag on the 3D canvas at a point in CSS pixels from its top left. */
   /** A drag on the canvas from one point to another, `during` called with the rectangle half drawn. */
   function dragAt(canvas, a, b, during) {
     const box = canvas.getBoundingClientRect();
@@ -79,6 +78,7 @@
     ev('pointermove', b);
     ev('pointerup', b);
   }
+  /** A click without a drag on the 3D canvas at a point in CSS pixels from its top left. */
   function clickAt(canvas, p, shift) {
     const box = canvas.getBoundingClientRect();
     // A made-up pointer has no capture to take (OrbitControls asks for one).
@@ -288,6 +288,45 @@
         assert.ok(btn && btn.hasAttribute('disabled') && btn.querySelector('button').getAttribute('data-tip') === t('plan.view.3d.editing'), '3D waits while the plan is edited');
         await view.editor.stop();
       } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
+  test('plan 3d: the other datasets shown over the plan map lie on the ground without a background map, drawn again when what is shown changes', async (assert) => {
+    const ds = await detailed('Plan med överlagring i 3D');
+    await withShell(async (shell) => {
+      const where = target();
+      // Another dataset over the plan (ui/viz/map-overlays), reduced to what the plan view asks of it: one red square on the ground.
+      const asked = []; const watchers = [];
+      const overlays = { attach: async () => {}, bounds: () => null, block: () => null, clear() {}, detach() {}, features: () => null, selected: null, shown: ['other'], snapSources: () => [],
+        onChange: (fn) => { watchers.push(fn); return () => watchers.splice(watchers.indexOf(fn), 1); },
+        groundLayers: async (ol, proj) => {
+          asked.push(proj.getCode());
+          const ring = [[15.1, 59.2], [15.3, 59.2], [15.3, 59.35], [15.1, 59.35], [15.1, 59.2]].map((p) => ol.proj.fromLonLat(p, proj));
+          const source = new ol.source.Vector({ features: [new ol.Feature({ geometry: new ol.geom.Polygon([ring]) })] });
+          return [new ol.layer.Vector({ source, zIndex: 50, style: new ol.style.Style({ fill: new ol.style.Fill({ color: '#ff0000' }) }) })];
+        } };
+      const view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, overlays, tileFactory: () => ({}) });
+      try {
+        await view.render(ds, where);
+        await waitFor(() => view.handle && where.center.querySelector('.dm-plan-view[data-plan-layers-drawn]'), 10000, 'the plan map');
+        /** @type {HTMLElement} */ (where.center.querySelector('[data-plan-view="3d"] button')).click();
+        const h3 = await waitFor(() => view.plan3d, 15000, 'the 3D view');
+        await h3.ready;
+        assert.deepEqual(asked, ['EPSG:3857'], 'the overlays asked for once, in Web Mercator');
+        assert.equal(h3.info.ground, 'texture', 'a picture on the ground without a background map');
+        const pic = h3.texture.image;
+        const px = pic.getContext('2d').getImageData(Math.floor(pic.width / 2), Math.floor(pic.height / 2), 1, 1).data;
+        assert.ok(px[0] > 200 && px[1] < 60 && px[2] < 60, 'the red square on the ground: ' + Array.from(px).join(','));
+        assert.equal(watchers.length, 1, 'the 3D view hears of changes');
+        watchers[0]();
+        const again = await waitFor(() => view.plan3d && view.plan3d !== h3 && view.plan3d, 15000, 'the 3D view drawn again');
+        await again.ready;
+        assert.ok(asked.length === 2 && watchers.length === 1, 'asked again, one listener');
+        /** @type {HTMLElement} */ (where.center.querySelector('[data-plan-view="map"] button')).click();
+        await waitFor(() => view.handle, 10000, 'the map again');
+        assert.equal(watchers.length, 0, 'the map does not listen');
+      } finally { view.destroy(); where.host.remove(); }
     });
     return 'ok';
   }, 60000);

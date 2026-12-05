@@ -49,6 +49,8 @@
       let ds = null; let slots = null; let mapEl = null; let handle = null; let seq = 0;
       /** The plan in 3D (viz/plan-3d) while the switch Karta / 3D is on 3D; then `handle` (the map) is null. */
       let h3 = null;
+      /** Stops hearing of the datasets shown over the plan while it is in 3D. */
+      let unOverlays = null;
       /** The layer list and legend of the plan drawn (ui/viz/layer-list), and the layers' symbols. */
       let layerCtl = null; let symbols = new Map();
       /** A comprehensive plan's legend in the inspector (ui/bearbeta/op-legend), kept to follow the layers shown. */
@@ -301,6 +303,7 @@
         const my = ++seq;
         if (handle) { handle.finalize(); handle = null; }
         if (h3) { h3.destroy(); h3 = null; }
+        if (unOverlays) { unOverlays(); unOverlays = null; }
         mapEl.replaceChildren();
         if (editor.editing || s.slag !== 'detaljplan') s.view = 'map';
         if (s.view === '3d') { await draw3d(my); return; }
@@ -359,12 +362,15 @@
           const hd = await plan3d.create(mapEl, {
             rows: s.rows, layers: s.layers, hidden: s.hidden, entryOf, basemap: tier.shows('map.basemap') ? def : null, tileFactory: options.tileFactory,
             box: s.viewBox, label: t('plan.3d.label'), onPick: (rows, opts) => mapPick(rows, opts), groundKey: ds.id,
-            onBox: (rows, add) => { setBoxMode(false); pick(rows, { add }); }, boxMode: () => s.boxMode, building: checkedBuilding(),
+            onBox: (rows, add) => { setBoxMode(false); pick(rows, { add }); }, boxMode: () => s.boxMode,
+            // The other datasets shown over the plan map lie on the ground, drawn again when what is shown changes.
+            groundLayers: options.overlays && options.overlays.shown.length ? (ol, proj) => options.overlays.groundLayers(ol, proj) : undefined, building: checkedBuilding(),
             image: (ground) => basemapChoice.drawView(ground, { load: true }),
           });
           s.viewBox = null;
           if (my !== seq) { hd.destroy(); return; }
           h3 = hd;
+          if (options.overlays && options.overlays.onChange) unOverlays = options.overlays.onChange(() => { if (h3 === hd) { s.viewBox = hd.viewBox(); draw(); } });
           const note = h('div', { class: 'dm-plan-3d-note', role: 'status', 'data-plan-3d-note': '' }, h('span', { text: t('plan.3d.note', { n: hd.info.volumes }) }), hd.info.absolute ? h('span', { class: 'dm-block', text: t('plan.3d.absolute', { n: hd.info.absolute }) }) : null);
           // The ground from Lantmäteriet's terrain model, on the person's press only (its consent and key, api/heights).
           const relief = ui.button({ label: t('plan.3d.terrain'), icon: 'chart-area', size: 'sm', title: t('plan.3d.terrain.hint'), 'data-plan-3d-terrain-button': '',
@@ -869,7 +875,7 @@
         }).catch((err) => ctx.shell.partFailed(err));
       }
 
-      function destroy() { seq++; if (unEdit) { unEdit(); unEdit = null; } if (unTheme) { unTheme(); unTheme = null; } if (ai) { ai.destroy(); ai = null; } if (options.overlays) options.overlays.detach(); editor.destroy(); sections.destroy(); if (handle) { handle.finalize(); handle = null; } if (h3) { h3.destroy(); h3 = null; } layerCtl = null; legendCtl = null; mapEl = null; slots = null; barEl = null; leftEl.replaceChildren(); }
+      function destroy() { seq++; if (unEdit) { unEdit(); unEdit = null; } if (unTheme) { unTheme(); unTheme = null; } if (ai) { ai.destroy(); ai = null; } if (options.overlays) options.overlays.detach(); editor.destroy(); sections.destroy(); if (handle) { handle.finalize(); handle = null; } if (h3) { h3.destroy(); h3 = null; } if (unOverlays) { unOverlays(); unOverlays = null; } layerCtl = null; legendCtl = null; mapEl = null; slots = null; barEl = null; leftEl.replaceChildren(); }
       return { render, destroy, pick, selectBox, setBoxMode, toolbar, renderInspector, leftPanel, fit, setView, state: s, sections, editor, openAi, get ai() { return ai; }, get handle() { return handle; }, get plan3d() { return h3; }, get layers() { return layerCtl; }, get legend() { return legendCtl; }, get viewBar() { return barEl; } };
     }
     return { create };

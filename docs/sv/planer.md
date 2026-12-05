@@ -201,11 +201,15 @@ till. Lagren som är avslagna under *Lager* visas inte heller i 3D.
 använder, och inga nya anrop görs utan ditt samtycke. Sveriges ortofoto läses för planens utbredning. En tjänst som inte tillåter
 att bilden läses (CORS) ger en mark utan karta, och vyn säger det.
 
+Andra datamängder som visas över plankartan (*Visa i kartan*) ligger på marken i 3D, ovanpå bakgrundskartan, med samma
+symboler och färger som i kartan, och de lager som är avslagna visas inte. Slår du på eller av en datamängd medan 3D visas ritas
+vyn om med samma del av planen. Rasterbilder visas bara i kartan.
+
 Begränsningar i det här steget:
 
 - Marken är plan (höjden 0). En höjd över nollplanet, till exempel *+45,0*, kräver markens egen höjd. Sådana områden visas platta,
   och vyn säger hur många de är. En höjdmodell för marken kommer i ett senare steg.
-- Andra datamängder över planen visas bara i kartan.
+- Andra datamängder ligger platt på marken; rasterbilder visas bara i kartan.
 - 3D finns inte medan planen redigeras, och inte för översiktsplaner, som saknar höjder.
 - En byggnad prövas mot planen i Kontrollera, se nedan.
 

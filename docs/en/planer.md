@@ -200,11 +200,15 @@ When a background map is chosen and consented to, it lies on the ground as a pic
 addresses as the plan map uses, and no new requests are made without your consent. Sweden's orthophoto is read for the plan's
 extent. A service that does not allow its picture to be read (CORS) gives a ground without a map, and the view says so.
 
+Other datasets shown over the plan map (*Show on the map*) lie on the ground in 3D, above the background map, with the same
+symbols and colours as on the map, and the layers switched off are not shown. When you switch a dataset on or off while 3D is
+shown, the view is drawn again with the same part of the plan. Raster pictures are shown on the map only.
+
 Limitations in this step:
 
 - The ground is flat (height 0). A height above the zero plane, for example *+45,0*, needs the ground's own height. Such areas are
   shown flat, and the view says how many there are. A height model of the ground comes in a later step.
-- Other datasets over the plan are shown on the map only.
+- Other datasets lie flat on the ground; raster pictures are shown on the map only.
 - 3D is not available while the plan is being edited, nor for comprehensive plans, which have no heights.
 - A building is checked against the plan in Check, see below.
 

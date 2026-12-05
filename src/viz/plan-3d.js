@@ -11,7 +11,9 @@
  * The scene has Z up, X east and Y north in metres around the plan's middle, from a local Web Mercator (the scale of the middle's
  * latitude), so that a background map in Web Mercator lies on the ground as one picture: it is drawn by the plan map's own layers
  * (viz/ol.basemap, the same consent and addresses, asked with CORS) on a small OpenLayers map off screen, and laid as the ground's
- * texture; a service without CORS gives a plain ground instead. Sweden's orthophoto read for the view comes through `o.image`
+ * texture; a service without CORS gives a plain ground instead. Sweden's orthophoto read for the view comes through `o.image`,
+ * and the other datasets shown over the plan map through `o.groundLayers`, drawn on the same picture above the background map
+ * (on the plain ground's colour when there is none).
  * (ui/viz/basemap-choice drawView). No Worker, no WebGL layer of OpenLayers and no lookup of a code are made.
  *
  * The plan view talks to the handle: the areas chosen (`highlight`), the layers shown (`setHidden`), `fit`, `viewBox` (the part
@@ -135,7 +137,7 @@
      * @param {HTMLElement} el
      * @param {{rows: any[], layers?: any[], hidden?: Set<string>, entryOf?: (row: any) => any, basemap?: any, tileFactory?: Function,
      *   image?: (ground: any) => Promise<any>, onPick?: (rows: any[], opts: {toggle?: boolean}) => void, box?: number[]|null,
-     *   onBox?: (rows: any[], add: boolean) => void, boxMode?: () => boolean,
+     *   onBox?: (rows: any[], add: boolean) => void, boxMode?: () => boolean, groundLayers?: (ol: any, proj: any) => Promise<any[]>,
      *   label?: string, building?: {ring: number[][], height: number, failed: boolean}|null, groundKey?: string}} o `box` [west, south,
      *   east, north] in degrees, the part of the plan map in view (the same extent); `image` lays a picture read for the ground's view
      *   (Sweden's orthophoto); `building` a building checked against the plan (data/plan-check: its footprint in degrees and its
@@ -184,6 +186,8 @@
       const colour = (c) => new THREE.Color().setStyle(c || tk.muted, THREE.SRGBColorSpace);
       const ink = tk.text;
       const withMap = !!(o.basemap && o.basemap.basemap && o.basemap.basemap !== 'none');
+      // The ground gets a picture for a background map or for other datasets shown over the plan; the flat areas then let it through.
+      const laid = withMap || !!o.groundLayers;
       const shapeOf = (rings) => {
         const pts = (r) => r.slice(0, -1).map((p) => new THREE.Vector2(p[0], p[1]));
         const shape = new THREE.Shape(pts(rings[0]));
@@ -208,7 +212,7 @@
         } else {
           geometry = new THREE.ShapeGeometry(shape);
           const film = v.kind !== 'use';
-          mat = new THREE.MeshBasicMaterial({ color: colour(film ? ink : v.color), transparent: film || withMap, opacity: film ? FILM_OPACITY * (v.pattern ? 1.8 : 1) : 0.82, depthWrite: !film, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: film ? -2 : -1, polygonOffsetUnits: film ? -2 : -1 });
+          mat = new THREE.MeshBasicMaterial({ color: colour(film ? ink : v.color), transparent: film || laid, opacity: film ? FILM_OPACITY * (v.pattern ? 1.8 : 1) : 0.82, depthWrite: !film, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: film ? -2 : -1, polygonOffsetUnits: film ? -2 : -1 });
           info.flat++;
           if (v.absolute !== null) info.absolute++;
         }
@@ -433,10 +437,10 @@
 
       // ---- the background map as the ground's picture, after the consent the plan map asks for ---------------------------------
       const ready = (async () => {
-        if (!withMap) return;
-        const picture = await groundPicture(o, info, grid.toMerc(gx0, gy0), grid.toMerc(gx1, gy1)).catch((err) => { D.log('plan-3d', err); return null; });
+        if (!laid) return;
+        const picture = await groundPicture(withMap ? o : Object.assign({}, o, { basemap: null }), info, grid.toMerc(gx0, gy0), grid.toMerc(gx1, gy1), withMap ? '' : tk.grid).catch((err) => { D.log('plan-3d', err); return null; });
         if (destroyed) return;
-        if (!picture) { if (info.ground === 'none' && !info.basemapDenied) info.ground = 'failed'; }
+        if (!picture) { if (withMap && info.ground === 'none' && !info.basemapDenied) info.ground = 'failed'; }
         else {
           texture = new THREE.CanvasTexture(picture);
           texture.colorSpace = THREE.SRGBColorSpace;
@@ -548,16 +552,19 @@
     /**
      * The background map over a box in Web Mercator as one picture: an OpenLayers map off screen with the plan map's background
      * layer (viz/ol.basemap: consent, tier and keys as on the map; tiles and WMS asked with CORS) and, for Sweden's orthophoto,
-     * the picture `o.image` lays on it; its canvases are put together once it has drawn. Null when nothing was drawn or the
-     * picture cannot be read back (a service without CORS). `info` gets the flags of viz/ol.basemap and the attribution.
+     * the picture `o.image` lays on it, and over them the layers `o.groundLayers` gives (the other datasets shown over the plan);
+     * its canvases are put together once it has drawn. Null when nothing was drawn or the picture cannot be read back (a service
+     * without CORS). `info` gets the flags of viz/ol.basemap and the attribution.
      * @param {any} o @param {any} info @param {number[]} sw @param {number[]} ne corners in Web Mercator metres
+     * @param {string} [fill] the colour under everything, for a ground without a background map
      * @returns {Promise<HTMLCanvasElement|null>}
      */
-    async function groundPicture(o, info, sw, ne) {
+    async function groundPicture(o, info, sw, ne, fill) {
       const ol = await olMod.ensure();
       const proj = ol.proj.get('EPSG:3857');
-      const layer = await olMod.basemap(o.basemap, { tileFactory: o.tileFactory, crossOrigin: 'anonymous' }, info, proj);
-      if (!layer && !info.basemapView) return null;
+      const layer = o.basemap ? await olMod.basemap(o.basemap, { tileFactory: o.tileFactory, crossOrigin: 'anonymous' }, info, proj) : null;
+      const extra = o.groundLayers ? await o.groundLayers(ol, proj).catch((err) => { D.log('plan-3d', err); return []; }) : [];
+      if (!layer && !info.basemapView && !extra.length) return null;
       const ext = [sw[0], sw[1], ne[0], ne[1]];
       const w = ext[2] - ext[0]; const hgt = ext[3] - ext[1];
       const res = Math.max(w / GROUND_PX, hgt / GROUND_PX, GROUND_RES);
@@ -567,7 +574,7 @@
       document.body.appendChild(host);
       const view = new ol.View({ projection: proj, center: [(ext[0] + ext[2]) / 2, (ext[1] + ext[3]) / 2], resolution: res });
       const attribution = new ol.control.Attribution({ collapsible: false });
-      const map = new ol.Map({ target: host, layers: layer ? [layer] : [], view, controls: [attribution], interactions: [], pixelRatio: 1 });
+      const map = new ol.Map({ target: host, layers: (layer ? [layer] : []).concat(extra), view, controls: [attribution], interactions: [], pixelRatio: 1 });
       let alive = true;
       try {
         if (info.basemapView && o.image) {
@@ -592,6 +599,7 @@
         out.width = W; out.height = H;
         const ctx = out.getContext('2d');
         if (!ctx) return null;
+        if (fill) { ctx.fillStyle = fill; ctx.fillRect(0, 0, W, H); }
         for (const c of Array.from(map.getViewport().querySelectorAll('canvas'))) {
           const cv = /** @type {HTMLCanvasElement} */ (c);
           if (!cv.width) continue;
