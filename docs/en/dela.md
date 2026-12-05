@@ -52,7 +52,8 @@ and write*.
 - The file goes on a new branch, `dataspatium/<the model's name>-<date and time>`, made from the card's branch, and a pull
   request is opened from the new branch to the card's branch. The link to it shows on the card.
 - The file goes where the model was proposed last time, else as `datasets/<id>.ifc` in the card's folder, the way the workspace
-  names the dataset.
+  names the dataset. A model fetched from a GitHub address in the same repository (*Web address* in Import) goes back to the
+  same file, and the file as it was fetched is its base.
 - If the file on the branch has changed since the model's base, that is the file it came from or the one on the branch when it
   was first proposed, the changes are merged with yours first, as in *To the CDE*. When the merge is clean, the model here becomes
   the merged one and that is what is proposed; the merge can be undone. When there are conflicts they are listed, and nothing is

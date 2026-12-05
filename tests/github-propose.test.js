@@ -7,7 +7,8 @@
  * meanwhile, to api.github.com alone; a base branch whose file changed since the model's base is merged first and the merge is what
  * goes; a conflict is listed as in Till CDE and nothing goes; the review's choices are applied to the copy that goes; without a
  * token, with a token that may not open pull requests and with a branch that is there already the person is told; and Dela's GitHub
- * tab offers the proposal for a model alone.
+ * tab offers the proposal for a model alone; a model fetched from a GitHub address (io/url-import) goes back to that file, merged
+ * against what was fetched.
  */
 (function () {
   'use strict';
@@ -243,6 +244,43 @@
       assert.ok(mine.includes('bo.berg@example.se') && mine.includes("'AA1','Andersson','Anna'"), 'the model is untouched');
       assert.equal(gh.pulls.length, 1);
     } finally { bridge.state = state; bridge.runIfcScrub = scrub; }
+    return 'ok';
+  }, 60000);
+
+  test('github propose: a model fetched from a GitHub address remembers its repository, branch, path and base, and its proposal goes to that file, merged against what was fetched', async (assert) => {
+    const urlImport = D.require('io/url-import');
+    const sha = 'a'.repeat(40);
+    assert.deepEqual(urlImport.githubOf('https://raw.githubusercontent.com/test/data/main/modeller/hus%20A.ifc'), { repo: 'test/data', branch: 'main', commit: null, path: 'modeller/hus A.ifc' }, 'a raw address');
+    assert.deepEqual(urlImport.githubOf('https://raw.githubusercontent.com/test/data/refs/heads/dev/hus.ifc'), { repo: 'test/data', branch: 'dev', commit: null, path: 'hus.ifc' }, 'with refs/heads');
+    assert.deepEqual(urlImport.githubOf(`https://github.com/test/data/blob/${sha}/a/b.ifc?plain=1`), { repo: 'test/data', branch: null, commit: sha, path: 'a/b.ifc' }, 'a file\'s page at a commit');
+    for (const no of ['https://github.com/test/data', 'https://github.com/test/data/tree/main/a', 'http://raw.githubusercontent.com/test/data/main/a.ifc', 'https://example.org/test/data/main/a.ifc', 'https://raw.githubusercontent.com/test/data/main']) {
+      assert.equal(urlImport.githubOf(no), null, 'not a file on GitHub: ' + no);
+    }
+    assert.equal(urlImport.rawUrl('https://github.com/test/data/blob/main/modeller/hus%20A.ifc'), 'https://raw.githubusercontent.com/test/data/main/modeller/hus%20A.ifc', 'a page is fetched from its raw address');
+    assert.equal(urlImport.rawUrl(' https://example.org/a.csv '), 'https://example.org/a.csv', 'any other address as it is');
+    await ready();
+    const c = corpus.cases['22-id-floor'];
+    const meta = await modelOf(c.oursFile, 'Hämtad från GitHub');
+    await model.raiseMaxId(meta.id, 500);
+    const gh = fake();
+    const path = 'modeller/hus A.ifc';
+    await gh.commitTo('main', { [path]: file(c.baseFile) }, 'Basen');
+    // What Inhämta remembers of a file fetched from the address (ui/modes/inhamta rememberAddress), then main moves on.
+    const url = 'https://raw.githubusercontent.com/test/data/main/modeller/hus%20A.ifc';
+    const add = await urlImport.sourceOf(url, enc.encode(file(c.baseFile)));
+    assert.equal(add.url, url);
+    assert.equal(add.github.blob, await github.blobSha(enc.encode(file(c.baseFile))), 'the base is the fetched file\'s blob');
+    await datasets.updateMeta(meta.id, { source: Object.assign({}, meta.source || {}, add) });
+    await gh.commitTo('main', { [path]: file(c.theirsFile) }, 'Någon annans ändring');
+    const panel = panelFor(await datasets.get(meta.id), gh);
+    const state = bridge.state; bridge.state = 'idle';
+    try { await panel.propose(WORDS); } finally { bridge.state = state; }
+    assert.equal(panel.state(meta.id).error, '', 'no error');
+    const branch = proposing.branchName(meta.name, NOW());
+    assert.equal(gh.fileOn(branch, path), file(c.expectedFile), 'the same file, merged with main against the fetched base');
+    assert.equal(gh.fileOn(branch, `dataspatium/datasets/${meta.id}.ifc`), null, 'not a new file under the card\'s folder');
+    const after = (await datasets.get(meta.id)).source;
+    assert.ok(after.url === url && after.github.path === path && after.github.proposal.number === 1, 'the address and the proposal remembered');
     return 'ok';
   }, 60000);
 

@@ -51,7 +51,8 @@ En IFC-modell kan också föreslås som ett ändringsförslag (en pull request p
 - Filen läggs i en ny gren, `dataspatium/<modellens namn>-<datum och tid>`, som utgår från grenen i kortet, och ett
   ändringsförslag öppnas från den nya grenen mot kortets gren. Länken till förslaget visas på kortet.
 - Filen hamnar där modellen föreslogs förra gången, annars som `datasets/<id>.ifc` i kortets mapp, på samma sätt som arbetsytan
-  namnger datamängden.
+  namnger datamängden. En modell som hämtats från en GitHub-adress i samma repo (*Webbadress* i Inhämta) går tillbaka till
+  samma fil, och filen den hämtades som är dess bas.
 - Har filen på grenen ändrats sedan modellens bas, det vill säga filen den kom från eller den som fanns på grenen när den föreslogs
   första gången, sammanfogas ändringarna med dina först, som i *Till CDE*. Går sammanfogningen rent blir modellen här den
   sammanfogade och det är den som föreslås; sammanfogningen går att ångra. Finns det krockar listas de, och ingenting skickas.

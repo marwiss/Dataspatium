@@ -4,7 +4,9 @@
  * Import from a web address: the response becomes a File named after the URL for the ordinary import
  * wizard, or, when it is a Dataspatium configuration (API connector, chart, dashboard, document template,
  * notebook, recognised by its `format` field), it is added directly. The server must allow CORS; GitHub raw
- * files and Gists do, as do most open data portals. Nothing is fetched without the user's action.
+ * files and Gists do, as do most open data portals. A file's page on github.com is fetched from its raw address, and
+ * `githubOf` tells the repository, branch and path of a GitHub address, which a model remembers (`source.github`) so that a
+ * proposal goes back to the same file (ui/share/github-propose). Nothing is fetched without the user's action.
  */
 (function () {
   'use strict';
@@ -33,6 +35,60 @@
       } catch (_err) { return D.t('url.file.name'); }
     }
 
+    /** A path of an address split in parts, each decoded; null when one cannot be. @param {string} p */
+    function parts(p) {
+      try { return p.split('/').filter(Boolean).map(decodeURIComponent); } catch (_err) { return null; }
+    }
+
+    /**
+     * The repository, branch and path of a file's GitHub address: raw.githubusercontent.com/<owner>/<repo>/<ref>/<path> (also
+     * with refs/heads/<branch>) or github.com/<owner>/<repo>/blob|raw/<ref>/<path>. A ref of 40 hexadecimal digits is a commit,
+     * not a branch (`branch` null, `commit` set). Null for any other address.
+     * @param {string} url
+     * @returns {{repo: string, branch: string|null, commit: string|null, path: string}|null}
+     */
+    function githubOf(url) {
+      let u;
+      try { u = new URL(String(url || '').trim()); } catch (_err) { return null; }
+      if (u.protocol !== 'https:') return null;
+      const host = u.hostname.toLowerCase();
+      let seg = parts(u.pathname);
+      if (!seg) return null;
+      if (host === 'github.com' || host === 'www.github.com') {
+        if (seg.length < 5 || (seg[2] !== 'blob' && seg[2] !== 'raw')) return null;
+        seg = [seg[0], seg[1]].concat(seg.slice(3));
+      } else if (host !== 'raw.githubusercontent.com') return null;
+      if (seg.length < 4) return null;
+      let ref = seg[2];
+      let rest = seg.slice(3);
+      if (ref === 'refs' && rest[0] === 'heads' && rest.length >= 3) { ref = rest[1]; rest = rest.slice(2); }
+      if (!/^[A-Za-z0-9-]+$/.test(seg[0]) || !/^[A-Za-z0-9._-]+$/.test(seg[1]) || !rest.length) return null;
+      const commit = /^[0-9a-f]{40}$/i.test(ref) ? ref.toLowerCase() : null;
+      return { repo: `${seg[0]}/${seg[1]}`, branch: commit ? null : ref, commit, path: rest.join('/') };
+    }
+
+    /** The address to fetch: a file's page on github.com becomes its raw address, which allows CORS. @param {string} url */
+    function rawUrl(url) {
+      const g = githubOf(url);
+      if (!g || /^https:\/\/raw\.githubusercontent\.com\//i.test(String(url).trim())) return String(url).trim();
+      const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
+      return `https://raw.githubusercontent.com/${g.repo}/${encodeURIComponent(g.commit || /** @type {string} */ (g.branch))}/${enc(g.path)}`;
+    }
+
+    /**
+     * What a dataset fetched from `url` remembers of it: the address, and for a GitHub file the repository, branch, path and
+     * the file's git blob hash (`blob`), the base a later proposal merges against.
+     * @param {string} url @param {Uint8Array} bytes
+     * @returns {Promise<{url: string, github?: any}>}
+     */
+    async function sourceOf(url, bytes) {
+      const clean = String(url || '').trim();
+      const g = githubOf(clean);
+      if (!g) return { url: clean };
+      const blob = await D.require('platform/storage/github').blobSha(bytes);
+      return { url: clean, github: { repo: g.repo, branch: g.branch, commit: g.commit, path: g.path, blob, at: new Date().toISOString() } };
+    }
+
     /**
      * Fetch a URL (CORS) and return it as a File. With `perHost` (an address from content: a catalogue post, an ATOM feed)
      * consent is asked for its host (F102 a, F103 a). An answer the browser may not read goes through the bridge when the person
@@ -41,7 +97,7 @@
      * @param {string} url @param {{perHost?: boolean}} [options]
      */
     async function fetchFile(url, options = {}) {
-      const clean = String(url || '').trim();
+      const clean = rawUrl(url);
       if (!/^https?:\/\//i.test(clean) && !/^dataspatium-asset:\/\//.test(clean)) throw new Error(D.t('url.err.scheme'));
       const consent = D.require('platform/consent');
       const host = consent.hostOf(clean);
@@ -74,6 +130,6 @@
       return { format, kind: entry.kind, record };
     }
 
-    return { fetchFile, configFormat, importConfig, fileName, FORMAT_MODULES };
+    return { fetchFile, configFormat, importConfig, fileName, githubOf, rawUrl, sourceOf, FORMAT_MODULES };
   });
 })();

@@ -110,7 +110,7 @@
        * `hidden`: the entry of a file the tier does not read (platform/tier), shown as the tier's notice in place of an error;
        * `refused`: the files of a raster that its preview passed over, with their words ({file, message}); the import leaves them out.
        */
-      function reset() { return { step: 'file', answers: {}, sorted: null, results: null, file: null, files: [], progress: null, project: null, handle: null, text: '', pasted: null, url: '', options: { format: '', encoding: '', delimiter: 'auto', header: undefined, sheet: '', path: '', decimal: 'auto', recordTag: '', table: '', layer: '', simplify: 0, breaks: '' }, preview: null, specs: [], name: '', busy: false, result: null, error: '', hidden: '', refused: [] }; }
+      function reset() { return { step: 'file', answers: {}, sorted: null, results: null, file: null, files: [], progress: null, project: null, handle: null, text: '', pasted: null, url: '', fetched: null, options: { format: '', encoding: '', delimiter: 'auto', header: undefined, sheet: '', path: '', decimal: 'auto', recordTag: '', table: '', layer: '', simplify: 0, breaks: '' }, preview: null, specs: [], name: '', busy: false, result: null, error: '', hidden: '', refused: [] }; }
       /** What went wrong with the file chosen: the tier's notice for a file the tier does not read, else the error. */
       const problem = () => (wiz.hidden ? tierUi.notice(ctx, wiz.hidden) : wiz.error ? h('p', { class: 'dm-error dm-small', text: wiz.error }) : null);
       function restart() { freeThumbs(); Object.assign(wiz, reset()); render(); }
@@ -575,7 +575,7 @@
               return;
             }
           }
-          wiz.file = file; wiz.files = []; wiz.text = ''; wiz.pasted = null; wiz.options.format = ''; wiz.options.sheet = ''; wiz.options.recordTag = ''; wiz.options.table = ''; wiz.options.header = undefined;
+          wiz.file = file; wiz.fetched = { url, file }; wiz.files = []; wiz.text = ''; wiz.pasted = null; wiz.options.format = ''; wiz.options.sheet = ''; wiz.options.recordTag = ''; wiz.options.table = ''; wiz.options.header = undefined;
           wiz.busy = false;
           await runPreview();
           return;
@@ -1300,6 +1300,18 @@
         const own = kinds.shown(m) ? kinds.of(m).open : null;
         return own ? { label: t(own.label), icon: own.icon } : { label: t('import.open.bearbeta'), icon: 'pencil' };
       }
+      /**
+       * A dataset fetched from an address remembers it (`source.url`), and a GitHub file its repository, branch, path and blob,
+       * so that a proposal on GitHub goes to the same file and merges against what was fetched. Its import has succeeded either way.
+       * @param {string} id @param {{url: string, file: File}} fetched
+       */
+      async function rememberAddress(id, fetched) {
+        try {
+          const add = await D.require('io/url-import').sourceOf(fetched.url, new Uint8Array(await fetched.file.arrayBuffer()));
+          const meta = await services.datasets.get(id);
+          await services.datasets.updateMeta(id, { source: Object.assign({}, (meta && meta.source) || {}, add) });
+        } catch (err) { D.log('import', 'the address not remembered', err); }
+      }
       async function runImport() {
         if (wiz.busy) return;
         wiz.busy = true; wiz.error = ''; wiz.progress = null; render();
@@ -1316,6 +1328,7 @@
           const meta = wiz.files.length > 1 ? await services.importer.runFiles(wiz.files, opts, wiz.name, onProgress)
             : wiz.file ? await services.importer.run(wiz.file, opts, specs, wiz.name, onProgress) : await services.importer.runText(wiz.text, opts, specs, wiz.name);
           if (wiz.handle) await linked.link(meta.id, wiz.handle);
+          if (wiz.fetched && wiz.fetched.file === wiz.file && !wiz.files.length) await rememberAddress(meta.id, wiz.fetched);
           const network = wiz.answers.graph ? fileSense.questions(wiz.preview).find((q) => q.id === 'graph') : null;
           const result = network ? await fileSense.toGraph(meta, network.params) : meta;
           wiz.result = result; wiz.step = 'done';

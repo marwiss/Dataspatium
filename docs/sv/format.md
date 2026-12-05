@@ -81,7 +81,9 @@ Förloppet visas i raderna som lästs in.
 
 Alla filformat kan också hämtas från en webbadress under *Webbadress* i Inhämta, om servern tillåter
 anrop från webbläsaren (CORS). Dataspatiums egna konfigurationsfiler (API-källa, diagram, dashboard, dokumentmall,
-anteckningsbok) känns igen på fältet `format` och läggs till direkt.
+anteckningsbok) känns igen på fältet `format` och läggs till direkt. En fils sida på github.com hämtas från filens råa adress,
+och datamängden kommer ihåg adressen; en modell kommer också ihåg repot, grenen och sökvägen, så att den kan föreslås tillbaka
+till samma fil (*Föreslå på GitHub* i Dela).
 
 Formaten som går via R startar R-sessionen vid behov (några sekunder första gången) och saknar
 förhandsgranskning: filen läses av R och lämnas över med `dm_write()`, så kolumntyperna kommer från R. Ja/nej

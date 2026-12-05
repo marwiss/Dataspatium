@@ -81,7 +81,9 @@ column types are taken from the column step or guessed from the first chunk. Pro
 
 All file formats can also be fetched from a web address under *Web address* in Import, if the server allows
 requests from the browser (CORS). Dataspatium's own configuration files (API source, chart, dashboard, document
-template, notebook) are recognised by the field `format` and added directly.
+template, notebook) are recognised by the field `format` and added directly. A file's page on github.com is fetched from the
+file's raw address, and the dataset remembers the address; a model also remembers the repository, branch and path, so that it
+can be proposed back to the same file (*Propose on GitHub* in Share).
 
 The formats that go through R start the R session when needed (a few seconds the first time) and have no preview:
 the file is read by R and handed over with `dm_write()`, so the column types come from R. Yes/no becomes 0/1 in SPSS
