@@ -133,6 +133,7 @@
     'sources.test.js': 0.8,
     'glossary.test.js': 0.0,
     'opencde-live.test.js': 0.0,
+    'opencde-handover-live.test.js': 0.0,
     'model.test.js': 2.1,
     'model-server.test.js': 0.1,
     'climate.test.js': 0.4,
