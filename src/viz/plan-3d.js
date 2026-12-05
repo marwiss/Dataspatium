@@ -15,7 +15,9 @@
  * (ui/viz/basemap-choice drawView). No Worker, no WebGL layer of OpenLayers and no lookup of a code are made.
  *
  * The plan view talks to the handle: the areas chosen (`highlight`), the layers shown (`setHidden`), `fit`, `viewBox` (the part
- * of the ground in view, for the plan map when the person goes back), and `adapter`, the callbacks of dm-view-bar.
+ * of the ground in view, for the plan map when the person goes back), and `adapter`, the callbacks of dm-view-bar. After Markera
+ * med rektangel (`boxMode`) the next drag draws a rectangle on the canvas instead of turning the view, and every area that shows and
+ * meets it is chosen (`onBox`), as on the plan map.
  */
 (function () {
   'use strict';
@@ -133,6 +135,7 @@
      * @param {HTMLElement} el
      * @param {{rows: any[], layers?: any[], hidden?: Set<string>, entryOf?: (row: any) => any, basemap?: any, tileFactory?: Function,
      *   image?: (ground: any) => Promise<any>, onPick?: (rows: any[], opts: {toggle?: boolean}) => void, box?: number[]|null,
+     *   onBox?: (rows: any[], add: boolean) => void, boxMode?: () => boolean,
      *   label?: string, building?: {ring: number[][], height: number, failed: boolean}|null, groundKey?: string}} o `box` [west, south,
      *   east, north] in degrees, the part of the plan map in view (the same extent); `image` lays a picture read for the ground's view
      *   (Sweden's orthophoto); `building` a building checked against the plan (data/plan-check: its footprint in degrees and its
@@ -317,6 +320,61 @@
       };
       canvas.addEventListener('pointerdown', onDown);
       canvas.addEventListener('pointerup', onUp);
+      // Markera med rektangel: the drag draws a rectangle, and OrbitControls, which would turn the view, sits it out. The element's
+      // capture comes before the canvas' own listeners, OrbitControls' among them.
+      let drag = null;
+      const local = (ev) => { const r = canvas.getBoundingClientRect(); return [Math.min(Math.max(ev.clientX - r.left, 0), width()), Math.min(Math.max(ev.clientY - r.top, 0), height())]; };
+      const placeBox = () => {
+        const [x0, y0] = drag.from; const [x1, y1] = drag.to;
+        Object.assign(drag.el.style, { left: Math.min(x0, x1) + 'px', top: Math.min(y0, y1) + 'px', width: Math.abs(x1 - x0) + 'px', height: Math.abs(y1 - y0) + 'px' });
+      };
+      const onBoxDown = (ev) => {
+        if (!o.boxMode || !o.boxMode() || ev.button !== 0 || ev.target !== canvas) return;
+        controls.enabled = false;
+        const box = document.createElement('div');
+        box.className = 'dm-plan-3d-dragbox';
+        box.setAttribute('data-plan-3d-box', '');
+        el.appendChild(box);
+        drag = { from: local(ev), to: local(ev), el: box, add: !!(ev.shiftKey || ev.ctrlKey || ev.metaKey) };
+        placeBox();
+        downAt = null;
+        ev.stopPropagation();
+      };
+      const onBoxMove = (ev) => { if (!drag) return; drag.to = local(ev); placeBox(); };
+      const onBoxUp = (ev) => {
+        if (!drag) return;
+        const d = drag; drag = null;
+        d.to = local(ev);
+        d.el.remove();
+        controls.enabled = true;
+        downAt = null;
+        ev.stopPropagation();
+        if (Math.abs(d.to[0] - d.from[0]) < 4 && Math.abs(d.to[1] - d.from[1]) < 4) return;
+        if (o.onBox) o.onBox(rowsIn([Math.min(d.from[0], d.to[0]), Math.min(d.from[1], d.to[1]), Math.max(d.from[0], d.to[0]), Math.max(d.from[1], d.to[1])]), d.add || !!ev.shiftKey);
+      };
+      el.addEventListener('pointerdown', onBoxDown, true);
+      el.addEventListener('pointermove', onBoxMove, true);
+      el.addEventListener('pointerup', onBoxUp, true);
+      /**
+       * The rows of the areas that show and meet a rectangle of the canvas [left, top, right, bottom] in CSS pixels: a corner of the
+       * area, on the ground or at the top of its volume, inside it, or the area under its middle or a corner.
+       */
+      function rowsIn(rect) {
+        const inside = (p) => p[0] >= rect[0] && p[0] <= rect[2] && p[1] >= rect[1] && p[1] <= rect[3];
+        const v = new THREE.Vector3();
+        const toScreen = (x, y, z) => { v.set(x, y, z).project(camera); return v.z > 1 ? null : [(v.x + 1) / 2 * width(), (1 - v.y) / 2 * height()]; };
+        const found = new Set();
+        for (const it of items) {
+          if (!it.group.visible || found.has(it.v.row)) continue;
+          const tops = it.solid ? [0, it.v.height] : [0.05];
+          if (it.v.rings.some((ring) => ring.some((pt) => tops.some((z) => { const s = toScreen(pt[0], pt[1], z); return s && inside(s); })))) found.add(it.v.row);
+        }
+        for (const p of [[(rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2], [rect[0], rect[1]], [rect[2], rect[1]], [rect[0], rect[3]], [rect[2], rect[3]]]) {
+          const row = rowAt(p[0], p[1]);
+          if (row) found.add(row);
+        }
+        return Array.from(found);
+      }
       /** The chosen areas: their edges in the error colour over everything, a volume more opaque. @param {any[]} rows */
       function highlight(rows) {
         const set = new Set(rows || []);
@@ -458,7 +516,7 @@
 
       const handle = {
         kind: 'plan3d', THREE, renderer, scene, camera, controls, info, volumes, items, grid, ready, adapter,
-        fit, viewBox, highlight, setHidden, rowAt, screenOf, resize, redraw: draw, setTerrain, groundAt,
+        fit, viewBox, highlight, setHidden, rowAt, rowsIn, screenOf, resize, redraw: draw, setTerrain, groundAt,
         /** The scene's height at the top of a row's volume (null when it lies flat). */
         heightOfRow: (row) => { const it = (byRow.get(row) || []).find((x) => x.solid); return it ? it.v.height : null; },
         /** The texture on the ground, or null. */
@@ -470,6 +528,9 @@
           if (observer) observer.disconnect();
           canvas.removeEventListener('pointerdown', onDown);
           canvas.removeEventListener('pointerup', onUp);
+          el.removeEventListener('pointerdown', onBoxDown, true);
+          el.removeEventListener('pointermove', onBoxMove, true);
+          el.removeEventListener('pointerup', onBoxUp, true);
           controls.dispose();
           for (const it of items) { it.mesh.geometry.dispose(); it.mat.dispose(); it.edges.geometry.dispose(); it.edgeMat.dispose(); }
           groundGeom.dispose(); groundMat.dispose(); if (texture) texture.dispose();

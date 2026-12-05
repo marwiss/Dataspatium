@@ -67,6 +67,18 @@
   }
   const rowOf = (view, id) => view.state.rows.find((r) => r.objektid === id);
   /** A click without a drag on the 3D canvas at a point in CSS pixels from its top left. */
+  /** A drag on the canvas from one point to another, `during` called with the rectangle half drawn. */
+  function dragAt(canvas, a, b, during) {
+    const box = canvas.getBoundingClientRect();
+    canvas.setPointerCapture = () => {}; canvas.releasePointerCapture = () => {};
+    const ev = (type, p) => canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: box.left + p[0], clientY: box.top + p[1], pointerId: 1, button: 0 }));
+    ev('pointerdown', a);
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    ev('pointermove', mid);
+    if (during) during(mid);
+    ev('pointermove', b);
+    ev('pointerup', b);
+  }
   function clickAt(canvas, p, shift) {
     const box = canvas.getBoundingClientRect();
     // A made-up pointer has no capture to take (OrbitControls asks for one).
@@ -140,9 +152,9 @@
           assert.ok(top('b') < 0.01 && top('z') < 0.01, 'flat areas on the ground');
           const note = /** @type {HTMLElement} */ (el.querySelector('[data-plan-3d-note]'));
           assert.ok(note && note.textContent.includes(t('plan.3d.absolute', { n: 1 })), 'the flat ground and the height over the zero plane said');
-          // The view bar: pan, zoom, fit, rotate, choose and clear; no rectangle and no text size.
+          // The view bar: pan, zoom, fit, rotate, choose, a rectangle and clear; no text size.
           const tools = Array.from(where.center.querySelectorAll('dm-view-bar [data-view-tool]')).map((b) => b.getAttribute('data-view-tool'));
-          assert.deepEqual(tools, ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'rotate', 'rotateBack', 'select', 'selectMany', 'deselect'], 'the view bar\'s tools in 3D');
+          assert.deepEqual(tools, ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'rotate', 'rotateBack', 'select', 'selectBox', 'selectMany', 'deselect'], 'the view bar\'s tools in 3D');
           const bar = /** @type {any} */ (where.center.querySelector('dm-view-bar'));
           const dist = () => h3.camera.position.distanceTo(h3.controls.target);
           const azimuth = () => Math.atan2(h3.camera.position.y - h3.controls.target.y, h3.camera.position.x - h3.controls.target.x);
@@ -172,6 +184,20 @@
           await waitFor(() => view.state.picked.length === 2, 3000, 'Shift adds h2');
           bar.run('deselect');
           assert.ok(view.state.picked.length === 0 && el.getAttribute('data-plan-picked') === '0', 'Avmarkera clears the choice');
+          // Markera med rektangel: the drag draws a rectangle instead of turning the view, and chooses what it meets.
+          bar.run('selectBox');
+          assert.ok(view.state.boxMode && where.center.querySelector('[data-plan-box-mode]'), 'the rectangle on in 3D');
+          const turned = h3.camera.position.clone();
+          const p1 = h3.screenOf(rowOf(view, 'h1'));
+          dragAt(canvas, [p1[0] - 6, p1[1] - 6], [p1[0] + 6, p1[1] + 6], (mid) => assert.ok(el.querySelector('[data-plan-3d-box]'), 'the rectangle drawn while dragging'));
+          await waitFor(() => view.state.picked.includes(rowOf(view, 'h1')), 3000, 'h1 chosen by the rectangle');
+          assert.ok(!view.state.boxMode && !el.querySelector('[data-plan-3d-box]'), 'the rectangle off and gone after the drag');
+          assert.ok(h3.camera.position.distanceTo(turned) < 1e-6, 'the view did not turn');
+          const all = h3.rowsIn([0, 0, canvas.clientWidth, canvas.clientHeight]);
+          assert.ok(['h1', 'h2'].every((id) => all.includes(rowOf(view, id))), 'the whole canvas meets both volumes');
+          bar.run('selectBox'); bar.run('deselect');
+          assert.ok(!view.state.boxMode && view.state.picked.length === 1, 'Avmarkera ends the rectangle first');
+          bar.run('deselect');
           // The layers shown: hiding the provisions takes their volumes away and they cannot be chosen.
           h3.setHidden(new Set(['egenskap']));
           assert.ok(!h3.items.find((x) => x.v.row.objektid === 'h1').group.visible, 'a hidden layer is not drawn');

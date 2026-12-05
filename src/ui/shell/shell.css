@@ -713,6 +713,8 @@ body.dm-presenting { overflow: hidden; }
 .dm-plan-3d-note { position: absolute; left: var(--dm-s-2); bottom: var(--dm-s-2); max-width: min(60ch, calc(100% - 2 * var(--dm-s-2))); padding: var(--dm-s-1) var(--dm-s-2); border-radius: var(--dm-radius-sm); background: var(--dm-surface); color: var(--dm-text-muted); box-shadow: var(--dm-shadow); font-size: var(--dm-text-xs); pointer-events: none; z-index: 1; }
 /* The note lets the pointer through to the view, but its buttons take it. */
 .dm-plan-3d-note dm-button { pointer-events: auto; }
+.dm-plan-3d-dragbox { position: absolute; border: 1px dashed var(--dm-accent); background: var(--dm-accent-soft); opacity: 0.6; pointer-events: none; z-index: 1; }
+.dm-plan-view[data-plan-box-mode] .dm-plan-3d canvas { cursor: crosshair; }
 .dm-plan-3d-attribution { position: absolute; right: 0; bottom: 0; padding: 0 var(--dm-s-1); border-radius: var(--dm-radius-sm) 0 0 0; background: var(--dm-surface); color: var(--dm-text-muted); font-size: var(--dm-text-xs); z-index: 1; }
 @media (max-width: 1099px) { .dm-plan-view-switch dm-button > button { min-height: 44px; } }
 .dm-plan-frame > .dm-plan-edit, .dm-view-frame > .dm-plan-edit { flex: 0 0 auto; padding: var(--dm-s-2) var(--dm-s-4); background: var(--dm-surface); border-bottom: 1px solid var(--dm-border); }

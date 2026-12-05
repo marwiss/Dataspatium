@@ -224,7 +224,6 @@
         if (next === '3d' && handle) { try { s.viewBox = handle.ol.proj.transformExtent(handle.viewExtent(), handle.proj, 'EPSG:4326'); } catch (_e) { s.viewBox = null; } }
         else if (next === 'map' && h3) s.viewBox = h3.viewBox();
         s.view = next === '3d' ? '3d' : 'map';
-        if (s.view === '3d') s.boxMode = false;
         const sw = slots && slots.center ? slots.center.querySelector('[data-plan-view-switch]') : null;
         if (sw) for (const b of Array.from(sw.querySelectorAll('[data-plan-view]'))) b.setAttribute('pressed', String(b.getAttribute('data-plan-view') === s.view));
         return draw();
@@ -359,7 +358,8 @@
           const def = { basemap: s.basemap, wms: s.wms || undefined, tiles: s.tiles || undefined, custom: { url: '', attribution: '' } };
           const hd = await plan3d.create(mapEl, {
             rows: s.rows, layers: s.layers, hidden: s.hidden, entryOf, basemap: tier.shows('map.basemap') ? def : null, tileFactory: options.tileFactory,
-            box: s.viewBox, label: t('plan.3d.label'), onPick: (rows, opts) => mapPick(rows, opts), groundKey: ds.id, building: checkedBuilding(),
+            box: s.viewBox, label: t('plan.3d.label'), onPick: (rows, opts) => mapPick(rows, opts), groundKey: ds.id,
+            onBox: (rows, add) => { setBoxMode(false); pick(rows, { add }); }, boxMode: () => s.boxMode, building: checkedBuilding(),
             image: (ground) => basemapChoice.drawView(ground, { load: true }),
           });
           s.viewBox = null;
@@ -387,7 +387,7 @@
           const absNote = hd.info.absolute ? /** @type {HTMLElement} */ (note.children[1]) : null;
           note.appendChild(h('span', { class: 'dm-block' }, relief));
           mapEl.appendChild(note);
-          if (barEl) barEl.actions = Object.assign({}, hd.adapter, { select: () => {}, selectMany, deselect: () => pick([]) });
+          if (barEl) barEl.actions = Object.assign({}, hd.adapter, { select: () => setBoxMode(false), selectBox: () => setBoxMode(true), selectMany, deselect: () => { if (s.boxMode) setBoxMode(false); else pick([]); } });
           symbols = layerList.symbols(s.layers);
           layerCtl = layerList.create({ layers: s.layers, symbols, hidden: s.hidden, onChange: onLayers, onAll });
           highlightPicked();

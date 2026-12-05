@@ -138,8 +138,8 @@ Längst ned i mittfältet finns en smal rad med samma knappar i alla kartvyer:
 
 - panorera åt vänster, höger, uppåt och nedåt;
 - zooma in och ut, och anpassa till allt;
+- vrida medurs och moturs;
 - *Markera*, *Markera med rektangel*, *Markera flera* och *Avmarkera*.
-- *Markera*, *Markera med rektangel* och *Avmarkera*.
 
 Varje knapp har ett tips med sitt kortkommando. Kortkommandona gäller när kartan har fokus: piltangenterna panorerar, + och − zoomar,
 F anpassar, R roterar (Skift+R åt andra hållet), V markerar, B markerar med rektangel, M slår på och av Markera flera och Esc avmarkerar.
@@ -192,8 +192,10 @@ att det går att klicka på. Planområdet och administrativa bestämmelser ritas
 Valet är detsamma som i kartan. Ett område som är valt i kartan är valt i 3D och tvärtom, och egenskapspanelen visar det. Klicka på
 en volym eller en yta för att välja den, och Skift-klicka för att lägga till eller ta bort. Vyn börjar med samma del av planen som
 kartan visade, och kartan visar den del du tittade på i 3D när du byter tillbaka. Raden under vyn har samma knappar som i kartan:
-panorera, zooma, anpassa till hela planen, rotera kring den lodräta axeln, *Markera* och *Avmarkera*. Dra med musen för att vrida
-och luta vyn, och scrolla för att zooma. Lagren som är avslagna under *Lager* visas inte heller i 3D.
+panorera, zooma, anpassa till hela planen, rotera kring den lodräta axeln, *Markera*, *Markera med rektangel*, *Markera flera*
+och *Avmarkera*. Dra med musen för att vrida och luta vyn, och scrolla för att zooma. Efter *Markera med rektangel* (B) ritar
+nästa drag en rektangel i stället för att vrida vyn, och alla områden som visas och som rektangeln rör väljs, med Skift läggs de
+till. Lagren som är avslagna under *Lager* visas inte heller i 3D.
 
 Är en bakgrundskarta vald och godkänd läggs den på marken som en bild. Det är samma tjänst och samma adresser som plankartan
 använder, och inga nya anrop görs utan ditt samtycke. Sveriges ortofoto läses för planens utbredning. En tjänst som inte tillåter

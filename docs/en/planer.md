@@ -191,8 +191,10 @@ not drawn in 3D.
 The choice is the same as on the map. An area chosen on the map is chosen in 3D and the other way round, and the inspector shows
 it. Click a volume or an area to choose it, and Shift-click to add or remove one. The view starts with the same part of the plan
 as the map showed, and the map shows the part you looked at in 3D when you change back. The bar under the view has the same
-buttons as on the map: pan, zoom, fit to the whole plan, rotate about the vertical axis, *Choose* and *Clear the choice*. Drag with the
-mouse to turn and tilt the view, and scroll to zoom. Layers switched off under *Layers* are not shown in 3D either.
+buttons as on the map: pan, zoom, fit to the whole plan, rotate about the vertical axis, *Choose*, *Choose with a rectangle*, *Mark
+several* and *Clear the choice*. Drag with the mouse to turn and tilt the view, and scroll to zoom. After *Choose with a rectangle*
+(B) the next drag draws a rectangle instead of turning the view, and every shown area the rectangle touches is chosen; with Shift
+they are added. Layers switched off under *Layers* are not shown in 3D either.
 
 When a background map is chosen and consented to, it lies on the ground as a picture. It is the same service and the same
 addresses as the plan map uses, and no new requests are made without your consent. Sweden's orthophoto is read for the plan's
