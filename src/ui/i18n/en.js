@@ -2442,6 +2442,7 @@
     'cde.search.any': 'Any',
     'cde.search.fields': 'Identifier fields',
     'cde.search.go': 'Search',
+    'cde.lock': 'Lock',
     'cde.lock.none': 'The server has no locks for containers.',
     'cde.lock.take': 'Lock…',
     'cde.lock.renew': 'Renew the lock…',

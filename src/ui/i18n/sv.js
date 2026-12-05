@@ -2464,6 +2464,7 @@
     'cde.search.any': 'Vilket som helst',
     'cde.search.fields': 'Identitetens fält',
     'cde.search.go': 'Sök',
+    'cde.lock': 'Lås',
     'cde.lock.none': 'Servern har inga lås för containrar.',
     'cde.lock.take': 'Lås…',
     'cde.lock.renew': 'Förnya låset…',

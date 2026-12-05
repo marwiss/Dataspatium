@@ -222,7 +222,9 @@
     D.net.virtual('tests/cde-git/', (url) => {
       const rest = url.startsWith(GIT) ? url.slice(GIT.length) : new URL(url).pathname;
       const path = rest.split('?')[0].split('#')[0] || '/';
-      if (path === '/.well-known/dataregium') return Promise.resolve(json({ server: { name: 'Dataregium', version: '0.1.0' }, extensions: { git: { enabled: true, ifcmerge: false, max_message: 500 } } }));
+      if (path === '/.well-known/dataregium') return Promise.resolve(json({ server: { name: 'Dataregium', version: '0.1.0' }, extensions: { git: { enabled: true, ifcmerge: false, max_message: 500 }, containers: { enabled: true, parts: ['list', 'lock'], container_url: '/documents/1.0/projects/{project_id}/containers/{document_id}' } } }));
+      // The container the table is a working copy of, locked by someone else for an hour (Dataregium's ADR 0035).
+      if (/^\/documents\/1\.0\/projects\/[^/]+\/containers\/doc-g$/.test(path)) return Promise.resolve(json({ document_id: 'doc-g', title: 'Tabell', lock: { held_by: 'granne', since: new Date().toISOString(), until: new Date(Date.now() + 3600000).toISOString(), note: 'Ritar', mine: false } }));
       if (path === '/foundation/versions') return Promise.resolve(json({ versions: [{ api_id: 'foundation', version_id: '1.0' }, { api_id: 'documents', version_id: '1.0' }] }));
       if (path === '/foundation/1.0/auth') return Promise.resolve(json({ oauth2_auth_url: GIT + '/foundation/oauth2/auth', oauth2_token_url: GIT + '/foundation/oauth2/token', oauth2_revocation_url: GIT + '/foundation/oauth2/revoke', oauth2_pkce_required: true }));
       if (path === '/foundation/oauth2/token') return Promise.resolve(json({ access_token: 'g1', refresh_token: 'gr1', expires_in: 3600, token_type: 'bearer' }));
@@ -257,6 +259,7 @@
       const current = await (async () => { const t0 = performance.now(); for (;;) { const el = card.querySelector('[data-cde-current]'); if (el) return el; if (performance.now() - t0 > 5000) return null; await new Promise((r) => setTimeout(r, 30)); } })();
       assert.ok(current, 'the check is done');
       assert.ok(card.textContent.includes(t('cde.git.commit')) && card.textContent.includes(COMMIT.slice(0, 12)) && !card.textContent.includes(COMMIT), 'the commit in brief on the card: ' + card.textContent);
+      assert.ok(card.textContent.includes(t('cde.lock')) && card.textContent.includes('granne') && card.textContent.includes('Ritar'), 'and who holds the container\'s lock: ' + card.textContent);
     } finally {
       if (card) card.remove();
       await opencde.logout(git).catch(() => {}); await connectors.remove(git.id);

@@ -11,7 +11,7 @@
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('data/natspec-dp', ['ui/i18n'], (i18n) => {
-    /** @type {Array<{id: string, level: string, checked: boolean, source: string, sv: string, en: string}>} */
+    /** @type {Array<{id: string, level: string, checked: boolean, needs?: string, source: string, sv: string, en: string}>} */
     const REQUIREMENTS = [
       {"id": "DP-Krav-0002", "level": "stop", "checked": true, "source": "natspec 4.1, 6", "sv": "Varje detaljplan har en geometri.", "en": "Every plan has a geometry."},
       {"id": "DP-Krav-0003", "level": "stop", "checked": true, "source": "natspec 4.1, 6", "sv": "Varje planbestämmelse har en geometri.", "en": "Every plan provision has a geometry."},
@@ -22,7 +22,7 @@
       {"id": "DP-Krav-0012", "level": "warning", "checked": true, "source": "natspec 4.1, 6; vägledning 3.5, 7.1", "sv": "Bestämmelser i en plan påbörjad före 2022-01-01 ligger inte 0,1–1,9 m från varandra.", "en": "Provisions of a plan begun before 2022-01-01 do not lie 0.1–1.9 m apart."},
       {"id": "DP-Krav-0013", "level": "warning", "checked": true, "source": "natspec 4.1, 6; vägledning 3.5, 7.1", "sv": "Bestämmelseytor i en plan påbörjad efter 2021-12-31 överlappar inte med mindre än 5 m².", "en": "Provision areas of a plan begun after 2021-12-31 do not overlap by less than 5 m²."},
       {"id": "DP-Krav-0014", "level": "warning", "checked": true, "source": "natspec 4.1, 6; vägledning 3.5, 7.1", "sv": "Bestämmelseytor i en plan påbörjad före 2022-01-01 överlappar inte med mindre än 5 m².", "en": "Provision areas of a plan begun before 2022-01-01 do not overlap by less than 5 m²."},
-      {"id": "DP-Krav-0017", "level": "warning", "checked": false, "source": "natspec 4.1, 6", "sv": "Bestämmelseformuleringen stämmer med Boverkets planbestämmelsekatalog.", "en": "A provision's wording matches Boverket's catalogue of plan provisions."},
+      {"id": "DP-Krav-0017", "level": "warning", "checked": true, "needs": "catalogue", "source": "natspec 4.1, 6", "sv": "Bestämmelseformuleringen stämmer med Boverkets planbestämmelsekatalog.", "en": "A provision's wording matches Boverket's catalogue of plan provisions."},
       {"id": "DP-Krav-0018", "level": "stop", "checked": true, "source": "natspec 4.1, 6", "sv": "Ingen gränslinje korsar sig själv.", "en": "No boundary crosses itself."},
       {"id": "BAS-005", "level": "stop", "checked": true, "source": "vägledning 3.5, 7.1", "sv": "Leveransen har inga historiska versioner (inget \"version giltig till\").", "en": "The delivery holds no historical versions (no \"version valid to\")."},
       {"id": "BAS-006", "level": "stop", "checked": true, "source": "vägledning 3.5, 7.1", "sv": "Ingen text är tom eller bara blanktecken.", "en": "No text is empty or blank."},

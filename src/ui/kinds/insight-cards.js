@@ -106,6 +106,7 @@
           // revision, state, team and the information models it is in.
           const cs = cde.documentId && cde.projectId ? await opencde.containersOf(connector).catch(() => null) : null;
           state.container = cs ? await opencde.container(connector, cde.projectId, cde.documentId).then((r) => r.data, () => null) : null;
+          state.lockOf = opencde.lockOf;
           // The commit this version is in, when the server keeps a git history per project (Dataregium's phase 5.2), and from its
           // phase 5.5 the commit itself: its message with the trailers, who committed it, the base and the sides it merged.
           if (cde.documentId && cde.versionIndex) {
@@ -214,6 +215,8 @@
         const rev = c.revision || {};
         const cls = c.classification ? (Array.isArray(c.classification) ? c.classification : [c.classification]).map((x) => (x && typeof x === 'object' ? [x.code, x.title].filter(Boolean).join(' ') : String(x))).join(', ') : '';
         const models = Array.isArray(c.information_models) ? c.information_models.map((m) => m.name || m.model_id).join(', ') : '';
+        const lock = state.lockOf ? state.lockOf(c) : null;
+        const when = (x) => (x && !Number.isNaN(Date.parse(x)) ? i18n.formatDateTime(x) : '');
         return [
           c.information_id ? { label: t('cde.container.id'), value: c.information_id } : null,
           rev.number ? { label: t('cde.container.revisions'), value: [t('cde.container.revision', { n: rev.number }), rev.code || '', rev.status || ''].filter(Boolean).join(' · ') } : null,
@@ -221,6 +224,8 @@
           cls ? { label: t('cde.container.classification'), value: cls } : null,
           c.team && c.team.name ? { label: t('cde.container.team'), value: c.team.name } : null,
           models ? { label: t('places.server.models'), value: models } : null,
+          // Who holds the container's lock and until when (Dataregium's ADR 0035), so that the working copy is not sent back in vain.
+          lock ? { label: t('cde.lock'), value: (lock.mine ? t('places.server.locked.mine', { until: when(lock.until) }) : t('places.server.locked', { who: lock.heldBy || '?', until: when(lock.until) })) + (lock.note ? ` · ${lock.note}` : '') } : null,
         ].filter(Boolean);
       }
       /** The dataset goes up as the container's or document's next version (ui/datasets/server-send). */
