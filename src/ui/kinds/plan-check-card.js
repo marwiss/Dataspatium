@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/plan-check-card', ['ui/base', 'data/model', 'data/plan-check', 'data/plan-meter', 'viz/plan-3d', 'data/geo', 'ui/kinds/plan-basis-view', 'data/plan-basis'], (base, model, planCheck, planMeter, plan3d, geo, basisView, planBasis) => {
+  D.define('ui/kinds/plan-check-card', ['ui/base', 'data/model', 'data/plan-check', 'data/plan-meter', 'viz/plan-3d', 'data/geo', 'ui/kinds/plan-basis-view', 'data/plan-basis', 'data/site-layers'], (base, model, planCheck, planMeter, plan3d, geo, basisView, planBasis, siteLayers) => {
     const { h, t, i18n, replace } = base;
     /** The start of the file read for the model's origin, where exporters write the georeference. */
     const HEAD = 16 * 1024 * 1024;
@@ -32,7 +32,24 @@
       const { parts, place } = await planMeter.partsOf(id);
       if (!parts.some((p) => p.tris.length)) throw new Error(t('plancheck.err.empty'));
       const building = await planCheck.buildingOf(parts, place, { groundAt, turn });
-      return Object.assign(building, { from: place.from, crs: place.crs });
+      return Object.assign(building, { from: place.from, crs: place.crs, place });
+    }
+    /**
+     * The property boundaries of the workspace's map layers near the model (data/site-layers: the layers fetched in Inhämta), in
+     * SWEREF 99 TM, with the largest accuracy their sources give, null when one does not give it; null without boundaries (P3).
+     * @param {any} place the model's placement @param {any[]} list the workspace's datasets
+     */
+    async function parcelsOf(place, list) {
+      const rings = []; const sources = []; let accuracy = 0; let told = true;
+      for (const c of await siteLayers.candidatesIn(list)) {
+        const layer = await siteLayers.layerOf(c.id, place).catch((err) => { D.log('plan-check', err); return null; });
+        const items = layer ? layer.items.filter((i) => i.kind !== 'building') : [];
+        if (!items.length) continue;
+        for (const it of items) for (const r of it.rings) rings.push(r.map((p) => place.toTM(p[0], p[1])));
+        sources.push(layer.name);
+        if (layer.accuracy && layer.accuracy.max !== null) accuracy = Math.max(accuracy, layer.accuracy.max); else told = false;
+      }
+      return rings.length ? { rings, accuracy: told ? accuracy : null, sources } : null;
     }
     /** The model's origin in SWEREF 99 TM, from its georeference, or null when it has none. @param {string} id */
     async function originOf(id) {
@@ -52,14 +69,16 @@
     /**
      * Check a model against a plan: the building, the findings and the ground used. The terrain only when the plan's 3D view has
      * read it (viz/plan-3d.groundOf), else the model's own lowest point.
-     * @param {string} modelId @param {string} planId
+     * The property boundaries are read from the workspace's map layers only when the plan sets a distance to them.
+     * @param {string} modelId @param {string} planId @param {any[]} [list] the workspace's datasets
      */
-    async function run(modelId, planId) {
+    async function run(modelId, planId, list = []) {
       const ground = plan3d.groundOf(planId);
       const groundAt = ground ? (e, n) => { const ll = geo.swerefToWgs84(e, n); return ground(ll[0], ll[1]); } : null;
       const building = await buildingOf(modelId, groundAt);
       const { rows, entryOf } = await planMeter.planOf(planId);
-      return Object.assign({ building }, planCheck.check(building, rows, { entryOf, groundAt }));
+      const parcels = rows.some((r) => planCheck.boundaryRuleOf(r)) ? await parcelsOf(building.place, list) : null;
+      return Object.assign({ building }, planCheck.check(building, rows, { entryOf, groundAt, parcels }));
     }
 
     /**
@@ -82,7 +101,7 @@
         if (st.busy || !st.planId) return;
         st.busy = true; st.error = ''; st.result = null; drawCard();
         try {
-          st.result = await run(ds.id, st.planId);
+          st.result = await run(ds.id, st.planId, store.get().datasets || []);
           const middle = middleOf(st.result.building);
           if (middle) basis.update(middle, 'building');
           const failed = st.result.findings.some((f) => f.status === 'fail');
@@ -113,6 +132,9 @@
           gross: () => (f.value === null ? t('plancheck.gross.unknown', { limit: num(f.limit, 0) })
             : t(f.percent === null ? 'plancheck.gross.' + (f.bound === 'min' ? 'min' : 'max') : 'plancheck.gross.percent', { value: num(f.value, 0), limit: num(f.limit, 0), percent: num(f.percent) }))
             + (f.above ? ' ' + t('plancheck.gross.above') : ''),
+          boundary: () => f.value === null ? t('plancheck.boundary.none', { limit: num(f.limit) })
+            : t('plancheck.boundary.value', { value: num(f.value), limit: num(f.limit) }) + ' '
+              + (f.accuracy === null ? t('plancheck.boundary.untold', { sources: f.sources.join(', ') }) : t('plancheck.boundary.accuracy', { sources: f.sources.join(', '), accuracy: num(f.accuracy) })),
         };
         // The heading: the height's kind with its bound (Högsta nockhöjd, Lägsta totalhöjd), the pitch and the gross area with theirs.
         const title = f.check === 'height' || f.check === 'absolute'

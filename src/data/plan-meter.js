@@ -134,18 +134,8 @@
         const cat = await catalog.load().catch(() => null);
         return { rows, entryOf: (row) => (row.katalogreferens && cat ? cat.byId.get(String(row.katalogreferens).toLowerCase()) || null : null) };
       }
-      /** The distance from a point to a segment. */
-      const toSegment = (p, q, r) => {
-        const dx = r[0] - q[0]; const dy = r[1] - q[1]; const l2 = dx * dx + dy * dy;
-        const k = l2 > 0 ? Math.max(0, Math.min(1, ((p[0] - q[0]) * dx + (p[1] - q[1]) * dy) / l2)) : 0;
-        return Math.hypot(p[0] - q[0] - k * dx, p[1] - q[1] - k * dy);
-      };
-      /** The least distance between two closed rings' edges (metres), or null. */
-      function edgeDistance(a, b) {
-        let best = Infinity;
-        for (const [x, y] of [[a, b], [b, a]]) for (const p of x) for (let i = 0; i + 1 < y.length; i++) best = Math.min(best, toSegment(p, y[i], y[i + 1]));
-        return Number.isFinite(best) ? best : null;
-      }
+      /** The least distance between two closed rings' edges (metres), 0 where they cross, or null. */
+      const edgeDistance = planCheck.edgeDistance;
       /** As edgeDistance, but 0 when either ring has a corner inside the other (they overlap). */
       const ringDistance = (a, b) => (a.some((p) => pg.inRing(p[0], p[1], b)) || b.some((p) => pg.inRing(p[0], p[1], a)) ? 0 : edgeDistance(a, b));
       /**

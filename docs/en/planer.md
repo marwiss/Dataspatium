@@ -349,6 +349,12 @@ The checks, each *Passes*, *Fails* or *Unknown*, with the provision's text, the 
   area. Where it says *ovan mark* (above the ground) only the storeys whose top lies above the ground count. It is an estimate: SS
   21054 measures to the outside of the enclosing walls on each floor, and mezzanines and attics that are not storeys are not told
   apart. *Unknown* when the model's parts name no storey.
+- **Distance to the property boundary:** the building area's outline against the nearest property boundary, when a provision says
+  *minst … meter från fastighetsgräns* (at least … metres from the property boundary) or *inte närmare fastighetsgräns än …*. The
+  boundaries are read from the map layers in the workspace that you fetched in Inhämta, for example Lantmäteriet's property division
+  or a surveyed boundary from a new-building map; the card reads them only when the plan has such a provision. If the source gives
+  its position uncertainty, a distance within it is *Unknown*. If it does not, the finding says so, since the register map's line is
+  not the boundary as legally marked (SOU 2025:80). *Unknown* when the workspace has no property boundaries at the model.
 
 A share below one per cent of the building area counts as the building only touching the border. *Show in 3D* opens the plan in 3D
 with the building as the convex hull of its building area raised to its height, grey when everything passes and red when some check fails.

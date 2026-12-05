@@ -29,6 +29,9 @@
  * that are not walls, in degrees) against Största and Minsta takvinkel; and the gross area (bruttoarea: the storeys' areas seen from
  * above, all of them or those above the ground, as the provision says) against Största and Minsta bruttoarea in m² or in % of the
  * area. A model whose parts name no storey has no gross area to tell, and a model without a roof no pitch: those are unknown.
+ * The least distance to the property boundary (placering: "minst … meter från fastighetsgräns") is measured from the building
+ * area's outline to the boundaries of the workspace's map layers (`o.parcels`, data/site-layers): a distance within the source's
+ * accuracy is unknown, never a failure or a pass, and without boundaries the finding is unknown and says where to fetch them.
  *
  * Per storey and building part (F170 c): each part may name its storey (IfcBuildingStorey) and its kind (the IFC class), and the
  * building area is then also told per storey and per kind (the counted cells each one covers, so they overlap), and a finding on
@@ -387,6 +390,38 @@
       const m2 = /(\d+(?:[.,]\d+)?)\s*(?:m2|m²|kvadratmeter)/.exec(text);
       return m2 ? { bound, m2: numberIn(m2[1]), above } : null;
     }
+    /**
+     * A placement provision with a least distance to the property boundary ("Byggnad ska placeras minst 4,5 meter från
+     * fastighetsgräns", "… får inte placeras närmare fastighetsgräns än 4 meter"): {least: metres}, or null. @param {any} row
+     */
+    function boundaryRuleOf(row) {
+      const text = lower(row);
+      if (!/fastighetsgräns|tomtgräns/.test(text) || !/minst|närmare/.test(text)) return null;
+      let v = numberIn(str(row.varde).split(';')[0]);
+      if (v === null) { const m = /(\d+(?:[.,]\d+)?)\s*(?:m\b|meter)/.exec(text); v = m ? numberIn(m[1]) : null; }
+      return v !== null && v >= 0 && v < 1000 ? { least: v } : null;
+    }
+    /** The distance from a point to a segment. @param {number[]} p @param {number[]} q @param {number[]} r */
+    function toSegment(p, q, r) {
+      const dx = r[0] - q[0]; const dy = r[1] - q[1]; const l2 = dx * dx + dy * dy;
+      const k = l2 > 0 ? Math.max(0, Math.min(1, ((p[0] - q[0]) * dx + (p[1] - q[1]) * dy) / l2)) : 0;
+      return Math.hypot(p[0] - q[0] - k * dx, p[1] - q[1] - k * dy);
+    }
+    /** Whether two segments cross. */
+    function crosses(a, b, c, d) {
+      const side = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+      return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+    }
+    /**
+     * The least distance between two lines of points (closed rings or open lines), 0 where they cross, or null.
+     * @param {number[][]} a @param {number[][]} b @returns {number|null}
+     */
+    function edgeDistance(a, b) {
+      let best = Infinity;
+      for (let i = 0; i + 1 < a.length; i++) for (let j = 0; j + 1 < b.length; j++) if (crosses(a[i], a[i + 1], b[j], b[j + 1])) return 0;
+      for (const [x, y] of [[a, b], [b, a]]) for (const p of x) for (let i = 0; i + 1 < y.length; i++) best = Math.min(best, toSegment(p, y[i], y[i + 1]));
+      return Number.isFinite(best) ? best : null;
+    }
     /** The value of Största byggnadsarea: {m2} or {percent}, or null. @param {any} row */
     function buildingAreaLimit(row) {
       const text = [row.formulering, row.kategori, row.underkategori].map(str).join(' ').toLowerCase();
@@ -403,7 +438,9 @@
 
     /**
      * The building checked against the plan's rows.
-     * @param {any} building buildingOf @param {any[]} rows the plan's rows @param {{entryOf?: (row: any) => any, groundAt?: ((e: number, n: number) => number|null)|null}} [o]
+     * @param {any} building buildingOf @param {any[]} rows the plan's rows @param {{entryOf?: (row: any) => any, groundAt?: ((e: number, n: number) => number|null)|null, parcels?: {rings: number[][][], accuracy: number|null, sources: string[]}|null}} [o]
+     *   `parcels` the property boundaries near the building in SWEREF 99 TM, with the largest accuracy their sources give (null
+     *   when one does not give it)
      *   `groundAt` the terrain's absolute height at a point in SWEREF 99 TM (the plan's 3D view read it), else null
      * @returns {{findings: any[], samples: number, ground: {from: 'terrain'|'model', height: number|null}}}
      */
@@ -514,6 +551,20 @@
         const status = value === null ? 'unknown' : rule.bound === 'max' ? (value <= rule.degrees + PITCH_SLACK ? 'ok' : 'fail') : (value >= rule.degrees - PITCH_SLACK ? 'ok' : 'fail');
         findings.push({ check: 'pitch', status, rows: [a.row], bound: rule.bound, value, limit: rule.degrees, text: text(a.row) });
       }
+      // ---- the least distance to the property boundary, within the source's accuracy unknown.
+      for (const a of touched(props)) {
+        const rule = boundaryRuleOf(a.row);
+        if (!rule) continue;
+        const parcels = o.parcels && o.parcels.rings.length ? o.parcels : null;
+        let value = null;
+        if (parcels && building.ring.length >= 4) {
+          for (const ring of parcels.rings) { const d = edgeDistance(building.ring, ring); if (d !== null && (value === null || d < value)) value = d; }
+          if (value !== null) value = r2(value);
+        }
+        const acc = parcels && parcels.accuracy !== null && parcels.accuracy !== undefined ? parcels.accuracy : 0;
+        const status = value === null ? 'unknown' : value + acc < rule.least - SLACK ? 'fail' : value - acc >= rule.least - SLACK ? 'ok' : 'unknown';
+        findings.push({ check: 'boundary', status, rows: [a.row], value, limit: rule.least, accuracy: parcels ? parcels.accuracy : null, sources: parcels ? parcels.sources : [], text: text(a.row) });
+      }
       // ---- the gross area, its share of the building in the area.
       for (const a of touched(props)) {
         const rule = grossRuleOf(a.row);
@@ -535,6 +586,6 @@
       return { findings, samples: pts.length, ground: { from, height: groundAbs } };
     }
 
-    return { SAMPLES, CANTILEVER, EAVE, placementOf, hull, roofIdsOf, buildingOf, areaOf, samplesIn, buildingAreaLimit, undergroundCounts, heightRuleOf, pitchRuleOf, grossRuleOf, grossOf, check };
+    return { SAMPLES, CANTILEVER, EAVE, placementOf, hull, roofIdsOf, buildingOf, areaOf, samplesIn, buildingAreaLimit, undergroundCounts, heightRuleOf, pitchRuleOf, grossRuleOf, grossOf, boundaryRuleOf, edgeDistance, check };
   });
 })();

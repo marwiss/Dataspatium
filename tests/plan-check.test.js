@@ -175,6 +175,22 @@
     // A model whose parts name no storey has no gross area.
     const plain = pc.check(await pc.buildingOf(box(10, 10, 22, 18, 5), place(10)), base.concat([row('g', 'Största bruttoarea är 150 m²', { varde: '150' })])).findings.find((x) => x.check === 'gross');
     assert.deepEqual([plain.status, plain.value], ['unknown', null], 'no storeys, unknown');
+    // The least distance to the property boundary: the property 5–30 × 5–25 around the building at 10–22 × 10–18 is 5 m from it.
+    const tm = (x0, y0, x1, y1) => [[E0 + x0, N0 + y0], [E0 + x1, N0 + y0], [E0 + x1, N0 + y1], [E0 + x0, N0 + y1], [E0 + x0, N0 + y0]];
+    const parcels = (accuracy, ...rings) => ({ rings, accuracy, sources: ['Fastighetsindelning'] });
+    const gap = (least, p) => pc.check(b, base.concat([row('f', `Byggnad ska placeras minst ${least} meter från fastighetsgräns`, { kategori: 'Placering' })]), { parcels: p }).findings.find((x) => x.check === 'boundary');
+    f = gap('4,5', parcels(0, tm(5, 5, 30, 25)));
+    assert.ok(f.status === 'ok' && Math.abs(f.value - 5) < 0.2 && f.limit === 4.5, 'far enough: ' + JSON.stringify([f.status, f.value, f.limit]));
+    assert.equal(gap('6', parcels(0, tm(5, 5, 30, 25))).status, 'fail', 'too near');
+    f = gap('5,5', parcels(1, tm(5, 5, 30, 25)));
+    assert.deepEqual([f.status, f.accuracy, f.sources], ['unknown', 1, ['Fastighetsindelning']], 'within the source\'s accuracy');
+    assert.equal(gap('5,5', parcels(null, tm(5, 5, 30, 25))).status, 'fail', 'a source that does not give its accuracy is read as drawn');
+    f = gap('1', parcels(0, tm(5, 5, 30, 25), tm(15, 0, 40, 30)));
+    assert.deepEqual([f.status, f.value], ['fail', 0], 'a boundary through the building');
+    f = gap('4', null);
+    assert.deepEqual([f.status, f.value, f.sources], ['unknown', null, []], 'no boundaries in the workspace');
+    assert.deepEqual(pc.boundaryRuleOf(row('a', 'Huvudbyggnad får inte placeras närmare fastighetsgräns än 4 meter')), { least: 4 }, 'närmare … än');
+    assert.equal(pc.boundaryRuleOf(row('a', 'Byggnad ska placeras i fastighetsgräns mot gata')), null, 'no distance');
     // The rules read from the provisions.
     assert.deepEqual(pc.heightRuleOf(row('a', 'Högsta takvinkel är 30 grader')), null, 'a pitch is not a height');
     assert.deepEqual(pc.pitchRuleOf(row('a', 'Största takvinkel är 45°')), { bound: 'max', degrees: 45 }, 'the pitch from the text');

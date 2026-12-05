@@ -318,7 +318,7 @@ BCF-ärenden (se [cad-bim.md](cad-bim.md)).
 Kortet *Foto i modellen* placerar ett foto i modellen: du trycker där fotot togs på våningens plan och visar riktningen, modellen ritas
 från samma kamera bredvid eller över fotot, och placeringen sparas som ett BCF-ärende med fotot (se [cad-bim.md](cad-bim.md)).
 Kortet *Pröva mot detaljplanen* prövar byggnaden mot en detaljplan i arbetsytan: att den står på kvartersmark och inte på prickmark
-eller allmän plats, att dess höjder, takvinkel, byggnadsarea och bruttoarea håller sig inom planens gränser. Varje fynd visar bestämmelsen och siffrorna,
+eller allmän plats, att dess höjder, takvinkel, byggnadsarea, bruttoarea och avstånd till fastighetsgräns håller sig inom planens gränser. Varje fynd visar bestämmelsen och siffrorna,
 *Visa i planen* öppnar plankartan vid området och *Visa i 3D* visar byggnaden på planen i 3D (se
 [planer.md](planer.md#pröva-en-byggnad-mot-planen)). Överst står platsens prövningsgrund: detaljplan, områdesbestämmelser, ingen plan
 eller okänt, med källa och datum. Att ingen plan i arbetsytan täcker platsen är okänt, inte ingen plan, tills du bekräftat kommunens
