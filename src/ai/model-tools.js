@@ -218,6 +218,7 @@
       const ops = changeset && Array.isArray(changeset.ops) ? changeset.ops : [];
       const storeys = ops.length ? (await step.plan((await model.original(datasetId)).bytes)).storeys : [];
       const got = await meter.measure(datasetId, planId, { ops, storeys, list });
+      const conditions = (await siteFacts.conditionsOf(f.place, got.building.ring, list).catch(() => [])).map((c) => ({ theme: c.theme, inside: c.inside, distance: c.distance, labels: c.labels, layer: c.layer, fetched: c.date }));
       const r2 = (v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
       const findings = got.checked ? got.checked.findings.map((x) => Object.assign({ check: x.check, status: x.status, provision: x.text || null },
         x.measure ? { measure: x.measure, measured: x.measured } : {}, x.bound ? { bound: x.bound } : {},
@@ -226,7 +227,7 @@
       return { basis: f.basis, ...(f.basis === 'forslag' ? { note: 'The plan is a proposal that has not gained legal force: it does not bind. Tell the person so.' } : {}),
         plan: f.plan ? { designation: f.plan.beteckning || null, name: f.plan.namn || f.plan.name || null, kind: f.plan.slag } : null,
         building: { area: r2(got.building.area), height: r2(got.building.height), ground: got.checked ? got.checked.ground.from : got.building.ground.from },
-        drafted: got.drafted, findings, count: findings.length };
+        drafted: got.drafted, findings, count: findings.length, conditions };
     }
     /**
      * Run one tool. Unknown names and bad arguments give an error object, never an exception, so the model can go on. `images`

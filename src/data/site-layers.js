@@ -57,16 +57,32 @@
       return { column, min: nums.length ? r1(Math.min(...nums)) : null, max: nums.length ? r1(Math.max(...nums)) : null, words };
     }
 
+    /** The columns a shape's label is read from by default. */
+    const LABELS = /^(fastighetsbeteckning|beteckning|name|namn|husnummer|objektidentitet)$/i;
+    /**
+     * The site conditions a layer tells of, by its name (P3, B-106 E12): strandskydd, lämningar (fornlämningar and cultural
+     * remains), skyddad natur (nature reserves, Natura 2000, national parks, biotope protection), riksintressen, översvämning, and
+     * mark (soil, bedrock, groundwater); null for a layer of none of them. @param {string} name
+     */
+    function themeOf(name) {
+      const hit = THEMES.find(([, re]) => re.test(String(name || '')));
+      return hit ? hit[0] : null;
+    }
+    const THEMES = [['strandskydd', /strandskydd/i], ['lamning', /fornl[äa]mning|kulturhistorisk|l[äa]mning|forns[öo]k|arkreg/i],
+      ['natur', /naturreservat|natura\s*2000|nationalpark|naturv[åa]rds|biotopskydd|skyddad natur|naturminne|skyddade omr/i],
+      ['riksintresse', /riksintresse/i], ['oversvamning', /[öo]versv[äa]mning|flood/i], ['mark', /jordart|berggrund|grundvatten|\bsgu\b/i]];
     /** The first coordinate of a geometry, or null. */
     const firstOf = (c) => (Array.isArray(c) && typeof c[0] === 'number' ? c : Array.isArray(c) && c.length ? firstOf(c[0]) : null);
 
     /**
      * A layer's shapes near a model, in the model's coordinates, as items for viz/ol-storey.setUnderlay.
      * @param {string} id the layer's dataset @param {{toTM: (x: number, y: number) => number[]}} place the model's placement
+     * @param {{labels?: RegExp}} [opts] the columns a shape's label is read from, the first one the layer has (a property's designation
+     *   and a building's name by default)
      * @returns {Promise<{id: string, name: string, kind: 'parcel'|'building'|'mixed', items: Array<{kind: string, rings: number[][][], line?: boolean, label: string}>, rows: number, truncated: boolean, accuracy: {column: string, min: number|null, max: number|null, words: string[]}|null}|null>}
      *   null when the model is not on the map or the dataset has no geometries
      */
-    async function layerOf(id, place) {
+    async function layerOf(id, place, opts = {}) {
       const fromTM = place ? planUnderlay.fromTMOf(place) : null;
       if (!fromTM) return null;
       const handle = await datasets.ensureOpen(id);
@@ -86,7 +102,7 @@
       };
       const near = (tm) => tm && tm[0] >= box[0] - reach && tm[0] <= box[2] + reach && tm[1] >= box[1] - reach && tm[1] <= box[3] + reach;
       const items = []; const accValues = []; let rows = 0; let truncated = false;
-      const labelCol = (handle.columns.find((c) => /^(fastighetsbeteckning|beteckning|name|namn|husnummer|objektidentitet)$/i.test(c.name)) || {}).name || null;
+      const labelCol = (handle.columns.find((c) => (opts.labels || LABELS).test(c.name)) || {}).name || null;
       const lagerCol = handle.columns.some((c) => c.name === 'lager') ? 'lager' : null;
       const cols = [q(geometry), accCol ? q(accCol) : 'null', labelCol ? q(labelCol) : 'null', lagerCol ? q(lagerCol) : 'null'];
       const kindsSeen = new Set();
@@ -126,6 +142,6 @@
       return { id, name, kind: kindsSeen.size === 1 ? Array.from(kindsSeen)[0] : kindsSeen.size ? 'mixed' : kind, items, rows, truncated, accuracy: accCol ? accuracyOf(accCol, accValues) : null };
     }
 
-    return { MAX, candidatesIn, layerOf, accuracyOf, isBuildings };
+    return { MAX, candidatesIn, layerOf, accuracyOf, isBuildings, themeOf };
   });
 })();

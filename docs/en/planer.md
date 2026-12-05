@@ -359,6 +359,19 @@ The checks, each *Passes*, *Fails* or *Unknown*, with the provision's text, the 
 A share below one per cent of the building area counts as the building only touching the border. *Show in 3D* opens the plan in 3D
 with the building as the convex hull of its building area raised to its height, grey when everything passes and red when some check fails.
 
+**The site's conditions.** Under the checks the card shows what the map layers in the workspace say about the place: shore
+protection (strandskydd), ancient monuments and cultural remains, protected nature (nature reserves, Natura 2000, national parks,
+biotope protection), national interests (riksintressen), flooding, and the ground and geology (soils, bedrock, groundwater). A layer
+is recognised by its name, so fetch them in Inhämta from for example the geodata platform's shore protection, the Swedish National
+Heritage Board's ancient monuments, the nature conservation register or SGU's soils. For each layer it says whether the building's
+footprint lies in one of its areas (*Within*, with the areas' names or soil), how far away the nearest is when it is at most 100 m
+(*Near*), or *Outside*, and which layer and which day the fact comes from. They are facts and no decision: the board and the
+authorities decide. A hole in an area is not read.
+
+If there is no detailed plan in the workspace the button is called **Check the site**. The card then shows the building and the
+site's conditions, and that the board tries the location against chapters 2 and 8 of PBL where there is no detailed plan. The AI
+gets the same conditions with the tool `check_plan`.
+
 #### The planning basis of the place
 
 At the top of the card stands the place's **planning basis**: what applies at the place, and so what the building can be checked

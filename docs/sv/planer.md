@@ -352,6 +352,17 @@ Prövningarna, var och en *Går igenom*, *Går inte igenom* eller *Okänt*, med 
 En andel under en procent av byggnadsarean räknas som att byggnaden bara nuddar gränsen. *Visa i 3D* öppnar planen i 3D med
 byggnaden som det konvexa höljet av sin byggnadsarea upphöjt till sin höjd, grå när allt går igenom och röd när någon prövning inte gör det.
 
+**Platsens förutsättningar.** Under prövningarna visar kortet vad kartlagren i arbetsytan säger om platsen: strandskydd,
+fornlämningar och kulturhistoriska lämningar, skyddad natur (naturreservat, Natura 2000, nationalparker, biotopskydd),
+riksintressen, översvämning och mark och geologi (jordarter, berggrund, grundvatten). Ett lager känns igen på sitt namn, så hämta
+dem i Inhämta från till exempel geodataplattformens strandskydd, Riksantikvarieämbetets fornlämningar, Naturvårdsregistret eller
+SGU:s jordarter. För varje lager står om byggnadens yta ligger i något av dess områden (*Inom*, med områdenas namn eller jordart),
+hur långt bort det närmaste ligger när det är högst 100 m (*Nära*), eller *Utanför*, och vilket lager och vilken dag uppgiften kommer
+ifrån. Det är upplysningar och inga besked: det är nämnden och myndigheterna som avgör. Ett hål i ett område läses inte.
+
+Finns ingen detaljplan i arbetsytan heter knappen **Pröva platsen**. Kortet visar då byggnaden och platsens förutsättningar, och att
+nämnden prövar lokaliseringen mot 2 och 8 kap. PBL där detaljplan saknas. AI:n får samma förutsättningar med verktyget `check_plan`.
+
 #### Platsens prövningsgrund
 
 Överst i kortet står platsens **prövningsgrund**, alltså vad som gäller på platsen och därmed vad byggnaden kan prövas mot. Den

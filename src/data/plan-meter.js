@@ -189,6 +189,7 @@
       async function parcelsOf(place, list) {
         const rings = []; const sources = []; let accuracy = 0; let told = true;
         for (const c of await siteLayers.candidatesIn(list)) {
+          if (siteLayers.themeOf(c.name)) continue;
           const layer = await siteLayers.layerOf(c.id, place).catch((err) => { D.log('plan-meter', err); return null; });
           const items = layer ? layer.items.filter((i) => i.kind !== 'building') : [];
           if (!items.length) continue;

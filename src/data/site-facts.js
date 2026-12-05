@@ -65,7 +65,7 @@
      */
     async function landAt(list, place, middle) {
       for (const c of await siteLayers.candidatesIn(list)) {
-        if (siteLayers.isBuildings(c.name, [])) continue;
+        if (siteLayers.isBuildings(c.name, []) || siteLayers.themeOf(c.name)) continue;
         let layer = null;
         try { layer = await siteLayers.layerOf(c.id, place); } catch (err) { D.log('site-facts', err); }
         if (!layer) continue;
@@ -131,6 +131,45 @@
       return Object.assign({ place }, await factsAt(modelId, place, [0, 0], list));
     }
 
-    return { MAX_PROVISIONS, siteIdOf, limitsAt, landAt, factsAt, forModel, stepsOf };
+    /** Within this many metres an area the building does not stand in is told as near. */
+    const NEAR = 100;
+    /** The columns a condition's label is read from: the soil, the kind of remain or protection, its name. */
+    const CONDITION_LABELS = /^(jordart|jordart_?tx|jg2_tx|berggrund|lamningstyp|l[äa]mningstyp|skyddstyp|typ|namn|name|beteckning|benamning|ben[äa]mning)$/i;
+    const r1 = (v) => Math.round(v * 10) / 10;
+    /**
+     * The site's conditions at a building (P3, B-106 E12): for each map layer of the workspace that tells of one
+     * (data/site-layers.themeOf), whether the building's outline lies in one of its areas, else how near the nearest is within NEAR
+     * metres, with the labels of the areas it lies in, the layer and the day it was fetched. Facts with their source, never a decision;
+     * where there is no detailed plan they are what the board tries the location against. A hole in an area is not read.
+     * @param {{toTM: (x: number, y: number) => number[]}} place the model's placement @param {number[][]} ring the building's outline in
+     *   SWEREF 99 TM, closed @param {any[]} list the workspace's datasets
+     * @returns {Promise<Array<{theme: string, layer: string, id: string, date: string|null, inside: boolean, distance: number|null, labels: string[], truncated: boolean}>>}
+     */
+    async function conditionsOf(place, ring, list) {
+      const out = [];
+      if (!place || !ring || ring.length < 4) return out;
+      for (const c of await siteLayers.candidatesIn(list)) {
+        const theme = siteLayers.themeOf(c.name);
+        if (!theme) continue;
+        let layer = null;
+        try { layer = await siteLayers.layerOf(c.id, place, { labels: CONDITION_LABELS }); } catch (err) { D.log('site-facts', err); }
+        if (!layer) continue;
+        const meta = (list || []).find((d) => d && d.id === c.id) || {};
+        let inside = false; let distance = null; const labels = new Set();
+        for (const item of layer.items) {
+          const outer = (item.rings[0] || []).map((p) => place.toTM(p[0], p[1]));
+          if (outer.length < 2) continue;
+          const closed = outer.length >= 4 && outer[0][0] === outer[outer.length - 1][0] && outer[0][1] === outer[outer.length - 1][1];
+          const d = planCheck.edgeDistance(ring, outer);
+          const hit = d === 0 || (closed && (pg.inRing(ring[0][0], ring[0][1], outer) || pg.inRing(outer[0][0], outer[0][1], ring)));
+          if (hit) { inside = true; if (item.label) labels.add(item.label); } else if (d !== null && (distance === null || d < distance)) distance = d;
+        }
+        out.push({ theme, layer: layer.name, id: c.id, date: str(meta.updatedAt || meta.createdAt).slice(0, 10) || null, inside,
+          distance: inside ? 0 : distance !== null && distance <= NEAR ? r1(distance) : null, labels: Array.from(labels).slice(0, 5), truncated: layer.truncated });
+      }
+      return out;
+    }
+
+    return { MAX_PROVISIONS, NEAR, siteIdOf, limitsAt, landAt, factsAt, forModel, stepsOf, conditionsOf };
   });
 })();

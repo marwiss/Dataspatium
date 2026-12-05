@@ -730,6 +730,39 @@
     return 'ok';
   });
 
+  test('the site\'s conditions: the building in shore protection and on clay, a remain near it, no property boundary taken from them (P3)', async (assert) => {
+    const dsFiles = D.require('data/dataset-files');
+    const datasets = D.require('data/datasets');
+    const sf = D.require('data/site-facts');
+    const sl = D.require('data/site-layers');
+    const meter = D.require('data/plan-meter');
+    const made = [];
+    try {
+      const layer = async (name, columns, rows) => { const m = await dsFiles.createDataset({ name, columns: columns.concat([{ name: 'geometri', type: 'text' }]), rows }); made.push(m.id); return m; };
+      await layer('Strandskydd', [{ name: 'namn', type: 'text' }], [['Strandskydd vid Provsjön', rect(0, 0, 100, 100)]]);
+      await layer('Fornlämningar', [{ name: 'lamningstyp', type: 'text' }], [['Boplats', rect(60, 10, 64, 14)]]);
+      await layer('SGU jordarter', [{ name: 'jordart', type: 'text' }], [['Lera', rect(0, 0, 15, 100)], ['Morän', rect(15, 0, 100, 100)]]);
+      await layer('Vägar', [{ name: 'namn', type: 'text' }], [['Provvägen', rect(0, 200, 100, 210)]]);
+      assert.deepEqual(['Strandskydd', 'Fornlämningar', 'Kulturhistoriska lämningar (geodataplattformen)', 'Naturvårdsregistret', 'SGU jordarter', 'Riksintresse kulturmiljövård', 'Fastigheter'].map(sl.themeOf), ['strandskydd', 'lamning', 'lamning', 'natur', 'mark', 'riksintresse', null], 'the themes by name');
+      const list = (await datasets.list()).filter((d) => made.includes(d.id));
+      // The building at 10–20 × 10–18 in the model, whose origin is E0, N0.
+      const place = { toTM: (x, y) => [E0 + x, N0 + y], z0: 0 };
+      const ring = [[E0 + 10, N0 + 10], [E0 + 20, N0 + 10], [E0 + 20, N0 + 18], [E0 + 10, N0 + 18], [E0 + 10, N0 + 10]];
+      const got = await sf.conditionsOf(place, ring, list);
+      const of = (theme) => got.find((c) => c.theme === theme);
+      assert.deepEqual(got.map((c) => c.theme).sort(), ['lamning', 'mark', 'strandskydd'], 'the layers of a theme, not the roads: ' + JSON.stringify(got.map((c) => c.layer)));
+      assert.deepEqual([of('strandskydd').inside, of('strandskydd').labels, of('strandskydd').layer], [true, ['Strandskydd vid Provsjön'], 'Strandskydd'], 'in shore protection');
+      assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(of('strandskydd').date), 'the day it was fetched');
+      assert.deepEqual([of('lamning').inside, of('lamning').distance], [false, 40], 'a remain 40 m away');
+      assert.deepEqual([of('mark').inside, of('mark').labels.sort()], [true, ['Lera', 'Morän']], 'on clay and till');
+      // A layer of a theme is not a property boundary.
+      assert.equal(await meter.parcelsOf(place, list.filter((d) => d.name !== 'Vägar')), null, 'no property boundaries from them');
+    } finally {
+      for (const id of made) await datasets.remove(id).catch(() => {});
+    }
+    return 'ok';
+  }, 60000);
+
   test('map layers under the storey: chosen in the line under the plan, drawn and snapped to, and taken away (P1 e)', async (assert) => {
     const datasets = D.require('data/datasets');
     const dsFiles = D.require('data/dataset-files');
@@ -914,6 +947,7 @@
       sel2.value = p.id; sel2.dispatchEvent(new Event('change'));
       /** @type {any} */ (root.querySelector('[data-plancheck-run] button')).click();
       await waitFor(() => root.querySelector('[data-plancheck-3d] button'), 60000, 'Visa i 3D');
+      assert.ok(root.querySelector('[data-plancheck-conditions-none]'), 'no layers of the site\'s conditions in the workspace, said so (P3)');
       /** @type {any} */ (root.querySelector('[data-plancheck-3d] button')).click();
       await waitFor(() => root.querySelector('.dm-plan-3d[data-plan-3d-building="ok"]'), 30000, 'the building in 3D');
       return 'ok';

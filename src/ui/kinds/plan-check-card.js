@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/plan-check-card', ['ui/base', 'data/model', 'data/plan-check', 'data/plan-meter', 'viz/plan-3d', 'data/geo', 'ui/kinds/plan-basis-view', 'data/plan-basis'], (base, model, planCheck, planMeter, plan3d, geo, basisView, planBasis) => {
+  D.define('ui/kinds/plan-check-card', ['ui/base', 'data/model', 'data/plan-check', 'data/plan-meter', 'viz/plan-3d', 'data/geo', 'ui/kinds/plan-basis-view', 'data/plan-basis', 'data/site-facts'], (base, model, planCheck, planMeter, plan3d, geo, basisView, planBasis, siteFacts) => {
     const { h, t, i18n, replace } = base;
     /** The start of the file read for the model's origin, where exporters write the georeference. */
     const HEAD = 16 * 1024 * 1024;
@@ -52,16 +52,36 @@
     /**
      * Check a model against a plan: the building, the findings and the ground used. The terrain only when the plan's 3D view has
      * read it (viz/plan-3d.groundOf), else the model's own lowest point.
-     * The property boundaries are read from the workspace's map layers only when the plan sets a distance to them.
-     * @param {string} modelId @param {string} planId @param {any[]} [list] the workspace's datasets
+     * The property boundaries are read from the workspace's map layers only when the plan sets a distance to them. Without a plan
+     * (none in the workspace) only the building and the site's conditions are told (P3: where there is no detailed plan, those are
+     * what the board tries the location against).
+     * @param {string} modelId @param {string} planId '' for none @param {any[]} [list] the workspace's datasets
      */
     async function run(modelId, planId, list = []) {
-      const ground = plan3d.groundOf(planId);
+      const ground = planId ? plan3d.groundOf(planId) : null;
       const groundAt = ground ? (e, n) => { const ll = geo.swerefToWgs84(e, n); return ground(ll[0], ll[1]); } : null;
       const building = await buildingOf(modelId, groundAt);
+      const conditions = await siteFacts.conditionsOf(building.place, building.ring, list).catch((err) => { D.log('plan-check', err); return []; });
+      if (!planId) return { building, findings: [], samples: 0, ground: { from: 'model', height: null }, conditions, planless: true };
       const { rows, entryOf } = await planMeter.planOf(planId);
       const parcels = rows.some((r) => planCheck.boundaryRuleOf(r)) ? await planMeter.parcelsOf(building.place, list) : null;
-      return Object.assign({ building }, planCheck.check(building, rows, { entryOf, groundAt, parcels }));
+      return Object.assign({ building, conditions }, planCheck.check(building, rows, { entryOf, groundAt, parcels }));
+    }
+    /**
+     * The site's conditions as a list: per layer its theme, whether the building lies in one of its areas or how near the nearest
+     * is, and the layer with the day it was fetched. @param {any[]} list siteFacts.conditionsOf @param {(v: any, d?: number) => string} num
+     */
+    function conditionsList(list, num) {
+      const KIND = { inside: 'warn', near: 'accent', none: null };
+      return h('ul', { class: 'dm-stack-sm dm-plancheck-findings', 'data-plancheck-conditions': '' }, list.map((c) => {
+        const where = c.inside ? 'inside' : c.distance !== null ? 'near' : 'none';
+        const said = c.inside ? (c.labels.length ? t('plancheck.cond.inside.labels', { labels: c.labels.join(', ') }) : t('plancheck.cond.inside'))
+          : where === 'near' ? t('plancheck.cond.near', { distance: num(c.distance, 0) }) : t('plancheck.cond.none');
+        return h('li', { class: 'dm-stack-xs', 'data-plancheck-condition': c.theme, 'data-plancheck-where': where },
+          h('div', { class: 'dm-row-wrap' }, h('dm-badge', { kind: KIND[where], text: t('plancheck.cond.' + where + '.badge') }), h('strong', { text: t('plancheck.cond.theme.' + c.theme) })),
+          h('p', { class: 'dm-small', text: said }),
+          h('p', { class: 'dm-help dm-xs', text: c.date ? t('plancheck.cond.source', { layer: c.layer, date: c.date }) : t('plancheck.cond.source.nodate', { layer: c.layer }) }));
+      }));
     }
 
     /**
@@ -81,14 +101,14 @@
         } });
       originOf(ds.id).then((at) => basis.update(at, 'origin')).catch((err) => { D.log('plan-check', err); basis.update(null); });
       async function go() {
-        if (st.busy || !st.planId) return;
+        if (st.busy) return;
         st.busy = true; st.error = ''; st.result = null; drawCard();
         try {
           st.result = await run(ds.id, st.planId, store.get().datasets || []);
           const middle = middleOf(st.result.building);
           if (middle) basis.update(middle, 'building');
           const failed = st.result.findings.some((f) => f.status === 'fail');
-          store.set({ planCheck: { planId: st.planId, modelId: ds.id, ring: st.result.building.ringLonLat, height: st.result.building.height, failed } });
+          if (st.planId) store.set({ planCheck: { planId: st.planId, modelId: ds.id, ring: st.result.building.ringLonLat, height: st.result.building.height, failed } });
         } catch (err) { st.error = String((err && err.message) || err); D.log('plan-check', err); }
         st.busy = false; drawCard();
       }
@@ -171,17 +191,22 @@
           basis.el,
           list.length ? sel : h('p', { class: 'dm-help dm-small', 'data-plancheck-none': '', text: t('plancheck.noplan') }),
           warning,
-          list.length ? h('div', { class: 'dm-row-wrap' },
-            ui.button({ label: t('plancheck.run'), icon: 'scan-line', size: 'sm', loading: st.busy, title: t('plancheck.run.hint'), 'data-plancheck-run': '', onClick: go }),
-            r ? ui.button({ label: t('plancheck.show3d'), icon: 'box', size: 'sm', title: t('plancheck.show3d.hint'), 'data-plancheck-3d': '', onClick: show3d }) : null) : null,
+          h('div', { class: 'dm-row-wrap' },
+            ui.button({ label: t(list.length ? 'plancheck.run' : 'plancheck.run.site'), icon: 'scan-line', size: 'sm', loading: st.busy, title: t(list.length ? 'plancheck.run.hint' : 'plancheck.run.site.hint'), 'data-plancheck-run': '', onClick: go }),
+            r && !r.planless ? ui.button({ label: t('plancheck.show3d'), icon: 'box', size: 'sm', title: t('plancheck.show3d.hint'), 'data-plancheck-3d': '', onClick: show3d }) : null),
           st.error ? h('p', { class: 'dm-error dm-small', 'data-plancheck-error': '', text: st.error }) : null,
-          r ? h('div', { class: 'dm-stack-sm', 'data-plancheck-result': fails ? 'fail' : 'ok' },
-            h('p', { class: fails ? 'dm-error dm-small' : 'dm-small', text: fails ? t('plancheck.fails', { n: fails }) : t('plancheck.passes') }),
+          r ? h('div', { class: 'dm-stack-sm', 'data-plancheck-result': r.planless ? 'site' : fails ? 'fail' : 'ok' },
+            r.planless ? h('p', { class: 'dm-small', text: t('plancheck.planless') })
+              : h('p', { class: fails ? 'dm-error dm-small' : 'dm-small', text: fails ? t('plancheck.fails', { n: fails }) : t('plancheck.passes') }),
             warning ? warning.cloneNode(true) : null,
             kv,
-            r.findings.length ? h('ul', { class: 'dm-stack-sm dm-plancheck-findings' }, r.findings.map(finding)) : h('p', { class: 'dm-help dm-small', text: t('plancheck.nothing') }),
-            r.ground.from === 'model' ? h('p', { class: 'dm-help dm-xs', 'data-plancheck-assumption': '', text: t('plancheck.assume.ground') }) : null,
-            h('p', { class: 'dm-help dm-xs', 'data-plancheck-bya': '', text: t('plancheck.assume.bya') })) : null);
+            r.planless ? null : r.findings.length ? h('ul', { class: 'dm-stack-sm dm-plancheck-findings' }, r.findings.map(finding)) : h('p', { class: 'dm-help dm-small', text: t('plancheck.nothing') }),
+            r.ground.from === 'model' && !r.planless ? h('p', { class: 'dm-help dm-xs', 'data-plancheck-assumption': '', text: t('plancheck.assume.ground') }) : null,
+            h('p', { class: 'dm-help dm-xs', 'data-plancheck-bya': '', text: t('plancheck.assume.bya') }),
+            // The site's conditions from the workspace's map layers: facts with their source, never a decision (P3).
+            h('h4', { text: t('plancheck.conditions') }),
+            h('p', { class: 'dm-help dm-xs', text: t('plancheck.conditions.help') }),
+            r.conditions && r.conditions.length ? conditionsList(r.conditions, num) : h('p', { class: 'dm-help dm-small', 'data-plancheck-conditions-none': '', text: t('plancheck.conditions.empty') })) : null);
       }
       drawCard();
       return el;
