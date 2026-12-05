@@ -280,7 +280,10 @@
         click(box.center.querySelector('[data-plan-draw="polygon"]'));
         await waitFor(() => { const el = box.center.querySelector('.dm-plan-view'); return el && el.getAttribute('data-plan-drawing') === 'polygon'; }, 3000, 'drawing');
         for (const [y, x] of [[lat, lon], [lat, lon + d], [lat + d, lon + d], [lat + d, lon]]) await olh.clickAt(view, [x, y]);
-        click(await waitFor(() => box.center.querySelector('[data-plan-draw-finish]'), 3000, 'Avsluta formen'));
+        // Avsluta formen, unless OpenLayers has closed the shape itself (a slow Firefox may take a click as one on the first point).
+        const drawing = () => { const el = box.center.querySelector('.dm-plan-view'); return !!(el && el.getAttribute('data-plan-drawing')); };
+        const finish = await waitFor(() => box.center.querySelector('[data-plan-draw-finish]') || (drawing() ? null : 'closed'), 5000, 'Avsluta formen');
+        if (finish !== 'closed') click(finish);
       };
       await drawSquare(59.27, 15.2, 0.01);
       await waitFor(async () => (await datasets.get(meta.id)).rowCount === 1, 10000, 'the boundary');
