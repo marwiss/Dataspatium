@@ -18,7 +18,9 @@
  * '…|p|<project>|r' its information requirements and '…|r|<requirement>' one, '…|p|<project>|m' the project's information models, '…|m|<model>' one model and '…|m|<model>|d|<key>' a container in it, and
  * 's:<place>|o' the organisations, '…|o|<organisation>' one and '…|o|<organisation>|<requirement>' its OIR or AIR, and
  * '…|i|<what>' a line that says why nothing is listed. A document's row says when the server has a newer version than the one
- * fetched. The family loads with the group 'families' the first time a server is
+ * fetched, and who holds its lock. A project of a server that can search (`search` in `parts`, Dataregium's ADR 0035) lists only the
+ * containers that match the person's search (`setQuery`), under a line that says what is searched for. The family loads with the
+ * group 'families' the first time a server is
  * unfolded (src/boot.js); no token is ever kept with the place (platform/storage/places).
  */
 (function () {
@@ -33,6 +35,15 @@
     const hooks = { onSelect: (/** @type {string} */ _id) => {}, toast: (/** @type {string} */ _text, /** @type {string} */ _kind) => {}, reload: (/** @type {string} */ _id) => {}, datasets: () => /** @type {any[]} */ ([]), /** Writing, lent by Hantera (ui/datasets/server-send); null elsewhere. @type {any} */ write: null };
     /** The documents being fetched, by row id. */
     const fetching = new Set();
+    /** The containers searched for in a project, by the project's row id; kept for the session only. */
+    const queries = new Map();
+    /** Search a project's containers, or show them all again with null. @param {string} projectRow @param {any} query */
+    function setQuery(projectRow, query) {
+      if (query && Object.values(query).some((v) => (v && typeof v === 'object' ? Object.values(v).some(Boolean) : String(v || '').trim()))) queries.set(projectRow, query);
+      else queries.delete(projectRow);
+    }
+    /** The search of a project's row, or null. @param {string} projectRow */
+    const queryOf = (projectRow) => queries.get(projectRow) || null;
 
     const owns = (id) => typeof id === 'string' && id.startsWith(PREFIX);
     const fixed = { checkable: false, draggable: false, droppable: false, renamable: false };
@@ -92,13 +103,17 @@
       const modelsRow = (parts.includes('information_models') ? [Object.assign({ id: projectRow + '|m', label: t('places.server.models'), icon: 'layers', lazy: true, rowAttrs: { 'data-server-models': project.project_id }, data: { connectorId: connector.id, models: true } }, fixed)] : [])
         // The project's information requirements (PIR and EIR, Dataregium's step 10 d2), beside the models.
         .concat(parts.includes('requirements') ? [Object.assign({ id: projectRow + '|r', label: t('places.server.requirements'), icon: 'list-checks', lazy: true, rowAttrs: { 'data-server-requirements': project.project_id }, data: { connectorId: connector.id, requirements: true } }, fixed)] : []);
+      // A search narrows the list on the server, all fields together (ADR 0035); the line above the rows says what and clears it.
+      const query = parts.includes('search') ? queryOf(projectRow) : null;
+      const params = query ? opencde.searchParams(query) : '';
+      if (params) modelsRow.unshift(info(projectRow, 'search', t('places.server.search.line', { what: searchText(query) }), basic.button({ label: t('places.server.search.clear'), icon: 'x', size: 'sm', variant: 'ghost', title: t('places.server.search.clear.tip'), 'data-server-search-clear': '', onClick: () => { setQuery(projectRow, null); hooks.reload(projectRow); } })));
       const entries = parts.includes('list') && ext.list_url
-        ? await containers(opencde, connector, ext.list_url.replace('{project_id}', encodeURIComponent(project.project_id)), parts)
+        ? await containers(opencde, connector, ext.list_url.replace('{project_id}', encodeURIComponent(project.project_id)) + (params ? '?' + params : ''), parts)
         : (await opencde.filesList(connector, project.project_id)).map((f) => ({ key: f.documentId || f.reference, path: '/', label: f.filename, entry: f, sub: [f.versionIndex ? t('opencde.file.version', { n: f.versionIndex }) : '', f.date ? i18n.formatDateTime(f.date) : ''] }));
       // A closed project says so first: everything in it reads, nothing changes (K17, `handover_state` of its containers).
       const closed = entries.map((e) => e.handover).find((s) => s === 'closed' || s === 'expired');
       if (closed) modelsRow.unshift(info(projectRow, 'closed', t('places.server.closed.' + closed)));
-      if (!entries.length) return modelsRow.concat([info(projectRow, 'none', t('opencde.files.none'))]);
+      if (!entries.length) return modelsRow.concat([info(projectRow, 'none', t(params ? 'places.server.search.none' : 'opencde.files.none'))]);
       // The folders of the paths (metadata, F184 b), each with its documents; the top level holds what lies at '/'.
       const top = { folders: new Map(), docs: [] };
       for (const e of entries) {
@@ -228,20 +243,35 @@
       }, fixed));
     }
 
+    /** What a search asks for, as one line: the text in quotes, then the state, status, revision and fields. */
+    function searchText(query) {
+      const out = [];
+      if (String(query.q || '').trim()) out.push(`"${String(query.q).trim()}"`);
+      if (query.state) out.push(t('places.server.state.' + query.state));
+      if (query.status) out.push(String(query.status));
+      if (query.revision) out.push(String(query.revision));
+      for (const [name, code] of Object.entries(query.fields || {})) if (code) out.push(`${name}: ${code}`);
+      return out.join(' · ');
+    }
+    /** Who holds a container's lock, as a row says it. */
+    function lockText(lock) {
+      const until = lock.until && !Number.isNaN(Date.parse(lock.until)) ? i18n.formatDateTime(lock.until) : '';
+      return lock.mine ? t('places.server.locked.mine', { until }) : t('places.server.locked', { who: lock.heldBy || '?', until });
+    }
     /** Every container the person may see, page by page. */
     async function containers(opencde, connector, url, parts) {
       const out = [];
       for (let skip = 0; skip < 20000; skip += PAGE) {
         const page = await opencde.api(connector, url + (url.includes('?') ? '&' : '?') + `$top=${PAGE}&$skip=${skip}`, { page: true });
         const list = Array.isArray(page.data) ? page.data : (page.data && Array.isArray(page.data.containers) ? page.data.containers : []);
-        for (const c of list) out.push(entryOf(c, parts));
+        for (const c of list) out.push(entryOf(c, parts, opencde.lockOf));
         if (!page.more || list.length < PAGE) break;
       }
       return out;
     }
 
     /** A container as a row's entry: its identifier, latest version, revision and team, and the parts of the server it is on. */
-    function entryOf(c, parts) {
+    function entryOf(c, parts, lockOf) {
       const v = c.latest_version || null;
       const file = v && Array.isArray(v.files) && v.files[0] ? v.files[0] : null;
       const name = (file && file.file_name) || c.title || c.information_id || c.document_id;
@@ -252,7 +282,8 @@
       const sum = c.requirements_summary || null;
       const counted = sum ? (Number(sum.passed) || 0) + (Number(sum.failed) || 0) + (Number(sum.not_checked) || 0) : 0;
       const met = counted ? t('places.server.requirements.met', { n: Number(sum.passed) || 0, of: counted }) : '';
-      return { key: c.document_id, path: c.path || '/', label: c.title || name, entry, container: true, handover: String(c.handover_state || ''), state: rev && rev.state ? rev.state : '', parts, actions: Array.isArray(c.actions) ? c.actions : [], team: c.team || null, file: name, sub: [c.information_id || '', v ? t('opencde.file.version', { n: v.version_index }) : t('places.server.noversion'), state, c.team && c.team.name ? c.team.name : '', met] };
+      const lock = lockOf ? lockOf(c) : null;
+      return { key: c.document_id, path: c.path || '/', label: c.title || name, entry, container: true, handover: String(c.handover_state || ''), state: rev && rev.state ? rev.state : '', parts, actions: Array.isArray(c.actions) ? c.actions : [], team: c.team || null, file: name, lock, sub: [c.information_id || '', v ? t('opencde.file.version', { n: v.version_index }) : t('places.server.noversion'), state, c.team && c.team.name ? c.team.name : '', met, lock ? lockText(lock) : ''] };
     }
 
     /**
@@ -280,8 +311,8 @@
         } finally { fetching.delete(id); }
       };
       return Object.assign({
-        id, label: e.label, sub, icon: e.entry && e.entry.model ? 'box' : 'file', data: { datasetId: had ? had.id : '', connectorId: connector.id, container: !!e.container, actions: e.container ? e.actions : null, parts: e.parts || [], state: e.state || '', member: !!e.member, modelActions: e.modelActions || null },
-        rowAttrs: Object.assign({ 'data-server-doc': e.key }, newer ? { 'data-server-newer': String(e.entry.versionIndex) } : {}),
+        id, label: e.label, sub, icon: e.lock ? 'lock' : e.entry && e.entry.model ? 'box' : 'file', data: { datasetId: had ? had.id : '', connectorId: connector.id, container: !!e.container, actions: e.container ? e.actions : null, parts: e.parts || [], state: e.state || '', member: !!e.member, modelActions: e.modelActions || null, lock: e.lock || null },
+        rowAttrs: Object.assign({ 'data-server-doc': e.key }, newer ? { 'data-server-newer': String(e.entry.versionIndex) } : {}, e.lock ? { 'data-server-locked': e.lock.mine ? 'mine' : 'other' } : {}),
         trailing: e.entry ? basic.button({ label: t('places.server.fetch'), icon: 'download', 'icon-only': true, size: 'sm', variant: 'ghost', title: t(had ? 'places.server.fetch.again' : 'places.server.fetch.tip', { name: e.label }), 'data-server-fetch': e.key, onClick: fetch }) : null,
       }, fixed, { draggable: !!e.container && !e.member });
     }
@@ -292,6 +323,6 @@
       location.hash = '#/inhamta/' + encodeURIComponent('opencde' + (/^https?:\/\//i.test(server) ? '?server=' + server : ''));
     }
 
-    return { PREFIX, owns, node, loadChildren, hooks };
+    return { PREFIX, owns, node, loadChildren, hooks, setQuery, queryOf };
   });
 })();

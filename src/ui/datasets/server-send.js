@@ -51,7 +51,8 @@
       const toast = (text, kind) => ui.toast.show(text, { kind: kind || 'ok', timeout: 8000 });
       const fail = (err) => {
         const status = err && err.status;
-        const text = status === 412 ? t('cde.container.stale') : status === 409 && err.field === 'name' ? t('cde.model.taken') : status === 409 && err.field === 'code' ? t('cde.req.taken') : status === 400 && (err.field === 'asset_id' || err.field === 'check') ? t('cde.req.field.' + err.field) : status === 409 ? t('cde.container.conflict') : status === 403 ? t('cde.container.forbidden') : String((err && err.message) || err);
+        // Someone else's lock (423) already says who and until when in the error's text.
+        const text = status === 423 ? String((err && err.message) || err) : status === 412 ? t('cde.container.stale') : status === 409 && err.field === 'name' ? t('cde.model.taken') : status === 409 && err.field === 'code' ? t('cde.req.taken') : status === 400 && (err.field === 'asset_id' || err.field === 'check') ? t('cde.req.field.' + err.field) : status === 409 ? t('cde.container.conflict') : status === 403 ? t('cde.container.forbidden') : String((err && err.message) || err);
         toast(text, 'error');
         D.log('server-send', err);
       };
@@ -196,7 +197,12 @@
         if (at.models) return modelMenu(node, at, info);
         if (at.reqs) return requirementMenu(node, at, info);
         // A project's row: its closing and handover to operation, where the server has it (Dataregium's 10 e, K17).
-        if (!at.doc && info.project && node.id === at.projectRow) return Array.isArray(info.parts) && info.parts.includes('handover') ? [{ id: 'server-handover', label: t('cde.handover'), icon: 'archive', onSelect: () => projectHandover(node) }] : [];
+        // and the search among its containers (Dataregium's ADR 0035).
+        if (!at.doc && info.project && node.id === at.projectRow) {
+          const has = (p) => Array.isArray(info.parts) && info.parts.includes(p);
+          return [has('search') ? { id: 'server-search', label: t('cde.search'), icon: 'search', onSelect: () => search(node) } : null,
+            has('handover') ? { id: 'server-handover', label: t('cde.handover'), icon: 'archive', onSelect: () => projectHandover(node) } : null].filter(Boolean);
+        }
         if (!at.doc) return [];
         const actions = Array.isArray(info.actions) ? info.actions : null;
         const may = (a) => !actions || actions.includes(a);
@@ -208,6 +214,11 @@
           if (may('share')) items.push({ id: 'server-share', label: t('cde.container.share'), icon: 'share-2', onSelect: () => move(node, 'shared') });
           if (may('publish')) items.push({ id: 'server-publish', label: t('cde.container.publish'), icon: 'circle-check', onSelect: () => move(node, 'published') });
           if (may('revise')) items.push({ id: 'server-revise', label: t('cde.container.revise'), icon: 'rotate-ccw', onSelect: () => move(node, 'wip') });
+        }
+        // The lock (ADR 0035): taken or renewed by one who may write, released by its holder or a project's manager.
+        if (info.container && actions && Array.isArray(info.parts) && info.parts.includes('lock')) {
+          if (actions.includes('lock')) items.push({ id: 'server-lock', label: t(info.lock && info.lock.mine ? 'cde.lock.renew' : 'cde.lock.take'), icon: 'lock', onSelect: () => lock(node) });
+          if (actions.includes('unlock') && info.lock) items.push({ id: 'server-unlock', label: t('cde.lock.release'), icon: 'key-round', onSelect: () => unlock(node) });
         }
         if (info.container && Array.isArray(info.parts) && (info.parts.includes('journal') || info.parts.includes('revisions'))) items.push({ id: 'server-journal', label: t('cde.container.journal'), icon: 'history', onSelect: () => journal(node) });
         if (info.container && Array.isArray(info.parts) && info.parts.includes('requirements')) items.push({ id: 'server-requirements', label: t('cde.req.container'), icon: 'list-checks', onSelect: () => containerRequirements(node) });
@@ -693,6 +704,84 @@
         reload(at.projectRow);
       }
 
+      /**
+       * Search a project's containers on the server (ADR 0035): text in the title, description or identifier, the latest revision's
+       * state, status and code, and the identifier's fields of the project's template, all together. The project's row then lists
+       * only what matches, under a line that clears the search.
+       * @param {any} node the project's row
+       */
+      async function search(node) {
+        const at = whereOf(node);
+        const c = at && await signedIn(at);
+        if (!c) return;
+        const serverPlace = D.require('ui/datasets/server-place');
+        const was = serverPlace.queryOf(at.projectRow) || {};
+        try {
+          const [caps, tpl] = await Promise.all([c.opencde.containersOf(c.connector), c.opencde.containerTemplate(c.connector, at.project).catch(() => null)]);
+          const q = input(t('cde.search.q'), was.q || '', { 'data-server-search-q': '', placeholder: t('cde.search.q.placeholder') });
+          const states = caps && caps.states.length ? caps.states : ['wip', 'shared', 'published'];
+          const state = select(t('cde.search.state'), [{ value: '', label: t('cde.search.any') }].concat(states.map((s) => ({ value: s, label: t('places.server.state.' + s) }))), was.state || '', { 'data-server-search-state': '' });
+          const codes = tpl && tpl.data && Array.isArray(tpl.data.status_codes) ? tpl.data.status_codes : [];
+          const status = codes.length
+            ? select(t('cde.search.status'), [{ value: '', label: t('cde.search.any') }].concat(codes.map((x) => ({ value: String(x.code || x), label: x.title ? `${x.code} – ${x.title}` : String(x.code || x) }))), was.status || '', { 'data-server-search-status': '' })
+            : input(t('cde.search.status'), was.status || '', { 'data-server-search-status': '' });
+          const revision = input(t('cde.search.revision'), was.revision || '', { 'data-server-search-revision': '', placeholder: 'P01' });
+          const fields = fieldInputs(tpl && tpl.data, was.fields || {});
+          const ok = await ui.dialog.open({
+            title: t('cde.search.title', { name: node.label }), help: 'anvandarguide#servern-i-hantera',
+            body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'search' }, h('p', { class: 'dm-help', text: t('cde.search.hint') }), q, state, status, revision, fields.els.length ? h('h4', { text: t('cde.search.fields') }) : null, ...fields.els),
+            actions: [{ label: t('common.cancel'), value: false }, was && Object.keys(was).length ? { label: t('places.server.search.clear'), value: 'clear' } : null, { label: t('cde.search.go'), variant: 'primary', value: true, primary: true }].filter(Boolean),
+          });
+          if (ok === 'clear') serverPlace.setQuery(at.projectRow, null);
+          else if (ok === true) serverPlace.setQuery(at.projectRow, { q: String(q.value || '').trim().slice(0, 200), state: String(state.value || ''), status: String(status.value || '').trim(), revision: String(revision.value || '').trim(), fields: fields.value() });
+          else return;
+        } catch (err) { fail(err); return; }
+        reload(at.projectRow);
+      }
+
+      /** Take or renew a container's lock, for how long and with a note the others see. */
+      async function lock(node) {
+        const at = whereOf(node);
+        const c = at && await signedIn(at);
+        if (!c) return;
+        const held = (node.data && node.data.lock) || null;
+        const minutes = select(t('cde.lock.minutes'), [30, 60, 120, 240, 480, 1440].map((m) => ({ value: String(m), label: t('cde.lock.minutes.' + m) })), '240', { 'data-server-lock-minutes': '' });
+        const note = input(t('cde.lock.note'), held && held.note ? held.note : '', { 'data-server-lock-note': '', maxlength: '200' });
+        const ok = await ui.dialog.open({
+          title: t(held && held.mine ? 'cde.lock.renew.title' : 'cde.lock.take.title', { name: node.label }), help: 'anvandarguide#servern-i-hantera',
+          body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'lock' }, h('p', { class: 'dm-help', text: t('cde.lock.hint') }), minutes, note),
+          actions: [{ label: t('common.cancel'), value: false }, { label: t(held && held.mine ? 'cde.lock.renew.go' : 'cde.lock.take.go'), variant: 'primary', value: true, primary: true }],
+        });
+        if (ok !== true) return;
+        try {
+          const done = await c.opencde.lockContainer(c.connector, at.project, at.doc, { minutes: Number(minutes.value), note: String(note.value || '') });
+          const l = c.opencde.lockOf(done && done.data);
+          toast(t('cde.lock.done', { name: node.label, until: l && l.until ? base.i18n.formatDateTime(l.until) : '' }));
+        } catch (err) { fail(err); }
+        reload(at.projectRow);
+      }
+
+      /** Release a container's lock: one's own, or as a project's manager someone else's, which the journal notes as overridden. */
+      async function unlock(node) {
+        const at = whereOf(node);
+        const c = at && await signedIn(at);
+        if (!c) return;
+        const held = (node.data && node.data.lock) || null;
+        if (held && !held.mine) {
+          const ok = await ui.dialog.open({
+            title: t('cde.lock.override.title', { name: node.label }), help: 'anvandarguide#servern-i-hantera',
+            body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'unlock' }, h('p', { text: t('cde.lock.override.hint', { who: held.heldBy || '?' }) })),
+            actions: [{ label: t('common.cancel'), value: false }, { label: t('cde.lock.release'), variant: 'primary', value: true, primary: true }],
+          });
+          if (ok !== true) return;
+        }
+        try {
+          await c.opencde.unlockContainer(c.connector, at.project, at.doc);
+          toast(t('cde.lock.released', { name: node.label }));
+        } catch (err) { fail(err); }
+        reload(at.projectRow);
+      }
+
       /** Ask for a revision's move, with a reason that goes in the journal. */
       async function move(node, to) {
         const at = whereOf(node);
@@ -760,7 +849,7 @@
         reload(at.projectRow);
       }
 
-      return { send, choiceFields, menu, edit, move, newVersion, newModel, editModel, deleteModel, member, canAdd, addTo, journal, newVersionOf, newRequirement, editRequirement, retireRequirement, containerRequirements, projectHandover, setReload: (fn) => { reloadRow = fn; } };
+      return { send, choiceFields, menu, edit, move, search, lock, unlock, newVersion, newModel, editModel, deleteModel, member, canAdd, addTo, journal, newVersionOf, newRequirement, editRequirement, retireRequirement, containerRequirements, projectHandover, setReload: (fn) => { reloadRow = fn; } };
     }
 
     return { create, whereOf };

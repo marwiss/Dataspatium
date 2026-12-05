@@ -488,6 +488,8 @@
     function describeError(data) {
       const code = data && typeof data.code === 'string' ? data.code : '';
       const message = (data && data.message) || '';
+      // Someone else holds the container's lock (Dataregium's ADR 0035): who, and until when.
+      if (code === 'locked' && hasText('opencde.err.locked')) return { code, message, text: lockedText(data) };
       if (code) {
         const key = 'opencde.err.code.' + code;
         if (hasText(key)) return { code, message, text: t(key, { detail: message }) };
@@ -555,10 +557,11 @@
       const { code, message, text } = describeError(data);
       const branch = data && typeof data.conflict_commit === 'string' && /^[0-9a-f]{7,64}$/i.test(data.conflict_commit) ? data.conflict_commit.toLowerCase() : undefined;
       return new http.ApiError(`${connector.name}: ${http.describeStatus(status)}${text ? ' ' + text : ''}`, { kind: 'http', status, url, detail: message, code, report: data && typeof data.report === 'string' ? data.report : undefined, conflicts: data && Array.isArray(data.conflicts) ? data.conflicts.map(String) : undefined, conflictDetails: data && Array.isArray(data.conflict_details) ? data.conflict_details : undefined, merge: data && data.merge && typeof data.merge === 'object' ? { baseVersionIndex: Number(data.merge.base_version_index) || null, latestVersionIndex: Number(data.merge.latest_version_index) || null } : undefined,
+        heldBy: data && data.code === 'locked' && typeof data.held_by === 'string' ? data.held_by : undefined, until: data && data.code === 'locked' && typeof data.until === 'string' ? data.until : undefined,
         conflictCommit: branch, field: data && typeof data.field === 'string' ? data.field : undefined, conflictExpiresAt: branch && typeof data.conflict_expires_at === 'string' ? data.conflict_expires_at : undefined });
     }
     /** The status of Dataregium's error codes (its opencde/errors.py), for a refusal that comes as 200 after the keep-alive. */
-    const CODE_STATUS = { validation_error: 400, invalid_token: 401, unauthenticated: 401, forbidden: 403, insufficient_scope: 403, not_found: 404, conflict: 409, version_conflict: 412, payload_too_large: 413, upload_too_large: 413, ifc_validation_failed: 422, rate_limited: 429, internal_error: 500, unavailable: 503 };
+    const CODE_STATUS = { locked: 423, validation_error: 400, invalid_token: 401, unauthenticated: 401, forbidden: 403, insufficient_scope: 403, not_found: 404, conflict: 409, version_conflict: 412, payload_too_large: 413, upload_too_large: 413, ifc_validation_failed: 422, rate_limited: 429, internal_error: 500, unavailable: 503 };
     const MAX_LINK_PAGES = 200;
     /**
      * The rest of a list the server has capped (Dataregium at 1000 items): its answer says where the next part is with
@@ -1192,7 +1195,7 @@
       const caps = await capabilities(connector).catch(() => null);
       const ext = caps && caps.extensions && caps.extensions.containers;
       if (!ext || !ext.enabled || !Array.isArray(ext.parts)) return null;
-      const urls = { list: ext.list_url, one: ext.container_url, template: ext.template_url, models: ext.information_models_url, model: ext.information_model_url, requirements: ext.requirements_url, requirement: ext.requirement_url, containerRequirements: ext.container_requirements_url, organisations: ext.organisations_url, organisation: ext.organisation_url, orgRequirements: ext.organisation_requirements_url, orgRequirement: ext.organisation_requirement_url, projectOrganisation: ext.project_organisation_url, handover: ext.handover_url, assetInformation: ext.asset_information_url };
+      const urls = { list: ext.list_url, one: ext.container_url, template: ext.template_url, models: ext.information_models_url, model: ext.information_model_url, requirements: ext.requirements_url, requirement: ext.requirement_url, containerRequirements: ext.container_requirements_url, lock: ext.lock_url, organisations: ext.organisations_url, organisation: ext.organisation_url, orgRequirements: ext.organisation_requirements_url, orgRequirement: ext.organisation_requirement_url, projectOrganisation: ext.project_organisation_url, handover: ext.handover_url, assetInformation: ext.asset_information_url };
       const url = (what, project, doc, model, requirement, organisation, asset) => {
         const tpl = String(urls[what] || '');
         // Only a path is taken from the capabilities, never another server (as ownUrl).
@@ -1289,6 +1292,63 @@
       if (!c || !c.parts.includes(what)) return null;
       const list = await api(connector, c.url('one', project, documentId) + '/' + what);
       return Array.isArray(list) ? list : [];
+    }
+    /** The refusal of a write while someone else holds the lock, in the person's words: who has it and until when. */
+    function lockedText(data) {
+      const until = data && typeof data.until === 'string' && !Number.isNaN(Date.parse(data.until)) ? D.require('ui/i18n').formatDateTime(data.until) : '';
+      return t('opencde.err.locked', { who: String((data && data.held_by) || '?'), until: until || '?' });
+    }
+    /**
+     * The query of a container search (Dataregium's ADR 0035, `search` in `parts`) as the list address's parameters: `q` (1–200
+     * characters of text in the title, description or identifier), `state`, `status`, `revision` and `field=name:code` for up to 12
+     * fields of the identifier, all together. What is empty is left out; a query of nothing is ''.
+     * @param {{q?: string, state?: string, status?: string, revision?: string, fields?: Record<string, string>}|null|undefined} query
+     * @returns {string} the parameters without '?' or '&'
+     */
+    function searchParams(query) {
+      if (!query) return '';
+      const p = new URLSearchParams();
+      const q = String(query.q || '').trim().slice(0, 200);
+      if (q) p.set('q', q);
+      for (const k of ['state', 'status', 'revision']) { const v = String(query[k] || '').trim(); if (v) p.set(k, v.slice(0, 200)); }
+      for (const [name, code] of Object.entries(query.fields || {}).slice(0, 12)) if (String(code || '').trim()) p.append('field', `${name}:${String(code).trim()}`);
+      return p.toString();
+    }
+    /** Whether a query asks for anything. */
+    const searching = (query) => !!searchParams(query);
+    /**
+     * Take or renew a container's lock (`lock` in `parts`): `minutes` 1–1440 (240 when left out) and a note of at most 200 characters.
+     * Answers with the container and its new ETag; someone else's lock is 423 with who has it and until when.
+     * @param {any} connector @param {string} project @param {string} documentId @param {{minutes?: number, note?: string}} [options]
+     * @returns {Promise<{data: any, etag: string|null}>}
+     */
+    async function lockContainer(connector, project, documentId, options = {}) {
+      const c = await containersOf(connector);
+      if (!c || !c.parts.includes('lock')) throw new Error(t('cde.lock.none'));
+      const json = {};
+      const minutes = Math.round(Number(options.minutes));
+      if (Number.isFinite(minutes) && minutes > 0) json.minutes = Math.min(1440, Math.max(1, minutes));
+      const note = String(options.note || '').trim();
+      if (note) json.note = note.slice(0, 200);
+      return api(connector, c.url('lock', project, documentId), { method: 'PUT', json, withEtag: true });
+    }
+    /** Release a container's lock: the holder's own, or anyone's for a project's manager (journalled as overridden). */
+    async function unlockContainer(connector, project, documentId) {
+      const c = await containersOf(connector);
+      if (!c || !c.parts.includes('lock')) throw new Error(t('cde.lock.none'));
+      return api(connector, c.url('lock', project, documentId), { method: 'DELETE', withEtag: true });
+    }
+    /**
+     * A container's lock as the server gives it, or null when nobody holds it or the time has passed (a lock binds no one after
+     * `until`): who holds it, since and until when, the note, and whether it is the person's own.
+     * @param {any} c a container @param {number} [now] @returns {null|{heldBy: string, since: string, until: string, note: string, mine: boolean}}
+     */
+    function lockOf(c, now = Date.now()) {
+      const l = c && c.lock;
+      if (!l || typeof l !== 'object') return null;
+      const until = typeof l.until === 'string' ? l.until : '';
+      if (until && !Number.isNaN(Date.parse(until)) && Date.parse(until) <= now) return null;
+      return { heldBy: String(l.held_by || ''), since: String(l.since || ''), until, note: String(l.note || ''), mine: l.mine === true };
     }
     // ---------------------------------------------------------------------- information models (Dataregium's step 10 d1, SA-279)
     /** The containers' capability when it has information models, else an error the person can read. */
@@ -2096,7 +2156,7 @@
     }
 
     const tables = { topics: topicsTable, comments: commentsTable, components: componentsTable, events: eventsTable };
-    return { containersOf, containerTemplate, container, containerList, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, handover, closeProject, assetInformation, assetEntry, serverPage, readingOf, alignmentOf, mergeEngine, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, createDocumentReference,
+    return { containersOf, containerTemplate, container, containerList, searchParams, searching, lockContainer, unlockContainer, lockOf, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, handover, closeProject, assetInformation, assetEntry, serverPage, readingOf, alignmentOf, mergeEngine, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, createDocumentReference,
       topicMay, projectMay, topicFiles, filesBody, setTopicFiles, modelFile, linkTopic, attachDocument, identity };
   });
 })();

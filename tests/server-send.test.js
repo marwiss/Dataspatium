@@ -517,6 +517,132 @@
     return started.ctx;
   }
 
+  test('server send: a project\'s containers are searched on the server, and a container is locked, renewed and released; someone else\'s lock is shown and refuses with 423', async (assert) => {
+    const BASE3 = 'dataspatium-asset://serverwrite-lock/three';
+    const P3 = 'cccccccc-1111-4222-8333-555555555555';
+    const later = (min) => new Date(Date.now() + min * 60000).toISOString();
+    const lsrv = { asked: [], containers: new Map() };
+    const add = (c) => lsrv.containers.set(c.document_id, Object.assign({ description: '', path: '/', team: null, latest_version: { version_index: 1, files: [{ file_name: c.title + '.ifc', size_in_bytes: 10 }] }, lock: null, etag: 1 }, c));
+    add({ document_id: 'k1', title: 'Fasad', information_id: 'PRJ-A-0001', fields: { project: 'PRJ', type: 'A', number: '0001' }, revision: { number: 1, code: '', status: '', state: 'wip' } });
+    add({ document_id: 'k2', title: 'Stomme', information_id: 'PRJ-K-0002', fields: { project: 'PRJ', type: 'K', number: '0002' }, revision: { number: 1, code: 'P01', status: 'S1', state: 'shared' } });
+    // The server's view for the person: the actions of one who may write, none while someone else holds the lock.
+    const view = (c) => Object.assign({}, c, { actions: c.lock && !c.lock.mine ? [] : ['update', 'upload', 'lock'].concat(c.lock ? ['unlock'] : []) });
+    const lext = { enabled: true, parts: ['list', 'template', 'update', 'search', 'lock', 'journal'], states: ['wip', 'shared', 'published'], list_url: '/documents/1.0/projects/{project_id}/containers', container_url: '/documents/1.0/projects/{project_id}/containers/{document_id}', template_url: '/documents/1.0/projects/{project_id}/container-template', lock_url: '/documents/1.0/projects/{project_id}/containers/{document_id}/lock' };
+    const ltemplate = { identifier: { delimiter: '-', fields: [{ name: 'project', title: 'Projekt', codes: [{ code: 'PRJ', title: 'Provprojektet' }] }, { name: 'type', title: 'Typ', codes: [{ code: 'A', title: 'Arkitekt' }, { code: 'K', title: 'Konstruktör' }] }, { name: 'number', title: 'Nummer', digits: 4 }] }, status_codes: [{ code: 'S1', title: 'För samordning' }], container_types: [] };
+    const lseen = [];
+    const locked = (c) => json({ code: 'locked', field: 'lock', held_by: c.lock.held_by, until: c.lock.until, message: 'locked' }, { status: 423 });
+    D.net.virtual('serverwrite-lock/three/', (url) => {
+      const req = lseen[lseen.length - 1] || { method: 'GET', headers: {}, body: '' };
+      const u = new URL(url);
+      const path = url.slice(BASE3.length).split('?')[0] || '/';
+      const method = String(req.method || 'GET').toUpperCase();
+      if (path === '/foundation/versions') return Promise.resolve(json({ versions: [{ api_id: 'foundation', version_id: '1.0' }, { api_id: 'bcf', version_id: '3.0' }, { api_id: 'documents', version_id: '1.0' }] }));
+      if (path === '/foundation/1.0/auth') return Promise.resolve(json({ oauth2_auth_url: BASE3 + '/foundation/oauth2/auth', oauth2_token_url: BASE3 + '/foundation/oauth2/token', http_basic_supported: false, supported_oauth2_flows: ['authorization_code_grant'] }));
+      if (path === '/foundation/oauth2/token') return Promise.resolve(json({ access_token: 'token-for-the-test', refresh_token: 'r', expires_in: 3600 }));
+      if (path === '/.well-known/dataregium') return Promise.resolve(json({ server: { name: 'Dataregium' }, apis: {}, extensions: { containers: lext } }));
+      if (path === '/bcf/3.0/projects') return Promise.resolve(json([{ project_id: P3, name: 'Låsprojektet' }]));
+      const root = `/documents/1.0/projects/${P3}/`;
+      if (path === root + 'container-template') return Promise.resolve(json(ltemplate, { headers: { ETag: '"t1"' } }));
+      if (path === root + 'containers') {
+        // All the conditions together, as Dataregium's search (ADR 0035).
+        const p = u.searchParams;
+        lsrv.asked.push(u.search);
+        const q = (p.get('q') || '').toLowerCase();
+        const fields = p.getAll('field').map((f) => f.split(':'));
+        const list = Array.from(lsrv.containers.values()).filter((c) => (!q || [c.title, c.description, c.information_id].some((x) => String(x || '').toLowerCase().includes(q)))
+          && (!p.get('state') || c.revision.state === p.get('state')) && (!p.get('status') || c.revision.status === p.get('status')) && (!p.get('revision') || c.revision.code === p.get('revision'))
+          && fields.every(([n, code]) => c.fields[n] === code));
+        return Promise.resolve(json(list.map(view)));
+      }
+      const one = path.match(/^\/documents\/1\.0\/projects\/[^/]+\/containers\/([^/]+)(\/lock)?$/);
+      if (one) {
+        const c = lsrv.containers.get(one[1]);
+        if (!c) return Promise.resolve(json({ message: 'Not Found' }, { status: 404 }));
+        const answer = () => json(view(c), { headers: { ETag: `"l${c.etag}"` } });
+        if (method === 'GET') return Promise.resolve(answer());
+        // Someone else's lock refuses every write before If-Match is looked at.
+        if (c.lock && !c.lock.mine && Date.parse(c.lock.until) > Date.now()) return Promise.resolve(locked(c));
+        if (one[2] && method === 'PUT') { const b = bodyOf(req); c.lock = { held_by: 'provare', since: new Date().toISOString(), until: later(b.minutes || 240), note: b.note || null, mine: true }; c.etag++; return Promise.resolve(answer()); }
+        if (one[2] && method === 'DELETE') { c.lock = null; c.etag++; return Promise.resolve(answer()); }
+        if (method === 'PATCH') { Object.assign(c, bodyOf(req)); c.etag++; return Promise.resolve(answer()); }
+      }
+      return Promise.resolve(json({ message: 'Not Found' }, { status: 404 }));
+    });
+    const { opencde, families } = await D.ensure(['families', 'dela'], () => ({ opencde: D.require('api/families/opencde'), families: D.require('api/families/databases') }));
+    // The query's parameters: what is empty is left out, the fields as name:code.
+    assert.equal(opencde.searchParams({ q: ' fas ', state: '', status: 'S1', fields: { type: 'A', number: '' } }), 'q=fas&status=S1&field=type%3AA');
+    assert.equal(opencde.searchParams({ q: '  ', fields: {} }), '');
+    assert.equal(opencde.lockOf({ lock: { held_by: 'x', until: '2000-01-01T00:00:00Z' } }), null, 'a lock whose time has passed binds no one');
+    const realRequest = http.request;
+    http.request = (req) => { if (String(req.url).startsWith(BASE3)) lseen.push(req); return realRequest(req); };
+    try {
+      const connector = (await families.createConnector('opencde', { baseUrl: BASE3, clientId: 'dataspatium', clientSecret: '' })).connector;
+      conns.push(connector);
+      await opencde.login(connector, { popup: fakePopup, redirectUri: REDIRECT });
+      const pl = await places.pinServer(connector); pinned.push(pl.id);
+      const ctx = await appCtx();
+      const writer = D.require('ui/datasets/server-send').create(ctx);
+      const serverPlace = D.require('ui/datasets/server-place');
+      const key = 's:' + pl.id;
+      const projectRow = (await serverPlace.loadChildren({ id: key })).find((r) => r.id.endsWith('|p|' + P3));
+      assert.deepEqual(writer.menu(projectRow).map((i) => i.id), ['server-search'], 'a server that searches offers it on the project');
+      const docs = async () => (await serverPlace.loadChildren(projectRow)).filter((r) => r.rowAttrs && r.rowAttrs['data-server-doc']);
+      assert.deepEqual((await docs()).map((r) => r.rowAttrs['data-server-doc']), ['k1', 'k2']);
+
+      // Sök containrar: the text and a field of the identifier, and the project lists only what matches under a line that clears it.
+      const searching = writer.search(projectRow);
+      await answer('search', t('cde.search.go'), (body) => {
+        assert.ok(body.querySelector('[data-server-search-status]').options, 'the template\'s status codes to choose from');
+        setField(body, '[data-server-search-q]', 'fas'); setField(body, '[data-server-field="type"]', 'A');
+      });
+      await searching;
+      let rows = await serverPlace.loadChildren(projectRow);
+      assert.equal(lsrv.asked[lsrv.asked.length - 1], '?q=fas&field=type%3AA&$top=1000&$skip=0', 'the search on the server: ' + lsrv.asked[lsrv.asked.length - 1]);
+      assert.ok(rows[0].rowAttrs['data-server-info'] === 'search' && rows[0].label.includes('"fas"') && rows[0].label.includes('type: A'), rows[0].label);
+      assert.deepEqual(rows.filter((r) => r.rowAttrs['data-server-doc']).map((r) => r.rowAttrs['data-server-doc']), ['k1']);
+      serverPlace.setQuery(projectRow.id, { q: 'finns inte' });
+      rows = await serverPlace.loadChildren(projectRow);
+      assert.equal(rows[rows.length - 1].label, t('places.server.search.none'), 'nothing matches, and the row says so');
+      serverPlace.setQuery(projectRow.id, null);
+      assert.equal((await docs()).length, 2, 'all again without the search');
+
+      // Lås: for an hour with a note; the row says it is the person's own lock, and the menu renews and releases it.
+      let k1 = (await docs()).find((r) => r.rowAttrs['data-server-doc'] === 'k1');
+      assert.ok(writer.menu(k1).some((i) => i.id === 'server-lock') && !writer.menu(k1).some((i) => i.id === 'server-unlock'));
+      const locking = writer.lock(k1);
+      await answer('lock', t('cde.lock.take.go'), (body) => { setField(body, '[data-server-lock-minutes]', '60'); setField(body, '[data-server-lock-note]', 'Ritar fasaden'); });
+      await locking;
+      const put = lseen.filter((r) => r.method === 'PUT' && /\/lock$/.test(r.url)).pop();
+      assert.deepEqual(bodyOf(put), { minutes: 60, note: 'Ritar fasaden' });
+      k1 = (await docs()).find((r) => r.rowAttrs['data-server-doc'] === 'k1');
+      assert.equal(k1.rowAttrs['data-server-locked'], 'mine');
+      assert.ok(k1.sub.includes(t('places.server.locked.mine', { until: '' }).trim().split(' ')[0]), k1.sub);
+      const mine = writer.menu(k1);
+      assert.ok(mine.find((i) => i.id === 'server-lock').label === t('cde.lock.renew') && mine.some((i) => i.id === 'server-unlock'), mine.map((i) => i.id).join());
+
+      // Someone else's lock: shown with who and until when, no writes in the menu, and a write refused with 423 in the person's words.
+      lsrv.containers.get('k2').lock = { held_by: 'annan', since: new Date().toISOString(), until: later(90), note: 'Samordning', mine: false };
+      const k2 = (await docs()).find((r) => r.rowAttrs['data-server-doc'] === 'k2');
+      assert.ok(k2.rowAttrs['data-server-locked'] === 'other' && k2.sub.includes('annan'), k2.sub);
+      assert.ok(!writer.menu(k2).some((i) => ['server-edit', 'server-lock', 'server-unlock', 'server-version'].includes(i.id)), writer.menu(k2).map((i) => i.id).join());
+      const refused = await opencde.updateContainer(connector, P3, 'k2', { title: 'x' }, '"l1"').catch((e) => e);
+      assert.equal(refused.status, 423); assert.equal(refused.heldBy, 'annan'); assert.ok(refused.until);
+      assert.ok(String(refused.message).includes(t('opencde.err.locked', { who: 'annan', until: D.require('ui/i18n').formatDateTime(refused.until) })), refused.message);
+      // When its time has passed it binds no one.
+      lsrv.containers.get('k2').lock.until = '2000-01-01T00:00:00Z';
+      assert.ok(!(await docs()).find((r) => r.rowAttrs['data-server-doc'] === 'k2').rowAttrs['data-server-locked'], 'an old lock is not shown');
+
+      // Lås upp: one's own lock goes without asking.
+      await writer.unlock(k1);
+      assert.ok(lseen.some((r) => r.method === 'DELETE' && /\/k1\/lock$/.test(r.url)));
+      assert.equal(lsrv.containers.get('k1').lock, null);
+      assert.ok(!(await docs()).find((r) => r.rowAttrs['data-server-doc'] === 'k1').rowAttrs['data-server-locked']);
+      // The journal's new actions have words.
+      for (const k of ['cde.journal.locked', 'cde.journal.unlocked', 'cde.journal.outcome.released', 'cde.journal.outcome.overridden']) assert.ok(D.require('ui/i18n').has(k), k);
+    } finally { http.request = realRequest; }
+    return 'ok';
+  }, 60000);
+
   test('server send: every dataset goes up in its own format: a model as its IFC file, a table read from a workbook as XLSX', async (assert) => {
     const ctx = await appCtx();
     const writer = D.require('ui/datasets/server-send').create(ctx);

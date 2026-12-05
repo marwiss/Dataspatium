@@ -235,6 +235,18 @@ and *New revision in progress*. Each change is sent with the container's version
 changed it meanwhile the server refuses, the row is read again and you try once more. A reason given for a move goes in
 the container's journal.
 
+A server that can search (Dataregium) has *Search containers* in the project's context menu: text in the title, description
+or identifier, the latest revision's state, status and code (for example P01) and the fields of the project's template, all
+conditions together. The server searches, and the project shows only what matches under a line that says what you searched
+for; *Show all* on the line removes the search. The search lasts only until you close the app.
+
+A server with locks (Dataregium) lets one who may write lock a container while working on it: *Lock* in the context menu, for
+half an hour up to a day and with a note to the others. The row shows who holds the lock and until when. While someone else
+holds it you may not change the container through the server, not even as a project manager: no new versions, changed
+details or moves, and the server answers with who holds the lock and until when. The holder can renew it and *Unlock*; a
+project manager can release someone else's lock, which goes in the journal. A lock lets go by itself when the time is up. The
+lock applies to the containers' API; a server that only follows Documents API 1.0 does not look at it.
+
 When the server has a newer version than the one you fetched, the row says so (*the server has version …*). *Journal* in
 the context menu shows the container's revisions and journal: who did what and when, and the reasons for the moves. A
 dataset fetched from a container is a working copy of it: *Check for a new version* on its card *From the CDE* also shows the identifier,

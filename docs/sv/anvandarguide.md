@@ -233,6 +233,18 @@ göra: *Ladda upp ny version* (byggd på versionen datamängden hämtades som), 
 ändring skickas med containerns versionsmärke (If-Match): har någon annan ändrat den under tiden vägrar servern, raden
 läses om och du får försöka igen. Ett skäl till en övergång hamnar i containerns journal.
 
+En server som kan söka (Dataregium) har *Sök containrar* i projektets snabbmeny: text i titeln, beskrivningen eller
+identifieraren, den senaste revisionens tillstånd, status och kod (till exempel P01) och fälten i projektets mall, och alla
+villkor gäller tillsammans. Servern söker, och projektet visar bara det som matchar under en rad som säger vad du sökt efter;
+*Visa alla* på raden tar bort sökningen. Sökningen gäller bara tills du stänger appen.
+
+En server med lås (Dataregium) låter den som får skriva låsa en container medan hen arbetar med den: *Lås* i snabbmenyn, för
+en halvtimme upp till ett dygn och med en anteckning till de andra. Raden visar vem som har låset och till när. Medan någon
+annan har det får du inte ändra containern genom servern, inte heller som projektansvarig: inga nya versioner, ändrade
+uppgifter eller övergångar, och servern svarar med vem som har låset och till när. Den som har låset kan förnya det och
+*Lås upp*; en projektansvarig kan släppa någon annans lås, vilket hamnar i journalen. Ett lås släpper av sig självt när tiden
+gått ut. Låset gäller containrarnas API; en server som bara följer Documents API 1.0 tittar inte på det.
+
 Har servern en nyare version än den du hämtat står det på raden (*servern har version …*). *Journal* i snabbmenyn visar
 containerns revisioner och journal: vem som gjorde vad och när, och skälen till övergångarna. En datamängd som hämtats
 från en container är en arbetskopia av den: *Sök ny version* på datamängdens kort *Från CDE* visar också identifierare,
