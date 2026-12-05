@@ -26,6 +26,15 @@
   async function waitFor(fn, ms, label) { const t0 = performance.now(); for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > ms) throw new Error('timeout waiting for ' + label); await wait(40); } }
   const rowsOf = async (id, sql) => { const hd = await datasets.ensureOpen(id); const r = await hd.engine.exec(sql); return r[0] ? r[0].values : []; };
   const near = (a, b, tol) => Math.abs(a - b) <= tol;
+  /**
+   * Avsluta formen on the plan map, unless OpenLayers has closed the shape itself (a slow Firefox may take a click as one on the
+   * first point). @param {HTMLElement} root
+   */
+  async function finishShape(root) {
+    const drawing = () => !!root.querySelector('.dm-plan-view[data-plan-drawing]');
+    const finish = await waitFor(() => root.querySelector('[data-plan-draw-finish]') || (drawing() ? null : 'closed'), 6000, 'Avsluta formen');
+    if (finish !== 'closed') click(finish);
+  }
   const B = 'f9e056a6-cda8-4b92-a15d-dc70d61dfa36';
   const NOCK = 'ee5f8de3-89b0-479a-a5cb-7439d40623e8';
   /** A square in SWEREF 99 TM as WGS 84, as a plan keeps its areas. */
@@ -280,10 +289,7 @@
         click(box.center.querySelector('[data-plan-draw="polygon"]'));
         await waitFor(() => { const el = box.center.querySelector('.dm-plan-view'); return el && el.getAttribute('data-plan-drawing') === 'polygon'; }, 3000, 'drawing');
         for (const [y, x] of [[lat, lon], [lat, lon + d], [lat + d, lon + d], [lat + d, lon]]) await olh.clickAt(view, [x, y]);
-        // Avsluta formen, unless OpenLayers has closed the shape itself (a slow Firefox may take a click as one on the first point).
-        const drawing = () => { const el = box.center.querySelector('.dm-plan-view'); return !!(el && el.getAttribute('data-plan-drawing')); };
-        const finish = await waitFor(() => box.center.querySelector('[data-plan-draw-finish]') || (drawing() ? null : 'closed'), 5000, 'Avsluta formen');
-        if (finish !== 'closed') click(finish);
+        await finishShape(box.center);
       };
       await drawSquare(59.27, 15.2, 0.01);
       await waitFor(async () => (await datasets.get(meta.id)).rowCount === 1, 10000, 'the boundary');
@@ -354,7 +360,7 @@
         click(box.center.querySelector('[data-plan-draw="polygon"]'));
         await waitFor(() => box.center.querySelector('.dm-plan-view[data-plan-drawing="polygon"]'), 3000, 'drawing');
         for (let i = 0; i < corners.length; i++) await olh.clickAt(view, corners[i], i >= shiftFrom);
-        click(await waitFor(() => box.center.querySelector('[data-plan-draw-finish]'), 3000, 'Avsluta formen'));
+        await finishShape(box.center);
       };
       const [ea, na] = geo.fromWgs84(15.2025, 59.2735, 3006);
       const corner = (de, dn) => geo.toWgs84({ type: 'Point', coordinates: [ea + de, na + dn] }, 3006).coordinates;
@@ -365,7 +371,8 @@
       await drawWith([corner(0, 0), corner(150, 0), corner(150 + off, 150), corner(0, 150)], 2);
       await waitFor(async () => (await datasets.get(meta.id)).rowCount === 4, 10000, 'the use drawn with Shift');
       const locked = await useAt(ea, na);
-      const third = locked.reduce((best, p) => (Math.hypot(p[0] - ea - 150, p[1] - na - 150) < Math.hypot(best[0] - ea - 150, best[1] - na - 150) ? p : best));
+      assert.ok(locked.length, 'a use with its first corner where it was clicked');
+      const third = locked.reduce((best, p) => (Math.hypot(p[0] - ea - 150, p[1] - na - 150) < Math.hypot(best[0] - ea - 150, best[1] - na - 150) ? p : best), [Infinity, Infinity]);
       assert.ok(Math.abs(third[0] - (ea + 150)) < 1.5, `the third corner square to the first segment, not ${Math.round(off * 10) / 10} m off: ` + shown(locked));
       assert.ok(!asked.length, 'nothing asked');
     } finally {
@@ -423,7 +430,7 @@
       await olh.clickAt(view, at(-20, 100));
       await olh.clickAt(view, at(170, 100));
       let before = drawn();
-      click(await waitFor(() => box.center.querySelector('[data-plan-draw-finish]'), 3000, 'Avsluta formen'));
+      await finishShape(box.center);
       await waitFor(async () => (await uses()).length === 2, 10000, 'two uses');
       let list = await uses();
       const sizes = list.map(areaOf).sort((a, b) => a - b);
@@ -446,7 +453,7 @@
       await waitFor(() => box.center.querySelector('.dm-plan-view[data-plan-drawing="polygon"]'), 5000, 'drawing the hole');
       for (const [e, n] of [[50, 150], [100, 150], [100, 200], [50, 200]]) await olh.clickAt(view, at(e, n));
       before = drawn();
-      click(await waitFor(() => box.center.querySelector('[data-plan-draw-finish]'), 3000, 'Avsluta formen'));
+      await finishShape(box.center);
       await waitFor(async () => { const u = await uses(); return u.length === 1 && u[0].rings.length === 2; }, 10000, 'the use with a hole');
       assert.ok(near(areaOf((await uses())[0]), 45000 - 2500, 100), 'the hole taken out: ' + Math.round(areaOf((await uses())[0])));
       // Fyll en lucka: a click in the east half, with no use, makes it a use with the same border as its neighbour.
