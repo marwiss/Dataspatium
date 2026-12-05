@@ -136,6 +136,11 @@
     const codes = pg.designations(rows);
     assert.deepEqual(rows.map((r) => codes.get(r)), ['e₃', 'e₂', 'e₁', 'h₁', 'H'], 'numbered per letter by wording, an index in use skipped');
     assert.equal(pg.combinedCode([{ beteckning: 'H' }, { beteckning: 'C' }]), 'CH');
+    // A use area whose uses were added in another order (D first, then B and C): BCD is filled in B's colour, the first it names.
+    const square = JSON.stringify({ type: 'Polygon', coordinates: [[[13.0, 55.6], [13.001, 55.6], [13.001, 55.601], [13.0, 55.601], [13.0, 55.6]]] });
+    const mixed = ['D', 'B', 'C'].map((beteckning) => ({ objekttyp: 'anvandning', beteckning, geometri: square }));
+    const area = pg.featuresOf(mixed, (p) => p).areas.filter((a) => a.kind === 'use');
+    assert.deepEqual([area.length, area[0].code, area[0].row.beteckning, area[0].rows.length], [1, 'BCD', 'B', 3], 'one area, filled by B');
     // A use whose designation stands for several wordings is told apart; the wording that is its own name keeps it bare.
     const uses = [['GATA', 'Lokalgata', 'Gata'], ['GATA', 'Huvudgata', 'Gata'], ['C', 'Centrum', 'Centrum'], ['C', 'Centrumändamål, minst 200 kvadratmeter BTA.', 'Centrum'], ['P', 'Parkering', 'Parkering'], ['GATA', 'Huvudgata', 'Gata']]
       .map(([beteckning, formulering, kategori]) => ({ objekttyp: 'anvandning', beteckning, formulering, kategori }));

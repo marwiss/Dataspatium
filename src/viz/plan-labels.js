@@ -4,7 +4,7 @@
  * Placing a detailed plan's designations all or none (B-85, B-85.1), in screen pixels, for any map library. A detailed plan is
  * legally binding, so either every designation in view is shown or none: each block (data/plan-geometry labelBlocks) is tried
  * inside its area at the area's pole, then a little off the pole along the area; a block that does not fit is moved out a short way
- * with a leader line to its area, as on a paper plan map; some overlap between blocks is tolerated (`tol`, a share of the
+ * with a leader line to its area, as on a paper plan map, where it covers no other block if there is room; some overlap between blocks is tolerated (`tol`, a share of the
  * smaller block), since A− under the map makes them smaller when they crowd (B-97). When any block finds no place within `maxDist` pixels, none is shown and the map says *Zooma in för att se
  * planens beteckningar*. A comprehensive plan's labels are not placed here (FU-3235: each is shown where it fits).
  */
@@ -73,7 +73,9 @@
       if (items.some((c) => c.area < minArea)) return { ok: false, reason: 'small', placed: [], inside: 0, leaders: 0 };
       const CELL = 64; const grid = new Map(); const placed = [];
       const cells = (b, fn) => { for (let gx = Math.floor(b.x0 / CELL); gx <= Math.floor(b.x1 / CELL); gx++) for (let gy = Math.floor(b.y0 / CELL); gy <= Math.floor(b.y1 / CELL); gy++) fn(gx + ':' + gy); };
-      const free = (b) => {
+      // `t` is the overlap allowed; a block in a box on a leader line covers what lies under it, so nothing may lie under it (or it
+      // under another) unless no clear place is found.
+      const free = (b, t = tol, boxes = 0) => {
         if (b.x0 < 0 || b.y0 < 0 || b.x1 > view.w || b.y1 > view.h) return false;
         const area = (b.x1 - b.x0) * (b.y1 - b.y0);
         let ok = true; const seen = new Set();
@@ -82,11 +84,13 @@
           for (const q of grid.get(k) || []) {
             if (seen.has(q)) continue; seen.add(q);
             const ix = Math.min(b.x1, q.x1) - Math.max(b.x0, q.x0); const iy = Math.min(b.y1, q.y1) - Math.max(b.y0, q.y0);
-            if (ix > 0 && iy > 0 && ix * iy > tol * Math.min(area, (q.x1 - q.x0) * (q.y1 - q.y0))) { ok = false; return; }
+            if (ix > 0 && iy > 0 && ix * iy > (q.leader ? boxes : t) * Math.min(area, (q.x1 - q.x0) * (q.y1 - q.y0))) { ok = false; return; }
           }
         });
         return ok;
       };
+      /** Whether a leader line from a to b crosses a placed block. */
+      const crosses = (a, b) => placed.some((q) => segmentHitsBox(a[0], a[1], b[0], b[1], q.x0, q.y0, q.x1, q.y1));
       const put = (c, b, leader) => { const r = Object.assign({ c, leader }, b); placed.push(r); cells(b, (k) => { if (!grid.has(k)) grid.set(k, []); grid.get(k).push(r); }); };
       const boxAt = (c, x, y) => ({ x0: x - c.w / 2, y0: y - c.h / 2, x1: x + c.w / 2, y1: y + c.h / 2 });
       // 1. Inside, at the pole, the larger areas first.
@@ -109,17 +113,23 @@
         // Out of the area the block stands in a box (viz/plan-symbols drawBlock framed) with room around it, and its leader line is
         // long enough to be seen (LEADER_MIN), so that it is read as pointing at its area, not as lying in the one beneath it.
         const boxed = { w: c.w + 2 * symbols.FRAME_PAD, h: c.h + 2 * symbols.FRAME_PAD };
-        for (let r = LEADER_MIN; !done && r <= Math.max(maxDist, LEADER_MIN); r += 8) {
-          for (const a of DIRS) {
-            const ux = Math.cos(a); const uy = -Math.sin(a);
-            // The box's nearest corner or side r from the pole, also on a diagonal, so that the leader line is at least r long.
-            const sx = Math.abs(ux) < 1e-9 ? 0 : Math.sign(ux); const sy = Math.abs(uy) < 1e-9 ? 0 : Math.sign(uy);
-            const b = boxAt(boxed, c.anchor[0] + ux * r + sx * boxed.w / 2, c.anchor[1] + uy * r + sy * boxed.h / 2);
-            if (!free(b)) continue;
-            const nx = Math.max(b.x0, Math.min(c.anchor[0], b.x1)); const ny = Math.max(b.y0, Math.min(c.anchor[1], b.y1));
-            put(c, b, [[c.anchor[0], c.anchor[1]], [nx, ny]]);
-            done = true; break;
+        // First a clear place: over no other block and with a line that crosses none, however far within maxDist; only then the
+        // overlap allowed between blocks, and last also over another box.
+        for (const [t, boxes, clear] of [[0, 0, true], [tol, 0, false], [tol, tol, false]]) {
+          for (let r = LEADER_MIN; !done && r <= Math.max(maxDist, LEADER_MIN); r += 8) {
+            for (const a of DIRS) {
+              const ux = Math.cos(a); const uy = -Math.sin(a);
+              // The box's nearest corner or side r from the pole, also on a diagonal, so that the leader line is at least r long.
+              const sx = Math.abs(ux) < 1e-9 ? 0 : Math.sign(ux); const sy = Math.abs(uy) < 1e-9 ? 0 : Math.sign(uy);
+              const b = boxAt(boxed, c.anchor[0] + ux * r + sx * boxed.w / 2, c.anchor[1] + uy * r + sy * boxed.h / 2);
+              if (!free(b, t, boxes)) continue;
+              const nx = Math.max(b.x0, Math.min(c.anchor[0], b.x1)); const ny = Math.max(b.y0, Math.min(c.anchor[1], b.y1));
+              if (clear && crosses(c.anchor, [nx, ny])) continue;
+              put(c, b, [[c.anchor[0], c.anchor[1]], [nx, ny]]);
+              done = true; break;
+            }
           }
+          if (done) break;
         }
         if (!done) return { ok: false, reason: 'room', placed: [], inside, leaders: placed.length - inside };
       }

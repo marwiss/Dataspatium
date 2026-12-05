@@ -116,7 +116,7 @@ höjden i en romb. Index skrivs nedsänkta (e₁, GATA₁). En detaljplan är ju
 syns i kartan eller inga. Appen försöker först placera varje beteckning inuti sin yta. Går det inte flyttas den en bit utanför med en
 hänvisningslinje till ytan, och lite överlappning tolereras så länge texten går att läsa. En beteckning utanför sin yta står i en
 ruta, och hänvisningslinjen slutar i en punkt inne i ytan, som på en analog plankarta; så läses till exempel u₁ vid ett smalt
-markreservat som att den pekar på reservatet och inte gäller ytan den står på. Det gäller också kartbladet som PDF och SVG. Får någon beteckning inte plats visas inga,
+markreservat som att den pekar på reservatet och inte gäller ytan den står på. Rutan läggs där den inte täcker någon annan beteckning och linjen inte korsar någon, om det finns plats inom räckhåll; först annars tolereras lite överlappning. Det gäller också kartbladet som PDF och SVG. Får någon beteckning inte plats visas inga,
 och kartan säger *Zooma in för att se planens beteckningar*. En bestämmelse som gäller hela planområdet har ingen beteckning på
 kartan. En översiktsplans etiketter visas var för sig där de får plats. Beteckningarna behåller sin storlek på skärmen när du zoomar;
 **A−** och **A+** i raden under kartan (tangenterna < och >) gör dem ett steg mindre eller större, och storleken gäller sedan i
@@ -326,7 +326,9 @@ läses ur planerna i arbetsytan, vid modellens origo när kortet öppnas och vid
   reglerar. I övrigt prövar byggnadsnämnden om platsen är lämplig (2 och 8 kap. PBL).
 - **Ingen plan:** du har bekräftat att kommunen säger att platsen saknar både detaljplan och områdesbestämmelser. Byggnadsnämnden
   prövar då om platsen är lämplig. Översiktsplanen och kartlagren är underlag för den bedömningen, inte gränser.
-- **Okänt:** ingen plan i arbetsytan täcker platsen. Det betyder inte att platsen saknar plan, eftersom Lantmäteriets
+- **Okänt:** ingen gällande plan i arbetsytan täcker platsen. Täcker en plan som inte gäller platsen, ett planförslag på samråd eller
+  i granskning eller en upphävd plan, säger appen det och namnger planen med sin status; byggnaden prövas inte mot den. Att ingen
+  plan hittas betyder inte att platsen saknar plan, eftersom Lantmäteriets
   geodataplattform bara har de planer som kommunerna har levererat. *Sök hos Lantmäteriet* söker detaljplaner inom 25 m från
   platsen i den nationella geodataplattformen (med samtycke och en kostnadsfri nyckel från Geotorget) och listar dem med status och
   kommun; *Hämta planen* sparar en av dem med alla bestämmelser i arbetsytan, och prövningsgrunden läses om. *Hämta planer* öppnar
@@ -563,7 +565,8 @@ Varje ändring är ett steg i datamängdens logg och ångras med *Ångra* i redi
 
 Ett användningsområde kan ha flera användningar, till exempel bostäder och vård. Enligt Boverkets allmänna råd till BFS 2020:6
 (2.5) visas en sådan kombination på plankartan med användningarnas beteckningar tillsammans, till exempel **BD**, och området
-färgas med en av användningarnas färger; appen tar den första användningens. Varje användning är en egen bestämmelse med egen
+färgas med en av användningarnas färger; appen tar färgen för den användning som beteckningen nämner först (B i BD), också när
+den lades till sist. Varje användning är en egen bestämmelse med egen
 beteckning, formulering, motiv, värden, giltighetstid och vertikal avgränsning; kombinationen är ingen ny bestämmelse. Utan en
 bestämmelse om fördelningen får området användas för vilken som helst av användningarna eller en blandning av dem. Fördelningen
 regleras med egenskapsbestämmelser, till exempel *Byggnaders användning* (BFS 2020:5 7 kap. 11 §), som läggs på området som vanligt.

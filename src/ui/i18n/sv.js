@@ -9359,6 +9359,7 @@
     'planbasis.okand.none': 'Arbetsytan har ingen detaljplan och inga områdesbestämmelser.',
     'planbasis.okand.outside': 'Ingen av arbetsytans {n} planer täcker platsen.',
     'planbasis.okand.outside.one': 'Arbetsytans plan täcker inte platsen.',
+    'planbasis.okand.gone': 'Ingen gällande plan täcker platsen. Arbetsytans plan här gäller inte: {list}. Ett planförslag på samråd eller i granskning är inte bindande, och en upphävd eller ersatt plan gäller inte längre, så byggnaden prövas inte mot dem.',
     'planbasis.okand.help': 'Att ingen plan hittas betyder inte att platsen saknar plan: Lantmäteriets plattform har bara de planer som kommunerna har levererat. Hämta kommunens planer, eller fråga kommunen.',
     'planbasis.gone': 'Här finns också planer som inte gäller: {list}.',
     'planbasis.overview': 'Översiktsplanen, som är vägledande: {list}.',

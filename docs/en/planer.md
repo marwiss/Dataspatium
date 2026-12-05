@@ -120,7 +120,7 @@ under it and the height in a rhombus. Indices are written below the line (e₁, 
 every designation in view is shown or none. The app first tries to place each designation inside its area. If it does not fit, it is
 moved a short way out with a leader line to the area, and a little overlap is tolerated as long as the text can be read. A
 designation outside its area stands in a box, and the leader line ends in a dot inside the area, as on a paper plan map; so u₁ by a
-narrow land reservation is read as pointing at the reservation, not as holding in the area it stands on. The same goes for the
+narrow land reservation is read as pointing at the reservation, not as holding in the area it stands on. The box is put where it covers no other designation and its line crosses none, if there is room within reach; only otherwise is a little overlap tolerated. The same goes for the
 sheet as PDF and SVG. If any
 designation does not fit, none is shown, and the map says *Zoom in to see the plan's designations*. A provision that holds in the
 whole plan area has no designation on the map. A comprehensive plan's labels show one by one where they fit. The designations
@@ -332,7 +332,9 @@ a check. Nothing is fetched.
 - **No plan:** you have confirmed that the municipality says the place has neither a detailed plan nor area regulations. The
   building committee then decides whether the place is suitable. The comprehensive plan and the map layers are a basis for that
   judgement, not limits.
-- **Unknown:** no plan in the workspace covers the place. This does not mean that the place has no plan, since Lantmäteriet's
+- **Unknown:** no plan in force in the workspace covers the place. When a plan that does not apply covers it, a plan proposal out
+  for consultation or review or a repealed plan, the app says so and names the plan with its status; the building is not checked
+  against it. That no plan is found does not mean that the place has no plan, since Lantmäteriet's
   geodata platform has only the plans the municipalities have delivered. *Search at Lantmäteriet* searches detailed plans within
   25 m of the place in the national geodata platform (with consent and a free key from Geotorget) and lists them with status and
   municipality; *Fetch the plan* keeps one of them with all its provisions in the workspace, and the basis is read again. *Fetch
@@ -574,7 +576,8 @@ Every change is a step in the dataset's log and is undone with *Undo* in the edi
 
 A use area can have several uses, for example housing and care. Per Boverket's general advice to BFS 2020:6 (2.5) such a
 combination is shown on the plan map with the uses' designations together, for example **BD**, and the area is coloured with one
-of the uses' colours; the app takes the first use's. Each use is a provision of its own with its own designation, wording,
+of the uses' colours; the app takes the colour of the use that the designation names first (B in BD), also when it was added
+last. Each use is a provision of its own with its own designation, wording,
 motive, values, validity and vertical delimitation; the combination is no new provision. Without a provision on how they are
 distributed, the area may be used for any of the uses or a mix of them. The distribution is regulated with property provisions,
 for example *Byggnaders användning* (BFS 2020:5 ch. 7 § 11), put on the area as usual.

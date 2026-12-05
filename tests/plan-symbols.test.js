@@ -231,6 +231,24 @@
     const some = labels.place(two(l.w * 0.8), { w: 400, h: 400 });
     assert.ok(some.ok && some.placed.length === 2, 'two blocks overlapping by a fifth both show');
     assert.equal(labels.TOL, 0.35, 'the overlap allowed (F163 b)');
+    // A block in a box on a leader line covers what lies under it, so it goes where it covers no other block when there is room,
+    // even where the first place tried would overlap one by less than allowed (2026-12-05: E over R₁).
+    const lu = symbols.layout({ rows: ['u₁'] }); const lb = symbols.layout({ big: 'B' });
+    const uw = lu.w + 2 + 2 * symbols.FRAME_PAD; const uh = lu.h + 2 + 2 * symbols.FRAME_PAD; const bw = lb.w + 2; const bh = lb.h + 2;
+    const d = Math.SQRT1_2 * 14; const first = { x0: 99 + d, y1: 150 - d }; first.x1 = first.x0 + uw; first.y0 = first.y1 - uh;
+    const ox = 0.2 * Math.min(uw * uh, bw * bh) / Math.min(uh, bh);
+    const bAt = [first.x1 + bw / 2 - ox, (first.y0 + first.y1) / 2];
+    const rect = (x0, y0, x1, y1) => [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]];
+    const pair = labels.place([
+      { id: 'b', block: { big: 'B' }, px: rect(100, 0, 300, 300), anchor: bAt, area: 60000 },
+      { id: 'u', block: { rows: ['u₁'] }, px: rect(98, 0, 100, 300), anchor: [99, 150], area: 600 },
+    ], { w: 300, h: 300 });
+    const pb = pair.placed.find((p) => p.c.id === 'b'); const pu = pair.placed.find((p) => p.c.id === 'u');
+    assert.ok(pair.ok && pb && !pb.leader && pu && pu.leader, 'B at its pole, u₁ on a leader line: ' + pair.reason);
+    const over = Math.max(0, Math.min(pu.x1, pb.x1) - Math.max(pu.x0, pb.x0)) * Math.max(0, Math.min(pu.y1, pb.y1) - Math.max(pu.y0, pb.y0));
+    assert.equal(over, 0, 'the box covers no part of B: ' + JSON.stringify([pu.x0, pu.y0, pu.x1, pu.y1, pb.x0, pb.y0, pb.x1, pb.y1]));
+    const [la, lz] = pu.leader;
+    assert.ok(!labels.segmentHitsBox(la[0], la[1], lz[0], lz[1], pb.x0, pb.y0, pb.x1, pb.y1), 'and its leader line does not cross B');
     symbols.setTextScale(keptScale);
   });
 

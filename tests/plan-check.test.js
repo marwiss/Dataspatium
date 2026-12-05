@@ -254,6 +254,35 @@
     return 'ok';
   }, 60000);
 
+  test('plan basis: a plan proposal that holds the place is named as not applying, not as a plan that misses the place', async (assert) => {
+    const datasets = D.require('data/datasets');
+    const dsFiles = D.require('data/dataset-files');
+    const plan = D.require('data/plan');
+    const t = D.require('ui/i18n').t;
+    const made = [];
+    const meta = await D.require('io/import').run(D.require('tests/fixtures/ifc').ifcFile({ walls: 1 }), { format: 'model' }, null, 'Vid förslaget');
+    made.push(meta.id);
+    const mount = document.createElement('div'); document.body.appendChild(mount);
+    try {
+      const rows = ROWS().map((o) => plan.DP_COLUMNS.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : null) : o[c.name])));
+      const p = await dsFiles.createDataset({ name: 'Förslaget', kind: 'plan', columns: plan.DP_COLUMNS, rows, meta: { plan: { slag: 'detaljplan', namn: 'Förslaget', status: 'Samråd', crs: 'EPSG:3006' } } });
+      made.push(p.id);
+      const list = [Object.assign({ kind: 'plan', name: 'Förslaget' }, p)];
+      const view = D.require('ui/kinds/plan-basis-view').create({ modelId: meta.id, datasets: () => list });
+      mount.appendChild(view.el);
+      await view.update({ e: E0 + 20, n: N0 + 20 }, 'origin');
+      assert.equal(view.el.querySelector('[data-plan-basis-is]').getAttribute('data-plan-basis-is'), 'okand', 'a proposal is no basis');
+      const why = view.el.querySelector('[data-plan-basis-why]');
+      assert.equal(why && why.getAttribute('data-plan-basis-why'), 'gone');
+      assert.ok(why.textContent.includes('Förslaget (Samråd)'), why.textContent);
+      assert.ok(!view.el.textContent.includes(t('planbasis.okand.outside.one')) && !view.el.querySelector('[data-plan-basis-gone]'), 'not said to miss the place, and named once');
+    } finally {
+      mount.remove();
+      for (const id of made) await datasets.remove(id).catch(() => {});
+    }
+    return 'ok';
+  }, 60000);
+
   test('plan basis: Sök hos Lantmäteriet searches the NGP API in a box around the place, lists the plans and fetches one, after which the basis is read again (P1 a2)', async (assert) => {
     const datasets = D.require('data/datasets');
     const dsFiles = D.require('data/dataset-files');

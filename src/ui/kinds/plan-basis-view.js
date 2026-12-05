@@ -84,6 +84,8 @@
         await refresh();
       }
 
+      /** The plans holding the place that do not apply, each with its status. */
+      const goneList = (r) => r.gone.map((p) => `${p.namn || p.name} (${p.status})`).join(', ');
       /** A plan as one line: its name and designation, status, date and source. */
       function planLine(p) {
         const name = [p.namn || p.name, p.beteckning && p.beteckning !== p.namn ? `(${p.beteckning})` : ''].filter(Boolean).join(' ');
@@ -106,7 +108,9 @@
           parts.push(h('p', { class: 'dm-help dm-small', text: t('planbasis.ingen.help', { date: r.confirmed.date }) }),
             h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('planbasis.withdraw'), size: 'sm', variant: 'ghost', title: t('planbasis.withdraw.tip'), 'data-plan-basis-withdraw': '', onClick: () => confirm(false) })));
         } else {
-          parts.push(h('p', { class: 'dm-help dm-small', text: (r.held ? t('planbasis.okand.outside', { n: r.held }) : t('planbasis.okand.none')) + ' ' + t('planbasis.okand.help') }),
+          // A plan that holds the place but does not apply (a proposal, or repealed) is named here, not taken for one that misses it.
+          const why = r.gone.length ? t('planbasis.okand.gone', { list: goneList(r) }) : (r.held ? t('planbasis.okand.outside', { n: r.held }) : t('planbasis.okand.none')) + ' ' + t('planbasis.okand.help');
+          parts.push(h('p', { class: 'dm-help dm-small', 'data-plan-basis-why': r.gone.length ? 'gone' : 'outside', text: why }),
             h('div', { class: 'dm-row-wrap' },
               basic.button({ label: t('planbasis.search'), icon: 'search', size: 'sm', loading: s.searching, title: t('planbasis.search.tip'), 'data-plan-basis-search': '', onClick: () => search() }),
               options.onFetch ? basic.button({ label: t('planbasis.fetch'), icon: 'download', size: 'sm', variant: 'ghost', title: t('planbasis.fetch.tip'), 'data-plan-basis-fetch': '', onClick: () => options.onFetch && options.onFetch() }) : null,
@@ -121,7 +125,7 @@
             : h('p', { class: 'dm-help dm-small', 'data-plan-basis-found': '0', text: t('planbasis.found.none') }));
           if (f.more) parts.push(h('p', { class: 'dm-help dm-xs', text: t('planbasis.found.more', { n: f.plans.length }) }));
         }
-        if (r.gone.length) parts.push(h('p', { class: 'dm-help dm-xs', 'data-plan-basis-gone': String(r.gone.length), text: t('planbasis.gone', { list: r.gone.map((p) => `${p.namn || p.name} (${p.status})`).join(', ') }) }));
+        if (r.gone.length && r.basis !== 'okand') parts.push(h('p', { class: 'dm-help dm-xs', 'data-plan-basis-gone': String(r.gone.length), text: t('planbasis.gone', { list: goneList(r) }) }));
         if (r.overview.length) parts.push(h('p', { class: 'dm-help dm-xs', 'data-plan-basis-overview': String(r.overview.length), text: t('planbasis.overview', { list: r.overview.map((o) => [o.tema, o.namn || o.precisering].filter(Boolean).join(': ')).join('; ') }) }));
         replace(el, head, where, ...parts, s.error ? h('p', { class: 'dm-error dm-small', text: s.error }) : null);
       }

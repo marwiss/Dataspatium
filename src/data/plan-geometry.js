@@ -161,14 +161,21 @@
      */
     function combinedCode(rows, codeOf = (r) => subscript(r.beteckning)) {
       const seen = new Set(); let out = '';
-      const sorted = (rows || []).slice().sort((a, b) => codeOf(a).localeCompare(codeOf(b), 'sv', { numeric: true }));
-      for (const r of sorted) {
+      for (const r of inCodeOrder(rows, codeOf)) {
         const c = codeOf(r);
         if (!c || seen.has(c)) continue;
         seen.add(c);
         out += vertical(r) ? '(' + c + ')' : c;
       }
       return out;
+    }
+
+    /**
+     * A use area's uses in the order its designation names them (BD: B, then D); the first is the one whose colour fills the area
+     * (BFS 2020:6 allmänt råd 2.5). @param {any[]} rows @param {(row: any) => string} [codeOf]
+     */
+    function inCodeOrder(rows, codeOf = (r) => subscript(r.beteckning)) {
+      return (rows || []).slice().sort((a, b) => codeOf(a).localeCompare(codeOf(b), 'sv', { numeric: true }));
     }
 
     // ---- which uses a property provision applies to (BFS 2020:5 2 kap. 7 §) ------------------------------------------------
@@ -242,8 +249,8 @@
 
     /**
      * The plan's rows as areas in the map's grid: polygons (each part of a multipolygon an area), with their kind, pattern and
-     * designation. The uses on the same geometry are one area (`rows` all of them, `row` the first, whose colour fills it, and
-     * `code` their designations together, BFS 2020:6 allmänt råd 2.5). `project([lon, lat])` gives a point in the map's metric
+     * designation. The uses on the same geometry are one area (`rows` all of them, `row` the one its designation names first,
+     * whose colour fills it, and `code` their designations together, BFS 2020:6 allmänt råd 2.5), whatever order the rows have. `project([lon, lat])` gives a point in the map's metric
      * grid; points are rounded to the millimetre, so that neighbours that share a vertex in the file share it exactly here.
      * @param {any[]} rows the plan's rows (geometry in WGS 84 in `geometri`)
      * @param {(p: number[]) => number[]} project
@@ -267,6 +274,8 @@
         if (polys.length && kind) {
           const together = kind === 'use' ? byArea.get(row) || [row] : [row];
           if (together[0] !== row) continue;
+          // A use added later can come first in the designation (D, then B: BD), and then its colour fills the area.
+          const lead = kind === 'use' ? inCodeOrder(together, codeOf)[0] : row;
           const pattern = kind === 'prop' || kind === 'sec' ? patternOf(row, entry) : '';
           const code = kind === 'use' ? combinedCode(together, codeOf) : codeOf(row);
           const height = kind === 'prop' || kind === 'sec' ? heightOf(row) : '';
@@ -275,7 +284,7 @@
           else if ((kind === 'prop' || kind === 'sec') && (code || height) && !pattern) block = Object.assign(code ? { rows: [code] } : {}, height ? { height } : {});
           polys.forEach((rings, part) => {
             const r = rings.map(conv).filter((x) => x.length >= 4);
-            if (r.length) areas.push({ id: String(row.objektid || row._i), part, kind, row, rows: together, code, symbol: pattern, block, rings: r });
+            if (r.length) areas.push({ id: String(row.objektid || row._i), part, kind, row: lead, rows: together, code, symbol: pattern, block, rings: r });
           });
           continue;
         }

@@ -2426,6 +2426,7 @@
     'planbasis.okand.none': 'The workspace has no detailed plan and no area regulations.',
     'planbasis.okand.outside': 'None of the workspace\'s {n} plans covers the place.',
     'planbasis.okand.outside.one': 'The workspace\'s plan does not cover the place.',
+    'planbasis.okand.gone': 'No plan in force holds the place. The plan of the workspace here does not apply: {list}. A plan proposal out for consultation or review is not binding, and a repealed or replaced plan no longer applies, so the building is not checked against them.',
     'planbasis.okand.help': 'A plan not found does not mean that the place has none: Lantmäteriet\'s platform has only the plans the municipalities have delivered. Fetch the municipality\'s plans, or ask the municipality.',
     'planbasis.gone': 'Here are also plans that do not apply: {list}.',
     'planbasis.overview': 'The comprehensive plan, which guides: {list}.',
