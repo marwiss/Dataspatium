@@ -6130,6 +6130,8 @@
     'op.plan_area_set': 'Ändra område',
     'op.plan_area_geometry': 'Ändra områdets form',
     'op.plan_area_delete': 'Ta bort område',
+    'op.plan_area_add.rows': 'Områdets användningar (JSON, för Ångra)',
+    'op.plan_area_delete.area': 'Hela området med alla dess användningar (1), annars bara den här användningen',
     'op.plan_changeset': 'Ändringsset i planen',
     'op.plan_changeset.steps': 'Ändringar (JSON)',
     'op.plan_changeset.provenance': 'Proveniens',

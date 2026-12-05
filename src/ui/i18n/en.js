@@ -6108,6 +6108,8 @@
     'op.plan_area_set': 'Change an area',
     'op.plan_area_geometry': 'Change an area\'s shape',
     'op.plan_area_delete': 'Remove an area',
+    'op.plan_area_add.rows': 'The uses of the area (JSON, for Undo)',
+    'op.plan_area_delete.area': 'The whole area with all its uses (1), else this use alone',
     'op.plan_changeset': 'Change set in the plan',
     'op.plan_changeset.steps': 'Changes (JSON)',
     'op.plan_changeset.provenance': 'Provenance',

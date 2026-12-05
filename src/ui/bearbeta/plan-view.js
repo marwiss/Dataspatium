@@ -87,7 +87,7 @@
         let best = null;
         for (const [g, rows] of by) if (!best || rows.length > best.rows.length || (rows.length === best.rows.length && opSymbols.orderOf(g) < opSymbols.orderOf(best.g))) best = { g, rows };
         if (!best) return null;
-        return { id: best.g, label: opSymbols.groupLabel(best.g), order: opSymbols.orderOf(best.g), swatch: opSymbols.swatch(opSymbols.symbolOf(best.rows[0]), 24, 14) };
+        return { id: best.g, label: opSymbols.groupLabel(best.g), order: opSymbols.orderOf(best.g), swatch: opSymbols.swatch(opSymbols.shownSymbolOf(best.rows[0]), 24, 14) };
       }
       /** Sweden's orthophoto: read on the next drawing, because the person chose it (for the plan's extent, at most a square kilometre). */
       let orthoLoad = false;
@@ -132,7 +132,7 @@
         // The areas chosen before are the same objects in the rows read again.
         s.picked = s.picked.map((r) => s.byId.get(planLinks.key(r.objektid))).filter(Boolean);
         s.selected = s.picked[s.picked.length - 1] || null;
-        s.layers = planLayers.of(s.rows, { slag: s.slag, name: dataset.name });
+        s.layers = planLayers.of(s.rows, { slag: s.slag, name: dataset.name, shown: true });
         s.lineTypes = null;
         // The catalogue ships with the app: its symbols say which provisions are drawn as prickmark, korsmark or ringmark.
         if (s.slag === 'detaljplan' && !s.entries) { const cat = await catalog.load().catch(() => null); s.entries = cat ? cat.byId : null; }

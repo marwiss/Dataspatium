@@ -119,6 +119,8 @@
     await waitFor(() => view.handle && where.center.querySelector('.dm-plan-view[data-plan-layers-drawn]'), 10000, 'the plan map');
     return { view, where, close: () => { view.destroy(); where.host.remove(); } };
   }
+  /** A test of the plan view's paper colours, run in the light theme whatever the system's (the dark theme turns them, B-118). */
+  const inLight = (fn) => async (assert) => { const ui = D.require('ui/theme'); const kept = ui.get(); ui.set('light'); try { return await fn(assert); } finally { ui.set(kept); } };
   const switchesIn = (el) => Array.from(el.querySelectorAll('[data-layer-switch]'));
   /** The legend's entries (ui/bearbeta/op-legend) and the groups they stand in. */
   const legendKeys = (el) => Array.from(el.querySelectorAll('[data-op-legend] [data-op-entry]')).map((b) => b.getAttribute('data-op-entry'));
@@ -131,7 +133,7 @@
   const olh = D.require('tests/ol-helpers');
   const tab = (where, label) => /** @type {HTMLElement} */ (Array.from(where.center.querySelectorAll('[data-plan-tabs] [role="tab"]')).find((b) => b.textContent.trim() === label));
 
-  test('op view: layers per GeoPackage in the legend\'s order with distinct symbols; Visa alla, Dölj alla and Visa bara detta; the legend shows only what shows; remembered', async (assert) => {
+  test('op view: layers per GeoPackage in the legend\'s order with distinct symbols; Visa alla, Dölj alla and Visa bara detta; the legend shows only what shows; remembered', inLight(async (assert) => {
     const ds = await deliveredPlan('ÖP lagerprov');
     await withApp(async (shell, _root, asked) => {
       const { made, factory } = tiles();
@@ -198,7 +200,7 @@
       } finally { pv.close(); }
     });
     return 'ok';
-  }, 60000);
+  }), 60000);
 
   test('op view: the map and the plan description side by side, the ställningstaganden first and the whole plan at the top; one section marks its three areas and fits the map to them', async (assert) => {
     const ds = await deliveredPlan('ÖP ställningstaganden');

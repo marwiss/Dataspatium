@@ -108,7 +108,8 @@ planområdesgränsen döljer båda. Linjer med symboler, som *Utfart får inte f
 
 I mörkt tema vänds plankartan och teckenförklaringen: svart bläck blir vitt mot svart botten, och varje färg blir mörk i sin egen
 nyans, så att ljusgrönt blir mörkgrönt och ljusgult mörkgult. Bakgrundskartan OpenStreetMap mörkas på samma sätt, medan ortofoton
-och WMS-kartor visas som de är. QGIS-stilarna som följer med en export har alltid de ljusa färgerna.
+och WMS-kartor visas som de är. Det gäller planvyn i Bearbeta. En sparad karta i Visualisera, exporterna som SVG, PNG och PDF,
+publicerade sidor och QGIS-stilarna har alltid papperets ljusa färger.
 
 Beteckningarna står som på en analog plankarta. Användningen står stort mitt i ytan, med egenskapernas beteckningar i rader under och
 höjden i en romb. Index skrivs nedsänkta (e₁, GATA₁). En detaljplan är juridiskt bindande, så antingen visas alla beteckningar som
@@ -339,8 +340,8 @@ Symbolerna:
 Bär ett objekt ett färgnamn (kolumnen `farg`, med Planbestämmelsekatalogens färgnamn) ritas det i den färgen med sin kategoris
 mönster. Planer i en annan modell, med lager som `sammanhangande_bostadsbebyggelse`, `risk_klimat` eller `riksintresse`, får
 sina kategorier ur orden i lagrets namn, innehållstypen och ett fält `kategori`. Det som inte känns igen ritas som en streckad
-kontur under *Övrigt*. Plankartan är papper: symbolerna har samma färger i ljust och mörkt tema och vid utskrift, och över en
-bakgrundskarta görs fyllningarna halvgenomskinliga.
+kontur under *Övrigt*. Symbolerna har papperets färger vid utskrift och export och i ljust tema; i mörkt tema blir de mörka i sin nyans i planvyn,
+som för detaljplanen ovan. Över en bakgrundskarta görs fyllningarna halvgenomskinliga.
 
 #### Varför symbolerna ser ut så här
 

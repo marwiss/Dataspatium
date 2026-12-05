@@ -185,17 +185,11 @@
      * The symbol of a row as its legend entry: {key, group, label, mark, fill, stroke, width, dash, hatch, hatchColor, shape,
      * edgeOnly}. `mark` is polygon, line or point (from the row's geometry when not given). A land use is filled with its colour,
      * hatched when new or changed; the other groups are hatched or dashed overlays in their colour; a colour name the row carries
-     * (`farg`) goes first. @param {any} row @param {string} [mark] @returns {OpSymbol}
+     * (`farg`) goes first. These are the paper's colours, which the saved maps, the exports, the published pages and the QGIS
+     * styles keep in every theme; the plan view on screen draws `shownSymbolOf`. @param {any} row @param {string} [mark]
+     * @returns {OpSymbol}
      */
     function symbolOf(row, mark) {
-      const sym = paperSymbolOf(row, mark);
-      if (!theme.isDark()) return sym;
-      // The dark theme (B-118): every colour dark in its own hue, the black boundary white; the key keeps the two apart.
-      const c = (v) => (v ? theme.darkColour(v) : v);
-      return Object.assign({}, sym, { key: sym.key + '|dark', fill: c(sym.fill), stroke: c(sym.stroke), hatchColor: c(sym.hatchColor) });
-    }
-    /** The symbol as on paper (symbolOf in the light theme). @param {any} row @param {string} [mark] @returns {OpSymbol} */
-    function paperSymbolOf(row, mark) {
       const m = mark || markOf(row);
       const group = groupOf(row);
       const own = catalog.colorFor(row && row.farg);
@@ -353,17 +347,31 @@
       return out;
     }
 
+    /**
+     * The symbol as the plan view shows it on screen: in the dark theme (B-118) every colour dark in its own hue and the black
+     * boundary white; the key stays the category's, so that a cache of drawn styles also keys on `theme.isDark()`.
+     * @param {any} row @param {string} [mark] @returns {OpSymbol}
+     */
+    function shownSymbolOf(row, mark) {
+      const sym = symbolOf(row, mark);
+      if (!theme.isDark()) return sym;
+      const c = (v) => (v ? theme.darkColour(v) : v);
+      return Object.assign({}, sym, { fill: c(sym.fill), stroke: c(sym.stroke), hatchColor: c(sym.hatchColor) });
+    }
+
     // ---- the legend --------------------------------------------------------------------------------------------------------
     /**
      * The legend of rows: their groups in the order of BFS 2024:2, each with an entry per symbol (land uses in USE_ORDER, new or
-     * changed after the use, the rest by name), with the rows each stands for. @param {any[]} rows
+     * changed after the use, the rest by name), with the rows each stands for, in the paper's colours or, with `shown`, as the
+     * plan view shows them (`shownSymbolOf`). @param {any[]} rows @param {{shown?: boolean}} [opt]
      * @returns {Array<{id: string, label: string, law: string, entries: Array<{key: string, label: string, sym: OpSymbol, rows: any[]}>}>}
      */
-    function legend(rows) {
+    function legend(rows, opt = {}) {
       const byGroup = new Map();
+      const of = opt.shown ? shownSymbolOf : symbolOf;
       for (const r of rows || []) {
         if (!r) continue;
-        const sym = symbolOf(r);
+        const sym = of(r);
         let g = byGroup.get(sym.group);
         if (!g) { g = new Map(); byGroup.set(sym.group, g); }
         let e = g.get(sym.key);
@@ -412,6 +420,6 @@
       if (shape === 'diamond') return `<polygon points="${n(x)},${n(y - r * 1.1)} ${n(x + r * 1.1)},${n(y)} ${n(x)},${n(y + r * 1.1)} ${n(x - r * 1.1)},${n(y)}" ${attrs}/>`;
       return `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" ${attrs}/>`;
     }
-    return { GROUPS, USE_ORDER, THEME, TILE, POINT_R, groupOf, groupLabel, useOf, isPlanned, symbolOf, markOf, pattern, drawTile, svgPattern, shapePath, svgShape, paint, swatch, olStyles, legend, rankOf, orderOf, darken, fillOpacity };
+    return { GROUPS, USE_ORDER, THEME, TILE, POINT_R, groupOf, groupLabel, useOf, isPlanned, symbolOf, shownSymbolOf, markOf, pattern, drawTile, svgPattern, shapePath, svgShape, paint, swatch, olStyles, legend, rankOf, orderOf, darken, fillOpacity };
   });
 })();

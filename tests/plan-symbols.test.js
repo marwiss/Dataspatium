@@ -333,9 +333,16 @@
       assert.equal(symbols.ink(), '#ffffff', 'the ink is white');
       assert.equal(symbols.paper(), '#000000', 'on black paper');
       assert.equal(theme.mapColour('#cdeac0'), theme.darkColour('#cdeac0'), 'the map colours are the dark ones');
-      const darkUse = op.symbolOf({ tema: 'markochvattenanvandning', innehallstyp: 'bostäder' }, 'polygon');
-      assert.equal(darkUse.fill, theme.darkColour(paperUse.fill), "a comprehensive plan's land use is dark in its hue");
-      assert.ok(darkUse.key !== paperUse.key, 'and kept apart from the light one');
+      const darkUse = op.shownSymbolOf({ tema: 'markochvattenanvandning', innehallstyp: 'bostäder' }, 'polygon');
+      assert.equal(darkUse.fill, theme.darkColour(paperUse.fill), "a comprehensive plan's land use is dark in its hue on screen");
+      assert.equal(darkUse.key, paperUse.key, 'the same category, so that a hidden one stays hidden');
+      // The saved maps, the exports, the published pages and the QGIS styles keep the paper's colours in every theme.
+      assert.equal(op.symbolOf({ tema: 'markochvattenanvandning', innehallstyp: 'bostäder' }, 'polygon').fill, paperUse.fill, 'on paper as before');
+      const layers = D.require('ui/bearbeta/plan-layers');
+      const dpRow = { objekttyp: 'anvandning', beteckning: 'B', farg: '' };
+      const fillOf = D.require('data/plan').fillOf(dpRow);
+      assert.equal(layers.dpSymbol('anvandning', true).byRow(dpRow), theme.darkColour(fillOf), 'the layer of the plan view dark');
+      assert.equal(layers.dpSymbol('anvandning').byRow(dpRow), fillOf, 'an overlay in Visualisera on paper');
       const sw = symbols.useSwatch('#cdeac0', 'B');
       const px = sw.getContext('2d').getImageData(3, 3, 1, 1).data;
       const want = parseInt(theme.darkColour('#cdeac0').slice(1), 16);

@@ -71,7 +71,7 @@
         const active = /** @type {any} */ (document.activeElement);
         const focused = active && el.contains(active) ? (active.closest('[data-op-eye]') ? ['data-op-eye', active.closest('[data-op-eye]').getAttribute('data-op-eye')] : active.closest('[data-op-entry]') ? ['data-op-entry', active.closest('[data-op-entry]').getAttribute('data-op-entry')] : null) : null;
         const shown = (o.rows || []).filter((r) => r && r.geometri && !hiddenLayers.has(o.layerOf(r)));
-        groups = opSymbols.legend(shown);
+        groups = opSymbols.legend(shown, { shown: true });
         el.setAttribute('data-op-legend', String(groups.reduce((n, g) => n + g.entries.length, 0)));
         if (!groups.length) { replace(body, h('p', { class: 'dm-help dm-small', text: t('layers.legend.none') })); return; }
         const marked = now.picked.size;

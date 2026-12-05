@@ -49,16 +49,17 @@
      * map and the legend draw each row in its own), with its swatch painted as the map paints it.
      * @param {any[]} rows @param {string} mark
      */
-    function opLayerSymbol(rows, mark) {
+    function opLayerSymbol(rows, mark, shown) {
       const count = new Map();
       let best = null;
+      const of = shown ? opSymbols.shownSymbolOf : opSymbols.symbolOf;
       for (const r of rows) {
-        const sym = opSymbols.symbolOf(r, mark);
+        const sym = of(r, mark);
         const n = (count.get(sym.key) || 0) + 1;
         count.set(sym.key, n);
         if (!best || n > best.n) best = { sym, n };
       }
-      const sym = best ? best.sym : opSymbols.symbolOf({ tema: 'annan' }, mark);
+      const sym = best ? best.sym : of({ tema: 'annan' }, mark);
       return { sym, symbol: { mark, color: sym.stroke, fill: sym.fill, fillOpacity: sym.fill ? 1 : 0, weight: sym.width, dash: sym.dash ? sym.dash.join(' ') : null, shape: sym.shape, edgeOnly: sym.edgeOnly } };
     }
     /** OpenLayers' styles of a comprehensive plan's rows drawn over another map, by symbol and pixel ratio. */
@@ -70,14 +71,16 @@
      * over another map; the drawing order by the symbol's group, land use lowest (ui/viz/layer-list's `rowStyle`).
      * @param {any} ol @param {any} row @param {any} feature
      */
-    function opRowStyle(ol, row, feature) {
+    function opRowStyle(ol, row, feature, shown) {
       const g = feature.getGeometry(); const tp = g ? g.getType() : '';
       const mark = /Point/.test(tp) ? 'point' : /Line/.test(tp) ? 'line' : 'polygon';
       let kept = opSyms.get(row);
       if (!kept) { kept = {}; opSyms.set(row, kept); }
-      const sym = kept[mark] || (kept[mark] = opSymbols.symbolOf(row, mark));
+      const dark = !!shown && theme.isDark();
+      const k = mark + (dark ? '|dark' : '');
+      const sym = kept[k] || (kept[k] = dark ? opSymbols.shownSymbolOf(row, mark) : opSymbols.symbolOf(row, mark));
       const ratio = Math.min(3, globalThis.devicePixelRatio || 1);
-      const key = sym.key + '|' + ratio;
+      const key = sym.key + '|' + ratio + '|' + dark;
       if (!opStyles.has(key)) {
         patternCtx = patternCtx || document.createElement('canvas').getContext('2d');
         const rank = (opSymbols.GROUPS.find((x) => x.id === sym.group) || { rank: 2 }).rank;
@@ -89,11 +92,12 @@
     }
     /**
      * A detailed plan's object type drawn as on the plan map: uses filled with Boverket's colours, the rest as outlines, strokes
-     * at full opacity and points in their stroke's colour (`planMap`), as the plan map was drawn before the layer list.
-     * @param {string} key the object type
+     * at full opacity and points in their stroke's colour (`planMap`), as the plan map was drawn before the layer list; dark in
+     * their hue in the plan view in the dark theme (`shown`, B-118), on paper elsewhere.
+     * @param {string} key the object type @param {boolean} [shown]
      */
-    function dpSymbol(key) {
-      if (key === 'anvandning') return { mark: 'polygon', color: '#4a4f57', weight: 1, fill: null, fillOpacity: 0.6, planMap: true, byRow: (row) => theme.mapColour(plan.fillOf(row) || '#dadde1') };
+    function dpSymbol(key, shown) {
+      if (key === 'anvandning') return { mark: 'polygon', color: '#4a4f57', weight: 1, fill: null, fillOpacity: 0.6, planMap: true, byRow: (row) => { const c = plan.fillOf(row) || '#dadde1'; return shown ? theme.mapColour(c) : c; } };
       const o = OUTLINE_STYLES[key] || OUTLINE_STYLES.annan;
       return { color: o.color, weight: o.weight, dash: o.dashArray, fill: null, fillOpacity: o.fillOpacity, planMap: true };
     }
@@ -141,7 +145,7 @@
      * The plan's layers in drawing and list order, each with its rows (which carry `_i`, their place in `rows`), its count, its
      * mark and its symbol, with Boverket's colours wherever the rows have them.
      * @param {any[]} rows the plan's rows
-     * @param {{slag: string, name: string}} options
+     * @param {{slag: string, name: string, shown?: boolean}} options shown: the plan view's own list, in the colours it shows
      * @returns {any[]} the layers (ui/viz/layer-list's LayerInfo)
      */
     function of(rows, options) {
@@ -159,14 +163,14 @@
         const keys = plan.OBJECT_TYPES.filter((k) => byKey.has(k)).concat(Array.from(byKey.keys()).filter((k) => !plan.OBJECT_TYPES.includes(k)));
         layers = keys.map((k) => {
           const l = byKey.get(k);
-          return { key: k, group: '', groupLabel: options.name, label: i18n.has('plan.type.' + k) ? t('plan.type.' + k) : k, count: l.rows.length, mark: layerList.markOfRows(l.rows, geometryOf), rows: l.rows, symbol: dpSymbol(k) };
+          return { key: k, group: '', groupLabel: options.name, label: i18n.has('plan.type.' + k) ? t('plan.type.' + k) : k, count: l.rows.length, mark: layerList.markOfRows(l.rows, geometryOf), rows: l.rows, symbol: dpSymbol(k, options.shown) };
         });
       } else {
         layers = Array.from(byKey.values()).map((l) => {
           const tema = l.fil !== null ? themeOf(l.rows, l.lager) : l.key;
           const mark = layerList.markOfRows(l.rows, geometryOf);
-          const own = opLayerSymbol(l.rows, mark);
-          return { key: l.key, group: l.fil !== null ? l.fil : '', groupLabel: l.fil !== null && l.fil ? fileName(l.fil) : options.name, label: (tema && themeLabel(tema)) || l.lager || l.key, title: l.lager || '', count: l.rows.length, mark, rows: l.rows, tema, opGroup: own.sym.group, rowStyle: opRowStyle, symbol: own.symbol, swatch: () => opSymbols.swatch(own.sym, 24, 16) };
+          const own = opLayerSymbol(l.rows, mark, options.shown);
+          return { key: l.key, group: l.fil !== null ? l.fil : '', groupLabel: l.fil !== null && l.fil ? fileName(l.fil) : options.name, label: (tema && themeLabel(tema)) || l.lager || l.key, title: l.lager || '', count: l.rows.length, mark, rows: l.rows, tema, opGroup: own.sym.group, rowStyle: (ol, row, feature) => opRowStyle(ol, row, feature, options.shown), symbol: own.symbol, swatch: () => opSymbols.swatch(own.sym, 24, 16) };
         });
         // Two layers of one file with the same theme (a theme's areas, lines and points) say which they are.
         const twice = layers.filter((l) => layers.some((x) => x !== l && x.group === l.group && x.label === l.label));

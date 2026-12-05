@@ -132,7 +132,8 @@
       function opSymOf(row, type) {
         let m = opSyms.get(row);
         if (!m) { m = {}; opSyms.set(row, m); }
-        return m[type] || (m[type] = opSymbols.symbolOf(row, type));
+        const k = type + (theme.isDark() ? '|dark' : '');
+        return m[k] || (m[k] = opSymbols.shownSymbolOf(row, type));
       }
       /**
        * A comprehensive plan's feature in its symbol: land use lowest, the overlays above in the order of their groups, the plan's
@@ -142,7 +143,7 @@
         const row = f.get('row');
         const sym = opSymOf(row, geomType(f));
         const zz = opSymbols.rankOf(row) * 1000 + (layerIndex.get(f.get('layer')) || 0);
-        return cached(['op', sym.key, sym.hatch, ratio, state.basemapShown, zz].join('|'), () => {
+        return cached(['op', sym.key, sym.hatch, ratio, state.basemapShown, theme.isDark(), zz].join('|'), () => {
           const list = opSymbols.olStyles(ol, sym, { ctx: patternCtx, ratio, basemap: state.basemapShown }).map((st) => withZ(zz, st));
           noted(list[0], sym.fill, sym.stroke);
           return list;

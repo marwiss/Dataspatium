@@ -59,7 +59,9 @@
   test('boot: build.js names the same version as the page, so groups load; another name would ask for a reload', async (assert) => {
     assert.ok(/^dataspatium-\d+\.\d+\.\d+-\d{8}-\d{4}$/.test(D.groups.build), 'the build: ' + D.groups.build);
     assert.equal(await D.groups.sameBuild(), true, 'build.js gives the same name');
-    assert.equal(D.build, D.groups.build, 'the name of the files is kept');
+    // Under a service worker the page never reads build.js: the worker's own change of version says it (controllerchange).
+    const controlled = !!(globalThis.navigator && navigator.serviceWorker && navigator.serviceWorker.controller);
+    if (!controlled) assert.equal(D.build, D.groups.build, 'the name of the files is kept');
     assert.equal(D.groups.updated, false);
     return D.groups.build;
   });

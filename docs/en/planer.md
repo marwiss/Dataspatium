@@ -112,8 +112,8 @@ with their circles.
 
 In the dark theme the plan map and its legend are turned over: black ink becomes white on a black ground, and every colour becomes
 dark in its own hue, so that light green becomes dark green and light yellow dark yellow. The OpenStreetMap background map is
-darkened the same way, while orthophotos and WMS maps are shown as they are. The QGIS styles that come with an export always have
-the light colours.
+darkened the same way, while orthophotos and WMS maps are shown as they are. This is the plan view in Bearbeta. A saved map in
+Visualisera, the exports as SVG, PNG and PDF, published pages and the QGIS styles always have the paper's light colours.
 
 The designations stand as on a paper plan map. The use stands large in the middle of the area, with the property designations in rows
 under it and the height in a rhombus. Indices are written below the line (e₁, GATA₁). A detailed plan is legally binding, so either
@@ -347,8 +347,9 @@ The symbols:
 An object that carries a colour name (the column `farg`, with the colour names of Planbestämmelsekatalogen) is drawn in that
 colour with its category's pattern. Plans in another model, with layers such as `sammanhangande_bostadsbebyggelse`, `risk_klimat`
 or `riksintresse`, get their categories from the words of the layer's name, the content type and a field `kategori`. What is not
-recognised is drawn as a dashed outline under *Other*. The plan map is paper: the symbols keep their colours in the light and
-dark themes and when printed, and over a background map the fills are made semi-transparent.
+recognised is drawn as a dashed outline under *Other*. The symbols have the paper's colours when printed and
+exported and in the light theme; in the dark theme they become dark in their hue in the plan view, as for the detailed plan above.
+Over a background map the fills are made semi-transparent.
 
 #### Why the symbols look like this
 
