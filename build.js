@@ -4,4 +4,4 @@
 // service worker controls: another name means that the files were replaced since the page started (a folder updated or
 // unpacked over the old one), and the page asks for a reload instead of mixing the versions.
 'use strict';
-globalThis.Dataspatium.build = 'dataspatium-0.5.0-20261205-1326';
+globalThis.Dataspatium.build = 'dataspatium-0.5.0-20261205-1353';
