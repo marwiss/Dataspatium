@@ -35,6 +35,8 @@
     const VOLUME_OPACITY = 0.5;
     const PICKED_OPACITY = 0.78;
     const FILM_OPACITY = 0.14;
+    /** A use lying flat on a background map: as the plan map draws it over one (viz/ol-plan, B-124). */
+    const LAID_OPACITY = 0.6;
     const TURN = Math.PI / 12;
 
     const known = (v) => v !== null && v !== undefined && v !== '';
@@ -153,7 +155,7 @@
       const volumes = volumesOf(o.rows, grid.toLocal, o.entryOf);
       const keyByRow = new Map();
       for (const l of o.layers || []) for (const r of l.rows || []) keyByRow.set(r, l.key);
-      const info = { volumes: 0, flat: 0, absolute: 0, maxHeight: 0, ground: 'none', attribution: '', basemapDenied: false, basemapKey: '', basemapView: '' };
+      const info = { volumes: 0, flat: 0, absolute: 0, maxHeight: 0, ground: 'none', groundFilter: '', attribution: '', basemapDenied: false, basemapKey: '', basemapView: '' };
 
       let renderer;
       try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch (_e) { throw new Error(D.t('model.err.webgl')); }
@@ -184,8 +186,13 @@
 
       // ---- the areas ------------------------------------------------------------------------------------------------
       const colour = (c) => new THREE.Color().setStyle(c || tk.muted, THREE.SRGBColorSpace);
+      // An area in the plan map's colour (viz/theme.mapColour): Boverket's on a light theme, darkened on a dark one, as in 2D (B-124).
+      const areaColour = (c) => colour(c ? theme.mapColour(c) : c);
       const ink = tk.text;
       const withMap = !!(o.basemap && o.basemap.basemap && o.basemap.basemap !== 'none');
+      // The background map as the plan map shows it: a street map darkened with the theme, toned down when chosen for the person.
+      const mapFilter = withMap ? [o.basemap.basemap === 'osm' ? tk.planMapFilter : '', o.basemapTone ? tk.planMapTone : ''].filter((f) => f && f !== 'none').join(' ') : '';
+      info.groundFilter = mapFilter;
       // The ground gets a picture for a background map or for other datasets shown over the plan; the flat areas then let it through.
       const laid = withMap || !!o.groundLayers;
       const shapeOf = (rings) => {
@@ -207,12 +214,12 @@
         let geometry; let mat;
         if (solid) {
           geometry = new THREE.ExtrudeGeometry(shape, { depth: v.height, bevelEnabled: false });
-          mat = new THREE.MeshLambertMaterial({ color: colour(v.color), transparent: true, opacity: VOLUME_OPACITY, depthWrite: false, side: THREE.DoubleSide });
+          mat = new THREE.MeshLambertMaterial({ color: areaColour(v.color), transparent: true, opacity: VOLUME_OPACITY, depthWrite: false, side: THREE.DoubleSide });
           info.volumes++; info.maxHeight = Math.max(info.maxHeight, v.height);
         } else {
           geometry = new THREE.ShapeGeometry(shape);
           const film = v.kind !== 'use';
-          mat = new THREE.MeshBasicMaterial({ color: colour(film ? ink : v.color), transparent: film || laid, opacity: film ? FILM_OPACITY * (v.pattern ? 1.8 : 1) : 0.82, depthWrite: !film, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: film ? -2 : -1, polygonOffsetUnits: film ? -2 : -1 });
+          mat = new THREE.MeshBasicMaterial({ color: film ? colour(ink) : areaColour(v.color), transparent: film || laid, opacity: film ? FILM_OPACITY * (v.pattern ? 1.8 : 1) : LAID_OPACITY, depthWrite: !film, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: film ? -2 : -1, polygonOffsetUnits: film ? -2 : -1 });
           info.flat++;
           if (v.absolute !== null) info.absolute++;
         }
@@ -438,7 +445,7 @@
       // ---- the background map as the ground's picture, after the consent the plan map asks for ---------------------------------
       const ready = (async () => {
         if (!laid) return;
-        const picture = await groundPicture(withMap ? o : Object.assign({}, o, { basemap: null }), info, grid.toMerc(gx0, gy0), grid.toMerc(gx1, gy1), withMap ? '' : tk.grid).catch((err) => { D.log('plan-3d', err); return null; });
+        const picture = await groundPicture(withMap ? Object.assign({}, o, { basemapFilter: mapFilter }) : Object.assign({}, o, { basemap: null }), info, grid.toMerc(gx0, gy0), grid.toMerc(gx1, gy1), withMap ? tk.background : tk.grid).catch((err) => { D.log('plan-3d', err); return null; });
         if (destroyed) return;
         if (!picture) { if (withMap && info.ground === 'none' && !info.basemapDenied) info.ground = 'failed'; }
         else {
@@ -501,7 +508,7 @@
             it.mesh.geometry.dispose(); it.edges.geometry.dispose();
             it.mesh.geometry = new THREE.ExtrudeGeometry(shapeOf(it.v.rings), { depth, bevelEnabled: false });
             it.mat.dispose();
-            it.mat = new THREE.MeshLambertMaterial({ color: colour(it.v.color), transparent: true, opacity: VOLUME_OPACITY, depthWrite: false, side: THREE.DoubleSide });
+            it.mat = new THREE.MeshLambertMaterial({ color: areaColour(it.v.color), transparent: true, opacity: VOLUME_OPACITY, depthWrite: false, side: THREE.DoubleSide });
             it.mesh.material = it.mat; it.mesh.position.z = 0; it.mesh.renderOrder = 2;
             it.edges.geometry = new THREE.EdgesGeometry(it.mesh.geometry, 25); it.edges.position.z = 0.01;
             it.solid = true; it.v.height = depth; absolute++; info.volumes++; info.flat--;
@@ -554,7 +561,8 @@
      * layer (viz/ol.basemap: consent, tier and keys as on the map; tiles and WMS asked with CORS) and, for Sweden's orthophoto,
      * the picture `o.image` lays on it, and over them the layers `o.groundLayers` gives (the other datasets shown over the plan);
      * its canvases are put together once it has drawn. Null when nothing was drawn or the picture cannot be read back (a service
-     * without CORS). `info` gets the flags of viz/ol.basemap and the attribution.
+     * without CORS). `info` gets the flags of viz/ol.basemap and the attribution. `o.basemapFilter` is a CSS filter for the
+     * background map's own layer, as the plan map's CSS gives it (`--dm-plan-map-filter`, `--dm-plan-map-tone`); none on paper.
      * @param {any} o @param {any} info @param {number[]} sw @param {number[]} ne corners in Web Mercator metres
      * @param {string} [fill] the colour under everything, for a ground without a background map
      * @returns {Promise<HTMLCanvasElement|null>}
@@ -606,12 +614,14 @@
           const parent = /** @type {HTMLElement} */ (cv.parentNode);
           const op = (parent && parent.style.opacity) || cv.style.opacity;
           ctx.globalAlpha = op === '' || op === undefined ? 1 : Number(op);
+          const base = (parent && parent.classList && parent.classList.contains('dm-ol-basemap')) || cv.classList.contains('dm-ol-basemap');
+          ctx.filter = base && o.basemapFilter ? o.basemapFilter : 'none';
           const m = String(cv.style.transform || '').match(/^matrix\(([^(]*)\)$/);
           const k = m ? m[1].split(',').map(Number) : [1, 0, 0, 1, 0, 0];
           ctx.setTransform(k[0], k[1], k[2], k[3], k[4], k[5]);
           ctx.drawImage(cv, 0, 0);
         }
-        ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+        ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.filter = 'none';
         // A picture from a service without CORS cannot be read back: no texture, a plain ground.
         try { ctx.getImageData(0, 0, 1, 1); } catch (_e) { info.ground = 'cors'; return null; }
         info.attribution = Array.from(host.querySelectorAll('.ol-attribution li')).map((li) => li.textContent || '').filter(Boolean).join(' · ');

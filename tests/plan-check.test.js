@@ -217,6 +217,16 @@
     assert.equal(at(10, 10, Object.assign({}, confirmed, { e: E0 + 10, n: N0 + 10 })).basis, 'detaljplan', 'a plan of the workspace goes before a confirmation');
     assert.deepEqual([pb.basisAt({ e: E0, n: N0 }, []).basis, pb.basisAt({ e: E0, n: N0 }, []).held], ['okand', 0], 'no plans at all');
     assert.ok(pb.isRegulation({ typ: '', namn: 'Områdesbestämmelser för Provbyn' }) && !pb.isRegulation({ typ: 'Detaljplan', namn: 'Provplan' }), 'area regulations by their type or name');
+    // A proposal (F517 a): the basis where nothing in force holds the place, never before a plan in force; a repealed one never.
+    const draft = pb.planFrom({ id: 'dp2', name: 'Förslaget', plan: { slag: 'detaljplan', namn: 'Förslaget', status: 'Granskning' } }, full([{ objekttyp: 'planomrade', geometri: rect(0, 0, 500, 100) }]));
+    const withDraft = (x, y, c) => pb.basisAt({ e: E0 + x, n: N0 + y }, [old, dp, ob, op, draft], c);
+    const proposed = withDraft(400, 50, confirmed);
+    assert.deepEqual([proposed.basis, proposed.plans.map((x) => x.id), proposed.gone.length], ['forslag', ['dp2'], 0], 'the proposal is the basis, also before a confirmation of no plan');
+    const both = withDraft(10, 10);
+    assert.deepEqual([both.basis, both.plans.map((x) => x.id), both.gone.map((x) => x.id).sort()], ['detaljplan', ['dp1'], ['dp0', 'dp2']], 'a plan in force goes before the proposal');
+    assert.deepEqual([pb.notInForce('Samråd'), pb.notInForce('granskning'), pb.notInForce('Upphävd'), pb.notInForce('Ersatt'), pb.notInForce('Laga kraft'), pb.notInForce('')], ['forslag', 'forslag', 'upphord', 'upphord', '', '']);
+    const ended = pb.basisAt({ e: E0 + 50, n: N0 + 50 }, [old]);
+    assert.deepEqual([ended.basis, ended.gone.map((x) => x.id)], ['okand', ['dp0']], 'a repealed plan is never the basis');
     return 'ok';
   });
 
@@ -254,7 +264,7 @@
     return 'ok';
   }, 60000);
 
-  test('plan basis: a plan proposal that holds the place is named as not applying, not as a plan that misses the place', async (assert) => {
+  test('plan basis: a plan proposal that holds the place is the basis, said plainly not to have gained legal force (F517 a)', async (assert) => {
     const datasets = D.require('data/datasets');
     const dsFiles = D.require('data/dataset-files');
     const plan = D.require('data/plan');
@@ -271,11 +281,20 @@
       const view = D.require('ui/kinds/plan-basis-view').create({ modelId: meta.id, datasets: () => list });
       mount.appendChild(view.el);
       await view.update({ e: E0 + 20, n: N0 + 20 }, 'origin');
-      assert.equal(view.el.querySelector('[data-plan-basis-is]').getAttribute('data-plan-basis-is'), 'okand', 'a proposal is no basis');
-      const why = view.el.querySelector('[data-plan-basis-why]');
-      assert.equal(why && why.getAttribute('data-plan-basis-why'), 'gone');
-      assert.ok(why.textContent.includes('Förslaget (Samråd)'), why.textContent);
+      const badge = view.el.querySelector('[data-plan-basis-is]');
+      assert.deepEqual([badge.getAttribute('data-plan-basis-is'), badge.getAttribute('kind'), badge.textContent], ['forslag', 'warn', t('planbasis.forslag')], 'the proposal is the basis, with a warning');
+      assert.ok(view.el.querySelector('[data-plan-basis-proposal]').textContent === t('planbasis.forslag.help') && /laga kraft/.test(t('planbasis.forslag.help')), 'said plainly not to be in force');
+      assert.ok(view.el.querySelector(`[data-plan-basis-plan="${p.id}"]`).textContent.includes('Samråd'), 'the plan with its status');
       assert.ok(!view.el.textContent.includes(t('planbasis.okand.outside.one')) && !view.el.querySelector('[data-plan-basis-gone]'), 'not said to miss the place, and named once');
+      // The card Pröva mot detaljplanen chooses it and says so beside the choice.
+      await D.ensure(['kontrollera'], () => null);
+      const card = D.require('ui/kinds/plan-check-card').card({ ui: D.require('ui/basic'), store: { get: () => ({ datasets: list }), set: () => {} }, shell: { activate: () => {} } }, meta);
+      mount.appendChild(card);
+      const warned = card.querySelector('[data-plancheck-notinforce]');
+      assert.ok(warned && warned.getAttribute('data-plancheck-notinforce') === 'forslag' && warned.textContent.includes(t('plancheck.proposal', { status: 'Samråd' })), 'the card warns: ' + (warned ? warned.textContent : 'none'));
+      // Hämta ur planen writes it as a proposal on the IfcSite.
+      const steps = D.require('data/site-facts').stepsOf({ basis: 'forslag', plan: { namn: 'Förslaget', beteckning: 'F-1', slag: 'detaljplan', status: 'Samråd' }, limits: {} }, 'site-guid');
+      assert.equal(steps[0][1].description, t('planbasis.forslag.doc') + ' (Samråd)', 'the document reference says it is a proposal');
     } finally {
       mount.remove();
       for (const id of made) await datasets.remove(id).catch(() => {});

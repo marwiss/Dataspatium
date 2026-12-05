@@ -124,9 +124,9 @@ alla plankartor i webbläsaren. Större beteckningar får plats först när du z
 en bit utzoomad och de överlappar varandra något; blir det för trångt gör du dem mindre med **A−**. Är kartan alltför utzoomad
 döljs de fortfarande.
 
-Överst i mittfältet står planens namn med slag och status, och knapparna:
+Överst i mittfältet står flikarna *2D*, *3D* och *Tabell* för en detaljplan (se [Planen i 3D](#planen-i-3d)), och *Plan* och
+*Tabell* för en översiktsplan. Bredvid dem står planens namn med slag och status, och knapparna:
 
-- *Karta* och *3D*, för en detaljplan (se [Planen i 3D](#planen-i-3d));
 - *Spara som kartvy*, för Visualisera, dashboards och Publicera;
 - *Planbestämmelser*, som öppnar planens bestämmelser i egenskapspanelen;
 - *Redigera planen* (se [Redigera planen](#redigera-planen));
@@ -260,8 +260,8 @@ En översiktsplan exporteras som förut, som en karta med teckenförklaring.
 
 ### Planen i 3D
 
-En detaljplan kan också visas i 3D. Växeln *Karta* och *3D* överst i mittfältet byter mellan plankartan och 3D-vyn i samma
-yta. Varje användnings- och egenskapsområde står som en genomskinlig volym från marken upp till sin högsta tillåtna höjd, i
+En detaljplan kan också visas i 3D. Flikarna *2D* och *3D* överst i mittfältet byter mellan plankartan och 3D-vyn i samma
+yta, och *Tabell* visar planens objekt som tabell. Väljer du *3D* medan tabellen visas öppnas planen direkt i 3D. Varje användnings- och egenskapsområde står som en genomskinlig volym från marken upp till sin högsta tillåtna höjd, i
 färgen för den användning det ligger i. Höjden läses ur bestämmelsen: *Högsta nockhöjd*, *totalhöjd* eller *byggnadshöjd* i
 meter. Ett område utan höjd ligger platt på marken: en användning i Boverkets färg och ett egenskapsområde som en tunn hinna, så
 att det går att klicka på. Planområdet och administrativa bestämmelser ritas inte i 3D.
@@ -273,6 +273,9 @@ panorera, zooma, anpassa till hela planen, rotera kring den lodräta axeln, *Mar
 och *Avmarkera*. Dra med musen för att vrida och luta vyn, och scrolla för att zooma. Efter *Markera med rektangel* (B) ritar
 nästa drag en rektangel i stället för att vrida vyn, och alla områden som visas och som rektangeln rör väljs, med Skift läggs de
 till. Lagren som är avslagna under *Lager* visas inte heller i 3D.
+
+Färgerna är desamma som i plankartan. I mörkt läge får användningarna samma mörkare färger som i kartan, en gatukarta
+(OpenStreetMap) blir mörk på samma sätt och en bakgrundskarta som visas nedtonad är nedtonad också i 3D.
 
 Är en bakgrundskarta vald och godkänd läggs den på marken som en bild. Det är samma tjänst och samma adresser som plankartan
 använder, och inga nya anrop görs utan ditt samtycke. Sveriges ortofoto läses för planens utbredning. En tjänst som inte tillåter
@@ -339,10 +342,17 @@ läses ur planerna i arbetsytan, vid modellens origo när kortet öppnas och vid
   för prövningen tills du själv väljer en plan.
 - **Områdesbestämmelser:** områdesbestämmelser i arbetsytan täcker platsen, men ingen detaljplan gör det. De är bindande i det de
   reglerar. I övrigt prövar byggnadsnämnden om platsen är lämplig (2 och 8 kap. PBL).
+- **Planförslag – inte laga kraft:** ingen gällande plan täcker platsen, men ett förslag till detaljplan på samråd eller i
+  granskning gör det. Förslaget används då som en detaljplan: kortet väljer det, planen ritas under våningen och i 3D, och
+  *Hämta ur planen* tar dess gränsvärden. Så kan du se hur byggnaden skulle prövas om planen antogs som den är. Förslaget har
+  ändå **inte vunnit laga kraft** och är inte bindande: det kan ändras eller avslås före antagandet. Därför står det med en
+  varning överallt där det används: i prövningsgrunden, i kortet bredvid planvalet och över resultatet, under våningen och i 3D,
+  i *Redo för bygglov*, i dokumenthänvisningen som *Hämta ur planen* skriver i IFC-filen och i det AI:n får veta. En gällande plan
+  går alltid före ett förslag, och förslaget går före en bekräftelse av att platsen saknar plan.
 - **Ingen plan:** du har bekräftat att kommunen säger att platsen saknar både detaljplan och områdesbestämmelser. Byggnadsnämnden
   prövar då om platsen är lämplig. Översiktsplanen och kartlagren är underlag för den bedömningen, inte gränser.
-- **Okänt:** ingen gällande plan i arbetsytan täcker platsen. Täcker en plan som inte gäller platsen, ett planförslag på samråd eller
-  i granskning eller en upphävd plan, säger appen det och namnger planen med sin status; byggnaden prövas inte mot den. Att ingen
+- **Okänt:** ingen gällande plan och inget planförslag i arbetsytan täcker platsen. Täcker en upphävd eller ersatt plan platsen,
+  säger appen det och namnger planen med sin status; byggnaden prövas inte mot den. Att ingen
   plan hittas betyder inte att platsen saknar plan, eftersom Lantmäteriets
   geodataplattform bara har de planer som kommunerna har levererat. *Sök hos Lantmäteriet* söker detaljplaner inom 25 m från
   platsen i den nationella geodataplattformen (med samtycke och en kostnadsfri nyckel från Geotorget) och listar dem med status och
@@ -354,7 +364,8 @@ Bekräftelsen sparas med dagens datum i modellens datamängd och gäller inom 10
 bekräftelsen* tar bort den. En plan i arbetsytan som täcker platsen går alltid före en bekräftelse.
 
 Varje plan visas med namn och beteckning, status och datum (laga kraft, annars antagande), och med källan och dagen den kom till
-arbetsytan. Planer som är upphävda, ersatta eller ännu inte antagna (samråd, granskning) gäller inte. De nämns men väljs inte.
+arbetsytan. Planer som är upphävda eller ersatta gäller inte och väljs aldrig; ett förslag (samråd, granskning) väljs bara när
+ingen gällande plan täcker platsen. Väljer du själv en sådan plan i kortet varnar kortet för att den inte har laga kraft.
 Områdesbestämmelser känns igen på planens typ eller namn. Ett område i en översiktsplan som täcker platsen visas med tema och namn,
 som vägledning: översiktsplanen är inte bindande.
 

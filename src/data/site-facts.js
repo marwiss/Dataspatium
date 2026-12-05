@@ -105,7 +105,9 @@
       if (!siteId) return out;
       const p = facts.plan;
       if (p && (p.beteckning || p.namn || p.name)) {
-        out.push(['set_document', { ids: [siteId], name: p.namn || p.name || null, identification: p.beteckning || null, location: null, description: D.t('planbasis.' + p.slag) }]);
+        // A proposal is written as one, so that the file never reads as if it were the plan in force (F517 a).
+        const proposal = facts.basis === 'forslag' || planBasis.notInForce(p.status) === 'forslag';
+        out.push(['set_document', { ids: [siteId], name: p.namn || p.name || null, identification: p.beteckning || null, location: null, description: D.t(proposal ? 'planbasis.forslag.doc' : 'planbasis.' + p.slag) + (proposal && p.status ? ` (${p.status})` : '') }]);
       }
       const l = facts.limits || {};
       const props = [];

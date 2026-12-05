@@ -42,6 +42,8 @@
       let loose = null;
       /** The tabs drawn last, with the view they were drawn for. @type {{el: HTMLElement, own: string}|null} */
       let tabsShown = null;
+      /** A view's part (a plan's 2D or 3D) chosen in the tabs while the table was shown, for the view's next drawing (B-124). */
+      const pendingSub = {};
       /** Other datasets over the map shown (the map, a plan's map, kartlager): the list has a toggle Visa i kartan while one shows. */
       const overlays = mapOverlays.create(ctx, { onHost: () => renderList() });
       /**
@@ -107,6 +109,7 @@
             onTable: () => { closeLoose(); showTable = true; const d = current(); if (d) renderMain(d); },
             // The tabs for the view and the table in the view's head (F506 a), and the row marked in either.
             tabs: () => viewTabs(viewId),
+            subView: () => { const v = pendingSub[viewId] || null; delete pendingSub[viewId]; return v; },
             marked: (datasetId) => (marked && marked.datasetId === datasetId ? marked.rowid : null),
             onMark: (rowid) => markFromView(rowid),
             onActions: async () => { const d = current(); if (d) await dialogs.palette(dialogCtx(d, await services.datasets.columns(d.id))); },
@@ -244,19 +247,50 @@
         const ids = [kindOwn && kindOwn !== own ? kindOwn : null, own, 'table'].filter(Boolean);
         const label = (id) => (id === 'model' && ds.model && ds.model.format === 'dxf' ? t('bearbeta.tab.drawing') : t('bearbeta.tab.' + id));
         const tabs = /** @type {any} */ (h('dm-tabs', { class: 'dm-view-tabs', 'aria-label': t('bearbeta.tabs'), 'data-view-tabs': '' }));
-        tabs.tabs = ids.map((id) => ({ id, label: label(id), icon: id === 'table' ? 'table' : VIEW_ICONS[id], hint: t(id === 'table' ? 'bearbeta.view.table.hint' : 'bearbeta.view.' + id + '.hint') }));
-        tabs.active = showTable && !loose ? 'table' : own;
+        // A view with parts of its own (a detailed plan's 2D and 3D, B-124) gives a tab per part, `<view>:<part>`, in the view's place.
+        const list = [];
+        let activeTab = showTable && !loose ? 'table' : own;
+        for (const id of ids) {
+          const subs = id === 'table' ? null : subsOf(id, ds);
+          if (!subs) { list.push({ id, label: label(id), icon: id === 'table' ? 'table' : VIEW_ICONS[id], hint: t(id === 'table' ? 'bearbeta.view.table.hint' : 'bearbeta.view.' + id + '.hint') }); continue; }
+          for (const sub of subs) list.push({ id: id + ':' + sub.id, label: sub.label, icon: sub.icon, hint: sub.hint });
+          if (activeTab === id) activeTab = id + ':' + subShown(id, ds, subs);
+        }
+        tabs.tabs = list;
+        tabs.active = activeTab;
         tabs.addEventListener('dm-change', (/** @type {any} */ e) => {
-          const id = e.detail.id;
+          const [id, sub] = String(e.detail.id).split(':');
           const d = current();
           if (!d) return;
-          if (id === 'table') { closeLoose(); showTable = true; } else { viewId = id; showTable = false; }
+          if (id === 'table') { closeLoose(); showTable = true; renderMain(d); return; }
+          // The view shown already changes its part in place; otherwise it opens with that part.
+          if (sub && !showTable && viewId === id && kindView && kindViewFor === id && kindView.setView && kindView.state && kindView.state.id === d.id) {
+            const done = kindView.setView(sub);
+            const part = done === false ? (subsOf(id, d) || []).find((x) => x.id === sub) : null;
+            if (part && part.locked) ui.toast.show(part.locked, { kind: 'info', timeout: 6000 });
+            redrawTabs();
+            return;
+          }
+          if (sub) pendingSub[id] = sub;
+          viewId = id; showTable = false;
           renderMain(d);
         });
         const lossa = loose ? null : ui.button({ label: t('bearbeta.loose'), icon: 'external-link', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('bearbeta.loose.hint'), 'data-table-loose': '', onClick: () => loosen(own) });
         const wrap = h('div', { class: 'dm-view-tabs-wrap' }, tabs, lossa);
         tabsShown = { el: wrap, own };
         return wrap;
+      }
+      /** The parts a view shows as tabs of their own (`subViews` of its module), or null. @param {string} id @param {any} ds */
+      function subsOf(id, ds) {
+        const mod = KIND_VIEWS[id];
+        const subs = mod && mod.subViews ? mod.subViews(ds) : null;
+        return subs && subs.length > 1 ? subs : null;
+      }
+      /** The part of a view that is shown, or that it opens with. @param {string} id @param {any} ds @param {any[]} subs */
+      function subShown(id, ds, subs) {
+        const st = kindView && kindViewFor === id && kindView.state && kindView.state.id === ds.id ? kindView.state.view : null;
+        const v = pendingSub[id] || st;
+        return subs.some((x) => x.id === v) ? v : subs[0].id;
       }
       /** The tabs drawn anew where they stand, without drawing the view again (Lossa opened or closed over it). */
       function redrawTabs() {

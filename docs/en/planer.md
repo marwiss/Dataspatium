@@ -129,9 +129,9 @@ or larger, and the size then holds in every plan map in the browser. Larger desi
 designations show even when the map is zoomed out a little and they overlap somewhat; if it gets too crowded, make them smaller
 with **A−**. When the map is zoomed out too far they are still hidden.
 
-At the top of the work area stand the plan's name with its kind and status, and the buttons:
+At the top of the work area stand the tabs *2D*, *3D* and *Table* for a detailed plan (see [The plan in 3D](#the-plan-in-3d)), and
+*Plan* and *Table* for a comprehensive plan. Beside them stand the plan's name with its kind and status, and the buttons:
 
-- *Map* and *3D*, for a detailed plan (see [The plan in 3D](#the-plan-in-3d));
 - *Save as map view*, for Visualise, dashboards and Publish;
 - *Plan provisions*, which opens the plan's provisions in the inspector;
 - *Edit the plan* (see [Edit the plan](#edit-the-plan));
@@ -259,8 +259,9 @@ that lack it. A comprehensive plan is exported as before, as a map with a legend
 
 ### The plan in 3D
 
-A detailed plan can also be shown in 3D. The switch *Map* and *3D* at the top of the work area changes between the plan map and
-the 3D view in the same place. Each use and property area stands as a translucent volume from the ground up to its highest allowed
+A detailed plan can also be shown in 3D. The tabs *2D* and *3D* at the top of the work area change between the plan map and the 3D
+view in the same place, and *Table* shows the plan's objects as a table. If you choose *3D* while the table is shown, the plan opens
+straight in 3D. Each use and property area stands as a translucent volume from the ground up to its highest allowed
 height, in the colour of the use it lies in. The height is read from the provision: *Högsta nockhöjd* (ridge height), *totalhöjd*
 (total height) or *byggnadshöjd* (building height) in metres. An area without a height lies flat on the ground: a use in
 Boverket's colour and a property area as a thin film, so that it can be clicked. The plan area and administrative provisions are
@@ -273,6 +274,9 @@ buttons as on the map: pan, zoom, fit to the whole plan, rotate about the vertic
 several* and *Clear the choice*. Drag with the mouse to turn and tilt the view, and scroll to zoom. After *Choose with a rectangle*
 (B) the next drag draws a rectangle instead of turning the view, and every shown area the rectangle touches is chosen; with Shift
 they are added. Layers switched off under *Layers* are not shown in 3D either.
+
+The colours are the same as on the plan map. In the dark theme the uses get the same darker colours as on the map, a street map
+(OpenStreetMap) turns dark in the same way, and a background map shown toned down is toned down in 3D too.
 
 When a background map is chosen and consented to, it lies on the ground as a picture. It is the same service and the same
 addresses as the plan map uses, and no new requests are made without your consent. Sweden's orthophoto is read for the plan's
@@ -344,12 +348,19 @@ a check. Nothing is fetched.
   chosen for the check until you choose a plan yourself.
 - **Area regulations:** area regulations in the workspace cover the place, but no detailed plan does. They bind in what they
   regulate. Otherwise the building committee decides whether the place is suitable (chapters 2 and 8 of PBL).
+- **Plan proposal – not in force:** no plan in force covers the place, but a proposal for a detailed plan out for consultation or
+  review does. The proposal is then used as a detailed plan: the card chooses it, the plan is drawn under the storey and in 3D,
+  and *Take from the plan* takes its limits. So you can see how the building would be tried if the plan were adopted as it is.
+  The proposal has still **not gained legal force** and is not binding: it may be changed or rejected before adoption. It
+  therefore carries a warning wherever it is used: in the planning basis, in the card beside the choice of plan and above the
+  result, under the storey and in 3D, in *Ready for a building permit*, in the document reference that *Take from the plan*
+  writes in the IFC file, and in what the AI is told. A plan in force always goes before a proposal, and the proposal goes before
+  a confirmation that the place has no plan.
 - **No plan:** you have confirmed that the municipality says the place has neither a detailed plan nor area regulations. The
   building committee then decides whether the place is suitable. The comprehensive plan and the map layers are a basis for that
   judgement, not limits.
-- **Unknown:** no plan in force in the workspace covers the place. When a plan that does not apply covers it, a plan proposal out
-  for consultation or review or a repealed plan, the app says so and names the plan with its status; the building is not checked
-  against it. That no plan is found does not mean that the place has no plan, since Lantmäteriet's
+- **Unknown:** no plan in force and no plan proposal in the workspace covers the place. When a repealed or replaced plan covers
+  it, the app says so and names the plan with its status; the building is not checked against it. That no plan is found does not mean that the place has no plan, since Lantmäteriet's
   geodata platform has only the plans the municipalities have delivered. *Search at Lantmäteriet* searches detailed plans within
   25 m of the place in the national geodata platform (with consent and a free key from Geotorget) and lists them with status and
   municipality; *Fetch the plan* keeps one of them with all its provisions in the workspace, and the basis is read again. *Fetch
@@ -360,8 +371,9 @@ The confirmation is kept with today's date in the model's dataset and holds with
 confirmation back* removes it. A plan in the workspace that covers the place always goes before a confirmation.
 
 Each plan is shown with its name and designation, its status and date (legal force, else adoption), and with its source and the day it
-came to the workspace. Plans that are repealed, replaced or not yet adopted (consultation, review) do not apply. They are named but not
-chosen. Area regulations are recognised by the plan's type or name. An area of a comprehensive plan that covers the place is shown
+came to the workspace. Plans that are repealed or replaced do not apply and are never chosen; a proposal (consultation, review) is
+chosen only when no plan in force covers the place. If you choose such a plan yourself in the card, the card warns that it is not in
+force. Area regulations are recognised by the plan's type or name. An area of a comprehensive plan that covers the place is shown
 with its theme and name, as guidance: the comprehensive plan does not bind.
 
 The same planning basis stands in *Place on the map*, at the middle of the model as it is placed (see

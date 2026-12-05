@@ -36,9 +36,10 @@
 
     /**
      * @param {any} ctx shell context (ui, services, store, shell)
-     * @param {{onTable: () => void, tileFactory?: Function, overlays?: any, onLeft?: () => void}} options tileFactory for tests (no tiles
+     * @param {{onTable: () => void, tileFactory?: Function, overlays?: any, onLeft?: () => void, tabs?: () => HTMLElement|null, subView?: () => string|null}} options tileFactory for tests (no tiles
      *   are fetched); overlays the other datasets of Bearbeta's list drawn over the plan (ui/viz/map-overlays: attach, bounds,
-     *   block, clear, detach); onLeft asks the mode to draw the left panel again (its background map)
+     *   block, clear, detach); onLeft asks the mode to draw the left panel again (its background map); tabs Bearbeta's tabs for
+     *   the head, and subView the view (map|3d) chosen among them while the table was shown, asked once per drawing (B-124)
      */
     /** The grids a plan that names none may be given (F513 a): SWEREF 99 TM and its local zones, and the Nordic countries' own. */
     const GRIDS = [3006, 3007, 3008, 3009, 3010, 3011, 3012, 3013, 3014, 3015, 3016, 3017, 3018, 25832, 25833, 3067, 3057];
@@ -190,6 +191,10 @@
         // Kontrollera hands over a building checked against the plan: the plan opens in 3D with the building in it.
         const asked3d = ctx.store.get().openPlan3d;
         if (asked3d && asked3d === dataset.id) { ctx.store.set({ openPlan3d: null }); if (s.slag === 'detaljplan') s.view = '3d'; }
+        // The tab 2D or 3D chosen in the mode's head while the table was shown (B-124): the view opens as it.
+        const wanted = options.subView ? options.subView() : null;
+        if (wanted === 'map' || wanted === '3d') s.view = wanted;
+        if (editor.editing || s.slag !== 'detaljplan') s.view = 'map';
         await fillLeft(dataset, target);
         if (my !== seq || !slots) return;
         mapEl = h('div', { class: 'dm-map-view dm-plan-view', 'aria-label': t('plan.view') });
@@ -259,9 +264,10 @@
       }
       /**
        * The switch Karta / 3D (F148): a detailed plan's map or its volumes in 3D; 3D waits while the plan is edited. A comprehensive
-       * plan has no heights, so its place stays empty.
+       * plan has no heights, so its place stays empty. In Bearbeta the switch is the tabs 2D and 3D beside Tabell (B-124, `subViews`).
        */
       function viewSwitch() {
+        if (options.tabs) return null;
         const el = h('div', { class: 'dm-plan-view-switch dm-row-wrap', role: 'group', 'aria-label': t('plan.view.switch'), 'data-plan-view-switch': '' });
         if (s.slag !== 'detaljplan') return el;
         if (editor.editing) s.view = 'map';
@@ -270,9 +276,13 @@
         el.append(btn('map', 'map'), btn('3d', 'box'));
         return el;
       }
-      /** Change between the map and 3D, with the part of the plan in view carried over. @param {string} next map|3d */
+      /**
+       * Change between the map and 3D, with the part of the plan in view carried over. @param {string} next map|3d
+       * @returns {Promise<void>|false|undefined} false when 3D cannot be shown (while the plan is edited, or a comprehensive plan)
+       */
       function setView(next) {
-        if (next === s.view || (next === '3d' && (editor.editing || s.slag !== 'detaljplan'))) return;
+        if (next === '3d' && (editor.editing || s.slag !== 'detaljplan')) return false;
+        if (next === s.view) return;
         if (next === '3d' && handle) { try { s.viewBox = handle.ol.proj.transformExtent(handle.viewExtent(), handle.proj, 'EPSG:4326'); } catch (_e) { s.viewBox = null; } }
         else if (next === 'map' && h3) s.viewBox = h3.viewBox();
         s.view = next === '3d' ? '3d' : 'map';
@@ -375,7 +385,8 @@
             crs: s.projection === 'plan' ? planGrid() : 3857, rows: s.rows, slag: s.slag, layers: s.layers, symbols, hidden: s.hidden, entryOf,
             basemap: tier.shows('map.basemap') ? def : null, basemapTone: s.tone, room: s.slag === 'detaljplan' ? sheetRoom() : 1, tileFactory: options.tileFactory, labels: s.labels, labelText,
             onPick: (rows, opts) => mapPick(rows, opts), onBox: (rows, add) => { setBoxMode(false); pick(rows, { add }); }, boxMode: () => s.boxMode, onFit: fit, hiddenCats: s.hiddenCats,
-            onPickBoundary: (b) => pickBoundary(b),
+            // While the plan is edited a click on a boundary chooses the area, as the editing tools expect.
+            onPickBoundary: (b) => { if (editor.editing) return false; pickBoundary(b); return true; },
             // The part of the map in view, for the plan sheet's *Kartvyn i Bearbeta* (F519 a), once the map has stopped moving.
             onMoved: () => { clearTimeout(viewTimer); viewTimer = setTimeout(() => { if (handle && handle.viewBox) memory.rememberView(ds.id, handle.viewBox()); }, 400); },
           });
@@ -423,7 +434,7 @@
         try {
           const def = { basemap: s.basemap, wms: s.wms || undefined, tiles: s.tiles || undefined, custom: { url: '', attribution: '' } };
           const hd = await plan3d.create(mapEl, {
-            rows: s.rows, layers: s.layers, hidden: s.hidden, entryOf, basemap: tier.shows('map.basemap') ? def : null, tileFactory: options.tileFactory,
+            rows: s.rows, layers: s.layers, hidden: s.hidden, entryOf, basemap: tier.shows('map.basemap') ? def : null, basemapTone: s.tone, tileFactory: options.tileFactory,
             box: s.viewBox, label: t('plan.3d.label'), onPick: (rows, opts) => mapPick(rows, opts), groundKey: ds.id,
             onBox: (rows, add) => { setBoxMode(false); pick(rows, { add }); }, boxMode: () => s.boxMode,
             // The other datasets shown over the plan map lie on the ground, drawn again when what is shown changes.
@@ -974,6 +985,16 @@
       function destroy() { seq++; if (unEdit) { unEdit(); unEdit = null; } if (unTheme) { unTheme(); unTheme = null; } if (ai) { ai.destroy(); ai = null; } if (options.overlays) options.overlays.detach(); editor.destroy(); sections.destroy(); if (handle) { handle.finalize(); handle = null; } if (h3) { h3.destroy(); h3 = null; } if (unOverlays) { unOverlays(); unOverlays = null; } layerCtl = null; legendCtl = null; mapEl = null; slots = null; barEl = null; leftEl.replaceChildren(); }
       return { render, destroy, pick, selectBox, setBoxMode, toolbar, renderInspector, leftPanel, fit, setView, state: s, sections, editor, openAi, get ai() { return ai; }, get handle() { return handle; }, get plan3d() { return h3; }, get layers() { return layerCtl; }, get legend() { return legendCtl; }, get viewBar() { return barEl; } };
     }
-    return { create };
+    /**
+     * The views of a plan that Bearbeta shows as tabs beside Tabell (B-124): a detailed plan's 2D map and its volumes in 3D; a
+     * comprehensive plan has no heights, and only its map; `locked` is said when the part cannot be shown (3D while the plan is
+     * edited). @param {any} ds @returns {Array<{id: string, label: string, icon: string, hint: string, locked?: string}>|null}
+     */
+    function subViews(ds) {
+      if (ds && ds.plan && ds.plan.slag === 'oversiktsplan') return null;
+      return [{ id: 'map', label: t('bearbeta.tab.plan.map'), icon: 'map', hint: t('plan.view.map.hint') },
+        { id: '3d', label: t('bearbeta.tab.plan.3d'), icon: 'box', hint: t('plan.view.3d.hint'), locked: t('plan.view.3d.editing') }];
+    }
+    return { create, subViews };
   });
 })();

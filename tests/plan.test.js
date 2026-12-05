@@ -189,6 +189,21 @@
       const px = swatch.getContext('2d').getImageData(3, 3, 1, 1).data;
       assert.ok(px[0] === 255 && px[1] === 255 && px[2] === 206, 'B is yellow: ' + Array.from(px).join(','));
       assert.equal(root.querySelectorAll('.dm-right .dm-plan-layers dm-switch').length, 3, 'layer switches for plan area, uses and property provisions');
+      // 2D, 3D and Tabell as the head's tabs, with no switch of its own in the toolbar (B-124); 3D chosen from the table opens in 3D.
+      const tabTexts = () => Array.from(root.querySelectorAll('.dm-center [data-view-tabs] [role="tab"]')).map((b) => b.textContent.trim());
+      const activeTab = () => { const b = root.querySelector('.dm-center [data-view-tabs] [aria-selected="true"]'); return b ? b.textContent.trim() : ''; };
+      assert.deepEqual(tabTexts(), [t('bearbeta.tab.plan.map'), t('bearbeta.tab.plan.3d'), t('bearbeta.tab.table')], 'the tabs 2D, 3D and Tabell');
+      assert.equal(activeTab(), t('bearbeta.tab.plan.map'), '2D first');
+      assert.ok(!root.querySelector('.dm-center [data-plan-view-switch]'), 'no switch Karta / 3D beside the tabs');
+      viewTab(t('bearbeta.tab.plan.3d')).click();
+      await waitFor(() => root.querySelector('.dm-center .dm-plan-3d'), 15000, 'the plan in 3D');
+      await waitFor(() => activeTab() === t('bearbeta.tab.plan.3d'), 5000, 'the tab 3D chosen');
+      viewTab(t('bearbeta.tab.table')).click();
+      await waitFor(() => root.querySelectorAll('dm-table .dm-tr').length === 4, 5000, 'the table');
+      viewTab(t('bearbeta.tab.plan.3d')).click();
+      await waitFor(() => root.querySelector('.dm-center .dm-plan-3d') && activeTab() === t('bearbeta.tab.plan.3d'), 15000, 'from the table straight to 3D');
+      viewTab(t('bearbeta.tab.plan.map')).click();
+      await waitFor(() => root.querySelector('.dm-center .dm-plan-view.dm-ol') && !root.querySelector('.dm-center .dm-plan-3d') && activeTab() === t('bearbeta.tab.plan.map'), 10000, 'the map again');
       assert.ok(viewTab(t('bearbeta.tab.table')), 'the Tabell tab');
       viewTab(t('bearbeta.tab.table')).click();
       await waitFor(() => root.querySelectorAll('dm-table .dm-tr').length === 4, 5000, 'four rows in the table');

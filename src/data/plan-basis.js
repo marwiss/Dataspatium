@@ -7,6 +7,9 @@
  *   not yet applies; its provisions bind, and the card Pröva mot detaljplanen tries the building against them;
  * - omradesbestammelser: area regulations of the workspace that hold the place where no detailed plan does; they bind in what
  *   they regulate (PBL 4 kap. 41–42 §§);
+ * - forslag: a proposal for a detailed plan (on consultation or review) that holds the place where nothing that applies does
+ *   (F517 a): it is used as a detailed plan is, to see how the building would be tried if the plan gained legal force as it is,
+ *   and everything that uses it says that it has not gained legal force and may change. Repealed and replaced plans are never used;
  * - ingen: no plan, as the person has confirmed with the municipality's word for this place (kept in the model's dataset as
  *   `placeBasis`, with the date and the point, and holding within NEAR metres of it); the board then tries the location against
  *   chapters 2 and 8 of PBL;
@@ -20,11 +23,18 @@
   const D = globalThis.Dataspatium;
   D.define('data/plan-basis', ['data/datasets', 'data/plan', 'data/plan-geometry', 'data/plan-check'], (datasets, plan, pg, planCheck) => {
     /** The bases, from the one that binds most. */
-    const BASES = ['detaljplan', 'omradesbestammelser', 'ingen', 'okand'];
+    const BASES = ['detaljplan', 'omradesbestammelser', 'forslag', 'ingen', 'okand'];
     /** Metres within which a confirmation of no plan holds for the place it was given at. */
     const NEAR = 100;
     /** A status that says a plan does not apply: repealed, replaced, or still in its making. */
     const GONE = /upph[aä]v|ersatt|p[aå]g[aå]ende|samr[aå]d|granskning|utst[aä]llning/i;
+    /** A status that says a plan has ended: repealed or replaced. */
+    const ENDED = /upph[aä]v|ersatt/i;
+    /**
+     * Whether a plan's status says it does not apply, and why: 'forslag' for a plan in its making (consultation, review), 'upphord'
+     * for one repealed or replaced, '' for one that applies. @param {string} status
+     */
+    const notInForce = (status) => (ENDED.test(str(status)) ? 'upphord' : GONE.test(str(status)) ? 'forslag' : '');
     /** The comprehensive plan's themes that are no guidance about a place: its outline and its consequences. */
     const NOT_GUIDANCE = /plangeometri|konsekvens/i;
     /** At most this many of the comprehensive plan's areas are told. */
@@ -66,15 +76,16 @@
      * @param {any[]} plans planFrom of the workspace's plans
      * @param {{date: string, e: number, n: number}|null} [confirmed] the person's confirmation of no plan, kept for the model
      * @returns {{basis: string, plans: any[], overview: Array<{plan: string, tema: string, namn: string, precisering: string}>, confirmed: any, held: number, gone: any[]}}
-     *   plans: those holding the place that apply, newest first; held: the workspace's plans that are not comprehensive ones;
-     *   gone: those holding it whose status says they do not apply
+     *   plans: those holding the place that apply, newest first, else the proposals for detailed plans that hold it (basis forslag);
+     *   held: the workspace's plans that are not comprehensive ones; gone: those holding it whose status says they do not apply and
+     *   that are not the plans used
      */
     function basisAt(at, plans, confirmed = null) {
       const hits = (p) => p.areas.some((a) => inArea(a, at.e, at.n));
       const binding = plans.filter((p) => p.slag !== 'oversiktsplan');
       const here = binding.filter(hits);
       const applying = here.filter((p) => !GONE.test(p.status)).sort((a, b) => b.datum.localeCompare(a.datum));
-      const gone = here.filter((p) => GONE.test(p.status)).map(told);
+      const proposals = here.filter((p) => p.slag === 'detaljplan' && notInForce(p.status) === 'forslag').sort((a, b) => b.datum.localeCompare(a.datum));
       const overview = [];
       for (const p of plans.filter((x) => x.slag === 'oversiktsplan')) {
         for (const a of p.areas) {
@@ -85,8 +96,10 @@
       const detailed = applying.filter((p) => p.slag === 'detaljplan');
       const regulations = applying.filter((p) => p.slag === 'omradesbestammelser');
       const holds = !!confirmed && Number.isFinite(confirmed.e) && Number.isFinite(confirmed.n) && Math.hypot(confirmed.e - at.e, confirmed.n - at.n) <= NEAR;
-      const basis = detailed.length ? 'detaljplan' : regulations.length ? 'omradesbestammelser' : holds ? 'ingen' : 'okand';
-      return { basis, plans: (detailed.length ? detailed : regulations).map(told), overview, confirmed: holds ? confirmed : null, held: binding.length, gone };
+      const basis = detailed.length ? 'detaljplan' : regulations.length ? 'omradesbestammelser' : proposals.length ? 'forslag' : holds ? 'ingen' : 'okand';
+      const used = basis === 'detaljplan' ? detailed : basis === 'omradesbestammelser' ? regulations : basis === 'forslag' ? proposals : [];
+      const gone = here.filter((p) => GONE.test(p.status) && !used.includes(p)).map(told);
+      return { basis, plans: used.map(told), overview, confirmed: holds ? confirmed : null, held: binding.length, gone };
     }
 
     // ---- reading the workspace ---------------------------------------------------------------------------------------
@@ -130,6 +143,6 @@
     /** The confirmation taken back. @param {string} modelId */
     async function withdraw(modelId) { await datasets.updateMeta(modelId, { placeBasis: null }); }
 
-    return { BASES, NEAR, GONE, isRegulation, planFrom, basisAt, planOf, plansIn, basisOf, confirmationOf, confirmNone, withdraw };
+    return { BASES, NEAR, GONE, ENDED, notInForce, isRegulation, planFrom, basisAt, planOf, plansIn, basisOf, confirmationOf, confirmNone, withdraw };
   });
 })();

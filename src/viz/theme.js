@@ -67,6 +67,9 @@
         warn: cssVar('--dm-warn', '#8f5a0b'),
         error: cssVar('--dm-error', '#c0392b'),
         dark: uiTheme.effective() === 'dark',
+        // A street map under a plan, darkened in the dark theme, and a background map toned down for the person (B-118, F512 a).
+        planMapFilter: cssVar('--dm-plan-map-filter', 'none'),
+        planMapTone: cssVar('--dm-plan-map-tone', 'grayscale(1) opacity(0.5)'),
       };
     }
 

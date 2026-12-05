@@ -39,8 +39,8 @@
      *   entryOf?: (row: any) => any, basemap?: any, tileFactory?: Function, labels?: boolean, labelText?: (row: any) => string,
      *   onPick?: (rows: any[], opts: {toggle?: boolean}) => void, onBox?: (rows: any[], add: boolean) => void, boxMode?: () => boolean,
      *   onMoved?: () => void, onFit?: () => void, hiddenCats?: Iterable<string>, basemapTone?: boolean, room?: number,
-     *   onPickBoundary?: (b: {type: string, coords: number[][]}) => void}} o `onPickBoundary` a click on a boundary line (its type and
-     *   its chain); `basemapTone` the
+     *   onPickBoundary?: (b: {type: string, coords: number[][]}) => boolean|void}} o `onPickBoundary` a click on a boundary line (its type
+     *   and its chain; false lets the click choose the area instead); `basemapTone` the
      *   background map toned down in grey (F512 a); `room` the first view's surroundings, times the plan's size (F514 a); `hiddenCats` a comprehensive plan's categories hidden
      *   (the legend's eyes); `onPick` gets `tap` for a click and `toggle` for Shift, Ctrl or a long press `onFit` is what the fit button and the view bar do (the plan view's fit, with
      *   the other datasets over the plan)
@@ -359,7 +359,8 @@
           const line = rowAt(e.pixel, false);
           if (line) { o.onPick([line], { toggle, tap: true }); return; }
           const edge = !toggle && o.onPickBoundary ? boundaryAt(e.pixel) : null;
-          if (edge) { o.onPickBoundary(edge); return; }
+          // A boundary the view does not take (false: while the plan is edited) lets the click choose the area under it.
+          if (edge && o.onPickBoundary(edge) !== false) return;
           const row = rowAt(e.pixel);
           if (row) o.onPick([row], { toggle, tap: true });
         },

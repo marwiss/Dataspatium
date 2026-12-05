@@ -517,6 +517,8 @@
           if (got.items.length && p) {
             const name = [p.namn || p.name, p.beteckning && p.beteckning !== p.namn ? `(${p.beteckning})` : ''].filter(Boolean).join(' ');
             parts.push(h('span', { class: 'dm-help dm-xs', text: t(p.slag === 'oversiktsplan' ? 'model.plan.under.overview' : 'model.plan.under', { plan: name }) }));
+            // A proposal under the storey is said to be one (F517 a).
+            if (got.basis === 'forslag') parts.push(h('span', { class: 'dm-warn dm-xs', 'data-model-plan-proposal': '', text: t('model.plan.proposal') }));
           }
           for (const l of layers) {
             parts.push(h('span', { class: 'dm-help dm-xs', 'data-model-plan-layer': l.id, 'data-model-plan-layer-kind': l.kind, text: t('model.plan.layer', { name: l.name, n: i18n.formatNumber(l.rows) }) + ' ' + accuracyText(l.accuracy) + (l.truncated ? ' ' + t('model.plan.layer.truncated', { n: i18n.formatNumber(l.items.length) }) : '') }),
@@ -638,6 +640,7 @@
         const p = got.plan;
         const name = p ? [p.namn || p.name, p.beteckning && p.beteckning !== p.namn ? `(${p.beteckning})` : ''].filter(Boolean).join(' ') : '';
         const lines = [h('span', { 'data-model-site-plan': p ? p.id : '', text: p ? t('model.site.plan', { plan: name, n: got.volumes.length }) : t('model.site.noplan') })];
+        if (got.basis === 'forslag') lines.push(h('span', { class: 'dm-block dm-warn', 'data-model-site-proposal': '', text: t('model.plan.proposal') }));
         if (got.unplaced) lines.push(h('span', { class: 'dm-block', text: t('model.site.unplaced', { n: got.unplaced }) }));
         if (ground) lines.push(h('span', { class: 'dm-block', 'data-model-site-ground': ground.from, text: t(ground.from === 'model' ? 'model.site.ground' : 'model.site.ground.middle') }));
         else {

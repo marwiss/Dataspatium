@@ -292,6 +292,56 @@
     return 'ok';
   }, 60000);
 
+  test('plan 3d: the same colours as the plan map in the dark theme: the uses darkened, a street map darkened and a chosen one toned down on the ground (B-124)', async (assert) => {
+    const uiTheme = D.require('ui/theme'); const theme = D.require('viz/theme'); const plan3d = D.require('viz/plan-3d');
+    const kept = uiTheme.get();
+    const ds = await detailed('Plan i 3D i mörkt läge');
+    try {
+      uiTheme.set('dark');
+      const tk = theme.tokens();
+      assert.ok(tk.planMapFilter && tk.planMapFilter !== 'none', 'the dark theme darkens a street map: ' + tk.planMapFilter);
+      // The picture's own composition: the background map's layer gets the filter, the other layers keep their colours.
+      const ol = await D.require('viz/ol').ensure();
+      const proj = ol.proj.get('EPSG:3857');
+      const sw = ol.proj.fromLonLat([15.1, 59.2], proj); const ne = ol.proj.fromLonLat([15.3, 59.35], proj);
+      const square = (className, color) => new ol.layer.Vector({ className, source: new ol.source.Vector({ features: [new ol.Feature({ geometry: ol.geom.Polygon.fromExtent([sw[0], sw[1], ne[0], ne[1]]) })] }), style: new ol.style.Style({ fill: new ol.style.Fill({ color }) }) });
+      const mid = (pic) => Array.from(pic.getContext('2d').getImageData(Math.floor(pic.width / 2), Math.floor(pic.height / 2), 1, 1).data);
+      const base = await plan3d.groundPicture({ groundLayers: async () => [square('dm-ol-basemap', '#ff0000')], basemapFilter: 'invert(1)' }, {}, sw, ne);
+      const px = mid(base);
+      assert.ok(px[0] < 60 && px[1] > 200 && px[2] > 200, 'the background map\'s layer through the filter: ' + px.join(','));
+      const other = await plan3d.groundPicture({ groundLayers: async () => [square('dm-ol-other', '#ff0000')], basemapFilter: 'invert(1)' }, {}, sw, ne);
+      const po = mid(other);
+      assert.ok(po[0] > 200 && po[1] < 60 && po[2] < 60, 'another layer as it is: ' + po.join(','));
+      // The view: the volumes in the plan map's dark colours, the street map's filter with the tone for a map chosen for the person.
+      await withShell(async (shell) => {
+        const pv = await planView(shell, ds, () => ({}));
+        try {
+          const { view } = pv;
+          view.state.basemap = 'osm'; view.state.tone = true;
+          await view.setView('3d');
+          const h3 = await waitFor(() => view.plan3d, 15000, 'the 3D view');
+          await h3.ready;
+          assert.equal(h3.info.groundFilter, tk.planMapFilter + ' ' + tk.planMapTone, 'the filter and the tone, as in the plan map');
+          const it = h3.items.find((x) => x.solid && x.v.color);
+          assert.ok(it, 'a volume with a colour');
+          const want = new (await D.require('viz/model-draw').ensureThree()).Color().setStyle(theme.mapColour(it.v.color), 'srgb');
+          assert.ok(it.mat.color.equals(want) && theme.mapColour(it.v.color) !== it.v.color, 'the volume in the darkened colour: ' + it.v.color + ' -> ' + theme.mapColour(it.v.color));
+        } finally { pv.close(); }
+      });
+      uiTheme.set('light');
+      await withShell(async (shell) => {
+        const pv = await planView(shell, ds, () => ({}));
+        try {
+          pv.view.state.basemap = 'osm';
+          await pv.view.setView('3d');
+          const h3 = await waitFor(() => pv.view.plan3d, 15000, 'the 3D view in the light theme');
+          assert.equal(h3.info.groundFilter, '', 'a street map as it is in the light theme');
+        } finally { pv.close(); }
+      });
+    } finally { uiTheme.set(kept); }
+    return 'ok';
+  }, 90000);
+
   test('plan 3d: the other datasets shown over the plan map lie on the ground without a background map, drawn again when what is shown changes', async (assert) => {
     const ds = await detailed('Plan med överlagring i 3D');
     await withShell(async (shell) => {

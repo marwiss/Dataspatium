@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/plan-check-card', ['ui/base', 'data/model', 'data/plan-check', 'data/plan-meter', 'viz/plan-3d', 'data/geo', 'ui/kinds/plan-basis-view'], (base, model, planCheck, planMeter, plan3d, geo, basisView) => {
+  D.define('ui/kinds/plan-check-card', ['ui/base', 'data/model', 'data/plan-check', 'data/plan-meter', 'viz/plan-3d', 'data/geo', 'ui/kinds/plan-basis-view', 'data/plan-basis'], (base, model, planCheck, planMeter, plan3d, geo, basisView, planBasis) => {
     const { h, t, i18n, replace } = base;
     /** The start of the file read for the model's origin, where exporters write the georeference. */
     const HEAD = 16 * 1024 * 1024;
@@ -138,17 +138,26 @@
           ...(b.kinds.length ? [{ label: t('plancheck.kinds'), value: b.kinds.slice(0, 12).map((k) => `${k.name || t('plancheck.kind.none')} ${num(k.area, 0)} m²`).join(', ') + (b.kinds.length > 12 ? ' …' : '') }] : []),
         ];
         const fails = r ? r.findings.filter((f) => f.status === 'fail').length : 0;
+        // A plan chosen that has not gained legal force, or no longer applies, is said so beside the choice and over the result (F517 a).
+        const chosen = list.find((p) => p.id === st.planId);
+        const status = chosen && chosen.plan ? String(chosen.plan.status || '') : '';
+        const notInForce = planBasis.notInForce(status);
+        const warning = notInForce ? h('div', { class: 'dm-row-wrap', 'data-plancheck-notinforce': notInForce },
+          h('dm-badge', { kind: 'warn', text: t('planbasis.notinforce') }),
+          h('span', { class: 'dm-warn dm-small', text: t(notInForce === 'forslag' ? 'plancheck.proposal' : 'plancheck.ended', { status }) })) : null;
         replace(el,
           h('h3', { text: t('plancheck.title') }),
           h('p', { class: 'dm-help', text: t('plancheck.help') }),
           basis.el,
           list.length ? sel : h('p', { class: 'dm-help dm-small', 'data-plancheck-none': '', text: t('plancheck.noplan') }),
+          warning,
           list.length ? h('div', { class: 'dm-row-wrap' },
             ui.button({ label: t('plancheck.run'), icon: 'scan-line', size: 'sm', loading: st.busy, title: t('plancheck.run.hint'), 'data-plancheck-run': '', onClick: go }),
             r ? ui.button({ label: t('plancheck.show3d'), icon: 'box', size: 'sm', title: t('plancheck.show3d.hint'), 'data-plancheck-3d': '', onClick: show3d }) : null) : null,
           st.error ? h('p', { class: 'dm-error dm-small', 'data-plancheck-error': '', text: st.error }) : null,
           r ? h('div', { class: 'dm-stack-sm', 'data-plancheck-result': fails ? 'fail' : 'ok' },
             h('p', { class: fails ? 'dm-error dm-small' : 'dm-small', text: fails ? t('plancheck.fails', { n: fails }) : t('plancheck.passes') }),
+            warning ? warning.cloneNode(true) : null,
             kv,
             r.findings.length ? h('ul', { class: 'dm-stack-sm dm-plancheck-findings' }, r.findings.map(finding)) : h('p', { class: 'dm-help dm-small', text: t('plancheck.nothing') }),
             r.ground.from === 'model' ? h('p', { class: 'dm-help dm-xs', 'data-plancheck-assumption': '', text: t('plancheck.assume.ground') }) : null,

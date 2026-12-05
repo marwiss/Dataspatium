@@ -13,7 +13,7 @@
   const D = globalThis.Dataspatium;
   D.define('ui/kinds/plan-basis-view', ['ui/base', 'ui/basic', 'data/plan-basis'], (base, basic, planBasis) => {
     const { h, t, i18n, replace } = base;
-    const KIND = { detaljplan: null, omradesbestammelser: null, ingen: null, okand: 'warn' };
+    const KIND = { detaljplan: null, omradesbestammelser: null, forslag: 'warn', ingen: null, okand: 'warn' };
     /** Lantmäteriet's NGP API for detailed plans (presets/api). */
     const NGP = 'lantmateriet-ngp-detaljplan';
     const metres = (v) => i18n.formatNumber(Math.round(v), { maximumFractionDigits: 0 });
@@ -104,6 +104,9 @@
         const parts = [];
         if (r.basis === 'detaljplan' || r.basis === 'omradesbestammelser') {
           parts.push(h('ul', { class: 'dm-stack-xs' }, r.plans.map(planLine)), h('p', { class: 'dm-help dm-small', text: t('planbasis.' + r.basis + '.help') }));
+        } else if (r.basis === 'forslag') {
+          // A proposal used as the basis (F517 a): said plainly that it has not gained legal force.
+          parts.push(h('ul', { class: 'dm-stack-xs' }, r.plans.map(planLine)), h('p', { class: 'dm-warn dm-small', 'data-plan-basis-proposal': '', text: t('planbasis.forslag.help') }));
         } else if (r.basis === 'ingen') {
           parts.push(h('p', { class: 'dm-help dm-small', text: t('planbasis.ingen.help', { date: r.confirmed.date }) }),
             h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('planbasis.withdraw'), size: 'sm', variant: 'ghost', title: t('planbasis.withdraw.tip'), 'data-plan-basis-withdraw': '', onClick: () => confirm(false) })));

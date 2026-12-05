@@ -205,6 +205,7 @@
             f.lines.push(String(out.description || tool));
           }
           if (facts.land) f.lines.push(t('place.fromplan.land', { layer: facts.land.layer }));
+          if (added && facts.basis === 'forslag') f.lines.push(t('place.fromplan.proposal'));
           f.done = added > 0;
         } catch (err) {
           f.error = String((err && err.message) || err);
