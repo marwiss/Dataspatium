@@ -113,12 +113,13 @@
     const thumb = await leaflet.thumbnail(chart);
     assert.ok(thumb && thumb.startsWith('data:image/png'), 'thumbnail data url');
     const html = await leaflet.htmlFor('m1', chart);
-    assert.ok(html.includes('L.map("m1"') && html.includes('"__style"') && (html.match(/"Polygon"/g) || []).length === 3, 'features inline');
-    assert.ok(!/tileLayer/.test(html), 'no tile layer without a background map');
+    const spec = olh.publishedSpec(html, 'm1');
+    assert.ok(html.includes('function publishedMap(') && html.includes('"__style"') && spec.data[0].features.length === 3 && (html.match(/"Polygon"/g) || []).length === 3, 'features inline');
+    assert.equal(spec.tiles.length, 0, 'no tile layer without a background map');
     chart.map.basemap = 'osm';
-    assert.ok(/tileLayer\("https:\/\/tile\.openstreetmap\.org/.test(await leaflet.htmlFor('m2', chart)), 'OSM tiles referenced when chosen');
+    assert.ok(olh.publishedSpec(await leaflet.htmlFor('m2', chart), 'm2').tiles[0].url.startsWith('https://tile.openstreetmap.org/'), 'OSM tiles referenced when chosen');
     const src = await leaflet.source();
-    assert.ok(src.js.length > 100000 && /leaflet-container/.test(src.css), 'library text for publishing');
+    assert.ok(src.js.length > 1000000 && /var ol=/.test(src.js.slice(0, 200)) && /\.ol-zoom/.test(leaflet.htmlCss()), 'OpenLayers as text for publishing, with the rules for its controls');
     return `svg ${svg.length} chars, png ${png.size} bytes`;
   }, 30000);
 
@@ -216,10 +217,9 @@
 
   /**
    * A published page in a frame with its scripts run in order. The test page's content policy, which a srcdoc frame inherits,
-   * keeps inline scripts from running there, so the test runs them; `loaded(win)` is called once the page has Leaflet, before
-   * the map's own script. Returns null when the page's scripts ran by themselves (no policy), so nothing could be hooked.
+   * keeps inline scripts from running there, so the test runs them (unless they ran by themselves).
    */
-  async function publishedFrame(blob, loaded, fn) {
+  async function publishedFrame(blob, fn) {
     const frame = document.createElement('iframe');
     frame.style.cssText = 'position:absolute; left:-10000px; top:0; width:900px; height:700px;';
     frame.srcdoc = await blob.text();
@@ -227,12 +227,11 @@
     try {
       await new Promise((resolve) => { frame.onload = resolve; });
       const win = /** @type {any} */ (frame.contentWindow);
-      if (win.L) return null;
-      let hooked = false;
-      for (const s of Array.from(frame.contentDocument.querySelectorAll('script:not([src])'))) {
-        if (s.type && !/javascript/.test(s.type)) continue;
-        win.eval(s.textContent);
-        if (win.L && !hooked) { hooked = true; loaded(win); }
+      if (!win.ol) {
+        for (const s of Array.from(frame.contentDocument.querySelectorAll('script:not([src])'))) {
+          if (s.type && !/javascript/.test(s.type)) continue;
+          win.eval(s.textContent);
+        }
       }
       return await fn(frame.contentDocument, win);
     } finally { frame.remove(); }
@@ -309,8 +308,7 @@
       const swatches = Array.from(pdoc.querySelectorAll('.dm-map-legend span'));
       assert.ok(swatches.length === 2 && swatches.every((s) => { const m = /^background:([^;]*)$/.exec(s.getAttribute('style') || ''); return m && theme.cssColor(m[1]); }), 'legend swatches: ' + swatches.map((s) => s.getAttribute('style')).join(' | '));
       assert.equal(pdoc.querySelector('.dm-map').getAttribute('style'), 'height:480px');
-      const tileOpts = Array.from(html.matchAll(/L\.tileLayer(?:\.wms)?\("[^"]*",(\{[^{}]*\})\)\.addTo/g)).map((m) => JSON.parse(m[1]));
-      assert.deepEqual(tileOpts.map((o) => o.attribution), [ESCAPED, ESCAPED], 'the published tile layers carry the escaped attribution');
+      assert.deepEqual(olh.publishedSpec(html, 'm-marked').tiles.map((x) => x.opts.attribution), [ESCAPED, ESCAPED], 'the published tile layers carry the escaped attribution');
       // The layer list in Visualisera: the swatch shows no url().
       const panelChart = Object.assign({}, chart, { map: Object.assign({}, chart.map, { basemap: 'none', layers: [layer] }) });
       const panel = D.require('ui/viz/map-panel').create({ chart: panelChart, columns, onChange() {}, log() {} });
@@ -323,22 +321,21 @@
       if (before !== null) localStorage.setItem(key, before);
       el.remove();
     }
-    // The dataset's own published page (Dela › Publicera): its map gives Leaflet the label as a text node.
-    const bound = [];
-    const ran = await publishedFrame(await viewers.pageFor(meta.id), (win) => {
-      const proto = win.L.Layer.prototype; const bind = proto.bindTooltip;
-      proto.bindTooltip = function (content, opts) { bound.push({ layer: this, content }); return bind.call(this, content, opts); };
-    }, async (page, win) => {
-      assert.ok(bound.length >= 1, 'the published map binds its labels');
-      assert.ok(bound.every((b) => typeof b.content !== 'string'), 'never as a string of HTML');
-      const marked = bound.find((b) => b.layer.feature && b.layer.feature.properties.__label === LABEL);
-      marked.layer.openTooltip();
-      const tip = page.querySelector('.leaflet-tooltip');
-      assert.ok(tip && tip.textContent === LABEL && !tip.querySelector('img, style'), 'the published tooltip is text: ' + (tip && tip.innerHTML));
+    // The dataset's own published page (Dela › Publicera): its OpenLayers map (B-122) shows the label as text.
+    await publishedFrame(await viewers.pageFor(meta.id), async (page, win) => {
+      const mapEl = /** @type {any} */ (page.querySelector('.dm-map'));
+      const map = await waitFor(() => mapEl && mapEl.dmMap, 5000, 'the published map');
+      map.renderSync();
+      const marked = map.getLayers().getArray().filter((l) => l.getSource && l.getSource() && l.getSource().getFeatures).flatMap((l) => l.getSource().getFeatures()).find((f) => f.get('__label') === LABEL);
+      assert.ok(marked, 'the label kept with its feature');
+      const pixel = map.getPixelFromCoordinate(marked.getGeometry().getCoordinates());
+      map.dispatchEvent({ type: 'pointermove', pixel, dragging: false });
+      const tip = page.querySelector('.dm-map-tip');
+      assert.ok(tip && !tip.hidden && tip.textContent === LABEL && !tip.querySelector('img, style'), 'the published tooltip is text: ' + (tip && tip.innerHTML));
       assert.ok(!win.__dmMapLabel, 'nothing from the label ran');
       return true;
     });
-    return ran ? 'ok' : 'ok (the page ran its own scripts; its tooltip was not opened)';
+    return 'ok';
   }, 60000);
 
   test('map: a floating panel such as the AI assistant stays above a map under it, with its controls', async (assert) => {

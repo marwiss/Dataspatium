@@ -209,7 +209,8 @@
       hd.finalize();
       // Published HTML carries both WMS layers; export draws only the features.
       const html = await leaflet.htmlFor('m1', chart);
-      assert.equal((html.match(/L\.tileLayer\.wms\(/g) || []).length, 2, 'two WMS layers in standalone HTML');
+      const tiles = D.require('tests/ol-helpers').publishedSpec(html, 'm1').tiles;
+      assert.ok(tiles.length === 2 && tiles.every((x) => x.opts.layers), 'two WMS layers in standalone HTML');
       assert.ok(html.includes('"layers":"orto"') && html.includes('"opacity":0.8'), 'overlay parameters inlined');
       const blob = await leaflet.toBlob(chart, 'svg', { width: 200, height: 120 });
       assert.ok(blob.size > 0, 'export without tiles');

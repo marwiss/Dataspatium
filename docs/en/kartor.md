@@ -2,7 +2,7 @@
 
 A dataset with geometry or coordinates is a map. In Process it opens as a map to zoom and pan in, in Visualise it
 becomes a saved **map view** with several layers for dashboards, presentations and publishing, and in Analyse the tab
-**Geo** offers geographic tools without code. Maps in the app are drawn with OpenLayers, exports (SVG, PNG, PDF) by the app itself and published HTML with Leaflet; geometry is computed with Turf. Nothing is
+**Geo** offers geographic tools without code. Maps in the app are drawn with OpenLayers, exports (SVG, PNG, PDF) by the app itself and published HTML with OpenLayers too; geometry is computed with Turf. Nothing is
 fetched from the net until you choose a background map and give your consent.
 
 ## What counts as geodata
@@ -165,7 +165,7 @@ The map on the right has the same controls as the map in Process: the zoom butto
 north arrow, the scale and the label when the pointer rests on a feature. The inspector shows the legend and the feature you clicked. A map view exports to SVG, PNG and PDF, runs in batch per
 group, becomes PowerPoint and can be placed in document templates with `{{diagram "Name"}}`. Exports draw the layers
 without the background map. In dashboards, presentations and published HTML the map is interactive; published HTML
-gets Leaflet embedded and the features as GeoJSON, and the background map is then fetched by the reader's browser.
+gets OpenLayers embedded and the features as GeoJSON, and the background map is then fetched by the reader's browser.
 
 ## Orthophotos
 

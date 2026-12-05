@@ -86,6 +86,15 @@
       const v = map.getView().calculateExtent(map.getSize());
       return ol.extent.containsExtent(ol.extent.buffer(v, ol.extent.getWidth(v) * 0.02), extent);
     }
-    return { drawnFor, contains, extentOf, pointer, drag, clickAt, hexOf, featuresOf, colorsOf, pick, shows, inView };
+    /**
+     * A published map's data (viz/leaflet.htmlFor, B-122): the JSON beside the map, {data, tiles: [{url, opts}], view}, or null.
+     * @param {string} html @param {string} id
+     */
+    function publishedSpec(html, id) {
+      const doc = new DOMParser().parseFromString(`<!doctype html><body>${html}</body>`, 'text/html');
+      const el = doc.getElementById(id + '-spec');
+      return el ? JSON.parse(el.textContent || 'null') : null;
+    }
+    return { drawnFor, contains, extentOf, pointer, drag, clickAt, hexOf, featuresOf, colorsOf, pick, shows, inView, publishedSpec };
   });
 })();

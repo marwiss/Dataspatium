@@ -792,7 +792,7 @@
     // The published page hatches as the app does (F166 b): the plan view's tile and shapes as code, the hatch in the data, and the
     // legend with the exports' hatched swatches; no note of a fallback.
     const html = await leaflet.htmlFor('m-op', chart);
-    assert.ok(html.includes('function drawTile(') && html.includes('function shapePath(') && html.includes('"hatch":"back"'), 'the hatch drawn by the plan view\'s own tile');
+    assert.ok(html.includes('function drawTile(') && html.includes('RegularShape') && html.includes('"hatch":"back"'), 'the hatch drawn by the plan view\'s own tile, the shapes as the app\'s map draws them');
     assert.ok(/<pattern id="dmphm-op-\d+-\d+"/.test(html) && /fill="url\(#dmphm-op-\d+-\d+\)"/.test(html) && html.includes('<h6>'), 'hatched swatches and the groups in the legend');
     assert.ok(!/l[äa]tt fyllning|light fill/.test(html), 'no fallback');
     // The live chart (Visualisera, dashboards, presentations) in OpenLayers: the same styles as the plan view.
@@ -845,7 +845,7 @@
       frame.srcdoc = blobbed(`<!doctype html><html><head><meta charset="utf-8"><script>window.dmErrors=[];window.onerror=function(m){window.dmErrors.push(String(m))}</script><style>${lib.css.replace(/<\/style/gi, '<\\/style')}${leaflet.htmlCss()}</style><script>${lib.js.replace(/<\/script/gi, '<\\/script')}</script></head><body>${html}</body></html>`);
       await loaded;
       // The frame's first load can be its empty page: the page is read from the frame each time.
-      const canvas = await waitFor(() => frame.contentDocument && frame.contentDocument.querySelector('#m-big canvas'), 20000, 'the canvas').catch((err) => { const w = /** @type {any} */ (frame.contentWindow); throw new Error(err.message + ': ' + (w.dmErrors || []).join(' | ') + ' L=' + typeof w.L + ' url=' + (frame.contentDocument && frame.contentDocument.URL) + ' body=' + (frame.contentDocument && frame.contentDocument.body ? frame.contentDocument.body.innerHTML.slice(0, 200) : '')); });
+      const canvas = await waitFor(() => frame.contentDocument && frame.contentDocument.querySelector('#m-big canvas'), 20000, 'the canvas').catch((err) => { const w = /** @type {any} */ (frame.contentWindow); throw new Error(err.message + ': ' + (w.dmErrors || []).join(' | ') + ' ol=' + typeof w.ol + ' url=' + (frame.contentDocument && frame.contentDocument.URL) + ' body=' + (frame.contentDocument && frame.contentDocument.body ? frame.contentDocument.body.innerHTML.slice(0, 200) : '')); });
       await new Promise((r) => frame.contentWindow.requestAnimationFrame(() => r(undefined)));
       const drawn = performance.now() - t0;
       const doc = frame.contentDocument;

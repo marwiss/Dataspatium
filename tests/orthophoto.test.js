@@ -144,7 +144,7 @@
         hd2.finalize();
         assert.ok(!JSON.stringify(chart).includes(KEY_DK), 'the map definition carries no key');
         const published = await leaflet.htmlFor('m1', chart);
-        assert.ok(!published.includes(KEY_DK) && !/tileLayer/.test(published), 'published HTML leaves out an orthophoto with a key');
+        assert.ok(!published.includes(KEY_DK) && D.require('tests/ol-helpers').publishedSpec(published, 'm1').tiles.length === 0, 'published HTML leaves out an orthophoto with a key');
         // Finland's tiles are an XYZ template: the key is a parameter that Leaflet fills in per tile, encoded.
         made.length = 0;
         secrets.set('basemap:ortho-fi', { apiKey: KEY_FI });
@@ -163,7 +163,8 @@
       });
       // A keyless orthophoto is referenced in published HTML with its attribution.
       const html = await leaflet.htmlFor('m2', { kind: 'map', map: { layers: [], basemap: 'ortho-is' } });
-      assert.ok(/L\.tileLayer\.wms\("https:\/\/gis\.natt\.is\/mapcache\/web-mercator\/wms"/.test(html) && html.includes('Náttúrufræðistofnun'), 'Iceland in published HTML');
+      const tiles = D.require('tests/ol-helpers').publishedSpec(html, 'm2').tiles;
+      assert.ok(tiles.length === 1 && tiles[0].url === 'https://gis.natt.is/mapcache/web-mercator/wms' && tiles[0].opts.layers && html.includes('Náttúrufræðistofnun'), 'Iceland in published HTML');
     } finally {
       await secrets.forget('basemap:ortho-dk'); await secrets.forget('basemap:ortho-fi');
       el.remove();

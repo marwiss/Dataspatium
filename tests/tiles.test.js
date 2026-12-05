@@ -236,7 +236,8 @@
         hd.finalize();
         // Published HTML carries both; the export draws no tiles.
         const html = await leaflet.htmlFor('m1', chart);
-        assert.equal((html.match(/L\.tileLayer\(/g) || []).length, 2, 'two tile layers in standalone HTML');
+        const tiles = D.require('tests/ol-helpers').publishedSpec(html, 'm1').tiles;
+        assert.ok(tiles.length === 2 && tiles.every((x) => !x.opts.layers), 'two tile layers in standalone HTML');
         assert.ok(html.includes('EPSG:3857:{z}/{y}/{x}.jpg') && html.includes('"maxNativeZoom":12'));
         assert.ok((await leaflet.toBlob(chart, 'svg', { width: 200, height: 120 })).size > 0);
         // In a grid of its own (SWEREF 99 TM) neither is drawn, and the map says so.

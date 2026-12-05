@@ -264,7 +264,7 @@
       if (kind === 'vert') line(s / 2, 0, s / 2, s);
       if (kind === 'dots') { c.beginPath(); c.arc(s / 2, s / 2, 1.2 * p, 0, Math.PI * 2); c.fill(); }
     }
-    /** A point's shape as a path at x, y with radius r (circle, square, triangle, diamond); standalone, the published page carries it. */
+    /** A point's shape as a path at x, y with radius r (circle, square, triangle, diamond); standalone, without outer references. */
     function shapePath(ctx, shape, x, y, r) {
       ctx.beginPath();
       if (shape === 'square') ctx.rect(x - r * 0.85, y - r * 0.85, r * 1.7, r * 1.7);

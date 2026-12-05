@@ -10,8 +10,8 @@
  * read from files for a view, is drawn by ui/viz/basemap-choice once the map is there (`info.basemapView`). A raster (the kind
  * raster, B-64) is a layer of its own: each file's preview from the dataset's `_files`, at its place above the
  * background maps and the service layers and under the features, with its attribution; nothing is fetched for it.
- * Export (SVG, PNG, PDF) is drawn headless in Web Mercator by this module, without tiles or rasters; published HTML gets Leaflet
- * 1.9 (vendored, BSD-2-Clause) inlined and the features as GeoJSON with their styles. The background maps, the service layers and
+ * Export (SVG, PNG, PDF) is drawn headless in Web Mercator by this module, without tiles or rasters; published HTML gets OpenLayers
+ * (vendored, BSD-2-Clause) inlined and the features as GeoJSON with their styles (B-122). The background maps, the service layers and
  * the rasters are made through a factory that viz/ol gives (`tileFactory`, `make`).
  */
 (function () {
@@ -37,9 +37,12 @@
     const GRID_RESOLUTIONS = Array.from({ length: 17 }, (_, i) => 8192 / 2 ** i);
     /** The grid's origin (top left), west and north of every coordinate in the Nordic grids the app reads. */
     const GRID_ORIGIN = [-5000000, 10000000];
-    /** The library's script and stylesheet as text, for standalone HTML (Publicera). */
+    /**
+     * The map library's script as text for standalone HTML (Publicera): OpenLayers' classic build (B-122). It has no stylesheet;
+     * the page's maps get htmlCss().
+     */
     async function source() {
-      return { js: await D.assets.loadText('leaflet/leaflet-inline.js'), css: await D.assets.loadText('leaflet/leaflet-inline.css') };
+      return { js: await D.assets.loadText('ol/ol-inline.js'), css: '' };
     }
 
     // ---- definitions -------------------------------------------------------------------------------------
@@ -317,7 +320,7 @@
     /**
      * Tile source of a definition, or null: OSM, the user's own XYZ template, a WMS or OGC API – Tiles (consent "basemaps" in every
      * case). A template must be an http(s) address with {x} and {y}; its attribution, like every attribution from a definition,
-     * is escaped, because Leaflet shows attributions as HTML.
+     * is escaped, because OpenLayers shows attributions as HTML.
      */
     function tileSource(def) {
       if (!def || def.basemap === 'osm') return { url: OSM.url, attribution: D.t(OSM.attributionKey), maxZoom: OSM.maxZoom };
@@ -329,7 +332,7 @@
     const escAttr = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     /**
      * Tile parameters of an OGC API – Tiles definition {template, attribution, minNativeZoom, maxNativeZoom}, or null when the
-     * template is not an http(s) address with {z}, {x} and {y}. The attribution is the service's text, escaped: Leaflet shows
+     * template is not an http(s) address with {z}, {x} and {y}. The attribution is the service's text, escaped: OpenLayers shows
      * attributions as HTML.
      */
     function tilesSource(tl) {
@@ -354,7 +357,7 @@
     /**
      * Tile parameters of a WMS definition {url, layers, format, transparent, version, attribution}, or null when the
      * address or the layer list is missing. The result's `wms` holds the GetMap parameters; the attribution is escaped (OpenLayers
-     * and the published page's Leaflet show it as HTML).
+     * in the app and on a published page shows it as HTML).
      */
     function wmsSource(w) {
       if (!w || !/^(https?|dataspatium-asset):\/\//i.test(String(w.url || '')) || !String(w.layers || '').trim()) return null;
@@ -416,7 +419,7 @@
         if (key) opts[preset.key.param] = key;
         return factory(src.url, opts);
       }
-      // An XYZ template takes the key as a parameter that Leaflet fills in per tile.
+      // An XYZ template takes the key as a parameter that viz/ol fills in.
       if (key) opts.dmkey = encodeURIComponent(key);
       return factory(key ? src.url + (src.url.includes('?') ? '&' : '?') + encodeURIComponent(preset.key.param) + '={dmkey}' : src.url, opts);
     }
@@ -446,7 +449,7 @@
     /** An opacity between 0 and 1, or the fallback for anything that is not a number. */
     const opacityOf = (v, fallback = 1) => { const n = Number(v); return v === null || v === undefined || v === '' || !Number.isFinite(n) ? fallback : Math.max(0, Math.min(1, n)); };
     /**
-     * A raster's attribution as HTML for Leaflet's attribution control (which shows it as HTML): the text from the file or the
+     * A raster's attribution as HTML for a map's attribution control (OpenLayers shows it as HTML): the text from the file or the
      * provider, escaped, and the licence's name, linked when its address is https.
      * @param {{attribution?: string|null, license?: {name?: string, url?: string}|null}} raster `_meta.raster`
      */
@@ -724,8 +727,9 @@
 
     // ---- standalone HTML (Publicera) -----------------------------------------------------------------------
     /**
-     * Markup for one map in standalone HTML: the features with their computed styles inline; the page includes
-     * the library (source()) once before it. Tiles are referenced when the chart has a background map.
+     * Markup for one map in standalone HTML (B-122): the map's data as JSON beside it (`<id>-spec`: the features with their
+     * computed styles and labels, the background layers and the view) and a script that draws it with OpenLayers, which the page
+     * includes once before it (source()). Tiles are referenced when the chart has a background map.
      */
     async function htmlFor(id, chart, options = {}) {
       const prepared = await prepare(chart, options);
@@ -741,22 +745,85 @@
       }));
       const op = opSymbols();
       const hatches = data.some((fc) => fc.features.some((f) => f.properties.__style.hatch));
-      const shaped = data.some((fc) => fc.features.some((f) => f.properties.__style.shape));
       // Background maps and imagery from services belong to the tier BIM och GIS (platform/tier), as on screen (tileLayer, overlayLayers).
       const services = tier.shows('map.basemap');
       const src = services && def.basemap && def.basemap !== 'none' ? (orthophotos.isPreset(def.basemap) ? await publishedPreset(def.basemap) : tileSource(def)) : null;
-      const tileJs = (s, extra) => (s.wms ? `L.tileLayer.wms(${json(s.url)},${json(tileOptions(s, extra))}).addTo(m);` : `L.tileLayer(${json(s.url)},${json(tileOptions(s, extra))}).addTo(m);`);
       const overlays = services ? (def.layers || []).filter((l) => imagery(l) && l.visible !== false).map((l) => ({ src: overlaySource(l), opacity: l.style && l.style.opacity !== undefined ? l.style.opacity : 0.8 })).filter((o) => o.src) : [];
+      const tiles = (src ? [{ url: src.url, opts: tileOptions(src) }] : []).concat(overlays.map((o) => ({ url: o.src.url, opts: tileOptions(o.src, { opacity: o.opacity }) })));
+      const view = def.view && def.view.center && def.view.zoom ? { center: def.view.center, zoom: def.view.zoom } : { fallback: DEFAULT_VIEW };
       const legend = def.legend === false ? '' : publishedLegend(prepared, id);
-      const view = def.view && def.view.center && def.view.zoom ? `m.setView(${json(def.view.center)}, ${json(def.view.zoom)});` : `if (b) m.fitBounds(b, {padding: [16, 16], maxZoom: 14}); else m.setView(${json(DEFAULT_VIEW.center)}, ${DEFAULT_VIEW.zoom});`;
-      // The label is a dataset's value: the page gives it to Leaflet as a text node, never as a string Leaflet writes as HTML.
+      // A comprehensive plan's hatches: the plan view's own tile (viz/op-symbols drawTile) as its source. No data in the code.
+      const tile = hatches && op ? op.drawTile.toString() : 'null';
       return `<div class="dm-map-wrap"><div id="${escAttr(id)}" class="dm-map" style="height:${heightOf(options.height || def.height)}px"></div>${legend}</div>`
-        + `<script>(function(){var m=L.map(${json(id)},{preferCanvas:true});${src ? tileJs(src) : ''}${overlays.map((o) => tileJs(o.src, { opacity: o.opacity })).join('')}`
-        // A comprehensive plan's hatches and point shapes: the plan view's own functions (viz/op-symbols drawTile and shapePath)
-        // as their source, filling Leaflet's canvas with the tile's pattern at the screen's pixel ratio. No data in this code.
-        + (hatches && op ? `var R=window.devicePixelRatio||1,T={},dt=${op.drawTile.toString()};function pat(k,c){var key=k+c;if(T[key])return T[key];var s=Math.max(2,Math.round(${op.TILE}*R)),t=document.createElement('canvas');t.width=s;t.height=s;dt(t.getContext('2d'),k,c,s,R);var p=t.getContext('2d').createPattern(t,'repeat');if(p.setTransform&&window.DOMMatrix)p.setTransform(new DOMMatrix().scale(1/R));return T[key]=p}` : '')
-        + (shaped && op ? `var sp=${op.shapePath.toString()};var Shape=L.CircleMarker.extend({_updatePath:function(){var r=this._renderer;if(!r._drawing||this._empty())return;var p=this._point;sp(r._ctx,this.options.shape,p.x,p.y,this._radius);r._fillStroke(r._ctx,this)}});` : '')
-        + `var data=${json(data)};var b=null;data.forEach(function(fc){var g=L.geoJSON(fc,{style:function(f){var s=f.properties.__style;${hatches && op ? 'if(s.hatch){s=L.extend({},s,{fillColor:pat(s.hatch,s.hatchColor),fillOpacity:1})}' : ''}return s},pointToLayer:function(f,ll){var s=f.properties.__style;return ${shaped && op ? 's.shape?new Shape(ll,s):' : ''}L.circleMarker(ll,s)},onEachFeature:function(f,l){if(f.properties.__label)l.bindTooltip(function(){return document.createTextNode(f.properties.__label)},{sticky:true});else if(f.properties.__style.under)l.options.interactive=false}}).addTo(m);var bb=g.getBounds();if(bb.isValid())b=b?b.extend(bb):bb});${view}})();</script>`;
+        + `<script type="application/json" id="${escAttr(id)}-spec">${json({ data, tiles, view })}</script>`
+        + `<script>(${publishedMap.toString()})(${json(id)},${tile},${op ? op.TILE : 8});</script>`;
+    }
+    /**
+     * The published page's map (B-122): OpenLayers in Web Mercator with the background layers, the features in their styles and
+     * their labels as tooltips, always as text. Standalone without outer references: the page carries its source and calls it with
+     * the map's id; the data are the JSON beside the map (`<id>-spec`). `dt` is viz/op-symbols' drawTile for a comprehensive plan's
+     * hatches (or null) and `tile` its tile's side. The map is kept on its element as `dmMap`.
+     * @param {string} id @param {any} dt @param {number} tile
+     */
+    function publishedMap(id, dt, tile) {
+      const O = /** @type {any} */ (window).ol;
+      const el = /** @type {any} */ (document.getElementById(id));
+      const specEl = document.getElementById(id + '-spec');
+      if (!O || !el || !specEl) return;
+      const spec = JSON.parse(specEl.textContent || '{}');
+      const R = window.devicePixelRatio || 1; const pats = {}; const styles = {};
+      const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
+      const rgba = (c, a) => { const m = /^#([0-9a-f]{6})$/i.exec(String(c || '')); if (!m) return String(c || 'transparent'); const n = parseInt(m[1], 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
+      const pat = (k, c) => {
+        const key = k + c;
+        if (pats[key]) return pats[key];
+        const s = Math.max(2, Math.round(tile * R)); const t = document.createElement('canvas'); t.width = s; t.height = s;
+        dt(t.getContext('2d'), k, c, s, R);
+        return (pats[key] = /** @type {any} */ (t.getContext('2d')).createPattern(t, 'repeat'));
+      };
+      const styleOf = (s) => {
+        const key = JSON.stringify(s);
+        if (styles[key]) return styles[key];
+        const stroke = s.stroke === false ? undefined : new O.style.Stroke({ color: rgba(s.color, num(s.opacity, 1)), width: num(s.weight, 3), lineDash: s.dashArray ? String(s.dashArray).split(/[\s,]+/).map(Number) : undefined });
+        const fill = new O.style.Fill({ color: s.hatch && dt ? pat(s.hatch, s.hatchColor) : rgba(s.fillColor || s.color, num(s.fillOpacity, 0.2)) });
+        const r = num(s.radius, 10); const shape = s.shape;
+        // A plan's point shapes as the app's map draws them (viz/op-symbols olStyles).
+        const image = shape && shape !== 'circle'
+          ? new O.style.RegularShape({ points: shape === 'triangle' ? 3 : 4, radius: shape === 'square' ? r * 1.2 : shape === 'diamond' ? r * 1.1 : r, angle: shape === 'square' ? Math.PI / 4 : 0, fill, stroke })
+          : new O.style.Circle({ radius: r, fill, stroke });
+        return (styles[key] = new O.style.Style({ stroke, fill, image }));
+      };
+      const layers = (spec.tiles || []).map((t) => {
+        const o = t.opts || {}; const attributions = o.attribution ? [String(o.attribution)] : undefined; const opacity = num(o.opacity, 1);
+        if (o.layers) return new O.layer.Image({ opacity, source: new O.source.ImageWMS({ url: t.url, params: { LAYERS: o.layers, FORMAT: o.format || 'image/png', TRANSPARENT: !!o.transparent, VERSION: o.version || '1.3.0' }, attributions, ratio: 1 }) });
+        return new O.layer.Tile({ opacity, source: new O.source.XYZ({ url: String(t.url).replace(/\{s\}/g, 'a').replace(/\{r\}/g, ''), attributions, maxZoom: o.maxNativeZoom || o.maxZoom || 19, minZoom: o.minNativeZoom || 0 }) });
+      });
+      const format = new O.format.GeoJSON(); const extent = O.extent.createEmpty();
+      for (const fc of spec.data || []) {
+        const source = new O.source.Vector({ features: format.readFeatures(fc, { featureProjection: 'EPSG:3857' }) });
+        if (source.getFeatures().length) O.extent.extend(extent, source.getExtent());
+        layers.push(new O.layer.Vector({ source, style: (f) => styleOf(f.get('__style') || {}) }));
+      }
+      const map = new O.Map({ target: el, layers, controls: O.control.defaults.defaults({ rotate: false, attributionOptions: { collapsible: false } }), view: new O.View({ center: [0, 0], zoom: 2, maxZoom: 20 }) });
+      const v = map.getView(); const at = spec.view || {};
+      const place = (c, z) => { v.setCenter(O.proj.fromLonLat([c[1], c[0]])); v.setZoom(z); };
+      if (at.center) place(at.center, at.zoom);
+      else if (!O.extent.isEmpty(extent)) v.fit(extent, { size: map.getSize() || [el.clientWidth || 600, el.clientHeight || 400], padding: [16, 16, 16, 16], maxZoom: 14 });
+      else place(at.fallback.center, at.fallback.zoom);
+      // A label is the dataset's value: it is shown as text, never as markup.
+      const tip = document.createElement('div');
+      tip.className = 'dm-map-tip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true;
+      el.appendChild(tip);
+      map.on('pointermove', (e) => {
+        if (e.dragging) return;
+        const f = map.forEachFeatureAtPixel(e.pixel, (x) => (x.get('__label') ? x : null), { hitTolerance: 3 });
+        if (!f) { tip.hidden = true; return; }
+        tip.textContent = String(f.get('__label'));
+        tip.style.left = e.pixel[0] + 12 + 'px'; tip.style.top = e.pixel[1] + 12 + 'px';
+        tip.hidden = false;
+      });
+      el.addEventListener('mouseleave', () => { tip.hidden = true; });
+      el.dmMap = map;
     }
     /**
      * A feature's styles in published HTML, as numbers, colours and names only (the page's script turns `hatch` into the plan view's
@@ -804,9 +871,13 @@
       if (!s) return null;
       return Object.assign({ url: s.url, attribution: orthophotos.attributionHtml(preset), maxZoom: preset.maxZoom || 19 }, s.service === 'wms' ? { wms: { layers: s.layers, format: s.format || 'image/png', transparent: false, version: '1.3.0' } } : {});
     }
-    /** CSS for maps in standalone HTML (the library's stylesheet is inlined separately). */
+    /** CSS for maps in standalone HTML: the map, its legend, its tooltip and OpenLayers' controls (the library has no stylesheet). */
     function htmlCss() {
-      return '.dm-map{width:100%;border-radius:6px;overflow:hidden}.dm-map-wrap{position:relative}.dm-map-legend{position:absolute;right:12px;top:12px;z-index:800;background:rgba(255,255,255,.92);padding:6px 10px;border-radius:4px;font-size:12px;box-shadow:0 1px 4px rgba(0,0,0,.2)}.dm-map-legend div{display:flex;align-items:center;gap:6px;line-height:18px}.dm-map-legend span{display:inline-block;width:12px;height:12px;border-radius:2px;border:1px solid rgba(0,0,0,.2)}.dm-map-legend h6{margin:6px 0 2px;font-size:12px}.dm-map-legend svg{flex:none}';
+      return '.dm-map{position:relative;width:100%;border-radius:6px;overflow:hidden}'
+        + '.dm-map .ol-zoom{position:absolute;left:8px;top:8px;display:flex;flex-direction:column;gap:2px}.dm-map .ol-zoom button{width:28px;height:28px;font-size:18px;line-height:1;border:1px solid rgba(0,0,0,.3);border-radius:4px;background:#fff;color:#222;cursor:pointer;padding:0}'
+        + '.dm-map .ol-attribution{position:absolute;right:0;bottom:0;max-width:calc(100% - 16px);background:rgba(255,255,255,.85);font-size:11px;padding:1px 6px;border-top-left-radius:4px}.dm-map .ol-attribution ul{list-style:none;margin:0;padding:0;display:inline}.dm-map .ol-attribution li{display:inline}.dm-map .ol-attribution li+li:before{content:" · "}.dm-map .ol-attribution button{display:none}'
+        + '.dm-map-tip{position:absolute;z-index:900;pointer-events:none;background:#fff;color:#222;border:1px solid rgba(0,0,0,.2);border-radius:3px;padding:2px 6px;font-size:12px;white-space:nowrap}'
+        + '.dm-map-wrap{position:relative}.dm-map-legend{position:absolute;right:12px;top:12px;z-index:800;background:rgba(255,255,255,.92);padding:6px 10px;border-radius:4px;font-size:12px;box-shadow:0 1px 4px rgba(0,0,0,.2)}.dm-map-legend div{display:flex;align-items:center;gap:6px;line-height:18px}.dm-map-legend span{display:inline-block;width:12px;height:12px;border-radius:2px;border:1px solid rgba(0,0,0,.2)}.dm-map-legend h6{margin:6px 0 2px;font-size:12px}.dm-map-legend svg{flex:none}';
     }
 
     /**

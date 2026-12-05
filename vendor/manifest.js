@@ -2586,22 +2586,6 @@ Dataspatium.assets.manifest({
    "library": "pdfjs",
    "fileSize": 717833
   },
-  "leaflet/leaflet-inline.js": {
-   "file": "vendor/leaflet/leaflet-inline.js.js",
-   "encoding": "text",
-   "size": 147552,
-   "sha256": "db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a",
-   "library": "leaflet",
-   "fileSize": 149532
-  },
-  "leaflet/leaflet-inline.css": {
-   "file": "vendor/leaflet/leaflet-inline.css.js",
-   "encoding": "text",
-   "size": 14806,
-   "sha256": "a7837102824184820dfa198d1ebcd109ff6d0ff9a2672a074b9a1b4d147d04c6",
-   "library": "leaflet",
-   "fileSize": 16606
-  },
   "mdb-reader/graph/index.json": {
    "file": "vendor/mdb-reader/graph.bundle.js",
    "encoding": "text",
@@ -3162,6 +3146,14 @@ Dataspatium.assets.manifest({
    "library": "mdb-reader",
    "fileSize": 385882
   },
+  "ol/ol-inline.js": {
+   "file": "vendor/ol/ol-inline.js.js",
+   "encoding": "gzip+base64",
+   "size": 1070771,
+   "sha256": "a4e607e98b56846d543e2131161720845c7a80170d5f00aa2bc8b6c4e0f9194a",
+   "library": "ol",
+   "fileSize": 398949
+  },
   "web-ifc/web-ifc-api-iife.js": {
    "file": "vendor/web-ifc/web-ifc-api-iife.js.js",
    "encoding": "gzip+base64",
@@ -3474,14 +3466,6 @@ Dataspatium.assets.manifest({
    "assets": 0,
    "notes": "QR code reader (UMD, global `jsQR`) for reading a pairing code with the computer's camera in Dela's Enheter (ui/share/qr-scan) where the browser has no BarcodeDetector. Loaded on first use with <script>."
   },
-  "leaflet": {
-   "version": "1.9.4",
-   "license": "BSD-2-Clause",
-   "homepage": "https://leafletjs.com/",
-   "direct": [],
-   "assets": 2,
-   "notes": "Leaflet 1.9 is the last series shipped as a classic script with the global L (2.0 is ES modules only). The app's own maps draw with OpenLayers (B-90); Leaflet stays only for published HTML, where the text copies (leaflet-inline.*) are inlined. The plain leaflet.js and leaflet.css were removed (F161 a). Points are drawn as circle markers, so the default marker images are not needed."
-  },
   "proj4": {
    "version": "2.22.0",
    "license": "MIT",
@@ -3597,8 +3581,8 @@ Dataspatium.assets.manifest({
    "direct": [
     "ol.js"
    ],
-   "assets": 0,
-   "notes": "OpenLayers, the app's map viewer (B-90): the full classic build (global `ol`, 1.07 MB, 299 kB gzipped), loaded with the lazy group maps; plans are drawn and edited with its Draw, Modify, Translate and Snap. The build also holds Blob workers (WebGL, the Raster source) and MapTiler's EPSG lookup over the net; the app never uses them, and a test guards that. There is no ol.css in dist/; the controls get the app's own rules with tokens."
+   "assets": 1,
+   "notes": "OpenLayers, the app's map viewer (B-90): the full classic build (global `ol`, 1.07 MB, 299 kB gzipped), loaded with the lazy group maps; plans are drawn and edited with its Draw, Modify, Translate and Snap. The build also holds Blob workers (WebGL, the Raster source) and MapTiler's EPSG lookup over the net; the app never uses them, and a test guards that. There is no ol.css in dist/; the controls get the app's own rules with tokens. The same file as gzipped text (ol-inline.js) is inlined in published HTML with a map (B-122), which replaced Leaflet there."
   },
   "neo4j-driver-lite": {
    "version": "6.3.0",

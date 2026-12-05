@@ -2,7 +2,7 @@
 
 En datamängd med geometri eller koordinater är en karta. I Bearbeta öppnas den som en karta att zooma och panorera
 i, i Visualisera blir den en sparad **kartvy** med flera lager för dashboards, presentationer och publicering, och i
-Analysera finns fliken **Geo** med geoverktyg utan kod. Kartorna i appen ritas med OpenLayers, exporten (SVG, PNG, PDF) av appen själv och publicerad HTML med Leaflet; geometrin räknas med Turf. Inget
+Analysera finns fliken **Geo** med geoverktyg utan kod. Kartorna i appen ritas med OpenLayers, exporten (SVG, PNG, PDF) av appen själv och publicerad HTML också med OpenLayers; geometrin räknas med Turf. Inget
 hämtas från nätet förrän du väljer en bakgrundskarta och ger ditt samtycke.
 
 ## Vad som räknas som geodata
@@ -161,7 +161,7 @@ Kartan till höger har samma kontroller som kartan i Bearbeta: zoomknapparna med
 skalstocken och etiketten när pekaren vilar på ett objekt. Inspektören visar teckenförklaringen och det objekt du klickat på. Kartvyn exporteras till SVG, PNG och PDF, körs i
 batch per grupp, blir PowerPoint och kan läggas in i dokumentmallar med `{{diagram "Namn"}}`. Exporten ritar lagren
 utan bakgrundskarta. I dashboards, presentationer och publicerad HTML är kartan interaktiv; publicerad HTML får
-Leaflet inbäddat och objekten som GeoJSON, och bakgrundskartan hämtas då av läsarens webbläsare.
+OpenLayers inbäddat och objekten som GeoJSON, och bakgrundskartan hämtas då av läsarens webbläsare.
 
 ## Ortofoton
 

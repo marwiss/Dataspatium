@@ -2402,41 +2402,6 @@ Apache License
    limitations under the License.
 ```
 
-## leaflet 1.9.4
-
-- Licens: BSD-2-Clause
-- Webbplats: https://leafletjs.com/
-- Not: Leaflet 1.9 is the last series shipped as a classic script with the global L (2.0 is ES modules only). The app's own maps draw with OpenLayers (B-90); Leaflet stays only for published HTML, where the text copies (leaflet-inline.*) are inlined. The plain leaflet.js and leaflet.css were removed (F161 a). Points are drawn as circle markers, so the default marker images are not needed.
-
-```text
-BSD 2-Clause License
-
-Copyright (c) 2010-2023, Volodymyr Agafonkin
-Copyright (c) 2010-2011, CloudMade
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-1. Redistributions of source code must retain the above copyright notice, this
-   list of conditions and the following disclaimer.
-
-2. Redistributions in binary form must reproduce the above copyright notice,
-   this list of conditions and the following disclaimer in the documentation
-   and/or other materials provided with the distribution.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
-FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
-OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-```
-
 ## proj4 2.22.0
 
 - Licens: MIT
@@ -3503,7 +3468,7 @@ IN THE SOFTWARE.
 
 - Licens: BSD-2-Clause
 - Webbplats: https://openlayers.org/
-- Not: OpenLayers, the app's map viewer (B-90): the full classic build (global `ol`, 1.07 MB, 299 kB gzipped), loaded with the lazy group maps; plans are drawn and edited with its Draw, Modify, Translate and Snap. The build also holds Blob workers (WebGL, the Raster source) and MapTiler's EPSG lookup over the net; the app never uses them, and a test guards that. There is no ol.css in dist/; the controls get the app's own rules with tokens.
+- Not: OpenLayers, the app's map viewer (B-90): the full classic build (global `ol`, 1.07 MB, 299 kB gzipped), loaded with the lazy group maps; plans are drawn and edited with its Draw, Modify, Translate and Snap. The build also holds Blob workers (WebGL, the Raster source) and MapTiler's EPSG lookup over the net; the app never uses them, and a test guards that. There is no ol.css in dist/; the controls get the app's own rules with tokens. The same file as gzipped text (ol-inline.js) is inlined in published HTML with a map (B-122), which replaced Leaflet there.
 
 ```text
 BSD 2-Clause License

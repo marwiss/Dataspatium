@@ -1228,26 +1228,6 @@
         }
       ]
     },
-    "leaflet": {
-      "version": "1.9.4",
-      "npm": "leaflet",
-      "license": "BSD-2-Clause",
-      "homepage": "https://leafletjs.com/",
-      "licenseUrl": "https://raw.githubusercontent.com/Leaflet/Leaflet/v1.9.4/LICENSE",
-      "notes": "Leaflet 1.9 is the last series shipped as a classic script with the global L (2.0 is ES modules only). The app's own maps draw with OpenLayers (B-90); Leaflet stays only for published HTML, where the text copies (leaflet-inline.*) are inlined. The plain leaflet.js and leaflet.css were removed (F161 a). Points are drawn as circle markers, so the default marker images are not needed.",
-      "files": [
-        {
-          "path": "dist/leaflet.js",
-          "as": "leaflet-inline.js",
-          "wrap": "text"
-        },
-        {
-          "path": "dist/leaflet.css",
-          "as": "leaflet-inline.css",
-          "wrap": "text"
-        }
-      ]
-    },
     "proj4": {
       "version": "2.22.0",
       "npm": "proj4",
@@ -1415,12 +1395,17 @@
       "license": "BSD-2-Clause",
       "homepage": "https://openlayers.org/",
       "licenseUrl": "https://raw.githubusercontent.com/openlayers/openlayers/v10.11.0/LICENSE.md",
-      "notes": "OpenLayers, the app's map viewer (B-90): the full classic build (global `ol`, 1.07 MB, 299 kB gzipped), loaded with the lazy group maps; plans are drawn and edited with its Draw, Modify, Translate and Snap. The build also holds Blob workers (WebGL, the Raster source) and MapTiler's EPSG lookup over the net; the app never uses them, and a test guards that. There is no ol.css in dist/; the controls get the app's own rules with tokens.",
+      "notes": "OpenLayers, the app's map viewer (B-90): the full classic build (global `ol`, 1.07 MB, 299 kB gzipped), loaded with the lazy group maps; plans are drawn and edited with its Draw, Modify, Translate and Snap. The build also holds Blob workers (WebGL, the Raster source) and MapTiler's EPSG lookup over the net; the app never uses them, and a test guards that. There is no ol.css in dist/; the controls get the app's own rules with tokens. The same file as gzipped text (ol-inline.js) is inlined in published HTML with a map (B-122), which replaced Leaflet there.",
       "files": [
         {
           "path": "dist/ol.js",
           "as": "ol.js",
           "wrap": false
+        },
+        {
+          "path": "dist/ol.js",
+          "as": "ol-inline.js",
+          "wrap": "gzip"
         }
       ]
     },
