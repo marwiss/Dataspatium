@@ -1321,14 +1321,25 @@
      * a GlobalId of 22 characters is left out. `origin` is the library a type was taken from (append_type, fas 4): {library, version}
      * from its IfcLibraryReference's IfcLibraryInformation (Name and Version), or the reference's Description for the library's name
      * (IFC 4.3's form, without a version), or in IFC2X3 the IfcLibraryInformation that lists the reference in its LibraryReference
-     * (its fifth attribute; IFC4's sixth is a Description); null for a type of the file's own.
+     * (its fifth attribute; IFC4's sixth is a Description); null for a type of the file's own. For the pictures of the types
+     * (data/type-shapes, F521 a) each type gives its STEP id (`step`), its RepresentationMaps (`maps`, STEP ids) and the layers of its
+     * material layer set (`layers`, [{material, thickness}] in metres, outside first), and the file its `shape` facts: the schema,
+     * the highest STEP id, the metres of a length unit and a Body context (STEP id or null).
      */
     function typesOf(f) {
       var text = function (v) { if (v && typeof v === 'object' && v.t !== undefined) v = v.v; return typeof v === 'string' && v.trim() ? v.trim() : null; };
       var ref = function (v) { return v && v.r !== undefined ? v.r : null; };
       var out = []; var infos = {}; var refs = {}; var originOf = {}; var listedIn = {};
+      var materialOf = {}; var context = null; var body = null;
       for (var k = 0; k < f.count; k++) {
         var n = f.typeNames[f.types[k]];
+        if (n === 'IFCRELASSOCIATESMATERIAL') {
+          var rm = argsOf(f, k); var mat = ref(rm[5]);
+          (Array.isArray(rm[4]) ? rm[4] : []).forEach(function (x) { var id = ref(x); if (id !== null && mat !== null) materialOf[id] = mat; });
+          continue;
+        }
+        if (n === 'IFCGEOMETRICREPRESENTATIONCONTEXT') { if (context === null) context = f.ids[k]; continue; }
+        if (n === 'IFCGEOMETRICREPRESENTATIONSUBCONTEXT') { if (body === null && text(argsOf(f, k)[0]) === 'Body') body = f.ids[k]; continue; }
         if (n === 'IFCLIBRARYINFORMATION') {
           var li = argsOf(f, k); infos[f.ids[k]] = { name: text(li[0]), version: text(li[1]) };
           if (li.length === 5 && Array.isArray(li[4])) li[4].forEach(function (x) { var id = ref(x); if (id !== null) listedIn[id] = f.ids[k]; });
@@ -1346,17 +1357,36 @@
         var guid = text(a[0]);
         if (!guid || guid.length !== 22) continue;
         var last = a.length > 9 ? a[9] : null;
-        out.push({ guid: guid, name: text(a[2]), ifcClass: prettyType(n), predefinedType: last && last.e ? last.e : null, description: text(a[3]), id: f.ids[k] });
+        var maps = (Array.isArray(a[6]) ? a[6] : []).map(ref).filter(function (x) { return x !== null; });
+        out.push({ guid: guid, name: text(a[2]), ifcClass: prettyType(n), predefinedType: last && last.e ? last.e : null, description: text(a[3]), id: f.ids[k], maps: maps });
       }
+      var metres = projectUnits(f, rootedIndex(f).of).factors.LENGTHUNIT || 1;
+      var entity = function (id) { var k = id === null || id === undefined ? undefined : f.indexOf[id]; return k === undefined || k < 0 ? null : { name: f.typeNames[f.types[k]], args: argsOf(f, k) }; };
+      /** The layers of a type's material: an IfcMaterialLayerSet, or the set an IfcMaterialLayerSetUsage names. */
+      var layersOf = function (id) {
+        var e = entity(id);
+        if (e && e.name === 'IFCMATERIALLAYERSETUSAGE') e = entity(ref(e.args[0]));
+        if (!e || e.name !== 'IFCMATERIALLAYERSET' || !Array.isArray(e.args[0])) return [];
+        return e.args[0].map(function (x) {
+          var layer = entity(ref(x));
+          if (!layer || layer.name !== 'IFCMATERIALLAYER') return null;
+          var m = entity(ref(layer.args[0]));
+          var thick = Number(plain(layer.args[1]));
+          return Number.isFinite(thick) && thick > 0 ? { material: m && m.name === 'IFCMATERIAL' ? text(m.args[0]) : null, thickness: thick * metres } : null;
+        }).filter(Boolean).slice(0, 20);
+      };
       out.forEach(function (x) {
         var r = refs[originOf[x.id]];
         var lib = r ? (r.library !== null ? r.library : listedIn[originOf[x.id]]) : undefined;
         var info = lib !== undefined && lib !== null ? infos[lib] : null;
         var library = (info && info.name) || (r && r.description) || null;
         x.origin = library ? { library: library, version: (info && info.version) || null } : null;
+        x.layers = layersOf(materialOf[x.id]);
+        x.step = x.id;
         delete x.id;
       });
-      return { types: out };
+      var schema = (/FILE_SCHEMA\s*\(\s*\(\s*'([^']*)'/.exec(f.header || '') || [])[1] || '';
+      return { types: out, shape: { schema: schema.toUpperCase(), maxId: f.indexOf.length - 1, metres: metres, context: body !== null ? body : context } };
     }
 
     var parts = null;

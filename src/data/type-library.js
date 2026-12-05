@@ -59,11 +59,23 @@
       const kept = cache.get(id);
       if (kept && kept.stamp === stamp) return kept.types;
       const file = await model.original(id);
-      const read = file ? (await step.types(file.bytes)).types || [] : [];
-      const types = read.map((x) => Object.assign({}, x, { kind: kindOf(x) }))
+      const got = file ? await step.types(file.bytes) : null;
+      const types = ((got && got.types) || []).map((x) => Object.assign({}, x, { kind: kindOf(x) }))
         .sort((a, b) => collator.compare(a.ifcClass, b.ifcClass) || collator.compare(a.name || '', b.name || ''));
-      cache.set(id, { stamp, types });
+      cache.set(id, { stamp, types, shape: (got && got.shape) || null });
       return types;
+    }
+
+    /**
+     * A library's types with what their pictures are made of (data/type-shapes): each type's RepresentationMaps and layers, and the
+     * file's schema, highest STEP id, length unit and Body context.
+     * @param {string} id
+     * @returns {Promise<{types: any[], shape: {schema: string, maxId: number, metres: number, context: number|null}}>}
+     */
+    async function shapesOf(id) {
+      const types = await typesOf(id);
+      const kept = cache.get(String(id));
+      return { types, shape: (kept && kept.shape) || { schema: '', maxId: 0, metres: 1, context: null } };
     }
 
     /**
@@ -81,11 +93,26 @@
     }
 
     /**
+     * The address a library was read from (Inhämta keeps it as `source.url`), as the origin's Location: http(s) only, without
+     * the user's name, query and fragment, which may hold a signed download's key; null for a library read from a file.
+     * @param {any} meta
+     */
+    function addressOf(meta) {
+      const raw = meta && meta.source && typeof meta.source.url === 'string' ? meta.source.url.trim() : '';
+      try {
+        const u = new URL(raw);
+        if (!/^https?:$/.test(u.protocol)) return null;
+        return `${u.protocol}//${u.host}${u.pathname}`;
+      } catch (_e) { return null; }
+    }
+
+    /**
      * The libraries a change set's steps name, as the wheel takes them (data/python-bridge runIfcChangeset's libraries): each with
-     * its file and the origin the core writes: the model's name, its version (when it last changed) and that day. A library that
+     * its file and the origin the core writes: the model's name, the address it was read from (addressOf), its version (when it
+     * last changed) and that day. A library that
      * is not a dataset of the workspace any more is left out, and the core then says so for its step.
      * @param {any[]} changes
-     * @returns {Promise<Array<{key: string, bytes: Uint8Array, name: string, uri: null, version: string|null, date: string|null}>>}
+     * @returns {Promise<Array<{key: string, bytes: Uint8Array, name: string, uri: string|null, version: string|null, date: string|null}>>}
      */
     async function forChanges(changes) {
       const keys = Array.from(new Set((changes || []).filter((op) => op && ['append_type', 'update_type', 'lift_type'].includes(op.tool) && op.library).map((op) => String(op.library))));
@@ -96,7 +123,7 @@
         const when = versionOf(meta);
         names.set(key, String(meta.name || key));
         const raw = await datasets.exportBytes(key);
-        out.push({ key, bytes: raw instanceof Uint8Array ? raw : new Uint8Array(raw), name: String(meta.name || key), uri: null, version: when ? when.slice(0, 16).replace('T', ' ') : null, date: when ? when.slice(0, 10) : null });
+        out.push({ key, bytes: raw instanceof Uint8Array ? raw : new Uint8Array(raw), name: String(meta.name || key), uri: addressOf(meta), version: when ? when.slice(0, 16).replace('T', ' ') : null, date: when ? when.slice(0, 10) : null });
       }
       return out;
     }
@@ -126,6 +153,6 @@
       return out;
     }
 
-    return { libraries, typesOf, typeIn, forChanges, stale, kindOf, nameOf };
+    return { libraries, typesOf, shapesOf, typeIn, forChanges, addressOf, stale, kindOf, nameOf };
   });
 })();

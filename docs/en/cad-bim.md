@@ -1257,6 +1257,18 @@ IfcProjectLibrary and types with layers, properties and geometry) or another mod
 libraries and the model's own types. Everything becomes steps in *Changes*, like the rest you model, and nothing is fetched from the
 net.
 
+The library's types are also shown as pictures in a grid, and the type you choose is shown larger in 3D, where it can be turned. A
+type with a geometry of its own (RepresentationMaps) is shown as an occurrence of it would look. A type with only layers, like most
+wall and slab types, is shown as a metre of wall or a square metre of slab with each layer in a colour of its own, the outermost
+first. A type with neither stays without a picture. The pictures are drawn in the browser from the library's file and kept while
+the app is open; the library is not changed. Click a picture to choose the type, and it is in the list *Type* too.
+
+Under *Type libraries on the net* the buttons open manufacturers' type libraries, such as BIMobject, in a new tab; the app fetches
+nothing from them by itself. Download the type as an IFC file there and read it in with *Read in a library*, which goes to Import:
+as a file, or as an address when the library gives a direct link. It is then a library here. Read in from an address, the
+address, without its query, is written as the origin (IfcLibraryReference) of the types you take from it. Follow the terms of
+the library for how the file may be used and shared, especially before you put it in a shared library.
+
 - **Take type** copies a type from the library into the model (`append_type`) with its layers, materials, properties and geometry.
   The type keeps the library's GlobalId and gets its origin the IFC way: an IfcLibraryReference with the library's name, version and
   day and the type's GlobalId, related by IfcRelAssociatesLibrary. A type the model already holds is refused; it is updated instead.

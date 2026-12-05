@@ -1215,6 +1215,18 @@ Varje IFC-modell i arbetsytan som har typer kan vara ett typbibliotek: en organi
 IfcProjectLibrary och typer med skikt, egenskaper och geometri) eller en annan modell. *Typer* bland modelleringsverktygen visar
 biblioteken och modellens egna typer. Allt blir steg i *Ändringar*, som det andra du modellerar, och inget hämtas från nätet.
 
+Bibliotekets typer visas också som bilder i ett rutnät, och den typ du väljer visas större i 3D, där den kan vridas. En typ med egen
+geometri (RepresentationMaps) visas som en förekomst av den skulle se ut. En typ med bara skikt, som de flesta vägg- och
+bjälklagstyper, visas som en meter vägg eller en kvadratmeter bjälklag med skikten i var sin färg, det yttersta först. En typ utan
+någondera står kvar utan bild. Bilderna ritas i webbläsaren ur bibliotekets fil och sparas medan appen är öppen; biblioteket ändras
+inte. Klicka på en bild för att välja typen, så står den också i listan *Typ*.
+
+Under *Typbibliotek på nätet* öppnar knapparna tillverkarnas typbibliotek, som BIMobject, i en ny flik; appen hämtar inget därifrån
+själv. Ladda ner typen som IFC-fil där och läs in den med *Läs in bibliotek*, som går till Inhämta: som fil, eller som adress om
+biblioteket ger en direkt länk. Då blir den ett bibliotek här. Läste du in den från en adress skrivs adressen, utan frågedelen,
+som ursprung (IfcLibraryReference) på de typer du hämtar ur den. Följ bibliotekets villkor för hur filen får användas och delas,
+särskilt innan du lägger den i ett delat bibliotek.
+
 - **Hämta typ** kopierar en typ ur biblioteket till modellen (`append_type`) med skikt, material, egenskaper och geometri. Typen
   behåller bibliotekets GlobalId och får sitt ursprung på IFC:s sätt: en IfcLibraryReference med bibliotekets namn, version och dag
   och typens GlobalId, kopplad med IfcRelAssociatesLibrary. En typ som modellen redan har vägras; den uppdateras i stället.

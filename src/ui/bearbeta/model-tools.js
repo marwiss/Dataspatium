@@ -108,7 +108,7 @@
 
     /**
      * The modelling tools for one model view, in a bar over the AI panel.
-     * @param {{handle: () => any, storeys: () => any[], add: (name: string, args: any) => any, onChange?: () => void, onStorey?: (name: string) => void, types?: () => Array<{ref: string, kind: string, name: string|null, width?: number|null}>}} options
+     * @param {{handle: () => any, storeys: () => any[], add: (name: string, args: any) => any, onChange?: () => void, onStorey?: (name: string) => void, types?: () => Array<{ref: string, kind: string, name: string|null, width?: number|null}>, datasetId?: () => string|null, marked?: () => Array<number|string>, onFetch?: () => void}} options
      *   handle: the view's handle now (viz/model-draw in 3D, viz/ol-storey in plan), storeys: the model's storeys, add: puts a step in
      *   the change set and answers write-tools' result, onStorey: the storey chosen in the bar (the plan view follows it), types: the
      *   types the change set defines, as {ref, kind, name, width} (Typ offers those of the tool's kind)
@@ -507,7 +507,7 @@
       let types = null;
       function typesPanel() {
         if (!D.has('ui/bearbeta/type-library-panel')) return null;
-        if (!types) types = D.require('ui/bearbeta/type-library-panel').create({ datasetId: options.datasetId, marked: () => (options.marked ? options.marked() : []), types: options.types, add: (name, args) => add(name, args) });
+        if (!types) types = D.require('ui/bearbeta/type-library-panel').create({ datasetId: options.datasetId, marked: () => (options.marked ? options.marked() : []), types: options.types, onFetch: options.onFetch, add: (name, args) => add(name, args) });
         else types.render();
         return types.el;
       }

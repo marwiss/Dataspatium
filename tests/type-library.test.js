@@ -94,6 +94,37 @@
     assert.deepEqual(writeTools.toWheel(cs).map((op) => op.tool), ['append_type', 'create_wall', 'update_type', 'change_type', 'purge_unused']);
   });
 
+  test('type library: a library read from an address gives its address as the origin, and Typer links to libraries on the net (F522 a)', async (assert) => {
+    await ready();
+    const library = D.require('data/type-library');
+    assert.equal(library.addressOf({ source: { url: 'https://user:pw@cdn.example.org/typer/dorr.ifc?sig=hemligt&exp=1#x' } }), 'https://cdn.example.org/typer/dorr.ifc', 'without the user, the query and the fragment');
+    assert.equal(library.addressOf({ source: { kind: 'file', fileName: 'typer.ifc' } }), null, 'a file has no address');
+    assert.equal(library.addressOf({ source: { url: 'file:///C:/typer.ifc' } }), null, 'only http(s)');
+    assert.equal(library.addressOf(null), null);
+    const lib = made[1];
+    const meta = await datasets.get(lib);
+    await datasets.updateMeta(lib, { source: Object.assign({}, (meta && meta.source) || {}, { url: 'https://cdn.example.org/typer.ifc?token=abc' }) });
+    try {
+      const given = await library.forChanges([{ tool: 'append_type', library: lib, type: WALL }]);
+      assert.equal(given[0].uri, 'https://cdn.example.org/typer.ifc', 'the address goes to the wheel as the origin\'s Location');
+    } finally { await datasets.updateMeta(lib, { source: (meta && meta.source) || null }); }
+    // The libraries on the net open in a tab of their own on a click; the app fetches nothing. Läs in bibliotek goes to Inhämta.
+    const realOpen = window.open; const opened = []; let fetched = 0;
+    window.open = (url, target, features) => { opened.push([String(url), target, features]); return null; };
+    const panel = D.require('ui/bearbeta/type-library-panel').create({ datasetId: () => made[0], marked: () => [], add: () => true, onFetch: () => { fetched++; } });
+    try {
+      const settled = () => new Promise((resolve) => { const tick = () => (panel.state.loading ? setTimeout(tick, 20) : resolve(null)); tick(); });
+      await settled();
+      const sites = Array.from(panel.el.querySelectorAll('[data-type-library-online-site]')).map((x) => x.getAttribute('data-type-library-online-site'));
+      assert.ok(sites.length >= 3 && sites.every((u) => /^https:\/\//.test(String(u))) && sites.some((u) => String(u).includes('bimobject.com')), 'the libraries, BIMobject among them: ' + sites.join());
+      assert.equal(opened.length, 0, 'nothing opened unasked');
+      /** @type {HTMLElement} */ (panel.el.querySelector('[data-type-library-online-site]')).click();
+      assert.deepEqual(opened, [[sites[0], '_blank', 'noopener']], 'a click opens the library in a new tab, without an opener');
+      /** @type {HTMLElement} */ (panel.el.querySelector('[data-type-library-fetch]')).click();
+      assert.equal(fetched, 1, 'Läs in bibliotek goes to Inhämta');
+    } finally { window.open = realOpen; panel.gallery.destroy(); }
+  });
+
   test('type library: Typer under Modellera takes a type, changes the marked elements\' type and purges after a question', async (assert) => {
     await ready();
     const [own, lib] = made;
@@ -123,6 +154,81 @@
       await new Promise((r) => setTimeout(r, 30));
       assert.deepEqual(steps[2], ['purge_unused', { confirm: true }]);
     } finally { overlays.dialog.confirm = real; }
+  });
+
+  /**
+   * A library in millimetres with a layered wall type (13 mm gypsum, 95 mm wool), a door type with a box of its own in a
+   * RepresentationMap, and a slab type with neither (F521 a).
+   */
+  const SHAPED = ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');",
+    "FILE_NAME('former.ifc','2026-12-05T12:00:00',('Testare'),('Testbolaget'),'Testverktyg','Testprogram 1.0','');", "FILE_SCHEMA(('IFC4'));", 'ENDSEC;', 'DATA;',
+    "#1=IFCPROJECT('2O2Fr$t4X7Zf8NOew3FLPA',$,'Former',$,$,$,(#21),#9);",
+    '#8=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);', '#9=IFCUNITASSIGNMENT((#8));',
+    `#2=IFCWALLTYPE('${WALL}',$,'YV-03',$,$,$,$,$,$,.SOLIDWALL.);`,
+    "#3=IFCMATERIAL('Gips',$,$);", "#4=IFCMATERIAL('Mineralull',$,$);",
+    '#5=IFCMATERIALLAYER(#3,13.,$,$,$,$,$);', '#6=IFCMATERIALLAYER(#4,95.,$,$,$,$,$);', "#7=IFCMATERIALLAYERSET((#5,#6),'YV-03',$);",
+    "#10=IFCRELASSOCIATESMATERIAL('2O2Fr$t4X7Zf8NOew3FLPB',$,$,$,(#2),#7);",
+    '#20=IFCAXIS2PLACEMENT3D(#22,$,$);', '#22=IFCCARTESIANPOINT((0.,0.,0.));',
+    "#21=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#20,$);",
+    "#23=IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body','Model',*,*,*,*,#21,$,.MODEL_VIEW.,$);",
+    '#24=IFCAXIS2PLACEMENT2D(#25,$);', '#25=IFCCARTESIANPOINT((450.,50.));',
+    '#26=IFCRECTANGLEPROFILEDEF(.AREA.,$,#24,900.,100.);', '#27=IFCDIRECTION((0.,0.,1.));',
+    '#28=IFCEXTRUDEDAREASOLID(#26,#20,#27,2100.);',
+    "#29=IFCSHAPEREPRESENTATION(#23,'Body','SweptSolid',(#28));", '#30=IFCREPRESENTATIONMAP(#20,#29);',
+    `#31=IFCDOORTYPE('${DOOR}',$,'D-11',$,$,$,(#30),$,$,.DOOR.,.SINGLE_SWING_LEFT.,$,$);`,
+    `#32=IFCSLABTYPE('${ROOF}',$,'T-02',$,$,$,$,$,$,.ROOF.);`,
+    'ENDSEC;', 'END-ISO-10303-21;'].join('\n') + '\n';
+
+  test('type library: a type\'s shape is read, made into a picture of its own or of its layers, and the gallery shows the types (F521 a)', async (assert) => {
+    await ready();
+    const read = await D.require('data/ifc-step').types(new TextEncoder().encode(SHAPED));
+    const byName = (n) => read.types.find((x) => x.name === n);
+    assert.deepEqual(byName('YV-03').layers, [{ material: 'Gips', thickness: 0.013 }, { material: 'Mineralull', thickness: 0.095 }], 'the layers in metres, outside first');
+    assert.deepEqual([byName('D-11').maps, byName('T-02').maps, byName('T-02').layers], [[30], [], []], 'the door\'s map; the slab type has neither');
+    assert.deepEqual(read.shape, { schema: 'IFC4', maxId: 32, metres: 0.001, context: 23 }, 'the file\'s facts');
+    // The showcase: one proxy per type with a shape, which the 3D engine meshes at the type's size.
+    const shapes = D.require('data/type-shapes');
+    const kinds = { 'YV-03': 'wall', 'D-11': 'door', 'T-02': 'roof' };
+    const show = shapes.build(new TextEncoder().encode(SHAPED), read.types.map((x) => Object.assign({}, x, { kind: kinds[x.name] })), read.shape, ['#336699', '#cc9933']);
+    assert.deepEqual(Array.from(show.proxies.keys()).sort(), [DOOR, WALL].sort(), 'the wall and the door, not the slab type');
+    assert.ok(show.layered.has(WALL) && !show.layered.has(DOOR), 'the wall by its layers');
+    const summary = await D.require('data/ifc-step').summary(show.bytes);
+    assert.ok(summary.types.some((x) => x.name === 'IfcBuildingElementProxy' && x.count === 2), 'a valid file with the two proxies: ' + JSON.stringify(summary.types.slice(0, 8)));
+    const ifc = D.require('engines/ifc');
+    const meshes = await ifc.meshes(show.bytes);
+    ifc.release();
+    const size = (id) => { const st = meshes.stats.find((x) => x[0] === id); return st ? st[4].map((v, k) => Math.round((v - st[3][k]) * 1000) / 1000).sort((a, b) => a - b) : null; };
+    assert.deepEqual(size(show.proxies.get(WALL)), [0.108, 1, 1], 'a metre of the wall with its 108 mm of layers');
+    assert.deepEqual(size(show.proxies.get(DOOR)), [0.1, 0.9, 2.1], 'the door as its map draws it');
+    // The gallery under Typer: the three types, pictures of the two with a shape, and a tile chooses the type.
+    const lib = await importer.run(new File([SHAPED], 'former.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Former');
+    made.push(lib.id);
+    const own = made[0];
+    const panel = D.require('ui/bearbeta/type-library-panel').create({ datasetId: () => own, marked: () => [], add: () => true });
+    document.body.appendChild(panel.el);
+    try {
+      const settled = () => new Promise((resolve) => { const tick = () => (panel.state.loading ? setTimeout(tick, 20) : resolve(null)); tick(); });
+      await settled();
+      const libSelect = /** @type {any} */ (panel.el.querySelector('[data-type-library-lib]'));
+      libSelect.value = lib.id; libSelect.dispatchEvent(new Event('change'));
+      await settled();
+      const wait = async (fn, label) => { const t0 = performance.now(); for (;;) { const v = fn(); if (v) return v; if (performance.now() - t0 > 30000) throw new Error('timeout waiting for ' + label); await new Promise((r) => setTimeout(r, 50)); } };
+      const grid = await wait(() => panel.el.querySelector('[data-type-gallery-count="3"]'), 'the three types');
+      await wait(() => grid.hasAttribute('data-type-gallery-drawn') || grid.hasAttribute('data-type-gallery-error'), 'the pictures');
+      if (grid.hasAttribute('data-type-gallery-drawn')) {
+        assert.equal(grid.querySelectorAll('[data-type-gallery-thumb]').length, 2, 'a picture of the wall and of the door');
+        assert.ok(String(/** @type {any} */ (grid.querySelector(`[data-type-gallery-item="${WALL}"] img`)).src).startsWith('data:image/png'), 'a PNG');
+      }
+      /** @type {HTMLElement} */ (grid.querySelector(`[data-type-gallery-item="${DOOR}"]`)).click();
+      assert.equal(panel.state.type, DOOR, 'a tile chooses the type');
+      assert.equal(/** @type {any} */ (panel.el.querySelector('[data-type-library-type]')).value, DOOR, 'and the list shows it');
+      await wait(() => panel.el.querySelector(`[data-type-gallery-shown="${DOOR}"]`) || panel.el.querySelector('[data-type-gallery-error]'), 'the door in the live view');
+      /** @type {HTMLElement} */ (panel.el.querySelector(`[data-type-gallery-item="${ROOF}"]`)).click();
+      await wait(() => panel.el.querySelector('[data-type-gallery-noshape]'), 'no shape for the slab type');
+    } finally {
+      panel.gallery.destroy();
+      panel.el.remove();
+    }
   });
 
   test('type library: a type\'s origin is read, and a type taken from a library that has changed since is listed with Uppdatera (fas 4)', async (assert) => {

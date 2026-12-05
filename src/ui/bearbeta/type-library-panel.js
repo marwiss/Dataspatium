@@ -7,24 +7,31 @@
  * another type (change_type), *Lyft hit* copies a type of another model into this one as into a library, keeping its GlobalId
  * (lift_type), *Ändrade i biblioteket* lists the model's types whose library has changed since they were taken, each with *Uppdatera*
  * (data/type-library stale), and *Rensa oanvänt* removes the types, materials, profiles and styles nothing uses (purge_unused),
- * after a question. The panel reads the libraries and the model's own types from their files; nothing is fetched.
+ * after a question. The library's types are shown as pictures too, the chosen one in 3D (ui/bearbeta/type-gallery, F521 a). The
+ * panel reads the libraries and the model's own types from their files; nothing is fetched. *Typbibliotek på nätet* links to
+ * libraries of manufacturers' types (F522 a), opened in a tab of their own by the person; a type downloaded there is read in
+ * through Inhämta (`onFetch`) and is a library here, whose address becomes the origin of the types taken from it.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/type-library-panel', ['ui/base', 'ui/basic', 'ui/overlays', 'data/type-library'], (base, basic, overlays, typeLibrary) => {
+  D.define('ui/bearbeta/type-library-panel', ['ui/base', 'ui/basic', 'ui/overlays', 'data/type-library', 'ui/bearbeta/type-gallery'], (base, basic, overlays, typeLibrary, typeGallery) => {
     const { h, t, replace } = base;
     /** A type's label: its name and class, without the Ifc prefix. @param {any} x */
     const labelOf = (x) => `${x.name || t('model.types.unnamed')} · ${String(x.ifcClass || '').replace(/^Ifc/, '')}`;
+    /** Libraries of types on the net: their own pages, opened by the person; the app fetches nothing from them. */
+    const ONLINE = [{ name: 'BIMobject', url: 'https://www.bimobject.com/' }, { name: 'BIM&CO', url: 'https://www.bimandco.com/' }, { name: 'NBS Source', url: 'https://source.thenbs.com/' }];
 
     /**
      * The panel. `datasetId` gives the model's dataset, `marked` the elements marked in the view (their ids), `add(tool, args)` puts
-     * a step in the change set and returns whether it was taken, and `types` the change set's own types ({ref, name}).
-     * @param {{datasetId: () => string|null, marked: () => Array<number|string>, add: (tool: string, args: any) => boolean, types?: () => any[]}} options
+     * a step in the change set and returns whether it was taken, `types` the change set's own types ({ref, name}), and `onFetch`
+     * goes to Inhämta to read a library in.
+     * @param {{datasetId: () => string|null, marked: () => Array<number|string>, add: (tool: string, args: any) => boolean, types?: () => any[], onFetch?: () => void}} options
      */
     function create(options) {
       const el = h('div', { class: 'dm-stack-sm', 'data-type-library': '' });
       const s = { libs: /** @type {any[]} */ ([]), lib: '', libTypes: /** @type {any[]} */ ([]), type: '', own: /** @type {any[]} */ ([]), stale: /** @type {any[]} */ ([]), update: '', target: '', loading: true, error: '' };
+      const gallery = typeGallery.create({ onSelect: (guid) => { s.type = guid; render(); } });
 
       async function load() {
         s.loading = true; render();
@@ -37,6 +44,7 @@
           s.own = id ? await typeLibrary.typesOf(id) : [];
           s.stale = id ? await typeLibrary.stale(id) : [];
           s.error = '';
+          void gallery.show(s.lib, s.libTypes, s.type);
         } catch (err) {
           s.error = String((err && err.message) || err);
         }
@@ -61,10 +69,11 @@
           h('h4', { text: t('model.types.title') }),
           s.libs.length ? h('div', { class: 'dm-row-wrap' },
             basic.select(t('model.types.library'), s.libs.map((x) => ({ value: x.id, label: `${x.name} (${x.count})` })), s.lib, (v) => { s.lib = v; void load(); }, { inline: '', 'data-type-library-lib': '' }),
-            basic.select(t('model.types.type'), s.libTypes.map((x) => ({ value: x.guid, label: labelOf(x) })), s.type, (v) => { s.type = v; }, { inline: '', 'data-type-library-type': '' }),
+            basic.select(t('model.types.type'), s.libTypes.map((x) => ({ value: x.guid, label: labelOf(x) })), s.type, (v) => { s.type = v; void gallery.show(s.lib, s.libTypes, s.type); render(); }, { inline: '', 'data-type-library-type': '' }),
             basic.button({ label: t('model.types.append'), icon: 'download', size: 'sm', title: t('model.types.append.tip'), disabled: s.type ? null : true, 'data-type-library-append': '', onClick: () => step('append_type', { library: s.lib, type: s.type }) }),
             basic.button({ label: t('model.types.lift'), icon: 'upload', size: 'sm', variant: 'ghost', title: held ? t('model.types.lift.held') : t('model.types.lift.tip'), disabled: s.type && !held ? null : true, 'data-type-library-lift': '', onClick: () => step('lift_type', { library: s.lib, type: s.type }) }))
             : h('p', { class: 'dm-help dm-small', 'data-type-library-none': '', text: t('model.types.none') }),
+          s.libs.length ? gallery.el : null,
           s.stale.length ? h('div', { class: 'dm-stack-sm', 'data-type-library-stale': String(s.stale.length) },
             h('h5', { text: t('model.types.stale') }),
             ...s.stale.map((x) => h('div', { class: 'dm-row-wrap', 'data-type-library-stale-type': x.guid },
@@ -83,10 +92,21 @@
             } }),
             basic.button({ label: t('model.types.reload'), icon: 'rotate-cw', size: 'sm', variant: 'ghost', title: t('model.types.reload.tip'), 'data-type-library-reload': '', onClick: () => { void load(); } })),
           h('p', { class: 'dm-help dm-xs', text: t('model.types.hint') }),
+          online(),
           s.error ? h('p', { class: 'dm-error dm-small', 'data-type-library-error': '', text: s.error }) : null);
       }
+      /** The libraries on the net, each opened in a tab of its own, and the way to read a downloaded type in. */
+      function online() {
+        return h('div', { class: 'dm-stack-sm', 'data-type-library-online': '' },
+          h('h5', { text: t('model.types.online') }),
+          h('p', { class: 'dm-help dm-xs', text: t('model.types.online.hint') }),
+          h('div', { class: 'dm-row-wrap' },
+            ...ONLINE.map((x) => basic.button({ label: x.name, icon: 'external-link', size: 'sm', variant: 'ghost', title: t('model.types.online.tip', { name: x.name }), 'data-type-library-online-site': x.url,
+              onClick: () => { window.open(x.url, '_blank', 'noopener'); } })),
+            options.onFetch ? basic.button({ label: t('model.types.fetch'), icon: 'download', size: 'sm', title: t('model.types.fetch.tip'), 'data-type-library-fetch': '', onClick: () => options.onFetch() }) : null));
+      }
       void load();
-      return { el, load, render, state: s };
+      return { el, load, render, state: s, gallery };
     }
 
     return { create };

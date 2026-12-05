@@ -330,6 +330,7 @@
       'src/data/ifc-merge.js',
       'src/data/ifc-edit.js',
       'src/data/type-library.js',
+      'src/data/type-shapes.js',
     ] },
     // A digital plan (PLAN 4 step 6, F138 a): the plan with its catalogue, its Nordic kinds and its links, its map, and its delivery
     // (data/plan-delivery) with the two importers it reads through, for Inhämta, the importers and Bearbeta.
@@ -667,6 +668,7 @@
       'src/ui/bearbeta/ai-providers.js',
       'src/ui/bearbeta/ai-panel.js',
       'src/ui/bearbeta/model-tools.js',
+      'src/ui/bearbeta/type-gallery.js',
       'src/ui/bearbeta/type-library-panel.js',
       'src/ui/bearbeta/element-edit.js',
       'src/ai/plan-tools.js',
