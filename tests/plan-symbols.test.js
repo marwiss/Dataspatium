@@ -209,9 +209,11 @@
     // At the map's size 1, whatever another test or A+ left it at: the layout and the placing must agree on it.
     const keptScale = symbols.getTextScale(); symbols.setTextScale(1);
     const l = D.require('viz/plan-symbols').layout({ rows: ['B'] });
-    const side = Math.sqrt(((l.w + 2) * (l.h + 2)) / 0.75);
-    const whole = [[[0, 0], [side, 0], [side, side], [0, side], [0, 0]]];
-    const crowded = labels.place([{ id: 'c', block: { rows: ['B'] }, px: whole, anchor: [side / 2, side / 2], area: side * side }], { w: side, h: side });
+    // A map of the block's own shape, so that the block fits however wide the type makes it (a square map failed where the
+    // block came out wider than tall, at 768 px, run alone).
+    const k = Math.sqrt(1 / 0.75); const sw = (l.w + 2) * k; const sh = (l.h + 2) * k;
+    const whole = [[[0, 0], [sw, 0], [sw, sh], [0, sh], [0, 0]]];
+    const crowded = labels.place([{ id: 'c', block: { rows: ['B'] }, px: whole, anchor: [sw / 2, sh / 2], area: sw * sh }], { w: sw, h: sh });
     assert.ok(crowded.ok, 'a block over 75 % of the map is shown (was hidden over 45 %, then 70 %): ' + crowded.reason);
     const two = (dx) => [0, 1].map((i) => ({ id: 'o' + i, block: { rows: ['B'] }, px: [[[0, 0], [400, 0], [400, 400], [0, 400], [0, 0]]], anchor: [200 + i * dx, 200], area: 160000 }));
     const some = labels.place(two(l.w * 0.8), { w: 400, h: 400 });
