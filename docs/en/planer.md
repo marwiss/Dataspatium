@@ -579,10 +579,12 @@ motive, values, validity and vertical delimitation; the combination is no new pr
 distributed, the area may be used for any of the uses or a mix of them. The distribution is regulated with property provisions,
 for example *Byggnaders användning* (BFS 2020:5 ch. 7 § 11), put on the area as usual.
 
-- Click the area. The inspector shows *Uses on the area* with each use. Click a use to change its provision, values,
-  designation and motive.
-- *Add use* adds the use chosen in the list beside it (the same choice as in the edit bar, and *Search the catalogue* for
-  others) as a provision of its own on the same area.
+- Click the area. The inspector shows *Uses on the area* with each use. Below the list, *Use chosen* holds the provision, values,
+  designation and motive of the use marked. Click another use to choose it. *Change provision* and *Save the change* change the use
+  chosen and add none.
+- *Add use* at the bottom unfolds a choice with the same uses as the edit bar, and *Search the catalogue* for others. *Add* puts
+  the use on the same area as a provision of its own.
+- The edit bar's choice *Draw* is the provision the next area you draw gets; it does not change the area chosen.
 - The cross beside a use removes it from the area; the others stay. The last use cannot be removed alone: change its provision,
   or remove the whole area with *Remove the area*.
 - *Edit the shape*, *Move*, *Split with a line*, *Hole*, *Join* and *Remove the area* apply to the whole area with all its uses,

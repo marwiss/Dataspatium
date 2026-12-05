@@ -225,10 +225,15 @@
         await waitFor(async () => (await uses()).length === 3, 10000, 'D back');
         pv.view.pick([byId('b')]);
         await waitFor(() => right.querySelector('[data-plan-uses="2"]'), 5000, 'B and D again');
+        // The use chosen (B) comes first, to change: its title and Spara ändringen; the choice of a use to add is folded (F516 a).
+        const chosen = await waitFor(() => right.querySelector('[data-plan-uses="2"] [data-plan-area-chosen-title]'), 5000, 'Vald användning');
+        assert.ok(/^Vald användning: B/.test(chosen.textContent) || /^Use chosen: B/.test(chosen.textContent), chosen.textContent);
+        assert.ok(!right.querySelector('[data-plan-use-new]'), 'no second choice of a use until Lägg till användning');
         // Lägg till användning: C from the common uses, on the same geometry.
+        /** @type {any} */ (right.querySelector('[data-plan-use-add]')).click();
         const sel = /** @type {any} */ (await waitFor(() => { const s = right.querySelector('[data-plan-use-new]'); return s && (s.options || []).some((o) => /^C\s/.test(o.label)) ? s : null; }, 5000, 'the common uses'));
         sel.value = sel.options.find((o) => /^C\s/.test(o.label)).value;
-        /** @type {any} */ (right.querySelector('[data-plan-use-add]')).click();
+        /** @type {any} */ (right.querySelector('[data-plan-use-confirm]')).click();
         await waitFor(async () => { const u = await uses(); return u.length === 4 && u.filter((r) => r.geometri === u[0].geometri).length === 3; }, 10000, 'C on the area');
         const three = await waitFor(() => right.querySelector('[data-plan-uses="3"]'), 5000, 'three uses');
         assert.ok(three.querySelector('h4').textContent.includes('BCD'), 'BCD: ' + three.querySelector('h4').textContent);

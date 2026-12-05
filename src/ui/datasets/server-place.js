@@ -21,12 +21,13 @@
  * fetched, and who holds its lock. A project of a server that can search (`search` in `parts`, Dataregium's ADR 0035) lists only the
  * containers that match the person's search (`setQuery`), under a line that says what is searched for. The family loads with the
  * group 'families' the first time a server is
- * unfolded (src/boot.js); no token is ever kept with the place (platform/storage/places).
+ * unfolded (src/boot.js); no token is ever kept with the place (platform/storage/places). A place drawn is read again when the person
+ * signs in to its server or out of it, wherever that happened (api/secrets), so that the tree never asks for a sign-in already made.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/datasets/server-place', ['ui/base', 'ui/basic', 'platform/storage/places'], (base, basic, places) => {
+  D.define('ui/datasets/server-place', ['ui/base', 'ui/basic', 'platform/storage/places', 'api/secrets'], (base, basic, places, secrets) => {
     const { t, i18n } = base;
     const PREFIX = 's:';
     /** A page of containers (Dataregium's highest $top). */
@@ -52,8 +53,20 @@
     /** A line in the tree that is no document: why nothing is listed, with a button where something can be done. */
     const info = (parent, what, label, trailing) => Object.assign({ id: parent + '|i|' + what, label, icon: what === 'error' ? 'circle-alert' : 'info', trailing: trailing || null, rowAttrs: { 'data-server-info': what } }, fixed);
 
+    /** The places drawn, by id: their connector and whether its server was signed in to when they were last drawn or read. */
+    const drawn = new Map();
+    const signedIn = (connectorId) => { const c = secrets.get(connectorId); return !!(c && c.token); };
+    // A sign-in or a sign-out (in Inhämta, or by a token's end) reads the place again; a renewed token changes nothing here.
+    secrets.subscribe(() => {
+      for (const [id, seen] of drawn) {
+        const now = signedIn(seen.connectorId);
+        if (now !== seen.signedIn) { seen.signedIn = now; hooks.reload(PREFIX + id); }
+      }
+    });
+
     /** The place's row. @param {{id: string, name: string, connectorId: string}} pl */
     function node(pl) {
+      drawn.set(pl.id, { connectorId: pl.connectorId, signedIn: signedIn(pl.connectorId) });
       return Object.assign({
         id: PREFIX + pl.id, label: pl.name, sub: t('places.sub.cde'), icon: 'globe', iconOpen: 'globe', lazy: true,
         rowAttrs: { 'data-node': 'place', 'data-place': 'cde', 'data-place-id': pl.id },

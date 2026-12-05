@@ -111,7 +111,7 @@
      */
     function create(ctx, api) {
       const { ui, shell } = ctx;
-      const st = { editing: false, target: '', drawing: '', shape: /** @type {any} */ (null), pending: '', snapOthers: true, measure: '', exact: false, operation: /** @type {{kind: string, objektid: string}|null} */ (null), filling: false, fillKey: /** @type {any} */ (null), exactValues: /** @type {Record<string, string>} */ ({}), catalogue: /** @type {Map<string, string[]>|null} */ (null), catalogueFor: '',
+      const st = { addingUse: false, addingFor: '', editing: false, target: '', drawing: '', shape: /** @type {any} */ (null), pending: '', snapOthers: true, measure: '', exact: false, operation: /** @type {{kind: string, objektid: string}|null} */ (null), filling: false, fillKey: /** @type {any} */ (null), exactValues: /** @type {Record<string, string>} */ ({}), catalogue: /** @type {Map<string, string[]>|null} */ (null), catalogueFor: '',
         /** A detailed plan's provisions to draw with: the common ones per type, those found in the catalogue, the one chosen per type. */
         common: /** @type {Record<string, any[]>} */ ({ anvandning: [], egenskap: [] }), found: /** @type {Record<string, any[]>} */ ({ anvandning: [], egenskap: [] }), provision: /** @type {Record<string, string>} */ ({}) };
       /** The plan map's handle (viz/ol-plan), the drawing going on, the interactions of a shape edited, and the bar. */
@@ -383,7 +383,8 @@
         if (!isDp() || typ === 'planomrade') return [];
         const options = provisionOptions(typ, null);
         if (!st.provision[typ] && options.length) st.provision[typ] = options[0].value;
-        const sel = /** @type {any} */ (h('dm-select', { 'aria-label': t('plan.dp.provision'), inline: true, title: t('plan.dp.provision'), 'data-plan-dp-provision': '' }));
+        // Rita: what the next area drawn gets (F516 a), apart from the inspector's provision of the area chosen.
+        const sel = /** @type {any} */ (h('dm-select', { label: t('plan.dp.draw'), inline: true, title: t('plan.dp.draw.hint'), 'data-plan-dp-provision': '' }));
         sel.options = options; sel.value = st.provision[typ] || '';
         sel.addEventListener('change', () => { st.provision[typ] = sel.value; });
         return [sel, basic.button({ label: t('plan.dp.search'), icon: 'search', size: 'sm', title: t('plan.dp.search.hint'), 'data-plan-dp-search': '', onClick: guard(async () => {
@@ -831,8 +832,9 @@
         return h('div', { class: 'dm-row-wrap' }, ...shapeButtons, ...(mine ? [] : reshapeButtons(row)), remove);
       }
       /**
-       * A detailed plan's area in edit mode: its provision (the catalogue's, chosen as in the bar), the values of the provision's
-       * variables, its designation and motive (a provision outside the catalogue: its formulation), *Spara*, its shape and place.
+       * A detailed plan's area in edit mode: under *Vald användning* (or *Vald bestämmelse*; F516 a) its provision (the catalogue's,
+       * chosen as in the bar), the values of the provision's variables, its designation and motive (a provision outside the
+       * catalogue: its formulation) and *Spara ändringen*, which changes this provision and adds none; its shape and place.
        * The plan boundary has only its shape: the plan's name and designation are the plan's facts. @param {any} row
        */
       function provisionInspector(row) {
@@ -843,16 +845,17 @@
         kv.items = [{ label: t('plan.field.objekttyp'), value: t('plan.type.' + (typ || 'annan')) }, { label: t('plan.field.objektid'), value: objektid }];
         const box = h('div', { class: 'dm-stack-sm', 'data-plan-area-edit': objektid }, kv);
         if (typ === 'planomrade' || !(typ in st.common)) { box.appendChild(shapeTools(row, row.formulering || t('plan.type.planomrade'))); return box; }
-        const fields = h('div', { class: 'dm-stack-sm' });
-        if (typ === 'anvandning') box.appendChild(usesBlock(row));
-        box.appendChild(fields);
+        const fields = h('div', { class: 'dm-stack-sm', 'data-plan-area-chosen': objektid });
+        // A use area: its uses, the one chosen to change, and *Lägg till användning* last (F516 a).
+        if (typ === 'anvandning') box.appendChild(usesBlock(row, fields));
+        else box.appendChild(fields);
         if (typ === 'egenskap') box.appendChild(appliesBlock(row));
         box.appendChild(shapeTools(row, typ === 'anvandning' ? pg.areaRows(view().rows, row).map(provisionLabel).join(', ') : provisionLabel(row)));
         let facts = {};
         try { facts = row.egenskaper ? JSON.parse(row.egenskaper) : {}; } catch (_e) { facts = {}; }
         /** The fields for a provision: `entry` the catalogue's (null outside it); `values` its variables' values. */
         const fill = (entry, values) => {
-          const sel = /** @type {any} */ (h('dm-select', { label: t('plan.dp.provision'), 'data-plan-area-provision': '' }));
+          const sel = /** @type {any} */ (h('dm-select', { label: t('plan.dp.provision.change'), 'data-plan-area-provision': '' }));
           sel.options = provisionOptions(typ, entry).concat(entry ? [] : [{ value: '', label: t('plan.dp.provision.none') }]);
           sel.value = entry ? entry.uuid : '';
           sel.addEventListener('change', () => fill(entryOf(typ, sel.value) || (entry && entry.uuid === sel.value ? entry : null), {}));
@@ -865,7 +868,8 @@
           if (text) text.value = row.formulering || '';
           const motive = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '3', label: t('plan.field.motiv'), 'data-plan-area-motive': '' }));
           motive.value = row.etikett || '';
-          const save = basic.button({ label: t('common.save'), icon: 'save', variant: 'primary', size: 'sm', title: t('plan.edit.area.save.hint'), 'data-plan-area-save': '', onClick: guard(async () => {
+          const chosen = provisionLabel(row) || objektid;
+          const save = basic.button({ label: t('plan.dp.save'), icon: 'save', variant: 'primary', size: 'sm', title: t(typ === 'anvandning' ? 'plan.dp.save.use.hint' : 'plan.dp.save.hint', { name: chosen }), 'data-plan-area-save': '', onClick: guard(async () => {
             const given = {};
             vars.forEach((v, i) => { given[v.name] = inputs[i].value; });
             const next = entry ? planEdit.provisionFields(entry, given, facts) : { formulering: text.value };
@@ -874,7 +878,7 @@
             ui.toast.show(t('plan.edit.area.saved'), { kind: 'ok' });
             api.changed();
           }) });
-          replace(fields, h('div', { class: 'dm-row-end' }, sel, search), entry ? h('p', { class: 'dm-help dm-small', text: entry.formulering }) : null, ...inputs, mark, text, motive, h('div', { class: 'dm-row-wrap' }, save));
+          replace(fields, h('h4', { 'data-plan-area-chosen-title': '', text: t(typ === 'anvandning' ? 'plan.dp.chosen.use' : 'plan.dp.chosen', { name: chosen }) }), h('div', { class: 'dm-row-end' }, sel, search), entry ? h('p', { class: 'dm-help dm-small', text: entry.formulering }) : null, ...inputs, mark, text, motive, h('div', { class: 'dm-row-wrap' }, save));
         };
         const ref = str(row.katalogreferens);
         if (!ref) fill(null, {});
@@ -884,10 +888,11 @@
       /**
        * The uses of a use area (BFS 2020:6 allmänt råd 2.5: a combination such as BD, each use a provision of its own): the use
        * chosen marked, a click on another chooses it, each with *Ta bort användningen* while the area has more than one (the last
-       * is changed, or the area removed), and *Lägg till användning* with a use from the same choice as the bar's.
-       * @param {any} row the use chosen @returns {HTMLElement}
+       * is changed, or the area removed), then the fields of the use chosen (`fields`), and last *Lägg till användning*, which unfolds
+       * a choice of a use (the same choice as the bar's) with *Sök i katalogen* and *Lägg till* (F516 a).
+       * @param {any} row the use chosen @param {HTMLElement} fields @returns {HTMLElement}
        */
-      function usesBlock(row) {
+      function usesBlock(row, fields) {
         const id = ds().id;
         const area = pg.areaRows(view().rows, row);
         const nameOf = (r) => provisionLabel(r) || str(r.objektid);
@@ -910,19 +915,30 @@
           const e = await searchDialog('anvandning');
           if (e) { sel.options = provisionOptions('anvandning', null); sel.value = e.uuid; }
         }) });
-        const add = basic.button({ label: t('plan.dp.use.add'), icon: 'plus', size: 'sm', title: t('plan.dp.use.add.hint'), disabled: options.length ? null : true, 'data-plan-use-add': '', onClick: guard(async () => {
+        const confirm = basic.button({ label: t('plan.dp.use.confirm'), icon: 'plus', variant: 'primary', size: 'sm', title: t('plan.dp.use.add.hint'), disabled: options.length ? null : true, 'data-plan-use-confirm': '', onClick: guard(async () => {
           const entry = entryOf('anvandning', sel.value);
           if (!entry) return;
           if (have.has(String(entry.uuid).toLowerCase())) throw new Error(t('plan.dp.use.err.twice', { name: provisionLabel(entry) }));
           st.pending = await planEdit.addUse(id, row.objektid, entry, {});
+          st.addingUse = false;
           ui.toast.show(t('plan.dp.use.added', { name: provisionLabel(entry) }), { kind: 'ok' });
           api.changed();
         }) });
+        const adding = h('div', { class: 'dm-stack-sm', 'data-plan-use-adding': '' });
+        /** *Lägg till användning* folded (the button) or unfolded (the choice, the search, *Lägg till* and *Avbryt*). */
+        const showAdding = () => replace(adding, st.addingUse && st.addingFor === str(row.objektid)
+          ? h('div', { class: 'dm-stack-sm' },
+            h('h4', { text: t('plan.dp.use.new') }),
+            h('div', { class: 'dm-row-end' }, sel, search),
+            h('div', { class: 'dm-row-wrap' }, confirm, basic.button({ label: t('common.cancel'), size: 'sm', variant: 'ghost', 'data-plan-use-cancel': '', onClick: () => { st.addingUse = false; showAdding(); } })),
+            h('p', { class: 'dm-help dm-small', text: t('plan.dp.uses.hint') }))
+          : basic.button({ label: t('plan.dp.use.add'), icon: 'plus', size: 'sm', title: t('plan.dp.use.open.hint'), disabled: options.length ? null : true, 'data-plan-use-add': '', onClick: () => { st.addingUse = true; st.addingFor = str(row.objektid); showAdding(); } }));
+        showAdding();
         return h('div', { class: 'dm-stack-sm', 'data-plan-uses': String(area.length) },
           h('h4', { text: t('plan.dp.uses') + (area.length > 1 ? ' · ' + pg.combinedCode(area) : '') }),
           h('div', { class: 'dm-list' }, ...items),
-          h('div', { class: 'dm-row-end' }, sel, search, add),
-          h('p', { class: 'dm-help dm-small', text: t('plan.dp.uses.hint') }));
+          fields,
+          adding);
       }
       /**
        * *Gäller för* of a property provision (BFS 2020:5 2 kap. 7 §): a switch per use whose area it lies in or overlaps (and any

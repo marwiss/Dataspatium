@@ -568,10 +568,12 @@ beteckning, formulering, motiv, värden, giltighetstid och vertikal avgränsning
 bestämmelse om fördelningen får området användas för vilken som helst av användningarna eller en blandning av dem. Fördelningen
 regleras med egenskapsbestämmelser, till exempel *Byggnaders användning* (BFS 2020:5 7 kap. 11 §), som läggs på området som vanligt.
 
-- Klicka på området. Inspektören visar *Användningar på området* med varje användning. Klicka på en användning för att ändra dess
-  bestämmelse, värden, beteckning och motiv.
-- *Lägg till användning* lägger till användningen som är vald i listan bredvid (samma val som i redigeringsraden, och *Sök i
-  katalogen* för andra) som en egen bestämmelse på samma område.
+- Klicka på området. Inspektören visar *Användningar på området* med varje användning. Under listan står *Vald användning* med
+  den markerade användningens bestämmelse, värden, beteckning och motiv. Klicka på en annan användning för att välja den. *Byt
+  bestämmelse* och *Spara ändringen* ändrar den valda användningen och lägger inte till någon.
+- *Lägg till användning* längst ned fäller ut en väljare med samma val som i redigeringsraden, och *Sök i katalogen* för andra.
+  *Lägg till* lägger användningen som en egen bestämmelse på samma område.
+- Redigeringsradens väljare *Rita* är bestämmelsen som nästa yta du ritar får; den ändrar inte den markerade ytan.
 - Krysset bredvid en användning tar bort den från området; de andra står kvar. Den sista användningen kan inte tas bort ensam:
   byt dess bestämmelse, eller ta bort hela området med *Ta bort området*.
 - *Redigera formen*, *Flytta*, *Dela med linje*, *Hål*, *Slå ihop* och *Ta bort området* gäller hela området med alla dess

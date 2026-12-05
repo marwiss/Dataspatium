@@ -136,6 +136,28 @@
     return 'ok';
   }, 60000);
 
+  test('server place: a sign-in made elsewhere reads the unfolded place again, and so does a sign-out', async (assert) => {
+    const secrets = D.require('api/secrets');
+    const kept = Object.assign({}, secrets.get(connector.id));
+    await withApp(async (shell, root) => {
+      await secrets.forget(connector.id);
+      await shell.activate('hantera');
+      const key = 's:' + places.serverOf(connector.id).id;
+      await waitFor(() => rowOf(root, key), 5000, 'the server in the tree');
+      // Unfolded by the test before it may stay so: unfold it only when folded.
+      if (toggle(root, key).getAttribute('aria-expanded') !== 'true') toggle(root, key).click();
+      await waitFor(() => rowOf(root, key + '|i|signin'), 5000, () => 'Logga in för att se projekten: ' + Array.from(root.querySelectorAll('.dm-left [data-key]')).map((r) => r.getAttribute('data-key')).join(' ; '));
+      // As Inhämta's sign-in does: the token goes into the session's secrets.
+      secrets.set(connector.id, kept);
+      await waitFor(() => rowOf(root, key + '|p|' + P1), 8000, 'the projects, without folding the server and unfolding it again');
+      assert.ok(!rowOf(root, key + '|i|signin'), 'no sign-in asked for any more');
+      await secrets.forget(connector.id);
+      await waitFor(() => rowOf(root, key + '|i|signin'), 5000, 'signed out: the sign-in again');
+    });
+    secrets.set(connector.id, kept);
+    return 'ok';
+  }, 60000);
+
   test('server place: Ta bort från Hantera, from the tree\'s menu and from the source in Inhämta', async (assert) => {
     const view = D.require('ui/api/opencde-view').create({ connector });
     document.body.appendChild(view.el);
