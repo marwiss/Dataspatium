@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/plan-check-card', ['ui/base', 'data/model', 'data/plan-check', 'data/plan-meter', 'viz/plan-3d', 'data/geo', 'ui/kinds/plan-basis-view', 'data/plan-basis', 'data/site-layers'], (base, model, planCheck, planMeter, plan3d, geo, basisView, planBasis, siteLayers) => {
+  D.define('ui/kinds/plan-check-card', ['ui/base', 'data/model', 'data/plan-check', 'data/plan-meter', 'viz/plan-3d', 'data/geo', 'ui/kinds/plan-basis-view', 'data/plan-basis'], (base, model, planCheck, planMeter, plan3d, geo, basisView, planBasis) => {
     const { h, t, i18n, replace } = base;
     /** The start of the file read for the model's origin, where exporters write the georeference. */
     const HEAD = 16 * 1024 * 1024;
@@ -33,23 +33,6 @@
       if (!parts.some((p) => p.tris.length)) throw new Error(t('plancheck.err.empty'));
       const building = await planCheck.buildingOf(parts, place, { groundAt, turn });
       return Object.assign(building, { from: place.from, crs: place.crs, place });
-    }
-    /**
-     * The property boundaries of the workspace's map layers near the model (data/site-layers: the layers fetched in Inhämta), in
-     * SWEREF 99 TM, with the largest accuracy their sources give, null when one does not give it; null without boundaries (P3).
-     * @param {any} place the model's placement @param {any[]} list the workspace's datasets
-     */
-    async function parcelsOf(place, list) {
-      const rings = []; const sources = []; let accuracy = 0; let told = true;
-      for (const c of await siteLayers.candidatesIn(list)) {
-        const layer = await siteLayers.layerOf(c.id, place).catch((err) => { D.log('plan-check', err); return null; });
-        const items = layer ? layer.items.filter((i) => i.kind !== 'building') : [];
-        if (!items.length) continue;
-        for (const it of items) for (const r of it.rings) rings.push(r.map((p) => place.toTM(p[0], p[1])));
-        sources.push(layer.name);
-        if (layer.accuracy && layer.accuracy.max !== null) accuracy = Math.max(accuracy, layer.accuracy.max); else told = false;
-      }
-      return rings.length ? { rings, accuracy: told ? accuracy : null, sources } : null;
     }
     /** The model's origin in SWEREF 99 TM, from its georeference, or null when it has none. @param {string} id */
     async function originOf(id) {
@@ -77,7 +60,7 @@
       const groundAt = ground ? (e, n) => { const ll = geo.swerefToWgs84(e, n); return ground(ll[0], ll[1]); } : null;
       const building = await buildingOf(modelId, groundAt);
       const { rows, entryOf } = await planMeter.planOf(planId);
-      const parcels = rows.some((r) => planCheck.boundaryRuleOf(r)) ? await parcelsOf(building.place, list) : null;
+      const parcels = rows.some((r) => planCheck.boundaryRuleOf(r)) ? await planMeter.parcelsOf(building.place, list) : null;
       return Object.assign({ building }, planCheck.check(building, rows, { entryOf, groundAt, parcels }));
     }
 

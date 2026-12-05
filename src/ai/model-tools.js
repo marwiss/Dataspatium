@@ -29,6 +29,7 @@
       { name: 'get_element', description: 'One element by id (STEP id) or guid (GlobalId): its attributes, every property grouped by set, and its quantities.', parameters: { type: 'object', properties: { id: int(), guid: str() } } },
       { name: 'get_view_context', description: 'What the user has marked in the model right now: the marked elements (id, ifc_class, name, storey), or none.', parameters: { type: 'object', properties: {} } },
       { name: 'get_site_rules', description: 'What applies where the model stands, at its origin, from the workspace\'s plans and map layers, as facts and never as a decision (the building board decides). basis: detaljplan (a detailed plan binds), omradesbestammelser (area regulations bind in what they regulate), ingen (no plan, as the person confirmed with the municipality; the board then tries the location against chapters 2 and 8 of PBL) forslag (no plan in force holds the place but a proposal for a detailed plan on consultation or review does: it has NOT gained legal force and is not binding, so say so whenever you use it; the limits show how the building would be tried if it were adopted as it is) or okand (no plan found in the workspace, which never means that there is none). plan: the binding plan\'s (or the proposal\'s) designation, name, status and date. limits there, null when the plan gives none: height (the least highest height above the ground, m), absolute (a highest height over the zero plane, m), area (största byggnadsarea, m²) and coverage (största byggnadsarea as a share of the property); provisions: the plan\'s texts there. overview: the comprehensive plan\'s guidance, which does not bind. land: the property from a property layer, whose map is not the boundary on the ground. place null when the model is not on the map.', parameters: { type: 'object', properties: {} } },
+      { name: 'check_plan', description: 'Try the model, with the walls and slabs of the open change set not yet previewed, against the binding plan where it stands (a detailed plan or area regulations, or a plan proposal, which does NOT bind: say so), as the card Pröva mot detaljplanen does. Each finding: check (outside, use, prick, height, absolute, area, pitch, gross, boundary), status (ok, fail or unknown; unknown is never a pass), the provision\'s text, value and limit; a height says what it measures (nock to the roof\'s top, total to the highest point, byggnad only as an upper bound) and its bound (max, min, exact). Also basis and plan as get_site_rules, the building\'s area and height and how many draft elements were counted. A support, never a decision: the building board decides. Run it after steps that move, widen or raise the building, and tell the person what fails and why. findings is empty without a binding plan.', parameters: { type: 'object', properties: {} } },
       { name: 'search_bsdd', description: 'Search the free dictionaries of the buildingSMART Data Dictionary (bSDD) for classes by text: only IFC 4.3, Uniclass 2015 and ETIM 10.1, whose licences allow it, never any other. Answers for each class uri, name, code, description, and its dictionary (the system for set_classification) with edition, source, dictionary_uri and license. The person consents to the call to api.bsdd.buildingsmart.org once.',
         parameters: { type: 'object', properties: { text: { type: 'string' }, limit: int() } } },
       { name: 'get_topology', description: 'The building\'s topology per storey, from the walls\' centrelines: the rooms they enclose (area, perimeter, walls by id), which rooms border which, and the external walls with the façade they face (N, NE, E, SE, S, SW, W, NW), so that a photo labelled south façade can be matched to its walls; also the open wall ends and whether the storey is closed. storey null gives every storey. Works only when the app\'s Python is already running.',
@@ -204,9 +205,34 @@
         overview: f.overview, land: f.land ? { designation: f.land.label, layer: f.land.layer } : null };
     }
     /**
+     * check_plan (PLAN 28.1 P3): the model with the change set's draft walls and slabs (data/plan-meter.measure) checked against the
+     * binding plan at its origin (data/site-facts), with the workspace's property boundaries. Loads the groups bearbeta and
+     * kontrollera the first time; fetches nothing. @param {string} datasetId @param {any} [changeset] the open change set
+     */
+    async function planCheckOf(datasetId, changeset) {
+      const [siteFacts, meter, step, model] = await D.ensure(['bearbeta', 'kontrollera'], () => ['data/site-facts', 'data/plan-meter', 'data/ifc-step', 'data/model'].map((m) => D.require(m)));
+      const list = await datasets.list();
+      const f = await siteFacts.forModel(datasetId, list);
+      if (!f.place) return { place: null, note: 'The model has no georeference. The person places it with Placera på kartan in Bearbeta; then it can be tried against the plan.' };
+      const planId = f.plan && f.plan.slag !== 'oversiktsplan' ? f.plan.id : null;
+      const ops = changeset && Array.isArray(changeset.ops) ? changeset.ops : [];
+      const storeys = ops.length ? (await step.plan((await model.original(datasetId)).bytes)).storeys : [];
+      const got = await meter.measure(datasetId, planId, { ops, storeys, list });
+      const r2 = (v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
+      const findings = got.checked ? got.checked.findings.map((x) => Object.assign({ check: x.check, status: x.status, provision: x.text || null },
+        x.measure ? { measure: x.measure, measured: x.measured } : {}, x.bound ? { bound: x.bound } : {},
+        x.value !== undefined ? { value: r2(x.value) } : {}, x.limit !== undefined ? { limit: r2(x.limit) } : {}, x.share !== undefined ? { share: r2(x.share) } : {},
+        x.percent !== undefined && x.percent !== null ? { percent: x.percent } : {}, x.check === 'boundary' ? { accuracy: x.accuracy, sources: x.sources } : {})) : [];
+      return { basis: f.basis, ...(f.basis === 'forslag' ? { note: 'The plan is a proposal that has not gained legal force: it does not bind. Tell the person so.' } : {}),
+        plan: f.plan ? { designation: f.plan.beteckning || null, name: f.plan.namn || f.plan.name || null, kind: f.plan.slag } : null,
+        building: { area: r2(got.building.area), height: r2(got.building.height), ground: got.checked ? got.checked.ground.from : got.building.ground.from },
+        drafted: got.drafted, findings, count: findings.length };
+    }
+    /**
      * Run one tool. Unknown names and bad arguments give an error object, never an exception, so the model can go on. `images`
      * says that the provider sees pictures: only then do the picture tools draw one (ai/view-tools).
-     * @param {string} datasetId @param {string} name @param {any} args @param {{images?: boolean}} [options]
+     * `changeset` is the open change set that check_plan counts.
+     * @param {string} datasetId @param {string} name @param {any} args @param {{images?: boolean, changeset?: any}} [options]
      */
     async function call(datasetId, name, args, options = {}) {
       const a = args && typeof args === 'object' ? args : {};
@@ -219,6 +245,7 @@
           case 'get_element': return await element(datasetId, a);
           case 'get_view_context': return await viewContext(datasetId);
           case 'get_site_rules': return await siteRules(datasetId);
+          case 'check_plan': return await planCheckOf(datasetId, options.changeset);
           case 'get_topology': return await topology(datasetId, a);
           case 'get_parameters': return await parameters(datasetId, a);
           case 'search_ifc_class': return await classSearch(datasetId, a);

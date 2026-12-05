@@ -1385,7 +1385,10 @@ workspace, and the model only points at it:
   map is not the boundary on the ground, and the box says which layer the designation came from.
 
 The site's outline is not written: where it belongs in IFC is not decided. The AI reads the same facts with the tool
-`get_site_rules`, as facts and never as a decision.
+`get_site_rules`, as facts and never as a decision. With the tool `check_plan` it tries the model against the plan as the card
+*Pröva mot detaljplanen* does, with the change set's walls and slabs not yet previewed, so that it can see what a change does to
+the height, the building area and the distances before you approve it. The findings are a support: *Unknown* is never a pass, and
+the building board decides.
 
 ### The storey in plan
 

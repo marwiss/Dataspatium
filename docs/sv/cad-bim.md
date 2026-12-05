@@ -1338,7 +1338,10 @@ arbetsytan, och modellen pekar bara på den:
   gränsen på marken, och rutan säger vilket lager beteckningen kom ifrån.
 
 Tomtens kontur skrivs inte: var den hör hemma i IFC är inte avgjort. AI:n läser samma uppgifter med verktyget `get_site_rules`, som
-fakta och aldrig som ett besked.
+fakta och aldrig som ett besked. Med verktyget `check_plan` prövar den modellen mot planen på samma sätt som kortet *Pröva mot
+detaljplanen*, med ändringssetets väggar och bjälklag som ännu inte förhandsvisats, så att den kan se vad en ändring gör med
+höjden, byggnadsarean och avstånden innan du godkänner den. Fynden är ett stöd: *Okänt* är aldrig godkänt, och det är nämnden som
+avgör.
 
 ### Våningen i plan
 

@@ -276,7 +276,7 @@
               : checking && writeTools.has(call.name) ? checkTools.write(input.changeset, call.name, call.args)
               : changing && writeTools.has(call.name) ? writeTools.call(input.changeset, call.name, call.args)
               : sees && tools.isPicture(call.name) && pictures >= MAX_PICTURES ? { error: `no more pictures in this question (at most ${MAX_PICTURES}); answer with what you have` }
-              : await tools.call(input.datasetId, call.name, call.args, { images: sees });
+              : await tools.call(input.datasetId, call.name, call.args, { images: sees, changeset: input.changeset });
             const ms = Math.round(performance.now() - t0);
             for (const id of kit ? (kit.idsOf ? kit.idsOf(result) : []) : tools.idsOf(result)) elements.add(id);
             // A picture goes beside the answer's words, never inside them; the person sees it in the step.

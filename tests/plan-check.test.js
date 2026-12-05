@@ -844,6 +844,18 @@
       let rules = null;
       try { rules = await D.require('ai/model-tools').call(meta.id, 'get_site_rules', {}); } finally { datasets.list = realList; }
       assert.deepEqual([rules.basis, rules.plan && rules.plan.designation, rules.limits.height, rules.limits.area, rules.land && rules.land.designation], ['detaljplan', 'DP-7', 8, 200, 'Provby 1:1'], 'the AI\'s facts: ' + JSON.stringify(rules));
+      // And tries the model against the plan with check_plan, the open change set's draft walls counted (P3).
+      let tried = null; let widened = null;
+      datasets.list = async () => list;
+      try {
+        const tools = D.require('ai/model-tools');
+        tried = await tools.call(meta.id, 'check_plan', {});
+        widened = await tools.call(meta.id, 'check_plan', {}, { changeset: { ops: [{ tool: 'create_wall', start: [0, -20], end: [14, -20], storey: null }] } });
+      } finally { datasets.list = realList; }
+      assert.ok(!tried.error && tried.basis === 'detaljplan' && tried.plan.designation === 'DP-7' && tried.drafted === 0, 'the plan and no draft: ' + JSON.stringify(tried).slice(0, 300));
+      const of = (r, check) => r.findings.find((x) => x.check === check);
+      assert.ok(of(tried, 'height') && of(tried, 'height').limit === 8 && of(tried, 'height').measure === 'nock' && of(tried, 'area').limit === 200, 'the height and the building area with their limits');
+      assert.ok(widened.drafted === 1 && widened.building.area > tried.building.area + 1, 'the draft wall widens the building: ' + widened.building.area + ' > ' + tried.building.area);
     } finally {
       mount.remove();
       for (const id of made) await datasets.remove(id).catch(() => {});

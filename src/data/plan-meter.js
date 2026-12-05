@@ -14,8 +14,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/plan-meter', ['ui/i18n', 'data/datasets', 'data/model', 'data/plan', 'data/plan-catalog', 'data/plan-geometry', 'data/plan-check', 'data/photo-plans', 'viz/model-draw', 'viz/plan-3d', 'data/geo', 'data/mesh-model'],
-    (i18n, datasets, model, plan, catalog, pg, planCheck, photoPlans, draw, plan3d, geo, meshModel) => {
+  D.define('data/plan-meter', ['ui/i18n', 'data/datasets', 'data/model', 'data/plan', 'data/plan-catalog', 'data/plan-geometry', 'data/plan-check', 'data/photo-plans', 'viz/model-draw', 'viz/plan-3d', 'data/geo', 'data/mesh-model', 'data/site-layers'],
+    (i18n, datasets, model, plan, catalog, pg, planCheck, photoPlans, draw, plan3d, geo, meshModel, siteLayers) => {
       const { t } = i18n;
       /** The kinds of element that are no part of the building's body. */
       const LEFT_OUT = ['IfcSite', 'IfcSpace', 'IfcOpeningElement', 'IfcGeographicElement', 'IfcAnnotation', 'IfcGrid', 'IfcVirtualElement'];
@@ -182,9 +182,28 @@
       }
 
       /**
-       * The building of a model with the draft of its change set, measured against a plan when one is given.
+       * The property boundaries of the workspace's map layers near the model (data/site-layers: the layers fetched in Inhämta), in
+       * SWEREF 99 TM, with the largest accuracy their sources give, null when one does not give it; null without boundaries (P3).
+       * @param {any} place the model's placement @param {any[]} list the workspace's datasets
+       */
+      async function parcelsOf(place, list) {
+        const rings = []; const sources = []; let accuracy = 0; let told = true;
+        for (const c of await siteLayers.candidatesIn(list)) {
+          const layer = await siteLayers.layerOf(c.id, place).catch((err) => { D.log('plan-meter', err); return null; });
+          const items = layer ? layer.items.filter((i) => i.kind !== 'building') : [];
+          if (!items.length) continue;
+          for (const it of items) for (const r of it.rings) rings.push(r.map((p) => place.toTM(p[0], p[1])));
+          sources.push(layer.name);
+          if (layer.accuracy && layer.accuracy.max !== null) accuracy = Math.max(accuracy, layer.accuracy.max); else told = false;
+        }
+        return rings.length ? { rings, accuracy: told ? accuracy : null, sources } : null;
+      }
+      /**
+       * The building of a model with the draft of its change set, measured against a plan when one is given. The property
+       * boundaries of the workspace (`o.list`) are read only when the plan sets a distance to them.
        * @param {string} modelId @param {string|null} planId a detailed plan or area regulations, or null
-       * @param {{ops?: any[], storeys?: any[]}} [o] the change set's operations not yet previewed and data/ifc-step's storeys
+       * @param {{ops?: any[], storeys?: any[], list?: any[]}} [o] the change set's operations not yet previewed, data/ifc-step's
+       *   storeys and the workspace's datasets
        */
       async function measure(modelId, planId, o = {}) {
         const base = await partsOf(modelId);
@@ -197,12 +216,13 @@
         let checked = null; let distances = null;
         if (planId) {
           const { rows, entryOf } = await planOf(planId);
-          checked = planCheck.check(building, rows, { entryOf, groundAt });
+          const parcels = o.list && rows.some((r) => planCheck.boundaryRuleOf(r)) ? await parcelsOf(base.place, o.list) : null;
+          checked = planCheck.check(building, rows, { entryOf, groundAt, parcels });
           distances = distancesOf(building, rows, entryOf);
         }
         return { building, checked, distances, drafted: extra.length, summary: summaryOf(building, checked, distances) };
       }
 
-      return { LEFT_OUT, WALL, SLAB, partsOf, draftParts, planOf, distancesOf, summaryOf, measure };
+      return { LEFT_OUT, WALL, SLAB, partsOf, draftParts, planOf, distancesOf, summaryOf, parcelsOf, measure };
     });
 })();
