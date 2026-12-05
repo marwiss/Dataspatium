@@ -8,6 +8,7 @@
 
   /* Typography */
   --dm-font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --dm-plan-font: "Liberation Sans", Arial, Helvetica, sans-serif;
   --dm-font-mono: ui-monospace, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
   --dm-text-xs: 0.75rem;
   --dm-text-sm: 0.8125rem;

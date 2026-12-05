@@ -1,0 +1,127 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Tests for the plan sheet (B-123, B-123.1): the drawing context that writes SVG (viz/svg-context), the plan map's typeface
+ * (viz/plan-font), the list of provisions as data (data/plan-legend) and the sheet to scale with its frame, list and title block,
+ * as SVG and as PDF (viz/plan-sheet). Own test data only.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const svgContext = D.require('viz/svg-context');
+  const geo = D.require('data/geo');
+  const t = D.require('ui/i18n').t;
+
+  /** A plan in SWEREF 99 TM metres from (x0, y0): a plan area, B and GATA, prickmark with e₁ and a height, as rows in WGS 84. */
+  function fixture(x0 = 400000, y0 = 6600000, name = 'Kv Provet') {
+    const ring = (a, b, c, d) => [[[a, b], [c, b], [c, d], [a, d], [a, b]].map((p) => geo.swerefToWgs84(x0 + p[0], y0 + p[1]))];
+    const poly = (a, b, c, d) => JSON.stringify({ type: 'Polygon', coordinates: ring(a, b, c, d) });
+    const rows = [
+      { objektid: 'p', objekttyp: 'planomrade', geometri: poly(0, 0, 120, 80) },
+      { objektid: 'b', objekttyp: 'anvandning', beteckning: 'B', formulering: 'Bostäder', anvandningsform: 'kvartersmark', geometri: poly(0, 0, 90, 80) },
+      { objektid: 'g', objekttyp: 'anvandning', beteckning: 'GATA', formulering: 'Gata', anvandningsform: 'allmän plats', huvudmannaskap: 'kommunalt', geometri: poly(90, 0, 120, 80) },
+      { objektid: 'e', objekttyp: 'egenskap', beteckning: 'e1', formulering: 'Största byggnadsarea är 200 m² per fastighet.', kategori: 'Utnyttjandegrad', anvandningsform: 'kvartersmark', geometri: poly(10, 10, 80, 70) },
+      { objektid: 'x', objekttyp: 'egenskap', beteckning: '', formulering: 'Marken får inte förses med byggnad.', kategori: 'Begränsning av markens utnyttjande', anvandningsform: 'kvartersmark', geometri: poly(0, 70, 90, 80) },
+    ];
+    return { rows, info: { status: 'Granskningshandling', kommun: 'Provkommun', diarienummer: 'PLAN 2026/1', crs: 'EPSG:3006', hojdsystem: 'EPSG:5613' }, crs: 3006, title: name };
+  }
+  const prick = () => ({ symbol: 'prickmark' });
+  const entryOf = (r) => (r.objektid === 'x' ? prick() : null);
+
+  test('svg context: paths, whole circles, dashes and line widths through the transform, escaped text on its alphabetic baseline', async (assert) => {
+    const ctx = svgContext.create({ idPrefix: 't' });
+    ctx.scale(2, 2); ctx.beginPath(); ctx.moveTo(1, 1); ctx.lineTo(3, 1); ctx.lineWidth = 0.5; ctx.setLineDash([2, 1]); ctx.strokeStyle = '#000000'; ctx.stroke();
+    ctx.setLineDash([]); ctx.beginPath(); ctx.arc(5, 5, 1, 0, Math.PI * 2); ctx.fillStyle = '#ff0000'; ctx.fill();
+    ctx.font = '10px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#000000'; ctx.fillText('<A&B>', 10, 10);
+    const svg = ctx.toSvg();
+    assert.ok(svg.includes('d="M2 2L6 2"') && svg.includes('stroke-width="1"') && svg.includes('stroke-dasharray="4 2"'), 'the line, its width and dashes scaled: ' + svg.slice(0, 160));
+    assert.ok(/A2 2 0 0 1 8 10A2 2 0 0 1 12 10/.test(svg), 'a whole circle as two arcs, its radius scaled');
+    assert.ok(svg.includes('&lt;A&amp;B&gt;') && !svg.includes('<A&B>'), 'the text escaped');
+    assert.ok(svg.includes('x="20" y="20"') && svg.includes('font-size="20"') && svg.includes('text-anchor="middle"'), 'placed, sized and anchored through the transform');
+    const mid = svgContext.create(); mid.font = '10px Arial'; mid.textBaseline = 'middle'; mid.fillText('M', 0, 10);
+    const y = Number(/y="([\d.]+)"/.exec(mid.toSvg())[1]);
+    assert.ok(y > 11 && y < 14, 'a middle baseline written lower, on the alphabetic baseline: ' + y);
+  });
+
+  test('svg context: an index below the line as smaller lowered digits, its spaces kept as offsets; patterns as vector tiles', async (assert) => {
+    const ctx = svgContext.create({ idPrefix: 's' });
+    ctx.font = '10px Arial'; ctx.textAlign = 'left'; ctx.fillText('h₁ e₂', 0, 10);
+    const texts = Array.from(ctx.toSvg().matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*font-size="([\d.]+)"[^>]*>([^<]*)<\/text>/g)).map((m) => ({ x: Number(m[1]), y: Number(m[2]), size: Number(m[3]), text: m[4] }));
+    assert.deepEqual(texts.map((x) => x.text), ['h', '1', 'e', '2'], 'four runs, the spaces out of them');
+    assert.ok(texts[1].size === 7 && texts[1].y > texts[0].y && texts[0].size === 10, 'the index smaller and lower');
+    assert.ok(texts[2].x > texts[1].x + 2, 'the space before e kept as an offset: ' + texts.map((x) => x.x).join(','));
+    const pat = ctx.vectorPattern(3, (c) => { c.beginPath(); c.arc(1.5, 1.5, 0.3, 0, Math.PI * 2); c.fillStyle = '#000000'; c.fill(); });
+    ctx.beginPath(); ctx.rect(0, 0, 10, 10); ctx.fillStyle = pat; ctx.fill();
+    const svg = ctx.toSvg();
+    assert.ok(svg.startsWith('<defs><pattern id="s-pat-1" patternUnits="userSpaceOnUse" width="3" height="3">') && svg.includes('fill="url(#s-pat-1)"'), 'the pattern in defs and used as a fill');
+    assert.ok(ctx.uid('clip') !== ctx.uid('clip'), 'ids of its own');
+  });
+
+  test('plan sheet: the list of provisions is one model for the inspector and the sheet (data/plan-legend)', async (assert) => {
+    const f = fixture();
+    const model = D.require('data/plan-legend').sections({ rows: f.rows, entryOf });
+    assert.deepEqual(model.parts.map((p) => p.id), ['lines', 'use.allman', 'use.kvarter', 'prop.kvarter'], 'the parts in BFS 2020:6\'s order');
+    const prop = model.parts[3].groups;
+    assert.deepEqual(prop.map((g) => g.category), ['Utnyttjandegrad', 'Begränsning av markens utnyttjande']);
+    assert.deepEqual(prop[0].items[0].swatch, { kind: 'block', block: { rows: ['e₁'] } }, 'e₁ as on the map');
+    assert.deepEqual(prop[1].items[0].swatch, { kind: 'pattern', pattern: 'prick' }, 'prickmark as its pattern');
+    assert.equal(model.parts[1].items[0].note, 'kommunalt', 'the street\'s huvudmannaskap');
+    const el = D.require('ui/bearbeta/plan-provisions').create({ rows: f.rows, entryOf });
+    assert.deepEqual(Array.from(el.querySelectorAll('[data-plan-provisions-part]')).map((x) => x.getAttribute('data-plan-provisions-part')).filter((id) => !id.includes(':')), model.parts.map((p) => p.id), 'the inspector shows the same parts');
+  });
+
+  test('plan sheet: the plan to scale on A3 with the uses\' colours, prickmark, boundaries, frame, list and title block, black on white in the dark theme', async (assert) => {
+    const ui = D.require('ui/theme'); const kept = ui.get(); ui.set('dark');
+    try {
+      await D.require('viz/plan-symbols').ready();
+      const f = fixture(400000, 6600000, 'Kv <Provet> & co');
+      const sheet = D.require('viz/plan-sheet').build(Object.assign({ entryOf, date: '2026-12-05' }, f));
+      assert.equal(sheet.paper, 'A3'); assert.equal(sheet.scale, 500, 'the largest scale at which the plan (120 × 80 m) fits');
+      assert.equal(sheet.pages.length, 1);
+      const svg = sheet.pages[0];
+      assert.ok(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297"'), 'A3 in millimetres');
+      const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+      assert.ok(!doc.querySelector('parsererror'), 'well-formed');
+      assert.ok(svg.includes('Detaljplan för Kv &lt;Provet&gt; &amp; co'), 'the name escaped in the title block');
+      assert.ok(svg.includes('Skala 1:500 (A3)') && svg.includes('GRANSKNINGSHANDLING') && svg.includes('PLAN 2026/1') && svg.includes('2026-12-05'), 'scale, status, diarienummer and date');
+      assert.ok(svg.includes(t('plan.provisions').toLocaleUpperCase('sv')) && svg.includes('ANVÄNDNING AV KVARTERSMARK') && svg.includes('Bostäder'), 'the list beside the map');
+      assert.ok(svg.includes('SWEREF 99 TM') && svg.includes('RH 2000'), 'the systems in the declaration');
+      assert.ok(svg.includes('400 000') || svg.includes('6 600 000'), 'grid values along the frame');
+      assert.ok(/<pattern id="ps1-pat-\d+"/.test(svg) && /fill="url\(#ps1-pat-\d+\)"/.test(svg), 'prickmark as a vector pattern');
+      const plan = D.require('data/plan');
+      const fills = Array.from(doc.querySelectorAll('path')).map((p) => (p.getAttribute('fill') || '').toLowerCase());
+      assert.ok(fills.includes(plan.fillOf(f.rows[1]).toLowerCase()) && fills.includes(plan.fillOf(f.rows[2]).toLowerCase()), 'the uses in their own colours, not the dark theme\'s');
+      assert.ok(!svg.includes('stroke="#ffffff" stroke-width') || svg.includes('stroke="#000000"'), 'black ink');
+      assert.ok(!/(NaN|undefined|null)/.test(svg), 'no NaN, undefined or null');
+      assert.ok(svg.includes('stroke-dasharray'), 'the boundaries dashed');
+      // A1 holds the same plan at the same scale, with the A3 scale beside it.
+      const a1 = D.require('viz/plan-sheet').build(Object.assign({ entryOf, paper: 'A1', scale: 1000 }, f));
+      assert.ok(a1.pages[0].includes('Skala 1:1 000 (A1), 1:2 000 (A3)'), 'the scale per format');
+    } finally { ui.set(kept); }
+  });
+
+  test('plan sheet: a list too long for the column goes on to sheet 2(2) with the title block again', async (assert) => {
+    const f = fixture();
+    const extra = [];
+    for (let i = 0; i < 70; i++) extra.push({ objektid: 'q' + i, objekttyp: 'egenskap', beteckning: 'f' + i, formulering: `Bestämmelse nummer ${i} med en formulering som är så lång att den bryts på två rader i spalten.`, kategori: 'Utformning', anvandningsform: 'kvartersmark', geometri: f.rows[3].geometri });
+    const sheet = D.require('viz/plan-sheet').build(Object.assign({ entryOf }, f, { rows: f.rows.concat(extra) }));
+    assert.equal(sheet.pages.length, 2, 'two sheets');
+    assert.ok(sheet.pages[0].includes(t('plan.sheet.continued')) && sheet.pages[0].includes('PLANKARTA 1(2)') && sheet.pages[1].includes('PLANKARTA 2(2)'), 'said on sheet 1, numbered');
+    assert.ok(sheet.pages[1].includes('Bestämmelse nummer 69'), 'the last provision on sheet 2');
+    const svg = D.require('viz/plan-sheet').toSvg(sheet);
+    const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    assert.ok(!doc.querySelector('parsererror') && svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="604mm"'), 'one SVG file, the sheets one under the other');
+    assert.equal(doc.documentElement.querySelectorAll(':scope > svg').length, 2);
+  });
+
+  test('plan sheet: the PDF is true to scale and embeds the plan map\'s typeface', async (assert) => {
+    const ps = D.require('viz/plan-sheet');
+    const sheet = ps.build(Object.assign({ entryOf }, fixture()));
+    const blob = await ps.toPdf(sheet, { title: 'Prov' });
+    const text = new TextDecoder('latin1').decode(new Uint8Array(await blob.arrayBuffer()));
+    assert.ok(text.startsWith('%PDF'), 'a PDF');
+    assert.ok(/\/MediaBox \[0 0 1190\.55\d* 841\.88\d*\]/.test(text), 'A3 in points');
+    assert.ok((text.match(/\/FontFile2/g) || []).length === 4 && /\/BaseFont \/Liberation/.test(text), 'the four faces of Liberation Sans embedded');
+  });
+})();

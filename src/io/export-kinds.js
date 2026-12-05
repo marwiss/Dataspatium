@@ -253,12 +253,19 @@
       return D.require('docgen/builders-office').toDocx(ast, { title: meta.name });
     }
     /**
-     * The plan on a sheet: the map with its legend and a title. The plan's own map is Dokument's (platform/tier), so viz/leaflet
-     * draws it, the layers without service tiles, and not viz/render, which refuses a map chart below BIM och GIS.
-     * @param {string} id @returns {Promise<Blob>}
+     * A detailed plan as its plan sheet to scale (viz/plan-sheet, B-123): the plan view's symbols, the list of provisions and the
+     * title block, in PDF or SVG. A comprehensive plan keeps the map with its legend and a title, drawn by viz/leaflet without
+     * service tiles (the plan's own map is Dokument's, platform/tier; viz/render refuses a map chart below BIM och GIS).
+     * @param {string} id @param {'pdf'|'svg'} [format] @returns {Promise<Blob>}
      */
-    async function toPlanSheet(id) {
+    async function toPlanSheet(id, format = 'pdf') {
       const meta = await datasets.get(id);
+      if ((meta.plan || {}).slag !== 'oversiktsplan') {
+        const sheets = D.require('viz/plan-sheet');
+        const sheet = await sheets.ofDataset(meta, await planRows(id));
+        if (format === 'svg') return D.require('viz/export').svgBlob(sheets.toSvg(sheet));
+        return sheets.toPdf(sheet, { title: meta.name });
+      }
       const charts = D.require('viz/charts');
       const chart = charts.create('map', meta, meta.name);
       chart.map = D.require('viz/plan-map').defOf(meta, await datasets.columns(id));
@@ -355,7 +362,7 @@
     const toDetailedPlan = (id) => D.require('io/exporters/detaljplan').toBlob(id);
     /** A Swedish comprehensive plan as the national specification Översiktsplan 2.0 in GeoJSON (io/exporters/detaljplan). */
     const toComprehensivePlan = (id) => D.require('io/exporters/detaljplan').toOpBlob(id);
-    const MAKERS = { datapackage: toPackage, dcat: toDescription, quality: toQuality, kml: toKml, gpx: toGpx, gpkg: toGeoPackage, 'images-sheet': toContactSheet, 'plan-provisions': toProvisions, 'plan-sheet': toPlanSheet, 'plan-delivery': toPlanDelivery, 'plan-detaljplan': toDetailedPlan, 'plan-oversiktsplan': toComprehensivePlan, 'model-quantities-xlsx': toQuantities, 'model-glb': toGlb, 'model-pdf': toDrawingPdf };
+    const MAKERS = { datapackage: toPackage, dcat: toDescription, quality: toQuality, kml: toKml, gpx: toGpx, gpkg: toGeoPackage, 'images-sheet': toContactSheet, 'plan-provisions': toProvisions, 'plan-sheet': toPlanSheet, 'plan-sheet-svg': (id) => toPlanSheet(id, 'svg'), 'plan-delivery': toPlanDelivery, 'plan-detaljplan': toDetailedPlan, 'plan-oversiktsplan': toComprehensivePlan, 'model-quantities-xlsx': toQuantities, 'model-glb': toGlb, 'model-pdf': toDrawingPdf };
     /** @param {string} format @returns {boolean} */
     const handles = (format) => Object.prototype.hasOwnProperty.call(MAKERS, format);
     /** @param {string} id @param {string} format @returns {Promise<Blob>} */

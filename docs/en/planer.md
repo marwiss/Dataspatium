@@ -179,6 +179,35 @@ map's symbols](#the-legend-and-the-maps-symbols)).
 
 Lines (no-exit lines, fences, development directions) and points (for example the height of the ground) are drawn as they are. A provision limited in height is drawn by its footprint, and the inspector shows the height in the plan's height system (RH 2000 in plans to NGP): lower limit, upper limit or both. The inspector also shows the plan's identity (its objektidentitet, without braces), a comprehensive plan's planhändelse (plan event) with its date, the plan's decision (adopted, legal force, appealed, implementation period, case number, type of decision), the plan description's name and the documents, and for the chosen object other facts such as the period of validity, a secondary property boundary, which use provisions a property provision regulates, the level of connection, what the content touches and where in the plan document it is described. Content described only in text, without a place on the map, is listed under *objects without a place on the map* and can be chosen there.
 
+### The plan map as a sheet (PDF and SVG)
+
+*Export > Plan map (PDF)* and *Plan map (SVG)* give the detailed plan as a plan map on paper, to scale and with the plan view's own
+symbols: the uses' colours, the boundary lines, prickmark, korsmark and ringmark, no-exit lines and fences, and the designations with
+indices below the line and heights in a diamond, drawn by the same functions as the map in Process. The sheet is always black on
+white, also in the dark theme, and nothing on it is transparent. Its form follows Swedish plan maps (Boverket's general advice
+BFS 2020:6, Lantmäteriet's HMK and the municipalities' plan maps):
+
+- **The sheet** is A3 landscape when the plan fits at 1:2000 or larger, else A1. The scale is the largest of 1:400, 1:500, 1:1000
+  and 1:2000 (for larger plans 1:4000, 1:5000 and 1:10,000) at which the plan area and a little around it fit, and is given per
+  format (*Skala 1:1 000 (A1), 1:2 000 (A3)*) with a scale bar in metres and a north arrow. The margins are 20 mm on the left and
+  10 mm elsewhere on A3, 40 and 20 mm on A1.
+- **The map** has a frame with coordinate values along its edges and crosses inside, in the plan's coordinate system. Its lower
+  left corner gives the coordinate and height systems and what the base map is; the app draws no base map yet, and the box says so.
+- **PLANBESTÄMMELSER** (the plan provisions) stand on the right, with the same content and order as the section *Plan provisions*
+  in the inspector: the opening sentences, the boundary lines, the uses of public places, blocks and water with coloured boxes, the
+  property provisions under their categories, the administrative provisions and the implementation period.
+- **The title block** bottom right has the status (for example *Granskningshandling*), *Detaljplan för* and the plan's name, the
+  municipality, the case number, the day it was drawn up, a table of stage and date of decision for consultation, review, approval,
+  adoption and legal force (the dates the plan has, empty rows for the rest), what the plan includes, the legal references and room
+  for an archive number.
+- **More sheets.** A list that does not fit continues on *PLANKARTA 2(2)* (and further sheets if needed) with the title block
+  again, and sheet 1 says so.
+
+The text is set in the plan map's own typeface, Liberation Sans, which has the same widths as Arial and Helvetica. The plan view
+uses the same typeface, so the designations take the same room on the screen and on paper. The PDF embeds the typeface and is to
+scale when printed at 100 %. The SVG file is in millimetres and names the typeface with Arial and Helvetica after it, for programs
+that lack it. A comprehensive plan is exported as before, as a map with a legend.
+
 ### The plan in 3D
 
 A detailed plan can also be shown in 3D. The switch *Map* and *3D* at the top of the work area changes between the plan map and

@@ -38,6 +38,7 @@
       { id: 'images-zip', key: 'export.format.images-zip', ext: 'zip', kind: 'images' },
       { id: 'images-sheet', key: 'export.format.images-sheet', ext: 'pdf', kind: 'images' },
       { id: 'plan-sheet', key: 'export.format.plan-sheet', ext: 'pdf', kind: 'plan' },
+      { id: 'plan-sheet-svg', key: 'export.format.plan-sheet-svg', ext: 'svg', kind: 'plan', planSlag: 'detaljplan' },
       { id: 'plan-provisions', key: 'export.format.plan-provisions', ext: 'docx', kind: 'plan' },
       { id: 'plan-original', key: 'export.format.plan-original', ext: 'zip', kind: 'plan' },
       // A comprehensive plan as a delivery: its GeoPackage in Boverket's ÖP model, its plan description with bookmarks and its other files.

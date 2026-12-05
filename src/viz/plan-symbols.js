@@ -22,15 +22,23 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/plan-symbols', ['viz/theme'], (theme) => {
+  D.define('viz/plan-symbols', ['viz/theme', 'viz/plan-font'], (theme, planFont) => {
     /** The plan map's ink and the halo behind its text. */
     const INK = '#000000';
     const HALO = 'rgba(255,255,255,0.9)';
     const PAPER = '#ffffff';
     /** The ink, the halo and the paper as the screen shows them now: turned over in the dark theme (B-118). */
-    const ink = () => (theme.isDark() ? '#ffffff' : INK);
-    const haloColour = () => (theme.isDark() ? 'rgba(0,0,0,0.85)' : HALO);
-    const paper = () => (theme.isDark() ? '#000000' : PAPER);
+    let printing = 0;
+    /** Dark on the screen in the dark theme; never on paper (the plan sheet draws in onPaper). */
+    const dark = () => !printing && theme.isDark();
+    const ink = () => (dark() ? '#ffffff' : INK);
+    const haloColour = () => (dark() ? 'rgba(0,0,0,0.85)' : HALO);
+    const paper = () => (dark() ? '#000000' : PAPER);
+    /**
+     * Run a synchronous drawing as on paper: black ink on white whatever the theme (the plan sheet, B-123.1).
+     * @template T @param {() => T} fn @returns {T}
+     */
+    function onPaper(fn) { printing++; try { return fn(); } finally { printing--; } }
 
     // ---- walking a polyline ---------------------------------------------------------------------------------------------
     /**
@@ -131,8 +139,10 @@
      */
     function pattern(ctx, kind, p = 1) {
       const def = PATTERNS[kind];
-      if (!def || typeof document === 'undefined') return null;
-      const key = kind + ':' + p + ':' + theme.isDark();
+      if (!def) return null;
+      if (ctx && ctx.isSvg) return ctx.vectorPattern(def.size * p, (c) => def.draw(c, p));
+      if (typeof document === 'undefined') return null;
+      const key = kind + ':' + p + ':' + dark();
       let tile = patterns.get(key);
       if (!tile) {
         tile = document.createElement('canvas');
@@ -172,7 +182,10 @@
     const PLAIN_LINE = LINE.prop;
 
     // ---- the designation block (B-85) ------------------------------------------------------------------------------------
-    const font = () => String(theme.tokens().font || 'sans-serif');
+    /** The plan map's typeface (B-123.1): the same on the screen, in the SVG and in the PDF. */
+    const font = () => planFont.family();
+    /** Load the typeface once and measure the blocks again in it. @returns {Promise<boolean>} */
+    const ready = () => planFont.load().then((ok) => { layouts.clear(); return ok; });
     const SIZE_BIG = 15; const SIZE_ROW = 12; const LINE_BIG = 17; const LINE_ROW = 14;
     /** The steps of the designations' size the user chooses with A− and A+ (the view bar), 1 the drawn size. */
     const TEXT_STEPS = [0.8, 1, 1.25, 1.5, 1.75, 2, 2.5];
@@ -271,12 +284,6 @@
       return c;
     }
     const W = 56; const H = 22;
-    /** A line type's swatch: the same draw function as on the map, along a straight line. @param {string} id */
-    function lineSwatch(id) {
-      const c = swatch(W, 14, (ctx, p) => LINE[id].draw(ctx, [[2 * p, 7 * p], [(W - 2) * p, 7 * p]], p));
-      c.setAttribute('data-plan-line', id);
-      return c;
-    }
     /**
      * The designations in a legend are drawn at the legend's own text size, whatever A− and A+ have made them on the map, and
      * the swatch grows with its text, so that GATA or TORG always fits in its box.
@@ -287,43 +294,56 @@
       const kept = textScale; textScale = LEGEND_SCALE;
       try { return fn(); } finally { textScale = kept; }
     }
-    /** A use's swatch: its colour with its designation, as on the map. @param {string} color @param {string} code */
-    function useSwatch(color, code) {
-      return atLegendSize(() => {
-        const l = code ? layout({ big: code }) : { w: 0, h: 0 };
-        return swatch(Math.max(W, Math.ceil(l.w) + 12), Math.max(H, Math.ceil(l.h) + 6), (ctx, p, w, h) => {
-          ctx.fillStyle = theme.mapColour(color); ctx.fillRect(0, 0, w * p, h * p);
-          ctx.strokeStyle = ink(); ctx.lineWidth = 1 * p; ctx.strokeRect(0.5 * p, 0.5 * p, (w - 1) * p, (h - 1) * p);
-          if (code) drawBlock(ctx, (w / 2) * p, (h / 2) * p, p, { big: code });
-        });
-      });
-    }
-    /** A pattern's swatch: the pattern with an egenskapsgräns around it. @param {string} kind */
-    function patternSwatch(kind) {
-      const c = swatch(W, H, (ctx, p, w, h) => {
-        const pat = pattern(ctx, kind, p);
+    /**
+     * A swatch of the list of provisions (data/plan-legend's swatch): its size in CSS px, the attribute that names it, and
+     * `paint(ctx, p, w, h)`, which draws it with the map's own functions on a canvas or on viz/svg-context (the plan sheet).
+     * Its text is measured at the legend's size, so call paint inside paintSwatch.
+     * @param {{kind: string, id?: string, color?: string, code?: string, pattern?: string, symbol?: string, height?: string, block?: any}} s
+     * @returns {{w: number, h: number, attr: string[], paint: (ctx: any, p: number, w: number, h: number) => void}}
+     */
+    function swatchOf(s) {
+      if (s.kind === 'line') return { w: W, h: 14, attr: ['data-plan-line', String(s.id)], paint: (ctx, p, w, h) => LINE[s.id].draw(ctx, [[2 * p, (h / 2) * p], [(w - 2) * p, (h / 2) * p]], p) };
+      if (s.kind === 'use') {
+        const l = atLegendSize(() => (s.code ? layout({ big: s.code }) : { w: 0, h: 0 }));
+        return { w: Math.max(W, Math.ceil(l.w) + 12), h: Math.max(H, Math.ceil(l.h) + 6), attr: ['data-plan-use', String(s.code || '')], paint: (ctx, p, w, h) => {
+          ctx.fillStyle = dark() ? theme.mapColour(s.color) : s.color; ctx.fillRect(0, 0, w * p, h * p);
+          ctx.strokeStyle = ink(); ctx.lineWidth = 1 * p; ctx.setLineDash([]); ctx.strokeRect(0.5 * p, 0.5 * p, (w - 1) * p, (h - 1) * p);
+          if (s.code) drawBlock(ctx, (w / 2) * p, (h / 2) * p, p, { big: s.code });
+        } };
+      }
+      if (s.kind === 'pattern') return { w: W, h: H, attr: ['data-plan-pattern', String(s.pattern)], paint: (ctx, p, w, h) => {
+        const pat = pattern(ctx, s.pattern, p);
         if (pat) { ctx.fillStyle = pat; ctx.fillRect(0, 0, w * p, h * p); }
         LINE.prop.draw(ctx, [[0, 1 * p], [w * p, 1 * p]], p);
         LINE.prop.draw(ctx, [[0, (h - 1) * p], [w * p, (h - 1) * p]], p);
-      });
-      c.setAttribute('data-plan-pattern', kind);
+      } };
+      if (s.kind === 'symbol') return { w: W, h: H, attr: ['data-plan-symbol', String(s.symbol)], paint: (ctx, p, w, h) => {
+        const sym = SYMBOLS[s.symbol];
+        if (s.symbol === 'nollplan') sym.draw(ctx, [[8 * p, (h / 2) * p]], p, s.height || '+0,0'); else sym.draw(ctx, [[2 * p, (h / 2) * p], [(w - 2) * p, (h / 2) * p]], p);
+      } };
+      const l = atLegendSize(() => layout(s.block));
+      return { w: Math.max(W, Math.ceil(l.w) + 6), h: Math.max(H, Math.ceil(l.h) + 4), attr: ['data-plan-block', ''], paint: (ctx, p, w, h) => drawBlock(ctx, (w / 2) * p, (h / 2) * p, p, s.block) };
+    }
+    /** Paint a swatch at the legend's text size (on a canvas or on viz/svg-context). */
+    function paintSwatch(sw, ctx, p, w = sw.w, h = sw.h) { atLegendSize(() => sw.paint(ctx, p, w, h)); }
+    /** A swatch as a canvas for the list. @param {any} s */
+    function swatchCanvas(s) {
+      const sw = swatchOf(s);
+      const c = swatch(sw.w, sw.h, (ctx, p, w, h) => paintSwatch(sw, ctx, p, w, h));
+      c.setAttribute(sw.attr[0], sw.attr[1]);
       return c;
     }
+    /** A line type's swatch: the same draw function as on the map, along a straight line. @param {string} id */
+    const lineSwatch = (id) => swatchCanvas({ kind: 'line', id });
+    /** A use's swatch: its colour with its designation, as on the map. @param {string} color @param {string} code */
+    const useSwatch = (color, code) => swatchCanvas({ kind: 'use', color, code });
+    /** A pattern's swatch: the pattern with an egenskapsgräns around it. @param {string} kind */
+    const patternSwatch = (kind) => swatchCanvas({ kind: 'pattern', pattern: kind });
     /** A property's designation as on the map (e₁, a height in its romb). @param {any} block */
-    function blockSwatch(block) {
-      return atLegendSize(() => {
-        const l = layout(block);
-        return swatch(Math.max(W, Math.ceil(l.w) + 6), Math.max(H, Math.ceil(l.h) + 4), (ctx, p, w, h) => drawBlock(ctx, (w / 2) * p, (h / 2) * p, p, block));
-      });
-    }
+    const blockSwatch = (block) => swatchCanvas({ kind: 'block', block });
     /** A symbol line's or point's swatch. @param {string} id @param {string} [text] */
-    function symbolSwatch(id, text) {
-      const s = SYMBOLS[id];
-      const c = swatch(W, H, (ctx, p, w, h) => { if (id === 'nollplan') s.draw(ctx, [[8 * p, (h / 2) * p]], p, text || '+0,0'); else s.draw(ctx, [[2 * p, (h / 2) * p], [(w - 2) * p, (h / 2) * p]], p); });
-      c.setAttribute('data-plan-symbol', id);
-      return c;
-    }
+    const symbolSwatch = (id, text) => swatchCanvas({ kind: 'symbol', symbol: id, height: text });
 
-    return { INK, HALO, PAPER, ink, haloColour, paper, SPEC, SIZE_BIG, SIZE_ROW, along, LINE_TYPES, LINE, PATTERNS, pattern, SYMBOLS, PLAIN_LINE, TEXT_STEPS, setTextScale, stepTextScale, getTextScale, layout, drawBlock, drawLeader, swatch, lineSwatch, useSwatch, patternSwatch, blockSwatch, symbolSwatch };
+    return { ready, onPaper, INK, HALO, PAPER, ink, haloColour, paper, SPEC, SIZE_BIG, SIZE_ROW, along, LINE_TYPES, LINE, PATTERNS, pattern, SYMBOLS, PLAIN_LINE, TEXT_STEPS, setTextScale, stepTextScale, getTextScale, layout, drawBlock, drawLeader, swatch, swatchOf, paintSwatch, swatchCanvas, lineSwatch, useSwatch, patternSwatch, blockSwatch, symbolSwatch };
   });
 })();

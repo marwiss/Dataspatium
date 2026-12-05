@@ -43,7 +43,7 @@
      *   the other datasets over the plan)
      */
     async function create(el, o) {
-      const ol = await olMod.ensure();
+      const [ol] = await Promise.all([olMod.ensure(), symbols.ready()]);
       const proj = olMod.projection(o.crs) || ol.proj.get('EPSG:3857');
       const code = geo.crsCode(proj.getCode()) || 3857;
       const isDp = o.slag !== 'oversiktsplan';

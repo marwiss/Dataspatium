@@ -181,6 +181,34 @@ giltighetstid, sekundär egenskapsgräns, vilka användningsbestämmelser en ege
 innehållet berör och var i planhandlingen det beskrivs. Innehåll som bara beskrivs i text, utan läge i kartan, listas
 under *objekt utan läge i kartan* och kan väljas där.
 
+### Plankartan som kartblad (PDF och SVG)
+
+*Exportera > Plankarta (PDF)* och *Plankarta (SVG)* ger detaljplanen som en plankarta på papper, i skala och med samma symboler som
+planvyn: användningarnas färger, gränslinjerna, prickmark, korsmark och ringmark, utfart och stängsel och beteckningarna med
+nedsänkta index och höjder i romb, ritade av samma funktioner som kartan i Bearbeta. Kartbladet är alltid svart på vitt, också i
+mörkt tema, och inget på det är genomskinligt. Formen följer svenska plankartor (Boverkets allmänna råd BFS 2020:6, Lantmäteriets
+HMK och kommunernas plankartor):
+
+- **Bladet** är A3 liggande när planen ryms i 1:2000 eller större, annars A1. Skalan är den största av 1:400, 1:500, 1:1000 och
+  1:2000 (för större planer 1:4000, 1:5000 och 1:10 000) där planområdet med lite omgivning ryms, och anges per format
+  (*Skala 1:1 000 (A1), 1:2 000 (A3)*) med en skalstock i meter och en norrpil. Marginalerna är 20 mm till vänster och 10 mm
+  runt om på A3, 40 och 20 mm på A1.
+- **Kartan** har en ram med koordinatvärden längs kanterna och kryss inuti, i planens koordinatsystem. I nedre vänstra hörnet står
+  koordinatsystemet och höjdsystemet och vad som är grundkarta; appen ritar ännu ingen grundkarta, och rutan säger det.
+- **PLANBESTÄMMELSER** står till höger, med samma innehåll och ordning som avsnittet *Planbestämmelser* i inspektören:
+  inledningen, gränslinjerna, användningen av allmän plats, kvartersmark och vatten med färgrutor, egenskapsbestämmelserna under
+  sina kategorier, de administrativa bestämmelserna och genomförandetiden.
+- **Titelrutan** nere till höger har status (till exempel *Granskningshandling*), *Detaljplan för* och planens namn, kommun,
+  diarienummer, dagen den upprättades, en tabell med instans och beslutsdatum för samråd, granskning, godkännande, antagande och
+  laga kraft (de datum planen har, tomma rader för resten), vad som hör till planen, lagrummen och plats för arkivnummer.
+- **Fler blad.** Ryms inte listan fortsätter den på *PLANKARTA 2(2)* (och fler blad om det behövs) med titelrutan igen, och
+  blad 1 säger det.
+
+Texten sätts i plankartans eget typsnitt, Liberation Sans, som har samma bredder som Arial och Helvetica. Planvyn använder samma
+typsnitt, så beteckningarna tar lika stor plats på skärmen och på papperet. PDF:en har typsnittet inbäddat och är i rätt skala när
+den skrivs ut i 100 %. SVG-filen är i millimeter och namnger typsnittet med Arial och Helvetica efter, för program där det saknas.
+En översiktsplan exporteras som förut, som en karta med teckenförklaring.
+
 ### Planen i 3D
 
 En detaljplan kan också visas i 3D. Växeln *Karta* och *3D* överst i mittfältet byter mellan plankartan och 3D-vyn i samma
