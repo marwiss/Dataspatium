@@ -63,8 +63,8 @@
     }
 
     /**
-     * Collects Anthropic's events into the shape of a non-streaming answer: {content, stop_reason, usage}. Thinking blocks are left
-     * out, as the non-streaming answer leaves them out. @param {(d: any) => void} [onDelta]
+     * Collects Anthropic's events into the shape of a non-streaming answer: {content, stop_reason, usage}. Thinking blocks are kept
+     * with their signatures, as in the non-streaming answer, to go back with the history. @param {(d: any) => void} [onDelta]
      */
     function anthropic(onDelta) {
       const blocks = [];
@@ -88,6 +88,9 @@
             const b = ev.content_block || {};
             if (b.type === 'text') blocks[ev.index] = { type: 'text', text: String(b.text || '') };
             else if (b.type === 'tool_use') { blocks[ev.index] = { type: 'tool_use', id: b.id, name: b.name, json: '' }; emit(onDelta, { type: 'tool', name: String(b.name || '') }); }
+            // The model's thinking, kept to go back unchanged: its (often empty) text and the signature that binds it.
+            else if (b.type === 'thinking') blocks[ev.index] = { type: 'thinking', thinking: String(b.thinking || ''), signature: String(b.signature || '') };
+            else if (b.type === 'redacted_thinking') blocks[ev.index] = { type: 'redacted_thinking', data: String(b.data || '') };
             else blocks[ev.index] = null;
           } else if (type === 'content_block_delta') {
             const b = blocks[ev.index];
@@ -95,6 +98,8 @@
             if (!b) return;
             if (d.type === 'text_delta' && b.type === 'text') { b.text += String(d.text || ''); emit(onDelta, { type: 'text', text: String(d.text || '') }); }
             else if (d.type === 'input_json_delta' && b.type === 'tool_use') b.json += String(d.partial_json || '');
+            else if (d.type === 'thinking_delta' && b.type === 'thinking') b.thinking += String(d.thinking || '');
+            else if (d.type === 'signature_delta' && b.type === 'thinking') b.signature += String(d.signature || '');
           } else if (type === 'message_delta') {
             if (ev.delta && ev.delta.stop_reason) stop = String(ev.delta.stop_reason);
             const u = ev.usage || {};

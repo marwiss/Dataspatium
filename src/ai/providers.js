@@ -186,13 +186,33 @@
     /** A tool's picture as the kind's image block. @param {{mediaType?: string, data: string}} image @param {string} kind */
     const imageBlock = (image, kind) => userContent([{ type: 'image', mediaType: image.mediaType, data: image.data }], kind)[0];
 
+    /**
+     * An assistant block as Anthropic takes it back: text, a tool call, and the model's thinking replayed unchanged (its signature
+     * binds it to the conversation, so it is never edited; thinking without its signature is left out). Empty text is left out.
+     * @param {any} b
+     */
+    function assistantBlock(b) {
+      if (b.type === 'tool_use') return { type: 'tool_use', id: b.id, name: b.name, input: b.input || {} };
+      if (b.type === 'thinking') return b.signature ? { type: 'thinking', thinking: String(b.thinking || ''), signature: String(b.signature) } : null;
+      if (b.type === 'redacted_thinking') return b.data ? { type: 'redacted_thinking', data: String(b.data) } : null;
+      return b.text ? { type: 'text', text: String(b.text) } : null;
+    }
+    const isThinking = (b) => !!b && (b.type === 'thinking' || b.type === 'redacted_thinking');
+    /** Whether a history holds the model's thinking. @param {any[]} messages */
+    const holdsThinking = (messages) => (messages || []).some((m) => m.role === 'assistant' && Array.isArray(m.content) && m.content.some(isThinking));
+    /** Takes the model's thinking out of a history, in place, so that the later turns of the same conversation go without it too. @param {any[]} messages */
+    function dropThinking(messages) {
+      for (const m of messages || []) if (m.role === 'assistant' && Array.isArray(m.content)) m.content = m.content.filter((b) => !isThinking(b));
+    }
+    /** Anthropic's refusal of replayed thinking: a 400 that names a thinking block's signature (bound to another conversation or model). */
+    const refusesThinking = (res) => res.status === 400 && /thinking/i.test(String(res.text || '')) && /signature/i.test(String(res.text || ''));
     function anthropicBody(provider, req) {
       const messages = [];
       const sees = seesImages(provider);
       for (const m of req.messages) {
         // A tool's picture goes in its result, after the words (decision B-84).
         if (m.role === 'tool') messages.push({ role: 'user', content: m.results.map((r) => ({ type: 'tool_result', tool_use_id: r.id, content: sees && r.image && r.image.data ? [{ type: 'text', text: String(r.content) }, imageBlock(r.image, 'anthropic')] : String(r.content) })) });
-        else if (m.role === 'assistant') messages.push({ role: 'assistant', content: (typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : m.content).map((b) => (b.type === 'tool_use' ? { type: 'tool_use', id: b.id, name: b.name, input: b.input || {} } : { type: 'text', text: b.text || '' })).filter((b) => b.type === 'tool_use' || b.text) });
+        else if (m.role === 'assistant') messages.push({ role: 'assistant', content: (typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : m.content).map(assistantBlock).filter(Boolean) });
         else messages.push({ role: 'user', content: userContent(m.content, 'anthropic') });
       }
       const body = { model: provider.model, max_tokens: req.maxTokens || 1024, messages };
@@ -205,7 +225,8 @@
       return {
         text: content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim(),
         toolCalls: content.filter((b) => b.type === 'tool_use').map((b) => ({ id: b.id, name: b.name, args: b.input || {} })),
-        content: content.map((b) => (b.type === 'tool_use' ? { type: 'tool_use', id: b.id, name: b.name, input: b.input || {} } : { type: 'text', text: b.text || '' })),
+        // The thinking stays in the history and goes back unchanged on the next turn of the same question (preserved thinking).
+        content: content.map((b) => (isThinking(b) ? assistantBlock(b) : b.type === 'tool_use' ? { type: 'tool_use', id: b.id, name: b.name, input: b.input || {} } : { type: 'text', text: b.text || '' })).filter(Boolean),
         usage: { input: Number(data.usage && data.usage.input_tokens) || 0, output: Number(data.usage && data.usage.output_tokens) || 0 },
         stop: data.stop_reason || '',
       };
@@ -269,6 +290,8 @@
      * One exchange with a provider. The answer is streamed, and `onDelta` gets its pieces as they come: {type: 'text', text},
      * {type: 'tool', name} when a tool call begins, and {type: 'usage', input, output}. A server that answers without a stream,
      * or refuses one, gets the same call without it, and the answer is the same; `stream: false` asks for the plain call at once.
+     * Anthropic's thinking stays in the answer's `content` and goes back unchanged with the history (preserved thinking); should the
+     * server refuse it, it is taken out of `req.messages` and the call made once more.
      * @param {{id: string, kind: string, name: string, baseUrl: string, model: string}} provider
      * @param {{system?: string, messages: any[], tools?: any[], maxTokens?: number, signal?: AbortSignal, timeoutMs?: number, stream?: boolean, onDelta?: (d: any) => void}} req
      * @returns {Promise<{text: string, toolCalls: Array<{id: string, name: string, args: any}>, content: any[], usage: {input: number, output: number}, stop: string, streamed: boolean}>}
@@ -285,6 +308,9 @@
       const res = await http.request({ url: trimUrl(provider.baseUrl) + kind.path, method: 'POST', headers, body: JSON.stringify(body), signal: req.signal, timeoutMs: req.timeoutMs || 120000, retries: 0, rateKey: 'ai:' + provider.id, responseType: streaming ? 'stream' : undefined });
       if (!res.ok) {
         if (streaming && refusesStream(res)) { noStream.add(provider.id); return chat(provider, Object.assign({}, req, { stream: false })); }
+        // Thinking the server no longer takes (the history or the model changed): the thinking out of the history and once more, as
+        // Anthropic advises; the history holds no thinking then, so this happens once.
+        if (provider.kind === 'anthropic' && holdsThinking(req.messages) && refusesThinking(res)) { dropThinking(req.messages); return chat(provider, req); }
         throw new http.ApiError(t('ai.err.provider', { name: provider.name, detail: `${http.describeStatus(res.status)} ${errorText(res, key)}`.trim() }), { kind: 'http', status: res.status });
       }
       const answer = (data, streamed) => Object.assign(provider.kind === 'anthropic' ? anthropicAnswer(data) : openaiAnswer(data), { streamed });

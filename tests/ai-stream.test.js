@@ -34,13 +34,14 @@
   /** Server-sent events from [name, data] pairs; a null name sends data alone. */
   const sse = (list) => list.map(([name, data]) => (name ? `event: ${name}\n` : '') + `data: ${typeof data === 'string' ? data : JSON.stringify(data)}\n\n`).join('');
   const pieces = (text, n) => { const out = []; const size = Math.max(1, Math.ceil(text.length / n)); for (let i = 0; i < text.length; i += size) out.push(text.slice(i, i + size)); return out; };
-  /** Anthropic's events for an answer: an optional thinking block (left out of the answer), text in pieces, a tool call in slices. */
+  /** Anthropic's events for an answer: an optional thinking block (kept with its signature), text in pieces, a tool call in slices. */
   function anthropicEvents({ text = '', tool = '', input = {}, thinking = false, usage = { input: 120, output: 42 } }) {
     const ev = [['message_start', { type: 'message_start', message: { id: 'msg_s', type: 'message', role: 'assistant', content: [], usage: { input_tokens: usage.input, output_tokens: 1 } } }]];
     let i = 0;
     if (thinking) {
       ev.push(['content_block_start', { type: 'content_block_start', index: i, content_block: { type: 'thinking', thinking: '' } }]);
-      ev.push(['content_block_delta', { type: 'content_block_delta', index: i, delta: { type: 'thinking_delta', thinking: '' } }]);
+      ev.push(['content_block_delta', { type: 'content_block_delta', index: i, delta: { type: 'thinking_delta', thinking: 'Dörrar' } }]);
+      ev.push(['content_block_delta', { type: 'content_block_delta', index: i, delta: { type: 'thinking_delta', thinking: 'na först.' } }]);
       ev.push(['content_block_delta', { type: 'content_block_delta', index: i, delta: { type: 'signature_delta', signature: 'c2ln' } }]);
       ev.push(['content_block_stop', { type: 'content_block_stop', index: i }]); i++;
     }
@@ -157,7 +158,9 @@
     assert.equal(res.streamed, true, 'read as a stream');
     assert.equal(res.text, 'Jag letar efter dörrarna.');
     assert.deepEqual(res.toolCalls, [{ id: 'tu_s2', name: 'query_elements', args: input }], 'the tool call from its slices');
-    assert.deepEqual(res.content.map((b) => b.type), ['text', 'tool_use'], 'the thinking block is left out, as in the plain answer');
+    assert.deepEqual(res.content.map((b) => b.type), ['thinking', 'text', 'tool_use'], 'the thinking block kept, as in the plain answer');
+    assert.deepEqual(res.content[0], { type: 'thinking', thinking: 'Dörrarna först.', signature: 'c2ln' }, 'with its text and signature from the deltas');
+    assert.ok(!deltas.some((d) => d.type === 'text' && /Dörrarna först/.test(d.text)), 'the thinking is not shown as text');
     assert.deepEqual(res.usage, { input: 120, output: 42 }); assert.equal(res.stop, 'tool_use');
     assert.equal(deltas.filter((d) => d.type === 'text').map((d) => d.text).join(''), 'Jag letar efter dörrarna.', 'the text as it was written');
     assert.ok(deltas.some((d) => d.type === 'tool' && d.name === 'query_elements'), 'the tool reported when its call begins');
@@ -169,6 +172,47 @@
     world.script = [() => events(sse([['message_start', { type: 'message_start', message: { usage: { input_tokens: 5, output_tokens: 0 } } }], ['error', { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }]]))];
     const err = await providers.chat(anthropic, { messages: [{ role: 'user', content: 'hej' }] }).catch((e) => e);
     assert.ok(err instanceof Error && err.message === t('ai.err.provider', { name: anthropic.name, detail: 'Overloaded' }), String(err && err.message));
+    return 'ok';
+  }, 20000);
+
+  test('ai stream: Anthropic\'s thinking goes back unchanged with the history; a refusal of it takes it out of the history and asks once more', async (assert) => {
+    await setup();
+    const thought = { type: 'thinking', thinking: 'Väggarna först.', signature: 'c2lnLTE=' };
+    const hidden = { type: 'redacted_thinking', data: 'cmVkYWN0ZWQ=' };
+    const history = () => [
+      { role: 'user', content: 'Hur många väggar?' },
+      { role: 'assistant', content: [thought, hidden, { type: 'thinking', thinking: 'utan signatur' }, { type: 'text', text: '' }, { type: 'tool_use', id: 'tu_1', name: 'list_storeys', input: {} }] },
+      { role: 'tool', results: [{ id: 'tu_1', content: '[]' }] },
+    ];
+    world.calls = 0; world.bodies = [];
+    world.script = [() => words('Två.')];
+    await providers.chat(anthropic, { messages: history() });
+    const sent = JSON.parse(world.bodies[0]).messages[1].content;
+    assert.deepEqual(sent, [thought, hidden, { type: 'tool_use', id: 'tu_1', name: 'list_storeys', input: {} }], 'thinking and redacted thinking unchanged and first; unsigned thinking and empty text left out');
+    // The plain answer keeps the thinking too.
+    world.calls = 0;
+    world.script = [() => json({ id: 'm', type: 'message', role: 'assistant', content: [thought, { type: 'text', text: 'Svar.' }], stop_reason: 'end_turn', usage: { input_tokens: 5, output_tokens: 5 } })];
+    const plain = await providers.chat(anthropic, { messages: [{ role: 'user', content: 'hej' }], stream: false });
+    assert.equal(plain.text, 'Svar.'); assert.deepEqual(plain.content[0], thought, 'kept in the plain answer');
+    // An OpenAI-compatible server never gets it.
+    world.calls = 0; world.bodies = [];
+    world.script = [() => events(sse(openaiEvents({ text: 'Två.' })))];
+    await providers.chat(openai, { messages: history() });
+    assert.ok(!/c2lnLTE|cmVkYWN0ZWQ|Väggarna först/.test(world.bodies[0]), 'no thinking to an OpenAI-compatible server');
+    // The server refuses the thinking (bound to another conversation or model): out of the history, and asked once more.
+    const refusal = json({ type: 'error', error: { type: 'invalid_request_error', message: 'messages.1.content.0: Invalid `signature` in `thinking` block' } }, 400);
+    const kept = history();
+    world.calls = 0; world.bodies = [];
+    world.script = [() => refusal, () => words('Två väggar.')];
+    const res = await providers.chat(anthropic, { messages: kept });
+    assert.equal(res.text, 'Två väggar.'); assert.equal(world.calls, 2, 'asked twice');
+    assert.ok(/c2lnLTE/.test(world.bodies[0]) && !/c2lnLTE|cmVkYWN0ZWQ/.test(world.bodies[1]), 'the second call without the thinking');
+    assert.deepEqual(kept[1].content.map((b) => b.type), ['text', 'tool_use'], 'taken out of the history, so the next turns go without it');
+    // Without thinking in the history the same words are an error like any other, not asked again.
+    world.calls = 0;
+    world.script = [() => refusal, () => words('Aldrig.')];
+    const err = await providers.chat(anthropic, { messages: [{ role: 'user', content: 'hej' }] }).catch((e) => e);
+    assert.ok(err instanceof Error && /signature/.test(err.message), String(err && err.message)); assert.equal(world.calls, 1, 'asked once');
     return 'ok';
   }, 20000);
 
