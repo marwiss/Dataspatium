@@ -270,6 +270,12 @@ organisation's projects and AIR to the projects of one asset, with the check of 
 rules. The projects show them first among their own requirements, and the containers inherit them as the project's. The manager
 sees only the requirements; the results are seen in the projects.
 
+A server with closing (Dataregium) has *Close the project…* in the project's context menu. A manager chooses how long the
+server keeps the project, a reason and, when the project has information models, whether only one model's containers are
+handed over. The latest published revision of each container is handed over to the project's asset, and those in work or
+shared are not. Afterwards everyone in the project can only read, and the tree says the project is closed. The same command
+then shows when and by whom the project was closed, how long it is kept and what was handed over.
+
 ## Sharing with others
 
 Everything meant for other people is in the *Share* mode (see [dela.md](dela.md)):

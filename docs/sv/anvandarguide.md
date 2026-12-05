@@ -265,6 +265,12 @@ projekt och AIR projekten för en tillgång, med kontrollen av IFC-schemat, STEP
 visar dem först bland sina egna krav, och containrarna ärver dem som projektets krav. Förvaltaren ser bara kraven; resultaten syns
 i projekten.
 
+En server med avslut (Dataregium) har *Avsluta projektet…* i projektets snabbmeny. En förvaltare väljer hur länge servern
+ska behålla projektet, ett skäl och, om projektet har informationsmodeller, om bara en modells containrar ska lämnas över.
+Den senaste publicerade revisionen av varje container lämnas över till projektets tillgång, och de som är i arbete eller delade
+lämnas inte över. Därefter kan alla i projektet bara läsa, och trädet säger att projektet är avslutat. Samma kommando visar
+sedan när och av vem projektet avslutades, hur länge det behålls och vad som lämnades över.
+
 ## Dela med andra
 
 Allt som ska till andra människor finns i läget *Dela* (se [dela.md](dela.md)):

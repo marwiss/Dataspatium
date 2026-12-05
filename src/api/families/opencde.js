@@ -1192,12 +1192,12 @@
       const caps = await capabilities(connector).catch(() => null);
       const ext = caps && caps.extensions && caps.extensions.containers;
       if (!ext || !ext.enabled || !Array.isArray(ext.parts)) return null;
-      const urls = { list: ext.list_url, one: ext.container_url, template: ext.template_url, models: ext.information_models_url, model: ext.information_model_url, requirements: ext.requirements_url, requirement: ext.requirement_url, containerRequirements: ext.container_requirements_url, organisations: ext.organisations_url, organisation: ext.organisation_url, orgRequirements: ext.organisation_requirements_url, orgRequirement: ext.organisation_requirement_url, projectOrganisation: ext.project_organisation_url };
-      const url = (what, project, doc, model, requirement, organisation) => {
+      const urls = { list: ext.list_url, one: ext.container_url, template: ext.template_url, models: ext.information_models_url, model: ext.information_model_url, requirements: ext.requirements_url, requirement: ext.requirement_url, containerRequirements: ext.container_requirements_url, organisations: ext.organisations_url, organisation: ext.organisation_url, orgRequirements: ext.organisation_requirements_url, orgRequirement: ext.organisation_requirement_url, projectOrganisation: ext.project_organisation_url, handover: ext.handover_url, assetInformation: ext.asset_information_url };
+      const url = (what, project, doc, model, requirement, organisation, asset) => {
         const tpl = String(urls[what] || '');
         // Only a path is taken from the capabilities, never another server (as ownUrl).
         if (!tpl.startsWith('/')) throw new Error(t('cde.container.badurl'));
-        return tpl.replace('{project_id}', encodeURIComponent(project)).replace('{document_id}', encodeURIComponent(doc || '')).replace('{model_id}', encodeURIComponent(model || '')).replace('{requirement_id}', encodeURIComponent(requirement || '')).replace('{organisation_id}', encodeURIComponent(organisation || ''));
+        return tpl.replace('{project_id}', encodeURIComponent(project)).replace('{document_id}', encodeURIComponent(doc || '')).replace('{model_id}', encodeURIComponent(model || '')).replace('{requirement_id}', encodeURIComponent(requirement || '')).replace('{organisation_id}', encodeURIComponent(organisation || '')).replace('{asset_id}', encodeURIComponent(asset || ''));
       };
       const kinds = ext.check_kinds && typeof ext.check_kinds === 'object' && !Array.isArray(ext.check_kinds) ? ext.check_kinds : null;
       const checkKinds = kinds ? Object.fromEntries(Object.entries(kinds).filter(([k]) => /^[a-z_]{1,40}$/.test(k)).map(([k, v]) => [k, Array.isArray(v) ? v.map(String) : []])) : null;
@@ -1352,7 +1352,7 @@
     /** The containers' capability when it has information requirements, else an error the person can read. */
     async function requirementsOf(connector, part = 'requirements') {
       const c = await containersOf(connector);
-      if (!c || !c.parts.includes(part)) throw new Error(t(part === 'organisations' ? 'cde.org.none' : 'cde.req.none'));
+      if (!c || !c.parts.includes(part)) throw new Error(t(part === 'organisations' ? 'cde.org.none' : part === 'handover' ? 'cde.handover.none' : 'cde.req.none'));
       return c;
     }
     /**
@@ -1400,6 +1400,43 @@
       const versions = await documentVersions(connector, [documentId]);
       const v = versions.filter((x) => x && x.links && x.links.document_version_download).sort((a, b) => Number(b.version_index) - Number(a.version_index))[0];
       return v ? downloadVersion(connector, v) : null;
+    }
+    // ---------------------------------------------------------------------- the closing and handover to operation (K17)
+    /**
+     * A project's closing (Dataregium's step 10 e, `handover` in the containers' parts, SA-319): `state` (open, closed, expired),
+     * `closed_at`, `closed_by`, `retain_until`, `reason`, `asset_id`, `model_id`, `handed_over` and `not_handed_over` (the
+     * containers the caller sees) and `actions` (`close` for a manager of an open project), with its ETag.
+     * @param {any} connector @param {string} project
+     */
+    async function handover(connector, project) {
+      const c = await requirementsOf(connector, 'handover');
+      return api(connector, c.url('handover', project), { withEtag: true });
+    }
+    /**
+     * Close a project and hand its published revisions over to its asset (or archive it without one), by a manager under If-Match
+     * (read now when not given): `retain_until` YYYY-MM-DD, `reason` and `model_id` (only that model's containers) optional. 428
+     * without the ETag, 412 when it is stale, 400 with `field` for a date or a model that does not hold, 403 for anyone else.
+     * @param {any} connector @param {string} project @param {{retain_until: string, reason?: string, model_id?: string}} body
+     * @param {string} [etag]
+     */
+    async function closeProject(connector, project, body, etag) {
+      const c = await requirementsOf(connector, 'handover');
+      const match = etag || (await handover(connector, project)).etag;
+      const json = { retain_until: String(body.retain_until) };
+      if (body.reason) json.reason = String(body.reason).slice(0, 2000);
+      if (body.model_id) json.model_id = String(body.model_id);
+      return api(connector, c.url('handover', project), { method: 'POST', json, headers: { 'If-Match': match }, withEtag: true });
+    }
+    /**
+     * What an asset of an organisation has been handed over from the projects closed on it, for the organisation's members: each
+     * with `project`, `document_id`, `information_id`, `title`, `container_type`, `revision_number`, `code`, `handed_over_at`,
+     * `file` and `links.download`.
+     * @param {any} connector @param {string} organisation @param {string} asset @returns {Promise<any[]>}
+     */
+    async function assetInformation(connector, organisation, asset) {
+      const c = await requirementsOf(connector, 'handover');
+      const got = await api(connector, c.url('assetInformation', '', '', '', '', organisation, asset));
+      return Array.isArray(got) ? got : (got && Array.isArray(got.data) ? got.data : []);
     }
     /**
      * A new requirement, by a manager: in a project {level PIR|EIR, team_id (EIR), …}, in an organisation {level OIR|AIR, asset_id
@@ -2045,7 +2082,7 @@
     }
 
     const tables = { topics: topicsTable, comments: commentsTable, components: componentsTable, events: eventsTable };
-    return { containersOf, containerTemplate, container, containerList, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, serverPage, readingOf, alignmentOf, mergeEngine, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, createDocumentReference,
+    return { containersOf, containerTemplate, container, containerList, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, handover, closeProject, assetInformation, serverPage, readingOf, alignmentOf, mergeEngine, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, createDocumentReference,
       topicMay, projectMay, topicFiles, filesBody, setTopicFiles, modelFile, linkTopic, attachDocument, identity };
   });
 })();

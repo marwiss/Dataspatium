@@ -195,6 +195,8 @@
         if (!at || !info.connectorId) return [];
         if (at.models) return modelMenu(node, at, info);
         if (at.reqs) return requirementMenu(node, at, info);
+        // A project's row: its closing and handover to operation, where the server has it (Dataregium's 10 e, K17).
+        if (!at.doc && info.project && node.id === at.projectRow) return Array.isArray(info.parts) && info.parts.includes('handover') ? [{ id: 'server-handover', label: t('cde.handover'), icon: 'archive', onSelect: () => projectHandover(node) }] : [];
         if (!at.doc) return [];
         const actions = Array.isArray(info.actions) ? info.actions : null;
         const may = (a) => !actions || actions.includes(a);
@@ -210,6 +212,60 @@
         if (info.container && Array.isArray(info.parts) && (info.parts.includes('journal') || info.parts.includes('revisions'))) items.push({ id: 'server-journal', label: t('cde.container.journal'), icon: 'history', onSelect: () => journal(node) });
         if (info.container && Array.isArray(info.parts) && info.parts.includes('requirements')) items.push({ id: 'server-requirements', label: t('cde.req.container'), icon: 'list-checks', onSelect: () => containerRequirements(node) });
         return items;
+      }
+
+      /**
+       * A project's closing (K17): how it stands, and for a manager of an open project the form that closes it. The latest
+       * published revision of each container goes to the project's asset (or only an information model's), a container in work
+       * or shared stays as it is, and afterwards everyone only reads. Under If-Match with the ETag just read.
+       * @param {any} node the project's row
+       */
+      async function projectHandover(node) {
+        const at = whereOf(node);
+        const c = at && await signedIn(at);
+        if (!c) return;
+        try {
+          const got = await c.opencde.handover(c.connector, at.project);
+          const s = got.data || {};
+          const when = (x) => (x ? base.i18n.formatDateTime(x) : '');
+          const names = (list) => (Array.isArray(list) ? list : []).map((x) => [x.information_id || x.title || x.document_id, x.code || (x.revision_number ? 'r' + x.revision_number : ''), x.state ? t('places.server.state.' + x.state) : ''].filter(Boolean).join(' '));
+          const listOf = (key, list) => (names(list).length ? h('div', { class: 'dm-stack-xs' }, h('strong', { text: t('cde.handover.' + key, { n: names(list).length }) }), h('ul', { class: 'dm-list dm-small', ['data-server-handover-' + key.replace(/_/g, '-')]: String(names(list).length) }, names(list).map((x) => h('li', { text: x })))) : null);
+          if (s.state && s.state !== 'open') {
+            const facts = [t('cde.handover.state.' + s.state), s.closed_at ? t('cde.handover.closedat', { when: when(s.closed_at), who: s.closed_by || '' }) : '', s.retain_until ? t('cde.handover.retain', { date: s.retain_until }) : '', s.reason || ''].filter(Boolean);
+            await ui.dialog.open({
+              title: t('cde.handover.title', { name: node.label || at.project }), help: 'anvandarguide#servern-i-hantera',
+              body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'handover', 'data-server-handover-state': s.state }, ...facts.map((x) => h('p', { text: x })), listOf('handed_over', s.handed_over), listOf('not_handed_over', s.not_handed_over)),
+              actions: [{ label: t('common.close'), value: false }],
+            });
+            return;
+          }
+          const may = Array.isArray(s.actions) && s.actions.includes('close');
+          if (!may) {
+            await ui.dialog.open({ title: t('cde.handover.title', { name: node.label || at.project }), help: 'anvandarguide#servern-i-hantera', body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'handover', 'data-server-handover-state': 'open' }, h('p', { text: t('cde.handover.open') })), actions: [{ label: t('common.close'), value: false }] });
+            return;
+          }
+          const later = new Date(); later.setFullYear(later.getFullYear() + 10);
+          const retain = input(t('cde.handover.retain_until'), later.toISOString().slice(0, 10), { type: 'date', 'data-server-handover-retain': '', help: t('cde.handover.retain_until.help') });
+          const reason = input(t('cde.handover.reason'), '', { rows: '2', 'data-server-handover-reason': '' });
+          const caps = await c.opencde.containersOf(c.connector);
+          const models = caps && caps.parts.includes('information_models') ? await c.opencde.informationModels(c.connector, at.project).catch(() => []) : [];
+          const model = models.length ? select(t('cde.handover.model'), [{ value: '', label: t('cde.handover.model.all') }].concat(models.map((m) => ({ value: m.model_id, label: m.name || m.model_id }))), '', { 'data-server-handover-model': '' }) : null;
+          const ok = await ui.dialog.open({
+            title: t('cde.handover.title', { name: node.label || at.project }), help: 'anvandarguide#servern-i-hantera',
+            body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'handover', 'data-server-handover-state': 'open' }, h('p', { class: 'dm-help', text: t('cde.handover.hint') }), retain, reason, model),
+            actions: [{ label: t('common.cancel'), value: false }, { label: t('cde.handover.close'), variant: 'primary', value: true, primary: true }],
+          });
+          if (ok !== true) return;
+          const body = { retain_until: String(retain.value || '').trim() };
+          if (String(reason.value || '').trim()) body.reason = String(reason.value).trim();
+          if (model && model.value) body.model_id = model.value;
+          const done = await c.opencde.closeProject(c.connector, at.project, body, got.etag);
+          const r = done.data || {};
+          toast(t('cde.handover.done', { n: Array.isArray(r.handed_over) ? r.handed_over.length : 0, m: Array.isArray(r.not_handed_over) ? r.not_handed_over.length : 0 }));
+        } catch (err) {
+          if (err && err.status === 400 && (err.field === 'retain_until' || err.field === 'model_id')) { toast(t('cde.handover.field.' + err.field), 'error'); D.log('server-send', err); } else fail(err);
+        }
+        reload(at.projectRow);
       }
 
       /** The rows of information models: a new model on the models row; change, journal and delete on a model; out of it on a member. */
@@ -704,7 +760,7 @@
         reload(at.projectRow);
       }
 
-      return { send, choiceFields, menu, edit, move, newVersion, newModel, editModel, deleteModel, member, canAdd, addTo, journal, newVersionOf, newRequirement, editRequirement, retireRequirement, containerRequirements, setReload: (fn) => { reloadRow = fn; } };
+      return { send, choiceFields, menu, edit, move, newVersion, newModel, editModel, deleteModel, member, canAdd, addTo, journal, newVersionOf, newRequirement, editRequirement, retireRequirement, containerRequirements, projectHandover, setReload: (fn) => { reloadRow = fn; } };
     }
 
     return { create, whereOf };

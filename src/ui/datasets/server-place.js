@@ -68,7 +68,9 @@
           // The organisations the person belongs to, with their OIR and AIR, before the projects (Dataregium's d3).
           const orgs = caps && caps.parts.includes('organisations') ? [Object.assign({ id: n.id + '|o', label: t('places.server.organisations'), icon: 'building-2', lazy: true, rowAttrs: { 'data-server-organisations': '' } }, fixed)] : [];
           if (!list.length) return orgs.concat([info(n.id, 'none', t('opencde.projects.none'))]);
-          return orgs.concat(list.map((p) => Object.assign({ id: n.id + '|p|' + p.project_id, label: p.name || p.project_id, icon: 'folder', iconOpen: 'folder-open', lazy: true, rowAttrs: { 'data-server-project': p.project_id } }, fixed, { droppable: true })));
+          // A project's row carries the parts, so that its menu offers the closing where the server has it (Dataregium's 10 e).
+          const projectData = caps ? { connectorId: connector.id, project: true, parts: caps.parts.slice() } : undefined;
+          return orgs.concat(list.map((p) => Object.assign({ id: n.id + '|p|' + p.project_id, label: p.name || p.project_id, icon: 'folder', iconOpen: 'folder-open', lazy: true, rowAttrs: { 'data-server-project': p.project_id }, data: projectData }, fixed, { droppable: true })));
         }
         if (parts[1] === 'o') return await organisations(opencde, connector, n, parts);
         if (parts[1] === 'p' && parts[3] === 'm') return await models(opencde, connector, n, parts);
@@ -93,6 +95,9 @@
       const entries = parts.includes('list') && ext.list_url
         ? await containers(opencde, connector, ext.list_url.replace('{project_id}', encodeURIComponent(project.project_id)), parts)
         : (await opencde.filesList(connector, project.project_id)).map((f) => ({ key: f.documentId || f.reference, path: '/', label: f.filename, entry: f, sub: [f.versionIndex ? t('opencde.file.version', { n: f.versionIndex }) : '', f.date ? i18n.formatDateTime(f.date) : ''] }));
+      // A closed project says so first: everything in it reads, nothing changes (K17, `handover_state` of its containers).
+      const closed = entries.map((e) => e.handover).find((s) => s === 'closed' || s === 'expired');
+      if (closed) modelsRow.unshift(info(projectRow, 'closed', t('places.server.closed.' + closed)));
       if (!entries.length) return modelsRow.concat([info(projectRow, 'none', t('opencde.files.none'))]);
       // The folders of the paths (metadata, F184 b), each with its documents; the top level holds what lies at '/'.
       const top = { folders: new Map(), docs: [] };
@@ -208,7 +213,7 @@
       const sum = c.requirements_summary || null;
       const counted = sum ? (Number(sum.passed) || 0) + (Number(sum.failed) || 0) + (Number(sum.not_checked) || 0) : 0;
       const met = counted ? t('places.server.requirements.met', { n: Number(sum.passed) || 0, of: counted }) : '';
-      return { key: c.document_id, path: c.path || '/', label: c.title || name, entry, container: true, state: rev && rev.state ? rev.state : '', parts, actions: Array.isArray(c.actions) ? c.actions : [], team: c.team || null, file: name, sub: [c.information_id || '', v ? t('opencde.file.version', { n: v.version_index }) : t('places.server.noversion'), state, c.team && c.team.name ? c.team.name : '', met] };
+      return { key: c.document_id, path: c.path || '/', label: c.title || name, entry, container: true, handover: String(c.handover_state || ''), state: rev && rev.state ? rev.state : '', parts, actions: Array.isArray(c.actions) ? c.actions : [], team: c.team || null, file: name, sub: [c.information_id || '', v ? t('opencde.file.version', { n: v.version_index }) : t('places.server.noversion'), state, c.team && c.team.name ? c.team.name : '', met] };
     }
 
     /**

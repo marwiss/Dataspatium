@@ -29,8 +29,8 @@
   const seen = [];
   const last = () => seen[seen.length - 1] || { method: 'GET', headers: {}, body: '' };
   const bodyOf = (req) => { try { return JSON.parse(String(req.body || '{}')); } catch (_e) { return {}; } };
-  const srv = { n: 0, containers: new Map(), parts: [], models: new Map(), reqs: new Map(), applies: new Map(), orgReqs: new Map() };
-  const ext = { enabled: true, parts: ['list', 'template', 'update', 'create', 'versions', 'transitions', 'revisions', 'journal', 'information_models', 'requirements', 'organisations'], states: ['wip', 'shared', 'published'], list_url: '/documents/1.0/projects/{project_id}/containers', container_url: '/documents/1.0/projects/{project_id}/containers/{document_id}', template_url: '/documents/1.0/projects/{project_id}/container-template', information_models_url: '/documents/1.0/projects/{project_id}/information-models', information_model_url: '/documents/1.0/projects/{project_id}/information-models/{model_id}', requirements_url: '/documents/1.0/projects/{project_id}/information-requirements', requirement_url: '/documents/1.0/projects/{project_id}/information-requirements/{requirement_id}', container_requirements_url: '/documents/1.0/projects/{project_id}/containers/{document_id}/requirements', organisations_url: '/documents/1.0/organisations', organisation_url: '/documents/1.0/organisations/{organisation_id}', organisation_requirements_url: '/documents/1.0/organisations/{organisation_id}/information-requirements', organisation_requirement_url: '/documents/1.0/organisations/{organisation_id}/information-requirements/{requirement_id}', project_organisation_url: '/documents/1.0/projects/{project_id}/organisation' };
+  const srv = { n: 0, containers: new Map(), parts: [], models: new Map(), reqs: new Map(), applies: new Map(), orgReqs: new Map(), handover: { state: 'open', actions: ['close'], etag: 1 } };
+  const ext = { enabled: true, parts: ['list', 'template', 'update', 'create', 'versions', 'transitions', 'revisions', 'journal', 'information_models', 'requirements', 'organisations', 'handover'], states: ['wip', 'shared', 'published'], list_url: '/documents/1.0/projects/{project_id}/containers', container_url: '/documents/1.0/projects/{project_id}/containers/{document_id}', template_url: '/documents/1.0/projects/{project_id}/container-template', information_models_url: '/documents/1.0/projects/{project_id}/information-models', information_model_url: '/documents/1.0/projects/{project_id}/information-models/{model_id}', requirements_url: '/documents/1.0/projects/{project_id}/information-requirements', requirement_url: '/documents/1.0/projects/{project_id}/information-requirements/{requirement_id}', container_requirements_url: '/documents/1.0/projects/{project_id}/containers/{document_id}/requirements', organisations_url: '/documents/1.0/organisations', organisation_url: '/documents/1.0/organisations/{organisation_id}', organisation_requirements_url: '/documents/1.0/organisations/{organisation_id}/information-requirements', organisation_requirement_url: '/documents/1.0/organisations/{organisation_id}/information-requirements/{requirement_id}', project_organisation_url: '/documents/1.0/projects/{project_id}/organisation', handover_url: '/documents/1.0/projects/{project_id}/handover', asset_information_url: '/documents/1.0/organisations/{organisation_id}/assets/{asset_id}/information' };
   const qetagOf = (q) => `"q${q.etag}"`;
   const metagOf = (m) => `"m${m.etag}"`;
   const template = { identifier: { delimiter: '-', fields: [{ name: 'project', title: 'Projekt', codes: [{ code: 'PRJ', title: 'Provprojektet' }] }, { name: 'type', title: 'Typ', codes: [{ code: 'T', title: 'Tabell' }] }, { name: 'number', title: 'Nummer', digits: 4 }] }, status_codes: [], container_types: [] };
@@ -69,6 +69,24 @@
         if (method === 'DELETE') { q.retired_at = '2026-12-03T12:00:00Z'; return Promise.resolve({ kind: 'text', data: '', status: 204 }); }
       }
       const root = `/documents/1.0/projects/${P1}/`;
+      // The closing and handover to operation (Dataregium's 10 e, K17): GET with its ETag, POST by a manager under If-Match.
+      if (path === root + 'handover') {
+        const hv = srv.handover;
+        const view = () => json(Object.assign({ closed_at: null, closed_by: null, retain_until: null, reason: null, asset_id: 'a1', model_id: null, handed_over: [], not_handed_over: [] }, hv), { headers: { ETag: '"h' + hv.etag + '"' } });
+        if (method === 'POST') {
+          if (!ifMatch) return Promise.resolve(json({ code: 'precondition_required', message: 'If-Match' }, { status: 428 }));
+          if (ifMatch !== '"h' + hv.etag + '"') return Promise.resolve(json({ code: 'precondition_failed', field: 'If-Match', message: 'stale' }, { status: 412 }));
+          const b = bodyOf(req);
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.retain_until)) || String(b.retain_until) < '2026-01-01') return Promise.resolve(json({ code: 'validation_error', field: 'retain_until', message: 'date' }, { status: 400 }));
+          const all = Array.from(srv.containers.values());
+          const pub = all.filter((c) => c.revision && c.revision.state === 'published');
+          Object.assign(hv, { state: 'closed', closed_at: '2026-12-05T02:00:00Z', closed_by: 'forvaltaren', retain_until: b.retain_until, reason: b.reason || null, model_id: b.model_id || null, actions: [], etag: hv.etag + 1,
+            handed_over: pub.map((c) => ({ document_id: c.document_id, information_id: c.information_id, title: c.title, revision_number: c.revision.number, code: c.revision.code })),
+            not_handed_over: all.filter((c) => !pub.includes(c)).map((c) => ({ document_id: c.document_id, information_id: c.information_id, title: c.title, state: c.revision ? c.revision.state : 'wip' })) });
+          for (const c of all) c.handover_state = 'closed';
+        }
+        return Promise.resolve(view());
+      }
       if (path === root + 'container-template') return Promise.resolve(json(template, { headers: { ETag: '"t1"' } }));
       if (path === root + 'containers' && method === 'POST') {
         const b = bodyOf(req);
@@ -386,6 +404,31 @@
       await answer('req-retire', t('cde.req.retire'));
       await retiring;
       assert.ok(srv.reqs.get('q1').retired, 'retired under If-Match');
+
+      // The closing and handover to operation (Dataregium's 10 e, K17): from the project's row, under If-Match; then all reads.
+      const projNode = (await serverPlace.loadChildren({ id: key })).find((r) => r.id === projectRow);
+      assert.deepEqual(writer.menu(projNode).map((i) => i.id), ['server-handover'], 'the project closes from its row');
+      const staleClose = await opencde.closeProject(connector, P1, { retain_until: '2036-12-05' }, '"h0"').catch((e) => e);
+      assert.ok(staleClose.status === 412, 'a stale ETag is refused: ' + staleClose.status);
+      const closing = writer.projectHandover(projNode);
+      await answer('handover', t('cde.handover.close'), (body) => {
+        assert.ok(body.querySelector('[data-server-handover-model]'), 'an information model may be handed over alone');
+        setField(body, '[data-server-handover-retain]', '2036-12-05'); setField(body, '[data-server-handover-reason]', 'Klart');
+      });
+      await closing;
+      const closedReq = seen.filter((r) => r.method === 'POST' && /\/handover$/.test(r.url)).pop();
+      assert.deepEqual(bodyOf(closedReq), { retain_until: '2036-12-05', reason: 'Klart' });
+      assert.equal(closedReq.headers['If-Match'], '"h1"', 'under the ETag just read');
+      const after = await serverPlace.loadChildren({ id: projectRow, label: 'Skrivprojektet' });
+      assert.ok(after.some((r) => r.rowAttrs && r.rowAttrs['data-server-info'] === 'closed'), 'the tree says the project is closed');
+      const closedView = writer.projectHandover(projNode);
+      const shown = await waitFor(() => document.querySelector('dialog[open] [data-server-dialog="handover"][data-server-handover-state="closed"]'), 8000, 'the closed project');
+      assert.ok(shown.querySelector('[data-server-handover-handed-over]') || shown.querySelector('[data-server-handover-not-handed-over]'), 'what was and was not handed over');
+      assert.ok(shown.textContent.includes('2036-12-05') && shown.textContent.includes('Klart'), 'the retention and the reason');
+      await answer('handover', t('common.close'));
+      await closedView;
+      srv.handover = { state: 'open', actions: ['close'], etag: 1 };
+      for (const c of srv.containers.values()) delete c.handover_state;
 
       // Organisations: a row before the projects, an organisation with its role and asset, a new AIR, change and retire it.
       const placeTop = await serverPlace.loadChildren({ id: key });
