@@ -51,6 +51,11 @@
     };
     /** Symbols in *Grundkartans beteckningar* at most. */
     const GROUND_KEYS = 12;
+    /** Millimetres per CSS pixel (96 per inch), for a picture sized in pixels. */
+    const PX = 25.4 / 96;
+    /** The width in CSS pixels from which a picture has room for the list of provisions beside the map. */
+    const LIST_FROM = 640;
+    const round = (v) => Math.round(v * 100) / 100;
     const str = (v) => (v === null || v === undefined ? '' : String(v));
     /** A number with spaces between thousands (6 580 400). */
     const grouped = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
@@ -165,6 +170,48 @@
             out.push(wrapSvg(page, P));
           });
           return { pages: out, width: P.w, height: P.h, paper: paperName, scale, labels, view: { grid: g.grid, cx, cy, scale, frame } };
+        });
+      } finally { symbols.setTextScale(keptText); }
+    }
+    /**
+     * A plan's map as a picture of a given size, drawn as on the sheet: the uses' colours, the patterns, the boundaries, the symbols
+     * and the designations, with a scale bar and a north arrow (PLAN 26 g). For a map view of a detailed plan in Visualisera's
+     * export, the documents and published pages. With `list` the list of provisions stands to the right of the map (from
+     * LIST_FROM pixels wide), and the picture grows taller when the list needs it.
+     * @param {{rows: any[], info?: any, crs?: any, entryOf?: (row: any) => any}} o
+     * @param {{width: number, height: number, list?: boolean, idPrefix?: string}} size in CSS pixels
+     * @returns {{svg: string, width: number, height: number, scale: number, mm: {width: number, height: number}}} the SVG and its
+     *   size in CSS pixels and in millimetres
+     */
+    function picture(o, size) {
+      const g = geometryOf(o);
+      const info = o.info || {};
+      const W = Math.max(50, Number(size.width) || 800) * PX; const H0 = Math.max(40, Number(size.height) || 480) * PX;
+      const listW = size.list && W / PX >= LIST_FROM ? Math.min(95, W * 0.36) : 0;
+      const items = listW ? flowOf(legend.sections({ rows: o.rows || [], info, entryOf: o.entryOf }), listW - 4) : [];
+      const H = Math.max(H0, items.reduce((s, it) => s + it.h, 0) + 8);
+      const frame = { x: 0, y: 0, w: W - listW, h: H0 };
+      const ew = Math.max(1, g.ext[2] - g.ext[0]) * 1.08; const eh = Math.max(1, g.ext[3] - g.ext[1]) * 1.08;
+      const scale = Math.max((ew * 1000) / frame.w, (eh * 1000) / frame.h);
+      const cx = (g.ext[0] + g.ext[2]) / 2; const cy = (g.ext[1] + g.ext[3]) / 2;
+      const toMm = (c) => [frame.x + frame.w / 2 + ((c[0] - cx) * 1000) / scale, frame.y + frame.h / 2 - ((c[1] - cy) * 1000) / scale];
+      const keptText = symbols.getTextScale();
+      symbols.setTextScale(1);
+      try {
+        return symbols.onPaper(() => {
+          const ctx = svgContext.create({ idPrefix: String(size.idPrefix || 'pv').replace(/[^\w-]/g, '') });
+          drawMap(ctx, g, frame, toMm, [], null);
+          // The scale bar and the north arrow where they fit (not on a thumbnail).
+          const bar = Math.min(50, frame.w * 0.4);
+          if (bar >= 20) {
+            ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(frame.x + 2, frame.y + frame.h - 11, bar + 12, 9);
+            scaleBar(ctx, frame.x + 4, frame.y + frame.h - 9, scale, bar);
+            northArrow(ctx, frame.x + frame.w - 8, frame.y + 3);
+          }
+          ctx.lineWidth = LINE_THIN; ctx.strokeStyle = '#000000'; ctx.setLineDash([]); ctx.strokeRect(frame.x, frame.y, frame.w, frame.h);
+          if (listW) drawList(ctx, frame.w + 4, 4, items, '');
+          const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${round(W / PX)}" height="${round(H / PX)}" viewBox="0 0 ${round(W)} ${round(H)}" font-family="${planFont.family().replace(/"/g, "'")}"><rect x="0" y="0" width="${round(W)}" height="${round(H)}" fill="#ffffff"/>${ctx.toSvg()}</svg>`;
+          return { svg, width: round(W / PX), height: round(H / PX), scale, mm: { width: round(W), height: round(H) } };
         });
       } finally { symbols.setTextScale(keptText); }
     }
@@ -488,9 +535,9 @@
       northArrow(ctx, col.x + col.w - 8, sy + 3);
       return total;
     }
-    /** A scale bar in metres, black and white, about 50 mm long (HMK: a scale bar in metres first). */
-    function scaleBar(ctx, x, y, scale) {
-      const total = nice((50 * scale) / 1000);
+    /** A scale bar in metres, black and white, about `mm` (50) mm long (HMK: a scale bar in metres first). */
+    function scaleBar(ctx, x, y, scale, mm = 50) {
+      const total = nice((mm * scale) / 1000);
       const parts = total % 5 === 0 || String(total).startsWith('5') ? 5 : 4;
       const len = (total * 1000) / scale; const seg = len / parts; const hh = 1.6;
       ctx.lineWidth = LINE_THIN; ctx.strokeStyle = '#000000'; ctx.setLineDash([]);
@@ -580,12 +627,19 @@
      * plan map's typeface. @param {any} meta the dataset @param {any[]} rows its rows as objects @param {any} [options] build's
      */
     async function ofDataset(meta, rows, options = {}) {
+      return build(Object.assign(await inputOf(meta, rows), options));
+    }
+    /**
+     * What build and picture take for a detailed plan dataset: its rows, facts and the catalogue's symbols, with the symbols and
+     * the typeface ready. @param {any} meta the dataset @param {any[]} rows its rows as objects
+     */
+    async function inputOf(meta, rows) {
       await symbols.ready();
       const info = meta.plan || {};
       const cat = await D.require('data/plan-catalog').load().catch(() => null);
       const entryOf = (r) => (r && r.katalogreferens && cat ? cat.byId.get(String(r.katalogreferens).toLowerCase()) || null : null);
-      return build(Object.assign({ rows: rows.map((r, i) => Object.assign({ _i: i }, r)), info, crs: info.crs, entryOf, title: info.namn || meta.name }, options));
+      return { rows: rows.map((r, i) => Object.assign({ _i: i }, r)), info, crs: info.crs, entryOf, title: info.namn || meta.name };
     }
-    return { build, toPdf, toSvg, ofDataset, PAPERS, SCALES, CHOICES, PT, scaleFor };
+    return { build, picture, inputOf, toPdf, toSvg, ofDataset, PAPERS, SCALES, CHOICES, PT, scaleFor };
   });
 })();

@@ -249,4 +249,71 @@
     assert.ok(/\/MediaBox \[0 0 1190\.55\d* 841\.88\d*\]/.test(text), 'A3 in points');
     assert.ok((text.match(/\/FontFile2/g) || []).length === 4 && /\/BaseFont \/Liberation/.test(text), 'the four faces of Liberation Sans embedded');
   });
+
+  /** A detailed plan dataset from the fixture's rows, one with markup in its text, and its map chart (viz/plan-map). */
+  async function planChart(name) {
+    const datasets = D.require('data/datasets');
+    const names = ['objektid', 'objekttyp', 'beteckning', 'formulering', 'kategori', 'anvandningsform', 'huvudmannaskap', 'geometri'];
+    const rows = fixture().rows.map((r) => names.map((n) => (r[n] === undefined ? null : r[n])));
+    rows[1][3] = 'Bostäder <img src=x onerror=alert(1)>';
+    const meta = await datasets.create({ name, kind: 'plan', columns: names.map((n) => ({ name: n, type: 'text' })), rows });
+    const chart = D.require('viz/charts').create('map', meta, name);
+    chart.map = D.require('viz/plan-map').defOf(await datasets.get(meta.id), await datasets.columns(meta.id));
+    return { meta, chart };
+  }
+
+  test('plan chart: a detailed plan\'s map view is drawn in the plan view\'s symbols in its export, thumbnail and published page (PLAN 26 g)', async (assert) => {
+    const datasets = D.require('data/datasets'); const leaflet = D.require('viz/leaflet');
+    const { meta, chart } = await planChart('Provplan som kartvy');
+    const other = await datasets.create({ name: 'Annat lager', columns: [{ name: 'geometri', type: 'text' }], rows: [[JSON.stringify({ type: 'Point', coordinates: [15, 60] })]] });
+    try {
+      assert.ok(chart.map.plan === 'detaljplan' && leaflet.isPlan(chart.map), 'marked as a detailed plan\'s map');
+      const svg = await (await leaflet.toBlob(chart, 'svg', { width: 900, height: 540 })).text();
+      const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+      assert.ok(!doc.querySelector('parsererror'), 'well formed');
+      const texts = Array.from(doc.querySelectorAll('text')).map((x) => x.textContent).join(' ');
+      assert.ok(texts.includes('GATA') && texts.includes('N') && texts.includes('Största byggnadsarea'), 'the designations, the north arrow and the list beside the map: ' + texts.slice(0, 200));
+      assert.ok(svg.includes('<img') === false && svg.includes('&lt;img'), 'the text escaped');
+      const narrow = await (await leaflet.toBlob(chart, 'svg', { width: 480, height: 300 })).text();
+      assert.ok(!narrow.includes('Största byggnadsarea'), 'no list where there is no room');
+      const pdf = new TextDecoder('latin1').decode(new Uint8Array(await (await leaflet.toBlob(chart, 'pdf', { width: 900, height: 540 })).arrayBuffer()));
+      assert.ok(pdf.startsWith('%PDF') && /\/BaseFont \/Liberation/.test(pdf), 'the PDF in the plan map\'s typeface');
+      assert.equal((await leaflet.toBlob(chart, 'png', { width: 400, height: 240, scale: 1 })).type, 'image/png');
+      assert.ok(String(await leaflet.thumbnail(chart)).startsWith('data:image/png'), 'a thumbnail');
+      const html = await leaflet.htmlFor('m-plan', chart, {});
+      assert.ok(html.includes('<svg class="dm-plan-picture"') && !html.includes('<script') && !html.includes('<img'), 'the published page holds the picture, no script');
+      // A chart saved before the mark is the same map; another dataset's layer makes it a map of layers.
+      const old = JSON.parse(JSON.stringify(chart.map)); delete old.plan;
+      assert.ok(leaflet.isPlan(old), 'an older plan chart is recognised');
+      const mixed = JSON.parse(JSON.stringify(chart.map));
+      mixed.layers.push(leaflet.layerFor(await datasets.columns(other.id), other, 2));
+      assert.ok(!leaflet.isPlan(mixed), 'with another dataset it is drawn as layers');
+      return 'ok';
+    } finally { for (const d of [meta, other]) await datasets.remove(d.id).catch(() => {}); }
+  }, 60000);
+
+  test('plan chart: Visualisera shows a detailed plan\'s map view in the plan view\'s map with its designations', async (assert) => {
+    const datasets = D.require('data/datasets');
+    const { meta, chart } = await planChart('Provplan i Visualisera');
+    const host = document.createElement('div');
+    host.style.cssText = 'position:absolute; left:-10000px; top:0; width:900px; height:600px;';
+    document.body.appendChild(host);
+    let hd = null; let panel = null;
+    try {
+      hd = await D.require('viz/render').renderInto(chart, host, { height: 480 });
+      assert.ok(hd.map && D.require('viz/leaflet').isPlan(chart.map), 'drawn as a map');
+      let labels = [];
+      for (let i = 0; i < 100 && !labels.some((x) => x.includes('GATA')); i++) { await new Promise((r) => setTimeout(r, 50)); labels = /** @type {any} */ (host)._dmPlan ? /** @type {any} */ (host)._dmPlan.labelTexts() : []; }
+      assert.ok(labels.some((x) => x.includes('GATA')), 'the designations placed: ' + labels.join(' | '));
+      panel = D.require('ui/viz/map-panel').create({ chart, columns: await datasets.columns(meta.id), onChange() {}, log() {} });
+      document.body.appendChild(panel.el);
+      assert.ok(panel.el.textContent.includes(t('map.layers.plan')), 'the panel says the layers are the plan\'s own');
+      return 'ok';
+    } finally {
+      if (hd) hd.finalize();
+      if (panel) { panel.destroy(); panel.el.remove(); }
+      host.remove();
+      await datasets.remove(meta.id).catch(() => {});
+    }
+  }, 60000);
 })();

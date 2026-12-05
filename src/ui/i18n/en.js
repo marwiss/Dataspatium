@@ -3589,6 +3589,7 @@
     'map.fit.hint': 'Fits the map to every layer',
     'map.layers': 'Layers',
     'map.layers.none': 'No layers. Add a dataset or boundaries below.',
+    'map.layers.plan': 'The detailed plan is drawn in the layers, symbols and designations of plan maps, as in Bearbeta. Add a dataset below to draw the map as plain layers instead.',
     'map.layer': 'Layer',
     'map.layer.visible': 'Visible',
     'map.layer.up': 'Move up',

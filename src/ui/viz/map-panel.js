@@ -80,7 +80,9 @@
         preview.replaceChildren();
         preview.classList.add('dm-rendering');
         try {
-          const hd = await olMap.create(preview, chart, { sized: true, onSelect: (sel) => { selected = sel; bar.sync(); if (options.onInspect) options.onInspect(); } });
+          // A detailed plan's map view in the plan view's own map and symbols (viz/plan-chart, PLAN 26 g).
+          const hd = leaflet.isPlan(def) ? await (await leaflet.planChart()).create(preview, chart, { sized: true })
+            : await olMap.create(preview, chart, { sized: true, onSelect: (sel) => { selected = sel; bar.sync(); if (options.onInspect) options.onInspect(); } });
           if (my !== seq) { hd.finalize(); return; }
           handle = hd; legend = hd.legend;
           bar.actions = Object.assign({}, hd.adapter, { deselect: () => { selected = null; bar.sync(); if (options.onInspect) options.onInspect(); } });
@@ -178,6 +180,8 @@
       }
       function layersCard() {
         const body = h('div', { class: 'dm-stack-sm' });
+        // A detailed plan's layers and symbols are the plan's own (viz/plan-chart); its two layers are not edited here.
+        if (leaflet.isPlan(def)) return h('div', { class: 'dm-card dm-stack-sm' }, h('strong', { text: t('map.layers') }), h('p', { class: 'dm-help', text: t('map.layers.plan') }));
         // The topmost layer first in the list (Leaflet draws the array in order, so the last one is on top).
         const ordered = def.layers.slice().reverse();
         if (!ordered.length) body.appendChild(h('p', { class: 'dm-help', text: t('map.layers.none') }));

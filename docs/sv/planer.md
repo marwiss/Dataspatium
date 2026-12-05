@@ -134,6 +134,12 @@ döljs de fortfarande.
 Kartan fyller ytan under raden utan marginaler. Den har zoomknapparna med *Anpassa till alla lager* bredvid, en skala och en norrpil.
 Vrid kartan med Alt, Skift och dra (eller två fingrar), så följer norrpilen med. Ett tryck på norrpilen vrider norr uppåt igen.
 
+En detaljplan som sparats som kartvy ritas med planvyns egna lager, symboler och beteckningar också utanför Bearbeta. I
+Visualisera visas den i samma karta som här, med kartvyns bakgrundskarta. Exporten, miniatyren, dokumenten och de publicerade
+sidorna ritar planen som en bild med skalstock och norrpil, och med planbestämmelserna till höger om kartan när
+teckenförklaringen är på och bilden är minst 640 bildpunkter bred. Bakgrundskartan följer inte med i bilden. Lägger du till en
+annan datamängd i kartvyn ritas kartan som vanliga lager i stället.
+
 Längst ned i mittfältet finns en smal rad med samma knappar i alla kartvyer:
 
 - panorera åt vänster, höger, uppåt och nedåt;

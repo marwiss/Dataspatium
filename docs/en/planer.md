@@ -139,6 +139,12 @@ The map fills the area under the bar without margins. It has the zoom buttons wi
 north arrow. Turn the map with Alt, Shift and drag (or two fingers), and the north arrow follows. A press on the north arrow turns
 north up again.
 
+A detailed plan saved as a map view is drawn with the plan view's own layers, symbols and designations outside Bearbeta too. In
+Visualise it is shown in the same map as here, with the map view's background map. The export, the thumbnail, the documents and
+the published pages draw the plan as a picture with a scale bar and a north arrow, and with the provisions to the right of the map
+when the legend is on and the picture is at least 640 pixels wide. The background map is not part of the picture. If you add
+another dataset to the map view, the map is drawn as plain layers instead.
+
 At the bottom of the work area is a slim bar with the same buttons in every map view:
 
 - pan left, right, up and down;

@@ -708,6 +708,7 @@
      * @param {any} chart @param {'svg'|'png'|'pdf'} format @param {{width?: number, height?: number, scale?: number, extraFilters?: any[], title?: string}} [options]
      */
     async function toBlob(chart, format, options = {}) {
+      if (isPlan(chart.map)) return (await planChart()).toBlob(chart, format, options);
       const prepared = await prepare(chart, options);
       const width = Number(options.width) || 800; const height = Number(options.height) || Math.round(width * 0.6);
       if (format === 'png') return drawPng(prepared, chart.map || {}, { width, height, scale: options.scale || 2 });
@@ -715,6 +716,24 @@
       if (format === 'svg') return vizExport.svgBlob(await vizExport.svgWithFonts(svg));
       if (format === 'pdf') return vizExport.svgToPdf(svg, { title: options.title || chart.name });
       throw new Error(D.t('err.unknown.format', { format }));
+    }
+
+    /**
+     * Whether a map is a detailed plan's map view (viz/plan-map, also one saved before it was marked: the uses and the outlines of
+     * one plan), drawn in the plan view's symbols by viz/plan-chart (PLAN 26 g). A map with another dataset's layer added is drawn
+     * here, as layers. @param {any} def a chart's `map`
+     */
+    function isPlan(def) {
+      const own = ((def && def.layers) || []).filter((l) => l && !imagery(l));
+      if (own.length !== 2 || own.some((l) => l.kind !== 'dataset' || l.datasetId !== own[0].datasetId)) return false;
+      if (def.plan === 'detaljplan') return true;
+      const f = own.map((l) => (l.filters || [])[0] || {});
+      return f[0].field === 'objekttyp' && f[0].op === '=' && f[0].value === 'anvandning' && f[1].field === 'objekttyp' && f[1].op === '!=' && f[1].value === 'anvandning';
+    }
+    /** viz/plan-chart, loaded the first time (the group plan). */
+    async function planChart() {
+      if (!D.has('viz/plan-chart')) await D.loadGroup('plan');
+      return D.require('viz/plan-chart');
     }
 
     /** Small PNG data URL for lists and the gallery (null when the map cannot be drawn). */
@@ -732,6 +751,7 @@
      * includes once before it (source()). Tiles are referenced when the chart has a background map.
      */
     async function htmlFor(id, chart, options = {}) {
+      if (isPlan(chart.map)) return (await planChart()).htmlFor(id, chart, options);
       const prepared = await prepare(chart, options);
       const def = chart.map || {};
       const json = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
@@ -917,6 +937,6 @@
       return nums.some((c) => /^(lon|long|lng|longitude|longitud|lon_wgs84|longitude_wgs84)$/i.test(c.name)) && nums.some((c) => /^(lat|latitude|latitud|lat_wgs84|latitude_wgs84)$/i.test(c.name));
     }
 
-    return { BASEMAPS, OSM, MAX_ROWS, GRID_RESOLUTIONS, GRID_ORIGIN, basemapLayer: tileLayer, overlayLayers, source, geometryColumn, coordinateColumns, mappable, mapDefault, drawable, drawableByValues, layerFor, boundaryLayer, wmsLayer, wmsSource, wmsLayers, tilesLayer, tilesSource, rasterLayer, rasterAttribution, rasterImages, defaultMap, styling, swatchColor, featuresOf, prepare, opStyling, opSymbols, publishedStyles, tileSource, toBlob, thumbnail, drawSvg, drawPng, heightOf, tableSvg, htmlFor, htmlCss, project };
+    return { BASEMAPS, OSM, MAX_ROWS, isPlan, planChart, GRID_RESOLUTIONS, GRID_ORIGIN, basemapLayer: tileLayer, overlayLayers, source, geometryColumn, coordinateColumns, mappable, mapDefault, drawable, drawableByValues, layerFor, boundaryLayer, wmsLayer, wmsSource, wmsLayers, tilesLayer, tilesSource, rasterLayer, rasterAttribution, rasterImages, defaultMap, styling, swatchColor, featuresOf, prepare, opStyling, opSymbols, publishedStyles, tileSource, toBlob, thumbnail, drawSvg, drawPng, heightOf, tableSvg, htmlFor, htmlCss, project };
   });
 })();

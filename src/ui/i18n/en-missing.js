@@ -639,6 +639,7 @@
     'bearbeta.loose.title': 'Table: {name}',
     'import.images.originals': 'Keep the originals',
     'import.images.originals.hint': 'The originals ({size} MB) are kept beside the previews. Needed when the pictures are to be placed in a model, since the lens and full resolution go along into the BCF issue. The originals keep their EXIF, with place and camera.',
+    'map.layers.plan': 'The detailed plan is drawn in the layers, symbols and designations of plan maps, as in Bearbeta. Add a dataset below to draw the map as plain layers instead.',
     'map.colorby.op': 'The comprehensive plan\'s symbols',
     'map.sld': 'Style from SLD file',
     'map.sld.hint': 'Read the layer\'s colours, lines and labels from an SLD file (GeoServer, QGIS, ArcGIS)',

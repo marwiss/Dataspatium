@@ -77,7 +77,9 @@
       if (chart.kind === 'map') {
         // An interactive map in OpenLayers (viz/ol-map); its export functions draw the layers headless (viz/leaflet).
         container.replaceChildren();
-        const hd = await olMap.create(container, chart, { height: options.height, sized: true, extraFilters: options.extraFilters, onSelect: options.onSelect });
+        // A detailed plan's map view in the plan view's own map and symbols (viz/plan-chart, PLAN 26 g).
+        const hd = leaflet.isPlan(chart.map) ? await (await leaflet.planChart()).create(container, chart, { height: options.height, sized: true })
+          : await olMap.create(container, chart, { height: options.height, sized: true, extraFilters: options.extraFilters, onSelect: options.onSelect });
         return { kind: 'map', info: hd.info, svg: hd.svg, png: hd.png, finalize: hd.finalize, map: hd.map, legend: hd.legend };
       }
       if (chart.kind === 'graph') {

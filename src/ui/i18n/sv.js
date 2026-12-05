@@ -3611,6 +3611,7 @@
     'map.fit.hint': 'Anpassar kartan till alla lager',
     'map.layers': 'Lager',
     'map.layers.none': 'Inga lager. Lägg till en datamängd eller gränser nedan.',
+    'map.layers.plan': 'Detaljplanen ritas med plankartans egna lager, symboler och beteckningar, som i Bearbeta. Lägg till en datamängd nedan för att rita kartan som vanliga lager i stället.',
     'map.layer': 'Lager',
     'map.layer.visible': 'Synligt',
     'map.layer.up': 'Flytta upp',
