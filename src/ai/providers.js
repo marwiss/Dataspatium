@@ -291,12 +291,27 @@
      * {type: 'tool', name} when a tool call begins, and {type: 'usage', input, output}. A server that answers without a stream,
      * or refuses one, gets the same call without it, and the answer is the same; `stream: false` asks for the plain call at once.
      * Anthropic's thinking stays in the answer's `content` and goes back unchanged with the history (preserved thinking); should the
-     * server refuse it, it is taken out of `req.messages` and the call made once more.
+     * server refuse it, it is taken out of `req.messages` and the call made once more. An answer cut off at `maxTokens` (the model's
+     * thinking counts there too) is asked for once more with room for four times as much, after {type: 'restart'} to `onDelta`; the
+     * cut-off answer is never used, so a half-written tool call never runs.
      * @param {{id: string, kind: string, name: string, baseUrl: string, model: string}} provider
      * @param {{system?: string, messages: any[], tools?: any[], maxTokens?: number, signal?: AbortSignal, timeoutMs?: number, stream?: boolean, onDelta?: (d: any) => void}} req
      * @returns {Promise<{text: string, toolCalls: Array<{id: string, name: string, args: any}>, content: any[], usage: {input: number, output: number}, stop: string, streamed: boolean}>}
      */
     async function chat(provider, req) {
+      const res = await exchange(provider, req);
+      const size = req.maxTokens || 1024;
+      if (!CUT_OFF.has(res.stop) || req.grown || size >= MAX_GROWN) return res;
+      if (typeof req.onDelta === 'function') { try { req.onDelta({ type: 'restart' }); } catch (_e) { /* the listener's own error */ } }
+      const more = await exchange(provider, Object.assign({}, req, { maxTokens: Math.min(size * 4, MAX_GROWN), grown: true }));
+      return Object.assign({}, more, { usage: { input: res.usage.input + more.usage.input, output: res.usage.output + more.usage.output } });
+    }
+    /** The stops that say the answer was cut off at max_tokens (Anthropic) or the length (OpenAI-compatible). */
+    const CUT_OFF = new Set(['max_tokens', 'length']);
+    /** The most an answer that was cut off is given room for. */
+    const MAX_GROWN = 32000;
+    /** One call and its fallbacks (no stream, no thinking). */
+    async function exchange(provider, req) {
       await allowed(provider);
       const kind = KINDS[provider.kind] || KINDS.openai;
       const key = keyOf(provider.id);
@@ -307,10 +322,10 @@
       if (streaming) { body.stream = true; if (provider.kind !== 'anthropic') body.stream_options = { include_usage: true }; }
       const res = await http.request({ url: trimUrl(provider.baseUrl) + kind.path, method: 'POST', headers, body: JSON.stringify(body), signal: req.signal, timeoutMs: req.timeoutMs || 120000, retries: 0, rateKey: 'ai:' + provider.id, responseType: streaming ? 'stream' : undefined });
       if (!res.ok) {
-        if (streaming && refusesStream(res)) { noStream.add(provider.id); return chat(provider, Object.assign({}, req, { stream: false })); }
+        if (streaming && refusesStream(res)) { noStream.add(provider.id); return exchange(provider, Object.assign({}, req, { stream: false })); }
         // Thinking the server no longer takes (the history or the model changed): the thinking out of the history and once more, as
         // Anthropic advises; the history holds no thinking then, so this happens once.
-        if (provider.kind === 'anthropic' && holdsThinking(req.messages) && refusesThinking(res)) { dropThinking(req.messages); return chat(provider, req); }
+        if (provider.kind === 'anthropic' && holdsThinking(req.messages) && refusesThinking(res)) { dropThinking(req.messages); return exchange(provider, req); }
         throw new http.ApiError(t('ai.err.provider', { name: provider.name, detail: `${http.describeStatus(res.status)} ${errorText(res, key)}`.trim() }), { kind: 'http', status: res.status });
       }
       const answer = (data, streamed) => Object.assign(provider.kind === 'anthropic' ? anthropicAnswer(data) : openaiAnswer(data), { streamed });

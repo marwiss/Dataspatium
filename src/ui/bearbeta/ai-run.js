@@ -93,6 +93,7 @@
         else if (ev.type === 'delta' && ev.delta) {
           const d = ev.delta;
           if (d.type === 'text') { if (s.fresh) { s.text = ''; s.fresh = false; } s.text += String(d.text || ''); s.phase = 'writing'; }
+          else if (d.type === 'restart') { s.fresh = true; s.phase = 'thinking'; s.what = ''; }
           else if (d.type === 'tool') { s.phase = 'calling'; s.what = describeTool(d.name); }
           else if (d.type === 'usage') s.turn = { input: Number(d.input) || 0, output: Number(d.output) || 0 };
         } else if (ev.type === 'usage' && ev.usage) { s.done = { input: Number(ev.usage.input) || 0, output: Number(ev.usage.output) || 0 }; s.turn = null; }

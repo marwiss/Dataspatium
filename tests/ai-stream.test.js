@@ -216,6 +216,29 @@
     return 'ok';
   }, 20000);
 
+  test('ai stream: an answer cut off at max_tokens is asked for once more with four times the room, and the cut-off tool call never runs', async (assert) => {
+    await setup();
+    const cut = (usage) => json({ id: 'm', type: 'message', role: 'assistant', content: [{ type: 'thinking', thinking: '', signature: 'c2ln' }, { type: 'tool_use', id: 'tu_cut', name: 'query_elements', input: {} }], stop_reason: 'max_tokens', usage: { input_tokens: usage, output_tokens: 1500 } });
+    world.calls = 0; world.bodies = [];
+    world.script = [() => cut(100), () => words('Klart.')];
+    const deltas = [];
+    const res = await providers.chat(anthropic, { messages: [{ role: 'user', content: 'hej' }], maxTokens: 1500, onDelta: (d) => deltas.push(d) });
+    assert.equal(res.text, 'Klart.'); assert.deepEqual(res.toolCalls, [], 'the cut-off tool call is not in the answer');
+    assert.deepEqual(world.bodies.map((b) => JSON.parse(b).max_tokens), [1500, 6000], 'four times the room');
+    assert.ok(deltas.some((d) => d.type === 'restart'), 'the status line is told to start over');
+    assert.deepEqual(res.usage, { input: 150, output: 1510 }, 'both calls counted');
+    // Cut off again: the answer as it is, never a third call; and at the most room, no second call.
+    world.calls = 0;
+    world.script = [() => cut(1), () => cut(1), () => words('Aldrig.')];
+    const twice = await providers.chat(anthropic, { messages: [{ role: 'user', content: 'hej' }], maxTokens: 1500 });
+    assert.equal(world.calls, 2, 'asked twice'); assert.equal(twice.stop, 'max_tokens');
+    world.calls = 0;
+    world.script = [() => cut(1), () => words('Aldrig.')];
+    await providers.chat(anthropic, { messages: [{ role: 'user', content: 'hej' }], maxTokens: 32000 });
+    assert.equal(world.calls, 1, 'no more room to give');
+    return 'ok';
+  }, 20000);
+
   test('ai stream: an OpenAI-compatible stream with tool_calls deltas and the usage chunk builds the same answer', async (assert) => {
     await setup();
     world.calls = 0; world.bodies = [];
