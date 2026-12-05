@@ -20,7 +20,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/ifc-ops', ['data/operations', 'data/datasets', 'data/model', 'data/comments'], (ops, datasets, model, comments) => {
+  D.define('data/ifc-ops', ['data/operations', 'data/datasets', 'data/model', 'data/comments', 'data/type-library'], (ops, datasets, model, comments, typeLibrary) => {
     /** The Python bridge, loaded with the group 'engines' (src/boot.js) by the first step that needs it. */
     const bridge = () => D.ensure(['engines'], () => D.require('data/python-bridge').bridge);
     const lines = (prefix, text) => String(text).split('\n').map((l) => prefix + l);
@@ -94,7 +94,8 @@
       params: [{ name: 'changes', type: 'text', required: true }, { name: 'provenance', type: 'text' }, { name: 'changeset_id', type: 'text' }],
       async prepare(ctx, p) {
         const meta = await modelOf(ctx);
-        const res = await (await bridge()).runIfcChangeset(parseChanges(p.changes), await ctx.engine.export(), { name: meta.name, express: true, ask: ctx.ask, changesetId: p.changeset_id || null });
+        const changes = parseChanges(p.changes);
+        const res = await (await bridge()).runIfcChangeset(changes, await ctx.engine.export(), { name: meta.name, express: true, ask: ctx.ask, changesetId: p.changeset_id || null, libraries: await typeLibrary.forChanges(changes) });
         ctx._ifc = { bytes: res.bytes, info: res.info, fileName: fileNameOf(meta, res.info) };
       },
       // The refusal in apply, whose failure rolls the step back and takes it off the undo stack.
@@ -194,7 +195,8 @@
       const meta = await datasets.get(datasetId);
       if (!meta || !model.isModel(meta) || model.isDxf(meta)) throw new Error(D.t('op.err.ifc.notmodel'));
       const handle = await datasets.ensureOpen(datasetId);
-      const res = await (await bridge()).runIfcChangeset(parseChanges(changes), await handle.engine.export(), Object.assign({ name: meta.name }, options && options.ids ? { ids: options.ids } : {}, options && options.changesetId ? { changesetId: options.changesetId } : {}));
+      const steps = parseChanges(changes);
+      const res = await (await bridge()).runIfcChangeset(steps, await handle.engine.export(), Object.assign({ name: meta.name, libraries: await typeLibrary.forChanges(steps) }, options && options.ids ? { ids: options.ids } : {}, options && options.changesetId ? { changesetId: options.changesetId } : {}));
       return { bytes: res.bytes, report: res.info || {}, log: res.log || [] };
     }
     /**

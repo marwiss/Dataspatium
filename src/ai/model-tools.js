@@ -39,6 +39,8 @@
         parameters: { type: 'object', properties: { query: { type: 'string' }, limit: int() } } },
       { name: 'get_class_report', description: 'The model\'s IFC class check, counts with examples (id, guid, ifc_class, name): IfcBuildingElementProxy elements, USERDEFINED without ObjectType (or ElementType on a type), elements without a type although their class has a type class, occurrences with a PredefinedType of their own while their type has one (rule OJT001), and elements outside the spatial structure (rule SPS007). Works only when the app\'s Python is already running.',
         parameters: { type: 'object', properties: {} } },
+      { name: 'list_type_libraries', description: 'The type libraries append_type and update_type take: the other IFC models of the workspace that hold types (a library of an organisation or a project with IfcProjectLibrary, or another model), each with library (the key to give), name and count. With library given, its types: guid (give it as the type of append_type), name, ifc_class, predefined_type, description and kind (the define_type kind it is, or null), and in_model true when the model holds a type with that GlobalId already (update_type then takes the version of the library). Read from the files; nothing is fetched.',
+        parameters: { type: 'object', properties: { library: str() } } },
       { name: 'server_query', description: 'Ask the server (Dataregium) the model came from one of its named graph queries, when the model was fetched from a server the user is signed in to. name: element-classes (counts per class), elements (class required; each element with the spatial structure that holds it), storeys (elevation, elements and spaces per storey), spaces (storey, net and gross floor area), areas (net floor area per storey), materials (class optional; the materials of each element), property (pset, property, class optional; the value of one property on every object that has it), entity (global_id required; one rooted entity with all its literal attributes, references and referenced_by per IFC attribute, STEP id and class), changed-since (since required, a version index; what the versions after it changed: version_index, change_set_id, author, approved_by, whole_file, guid, step_id, path, attribute, op; a row with whole_file true for a version uploaded as a whole file). name null lists the queries the server offers. Answers columns and rows (each row a list in the order of the columns) and truncated.',
         parameters: { type: 'object', properties: { name: str(), class: str(), pset: str(), property: str(), global_id: str(), since: str() } } },
     ].concat(viewTools.TOOLS);
@@ -222,9 +224,22 @@
           case 'get_class_report': return await classReport(datasetId);
           case 'server_query': return await serverQuery(datasetId, a);
           case 'search_bsdd': return await bsddSearch(a);
+          case 'list_type_libraries': return await typeLibraries(datasetId, a);
           default: return { error: 'unknown tool ' + name };
         }
       } catch (err) { return { error: String((err && err.message) || err).slice(0, 300) }; }
+    }
+    /** list_type_libraries: the libraries of types, or one library's types with whether the model holds each (data/type-library). */
+    async function typeLibraries(datasetId, a) {
+      if (!D.has('data/type-library')) return { error: 'the type libraries are not loaded; open the model in Bearbeta first' };
+      const lib = D.require('data/type-library');
+      const libraries = await lib.libraries(datasetId);
+      const key = a && a.library ? String(a.library) : '';
+      if (!key) return { libraries: libraries.map((x) => ({ library: x.id, name: x.name, count: x.count })) };
+      if (!libraries.some((x) => x.id === key)) return { error: `no library ${key}; list_type_libraries without library lists them` };
+      const own = new Set((await lib.typesOf(datasetId)).map((x) => x.guid));
+      const types = await lib.typesOf(key);
+      return { library: key, types: types.slice(0, 500).map((x) => ({ guid: x.guid, name: x.name, ifc_class: x.ifcClass, predefined_type: x.predefinedType, description: x.description, kind: x.kind, in_model: own.has(x.guid) })), truncated: types.length > 500 };
     }
     /** The element ids (STEP ids) a tool's answer named, for marking in the model. */
     function idsOf(result) {

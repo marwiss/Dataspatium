@@ -1205,7 +1205,7 @@ the AI. Closing the AI or the tools leaves the steps in *Changes* until you appr
   0.9 × 2.1 m, window 1.2 × 1.2 m with a 0.9 m sill). The 3D view has no wall axes, so there the tool asks for the plan.
 - **Type** (for Wall, Slab, Door and Window): when the change set has types of the tool's kind (`define_type`), one can be chosen.
   The wall and the slab then get the type and their thickness from the type's layers, and the door and the window the type and its
-  width and height.
+  width and height. A type taken from a library (see *Types and libraries* below) can be chosen too.
 - **Classification** (for Wall, Slab, Door and Window): system, code and class, for example CoClass, NB and external wall
   construction. Each element created then gets the class in a step of its own right after (`set_classification`), with IFC's own
   classification and no property of its own, and *Undo step* takes both back. The line under the tools says which IFC class the tool
@@ -1234,6 +1234,26 @@ until it is imported again. The preview needs the app's Python, as for the AI's 
 *Exact input* among the tools gives the next point as numbers instead of a click, for *Wall*, *Slab* and *Measure* and, once the element is
 chosen, for *Move*: X and Y in metres in the storey's plane (*Add the point*), or a length and an angle from the last point, counter-clockwise from
 the storey's X axis (*From the last point*). Enter in a field does the same as the button beside it, and a decimal comma is fine.
+
+### Types and libraries
+
+Every IFC model of the workspace that has types can be a type library: the library of an organisation or a project (an IFC file with
+IfcProjectLibrary and types with layers, properties and geometry) or another model. *Types* among the modelling tools shows the
+libraries and the model's own types. Everything becomes steps in *Changes*, like the rest you model, and nothing is fetched from the
+net.
+
+- **Take type** copies a type from the library into the model (`append_type`) with its layers, materials, properties and geometry.
+  The type keeps the library's GlobalId and gets its origin the IFC way: an IfcLibraryReference with the library's name, version and
+  day and the type's GlobalId, related by IfcRelAssociatesLibrary. A type the model already holds is refused; it is updated instead.
+- **Update from the library** shows for the model's types that the library holds too (the same GlobalId). The type becomes as the
+  library's is now, in place and with its GlobalId (`update_type`): name, properties and layers. Walls and slabs of the type follow in
+  the new thickness, and the origin names the library's new version.
+- **Change type of marked** gives the elements marked in the view another type (`change_type`), the model's own or one the changes
+  make or take.
+- **Purge unused** removes the types, materials, profiles and styles no element uses (`purge_unused`), after a question.
+
+The AI reaches the same libraries with the tool `list_type_libraries` and the same steps. The library is a dataset with its own
+history, so a new version of the library is read in or changed like other models.
 
 ### Changing an element
 

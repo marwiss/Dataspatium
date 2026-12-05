@@ -846,6 +846,25 @@ def _ifc_original_from(file):
     return str(row[0]), bytes(row[1])
 
 
+def _ifc_libraries(given, folder):
+    """The libraries a change set's steps name, opened for ifc-model-ops (ChangeSet's libraries): {key: {file, uri, name,
+    version, date}}, from {key: {path, name, uri, version, date}} where path is the library's dataset as a SQLite file; None
+    without any. Each original IFC file is opened from a copy of its own, so the model's files are never touched."""
+    if not isinstance(given, dict) or not given:
+        return None
+    out = {}
+    for n, (key, lib) in enumerate(sorted(given.items())):
+        if not isinstance(lib, dict) or not lib.get("path"):
+            continue
+        _name, data = _ifc_original_from(lib["path"])
+        entry = {"file": _ifc_open_bytes(os.path.join(folder, "library-%d.ifc" % n), data)}
+        for k in ("name", "uri", "version", "date"):
+            if lib.get(k) not in (None, ""):
+                entry[k] = str(lib[k])
+        out[str(key)] = entry
+    return out or None
+
+
 def _ifc_open_bytes(path, data):
     import ifcopenshell
     with open(path, "wb") as fh:
@@ -2563,7 +2582,10 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     among the findings, errors counted and warnings apart). options_json (optional): {"express": true} runs the schema's EXPRESS rules
     as well, at approval (`express`, _ifc_express_new; new errors counted), {"ids": path} tries the candidate against an IDS file
     (`ids`, _ifc_ids_brief; not counted as errors), and {"changeset_id": id} derives the GlobalIds the steps make from the change
-    set's id (ifc-model-ops's derived_global_id), so that the preview and the approval give the same ones.
+    set's id (ifc-model-ops's derived_global_id), so that the preview and the approval give the same ones. {"libraries": {key:
+    {path, name, uri, version, date}}} opens the libraries the steps name (append_type and update_type, fas 4): each a model
+    dataset of the workspace as a SQLite file at path, its original IFC file given to the core under the key the steps use
+    (_ifc_libraries).
     """
     opts = json.loads(options_json or "{}")
     file_name, data = _ifc_original_from(in_file)
@@ -2573,7 +2595,8 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     # The change set's own owner history (phase 3 e): what it made ADDED and what it changed MODIFIED, by the app at this time, owned
     # by a neutral user that names no person (ifc-model-ops's stamp_history), as the app's new models are (_ifc_new_owner).
     app = {"identifier": "Dataspatium", "name": "Dataspatium", "version": str(_state.get("version") or "0")[:255], "developer": "Dataspatium"}
-    cs = _ChangeSet(model, changeset_id=opts.get("changeset_id") or None, history={"application": app})
+    libraries = _ifc_libraries(opts.get("libraries"), os.path.dirname(out_file))
+    cs = _ChangeSet(model, changeset_id=opts.get("changeset_id") or None, history={"application": app}, libraries=libraries)
     cs.apply(ops)
     _ifc_keep_guard(model)
     findings, errors = cs.findings()

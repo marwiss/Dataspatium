@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.5.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.6.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -29,6 +29,10 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`set_site`](#setsite) | Place the model on earth: the site's position and the map conversion. | changes the project | – |
 | [`set_responsible_party`](#setresponsibleparty) | Name the organisation that answers for the model, with its role. | changes the project | – |
 | [`set_document`](#setdocument) | Refer elements to a document outside the model, such as the detailed plan a site lies in. | changes | – |
+| [`append_type`](#appendtype) | Take a type from a library into the model, with its origin. | creates | one |
+| [`update_type`](#updatetype) | Update a type in the model from the library it came from. | changes | – |
+| [`change_type`](#changetype) | Give occurrences another type of their class. | changes | – |
+| [`purge_unused`](#purgeunused) | Remove types, material sets, materials and profiles that nothing uses. | deletes | – |
 
 ## create_storeys_and_grid
 
@@ -219,6 +223,44 @@ Refer elements, types or the spatial structure (ids or refs) to a document that 
 Arguments: `ids` (list of whole number | text), `name` (text | null), `identification` (text | null), `location` (text | null), `description` (text | null), `remove` (true or false | null).
 
 Limits: `max_ids` 500, `document_text_length` 255 characters, `location_length` 2000 characters.
+
+## append_type
+
+Take a type from a library into the model, with its origin.
+
+Copy a type of a library (an IFC file of types that the program applying the change set has opened, named by library) into the model: type is the type's GlobalId in the library, or its name when that is unique there. The type comes with its property sets, material, layers and representation maps (IfcOpenShell's append_asset) and keeps the library's GlobalId, so that it can be updated from the library later. Its origin is written in IFC as an IfcLibraryReference (Location the library's address, Identification the type's GlobalId, Name its name) related to the type by an IfcRelAssociatesLibrary. A type the model holds already is refused: update_type takes the library's newer version of it. The owner history, people and organisations of the library are not copied.
+
+Arguments: `library` (text), `type` (text).
+
+Limits: `library_length` 2000 characters, `text_length` 200 characters.
+
+## update_type
+
+Update a type in the model from the library it came from.
+
+Make the model's type (id) as the library's type of the same GlobalId is now, in place and keeping its GlobalId: its attributes, property sets and material; the occurrences' layer set usages move to the new layers, and walls and slabs of the type are made anew to its thickness. Its library reference names the library's version afterwards. Representation maps are not replaced, which a note says. A type of another class in the library is refused.
+
+Arguments: `id` (whole number | text), `library` (text).
+
+Limits: `library_length` 2000 characters.
+
+## change_type
+
+Give occurrences another type of their class.
+
+Give elements (ids or refs) another type (type, an id or ref) of a class their own class takes, in place and keeping their GlobalIds: a wall or slab made as create_wall or create_slab makes it takes the type's layers and thickness, and other elements, whose shape is their own, the type alone. A door or window, whose shape is its type's, is refused: delete it and make it anew with create_opening and the type. Written in IFC as the elements' IfcRelDefinesByType.
+
+Arguments: `ids` (list of whole number | text), `type` (whole number | text).
+
+Limits: `max_ids` 500.
+
+## purge_unused
+
+Remove types, material sets, materials and profiles that nothing uses.
+
+Remove what nothing in the model uses any more: types without occurrences that no library declares, material layer, profile and constituent sets and material lists, then materials that only their own properties, representations or references point to, then profiles. Only when the person asked for it in this conversation; confirm must be true to say so, and the person confirms again before approval. Each type removed is listed as deleted, and a note gives the counts.
+
+Arguments: `confirm` (true or false | null).
 
 ## manage_changeset
 

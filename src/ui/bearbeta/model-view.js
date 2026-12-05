@@ -302,6 +302,16 @@
         }).catch((err) => ctx.shell.partFailed(err));
       }
       /**
+       * A type the change set makes for the modelling tools' list of types: its define_type steps, and its append_type steps with
+       * the kind and name of the type in its library (data/type-library, once the library has been read). @param {any} op
+       */
+      function typeOfStep(op) {
+        if (op.tool === 'define_type') return { ref: op.ref, kind: op.kind, name: op.name || null, width: op.width || null };
+        if (op.tool !== 'append_type' || !op.ref || !D.has('data/type-library')) return null;
+        const found = D.require('data/type-library').typeIn(op.library, op.type);
+        return found && found.kind ? { ref: op.ref, kind: found.kind === 'roof' ? 'slab' : found.kind, name: found.name || null, width: null } : null;
+      }
+      /**
        * Modellera: the modelling tools over the card Ändringar, whose change set takes the steps made with the mouse, without the AI
        * (F191 a); an AI that shows turns to Ändra. Closing the tools leaves the card and its steps.
        */
@@ -313,7 +323,8 @@
           session('change');
           modelTools = D.require('ui/bearbeta/model-tools').create({ handle: () => plan || handle, storeys: () => facts().storeys || [], add: (name, args) => (ai ? ai.add(name, args) : { error: t('model.edit.noai') }),
             onStorey: (name) => { if (s.plan && name !== s.plan) showPlan(name); },
-            types: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []).filter((op) => op.tool === 'define_type').map((op) => ({ ref: op.ref, kind: op.kind, name: op.name || null, width: op.width || null })) });
+            types: () => (ai && ai.state && ai.state.changeset ? ai.state.changeset.ops : []).map(typeOfStep).filter(Boolean),
+            datasetId: () => (ds ? ds.id : null), marked: () => (handle ? handle.marked() : (s.selected ? [s.selected] : [])) });
           if (s.plan) modelTools.setStorey(s.plan);
           modelTools.attach();
           renderInspector();

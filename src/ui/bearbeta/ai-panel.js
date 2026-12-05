@@ -519,7 +519,12 @@
           }
           return writeTools.withGuids(ops, (id) => map.get(id) || null);
         }
-        const deletions = () => s.changeset.ops.filter((op) => op.tool === 'delete_elements').reduce((n, op) => n + op.ids.length, 0);
+        // What the change set takes away: the elements named, and with purge_unused (core 1.10.0) what the preview removed.
+        const deletions = () => {
+          const named = s.changeset.ops.filter((op) => op.tool === 'delete_elements').reduce((n, op) => n + op.ids.length, 0);
+          const removed = (s.preview && s.preview.report && Array.isArray(s.preview.report.deleted) ? s.preview.report.deleted.length : 0);
+          return s.changeset.ops.some((op) => op.tool === 'purge_unused') ? Math.max(named, removed, 1) : named;
+        };
         /** The previewed change set as a recipe step: undoable, logged with its provenance, a new version of the model. */
         async function approveNow() {
           const report = s.preview && s.preview.report;
@@ -605,7 +610,7 @@
             h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow', text: t(apart ? 'changes.title' : 'ai.change.title') }), h('span', { class: 'dm-help dm-xs', 'data-ai-change-count': '', text: t('ai.change.steps', { n: i18n.formatNumber(cs.ops.length) }) })),
             apart ? h('p', { class: 'dm-help dm-xs', text: t('changes.hint') }) : null,
             apart && s.error && s.errorAt === 'changes' ? h('p', { class: 'dm-error', 'data-changes-error': '', text: s.error }) : null,
-            cs.ops.length ? h('ol', { class: 'dm-list dm-xs', 'data-ai-changes': '' }, cs.ops.map((op, i) => h('li', { class: op.tool === 'delete_elements' ? 'dm-small dm-error' : 'dm-small' },
+            cs.ops.length ? h('ol', { class: 'dm-list dm-xs', 'data-ai-changes': '' }, cs.ops.map((op, i) => h('li', { class: op.tool === 'delete_elements' || op.tool === 'purge_unused' ? 'dm-small dm-error' : 'dm-small' },
               h('span', { text: writeTools.describe(op) }), ifcOf(byStep.get(i + 1))))) : h('p', { class: 'dm-help dm-xs', text: t('ai.change.empty') }),
             cs.ops.length && after ? ifcOf(after, t('changes.ifc.after')) : null,
             report ? h('div', { class: 'dm-stack-sm', 'data-ai-report': '' },

@@ -49,7 +49,7 @@
     /** set_classification's parents, the classes above the class (catalogue 1.3.0, core 1.7.0). */
     const MAX_PARENTS = LIMITS.max_parents;
     const TEXT = LIMITS.text_length;
-    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_opening', 'create_spaces', 'define_type', 'create_element'];
+    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type'];
     const ROOF_SHAPES = ENUMS.roof_shapes;
     const MAX_ROOMS = LIMITS.max_rooms;
     /** The kinds of define_type: with material layers, and without (a material at most; doors and windows with their geometry). */
@@ -222,6 +222,8 @@
     }
     /** The total of a type's layers in metres. @param {Array<{thickness: number}>} layers */
     const layersThickness = (layers) => Math.round(layers.reduce((s, l) => s + l.thickness, 0) * 1e6) / 1e6;
+    /** Whether a step is an append_type: its type is a library's, whose class and layers the wheel knows and checks. @param {any} def */
+    const appended = (def) => Boolean(def && def.tool === 'append_type');
     /**
      * The type a create step names, as {ref, thickness}: the ref of a define_type step of the kind, checked here and with its layers'
      * thickness, or a type's id or GlobalId in the model, which the wheel checks (thickness null); null without a type.
@@ -232,7 +234,8 @@
       const ref = idOrRef(cs, a.type, 'type');
       if (typeof ref !== 'string' || !REF.test(ref)) return { ref, thickness: null };
       const def = cs.ops.find((op) => op.ref === ref);
-      if (!def || def.tool !== 'define_type') throw new Error(`type ${ref} is not a type; give the ref of a define_type step, or a type's id`);
+      if (appended(def)) return { ref, thickness: null };  // a library's type, checked by the wheel like the model's own
+      if (!def || def.tool !== 'define_type') throw new Error(`type ${ref} is not a type; give the ref of a define_type or append_type step, or a type's id`);
       if (def.kind !== kind) throw new Error(`type ${ref} is a ${def.kind} type; ${tool} takes a ${kind} type`);
       return { ref, thickness: layersThickness(def.layers) };
     }
@@ -363,7 +366,8 @@
         const ref = idOrRef(cs, a.type, 'type');
         if (typeof ref === 'string' && REF.test(ref)) {
           const def = cs.ops.find((o) => o.ref === ref);
-          if (!def || def.tool !== 'define_type') throw new Error(`type ${ref} is not a type; give the ref of a define_type step, or a type's id`);
+          if (appended(def)) { op.type = ref; return op; }
+          if (!def || def.tool !== 'define_type') throw new Error(`type ${ref} is not a type; give the ref of a define_type or append_type step, or a type's id`);
           if (!kinds.includes(def.kind)) throw new Error(`type ${ref} is a ${def.kind} type; edit_element gives ${kind ? 'a ' + kind : 'a wall or a slab'} a type of its own kind`);
           const layers = layersThickness(def.layers);
           if (op.thickness !== undefined && Math.abs(op.thickness - layers) > 0.0005) throw new Error(`thickness ${fmt(op.thickness)} m differs from the ${fmt(layers)} m of the layers of type ${ref}; leave thickness null`);
@@ -389,8 +393,8 @@
       if (!given(a.type)) return null;
       const ref = idOrRef(cs, a.type, 'type');
       const def = stepOf(cs, ref);
-      if (typeof ref !== 'string' || !REF.test(ref)) {
-        if (!fill) throw new Error('with a type of the model, give fill door or window');
+      if (typeof ref !== 'string' || !REF.test(ref) || appended(def)) {
+        if (!fill) throw new Error('with a type of the model or a library, give fill door or window');
         return { ref, fill, width: null, height: null };
       }
       if (!def || def.tool !== 'define_type') throw new Error(`type ${ref} is not a type; give the ref of a define_type step, or a type's id or GlobalId`);
@@ -416,7 +420,8 @@
       const kind = CLASS_KIND[cls] || null;
       if (typeof ref !== 'string' || !REF.test(ref)) return { ref, kind, thickness: null, member_width: null };
       const def = stepOf(cs, ref);
-      if (!def || def.tool !== 'define_type') throw new Error(`type ${ref} is not a type; give the ref of a define_type step, or a type's id or GlobalId`);
+      if (appended(def)) return { ref, kind, thickness: null, member_width: null };
+      if (!def || def.tool !== 'define_type') throw new Error(`type ${ref} is not a type; give the ref of a define_type or append_type step, or a type's id or GlobalId`);
       if (!kind) throw new Error(`define_type makes no type for ${cls}; give a type of the model by its GlobalId or id, or null`);
       if (def.kind !== kind) throw new Error(`type ${ref} is a ${def.kind} type; ${cls} takes a ${kind} type`);
       return { ref, kind, thickness: def.layers ? layersThickness(def.layers) : null, member_width: def.member_width || null };
@@ -817,9 +822,26 @@
           if (a.remove === true) op.remove = true;
           return op;
         }
+        // Types from libraries (core 1.10.0, fas 4): a library is named by its dataset's id, which the app opens for the wheel.
+        case 'append_type': return { tool: name, library: libraryOf(a), type: text(a, 'type', { required: true }).trim() };
+        case 'update_type': return { tool: name, id: idOrRef(cs, a.id, 'id'), library: libraryOf(a) };
+        case 'change_type': return { tool: name, ids: idList(cs, a.ids), type: idOrRef(cs, a.type, 'type') };
+        case 'purge_unused': {
+          if (a.confirm !== true) throw new Error('purging needs confirm: true, and only when the person asked for it in this conversation');
+          return { tool: name, confirm: true };
+        }
         default: throw new Error(`unknown tool ${name}`);
       }
     }
+    /** A library named by a step: a text of at most library_length characters (the id of a model of the workspace). */
+    function libraryOf(a) {
+      const v = given(a.library) ? String(a.library).trim() : '';
+      if (!v) throw new Error('library is required: a library that list_type_libraries gives');
+      if (v.length > LIMITS.library_length) throw new Error(`library is longer than ${LIMITS.library_length} characters`);
+      return v;
+    }
+    /** The name a library goes by for the person: the model's name from data/type-library when its group is loaded, else its id. */
+    const libraryName = (id) => (D.has('data/type-library') ? D.require('data/type-library').nameOf(id) : String(id));
     /**
      * Run one write tool against a change set: the operation is checked and appended, never applied. Errors are answers, so the model
      * can mend the call.
@@ -953,11 +975,15 @@
           + (op.designation ? t('ai.change.party.designation', { designation: op.designation }) : '') + (op.contact_role ? t('ai.change.party.contact', { contact: op.contact_role }) : '')
           + (op.contact_person ? t('ai.change.party.person') : op.contact_person === '' ? t('ai.change.party.noperson') : '');
         case 'set_document': return t(op.remove ? 'ai.change.set_document.remove' : 'ai.change.set_document', { ids: idsText(op.ids), doc: op.identification || op.name || op.location });
+        case 'append_type': return t('ai.change.append_type', { type: op.type, library: libraryName(op.library) });
+        case 'update_type': return t('ai.change.update_type', { id: fmt(op.id), library: libraryName(op.library) });
+        case 'change_type': return t('ai.change.change_type', { ids: idsText(op.ids), type: fmt(op.type) });
+        case 'purge_unused': return t('ai.change.purge_unused');
         default: return String(op.tool);
       }
     }
     /** What a change set holds, in numbers. @param {{ops: any[]}} cs */
-    const summary = (cs) => ({ steps: cs.ops.length, creates: cs.ops.filter((op) => CREATES.includes(op.tool) || op.tool === 'create_storeys_and_grid').length, deletes: cs.ops.filter((op) => op.tool === 'delete_elements').length });
+    const summary = (cs) => ({ steps: cs.ops.length, creates: cs.ops.filter((op) => CREATES.includes(op.tool) || op.tool === 'create_storeys_and_grid').length, deletes: cs.ops.filter((op) => op.tool === 'delete_elements' || op.tool === 'purge_unused').length });
     /** The operations as the wheel reads them (without the refs the panel shows). @param {{ops: any[]}} cs */
     /**
      * The operations with every element named by its GlobalId where one is known, the STEP id where none is, and the refs as they

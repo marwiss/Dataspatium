@@ -49,6 +49,10 @@ SV = {
     "set_site": "Placerar modellen på jorden: platsens läge och kartkonverteringen.",
     "set_responsible_party": "Anger organisationen som svarar för modellen, med dess roll.",
     "set_document": "Hänvisar element till ett dokument utanför modellen, som detaljplanen platsen ligger i.",
+    "append_type": "Hämtar en typ ur ett bibliotek till modellen, med dess ursprung.",
+    "update_type": "Uppdaterar en typ i modellen från biblioteket den kom ifrån.",
+    "change_type": "Ger element en annan typ av deras klass.",
+    "purge_unused": "Tar bort typer, materialuppsättningar, material och profiler som inget använder.",
     "manage_changeset": "Listar det öppna ändringssetets steg, tar bort det sista eller tömmer det.",
 }
 WORDS = {

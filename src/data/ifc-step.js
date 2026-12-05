@@ -8,7 +8,8 @@
  * their raw attributes. Quantities are converted to SI units with the project's unit assignment. For the review before
  * sharing it also lists what in the file can be personal data (personalOf). For a model edited in another program (data/ifc-edit) it
  * writes the STEP id guard into the outgoing file (guardedOf) and compares the file that came back with the model's (idCheckOf).
- * For a library of classes (data/class-library) it lists the file's classification systems and classes (classesOf).
+ * For a library of classes (data/class-library) it lists the file's classification systems and classes (classesOf), and for a library
+ * of types (data/type-library) its types (typesOf).
  * Geometry is not touched here, except the plan of each storey for the plan view (planOf: axes and outlines in plan); the rest goes
  * through engines/ifc. Standalone worker function: no references outside itself.
  */
@@ -1314,6 +1315,26 @@
       return { systems: systems, classes: classes };
     }
 
+    /**
+     * The types of an IFC file (every IfcTypeObject: IFC*TYPE but the relationships, and IFC2X3's door and window styles), for a
+     * library of types: {types: [{guid, name, ifcClass, predefinedType, description}]}, in the file's order. A type without a
+     * GlobalId of 22 characters is left out.
+     */
+    function typesOf(f) {
+      var text = function (v) { if (v && typeof v === 'object' && v.t !== undefined) v = v.v; return typeof v === 'string' && v.trim() ? v.trim() : null; };
+      var out = [];
+      for (var k = 0; k < f.count; k++) {
+        var n = f.typeNames[f.types[k]];
+        if (!(/TYPE$/.test(n) && !/^IFCREL/.test(n)) && n !== 'IFCDOORSTYLE' && n !== 'IFCWINDOWSTYLE') continue;
+        var a = argsOf(f, k);
+        var guid = text(a[0]);
+        if (!guid || guid.length !== 22) continue;
+        var last = a.length > 9 ? a[9] : null;
+        out.push({ guid: guid, name: text(a[2]), ifcClass: prettyType(n), predefinedType: last && last.e ? last.e : null, description: text(a[3]) });
+      }
+      return { types: out };
+    }
+
     var parts = null;
     self.onmessage = function (ev) {
       var msg = ev.data || {};
@@ -1330,6 +1351,8 @@
         } else if (msg.type === 'guard') {
           var guarded = guardedOf(scan(new Uint8Array(msg.bytes), report), Math.floor(Number(msg.floor) || 0), !!msg.always);
           self.postMessage({ id: msg.id, ok: true, result: { bytes: guarded ? guarded.buffer : null } }, guarded ? [guarded.buffer] : []);
+        } else if (msg.type === 'types') {
+          self.postMessage({ id: msg.id, ok: true, result: typesOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'classes') {
           self.postMessage({ id: msg.id, ok: true, result: classesOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'personal') {
@@ -1473,6 +1496,15 @@
       const copy = bytes.slice().buffer;
       return call({ type: 'classes', bytes: copy }, options.onProgress, [copy]);
     }
-    return { summary, tables, climate, plan, personal, classes, withGuard, idCheck, stop };
+    /**
+     * The types of an IFC file (typesOf in the worker), for a library of types: {types: [{guid, name, ifcClass, predefinedType,
+     * description}]}. The worker stays. @param {Uint8Array} bytes @param {{onProgress?: (share: number) => void}} [options]
+     * @returns {Promise<{types: any[]}>}
+     */
+    async function types(bytes, options = {}) {
+      const copy = bytes.slice().buffer;
+      return call({ type: 'types', bytes: copy }, options.onProgress, [copy]);
+    }
+    return { summary, tables, climate, plan, personal, classes, types, withGuard, idCheck, stop };
   });
 })();

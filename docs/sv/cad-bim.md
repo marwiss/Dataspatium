@@ -1165,7 +1165,8 @@ verktygen står stegen kvar i *Ändringar* tills du godkänner eller avvisar dem
   klicket längs väggen, på rutnätet och inom väggen, med bredd, höjd och bröstning som anges bland verktygen (dörr 0,9 × 2,1 m,
   fönster 1,2 × 1,2 m med 0,9 m bröstning). I 3D-vyn finns inga väggaxlar, så där ber verktyget om planen.
 - **Typ** (för Vägg, Bjälklag, Dörr och Fönster): har ändringssetet typer av verktygets slag (`define_type`) kan en väljas. Väggen
-  och bjälklaget får då typen och tjockleken från typens skikt, och dörren och fönstret typen och dess bredd och höjd.
+  och bjälklaget får då typen och tjockleken från typens skikt, och dörren och fönstret typen och dess bredd och höjd. En typ som
+  hämtats ur ett bibliotek (se *Typer och bibliotek* nedan) kan också väljas.
 - **Klassificering** (för Vägg, Bjälklag, Dörr och Fönster): system, kod och klass, till exempel CoClass, NB och
   Ytterväggskonstruktion. Varje element som skapas får då klassen i ett eget steg direkt efter (`set_classification`), med IFC:s egen
   klassificering och ingen egen egenskap, och *Ångra steg* tar tillbaka båda. Raden under verktygen säger vilken IFC-klass verktyget
@@ -1193,6 +1194,25 @@ den importeras igen. Förhandsvisningen kräver appens Python, som för AI:ns ä
 *Exakt inmatning* bland verktygen ger nästa punkt med siffror i stället för ett klick, för *Vägg*, *Bjälklag* och *Mät* och, när elementet är
 valt, för *Flytta*: X och Y i meter i våningens plan (*Lägg till punkten*), eller längd och vinkel från förra punkten, moturs från våningens
 X-axel (*Från förra punkten*). Enter i ett fält gör detsamma som knappen bredvid, och decimalkomma går bra.
+
+### Typer och bibliotek
+
+Varje IFC-modell i arbetsytan som har typer kan vara ett typbibliotek: en organisations eller ett projekts bibliotek (en IFC-fil med
+IfcProjectLibrary och typer med skikt, egenskaper och geometri) eller en annan modell. *Typer* bland modelleringsverktygen visar
+biblioteken och modellens egna typer. Allt blir steg i *Ändringar*, som det andra du modellerar, och inget hämtas från nätet.
+
+- **Hämta typ** kopierar en typ ur biblioteket till modellen (`append_type`) med skikt, material, egenskaper och geometri. Typen
+  behåller bibliotekets GlobalId och får sitt ursprung på IFC:s sätt: en IfcLibraryReference med bibliotekets namn, version och dag
+  och typens GlobalId, kopplad med IfcRelAssociatesLibrary. En typ som modellen redan har vägras; den uppdateras i stället.
+- **Uppdatera från biblioteket** visas för modellens typer som biblioteket också har (samma GlobalId). Typen blir som bibliotekets
+  är nu, på plats och med sitt GlobalId (`update_type`): namn, egenskaper och skikt. Väggar och bjälklag av typen följer med i den
+  nya tjockleken, och ursprunget pekar på bibliotekets nya version.
+- **Byt typ på markerade** ger de element som är markerade i vyn en annan typ (`change_type`), modellens egen eller en som
+  ändringarna skapar eller hämtar.
+- **Rensa oanvänt** tar bort typer, material, profiler och stilar som inget element använder (`purge_unused`), efter en fråga.
+
+AI:n når samma bibliotek med verktyget `list_type_libraries` och samma steg. Biblioteket är en datamängd med egen historik, så en ny
+version av biblioteket läses in eller ändras som andra modeller.
 
 ### Ändra ett element
 

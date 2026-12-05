@@ -24,7 +24,7 @@
     const CHANGESET_BYTES = 4 * 1024 * 1024;
     /** The core's copy (python/ifc-model-ops/LICENSE): ifc-model-ops at this commit, byte for byte (B-113, F190 a). */
     const CORE = Object.freeze({ asset: 'python/ifc-model-ops/ifc_model_ops.py', module: 'ifc_model_ops.py', repository: 'https://github.com/marwiss/ifc-model-ops',
-      commit: '9ef2217d37d142244e9c6eb630957e4fe6b98fc9', sha256: 'e47bb56d37bf52fa3e9d55ce7a4e8bdac9197393808cfd9ff294c1e0595f8b4e', version: '1.9.0',
+      commit: '7a82cdd87a08836f4d6c26f659edd031d4a263e5', sha256: '466d2f1865c4cd0cd106fbd50066925f60dd7f6e014edcce50664e04f6496a61', version: '1.10.0',
       conformance: 'python/ifc-model-ops/conformance/provhuset.json' });
 
     class PythonBridge {
@@ -448,10 +448,18 @@
           if (idsPath) { await this.engine.mkdir('/data/ids'); await this.engine.writeFile(idsPath, new TextEncoder().encode(String(options.ids.text))); wheel.ids = idsPath; }
           if (options.express) wheel.express = true;
           if (options.changesetId) wheel.changeset_id = String(options.changesetId).slice(0, 200);
+          // The libraries the steps name (append_type, update_type; data/type-library): each a model dataset's file, by its key.
+          const libPaths = [];
+          for (const [i, lib] of (options.libraries || []).entries()) {
+            const path = `/data/step/library-${i}.sqlite`;
+            await this.engine.writeFile(path, lib.bytes);
+            libPaths.push(path, `/data/step/library-${i}.ifc`);  // the wheel's copy of its IFC file (_ifc_libraries)
+            wheel.libraries = Object.assign(wheel.libraries || {}, { [String(lib.key)]: { path, name: lib.name || null, uri: lib.uri || null, version: lib.version || null, date: lib.date || null } });
+          }
           await this.ensurePackages(['ifcopenshell'].concat(options.express ? ['pytest'] : [], idsPath ? ['ifctester'] : []), options);
           this.streams = [];
           const info = await this.engine.evalJson(`_dataspatium._ifc_changeset("/data/step/model.sqlite", ${JSON.stringify(JSON.stringify(changes))}, "/data/step/model-out.ifc", ${JSON.stringify(JSON.stringify(wheel))})`);
-          return this.takeIfc('/data/step/model-out.ifc', Object.assign({ name: options.name || '' }, info || {}), ['/data/step/model.sqlite', '/data/step/changeset-in.ifc'].concat(idsPath ? [idsPath] : []));
+          return this.takeIfc('/data/step/model-out.ifc', Object.assign({ name: options.name || '' }, info || {}), ['/data/step/model.sqlite', '/data/step/changeset-in.ifc'].concat(idsPath ? [idsPath] : [], libPaths));
         }, options);
       }
 
