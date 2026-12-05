@@ -129,6 +129,12 @@
     await ready();
     const read = await D.require('data/ifc-step').types(new TextEncoder().encode(TAKEN));
     assert.deepEqual(read.types.map((x) => x.origin), [{ library: 'Organisationens typer', version: '2000-01-01 00:00' }], 'its library and version');
+    // IFC2X3: the reference has Location, ItemReference and Name, and the library's information lists it (core 1.12.1).
+    const old = TAKEN.replace("FILE_SCHEMA(('IFC4'))", "FILE_SCHEMA(('IFC2X3'))")
+      .replace("#3=IFCLIBRARYINFORMATION('Organisationens typer','2000-01-01 00:00',$,$,$,$);", "#3=IFCLIBRARYINFORMATION('Organisationens typer','2000-01-01 00:00',$,$,(#4));")
+      .replace(`#4=IFCLIBRARYREFERENCE($,'${WALL}','YV-02',$,$,#3);`, `#4=IFCLIBRARYREFERENCE($,'${WALL}','YV-02');`);
+    const read2x3 = await D.require('data/ifc-step').types(new TextEncoder().encode(old));
+    assert.deepEqual(read2x3.types.map((x) => x.origin), [{ library: 'Organisationens typer', version: '2000-01-01 00:00' }], 'its library and version in IFC2X3');
     const own = (await D.require('data/ifc-step').types(new TextEncoder().encode(LIBRARY))).types;
     assert.ok(own.every((x) => x.origin === null), 'a library\'s own types have no origin');
     const lib = made[1];
