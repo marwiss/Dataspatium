@@ -47,23 +47,54 @@ sjálfstætt forrit og þá virkar það án nets.
 - **Myndgera** með gröfum, kortum, mælaborðum og skjölum úr sniðmátum (Word, PDF, HTML, PowerPoint, Markdown og LaTeX).
 - **Flytja út** skrár í tölvuna og **Deila** pökkum, vefsíðum, á GitHub, netþjóninn og síma, alltaf eftir yfirferð persónuupplýsinga.
 
-## Skipulag, byggingar og byggingarferlið
+## Stafrænt skipulag
 
-- **Skipulag:** sænsk deiliskipulög og aðalskipulög samkvæmt forskriftum Boverket eru lesin, teiknuð, breytt, sýnd í 3D á landinu og
-  flutt út; norræn skipulög eru líka lesin.
-- **Byggingarlíkön:** IFC í 3D með eiginleikum, magni, sniðum og samanburði milli útgáfa. Þú mótar með músinni í grunnmyndarsýn fyrir
-  hverja hæð (veggi, plötur, hurðir, glugga og gerðir), með kóða í Python eða með gervigreind, og forritið skrifar upprunalegt IFC.
-  Hver breyting er forskoðuð og athuguð áður en þú samþykkir hana.
-- **Lóðin og leyfið:** byggingin er sett á kortið og prófuð gagnvart skipulaginu meðan þú mótar, og *Ready for a building permit*
-  safnar athugununum saman fyrir umsókn.
-- **Byggingarstaðurinn:** eftirlitsáætlun samkvæmt sænskum skipulags- og byggingarlögum verður að eftirlitsliðum í líkaninu, og síminn
-  les líkanið af netþjóninum og stofnar mál með ljósmynd á staðnum.
+![Stafrænt aðalskipulag í hamnum Vinna, með svæðin á kortinu og lög skipulagsins við hliðina](../images/oversiktsplan.png)
+
+- **Sænsk deiliskipulög** samkvæmt landsforskrift 4.1 eru sótt af landupplýsingavettvangi Lantmäteriet, WFS-þjónustu sveitarfélags
+  eða úr skrá og sýnd sem skipulagsuppdráttur með litum, táknum og skýringum Boverket. Ákvæðin eru lesin gagnvart ákvæðaskrá Boverket.
+- **Nýtt deiliskipulag:** teiknaðu skipulagsmörkin, landnotkunarreitina og eiginleikareitina með festingu og nákvæmum málum, veldu
+  ákvæðin úr skránni og fluttu skipulagið út sem afhendingu.
+- **Skipulagið í 3D:** hver reitur verður rúmmál upp að hæstu leyfðu hæð, á hæðarlíkani Lantmäteriet og með loftmynd eða bakgrunnskorti
+  á landinu. Önnur gagnasöfn má leggja á landið, og reiti má velja með rétthyrningi.
+- **Aðalskipulög** samkvæmt líkani Boverket: GeoPackage, greinargerð og lýsigögn eru höfð saman sem eitt skipulag. Veldu stefnumið og
+  svæði þess eru merkt; smelltu á svæði og stefnumiðin sem gilda þar eru sýnd. Nýtt aðalskipulag má byggja með gervigreind eftir
+  lýsingu.
+- **Athugaðu** skipulagið gagnvart kröfum forskriftarinnar og skránni, í forritinu og á netþjóninum, og opnaðu það í QGIS með stílum
+  forritsins. Skipulög frá hinum Norðurlöndunum eru líka lesin.
+
+![Deiliskipulag sem skipulagsuppdráttur með litum og táknum Boverket](../images/detaljplan.png)
+
+## Byggingarlíkön og BIM
+
+![IFC-líkan í 3D í hamnum Vinna, með skoðaranum og líkanagerðartólunum](../images/byggnadsmodell.png)
+
+- **Sjá og skilja:** IFC2X3, IFC4 og IFC4X3 í 3D með hæðum, eiginleikum, magni, flokkun, sniðum, sýnarkubbi og göngu í gegnum húsið,
+  og síum eftir kerfi, ábyrgum aðila og stöðu. DXF-teikningar eru líka lesnar.
+- **Móta:** veggir, plötur, hurðir, gluggar og gerðir með lögum eru teiknuð í grunnmyndarsýn fyrir hverja hæð, með festingu,
+  nákvæmum málum og afturköllun skref fyrir skref. Skoðarinn breytir eiginleikum, efnum og flokkun. Sömu aðgerðir eru í Python
+  (`dm_changeset`) og fyrir gervigreindina. Hver breyting er forskoðuð, athuguð og samþykkt af þér, og forritið skrifar upprunalegt
+  IFC með IfcOpenShell.
+- **Athuga:** gagnvart IFC-skemanu, IDS og reglum buildingSMART, árekstra milli byggingarhluta og mun milli útgáfa.
+- **Lóðin og leyfið:** settu bygginguna á kortið, prófaðu hana gagnvart skipulaginu meðan þú mótar (staðsetning, hæð og
+  byggingarflötur) og safnaðu gögnunum saman með *Ready for a building permit*.
+- **Allt byggingarferlið:** loftslagsyfirlýsing og efnisskrá úr líkaninu, eftirlitsáætlun samkvæmt sænskum skipulags- og
+  byggingarlögum sem eftirlitsliðir í líkaninu og síminn á byggingarstaðnum. Líkanið má opna í FreeCAD eða Bonsai og sameina til baka.
 - **Gervigreind:** spurðu um líkanið, láttu gervigreindina leggja til breytingar eða byggja eftir lýsingu, með þínum eigin lykli eða
   líkani í þinni eigin tölvu. Gervigreindin leggur til; þú samþykkir.
 
-## Gagnvart netþjóni
+## Dataregium og OpenCDE
 
-Dataspatium er biðlari fyrir opin OpenCDE-API buildingSMART og virkar með hverjum netþjóni sem fylgir þeim:
+[Dataregium](https://github.com/marwiss/Dataregium) er netþjónninn þar sem byggingarverkefni safnar saman líkönum sínum, skjölum og
+málum, og hann er smíðaður með forritinu. Með honum:
+
+- sjást upplýsingagámar verkefnisins samkvæmt ISO 19650 í *Umsjón*, með auðkenni, stöðu, endurskoðun og ástandi. Þú sækir útgáfu,
+  vinnur í afriti forritsins og sendir til baka nýja útgáfu eða breytingatillögu sem netþjónninn sameinar;
+- bendir þú á vandamál í 3D sem mál, og síminn stofnar mál með ljósmynd á byggingarstaðnum;
+- eru líkön og skipulög prófuð gagnvart upplýsingakröfum verkefnisins, og eftirlitsáætlanir eru undirritaðar á netþjóninum;
+- spyrð þú IFC-net netþjónsins, sækir landupplýsingar verkefnisins og lýkur verkefninu með afhendingu til rekstrar.
+
+Forritið fylgir opnum OpenCDE-API buildingSMART og virkar með hverjum netþjóni sem gerir það:
 
 | API | Hvað forritið gerir |
 |---|---|
@@ -71,9 +102,8 @@ Dataspatium er biðlari fyrir opin OpenCDE-API buildingSMART og virkar með hver
 | BCF API 3.0 og 2.1 | Mál með athugasemdum og sýnum í 3D |
 | Documents API 1.0 | Skjöl og útgáfur sem gagnasöfn, og nýjar útgáfur til baka |
 
-[Dataregium](https://github.com/marwiss/Dataregium) er netþjónninn sem er smíðaður með forritinu. Viðbætur hans (upplýsingagámar
-samkvæmt ISO 19650, breytingatillögur að líkönum, IFC-netið, landupplýsingar, eftirlitsáætlanir og stjórnun) eru aðeins sýndar þegar
-netþjónninn tilgreinir þær. Netþjónninn þarf að leyfa CORS frá uppruna forritsins og hafa forritið skráð sem opinberan biðlara.
+Viðbætur Dataregium eru aðeins sýndar þegar netþjónninn tilgreinir þær. Netþjónninn þarf að leyfa CORS frá uppruna forritsins og hafa
+forritið skráð sem opinberan biðlara.
 
 ## Stig og útgáfur
 
@@ -82,10 +112,13 @@ líkön og mál) og *Experimental* (líka líkanagerð, gervigreind og það ný
 Útgáfurnar eru betur úr einni röð, og Dataspatium og Dataregium koma út sama dag; biðlari og netþjónn á sama stigi virka saman.
 Forritið segir frá þegar nýrri útgáfa er til.
 
-## Handbókin og hjálpin
+## Hjálp, villur og tillögur
 
 Allt um hvernig forritið er notað er í handbókinni í forritinu, á sjö tungumálum og með leit: ýttu á **?** efst til hægri eða **F1**.
 Þar er líka grunnnámskeiðið, og **Ctrl+K** opnar skipanaspjaldið sem finnur allt. Margir gluggar hafa eigin ?-hnapp að réttum kafla.
+
+Tilkynntu villur og óskir sem *Issues* hér á GitHub, með vafra, útgáfu Dataspatium (undir ?) og hvað þú gerðir, en án
+persónuupplýsinga og leyndarmála. Hvernig framlögum er tekið kemur fram í [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ## Öryggi og persónuupplýsingar
 
@@ -102,11 +135,6 @@ Allt um hvernig forritið er notað er í handbókinni í forritinu, á sjö tun
 - Minnið setur mörkin: nokkrar milljónir raða í gagnasafni, og mjög stór líkön geta verið of þung fyrir vafrann.
 - Úr möppu er ekki hægt að stöðva R og Python í miðjum útreikningi, aðeins endurræsa.
 - Allt forritið er gert fyrir tölvur; í símanum er Dataspatium Farsími, <https://marwiss.github.io/Dataspatium/m/>.
-
-## Villur og tillögur
-
-Tilkynntu villur og óskir sem *Issues* hér á GitHub, með vafra, útgáfu Dataspatium (undir ?) og hvað þú gerðir, en án
-persónuupplýsinga og leyndarmála. Hvernig framlögum er tekið kemur fram í [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ## Þróun
 

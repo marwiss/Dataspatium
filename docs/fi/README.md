@@ -53,23 +53,56 @@ jossa sen voi asentaa omaksi sovellukseksi, ja silloin se toimii ilman verkkoa.
 - **Vie** tiedostoja tietokoneelle ja **Jaa** paketteja, verkkosivuja, GitHubiin, palvelimelle ja puhelimiin, aina henkilötietojen
   tarkistuksen jälkeen.
 
-## Kaavat, rakennukset ja rakentamisprosessi
+## Digitaaliset kaavat
 
-- **Kaavat:** ruotsalaiset asemakaavat ja yleiskaavat Boverketin määrittelyjen mukaan luetaan, piirretään, muokataan, näytetään 3D:nä
-  maastossa ja viedään; myös pohjoismaiset kaavat luetaan.
-- **Rakennusmallit:** IFC 3D:nä ominaisuuksineen, määrineen, leikkauksineen ja versioiden vertailuineen. Mallinnat hiirellä
-  kerroskohtaisessa pohjakuvanäkymässä (seinät, laatat, ovet, ikkunat ja tyypit), Python-koodilla tai tekoälyllä, ja sovellus
-  kirjoittaa natiivia IFC:tä. Jokainen muutos esikatsellaan ja tarkistetaan ennen kuin hyväksyt sen.
-- **Tontti ja lupa:** rakennus sijoitetaan kartalle ja tarkistetaan kaavaa vasten mallinnuksen aikana, ja *Ready for a building
-  permit* kokoaa tarkistukset ennen hakemusta.
-- **Työmaa:** Ruotsin kaavoitus- ja rakennuslain mukainen tarkastussuunnitelma muuttuu mallin tarkastuspisteiksi, ja puhelin lukee
-  mallin palvelimelta ja luo työmaalla asioita valokuvineen.
+![Digitaalinen yleiskaava Muokkaa-tilassa: alueet kartalla ja kaavan tasot vieressä](../images/oversiktsplan.png)
+
+- **Ruotsalaiset asemakaavat** kansallisen määrittelyn 4.1 mukaan haetaan Lantmäteriet-viraston paikkatietoalustalta, kunnan
+  WFS-palvelusta tai tiedostosta, ja ne näytetään kaavakarttana Boverketin väreillä, merkinnöillä ja selitteellä. Määräykset luetaan
+  Boverketin kaavamääräysluetteloa vasten.
+- **Uusi asemakaava:** piirrä kaavan raja, käyttötarkoitusalueet ja ominaisuusalueet kohdistuksella ja tarkoilla mitoilla, valitse
+  määräykset luettelosta ja vie kaava toimituksena.
+- **Kaava 3D:nä:** jokaisesta alueesta tulee tilavuus suurimpaan sallittuun korkeuteen asti, Lantmäterietin korkeusmallilla ja
+  maastossa ortokuvan tai taustakartan kanssa. Muita aineistoja voi asettaa maastoon, ja alueita valitaan suorakulmiolla.
+- **Yleiskaavat** Boverketin mallin mukaan: GeoPackage, kaavaselostus ja metatiedot pidetään yhdessä yhtenä kaavana. Valitse
+  kannanotto, niin sen alueet korostuvat, ja napsauta aluetta, niin siellä pätevät kannanotot näytetään. Uuden yleiskaavan voi
+  rakentaa tekoälyllä kuvauksen pohjalta.
+- **Tarkista** kaava määrittelyn vaatimuksia ja luetteloa vasten sovelluksessa ja palvelimella, ja avaa se QGIS:ssä sovelluksen
+  tyyleillä. Myös muiden Pohjoismaiden kaavat luetaan.
+
+![Asemakaava kaavakarttana Boverketin väreillä ja merkinnöillä](../images/detaljplan.png)
+
+## Rakennusmallit ja BIM
+
+![IFC-malli 3D:nä Muokkaa-tilassa tarkastimen ja mallinnustyökalujen kanssa](../images/byggnadsmodell.png)
+
+- **Näe ja ymmärrä:** IFC2X3, IFC4 ja IFC4X3 3D:nä kerroksineen, ominaisuuksineen, määrineen, luokituksineen, leikkauksineen,
+  näkymäkuutioineen ja kävelyineen rakennuksen läpi, sekä suodattimet järjestelmän, vastuullisen osapuolen ja tilan mukaan. Myös
+  DXF-piirustukset luetaan.
+- **Mallinna:** seinät, laatat, ovet, ikkunat ja kerroksiset tyypit piirretään kerroskohtaisessa pohjakuvanäkymässä kohdistuksella,
+  tarkoilla mitoilla ja vaihe vaiheelta peruttavina. Tarkastin muuttaa ominaisuuksia, materiaaleja ja luokitusta. Samat operaatiot
+  ovat Pythonissa (`dm_changeset`) ja tekoälyn käytössä. Jokainen muutos esikatsellaan, tarkistetaan ja hyväksytään sinun toimestasi,
+  ja sovellus kirjoittaa natiivia IFC:tä IfcOpenShellillä.
+- **Tarkista:** IFC-skeemaa, IDS:ää ja buildingSMARTin sääntöjä vasten, rakennusosien törmäykset ja versioiden erot.
+- **Tontti ja lupa:** sijoita rakennus kartalle, tarkista se kaavaa vasten mallinnuksen aikana (sijainti, korkeus ja rakennusala) ja
+  kokoa aineisto toiminnolla *Ready for a building permit*.
+- **Koko rakentamisprosessi:** ilmastoselvitys ja materiaali-inventaario mallista, Ruotsin kaavoitus- ja rakennuslain mukainen
+  tarkastussuunnitelma mallin tarkastuspisteinä ja puhelin työmaalla. Mallin voi avata FreeCADissa tai Bonsaissa ja yhdistää takaisin.
 - **Tekoäly:** kysy mallista, anna tekoälyn ehdottaa muutoksia tai rakentaa kuvauksen pohjalta omalla avaimellasi tai omalla
   tietokoneellasi toimivalla mallilla. Tekoäly ehdottaa; sinä hyväksyt.
 
-## Palvelinta vasten
+## Dataregium ja OpenCDE
 
-Dataspatium on buildingSMARTin avointen OpenCDE-rajapintojen asiakas ja toimii jokaisen niitä noudattavan palvelimen kanssa:
+[Dataregium](https://github.com/marwiss/Dataregium) on palvelin, johon rakennushanke kokoaa mallinsa, asiakirjansa ja asiansa, ja se on
+rakennettu yhdessä sovelluksen kanssa. Sen avulla:
+
+- hankkeen ISO 19650:n mukaiset tietosäiliöt näkyvät *Hallitse*-tilassa tunnuksen, tilan, revision ja vaiheen kanssa. Haet version,
+  työskentelet sovelluksen kopiossa ja lähetät takaisin uuden version tai muutosehdotuksen, jonka palvelin yhdistää;
+- osoitat ongelmat 3D:nä asioina, ja puhelin luo työmaalla asioita valokuvineen;
+- mallit ja kaavat tarkistetaan hankkeen tietovaatimuksia vasten, ja tarkastussuunnitelmat allekirjoitetaan palvelimella;
+- teet kyselyjä palvelimen IFC-graafiin, haet hankkeen paikkatiedot ja päätät hankkeen luovutukseen ylläpitoon.
+
+Sovellus noudattaa buildingSMARTin avoimia OpenCDE-rajapintoja ja toimii jokaisen niitä noudattavan palvelimen kanssa:
 
 | Rajapinta | Mitä sovellus tekee |
 |---|---|
@@ -77,9 +110,8 @@ Dataspatium on buildingSMARTin avointen OpenCDE-rajapintojen asiakas ja toimii j
 | BCF API 3.0 ja 2.1 | Asiat kommentteineen ja 3D-näkymineen |
 | Documents API 1.0 | Asiakirjat ja versiot aineistoina sekä uudet versiot takaisin |
 
-[Dataregium](https://github.com/marwiss/Dataregium) on palvelin, joka on rakennettu yhdessä sovelluksen kanssa. Sen laajennukset (ISO
-19650:n mukaiset tietosäiliöt, mallien muutosehdotukset, IFC-graafi, paikkatieto, tarkastussuunnitelmat ja hallinta) näytetään vain,
-kun palvelin ilmoittaa ne. Palvelimen on sallittava CORS sovelluksen alkuperästä ja rekisteröitävä sovellus julkiseksi asiakkaaksi.
+Dataregiumin laajennukset näytetään vain, kun palvelin ilmoittaa ne. Palvelimen on sallittava CORS sovelluksen alkuperästä ja
+rekisteröitävä sovellus julkiseksi asiakkaaksi.
 
 ## Tasot ja julkaisut
 
@@ -88,11 +120,14 @@ kaavat, graafit, mallit ja asiat) ja *Experimental* (myös mallinnus, tekoäly j
 säilyttää kaiken datan. Julkaisut ovat saman sarjan beetoja, ja Dataspatium ja Dataregium julkaistaan samana päivänä; saman tason
 asiakas ja palvelin toimivat yhdessä. Sovellus kertoo, kun uudempi julkaisu on saatavilla.
 
-## Käsikirja ja ohje
+## Ohje, virheet ja ehdotukset
 
 Kaikki sovelluksen käytöstä on sovelluksen käsikirjassa seitsemällä kielellä ja haulla: paina **?** oikeassa yläkulmassa tai **F1**.
 Siellä on myös peruskurssi, ja **Ctrl+K** avaa komentopaletin, joka löytää kaiken. Monissa valintaikkunoissa on oma ?-painike oikeaan
 kohtaan.
+
+Ilmoita virheet ja toiveet *Issues*-kohtaan täällä GitHubissa: selain, Dataspatiumin versio (kohdassa ?) ja mitä teit, mutta ilman
+henkilötietoja ja salaisuuksia. Miten osallistumiset otetaan vastaan, kerrotaan tiedostossa [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ## Tietoturva ja henkilötiedot
 
@@ -109,11 +144,6 @@ kohtaan.
 - Muisti asettaa rajan: pari miljoonaa riviä aineistoa kohden, ja hyvin suuret mallit voivat olla selaimelle liian raskaita.
 - Kansiosta avattuna R:ää ja Pythonia ei voi keskeyttää kesken laskennan, vain käynnistää uudelleen.
 - Koko sovellus on tehty tietokoneille; puhelimessa on Dataspatium Mobiili, <https://marwiss.github.io/Dataspatium/m/>.
-
-## Virheet ja ehdotukset
-
-Ilmoita virheet ja toiveet *Issues*-kohtaan täällä GitHubissa: selain, Dataspatiumin versio (kohdassa ?) ja mitä teit, mutta ilman
-henkilötietoja ja salaisuuksia. Miten osallistumiset otetaan vastaan, kerrotaan tiedostossa [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ## Kehitys
 

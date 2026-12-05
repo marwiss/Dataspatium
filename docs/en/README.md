@@ -49,23 +49,57 @@ be installed as an app of its own and then works without a network.
 - **Export** files to the computer and **Share** packages, web pages, GitHub, the server and phones, always after a review of the
   personal data.
 
-## Plans, buildings and the building process
+## Digital plans
 
-- **Plans:** detailed and comprehensive plans following the Swedish National Board of Housing's specifications are read, drawn,
-  edited, shown in 3D on the ground and exported; Nordic plans are read too.
-- **Building models:** IFC in 3D with properties, quantities, sections and comparison between versions. You model with the mouse in
-  a plan view per storey (walls, slabs, doors, windows and types), with code in Python or with AI, and the app writes native IFC.
-  Each change is previewed and checked before you approve it.
-- **The site and the permit:** the building is placed on the map and checked against the detailed plan while you model, and *Ready for a
-  building permit* gathers the checks before an application.
-- **The building site:** the control plan under the Planning and Building Act becomes control points in the model, and the phone
-  reads the model from the server and makes issues with photos on site.
+![A digital comprehensive plan in Process mode, with its areas on the map and the plan's layers beside it](../images/oversiktsplan.png)
+
+- **Detailed plans** following the Swedish national specification 4.1 are fetched from Lantmäteriet's geodata platform, a
+  municipality's WFS or a file, and shown as a plan map with Boverket's colours, designations and legend. The provisions are read
+  against Boverket's catalogue of plan provisions.
+- **A new detailed plan:** draw the plan boundary, the land-use areas and the property areas with snapping and exact measures,
+  choose the provisions from the catalogue and export the plan as a delivery.
+- **The plan in 3D:** each area becomes a volume up to the highest permitted height, on Lantmäteriet's elevation model and with an
+  orthophoto or background map on the ground. Other datasets can be laid on the ground, and areas are selected with a rectangle.
+- **Comprehensive plans** following Boverket's model: GeoPackage, plan description and metadata are kept together as one plan.
+  Choose a position and its areas are marked; click an area and the positions that apply there are shown. A new comprehensive plan
+  can be built with AI from a description.
+- **Check** the plan against the specification's requirements and the catalogue, in the app and on the server, and open it in
+  QGIS with the app's styles. Plans from the other Nordic countries are read too.
+
+![A detailed plan as a plan map with Boverket's colours and labels](../images/detaljplan.png)
+
+## Building models and BIM
+
+![An IFC model in 3D in Process mode, with the inspector and the modelling tools](../images/byggnadsmodell.png)
+
+- **See and understand:** IFC2X3, IFC4 and IFC4X3 in 3D with storeys, properties, quantities, classification, sections, a view
+  cube and walking through the building, and filters by system, responsible party and status. DXF drawings are read too.
+- **Model:** walls, slabs, doors, windows and types with layers are drawn in a plan view per storey, with snapping, exact measures
+  and undo step by step. The inspector changes properties, materials and classification. The same operations are there in Python
+  (`dm_changeset`) and for the AI. Each change is previewed, checked and approved by you, and the app writes native IFC with
+  IfcOpenShell.
+- **Check:** against the IFC schema, IDS and buildingSMART's rules, clashes between building elements and differences between
+  versions.
+- **The site and the permit:** place the building on the map, check it against the detailed plan while you model (placement,
+  height and building area) and gather the basis with *Ready for a building permit*.
+- **The whole building process:** climate declaration and material inventory from the model, the control plan under the Swedish
+  Planning and Building Act as control points in the model, and the phone on the building site. The model can be opened in
+  FreeCAD or Bonsai and merged back.
 - **AI:** ask about the model, let the AI propose changes or build from a description, with your own key or a model on your own
   computer. The AI proposes; you approve.
 
-## Against a server
+## Dataregium and OpenCDE
 
-Dataspatium is a client for buildingSMART's open OpenCDE APIs and works with any server that follows them:
+[Dataregium](https://github.com/marwiss/Dataregium) is the server where a building project gathers its models, documents and issues,
+and it is built together with the app. With it:
+
+- the project's information containers following ISO 19650 are shown in *Manage*, with id, status, revision and state. You fetch a
+  version, work in the app's copy and send back a new version or a change proposal that the server merges;
+- you point out problems in 3D as issues, and the phone makes issues with photos on the building site;
+- models and plans are checked against the project's information requirements, and control plans are signed on the server;
+- you query the server's IFC graph, fetch the project's geodata and close the project with a handover to operation.
+
+The app follows buildingSMART's open OpenCDE APIs and works with any server that does:
 
 | API | What the app does |
 |---|---|
@@ -73,9 +107,8 @@ Dataspatium is a client for buildingSMART's open OpenCDE APIs and works with any
 | BCF API 3.0 and 2.1 | Issues with comments and views in 3D |
 | Documents API 1.0 | Documents and versions as datasets, and new versions back |
 
-[Dataregium](https://github.com/marwiss/Dataregium) is the server built together with the app. Its extensions (information
-containers following ISO 19650, change proposals for models, the IFC graph, geodata, control plans and administration) are shown only
-when the server announces them. The server must allow CORS from the app's origin and have the app registered as a public client.
+Dataregium's extensions are shown only when the server announces them. The server must allow CORS from the app's origin and have the
+app registered as a public client.
 
 ## Levels and releases
 
@@ -84,11 +117,14 @@ graphs, models and issues) and *Experimental* (also modelling, AI and the newest
 The releases are betas from one series, and Dataspatium and Dataregium are released on the same day; a client and a server of the
 same level work together. The app tells you when there is a newer release.
 
-## The handbook and help
+## Help, bugs and suggestions
 
 Everything about how to use the app is in the handbook in the app, in seven languages and with search: press **?** at the top right
 or **F1**. The beginner's course is there too, and **Ctrl+K** opens the command palette, which finds everything. Many dialogs have
 a ? button of their own that leads to the right section.
+
+Report bugs and wishes as *Issues* here on GitHub, with the browser, Dataspatium's version (under ?) and what you did, but without
+personal data and secrets. How contributions are received is in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ## Security and personal data
 
@@ -106,11 +142,6 @@ a ? button of their own that leads to the right section.
 - Memory sets the limit: a couple of million rows per dataset, and very large models can be too heavy for the browser.
 - From a folder, R and Python cannot be stopped in the middle of a calculation, only restarted.
 - The full app is made for computers; on the phone there is Dataspatium Mobile, <https://marwiss.github.io/Dataspatium/m/>.
-
-## Bugs and suggestions
-
-Report bugs and wishes as *Issues* here on GitHub, with the browser, Dataspatium's version (under ?) and what you did, but without
-personal data and secrets. How contributions are received is in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ## Development
 

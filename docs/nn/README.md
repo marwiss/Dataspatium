@@ -49,23 +49,56 @@ kan installerast som eigen app og deretter verkar utan nett.
 - **Eksporter** filer til datamaskina og **Del** pakkar, nettsider, GitHub, tenaren og telefonar, alltid etter ein gjennomgang av
   personopplysningane.
 
-## Planar, bygningar og byggjeprosessen
+## Digitale planar
 
-- **Planar:** svenske detaljplanar og oversiktsplanar etter spesifikasjonane til Boverket blir lesne, teikna, redigerte, viste i 3D på
-  terrenget og eksporterte; nordiske planar blir òg lesne.
-- **Bygningsmodellar:** IFC i 3D med eigenskapar, mengder, snitt og samanlikning mellom versjonar. Du modellerer med musa i ei
-  planvising per etasje (veggar, dekke, dører, vindauge og typar), med kode i Python eller med KI, og appen skriv native IFC. Kvar
-  endring blir førehandsvist og kontrollert før du godkjenner han.
-- **Tomta og løyvet:** bygningen blir plassert på kartet og prøvd mot planen medan du modellerer, og *Ready for a building permit*
-  samlar kontrollane før ein søknad.
-- **Byggjeplassen:** kontrollplanen etter den svenske plan- og bygningslova blir kontrollpunkt i modellen, og telefonen les modellen frå
-  tenaren og opprettar saker med foto på byggjeplassen.
+![Ein digital oversiktsplan i Bearbeid med områda i kartet og laga i planen ved sida av](../images/oversiktsplan.png)
+
+- **Svenske detaljplanar** etter den nasjonale spesifikasjonen 4.1 blir henta frå geodataplattforma til Lantmäteriet, WFS-en til ein
+  kommune eller ei fil og viste som plankart med fargane, nemningane og teiknforklaringa til Boverket. Føresegnene blir lesne mot
+  katalogen til Boverket over planføresegner.
+- **Ein ny detaljplan:** teikn plangrensa, arealføremåla og eigenskapsområda med festing og nøyaktige mål, vel føresegnene frå
+  katalogen og eksporter planen som ein leveranse.
+- **Planen i 3D:** kvart område blir eit volum opp til høgaste tillatne høgd, på høgdmodellen til Lantmäteriet og med ortofoto eller
+  bakgrunnskart på terrenget. Andre datasett kan leggjast på terrenget, og område blir merkte med eit rektangel.
+- **Oversiktsplanar** etter modellen til Boverket: GeoPackage, planskildring og metadata blir haldne saman som éin plan. Vel eit
+  standpunkt, så blir områda merkte, og klikk på eit område, så blir standpunkta som gjeld der, viste. Ein ny oversiktsplan kan
+  byggjast med KI ut frå ei skildring.
+- **Kontroller** planen mot krava i spesifikasjonen og katalogen, i appen og på tenaren, og opna han i QGIS med stilane til appen.
+  Planar frå dei andre nordiske landa blir òg lesne.
+
+![Ein detaljplan som plankart med fargane og nemningane til Boverket](../images/detaljplan.png)
+
+## Bygningsmodellar og BIM
+
+![Ein IFC-modell i 3D i Bearbeid med inspektøren og modelleringsverktøya](../images/byggnadsmodell.png)
+
+- **Sjå og forstå:** IFC2X3, IFC4 og IFC4X3 i 3D med etasjar, eigenskapar, mengder, klassifikasjon, snitt, visingskube og gonge gjennom
+  huset, og filter etter system, ansvarleg part og status. DXF-teikningar blir òg lesne.
+- **Modeller:** veggar, dekke, dører, vindauge og typar med sjikt blir teikna i ei planvising per etasje, med festing, nøyaktige mål
+  og angre steg for steg. Inspektøren endrar eigenskapar, material og klassifikasjon. Dei same operasjonane finst i Python
+  (`dm_changeset`) og for KI-en. Kvar endring blir førehandsvist, kontrollert og godkjend av deg, og appen skriv native IFC med
+  IfcOpenShell.
+- **Kontroller:** mot IFC-skjemaet, IDS og reglane til buildingSMART, kollisjonar mellom bygningsdelar og skilnader mellom versjonar.
+- **Tomta og løyvet:** plasser bygningen på kartet, prøv han mot planen medan du modellerer (plassering, høgd og bebygd areal) og
+  samle grunnlaget med *Ready for a building permit*.
+- **Heile byggjeprosessen:** klimaerklæring og materialkartlegging frå modellen, kontrollplanen etter den svenske plan- og
+  bygningslova som kontrollpunkt i modellen og telefonen på byggjeplassen. Modellen kan opnast i FreeCAD eller Bonsai og flettast
+  tilbake.
 - **KI:** spør om modellen, la KI-en føreslå endringar eller byggje ut frå ei skildring, med din eigen nøkkel eller ein modell på di
   eiga datamaskin. KI-en føreslår; du godkjenner.
 
-## Mot ein tenar
+## Dataregium og OpenCDE
 
-Dataspatium er ein klient for dei opne OpenCDE-API-ane til buildingSMART og verkar med alle tenarar som følgjer dei:
+[Dataregium](https://github.com/marwiss/Dataregium) er tenaren der eit byggjeprosjekt samlar modellane, dokumenta og sakene sine, og han
+er bygd saman med appen. Med han:
+
+- blir informasjonscontainerane til prosjektet etter ISO 19650 viste i *Handter*, med id, status, revisjon og tilstand. Du hentar ein
+  versjon, arbeider i kopien i appen og sender tilbake ein ny versjon eller eit endringsforslag som tenaren flettar;
+- peikar du ut problem i 3D som saker, og telefonen opprettar saker med foto på byggjeplassen;
+- blir modellar og planar prøvde mot informasjonskrava til prosjektet, og kontrollplanar blir signerte på tenaren;
+- spør du IFC-grafen på tenaren, hentar geodata for prosjektet og avsluttar prosjektet med overlevering til forvaltinga.
+
+Appen følgjer dei opne OpenCDE-API-ane til buildingSMART og verkar med alle tenarar som gjer det:
 
 | API | Kva appen gjer |
 |---|---|
@@ -73,9 +106,8 @@ Dataspatium er ein klient for dei opne OpenCDE-API-ane til buildingSMART og verk
 | BCF API 3.0 og 2.1 | Saker med kommentarar og visingar i 3D |
 | Documents API 1.0 | Dokument og versjonar som datasett, og nye versjonar tilbake |
 
-[Dataregium](https://github.com/marwiss/Dataregium) er tenaren som er bygd saman med appen. Utvidingane hans (informasjonscontainerar
-etter ISO 19650, endringsforslag til modellar, IFC-grafen, geodata, kontrollplanar og administrasjon) blir berre viste når tenaren
-oppgir dei. Tenaren må tillate CORS frå opphavet til appen og ha appen registrert som offentleg klient.
+Utvidingane til Dataregium blir berre viste når tenaren oppgir dei. Tenaren må tillate CORS frå opphavet til appen og ha appen
+registrert som offentleg klient.
 
 ## Nivå og utgåver
 
@@ -84,10 +116,13 @@ modellar og saker) og *Experimental* (òg modellering, KI og det nyaste). Eit l�
 Utgåvene er betaer frå éin serie, og Dataspatium og Dataregium blir gjevne ut same dag; ein klient og ein tenar på same nivå verkar
 saman. Appen seier frå når det finst ei nyare utgåve.
 
-## Handboka og hjelpa
+## Hjelp, feil og forslag
 
 Alt om korleis appen blir brukt, står i handboka i appen, på sju språk og med søk: trykk på **?** øvst til høgre eller **F1**. Der
 finst òg grunnkurset, og **Ctrl+K** opnar kommandopaletten, som finn alt. Mange dialogar har sin eigen ?-knapp til rett avsnitt.
+
+Rapporter feil og ønske som *Issues* her på GitHub, med nettlesar, versjonen av Dataspatium (under ?) og kva du gjorde, men utan
+personopplysningar og løyndomar. Korleis bidrag blir tekne imot, står i [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ## Tryggleik og personopplysningar
 
@@ -104,11 +139,6 @@ finst òg grunnkurset, og **Ctrl+K** opnar kommandopaletten, som finn alt. Mange
 - Minnet set grensa: eit par millionar rader per datasett, og svært store modellar kan vere for tunge for nettlesaren.
 - Frå ei mappe kan R og Python ikkje avbrytast midt i ei utrekning, berre startast på nytt.
 - Heile appen er laga for datamaskiner; på telefonen finst Dataspatium Mobil, <https://marwiss.github.io/Dataspatium/m/>.
-
-## Feil og forslag
-
-Rapporter feil og ønske som *Issues* her på GitHub, med nettlesar, versjonen av Dataspatium (under ?) og kva du gjorde, men utan
-personopplysningar og løyndomar. Korleis bidrag blir tekne imot, står i [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ## Utvikling
 
