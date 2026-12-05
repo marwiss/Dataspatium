@@ -206,6 +206,10 @@ HMK och kommunernas plankartor):
   byggnader och fastighetsindelning mörkgrå, annat ljusare, och fastighetsbeteckningar där datamängden har dem. Vilket slag ett lager
   är framgår av dess namn (byggnad, fastighet). Planer och rasterkartor blir inte grundkarta. Visas inget över planen säger rutan
   att kartan saknar grundkarta.
+- **Bakgrundsbilden** är de rasterkartor som visas över planen, till exempel ett ortofoto eller en skannad karta. Den läggs under
+  allt annat, i grått och så ljus att planen läses ovanpå, och rutan i nedre vänstra hörnet kallar den *Bakgrundsbild (inte
+  grundkarta)* med datamängd, kreditering, licens och datum, eftersom en bild inte är en grundkarta. Bara de bilder som datamängderna
+  själva har används; bakgrundskartor från en tjänst ritas inte på bladet.
 - **PLANBESTÄMMELSER** står till höger, med samma innehåll och ordning som avsnittet *Planbestämmelser* i inspektören:
   inledningen, gränslinjerna, användningen av allmän plats, kvartersmark och vatten med färgrutor, egenskapsbestämmelserna under
   sina kategorier i bokstavsordning, de administrativa bestämmelserna och genomförandetiden. En egenskapsbestämmelse vars

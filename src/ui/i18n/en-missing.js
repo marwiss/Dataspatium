@@ -853,6 +853,7 @@
     'plan.sheet.page': 'PLAN MAP {n}({of})',
     'plan.sheet.scale': 'Scale 1:{scale} ({paper})',
     'plan.sheet.base': 'Base map information',
+    'plan.sheet.backdrop': 'Background picture (not a base map)',
     'plan.sheet.base.none': 'No base map. The map shows the plan\'s boundaries and provisions.',
     'plan.sheet.base.legend': 'Base map symbols',
     'plan.sheet.crs': 'Coordinate system: {crs}',

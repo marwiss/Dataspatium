@@ -86,11 +86,16 @@
 
     /**
      * The sheet(s) of a plan.
-     * @param {{rows: any[], info?: any, crs?: any, entryOf?: (row: any) => any, title?: string, paper?: string, scale?: number|null, status?: string, date?: string, ground?: any[]}} o
+     * @param {{rows: any[], info?: any, crs?: any, entryOf?: (row: any) => any, title?: string, paper?: string, scale?: number|null, status?: string, date?: string, ground?: any[],
+     *   backdrop?: {href: string, about: string[]}|null}} o
      *   paper 'A3', 'A2' or 'A1' (else the smallest that holds the plan at 1:1000 or larger and its list on one sheet, else A1); scale a denominator, or the largest that fits; status the document's status (else the plan's when it is one, such as Granskningshandling);
-     *   date the day it was drawn up (else the sheet says the day it was printed); ground the base map (ui/viz/map-overlays.groundOf), none when left out
-     * @returns {{pages: string[], width: number, height: number, paper: string, scale: number, labels: string}} pages as SVG text, width and height in mm;
-     *   labels 'placed', 'crowded' (moved apart with leaders) or 'anchored' (all at their areas)
+     *   date the day it was drawn up (else the sheet says the day it was printed); ground the base map (ui/viz/map-overlays.groundOf), none when left out;
+     *   backdrop a background picture made for this sheet's frame (viz/plan-backdrop, from `view`), toned down under the plan and
+     *   declared as no base map: its PNG as a data URL and a line per source
+     * @returns {{pages: string[], width: number, height: number, paper: string, scale: number, labels: string,
+     *   view: {grid: number, cx: number, cy: number, scale: number, frame: {x: number, y: number, w: number, h: number}}}} pages as SVG text,
+     *   width and height in mm; labels 'placed', 'crowded' (moved apart with leaders) or 'anchored' (all at their areas); view the map's
+     *   frame on the paper (mm) and the grid point at its centre, for a backdrop
      */
     function build(o) {
       let sheet = drawSheet(o);
@@ -125,9 +130,11 @@
         return symbols.onPaper(() => {
           const page1 = svgContext.create({ idPrefix: 'ps1' });
           const ground = groundOf(o.ground, g.grid);
-          const labels = drawMap(page1, g, frame, toMm, ground);
+          // Only a PNG made by viz/plan-backdrop is taken as the background picture; anything else is neither drawn nor named.
+          const backdrop = o.backdrop && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(String(o.backdrop.href)) ? o.backdrop : null;
+          const labels = drawMap(page1, g, frame, toMm, ground, backdrop);
           drawFrame(page1, frame, scale, toMm, cx, cy);
-          drawDeclaration(page1, frame, info, g.grid, ground);
+          drawDeclaration(page1, frame, info, g.grid, ground, backdrop);
           const col = { x: P.w - P.right - P.column, y: P.top, w: P.column, h: P.h - P.top - P.bottom };
           const titleH = drawTitle(null, col, o, info, paperName, scale, 1, 1);
           const items = flowOf(legend.sections({ rows: o.rows || [], info, entryOf: o.entryOf }), col.w);
@@ -157,7 +164,7 @@
             drawTitle(page, col, o, info, paperName, scale, k + 2, pages);
             out.push(wrapSvg(page, P));
           });
-          return { pages: out, width: P.w, height: P.h, paper: paperName, scale, labels };
+          return { pages: out, width: P.w, height: P.h, paper: paperName, scale, labels, view: { grid: g.grid, cx, cy, scale, frame } };
         });
       } finally { symbols.setTextScale(keptText); }
     }
@@ -167,11 +174,18 @@
     }
 
     // ---- the map ----------------------------------------------------------------------------------------------------------
-    /** The plan in its frame: the uses' colours, the base map, the patterns, the boundaries, the symbols and the designations. */
-    function drawMap(ctx, g, frame, toMm, ground) {
+    /**
+     * The plan in its frame: the background picture, the uses' colours, the base map, the patterns, the boundaries, the symbols
+     * and the designations.
+     */
+    function drawMap(ctx, g, frame, toMm, ground, backdrop) {
       const clipId = ctx.uid('clip');
       ctx.raw(`<defs><clipPath id="${clipId}"><rect x="${frame.x}" y="${frame.y}" width="${frame.w}" height="${frame.h}"/></clipPath></defs>`);
       ctx.raw(`<g clip-path="url(#${clipId})">`);
+      // A background picture lies under everything, already toned down.
+      if (backdrop) {
+        ctx.raw(`<image x="${frame.x}" y="${frame.y}" width="${frame.w}" height="${frame.h}" preserveAspectRatio="none" href="${backdrop.href}"/>`);
+      }
       const ring = (r) => { const a = r.map(toMm); ctx.moveTo(a[0][0], a[0][1]); for (let i = 1; i < a.length; i++) ctx.lineTo(a[i][0], a[i][1]); ctx.closePath(); };
       const fillArea = (a, paint) => { ctx.beginPath(); for (const r of a.rings) ring(r); ctx.fillStyle = paint; ctx.fill(); };
       for (const a of g.areas) if (a.kind === 'use') fillArea(a, plan.fillOf(a.row));
@@ -243,7 +257,7 @@
      * The map's declaration bottom left in the frame: the base map with its sources and dates, the coordinate and height systems,
      * and *Grundkartans beteckningar* when there is a base map.
      */
-    function drawDeclaration(ctx, frame, info, grid, ground) {
+    function drawDeclaration(ctx, frame, info, grid, ground, backdrop) {
       const w = 72; const lh = SIZE.body * PT * 1.35; const indent = 10;
       const rows = [];
       const add = (text, bold = false, left = 0, swatch = null) => wrap(text, SIZE.body, w - 4 - left, bold).forEach((l, i) => rows.push({ text: l, bold, left, swatch: i ? null : swatch, h: lh }));
@@ -252,6 +266,12 @@
       for (const d of ground) { const about = [d.source, d.date].filter(Boolean).join(', '); add(d.name + (about ? ` (${about})` : '')); }
       add(t('plan.sheet.crs', { crs: geo.crsLabel(grid) || 'EPSG:' + grid }));
       add(t('plan.sheet.heights', { h: geo.heightLabel(info.hojdsystem) || 'RH 2000' }));
+      // A background picture is no base map (HMK): it is named as such, with its sources.
+      if (backdrop && backdrop.about && backdrop.about.length) {
+        rows.push({ h: 1.5 });
+        add(t('plan.sheet.backdrop'), true);
+        for (const line of backdrop.about) add(String(line));
+      }
       const keys = groundKeys(ground);
       if (keys.length) {
         rows.push({ h: 1.5 });

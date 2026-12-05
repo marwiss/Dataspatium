@@ -349,6 +349,7 @@
       'src/viz/plan-labels.js',
       'src/viz/ol-plan.js',
       'src/viz/plan-sheet.js',
+      'src/viz/plan-backdrop.js',
       'src/io/importers/sqlite.js',
       'src/io/importers/detaljplan.js',
       'src/data/plan-delivery.js',

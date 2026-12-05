@@ -4060,6 +4060,7 @@
     'plan.sheet.page': 'PLANKARTA {n}({of})',
     'plan.sheet.scale': 'Skala 1:{scale} ({paper})',
     'plan.sheet.base': 'Uppgifter om grundkartan',
+    'plan.sheet.backdrop': 'Bakgrundsbild (inte grundkarta)',
     'plan.sheet.base.none': 'Ingen grundkarta. Kartan visar planens gränser och bestämmelser.',
     'plan.sheet.base.legend': 'Grundkartans beteckningar',
     'plan.sheet.crs': 'Koordinatsystem: {crs}',

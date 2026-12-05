@@ -287,7 +287,20 @@
       const ground = overlays ? await overlays.groundOf(id).catch((err) => { D.log('export', err); return []; }) : [];
       const pick = {};
       for (const k of ['paper', 'scale', 'status', 'date']) if (options[k]) pick[k] = options[k];
-      return D.require('viz/plan-sheet').ofDataset(meta, await planRows(id), Object.assign(pick, { ground }));
+      const sheets = D.require('viz/plan-sheet');
+      const rows = await planRows(id);
+      const sheet = await sheets.ofDataset(meta, rows, Object.assign({}, pick, { ground }));
+      // The rasters shown over the plan become the background picture: made for the frame the sheet got, then drawn on the same
+      // paper and scale (PLAN 26 e).
+      const back = overlays && overlays.backgroundOf ? await overlays.backgroundOf(id).catch((err) => { D.log('export', err); return []; }) : [];
+      if (!back.length) return sheet;
+      const maker = D.require('viz/plan-backdrop');
+      const owner = back.flatMap((b, i) => b.files.map(() => i));
+      const picture = await maker.make(sheet.view, back.flatMap((b) => b.files)).catch((err) => { D.log('export', err); return null; });
+      if (!picture) return sheet;
+      // Only the datasets whose pictures reach the frame are named.
+      const named = back.filter((b, i) => picture.used.some((u) => owner[u] === i));
+      return sheets.ofDataset(meta, rows, Object.assign({}, pick, { ground, paper: sheet.paper, scale: sheet.scale, backdrop: { href: picture.href, about: maker.aboutOf(named) } }));
     }
 
     // ---- models -----------------------------------------------------------------------------------------------------------

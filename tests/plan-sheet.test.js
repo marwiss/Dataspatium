@@ -208,6 +208,38 @@
     }
   }, 30000);
 
+  test('plan sheet: a raster shown over the plan is its background picture, grey and pale, named as no base map (PLAN 26 e)', async (assert) => {
+    const datasets = D.require('data/datasets'); const overlays = D.require('ui/viz/map-overlays'); const kinds = D.require('io/export-kinds');
+    const fx = D.require('tests/fixtures/geotiff');
+    const area = JSON.stringify({ type: 'Polygon', coordinates: [[[15, 60], [15.002, 60], [15.002, 60.001], [15, 60.001], [15, 60]]] });
+    const columns = ['objektid', 'objekttyp', 'beteckning', 'formulering', 'farg', 'geometri'].map((name) => ({ name, type: 'text' }));
+    const plan = await datasets.create({ name: 'Provplan med bakgrund', kind: 'plan', columns, rows: [['o1', 'anvandning', 'B', 'Bostäder', 'brun', area]] });
+    const photo = await fx.rasterDataset({ name: 'Provbakgrund', files: [{ name: 'svart.tif', bounds: [[60.003, 14.99], [59.998, 15.01]], color: '#000000' }], attribution: 'Provfoto', license: { name: 'CC0' } });
+    const far = await fx.rasterDataset({ name: 'Långt borta', files: [{ name: 'annan.tif', bounds: [[59.33, 18.05], [59.32, 18.07]], color: '#000000' }] });
+    try {
+      await overlays.remember(plan.id, [photo.id, far.id]);
+      const svg = await (await kinds.make(plan.id, 'plan-sheet-svg', {})).text();
+      const m = /<image [^>]*href="(data:image\/png;base64,[^"]+)"/.exec(svg);
+      assert.ok(m && /<g clip-path="url\(#[^)]+\)"><image /.test(svg), 'the picture first in the map\'s frame, under the plan');
+      assert.ok(svg.includes(t('plan.sheet.backdrop')) && svg.includes('Provbakgrund, Provfoto, CC0') && !svg.includes('Långt borta'), 'named as no base map with its source; one off the sheet is not named');
+      const img = new Image(); img.src = m[1]; await img.decode();
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      const ctx = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d')); ctx.drawImage(img, 0, 0);
+      const [r, g, b, a] = ctx.getImageData(Math.floor(img.width / 2), Math.floor(img.height / 2), 1, 1).data;
+      assert.ok(r === g && g === b && r > 150 && r < 185 && a === 255, `black became a light grey: ${r} ${g} ${b} ${a}`);
+      const pdf = new TextDecoder('latin1').decode(new Uint8Array(await (await kinds.make(plan.id, 'plan-sheet', {})).arrayBuffer()));
+      assert.ok(pdf.startsWith('%PDF') && /\/Subtype \/Image/.test(pdf), 'the PDF holds the picture');
+      await overlays.remember(plan.id, []);
+      assert.ok(!(await (await kinds.make(plan.id, 'plan-sheet-svg', {})).text()).includes('<image'), 'none when no raster is shown');
+      const ps = D.require('viz/plan-sheet');
+      const odd = ps.build(Object.assign({ entryOf, backdrop: { href: 'javascript:alert(1)', about: ['Fel'] } }, fixture())).pages[0];
+      assert.ok(!odd.includes('<image') && !odd.includes(t('plan.sheet.backdrop')), 'only a PNG data URL is taken');
+    } finally {
+      await overlays.remember(plan.id, []);
+      for (const d of [plan, photo, far]) await datasets.remove(d.id).catch(() => {});
+    }
+  }, 60000);
+
   test('plan sheet: the PDF is true to scale and embeds the plan map\'s typeface', async (assert) => {
     const ps = D.require('viz/plan-sheet');
     const sheet = ps.build(Object.assign({ entryOf }, fixture()));

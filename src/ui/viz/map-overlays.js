@@ -22,7 +22,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/viz/map-overlays', ['ui/base', 'ui/basic', 'data/datasets', 'data/geo', 'data/kinds', 'viz/leaflet', 'viz/ol', 'viz/theme', 'ui/viz/layer-list', 'ui/bearbeta/plan-layers', 'ui/bearbeta/layers-view', 'platform/storage/idb', 'platform/tier'], (base, basic, datasets, geo, kinds, leaflet, olMod, theme, layerList, planLayers, layersView, idb, tier) => {
+  D.define('ui/viz/map-overlays', ['ui/base', 'ui/basic', 'data/datasets', 'data/geo', 'data/kinds', 'viz/leaflet', 'viz/ol', 'viz/theme', 'ui/viz/layer-list', 'ui/bearbeta/plan-layers', 'ui/bearbeta/layers-view', 'platform/storage/idb', 'platform/tier', 'data/dataset-files'], (base, basic, datasets, geo, kinds, leaflet, olMod, theme, layerList, planLayers, layersView, idb, tier, dsFiles) => {
     const { h, t, i18n } = base;
     const SETTING = 'maps.overlays';
     /** The maps whose choices the setting keeps, the latest first. */
@@ -266,6 +266,38 @@
           return { label: String(l.label || meta.name || ''), kind: /** @type {'building'|'property'|'other'} */ (BUILDING.test(name) ? 'building' : PROPERTY.test(name) ? 'property' : 'other'), mark: String(l.mark || ''), features };
         }).filter((l) => l.features.length);
         if (layers.length) out.push({ id, name: String(meta.name || ''), source: String(src.connectorName || src.name || src.url || ''), date: String(src.fetchedAt || meta.updatedAt || '').slice(0, 10), layers });
+      }
+      return out;
+    }
+    /**
+     * The rasters shown over a map, as a sheet's background picture (viz/plan-backdrop, PLAN 26 e): per dataset its name, attribution,
+     * licence and date and the previews (Web Mercator) of its placed files that its table still lists, in the order they are shown.
+     * None below BIM och GIS (platform/tier). Asks nothing and fetches nothing: the pictures are the datasets' own.
+     * @param {string} mapId the plan's dataset
+     * @returns {Promise<Array<{id: string, name: string, attribution: string, license: string, date: string, files: Array<{blob: Blob, bounds: number[][]}>}>>}
+     */
+    async function backgroundOf(mapId) {
+      const out = [];
+      if (!tier.shows('kind:raster')) return out;
+      for (const id of await recall(mapId)) {
+        let meta = null;
+        try { meta = await datasets.get(id); } catch (err) { D.log('overlays', err); }
+        if (!meta || kinds.of(meta).mapLayer !== 'raster' || !meta.raster || typeof meta.raster !== 'object') continue;
+        const raster = meta.raster;
+        const names = await dsFiles.listed(id).catch(() => null);
+        const files = [];
+        for (const f of Array.isArray(raster.files) ? raster.files : []) {
+          if (!f || (names && !names.has(String(f.name)))) continue;
+          const bounds = f.preview && Array.isArray(f.preview.bounds) && f.preview.bounds.length === 2 ? f.preview.bounds : null;
+          if (!bounds) continue;
+          const got = await dsFiles.read(id, f.name, 'preview').catch(() => null);
+          if (got) files.push({ blob: new Blob([got.bytes], { type: got.type }), bounds });
+        }
+        const src = meta.source || {};
+        if (files.length) {
+          out.push({ id, name: String(meta.name || ''), attribution: String(raster.attribution || ''), license: String((raster.license && raster.license.name) || ''),
+            date: String(src.fetchedAt || meta.updatedAt || '').slice(0, 10), files });
+        }
       }
       return out;
     }
@@ -732,6 +764,6 @@
       };
     }
 
-    return { SETTING, MAX, MAX_SHOWN, create, candidate, recall, remember, reset, trim, groundOf };
+    return { SETTING, MAX, MAX_SHOWN, create, candidate, recall, remember, reset, trim, groundOf, backgroundOf };
   });
 })();

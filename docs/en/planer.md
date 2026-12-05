@@ -203,6 +203,10 @@ BFS 2020:6, Lantmäteriet's HMK and the municipalities' plan maps):
   as HMK has it: buildings and property division dark grey, the rest lighter, with property designations where the dataset has
   them. A layer's name tells its kind (building, property). Plans and raster maps do not become base map. With nothing shown over
   the plan the box says that the map has no base map.
+- **The background picture** is the raster maps shown over the plan, for example an orthophoto or a scanned map. It lies under
+  everything else, in grey and so pale that the plan reads above it, and the box in the lower left corner calls it *Background
+  picture (not a base map)* with its dataset, attribution, licence and date, since a picture is no base map. Only pictures the
+  datasets hold are used; background maps from a service are not drawn on the sheet.
 - **PLANBESTÄMMELSER** (the plan provisions) stand on the right, with the same content and order as the section *Plan provisions*
   in the inspector: the opening sentences, the boundary lines, the uses of public places, blocks and water with coloured boxes, the
   property provisions under their categories in alphabetical order, the administrative provisions and the implementation period.
