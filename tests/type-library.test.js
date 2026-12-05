@@ -193,7 +193,9 @@
     const cs = writeTools.create(own);
     assert.ok(writeTools.call(cs, 'append_type', { library: lib, type: 'YV-02' }).ok);
     const res = await ifcOps.previewChangeset(own, writeTools.toWheel(cs));
-    assert.equal(res.report.errors, 0, 'no errors: ' + JSON.stringify(res.report.findings));
+    // The shared fixture's wall type has IFC4's deprecated STANDARD (IFC102), here and lifted below; the change sets add no other error.
+    const errorsOf = (report) => (report.findings || []).filter((f) => f.level === 'error' && !(f.rule === 'IFC102' && /STANDARD/.test(String(f.message))));
+    assert.equal(errorsOf(res.report).length, 0, 'no errors: ' + JSON.stringify(errorsOf(res.report)));
     const text = new TextDecoder().decode(res.bytes);
     assert.ok(new RegExp(`IFCWALLTYPE\\('${WALL}'`).test(text), 'the type with the library\'s GlobalId');
     assert.ok(/IFCLIBRARYREFERENCE\(/.test(text) && /IFCRELASSOCIATESLIBRARY\(/.test(text) && text.includes('Organisationens typer') && text.includes(WALL), 'its origin: the library\'s reference to it by name and GlobalId');
@@ -207,11 +209,18 @@
     const lift = writeTools.create(lib);
     assert.ok(writeTools.call(lift, 'lift_type', { library: own, type: mine.guid }).ok);
     const lifted = await ifcOps.previewChangeset(lib, writeTools.toWheel(lift));
-    assert.equal(lifted.report.errors, 0, 'no errors: ' + JSON.stringify(lifted.report.findings));
+    assert.equal(errorsOf(lifted.report).length, 0, 'no errors: ' + JSON.stringify(errorsOf(lifted.report)));
     const after = await D.require('data/ifc-step').types(lifted.bytes);
     const got = after.types.find((x) => x.guid === mine.guid);
     assert.ok(got && got.origin === null, 'the type in the library with its GlobalId and no origin');
-    assert.equal((new TextDecoder().decode(lifted.bytes).match(/IFCRELDECLARES\(/g) || []).length, 3, 'declared to the library by a relation of its own');
+    // Declared to the library's IfcProjectLibrary (IfcOpenShell adds it to the relation the library already has).
+    const step = new TextDecoder().decode(lifted.bytes);
+    const libId = (step.match(/#(\d+)=IFCPROJECTLIBRARY\(/) || [])[1];
+    const lines = step.split(/\r?\n/);
+    const typeLine = lines.find((l) => /^#\d+=IFC\w+TYPE\(/.test(l) && l.includes(`('${mine.guid}'`)) || '';
+    const typeId = (typeLine.match(/^#(\d+)=/) || [])[1];
+    const declares = lines.filter((l) => /=IFCRELDECLARES\(/.test(l) && l.includes(`,#${libId},(`));
+    assert.ok(libId && typeId && declares.some((l) => /,\(([^)]*)\)\);$/.exec(l)[1].split(',').includes('#' + typeId)), 'declared to the library: ' + declares.join(' | '));
     return 'ok';
   }, 900000);
 
