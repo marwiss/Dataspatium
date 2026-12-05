@@ -795,6 +795,17 @@ varje objekt ligger på sina koordinater. Bakgrunden kan då komma från en WMS-
 lagret saknar systemet). OpenStreetMap finns bara som webbkarta. Bakgrunden hämtas efter samtycke, som andra
 bakgrundskartor, och *Spara som kartvy* sparar en webbkarta.
 
+En detaljplan som visas första gången i Bearbeta ritas som på plankartan: i planens eget system med norr uppåt, och med
+planen och 30 % av omgivningen i bild, som på kartbladet. Bakgrundskartan är den du senast valde för samma system, i grått
+och dämpad så att planens färger syns, när den kan ritas utan att appen frågar; annars ritas planen utan bakgrund. *Visa
+bakgrundskarta* i verktygsraden lägger till den du senast valde för systemet, eller OpenStreetMap på en webbkarta, och
+frågar om samtycke när den hämtas; finns ingen öppnas valet av bakgrundskarta i vänsterpanelen. En bakgrundskarta som du
+själv väljer där visas i sina egna färger. Det du valt sparas per plan och gäller när du kommer tillbaka.
+
+Anger planen inget koordinatsystem antar appen ett: kommunens zon går inte att veta, så det blir landets system (SWEREF 99
+TM i Sverige). Appen varnar för det, och i vänsterpanelen väljer du ett annat under *Planens koordinatsystem (antaget)*. Valet
+sparas med planen och används också när plankartan exporteras.
+
 En plan i ett koordinatsystem som appen inte kan räkna om läses med alla sina objekt, men objekten ritas inte, eftersom
 de skulle hamna fel: Inhämta och inspektören säger vilket system filen anger, och objekten listas under *objekt utan läge
 i kartan*. Vilka system appen räknar om står i [kartor.md](kartor.md#koordinatsystem).

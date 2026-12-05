@@ -49,6 +49,8 @@
   --dm-plan-paper: #ffffff;
   /* A street map under a plan: as it is, and darkened in the dark theme so that the plan's white lines and text show on it. */
   --dm-plan-map-filter: none;
+  /* A background map chosen for the person, toned down in grey under a detailed plan as on the plan sheet (F512 a). */
+  --dm-plan-map-tone: grayscale(1) opacity(0.5);
   --dm-n-50: #f7f8fa;
   --dm-n-100: #eef0f3;
   --dm-n-200: #e1e4e9;

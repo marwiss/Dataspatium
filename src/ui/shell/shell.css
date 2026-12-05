@@ -673,6 +673,8 @@ body.dm-presenting { overflow: hidden; }
 .dm-plan-provision-text { min-width: 0; overflow-wrap: anywhere; }
 .dm-plan-swatch { display: block; background: var(--dm-plan-paper); }
 .dm-ol[data-plan-street-map] .dm-ol-basemap { filter: var(--dm-plan-map-filter); }
+.dm-ol[data-plan-basemap-tone] .dm-ol-basemap { filter: var(--dm-plan-map-tone); }
+.dm-ol[data-plan-street-map][data-plan-basemap-tone] .dm-ol-basemap { filter: var(--dm-plan-map-filter) var(--dm-plan-map-tone); }
 @media (max-width: 1099px) { .dm-plan-provision { min-height: 44px; } }
 /* A comprehensive plan's legend (ui/bearbeta/op-legend) and its ställningstaganden under their themes beside the map (B-95): the
    swatches are the map's own symbols on paper. */

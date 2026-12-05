@@ -38,7 +38,8 @@
      * @param {{crs: number, rows: any[], slag: string, layers: any[], symbols: Map<string, any>, hidden: Set<string>,
      *   entryOf?: (row: any) => any, basemap?: any, tileFactory?: Function, labels?: boolean, labelText?: (row: any) => string,
      *   onPick?: (rows: any[], opts: {toggle?: boolean}) => void, onBox?: (rows: any[], add: boolean) => void, boxMode?: () => boolean,
-     *   onMoved?: () => void, onFit?: () => void, hiddenCats?: Iterable<string>}} o `hiddenCats` a comprehensive plan's categories hidden
+     *   onMoved?: () => void, onFit?: () => void, hiddenCats?: Iterable<string>, basemapTone?: boolean, room?: number}} o `basemapTone` the
+     *   background map toned down in grey (F512 a); `room` the first view's surroundings, times the plan's size (F514 a); `hiddenCats` a comprehensive plan's categories hidden
      *   (the legend's eyes); `onPick` gets `tap` for a click and `toggle` for Shift, Ctrl or a long press `onFit` is what the fit button and the view bar do (the plan view's fit, with
      *   the other datasets over the plan)
      */
@@ -203,6 +204,8 @@
         if (basemapLayer) { basemapLayer.setZIndex(0); map.getLayers().insertAt(0, basemapLayer); state.basemapShown = true; }
         // A street map turns dark with the theme (B-118, --dm-plan-map-filter); an orthophoto or a WMS keeps its own look.
         el.toggleAttribute('data-plan-street-map', !!basemapLayer && o.basemap.basemap === 'osm');
+        // A background map chosen for the person is toned down in grey under the plan, as on the plan sheet (F512 a).
+        el.toggleAttribute('data-plan-basemap-tone', !!basemapLayer && !!o.basemapTone);
       }
 
       // ---- boundaries and designations ---------------------------------------------------------------------------
@@ -394,11 +397,15 @@
         for (const f of areaSource.getFeatures()) if (!onlyShown || shown(f)) { const g = f.getGeometry(); if (g) ol.extent.extend(e, g.getExtent()); }
         return ol.extent.isEmpty(e) ? null : e;
       }
-      /** Fit the view to the plan (what shows, and any extent given). @param {number[]|null} [extra] */
-      function fit(extra) {
+      /**
+       * Fit the view to the plan (what shows, and any extent given), with `room` times its width and height around its centre
+       * (1.3 as the plan sheet's surroundings, F514 a). @param {number[]|null} [extra] @param {number} [room]
+       */
+      function fit(extra, room) {
         let e = extentOf(true) || extentOf(false);
         if (extra) e = e ? ol.extent.extend(ol.extent.clone(e), extra) : extra;
         if (!e || !map.getSize()) return;
+        if (room > 1) { const dx = (ol.extent.getWidth(e) * (room - 1)) / 2; const dy = (ol.extent.getHeight(e) * (room - 1)) / 2; e = [e[0] - dx, e[1] - dy, e[2] + dx, e[3] + dy]; }
         view.fit(e, { padding: [24, 24, 24, 24], minResolution: FIT_RESOLUTION, duration: 0 });
       }
       function setHidden(hidden) { state.hidden = new Set(hidden || []); areaLayer.changed(); rebuild(); refreshLabels(); }
@@ -500,8 +507,14 @@
       const ready = new Promise((resolve) => { let done = false; const finish = () => { if (!done) { done = true; resolve(); } }; map.once('rendercomplete', finish); setTimeout(finish, 3000); });
       // Fitted once the map has a size; the designations are placed after the first drawing too, since moveend can come first (LD-104).
       // A plan without objects yet (a new detailed plan) opens over Sweden, ready to be drawn.
-      if (!extentOf(false)) { view.setCenter(toMap([15, 62])); view.setResolution(2000); } else if (map.getSize() && map.getSize()[0]) fit(); else map.once('change:size', () => fit());
-      ready.then(() => refreshLabels());
+      // While the page settles around the map (a bar or a panel drawn after it), the first view is fitted again to the new size, as
+      // long as nothing else has moved the map since, so that the plan keeps its surroundings (F514 a).
+      let first = null;
+      const firstFit = () => { fit(null, o.room); const c = view.getCenter(); first = c ? [c[0], c[1], view.getResolution()] : null; };
+      const settle = () => { const c = view.getCenter(); if (first && c && c[0] === first[0] && c[1] === first[1] && view.getResolution() === first[2]) firstFit(); };
+      if (!extentOf(false)) { view.setCenter(toMap([15, 62])); view.setResolution(2000); } else if (map.getSize() && map.getSize()[0]) firstFit(); else map.once('change:size', firstFit);
+      map.on('change:size', settle);
+      ready.then(() => { refreshLabels(); setTimeout(() => map.un('change:size', settle), 1000); });
       const handle = {
         ol, map, view, el, proj, code, crs: code, info, state, areaSource, featureByRow, adapter, ready,
         get lineTypes() { return state.lineTypes; },

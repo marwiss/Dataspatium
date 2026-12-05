@@ -287,6 +287,10 @@
       const ground = overlays ? await overlays.groundOf(id).catch((err) => { D.log('export', err); return []; }) : [];
       const pick = {};
       for (const k of ['paper', 'scale', 'status', 'date']) if (options[k]) pick[k] = options[k];
+      // A plan that names no grid is drawn in the one chosen for it in Bearbeta (F513 a), else the one viz/plan-sheet assumes.
+      const memory = D.has('ui/viz/basemap-memory') ? D.require('ui/viz/basemap-memory') : null;
+      const kept = memory && !D.require('data/geo').crsCode((meta.plan || {}).crs) ? await memory.recall('plan', id).catch(() => null) : null;
+      if (kept && Number(kept.grid) > 0) pick.crs = Number(kept.grid);
       const sheets = D.require('viz/plan-sheet');
       const rows = await planRows(id);
       const sheet = await sheets.ofDataset(meta, rows, Object.assign({}, pick, { ground }));

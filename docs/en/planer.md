@@ -807,6 +807,18 @@ every object lies at its coordinates. The background can then come from a WMS se
 when the layer lacks the system). OpenStreetMap exists as a web map only. The background is fetched after consent, like
 other background maps, and *Save as map view* saves a web map.
 
+A detailed plan shown the first time in Bearbeta is drawn as on the plan sheet: in the plan's own system with north up,
+with the plan and 30 % of its surroundings in view. The background map is the one you chose last for the same system, in
+grey and toned down so that the plan's colours show, when it can be drawn without the app asking; otherwise the plan is
+drawn without a background. *Show background map* in the toolbar adds the one you chose last for the system, or
+OpenStreetMap on a web map, and asks for consent when it is fetched; when there is none, the choice of background map opens
+in the left panel. A background map you choose there yourself is shown in its own colours. What you chose is kept per
+plan and applies when you come back.
+
+When the plan names no coordinate system the app assumes one: the municipality's zone cannot be known, so it is the
+country's system (SWEREF 99 TM in Sweden). The app warns about it, and in the left panel you choose another under *The
+plan's coordinate system (assumed)*. The choice is kept with the plan and is also used when the plan sheet is exported.
+
 A plan in a coordinate system the app cannot convert is read with all its objects, but the objects are not drawn, since
 they would land in the wrong place: Import and the inspector say which system the file names, and the objects are listed
 under *objects without a place on the map*. Which systems the app converts is listed in [kartor.md](kartor.md#coordinate-systems).

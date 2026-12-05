@@ -40,10 +40,14 @@
      *   are fetched); overlays the other datasets of Bearbeta's list drawn over the plan (ui/viz/map-overlays: attach, bounds,
      *   block, clear, detach); onLeft asks the mode to draw the left panel again (its background map)
      */
+    /** The grids a plan that names none may be given (F513 a): SWEREF 99 TM and its local zones, and the Nordic countries' own. */
+    const GRIDS = [3006, 3007, 3008, 3009, 3010, 3011, 3012, 3013, 3014, 3015, 3016, 3017, 3018, 25832, 25833, 3067, 3057];
+    /** The surroundings of a detailed plan's first view: the plan sheet's (viz/plan-sheet ROOM, F514 a). */
+    const sheetRoom = () => (D.has('viz/plan-sheet') ? D.require('viz/plan-sheet').ROOM : 1.3);
     function create(ctx, options) {
       const { ui, shell, store } = ctx;
       // `selected` is the area chosen last, `picked` every area chosen (Shift-click, a rectangle), `boxMode` true after Markera med rektangel.
-      const s = { id: null, view: 'map', viewBox: /** @type {number[]|null} */ (null), basemap: 'none', wms: null, tiles: null, projection: 'web', labels: true, hidden: new Set(), selected: null, picked: [], boxMode: false, many: false, hiddenCats: /** @type {Set<string>} */ (new Set()), rows: [], byId: new Map(), info: null, slag: 'detaljplan', updatedAt: null, layers: [], marked: [],
+      const s = { id: null, view: 'map', viewBox: /** @type {number[]|null} */ (null), basemap: 'none', wms: null, tiles: null, projection: 'web', tone: false, grid: /** @type {number|null} */ (null), labels: true, hidden: new Set(), selected: null, picked: [], boxMode: false, many: false, hiddenCats: /** @type {Set<string>} */ (new Set()), rows: [], byId: new Map(), info: null, slag: 'detaljplan', updatedAt: null, layers: [], marked: [],
         /** The catalogue's entries by UUID (their symbols: prickmark, utfart …), and the boundaries the map drew with every layer shown. */
         entries: /** @type {Map<string, any>|null} */ (null), lineTypes: /** @type {string[]|null} */ (null) };
       let ds = null; let slots = null; let mapEl = null; let handle = null; let seq = 0;
@@ -96,7 +100,7 @@
       /** A background map remembered for the plan, checked against the choices once they are known. */
       let restored = false;
       /** The plan's background map, its WMS or tiles and the map's grid, remembered for the plan when the person changes them. */
-      const keep = () => memory.remember('plan', s.id, { basemap: s.basemap, projection: s.projection, wms: s.basemap === 'wms' ? s.wms : null, tiles: s.basemap === 'tiles' ? s.tiles : null });
+      const keep = () => memory.remember('plan', s.id, { basemap: s.basemap, projection: s.projection, wms: s.basemap === 'wms' ? s.wms : null, tiles: s.basemap === 'tiles' ? s.tiles : null, tone: s.tone, grid: s.grid, mapGrid: s.projection === 'plan' ? planGrid() : 3857 });
       async function loadOrtho(hd, load) {
         const status = await basemapChoice.drawView(hd, { load, redraw: () => { orthoLoad = true; draw(); } });
         if (status === 'idle') ui.toast.show(t('ortho.se.idle'), { kind: 'info', timeout: 9000 });
@@ -110,7 +114,7 @@
         s.info = dataset.plan || {};
         s.slag = s.info.slag === 'oversiktsplan' ? 'oversiktsplan' : 'detaljplan';
         if (s.id !== dataset.id) {
-          s.id = dataset.id; s.view = 'map'; s.viewBox = null; s.selected = null; s.picked = []; s.boxMode = false; s.many = false; s.hiddenCats = new Set(); s.hidden = new Set(); s.basemap = 'none'; restored = false;
+          s.id = dataset.id; s.view = 'map'; s.viewBox = null; s.selected = null; s.picked = []; s.boxMode = false; s.many = false; s.hiddenCats = new Set(); s.hidden = new Set(); s.basemap = 'none'; s.tone = false; s.grid = null; restored = false;
           if (ai) { ai.destroy(); ai = null; }
           // Another plan starts with the background map and grid it had last (ui/viz/basemap-memory asks nothing); a plan
           // without one keeps the grid shown, as before.
@@ -120,6 +124,17 @@
             if (kept.projection === 'web' || kept.projection === 'plan') s.projection = kept.projection;
             if (kept.wms && typeof kept.wms === 'object') s.wms = kept.wms;
             if (kept.tiles && typeof kept.tiles === 'object') s.tiles = kept.tiles;
+            s.tone = !!kept.tone;
+            if (Number(kept.grid) > 0 && geo.proj4Def(Number(kept.grid))) s.grid = Number(kept.grid);
+          }
+          // A detailed plan seen the first time is shown as on its plan sheet: in its own grid with north up (F513 a), and with the
+          // background map last chosen for that grid toned down in grey, when it can be drawn without asking (F512 a).
+          if (!kept && s.slag === 'detaljplan' && s.id === dataset.id) {
+            s.projection = 'plan';
+            if (!ownGrid()) ui.toast.show(t('plan.crs.assumed', { crs: geo.crsText(planGrid()) }), { kind: 'warn', timeout: 12000 });
+            const grid = planGrid();
+            const last = tier.shows('map.basemap') ? await memory.latest('plan', (c) => c.projection === 'plan' && Number(c.mapGrid) === grid) : null;
+            if (last && s.id === dataset.id) { s.basemap = last.basemap; if (last.wms) s.wms = last.wms; if (last.tiles) s.tiles = last.tiles; s.tone = true; restored = true; }
           }
           // The layers the person hid on this plan's map before (ui/viz/layer-list); all show the first time.
           const hidden = await layerList.recall(dataset.id);
@@ -142,9 +157,12 @@
       }
       /** The grid the plan map can be drawn in: the plan's own system when the app reads it, else the country's usual one. */
       function planGrid() {
+        return ownGrid() || s.grid || { DK: 25832, NO: 25833, FI: 3067, IS: 3057 }[(s.info || {}).land] || 3006;
+      }
+      /** The grid the plan names, when the app reads it; else null, and the grid is assumed (F513 a). */
+      function ownGrid() {
         const own = geo.crsCode((s.info || {}).crs);
-        if (own && geo.proj4Def(own)) return own;
-        return { DK: 25832, NO: 25833, FI: 3067, IS: 3057 }[(s.info || {}).land] || 3006;
+        return own && geo.proj4Def(own) ? own : null;
       }
       const labelText = (row) => (s.slag === 'oversiktsplan' ? (row.tema === 'markochvattenanvandning' ? row.innehallstyp : row.namn) : row.beteckning);
 
@@ -199,6 +217,7 @@
         fillEdit();
         return h('div', { class: 'dm-toolbar dm-plan-actions' },
           viewSwitch(),
+          showBasemapButton(),
           tier.shows('chart:map') ? ui.button({ label: t('map.save.chart'), icon: 'save', size: 'sm', title: t('plan.save.chart.hint'), onClick: saveChart }) : null,
           s.slag === 'detaljplan' ? ui.button({ label: t('plan.provisions'), icon: 'list', size: 'sm', title: t('plan.provisions.hint'), 'data-plan-provisions-show': '', onClick: showProvisions }) : null,
           ...editor.buttons(),
@@ -206,6 +225,33 @@
           editSlot,
           options.tabs ? null : ui.button({ label: t('bearbeta.view.table'), icon: 'table', size: 'sm', title: t('bearbeta.view.table.hint'), onClick: options.onTable }),
           aiShown() ? ui.button({ label: t('plan.ai.button'), icon: 'cpu', size: 'sm', title: t('plan.ai.button.hint'), pressed: ai ? 'true' : 'false', 'data-plan-ai-toggle': '', onClick: () => { if (ai) { ai.destroy(); ai = null; renderInspector(); syncAi(); } else openAi({}); } }) : null);
+      }
+      /**
+       * *Visa bakgrundskarta* while a detailed plan's map has none (F512 a): the background map last chosen for the map's grid,
+       * else OpenStreetMap in Web Mercator, toned down, asked for when it is drawn; where there is neither, the choice in the
+       * left panel. Null in 3D, without background maps in the tier, or when one is shown.
+       */
+      function showBasemapButton() {
+        if (s.slag !== 'detaljplan' || s.view !== 'map' || s.basemap !== 'none' || !tier.shows('map.basemap')) return null;
+        return ui.button({ label: t('plan.basemap.show'), icon: 'map', size: 'sm', title: t('plan.basemap.show.hint'), 'data-plan-basemap-show': '', onClick: async () => {
+          const grid = s.projection === 'plan' ? planGrid() : 3857;
+          const last = await memory.latest('plan', (c) => Number(c.mapGrid) === grid && (c.projection === 'plan') === (s.projection === 'plan'));
+          const pick = last ? last.basemap : s.projection === 'web' ? 'osm' : null;
+          if (!pick) {
+            const sel = /** @type {any} */ (leftEl.querySelector('[data-plan-basemap]'));
+            const fold = /** @type {any} */ (leftEl.querySelector('details'));
+            if (fold) fold.open = true;
+            if (sel) sel.focus();
+            ui.toast.show(t('plan.basemap.choose', { crs: geo.crsText(grid) }), { kind: 'info', timeout: 9000 });
+            return;
+          }
+          if (!(await basemapChoice.ensure(pick))) return;
+          if (last && last.wms) s.wms = last.wms;
+          if (last && last.tiles) s.tiles = last.tiles;
+          s.basemap = pick; s.tone = true;
+          keep();
+          if (ds && slots) render(ds, slots);
+        } });
       }
       /**
        * The switch Karta / 3D (F148): a detailed plan's map or its volumes in 3D; 3D waits while the plan is edited. A comprehensive
@@ -282,6 +328,7 @@
             s.tiles = picked;
           }
           s.basemap = basemapSel.value;
+          s.tone = false;
           keep();
           orthoLoad = basemapChoice.isView(s.basemap);
           render(dataset, target);
@@ -292,8 +339,17 @@
         const tilesEdit = s.basemap === 'tiles' ? ui.button({ label: t('map.tiles.edit'), icon: 'pencil', size: 'sm', title: t('map.tiles.edit.hint'), 'data-plan-tiles-edit': '', onClick: async () => { const picked = await tilesDialog.open(s.tiles); if (picked) { s.tiles = picked; keep(); draw(); } } }) : null;
         // The background maps from services belong to the tier BIM och GIS (platform/tier); the plan itself stays in Dokument.
         const services = tier.shows('map.basemap');
+        // A plan that names no grid: the one assumed, said so, and the person's choice of another (F513 a).
+        let gridPart = null;
+        if (!ownGrid() && s.slag === 'detaljplan') {
+          const gridSel = /** @type {any} */ (h('dm-select', { label: t('plan.crs.choose'), 'data-plan-grid': '' }));
+          gridSel.options = GRIDS.filter((c) => geo.proj4Def(c)).map((c) => ({ value: String(c), label: geo.crsText(c) }));
+          gridSel.value = String(grid);
+          gridSel.addEventListener('change', () => { s.grid = Number(gridSel.value); keep(); render(dataset, target); });
+          gridPart = h('div', { class: 'dm-stack-sm' }, h('p', { class: 'dm-help dm-warn', 'data-plan-crs-assumed': '', text: t('plan.crs.assumed', { crs: geo.crsText(grid) }) }), gridSel);
+        }
         replace(leftEl, collapsible.create({ heading: t('map.basemap'), memory: 'plan.panel', fold: 'basemap', attrs: { 'data-plan-basemap-layer': '' } },
-          projectionSel, services ? basemapSel : null, services ? h('div', { class: 'dm-row-wrap' }, wmsEdit, tilesEdit, orthoBtn) : null));
+          gridPart, projectionSel, services ? basemapSel : null, services ? h('div', { class: 'dm-row-wrap' }, wmsEdit, tilesEdit, orthoBtn) : null));
       }
       /** The background map's part of the left panel, for the mode to put under its list (F144 a). */
       const leftPanel = () => leftEl;
@@ -313,7 +369,7 @@
           const def = { basemap: s.basemap, wms: s.wms || undefined, tiles: s.tiles || undefined, custom: { url: '', attribution: '' } };
           const hd = await olPlan.create(mapEl, {
             crs: s.projection === 'plan' ? planGrid() : 3857, rows: s.rows, slag: s.slag, layers: s.layers, symbols, hidden: s.hidden, entryOf,
-            basemap: tier.shows('map.basemap') ? def : null, tileFactory: options.tileFactory, labels: s.labels, labelText,
+            basemap: tier.shows('map.basemap') ? def : null, basemapTone: s.tone, room: s.slag === 'detaljplan' ? sheetRoom() : 1, tileFactory: options.tileFactory, labels: s.labels, labelText,
             onPick: (rows, opts) => mapPick(rows, opts), onBox: (rows, add) => { setBoxMode(false); pick(rows, { add }); }, boxMode: () => s.boxMode, onFit: fit, hiddenCats: s.hiddenCats,
           });
           if (my !== seq) { hd.finalize(); return; }

@@ -99,6 +99,21 @@
     }
 
     /**
+     * The latest choice in a view, of any dataset, with a background map that `fits` (such as the plan view's for the map's grid,
+     * F512 a), when that map can be drawn without asking anything (as recall); null otherwise. Never asks and never fetches.
+     * @param {string} view @param {(choice: any) => boolean} fits @returns {Promise<any|null>}
+     */
+    async function latest(view, fits) {
+      await writing;
+      const all = await read();
+      const found = Object.values(all).filter((e) => isObject(e) && isObject(e[view]) && typeof e[view].basemap === 'string' && e[view].basemap !== 'none' && fits(e[view]))
+        .sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0))[0];
+      if (!found) return null;
+      const kept = copy(found[view]);
+      return (await quiet(kept.basemap).catch(() => false)) ? kept : null;
+    }
+
+    /**
      * The background map when a view offers it now (`choices` as its select's options), else 'none': a remembered one that is
      * gone or does not cover the dataset is not drawn. @param {string} id @param {Array<{value: string}>} choices
      */
@@ -133,6 +148,6 @@
     /** Forget this session's choices and read the setting again on the next recall, as after a reload (for the tests). */
     function reset() { session.clear(); stored = null; }
 
-    return { SETTING, MAX, remember, recall, within, trim, reset, rememberLayers, recallLayers };
+    return { SETTING, MAX, remember, recall, latest, within, trim, reset, rememberLayers, recallLayers };
   });
 })();

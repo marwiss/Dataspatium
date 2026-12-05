@@ -309,6 +309,26 @@
     return 'ok';
   }, 60000);
 
+  test('ol plan: a detailed plan seen the first time is in its own grid with the plan sheet\'s surroundings around it (F513 a, F514 a)', async (assert) => {
+    const ds = await detailed('OL första visning');
+    const olMod = D.require('viz/ol');
+    const ol = await olMod.ensure();
+    const room = D.require('viz/plan-sheet').ROOM;
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds);
+      try {
+        const hd = pv.view.handle;
+        assert.ok(pv.view.state.projection === 'plan' && hd.proj.getCode() === 'EPSG:3006', 'in SWEREF 99 TM, as on the plan sheet: ' + hd.proj.getCode());
+        const plan = ol.proj.transformExtent([15.2, 59.27, 15.22, 59.28], 'EPSG:4326', hd.proj);
+        const seen = hd.map.getView().calculateExtent(hd.map.getSize());
+        const wx = ol.extent.getWidth(seen) / ol.extent.getWidth(plan); const wy = ol.extent.getHeight(seen) / ol.extent.getHeight(plan);
+        assert.ok(wx >= room - 0.02 && wy >= room - 0.02, 'the surroundings in view on both axes: ' + wx.toFixed(2) + ' × ' + wy.toFixed(2));
+        assert.ok(Math.min(wx, wy) < room + 0.25, 'and not much more on the tighter axis');
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
   test('ol plan: cleanup', async (assert) => {
     if (datasets.flushSaves) await datasets.flushSaves();
     for (const id of made) await datasets.remove(id).catch(() => {});

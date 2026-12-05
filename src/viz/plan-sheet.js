@@ -640,6 +640,6 @@
       const entryOf = (r) => (r && r.katalogreferens && cat ? cat.byId.get(String(r.katalogreferens).toLowerCase()) || null : null);
       return { rows: rows.map((r, i) => Object.assign({ _i: i }, r)), info, crs: info.crs, entryOf, title: info.namn || meta.name };
     }
-    return { build, picture, inputOf, toPdf, toSvg, ofDataset, PAPERS, SCALES, CHOICES, PT, scaleFor };
+    return { build, picture, inputOf, toPdf, toSvg, ofDataset, ROOM, PAPERS, SCALES, CHOICES, PT, scaleFor };
   });
 })();

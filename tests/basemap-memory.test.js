@@ -78,8 +78,8 @@
     return meta;
   }
   /** A detailed plan in SWEREF 99 TM: the plan area and one use. */
-  function planFile(name, x0, y0) {
-    const g = (position) => [{ geometri: { typ: 'yta', position, koordinatsystemPlan: 'EPSG:3006', dimension: 2 } }];
+  function planFile(name, x0, y0, crs = 'EPSG:3006') {
+    const g = (position) => [{ geometri: Object.assign({ typ: 'yta', position, dimension: 2 }, crs ? { koordinatsystemPlan: crs } : {}) }];
     const square = (x, y, d) => ({ type: 'Polygon', coordinates: [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]] });
     const json = { type: 'FeatureCollection', 'feature:mediatyp': 'application/vnd.lm.detaljplan.v4+json', features: [
       { type: 'Feature', id: 'p1', geometry: null, properties: { 'feature:typ': 'detaljplan', objektidentitet: 'p1', namn: name, beteckning: 'DP ' + name, status: 'laga kraft', kommun: '0180', plangeometri: g(square(x0, y0, 200)) } },
@@ -211,8 +211,8 @@
         assert.ok(made[1].url === wms.url && made[1].opts.version === '1.1.1', 'the same service');
         assert.ok(asked.every((x) => x.purpose === 'basemaps' && x.host === 'wms.example.test'), 'asked only for the WMS host');
         const stored = await waitFor(async () => { const v = await idb.getSetting(memory.SETTING, null); return v && v[planA.id] && v[planB.id] ? v : null; }, 3000, 'the setting');
-        assert.deepEqual(stored[planA.id].plan, { basemap: 'wms', projection: 'plan', wms, tiles: null }, 'the plan\'s choice in the setting');
-        assert.deepEqual(stored[planB.id].plan, { basemap: 'none', projection: 'web', wms: null, tiles: null }, 'the other plan\'s grid');
+        assert.deepEqual(stored[planA.id].plan, { basemap: 'wms', projection: 'plan', wms, tiles: null, tone: false, grid: null, mapGrid: 3006 }, 'the plan\'s choice in the setting');
+        assert.deepEqual(stored[planB.id].plan, { basemap: 'none', projection: 'web', wms: null, tiles: null, tone: false, grid: null, mapGrid: 3857 }, 'the other plan\'s grid');
       } finally { view.destroy(); where.host.remove(); }
       // A dataset that is gone leaves the setting at the next choice.
       await datasets.remove(planB.id);
@@ -222,6 +222,60 @@
       const all = {}; for (let i = 0; i < memory.MAX + 5; i++) all['x' + i] = { at: i, map: { basemap: 'osm' } };
       const trimmed = memory.trim(all, null);
       assert.ok(Object.keys(trimmed).length === memory.MAX && trimmed['x' + (memory.MAX + 4)] && !trimmed.x4, 'at most MAX, the latest kept');
+    }));
+    return 'ok';
+  }, 60000);
+
+  test('basemap memory: a detailed plan seen the first time is in its own grid with the last background map toned down; a plan naming no grid is warned, its grid chosen and kept for the sheet (F512 a, F513 a)', async (assert) => {
+    const importer = D.require('io/import');
+    const geo = D.require('data/geo');
+    const madeA = await importer.run(planFile('Förstaplan A', 674000, 6580000), {}, null, null); created.push(madeA.id);
+    const madeB = await importer.run(planFile('Förstaplan B', 675000, 6581000), {}, null, null); created.push(madeB.id);
+    const madeC = await importer.run(planFile('Förstaplan C', 676000, 6582000, null), {}, null, null); created.push(madeC.id);
+    const planA = await datasets.get(madeA.id); const planB = await datasets.get(madeB.id); const planC = await datasets.get(madeC.id);
+    assert.ok(planB.plan.crs === 'EPSG:3006' && !geo.crsCode(planC.plan.crs), 'B names SWEREF 99 TM, C no grid: ' + JSON.stringify(planC.plan.crs));
+    const wms = { url: 'https://wms.example.test/wms', layers: 'karta', format: 'image/png', transparent: false, attribution: 'Provkarta', version: '1.3.0' };
+    await withApp((shell) => withConsent({ allow: true, remember: false }, async (asked) => {
+      // The consent for background maps kept for good: the last background map can be drawn without asking.
+      await consent.set('basemaps', 'granted');
+      const { made, factory } = tiles();
+      const where = target();
+      const view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, tileFactory: factory });
+      where.host.appendChild(view.leftPanel());
+      const q = (sel) => /** @type {any} */ (where.center.querySelector(sel) || view.leftPanel().querySelector(sel));
+      const el = () => /** @type {any} */ (where.center.querySelector('.dm-plan-view'));
+      const map = () => { const e = el(); return e && e._dmPlan ? e._dmPlan : null; };
+      const code = () => map() && map().proj.getCode();
+      const toned = () => !!el() && el().hasAttribute('data-plan-basemap-tone');
+      try {
+        // Another plan was last seen in SWEREF 99 TM over a WMS.
+        await memory.remember('plan', planA.id, { basemap: 'wms', projection: 'plan', wms, tiles: null, tone: false, grid: null, mapGrid: 3006 });
+        await view.render(planB, where);
+        await waitFor(() => map() && made.length === 1 && map().hasBasemap(made[0].layer), 8000, 'the first view over the WMS');
+        assert.ok(code() === 'EPSG:3006' && view.state.projection === 'plan' && q('[data-plan-projection]').value === 'plan', 'in the plan\'s own grid');
+        assert.ok(view.state.basemap === 'wms' && view.state.tone && toned() && made[0].url === wms.url, 'the same WMS, toned down');
+        assert.ok(!asked.length && !q('[data-plan-grid]') && !q('[data-plan-basemap-show]'), 'nothing asked; no grid to choose and no button while one shows');
+        // Without a background map the button brings the last one back, toned down; one chosen in the panel is shown as it is.
+        change(q('[data-plan-basemap]'), 'none');
+        const show = await waitFor(() => q('[data-plan-basemap-show]'), 8000, 'the button Visa bakgrundskarta');
+        assert.ok(!view.state.tone && !toned(), 'no tone without a background map');
+        show.click();
+        await waitFor(() => made.length === 2 && map() && map().hasBasemap(made[1].layer) && toned(), 8000, 'the WMS again, toned down');
+        change(q('[data-plan-basemap]'), 'wms');
+        await waitFor(() => made.length === 3 && map() && map().hasBasemap(made[2].layer), 8000, 'the WMS chosen');
+        assert.ok(!view.state.tone && !toned(), 'a background map chosen is shown in its own colours');
+        // A plan naming no grid: the country's assumed, said so in the panel, and another chosen.
+        await view.render(planC, where);
+        await waitFor(() => map() && q('[data-plan-grid]'), 8000, 'the plan without a grid');
+        assert.ok(code() === 'EPSG:3006' && q('[data-plan-grid]').value === '3006' && q('[data-plan-crs-assumed]'), 'SWEREF 99 TM assumed and said so');
+        change(q('[data-plan-grid]'), '3007');
+        await waitFor(() => code() === 'EPSG:3007', 8000, 'the map in SWEREF 99 12 00');
+        assert.equal(view.state.grid, 3007, 'the grid chosen');
+        assert.equal((await memory.recall('plan', planC.id)).grid, 3007, 'kept with the plan');
+        const sheet = await D.require('io/export-kinds').planSheet(planC.id);
+        assert.ok(sheet.pages[0].includes(geo.crsLabel(3007)), 'the sheet in the grid chosen');
+        assert.ok(asked.every((x) => x.purpose === 'basemaps'), 'asked only for background maps');
+      } finally { view.destroy(); where.host.remove(); }
     }));
     return 'ok';
   }, 60000);
