@@ -296,12 +296,14 @@
           geo.getCurrentPosition((p) => {
             e.positionBusy = false;
             e.position = { lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy, time: new Date(p.timestamp || Date.now()).toISOString() };
+            // The answer can come after the row was closed or another opened: it then belongs to that row alone.
+            if (this.edit !== e) return;
             this.showPosition();
             this.changed();
           }, (err) => {
             e.positionBusy = false;
             e.positionError = t(err && err.code === 1 ? 'field.position.denied' : err && err.code === 3 ? 'field.position.timeout' : 'field.position.unavailable');
-            this.showPosition();
+            if (this.edit === e) this.showPosition();
           }, POSITION_OPTIONS);
         }
         /** @param {Iterable<File>} picked */

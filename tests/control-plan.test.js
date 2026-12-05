@@ -696,8 +696,10 @@
       const dev = rows.find((x) => x.kind === 'deviation' && x.related === a.guid);
       assert.ok(dev && dev.action === 'Komplettera distanser', 'a deviation with the action');
       // Once only.
-      /** @type {any} */ (card2.querySelector('[data-control-fromphone] button')).click();
-      await waitFor(() => { const d = card2.querySelector('[data-control-done]'); return d && d.textContent === t('controlplan.phone.none') ? d : null; }, 8000, 'nothing new');
+      // The card may have been drawn again since: its button is looked up anew (Firefox from Pages, L-548).
+      const again = await waitFor(() => { const btn = /** @type {any} */ (desk.querySelector('[data-card="control-plan"] [data-control-fromphone] button')); return btn && !btn.disabled ? btn : null; }, 15000, 'the button again');
+      /** @type {any} */ (again).click();
+      await waitFor(() => { const d = desk.querySelector('[data-card="control-plan"] [data-control-done]'); return d && d.textContent === t('controlplan.phone.none') ? d : null; }, 8000, 'nothing new');
       assert.equal((await plan.get(id, a.guid)).verifications.length, 1);
       shell.ctx.services.files.download = real;
     } finally {
