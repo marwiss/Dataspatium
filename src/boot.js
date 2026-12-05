@@ -631,6 +631,7 @@
       'src/ui/bearbeta/layers-view.js',
       'src/ui/bearbeta/ids-view.js',
       'src/ui/viz/map-overlays.js',
+      'src/ui/viz/plan-sheet-form.js',
       'src/ui/bearbeta/graph-view.js',
       'src/ui/bearbeta/model-compare.js',
       'src/ui/kinds/control-plan.js',

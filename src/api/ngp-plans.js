@@ -193,7 +193,8 @@
         } catch (err) { if (refused(err)) { skipped.push(ep.name || typeNameOf(ep)); continue; } throw err; }
       }
       if (!acc.rows.length) throw new Error(t('plan.fetch.none'));
-      return { columns: acc.columns, rows: acc.rows, skipped, layers: used };
+      // The system the service keeps the plan in (its capabilities' DefaultCRS); the rows come in WGS 84 all the same.
+      return { columns: acc.columns, rows: acc.rows, skipped, layers: used, crs: String(layers.plan.nativeCrs || '') };
     }
 
     // ---- the NGP API -----------------------------------------------------------------------------------------------
@@ -311,7 +312,7 @@
         return { meta, skipped: [], fallback: got.fallback };
       }
       const got = await fetchWfs(connector, hit.id, /** @type {any} */ (options));
-      const meta = await detaljplanImp.importTable(got.columns, got.rows, hit.namn || hit.beteckning || null, Object.assign(source, { layers: got.layers }));
+      const meta = await detaljplanImp.importTable(got.columns, got.rows, hit.namn || hit.beteckning || null, Object.assign(source, { layers: got.layers }), got.crs);
       return { meta, skipped: got.skipped, fallback: '' };
     }
     /** Search a source for plans: the WFS's plan layer or the API. @param {any} connector @param {string} text @param {{collection?: string, signal?: AbortSignal}} [options] */

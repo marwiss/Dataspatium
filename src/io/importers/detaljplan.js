@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/importers/detaljplan', ['data/plan', 'data/dataset-files', 'data/encoding', 'io/importers/sqlite'], (plan, dsFiles, encoding, sqliteImp) => {
+  D.define('io/importers/detaljplan', ['data/plan', 'data/dataset-files', 'data/encoding', 'io/importers/sqlite', 'data/geo'], (plan, dsFiles, encoding, sqliteImp, geo) => {
     // Swedish markers, then the Nordic ones: Plandata.dk (planid + komnr), Ryhti's kaavatietomalli (planObjects),
     // Skipulagsstofnun (skipnr with audkenni/skipStig/byggTeg/flokkur).
     const MARKERS = /"feature:typ"|"feature:mediatyp"|"planbestammelsekatalogreferens"|"stac_version"|"innehallOP"|"innehallstyp"|"planid"|"planObjects"|"skipnr"/;
@@ -102,13 +102,20 @@
       const source = Object.assign({ kind: 'file', fileName: file.name, size: file.size, lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : null, format: 'detaljplan', planFormat: r.format }, options.source || {});
       return createPlanDataset(r.plan, r.rows, name || defaultName(r.plan, file), source, [original]);
     }
-    /** An API answer (flattened columns) with NGP reference objects or a Nordic plan layer → one plan dataset. */
-    async function importTable(columns, rows, name, source) {
+    /**
+     * An API answer (flattened columns) with NGP reference objects or a Nordic plan layer → one plan dataset; `declaredCrs` the system
+     * the service keeps the plan in, the plan's own when its rows name none.
+     */
+    async function importTable(columns, rows, name, source, declaredCrs = '') {
       const format = plan.tableFormat(columns);
       if (!format) throw new Error(D.t('plan.err.format'));
       let parsed;
       if (format === 'ngp') { parsed = plan.fromReferenceTable(columns, rows); await plan.decorate(parsed.rows); }
       else parsed = await plan.nordic.read(format, plan.nordic.featuresFromTable(columns, rows), { crs: 'EPSG:4326', lang: uiLang() });
+      // The plan's own system, which the plan map gives, from the service when the rows name none (they come in WGS 84): one of
+      // SWEREF 99's official projections, the only ones NS Detaljplan 4.1 allows (EPSG:3006–3018).
+      const code = declaredCrs ? geo.crsCode(declaredCrs) : null;
+      if (code && code >= 3006 && code <= 3018 && parsed.plan && !parsed.plan.crs) parsed.plan.crs = 'EPSG:' + code;
       return importParsed(Object.assign({ format }, parsed), name, source);
     }
     /** A parsed plan ({format, plan, rows}, e.g. fetched from a service) → one plan dataset. */

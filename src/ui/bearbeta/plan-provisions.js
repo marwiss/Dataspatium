@@ -51,7 +51,7 @@
       for (const part of model.parts) {
         const children = part.groups ? part.groups.map((g) => fold(g.id, g.category, 2, g.items.map(line))) : part.items.map(line);
         if (part.text) children.push(h('p', { class: 'dm-small', text: part.text }));
-        parts.push(fold(part.id, t(part.headingKey), 1, children));
+        parts.push(fold(part.id, part.subKey ? `${t(part.headingKey)}: ${t(part.subKey)}` : t(part.headingKey), 1, children));
       }
       return collapsible.create({ heading: t('plan.provisions'), memory: MEMORY, fold: 'section', attrs: { 'data-plan-provisions': String(rows.length) } }, parts);
     }

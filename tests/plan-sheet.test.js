@@ -63,9 +63,9 @@
     const model = D.require('data/plan-legend').sections({ rows: f.rows, entryOf });
     assert.deepEqual(model.parts.map((p) => p.id), ['lines', 'use.allman', 'use.kvarter', 'prop.kvarter'], 'the parts in BFS 2020:6\'s order');
     const prop = model.parts[3].groups;
-    assert.deepEqual(prop.map((g) => g.category), ['Utnyttjandegrad', 'Begränsning av markens utnyttjande']);
-    assert.deepEqual(prop[0].items[0].swatch, { kind: 'block', block: { rows: ['e₁'] } }, 'e₁ as on the map');
-    assert.deepEqual(prop[1].items[0].swatch, { kind: 'pattern', pattern: 'prick' }, 'prickmark as its pattern');
+    assert.deepEqual(prop.map((g) => g.category), ['Begränsning av markens utnyttjande', 'Utnyttjandegrad'], 'the categories in alphabetical order (F510 a)');
+    assert.deepEqual(prop[1].items[0].swatch, { kind: 'block', block: { rows: ['e₁'] } }, 'e₁ as on the map');
+    assert.deepEqual(prop[0].items[0].swatch, { kind: 'pattern', pattern: 'prick' }, 'prickmark as its pattern');
     assert.equal(model.parts[1].items[0].note, 'kommunalt', 'the street\'s huvudmannaskap');
     const el = D.require('ui/bearbeta/plan-provisions').create({ rows: f.rows, entryOf });
     assert.deepEqual(Array.from(el.querySelectorAll('[data-plan-provisions-part]')).map((x) => x.getAttribute('data-plan-provisions-part')).filter((id) => !id.includes(':')), model.parts.map((p) => p.id), 'the inspector shows the same parts');
@@ -77,15 +77,17 @@
       await D.require('viz/plan-symbols').ready();
       const f = fixture(400000, 6600000, 'Kv <Provet> & co');
       const sheet = D.require('viz/plan-sheet').build(Object.assign({ entryOf, date: '2026-12-05' }, f));
-      assert.equal(sheet.paper, 'A3'); assert.equal(sheet.scale, 500, 'the largest scale at which the plan (120 × 80 m) fits');
+      assert.equal(sheet.paper, 'A3'); assert.equal(sheet.scale, 1000, 'the largest scale at which the plan (120 × 80 m) and 30 % around it fit');
       assert.equal(sheet.pages.length, 1);
       const svg = sheet.pages[0];
       assert.ok(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297"'), 'A3 in millimetres');
       const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
       assert.ok(!doc.querySelector('parsererror'), 'well-formed');
       assert.ok(svg.includes('Detaljplan för Kv &lt;Provet&gt; &amp; co'), 'the name escaped in the title block');
-      assert.ok(svg.includes('Skala 1:500 (A3)') && svg.includes('GRANSKNINGSHANDLING') && svg.includes('PLAN 2026/1') && svg.includes('2026-12-05'), 'scale, status, diarienummer and date');
-      assert.ok(svg.includes(t('plan.provisions').toLocaleUpperCase('sv')) && svg.includes('ANVÄNDNING AV KVARTERSMARK') && svg.includes('Bostäder'), 'the list beside the map');
+      assert.ok(svg.includes('Skala 1:1 000 (A3)') && svg.includes('GRANSKNINGSHANDLING') && svg.includes('PLAN 2026/1') && svg.includes('2026-12-05'), 'scale, status, diarienummer and date');
+      const inForce = D.require('viz/plan-sheet').build(Object.assign({}, f, { entryOf, info: Object.assign({}, f.info, { status: 'laga kraft', datumLagakraft: '2025-07-11' }) })).pages[0];
+      assert.ok(!inForce.includes('LAGA KRAFT') && inForce.includes('2025-07-11'), 'a plan in force has no status heading, only its date in the table');
+      assert.ok(svg.includes(t('plan.provisions').toLocaleUpperCase('sv')) && svg.includes('ANVÄNDNING AV MARK OCH VATTEN') && svg.includes('>Kvartersmark<') && svg.includes('Bostäder'), 'the list beside the map');
       assert.ok(svg.includes('SWEREF 99 TM') && svg.includes('RH 2000'), 'the systems in the declaration');
       assert.ok(svg.includes('400 000') || svg.includes('6 600 000'), 'grid values along the frame');
       assert.ok(/<pattern id="ps1-pat-\d+"/.test(svg) && /fill="url\(#ps1-pat-\d+\)"/.test(svg), 'prickmark as a vector pattern');
@@ -95,6 +97,11 @@
       assert.ok(!svg.includes('stroke="#ffffff" stroke-width') || svg.includes('stroke="#000000"'), 'black ink');
       assert.ok(!/(NaN|undefined|null)/.test(svg), 'no NaN, undefined or null');
       assert.ok(svg.includes('stroke-dasharray'), 'the boundaries dashed');
+      // A plan that fits A3 only at 1:2000 goes on A2 at 1:1000, as the municipalities draw it; a larger one on A1.
+      const ps = D.require('viz/plan-sheet');
+      const wide = (w, hgt) => ps.build(Object.assign({}, f, { entryOf, rows: [{ objektid: 'p', objekttyp: 'planomrade', beteckning: 'P', geometri: JSON.stringify({ type: 'Polygon', coordinates: [[[0, 0], [w, 0], [w, hgt], [0, hgt], [0, 0]].map(([x, y]) => geo.swerefToWgs84(400000 + x, 6600000 + y))] }) }] }));
+      const mid = wide(260, 180); const big = wide(380, 250);
+      assert.deepEqual([mid.paper, mid.scale, big.paper, big.scale], ['A2', 1000, 'A1', 1000], 'the smallest sheet at 1:1000');
       // A1 holds the same plan at the same scale, with the A3 scale beside it.
       const a1 = D.require('viz/plan-sheet').build(Object.assign({ entryOf, paper: 'A1', scale: 1000 }, f));
       assert.ok(a1.pages[0].includes('Skala 1:1 000 (A1), 1:2 000 (A3)'), 'the scale per format');
@@ -105,7 +112,9 @@
     const f = fixture();
     const extra = [];
     for (let i = 0; i < 70; i++) extra.push({ objektid: 'q' + i, objekttyp: 'egenskap', beteckning: 'f' + i, formulering: `Bestämmelse nummer ${i} med en formulering som är så lång att den bryts på två rader i spalten.`, kategori: 'Utformning', anvandningsform: 'kvartersmark', geometri: f.rows[3].geometri });
-    const sheet = D.require('viz/plan-sheet').build(Object.assign({ entryOf }, f, { rows: f.rows.concat(extra) }));
+    const sheet = D.require('viz/plan-sheet').build(Object.assign({ entryOf, paper: 'A3' }, f, { rows: f.rows.concat(extra) }));
+    const grown = D.require('viz/plan-sheet').build(Object.assign({ entryOf }, f, { rows: f.rows.concat(extra) }));
+    assert.ok(grown.paper !== 'A3', 'a sheet chosen by the plan grows before the list goes on: ' + grown.paper);
     assert.equal(sheet.pages.length, 2, 'two sheets');
     assert.ok(sheet.pages[0].includes(t('plan.sheet.continued')) && sheet.pages[0].includes('PLANKARTA 1(2)') && sheet.pages[1].includes('PLANKARTA 2(2)'), 'said on sheet 1, numbered');
     assert.ok(sheet.pages[1].includes('Bestämmelse nummer 69'), 'the last provision on sheet 2');
@@ -114,6 +123,90 @@
     assert.ok(!doc.querySelector('parsererror') && svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="604mm"'), 'one SVG file, the sheets one under the other');
     assert.equal(doc.documentElement.querySelectorAll(':scope > svg').length, 2);
   });
+
+  test('plan sheet: a designation without its index gets one, uses in alphabetical order, categories in alphabetical order', async (assert) => {
+    const pg = D.require('data/plan-geometry');
+    const rows = [
+      { objekttyp: 'egenskap', beteckning: 'e', formulering: 'B. Största byggnadsarea är 35 %.', kategori: 'Utnyttjandegrad' },
+      { objekttyp: 'egenskap', beteckning: 'e', formulering: 'A. Största byggnadsarea är 200 m².', kategori: 'Utnyttjandegrad' },
+      { objekttyp: 'egenskap', beteckning: 'e1', formulering: 'Annan', kategori: 'Utnyttjandegrad' },
+      { objekttyp: 'egenskap', beteckning: 'h', formulering: 'Högsta nockhöjd är 8 meter.', kategori: 'Höjd på byggnadsverk' },
+      { objekttyp: 'anvandning', beteckning: 'H', formulering: 'Detaljhandel' },
+    ];
+    const codes = pg.designations(rows);
+    assert.deepEqual(rows.map((r) => codes.get(r)), ['e₃', 'e₂', 'e₁', 'h₁', 'H'], 'numbered per letter by wording, an index in use skipped');
+    assert.equal(pg.combinedCode([{ beteckning: 'H' }, { beteckning: 'C' }]), 'CH');
+    // A use whose designation stands for several wordings is told apart; the wording that is its own name keeps it bare.
+    const uses = [['GATA', 'Lokalgata', 'Gata'], ['GATA', 'Huvudgata', 'Gata'], ['C', 'Centrum', 'Centrum'], ['C', 'Centrumändamål, minst 200 kvadratmeter BTA.', 'Centrum'], ['P', 'Parkering', 'Parkering'], ['GATA', 'Huvudgata', 'Gata']]
+      .map(([beteckning, formulering, kategori]) => ({ objekttyp: 'anvandning', beteckning, formulering, kategori }));
+    const useCodes = pg.designations(uses);
+    assert.deepEqual(uses.map((r) => useCodes.get(r)), ['GATA₂', 'GATA₁', 'C', 'C₁', 'P', 'GATA₁'], 'GATA₁ Huvudgata, GATA₂ Lokalgata, C beside C₁');
+    const model = D.require('data/plan-legend').sections({ rows, lineTypes: [] });
+    const prop = model.parts.find((p) => p.id.startsWith('prop.'));
+    assert.deepEqual(prop.groups.map((g) => g.category), ['Höjd på byggnadsverk', 'Utnyttjandegrad']);
+    assert.ok(prop.groups[1].items.every((it) => /^e[₁₂₃]$/.test(it.swatch.block.rows[0])) && prop.groups[0].items[0].swatch.block.rows[0] === 'h₁', 'the list writes the same designations');
+  });
+
+  test('plan sheet: the base map in grey under the plan, its designations, sources and symbols in the declaration', async (assert) => {
+    const f = fixture();
+    const sq = (a, b, c, d) => ({ type: 'Polygon', coordinates: [[[a, b], [c, b], [c, d], [a, d], [a, b]].map((p) => geo.swerefToWgs84(400000 + p[0], 6600000 + p[1]))] });
+    const ground = [
+      { name: 'Fastigheter', source: 'Lantmäteriet', date: '2026-12-01', layers: [{ label: 'Fastighetsgräns', kind: 'property', mark: 'polygon', features: [{ g: sq(0, 0, 60, 80), label: 'Provet 1:1' }, { g: sq(5000, 5000, 5060, 5080), label: 'Långt bort 9:9' }] }] },
+      { name: 'Byggnader', source: '', date: '2026-12-02', layers: [{ label: 'Byggnad', kind: 'building', mark: 'polygon', features: [{ g: sq(20, 20, 35, 30), label: '' }] }, { label: 'Väg', kind: 'other', mark: 'line', features: [{ g: { type: 'LineString', coordinates: [geo.swerefToWgs84(400100, 6599990), geo.swerefToWgs84(400100, 6600090)] }, label: 'inte' }] }] },
+    ];
+    const ps = D.require('viz/plan-sheet');
+    const svg = ps.build(Object.assign({ entryOf, ground }, f)).pages[0];
+    assert.ok(svg.includes('stroke="#4d4d4d"') && svg.includes('stroke="#8c8c8c"'), 'buildings and property in dark grey, the rest fainter');
+    assert.ok(svg.includes('>Provet 1:1<') && !svg.includes('Långt bort') && !svg.includes('>inte<'), 'the property\'s designation in its area; a feature off the map and a line\'s label left out');
+    assert.ok(svg.includes(t('plan.sheet.base.legend')) && svg.includes('>Fastighetsgräns<') && svg.includes('>Byggnad<') && svg.includes('>Väg<'), 'Grundkartans beteckningar with each layer');
+    assert.ok(svg.includes('Fastigheter (Lantmäteriet, 2026-12-01)') && svg.includes('Byggnader (2026-12-02)') && !svg.includes(t('plan.sheet.base.none').split('.')[0]), 'the base map\'s sources and dates');
+    const plain = ps.build(Object.assign({ entryOf }, f)).pages[0];
+    assert.ok(plain.includes(t('plan.sheet.base.none').split('.')[0]) && !plain.includes(t('plan.sheet.base.legend')), 'without a base map it says so');
+    // The datasets shown over the plan are its base map (ui/viz/map-overlays.groundOf); a building's id is no label.
+    const datasets = D.require('data/datasets'); const overlays = D.require('ui/viz/map-overlays');
+    const props = await datasets.create({ name: 'Provfastigheter', columns: [{ name: 'fastighetsbeteckning', type: 'text' }, { name: 'geometry', type: 'text' }], rows: [['Provet 1:1', JSON.stringify(sq(0, 0, 60, 80))]] });
+    const houses = await datasets.create({ name: 'Provbyggnader', columns: [{ name: 'objektidentitet', type: 'text' }, { name: 'geometry', type: 'text' }], rows: [['a1b2c3', JSON.stringify(sq(20, 20, 35, 30))]] });
+    try {
+      await overlays.remember('dm-test-sheet-plan', [props.id, houses.id]);
+      const got = await overlays.groundOf('dm-test-sheet-plan');
+      assert.deepEqual(got.map((d) => [d.name, d.layers[0].kind, d.layers[0].features[0].label]), [['Provfastigheter', 'property', 'Provet 1:1'], ['Provbyggnader', 'building', '']]);
+      assert.ok(/^\d{4}-\d\d-\d\d$/.test(got[0].date) && got[0].layers[0].features[0].g.type === 'Polygon', 'a date and the geometry in WGS 84');
+    } finally {
+      await overlays.remember('dm-test-sheet-plan', []);
+      for (const d of [props, houses]) await datasets.remove(d.id).catch(() => {});
+    }
+  });
+
+  test('plan sheet: Exportera chooses the paper, scale, status and date, with a preview of the sheet (PLAN 26 f)', async (assert) => {
+    const datasets = D.require('data/datasets');
+    const area = JSON.stringify({ type: 'Polygon', coordinates: [[[15, 60], [15.002, 60], [15.002, 60.001], [15, 60.001], [15, 60]]] });
+    const columns = ['objektid', 'objekttyp', 'beteckning', 'formulering', 'farg', 'geometri'].map((name) => ({ name, type: 'text' }));
+    const plan = await datasets.create({ name: 'Provplan för bladet', kind: 'plan', columns, rows: [['o1', 'anvandning', 'B', 'Bostäder', 'brun', area]] });
+    let form = null;
+    try {
+      const kinds = D.require('io/export-kinds');
+      const svg = await (await kinds.make(plan.id, 'plan-sheet-svg', { paper: 'A2', scale: 1500, status: 'Samrådshandling', date: '2026-01-02' })).text();
+      assert.ok(svg.includes('width="594mm" height="420mm"') && svg.includes('Skala 1:1 500 (A2)') && !svg.includes('(A3)'), 'A2 at 1:1500, without an A3 scale');
+      assert.ok(svg.includes('SAMRÅDSHANDLING') && svg.includes('2026-01-02'), 'the status and the day it was drawn up');
+      const choice = {};
+      form = D.require('ui/viz/plan-sheet-form').create(plan.id, choice);
+      document.body.appendChild(form.el);
+      const img = /** @type {HTMLImageElement} */ (form.el.querySelector('[data-sheet-preview]'));
+      const about = form.el.querySelector('[data-sheet-about]');
+      const until = async (ok) => { for (let i = 0; i < 100 && !ok(); i++) await new Promise((r) => setTimeout(r, 50)); return ok(); };
+      assert.ok(await until(() => img.src.startsWith('blob:') && about.textContent.includes('A3')), 'the preview drawn: ' + about.textContent);
+      const paper = /** @type {any} */ (form.el.querySelector('[data-sheet-paper]'));
+      const first = img.src;
+      paper.value = 'A1'; paper.dispatchEvent(new Event('change'));
+      assert.equal(choice.paper, 'A1', 'the choice is what the export reads');
+      assert.ok(await until(() => img.src !== first && about.textContent.includes('A1')), 'drawn again: ' + about.textContent);
+      assert.equal(form.el.querySelectorAll('dm-select').length, 3); assert.ok(form.el.querySelector('[data-sheet-date]'), 'paper, scale, status and date');
+      return 'ok';
+    } finally {
+      if (form) { form.dispose(); form.el.remove(); }
+      await datasets.remove(plan.id).catch(() => {});
+    }
+  }, 30000);
 
   test('plan sheet: the PDF is true to scale and embeds the plan map\'s typeface', async (assert) => {
     const ps = D.require('viz/plan-sheet');

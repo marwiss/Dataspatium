@@ -22,6 +22,63 @@
       return s.replace(/(\D)(\d+)(?=$|[\s,)\]])/g, (_m, pre, digits) => pre + digits.split('').map((d) => SUB[d]).join(''));
     }
     const round3 = (v) => Math.round(v * 1000) / 1000;
+    /** Property designations on one line of a use's block at most. */
+    const BLOCK_ROW = 5;
+    const DIGIT = Object.fromEntries(Object.entries(SUB).map(([d, s]) => [s, d]));
+    /** Designations in the order of their letters, then of their indices (e₂ before e₁₀). @param {string} a @param {string} b */
+    function byDesignation(a, b) {
+      const split = (s) => { const m = /^(.*?)([₀-₉]*)$/.exec(s) || ['', s, '']; return [m[1], Number(m[2].split('').map((c) => DIGIT[c]).join('')) || 0]; };
+      const [la, na] = split(a); const [lb, nb] = split(b);
+      return la.localeCompare(lb, 'sv') || na - nb;
+    }
+    /**
+     * The designations as the plan map writes them: a property or administrative provision whose designation is letters without
+     * an index gets one (BFS 2020:6 2.3: 'e' → 'e₁'), numbered per letter in the order of the wordings, the same wording the same
+     * number, an index the plan has already used skipped; every other designation as `subscript` writes it. Sundsvall's NGP layers,
+     * for one, give 'e' where the plan map says e₁. A use whose designation stands for several wordings in the plan is told apart
+     * the same way (GATA₁ Huvudgata, GATA₂ Lokalgata), the wording that is only the use's own name (C Centrum beside C₁) left as
+     * it is, as the municipalities' plan maps have them. The rows are not changed. @param {any[]} rows @returns {Map<any, string>}
+     */
+    function designations(rows) {
+      const out = new Map();
+      const bare = /^[a-zåäö]+$/;
+      const bareUse = /^[A-ZÅÄÖ]+$/;
+      const text = (v) => String(v === null || v === undefined ? '' : v).trim();
+      const used = new Map();
+      const wanting = new Map();
+      const uses = new Map();
+      const want = (into, raw, r) => {
+        if (!into.has(raw)) into.set(raw, new Map());
+        const w = text(r.formulering);
+        if (!into.get(raw).has(w)) into.get(raw).set(w, []);
+        into.get(raw).get(w).push(r);
+      };
+      for (const r of rows || []) {
+        const raw = text(r.beteckning).replace(/#/g, '');
+        const m = /^([a-zåäöA-ZÅÄÖ]+)(\d+)$/.exec(raw);
+        if (m) { if (!used.has(m[1])) used.set(m[1], new Set()); used.get(m[1]).add(Number(m[2])); }
+        if ((r.objekttyp === 'egenskap' || r.objekttyp === 'administrativ') && bare.test(raw)) want(wanting, raw, r);
+        else if (r.objekttyp === 'anvandning' && bareUse.test(raw)) want(uses, raw, r);
+        else out.set(r, subscript(raw));
+      }
+      const number = (letter, wordings, byWording) => {
+        const taken = used.get(letter) || new Set();
+        let n = 0;
+        for (const w of wordings.sort((a, b) => a.localeCompare(b, 'sv'))) {
+          do n++; while (taken.has(n));
+          for (const r of byWording.get(w)) out.set(r, subscript(letter + n));
+        }
+      };
+      for (const [letter, byWording] of wanting) number(letter, Array.from(byWording.keys()), byWording);
+      for (const [code, byWording] of uses) {
+        const wordings = Array.from(byWording.keys());
+        // The wording that is the use's own name (its category) keeps the bare designation.
+        const own = wordings.filter((w) => wordings.length < 2 || byWording.get(w).some((r) => w.toLocaleLowerCase('sv') === text(r.kategori).toLocaleLowerCase('sv')));
+        for (const w of own) for (const r of byWording.get(w)) out.set(r, code);
+        if (own.length < wordings.length) number(code, wordings.filter((w) => !own.includes(w)), byWording);
+      }
+      return out;
+    }
     const keyOf = (p) => p[0].toFixed(3) + ',' + p[1].toFixed(3);
 
     // ---- the plan's rows as areas ---------------------------------------------------------------------------------------
@@ -99,13 +156,14 @@
       return a0 < b1 && b0 < a1;
     }
     /**
-     * The designation of a use area as the plan map writes it: its uses' designations in their order, each once, without a
-     * space ('B' and 'D' → 'BD'); a use delimited vertically in parentheses (BFS 2020:6 3.5: '(B)'). @param {any[]} rows
+     * The designation of a use area as the plan map writes it: its uses' designations in alphabetical order, as the list has them,
+     * each once, without a space ('D' and 'B' → 'BD'); a use delimited vertically in parentheses (BFS 2020:6 3.5: '(B)'). @param {any[]} rows @param {(row: any) => string} [codeOf] a row's designation (designations), else as subscript writes it
      */
-    function combinedCode(rows) {
+    function combinedCode(rows, codeOf = (r) => subscript(r.beteckning)) {
       const seen = new Set(); let out = '';
-      for (const r of rows || []) {
-        const c = subscript(r.beteckning);
+      const sorted = (rows || []).slice().sort((a, b) => codeOf(a).localeCompare(codeOf(b), 'sv', { numeric: true }));
+      for (const r of sorted) {
+        const c = codeOf(r);
         if (!c || seen.has(c)) continue;
         seen.add(c);
         out += vertical(r) ? '(' + c + ')' : c;
@@ -194,6 +252,8 @@
      */
     function featuresOf(rows, project, entryOf) {
       const areas = []; const lines = [];
+      const codes = designations(rows);
+      const codeOf = (row) => (codes.has(row) ? codes.get(row) : subscript(row.beteckning));
       const conv = (ring) => ring.map((p) => { const q = project(p); return [round3(q[0]), round3(q[1])]; });
       // The uses on one geometry are drawn once, as one area.
       const byArea = new Map();
@@ -208,7 +268,7 @@
           const together = kind === 'use' ? byArea.get(row) || [row] : [row];
           if (together[0] !== row) continue;
           const pattern = kind === 'prop' || kind === 'sec' ? patternOf(row, entry) : '';
-          const code = kind === 'use' ? combinedCode(together) : subscript(row.beteckning);
+          const code = kind === 'use' ? combinedCode(together, codeOf) : codeOf(row);
           const height = kind === 'prop' || kind === 'sec' ? heightOf(row) : '';
           let block = null;
           if (kind === 'use' && code) block = { big: code };
@@ -221,9 +281,9 @@
         }
         const symbol = lineSymbolOf(row, entry);
         const parts = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
-        for (const c of parts) if (c.length >= 2) lines.push({ id: String(row.objektid || row._i), kind: 'line', row, symbol, code: subscript(row.beteckning), coords: conv(c) });
+        for (const c of parts) if (c.length >= 2) lines.push({ id: String(row.objektid || row._i), kind: 'line', row, symbol, code: codeOf(row), coords: conv(c) });
         const points = g.type === 'Point' ? [g.coordinates] : g.type === 'MultiPoint' ? g.coordinates : [];
-        for (const p of points) lines.push({ id: String(row.objektid || row._i), kind: 'point', row, symbol, code: subscript(row.beteckning), height: heightOf(row), coords: conv([p]) });
+        for (const p of points) lines.push({ id: String(row.objektid || row._i), kind: 'point', row, symbol, code: codeOf(row), height: heightOf(row), coords: conv([p]) });
       }
       return { areas, lines };
     }
@@ -488,14 +548,16 @@
           if (p.block.height) block.height = p.block.height;
           merged.add(p); ids.push(p.id);
         }
-        // The property designations of one area side by side, as on the plan map (f₁f₂ b₁).
-        if (row.length) block.rows.push(row.join(' '));
+        // The property designations of one area side by side, as on the plan map (f₁f₂ b₁): in the order of their letters and
+        // indices, each once, at most five to a line.
+        const tokens = Array.from(new Set(row.flatMap((r) => String(r).split(/\s+/)).filter(Boolean))).sort(byDesignation);
+        for (let i = 0; i < tokens.length; i += BLOCK_ROW) block.rows.push(tokens.slice(i, i + BLOCK_ROW).join(' '));
         out.push({ id: f.id, ids, block, rings: f.rings, anchor, area: Math.abs(ringArea(f.rings[0])), box: boxOf(f.rings) });
       }
       for (const p of props) if (!merged.has(p)) out.push({ id: p.id, ids: [p.id], block: p.block, rings: p.rings, anchor: pole(p.rings, precision), area: Math.abs(ringArea(p.rings[0])), box: boxOf(p.rings) });
       return out;
     }
 
-    return { subscript, formOf, patternOf, lineSymbolOf, factsOf, kindOf, heightOf, featuresOf, geometryKey, areaKey, areaRows, groupAreas, vertical, heightRange, heightsMeet, combinedCode, meets, usesOf, linksOf, partOf, idKey, node, insertOnEdges, BIT, LINE_ORDER, typeOf, boundaries, keyOf, ringArea, inRing, inPolygon, distance, pole, extentOf, labelBlocks };
+    return { subscript, designations, formOf, patternOf, lineSymbolOf, factsOf, kindOf, heightOf, featuresOf, geometryKey, areaKey, areaRows, groupAreas, vertical, heightRange, heightsMeet, combinedCode, meets, usesOf, linksOf, partOf, idKey, node, insertOnEdges, BIT, LINE_ORDER, typeOf, boundaries, keyOf, ringArea, inRing, inPolygon, distance, pole, extentOf, labelBlocks };
   });
 })();

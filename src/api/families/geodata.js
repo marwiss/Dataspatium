@@ -270,7 +270,7 @@
         // are kept in `v` for the endpoints and so saved with the source.
         async discover(v, connector) {
           const doc = xml(await getText(connector, serviceUrl(v.baseUrl) + '?service=WFS&request=GetCapabilities'));
-          const list = byLocal(doc, 'FeatureType').map((ft) => ({ id: kidText(ft, 'Name'), name: kidText(ft, 'Title') || kidText(ft, 'Name'), abstract: kidText(ft, 'Abstract') }));
+          const list = byLocal(doc, 'FeatureType').map((ft) => ({ id: kidText(ft, 'Name'), name: kidText(ft, 'Title') || kidText(ft, 'Name'), abstract: kidText(ft, 'Abstract'), crs: kidText(ft, 'DefaultCRS') || kidText(ft, 'DefaultSRS') || kidText(ft, 'SRS') }));
           if (!list.length) throw new Error(t('geodata.err.nolayers'));
           const formats = wfsFormats(doc);
           const json = jsonFormat(formats);
@@ -290,7 +290,7 @@
           // A GML answer whose geometries name no system is in the one asked for.
           const response = gml ? { format: 'gml', options: { srsName: GML_SRS } } : { format: 'geojson' };
           const ids = endpointIds('layer-', entities);
-          const list = entities.map((e, i) => ({ id: ids[i], name: e.name, description: e.abstract || '', method: 'GET', path: '', params: fixed.concat([P('typeNames', { default: e.id, hidden: true })], common()), pagination, response, dataset: { name: e.name } }));
+          const list = entities.map((e, i) => ({ id: ids[i], name: e.name, description: e.abstract || '', method: 'GET', path: '', params: fixed.concat([P('typeNames', { default: e.id, hidden: true })], common()), pagination, response, dataset: { name: e.name }, ...(e.crs ? { nativeCrs: e.crs } : {}) }));
           list.push({ id: 'layer', name: t('geodata.generic.layer'), method: 'GET', path: '', params: fixed.concat([P('typeNames', { required: true, label: t('geodata.param.layer') })], common()), pagination, response, dataset: { name: '{typeNames}' } });
           return list;
         },

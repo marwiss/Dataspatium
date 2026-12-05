@@ -16,7 +16,8 @@
  * A map view takes part through four calls: `attach(handle, dataset, opts)` once its own layers are drawn (and before it fits),
  * `extend(bounds)` or `bounds()` in its fit, `block()` in its inspector and `detach()` when it goes. Bearbeta gives the list
  * `itemTrailing`. A view without an OpenLayers map of its own (a plan in 3D) takes the datasets shown as layers of another map
- * (`groundLayers`) and hears of each change to what is shown (`onChange`).
+ * (`groundLayers`) and hears of each change to what is shown (`onChange`). A plan sheet takes the datasets shown over its plan as
+ * its base map (`groundOf`).
  */
 (function () {
   'use strict';
@@ -144,6 +145,131 @@
       return { due: () => performance.now() - start > SLICE_MS, next: async () => { await pause(); start = performance.now(); } };
     }
 
+    // ---- reading ------------------------------------------------------------------------------------------------
+    /**
+     * A dataset's rows in pages of PAGE in the order of its rows, at most `limit`, each with `_rowid` and `_i` (its place).
+     * @param {any} meta @param {string[]|null} fields null for every column @param {number} limit
+     */
+    async function readRows(meta, fields, limit) {
+      const hd = await datasets.ensureOpen(meta.id);
+      const have = new Set(hd.columns.map((c) => c.name));
+      const names = (fields || hd.columns.map((c) => c.name)).filter((n, i, all) => n && have.has(n) && all.indexOf(n) === i);
+      const select = ['rowid'].concat(names.map(q)).join(', ');
+      const rows = []; let last = null;
+      while (rows.length < limit) {
+        const n = Math.min(PAGE, limit - rows.length);
+        const r = await hd.engine.exec(`select ${select} from data${last === null ? '' : ' where rowid > ?'} order by rowid limit ${n}`, last === null ? [] : [last]);
+        const values = r[0] ? r[0].values : [];
+        for (const v of values) {
+          const row = { _rowid: v[0], _i: rows.length };
+          for (let k = 0; k < names.length; k++) row[names[k]] = v[k + 1];
+          rows.push(row);
+        }
+        if (values.length < n) return { rows, truncated: false };
+        last = values[values.length - 1][0];
+      }
+      const more = await hd.engine.exec('select 1 from data where rowid > ? limit 1', [last]);
+      return { rows, truncated: !!(more[0] && more[0].values.length) };
+    }
+    /**
+     * A layer's name says its file when a dataset has several (the group is the dataset over another map).
+     * @param {any[]} infos layer-list's LayerInfo from the dataset's own view
+     */
+    function named(infos) {
+      if (new Set(infos.map((l) => l.group)).size > 1) for (const l of infos) l.label = `${l.groupLabel || fileName(l.group)} · ${l.label}`;
+      return infos;
+    }
+    /**
+     * What a dataset brings to the map: its layers (LayerInfo with rows whose `_g` is the geometry in WGS 84), or its raster.
+     * @param {any} meta @param {boolean} [attributes] also kartlager's attributes (`egenskaper`), for the labels of a sheet's base map
+     */
+    async function read(meta, attributes = false) {
+      const entry = { id: meta.id, meta, updatedAt: meta.updatedAt, name: meta.name, infos: [], rows: [], truncated: false, crsUnknown: '', raster: false, rasterProjection: false, label: null, geometry: null };
+      const group = { group: meta.id, groupLabel: meta.name };
+      const prof = kinds.of(meta);
+      if (prof.mapLayer === 'raster') {
+        const tk = theme.tokens();
+        entry.raster = true;
+        entry.infos = [Object.assign({ key: meta.id + SEP + 'raster', label: meta.name, count: 0, mark: 'polygon', symbol: { mark: 'polygon', color: tk.muted, fill: tk.grid, fillOpacity: 0.8, weight: 1 } }, group)];
+        return entry;
+      }
+      const clock = slicer();
+      if (meta.kind === 'plan' || meta.kind === 'layers') {
+        const isPlan = meta.kind === 'plan';
+        const got = await readRows(meta, isPlan ? null : attributes ? LAYERS_FIELDS.concat('egenskaper') : LAYERS_FIELDS, MAX_FEATURES);
+        entry.rows = got.rows; entry.truncated = got.truncated;
+        for (const r of entry.rows) { r._g = r.geometri ? geo.parseGeometry(r.geometri) : null; if (clock.due()) await clock.next(); }
+        const slag = meta.plan && meta.plan.slag === 'oversiktsplan' ? 'oversiktsplan' : 'detaljplan';
+        const infos = isPlan ? planLayers.of(entry.rows, { slag, name: meta.name }) : layersView.layersOf(meta, entry.rows);
+        entry.infos = named(infos).map((l) => Object.assign(l, { key: meta.id + SEP + l.key }, group));
+        entry.label = isPlan ? (slag === 'oversiktsplan' ? 'namn' : 'beteckning') : null;
+        return entry;
+      }
+      // A table: its geometry column or its coordinates, and its label for the tooltip (viz/leaflet.layerFor, as on its own map).
+      const layer = leaflet.layerFor(await datasets.columns(meta.id), meta, 0);
+      if (!layer) return entry;
+      entry.geometry = layer.geometry; entry.label = layer.label;
+      const got = await readRows(meta, [layer.geometry, layer.lon, layer.lat, layer.label].filter(Boolean), leaflet.MAX_ROWS);
+      entry.rows = got.rows; entry.truncated = got.truncated;
+      for (const r of entry.rows) {
+        r._g = layer.geometry ? geo.parseGeometry(r[layer.geometry]) : (typeof r[layer.lon] === 'number' && typeof r[layer.lat] === 'number' ? { type: 'Point', coordinates: [r[layer.lon], r[layer.lat]] } : null);
+        if (layer.geometry) delete r[layer.geometry];
+        if (clock.due()) await clock.next();
+      }
+      // Metres become degrees in the dataset's own system, as on its own map (viz/leaflet.featuresOf); a system the app cannot
+      // convert leaves it without features and is named.
+      const placed = entry.rows.filter((r) => r._g);
+      const crs = geo.crsOfMeta(meta);
+      if (placed.length && geo.isProjected(placed.slice(0, 50).map((r) => r._g))) {
+        if (geo.crsUnknown(crs)) entry.crsUnknown = String(crs);
+        for (const r of placed) { r._g = geo.toWgs84(r._g, crs || undefined); if (clock.due()) await clock.next(); }
+      }
+      const rows = entry.rows.filter((r) => r._g && r._g.type);
+      entry.infos = [Object.assign({ key: meta.id + SEP + 'data', label: meta.name, count: rows.length, mark: layerList.markOfRows(rows.slice(0, 200).map((r) => ({ geometrityp: r._g.type }))), rows }, group)];
+      return entry;
+    }
+
+    // ---- a sheet's base map -----------------------------------------------------------------------------------------
+    /** Names of layers and datasets that say buildings, and property division: the base map's two kinds with symbols of their own. */
+    const BUILDING = /byggnad|building|bygning|rakennu|bygg/i;
+    const PROPERTY = /fastighet|registerenhet|parcel|cadastr|teig|eiendom|matrik|kiinteist|ejendom|tomt/i;
+    /** A kartlager feature's designation, the first of these attributes it has (a property's designation first). */
+    const LABEL_KEYS = ['fastighetsbeteckning', 'registerenhetsbeteckning', 'fastighet', 'beteckning', 'label', 'namn', 'name'];
+    const labelOfAttributes = (json) => {
+      let props = null;
+      try { props = json ? JSON.parse(json) : null; } catch (_e) { props = null; }
+      if (!isObject(props)) return '';
+      for (const k of LABEL_KEYS) { const v = props[k]; if (v !== null && v !== undefined && String(v).trim() && typeof v !== 'object') return String(v).trim(); }
+      return '';
+    };
+    /**
+     * The datasets shown over a map, as a sheet's base map (viz/plan-sheet, PLAN 26 d): per dataset its name, source and date and
+     * its features in WGS 84 per layer, each layer with its symbol's kind (building, property or other) and each feature with its
+     * designation where it has one. Plans and rasters are left out: a plan beside the plan is no base map, and a raster is a
+     * background. Asks nothing and fetches nothing: the datasets are the workspace's own.
+     * @param {string} mapId the plan's dataset
+     * @returns {Promise<Array<{id: string, name: string, source: string, date: string, layers: Array<{label: string, kind: 'building'|'property'|'other', mark: string, features: Array<{g: any, label: string}>}>}>>}
+     */
+    async function groundOf(mapId) {
+      const out = [];
+      for (const id of await recall(mapId)) {
+        let meta = null;
+        try { meta = await datasets.get(id); } catch (err) { D.log('overlays', err); }
+        if (!meta || meta.kind === 'plan' || kinds.of(meta).mapLayer === 'raster') continue;
+        const e = await read(meta, true);
+        const src = meta.source || {};
+        // A table's label only where its name says a designation (a building's first text column may be its id).
+        const field = e.label && /beteckning|fastighet|registerenhet|namn|name/i.test(e.label) ? e.label : null;
+        const layers = e.infos.map((l) => {
+          const name = `${l.label || ''} ${meta.name || ''}`;
+          const features = (l.rows || []).filter((r) => r._g && r._g.type).map((r) => ({ g: r._g, label: field ? String(r[field] === null || r[field] === undefined ? '' : r[field]) : meta.kind === 'layers' ? labelOfAttributes(r.egenskaper) : '' }));
+          return { label: String(l.label || meta.name || ''), kind: /** @type {'building'|'property'|'other'} */ (BUILDING.test(name) ? 'building' : PROPERTY.test(name) ? 'property' : 'other'), mark: String(l.mark || ''), features };
+        }).filter((l) => l.features.length);
+        if (layers.length) out.push({ id, name: String(meta.name || ''), source: String(src.connectorName || src.name || src.url || ''), date: String(src.fetchedAt || meta.updatedAt || '').slice(0, 10), layers });
+      }
+      return out;
+    }
+
     /**
      * The overlays of one map view (Bearbeta keeps one for all its map views).
      * @param {any} ctx shell context (store)
@@ -172,86 +298,6 @@
       const watchers = new Set();
       const notify = () => { for (const fn of Array.from(watchers)) { try { fn(); } catch (err) { D.log('overlays', err); } } };
 
-      // ---- reading ----
-      /**
-       * A dataset's rows in pages of PAGE in the order of its rows, at most `limit`, each with `_rowid` and `_i` (its place).
-       * @param {any} meta @param {string[]|null} fields null for every column @param {number} limit
-       */
-      async function readRows(meta, fields, limit) {
-        const hd = await datasets.ensureOpen(meta.id);
-        const have = new Set(hd.columns.map((c) => c.name));
-        const names = (fields || hd.columns.map((c) => c.name)).filter((n, i, all) => n && have.has(n) && all.indexOf(n) === i);
-        const select = ['rowid'].concat(names.map(q)).join(', ');
-        const rows = []; let last = null;
-        while (rows.length < limit) {
-          const n = Math.min(PAGE, limit - rows.length);
-          const r = await hd.engine.exec(`select ${select} from data${last === null ? '' : ' where rowid > ?'} order by rowid limit ${n}`, last === null ? [] : [last]);
-          const values = r[0] ? r[0].values : [];
-          for (const v of values) {
-            const row = { _rowid: v[0], _i: rows.length };
-            for (let k = 0; k < names.length; k++) row[names[k]] = v[k + 1];
-            rows.push(row);
-          }
-          if (values.length < n) return { rows, truncated: false };
-          last = values[values.length - 1][0];
-        }
-        const more = await hd.engine.exec('select 1 from data where rowid > ? limit 1', [last]);
-        return { rows, truncated: !!(more[0] && more[0].values.length) };
-      }
-      /**
-       * A layer's name says its file when a dataset has several (the group is the dataset over another map).
-       * @param {any[]} infos layer-list's LayerInfo from the dataset's own view
-       */
-      function named(infos) {
-        if (new Set(infos.map((l) => l.group)).size > 1) for (const l of infos) l.label = `${l.groupLabel || fileName(l.group)} · ${l.label}`;
-        return infos;
-      }
-      /** What a dataset brings to the map: its layers (LayerInfo with rows whose `_g` is the geometry in WGS 84), or its raster. */
-      async function read(meta) {
-        const entry = { id: meta.id, meta, updatedAt: meta.updatedAt, name: meta.name, infos: [], rows: [], truncated: false, crsUnknown: '', raster: false, rasterProjection: false, label: null, geometry: null };
-        const group = { group: meta.id, groupLabel: meta.name };
-        const prof = kinds.of(meta);
-        if (prof.mapLayer === 'raster') {
-          const tk = theme.tokens();
-          entry.raster = true;
-          entry.infos = [Object.assign({ key: meta.id + SEP + 'raster', label: meta.name, count: 0, mark: 'polygon', symbol: { mark: 'polygon', color: tk.muted, fill: tk.grid, fillOpacity: 0.8, weight: 1 } }, group)];
-          return entry;
-        }
-        const clock = slicer();
-        if (meta.kind === 'plan' || meta.kind === 'layers') {
-          const isPlan = meta.kind === 'plan';
-          const got = await readRows(meta, isPlan ? null : LAYERS_FIELDS, MAX_FEATURES);
-          entry.rows = got.rows; entry.truncated = got.truncated;
-          for (const r of entry.rows) { r._g = r.geometri ? geo.parseGeometry(r.geometri) : null; if (clock.due()) await clock.next(); }
-          const slag = meta.plan && meta.plan.slag === 'oversiktsplan' ? 'oversiktsplan' : 'detaljplan';
-          const infos = isPlan ? planLayers.of(entry.rows, { slag, name: meta.name }) : layersView.layersOf(meta, entry.rows);
-          entry.infos = named(infos).map((l) => Object.assign(l, { key: meta.id + SEP + l.key }, group));
-          entry.label = isPlan ? (slag === 'oversiktsplan' ? 'namn' : 'beteckning') : null;
-          return entry;
-        }
-        // A table: its geometry column or its coordinates, and its label for the tooltip (viz/leaflet.layerFor, as on its own map).
-        const layer = leaflet.layerFor(await datasets.columns(meta.id), meta, 0);
-        if (!layer) return entry;
-        entry.geometry = layer.geometry; entry.label = layer.label;
-        const got = await readRows(meta, [layer.geometry, layer.lon, layer.lat, layer.label].filter(Boolean), leaflet.MAX_ROWS);
-        entry.rows = got.rows; entry.truncated = got.truncated;
-        for (const r of entry.rows) {
-          r._g = layer.geometry ? geo.parseGeometry(r[layer.geometry]) : (typeof r[layer.lon] === 'number' && typeof r[layer.lat] === 'number' ? { type: 'Point', coordinates: [r[layer.lon], r[layer.lat]] } : null);
-          if (layer.geometry) delete r[layer.geometry];
-          if (clock.due()) await clock.next();
-        }
-        // Metres become degrees in the dataset's own system, as on its own map (viz/leaflet.featuresOf); a system the app cannot
-        // convert leaves it without features and is named.
-        const placed = entry.rows.filter((r) => r._g);
-        const crs = geo.crsOfMeta(meta);
-        if (placed.length && geo.isProjected(placed.slice(0, 50).map((r) => r._g))) {
-          if (geo.crsUnknown(crs)) entry.crsUnknown = String(crs);
-          for (const r of placed) { r._g = geo.toWgs84(r._g, crs || undefined); if (clock.due()) await clock.next(); }
-        }
-        const rows = entry.rows.filter((r) => r._g && r._g.type);
-        entry.infos = [Object.assign({ key: meta.id + SEP + 'data', label: meta.name, count: rows.length, mark: layerList.markOfRows(rows.slice(0, 200).map((r) => ({ geometrityp: r._g.type }))), rows }, group)];
-        return entry;
-      }
       /** A dataset's entry, read again when it changed; null when the dataset is gone. */
       async function load(id) {
         const meta = await datasets.get(id);
@@ -686,6 +732,6 @@
       };
     }
 
-    return { SETTING, MAX, MAX_SHOWN, create, candidate, recall, remember, reset, trim };
+    return { SETTING, MAX, MAX_SHOWN, create, candidate, recall, remember, reset, trim, groundOf };
   });
 })();

@@ -338,7 +338,7 @@
       let blob;
       // The exports that follow what a dataset is are the group 'export' (src/boot.js), loaded with the first export.
       const own = await D.ensure(['export'], () => D.require('io/export-kinds'));
-      if (own.handles(fmt.id)) return { blob: await own.make(id, fmt.id), filename };
+      if (own.handles(fmt.id)) return { blob: await own.make(id, fmt.id, options), filename };
       if (fmt.kind === 'model') {
         const out = await toModel(id, fmt.id, options);
         return { blob: out.blob, filename: options.filename || out.filename || filename };

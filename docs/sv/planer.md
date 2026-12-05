@@ -160,8 +160,9 @@ beteckningarna.
 *Planbestämmelser* listar en detaljplans bestämmelser som på en analog plankarta, med samma symboler som kartan ritar:
 
 - standardmeningarna;
-- *Gränslinjer*, med de gränser som finns i planen;
-- *Användning av allmän plats*, *av kvartersmark* och *av vattenområde*, som färgade rutor med beteckningen;
+- *Gränsbeteckningar*, med de gränser som finns i planen;
+- *Användning av mark och vatten*, under rubrikerna *Allmän plats*, *Kvartersmark* och *Vattenområden*, som färgade rutor med
+  beteckningen;
 - *Egenskapsbestämmelser för allmän plats*, *för kvartersmark* och *för vattenområde*, under sina kategorier i kursiv, med
   beteckningar, mönster och symboler för höjd och utfart;
 - *Administrativa bestämmelser* och *Genomförandetid* sist.
@@ -189,19 +190,35 @@ nedsänkta index och höjder i romb, ritade av samma funktioner som kartan i Bea
 mörkt tema, och inget på det är genomskinligt. Formen följer svenska plankartor (Boverkets allmänna råd BFS 2020:6, Lantmäteriets
 HMK och kommunernas plankartor):
 
-- **Bladet** är A3 liggande när planen ryms i 1:2000 eller större, annars A1. Skalan är den största av 1:400, 1:500, 1:1000 och
-  1:2000 (för större planer 1:4000, 1:5000 och 1:10 000) där planområdet med lite omgivning ryms, och anges per format
-  (*Skala 1:1 000 (A1), 1:2 000 (A3)*) med en skalstock i meter och en norrpil. Marginalerna är 20 mm till vänster och 10 mm
-  runt om på A3, 40 och 20 mm på A1.
-- **Kartan** har en ram med koordinatvärden längs kanterna och kryss inuti, i planens koordinatsystem. I nedre vänstra hörnet står
-  koordinatsystemet och höjdsystemet och vad som är grundkarta; appen ritar ännu ingen grundkarta, och rutan säger det.
+- **Bladet** är det minsta av A3, A2 och A1 (liggande) där planen med omgivning ryms i 1:1000 eller större, som kommunerna gör:
+  hellre ett större blad än en mindre skala. En större plan hamnar på A1. Ryms inte planbestämmelserna på bladet blir det ett
+  större blad, och först på A1 fortsätter listan på ett blad till. Skalan är den största av 1:500, 1:1000, 1:1500 och
+  1:2000 (för större planer 1:4000, 1:5000 och 1:10 000) där planområdet med 30 % omgivning ryms, så att planen syns i sitt
+  sammanhang som på kommunernas plankartor (1:400 bara när den väljs). Skalan anges per format
+  (*Skala 1:1 000 (A1), 1:2 000 (A3)*; på A2 bara den egna) med en skalstock i meter och en norrpil. Marginalerna är 20 mm till
+  vänster och 10 mm runt om på A3, 30 och 15 mm på A2, 40 och 20 mm på A1. Bladet, skalan, handlingens status och dagen den
+  upprättades kan väljas i Exportera, med en förhandsvisning av bladet.
+- **Kartan** har en ram med koordinatvärden (*N* och *E*) längs kanterna och kryss inuti, i planens koordinatsystem. I nedre
+  vänstra hörnet står vad som är grundkarta med källa och datum, koordinatsystemet och höjdsystemet, och *Grundkartans
+  beteckningar*.
+- **Grundkartan** är de datamängder som visas över planen i Bearbeta (*Visa i kartan* i listan), till exempel fastigheter och
+  byggnader från Lantmäteriet eller kommunen. De ritas nedtonade i grått under planens gränser och beteckningar, som HMK anger:
+  byggnader och fastighetsindelning mörkgrå, annat ljusare, och fastighetsbeteckningar där datamängden har dem. Vilket slag ett lager
+  är framgår av dess namn (byggnad, fastighet). Planer och rasterkartor blir inte grundkarta. Visas inget över planen säger rutan
+  att kartan saknar grundkarta.
 - **PLANBESTÄMMELSER** står till höger, med samma innehåll och ordning som avsnittet *Planbestämmelser* i inspektören:
   inledningen, gränslinjerna, användningen av allmän plats, kvartersmark och vatten med färgrutor, egenskapsbestämmelserna under
-  sina kategorier, de administrativa bestämmelserna och genomförandetiden.
+  sina kategorier i bokstavsordning, de administrativa bestämmelserna och genomförandetiden. En egenskapsbestämmelse vars
+  beteckning saknar index (till exempel *e* i stället för *e₁*, som i en del kommuners geodata) får ett i plankartan och i listan,
+  numrerat per bokstav; datamängden ändras inte. På samma sätt skiljs en användning vars beteckning står för flera
+  formuleringar åt (*GATA₁* Huvudgata, *GATA₂* Lokalgata), medan den som bara är användningens namn behåller sin (*C* Centrum
+  bredvid *C₁*). Flera användningar på samma yta skrivs i bokstavsordning (*CH*), och egenskapsbeteckningarna i en användnings
+  ruta i bokstavs- och nummerordning, högst fem på en rad. Ett plannamn som redan börjar med "Detaljplan för" får det inte två
+  gånger, och en plan som vunnit laga kraft får ingen statusrubrik, bara sitt datum i tabellen.
 - **Titelrutan** nere till höger har status (till exempel *Granskningshandling*), *Detaljplan för* och planens namn, kommun,
-  diarienummer, dagen den upprättades, en tabell med instans och beslutsdatum för samråd, granskning, godkännande, antagande och
+  diarienummer, dagen den skrevs ut, en tabell med instans och beslutsdatum för samråd, granskning, godkännande, antagande och
   laga kraft (de datum planen har, tomma rader för resten), vad som hör till planen, lagrummen och plats för arkivnummer.
-- **Fler blad.** Ryms inte listan fortsätter den på *PLANKARTA 2(2)* (och fler blad om det behövs) med titelrutan igen, och
+- **Fler blad.** Ryms inte listan på A1 eller det valda bladet fortsätter den på *PLANKARTA 2(2)* (och fler blad om det behövs) med titelrutan igen, och
   blad 1 säger det.
 
 Texten sätts i plankartans eget typsnitt, Liberation Sans, som har samma bredder som Arial och Helvetica. Planvyn använder samma

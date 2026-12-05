@@ -165,8 +165,9 @@ switches the designations on and off.
 *Plan provisions* lists a detailed plan's provisions as on a paper plan map, with the symbols the map draws:
 
 - the standard sentences;
-- *Boundary lines*, with the boundaries the plan has;
-- *Use of public places*, *of development land* and *of water areas*, as coloured squares with the designation;
+- *Boundary symbols* (*Gränsbeteckningar*), with the boundaries the plan has;
+- *Use of land and water* (*Användning av mark och vatten*), under *Public places*, *Development land* and *Water areas*, as
+  coloured squares with the designation;
 - *Property provisions for public places*, *for development land* and *for water areas*, under their categories in italics, with
   designations, patterns and the symbols of height and exit;
 - *Administrative provisions* and *Implementation period* last.
@@ -187,20 +188,35 @@ indices below the line and heights in a diamond, drawn by the same functions as 
 white, also in the dark theme, and nothing on it is transparent. Its form follows Swedish plan maps (Boverket's general advice
 BFS 2020:6, Lantmäteriet's HMK and the municipalities' plan maps):
 
-- **The sheet** is A3 landscape when the plan fits at 1:2000 or larger, else A1. The scale is the largest of 1:400, 1:500, 1:1000
-  and 1:2000 (for larger plans 1:4000, 1:5000 and 1:10,000) at which the plan area and a little around it fit, and is given per
-  format (*Skala 1:1 000 (A1), 1:2 000 (A3)*) with a scale bar in metres and a north arrow. The margins are 20 mm on the left and
-  10 mm elsewhere on A3, 40 and 20 mm on A1.
-- **The map** has a frame with coordinate values along its edges and crosses inside, in the plan's coordinate system. Its lower
-  left corner gives the coordinate and height systems and what the base map is; the app draws no base map yet, and the box says so.
+- **The sheet** is the smallest of A3, A2 and A1 (landscape) on which the plan and its surroundings fit at 1:1000 or larger, as the
+  municipalities do: a larger sheet rather than a smaller scale. A larger plan goes on A1. When the provisions do not fit on the
+  sheet it becomes a larger one, and only on A1 does the list go on to another sheet. The scale is the largest of 1:500, 1:1000, 1:1500
+  and 1:2000 (for larger plans 1:4000, 1:5000 and 1:10,000) at which the plan area with 30 % around it fits, so that the plan is
+  seen in its surroundings as on the municipalities' plan maps (1:400 only when chosen). The scale is given per format (*Skala 1:1 000 (A1), 1:2 000 (A3)*; on A2 only its own) with a scale bar in metres and a
+  north arrow. The margins are 20 mm on the left and 10 mm elsewhere on A3, 30 and 15 mm on A2, 40 and 20 mm on A1. The sheet,
+  the scale, the document's status and the day it was drawn up can be chosen in Export, with a preview of the sheet.
+- **The map** has a frame with coordinate values (*N* and *E*) along its edges and crosses inside, in the plan's coordinate
+  system. Its lower left corner gives the base map with its source and date, the coordinate and height systems, and the base map's
+  symbols (*Grundkartans beteckningar*).
+- **The base map** is the datasets shown over the plan in Bearbeta (*Visa i kartan* in the list), for example properties and
+  buildings from Lantmäteriet or the municipality. They are drawn toned down in grey under the plan's boundaries and designations,
+  as HMK has it: buildings and property division dark grey, the rest lighter, with property designations where the dataset has
+  them. A layer's name tells its kind (building, property). Plans and raster maps do not become base map. With nothing shown over
+  the plan the box says that the map has no base map.
 - **PLANBESTÄMMELSER** (the plan provisions) stand on the right, with the same content and order as the section *Plan provisions*
   in the inspector: the opening sentences, the boundary lines, the uses of public places, blocks and water with coloured boxes, the
-  property provisions under their categories, the administrative provisions and the implementation period.
+  property provisions under their categories in alphabetical order, the administrative provisions and the implementation period.
+  A property provision whose designation lacks its index (*e* instead of *e₁*, as in some municipalities' geodata) gets one on the
+  map and in the list, numbered per letter; the dataset is not changed. A use whose designation stands for several wordings is
+  told apart the same way (*GATA₁* Huvudgata, *GATA₂* Lokalgata), while the one that is only the use's name keeps its own (*C*
+  Centrum beside *C₁*). Several uses on one area are written in alphabetical order (*CH*), and the property designations in a
+  use's block in the order of letters and numbers, at most five to a line. A plan name that already begins with "Detaljplan för"
+  does not get it twice, and a plan in force has no status heading, only its date in the table.
 - **The title block** bottom right has the status (for example *Granskningshandling*), *Detaljplan för* and the plan's name, the
-  municipality, the case number, the day it was drawn up, a table of stage and date of decision for consultation, review, approval,
+  municipality, the case number, the day it was printed, a table of stage and date of decision for consultation, review, approval,
   adoption and legal force (the dates the plan has, empty rows for the rest), what the plan includes, the legal references and room
   for an archive number.
-- **More sheets.** A list that does not fit continues on *PLANKARTA 2(2)* (and further sheets if needed) with the title block
+- **More sheets.** A list that does not fit on A1 or the chosen sheet continues on *PLANKARTA 2(2)* (and further sheets if needed) with the title block
   again, and sheet 1 says so.
 
 The text is set in the plan map's own typeface, Liberation Sans, which has the same widths as Arial and Helvetica. The plan view

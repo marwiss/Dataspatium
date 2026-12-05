@@ -1,12 +1,15 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * A detailed plan as a plan sheet (B-123, B-123.1, UL-101): the plan map drawn to scale on an A3 or A1 sheet, as Swedish plan maps
+ * A detailed plan as a plan sheet (B-123, B-123.1, UL-101): the plan map drawn to scale on an A3, A2 or A1 sheet, as Swedish plan maps
  * look. The map is drawn by the plan view's own functions (viz/plan-symbols, data/plan-geometry, viz/plan-labels) on a context that
  * writes SVG (viz/svg-context), so the sheet has the plan view's colours, boundaries, patterns and designations as vectors, in the
  * plan map's typeface (viz/plan-font), black on white whatever the theme. Around it: a frame with coordinates and crosses, the scale
  * per format with a scale bar, a north arrow, the coordinate and height systems, PLANBESTÄMMELSER (data/plan-legend, the
  * inspector's list) and the title block bottom right; a list that does not fit goes on to further sheets, each with the title block.
+ * The base map is the datasets shown over the plan (ui/viz/map-overlays.groundOf), toned down in grey under the plan's lines as
+ * HMK – Kartografi has it: buildings, property division and the rest, with their designations, named with their source and date
+ * in the map's declaration and drawn in *Grundkartans beteckningar*.
  * Units are millimetres on the paper; the symbols' measures are points (1 pt = 25.4/72 mm). Nothing here reads the network.
  */
 (function () {
@@ -19,15 +22,35 @@
     /** The papers, landscape, with HMK-Ka's margins (left wider, for binding) and the column for the list and the title block. */
     const PAPERS = {
       A3: { w: 420, h: 297, left: 20, top: 10, right: 10, bottom: 10, column: 115, gap: 5 },
+      A2: { w: 594, h: 420, left: 30, top: 15, right: 15, bottom: 15, column: 140, gap: 6 },
       A1: { w: 841, h: 594, left: 40, top: 20, right: 20, bottom: 20, column: 170, gap: 8 },
     };
-    /** The scales of plan maps (NS Detaljplan 4.1), and larger ones for plans that would not fit. */
-    const SCALES = [400, 500, 1000, 2000, 4000, 5000, 10000];
+    /**
+     * The scales a sheet is drawn in when none is chosen: the usual scales of plan maps (NS Detaljplan 4.1) and 1:1500, which
+     * municipalities draw large plans in, then larger ones for plans that would not fit. 1:400 only when chosen: the
+     * municipalities draw small plans in 1:500.
+     */
+    const SCALES = [500, 1000, 1500, 2000, 4000, 5000, 10000];
+    /** The room around the plan on the map: the plan's width and height and 30 % more, as on the municipalities' plan maps. */
+    const ROOM = 1.3;
+    /** The scales a person may choose for the sheet, also 1:1500 that some municipalities draw in. */
+    const CHOICES = [400, 500, 1000, 1500, 2000, 4000, 5000, 10000];
+    /** The size of the designations on the map per paper (a step of viz/plan-symbols TEXT_STEPS; 1 = their size in points). */
+    const TEXT_ON = { A3: 1.25, A2: 1.5, A1: 2 };
     /** Font sizes in points. */
     const SIZE = { status: 14, name: 12, head: 9, body: 8, small: 6.5, frame: 6 };
     /** The swatches of the list, smaller than in the inspector. */
     const SWATCH = 0.85;
     const LINE_THIN = 0.18; const LINE_FRAME = 0.35;
+    /** The base map's symbols, toned down in grey under the plan (mm): buildings strongest, then property division, the rest faintest. */
+    const GROUND = {
+      building: { ink: '#4d4d4d', width: 0.25 },
+      property: { ink: '#4d4d4d', width: 0.18 },
+      other: { ink: '#8c8c8c', width: 0.13 },
+      text: { ink: '#4d4d4d', size: 7 },
+    };
+    /** Symbols in *Grundkartans beteckningar* at most. */
+    const GROUND_KEYS = 12;
     const str = (v) => (v === null || v === undefined ? '' : String(v));
     /** A number with spaces between thousands (6 580 400). */
     const grouped = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
@@ -46,10 +69,14 @@
       const ext = pg.extentOf(planArea.length ? planArea : areas.length ? areas : [{ rings: [lines.flatMap((l) => l.coords)] }]);
       return { grid, areas, lines, ext };
     }
-    /** The largest scale (smallest denominator) at which the extent and a margin around it fit the frame. */
+    /**
+     * The scale of a plan in a frame: the largest (smallest denominator) at which the plan and some of its surroundings fit
+     * (ROOM), so that the map shows the plan in its surroundings as plan maps do; else the largest at which the plan alone fits.
+     * Matched against ten of Sundsvall's plan maps (2026-12-05), nine of which it gives the same sheet and scale.
+     */
     function scaleFor(ext, w, h) {
-      const ew = Math.max(1, ext[2] - ext[0]) * 1.05; const eh = Math.max(1, ext[3] - ext[1]) * 1.05;
-      return SCALES.find((s) => (ew * 1000) / s <= w && (eh * 1000) / s <= h) || SCALES[SCALES.length - 1];
+      const fit = (k) => { const ew = Math.max(1, ext[2] - ext[0]) * k; const eh = Math.max(1, ext[3] - ext[1]) * k; return SCALES.find((s) => (ew * 1000) / s <= w && (eh * 1000) / s <= h); };
+      return fit(ROOM) || fit(1.02) || SCALES[SCALES.length - 1];
     }
     /** A round interval near `v` (1, 2, 2.5, 5 × 10ⁿ). */
     function nice(v) {
@@ -59,18 +86,32 @@
 
     /**
      * The sheet(s) of a plan.
-     * @param {{rows: any[], info?: any, crs?: any, entryOf?: (row: any) => any, title?: string, paper?: string, scale?: number|null, status?: string, date?: string}} o
-     *   paper 'A3' or 'A1' (else A3 when the plan fits it at 1:2000, else A1); scale a denominator, or the largest that fits; status the document's status (else the plan's);
-     *   date the day it was made (else today)
+     * @param {{rows: any[], info?: any, crs?: any, entryOf?: (row: any) => any, title?: string, paper?: string, scale?: number|null, status?: string, date?: string, ground?: any[]}} o
+     *   paper 'A3', 'A2' or 'A1' (else the smallest that holds the plan at 1:1000 or larger and its list on one sheet, else A1); scale a denominator, or the largest that fits; status the document's status (else the plan's when it is one, such as Granskningshandling);
+     *   date the day it was drawn up (else the sheet says the day it was printed); ground the base map (ui/viz/map-overlays.groundOf), none when left out
      * @returns {{pages: string[], width: number, height: number, paper: string, scale: number, labels: string}} pages as SVG text, width and height in mm;
      *   labels 'placed', 'crowded' (moved apart with leaders) or 'anchored' (all at their areas)
      */
     function build(o) {
+      let sheet = drawSheet(o);
+      // A list of provisions too long for the sheet chosen by the plan's size takes a larger sheet (with its own scale), as the
+      // municipalities do, before it goes on to a second sheet.
+      if (!PAPERS[o.paper]) {
+        for (const name of ['A2', 'A1']) {
+          if (sheet.pages.length === 1 || PAPERS[name].w <= PAPERS[sheet.paper].w) continue;
+          sheet = drawSheet(Object.assign({}, o, { paper: name }));
+        }
+      }
+      return sheet;
+    }
+    /** One sheet's pages, its paper chosen by the plan's size unless `o.paper` names it. @param {any} o */
+    function drawSheet(o) {
       const info = o.info || {};
       const g = geometryOf(o);
       const frameOf = (P) => ({ x: P.left, y: P.top, w: P.w - P.left - P.right - P.gap - P.column, h: P.h - P.top - P.bottom });
-      // A3 when the plan fits it at 1:2000 or larger, else A1 (the largest sheet; NS Detaljplan 4.1).
-      const paperName = PAPERS[o.paper] ? String(o.paper) : (() => { const f = frameOf(PAPERS.A3); return scaleFor(g.ext, f.w, f.h) <= 2000 ? 'A3' : 'A1'; })();
+      // The smallest paper that holds the plan with its surroundings at 1:1000 or larger, as the municipalities draw their plan
+      // maps (a larger sheet before a smaller scale); a plan too large for that goes on A1 (the largest sheet; NS Detaljplan 4.1).
+      const paperName = PAPERS[o.paper] ? String(o.paper) : (['A3', 'A2', 'A1'].find((name) => { const f = frameOf(PAPERS[name]); return scaleFor(g.ext, f.w, f.h) <= 1000; }) || 'A1');
       const P = PAPERS[paperName];
       const frame = frameOf(P);
       const scale = Number(o.scale) > 0 ? Number(o.scale) : scaleFor(g.ext, frame.w, frame.h);
@@ -78,13 +119,15 @@
       /** A point of the grid on the paper (mm). */
       const toMm = (c) => [frame.x + frame.w / 2 + ((c[0] - cx) * 1000) / scale, frame.y + frame.h / 2 - ((c[1] - cy) * 1000) / scale];
       const keptText = symbols.getTextScale();
-      symbols.setTextScale(1);
+      // The designations larger on a larger sheet, as on the municipalities' plan maps, where they are read from further away.
+      symbols.setTextScale(TEXT_ON[paperName] || 1);
       try {
         return symbols.onPaper(() => {
           const page1 = svgContext.create({ idPrefix: 'ps1' });
-          const labels = drawMap(page1, g, frame, toMm);
+          const ground = groundOf(o.ground, g.grid);
+          const labels = drawMap(page1, g, frame, toMm, ground);
           drawFrame(page1, frame, scale, toMm, cx, cy);
-          drawDeclaration(page1, frame, o, info, g.grid);
+          drawDeclaration(page1, frame, info, g.grid, ground);
           const col = { x: P.w - P.right - P.column, y: P.top, w: P.column, h: P.h - P.top - P.bottom };
           const titleH = drawTitle(null, col, o, info, paperName, scale, 1, 1);
           const items = flowOf(legend.sections({ rows: o.rows || [], info, entryOf: o.entryOf }), col.w);
@@ -124,14 +167,15 @@
     }
 
     // ---- the map ----------------------------------------------------------------------------------------------------------
-    /** The plan in its frame: the uses' colours, the patterns, the boundaries, the symbols and the designations. */
-    function drawMap(ctx, g, frame, toMm) {
+    /** The plan in its frame: the uses' colours, the base map, the patterns, the boundaries, the symbols and the designations. */
+    function drawMap(ctx, g, frame, toMm, ground) {
       const clipId = ctx.uid('clip');
       ctx.raw(`<defs><clipPath id="${clipId}"><rect x="${frame.x}" y="${frame.y}" width="${frame.w}" height="${frame.h}"/></clipPath></defs>`);
       ctx.raw(`<g clip-path="url(#${clipId})">`);
       const ring = (r) => { const a = r.map(toMm); ctx.moveTo(a[0][0], a[0][1]); for (let i = 1; i < a.length; i++) ctx.lineTo(a[i][0], a[i][1]); ctx.closePath(); };
       const fillArea = (a, paint) => { ctx.beginPath(); for (const r of a.rings) ring(r); ctx.fillStyle = paint; ctx.fill(); };
       for (const a of g.areas) if (a.kind === 'use') fillArea(a, plan.fillOf(a.row));
+      drawGround(ctx, ground, frame, toMm);
       for (const a of g.areas) if ((a.kind === 'prop' || a.kind === 'sec') && a.symbol) { const pat = symbols.pattern(ctx, a.symbol, PT); if (pat) fillArea(a, pat); }
       const bounds = pg.boundaries(g.areas);
       for (const type of pg.LINE_ORDER.slice().reverse()) for (const c of bounds.chains) if (c.type === type) symbols.LINE[type].draw(ctx, c.coords.map(toMm), PT);
@@ -146,8 +190,11 @@
       const view = { w: frame.w / PT, h: frame.h / PT };
       const toPt = (c) => { const m = toMm(c); return [(m[0] - frame.x) / PT, (m[1] - frame.y) / PT]; };
       const cands = placer.candidates(pg.labelBlocks(g.areas), toPt, view);
-      let res = placer.place(cands, view);
+      // On paper no block may cover another (the view tolerates a little, sized with A− and A+); only when they cannot all be
+      // placed apart do they overlap a little, with leaders.
+      let res = placer.place(cands, view, { tol: 0 });
       let how = 'placed';
+      if (!res.ok) res = placer.place(cands, view, { maxFill: 10, maxLeaderShare: 1, minArea: 0, maxDist: 400, tol: 0 });
       if (!res.ok) { res = placer.place(cands, view, { maxFill: 10, maxLeaderShare: 1, minArea: 0, maxDist: 400, tol: 0.5 }); how = 'crowded'; }
       /** A point of the placement (pt in the frame) on the paper (mm). */
       const at = (x, y) => [frame.x + x * PT, frame.y + y * PT];
@@ -175,8 +222,8 @@
         const x = toMm([e, cy])[0];
         if (x - frame.x < 8 || frame.x + frame.w - x < 8) continue;
         tick(ctx, x, frame.y, x, frame.y + arm); tick(ctx, x, frame.y + frame.h, x, frame.y + frame.h - arm);
-        ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(grouped(e), x, frame.y + arm + 0.5);
-        ctx.textBaseline = 'bottom'; ctx.fillText(grouped(e), x, frame.y + frame.h - arm - 0.5);
+        ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText('E ' + grouped(e), x, frame.y + arm + 0.5);
+        ctx.textBaseline = 'bottom'; ctx.fillText('E ' + grouped(e), x, frame.y + frame.h - arm - 0.5);
         for (let n = Math.ceil(n0 / step) * step; n <= n1; n += step) {
           const y = toMm([cx, n])[1];
           if (y - frame.y < 8 || frame.y + frame.h - y < 8) continue;
@@ -187,27 +234,115 @@
         const y = toMm([cx, n])[1];
         if (y - frame.y < 8 || frame.y + frame.h - y < 8) continue;
         tick(ctx, frame.x, y, frame.x + arm, y); tick(ctx, frame.x + frame.w, y, frame.x + frame.w - arm, y);
-        ctx.save(); ctx.translate(frame.x + arm + 0.5, y); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(grouped(n), 0, 0); ctx.restore();
-        ctx.save(); ctx.translate(frame.x + frame.w - arm - 0.5, y); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(grouped(n), 0, 0); ctx.restore();
+        ctx.save(); ctx.translate(frame.x + arm + 0.5, y); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText('N ' + grouped(n), 0, 0); ctx.restore();
+        ctx.save(); ctx.translate(frame.x + frame.w - arm - 0.5, y); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText('N ' + grouped(n), 0, 0); ctx.restore();
       }
     }
     function tick(ctx, x0, y0, x1, y1) { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
-    /** The map's declaration bottom left in the frame: the systems and the base map (none yet: step d of PLAN 26). */
-    function drawDeclaration(ctx, frame, o, info, grid) {
-      const lines = [
-        { text: t('plan.sheet.base'), bold: true },
-        { text: o.base || t('plan.sheet.base.none') },
-        { text: t('plan.sheet.crs', { crs: geo.crsLabel(grid) || 'EPSG:' + grid }) },
-        { text: t('plan.sheet.heights', { h: geo.heightLabel(info.hojdsystem) || 'RH 2000' }) },
-      ];
-      const w = 70; const lh = SIZE.body * PT * 1.35;
-      const wrapped = lines.flatMap((l) => wrap(l.text, SIZE.body, w - 4, l.bold).map((s) => ({ text: s, bold: l.bold })));
-      const h = wrapped.length * lh + 3;
+    /**
+     * The map's declaration bottom left in the frame: the base map with its sources and dates, the coordinate and height systems,
+     * and *Grundkartans beteckningar* when there is a base map.
+     */
+    function drawDeclaration(ctx, frame, info, grid, ground) {
+      const w = 72; const lh = SIZE.body * PT * 1.35; const indent = 10;
+      const rows = [];
+      const add = (text, bold = false, left = 0, swatch = null) => wrap(text, SIZE.body, w - 4 - left, bold).forEach((l, i) => rows.push({ text: l, bold, left, swatch: i ? null : swatch, h: lh }));
+      add(t('plan.sheet.base'), true);
+      if (!ground.length) add(t('plan.sheet.base.none'));
+      for (const d of ground) { const about = [d.source, d.date].filter(Boolean).join(', '); add(d.name + (about ? ` (${about})` : '')); }
+      add(t('plan.sheet.crs', { crs: geo.crsLabel(grid) || 'EPSG:' + grid }));
+      add(t('plan.sheet.heights', { h: geo.heightLabel(info.hojdsystem) || 'RH 2000' }));
+      const keys = groundKeys(ground);
+      if (keys.length) {
+        rows.push({ h: 1.5 });
+        add(t('plan.sheet.base.legend'), true);
+        for (const k of keys) add(k.label, false, indent, k);
+      }
+      const h = rows.reduce((sum, r) => sum + r.h, 0) + 3;
       const x = frame.x + 3; const y = frame.y + frame.h - 3 - h;
       ctx.setLineDash([]); ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y, w, h);
       ctx.lineWidth = LINE_THIN; ctx.strokeStyle = '#000000'; ctx.strokeRect(x, y, w, h);
-      ctx.fillStyle = '#000000'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-      wrapped.forEach((l, i) => { ctx.font = font(SIZE.body, l.bold); ctx.fillText(l.text, x + 2, y + 1.5 + (i + 0.78) * lh); });
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      let yy = y + 1.5;
+      for (const r of rows) {
+        if (r.swatch) groundSwatch(ctx, r.swatch, x + 2, yy + r.h / 2, indent - 2.5);
+        if (r.text) { ctx.fillStyle = '#000000'; ctx.font = font(SIZE.body, r.bold); ctx.fillText(r.text, x + 2 + r.left, yy + 0.78 * r.h); }
+        yy += r.h;
+      }
+    }
+
+    // ---- the base map -----------------------------------------------------------------------------------------------------
+    /**
+     * The base map in the plan's grid: its datasets with their layers and their shapes in metres ({type: 'area'|'line'|'point',
+     * parts, label}); a feature the grid cannot hold is left out. @param {any[]|undefined} given @param {number} grid
+     */
+    function groundOf(given, grid) {
+      const project = (p) => geo.fromWgs84(p[0], p[1], grid);
+      const line = (cs) => { const out = (cs || []).map(project); return out.every(Boolean) && out.length > 1 ? out : null; };
+      const shapes = (g, label, out) => {
+        if (!g || !g.type) return;
+        const c = g.coordinates;
+        if (g.type === 'GeometryCollection') { for (const x of g.geometries || []) shapes(x, label, out); return; }
+        if (g.type === 'Point') { const p = project(c); if (p) out.push({ type: 'point', parts: [[p]], label }); return; }
+        if (g.type === 'MultiPoint') { for (const q of c || []) { const p = project(q); if (p) out.push({ type: 'point', parts: [[p]], label }); } return; }
+        if (g.type === 'LineString') { const l = line(c); if (l) out.push({ type: 'line', parts: [l], label: '' }); return; }
+        if (g.type === 'MultiLineString') { const parts = (c || []).map(line).filter(Boolean); if (parts.length) out.push({ type: 'line', parts, label: '' }); return; }
+        if (g.type === 'Polygon') { const parts = (c || []).map(line).filter(Boolean); if (parts.length) out.push({ type: 'area', parts, label }); return; }
+        if (g.type === 'MultiPolygon') for (const poly of c || []) { const parts = (poly || []).map(line).filter(Boolean); if (parts.length) out.push({ type: 'area', parts, label }); }
+      };
+      return (Array.isArray(given) ? given : []).map((d) => ({
+        name: str(d.name), source: str(d.source), date: str(d.date),
+        layers: (d.layers || []).map((l) => {
+          const out = [];
+          for (const f of l.features || []) shapes(f.g, str(f.label).trim(), out);
+          return { label: str(l.label), kind: GROUND[l.kind] && l.kind !== 'text' ? l.kind : 'other', mark: str(l.mark), shapes: out };
+        }).filter((l) => l.shapes.length),
+      })).filter((d) => d.layers.length);
+    }
+    /** The base map in grey under the plan's lines, the faintest first, and the designations of its areas and points. */
+    function drawGround(ctx, ground, frame, toMm) {
+      if (!ground.length) return;
+      const fits = (pts) => { let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity; for (const p of pts) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); } return x1 >= frame.x && x0 <= frame.x + frame.w && y1 >= frame.y && y0 <= frame.y + frame.h; };
+      const texts = [];
+      ctx.setLineDash([]);
+      for (const kind of ['other', 'property', 'building']) {
+        const st = GROUND[kind];
+        ctx.strokeStyle = st.ink; ctx.fillStyle = st.ink; ctx.lineWidth = st.width; ctx.lineJoin = 'round';
+        for (const d of ground) for (const l of d.layers) {
+          if (l.kind !== kind) continue;
+          for (const sh of l.shapes) {
+            const parts = sh.parts.map((p) => p.map(toMm));
+            if (!fits(parts.flat())) continue;
+            if (sh.type === 'point') { const q = parts[0][0]; ctx.beginPath(); ctx.arc(q[0], q[1], 0.35, 0, Math.PI * 2); ctx.fill(); if (sh.label) texts.push({ text: sh.label, x: q[0] + 0.8, y: q[1], align: 'left' }); continue; }
+            ctx.beginPath();
+            for (const p of parts) { ctx.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) ctx.lineTo(p[i][0], p[i][1]); if (sh.type === 'area') ctx.closePath(); }
+            ctx.stroke();
+            if (sh.type === 'area' && sh.label) { const c = pg.pole(parts, 0.5); texts.push({ text: sh.label, x: c[0], y: c[1], align: 'center' }); }
+          }
+        }
+      }
+      ctx.fillStyle = GROUND.text.ink; ctx.font = font(GROUND.text.size); ctx.textBaseline = 'middle';
+      for (const x of texts) { ctx.textAlign = x.align; ctx.fillText(x.text, x.x, x.y); }
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'miter';
+    }
+    /** The base map's symbols for its legend: one per kind, shape and name, at most GROUND_KEYS. */
+    function groundKeys(ground) {
+      const seen = new Map();
+      for (const d of ground) for (const l of d.layers) {
+        const type = l.shapes[0].type;
+        const key = [l.kind, type, l.label].join('|');
+        if (!seen.has(key)) seen.set(key, { kind: l.kind, type, label: l.label });
+      }
+      return Array.from(seen.values()).slice(0, GROUND_KEYS);
+    }
+    /** A base map symbol `w` mm wide from x, centred on y. */
+    function groundSwatch(ctx, k, x, y, w) {
+      const st = GROUND[k.kind];
+      ctx.setLineDash([]); ctx.strokeStyle = st.ink; ctx.fillStyle = st.ink; ctx.lineWidth = st.width;
+      ctx.beginPath();
+      if (k.type === 'point') { ctx.arc(x + w / 2, y, 0.35, 0, Math.PI * 2); ctx.fill(); return; }
+      if (k.type === 'area' && k.kind !== 'property') { ctx.strokeRect(x + 1, y - 1.3, w - 2, 2.6); return; }
+      ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.stroke();
     }
 
     // ---- the list of provisions -----------------------------------------------------------------------------------------
@@ -232,8 +367,12 @@
         const lines = wrap(s, SIZE.body, width - indent);
         out.push({ kind: 'item', sw, swW, swH, lines, indent, h: Math.max(swH, lines.length * lh(SIZE.body)) + 1.6 });
       };
+      let heading = '';
       for (const part of model.parts) {
-        text(upper(t(part.headingKey)), SIZE.head, { bold: true, after: 1, keep: true });
+        // The uses' forms share one heading (Användning av mark och vatten), each form below it in italics.
+        if (part.headingKey !== heading) text(upper(t(part.headingKey)), SIZE.head, { bold: true, after: 1, keep: true });
+        heading = part.headingKey;
+        if (part.subKey) text(t(part.subKey), SIZE.body, { italic: true, after: 0.6, keep: true });
         for (const it of part.items || []) item(it);
         for (const grp of part.groups || []) { text(grp.category, SIZE.body, { italic: true, after: 0.6, keep: true }); for (const it of grp.items) item(it); }
         if (part.text) text(part.text, SIZE.body);
@@ -280,12 +419,16 @@
       const rows = [];
       const lh = (size) => size * PT * 1.35;
       const add = (text, size = SIZE.body, bold = false, gapAfter = 0) => { for (const l of wrap(text, size, col.w - 4, bold)) rows.push({ text: l, size, bold, h: lh(size) }); if (gapAfter) rows.push({ gap: gapAfter, h: gapAfter }); };
-      const status = str(o.status || info.status).trim();
+      // The document's status (Samrådshandling, Granskningshandling, Antagandehandling) heads the block; a plan's legal status
+      // (laga kraft, antagen) is no document status and stands only in the table of decisions, as on the municipalities' maps.
+      const status = str(o.status || (/handling$/i.test(str(info.status).trim()) ? info.status : '')).trim();
       if (status) add(upper(status), SIZE.status, true, 1);
-      add(t('plan.sheet.plan', { name: str(o.title || info.namn || info.beteckning) }), SIZE.name, true, 1);
+      // A name that already says "Detaljplan för" (as some municipalities' data do) is not given it twice.
+      add(t('plan.sheet.plan', { name: str(o.title || info.namn || info.beteckning).replace(/^\s*detaljplan\s+för\s+/i, '') }), SIZE.name, true, 1);
       if (info.kommun || info.kommunkod) add(`${t('plan.field.kommun')}: ${Array.from(new Set([info.kommun, info.kommunkod].filter(Boolean).map(String))).join(' ')}`);
       add(`${t('plan.field.diarienummer')}: ${str(info.diarienummer) || '…'}`);
-      add(t('plan.sheet.made', { date: o.date || new Date().toISOString().slice(0, 10) }), SIZE.body, false, 1.5);
+      // The day the map was drawn up when it is given; a plan fetched or opened is not drawn up today, only printed.
+      add(o.date ? t('plan.sheet.made', { date: o.date }) : t('plan.sheet.printed', { date: new Date().toISOString().slice(0, 10) }), SIZE.body, false, 1.5);
       const steps = [['samrad', ''], ['granskning', ''], ['godkannande', ''], ['antagande', info.datumAntagande], ['lagakraft', info.datumLagakraft]];
       rows.push({ table: steps.map(([k, v]) => [t('plan.sheet.step.' + k), str(v)]), h: (steps.length + 1) * lh(SIZE.body) + 1.5 });
       const docs = Array.isArray(info.handlingar) && info.handlingar.length ? info.handlingar.map((d) => str(d.namn)).filter(Boolean) : [t('plan.sheet.doc.plankarta'), t('plan.sheet.doc.planbeskrivning')];
@@ -318,7 +461,8 @@
       // The scale per format, the scale bar and the north arrow above the title block.
       const sy = y0 - scaleH;
       ctx.font = font(SIZE.head, true);
-      const a3 = paperName === 'A3' ? '' : `, 1:${grouped(scale * 2)} (A3)`;
+      // An A1 sheet printed on A3 halves the scale; A2 has no such even step.
+      const a3 = paperName === 'A1' ? `, 1:${grouped(scale * 2)} (A3)` : '';
       ctx.fillText(t('plan.sheet.scale', { scale: grouped(scale), paper: paperName }) + a3, col.x, sy + 5);
       scaleBar(ctx, col.x, sy + 9, scale);
       northArrow(ctx, col.x + col.w - 8, sy + 3);
@@ -422,6 +566,6 @@
       const entryOf = (r) => (r && r.katalogreferens && cat ? cat.byId.get(String(r.katalogreferens).toLowerCase()) || null : null);
       return build(Object.assign({ rows: rows.map((r, i) => Object.assign({ _i: i }, r)), info, crs: info.crs, entryOf, title: info.namn || meta.name }, options));
     }
-    return { build, toPdf, toSvg, ofDataset, PAPERS, SCALES, PT, scaleFor };
+    return { build, toPdf, toSvg, ofDataset, PAPERS, SCALES, CHOICES, PT, scaleFor };
   });
 })();

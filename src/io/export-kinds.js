@@ -256,13 +256,15 @@
      * A detailed plan as its plan sheet to scale (viz/plan-sheet, B-123): the plan view's symbols, the list of provisions and the
      * title block, in PDF or SVG. A comprehensive plan keeps the map with its legend and a title, drawn by viz/leaflet without
      * service tiles (the plan's own map is Dokument's, platform/tier; viz/render refuses a map chart below BIM och GIS).
-     * @param {string} id @param {'pdf'|'svg'} [format] @returns {Promise<Blob>}
+     * @param {string} id @param {'pdf'|'svg'} [format] @param {{paper?: string, scale?: number, status?: string, date?: string}} [options]
+     *   the sheet's paper, scale, document status and date (viz/plan-sheet build), chosen when it is exported
+     * @returns {Promise<Blob>}
      */
-    async function toPlanSheet(id, format = 'pdf') {
+    async function toPlanSheet(id, format = 'pdf', options = {}) {
       const meta = await datasets.get(id);
       if ((meta.plan || {}).slag !== 'oversiktsplan') {
         const sheets = D.require('viz/plan-sheet');
-        const sheet = await sheets.ofDataset(meta, await planRows(id));
+        const sheet = await planSheet(id, options, meta);
         if (format === 'svg') return D.require('viz/export').svgBlob(sheets.toSvg(sheet));
         return sheets.toPdf(sheet, { title: meta.name });
       }
@@ -271,6 +273,21 @@
       chart.map = D.require('viz/plan-map').defOf(meta, await datasets.columns(id));
       chart.map.legend = true;
       return D.require('viz/leaflet').toBlob(chart, 'pdf', { width: 1200, height: 800, title: chart.name });
+    }
+
+    /**
+     * A detailed plan's sheet (viz/plan-sheet ofDataset), with the datasets shown over the plan in Bearbeta as its base map
+     * (ui/viz/map-overlays, which the mobile page lacks); for the export and its preview.
+     * @param {string} id @param {{paper?: string, scale?: number, status?: string, date?: string}} [options] @param {any} [meta]
+     * @returns {Promise<any>} the sheet: {pages, width, height, paper, scale, labels}
+     */
+    async function planSheet(id, options = {}, meta = null) {
+      meta = meta || (await datasets.get(id));
+      const overlays = D.has('ui/viz/map-overlays') ? D.require('ui/viz/map-overlays') : null;
+      const ground = overlays ? await overlays.groundOf(id).catch((err) => { D.log('export', err); return []; }) : [];
+      const pick = {};
+      for (const k of ['paper', 'scale', 'status', 'date']) if (options[k]) pick[k] = options[k];
+      return D.require('viz/plan-sheet').ofDataset(meta, await planRows(id), Object.assign(pick, { ground }));
     }
 
     // ---- models -----------------------------------------------------------------------------------------------------------
@@ -362,12 +379,12 @@
     const toDetailedPlan = (id) => D.require('io/exporters/detaljplan').toBlob(id);
     /** A Swedish comprehensive plan as the national specification Översiktsplan 2.0 in GeoJSON (io/exporters/detaljplan). */
     const toComprehensivePlan = (id) => D.require('io/exporters/detaljplan').toOpBlob(id);
-    const MAKERS = { datapackage: toPackage, dcat: toDescription, quality: toQuality, kml: toKml, gpx: toGpx, gpkg: toGeoPackage, 'images-sheet': toContactSheet, 'plan-provisions': toProvisions, 'plan-sheet': toPlanSheet, 'plan-sheet-svg': (id) => toPlanSheet(id, 'svg'), 'plan-delivery': toPlanDelivery, 'plan-detaljplan': toDetailedPlan, 'plan-oversiktsplan': toComprehensivePlan, 'model-quantities-xlsx': toQuantities, 'model-glb': toGlb, 'model-pdf': toDrawingPdf };
+    const MAKERS = { datapackage: toPackage, dcat: toDescription, quality: toQuality, kml: toKml, gpx: toGpx, gpkg: toGeoPackage, 'images-sheet': toContactSheet, 'plan-provisions': toProvisions, 'plan-sheet': (id, o) => toPlanSheet(id, 'pdf', o), 'plan-sheet-svg': (id, o) => toPlanSheet(id, 'svg', o), 'plan-delivery': toPlanDelivery, 'plan-detaljplan': toDetailedPlan, 'plan-oversiktsplan': toComprehensivePlan, 'model-quantities-xlsx': toQuantities, 'model-glb': toGlb, 'model-pdf': toDrawingPdf };
     /** @param {string} format @returns {boolean} */
     const handles = (format) => Object.prototype.hasOwnProperty.call(MAKERS, format);
-    /** @param {string} id @param {string} format @returns {Promise<Blob>} */
-    const make = (id, format) => MAKERS[format](id);
+    /** @param {string} id @param {string} format @param {any} [options] what the format takes (the plan sheet's paper and scale) @returns {Promise<Blob>} */
+    const make = (id, format, options = {}) => MAKERS[format](id, options);
 
-    return { handles, make, wkb, geoPackageBlob, writeGeoPackage };
+    return { handles, make, planSheet, wkb, geoPackageBlob, writeGeoPackage };
   });
 })();

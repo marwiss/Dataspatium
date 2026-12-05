@@ -92,9 +92,9 @@
     ];
     const f = pg.featuresOf(rows, (p) => [p[0] * 100000, p[1] * 100000]);
     const uses = f.areas.filter((a) => a.kind === 'use');
-    assert.deepEqual(uses.map((a) => [a.id, a.rows.map((r) => r.objektid).join(''), a.code]), [['b', 'bd', 'BD'], ['g', 'gc', '(GATA₁)(C)']], 'one area per geometry, its designations together');
+    assert.deepEqual(uses.map((a) => [a.id, a.rows.map((r) => r.objektid).join(''), a.code]), [['b', 'bd', 'BD'], ['g', 'gc', '(C)(GATA₁)']], 'one area per geometry, its designations together in alphabetical order');
     assert.deepEqual(uses[0].block, { big: 'BD' });
-    assert.deepEqual(pg.labelBlocks(f.areas).map((b) => b.block.big || b.block.rows.join(' ')), ['BD', '(GATA₁)(C)'], 'the property designation in its use\'s block');
+    assert.deepEqual(pg.labelBlocks(f.areas).map((b) => b.block.big || b.block.rows.join(' ')), ['BD', '(C)(GATA₁)'], 'the property designation in its use\'s block');
     assert.deepEqual(pg.areaRows(rows, rows[1]).map((r) => r.objektid), ['b', 'd'], 'the rows of D\'s area');
     assert.deepEqual(pg.areaRows(rows, rows[4]).map((r) => r.objektid), ['e'], 'a property provision alone');
     assert.deepEqual(pg.usesOf(rows, rows[4]).map((r) => r.objektid), ['b', 'd'], 'e1 lies in B and D');
@@ -195,6 +195,8 @@
     const blocks = pg.labelBlocks(fixture().concat([{ id: 'e2', kind: 'prop', block: { rows: ['e₂'], height: '+12,0' }, rings: sq(55, 10, 95, 90) }]));
     const j2 = blocks.find((b) => b.id === 'j2');
     assert.ok(j2.ids.includes('e2') && j2.block.height === '+12,0', 'a property area at the use\'s pole is written in its block');
+    const many = pg.labelBlocks([{ id: 'u', kind: 'use', block: { big: 'B' }, rings: sq(0, 0, 100, 100) }].concat(['p₂', 'h₂', 'e₁₀', 'p₁', 'e₂', 'h₁', 'h₂'].map((code, i) => ({ id: 'q' + i, kind: 'prop', block: { rows: [code] }, rings: sq(0, 0, 100, 100) }))));
+    assert.deepEqual(many[0].block.rows, ['e₂ e₁₀ h₁ h₂ p₁', 'p₂'], 'in the order of letters and indices, each once, five to a line');
     // At 4 px a metre everything fits; at 0.2 px a metre the blocks cannot be read.
     const at = (scale) => labels.candidates(blocks, (c) => [20 + c[0] * scale, 20 + (100 - c[1]) * scale], { w: 40 + 100 * scale, h: 40 + 100 * scale });
     const big = labels.place(at(4), { w: 440, h: 440 });

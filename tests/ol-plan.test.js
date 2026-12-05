@@ -231,7 +231,7 @@
         /** @type {any} */ (right.querySelector('[data-plan-use-add]')).click();
         await waitFor(async () => { const u = await uses(); return u.length === 4 && u.filter((r) => r.geometri === u[0].geometri).length === 3; }, 10000, 'C on the area');
         const three = await waitFor(() => right.querySelector('[data-plan-uses="3"]'), 5000, 'three uses');
-        assert.ok(three.querySelector('h4').textContent.includes('BDC'), 'BDC: ' + three.querySelector('h4').textContent);
+        assert.ok(three.querySelector('h4').textContent.includes('BCD'), 'BCD: ' + three.querySelector('h4').textContent);
         // GATA alone: no cross.
         pv.view.pick([byId('g')]);
         await waitFor(() => right.querySelector('[data-plan-uses="1"]'), 5000, 'GATA alone');

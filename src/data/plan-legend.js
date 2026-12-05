@@ -47,7 +47,7 @@
      * The list of a plan.
      * @param {{rows: any[], info?: any, lineTypes?: string[]|null, entryOf?: (row: any) => any}} o lineTypes the boundaries the map
      *   drew (else computed here), entryOf the catalogue's entry of a row (its symbol)
-     * @returns {{unmarked: boolean, parts: Array<{id: string, headingKey: string, items?: any[], groups?: Array<{id: string, category: string, items: any[]}>, text?: string}>}}
+     * @returns {{unmarked: boolean, parts: Array<{id: string, headingKey: string, subKey?: string, items?: any[], groups?: Array<{id: string, category: string, items: any[]}>, text?: string}>}}
      *   items: {swatch, text, note, value, part, rows}; `note` the use's huvudmannaskap, `value` the value with its unit where the
      *   wording has no number, `part` the uses a property provision applies to when only some of an area's
      */
@@ -56,6 +56,7 @@
       const rows = all.filter((r) => r.objekttyp && r.objekttyp !== 'planomrade');
       const info = o.info || {};
       const entryOf = o.entryOf || (() => null);
+      const codes = pg.designations(all);
       const types = o.lineTypes || lineTypesOf(all);
       /** A provision's swatch: its pattern, symbol or designation (with its height in a romb), or null. */
       const swatchOf = (row) => {
@@ -64,7 +65,7 @@
         if (pattern) return { kind: 'pattern', pattern };
         const symbol = pg.lineSymbolOf(row, entry);
         if (symbol) return { kind: 'symbol', symbol, height: pg.heightOf(row) || undefined };
-        const code = pg.subscript(row.beteckning);
+        const code = codes.has(row) ? codes.get(row) : pg.subscript(row.beteckning);
         const height = pg.heightOf(row);
         if (code || height) return { kind: 'block', block: Object.assign(code ? { rows: [code] } : {}, height ? { height } : {}) };
         return null;
@@ -75,11 +76,11 @@
         return part.map((u) => pg.subscript(u.beteckning) || str(u.formulering)).join(', ');
       };
       const item = (e, extra = {}) => Object.assign({ swatch: swatchOf(e.row), text: str(e.row.formulering) || str(e.row.beteckning), note: '', value: '', part: '', rows: e.rows }, extra);
-      /** A list's provisions under their categories (in italics). */
+      /** A list's provisions under their categories (in italics), the categories in alphabetical order. */
       const categories = (prefix, list) => {
         const byCat = new Map();
         for (const r of list) { const k = str(r.kategori).trim() || i18n.t('plan.provisions.uncategorised'); if (!byCat.has(k)) byCat.set(k, []); byCat.get(k).push(r); }
-        return Array.from(byCat.entries()).map(([category, rs]) => ({ id: prefix + ':' + category, category, items: distinct(rs).map((e) => {
+        return Array.from(byCat.entries()).sort((a, b) => a[0].localeCompare(b[0], 'sv')).map(([category, rs]) => ({ id: prefix + ':' + category, category, items: distinct(rs).map((e) => {
           const v = valueText(e.row);
           return item(e, { value: v && !/\d/.test(str(e.row.formulering)) ? `${v}${e.row.enhet ? ' ' + e.row.enhet : ''}` : '', part: partOf(e) });
         }) }));
@@ -92,7 +93,8 @@
       const uses = rows.filter((r) => r.objekttyp === 'anvandning');
       for (const form of FORMS) {
         const list = distinct(uses.filter((r) => pg.formOf(r) === form));
-        if (list.length) parts.push({ id: 'use.' + form, headingKey: 'plan.provisions.use.' + form, items: list.map((e) => item(e, { swatch: { kind: 'use', color: plan.fillOf(e.row), code: pg.subscript(e.row.beteckning) }, note: str(e.row.huvudmannaskap) })) });
+        // One heading for the uses, Användning av mark och vatten, with the forms below it, as Boverket's plan maps have it.
+        if (list.length) parts.push({ id: 'use.' + form, headingKey: 'plan.provisions.use', subKey: 'plan.provisions.use.' + form, items: list.map((e) => item(e, { swatch: { kind: 'use', color: plan.fillOf(e.row), code: codes.has(e.row) ? codes.get(e.row) : pg.subscript(e.row.beteckning) }, note: str(e.row.huvudmannaskap) })) });
       }
       const props = rows.filter((r) => r.objekttyp === 'egenskap');
       for (const form of FORMS) {

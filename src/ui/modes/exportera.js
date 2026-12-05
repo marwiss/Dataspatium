@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/exportera', ['ui/base', 'io/export', 'viz/charts', 'ui/viz/export-dialog', 'ui/docs/document-panel', 'viz/dashboards', 'viz/pptx'], (base, exporter, charts, exportDialog, documentPanel, dashboards, pptx) => {
+  D.define('ui/modes/exportera', ['ui/base', 'io/export', 'viz/charts', 'ui/viz/export-dialog', 'ui/docs/document-panel', 'viz/dashboards', 'viz/pptx', 'ui/viz/plan-sheet-form'], (base, exporter, charts, exportDialog, documentPanel, dashboards, pptx) => {
     const { h, t, i18n, replace } = base;
 
     function createMode(ctx) {
@@ -19,6 +19,8 @@
       let chartList = []; let dashList = []; let unsubDash = null;
       let tab = 'data';
       let docPanel = null;
+      /** The plan sheet's choices and preview (ui/viz/plan-sheet-form), kept while the same plan and format are shown. */
+      let sheet = null;
 
       function activate(s) {
         slots = s;
@@ -39,7 +41,8 @@
         if (!docPanel) docPanel = documentPanel.create(ctx);
         docPanel.choose(pending.templateId);
       }
-      function deactivate() { slots = null; if (unsubscribe) unsubscribe(); if (unsubCharts) unsubCharts(); if (unsubDash) unsubDash(); if (docPanel) { docPanel.destroy(); docPanel = null; } }
+      function deactivate() { slots = null; if (unsubscribe) unsubscribe(); if (unsubCharts) unsubCharts(); if (unsubDash) unsubDash(); if (docPanel) { docPanel.destroy(); docPanel = null; } dropSheet(); }
+      function dropSheet() { if (sheet) { sheet.form.dispose(); sheet = null; } }
 
       function tabs() {
         const el = /** @type {any} */ (h('dm-tabs'));
@@ -158,12 +161,17 @@
         const selectionNow = D.require('data/selection').get();
         const scopeSel = selectionNow && selectionNow.datasetId === ds.id ? /** @type {any} */ (h('dm-select', { label: t('export.scope') })) : null;
         if (scopeSel) { scopeSel.options = [{ value: 'selection', label: t('selection.option', { n: i18n.formatNumber(selectionNow.rowids.length) }) }, { value: 'all', label: t('export.scope.all') }]; scopeSel.value = 'selection'; }
+        // A detailed plan's sheet: paper, scale, status and date, with a preview (PLAN 26 f).
+        const isSheet = /^plan-sheet/.test(form.format) && (ds.plan || {}).slag !== 'oversiktsplan';
+        const sheetKey = ds.id + ':' + ds.updatedAt;
+        if (!isSheet || (sheet && sheet.key !== sheetKey)) dropSheet();
+        if (isSheet && !sheet) { const choice = {}; sheet = { key: sheetKey, choice, form: D.require('ui/viz/plan-sheet-form').create(ds.id, choice) }; }
         const runBtn = ui.button({ label: t('export.run'), icon: 'download', variant: 'primary', 'data-course': 'export', onClick: async () => {
           runBtn.loading = true;
           try {
             const options = form.format === 'csv' ? (form.profile === 'excel-sv' ? { delimiter: ';', decimal: 'comma', bom: true } : { delimiter: ',', decimal: 'point', bom: false }) : {};
             const onlySelected = scopeSel && scopeSel.value === 'selection' && selectionNow ? { only: selectionNow.rowids } : null;
-            const exportOptions = Object.assign(options, { filename: filename.value.trim() || undefined });
+            const exportOptions = Object.assign(options, isSheet && sheet ? sheet.choice : {}, { filename: filename.value.trim() || undefined });
             const { blob, filename: name } = onlySelected ? await D.require('data/share-scan').exportCopy(ds, form.format, onlySelected, exportOptions) : await services.exporter.exportDataset(ds.id, form.format, exportOptions);
             services.files.download(blob, name);
             store.set({ lastExport: { at: Date.now(), datasetId: ds.id } });
@@ -176,6 +184,7 @@
           h('div', { class: 'dm-form-grid' }, formatSel, scopeSel, form.format === 'csv' ? profileSel : null, filename),
           !fmt.kind && kindsMod.of(ds).loses ? h('p', { class: 'dm-help dm-small', 'data-loses': '', text: t(kindsMod.of(ds).loses) }) : null,
           fmt.viaR ? h('p', { class: 'dm-help dm-small', text: t('export.viaR.hint') }) : null,
+          isSheet && sheet ? sheet.form.el : null,
           h('div', null, runBtn));
       }
 
