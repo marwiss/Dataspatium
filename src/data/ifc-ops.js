@@ -265,9 +265,9 @@
      * edit_element reads of it (as parametersOf), the model's types it may take (a wall's or a slab's: id, guid and name) and the
      * property set templates of IfcOpenShell for its class, the common set first; the model's storeys by elevation, the element's
      * storey and its material (for assign); its classes, its materials' names and classes (core 1.8.0), the model's classification systems and its type (for set_classification,
-     * phase 3 b). Python starts as for classSearch; the dataset is untouched.
+     * phase 3 b); a typed door's or window's lining and panels (fill, core 1.12.0, for edit_fill_type). Python starts as for classSearch; the dataset is untouched.
      * @param {string} datasetId @param {number|string} id a STEP id or a GlobalId
-     * @returns {Promise<{parameters: any, types: Array<{id: number, guid: string, name: string|null}>, templates: any[], storeys: string[], storey: string|null, material: any, classes: Array<{system: string|null, edition: string|null, code: string|null, name: string|null, from_type: boolean}>, materialClasses: {materials: string[], classes: Array<{material: string, system: string|null, edition: string|null, code: string|null, name: string|null}>}, systems: Array<{name: string, edition: string|null}>, typed: {id: number, name: string|null, ifc_class: string}|null}>}
+     * @returns {Promise<{parameters: any, types: Array<{id: number, guid: string, name: string|null}>, templates: any[], storeys: string[], storey: string|null, material: any, classes: Array<{system: string|null, edition: string|null, code: string|null, name: string|null, from_type: boolean}>, materialClasses: {materials: string[], classes: Array<{material: string, system: string|null, edition: string|null, code: string|null, name: string|null}>}, systems: Array<{name: string, edition: string|null}>, typed: {id: number, name: string|null, ifc_class: string}|null, fill: any}>}
      */
     async function editInfoOf(datasetId, id) {
       await modelMeta(datasetId);
@@ -276,7 +276,7 @@
       const list = (x) => (Array.isArray(x) ? x : []);
       return { parameters: out.parameters || {}, types: list(out.types), templates: list(out.templates), storeys: list(out.storeys), storey: out.storey || null, material: out.material || null,
         classes: list(out.classes), materialClasses: { materials: list(out.material_classes && out.material_classes.materials), classes: list(out.material_classes && out.material_classes.classes) },
-        systems: list(out.systems), typed: out.typed || null };
+        systems: list(out.systems), typed: out.typed || null, fill: out.fill || null };
     }
     /**
      * The steps that change a model's file (ifc_stored, the server's own version, is not one); ifc_edited, a file saved in another

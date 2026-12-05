@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.7.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.8.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -37,6 +37,7 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`mirror_elements`](#mirrorelements) | Mirror elements in place across a line in their storey's plane. | changes | – |
 | [`copy_elements`](#copyelements) | Copy elements, moved by a displacement in their storey's plane. | creates | one per room listed |
 | [`lift_type`](#lifttype) | Lift a type of another model into this model, a library of types. | creates | one |
+| [`edit_fill_type`](#editfilltype) | Change a door or window type's lining and panels. | changes | – |
 
 ## create_storeys_and_grid
 
@@ -305,6 +306,14 @@ When this model is a library of types: copy a type of another model (library, wh
 Arguments: `library` (text), `type` (text).
 
 Limits: `library_length` 2000 characters, `text_length` 200 characters.
+
+## edit_fill_type
+
+Change a door or window type's lining and panels.
+
+Change a door or window type (type, an id or ref) in place, keeping its GlobalId: a door's operation (OperationType) or a window's partitioning (PartitioningType), the lining's depth and thickness (lining_depth, lining_thickness, metres) and the depth of its panels or frames (frame_depth, metres, no more than the lining's depth); what is not given stays as the type has it. The type's geometry is made anew in its Body representation map, so all its doors or windows change with it, its lining and panel properties are written anew, and the doors and windows stay flush with the face of their wall. width and height (metres) only for a type without doors or windows whose size the change set does not know; a door's or window's size is changed with edit_element on it.
+
+Arguments: `type` (whole number | text), `operation` (text | null), `partitioning` (text | null), `lining_depth` (number | null), `lining_thickness` (number | null), `frame_depth` (number | null), `width` (number | null), `height` (number | null).
 
 ## manage_changeset
 

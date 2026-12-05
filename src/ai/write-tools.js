@@ -840,6 +840,25 @@
         case 'update_type': return { tool: name, id: idOrRef(cs, a.id, 'id'), library: libraryOf(a) };
         case 'change_type': return { tool: name, ids: idList(cs, a.ids), type: idOrRef(cs, a.type, 'type') };
         case 'lift_type': return { tool: name, library: libraryOf(a), type: text(a, 'type', { required: true }).trim() };
+        // A door's or window's lining and panels (core 1.12.0): only what is given lands on the step; the core keeps the rest.
+        case 'edit_fill_type': {
+          const op = { tool: name, type: idOrRef(cs, a.type, 'type') };
+          if (given(a.operation) && given(a.partitioning)) throw new Error('give operation for a door type or partitioning for a window type, not both');
+          for (const [key, values] of [['operation', DOOR_OPERATIONS], ['partitioning', WINDOW_PARTITIONS]]) {
+            if (!given(a[key])) continue;
+            const value = String(a[key]).trim().toUpperCase().replace(/[\s-]+/g, '_');
+            if (!values.includes(value)) throw new Error(`${key} must be ${either(values)}`);
+            op[key] = value;
+          }
+          for (const [key, lo, hi] of [['lining_depth', 0.05, 2], ['lining_thickness', 0.01, 0.5], ['frame_depth', 0.01, 0.5], ['width', 0.3, 20], ['height', 0.3, 20]]) {
+            const v = number(a, key, { positive: true });
+            if (v === null) continue;
+            if (v < lo || v > hi) throw new Error(`${key} must be ${lo} to ${hi} m`);
+            op[key] = v;
+          }
+          if (Object.keys(op).length < 3) throw new Error('nothing to change: give operation or partitioning, lining_depth, lining_thickness or frame_depth');
+          return op;
+        }
         case 'purge_unused': {
           if (a.confirm !== true) throw new Error('purging needs confirm: true, and only when the person asked for it in this conversation');
           return { tool: name, confirm: true };
@@ -999,6 +1018,12 @@
         case 'mirror_elements': return t('ai.change.mirror_elements', { ids: idsText(op.ids), x1: fmt(op.start[0]), y1: fmt(op.start[1]), x2: fmt(op.end[0]), y2: fmt(op.end[1]) });
         case 'copy_elements': return t('ai.change.copy_elements', { ids: idsText(op.ids), dx: fmt(op.dx), dy: fmt(op.dy), dz: fmt(op.dz) });
         case 'lift_type': return t('ai.change.lift_type', { type: op.type, library: libraryName(op.library) });
+        case 'edit_fill_type': {
+          const parts = [];
+          if (op.operation || op.partitioning) parts.push(op.operation || op.partitioning);
+          for (const key of ['lining_depth', 'lining_thickness', 'frame_depth', 'width', 'height']) if (op[key] !== undefined) parts.push(t(`ai.change.edit_fill_type.${key}`, { value: fmt(op[key]) }));
+          return t('ai.change.edit_fill_type', { type: fmt(op.type), changes: parts.join(', ') });
+        }
         default: return String(op.tool);
       }
     }

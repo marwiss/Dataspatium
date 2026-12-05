@@ -57,6 +57,7 @@ SV = {
     "mirror_elements": "Speglar element på plats i en linje i våningens plan.",
     "copy_elements": "Kopierar element med en förskjutning i våningens plan.",
     "lift_type": "Lyfter en typ ur en annan modell till den här modellen, ett typbibliotek.",
+    "edit_fill_type": "Ändrar en dörr- eller fönstertyps karm och bågar: öppningssätt eller indelning, karmens djup och tjocklek och bågarnas djup.",
     "manage_changeset": "Listar det öppna ändringssetets steg, tar bort det sista eller tömmer det.",
 }
 WORDS = {

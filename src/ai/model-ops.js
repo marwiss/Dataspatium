@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * ifc-model-ops's catalogue of the modelling operations, for the AI's write tools (src/ai/write-tools.js). Written by
- * tools/model_ops.py from python/ifc-model-ops/model-ops.json (catalogue 1.7.0, form dataspatium-tools/1); do not edit, run the tool.
+ * tools/model_ops.py from python/ifc-model-ops/model-ops.json (catalogue 1.8.0, form dataspatium-tools/1); do not edit, run the tool.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
   D.define('ai/model-ops', [], () => {
-    const SHA256 = "290b460b40f53b7b653a085402ed9e2cb1e8f99094d7e8526488e1ad43e32d8b";
+    const SHA256 = "bee944b7849446b495910db9742a336289e3cbc49cd0b9ee698f9d3268002e65";
     const FORM = "dataspatium-tools/1";
-    const VERSION = "1.7.0";
+    const VERSION = "1.8.0";
     /** Each limit's value by its name, in the catalogue's unit (count, characters, m or deg). */
     const LIMITS = {
       max_steps: 200,
@@ -100,6 +100,7 @@
       mirror_elements: {"since": "1.11.0", "effect": "change", "ref": "none", "server": true, "limits": ["max_ids"]},
       copy_elements: {"since": "1.11.0", "effect": "create", "ref": "per_item", "server": true, "limits": ["max_ids"]},
       lift_type: {"since": "1.11.0", "effect": "create", "ref": "one", "server": true, "limits": ["library_length", "text_length"]},
+      edit_fill_type: {"since": "1.12.0", "effect": "change", "ref": "none", "server": true, "limits": []},
     };
     /** The tools as the providers see them: the operations' AI tools, then the catalogue's other tools. */
     const TOOLS = [
@@ -130,6 +131,7 @@
       {"name": "mirror_elements", "description": "Mirror elements (ids or refs) in place, keeping their GlobalIds, in the vertical plane through the line from start to end ([x, y] metres in their storey's plane). A wall made as create_wall makes it then runs from the mirror image of its end to that of its start, so that its layers lie on the mirrored side, and its openings, doors and windows lie where their mirror images lie along it; a slab and a space made as create_slab and create_spaces make them get their outlines mirrored. A door or window keeps its type, whose shape is not mirrored, so it opens as its type does; a door, window or opening is mirrored only with its wall. Any other element, such as a column or a stair, is turned to lie as its mirror image would, its shape not mirrored, which a note says. Mirrored walls are joined anew, and the spaces along them follow the rooms. To keep the original as well, copy_elements first with dx, dy and dz 0 and mirror the copies. The site, the building and the storeys are never mirrored.", "parameters": {"type": "object", "properties": {"ids": {"type": "array", "items": {"type": ["integer", "string"]}}, "start": {"type": "array", "items": {"type": "number"}}, "end": {"type": "array", "items": {"type": "number"}}}}},
       {"name": "copy_elements", "description": "Copy elements (ids or refs) by dx, dy, dz metres in their storey's plane (null: 0), each copy with new GlobalIds, its own placement, shape and property sets and the same type, material, storey, classes and groups. A wall is copied with its openings, doors and windows, a whole (a roof, a stair, a curtain wall) with its parts, and a door or window with its opening in the same wall, where the copy must stay within the wall. Spaces can be copied too. Connections are made anew: copied walls are joined where they meet other walls, and spaces get their boundaries. Each element given gets a ref to its copy, in the order given, for later steps. With dx, dy and dz all 0 the copies lie on the originals, to be mirrored or turned next. The site, the building, the storeys, grids and types are never copied.", "parameters": {"type": "object", "properties": {"ids": {"type": "array", "items": {"type": ["integer", "string"]}}, "dx": {"type": ["number", "null"]}, "dy": {"type": ["number", "null"]}, "dz": {"type": ["number", "null"]}}}},
       {"name": "lift_type", "description": "When this model is a library of types: copy a type of another model (library, which the program applying the change set has opened like a library) into it, as append_type does, keeping its GlobalId so that the model it came from can take later versions of it with update_type. type is the type's GlobalId there, or its name when that is unique. The type is declared to this library's IfcProjectLibrary by an IfcRelDeclares, and the library gets one, named as its project, when it has none. No origin is written, since the library is where the type comes from now. A type the library holds already is refused: update it with update_type, the other model named as its library. IFC2X3 has no project library.", "parameters": {"type": "object", "properties": {"library": {"type": "string"}, "type": {"type": "string"}}}},
+      {"name": "edit_fill_type", "description": "Change a door or window type (type, an id or ref) in place, keeping its GlobalId: a door's operation (OperationType) or a window's partitioning (PartitioningType), the lining's depth and thickness (lining_depth, lining_thickness, metres) and the depth of its panels or frames (frame_depth, metres, no more than the lining's depth); what is not given stays as the type has it. The type's geometry is made anew in its Body representation map, so all its doors or windows change with it, its lining and panel properties are written anew, and the doors and windows stay flush with the face of their wall. width and height (metres) only for a type without doors or windows whose size the change set does not know; a door's or window's size is changed with edit_element on it.", "parameters": {"type": "object", "properties": {"type": {"type": ["integer", "string"]}, "operation": {"type": ["string", "null"]}, "partitioning": {"type": ["string", "null"]}, "lining_depth": {"type": ["number", "null"]}, "lining_thickness": {"type": ["number", "null"]}, "frame_depth": {"type": ["number", "null"]}, "width": {"type": ["number", "null"]}, "height": {"type": ["number", "null"]}}}},
       {"name": "manage_changeset", "description": "The open change set: action list shows its steps, remove_last drops the last step, clear empties it.", "parameters": {"type": "object", "properties": {"action": {"type": "string"}}}},
     ];
     return { SHA256, FORM, VERSION, LIMITS, ENUMS, OPERATIONS, TOOLS };

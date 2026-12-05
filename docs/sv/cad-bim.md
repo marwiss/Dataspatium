@@ -1249,6 +1249,12 @@ lämnar som det är ändras inte.
   (`assign`; materialet skapas när det saknas). En väggs eller ett bjälklags skikt visas med material och tjocklek; de kommer från
   typen, så som IFC föreskriver, och andra skikt får elementet genom en annan *Typ*. Profiler och andra materialuppsättningar visas
   också och ändras genom typen.
+- **Karm och bågar** för en dörr eller ett fönster som har en typ: dörrtypens **Öppningssätt** (till exempel enkeldörr som slår åt
+  vänster eller pardörr) eller fönstertypens **Indelning** i bågar, **Karmdjup**, **Karmtjocklek** och **Bågdjup** i meter
+  (`edit_fill_type`). Ändringen görs i typen och gäller därför alla dess dörrar eller fönster, vilket raden ovanför fälten säger med
+  antalet. Typen behåller sitt GlobalId, geometrin görs om i typens representation, som dörrarna och fönstren visar, karmens och
+  bågarnas egenskaper skrivs om, och dörrarna och fönstren hålls i liv med väggens yta, så att en djupare karm når längre in i väggen.
+  Bara det du ändrar kommer med i steget.
 - **Status** (ny, befintlig, rivs eller tillfällig) i klassens gemensamma uppsättning, till exempel Pset_WallCommon.
 - **Farligt ämne** (asbest, bly, kemiskt ämne som PCB, farligt damm, kvartsdamm eller annat i materialet) med **Vad och var**, till
   exempel *PCB i fogmassan runt fönstren*, på elementet eller på typen. Ämnet skrivs som RiskType och texten som NatureOfRisk i

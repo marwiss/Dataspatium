@@ -410,6 +410,16 @@
     assert.equal(second.report.errors, 0, 'no errors the second time: ' + JSON.stringify(second.report.findings));
     const { fills: g } = await factsOf(second.bytes, FILLS);
     assert.ok(g.Igen && g.Igen.type === 'D1' && nearAll(g.Igen.size, [1, 2.1]) && nearAll(g.Igen.frame.origin, [10.5, 0.05, 0]), 'the size from the type\'s doors and the depth from its lining: ' + JSON.stringify(g.Igen));
+    // Karm och bågar (core 1.12.0): the inspector reads the type's lining, and edit_fill_type deepens it with its doors kept flush.
+    const left = (res.report.created || []).find((e) => e.ifc_class === 'IfcDoor' && e.name === 'Vänster');
+    const info = await ifcOps.editInfoOf(again.id, left.guid);
+    assert.ok(info.fill && info.fill.kind === 'door' && info.fill.operation === 'SINGLE_SWING_LEFT' && near(info.fill.lining_depth, 0.1, 1e-6) && info.fill.occurrences === 2, 'the type\'s lining and its two doors: ' + JSON.stringify(info.fill));
+    const cs3 = writeTools.create(again.id);
+    assert.ok(writeTools.call(cs3, 'edit_fill_type', { type: typeGuid.guid, lining_depth: 0.15, frame_depth: 0.05 }).ok);
+    const third = await ifcOps.previewChangeset(again.id, writeTools.toWheel(cs3));
+    assert.equal(third.report.errors, 0, 'no errors with the deeper lining: ' + JSON.stringify(third.report.findings));
+    const { fills: k } = await factsOf(third.bytes, FILLS);
+    assert.ok(nearAll(k['Vänster'].lining, [0.15]) && nearAll(k['Vänster'].frame.origin, [2, 0, 0]) && nearAll(k['Höger'].frame.origin, [6, 0, 0]), 'the lining 0.15 deep, both doors still flush with their faces: ' + JSON.stringify([k['Vänster'], k['Höger']]));
     return 'ok';
   }, 900000);
 

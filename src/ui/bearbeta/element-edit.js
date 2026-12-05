@@ -12,7 +12,9 @@
  * the workspace whose file has classes (data/class-library), with its system's facts and, when the person asks, the classes above it
  * (parents, core 1.7.0); a building's purpose from Boverket's catalogue of purposes (api/purposes, PLAN 25 step 9 L1), fetched when the
  * person chooses it. A class also goes on one of the element's materials by its name, and comes off it, through an
- * IfcExternalReferenceRelationship (materials, core 1.8.0; F501 a). The site, the building, a storey and a space, chosen in the table under the view, take a name, properties
+ * IfcExternalReferenceRelationship (materials, core 1.8.0; F501 a). A typed door's or window's lining and panels, the type's operation
+ * or partitioning, its lining's depth and thickness and its panels' depth, change on the type and so on all its doors or windows
+ * (edit_fill_type, core 1.12.0; PLAN 25.11). The site, the building, a storey and a space, chosen in the table under the view, take a name, properties
  * and classes but neither a storey nor a material (core 1.6.1). Layers come from a wall's or a slab's type and are shown, not
  * edited: another type gives other layers. Python starts when the person opens it, to read the measures, the types, the templates,
  * the storeys, the material and the classes.
@@ -42,6 +44,8 @@
     const SUBSTANCES = ['ASBESTOSEFFECTS', 'LEADEFFECTS', 'CHEMICALEFFECTS', 'HAZARDOUSDUST', 'SILICADUST', 'MATERIALEFFECTS'];
     const numberOf = (v) => { const x = String(v === null || v === undefined ? '' : v).replace(/[\s  ]/g, '').replace(',', '.'); return x && /^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(x) ? Number(x) : NaN; };
     const near = (a, b) => Math.abs(Number(a) - Number(b)) < 1e-9;
+    /** Karm och bågar: the type's lining and panels in metres, as edit_fill_type takes them. */
+    const FILL_MEASURES = ['lining_depth', 'lining_thickness', 'frame_depth'];
 
     /**
      * @param {{datasetId: string, element: {id: number, typ: string, namn?: string|null}, add: (name: string, args: any) => any, onDone: (added: number) => void}} options
@@ -50,7 +54,7 @@
      */
     function create(options) {
       const e = options.element;
-      const s = { loading: true, error: '', parameters: null, types: [], templates: [], storeys: [], storeyNow: null, materialNow: null, values: { name: e.namn || '' }, type: '', status: '', hazard: '', hazardText: '', hazardOn: 'element', storey: '', material: '', category: '', pset: '', prop: '', value: '', ownPset: '', ownProp: '', classes: [], materialClasses: { materials: [], classes: [] }, systems: [], typed: null, clsOn: 'type', clsSystem: NEW_SYSTEM, clsNew: '', clsCode: '', clsName: '', clsRemove: '', libs: [], lib: '', libTree: null, libLoading: false, libQuery: '', libPick: '', libFacts: null, clsParents: false, adding: false, gone: false };
+      const s = { loading: true, error: '', parameters: null, types: [], templates: [], storeys: [], storeyNow: null, materialNow: null, values: { name: e.namn || '' }, type: '', status: '', hazard: '', hazardText: '', hazardOn: 'element', storey: '', material: '', category: '', pset: '', prop: '', value: '', ownPset: '', ownProp: '', classes: [], materialClasses: { materials: [], classes: [] }, systems: [], typed: null, clsOn: 'type', clsSystem: NEW_SYSTEM, clsNew: '', clsCode: '', clsName: '', clsRemove: '', libs: [], lib: '', libTree: null, libLoading: false, libQuery: '', libPick: '', libFacts: null, clsParents: false, fill: null, fillValues: {}, adding: false, gone: false };
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-element-edit': String(e.id) });
       const kind = () => (s.parameters && MEASURES[s.parameters.kind] ? s.parameters.kind : '');
       /** The common set of the class with Status, whose values come from its template. */
@@ -74,6 +78,8 @@
           if (materialFree() && s.materialNow) { s.material = String(s.materialNow.name || ''); s.category = String(s.materialNow.category || ''); }
           s.classes = Array.isArray(got.classes) ? got.classes : []; if (got.materialClasses) s.materialClasses = got.materialClasses;
           s.systems = Array.isArray(got.systems) ? got.systems : []; s.typed = got.typed || null;
+          s.fill = s.typed && got.fill && (got.fill.kind === 'door' || got.fill.kind === 'window') ? got.fill : null;
+          if (s.fill) for (const key of FILL_MEASURES) if (Number.isFinite(Number(s.fill[key]))) s.fillValues[key] = String(s.fill[key]);
           if (s.systems.length) s.clsSystem = '0';
           if (!s.typed) s.clsOn = 'element';
           if (s.parameters && s.parameters.name) s.values.name = s.parameters.name;
@@ -106,6 +112,19 @@
           if (s.category) assign.category = s.category;
         } else if (materialFree() && !material && s.category) return { steps: [], error: t('element.edit.err.category') };
         if (Object.keys(assign).length) steps.push({ tool: 'assign', args: Object.assign({ ids: [e.id] }, assign) });
+        // Karm och bågar: on the type, so all its doors or windows change; only what differs from the type goes into the step.
+        if (s.fill) {
+          const fill = {}; const f = s.fill; const key = f.kind === 'door' ? 'operation' : 'partitioning';
+          if (s.fillValues[key] && s.fillValues[key] !== f[key]) fill[key] = s.fillValues[key];
+          for (const m of FILL_MEASURES) {
+            const raw = String(s.fillValues[m] === undefined ? '' : s.fillValues[m]).trim();
+            if (!raw) continue;
+            const v = numberOf(raw);
+            if (!Number.isFinite(v) || v <= 0) return { steps: [], error: t('element.edit.err.number', { field: t('element.edit.fill.' + m) }) };
+            if (!near(v, f[m])) fill[m] = v;
+          }
+          if (Object.keys(fill).length) steps.push({ tool: 'edit_fill_type', args: Object.assign({ type: s.typed.id }, fill) });
+        }
         const c = common();
         if (s.status && c) steps.push({ tool: 'set_properties', args: { ids: [e.id], pset: c.name, properties: [{ name: 'Status', value: s.status }] } });
         // A hazardous substance: RiskType names it, NatureOfRisk tells where it is; on the element or its type.
@@ -303,6 +322,25 @@
         }
         return [h('div', { class: 'dm-row-wrap' }, parts), count];
       }
+      /**
+       * Karm och bågar of a typed door or window: the type's operation (a door) or partitioning (a window) and its lining's and panels'
+       * measures, with a line that says they change on the type and so on its doors or windows. @returns {HTMLElement[]}
+       */
+      function fillRow() {
+        const f = s.fill;
+        if (!f) return [];
+        const key = f.kind === 'door' ? 'operation' : 'partitioning';
+        const values = f.kind === 'door' ? writeTools.DOOR_OPERATIONS : writeTools.WINDOW_PARTITIONS;
+        const now = f[key] && values.includes(f[key]) ? [] : [{ value: '', label: f[key] ? t('element.edit.type.keep', { name: f[key] }) : t('element.edit.unchanged') }];
+        const choice = basic.select(t('element.edit.fill.' + key), now.concat(values.map((v) => ({ value: v, label: v }))), s.fillValues[key] || f[key] || '', (v) => { s.fillValues[key] = v; }, { inline: '', title: t('element.edit.fill.' + key + '.tip'), 'data-element-edit-fill': key });
+        const fields = FILL_MEASURES.map((m) => {
+          const input = /** @type {any} */ (h('dm-input', { label: t('element.edit.fill.' + m), value: s.fillValues[m] === undefined ? '' : String(s.fillValues[m]), inline: '', inputmode: 'decimal', title: t('element.edit.fill.' + m + '.tip'), 'data-element-edit-fill': m }));
+          input.addEventListener('input', () => { s.fillValues[m] = String(input.value || ''); });
+          return input;
+        });
+        const line = h('p', { class: 'dm-help dm-xs', 'data-element-edit-fill-type': String(s.typed.id), text: t(f.kind === 'door' ? 'element.edit.fill.doors' : 'element.edit.fill.windows', { name: s.typed.name || s.typed.ifc_class, n: Number(f.occurrences) || 0 }) });
+        return [h('strong', { class: 'dm-xs', text: t('element.edit.fill') }), line, h('div', { class: 'dm-row-wrap' }, choice, ...fields)];
+      }
       /** Farligt ämne: the substance, what it is and where, and the element or its type; only where the templates offer Pset_Risk. */
       function hazardRow() {
         const r = risk(); const offer = substances(r);
@@ -341,6 +379,7 @@
             (k === 'wall' || k === 'slab') && s.types.length ? basic.select(t('element.edit.type'), [{ value: '', label: s.parameters.type ? t('element.edit.type.keep', { name: s.parameters.type }) : t('element.edit.type.none') }].concat(s.types.map((x) => ({ value: String(x.id), label: x.name || `#${x.id}` }))), s.type, (v) => { s.type = v; }, { inline: '', 'data-element-edit-type': '' }) : null,
             c ? basic.select(t('element.edit.status'), [{ value: '', label: t('element.edit.unchanged') }].concat(c.properties.find((p) => p.name === 'Status').values.map((v) => ({ value: v, label: STATUSES.includes(v) ? t('model.edit.props.status.' + v) : v }))), s.status, (v) => { s.status = v; }, { inline: '', 'data-element-edit-status': '' }) : null) : null,
           note ? h('p', { class: 'dm-help dm-xs', 'data-element-edit-note': '', text: note }) : null,
+          ...(s.parameters ? fillRow() : []),
           s.parameters ? hazardRow() : null,
           ...(s.parameters && !spatial ? placeRow() : []),
           s.parameters ? propertyRow() : null,

@@ -1291,6 +1291,12 @@ leave as it is does not change.
   material is created when missing). A wall's or a slab's layers are shown with their materials and thicknesses; they come from the
   type, as IFC prescribes, and the element gets other layers through another *Type*. Profiles and other material sets are shown too
   and change through the type.
+- **Lining and panels** for a door or a window that has a type: the door type's **Operation** (such as a single door swinging to
+  the left, or a double door) or the window type's **Partitioning** into panels, **Lining depth**, **Lining thickness** and **Panel
+  depth** in metres (`edit_fill_type`). The change is made in the type and so applies to all its doors or windows, as the line above
+  the fields says with their number. The type keeps its GlobalId, the geometry is made anew in the type's representation, which the
+  doors and windows show, the lining's and panels' properties are written anew, and the doors and windows stay flush with the wall's
+  face, so a deeper lining reaches further into the wall. Only what you change goes into the step.
 - **Status** (new, existing, demolish or temporary) in the class's common set, such as Pset_WallCommon.
 - **Hazardous substance** (asbestos, lead, a chemical such as PCB, hazardous dust, silica dust or other in the material) with **What
   and where**, for example *PCB in the sealant around the windows*, on the element or on the type. The substance is written as

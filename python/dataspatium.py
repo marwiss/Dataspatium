@@ -2798,7 +2798,8 @@ def _ifc_edit_file(in_file, ref, out_file):
     name), the property set templates of its class and PredefinedType (_ifc_templates), the storeys by elevation and the one it is in
     (for assign), its material (_ifc_material_brief), and for set_classification (phase 3 b) its classes (_ifc_classes_brief), its
     materials' names and classes (_ifc_material_classes_brief, core 1.8.0), the model's classification systems by name and its type
-    ("typed": id, name and class), which the code goes on first. Nothing is
+    ("typed": id, name and class), which the code goes on first, and a typed door's or window's lining and panels ("fill",
+    core 1.12.0: ChangeSet.fill_type_facts, for edit_fill_type). Nothing is
     written back, and the JSON is written to out_file and returned."""
     import ifcopenshell.util.element as el
     _, data = _ifc_original_from(in_file)
@@ -2831,7 +2832,8 @@ def _ifc_edit_file(in_file, ref, out_file):
                        "material": _ifc_material_brief(cs, e), "classes": _ifc_classes_brief(e, typ),
                        "material_classes": _ifc_material_classes_brief(e) if model.schema != "IFC2X3" else {"materials": [], "classes": []},
                        "systems": [{"name": n, "edition": ed} for n, ed in sorted(systems, key=lambda k: (str(k[0]).lower(), str(k[1] or "")))],
-                       "typed": {"id": typ.id(), "name": _ifc_text(typ.Name), "ifc_class": typ.is_a()} if typ is not None else None},
+                       "typed": {"id": typ.id(), "name": _ifc_text(typ.Name), "ifc_class": typ.is_a()} if typ is not None else None,
+                       "fill": cs.fill_type_facts(typ) if typ is not None else None},
                       ensure_ascii=False, default=str)
     with open(out_file, "w", encoding="utf-8") as fh:
         fh.write(text)

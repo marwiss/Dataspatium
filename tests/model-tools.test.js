@@ -581,6 +581,55 @@
     } finally { ifcOps.editInfoOf = real; panel.destroy(); }
   }, 30000);
 
+  test('Ändra in the inspector: Karm och bågar of a typed door changes its type by edit_fill_type, only what differs (core 1.12.0, PLAN 25.11)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const t = D.require('ui/i18n').t;
+    const ifcOps = D.require('data/ifc-ops');
+    const writeTools = D.require('ai/write-tools');
+    const edit = D.require('ui/bearbeta/element-edit');
+    const own = ds || await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Ritad modell');
+    ds = own;
+    // Python is stubbed: a door of the type D1, which two doors map.
+    const real = ifcOps.editInfoOf;
+    const info = { parameters: { id: 61, kind: 'opening', name: 'Dörr 1', width: 0.9, height: 2.1, sill: 0, offset: 1 }, types: [], templates: [], storeys: [], storey: null, material: null, classes: [], systems: [],
+      typed: { id: 501, name: 'D1', ifc_class: 'IfcDoorType' },
+      fill: { kind: 'door', operation: 'SINGLE_SWING_LEFT', width: 0.9, height: 2.1, lining_depth: 0.05, lining_thickness: 0.05, frame_depth: 0.035, occurrences: 2 } };
+    ifcOps.editInfoOf = async () => JSON.parse(JSON.stringify(info));
+    const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: () => {} } }, { datasetId: own.id, mode: 'change', preview: () => {} });
+    const settled = (ed) => new Promise((resolve) => { const tick = () => (ed.state.loading ? setTimeout(tick, 20) : resolve(ed)); tick(); });
+    const open = () => settled(edit.create({ datasetId: own.id, element: { id: 61, typ: 'IfcDoor', namn: 'Dörr 1' }, add: (name, args) => panel.add(name, args), onDone: () => {} }));
+    const last = () => panel.state.changeset.ops[panel.state.changeset.ops.length - 1];
+    try {
+      const a = await open();
+      const choice = /** @type {any} */ (a.el.querySelector('[data-element-edit-fill="operation"]'));
+      assert.deepEqual([choice.options.length, choice.value], [writeTools.DOOR_OPERATIONS.length, 'SINGLE_SWING_LEFT'], 'the operations, the type\'s chosen');
+      assert.ok(!a.el.querySelector('[data-element-edit-fill="partitioning"]'), 'a door has no partitioning');
+      assert.equal(/** @type {any} */ (a.el.querySelector('[data-element-edit-fill="lining_depth"]')).value, '0.05', 'the lining as the type has it');
+      assert.equal(a.el.querySelector('[data-element-edit-fill-type]').textContent, t('element.edit.fill.doors', { name: 'D1', n: 2 }), 'said to change the type and its doors');
+      a.state.fillValues.frame_depth = 'djup';
+      assert.equal(await a.apply(), 0, 'a word is not a depth');
+      assert.equal(a.state.error, t('element.edit.err.number', { field: t('element.edit.fill.frame_depth') }));
+      a.state.fillValues.frame_depth = '0.035';
+      a.state.fillValues.operation = 'DOUBLE_DOOR_SINGLE_SWING'; a.state.fillValues.lining_depth = '0,12';
+      assert.equal(await a.apply(), 1, 'one step');
+      const op = last();
+      assert.deepEqual([op.tool, op.type, op.operation, op.lining_depth, 'lining_thickness' in op, 'frame_depth' in op], ['edit_fill_type', 501, 'DOUBLE_DOOR_SINGLE_SWING', 0.12, false, false], 'on the type, only what differs');
+      // The write tools: a door's and a window's choice not both, something to change, the ranges, and the words.
+      const cs = writeTools.create('fill');
+      assert.ok(/not both/.test(writeTools.call(cs, 'edit_fill_type', { type: 501, operation: 'SINGLE_SWING_LEFT', partitioning: 'SINGLE_PANEL' }).error));
+      assert.ok(/nothing to change/.test(writeTools.call(cs, 'edit_fill_type', { type: 501 }).error));
+      assert.ok(/frame_depth must be/.test(writeTools.call(cs, 'edit_fill_type', { type: 501, frame_depth: 0.8 }).error));
+      assert.ok(/partitioning must be/.test(writeTools.call(cs, 'edit_fill_type', { type: 501, partitioning: 'FOUR_PANEL' }).error));
+      const done = writeTools.call(cs, 'edit_fill_type', { type: 501, partitioning: 'double panel vertical', lining_thickness: 0.06 });
+      assert.deepEqual([done.ok, cs.ops[0].partitioning, cs.ops[0].lining_thickness], [true, 'DOUBLE_PANEL_VERTICAL', 0.06], 'written as IFC names it');
+      assert.equal(done.description, t('ai.change.edit_fill_type', { type: '501', changes: ['DOUBLE_PANEL_VERTICAL', t('ai.change.edit_fill_type.lining_thickness', { value: '0.06' })].join(', ') }));
+      // An element without a door or window type has no Karm och bågar.
+      info.fill = null;
+      const b = await open();
+      assert.ok(!b.el.querySelector('[data-element-edit-fill]'), 'none without a door or window type');
+    } finally { ifcOps.editInfoOf = real; panel.destroy(); }
+  }, 30000);
+
   test('Ändra in the inspector: the storey and the material of an element without layers go to one assign; a layered wall shows the layers of its type (phase 3 a)', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
     const t = D.require('ui/i18n').t;
