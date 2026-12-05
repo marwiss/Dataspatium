@@ -10,7 +10,10 @@
  * after a question. The library's types are shown as pictures too, the chosen one in 3D (ui/bearbeta/type-gallery, F521 a). The
  * panel reads the libraries and the model's own types from their files; nothing is fetched. *Typbibliotek på nätet* links to
  * libraries of manufacturers' types (F522 a), opened in a tab of their own by the person; a type downloaded there is read in
- * through Inhämta (`onFetch`) and is a library here, whose address becomes the origin of the types taken from it.
+ * through Inhämta (`onFetch`) and is a library here, whose address becomes the origin of the types taken from it. A model fetched
+ * from a Dataregium server gets *Serverns bibliotek* (SA-346): the libraries the file reaches there, listed on the click and
+ * taken by their server's id, which the server resolves when the change set is proposed; their types come from the server's list,
+ * and the file of the one chosen is fetched for its pictures and the preview.
  */
 (function () {
   'use strict';
@@ -20,6 +23,8 @@
     /** A type's label: its name and class, without the Ifc prefix. @param {any} x */
     const labelOf = (x) => `${x.name || t('model.types.unnamed')} · ${String(x.ifcClass || '').replace(/^Ifc/, '')}`;
     /** Libraries of types on the net: their own pages, opened by the person; the app fetches nothing from them. */
+    /** The levels of the server's libraries (Dataregium's list, nearest first). */
+    const LEVELS = new Set(['file', 'user', 'team', 'project', 'organisation', 'server']);
     const ONLINE = [{ name: 'BIMobject', url: 'https://www.bimobject.com/' }, { name: 'BIM&CO', url: 'https://www.bimandco.com/' }, { name: 'NBS Source', url: 'https://source.thenbs.com/' }];
 
     /**
@@ -30,14 +35,15 @@
      */
     function create(options) {
       const el = h('div', { class: 'dm-stack-sm', 'data-type-library': '' });
-      const s = { libs: /** @type {any[]} */ ([]), lib: '', libTypes: /** @type {any[]} */ ([]), type: '', own: /** @type {any[]} */ ([]), stale: /** @type {any[]} */ ([]), update: '', target: '', loading: true, error: '' };
+      const s = { libs: /** @type {any[]} */ ([]), server: /** @type {any[]} */ ([]), onServer: false, serverBusy: false, lib: '', libTypes: /** @type {any[]} */ ([]), type: '', own: /** @type {any[]} */ ([]), stale: /** @type {any[]} */ ([]), update: '', target: '', loading: true, error: '' };
       const gallery = typeGallery.create({ onSelect: (guid) => { s.type = guid; render(); } });
 
       async function load() {
         s.loading = true; render();
         try {
           const id = options.datasetId();
-          s.libs = await typeLibrary.libraries(id || undefined);
+          s.libs = (await typeLibrary.libraries(id || undefined)).concat(s.server);
+          s.onServer = id ? !!(await typeLibrary.serverOf(id)) : false;
           if (!s.libs.some((x) => x.id === s.lib)) s.lib = s.libs.length ? s.libs[0].id : '';
           s.libTypes = s.lib ? await typeLibrary.typesOf(s.lib) : [];
           if (!s.libTypes.some((x) => x.guid === s.type)) s.type = s.libTypes.length ? s.libTypes[0].guid : '';
@@ -50,6 +56,21 @@
         }
         s.loading = false; render();
       }
+      /** The libraries on the server the model came from, asked for on the click (SA-346). */
+      async function loadServer() {
+        if (s.serverBusy) return;
+        s.serverBusy = true; s.error = ''; render();
+        try {
+          const id = options.datasetId();
+          const got = id ? await typeLibrary.serverLibraries(id) : null;
+          if (!got) s.error = t('model.types.server.signin');
+          else if (!got.length) s.error = t('model.types.server.empty');
+          else { s.server = got; s.serverBusy = false; await load(); return; }
+        } catch (err) { s.error = String((err && err.message) || err); }
+        s.serverBusy = false; render();
+      }
+      /** A library's label: its name and count, and for a library of the server's, its level. @param {any} x */
+      const libLabel = (x) => (x.server ? `${x.name} (${LEVELS.has(x.level) ? t('model.types.server.level.' + x.level) : x.level}${x.count == null ? '' : ', ' + x.count})` : `${x.name} (${x.count})`);
       /** The model's types that the library chosen holds too (the same GlobalId): those *Uppdatera från biblioteket* can take. */
       const updatable = () => { const guids = new Set(s.libTypes.map((x) => x.guid)); return s.own.filter((x) => guids.has(x.guid)); };
       /** The types an element can get: the model's own and the change set's (define_type, append_type), by GlobalId or ref. */
@@ -68,10 +89,10 @@
         replace(el,
           h('h4', { text: t('model.types.title') }),
           s.libs.length ? h('div', { class: 'dm-row-wrap' },
-            basic.select(t('model.types.library'), s.libs.map((x) => ({ value: x.id, label: `${x.name} (${x.count})` })), s.lib, (v) => { s.lib = v; void load(); }, { inline: '', 'data-type-library-lib': '' }),
+            basic.select(t('model.types.library'), s.libs.map((x) => ({ value: x.id, label: libLabel(x) })), s.lib, (v) => { s.lib = v; void load(); }, { inline: '', 'data-type-library-lib': '' }),
             basic.select(t('model.types.type'), s.libTypes.map((x) => ({ value: x.guid, label: labelOf(x) })), s.type, (v) => { s.type = v; void gallery.show(s.lib, s.libTypes, s.type); render(); }, { inline: '', 'data-type-library-type': '' }),
             basic.button({ label: t('model.types.append'), icon: 'download', size: 'sm', title: t('model.types.append.tip'), disabled: s.type ? null : true, 'data-type-library-append': '', onClick: () => step('append_type', { library: s.lib, type: s.type }) }),
-            basic.button({ label: t('model.types.lift'), icon: 'upload', size: 'sm', variant: 'ghost', title: held ? t('model.types.lift.held') : t('model.types.lift.tip'), disabled: s.type && !held ? null : true, 'data-type-library-lift': '', onClick: () => step('lift_type', { library: s.lib, type: s.type }) }))
+            basic.button({ label: t('model.types.lift'), icon: 'upload', size: 'sm', variant: 'ghost', title: held ? t('model.types.lift.held') : t('model.types.lift.tip'), disabled: s.type && !held && !typeLibrary.isRemote(s.lib) ? null : true, 'data-type-library-lift': '', onClick: () => step('lift_type', { library: s.lib, type: s.type }) }))
             : h('p', { class: 'dm-help dm-small', 'data-type-library-none': '', text: t('model.types.none') }),
           s.libs.length ? gallery.el : null,
           s.stale.length ? h('div', { class: 'dm-stack-sm', 'data-type-library-stale': String(s.stale.length) },
@@ -86,6 +107,8 @@
             basic.select(t('model.types.change.type'), to, s.target, (v) => { s.target = v; }, { inline: '', 'data-type-library-target': '' }),
             basic.button({ label: t('model.types.change', { n: marked.length }), icon: 'repeat', size: 'sm', title: t('model.types.change.tip'), disabled: marked.length && s.target ? null : true, 'data-type-library-change': '',
               onClick: () => step('change_type', { ids: options.marked(), type: s.target }) })) : null,
+          s.onServer && !s.server.length ? h('div', { class: 'dm-row-wrap' },
+            basic.button({ label: t('model.types.server'), icon: 'database', size: 'sm', title: t('model.types.server.tip'), loading: s.serverBusy, 'data-type-library-server': '', onClick: () => { void loadServer(); } })) : null,
           h('div', { class: 'dm-row-wrap' },
             basic.button({ label: t('model.types.purge'), icon: 'trash-2', size: 'sm', variant: 'ghost', title: t('model.types.purge.tip'), 'data-type-library-purge': '', onClick: async () => {
               if (await overlays.dialog.confirm(t('model.types.purge.confirm'), { okLabel: t('model.types.purge'), danger: true })) step('purge_unused', { confirm: true });
@@ -106,7 +129,7 @@
             options.onFetch ? basic.button({ label: t('model.types.fetch'), icon: 'download', size: 'sm', title: t('model.types.fetch.tip'), 'data-type-library-fetch': '', onClick: () => options.onFetch() }) : null));
       }
       void load();
-      return { el, load, render, state: s, gallery };
+      return { el, load, loadServer, render, state: s, gallery };
     }
 
     return { create };

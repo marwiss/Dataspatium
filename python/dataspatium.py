@@ -848,15 +848,22 @@ def _ifc_original_from(file):
 
 def _ifc_libraries(given, folder):
     """The libraries a change set's steps name, opened for ifc-model-ops (ChangeSet's libraries): {key: {file, uri, name,
-    version, date}}, from {key: {path, name, uri, version, date}} where path is the library's dataset as a SQLite file; None
-    without any. Each original IFC file is opened from a copy of its own, so the model's files are never touched."""
+    version, date}}, from {key: {path, name, uri, version, date}} where path is the library's dataset as a SQLite file, or its IFC
+    file itself (a library of the server's); None without any. Each original IFC file is opened from a copy of its own, so the
+    model's files are never touched."""
     if not isinstance(given, dict) or not given:
         return None
     out = {}
     for n, (key, lib) in enumerate(sorted(given.items())):
         if not isinstance(lib, dict) or not lib.get("path"):
             continue
-        _name, data = _ifc_original_from(lib["path"])
+        with open(lib["path"], "rb") as fh:
+            head = fh.read(16)
+        if head.startswith(b"ISO-10303-21"):
+            with open(lib["path"], "rb") as fh:
+                data = fh.read()
+        else:
+            _name, data = _ifc_original_from(lib["path"])
         entry = {"file": _ifc_open_bytes(os.path.join(folder, "library-%d.ifc" % n), data)}
         for k in ("name", "uri", "version", "date"):
             if lib.get(k) not in (None, ""):

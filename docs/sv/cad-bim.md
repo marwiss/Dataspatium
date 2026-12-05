@@ -1221,6 +1221,12 @@ bjälklagstyper, visas som en meter vägg eller en kvadratmeter bjälklag med sk
 någondera står kvar utan bild. Bilderna ritas i webbläsaren ur bibliotekets fil och sparas medan appen är öppen; biblioteket ändras
 inte. Klicka på en bild för att välja typen, så står den också i listan *Typ*.
 
+En modell som hämtats från en Dataregium-server får knappen *Serverns bibliotek*. Den hämtar listan över de typbibliotek som
+modellens fil når där: filens, teamets och projektets. De står sedan i listan *Bibliotek* med sin nivå, och typerna läses ur
+serverns lista utan att filen hämtas. Bilderna och förhandsvisningen behöver bibliotekets fil, som hämtas när du väljer
+biblioteket, en gång per session och version. När ändringarna föreslås till servern hämtar servern typen ur sitt eget bibliotek.
+Du behöver vara inloggad på servern.
+
 Under *Typbibliotek på nätet* öppnar knapparna tillverkarnas typbibliotek, som BIMobject, i en ny flik; appen hämtar inget därifrån
 själv. Ladda ner typen som IFC-fil där och läs in den med *Läs in bibliotek*, som går till Inhämta: som fil, eller som adress om
 biblioteket ger en direkt länk. Då blir den ett bibliotek här. Läste du in den från en adress skrivs adressen, utan frågedelen,

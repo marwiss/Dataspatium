@@ -294,6 +294,93 @@
     assert.equal(cs.refs, 1, 'the copy\'s two refs go with it');
   });
 
+  /** A Dataregium server with a project library of types (SA-346): the list, its types and its file (SHAPED). */
+  const SRV = 'dataspatium-asset://tests/type-library-srv';
+  const SRV_PROJECT = '7c1d2e3f-1111-4222-8333-444455556666';
+  const SRV_LIB = '8d2e3f40-1111-4222-8333-444455556666';
+  const srvAsked = [];
+  const srvJson = (data, status) => Object.assign({ kind: 'text', data: JSON.stringify(data) }, status ? { status } : {});
+  D.net.virtual('tests/type-library-srv/', (url) => {
+    const rest = url.startsWith(SRV) ? url.slice(SRV.length) : new URL(url).pathname;
+    const path = rest.split('?')[0] || '/';
+    srvAsked.push(rest);
+    if (path === '/.well-known/dataregium') return Promise.resolve(srvJson({ server: { name: 'Dataregium OpenCDE server', version: '0.5.0' }, apis: { foundation: '1.0', documents: '1.0' }, scopes: ['documents'],
+      extensions: { containers: { enabled: true, parts: ['list', 'type_libraries'], type_libraries_url: '/documents/1.0/projects/{project_id}/type-libraries' } }, limits: {}, links: {} }));
+    if (path === '/foundation/versions') return Promise.resolve(srvJson({ versions: [{ api_id: 'foundation', version_id: '1.0' }, { api_id: 'documents', version_id: '1.0' }] }));
+    if (path === '/foundation/1.0/auth') return Promise.resolve(srvJson({ oauth2_auth_url: SRV + '/a', oauth2_token_url: SRV + '/t', oauth2_pkce_required: true }));
+    if (path === '/t') return Promise.resolve(srvJson({ access_token: 'srv-tok', refresh_token: 'srv-r', expires_in: 3600, token_type: 'bearer' }));
+    const base = `/documents/1.0/projects/${SRV_PROJECT}/type-libraries`;
+    const lib = { id: SRV_LIB, level: 'project', name: 'Projektets typer', version: 4, types: 2, updated_at: '2026-12-06T08:00:00Z', document_id: 'doc-typer', team_id: null, container_id: null };
+    if (path === base) return Promise.resolve(srvJson({ items: [lib] }));
+    if (path === `${base}/${SRV_LIB}/types`) return Promise.resolve(srvJson(Object.assign({}, lib, { items: [{ guid: WALL, name: 'YV-03', ifc_class: 'IfcWallType', predefined_type: 'SOLIDWALL', description: null }, { guid: DOOR, name: 'D-11', ifc_class: 'IfcDoorType', predefined_type: 'DOOR', description: '<b>Ytterdörr</b>' }] })));
+    if (path === '/documents/1.0/document-versions') return Promise.resolve(srvJson({ versions: [{ document_id: 'doc-typer', version_index: 4, version_number: '4', title: 'Typer', file_description: { name: 'typer.ifc', size_in_bytes: SHAPED.length }, links: { document_version_download: { url: SRV + '/documents/1.0/documents/doc-typer/versions/4/download' } } }] }));
+    if (path === '/documents/1.0/documents/doc-typer/versions/4/download') return Promise.resolve({ kind: 'text', data: SHAPED });
+    return Promise.resolve(srvJson({ message: 'Not Found' }, 404));
+  });
+
+  test('type library: a model from a Dataregium server lists the libraries its file reaches there, their types from the list, and a library\'s file for the pictures and the preview (SA-346)', async (assert) => {
+    await ready();
+    const opencde = D.require('api/families/opencde');
+    const library = D.require('data/type-library');
+    const connector = (await D.require('api/families/databases').createConnector('opencde', { baseUrl: SRV, clientId: 'dm-test-type-library', clientSecret: '' })).connector;
+    const own = made[0];
+    const meta = await datasets.get(own);
+    const askedAtStart = srvAsked.length;
+    try {
+      assert.equal(await library.serverLibraries(own), null, 'a model of the workspace has no server');
+      await datasets.updateMeta(own, { source: Object.assign({}, (meta && meta.source) || {}, { cde: { connectorId: connector.id, projectId: SRV_PROJECT, documentId: 'doc-hus' } }) });
+      assert.equal(await library.serverLibraries(own), null, 'nothing is asked before the user has signed in');
+      assert.equal(srvAsked.length, askedAtStart, 'not a request');
+      await opencde.login(connector, { popup: (url) => { const u = new URL(url); return Promise.resolve(`${u.searchParams.get('redirect_uri')}?code=c&state=${u.searchParams.get('state')}`); }, redirectUri: 'http://127.0.0.1:8080/oauth-callback.html' });
+      // The panel: the button appears for a model from the server, and its click lists the libraries.
+      const panel = D.require('ui/bearbeta/type-library-panel').create({ datasetId: () => own, marked: () => [], add: () => true });
+      document.body.appendChild(panel.el);
+      try {
+        const settled = () => new Promise((resolve) => { const tick = () => (panel.state.loading || panel.state.serverBusy ? setTimeout(tick, 20) : resolve(null)); tick(); });
+        await settled();
+        const before = srvAsked.filter((x) => x.includes('type-libraries')).length;
+        assert.equal(before, 0, 'the panel asks the server nothing by itself');
+        /** @type {HTMLElement} */ (panel.el.querySelector('[data-type-library-server]')).click();
+        await settled();
+        assert.ok(srvAsked.some((x) => x.includes(`/type-libraries?container_id=doc-hus`)), 'the libraries the model\'s file reaches: ' + srvAsked.join(' '));
+        const option = Array.from(panel.el.querySelectorAll('[data-type-library-lib] option, [data-type-library-lib]')).length;
+        assert.ok(option > 0 && panel.state.libs.some((x) => x.id === SRV_LIB && x.server && x.level === 'project'), 'the server\'s library in the list with its level');
+        assert.ok(!panel.el.querySelector('[data-type-library-server]'), 'the button goes once they are listed');
+      } finally { panel.gallery.destroy(); panel.el.remove(); }
+      // Its types from the server's list, without its file; then the file for the pictures and for the wheel.
+      const downloads = () => srvAsked.filter((x) => x.includes('/download')).length;
+      const types = await library.typesOf(SRV_LIB);
+      assert.deepEqual(types.map((x) => [x.guid, x.name, x.kind]), [[DOOR, 'D-11', 'door'], [WALL, 'YV-03', 'wall']], 'the types with their kinds');
+      assert.equal(types.find((x) => x.guid === DOOR).description, '<b>Ytterdörr</b>', 'the texts as they are, data to escape');
+      assert.equal(downloads(), 0, 'the list needs no file');
+      const show = await D.require('data/type-shapes').showcase(SRV_LIB, ['#336699', '#cc9933']);
+      assert.ok(show && show.proxies.has(WALL) && show.proxies.has(DOOR), 'the pictures from the library\'s file');
+      const given = await library.forChanges([{ tool: 'append_type', library: SRV_LIB, type: WALL }]);
+      assert.ok(given.length === 1 && given[0].key === SRV_LIB && given[0].name === 'Projektets typer' && given[0].version === '4', 'the library goes to the wheel by its server\'s id');
+      assert.equal(new TextDecoder().decode(given[0].bytes.subarray(0, 12)), 'ISO-10303-21', 'as its IFC file');
+      assert.equal(downloads(), 1, 'its file fetched once a session');
+      // The AI's tool lists the server's library beside the workspace's.
+      const listed = await D.require('ai/model-tools').call(own, 'list_type_libraries', {});
+      assert.ok(listed.libraries.some((x) => x.library === SRV_LIB && x.server === true && x.level === 'project'), 'the AI sees it: ' + JSON.stringify(listed));
+      const one = await D.require('ai/model-tools').call(own, 'list_type_libraries', { library: SRV_LIB });
+      assert.ok(one.types && one.types.some((x) => x.guid === WALL), 'and its types');
+      // With Python, the preview takes the server library's type from its IFC file.
+      const wantReal = () => { try { return new URLSearchParams(location.search).get('python') === '1'; } catch (_e) { return false; } };
+      if (wantReal() || await D.require('engines/python/catalog').cachedRuntime()) {
+        const writeTools = D.require('ai/write-tools');
+        const cs = writeTools.create(own);
+        assert.ok(writeTools.call(cs, 'append_type', { library: SRV_LIB, type: WALL }).ok);
+        const res = await D.require('data/ifc-ops').previewChangeset(own, writeTools.toWheel(cs));
+        const text = new TextDecoder().decode(res.bytes);
+        assert.ok(new RegExp(`IFCWALLTYPE\\('${WALL}'`).test(text) && text.includes('Projektets typer'), 'the type with its GlobalId and its origin');
+      }
+    } finally {
+      await datasets.updateMeta(own, { source: (meta && meta.source) || null });
+      await opencde.logout(connector).catch(() => {});
+      await D.require('api/connectors').remove(connector.id).catch(() => {});
+    }
+  }, 600000);
+
   test('type library: with Python, the preview takes the library\'s wall type into the model with its GlobalId and its origin', async (assert) => {
     const catalog = D.require('engines/python/catalog');
     const wantReal = () => { try { return new URLSearchParams(location.search).get('python') === '1'; } catch (_e) { return false; } };

@@ -16,6 +16,10 @@
     const cache = new Map();
     /** The names of the models seen as libraries, for the description of a step (nameOf). */
     const names = new Map();
+    /** The server's libraries listed for a model fetched from it, by their ids: what they are, where and from which model. */
+    const remote = new Map();
+    /** The server's libraries' files fetched this session, by id and version. */
+    const remoteFiles = new Map();
     const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
     /** A library's name as the person knows it, when it has been listed or used; else its id. @param {string} id */
     const nameOf = (id) => names.get(String(id)) || String(id);
@@ -49,12 +53,76 @@
     }
 
     /**
+     * The server a model was fetched from (its source's `cde`): the source, the project and the model's container; null for a model
+     * of the workspace's own or a source no longer there. @param {string} modelId
+     */
+    async function serverOf(modelId) {
+      const meta = await datasets.get(String(modelId)).catch(() => null);
+      const cde = meta && meta.source && meta.source.cde;
+      if (!cde || !cde.connectorId || !cde.projectId) return null;
+      const connectors = D.require('api/connectors'); const opencde = D.require('api/families/opencde');
+      const connector = await connectors.get(cde.connectorId);
+      if (!connector || !opencde.isOpenCde(connector)) return null;
+      return { connector, project: String(cde.projectId), container: cde.documentId ? String(cde.documentId) : null };
+    }
+    /**
+     * The type libraries on the server a model was fetched from (SA-346): the file's, its team's and the project's, each with its
+     * id (the key append_type gives the server), name, level, version and count; null when the model is not from a server with
+     * them, or the user is not signed in there. Asked of the server only on the person's action (the panel's button, the AI's tool),
+     * under the consent for its host.
+     * @param {string} modelId
+     * @returns {Promise<Array<{id: string, name: string, count: number|null, level: string, version: any, server: true}>|null>}
+     */
+    async function serverLibraries(modelId) {
+      const where = await serverOf(modelId);
+      if (!where) return null;
+      const opencde = D.require('api/families/opencde');
+      if (!opencde.signedIn(where.connector)) return null;
+      const items = await opencde.typeLibraries(where.connector, where.project, where.container);
+      if (!items) return null;
+      return items.map((x) => {
+        const id = String(x.id);
+        const entry = { id, name: String(x.name || id), count: Number.isFinite(Number(x.types)) ? Number(x.types) : null, level: String(x.level || ''), version: x.version === undefined ? null : x.version, server: /** @type {true} */ (true) };
+        remote.set(id, Object.assign({}, where, { documentId: x.document_id ? String(x.document_id) : null, name: entry.name, version: entry.version, level: entry.level }));
+        names.set(id, entry.name);
+        return entry;
+      });
+    }
+    /** The version of a library of the server as it was listed, for what is kept per version. @param {string} id */
+    const remoteVersion = (id) => { const r = remote.get(String(id)); return r ? String(r.version) : null; };
+    /** Whether a key names a library of the server listed this session. @param {string} id */
+    const isRemote = (id) => remote.has(String(id));
+    /** A library of the server's file, fetched once per version this session. @param {string} id @returns {Promise<Uint8Array|null>} */
+    async function remoteFile(id) {
+      const r = remote.get(String(id));
+      if (!r || !r.documentId) return null;
+      const key = `${id}|${r.version}`;
+      if (!remoteFiles.has(key)) {
+        const file = await D.require('api/families/opencde').latestFile(r.connector, r.documentId);
+        remoteFiles.set(key, file ? new Uint8Array(await file.arrayBuffer()) : null);
+      }
+      return remoteFiles.get(key);
+    }
+
+    /**
      * A library's types, read from its file, by class and name; each with its define_type kind when the modelling tools have one.
      * @param {string} id
      * @returns {Promise<Array<{guid: string, name: string|null, ifcClass: string, predefinedType: string|null, description: string|null, kind: string|null, origin: {library: string, version: string|null}|null}>>}
      */
     async function typesOf(id) {
       id = String(id);
+      if (isRemote(id)) {
+        const r = remote.get(id);
+        const kept = cache.get(id);
+        if (kept && kept.stamp === `remote|${r.version}`) return kept.types;
+        const got = await D.require('api/families/opencde').typeLibraryTypes(r.connector, r.project, id, r.container);
+        const types = got.types.map((x) => ({ guid: String(x.guid), name: x.name == null ? null : String(x.name), ifcClass: String(x.ifc_class || ''), predefinedType: x.predefined_type == null ? null : String(x.predefined_type),
+          description: x.description == null ? null : String(x.description), origin: null }))
+          .map((x) => Object.assign(x, { kind: kindOf(x) }))
+          .sort((a, b) => collator.compare(a.ifcClass, b.ifcClass) || collator.compare(a.name || '', b.name || ''));
+        cache.set(id, { stamp: `remote|${r.version}`, types, shape: null });
+        return types;
+      }
       const stamp = await datasets.version(id);
       const kept = cache.get(id);
       if (kept && kept.stamp === stamp) return kept.types;
@@ -73,9 +141,24 @@
      * @returns {Promise<{types: any[], shape: {schema: string, maxId: number, metres: number, context: number|null}}>}
      */
     async function shapesOf(id) {
+      if (isRemote(id)) {
+        const bytes = await remoteFile(id);
+        const got = bytes ? await step.types(bytes) : null;
+        const types = ((got && got.types) || []).map((x) => Object.assign({}, x, { kind: kindOf(x) }));
+        return { types, shape: (got && got.shape) || { schema: '', maxId: 0, metres: 1, context: null } };
+      }
       const types = await typesOf(id);
       const kept = cache.get(String(id));
       return { types, shape: (kept && kept.shape) || { schema: '', maxId: 0, metres: 1, context: null } };
+    }
+    /**
+     * A library's file: a model of the workspace's original, or a library of the server's latest version (fetched once a session).
+     * @param {string} id @returns {Promise<Uint8Array|null>}
+     */
+    async function fileOf(id) {
+      if (isRemote(id)) return remoteFile(id);
+      const file = await model.original(String(id));
+      return file ? file.bytes : null;
     }
 
     /**
@@ -118,6 +201,12 @@
       const keys = Array.from(new Set((changes || []).filter((op) => op && ['append_type', 'update_type', 'lift_type'].includes(op.tool) && op.library).map((op) => String(op.library))));
       const out = [];
       for (const key of keys) {
+        if (isRemote(key)) {
+          const r = remote.get(key);
+          const bytes = await remoteFile(key).catch((err) => { D.log('type-library', 'the server library not fetched', err); return null; });
+          if (bytes) out.push({ key, bytes, name: r.name, uri: null, version: r.version == null ? null : String(r.version), date: null });
+          continue;
+        }
         const meta = await datasets.get(key).catch(() => null);
         if (!meta) continue;
         const when = versionOf(meta);
@@ -153,6 +242,6 @@
       return out;
     }
 
-    return { libraries, typesOf, shapesOf, typeIn, forChanges, addressOf, stale, kindOf, nameOf };
+    return { libraries, serverLibraries, serverOf, isRemote, remoteVersion, typesOf, shapesOf, fileOf, typeIn, forChanges, addressOf, stale, kindOf, nameOf };
   });
 })();

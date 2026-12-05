@@ -6,13 +6,13 @@
  * RepresentationMaps gets a proxy that maps the first of them (IfcMappedItem), as an occurrence of the type would; a type with only
  * a material layer set, such as most wall and slab types, gets a sample of its layers, one metre of wall standing on its axis or
  * one square metre of slab, each layer in a colour of the palette (outside first). The copy is never kept as a dataset and the
- * library is untouched; nothing is fetched. `build` is the pure part, `showcase` reads a library of the workspace and keeps the
- * result while the library's content is the same.
+ * library is untouched. `build` is the pure part, `showcase` reads a library of the workspace, or of the server a model came from
+ * (its file fetched once a session on the person's choice), and keeps the result while the library's content is the same.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/type-shapes', ['data/type-library', 'data/model', 'data/datasets'], (typeLibrary, model, datasets) => {
+  D.define('data/type-shapes', ['data/type-library', 'data/datasets'], (typeLibrary, datasets) => {
     /** The kinds whose layers lie flat (a slab, a roof, a covering); the others stand like a wall. */
     const FLAT = new Set(['slab', 'roof', 'covering']);
     /** The length and the height of a sample of layers, in metres. */
@@ -106,14 +106,15 @@
      */
     async function showcase(id, palette) {
       id = String(id);
-      const stamp = await datasets.version(id);
+      // A library of the server's is kept per its version, and its file is fetched once a session (data/type-library fileOf).
+      const stamp = typeLibrary.isRemote(id) ? 'server-' + typeLibrary.remoteVersion(id) : await datasets.version(id);
       const key = `${id}|${stamp}`;
       const old = kept.get(id);
       if (old && old.key === key) return old;
-      const file = await model.original(id);
-      if (!file) return null;
+      const bytes = await typeLibrary.fileOf(id);
+      if (!bytes) return null;
       const read = await typeLibrary.shapesOf(id);
-      const made = Object.assign(build(file.bytes, read.types, read.shape, palette), { key });
+      const made = Object.assign(build(bytes, read.types, read.shape, palette), { key });
       kept.set(id, made);
       return made;
     }

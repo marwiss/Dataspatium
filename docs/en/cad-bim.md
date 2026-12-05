@@ -1263,6 +1263,12 @@ wall and slab types, is shown as a metre of wall or a square metre of slab with 
 first. A type with neither stays without a picture. The pictures are drawn in the browser from the library's file and kept while
 the app is open; the library is not changed. Click a picture to choose the type, and it is in the list *Type* too.
 
+A model fetched from a Dataregium server gets the button *Libraries on the server*. It fetches the list of the type libraries the
+model's file reaches there: the file's, the team's and the project's. They are then in the list *Library* with their level, and
+the types are read from the server's list without fetching the file. The pictures and the preview need the library's file, which
+is fetched when you choose the library, once a session and version. When the changes are proposed to the server, the server takes
+the type from its own library. You need to be signed in to the server.
+
 Under *Type libraries on the net* the buttons open manufacturers' type libraries, such as BIMobject, in a new tab; the app fetches
 nothing from them by itself. Download the type as an IFC file there and read it in with *Read in a library*, which goes to Import:
 as a file, or as an address when the library gives a direct link. It is then a library here. Read in from an address, the

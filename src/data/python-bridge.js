@@ -448,7 +448,8 @@
           if (idsPath) { await this.engine.mkdir('/data/ids'); await this.engine.writeFile(idsPath, new TextEncoder().encode(String(options.ids.text))); wheel.ids = idsPath; }
           if (options.express) wheel.express = true;
           if (options.changesetId) wheel.changeset_id = String(options.changesetId).slice(0, 200);
-          // The libraries the steps name (append_type, update_type; data/type-library): each a model dataset's file, by its key.
+          // The libraries the steps name (append_type, update_type; data/type-library): each a model dataset's file, or a library of the
+          // server's IFC file itself, by its key.
           const libPaths = [];
           for (const [i, lib] of (options.libraries || []).entries()) {
             const path = `/data/step/library-${i}.sqlite`;
