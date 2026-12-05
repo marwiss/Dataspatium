@@ -452,6 +452,9 @@
     const ds = await proposing('22-id-floor', { floor: 500 });
     W.uploadSize = new TextEncoder().encode(file(c.expectedFile)).length; W.uploaded = null;
     cdeSend.setPopup(() => Promise.resolve(`${REDIRECT}?upload_documents_url=${encodeURIComponent(BASE + '/documents/1.0/upload-sessions/s1/instructions')}`), REDIRECT);
+    // Python not running, as on most pages: the review keeps the corpus' person (with Python, started by an earlier test with
+    // ?python=1, it would pseudonymise it), so that the file that goes is the merge itself.
+    const state = bridge.state; bridge.state = 'idle';
     try {
       await panel.send({ asVersionOf: 'doc-m' });
       assert.equal(panel.state.error, '', 'no error');
@@ -468,7 +471,7 @@
       assert.ok(!W.sent['/documents/1.0/upload-documents'] && W.uploaded === null, 'nothing went up');
       const box = panel.el.querySelector('[data-cde-merge="conflicts"]');
       assert.ok(box && box.getAttribute('data-cde-merge-conflicts') === '1', 'the conflict in Dela');
-    } finally { cdeSend.setPopup(null); }
+    } finally { cdeSend.setPopup(null); bridge.state = state; }
     return 'ok';
   }, 60000);
 

@@ -24,7 +24,7 @@
     "#1=IFCPROJECT('2O2Fr$t4X7Zf8NOew3FLOI',$,'Typer',$,$,$,$,$,#9);",
     "#2=IFCPROJECTLIBRARY('2O2Fr$t4X7Zf8NOew3FLOJ',$,'Organisationens typer',$,$,$,$,$,$);",
     "#3=IFCRELDECLARES('2O2Fr$t4X7Zf8NOew3FLOK',$,$,$,#1,(#2));",
-    `#4=IFCWALLTYPE('${WALL}',$,'YV-02','Yttervägg 300',$,$,$,$,$,.STANDARD.);`,
+    `#4=IFCWALLTYPE('${WALL}',$,'YV-02','Yttervägg 300',$,$,$,$,$,.SOLIDWALL.);`,
     `#5=IFCDOORTYPE('${DOOR}',$,'D-10',$,$,$,$,$,$,.DOOR.,.SINGLE_SWING_LEFT.,$,$);`,
     `#6=IFCSLABTYPE('${ROOF}',$,'T-01',$,$,$,$,$,$,.ROOF.);`,
     "#7=IFCRELDECLARES('2O2Fr$t4X7Zf8NOew3FLOL',$,$,$,#2,(#4,#5,#6));",
@@ -34,7 +34,7 @@
   const TAKEN = ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');",
     "FILE_NAME('hus.ifc','2026-12-05T12:00:00',('Testare'),('Testbolaget'),'Testverktyg','Testprogram 1.0','');", "FILE_SCHEMA(('IFC4'));", 'ENDSEC;', 'DATA;',
     "#1=IFCPROJECT('3O2Fr$t4X7Zf8NOew3FLOI',$,'Hus',$,$,$,$,$,#9);",
-    `#2=IFCWALLTYPE('${WALL}',$,'YV-02','Yttervägg 300',$,$,$,$,$,.STANDARD.);`,
+    `#2=IFCWALLTYPE('${WALL}',$,'YV-02','Yttervägg 300',$,$,$,$,$,.SOLIDWALL.);`,
     "#3=IFCLIBRARYINFORMATION('Organisationens typer','2000-01-01 00:00',$,$,$,$);",
     `#4=IFCLIBRARYREFERENCE($,'${WALL}','YV-02',$,$,#3);`,
     "#5=IFCRELASSOCIATESLIBRARY('3O2Fr$t4X7Zf8NOew3FLOK',$,$,$,(#2),#4);",
@@ -51,7 +51,7 @@
   test('type library: a file\'s types are read, the models with types are the libraries, and a change set\'s libraries go to the wheel with their files', async (assert) => {
     await ready();
     const read = await D.require('data/ifc-step').types(new TextEncoder().encode(LIBRARY));
-    assert.deepEqual(read.types.map((x) => [x.guid, x.name, x.ifcClass, x.predefinedType]).sort(), [[DOOR, 'D-10', 'IfcDoorType', 'DOOR'], [ROOF, 'T-01', 'IfcSlabType', 'ROOF'], [WALL, 'YV-02', 'IfcWallType', 'STANDARD']], 'the types with their classes');
+    assert.deepEqual(read.types.map((x) => [x.guid, x.name, x.ifcClass, x.predefinedType]).sort(), [[DOOR, 'D-10', 'IfcDoorType', 'DOOR'], [ROOF, 'T-01', 'IfcSlabType', 'ROOF'], [WALL, 'YV-02', 'IfcWallType', 'SOLIDWALL']], 'the types with their classes');
     const own = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Huset');
     const lib = await importer.run(new File([LIBRARY], 'typer.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Organisationens typer');
     made.push(own.id, lib.id);
