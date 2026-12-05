@@ -30,6 +30,21 @@
    * Avsluta formen on the plan map, unless OpenLayers has closed the shape itself (a slow Firefox may take a click as one on the
    * first point). @param {HTMLElement} root
    */
+  /**
+   * The plan map fitted to a box [lon, lat] to [lon, lat], again until the view keeps its map: a change of the dataset draws the
+   * map anew a moment later, fitted to the whole plan, and clicks after that would land in a view far wider than meant.
+   * @param {any} view the plan view @param {number[]} sw @param {number[]} ne
+   */
+  async function fitView(view, sw, ne) {
+    for (let i = 0; i < 20; i++) {
+      const hd = view.handle;
+      hd.view.fit(D.require('tests/ol-helpers').extentOf(view, sw, ne), { duration: 0 });
+      hd.map.renderSync();
+      await wait(300);
+      if (view.handle === hd) return;
+    }
+    throw new Error('the plan map never settled');
+  }
   async function finishShape(root) {
     const drawing = () => !!root.querySelector('.dm-plan-view[data-plan-drawing]');
     const finish = await waitFor(() => root.querySelector('[data-plan-draw-finish]') || (drawing() ? null : 'closed'), 6000, 'Avsluta formen');
@@ -284,7 +299,7 @@
       assert.ok(bar.querySelector('[data-plan-draw="line"] button').disabled, 'a boundary is an area');
       // A square drawn with clicks on the map (OpenLayers' Draw), the place in view first.
       const drawSquare = async (lat, lon, d) => {
-        view.handle.view.fit(olh.extentOf(view, [lon - d, lat - d], [lon + 2 * d, lat + 2 * d]), { duration: 0 });
+        await fitView(view, [lon - d, lat - d], [lon + 2 * d, lat + 2 * d]);
         await new Promise((r) => setTimeout(r, 100));
         click(box.center.querySelector('[data-plan-draw="polygon"]'));
         await waitFor(() => { const el = box.center.querySelector('.dm-plan-view'); return el && el.getAttribute('data-plan-drawing') === 'polygon'; }, 3000, 'drawing');
@@ -316,7 +331,7 @@
       assert.equal(structure().getAttribute('data-plan-structure'), 'fail');
       const [[acrossId]] = await rowsOf(meta.id, "select objektid from data where objekttyp = 'anvandning'");
       // The boundary chosen by its edge first, so that Visa is seen to choose the use.
-      view.handle.view.fit(olh.extentOf(view, [15.195, 59.265], [15.215, 59.285]), { duration: 0 });
+      await fitView(view, [15.195, 59.265], [15.215, 59.285]);
       await wait(100);
       await olh.clickAt(view, [15.2, 59.275]);
       await waitFor(() => box.right.querySelector(`[data-plan-area-edit="${meta.plan.objektid}"]`), 5000, 'the boundary chosen');
@@ -357,6 +372,7 @@
       await waitFor(() => !box.center.querySelector('.dm-plan-view[data-plan-drawing]'), 3000, 'drawing cancelled');
       // Shift locks the direction to 15° steps from the last segment: a corner clicked 2° off a right angle lands on it.
       const drawWith = async (corners, shiftFrom) => {
+        await fitView(view, corner(-100, -100), corner(300, 300));
         click(box.center.querySelector('[data-plan-draw="polygon"]'));
         await waitFor(() => box.center.querySelector('.dm-plan-view[data-plan-drawing="polygon"]'), 3000, 'drawing');
         for (let i = 0; i < corners.length; i++) await olh.clickAt(view, corners[i], i >= shiftFrom);
@@ -364,14 +380,15 @@
       };
       const [ea, na] = geo.fromWgs84(15.2025, 59.2735, 3006);
       const corner = (de, dn) => geo.toWgs84({ type: 'Point', coordinates: [ea + de, na + dn] }, 3006).coordinates;
-      view.handle.view.fit(olh.extentOf(view, corner(-100, -100), corner(300, 300)), { duration: 0 });
-      await wait(100);
       // From A east 150 m, then 150 m "north" but 2° to the east of it, and a third corner to close.
       const off = 150 * Math.tan((2 * Math.PI) / 180);
       await drawWith([corner(0, 0), corner(150, 0), corner(150 + off, 150), corner(0, 150)], 2);
       await waitFor(async () => (await datasets.get(meta.id)).rowCount === 4, 10000, 'the use drawn with Shift');
       const locked = await useAt(ea, na);
-      assert.ok(locked.length, 'a use with its first corner where it was clicked');
+      if (!locked.length) {
+        const all = (await rowsOf(meta.id, "select geometri from data where objekttyp = 'anvandning'")).map(([g]) => (typeof g === 'string' ? JSON.parse(g) : g).coordinates[0].map(([lon, lat]) => geo.fromWgs84(lon, lat, 3006)).map((p) => [Math.round(p[0] - ea), Math.round(p[1] - na)]));
+        assert.ok(false, 'a use with its first corner where it was clicked; the uses from A: ' + JSON.stringify(all));
+      }
       const third = locked.reduce((best, p) => (Math.hypot(p[0] - ea - 150, p[1] - na - 150) < Math.hypot(best[0] - ea - 150, best[1] - na - 150) ? p : best), [Infinity, Infinity]);
       assert.ok(Math.abs(third[0] - (ea + 150)) < 1.5, `the third corner square to the first segment, not ${Math.round(off * 10) / 10} m off: ` + shown(locked));
       assert.ok(!asked.length, 'nothing asked');
@@ -421,7 +438,7 @@
       click(await waitFor(() => box.center.querySelector('[data-plan-edit="start"]'), 8000, 'Redigera planen'));
       await waitFor(() => box.center.querySelector('[data-plan-edit-bar]') && view.handle, 10000, 'the edit bar');
       const olh = D.require('tests/ol-helpers');
-      view.handle.view.fit(olh.extentOf(view, at(-50, -50), at(350, 350)), { duration: 0 });
+      await fitView(view, at(-50, -50), at(350, 350));
       await wait(100);
       // Dela med linje: the use chosen on the map, a line across it at N + 100 m.
       await olh.clickAt(view, at(75, 200));
