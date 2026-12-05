@@ -391,7 +391,7 @@ till lokala modeller. Kommentarer och paket bär det namn du själv anger. Kontr
 
 ## Nästa
 
-0.4.0 är den fjärde betan, gjord tillsammans med Dataregium 0.4.0, och följs av nya utgåvor när appen växer. Riktningen är att modeller ska
+0.5.0 är den femte betan, gjord tillsammans med Dataregium 0.5.0, och följs av nya utgåvor när appen växer. Riktningen är att modeller ska
 kunna skapas och ändras genom att du beskriver vad du vill ha, medan en människa alltid granskar och godkänner och servern håller
 ordning på versionerna. Det här avsnittet säger vad som är beslutat, för den, människa eller AI-agent, som för en del av det vidare;
 serverns sida står i Dataregiums README under samma rubrik.
