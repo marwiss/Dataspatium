@@ -333,6 +333,29 @@
       const reqRow = (await serverPlace.loadChildren(reqsRow))[0];
       assert.ok(reqRow && reqRow.label === 'K1 IFC-schemat' && reqRow.sub.startsWith('PIR'), 'the requirement with its level: ' + (reqRow && reqRow.sub));
       assert.deepEqual(writer.menu(reqRow).map((i) => i.id), ['server-req-edit', 'server-req-retire']);
+      // The server's own checks (check_kinds), the geodata module's with their options: the layers one a line (PLAN 24 5 d4).
+      ext.check_kinds = { ifc_schema: ['ifc', 'ifczip'], ids: ['ifc', 'ifczip'], geodata_readable: ['gpkg', 'geojson'], geodata_crs: ['gpkg', 'geojson'], geodata_layers: ['gpkg', 'geojson'], detaljplan_natspec: ['geojson'] };
+      await opencde.capabilities(connector, { force: true });
+      const geoMaking = writer.newRequirement(reqsRow);
+      await answer('req-new', t('common.save'), (body) => {
+        const kind = /** @type {any} */ (body.querySelector('[data-server-req-kind]'));
+        assert.deepEqual(kind.options.map((o) => o.value), Object.keys(ext.check_kinds), 'the server\'s checks, no more');
+        assert.ok(kind.options.find((o) => o.value === 'detaljplan_natspec').label.includes('(geojson)'), 'with the file types');
+        const layers = /** @type {any} */ (body.querySelector('[data-server-req-layers]'));
+        assert.ok(layers.hidden, 'the layers only for their check');
+        kind.value = 'geodata_layers'; kind.dispatchEvent(new Event('change'));
+        assert.ok(!layers.hidden && /** @type {any} */ (body.querySelector('[data-server-req-crs]')).hidden, 'the layers shown, the system not');
+        setField(body, '[data-server-req-code]', 'G1'); setField(body, '[data-server-req-title]', 'Planens lager');
+        setField(body, '[data-server-req-layers]', 'plangrans: id\n\n anvandningsgrans : id, beteckning \negenskapsgrans');
+      });
+      await geoMaking;
+      const madeGeo = seen.filter((r) => r.method === 'POST' && /\/information-requirements$/.test(r.url)).pop();
+      assert.deepEqual(bodyOf(madeGeo).check, { kind: 'geodata_layers', layers: [{ name: 'plangrans', fields: ['id'] }, { name: 'anvandningsgrans', fields: ['id', 'beteckning'] }, { name: 'egenskapsgrans', fields: [] }] });
+      const geoRow = (await serverPlace.loadChildren(reqsRow)).find((r) => r.label.startsWith('G1'));
+      assert.ok(geoRow && geoRow.sub.includes(t('cde.req.check.geodata_layers') + ' (plangrans, anvandningsgrans, egenskapsgrans)'), 'the check named with its layers: ' + (geoRow && geoRow.sub));
+      srv.reqs.delete(geoRow.data.requirement);
+      delete ext.check_kinds;
+      await opencde.capabilities(connector, { force: true });
       const c1 = srv.containers.get('c1');
       c1.revision.state = 'wip'; c1.actions = ['update', 'upload', 'share', 'requirements']; c1.requirements_summary = { passed: 1, failed: 1, not_checked: 0, not_applicable: 0 };
       row = await rowOf();

@@ -1184,8 +1184,9 @@
     /**
      * The server's information containers as its capabilities announce them (`extensions.containers`, SA-274–SA-276), or null:
      * `parts` says what is built (list, template, update, create, versions, transitions, revisions, journal), and only those are
-     * offered. Nothing here claims conformance with ISO 19650.
-     * @param {any} connector @returns {Promise<null|{parts: string[], states: string[], url: (what: string, project: string, doc?: string, model?: string, requirement?: string) => string}>}
+     * offered. `checkKinds` is the checks a requirement may name there, each with its file types (`check_kinds`, the geodata
+     * module's among them), or null from a server that does not say. Nothing here claims conformance with ISO 19650.
+     * @param {any} connector @returns {Promise<null|{parts: string[], states: string[], checkKinds: Object<string, string[]>|null, url: (what: string, project: string, doc?: string, model?: string, requirement?: string) => string}>}
      */
     async function containersOf(connector) {
       const caps = await capabilities(connector).catch(() => null);
@@ -1198,7 +1199,9 @@
         if (!tpl.startsWith('/')) throw new Error(t('cde.container.badurl'));
         return tpl.replace('{project_id}', encodeURIComponent(project)).replace('{document_id}', encodeURIComponent(doc || '')).replace('{model_id}', encodeURIComponent(model || '')).replace('{requirement_id}', encodeURIComponent(requirement || '')).replace('{organisation_id}', encodeURIComponent(organisation || ''));
       };
-      return { parts: ext.parts.slice(), states: Array.isArray(ext.states) ? ext.states.slice() : [], url };
+      const kinds = ext.check_kinds && typeof ext.check_kinds === 'object' && !Array.isArray(ext.check_kinds) ? ext.check_kinds : null;
+      const checkKinds = kinds ? Object.fromEntries(Object.entries(kinds).filter(([k]) => /^[a-z_]{1,40}$/.test(k)).map(([k, v]) => [k, Array.isArray(v) ? v.map(String) : []])) : null;
+      return { parts: ext.parts.slice(), states: Array.isArray(ext.states) ? ext.states.slice() : [], checkKinds, url };
     }
     /** A project's container template (its identifier fields and code lists), with its ETag. */
     async function containerTemplate(connector, project) {

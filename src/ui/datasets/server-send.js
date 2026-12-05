@@ -242,6 +242,54 @@
       const reqRow = (at) => (at.org ? at.orgRow : at.projectRow + '|r');
       const list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
       const select = (label, options, value, attr) => { const el = /** @type {any} */ (h('dm-select', Object.assign({ label }, attr))); el.options = options; el.value = value; return el; };
+      /** The checks of a server that does not list its own (`check_kinds`): the core's four. */
+      const CORE_CHECKS = ['ifc_schema', 'step', 'gherkin', 'ids'];
+      /** A check's name, its own words where the app has them, else the server's word. @param {string} kind */
+      const checkName = (kind) => (base.i18n.has('cde.req.check.' + kind) ? t('cde.req.check.' + kind) : String(kind));
+      /**
+       * The check of a new requirement: the server's checks with their file types, and the options of the geodata module's (the
+       * coordinate system, the layers and their fields, the specification's version), shown for the check chosen.
+       * @param {any} caps the server's containers (`containersOf`) @param {boolean} withIds whether an IDS check may be named
+       * @param {any} [ids] the select of IDS containers, shown for `ids`
+       * @returns {{fields: any[], kind: any, check: () => any}}
+       */
+      function checkPicker(caps, withIds, ids) {
+        const offered = caps && caps.checkKinds ? caps.checkKinds : Object.fromEntries(CORE_CHECKS.map((k) => [k, []]));
+        const kinds = Object.keys(offered).filter((k) => withIds || k !== 'ids');
+        const label = (k) => checkName(k) + (offered[k] && offered[k].length ? ' (' + offered[k].join(', ') + ')' : '');
+        const kind = select(t('cde.req.check'), kinds.map((k) => ({ value: k, label: label(k) })), kinds.includes('ifc_schema') ? 'ifc_schema' : kinds[0] || '', { 'data-server-req-kind': '' });
+        const crs = input(t('cde.req.crs'), 'EPSG:3006', { 'data-server-req-crs': '' });
+        const layers = input(t('cde.req.layers'), '', { 'data-server-req-layers': '', rows: '4', help: t('cde.req.layers.help'), placeholder: 'plangrans: id\nanvandningsgrans: id, beteckning' });
+        const version = select(t('cde.req.version'), [{ value: '4.1', label: '4.1' }], '4.1', { 'data-server-req-version': '' });
+        const shown = () => {
+          const k = kind.value;
+          if (ids) ids.hidden = k !== 'ids';
+          crs.hidden = k !== 'geodata_crs'; layers.hidden = k !== 'geodata_layers'; version.hidden = k !== 'detaljplan_natspec';
+        };
+        kind.addEventListener('change', shown);
+        shown();
+        const check = () => {
+          const k = kind.value; const out = { kind: k };
+          if (k === 'ids' && ids) out.ids_document_id = ids.value;
+          if (k === 'geodata_crs') out.crs = String(crs.value || '').trim();
+          if (k === 'geodata_layers') out.layers = layersOf(layers.value);
+          if (k === 'detaljplan_natspec') out.version = version.value;
+          return out;
+        };
+        return { fields: [kind].concat(ids ? [ids] : [], [crs, layers, version]), kind, check };
+      }
+      /**
+       * The layers a check of the geodata module asks for, one a line: `name: field, field` (the fields optional), as the server
+       * takes them (`[{name, fields}]`, names as written).
+       * @param {string} text @returns {{name: string, fields: string[]}[]}
+       */
+      function layersOf(text) {
+        return String(text || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
+          const i = line.indexOf(':');
+          const name = (i < 0 ? line : line.slice(0, i)).trim();
+          return { name, fields: i < 0 ? [] : list(line.slice(i + 1)) };
+        }).filter((l) => l.name);
+      }
 
       /**
        * A new requirement, PIR for the project or EIR for a team that delivers, with its check. The teams and the IDS containers to
@@ -263,19 +311,18 @@
           const code = input(t('cde.req.code'), '', { 'data-server-req-code': '' });
           const title = input(t('cde.container.title'), '', { 'data-server-req-title': '' });
           const description = input(t('cde.container.description'), '', { 'data-server-description': '', rows: '3' });
-          const kind = select(t('cde.req.check'), ['ifc_schema', 'step', 'gherkin', 'ids'].map((k) => ({ value: k, label: t('cde.req.check.' + k) })), 'ifc_schema', { 'data-server-req-kind': '' });
           const ids = select(t('cde.req.ids'), idsFiles.map((x) => ({ value: x.document_id, label: x.information_id || x.title || x.document_id })), idsFiles.length ? idsFiles[0].document_id : '', { 'data-server-req-ids': '' });
+          const picker = checkPicker(caps, true, ids);
           const types = input(t('cde.req.types'), '', { 'data-server-req-types': '' });
           const classes = input(t('cde.req.classes'), '', { 'data-server-req-classes': '' });
           const ok = await ui.dialog.open({
             title: t('cde.req.new'), help: 'anvandarguide#servern-i-hantera',
-            body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'req-new' }, h('p', { class: 'dm-help', text: t('cde.req.hint') }), level, team, code, title, description, kind, ids, types, classes),
+            body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'req-new' }, h('p', { class: 'dm-help', text: t('cde.req.hint') }), level, team, code, title, description, ...picker.fields, types, classes),
             actions: [{ label: t('common.cancel'), value: false }, { label: t('common.save'), variant: 'primary', value: true, primary: true }],
           });
           if (ok !== true) return;
-          const body = { level: level.value, code: String(code.value || '').trim(), title: String(title.value || '').trim(), check: { kind: kind.value } };
+          const body = { level: level.value, code: String(code.value || '').trim(), title: String(title.value || '').trim(), check: picker.check() };
           if (level.value === 'EIR') body.team_id = team.value;
-          if (kind.value === 'ids') body.check.ids_document_id = ids.value;
           if (String(description.value || '').trim()) body.description = String(description.value).trim();
           if (list(types.value).length) body.container_types = list(types.value);
           if (list(classes.value).length) body.classifications = list(classes.value);
@@ -298,16 +345,16 @@
           const code = input(t('cde.req.code'), '', { 'data-server-req-code': '' });
           const title = input(t('cde.container.title'), '', { 'data-server-req-title': '' });
           const description = input(t('cde.container.description'), '', { 'data-server-description': '', rows: '3' });
-          const kind = select(t('cde.req.check'), ['ifc_schema', 'step', 'gherkin'].map((k) => ({ value: k, label: t('cde.req.check.' + k) })), 'ifc_schema', { 'data-server-req-kind': '' });
+          const picker = checkPicker(await c.opencde.containersOf(c.connector), false);
           const types = input(t('cde.req.types'), '', { 'data-server-req-types': '' });
           const classes = input(t('cde.req.classes'), '', { 'data-server-req-classes': '' });
           const ok = await ui.dialog.open({
             title: t('cde.req.new'), help: 'anvandarguide#servern-i-hantera',
-            body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'req-new' }, h('p', { class: 'dm-help', text: t('cde.req.org.hint') }), level, asset, code, title, description, kind, types, classes),
+            body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'req-new' }, h('p', { class: 'dm-help', text: t('cde.req.org.hint') }), level, asset, code, title, description, ...picker.fields, types, classes),
             actions: [{ label: t('common.cancel'), value: false }, { label: t('common.save'), variant: 'primary', value: true, primary: true }],
           });
           if (ok !== true) return;
-          const body = { level: level.value, code: String(code.value || '').trim(), title: String(title.value || '').trim(), check: { kind: kind.value } };
+          const body = { level: level.value, code: String(code.value || '').trim(), title: String(title.value || '').trim(), check: picker.check() };
           if (level.value === 'AIR') body.asset_id = asset.value;
           if (String(description.value || '').trim()) body.description = String(description.value).trim();
           if (list(types.value).length) body.container_types = list(types.value);

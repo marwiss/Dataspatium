@@ -257,6 +257,12 @@ whether the latest version meets them, with the reason when it does not; the row
 revision is in progress the team can switch off a requirement that does not apply, with a reason that goes in the journal. When
 the revision is shared, the requirements and their results are frozen on it.
 
+A server with the geodata module offers more checks for GeoPackage and GeoJSON, and the form shows the checks the server itself
+names, with their file types: that the geodata file reads, the layers' coordinate system (for example EPSG:3006), that the layers
+and their fields are present (one layer a line, `plangrans: id`) and a detailed plan by Lantmäteriet's national specification
+4.1, which fails what stops a delivery to the geodata platform and lets warnings pass. The requirement's row shows the check
+with its values.
+
 A server with organisations shows *Organisations* before the projects: the organisations you are a member of, with your role and
 their assets. An organisation's manager creates, changes and retires its requirements in the context menu: OIR applies to all the
 organisation's projects and AIR to the projects of one asset, with the check of the IFC schema, the STEP file or buildingSMART's
