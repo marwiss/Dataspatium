@@ -323,12 +323,25 @@ Prövningarna, var och en *Går igenom*, *Går inte igenom* eller *Okänt*, med 
 - **Användning:** byggnaden ska stå på kvartersmark, inte på allmän plats eller vattenområde och inte utanför planens användningar.
 - **Prickmark:** marken får inte förses med byggnad. Det som avgör är byggnadsarean, så en balkong mer än 3 m över marken bryter
   inte mot bestämmelsen (Mark- och miljööverdomstolen, P 6928-17).
-- **Högsta höjd:** byggnadens höjd över marken mot områdets högsta nockhöjd, totalhöjd eller byggnadshöjd. Har du läst in
-  terrängen i planens 3D-vy räknas höjden från marken där, annars från byggnadens lägsta punkt, och kortet säger att det är ett
-  antagande. Appen hämtar aldrig terrängen för prövningen.
-- **Höjd över nollplanet:** byggnadens högsta punkt mot en höjd som *+20,0*; *Okänt* när modellen inte anger sin höjd över havet.
+- **Höjd:** byggnadens höjd över marken mot områdets nockhöjd, totalhöjd eller byggnadshöjd, som högsta, lägsta eller exakt höjd.
+  Har du läst in terrängen i planens 3D-vy räknas höjden från marken där, annars från byggnadens lägsta punkt, och kortet säger att
+  det är ett antagande. Appen hämtar aldrig terrängen för prövningen. Höjderna mäts olika:
+  - *nockhöjd* till takets högsta del (IfcRoof, IfcSlab av slaget ROOF och IfcCovering av slaget ROOFING), så att en skorsten
+    inte räknas; har modellen inget tak står byggnadens högsta punkt för nocken, och kortet säger det;
+  - *totalhöjd* till byggnadens högsta punkt;
+  - *byggnadshöjd* (PBF 1 kap. 3 §) mäts mot fasaden och taket och räknas inte här. Byggnadens högsta punkt är dess övre gräns, så
+    en högsta byggnadshöjd blir *Går igenom* när hela byggnaden ryms under den och annars *Okänt*, och en lägsta byggnadshöjd
+    *Går inte igenom* när byggnaden inte når den och annars *Okänt*.
+- **Höjd över nollplanet:** samma höjder mot en höjd som *+20,0*; *Okänt* när modellen inte anger sin höjd över havet.
+- **Takvinkel:** takets brantaste del mot *Största takvinkel* och dess flackaste mot *Minsta takvinkel*, i grader. Takets ytor
+  räknas med minst en kvarts kvadratmeter per halv grad, och ytor brantare än 80° räknas som kanter. *Okänt* när modellen inget tak har.
 - **Största byggnadsarea:** den del av byggnadsarean som ligger i området mot värdet i m². En andel i procent räknas på bestämmelsens
   område, eftersom fastigheten inte finns i planen.
+- **Bruttoarea:** våningarnas ytor sedda uppifrån, var och en med sin egen yta (också under mark och utanför byggnadsarean, inte
+  takutsprång), i den del som ligger i området, mot *Största* eller *Minsta bruttoarea* i m² eller i procent av bestämmelsens område.
+  Står det *ovan mark* räknas bara våningarna vars översta del ligger över marken. Det är en uppskattning: SS 21054 mäter till
+  omslutande väggars utsida på varje våningsplan, och mellanbjälklag och vindar som inte är våningar skiljs inte ut. *Okänt* när
+  modellens delar inte anger någon våning.
 
 En andel under en procent av byggnadsarean räknas som att byggnaden bara nuddar gränsen. *Visa i 3D* öppnar planen i 3D med
 byggnaden som det konvexa höljet av sin byggnadsarea upphöjt till sin höjd, grå när allt går igenom och röd när någon prövning inte gör det.

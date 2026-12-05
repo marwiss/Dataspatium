@@ -327,13 +327,28 @@ The checks, each *Passes*, *Fails* or *Unknown*, with the provision's text, the 
 - **Use:** the building is to stand on kvartersmark, not on a public place or a water area and not outside the plan's uses.
 - **Prickmark:** the land may not have buildings. What decides is the building area, so a balcony more than 3 m above the ground
   does not break the provision (the Land and Environment Court of Appeal, P 6928-17).
-- **Highest height:** the building's height above the ground against the area's highest ridge height, total height or building
-  height. If you have read the terrain in the plan's 3D view the height is counted from the ground there, otherwise from the
-  building's lowest point, and the card says it is an assumption. The app never fetches the terrain for the check.
-- **Height above the zero level:** the building's highest point against a height such as *+20,0*; *Unknown* when the model does not
-  give its height above sea level.
+- **Height:** the building's height above the ground against the area's ridge height, total height or building height, as the
+  highest, the least or the exact height. If you have read the terrain in the plan's 3D view the height is counted from the ground
+  there, otherwise from the building's lowest point, and the card says it is an assumption. The app never fetches the terrain for the
+  check. The heights are measured differently:
+  - the *ridge height* (nockhöjd) to the roof's highest part (IfcRoof, IfcSlab of the kind ROOF and IfcCovering of the kind
+    ROOFING), so that a chimney does not count; without a roof the building's highest point stands for the ridge, and the card says so;
+  - the *total height* (totalhöjd) to the building's highest point;
+  - the *building height* (byggnadshöjd, PBF 1:3) is measured against the facade and the roof and is not computed here. The
+    building's highest point is its upper bound, so a highest building height *Passes* when the whole building fits under it and is
+    otherwise *Unknown*, and a least building height *Fails* when the building does not reach it and is otherwise *Unknown*.
+- **Height above the zero level:** the same heights against a height such as *+20,0*; *Unknown* when the model does not give its
+  height above sea level.
+- **Roof pitch:** the roof's steepest part against *Största takvinkel* and its flattest against *Minsta takvinkel*, in degrees. The
+  roof's faces count with at least a quarter of a square metre per half degree, and faces steeper than 80° count as edges. *Unknown*
+  when the model has no roof.
 - **Largest building area:** the part of the building area in the area against the value in m². A share in per cent is counted on the
   provision's area, since the property is not in the plan.
+- **Gross area:** the storeys' areas seen from above, each with its own area (also under the ground and outside the building area,
+  not eaves), in the part that lies in the area, against *Största* or *Minsta bruttoarea* in m² or in per cent of the provision's
+  area. Where it says *ovan mark* (above the ground) only the storeys whose top lies above the ground count. It is an estimate: SS
+  21054 measures to the outside of the enclosing walls on each floor, and mezzanines and attics that are not storeys are not told
+  apart. *Unknown* when the model's parts name no storey.
 
 A share below one per cent of the building area counts as the building only touching the border. *Show in 3D* opens the plan in 3D
 with the building as the convex hull of its building area raised to its height, grey when everything passes and red when some check fails.

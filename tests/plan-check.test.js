@@ -109,6 +109,79 @@
     return 'ok';
   });
 
+  test('plan check: nockhöjd to the roof, totalhöjd to the top, byggnadshöjd only as an upper bound, least and exact heights, the roof pitch and the gross area (P3)', async (assert) => {
+    const pc = D.require('data/plan-check');
+    const row = (id, formulering, more) => Object.assign({ objektid: id, objekttyp: 'egenskap', beteckning: '', formulering, katalogreferens: '', kategori: '', underkategori: '', anvandningsform: '', varde: '', vardetyp: '', enhet: '', underkant: null, overkant: null, farg: '', geometri: rect(0, 0, 60, 100) }, more || {});
+    const base = ROWS().filter((r) => r.objektid === 'dp' || r.objektid === 'b');
+    // Two storeys of 12 × 8 m to 5.5 m, a gable roof at 30° to its ridge at 5.5 + 4 · tan 30° ≈ 7.81 m, and a chimney to 9.5 m.
+    const rise = 4 * Math.tan(Math.PI / 6);
+    const quad = (a, b, c, d) => [...a, ...b, ...c, ...a, ...c, ...d];
+    const gable = [...quad([10, 10, 5.5], [22, 10, 5.5], [22, 14, 5.5 + rise], [10, 14, 5.5 + rise]), ...quad([10, 18, 5.5], [10, 14, 5.5 + rise], [22, 14, 5.5 + rise], [22, 18, 5.5])];
+    const house = (roof) => [
+      { tris: boxTris(10, 10, 22, 18, 0, 3), storey: 'Plan 1', kind: 'IfcWall' },
+      { tris: boxTris(10, 10, 22, 18, 3, 5.5), storey: 'Plan 2', kind: 'IfcWall' },
+      { tris: boxTris(12, 11, 13, 12, 5, 9.5), storey: 'Plan 2', kind: 'IfcChimney' },
+      ...(roof ? [{ tris: gable, roof: true, storey: 'Plan 2', kind: 'IfcRoof' }] : []),
+    ];
+    const b = await pc.buildingOf(house(true), place(10));
+    assert.ok(Math.abs(b.roofTop - (5.5 + rise)) < 0.01 && b.top === 9.5, 'the roof\'s top under the chimney\'s: ' + b.roofTop + ', ' + b.top);
+    assert.deepEqual(b.pitch, { max: 30, min: 30 }, 'the gable\'s pitch');
+    assert.deepEqual([b.gross.all, b.gross.above, b.gross.storeys], [192, 192, 2], 'the gross area of the two storeys');
+    const one = (rows, check) => pc.check(b, base.concat(rows)).findings.find((f) => f.check === check);
+    // Highest heights: the ridge passes at 7.81 under 8 m, the total height fails at 9.5 over 9 m.
+    let f = one([row('n', 'Högsta nockhöjd är 8 meter', { varde: '8', vardetyp: 'max', enhet: 'meter' })], 'height');
+    assert.deepEqual([f.status, f.measure, f.bound, f.measured, f.value], ['ok', 'nock', 'max', 'roof', 7.81], 'nockhöjd to the roof: ' + JSON.stringify(f));
+    f = one([row('t', 'Högsta totalhöjd är 9 meter', { varde: '9', vardetyp: 'max', enhet: 'meter' })], 'height');
+    assert.deepEqual([f.status, f.measure, f.measured, f.value], ['fail', 'total', 'top', 9.5], 'totalhöjd to the top');
+    // byggnadshöjd is at most the top: over its highest limit unknown, under it ok, under a least one a failure.
+    f = one([row('y', 'Högsta byggnadshöjd är 5 meter', { varde: '5', vardetyp: 'max', enhet: 'meter' })], 'height');
+    assert.deepEqual([f.status, f.measure], ['unknown', 'byggnad'], 'byggnadshöjd over 5 m is not decided');
+    f = one([row('y', 'Högsta byggnadshöjd är 10 meter', { varde: '10', vardetyp: 'max', enhet: 'meter' })], 'height');
+    assert.equal(f.status, 'ok', 'the top under 10 m');
+    f = one([row('y', 'Lägsta byggnadshöjd är 10 meter', { varde: '10', vardetyp: 'min', enhet: 'meter' })], 'height');
+    assert.deepEqual([f.status, f.bound], ['fail', 'min'], 'the top under a least byggnadshöjd');
+    f = one([row('y', 'Lägsta byggnadshöjd är 4 meter', { varde: '4', vardetyp: 'min', enhet: 'meter' })], 'height');
+    assert.equal(f.status, 'unknown', 'never told as met');
+    // A least ridge and an exact total height.
+    f = one([row('m', 'Lägsta nockhöjd är 9 meter', { varde: '9', vardetyp: 'min', enhet: 'meter' })], 'height');
+    assert.deepEqual([f.status, f.bound, f.limit, f.storeys], ['fail', 'min', 9, []], 'the ridge under the least');
+    f = one([row('x', 'Totalhöjd är exakt 9,5 meter', { varde: '9,5', vardetyp: 'exakt', enhet: 'meter' })], 'height');
+    assert.deepEqual([f.status, f.bound], ['ok', 'exact'], 'exactly 9.5 m');
+    f = one([row('x', 'Totalhöjd är exakt 11 meter', { varde: '11', vardetyp: 'exakt', enhet: 'meter' })], 'height');
+    assert.equal(f.status, 'fail', 'not 11 m');
+    // Over the zero plane: the ridge at +17.81 under +18, the least total height +20 not reached.
+    f = one([row('z', 'Högsta nockhöjd är +18,0 meter över nollplanet', { varde: '18', enhet: 'meter' })], 'absolute');
+    assert.deepEqual([f.status, f.measured, f.value], ['ok', 'roof', 17.81], 'the ridge over the zero plane');
+    f = one([row('z', 'Lägsta totalhöjd är +20,0 meter över nollplanet', { varde: '20', vardetyp: 'min', enhet: 'meter' })], 'absolute');
+    assert.deepEqual([f.status, f.bound], ['fail', 'min'], 'under the least over the zero plane');
+    // The pitch: 30° over the largest 27°, over the least 20°; a building without a roof has none and its ridge is its top.
+    f = one([row('v', 'Största takvinkel är 27 grader', { kategori: 'Takvinkel', varde: '27', enhet: 'grader' })], 'pitch');
+    assert.deepEqual([f.status, f.bound, f.value, f.limit], ['fail', 'max', 30, 27], 'too steep');
+    f = one([row('v', 'Minsta takvinkel är 20 grader', { kategori: 'Takvinkel', varde: '20', enhet: 'grader' })], 'pitch');
+    assert.deepEqual([f.status, f.bound], ['ok', 'min'], 'steep enough');
+    const flat = await pc.buildingOf(house(false), place(10));
+    const noRoof = pc.check(flat, base.concat([row('v', 'Största takvinkel är 27 grader', { varde: '27' }), row('n', 'Högsta nockhöjd är 9 meter', { varde: '9', vardetyp: 'max' })])).findings;
+    assert.deepEqual([noRoof.find((x) => x.check === 'pitch').status, flat.pitch], ['unknown', null], 'no roof, no pitch');
+    assert.deepEqual(['status', 'measured', 'value'].map((k) => noRoof.find((x) => x.check === 'height')[k]), ['fail', 'top', 9.5], 'the top stands for the ridge');
+    // The gross area: 192 m² over 150 m²; 60 % of the area (6000 m²) passes; a cellar under the ground is left out "ovan mark".
+    f = one([row('g', 'Största bruttoarea är 150 m²', { kategori: 'Utnyttjandegrad', varde: '150', enhet: 'kvadratmeter' })], 'gross');
+    assert.deepEqual([f.status, f.value, f.limit, f.percent], ['fail', 192, 150, null], 'too large');
+    f = one([row('g', 'Största bruttoarea är 60 % av fastighetsarean', { varde: '60', enhet: 'procent' })], 'gross');
+    assert.deepEqual([f.status, f.percent, f.limit], ['ok', 60, 3600], 'a share of the area');
+    const cellar = await pc.buildingOf([{ tris: boxTris(10, 10, 22, 18, -3, 0), storey: 'Källare' }, ...house(true)], place(10), { groundAt: () => 10 });
+    assert.deepEqual([cellar.gross.all, cellar.gross.above], [288, 192], 'the cellar in all, not above the ground');
+    const above = pc.check(cellar, base.concat([row('g', 'Största bruttoarea ovan mark är 200 m²', { varde: '200', enhet: 'kvadratmeter' })]), { groundAt: () => 10 }).findings.find((x) => x.check === 'gross');
+    assert.deepEqual([above.status, above.above, above.value], ['ok', true, 192], 'ovan mark');
+    // A model whose parts name no storey has no gross area.
+    const plain = pc.check(await pc.buildingOf(box(10, 10, 22, 18, 5), place(10)), base.concat([row('g', 'Största bruttoarea är 150 m²', { varde: '150' })])).findings.find((x) => x.check === 'gross');
+    assert.deepEqual([plain.status, plain.value], ['unknown', null], 'no storeys, unknown');
+    // The rules read from the provisions.
+    assert.deepEqual(pc.heightRuleOf(row('a', 'Högsta takvinkel är 30 grader')), null, 'a pitch is not a height');
+    assert.deepEqual(pc.pitchRuleOf(row('a', 'Största takvinkel är 45°')), { bound: 'max', degrees: 45 }, 'the pitch from the text');
+    assert.deepEqual(pc.grossRuleOf(row('a', 'Största bruttoarea är 25 procent av fastighetsarean')), { bound: 'max', percent: 25, above: false });
+    return 'ok';
+  }, 30000);
+
   test('plan check: the building area by SS 21054 as far as the model allows: an L\'s inside corner, balconies under and over 3 m, eaves, a courtyard, the roof from the file and parts under the ground', async (assert) => {
     const pc = D.require('data/plan-check');
     const pg = D.require('data/plan-geometry');

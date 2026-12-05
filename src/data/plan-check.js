@@ -22,6 +22,14 @@
  *   the area (the property is not in the plan: the area stands for it, said so).
  * Each finding has its status (ok, fail, unknown), the provision's rows and the numbers.
  *
+ * The provisions with numbers (PLAN 28.1 P3): a height says what it measures, the roof's ridge (nockhöjd: the top of the roof's
+ * parts, the building's top where no roof is told), the building's highest point (totalhöjd) or the building height (byggnadshöjd,
+ * PBF 1:3, measured to the highest point and so only an upper bound: over its limit it is unknown, under a least one it fails), and
+ * whether it is the highest, the least or the exact height; the roof's pitch (takvinkel: the steepest and the flattest of its faces
+ * that are not walls, in degrees) against Största and Minsta takvinkel; and the gross area (bruttoarea: the storeys' areas seen from
+ * above, all of them or those above the ground, as the provision says) against Största and Minsta bruttoarea in m² or in % of the
+ * area. A model whose parts name no storey has no gross area to tell, and a model without a roof no pitch: those are unknown.
+ *
  * Per storey and building part (F170 c): each part may name its storey (IfcBuildingStorey) and its kind (the IFC class), and the
  * building area is then also told per storey and per kind (the counted cells each one covers, so they overlap), and a finding on
  * an area says which storeys and kinds lie in it, with their m²; a height that fails names the storeys whose top is over the limit.
@@ -42,6 +50,10 @@
     const EAVE = 0.5;
     /** At most this many cells on the grid the building is drawn on from above, and the smallest cell in metres. */
     const CELLS = 1500000; const MIN_CELL = 0.05;
+    /** A roof face steeper than this (degrees) is an edge or a wall, not a slope of the roof. */
+    const WALL_PITCH = 80;
+    /** Degrees a pitch may be past its limit before it fails, and m² of faces a pitch needs to count (not a sliver). */
+    const PITCH_SLACK = 0.5; const PITCH_AREA = 0.25;
     const str = (v) => (v === null || v === undefined ? '' : String(v));
     const r2 = (v) => Math.round(v * 100) / 100;
 
@@ -129,6 +141,8 @@
       const storeys = []; const kinds = []; const sIndex = new Map(); const kIndex = new Map();
       const groupOf = (list, index, name) => { if (!index.has(name)) { index.set(name, list.length); list.push({ name, base: Infinity, top: -Infinity }); } return index.get(name); };
       const partGroups = parts.map((p) => [groupOf(storeys, sIndex, str(p.storey)), groupOf(kinds, kIndex, str(p.kind))]);
+      // The roof's top and its faces' pitches (P3): the area of the faces by their slope, edges and walls left out.
+      let roofMax = -Infinity; const slopes = new Map();
       parts.forEach((p, pi) => {
         const v = p.tris; const st = storeys[partGroups[pi][0]];
         for (let i = 0; i + 2 < v.length; i += 3) {
@@ -136,11 +150,28 @@
           if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
           if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < zMin) zMin = z; if (z > zMax) zMax = z;
           if (z < st.base) st.base = z; if (z > st.top) st.top = z;
+          if (p.roof && z > roofMax) roofMax = z;
+        }
+        if (p.roof) {
+          for (let t = 0; t + 8 < v.length; t += 9) {
+            const ux = v[t + 3] - v[t]; const uy = v[t + 4] - v[t + 1]; const uz = v[t + 5] - v[t + 2];
+            const wx = v[t + 6] - v[t]; const wy = v[t + 7] - v[t + 1]; const wz = v[t + 8] - v[t + 2];
+            const nx = uy * wz - uz * wy; const ny = uz * wx - ux * wz; const nz = ux * wy - uy * wx;
+            const len = Math.hypot(nx, ny, nz);
+            if (!(len > 1e-9)) continue;
+            const deg = Math.atan2(Math.hypot(nx, ny), Math.abs(nz)) * 180 / Math.PI;
+            if (deg >= WALL_PITCH) continue;
+            const key = Math.round(deg * 2) / 2;
+            slopes.set(key, (slopes.get(key) || 0) + len / 2);
+          }
         }
       });
+      // The steepest and the flattest pitch with at least PITCH_AREA of faces (both faces of a roof slab count, alike).
+      const pitches = Array.from(slopes.entries()).filter(([, a]) => a >= PITCH_AREA).map(([d]) => d).sort((a, b) => a - b);
+      const pitch = pitches.length ? { max: pitches[pitches.length - 1], min: pitches[0] } : null;
       const z0 = place.z0 === null || place.z0 === undefined ? null : place.z0;
       const abs = (z) => (z0 === null ? null : r2(z0 + z));
-      const empty = { ring: [], ringLonLat: [], area: 0, samples: [], under: [], excluded: { eave: 0, high: 0, under: 0 }, cell: 0, base: zMin, top: zMax, height: 0, baseAbs: null, topAbs: null, ground: { from: 'model', height: null }, storeys: [], kinds: [], coverOf: () => ({ storeys: [], kinds: [] }) };
+      const empty = { ring: [], ringLonLat: [], area: 0, samples: [], under: [], excluded: { eave: 0, high: 0, under: 0 }, cell: 0, base: zMin, top: zMax, height: 0, baseAbs: null, topAbs: null, roofTop: null, roofTopAbs: null, pitch: null, gross: null, ground: { from: 'model', height: null }, storeys: [], kinds: [], coverOf: () => ({ storeys: [], kinds: [] }) };
       if (!(x1 >= x0) || !(y1 >= y0)) return empty;
       // The ground in the model's own heights.
       let gz = zMin; let ground = { from: 'model', height: null };
@@ -231,13 +262,15 @@
         return out;
       };
       const has = (bits, k) => (bits[k >> 3] >> (k & 7)) & 1;
-      // The building area each storey and kind covers.
-      const sCount = storeys.map(() => 0); const kCount = kinds.map(() => 0);
+      // The building area each storey and kind covers, and each storey's own area seen from above for the gross area (also over
+      // CANTILEVER and under the ground, not eaves).
+      const sCount = storeys.map(() => 0); const kCount = kinds.map(() => 0); const gCount = storeys.map(() => 0);
       for (let k = 0; k < n; k++) {
         if (turn && k % 100000 === 99999) await turn();
-        if (cls[k] !== 1) continue;
-        for (let q = 0; q < sBits.length; q++) if (has(sBits[q], k)) sCount[q]++;
-        for (let q = 0; q < kBits.length; q++) if (has(kBits[q], k)) kCount[q]++;
+        const c = cls[k];
+        if (!c || c > 3) continue;
+        for (let q = 0; q < sBits.length; q++) if (has(sBits[q], k)) { gCount[q]++; if (c === 1) sCount[q]++; }
+        if (c === 1) for (let q = 0; q < kBits.length; q++) if (has(kBits[q], k)) kCount[q]++;
       }
       const corners = [];
       for (let j = 0; j < ny; j++) {
@@ -249,7 +282,7 @@
       const ring = hull(corners);
       const cell = s * s;
       const samples = sampleOf(1, counts[1]);
-      const storeyList = storeys.map((st, q) => ({ name: st.name, area: r2(sCount[q] * cell), base: r2(st.base), top: r2(st.top), topAbs: abs(st.top) })).sort((a, b) => a.base - b.base || a.name.localeCompare(b.name));
+      const storeyList = storeys.map((st, q) => ({ name: st.name, area: r2(sCount[q] * cell), gross: r2(gCount[q] * cell), base: r2(st.base), top: r2(st.top), topAbs: abs(st.top) })).sort((a, b) => a.base - b.base || a.name.localeCompare(b.name));
       const kindList = kinds.map((k, q) => ({ name: k.name, area: r2(kCount[q] * cell) })).filter((k) => k.area > 0).sort((a, b) => b.area - a.area || a.name.localeCompare(b.name));
       /** The storeys and kinds that cover the i-th sample. @param {number} i */
       const coverOf = (i) => {
@@ -261,6 +294,8 @@
         ring, ringLonLat: ring.map((p) => geo.swerefToWgs84(p[0], p[1])), area: r2(counts[1] * cell), cell: s,
         samples, under: sampleOf(3, counts[3]), storeys: storeyList, kinds: kindList, coverOf, excluded: { eave: r2(counts[5] * cell), high: r2(counts[2] * cell), under: r2(counts[3] * cell) },
         base: zMin, top: zMax, height: r2(zMax - zMin), baseAbs: abs(zMin), topAbs: abs(zMax), ground,
+        roofTop: roofMax > -Infinity ? r2(roofMax) : null, roofTopAbs: roofMax > -Infinity ? abs(roofMax) : null, pitch,
+        gross: grossOf(storeyList, gz),
       };
     }
 
@@ -294,6 +329,63 @@
       const text = [row.formulering, row.underkategori].map(str).join(' ').toLowerCase();
       if (!/underjordisk|under mark/.test(text)) return false;
       return !/endast\s+(?:förses\s+med\s+)?underjordisk|underjordisk[a-zåäö]*\s+(?:byggnad|byggnader|byggnadsdelar|garage|anläggningar)\s+(?:får|tillåts|medges)(?!\s+inte)/.test(text);
+    }
+    /**
+     * The gross area (bruttoarea) from the storeys seen from above: all of them, and those not wholly under the ground; null when
+     * the parts name no storey (a model of one storey still names it). @param {Array<{name: string, gross: number, top: number}>} storeys
+     * @param {number} gz the ground in the model's heights
+     */
+    function grossOf(storeys, gz) {
+      const named = storeys.filter((st) => st.name);
+      if (!named.length) return null;
+      const sum = (list) => r2(list.reduce((a, st) => a + st.gross, 0));
+      return { all: sum(named), above: sum(named.filter((st) => st.top > gz + SLACK)), storeys: named.length };
+    }
+    const lower = (row) => [row.formulering, row.kategori, row.underkategori].map(str).join(' ').toLowerCase();
+    const numberIn = (v) => { const n = Number(String(v === null || v === undefined ? '' : v).trim().replace(/\s/g, '').replace(',', '.')); return String(v === null || v === undefined ? '' : v).trim() && Number.isFinite(n) ? n : null; };
+    /**
+     * A height provision with a number (P3): what it measures (nock: the ridge, total: the highest point, byggnad: the building
+     * height, other), its bound (max, min, exact) and its value above the ground (`height`) or over the zero plane (`absolute`);
+     * null for a provision of another kind or without a number. The highest height is read as viz/plan-3d reads it for the volumes.
+     * @param {any} row @returns {{measure: string, bound: 'max'|'min'|'exact', height: number|null, absolute: number|null}|null}
+     */
+    function heightRuleOf(row) {
+      const text = lower(row);
+      if (!/höjd/.test(text) || /takvinkel|lutning|våning|fri höjd|frihöjd|markens höjd|marknivå|schakt|fyllning|rumshöjd|takfot|bjälklag/.test(text)) return null;
+      const measure = /nockhöjd/.test(text) ? 'nock' : /totalhöjd/.test(text) ? 'total' : /byggnadshöjd/.test(text) ? 'byggnad' : 'other';
+      const kind = str(row.vardetyp).toLowerCase();
+      const bound = /lägsta|minsta/.test(text) || /min/.test(kind) ? 'min' : /exakt/.test(text) || /exakt/.test(kind) ? 'exact' : 'max';
+      if (bound === 'max') { const h = plan3d.heightOf(row); return h.height === null && h.absolute === null ? null : { measure, bound, height: h.height, absolute: h.absolute }; }
+      const values = str(row.varde).split(';').map(numberIn).filter((v) => v !== null);
+      if (!values.length) { const m = text.match(/([+-]?\s?\d+(?:[.,]\d+)?)\s*(?:m\b|meter)/); if (m) values.push(numberIn(m[1])); }
+      if (!values.length) return null;
+      const v = bound === 'min' ? Math.min(...values) : values[0];
+      const absolute = /nollplan|över havet|\+\s?\d/.test(text);
+      return absolute ? { measure, bound, height: null, absolute: v } : v > 0 && v < 1000 ? { measure, bound, height: v, absolute: null } : null;
+    }
+    /** A pitch provision: {bound: max|min, degrees}, or null. @param {any} row */
+    function pitchRuleOf(row) {
+      const text = lower(row);
+      if (!/takvinkel|taklutning/.test(text)) return null;
+      const bound = /minsta|lägsta/.test(text) ? 'min' : /största|högsta/.test(text) ? 'max' : null;
+      if (!bound) return null;
+      let v = numberIn(str(row.varde).split(';')[0]);
+      if (v === null) { const m = /(\d+(?:[.,]\d+)?)\s*(?:grader|°)/.exec(text); v = m ? numberIn(m[1]) : null; }
+      return v !== null && v >= 0 && v <= 90 ? { bound, degrees: v } : null;
+    }
+    /** A gross area provision: {bound, m2|percent, above: only above the ground}, or null. @param {any} row */
+    function grossRuleOf(row) {
+      const text = lower(row);
+      if (!/bruttoarea/.test(text)) return null;
+      const bound = /minsta/.test(text) ? 'min' : 'max';
+      const above = /ovan mark/.test(text);
+      const unit = str(row.enhet).toLowerCase();
+      const v = numberIn(str(row.varde).split(';')[0]);
+      if (v !== null && v > 0) return /%|procent/.test(unit + ' ' + text) && !/m2|m²/.test(unit) ? { bound, percent: v, above } : { bound, m2: v, above };
+      const pct = /(\d+(?:[.,]\d+)?)\s*(?:%|procent)/.exec(text);
+      if (pct) return { bound, percent: numberIn(pct[1]), above };
+      const m2 = /(\d+(?:[.,]\d+)?)\s*(?:m2|m²|kvadratmeter)/.exec(text);
+      return m2 ? { bound, m2: numberIn(m2[1]), above } : null;
     }
     /** The value of Största byggnadsarea: {m2} or {percent}, or null. @param {any} row */
     function buildingAreaLimit(row) {
@@ -381,18 +473,56 @@
       }
       const overGround = from === 'terrain' && building.topAbs !== null ? r2(building.topAbs - /** @type {number} */ (groundAbs)) : building.height;
       for (const a of touched(uses.concat(props))) {
-        const h = plan3d.heightOf(a.row);
+        const rule = heightRuleOf(a.row);
+        if (!rule) continue;
         // The storeys in the area whose top is over the limit, by how far each storey's top lies below the building's.
         const inIt = new Set(((byOf(a) || { storeys: [] }).storeys).map((s) => s.name));
         const over = (limit, valueOf) => (building.storeys || []).filter((s) => inIt.has(s.name)).map((s) => ({ name: s.name, value: valueOf(s) })).filter((s) => s.value !== null && s.value > limit + SLACK);
-        if (h.height !== null) {
-          const ok = overGround <= h.height + SLACK;
-          findings.push({ check: 'height', status: ok ? 'ok' : 'fail', rows: [a.row], value: overGround, limit: h.height, ground: from, text: text(a.row), storeys: ok ? [] : over(h.height, (s) => r2(overGround - (building.top - s.top))) });
+        // The ridge is the roof's top; without a roof the building's top stands for it (said).
+        const ridge = rule.measure === 'nock' && building.roofTop !== null && building.roofTop !== undefined;
+        const measured = ridge ? 'roof' : 'top';
+        const drop = ridge ? building.top - building.roofTop : 0;
+        // byggnadshöjd (and a height of another kind) is at most the highest point: over a highest limit it is unknown, and
+        // under a least one it fails; it is never told as met when only the top is known.
+        const upper = rule.measure === 'byggnad' || rule.measure === 'other';
+        const verdict = (value, limit) => {
+          if (value === null) return 'unknown';
+          const high = value > limit + SLACK; const low = value < limit - SLACK;
+          if (rule.bound === 'max') return high ? (upper ? 'unknown' : 'fail') : 'ok';
+          if (rule.bound === 'min') return low ? 'fail' : upper ? 'unknown' : 'ok';
+          return high || low ? (upper && high ? 'unknown' : 'fail') : upper ? 'unknown' : 'ok';
+        };
+        const base = { rows: [a.row], measure: rule.measure, bound: rule.bound, measured: rule.measure === 'nock' ? measured : 'top', text: text(a.row) };
+        if (rule.height !== null) {
+          const value = r2(overGround - drop);
+          const status = verdict(value, rule.height);
+          findings.push(Object.assign({ check: 'height', status, value, limit: rule.height, ground: from, storeys: status === 'fail' && rule.bound !== 'min' ? over(rule.height, (s) => r2(overGround - (building.top - s.top))) : [] }, base));
         }
-        if (h.absolute !== null) {
-          const status = building.topAbs === null ? 'unknown' : building.topAbs <= h.absolute + SLACK ? 'ok' : 'fail';
-          findings.push({ check: 'absolute', status, rows: [a.row], value: building.topAbs, limit: h.absolute, text: text(a.row), storeys: status === 'fail' ? over(h.absolute, (s) => s.topAbs) : [] });
+        if (rule.absolute !== null) {
+          const top = ridge ? building.roofTopAbs : building.topAbs;
+          const value = top === null || top === undefined ? null : top;
+          const status = verdict(value, rule.absolute);
+          findings.push(Object.assign({ check: 'absolute', status, value, limit: rule.absolute, storeys: status === 'fail' && rule.bound !== 'min' ? over(rule.absolute, (s) => s.topAbs) : [] }, base));
         }
+      }
+      // ---- the roof's pitch.
+      for (const a of touched(uses.concat(props))) {
+        const rule = pitchRuleOf(a.row);
+        if (!rule) continue;
+        const p = building.pitch;
+        const value = p ? (rule.bound === 'max' ? p.max : p.min) : null;
+        const status = value === null ? 'unknown' : rule.bound === 'max' ? (value <= rule.degrees + PITCH_SLACK ? 'ok' : 'fail') : (value >= rule.degrees - PITCH_SLACK ? 'ok' : 'fail');
+        findings.push({ check: 'pitch', status, rows: [a.row], bound: rule.bound, value, limit: rule.degrees, text: text(a.row) });
+      }
+      // ---- the gross area, its share of the building in the area.
+      for (const a of touched(props)) {
+        const rule = grossRuleOf(a.row);
+        if (!rule) continue;
+        const g = building.gross;
+        const value = g ? r2(share(a) * (rule.above ? g.above : g.all)) : null;
+        const limit = rule.m2 !== undefined ? rule.m2 : r2((rule.percent / 100) * a.area);
+        const status = value === null ? 'unknown' : rule.bound === 'max' ? (value <= limit + 0.5 ? 'ok' : 'fail') : (value >= limit - 0.5 ? 'ok' : 'fail');
+        findings.push({ check: 'gross', status, rows: [a.row], bound: rule.bound, above: rule.above, value, limit, percent: rule.percent === undefined ? null : rule.percent, text: text(a.row) });
       }
       // ---- building area in an area with Största byggnadsarea.
       for (const a of touched(props)) {
@@ -405,6 +535,6 @@
       return { findings, samples: pts.length, ground: { from, height: groundAbs } };
     }
 
-    return { SAMPLES, CANTILEVER, EAVE, placementOf, hull, roofIdsOf, buildingOf, areaOf, samplesIn, buildingAreaLimit, undergroundCounts, check };
+    return { SAMPLES, CANTILEVER, EAVE, placementOf, hull, roofIdsOf, buildingOf, areaOf, samplesIn, buildingAreaLimit, undergroundCounts, heightRuleOf, pitchRuleOf, grossRuleOf, grossOf, check };
   });
 })();

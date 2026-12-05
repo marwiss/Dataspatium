@@ -176,13 +176,17 @@
       function summaryOf(building, checked, distances) {
         const find = (check) => (checked ? checked.findings.filter((f) => f.check === check) : []);
         const tightest = (list) => list.reduce((m, f) => (m === null || f.limit < m.limit || (f.limit === m.limit && f.status === 'fail') ? f : m), null);
-        const area = tightest(find('area')); const height = tightest(find('height'));
+        // The meter's height is the highest one allowed (P3: a least or exact height is the card's to tell), its status fail when
+        // one fails and ok only when all were met (a building height over its limit is unknown).
+        const heights = find('height').filter((f) => !f.bound || f.bound === 'max');
+        const area = tightest(find('area')); const height = tightest(heights);
+        const verdict = (list) => (list.some((f) => f.status === 'fail') ? 'fail' : list.every((f) => f.status === 'ok') ? 'ok' : null);
         const placed = checked ? (find('prick').length ? 'prick' : find('outside').length ? 'outside' : find('use').some((f) => f.status === 'fail') ? 'use' : 'ok') : null;
         const ground = checked ? checked.ground.from : building.ground.from;
         const over = checked && checked.ground.from === 'terrain' && building.topAbs !== null ? r2(building.topAbs - checked.ground.height) : building.height;
         return {
           area: { value: area ? area.value : building.area, limit: area ? area.limit : null, status: area ? (find('area').some((f) => f.status === 'fail') ? 'fail' : 'ok') : null },
-          height: { value: height ? height.value : over, limit: height ? height.limit : null, status: height ? (find('height').some((f) => f.status === 'fail') ? 'fail' : 'ok') : null, ground },
+          height: { value: height ? height.value : over, limit: height ? height.limit : null, status: height ? verdict(heights) : null, ground },
           placed, boundary: distances ? distances.boundary : null, prick: distances ? distances.prick : null,
         };
       }

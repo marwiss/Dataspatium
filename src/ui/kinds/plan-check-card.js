@@ -96,14 +96,29 @@
       const storeyName = (name) => name || t('plancheck.storey.none');
       /** A finding: its status, what was checked, the provision's text and the numbers, and the way to its area. */
       function finding(f) {
+        const v = { value: num(f.value), limit: num(f.limit) };
+        // How the height was measured: the ridge to the roof's top, or the building's top standing for it, and what the top means
+        // for a total height, a byggnadshöjd and a height of no named kind.
+        const measured = () => t('plancheck.measured.' + (f.measure === 'nock' ? (f.measured === 'roof' ? 'roof' : 'top') : f.measure || 'other'));
         const words = {
-          outside: t('plancheck.outside', { share: num(f.share * 100, 0) }),
-          use: t(f.form === 'kvarter' ? 'plancheck.use.ok' : 'plancheck.use.' + f.form, { share: num(f.share * 100, 0) }),
-          prick: t('plancheck.prick', { share: num(f.share * 100, 0) }) + (f.under ? ' ' + t('plancheck.prick.under', { value: num(f.under, 0) }) : ''),
-          height: t('plancheck.height.value', { value: num(f.value), limit: num(f.limit) }) + ' ' + t(f.ground === 'terrain' ? 'plancheck.ground.terrain' : 'plancheck.ground.model'),
-          absolute: f.value === null ? t('plancheck.absolute.unknown', { limit: num(f.limit) }) : t('plancheck.absolute.value', { value: num(f.value), limit: num(f.limit) }),
-          area: t(f.percent === null ? 'plancheck.area.value' : 'plancheck.area.percent', { value: num(f.value, 0), limit: num(f.limit, 0), percent: num(f.percent) }),
+          outside: () => t('plancheck.outside', { share: num(f.share * 100, 0) }),
+          use: () => t(f.form === 'kvarter' ? 'plancheck.use.ok' : 'plancheck.use.' + f.form, { share: num(f.share * 100, 0) }),
+          prick: () => t('plancheck.prick', { share: num(f.share * 100, 0) }) + (f.under ? ' ' + t('plancheck.prick.under', { value: num(f.under, 0) }) : ''),
+          height: () => [t(f.bound === 'min' ? 'plancheck.height.min' : f.bound === 'exact' ? 'plancheck.height.exact' : 'plancheck.height.value', v),
+            t(f.ground === 'terrain' ? 'plancheck.ground.terrain' : 'plancheck.ground.model'), measured()].join(' '),
+          absolute: () => f.value === null ? t('plancheck.absolute.unknown', v)
+            : t(f.bound === 'min' ? 'plancheck.absolute.min' : f.bound === 'exact' ? 'plancheck.absolute.exact' : 'plancheck.absolute.value', v) + ' ' + measured(),
+          area: () => t(f.percent === null ? 'plancheck.area.value' : 'plancheck.area.percent', { value: num(f.value, 0), limit: num(f.limit, 0), percent: num(f.percent) }),
+          pitch: () => f.value === null ? t('plancheck.pitch.unknown', { limit: num(f.limit, 0) }) : t('plancheck.pitch.' + (f.bound === 'min' ? 'min' : 'max'), { value: num(f.value, 0), limit: num(f.limit, 0) }),
+          gross: () => (f.value === null ? t('plancheck.gross.unknown', { limit: num(f.limit, 0) })
+            : t(f.percent === null ? 'plancheck.gross.' + (f.bound === 'min' ? 'min' : 'max') : 'plancheck.gross.percent', { value: num(f.value, 0), limit: num(f.limit, 0), percent: num(f.percent) }))
+            + (f.above ? ' ' + t('plancheck.gross.above') : ''),
         };
+        // The heading: the height's kind with its bound (Högsta nockhöjd, Lägsta totalhöjd), the pitch and the gross area with theirs.
+        const title = f.check === 'height' || f.check === 'absolute'
+          ? t('plancheck.bound.' + (f.bound || 'max'), { what: t('plancheck.measure.' + (f.measure || 'other')) }) + (f.check === 'absolute' ? ' ' + t('plancheck.zero') : '')
+          : f.check === 'pitch' || f.check === 'gross' ? t('plancheck.check.' + f.check + '.' + (f.bound === 'min' ? 'min' : 'max'))
+          : t('plancheck.check.' + f.check);
         // Which storeys and building parts lie in the area, and the storeys over a height (F170 c).
         const parts = f.status === 'fail' && f.by ? [
           f.by.storeys.length ? t('plancheck.by.storeys', { list: f.by.storeys.slice(0, 8).map((s) => `${storeyName(s.name)} ${num(s.m2, 0)} m²`).join(', ') }) : '',
@@ -111,9 +126,9 @@
         ].filter(Boolean) : [];
         if (f.storeys && f.storeys.length) parts.push(t('plancheck.by.over', { list: f.storeys.map((s) => `${storeyName(s.name)} ${num(s.value)} m`).join(', ') }));
         return h('li', { class: 'dm-stack-xs', 'data-plancheck-finding': f.check, 'data-plancheck-status': f.status },
-          h('div', { class: 'dm-row-wrap' }, h('dm-badge', { kind: KIND[f.status] || null, text: t('plancheck.status.' + f.status) }), h('strong', { text: t('plancheck.check.' + f.check) })),
+          h('div', { class: 'dm-row-wrap' }, h('dm-badge', { kind: KIND[f.status] || null, text: t('plancheck.status.' + f.status) }), h('strong', { text: title })),
           f.text ? h('p', { class: 'dm-small', text: f.text }) : null,
-          h('p', { class: 'dm-help dm-small', text: words[f.check] || '' }),
+          h('p', { class: 'dm-help dm-small', text: words[f.check] ? words[f.check]() : '' }),
           parts.length ? h('p', { class: 'dm-help dm-small', 'data-plancheck-by': '', text: parts.join(' ') }) : null,
           f.rows && f.rows.length ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('plancheck.show'), icon: 'map', size: 'sm', title: t('plancheck.show.hint'), 'data-plancheck-show': String(f.rows[0].objektid || ''), onClick: () => showInPlan(f.rows[0]) })) : null);
       }
