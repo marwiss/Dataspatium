@@ -110,7 +110,7 @@
           orthoLoad = basemapChoice.isView(s.basemap);
           render(dataset, target);
         });
-        const orthoBtn = basemapChoice.isView(s.basemap) ? ui.button({ label: t('ortho.se.load'), icon: 'image', 'icon-only': true, title: t('ortho.se.load.hint'), 'data-map-ortho-load': '', onClick: () => { if (handle) basemapChoice.drawView(handle, { load: true, redraw: () => { orthoLoad = true; draw(); } }); } }) : null;
+        const orthoBtn = basemapChoice.isView(s.basemap) ? ui.button({ label: basemapChoice.viewLabels(s.basemap).label, icon: 'image', 'icon-only': true, title: basemapChoice.viewLabels(s.basemap).hint, 'data-map-ortho-load': '', onClick: () => { if (handle) basemapChoice.drawView(handle, { load: true, redraw: () => { orthoLoad = true; draw(); } }); } }) : null;
         mapEl = h('div', { class: 'dm-map-view dm-layers-view', 'aria-label': t('layers.view') });
         // A click in the map gives it the keys of the view bar.
         mapEl.addEventListener('pointerdown', () => { if (mapEl && document.activeElement !== mapEl) mapEl.focus({ preventScroll: true }); });

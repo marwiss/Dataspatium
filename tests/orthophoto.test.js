@@ -59,12 +59,13 @@
 
   test('orthophoto: the presets parse and carry an open licence, an attribution, a source in Web Mercator and, where a key is asked, its parameter and sign-up page', async (assert) => {
     const list = await orthophotos.list();
-    assert.deepEqual(list.map((b) => b.id), ['ortho-dk', 'ortho-fi', 'ortho-is', 'ortho-se'], 'Denmark, Finland, Iceland and Sweden');
+    assert.deepEqual(list.map((b) => b.id), ['ortho-dk', 'ortho-fi', 'ortho-is', 'ortho-se', 'topo-se', 'topo-se-grey'], 'Denmark, Finland, Iceland and Sweden, and Sweden\'s topographic map in two looks');
     for (const b of list) {
       assert.ok(/^CC (BY 4\.0|0)/.test(b.license.name) && b.license.url.startsWith('https://creativecommons.org/'), b.id + ': an open licence: ' + b.license.name);
       assert.ok(b.attribution.includes(b.publisher), b.id + ': the attribution names the provider: ' + b.attribution);
-      // Sweden's is read from Lantmäteriet's files per view (tests/orthophoto-cog.test.js), not from tiles.
-      assert.ok(orthophotos.isView(b) ? b.stac.connector === 'lantmateriet-stac' && /^https:\/\//.test(b.stac.search) : /^https:\/\//.test(orthophotos.sourceFor(b, 3857).url), b.id + ': a source in Web Mercator');
+      // Sweden's are read from Lantmäteriet's files per view (tests/orthophoto-cog.test.js, tests/topo-map.test.js), not from tiles.
+      const files = b.service === 'gpkg' ? b.gpkg.connector === 'lantmateriet-stac' && /^https:\/\//.test(b.gpkg.items) : !!b.stac && b.stac.connector === 'lantmateriet-stac' && /^https:\/\//.test(b.stac.search);
+      assert.ok(orthophotos.isView(b) ? files : /^https:\/\//.test(orthophotos.sourceFor(b, 3857).url), b.id + ': a source in Web Mercator');
       assert.ok(Array.isArray(b.bounds) && b.bounds.length === 4 && b.terms && b.docs, b.id + ': area, terms and documentation');
       assert.ok(t('map.basemap.' + b.id) !== 'map.basemap.' + b.id, b.id + ': a label');
     }
@@ -178,12 +179,12 @@
     try {
       await withConsent(() => { throw new Error('the consent must not be asked'); }, async (asked) => {
         const values = async (where) => (await choice.options(where)).map((o) => o.value);
-        assert.deepEqual(await values(), ['ortho-dk', 'ortho-fi', 'ortho-is', 'ortho-se'], 'all in Web Mercator');
+        assert.deepEqual(await values(), ['ortho-dk', 'ortho-fi', 'ortho-is', 'ortho-se', 'topo-se', 'topo-se-grey'], 'all in Web Mercator');
         assert.deepEqual(await values({ grid: 3057 }), ['ortho-is'], 'ISN93');
         assert.deepEqual(await values({ grid: 25832 }), ['ortho-dk'], 'UTM 32N');
-        assert.deepEqual(await values({ grid: 3006 }), ['ortho-se'], 'Sweden\'s in SWEREF 99 TM');
+        assert.deepEqual(await values({ grid: 3006 }), ['ortho-se', 'topo-se', 'topo-se-grey'], 'Sweden\'s in SWEREF 99 TM');
         assert.deepEqual(await values({ box: { minX: 12.5, minY: 55.6, maxX: 12.6, maxY: 55.7 } }), ['ortho-dk'], 'a place in Copenhagen: not Sweden\'s, by its outline');
-        assert.deepEqual(await values({ box: { minX: 18.0, minY: 59.3, maxX: 18.1, maxY: 59.4 } }), ['ortho-se'], 'Stockholm');
+        assert.deepEqual(await values({ box: { minX: 18.0, minY: 59.3, maxX: 18.1, maxY: 59.4 } }), ['ortho-se', 'topo-se', 'topo-se-grey'], 'Stockholm');
         assert.deepEqual(await values({ box: { minX: 10.7, minY: 59.9, maxX: 10.8, maxY: 59.95 } }), [], 'none in Oslo');
         const labels = (await choice.options()).map((o) => o.label);
         assert.ok(labels.includes(t('map.basemap.ortho-is')), labels.join(', '));
@@ -270,7 +271,7 @@
       shell.store.set({ openChartId: chartId });
       shell.activate('visualisera');
       const side = await waitFor(() => { const s = root.querySelector('[data-map-basemap]'); return s && values(s).includes('ortho-is') ? s : null; }, 8000, 'the choice in Visualisera');
-      assert.deepEqual(values(side), ['none', 'osm', 'ortho-dk', 'ortho-fi', 'ortho-is', 'ortho-se', 'custom', 'wms', 'tiles'], 'Visualisera: the orthophotos after OpenStreetMap');
+      assert.deepEqual(values(side), ['none', 'osm', 'ortho-dk', 'ortho-fi', 'ortho-is', 'ortho-se', 'topo-se', 'topo-se-grey', 'custom', 'wms', 'tiles'], 'Visualisera: the orthophotos and the topographic maps after OpenStreetMap');
       return 'ok';
     } finally {
       if (chartId) await charts.remove(chartId).catch(() => {});

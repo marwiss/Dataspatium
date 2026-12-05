@@ -51,7 +51,7 @@
       /** Sweden's orthophoto for the map's view; read only with `load`, otherwise one read before for the same view. */
       async function loadOrtho(hd, load) {
         const status = await basemapChoice.drawView(hd, { load, redraw: () => { orthoLoad = true; draw(); } });
-        if (status === 'idle') ui.toast.show(t('ortho.se.idle'), { kind: 'info', timeout: 9000 });
+        if (status === 'idle') ui.toast.show(basemapChoice.viewLabels(s.basemap).idle, { kind: 'info', timeout: 9000 });
         return status;
       }
 
@@ -100,10 +100,11 @@
           draw();
         });
         // Sweden's orthophoto covers the view it was read for; after a move the person reads it for the new view.
-        orthoBtn = ui.button({ label: t('ortho.se.load'), icon: 'image', title: t('ortho.se.load.hint'), 'data-map-ortho-load': '', onClick: () => { if (handle) loadOrtho(handle, true); } });
+        const labels = basemapChoice.viewLabels(s.basemap);
+        orthoBtn = ui.button({ label: labels.label, icon: 'image', title: labels.hint, 'data-map-ortho-load': '', onClick: () => { if (handle) loadOrtho(handle, true); } });
         orthoSave = basemapChoice.saveButton(() => handle, { onOpen: openSaved });
         orthoBtn.hidden = !basemapChoice.isView(s.basemap);
-        orthoSave.hidden = orthoBtn.hidden;
+        orthoSave.hidden = orthoBtn.hidden || !labels.keep;
         mapEl = h('div', { class: 'dm-map-view', 'aria-label': t('map.view') });
         // A click in the map gives it the keys of the view bar.
         mapEl.addEventListener('pointerdown', () => { if (mapEl && document.activeElement !== mapEl) mapEl.focus({ preventScroll: true }); });
@@ -138,8 +139,12 @@
             if (my !== seq) return;
             fitAll();
           }
-          if (orthoBtn) orthoBtn.hidden = !hd.info.basemapView;
-          if (orthoSave) orthoSave.hidden = !hd.info.basemapView;
+          if (orthoBtn) {
+            orthoBtn.hidden = !hd.info.basemapView;
+            // The orthophoto's or the topographic map's words, by the background chosen now.
+            if (hd.info.basemapView) { const labels = basemapChoice.viewLabels(hd.info.basemapView); orthoBtn.setAttribute('label', labels.label); orthoBtn.setAttribute('title', labels.hint); }
+          }
+          if (orthoSave) orthoSave.hidden = !hd.info.basemapView || !basemapChoice.viewLabels(hd.info.basemapView).keep;
           if (hd.info.basemapDenied) ui.toast.show(t('map.basemap.denied'), { kind: 'warn' });
           basemapChoice.notifyKey(hd.info, () => { orthoLoad = true; draw(); });
           if (hd.info.basemapView) { const load = orthoLoad; orthoLoad = false; await loadOrtho(hd, load); if (my !== seq) return; }

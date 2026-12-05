@@ -606,6 +606,8 @@
       'src/analysis/images.js',
       'src/data/graph-ops.js',
       'src/api/orthophoto-cog.js',
+      'src/io/sqlite-ranges.js',
+      'src/api/topo-map.js',
       'src/api/ogc-tiles.js',
       'src/analysis/ids-presets.js',
       'src/analysis/graph.js',

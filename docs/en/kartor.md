@@ -227,6 +227,23 @@ in Process, in the map views in Visualise, on the plan map and under the place o
   fetches only the bytes the thread asks for, with the same key and consent, and receives the finished image; the key and the login
   stay on the page. A view of 1 km² takes a few seconds.
 
+### Sweden: Lantmäteriet's topographic map
+
+- Choose *Topographic web map – Lantmäteriet (file)* or the one toned down in grey, *Topographic web map, toned down – Lantmäteriet
+  (file)*. They are in the same places as the orthophoto, in Web Mercator and SWEREF 99 TM.
+- The map is Lantmäteriet's *Topografisk webbkarta Nedladdning, raster* (CC BY 4.0), which replaces the open view service when that
+  closes at the turn of 2026/2027. It is in Lantmäteriet's map catalogue (STAC, the collection `topowebb`) as one GeoPackage file per
+  coordinate system and look, each of 140–175 GB. The app never fetches the whole file: it reads only the parts of the file that the
+  view's tiles need (the file's index and the tiles themselves), at the zoom level that fits the map's pixels. Parts already read are
+  used again during the session, so the next view nearby is quicker. Should the server send the whole file instead of the part that
+  is needed, the app stops and says so.
+- The button is *Fetch the map for the view*, and it works as the orthophoto's: nothing is fetched until you choose the map or press
+  it, and the map holds for the view you fetched it for. The view may be of any size; a large view is read from a coarser zoom level.
+- The key is the same as for the orthophoto and the height model, but the product *Topografisk webbkarta Nedladdning, raster* must be
+  ordered in Geotorget. The token goes only to `dl1.lantmateriet.se`, and the Geotorget login works as for the orthophoto.
+- The attribution in the map's corner is "Topografisk webbkarta © Lantmäteriet (year), processed for the map (CC BY 4.0)". The map
+  cannot be kept as a raster; only the orthophoto can.
+
 ## Geo tools in Analyse
 
 When a dataset with geometry is selected, Analyse gets the tab **Geo** (after Regex). Every result is a table with a

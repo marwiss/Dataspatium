@@ -17,7 +17,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/viz/basemap-choice', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/api/auth-panel', 'viz/orthophotos', 'api/connectors', 'api/auth', 'api/orthophoto-cog', 'data/datasets', 'data/kinds'], (base, basic, overlays, authPanel, orthophotos, connectors, auth, cog, datasets, kinds) => {
+  D.define('ui/viz/basemap-choice', ['ui/base', 'ui/basic', 'ui/overlays', 'ui/api/auth-panel', 'viz/orthophotos', 'api/connectors', 'api/auth', 'api/orthophoto-cog', 'api/topo-map', 'data/datasets', 'data/kinds'], (base, basic, overlays, authPanel, orthophotos, connectors, auth, cog, topo, datasets, kinds) => {
     const { h, t } = base;
 
     /**
@@ -61,10 +61,24 @@
       if (panel) panel.destroy();
       return done === true && orthophotos.ready(preset);
     }
-    /** Sweden: the Lantmäteriet connector for the credentials panel, the same key as the height model's, with the orthophoto's help. */
+    /**
+     * The text of a background map read per view, by its key under `ortho.se.` (the orthophoto) or `topo.se.` (the topographic
+     * map, F515 c). @param {any} preset @param {string} key @param {any} [params]
+     */
+    function say(preset, key, params) { return t((preset && preset.service === 'gpkg' ? 'topo.se.' : 'ortho.se.') + key, params); }
+    /**
+     * The label and tip of the button that reads a background map for the view, by the map's id, the note while nothing is read,
+     * and whether the image can be kept as a raster (the orthophoto's, not the topographic map's).
+     * @param {string} id @returns {{label: string, hint: string, idle: string, keep: boolean}}
+     */
+    function viewLabels(id) {
+      const preset = orthophotos.cached().find((b) => b.id === id);
+      return { label: say(preset, 'load'), hint: say(preset, 'load.hint'), idle: say(preset, 'idle'), keep: !preset || preset.service !== 'gpkg' };
+    }
+    /** Sweden: the Lantmäteriet connector for the credentials panel, the same key as the height model's, with the map's help. */
     async function keyConnector(preset) {
       const own = await connectors.get(preset.key.connector);
-      return own ? Object.assign({}, own, { auth: Object.assign({}, own.auth, { help: t('ortho.se.key.help', { hosts: hostsOf(own).join(', ') }), signupUrl: preset.key.signupUrl }) }) : null;
+      return own ? Object.assign({}, own, { auth: Object.assign({}, own.auth, { help: say(preset, 'key.help', { hosts: hostsOf(own).join(', ') }), signupUrl: preset.key.signupUrl }) }) : null;
     }
     /** Whether the person cancelled the file host's login in this session: then it is not asked again by itself. */
     let loginDeclined = false;
@@ -83,7 +97,7 @@
         help: 'kartor#ortofoton',
         body: (finish) => {
           panel = authPanel.create(connector, { login: true, onChange: () => { if (auth.hasFileLogin(connector)) finish(true); } });
-          return h('div', { class: 'dm-stack-sm', 'data-ortho-login': preset.id }, h('p', { class: 'dm-help', text: t('ortho.se.login.why', { host: auth.fileLoginHosts(connector).join(', ') }) }), panel.el);
+          return h('div', { class: 'dm-stack-sm', 'data-ortho-login': preset.id }, h('p', { class: 'dm-help', text: say(preset, 'login.why', { host: auth.fileLoginHosts(connector).join(', ') }) }), panel.el);
         },
         actions: [{ label: t('common.cancel'), value: false }],
       });
@@ -151,7 +165,7 @@
       const key = boxKey(grid, box);
       let result = images.get(key) || null;
       let status = result ? 'kept' : 'drawn';
-      const say = (text, kind, action) => { if (!opts.quiet) overlays.toast.show(text, Object.assign({ kind, timeout: 9000 }, action ? { action } : {})); };
+      const tell = (text, kind, action) => { if (!opts.quiet) overlays.toast.show(text, Object.assign({ kind, timeout: 9000 }, action ? { action } : {})); };
       const again = opts.redraw || (() => drawView(handle, Object.assign({}, opts, { load: true })));
       if (!result) {
         if (!opts.load) return orthophotos.ready(preset) ? 'idle' : 'key';
@@ -163,16 +177,17 @@
         // The output as large as the box on the screen, in the screen's own pixels.
         const px = handle.pixelsOf(box);
         const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
-        const busy = opts.quiet ? null : overlays.toast.show(t('ortho.se.loading'), { kind: 'info', timeout: 0 });
+        const busy = opts.quiet ? null : overlays.toast.show(say(preset, 'loading'), { kind: 'info', timeout: 0 });
         try {
-          result = await cog.load(box, { grid, width: px.w * dpr, height: px.h * dpr, login: () => askLogin(preset) });
+          const how = { grid, width: px.w * dpr, height: px.h * dpr, login: () => askLogin(preset) };
+          result = preset.service === 'gpkg' ? await topo.load(box, Object.assign({ preset }, how)) : await cog.load(box, how);
         } catch (err) {
           const code = err && err.name === 'ConsentError' ? 'denied' : (err && err.code) || 'failed';
-          if (code === 'denied') say(t('ortho.se.denied'), 'warn');
-          else if (code === 'login') say(String(err.message), 'warn', { label: t('ortho.se.login.enter'), onClick: () => { askLogin(preset, { again: true }).then((ok) => { if (ok) again(); }).catch((e) => D.log('basemaps', e)); } });
-          else say(String((err && err.message) || err), code === 'failed' || code === 'file' ? 'error' : 'warn');
+          if (code === 'denied') tell(say(preset, 'denied'), 'warn');
+          else if (code === 'login') tell(String(err.message), 'warn', { label: t('ortho.se.login.enter'), onClick: () => { askLogin(preset, { again: true }).then((ok) => { if (ok) again(); }).catch((e) => D.log('basemaps', e)); } });
+          else tell(String((err && err.message) || err), code === 'failed' || code === 'file' || code === 'ranges' ? 'error' : 'warn');
           D.log('basemaps', err);
-          return code === 'file' ? 'failed' : code;
+          return code === 'file' || code === 'ranges' ? 'failed' : code;
         } finally { if (busy) busy.remove(); }
         if (result.needsKey) { if (!opts.quiet) notifyKey({ basemapKey: id }, again); return 'key'; }
         remember(key, result);
@@ -181,10 +196,10 @@
       if (!handle.alive()) return status;
       // Lantmäteriet's terms: the product, © Lantmäteriet, the year, that the image was processed (resampled and placed on the
       // map) and the licence.
-      const attribution = orthophotos.attributionHtml(Object.assign({}, preset, { attribution: `${result.attribution}, ${t('ortho.se.processed')}` }));
+      const attribution = orthophotos.attributionHtml(Object.assign({}, preset, { attribution: `${result.attribution}, ${say(preset, 'processed')}` }));
       handle.showImage(result.url, result.bounds, attribution, t('map.basemap.' + id));
       shown.set(map, { result, preset });
-      handle.info.basemapImage = { years: result.years, resolution: result.resolution, items: result.items.length };
+      handle.info.basemapImage = { years: result.years, resolution: result.resolution, items: result.items.length, shown: say(preset, 'shown', { years: result.years.join(', '), resolution: base.i18n.formatNumber(result.resolution, { maximumFractionDigits: 2 }) }) };
       return status;
     }
 
@@ -200,7 +215,8 @@
      */
     function savable(handle) {
       const x = handle && handle.map ? shown.get(handle.map) : null;
-      return !!(x && x.result && x.result.blob instanceof Blob && Number(x.result.grid) === 3857);
+      // The topographic map (F515 c) is shown, not kept: Spara ortofotot is the orthophoto's.
+      return !!(x && x.result && x.result.blob instanceof Blob && Number(x.result.grid) === 3857 && x.preset.service !== 'gpkg');
     }
     /**
      * The orthophoto a map shows, kept as a dataset of the kind raster (data/raster fromView): the image already read, with its
@@ -259,6 +275,6 @@
         .sort((a, b) => a.label.localeCompare(b.label));
     }
 
-    return { RASTER, options, ensure, askLogin, keyNotice, notifyKey, isView, drawView, savable, saveView, saveButton, rasterChoices };
+    return { RASTER, options, ensure, askLogin, keyNotice, notifyKey, isView, viewLabels, drawView, savable, saveView, saveButton, rasterChoices };
   });
 })();

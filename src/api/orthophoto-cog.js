@@ -382,21 +382,35 @@
       }
       if (worker && jobs.has(job.id)) worker.postMessage(Object.assign({ type: 'range', req: msg.req }, answer), answer.data ? [answer.data] : []);
     }
-    /** One range of a file: with the key's headers, or the file host's login when that host refused the token. */
-    async function fetchRange(job, item, range) {
-      const host = hostOf(item.href);
-      const get = (login) => globalThis.fetch(item.href, { headers: Object.assign({}, login ? { Authorization: login } : item.headers, { Range: range }), signal: job.signal, credentials: 'omit' });
-      let login = loginFirst.has(host) ? auth.fileLogin(job.connector, item.href) : null;
+    /** One range of a file of a job. */
+    function fetchRange(job, item, range) { return readRange(job, item.href, item.headers, range); }
+    /**
+     * One range of a file on the key's file host, read on the page with the page's fetch and no cookies: with the key's headers,
+     * or the file host's Geotorget login when that host refused the token (asked once per reading through `ctx.login`). With
+     * `partial` an answer that is not 206 is not read (a server that leaves the range out would send the whole file).
+     * @param {{connector: any, signal?: AbortSignal, login?: () => Promise<boolean>, asking?: any}} ctx kept for one reading
+     * @param {string} href @param {Record<string, string>} headers the key's @param {string} range `bytes=a-b`
+     * @param {{partial?: boolean}} [opts]
+     * @returns {Promise<{ok: boolean, status: number, headers: Record<string, string>, data: ArrayBuffer|null}>}
+     */
+    async function readRange(ctx, href, headers, range, opts = {}) {
+      const host = hostOf(href);
+      const get = (login) => globalThis.fetch(href, { headers: Object.assign({}, login ? { Authorization: login } : headers, { Range: range }), signal: ctx.signal, credentials: 'omit' });
+      let login = loginFirst.has(host) ? auth.fileLogin(ctx.connector, href) : null;
       let res = await get(login);
-      if (res.status === 401 && !login && auth.fileLoginHosts(job.connector).includes(host)) {
-        login = await loginFor(job, item.href);
+      if (res.status === 401 && !login && auth.fileLoginHosts(ctx.connector).includes(host)) {
+        login = await loginFor(ctx, href);
         if (!login) throw fail('login', D.t('ortho.se.err.login', { host }), { status: 401 });
         res = await get(login);
         if (res.ok) loginFirst.add(host);
       }
-      const headers = {};
-      for (const name of ['content-type', 'content-range', 'content-length']) { const v = res.headers.get(name); if (v !== null) headers[name] = v; }
-      return { ok: res.ok, status: res.status, headers, data: await res.arrayBuffer() };
+      const out = {};
+      for (const name of ['content-type', 'content-range', 'content-length']) { const v = res.headers.get(name); if (v !== null) out[name] = v; }
+      if (opts.partial && res.status !== 206) {
+        try { if (res.body) await res.body.cancel(); } catch (_e) { /* already closed */ }
+        return { ok: false, status: res.status, headers: out, data: null };
+      }
+      return { ok: res.ok, status: res.status, headers: out, data: await res.arrayBuffer() };
     }
     /** The file host's login: the one entered, or asked for once per reading through the caller's `login`; null without it. */
     function loginFor(job, url) {
@@ -535,6 +549,6 @@
     /** Let go of an image's address. @param {any} result */
     function release(result) { if (result && result.url) { try { URL.revokeObjectURL(result.url); } catch (_e) { /* already gone */ } } }
 
-    return { CONNECTOR, KINDS, FILTER, MAX_AREA, MAX_SIDE, SWEDEN, ATTRIBUTION, STEP, searchUrl, itemsOf, pick, chooseLevel, inSweden, load, release, stop };
+    return { CONNECTOR, KINDS, FILTER, MAX_AREA, MAX_SIDE, SWEDEN, ATTRIBUTION, STEP, searchUrl, itemsOf, pick, chooseLevel, inSweden, coverSweref, merc, unmerc, readRange, load, release, stop };
   });
 })();

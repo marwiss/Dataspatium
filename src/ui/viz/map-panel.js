@@ -68,8 +68,9 @@
       /** Sweden's orthophoto for the live map's view, and what the line under the map says about it. */
       async function drawOrtho(hd, load) {
         const status = await basemapChoice.drawView(hd, { load, redraw: () => { orthoLoad = true; draw(); } });
-        const note = status === 'idle' ? t('ortho.se.idle') : '';
-        info.textContent = [info.textContent.split(' · ').filter((p) => p !== t('ortho.se.idle')).join(' · '), note].filter(Boolean).join(' · ');
+        const idle = basemapChoice.viewLabels(def.basemap).idle;
+        const note = status === 'idle' ? idle : '';
+        info.textContent = [info.textContent.split(' · ').filter((p) => p !== idle).join(' · '), note].filter(Boolean).join(' · ');
         return status;
       }
       function schedule(delay = 300) { clearTimeout(timer); timer = setTimeout(draw, delay); }
@@ -125,8 +126,8 @@
         // can be kept as a raster.
         if (services && basemapChoice.isView(def.basemap)) {
           items.push(h('div', { class: 'dm-row-wrap' },
-            basic.button({ label: t('ortho.se.load'), icon: 'image', size: 'sm', title: t('ortho.se.load.hint'), 'data-map-ortho-load': '', onClick: () => { if (handle) drawOrtho(handle, true); } }),
-            basemapChoice.saveButton(() => handle, { size: 'sm', onOpen: options.onOpenDataset })));
+            basic.button({ label: basemapChoice.viewLabels(def.basemap).label, icon: 'image', size: 'sm', title: basemapChoice.viewLabels(def.basemap).hint, 'data-map-ortho-load': '', onClick: () => { if (handle) drawOrtho(handle, true); } }),
+            basemapChoice.viewLabels(def.basemap).keep ? basemapChoice.saveButton(() => handle, { size: 'sm', onOpen: options.onOpenDataset }) : null));
         }
         if (services && def.basemap === 'custom') {
           items.push(input(t('map.custom.url'), def.custom.url, (v) => { def.custom.url = v.trim(); changed(); }, { placeholder: 'https://…/{z}/{x}/{y}.png', help: t('map.custom.url.help') }));

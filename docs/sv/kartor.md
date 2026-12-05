@@ -221,6 +221,23 @@ Bearbeta, i kartvyerna i Visualisera, på plankartan och under platsen för en n
   tråden ber om, med samma nyckel och samtycke, och tar emot den färdiga bilden; nyckeln och inloggningen stannar på sidan. En vy på
   1 km² tar några sekunder.
 
+### Sverige: Lantmäteriets topografiska karta
+
+- Välj *Topografisk webbkarta – Lantmäteriet (fil)* eller den nedtonade i grått, *Topografisk webbkarta nedtonad – Lantmäteriet
+  (fil)*. De finns på samma ställen som ortofotot, i Web Mercator och SWEREF 99 TM.
+- Kartan är Lantmäteriets *Topografisk webbkarta Nedladdning, raster* (CC BY 4.0), som ersätter den öppna visningstjänsten när den
+  läggs ned vid årsskiftet 2026/2027. Den finns i Lantmäteriets kartkatalog (STAC, samlingen `topowebb`) som en GeoPackage-fil per
+  koordinatsystem och utseende, var och en på 140–175 GB. Appen hämtar aldrig hela filen: den läser bara de delar av filen som vyns
+  rutor behöver (filens register och rutorna själva), i den zoomnivå som passar kartans bildpunkter. Delar som redan är lästa används
+  igen under sessionen, så nästa vy i samma trakt går fortare. Skulle servern skicka hela filen i stället för den del som behövs
+  avbryter appen och säger det.
+- Knappen heter *Hämta kartan för vyn*, och den fungerar som ortofotots: inget hämtas förrän du väljer kartan eller trycker, och
+  kartan gäller den vy som du hämtade den för. Vyn får vara hur stor som helst; en stor vy läses ur en grövre zoomnivå.
+- Nyckeln är densamma som för ortofotot och höjdmodellen, men produkten *Topografisk webbkarta Nedladdning, raster* ska vara beställd
+  i Geotorget. Token skickas bara till `dl1.lantmateriet.se`, och Geotorget-inloggningen fungerar på samma sätt som för ortofotot.
+- Källangivelsen i kartans hörn är "Topografisk webbkarta © Lantmäteriet (år), bearbetad för kartan (CC BY 4.0)". Kartan kan inte
+  sparas som raster; det gör bara ortofotot.
+
 ## Geoverktyg i Analysera
 
 När en datamängd med geometri är vald får Analysera fliken **Geo** (efter Regex). Alla resultat är tabeller med en

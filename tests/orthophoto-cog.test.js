@@ -330,7 +330,7 @@
         await site.draw();
         assert.ok(!asked.length && !files.length, 'drawing the place asks nothing');
         await waitFor(() => site.handle && site.state.orthos.length, 8000, 'the map and its choices');
-        assert.deepEqual(site.state.orthos.map((o) => o.value), ['ortho-se'], 'Lantmäteriet\'s orthophoto in Stockholm');
+        assert.deepEqual(site.state.orthos.map((o) => o.value), ['ortho-se', 'topo-se', 'topo-se-grey'], 'Lantmäteriet\'s orthophoto and topographic maps in Stockholm');
         assert.ok(!asked.length && !files.length, 'opening the map asks nothing');
         assert.equal(await site.choose('ortho-se'), true);
         assert.equal(site.state.image, 'drawn');

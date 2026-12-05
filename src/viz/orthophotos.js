@@ -17,13 +17,16 @@
     const ASSET = 'presets/geodata/orthophotos.json';
     const FORMAT = 'dataspatium-basemaps/1';
     const PREFIX = 'ortho-';
+    /** Sweden's topographic map, read from Lantmäteriet's GeoPackage as the orthophoto is from its files (F515 c). */
+    const TOPO = 'topo-';
     /** @type {Promise<any[]>|null} */ let loading = null;
     /** @type {any[]} */ let loaded = [];
 
     /**
-     * The presets of a file's text, checked: every one has an id with the prefix, a name, a publisher, a service (wms, xyz,
-     * or stac for files read per view), a source in Web Mercator (an address, except for stac, which names its connector and
-     * search), an open licence with its address and an attribution. Throws on a malformed file.
+     * The presets of a file's text, checked: every one has an id with a prefix (ortho-, or topo- for a topographic map), a name,
+     * a publisher, a service (wms, xyz, stac for image files read per view, or gpkg for a GeoPackage read per view), a source in
+     * Web Mercator (an address, except for stac and gpkg, which name their connector and catalogue), an open licence with its
+     * address and an attribution. Throws on a malformed file.
      * @param {string} text @returns {any[]}
      */
     function parse(text) {
@@ -31,8 +34,11 @@
       if (!doc || doc.format !== FORMAT || !Array.isArray(doc.basemaps)) throw new Error('orthophotos: unknown format');
       return doc.basemaps.map((b) => {
         const stac = !!b && b.service === 'stac';
-        const ok = b && typeof b.id === 'string' && b.id.startsWith(PREFIX) && b.name && b.publisher && (b.service === 'wms' || b.service === 'xyz' || stac)
-          && b.sources && b.sources['3857'] && (stac ? !!(b.stac && b.stac.connector && /^https:\/\//.test(b.stac.search || '')) : /^https:\/\//.test(b.sources['3857'].url || ''))
+        const gpkg = !!b && b.service === 'gpkg';
+        const files = stac ? !!(b.stac && b.stac.connector && /^https:\/\//.test(b.stac.search || ''))
+          : gpkg ? !!(b.gpkg && b.gpkg.connector && /^https:\/\//.test(b.gpkg.items || '') && /\{grid\}/.test(b.gpkg.item || '')) : false;
+        const ok = b && typeof b.id === 'string' && isPreset(b.id) && b.name && b.publisher && (b.service === 'wms' || b.service === 'xyz' || stac || gpkg)
+          && b.sources && b.sources['3857'] && (stac || gpkg ? files : /^https:\/\//.test(b.sources['3857'].url || ''))
           && b.license && b.license.name && /^https:\/\//.test(b.license.url || '') && b.attribution;
         if (!ok) throw new Error('orthophotos: incomplete preset ' + (b && b.id));
         if (b.service === 'wms' && Object.values(b.sources).some((s) => !s.layers)) throw new Error('orthophotos: a WMS source without layers in ' + b.id);
@@ -48,7 +54,7 @@
     /** The presets already read, or an empty list (for code that cannot wait). */
     function cached() { return loaded; }
     /** True for a background map id that names an orthophoto preset. @param {string} id */
-    function isPreset(id) { return typeof id === 'string' && id.startsWith(PREFIX); }
+    function isPreset(id) { return typeof id === 'string' && (id.startsWith(PREFIX) || id.startsWith(TOPO)); }
     /** One preset by id, or null. @param {string} id */
     async function get(id) { return isPreset(id) ? ((await list()).find((b) => b.id === id) || null) : null; }
     /**
@@ -104,7 +110,7 @@
       return !!keyOf(preset);
     }
     /** True for a preset drawn as one image over the map's view (Sweden's files) instead of tiles. @param {any} preset */
-    function isView(preset) { return !!preset && preset.service === 'stac'; }
+    function isView(preset) { return !!preset && (preset.service === 'stac' || preset.service === 'gpkg'); }
     /**
      * The preset as a connector for the credentials panel (ui/api/auth-panel): one API key, the provider's sign-up page.
      * @param {any} preset @param {string} [help]
@@ -120,6 +126,6 @@
       return `${esc(preset.attribution)} (<a href="${esc(preset.license.url)}" target="_blank" rel="noopener noreferrer">${esc(preset.license.name)}</a>)`;
     }
 
-    return { ASSET, FORMAT, PREFIX, parse, list, cached, isPreset, get, sourceFor, grids, covering, secretId, keyOf, ready, isView, connector, attributionText, attributionHtml };
+    return { ASSET, FORMAT, PREFIX, TOPO, parse, list, cached, isPreset, get, sourceFor, grids, covering, secretId, keyOf, ready, isView, connector, attributionText, attributionHtml };
   });
 })();
