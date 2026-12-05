@@ -256,7 +256,8 @@ med ett skäl som hamnar i journalen. När revisionen delas fryses kraven och re
 En server med geodatamodulen erbjuder fler kontroller för GeoPackage och GeoJSON, och formuläret visar de kontroller servern
 själv anger, med filtyperna: att geodatafilen läses, lagrens koordinatsystem (till exempel EPSG:3006), att lagren och deras fält
 finns (ett lager per rad, `plangrans: id`) och detaljplan enligt Lantmäteriets nationella specifikation 4.1, som fäller det som
-stoppar en leverans till geodataplattformen och låter varningar passera. Kravets rad visar kontrollen med dess värden.
+stoppar en leverans till geodataplattformen och låter varningar passera. Kravets rad visar kontrollen med dess värden, och
+*Informationskrav* i containerns snabbmeny listar detaljplanens fynd med kravets id, dess ord och objektets identitet.
 
 En server med organisationer visar *Organisationer* före projekten: de organisationer du är medlem i, med din roll och deras
 tillgångar. En organisations förvaltare skapar, ändrar och pensionerar dess krav i snabbmenyn: OIR gäller alla organisationens

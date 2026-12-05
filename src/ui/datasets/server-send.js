@@ -427,6 +427,18 @@
         const draw = async () => {
           const got = await c.opencde.containerRequirements(c.connector, at.project, at.doc);
           const data = got.data || {};
+          // A detailed plan's findings in the specification's words (data/natspec-dp, in the plan's group of scripts).
+          const natspec = (Array.isArray(data.requirements) ? data.requirements : []).some((r) => r.check && r.check.kind === 'detaljplan_natspec' && r.detail)
+            ? await D.loadGroup('plan').then(() => D.require('data/natspec-dp'), () => null) : null;
+          /** The findings of a detailed plan's check as a list: level, id, the requirement's words and the object. */
+          const findingsOf = (r) => {
+            if (!natspec || !r.check || r.check.kind !== 'detaljplan_natspec' || typeof r.detail !== 'string') return null;
+            const f = natspec.findings(r.detail);
+            if (!f.items.length) return null;
+            return h('ul', { class: 'dm-small', 'data-server-req-findings': r.requirement_id },
+              ...f.items.map((x) => h('li', { 'data-server-req-finding': x.id, 'data-level': x.level, text: [t('cde.req.level.' + x.level), x.id, x.text || '', x.object ? '(' + x.object + ')' : ''].filter(Boolean).join(' ') })),
+              f.more ? h('li', { text: t('cde.req.findings.more', { n: f.more }) }) : null);
+          };
           const rev = data.revision || {};
           const may = !data.frozen && rev.state === 'wip' && Array.isArray(info.actions) && info.actions.includes('requirements');
           const when = (x) => (x ? base.i18n.formatDateTime(x) : '');
@@ -451,7 +463,7 @@
               });
             }
             return h('li', { class: 'dm-stack-xs', 'data-server-req': r.requirement_id, 'data-server-req-status': r.applies === false ? 'removed' : (r.status || 'not_checked') },
-              h('strong', { text: [r.code, r.title].filter(Boolean).join(' ') }), h('span', { class: 'dm-small', text: line }), sw);
+              h('strong', { text: [r.code, r.title].filter(Boolean).join(' ') }), h('span', { class: 'dm-small', text: line }), findingsOf(r), sw);
           });
           base.replace(body,
             h('p', { class: 'dm-help', text: data.frozen ? t('cde.req.frozen', { code: rev.code || '', when: when(data.frozen_at) }) : t('cde.req.open', { n: rev.number || '' }) }),

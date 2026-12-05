@@ -261,7 +261,8 @@ A server with the geodata module offers more checks for GeoPackage and GeoJSON, 
 names, with their file types: that the geodata file reads, the layers' coordinate system (for example EPSG:3006), that the layers
 and their fields are present (one layer a line, `plangrans: id`) and a detailed plan by Lantmäteriet's national specification
 4.1, which fails what stops a delivery to the geodata platform and lets warnings pass. The requirement's row shows the check
-with its values.
+with its values, and *Information requirements* in the container's context menu lists a detailed plan's findings with the
+requirement's id, its words and the object's identity.
 
 A server with organisations shows *Organisations* before the projects: the organisations you are a member of, with your role and
 their assets. An organisation's manager creates, changes and retires its requirements in the context menu: OIR applies to all the

@@ -333,6 +333,7 @@
     // (data/plan-delivery) with the two importers it reads through, for Inhämta, the importers and Bearbeta.
     { name: 'plan', needs: ['maps'], scripts: [
       'src/data/plan-catalog.js',
+      'src/data/natspec-dp.js',
       'src/data/op-catalog.js',
       'src/data/plan-nordic.js',
       'src/data/plan.js',

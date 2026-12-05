@@ -100,7 +100,7 @@
       const cr = path.match(/^\/documents\/1\.0\/projects\/[^/]+\/containers\/([^/]+)\/requirements(?:\/([^/]+))?$/);
       if (cr) {
         const c = srv.containers.get(cr[1]);
-        const view = () => json({ revision: { number: c.revision.number, code: c.revision.code, state: c.revision.state }, frozen: c.revision.state !== 'wip', requirements: Array.from(srv.reqs.values()).filter((q) => !q.retired).map((q) => { const a = srv.applies.get(c.document_id + q.requirement_id); return { requirement_id: q.requirement_id, level: q.level, code: q.code, title: q.title, check: q.check, source: 'scope', applies: a ? a.applies : true, reason: a ? a.reason : null, status: 'failed', detail: '2 issues', version_index: 2 }; }) }, { headers: { ETag: '"r' + c.etag + '"' } });
+        const view = () => json({ revision: { number: c.revision.number, code: c.revision.code, state: c.revision.state }, frozen: c.revision.state !== 'wip', requirements: Array.from(srv.reqs.values()).filter((q) => !q.retired).map((q) => { const a = srv.applies.get(c.document_id + q.requirement_id); return { requirement_id: q.requirement_id, level: q.level, code: q.code, title: q.title, check: q.check, source: 'scope', applies: a ? a.applies : true, reason: a ? a.reason : null, status: 'failed', detail: q.check && q.check.kind === 'detaljplan_natspec' ? 'stop: DP-Krav-0002 (an object); warning: DP-Krav-0013 (9f0c1d2e-0000-4000-8000-000000000001); and 3 more' : '2 issues', version_index: 2 }; }) }, { headers: { ETag: '"r' + c.etag + '"' } });
         if (method === 'GET') return Promise.resolve(view());
         if (ifMatch !== etagOf(c)) return Promise.resolve(json({ code: 'precondition_failed', message: 'stale' }, { status: ifMatch ? 412 : 428 }));
         if (c.revision.state !== 'wip') return Promise.resolve(json({ code: 'conflict', message: 'not wip', state: c.revision.state }, { status: 409 }));
@@ -361,10 +361,18 @@
       row = await rowOf();
       assert.ok(row.sub.includes(t('places.server.requirements.met', { n: 1, of: 2 })), 'the row counts what is met: ' + row.sub);
       assert.ok(writer.menu(row).some((i) => i.id === 'server-requirements'));
+      // A detailed plan's check (Dataregium's d5): its findings in the specification's words (data/natspec-dp).
+      const dpReq = (await opencde.createRequirement(connector, P1, { level: 'PIR', code: 'DP1', title: 'Detaljplanen', check: { kind: 'detaljplan_natspec', version: '4.1' } })).data;
       const checking = writer.containerRequirements(row);
       const rbody = await waitFor(() => document.querySelector('dialog[open] [data-server-dialog="requirements"] [data-server-req="q1"]'), 8000, 'the container\'s requirements');
       assert.equal(rbody.getAttribute('data-server-req-status'), 'failed');
       assert.ok(rbody.textContent.includes('2 issues'), 'why it failed');
+      const dpLi = await waitFor(() => document.querySelector('dialog[open] [data-server-req="' + dpReq.requirement_id + '"] [data-server-req-findings]'), 8000, 'the plan\'s findings');
+      const natspec = D.require('data/natspec-dp');
+      const stop = dpLi.querySelector('[data-server-req-finding="DP-Krav-0002"]');
+      assert.ok(stop && stop.getAttribute('data-level') === 'stop' && stop.textContent.includes(natspec.REQUIREMENTS.find((r) => r.id === 'DP-Krav-0002').sv) && stop.textContent.includes('(an object)'), 'a stop in its words: ' + (stop && stop.textContent));
+      assert.ok(dpLi.querySelector('[data-server-req-finding="DP-Krav-0013"][data-level="warning"]') && dpLi.textContent.includes(t('cde.req.findings.more', { n: 3 })), 'a warning, and how many more');
+      srv.reqs.delete(dpReq.requirement_id);
       const sw = /** @type {any} */ (rbody.querySelector('[data-server-req-applies]'));
       sw.checked = false; sw.dispatchEvent(new Event('change'));
       await answer('req-reason', t('common.save'), (body) => setField(body, '[data-server-reason]', 'Ingen IFC i containern'));
