@@ -274,7 +274,8 @@ A server with closing (Dataregium) has *Close the project…* in the project's c
 server keeps the project, a reason and, when the project has information models, whether only one model's containers are
 handed over. The latest published revision of each container is handed over to the project's asset, and those in work or
 shared are not. Afterwards everyone in the project can only read, and the tree says the project is closed. The same command
-then shows when and by whom the project was closed, how long it is kept and what was handed over.
+then shows when and by whom the project was closed, how long it is kept and what was handed over. Under *Organisations* each
+asset has a row *Handed over to …* with what every closed project on it handed over, and *Fetch* brings a file in as a dataset.
 
 ## Sharing with others
 

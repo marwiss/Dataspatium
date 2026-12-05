@@ -58,6 +58,9 @@
         srv.orgReqs.set(q.requirement_id, q);
         return Promise.resolve(json(q, { status: 201, headers: { ETag: qetagOf(q) } }));
       }
+      // What the asset a1 has been handed over (K17), and its file.
+      if (path === '/documents/1.0/organisations/o1/assets/a1/information') return Promise.resolve(json([{ project: { project_id: P1, name: 'Skrivprojektet', closed_at: '2026-12-05T02:00:00Z' }, document_id: 'h1', information_id: 'PRJ-T-001', title: 'Rumstabell', container_type: 'T', revision_number: 1, code: 'P01', version_index: 1, handed_over_at: '2026-12-05T02:00:00Z', file: { file_name: 'rum.csv', size_in_bytes: 14, sha256: 'x' }, links: { download: 'https://elsewhere.example/x' } }]));
+      if (path === '/documents/1.0/organisations/o1/assets/a1/information/h1/download') return Promise.resolve({ kind: 'text', data: 'rum,yta\nA,12\n' });
       if (path === '/documents/1.0/organisations/o1/information-requirements') return Promise.resolve(json(Array.from(srv.orgReqs.values()).filter((q) => !q.retired_at)));
       const oq = path.match(/^\/documents\/1\.0\/organisations\/o1\/information-requirements\/([^/]+)$/);
       if (oq) {
@@ -448,7 +451,17 @@
       await makingOrg;
       const madeOrg = seen.filter((r) => r.method === 'POST' && /\/organisations\/o1\/information-requirements$/.test(r.url)).pop();
       assert.deepEqual(bodyOf(madeOrg), { level: 'AIR', code: 'A1', title: 'Förvaltningens IFC', check: { kind: 'ifc_schema' }, asset_id: 'a1' });
-      const orgReqRow = (await serverPlace.loadChildren(orgRow))[0];
+      const orgKids = await serverPlace.loadChildren(orgRow);
+      // The asset's handed-over information before the requirements (K17), fetched from the server's own path, not the answer's link.
+      const assetRow = orgKids.find((r) => r.rowAttrs && r.rowAttrs['data-server-asset'] === 'a1');
+      assert.ok(assetRow && assetRow.label === t('places.server.asset.information', { name: 'Kvarteret Linden' }), 'the asset\'s row');
+      const handed = (await serverPlace.loadChildren(assetRow))[0];
+      assert.ok(handed && handed.label === 'Rumstabell' && handed.sub.includes('Skrivprojektet') && handed.sub.includes('P01'), 'what was handed over: ' + (handed && handed.sub));
+      const seenBefore = seen.length;
+      /** @type {HTMLElement} */ (handed.trailing.querySelector('button') || handed.trailing).click();
+      const got = await waitFor(() => ctx.store.get().datasets.find((d) => d.source && d.source.cde && d.source.cde.documentId === 'h1'), 8000, 'the handed-over file fetched');
+      assert.ok(got && seen.slice(seenBefore).some((r) => /\/assets\/a1\/information\/h1\/download$/.test(r.url)) && !seen.slice(seenBefore).some((r) => /elsewhere/.test(r.url)), 'from the server\'s own path');
+      const orgReqRow = orgKids.filter((r) => !(r.rowAttrs && r.rowAttrs['data-server-asset']))[0];
       assert.ok(orgReqRow && orgReqRow.label === 'A1 Förvaltningens IFC' && orgReqRow.sub.startsWith('AIR · Kvarteret Linden'), 'the AIR with its asset: ' + (orgReqRow && orgReqRow.sub));
       assert.deepEqual(writer.menu(orgReqRow).map((i) => i.id), ['server-req-edit', 'server-req-retire']);
       const editingOrg = writer.editRequirement(orgReqRow);

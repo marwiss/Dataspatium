@@ -169,6 +169,38 @@
       return more ? name + ' (' + more + ')' : name;
     }
 
+    /**
+     * An asset's handed-over information: each container's revision from a closed project, with the project, the revision and the
+     * day, and *Hämta* that brings its file into the app as a dataset that remembers where it came from.
+     */
+    async function assetInformation(opencde, connector, n, organisation, asset) {
+      const list = await opencde.assetInformation(connector, organisation, asset);
+      if (!list.length) return [info(n.id, 'none', t('places.server.asset.none'))];
+      return list.map((x) => {
+        const id = n.id + '|d|' + x.document_id;
+        const name = x.title || x.information_id || x.document_id;
+        const project = x.project || {};
+        const fetch = async () => {
+          if (fetching.has(id)) return;
+          fetching.add(id);
+          try {
+            const entry = await opencde.assetEntry(connector, organisation, asset, x);
+            const meta = await opencde.importFile(connector, { project_id: project.project_id || '', name: project.name || '' }, entry);
+            hooks.toast(t('places.server.fetched', { name: meta.name }), 'ok');
+            hooks.onSelect(meta.id);
+          } catch (err) {
+            hooks.toast(String((err && err.message) || err), 'error');
+          } finally { fetching.delete(id); }
+        };
+        return Object.assign({
+          id, label: String(name), icon: 'file',
+          sub: [x.information_id && x.information_id !== name ? x.information_id : '', project.name || '', x.code || (x.revision_number ? 'r' + x.revision_number : ''), x.handed_over_at ? t('places.server.asset.handed', { when: i18n.formatDateTime(x.handed_over_at) }) : ''].filter(Boolean).join(' · '),
+          rowAttrs: { 'data-server-handed': x.document_id },
+          trailing: basic.button({ label: t('places.server.fetch'), icon: 'download', 'icon-only': true, size: 'sm', variant: 'ghost', title: t('places.server.fetch.tip', { name }), 'data-server-fetch': x.document_id, onClick: fetch }),
+        }, fixed);
+      });
+    }
+
     /** The levels of requirements in the order they are listed. */
     const LEVELS = ['OIR', 'AIR', 'PIR', 'EIR'];
 
@@ -177,8 +209,15 @@
      * manager keeps (`actions` has `requirements`); the projects they reach show them among their own.
      */
     async function organisations(opencde, connector, n, parts) {
+      if (parts[3] === 'a' && parts[4]) return assetInformation(opencde, connector, n, parts[2], parts[4]);
       if (parts.length > 3) return [];
-      if (parts.length === 3) return requirements(opencde, connector, n, parts, { organisation: parts[2] });
+      if (parts.length === 3) {
+        // What each asset has been handed over from the projects closed on it (Dataregium's 10 e), before the requirements.
+        const caps = await opencde.containersOf(connector).catch(() => null);
+        const assets = caps && caps.parts.includes('handover') && n.data && Array.isArray(n.data.assets) ? n.data.assets : [];
+        const rows = assets.map((a) => Object.assign({ id: n.id + '|a|' + a.asset_id, label: t('places.server.asset.information', { name: a.name || a.asset_id }), icon: 'archive', lazy: true, rowAttrs: { 'data-server-asset': a.asset_id } }, fixed));
+        return rows.concat(await requirements(opencde, connector, n, parts, { organisation: parts[2] }));
+      }
       const list = await opencde.organisations(connector);
       if (!list.length) return [info(n.id, 'none', t('places.server.organisations.none'))];
       return list.map((o) => Object.assign({

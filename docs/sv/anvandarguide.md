@@ -269,7 +269,9 @@ En server med avslut (Dataregium) har *Avsluta projektet…* i projektets snabbm
 ska behålla projektet, ett skäl och, om projektet har informationsmodeller, om bara en modells containrar ska lämnas över.
 Den senaste publicerade revisionen av varje container lämnas över till projektets tillgång, och de som är i arbete eller delade
 lämnas inte över. Därefter kan alla i projektet bara läsa, och trädet säger att projektet är avslutat. Samma kommando visar
-sedan när och av vem projektet avslutades, hur länge det behålls och vad som lämnades över.
+sedan när och av vem projektet avslutades, hur länge det behålls och vad som lämnades över. Under *Organisationer* har varje
+tillgång en rad *Överlämnat till …* med det som lämnats över från alla avslutade projekt på den, och *Hämta* tar in en fil
+som en datamängd.
 
 ## Dela med andra
 
