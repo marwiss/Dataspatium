@@ -2145,8 +2145,8 @@ Dataspatium.assets.addEntries({
  "README.md": {
   "file": "docs/help/readme.js",
   "encoding": "text",
-  "size": 39423,
+  "size": 9101,
   "library": "dataspatium",
-  "fileSize": 40064
+  "fileSize": 9377
  }
 });

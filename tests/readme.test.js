@@ -27,7 +27,7 @@
   test('readme: a new user who follows only the README gets from the start to a dataset, the modes and a backup', async (assert) => {
     const text = await D.assets.loadText('README.md');
     const start = text.indexOf('## Ladda ned och kom igång');
-    const end = text.indexOf('### För den tekniskt kunnige', start);
+    const end = text.indexOf('\n## ', start + 3);
     assert.ok(start >= 0 && end > start, 'the README has its section for getting started');
     const section = text.slice(start, end);
     const steps = {};
