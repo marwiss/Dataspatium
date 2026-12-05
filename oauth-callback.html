@@ -32,6 +32,10 @@
         var channel = new BroadcastChannel('dataspatium-oauth');
         channel.onmessage = function (ev) { if (ev.data && ev.data.type === 'dataspatium-oauth-ack' && ev.data.id === id) done(); };
         channel.postMessage(payload);
+        // Said again until the app answers: the app may be between two listeners (a popup it took for closed, and the tab it
+        // opened instead) when the page first speaks.
+        var tries = 0;
+        var again = setInterval(function () { if (acked || ++tries > 20) { clearInterval(again); return; } channel.postMessage(payload); }, 1000);
       } catch (e) { /* no channel in this browser */ }
       try { localStorage.setItem('dataspatium.oauth.callback', JSON.stringify({ url: location.href, id: id, at: Date.now() })); } catch (e) { /* storage blocked */ }
       setTimeout(function () {

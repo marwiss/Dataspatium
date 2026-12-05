@@ -224,6 +224,59 @@
     return 'ok';
   }, 20000);
 
+  test('opencde VI: a popup that only looked closed still finishes, and a failed popup leaves its own request to the tab, which takes its callback', async (assert) => {
+    // The callback page's own opener policy cuts it off from an opener that is not isolated: the window looks closed a moment
+    // before the page speaks. The flow listens a little longer.
+    if (!globalThis.crossOriginIsolated) {
+      const realOpen = window.open;
+      const fake = { closed: false, close() { this.closed = true; } };
+      window.open = () => /** @type {any} */ (fake);
+      const page = new BroadcastChannel(opencde.CALLBACK_CHANNEL);
+      try {
+        const p = opencde.popupFlow('https://cde.example.org/auth');
+        fake.closed = true;
+        await wait(1200);
+        page.postMessage({ type: 'dataspatium-oauth-callback', url: REDIRECT + '?code=g&state=g', id: 'g1' });
+        assert.equal(await p, REDIRECT + '?code=g&state=g', 'the page heard after the window looked closed');
+      } finally { window.open = realOpen; page.close(); }
+    }
+    // The request of a failed popup is kept for the tab, once.
+    let asked = '';
+    const closed = (url) => { asked = url; return Promise.reject(new Error(t('opencde.err.closed'))); };
+    const err = await opencde.login(plain, { popup: closed, redirectUri: REDIRECT }).catch((e) => e);
+    assert.equal(err && err.message, t('opencde.err.closed'));
+    assert.ok(!JSON.stringify(err).includes('verifier') && !Object.keys(err).length, 'the error carries no part of the request');
+    const kept = opencde.resumeStart(plain);
+    assert.ok(kept && kept.url === asked && kept.state === new URL(asked).searchParams.get('state') && kept.verifier && kept.redirect === REDIRECT, 'the popup\'s own request');
+    assert.equal(opencde.resumeStart(plain), null, 'taken once');
+    // In the view: the tab opens the popup's own request, and the callback of the popup (still open, cut off) signs in.
+    const view = D.require('ui/api/opencde-view');
+    const real = { login: opencde.login, finish: opencde.manualFinish, start: opencde.manualStart, redirect: opencde.redirectUri, open: window.open };
+    const opened = []; const finished = []; let popupUrl = '';
+    opencde.login = (c) => real.login(c, { popup: (url) => { popupUrl = url; return Promise.reject(new Error(t('opencde.err.closed'))); }, redirectUri: REDIRECT });
+    opencde.manualStart = async () => { throw new Error('a new request was started'); };
+    opencde.manualFinish = async (c, started, url) => { finished.push([started.state, url]); };
+    opencde.redirectUri = () => REDIRECT;
+    window.open = (url) => { if (url) opened.push(String(url)); return null; };
+    const page = new BroadcastChannel(opencde.CALLBACK_CHANNEL);
+    const ui = view.create({ connector: plain, ctx: {}, log: () => {}, onDataset: () => {} });
+    document.body.appendChild(ui.el);
+    try {
+      await ui.signIn();
+      const state = new URL(popupUrl).searchParams.get('state');
+      assert.ok(state && ui.state.manual && ui.state.manual.state === state, 'the tab goes on with the popup\'s state');
+      assert.deepEqual(opened, [popupUrl], 'the same request in the tab');
+      assert.equal(ui.state.error, '');
+      page.postMessage({ type: 'dataspatium-oauth-callback', url: REDIRECT + '?code=p&state=' + state, id: 'p1' });
+      await waitFor(() => finished.length === 1, 3000, 'the popup\'s callback signs in');
+      assert.deepEqual(finished[0], [state, REDIRECT + '?code=p&state=' + state]);
+    } finally {
+      opencde.login = real.login; opencde.manualFinish = real.finish; opencde.manualStart = real.start; opencde.redirectUri = real.redirect; window.open = real.open;
+      page.close(); ui.destroy(); ui.el.remove();
+    }
+    return 'ok';
+  }, 30000);
+
   test('opencde VI: the popup flow points the window opened at the click, and the consent known without waiting', async (assert) => {
     const realOpen = window.open;
     let opens = 0;

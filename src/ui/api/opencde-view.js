@@ -129,10 +129,12 @@
           // The popup could not answer (blocked, closed, or cut off by the server's opener policy): the same sign-in in a tab of its
           // own. The app listens for its callback page and goes on by itself; the field for the address is the reserve. A blocked
           // window is not opened again unasked (the browser would block it too): the user opens the tab with the button.
-          // A wait the user stopped is no error.
+          // A wait the user stopped is no error. The tab goes on with the popup's own request: a popup cut off by the opener policy
+          // is still open, and the user who signs in there must not get an address of a sign-in the app has forgotten.
+          const unfinished = opencde.resumeStart(connector);
           if (isCancelled(err)) { /* the user pressed Avbryt */ } else if (opencde.redirectUri() && isPopupFailure(err)) {
             try {
-              s.manual = await opencde.manualStart(connector, opencde.redirectUri());
+              s.manual = unfinished || await opencde.manualStart(connector, opencde.redirectUri());
               const blocked = String(err.message) === t('opencde.err.popup');
               listenForTab();
               if (!blocked) window.open(s.manual.url, '_blank', 'noopener');

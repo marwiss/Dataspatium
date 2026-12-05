@@ -250,6 +250,12 @@
     /** Whether a popup flow is waiting for the user. */
     const popupPending = () => pendingPopups.size > 0;
     /**
+     * How long a popup that looks closed is still listened to. The callback page gets Cross-Origin-Opener-Policy same-origin from
+     * sw-coi.js, so an opener that is not isolated (loaded past the worker, or before it took over) sees the window as closed the
+     * moment the page arrives, a little before the page speaks.
+     */
+    const CLOSED_GRACE = 3000;
+    /**
      * Default popup: open the page (in `early`, the window openLoginWindow gave, when it is still open) and wait for the callback
      * page through listenCallback. An isolated opener sees the popup as closed as soon as it leaves our origin, so that signal
      * counts only when the app is not isolated.
@@ -266,7 +272,12 @@
         pendingPopups.add(flow);
         const cleanup = () => { pendingPopups.delete(flow); clearTimeout(timer); clearInterval(poll); stop(); };
         const timer = setTimeout(() => { cleanup(); reject(new Error(t('opencde.err.timeout'))); }, 300000);
-        const poll = setInterval(() => { if (!isolated && win.closed) { cleanup(); reject(new Error(t('opencde.err.closed'))); } }, 500);
+        let closedAt = 0;
+        const poll = setInterval(() => {
+          if (isolated || !win.closed) return;
+          if (!closedAt) closedAt = Date.now();
+          else if (Date.now() - closedAt >= CLOSED_GRACE) { cleanup(); reject(new Error(t('opencde.err.closed'))); }
+        }, 500);
         const stop = listenCallback((href) => {
           cleanup();
           try { win.close(); } catch (_e) { /* the popup may already be gone */ }
@@ -325,7 +336,23 @@
         throw err;
       }
     }
+    /**
+     * The sign-in requests whose popup failed, by source: the popup may still be open (an opener with
+     * Cross-Origin-Opener-Policy same-origin sees a window on another origin as closed), so the fallback in a tab of its own goes on
+     * with the same request and state, and the user may finish in either window. Kept out of errors, so that no log shows the
+     * verifier; taken once.
+     * @type {Map<string, {url: string, state: string, verifier: string, redirect: string}>}
+     */
+    const unfinished = new Map();
+    /** The request of the source's sign-in whose popup failed, once; null when there is none. @param {any} connector */
+    function resumeStart(connector) {
+      const key = String(connector && connector.id);
+      const started = unfinished.get(key) || null;
+      unfinished.delete(key);
+      return started;
+    }
     async function signInWith(connector, options, early) {
+      unfinished.delete(String(connector.id));
       await consent.require('opencde', { host: hostOf(connector.baseUrl) });
       await ensureAuthUrls(connector);
       const auth = connector.auth || {};
@@ -336,7 +363,9 @@
       const url = new URL(auth.authUrl);
       const params = { response_type: 'code', client_id: auth.clientId, redirect_uri: redirect, scope: auth.scope === '' ? '' : (auth.scope || SCOPES), state, code_challenge: await challenge(v), code_challenge_method: 'S256' };
       for (const [k, val] of Object.entries(params)) if (val) url.searchParams.set(k, val);
-      const callback = await (options.popup || popupFlow)(withLang(connector, url.href), early);
+      const started = { url: withLang(connector, url.href), state, verifier: v, redirect };
+      let callback;
+      try { callback = await (options.popup || popupFlow)(started.url, early); } catch (err) { unfinished.set(String(connector.id), started); throw err; }
       const code = parseCallback(callback, state);
       return tokenRequest(connector, { grant_type: 'authorization_code', code, code_verifier: v, redirect_uri: redirect });
     }
@@ -2165,7 +2194,7 @@
     }
 
     const tables = { topics: topicsTable, comments: commentsTable, components: componentsTable, events: eventsTable };
-    return { containersOf, containerTemplate, container, containerList, searchParams, searching, lockContainer, unlockContainer, lockOf, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, handover, closeProject, assetInformation, assetEntry, serverPage, readingOf, alignmentOf, mergeEngine, mergesUploads, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, createDocumentReference,
+    return { containersOf, containerTemplate, container, containerList, searchParams, searching, lockContainer, unlockContainer, lockOf, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, handover, closeProject, assetInformation, assetEntry, serverPage, readingOf, alignmentOf, mergeEngine, mergesUploads, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, resumeStart, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, CLOSED_GRACE, createDocumentReference,
       topicMay, projectMay, topicFiles, filesBody, setTopicFiles, modelFile, linkTopic, attachDocument, identity };
   });
 })();
