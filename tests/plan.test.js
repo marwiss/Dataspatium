@@ -125,6 +125,25 @@
     return 'ok';
   });
 
+  test('plan: a designation written as the catalogue template, such as an older plan\'s storeys in Roman numerals, is filled from the value and never shown as the template', async (assert) => {
+    const OLD_STOREYS = 'd1f3a149-c107-4b4f-8304-bdd98e609467';
+    const cat = await catalog.load();
+    assert.equal(cat.byId.get(OLD_STOREYS).beteckning, '[romerska siffror:text]', 'the catalogue writes the designation as a template');
+    const collection = ngpCollection();
+    collection.features.push(ngpItem('v1', sq(512020, 6571020, 40, 40), 'egenskapsbestämmelse', { title: 'Våningar', planbestammelse: { planbestammelsekatalogreferens: OLD_STOREYS,
+      bestammelseformulering: 'Högsta antal våningar är angivet som [antal:decimaltal]. Bestämmelsen har inte tolkats [orsak:text].', bestammelsevarde: [{ beskrivning: 'antal', variabelvarde: 2, vardetyp: 'max' }],
+      anvandningsform: 'Kvartersmark', kategori: 'Höjd på byggnadsverk' } }));
+    const ngp = plan.fromNgp(collection);
+    await plan.decorate(ngp.rows);
+    const v = ngp.rows.find((r) => r.objektid === 'v1');
+    assert.equal(v.beteckning, 'II', 'two storeys in Roman numerals');
+    assert.equal(v.formulering, 'Högsta antal våningar är angivet som 2. Bestämmelsen har inte tolkats [orsak:text].', 'the value is filled in; a variable the delivery does not give stays as the delivery left it');
+    // A plan stored before the fix reads back with the designation filled.
+    const read = plan.fromRows(['beteckning', 'varde'], [['[romerska siffror:text]', '1'], ['[ursprunglig:text]#', ''], ['[antal:decimaltal]', '3'], ['e1', '']]);
+    assert.deepEqual(read.map((r) => r.beteckning), ['I', '', '3', 'e1']);
+    return v.beteckning;
+  });
+
   test('plan: a plan file imports through io/import as a plan dataset, opens as a plan map in Bearbeta with Boverket colours and designations, and the Plan tab lists provisions', inLight(async (assert) => {
     const root = document.createElement('div');
     root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';

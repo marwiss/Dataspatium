@@ -246,6 +246,10 @@
         await waitFor(async () => /"b"/.test(String((await rowsNow()).find((r) => r.objektid === 'e').egenskaper || '')), 10000, 'linked to B');
         const part = await waitFor(() => right.querySelector('[data-plan-applies-part]'), 5000, 'the hint');
         assert.equal(part.getAttribute('data-plan-applies-part'), 'B', 'it applies to B of the area');
+        // Användningar under området: the uses beneath are chosen from the property area, which a click in the map chooses first.
+        const under = await waitFor(() => right.querySelector('[data-plan-under="3"]'), 5000, 'the uses under e');
+        /** @type {HTMLElement} */ (under.querySelector('[data-plan-under-choose="d"]')).click();
+        await waitFor(() => right.querySelector('[data-plan-uses="3"] [data-plan-use-add]'), 5000, 'D chosen, with Lägg till användning');
         // Redigera formen: the corner BDC shares with GATA dragged; B, D, C and GATA keep it, as one step.
         pv.view.pick([byId('d')]);
         /** @type {any} */ (await waitFor(() => right.querySelector('[data-plan-shape-edit="vertices"]'), 5000, 'Redigera formen')).click();

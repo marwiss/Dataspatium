@@ -168,6 +168,11 @@ catalogue's formulation. The inspector's sections (*Selected object*, *About the
 out, and the app remembers how they were folded. Under *Layers* the layers are switched on and off per type, and *Designations*
 switches the designations on and off.
 
+The catalogue writes some designations as templates. An older plan's number of storeys is `[romerska siffror:text]`, and the app
+then shows the number in Roman numerals, for example II. A variable the delivery gives no value for is left out of the
+designation. In the formulation it stays as the delivery left it, for example *Bestämmelsen har inte tolkats [orsak:text]*,
+since it is the plan's own information that is missing.
+
 *Plan provisions* lists a detailed plan's provisions as on a paper plan map, with the symbols the map draws:
 
 - the standard sentences;
@@ -595,6 +600,8 @@ files this is the field `reglerarAnvandningsbestammelse`.
 - A property provision drawn or added in the app is linked at once to the uses whose area it lies in.
 - The inspector shows *Applies to* with a switch per use whose area the provision lies in or overlaps. Each change is kept at
   once as a step.
+- Below it is *Uses under the area*. A click in the map chooses the property area, which lies on top; choose the use in the list
+  to change it or add more uses to its area.
 - A property provision that applies to only some of an area's uses says so in the inspector and in the list *Plan provisions*,
   for example *applies to B*. Per BFS 2020:6 (2.5) the wording should say it too, for example "for housing"; the app does not
   change the wording itself.

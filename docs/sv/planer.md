@@ -163,6 +163,11 @@ giltighet och katalogens formulering. Egenskapspanelens avsnitt (*Valt objekt*, 
 ut och in, och appen kommer ihåg hur de var fällda. Under *Lager* slås lagren av och på per typ, och *Beteckningar* slår av och på
 beteckningarna.
 
+Katalogen skriver vissa beteckningar som mallar. En äldre plans våningsantal är `[romerska siffror:text]`, och appen visar då
+antalet med romerska siffror, till exempel II. En variabel som leveransen inte ger ett värde visas inte i beteckningen. I
+formuleringen står den kvar som leveransen lämnade den, till exempel *Bestämmelsen har inte tolkats [orsak:text]*, eftersom det
+är planens uppgift som saknas.
+
 *Planbestämmelser* listar en detaljplans bestämmelser som på en analog plankarta, med samma symboler som kartan ritar:
 
 - standardmeningarna;
@@ -585,6 +590,8 @@ I filerna är det fältet `reglerarAnvandningsbestammelse`.
 - En egenskapsbestämmelse som ritas eller läggs till i appen kopplas direkt till användningarna vars område den ligger i.
 - Inspektören visar *Gäller för* med ett reglage per användning vars område bestämmelsen ligger i eller överlappar. Varje ändring
   sparas direkt som ett steg.
+- Under den står *Användningar under området*. Ett klick i kartan väljer egenskapsområdet, som ligger överst; välj användningen i
+  listan för att ändra den eller lägga till fler användningar på dess område.
 - En egenskapsbestämmelse som bara gäller en del av ett områdes användningar säger det i inspektören och i listan
   *Planbestämmelser*, till exempel *gäller B*. Enligt BFS 2020:6 (2.5) ska det också stå i formuleringen, till exempel ”för
   bostäder”; appen ändrar inte formuleringen själv.

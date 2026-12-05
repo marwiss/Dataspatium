@@ -310,6 +310,32 @@
       const byName = new Map((Array.isArray(values) ? values : [values]).filter(asObject).map((v) => [lower(v.beskrivning), str(v.variabelvarde)]));
       return s.replace(VARIABLE, (whole, name) => { const v = byName.get(lower(name)); return v ? v : whole; });
     }
+    const VARIABLE_ONE = /\[[^\]:]+:[^\]]+\]/;
+    /** A whole number 1–3999 in Roman numerals ('' for anything else). @param {number} n */
+    function roman(n) {
+      if (!Number.isInteger(n) || n < 1 || n > 3999) return '';
+      let out = '';
+      for (const [v, s] of [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']]) {
+        while (n >= v) { out += s; n -= v; }
+      }
+      return out;
+    }
+    /**
+     * A designation written as the catalogue's template, such as `[romerska siffror:text]` for an older plan's number of storeys,
+     * the way a plan map shows it: the provision's number (its value, `varde`) in Roman numerals or as it is, and nothing for a
+     * variable without a value (`[ursprunglig:text]#` when the delivery does not give the older plan's own designation), so that a
+     * template is never drawn as a label.
+     * @param {string} template @param {string} varde
+     */
+    function filledDesignation(template, varde) {
+      const first = /-?\d+(?:[.,]\d+)?/.exec(String(varde || ''));
+      const number = first ? first[0].replace(',', '.') : '';
+      return String(template).replace(VARIABLE, (whole, name, type) => {
+        if (/romersk/i.test(name)) return number ? roman(Math.round(Number(number))) : '';
+        if (/decimaltal|heltal/i.test(type)) return number ? number.replace('.', ',') : '';
+        return '';
+      }).replace(/#/g, '').replace(/\s+/g, ' ').trim();
+    }
     /** Several values of a provision (bestammelsevarde, a list in the specification) as one text, with the first's kind and unit. */
     function valuesOf(v) {
       const list = (Array.isArray(v) ? v : [v]).filter(asObject);
@@ -348,7 +374,7 @@
       const designation = pb ? '' : (dp.beteckning || '');
       return {
         objektid: str(feature.id || dp.objektidentitet || ''), objekttyp: typ,
-        beteckning: pb ? '' : str(designation), formulering: pb ? str(pb.bestammelseformulering) : str(dp.namn || p.title || ''),
+        beteckning: pb ? '' : str(designation), formulering: pb ? filledFormulation(pb.bestammelseformulering, pb.bestammelsevarde) : str(dp.namn || p.title || ''),
         katalogreferens: pb ? uuid(pb.planbestammelsekatalogreferens) : '', kod: '', kategori: pb ? str(pb.kategori) : '', underkategori: pb ? str(pb.underkategori) : '',
         anvandningsform: pb ? str(pb.anvandningsform) : '', varde: value ? str(value.variabelvarde) : '', vardetyp: value ? str(value.vardetyp) : '', enhet: value ? str(value.enhet) : '',
         farg: '', status: str(dp.status), etikett: str((asObject(p.feature) || {}).etikett || p.title || ''), ordning: index, geometri: geometryText(geometryOf(feature), crs),
@@ -837,6 +863,7 @@
           if (!r.beteckning) r.beteckning = entry.beteckning.replace(/#/g, '').trim();
           if (r.objekttyp === 'annan' && entry.typ) r.objekttyp = objectType(entry.typ);
         }
+        if (VARIABLE_ONE.test(r.beteckning)) r.beteckning = filledDesignation(r.beteckning, r.varde);
         // A use without a known reference: the catalogue row with the same formulation gives designation and colour
         // (plan maps write public-space uses in capitals: GATA, PARK), else the formulation itself for public space.
         if (!entry && cat && r.objekttyp === 'anvandning' && !r.beteckning && r.formulering) {
@@ -858,7 +885,13 @@
     /** Row objects from a dataset's rows (arrays) and column names. */
     function fromRows(columns, rows) {
       const names = columns.map((c) => (typeof c === 'string' ? c : c.name));
-      return rows.map((r) => { const o = {}; names.forEach((n, i) => { o[n] = r[i] === null || r[i] === undefined ? '' : r[i]; }); return o; });
+      return rows.map((r) => {
+        const o = {};
+        names.forEach((n, i) => { o[n] = r[i] === null || r[i] === undefined ? '' : r[i]; });
+        // A plan read before its designations were filled (decorate) shows them as the map does, not as the catalogue's template.
+        if (typeof o.beteckning === 'string' && VARIABLE_ONE.test(o.beteckning)) o.beteckning = filledDesignation(o.beteckning, o.varde);
+        return o;
+      });
     }
 
     // ---- summaries -------------------------------------------------------------------------------------------

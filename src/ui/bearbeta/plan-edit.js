@@ -947,11 +947,26 @@
         });
         const part = pg.partOf(rows, row);
         const uses = part.map((u) => pg.subscript(u.beteckning) || str(u.formulering)).join(', ');
-        return h('div', { class: 'dm-stack-sm', 'data-plan-applies-to': String(keys.size) },
-          h('h4', { text: t('plan.dp.applies') }),
-          ...(switches.length ? switches : [h('p', { class: 'dm-help dm-small', text: t('plan.dp.applies.none') })]),
-          part.length ? h('p', { class: 'dm-warn dm-small', 'data-plan-applies-part': uses, text: t('plan.dp.applies.part.hint', { uses }) }) : null,
-          h('p', { class: 'dm-help dm-small', text: t('plan.dp.applies.hint') }));
+        return h('div', { class: 'dm-stack-sm' },
+          h('div', { class: 'dm-stack-sm', 'data-plan-applies-to': String(keys.size) },
+            h('h4', { text: t('plan.dp.applies') }),
+            ...(switches.length ? switches : [h('p', { class: 'dm-help dm-small', text: t('plan.dp.applies.none') })]),
+            part.length ? h('p', { class: 'dm-warn dm-small', 'data-plan-applies-part': uses, text: t('plan.dp.applies.part.hint', { uses }) }) : null,
+            h('p', { class: 'dm-help dm-small', text: t('plan.dp.applies.hint') })),
+          underBlock(near));
+      }
+      /**
+       * *Användningar under området* of a property provision: the uses its area lies in or overlaps, each chosen with a click, since
+       * a click in the map chooses the property area drawn above them; chosen, a use shows its uses and *Lägg till användning*.
+       * @param {any[]} near the uses under the property area @returns {HTMLElement|null}
+       */
+      function underBlock(near) {
+        if (!near.length) return null;
+        return h('div', { class: 'dm-stack-sm', 'data-plan-under': String(near.length) },
+          h('h4', { text: t('plan.dp.under') }),
+          h('div', { class: 'dm-list' }, ...near.map((u) => h('button', { type: 'button', class: 'dm-list-item', 'data-tip': t('plan.dp.under.choose'), 'data-plan-under-choose': str(u.objektid), onclick: () => api.pick([u]) },
+            h('span', { class: 'dm-list-main dm-truncate', text: provisionLabel(u) || str(u.objektid) })))),
+          h('p', { class: 'dm-help dm-small', text: t('plan.dp.under.hint') }));
       }
       /**
        * *Ta bort koppling* beside a section that concerns the areas chosen: the links of those areas to the section go.
