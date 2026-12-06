@@ -108,6 +108,67 @@
     return 'ok';
   });
 
+  test('ai spaces: set_group (core 1.19.0) groups spaces in a zone and elements in a system, keeps the type in capitals, and refuses a zone with a type, an unknown kind and USERDEFINED', async (assert) => {
+    const { cs } = box('group-test');
+    const zone = writeTools.call(cs, 'set_group', { kind: 'Zone', name: ' Lgh 1101 ', ids: ['new-7', 'new-8'], predefined_type: null, long_name: 'Lägenhet 1101', remove: null });
+    assert.ok(zone.ok && !zone.ref, JSON.stringify(zone));
+    assert.deepEqual(writeTools.toWheel(cs).pop(), { tool: 'set_group', kind: 'zone', name: 'Lgh 1101', ids: ['new-7', 'new-8'], predefined_type: null, long_name: 'Lägenhet 1101' });
+    assert.equal(zone.description, t('ai.change.set_group.zone', { ids: 'new-7, new-8', name: 'Lgh 1101' }) + ', Lägenhet 1101');
+    const system = writeTools.call(cs, 'set_group', { kind: 'system', name: 'Stomme', ids: ['new-1', 'new-2'], predefined_type: 'loadbearing' });
+    assert.equal(cs.ops[cs.ops.length - 1].predefined_type, 'LOADBEARING', 'the type in capitals');
+    assert.equal(system.description, t('ai.change.set_group.system', { ids: 'new-1, new-2', name: 'Stomme' }) + ' (LOADBEARING)');
+    const off = writeTools.call(cs, 'set_group', { kind: 'zone', name: 'Lgh 1101', ids: ['new-7'], remove: true });
+    assert.equal(writeTools.toWheel(cs).pop().remove, true);
+    assert.equal(off.description, t('ai.change.set_group.zone.remove', { ids: 'new-7', name: 'Lgh 1101' }));
+    const steps = cs.ops.length;
+    for (const [args, words] of [[{ kind: 'room', name: 'X', ids: ['new-7'] }, 'kind must be zone or system'], [{ kind: 'zone', name: ' ', ids: ['new-7'] }, 'name is required'],
+      [{ kind: 'zone', name: 'X', ids: ['new-7'], predefined_type: 'HEATING' }, 'a zone takes no predefined_type'], [{ kind: 'system', name: 'X', ids: ['new-1'], predefined_type: 'USERDEFINED' }, 'must name the system'],
+      [{ kind: 'system', name: 'X', ids: ['new-1'], predefined_type: 'heating 2' }, 'in capitals'], [{ kind: 'system', name: 'X', ids: [] }, 'ids must be a list'],
+      [{ kind: 'system', name: 'X', ids: ['new-99'] }, 'not a ref of this change set'], [{ kind: 'zone', name: 'X', ids: ['new-7'], remove: 'yes' }, 'remove must be true']]) {
+      const out = writeTools.call(cs, 'set_group', args);
+      assert.ok(out.error && out.error.includes(words), words + ': ' + JSON.stringify(out));
+    }
+    assert.equal(cs.ops.length, steps, 'nothing refused was added');
+    assert.ok(agent.SYSTEM_BUILD.includes('set_group'), 'the build instructions group flats with set_group');
+    return 'ok';
+  });
+
+  test('ai spaces: Python groups the rooms in a zone and the walls and a sink in systems: IfcZone, IfcBuildingSystem and IfcDistributionSystem by IfcRelAssignsToGroup, the systems serving the building (core 1.19.0)', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them, about 13 MB more for IfcOpenShell)';
+    const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Zonprov');
+    created.push(meta.id);
+    await bridge.start();
+    await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
+    const { cs } = box(meta.id);
+    const sink = writeTools.call(cs, 'create_element', { storey: 'Plan 3', ifc_class: 'IfcSanitaryTerminal', predefined_type: 'SINK', object_type: null, type: null, name: 'Diskho', at: [1, 1], z: 0.9, rotation: null,
+      shape: { profile: 'rectangle', x: 0.6, y: 0.5, radius: null, outline: null, depth: 0.2, along: null }, stair: null, part_of: null, host: null });
+    assert.equal(sink.ref, 'new-9', JSON.stringify(sink));
+    for (const args of [{ kind: 'zone', name: 'Lgh 1101', ids: ['new-7', 'new-8'], predefined_type: null, long_name: 'Lägenhet 1101' },
+      { kind: 'system', name: 'Stomme', ids: ['new-1', 'new-2', 'new-3', 'new-4'], predefined_type: 'LOADBEARING', long_name: null },
+      { kind: 'system', name: 'Spillvatten', ids: ['new-9'], predefined_type: 'DRAINAGE', long_name: null }]) {
+      const out = writeTools.call(cs, 'set_group', args); if (!out.ok) throw new Error(JSON.stringify(out));
+    }
+    const preview = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
+    const report = preview.report;
+    assert.equal(report.errors, 0, 'no schema errors: ' + JSON.stringify(report.findings));
+    const made = (cls) => (report.created || []).filter((e) => e.ifc_class === cls).map((e) => e.name);
+    assert.deepEqual([made('IfcZone'), made('IfcBuildingSystem'), made('IfcDistributionSystem')], [['Lgh 1101'], ['Stomme'], ['Spillvatten']], 'the groups among the created: ' + JSON.stringify(report.created));
+    const lines = new TextDecoder().decode(preview.bytes).split('\n');
+    const idOf = (cls, name) => Number((lines.find((x) => x.includes('=' + cls + '(') && x.includes("'" + name + "'")) || '#0=').slice(1).split('=')[0]);
+    const zone = idOf('IFCZONE', 'Lgh 1101');
+    assert.ok(lines.some((x) => x.includes('=IFCZONE(') && x.includes("genhet 1101'")), 'the zone\'s long name (ä is \\X2\\00E4\\X0\\ in STEP)');
+    const members = (group) => {
+      const rel = lines.find((x) => x.includes('=IFCRELASSIGNSTOGROUP(') && new RegExp(',#' + group + '\\);$').test(x.trim()));
+      return rel ? (rel.match(/\(([^()]*)\),(?:\$|\.\w+\.),#\d+\);$/) || [null, ''])[1].split(',').filter(Boolean).length : 0;
+    };
+    assert.equal(members(zone), 2, 'the zone groups the two spaces');
+    assert.equal(members(idOf('IFCBUILDINGSYSTEM', 'Stomme')), 4, 'the load-bearing system the four outer walls');
+    assert.equal(members(idOf('IFCDISTRIBUTIONSYSTEM', 'Spillvatten')), 1, 'the drainage system the sink');
+    assert.ok(lines.some((x) => x.includes('=IFCBUILDINGSYSTEM(') && x.includes('.LOADBEARING.')) && lines.some((x) => x.includes('=IFCDISTRIBUTIONSYSTEM(') && x.includes('.DRAINAGE.')), 'IFC\'s own types');
+    assert.equal(lines.filter((x) => x.includes('=IFCRELSERVICESBUILDINGS(')).length, 2, 'each system serves the building, the zone nothing');
+    return 'ok';
+  }, 900000);
+
   test('ai spaces: Python makes the rooms of a 12 × 8 m box with an inner wall and a door into Kök and Vardagsrum, with boundaries to the walls and the door', async (assert) => {
     if (!wantReal() && !(await catalog.cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them, about 13 MB more for IfcOpenShell)';
     const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Rumsprov');

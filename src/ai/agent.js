@@ -100,6 +100,7 @@
       'Make a glass façade, where the brief or a picture shows one, as an IfcCurtainWall of create_element instead of a wall, along its axis as a wall is and meeting the walls on their lines, with a curtain_wall type of define_type first; the app makes its mullions, transoms and glass panels and sets its IsExternal from the topology.',
       'After the walls of a storey, the preview\'s topology says whether the storey is closed; mend open ends (dangles) by moving or adding walls before the slabs.',
       'When the storeys are closed and the brief or the room programme names rooms, create them with create_spaces after the walls and before the slabs.',
+      'When the brief groups rooms into flats, fire compartments or tenancies, group their spaces with set_group (kind zone) after create_spaces; group elements into a system only when the brief names one.',
       'Choose the most specific IFC class and PredefinedType, look it up with search_ifc_class when unsure, never use IfcBuildingElementProxy when a class fits, and use USERDEFINED only with an ObjectType.',
       'The preview also tries buildingSMART\'s rules on what the change set made or changed (rules, each with its code): mend the errors as you mend schema errors, since they block approval, and the warnings when you can.',
       'The brief may name the model\'s purpose and stage: build what that purpose needs at the level of detail given, and no more.',

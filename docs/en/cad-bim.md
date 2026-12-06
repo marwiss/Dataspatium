@@ -966,7 +966,12 @@ the ridge. The gambrel roof has gable ends, the mansard roof falls to all four s
 or overhang takes a new roof. The tool `create_spaces` makes the
 rooms the walls enclose into spaces (IfcSpace) with names from the room programme, chosen by a point inside or their number in the
 topology, with the height up to the next storey, room areas (Qto_SpaceBaseQuantities) and boundaries to the walls, their doors and
-windows and the slabs below and above (see *Space boundaries* below). The tools change nothing: they fill a change set that the panel lists step by step (lengths in metres; new elements get the
+windows and the slabs below and above (see *Space boundaries* below). The tool `set_group` groups spaces in a zone (IfcZone), such as a
+flat, a fire compartment or a tenancy, or elements in a system: with `predefined_type` such as HEATING, VENTILATION or DRAINAGE it is
+a distribution system (IfcDistributionSystem) of pipes, ducts, terminals and the like, with LOADBEARING, OUTERSHELL or FENESTRATION a
+building system (IfcBuildingSystem), and without a type an IfcSystem. The members are assigned by IfcRelAssignsToGroup, and a system
+serves the building they stand in (IfcRelServicesBuildings). The same name again adds members, and `remove` takes them out; a zone or
+system without members is removed. The tools change nothing: they fill a change set that the panel lists step by step (lengths in metres; new elements get the
 refs new-1, new-2 … until the file has given them ids).
 
 The tool `define_type` makes a wall, slab or roof type (IfcWallType, IfcSlabType, or IfcSlabType ROOF for the roof slabs) with its

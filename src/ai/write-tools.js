@@ -51,6 +51,7 @@
     const TEXT = LIMITS.text_length;
     const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type'];
     const ROOF_SHAPES = ENUMS.roof_shapes;
+    const GROUP_KINDS = ENUMS.group_kinds;
     const MAX_ROOMS = LIMITS.max_rooms;
     /** The kinds of define_type: with material layers, and without (a material at most; doors and windows with their geometry). */
     const LAYERED_KINDS = ['wall', 'slab', 'roof', 'covering'];
@@ -977,6 +978,21 @@
           if (a.remove === true) op.remove = true;
           return op;
         }
+        case 'set_group': {  // a zone of spaces or a system of elements (core 1.19.0); which class a system becomes, the core says
+          const kind = given(a.kind) ? String(a.kind).trim().toLowerCase() : '';
+          if (!GROUP_KINDS.includes(kind)) throw new Error(`kind must be ${GROUP_KINDS.join(' or ')}`);
+          const groupName = given(a.name) ? String(a.name).trim().slice(0, TEXT) : '';
+          if (!groupName) throw new Error('name is required: the zone\'s or system\'s name, such as Lgh 1101 or VS1');
+          const predefined = given(a.predefined_type) ? String(a.predefined_type).trim().toUpperCase() : null;
+          if (predefined !== null && !/^[A-Z]+$/.test(predefined)) throw new Error('predefined_type is a value of IFC\'s enumeration in capitals, such as HEATING or LOADBEARING, or null');
+          if (predefined !== null && kind === 'zone') throw new Error('a zone takes no predefined_type; leave it null');
+          if (predefined === 'USERDEFINED' || predefined === 'NOTDEFINED') throw new Error('predefined_type must name the system\'s type, such as HEATING or LOADBEARING; null for a system of no type');
+          if (a.remove !== undefined && a.remove !== null && typeof a.remove !== 'boolean') throw new Error('remove must be true, false or null');
+          const long = given(a.long_name) ? String(a.long_name).trim().slice(0, TEXT) || null : null;
+          const op = { tool: name, kind, name: groupName, ids: idList(cs, a.ids), predefined_type: predefined, long_name: long };
+          if (a.remove === true) op.remove = true;
+          return op;
+        }
         // Types from libraries (core 1.10.0, fas 4): a library is named by its dataset's id, which the app opens for the wheel.
         case 'append_type': return { tool: name, library: libraryOf(a), type: text(a, 'type', { required: true }).trim() };
         case 'update_type': return { tool: name, id: idOrRef(cs, a.id, 'id'), library: libraryOf(a) };
@@ -1162,6 +1178,8 @@
           + (op.designation ? t('ai.change.party.designation', { designation: op.designation }) : '') + (op.contact_role ? t('ai.change.party.contact', { contact: op.contact_role }) : '')
           + (op.contact_person ? t('ai.change.party.person') : op.contact_person === '' ? t('ai.change.party.noperson') : '');
         case 'set_document': return t(op.remove ? 'ai.change.set_document.remove' : 'ai.change.set_document', { ids: idsText(op.ids), doc: op.identification || op.name || op.location });
+        case 'set_group': return op.remove ? t(`ai.change.set_group.${op.kind}.remove`, { ids: idsText(op.ids), name: op.name })
+          : t(`ai.change.set_group.${op.kind}`, { ids: idsText(op.ids), name: op.name }) + (op.predefined_type ? ` (${op.predefined_type})` : '') + (op.long_name ? `, ${op.long_name}` : '');
         case 'append_type': return t('ai.change.append_type', { type: op.type, library: libraryName(op.library) });
         case 'update_type': return t('ai.change.update_type', { id: fmt(op.id), library: libraryName(op.library) });
         case 'change_type': return t('ai.change.change_type', { ids: idsText(op.ids), type: fmt(op.type) });

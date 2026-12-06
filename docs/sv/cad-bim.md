@@ -935,7 +935,12 @@ och ett flackare övre takfall (`pitch`, 25° om inget anges) därifrån till no
 mansardtaket fall åt alla fyra sidor. `edit_element` kan bara lyfta dem; en annan lutning eller takfot görs med ett nytt tak.
 Verktyget `create_spaces` gör rummen som väggarna sluter till utrymmen (IfcSpace) med namn ur rumsprogrammet, valda med en punkt inuti
 eller sitt nummer i topologin, med höjden upp till nästa våning, rumsytor (Qto_SpaceBaseQuantities) och gränser mot väggarna, deras
-dörrar och fönster och bjälklagen under och över (se *Rumsgränser* nedan). Verktygen ändrar ingenting: de fyller ett ändringsset som panelen listar steg för steg (mått i meter; nya element
+dörrar och fönster och bjälklagen under och över (se *Rumsgränser* nedan). Verktyget `set_group` samlar utrymmen i en zon (IfcZone),
+som en lägenhet, en brandcell eller en hyresenhet, eller element i ett system: med `predefined_type` som HEATING, VENTILATION eller
+DRAINAGE blir det ett installationssystem (IfcDistributionSystem) av rör, kanaler, don och liknande, med LOADBEARING, OUTERSHELL eller
+FENESTRATION ett byggnadssystem (IfcBuildingSystem), och utan typ ett IfcSystem. Medlemmarna knyts med IfcRelAssignsToGroup, och ett
+system betjänar byggnaden de står i (IfcRelServicesBuildings). Samma namn igen lägger till medlemmar, och med `remove` tas de ut; en
+zon eller ett system utan medlemmar tas bort. Verktygen ändrar ingenting: de fyller ett ändringsset som panelen listar steg för steg (mått i meter; nya element
 får referenserna new-1, new-2 … tills filen har gett dem id).
 
 Verktyget `define_type` gör en väggtyp, bjälklagstyp eller taktyp (IfcWallType, IfcSlabType eller IfcSlabType av typen ROOF för
