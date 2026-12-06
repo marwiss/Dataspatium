@@ -1491,12 +1491,13 @@
     const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: (m) => log('panel: ' + m) } }, { datasetId: base.id, mode: 'build', preview: () => {} });
     document.body.appendChild(panel.el);
     try {
-      await waitUntil(() => panel.state.cde && panel.state.canPropose !== null && panel.state.opsForm, 30000, 'the panel knows the twin on the server');
       const cs = panel.state.changeset;
       const ramp = step(cs, 'create_element', element({ ifc_class: 'IfcRamp', name: 'Ramp PP', at: [12, 0], shape: null, ramp: { length: 6, rise: 0.5, width: 1.3, thickness: null, landing: 1.5 } }));
       const beam = step(cs, 'create_element', element({ ifc_class: 'IfcBeam', name: 'Balk HEA 200', at: [0, 4], z: 3, shape: { profile: 'i', x: 0.2, y: 0.19, radius: null, outline: null, wall: 0.0065, flange: 0.01, fillet: 0.018, section: 'HEA 200', depth: 10, along: 'x' } }));
       const column = step(cs, 'create_element', element({ ifc_class: 'IfcColumn', name: 'Pelare VKR', at: [5, 2], shape: { profile: 'rectangle_hollow', x: 0.1, y: 0.1, radius: null, outline: null, wall: 0.005, flange: null, fillet: null, section: 'VKR 100x100x5', depth: 3, along: null } }));
       await timed('preview X', () => panel.preview());
+      // The panel learns the version's document on the server, the ops form and the role with the preview.
+      await waitUntil(() => panel.state.cde && panel.state.canPropose !== null && panel.state.opsForm, 30000, 'the panel knows the twin on the server');
       assert.equal(panel.state.error, '', 'the preview');
       const preview = panel.state.preview;
       assert.ok(preview && Number(preview.report.errors) === 0, 'no errors in the preview: ' + JSON.stringify(preview && preview.report && preview.report.findings).slice(0, 400));
@@ -1506,8 +1507,9 @@
       shared.proposalTopics.push(mine.guid);
       const sent = mine.changeSet;
       assert.equal(sent.ops_form, opencde.OPS_FORM, 'the ops form');
-      const sentRamp = sent.ops.find((op) => op.tool === 'create_element' && op.args && op.args.ifc_class === 'IfcRamp');
-      assert.ok(sentRamp && sentRamp.args.ramp && sentRamp.args.ramp.length === 6, 'the ramp went with its flight: ' + JSON.stringify(sentRamp).slice(0, 300));
+      // The wheel's steps are flat: the tool's name beside its arguments.
+      const sentRamp = sent.ops.find((op) => op.tool === 'create_element' && op.ifc_class === 'IfcRamp');
+      assert.ok(sentRamp && sentRamp.ramp && sentRamp.ramp.length === 6, 'the ramp went with its flight: ' + String(JSON.stringify(sent.ops)).slice(0, 300));
       const trial = await untilTried(panel, 'the trial of X');
       assert.equal(trial.state, 'clean', 'the server\'s trial: ' + trialWords(trial));
       const report = await opencde.proposalTrial(shared.connector, mine.proposalUrl);
