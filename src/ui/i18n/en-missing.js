@@ -2189,6 +2189,7 @@
     'model.types.reload': 'Read again',
     'model.types.reload.tip': 'Read the libraries and the model’s types again.',
     'model.types.server': 'Libraries on the server',
+    'model.types.server.tip': 'Lists the type libraries the model file reaches on the server it came from: the file\'s, yours, the team\'s, the project\'s, the organisation\'s and the server\'s. The types are read from the list of the server, and the file is fetched only when you choose the library.',
     'model.types.server.signin': 'Sign in to the server the model came from first, under Sources in Import.',
     'model.types.server.empty': 'The model file reaches no type libraries on the server.',
     'model.types.server.elsewhere': 'The server points the library\'s file to another host. The app does not fetch it, so that your sign-in stays on the server.',
