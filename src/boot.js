@@ -693,6 +693,7 @@
       'src/viz/model-sheets.js',
       'src/ui/kinds/plan-check-card.js',
       'src/data/permit-ready.js',
+      'src/data/permit-package.js',
       'src/ui/kinds/permit-card.js',
       'src/data/rule-library.js',
       'src/ui/kinds/rules-card.js',

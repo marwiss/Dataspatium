@@ -1629,6 +1629,21 @@ Planning and Building Act and that an advance ruling can try it first, and the c
 is found at all, the card says that this does not mean the place has none. The card is a support, not a decision: the committee
 decides on the application. The model is not changed.
 
+After the trial **Application package (ZIP)** saves what the model brings to the application in one file to attach to the
+municipality's e-service:
+
+| File | Contents |
+|---|---|
+| Model/… .ifc | The permit model as it is |
+| Drawings/Drawings … .pdf | Plans and sections from the model (see *Plans and sections from the model* under Export) |
+| Ready for a building permit … .txt | The trial's report, as the card shows it |
+| Contents.txt and Contents.json | The files with their size and SHA-256, so that the board can see that the drawings and the report were made from the model in the package |
+
+Where the place has no detailed plan the button is **Package for an advance notice or a permit**, and the table of contents says that
+the board tries the location and that an advance notice can try it first. The site plan is saved with the card *Try against the
+detailed plan* and attached on its own. Since the model goes as it is, the review before sharing is shown first, with personal data in
+the model and the sensitivity marking. Nothing is sent.
+
 ## Rules with their section
 
 The card **Rules with their section** in Check tries the model against the rules of Boverket's building regulations that give a

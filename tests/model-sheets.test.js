@@ -53,6 +53,30 @@
     assert.ok(!svg.includes('>N<'), 'no north arrow on a section');
   });
 
+  test('permit package: the model, its drawings and the report with every file\'s SHA-256, for a permit or an advance notice', async (assert) => {
+    const pkg = await D.ensure(['kontrollera'], () => D.require('data/permit-package'));
+    const zip = D.require('platform/storage/zip');
+    const components = D.require('platform/components');
+    const report = { ready: false, missing: 1, ids: [{ name: 'Rum med användning', status: 'fail', failed: 2, instructions: 'Ge rummen en användning.', examples: ['#12 IfcSpace'] }, { name: 'Fastigheten', status: 'pass', failed: 0, examples: [] }],
+      schema: { errors: 0, warnings: 0, examples: [] }, georef: null, place: { georeferenced: true, basis: 'detaljplan', plan: 'Provplanen', land: 'Provbyn 1:1' } };
+    const model = { name: 'provhuset.ifc', bytes: new TextEncoder().encode('ISO-10303-21;\nEND-ISO-10303-21;\n') };
+    const got = await pkg.build({ model, drawings: new Blob([new TextEncoder().encode('%PDF-1.4 test')]), report, facts: { model: 'Provhuset', date: '2026-12-06' } });
+    assert.equal(got.kind, 'permit');
+    assert.equal(got.files.length, 3, 'the model, the drawings and the report');
+    const files = await zip.readZip(got.blob);
+    const index = JSON.parse(new TextDecoder().decode(files[t('permitpkg.index') + '.json']));
+    assert.equal(index.format, 'dataspatium-permit-package/1');
+    for (const f of index.files) assert.equal(await components.sha256Hex(files[f.path]), f.sha256, f.path + ' has the checksum the contents say');
+    assert.equal(index.files[0].sha256, await components.sha256Hex(model.bytes), 'the model as it is');
+    const text = new TextDecoder().decode(files[`${t('permit.title')} Provhuset.txt`]);
+    assert.ok(text.includes(t('permit.notready', { n: 1 })) && text.includes('Ge rummen en användning.') && text.includes('#12 IfcSpace') && text.includes('Provplanen') && text.includes(t('permit.support')), text.slice(0, 400));
+    const contents = new TextDecoder().decode(files[t('permitpkg.index') + '.txt']);
+    assert.ok(contents.includes(index.files[1].sha256) && contents.includes(t('permitpkg.siteplan')), 'the contents for a person');
+    // Without a detailed plan the package is also for an advance notice.
+    const notice = await pkg.build({ model, drawings: null, report: Object.assign({}, report, { place: { georeferenced: true, basis: 'ingen' } }), facts: { model: 'Provhuset', date: '2026-12-06' } });
+    assert.ok(notice.kind === 'notice' && notice.files.length === 2 && notice.name.startsWith(t('permitpkg.title.notice', { model: 'Provhuset' })), notice.name);
+  });
+
   test('model sheets: an IFC model gives a plan per storey and two sections, as a PDF in Exportera', async (assert) => {
     const fixtures = D.require('tests/fixtures/ifc');
     const importer = D.require('io/import');

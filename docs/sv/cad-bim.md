@@ -1575,6 +1575,20 @@ plan- och bygglagen och att ett förhandsbesked kan pröva den först, och över
 säger kortet att det inte betyder att platsen saknar plan. Kortet är ett stöd, inte ett besked: nämnden avgör ansökan. Modellen ändras
 inte.
 
+Efter prövningen sparar **Ansökans paket (ZIP)** det som modellen bidrar med till ansökan i en fil att bifoga kommunens e-tjänst:
+
+| Fil | Innehåll |
+|---|---|
+| Modell/… .ifc | Lovmodellen som den är |
+| Ritningar/Ritningar … .pdf | Planer och sektioner ur modellen (se *Planer och sektioner ur modellen* under Export) |
+| Redo för bygglov … .txt | Prövningens rapport, som kortet visar den |
+| Innehåll.txt och Innehåll.json | Filerna med storlek och SHA-256, så att nämnden kan se att ritningarna och rapporten är gjorda ur modellen i paketet |
+
+Där platsen saknar detaljplan heter knappen **Paket för förhandsbesked eller bygglov**, och innehållsförteckningen säger att nämnden
+prövar lokaliseringen och att ett förhandsbesked kan pröva den först. Situationsplanen sparas med kortet *Pröva mot detaljplanen* och
+bifogas för sig. Eftersom modellen följer med som den är visas granskningen före delning först, med personuppgifter i modellen och
+känslighetsmärkningen. Inget skickas.
+
 ## Regler med paragraf
 
 Kortet **Regler med paragraf** i Kontrollera prövar modellen mot de regler i Boverkets byggregler som har ett mått, och varje regel

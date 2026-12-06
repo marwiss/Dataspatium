@@ -4,12 +4,14 @@
  * The card *Redo för bygglov* in Kontrollera for an IFC model (PLAN 25 step 9 L1, B9): on the person's press data/permit-ready checks
  * the model against the IDS for building permits, the schema, the georeference and the place, and the card shows the verdict,
  * each failed requirement with what to do, and what applies at the place. It always says that it is a support and not a decision,
- * and outside a detailed plan that the board tries the location. Nothing in the model changes.
+ * and outside a detailed plan that the board tries the location. Nothing in the model changes. With a report the card saves the
+ * application's package (data/permit-package, PLAN 28.8 L3): the model, its drawings, the report and their checksums in one ZIP, after
+ * the review before sharing.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/permit-card', ['ui/base', 'data/permit-ready'], (base, permit) => {
+  D.define('ui/kinds/permit-card', ['ui/base', 'data/permit-ready', 'data/permit-package'], (base, permit, pkg) => {
     const { h, t, i18n, replace } = base;
     const num = (v, d = 1) => i18n.formatNumber(Number(v) || 0, { maximumFractionDigits: d });
     const BADGE = { pass: 'ok', fail: 'error', na: null };
@@ -18,12 +20,33 @@
     function card(ctx, ds) {
       const { ui } = ctx;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'permit' });
-      const st = { busy: false, error: '', report: /** @type {any} */ (null) };
+      const st = { busy: false, error: '', report: /** @type {any} */ (null), pkgBusy: false, pkgSaved: '' };
       async function run() {
         if (st.busy) return;
         st.busy = true; st.error = ''; st.report = null; draw();
         try { st.report = await permit.run(ds.id); } catch (err) { st.error = String((err && err.message) || err); }
         st.busy = false; draw();
+      }
+      /**
+       * The application's package (L3): after the review (the model leaves as it is), the model, its drawings (viz/model-sheets)
+       * and the report with their checksums, saved as one ZIP. Nothing is sent.
+       */
+      async function savePackage() {
+        const r = st.report;
+        if (!r || st.pkgBusy) return;
+        const review = await D.ensure(['share'], () => D.require('ui/share/review'));
+        if (!(await review.warn(ctx, [ds.id]))) return;
+        st.pkgBusy = true; st.pkgSaved = ''; st.error = ''; draw();
+        try {
+          const file = await D.require('data/model').original(ds.id);
+          if (!file) throw new Error(t('model.err.nofile'));
+          const drawings = await D.require('viz/model-sheets').pdfOf(ds.id).catch((err) => { D.log('permit-package', 'drawings', err); return null; });
+          const got = await pkg.build({ model: { name: file.name, bytes: file.bytes }, drawings, report: r, facts: { model: ds.name, date: new Date().toISOString().slice(0, 10) } });
+          const files = ctx.services.files;
+          files.download(got.blob, files.safeName(got.name.replace(/\.zip$/, ''), 'zip'));
+          st.pkgSaved = t(drawings ? 'permitpkg.saved' : 'permitpkg.saved.nodrawings', { n: got.files.length });
+        } catch (err) { st.error = String((err && err.message) || err); D.log('permit-package', err); }
+        st.pkgBusy = false; draw();
       }
       /** One requirement of the IDS: its name and status, and when it failed, what to do and a few of the elements. */
       function requirement(x) {
@@ -75,6 +98,8 @@
           }
           parts.push(placePart(r.place));
           parts.push(h('p', { class: 'dm-help dm-xs', 'data-permit-support': '', text: t('permit.support') }));
+          parts.push(h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('permitpkg.save.' + pkg.kindOf(r)), icon: 'package', size: 'sm', variant: 'ghost', loading: st.pkgBusy, title: t('permitpkg.save.hint'), 'data-permit-package': '', onClick: savePackage })));
+          if (st.pkgSaved) parts.push(h('p', { class: 'dm-help dm-xs', 'data-permit-package-saved': '', text: st.pkgSaved }));
         }
         replace(el, ...parts);
       }
