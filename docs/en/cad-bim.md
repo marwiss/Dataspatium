@@ -756,8 +756,13 @@ refers to and the new control plan lacks stays. No GlobalId is there twice.
 
 When a control plan is read in, it is merged point by point: a point or a verification that is already here is brought up to date,
 a new one is added with its guid, and points only this plan has stay. What IFC does not carry is kept: the view and its picture,
-when the requirement was fetched, the IDS dataset and the links to the server. Attachments that are not here are counted; they
-come as documents from the CDE.
+when the requirement was fetched, the IDS dataset and the links to the server. Attachments that are not here are counted and shown
+by their name.
+
+An attachment sent to the server with its control point is a document of the project's BCF API, and its address is in the model
+together with its SHA-256. Whoever read the control plan in presses **Fetch the attachments**: they are fetched with the BCF API from
+the server they are on, only when you are signed in there and the address is a BCF document on that server, and each is taken in
+only when its SHA-256 is the one the model gives. An attachment without a known SHA-256 is not taken in.
 
 Names, initials, telephone, e-mail and certificates go with it, since the control under the Planning and Building Act needs them.
 All that is shared goes through the review before sharing. The export changes nothing in the dataset and sends nothing.

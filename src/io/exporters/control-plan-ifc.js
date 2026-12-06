@@ -241,10 +241,11 @@
             const data = v.unit ? `#${add(`IFCMEASUREWITHUNIT(${measure},#${unitOf(String(v.unit))})`)}` : measure;
             add(`IFCRESOURCECONSTRAINTRELATIONSHIP($,$,#${add(`IFCMETRIC(${str(t('controlplan.ifc.value'))},$,.NOTDEFINED.,$,$,$,$,.EQUALTO.,$,${data},$)`)},(#${approval}))`);
           }
-          for (const f of v.files || []) {
+          // The attachments here and those read from a model and not fetched yet (`remote`), with their address on the server.
+          for (const f of (v.files || []).concat(v.remote || [])) {
             const hash = options.hashes && options.hashes[f.guid];
             const doc = add(`IFCDOCUMENTINFORMATION(${str(f.guid)},${str(f.name || 'bilaga')},$,$,$,$,$,$,$,$,$,$,${opt(f.type, 120)},$,$,$,$)`);
-            add(`IFCEXTERNALREFERENCERELATIONSHIP($,$,#${add(`IFCDOCUMENTREFERENCE($,${str(f.guid)},$,${hash ? str('SHA-256 ' + hash) : '$'},#${doc})`)},(#${approval}))`);
+            add(`IFCEXTERNALREFERENCERELATIONSHIP($,$,#${add(`IFCDOCUMENTREFERENCE(${opt(f.location, 2000)},${str(f.guid)},$,${hash ? str('SHA-256 ' + hash) : '$'},#${doc})`)},(#${approval}))`);
           }
           approvals++;
         }
@@ -339,7 +340,7 @@
           elements: x.elements.slice(),
           verifications: x.approvals.filter((a) => a.identifier).map((a) => ({ guid: a.identifier, result: result[a.status] || 'pass', value: a.metric ? a.metric.value : '', unit: a.metric ? a.metric.unit : '',
             method: a.qualifier, note: a.description, who: whoOf(a.giver), date: String(a.time || '').slice(0, 10),
-            files: a.files.map((f) => ({ guid: f.identification, name: f.info ? f.info.name : '', type: f.info ? f.info.format : '', sha256: /^SHA-256 [0-9a-f]{64}$/.test(f.description) ? f.description.slice(8) : '' })) })),
+            files: a.files.map((f) => ({ guid: f.identification, name: f.info ? f.info.name : '', type: f.info ? f.info.format : '', sha256: /^SHA-256 [0-9a-f]{64}$/.test(f.description) ? f.description.slice(8) : '', location: f.location || '' })) })),
         };
       });
       return { info: { project, organisation, risk }, points };
@@ -348,7 +349,8 @@
     /** The SHA-256 of every attachment of the plan, by its guid. @param {any[]} points @returns {Promise<Object<string, string>>} */
     async function hashesOf(points) {
       const out = {};
-      for (const p of points) for (const v of p.verifications || []) for (const f of v.files || []) {
+      for (const p of points) for (const v of p.verifications || []) for (const f of (v.files || []).concat(v.remote || [])) {
+        if (!f.bytes && /^[0-9a-f]{64}$/.test(f.sha256 || '')) { out[f.guid] = f.sha256; continue; }
         if (!f.bytes || !crypto.subtle) continue;
         out[f.guid] = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', f.bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
       }

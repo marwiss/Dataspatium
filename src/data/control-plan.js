@@ -40,6 +40,11 @@
     ];
     /** Columns added to the first table after KP (a08e774); a plan from then gets them when it is opened. */
     const ADDED = ['kind', 'properties', 'basis', 'method', 'role', 'documentation', 'related', 'action', 'req_ref', 'req_text', 'ids_ref', 'waste_ref'];
+    /**
+     * Columns added to the attachments (KPL-20): where the attachment is on a server (a BCF document of the project, 3.8.2), and its
+     * SHA-256 as the model's IfcDocumentReference gave it, for one read from a model and not fetched yet (its bytes null).
+     */
+    const FILES_ADDED = ['location', 'sha256'];
     /** What a row of the plan is: a control point, a deviation from one, a notice to the committee, a site visit. */
     const KINDS = ['point', 'deviation', 'notice', 'visit'];
     /** The statuses, in the order they are offered: not checked, approved, a deviation, a deviation put right, cancelled. */
@@ -84,6 +89,9 @@
       const r = await handle.engine.exec(`pragma table_info(${TABLE})`);
       const have = new Set((r[0] ? r[0].values : []).map((row) => String(row[1])));
       for (const col of ADDED) if (!have.has(col)) await handle.engine.run(`alter table ${TABLE} add column ${col} text`);
+      const f = await handle.engine.exec(`pragma table_info(${FILES})`);
+      const hasF = new Set((f[0] ? f[0].values : []).map((row) => String(row[1])));
+      for (const col of FILES_ADDED) if (!hasF.has(col)) await handle.engine.run(`alter table ${FILES} add column ${col} text`);
     }
     /** The open dataset with its tables made ready. @param {string} id */
     async function open(id) {
@@ -127,7 +135,7 @@
       return { fraction: v.fraction, code: WASTE_CODES[v.fraction], massKg: Number.isFinite(Number(v.massKg)) ? Math.round(Number(v.massKg)) : null };
     }
     const VCOLS = 'guid, point, ts, result, value, unit, method, note, who, date, server';
-    const verifOf = (r) => ({ guid: r[0], point: r[1], ts: r[2], result: RESULTS.includes(r[3]) ? r[3] : 'pass', value: r[4] || '', unit: r[5] || '', method: r[6] || '', note: r[7] || '', who: r[8] || '', date: r[9] || '', server: json(r[10]), files: [] });
+    const verifOf = (r) => ({ guid: r[0], point: r[1], ts: r[2], result: RESULTS.includes(r[3]) ? r[3] : 'pass', value: r[4] || '', unit: r[5] || '', method: r[6] || '', note: r[7] || '', who: r[8] || '', date: r[9] || '', server: json(r[10]), files: [], remote: [] });
 
     /**
      * The rows of a model's control plan, oldest first, each with its verifications and their attachments.
@@ -141,8 +149,14 @@
       const v = await handle.engine.exec(`select ${VCOLS} from ${VERIF} order by ts, rowid`);
       const verifs = new Map();
       for (const row of v[0] ? v[0].values : []) { const x = verifOf(row); verifs.set(x.guid, x); const p = byGuid.get(x.point); if (p) p.verifications.push(x); }
-      const f = await handle.engine.exec(`select guid, verif, name, type, bytes from ${FILES} order by rowid`);
-      for (const row of f[0] ? f[0].values : []) { const x = verifs.get(row[1]); if (x) x.files.push({ guid: row[0], name: row[2] || '', type: row[3] || 'application/octet-stream', bytes: row[4] }); }
+      // An attachment read from a model and not fetched yet is the verification's `remote`, so that what reads `files` has bytes.
+      const f = await handle.engine.exec(`select guid, verif, name, type, bytes, location, sha256 from ${FILES} order by rowid`);
+      for (const row of f[0] ? f[0].values : []) {
+        const x = verifs.get(row[1]);
+        if (!x) continue;
+        const file = { guid: row[0], name: row[2] || '', type: row[3] || 'application/octet-stream', bytes: row[4], location: row[5] || '', sha256: row[6] || '' };
+        if (file.bytes) x.files.push(file); else x.remote.push(Object.assign(file, { bytes: null }));
+      }
       return points;
     }
     /** One row, or null. @param {string} id @param {string} guid */
@@ -326,7 +340,8 @@
      * row or verification whose guid the plan has is brought up to date, one it lacks is added with that guid, and the project, the
      * organisation and the risk assessment are taken when the source has them. What IFC does not carry (the view and its snapshot,
      * the elements' STEP ids when the elements are the same, when a requirement was fetched, the IDS dataset, the server's links) is
-     * kept from the model's own plan; an attachment the model does not have is counted, not made. Rows only the model has stay.
+     * kept from the model's own plan; an attachment the model does not have is counted and kept as remote (its name, type, address and
+     * SHA-256, without bytes) for *Hämta bilagorna* (fetchFiles). Rows only the model has stay.
      * @param {string} id the model dataset @param {{info?: any, points: any[]}} source
      * @returns {Promise<{added: number, updated: number, verifications: number, missingFiles: number}>}
      */
@@ -367,7 +382,12 @@
           if (verifs.has(v.guid)) await handle.engine.run(`update ${VERIF} set result = ?, value = ?, unit = ?, method = ?, note = ?, who = ?, date = ? where guid = ?`, row.concat([v.guid]));
           else await handle.engine.run(`insert into ${VERIF} (guid, point, ts, result, value, unit, method, note, who, date, server) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null)`, [v.guid, guid, now].concat(row));
           out.verifications++;
-          for (const file of v.files || []) if (file && file.guid && !files.has(file.guid)) out.missingFiles++;
+          for (const file of v.files || []) {
+            if (!file || !file.guid || files.has(file.guid)) continue;
+            out.missingFiles++;
+            await handle.engine.run(`insert or replace into ${FILES} (guid, verif, name, type, bytes, location, sha256) values (?, ?, ?, ?, null, ?, ?)`,
+              [clip(file.guid, 64), v.guid, clip(file.name, 255) || 'bilaga', clip(file.type, 120) || 'application/octet-stream', clip(file.location, 2000), /^[0-9a-f]{64}$/.test(file.sha256 || '') ? file.sha256 : '']);
+          }
         }
       }
       const info = source && source.info;
@@ -687,7 +707,11 @@
           if (v.server && v.server.projectId === projectId && v.server.connectorId === connector.id) continue;
           for (const f of v.files) {
             const doc = await opencde.uploadBcfDocument(connector, projectId, new File([f.bytes], f.name, { type: f.type }));
-            if (doc && doc.guid) await opencde.createDocumentReference(connector, projectId, tg, { document_guid: doc.guid, description: f.name });
+            if (doc && doc.guid) {
+              await opencde.createDocumentReference(connector, projectId, tg, { document_guid: doc.guid, description: f.name });
+              // Its address, for the model's IfcDocumentReference: the other parties fetch it with the BCF API (KPL-20).
+              await setFileLocation(id, f.guid, opencde.bcfDocumentUrl(connector, projectId, doc.guid));
+            }
           }
           const text = commentOf(v);
           const c = await opencde.createComment(connector, projectId, tg, { comment: text });
@@ -739,7 +763,58 @@
       return out;
     }
 
-    return { WASTE_CODES, WASTE_TOLERANCE, fromWaste, TABLE, VERIF, FILES, INFO, KINDS, STATUSES, RANK, PROPERTIES, METHODS, ROLES, DOCUMENTS, RESULTS, NEW_WORDING, LABEL, TYPES, has, list, get, add, addDeviation, addVerification, setRequirement, setStatus, remove,
+    /** Where an attachment is on a server (KPL-20): the address its model's IfcDocumentReference gets. */
+    async function setFileLocation(id, guid, location) {
+      const handle = await open(id);
+      await handle.engine.run(`update ${FILES} set location = ? where guid = ?`, [clip(location, 2000), guid]);
+      datasets.scheduleSave(id);
+    }
+    const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+    /**
+     * The signed-in OpenCDE server an attachment's address is on: the same origin as the server's address, over HTTPS (or this
+     * machine), and the path a BCF document's (3.8.3). Null for any other address: an address in a model never sends a request to a
+     * host the person has not signed in to. @param {string} location @returns {Promise<any>}
+     */
+    async function serverOf(location) {
+      let url;
+      try { url = new URL(String(location || '')); } catch (_e) { return null; }
+      if (url.protocol !== 'https:' && !(url.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(url.hostname))) return null;
+      if (!/\/projects\/[^/]+\/documents\/[^/]+$/.test(url.pathname) || url.search || url.username || url.password) return null;
+      const opencde = await D.ensure(['families'], () => D.require('api/families/opencde'));
+      const all = await D.require('api/connectors').list();
+      return all.find((c) => { try { return opencde.isOpenCde(c) && new URL(c.baseUrl).origin === url.origin && opencde.signedIn(c); } catch (_e) { return false; } }) || null;
+    }
+    /**
+     * *Hämta bilagorna* (KPL-20, B-126): the attachments read from a model and not here yet, fetched with the BCF API of the signed-in
+     * server their address is on (serverOf), each kept only when its SHA-256 is the one the model gave; one without a known SHA-256 is
+     * refused. `options.download(file)` in place of the server, for the tests.
+     * @param {string} id @param {{download?: (file: any) => Promise<ArrayBuffer|Uint8Array|null>}} [options]
+     * @returns {Promise<{fetched: number, refused: number, unreachable: number}>}
+     */
+    async function fetchFiles(id, options = {}) {
+      const handle = await open(id);
+      const remote = (await list(id)).flatMap((p) => p.verifications.flatMap((v) => v.remote));
+      const out = { fetched: 0, refused: 0, unreachable: 0 };
+      const download = options.download || (async (file) => {
+        const connector = await serverOf(file.location);
+        if (!connector) return null;
+        const opencde = D.require('api/families/opencde');
+        return opencde.api(connector, file.location, { responseType: 'arraybuffer', headers: { Accept: '*/*' } });
+      });
+      for (const file of remote) {
+        let got = null;
+        try { got = file.location ? await download(file) : null; } catch (err) { D.log('control-plan', err); }
+        if (!got) { out.unreachable++; continue; }
+        const bytes = got instanceof Uint8Array ? got : new Uint8Array(got);
+        if (!file.sha256 || hex(await crypto.subtle.digest('SHA-256', bytes)) !== file.sha256) { out.refused++; continue; }
+        await handle.engine.run(`update ${FILES} set bytes = ? where guid = ?`, [bytes, file.guid]);
+        out.fetched++;
+      }
+      if (out.fetched) datasets.scheduleSave(id);
+      return out;
+    }
+
+    return { fetchFiles, serverOf, setFileLocation, WASTE_CODES, WASTE_TOLERANCE, fromWaste, TABLE, VERIF, FILES, INFO, KINDS, STATUSES, RANK, PROPERTIES, METHODS, ROLES, DOCUMENTS, RESULTS, NEW_WORDING, LABEL, TYPES, has, list, get, add, addDeviation, addVerification, setRequirement, setStatus, remove,
       info, setInfo, setRisk, merge, fromIds, verifyFromIds, wordingOf, phoneTaken, markPhoneTaken, check, topicOf, commentOf, readLine, viewpointOf, statusOfTopic, toBcf, send, pull };
   });
 })();

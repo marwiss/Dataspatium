@@ -191,6 +191,11 @@
        * the CDE it came from (KPL-17, B-126), through the reviews; the Documents API of OpenCDE carries it, no API of our own.
        */
       const sendWithModel = () => work('sendmodel', () => D.require('ui/datasets/server-send').create(ctx).newVersionOf(ds, { format: 'model-control-plan' }));
+      /** *Hämta bilagorna*: the attachments a model named, fetched from the server with the BCF API and checked (KPL-20). */
+      const fetchFiles = () => work('fetchfiles', async () => {
+        const r = await plan.fetchFiles(ds.id);
+        s.done = t('controlplan.files.fetched', { fetched: r.fetched, refused: r.refused, unreachable: r.unreachable });
+      });
       /** *Anmälan till nämnden*, *Arbetsplatsbesök*: a row without elements. */
       const addRow = (kind) => work('add', async () => {
         const fields = rowFields(kind);
@@ -682,6 +687,7 @@
             ui.button({ label: t('controlplan.new.notice'), icon: 'file-output', size: 'sm', variant: 'ghost', title: t('controlplan.new.notice.hint'), 'data-control-add': 'notice', onClick: () => addRow('notice') }),
             ui.button({ label: t('controlplan.new.visit'), icon: 'map-pin', size: 'sm', variant: 'ghost', title: t('controlplan.new.visit.hint'), 'data-control-add': 'visit', onClick: () => addRow('visit') }),
             ui.button({ label: t('controlplan.fromifc'), icon: 'box', size: 'sm', variant: 'ghost', loading: s.busy === 'fromifc', title: t('controlplan.fromifc.hint'), 'data-control-fromifc': '', onClick: fromModel }),
+            points.some((p) => p.verifications.some((v) => (v.remote || []).length)) ? ui.button({ label: t('controlplan.files.fetch'), icon: 'download', size: 'sm', variant: 'ghost', loading: s.busy === 'fetchfiles', title: t('controlplan.files.fetch.hint'), 'data-control-fetchfiles': '', onClick: fetchFiles }) : null,
             ds.source && ds.source.cde && ds.source.cde.documentId ? ui.button({ label: t('controlplan.sendmodel'), icon: 'upload', size: 'sm', variant: 'ghost', loading: s.busy === 'sendmodel', disabled: !points.length, title: t('controlplan.sendmodel.hint'), 'data-control-sendmodel': '', onClick: sendWithModel }) : null,
             ui.button({ label: t('controlplan.bcf'), icon: 'download', size: 'sm', variant: 'ghost', loading: s.busy === 'bcf', disabled: !points.length, title: t('controlplan.bcf.hint'), 'data-control-bcf': '', onClick: download }),
             ui.button({ label: t('controlplan.doc'), icon: 'file-text', size: 'sm', variant: 'ghost', loading: s.busy === 'doc', disabled: !points.length, title: t('controlplan.doc.hint'), 'data-control-doc': '', onClick: makeDocument }),

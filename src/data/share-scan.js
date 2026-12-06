@@ -485,6 +485,7 @@
           const x = Object.assign({}, v, { who: await who(v.who) });
           if (choices.texts === 'mask' && x.note) x.note = await maskText(x.note, e);
           x.files = choices.pictures === 'remove' ? [] : (v.files || []).slice();
+          x.remote = choices.pictures === 'remove' ? [] : (v.remote || []).slice();
           verifs.push(x);
         }
         c.verifications = verifs;

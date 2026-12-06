@@ -731,7 +731,12 @@ som den nya kontrollplanen saknar står kvar. Inget GlobalId finns två gånger.
 
 När kontrollplanen läses in förs den samman per kontrollpunkt: en punkt eller ett verifikat som redan finns uppdateras, en ny läggs
 till med sin guid, och punkter som bara finns här står kvar. Det IFC inte bär behålls: vyn och bilden, när kravet hämtades,
-IDS-datamängden och länkarna till servern. Bilagor som inte finns här räknas; de kommer som dokument från CDE:n.
+IDS-datamängden och länkarna till servern. Bilagor som inte finns här räknas och visas med sitt namn.
+
+En bilaga som skickats till servern med kontrollpunkten är ett dokument i projektets BCF API, och dess adress står i modellen
+tillsammans med dess SHA-256. Den som läst in kontrollplanen trycker **Hämta bilagorna**: bilagorna hämtas med BCF API från servern
+de ligger på, bara när du är inloggad där och adressen är ett BCF-dokument på samma server, och var och en tas emot bara om dess
+SHA-256 är den som modellen anger. En bilaga utan känd SHA-256 tas inte emot.
 
 Namn, initialer, telefon, e-post och certifikat följer med, eftersom kontrollen enligt plan- och bygglagen kräver dem. Allt som
 delas går genom granskningen före delning. Exporten ändrar inte datamängden och skickar inget.

@@ -1070,6 +1070,43 @@
     return 'ok';
   }, 90000);
 
+  test('control plan (KPL-20): an attachment goes by its address on the server and its SHA-256, and is fetched only when it matches', async (assert) => {
+    const plan = D.require('data/control-plan');
+    const cp = await D.ensure(['export'], () => D.require('io/exporters/control-plan-ifc'));
+    const make = async (name) => { const x = await D.require('io/import').run(fixtures.ifcFile({ walls: 1 }), { format: 'model' }, null, name); created.push(x.id); return x; };
+    const m = await make('Bilagor ut');
+    const p = await plan.add(m.id, { title: 'Fuktmätning', method: 'measure' });
+    await plan.addVerification(m.id, p.guid, { result: 'pass', value: '12', unit: '%', who: 'TE', date: '2026-12-06', files: [{ name: 'matning.pdf', type: 'application/pdf', bytes: new Uint8Array([1, 2, 3]) }] });
+    const file = (await plan.list(m.id))[0].verifications[0].files[0];
+    // As the BCF API's upload left it (data/control-plan send): the document's address on the server.
+    const where = 'https://cde.example.se/bcf/3.0/projects/p1/documents/d1';
+    await plan.setFileLocation(m.id, file.guid, where);
+    const sum = '039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81';
+    const text = new TextDecoder('latin1').decode(new Uint8Array(await (await cp.toIfc(m.id)).arrayBuffer()));
+    assert.ok(text.includes(`=IFCDOCUMENTREFERENCE('${where}','${file.guid}',$,'SHA-256 ${sum}',`), 'the address and the SHA-256 in the model');
+    // Read into another model: the attachment is known by its address, not here yet, and goes on in that model's export.
+    const other = await make('Bilagor in');
+    const r = await cp.fromIfc(other.id, new TextEncoder().encode(text));
+    assert.equal(r.missingFiles, 1);
+    const v = (await plan.list(other.id))[0].verifications[0];
+    assert.deepEqual([v.files.length, v.remote.length, v.remote[0].location, v.remote[0].sha256, v.remote[0].name], [0, 1, where, sum, 'matning.pdf']);
+    const again = new TextDecoder('latin1').decode(new Uint8Array(await (await cp.toIfc(other.id)).arrayBuffer()));
+    assert.ok(again.includes(`=IFCDOCUMENTREFERENCE('${where}','${file.guid}',$,'SHA-256 ${sum}',`), 'still named by address and SHA-256');
+    // Fetched: what does not match its SHA-256 is refused, what does is kept.
+    const asked = [];
+    const wrong = await plan.fetchFiles(other.id, { download: async (f) => { asked.push(f.location); return new Uint8Array([9]); } });
+    assert.deepEqual([wrong, asked], [{ fetched: 0, refused: 1, unreachable: 0 }, [where]]);
+    const right = await plan.fetchFiles(other.id, { download: async () => new Uint8Array([1, 2, 3]).buffer });
+    assert.deepEqual(right, { fetched: 1, refused: 0, unreachable: 0 });
+    const w = (await plan.list(other.id))[0].verifications[0];
+    assert.deepEqual([w.files.length, w.remote.length, Array.from(w.files[0].bytes)], [1, 0, [1, 2, 3]]);
+    // An address in a model never reaches a host the person has not signed in to, nor anything but a BCF document.
+    for (const bad of ['http://cde.example.se/bcf/3.0/projects/p1/documents/d1', 'https://elsewhere.example/bcf/3.0/projects/p1/documents/d1', 'https://cde.example.se/other', 'javascript:alert(1)']) {
+      assert.equal(await plan.serverOf(bad), null, bad);
+    }
+    return 'ok';
+  }, 60000);
+
   test('control plan: cleanup', async () => {
     if (connector) { const opencde = D.require('api/families/opencde'); await opencde.logout(connector).catch(() => {}); await D.require('api/connectors').remove(connector.id); }
     for (const id of created) await datasets.remove(id).catch(() => {});
