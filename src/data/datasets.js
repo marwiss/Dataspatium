@@ -17,7 +17,13 @@
     /** @type {Map<string, {engine: any, meta: any, columns: any[]}>} */
     const openHandles = new Map();
     const listeners = new Set();
-    const META_KEYS = ['id', 'name', 'shortName', 'description', 'createdAt', 'updatedAt', 'rowCount', 'columnCount', 'source', 'importOptions', 'rules', 'folder', 'tags', 'kind', 'placeBasis'];
+    const META_KEYS = ['id', 'name', 'shortName', 'description', 'createdAt', 'updatedAt', 'rowCount', 'columnCount', 'source', 'importOptions', 'rules', 'folder', 'tags', 'kind', 'placeBasis', 'sensitivity'];
+    /**
+     * How sensitive a dataset is (ISO 19650-5, PLAN 28 step 4, phase 5 of modelling): open, for anyone; internal, for the project;
+     * sensitive, for those who need to know. '' (or none) is not assessed. The review before sharing names a sensitive dataset on
+     * every way out, and an internal one too on the ways to anyone (a published site).
+     */
+    const SENSITIVITIES = ['open', 'internal', 'sensitive'];
     /** Metadata of the dataset kinds (set by their importers), restored with the file on undo and version restore. */
     const KIND_META_KEYS = ['graph', 'plan', 'documents', 'images', 'model', 'models', 'field', 'facets', 'dcat', 'raster', 'layers', 'ids'];
     /** Kinds of datasets: what the file holds and which views apply (data/kinds says what each one is). */
@@ -687,6 +693,7 @@
       }
       if (patch.folder !== undefined) patch = Object.assign({}, patch, { folder: normalizeFolder(patch.folder) });
       if (patch.tags !== undefined) patch = Object.assign({}, patch, { tags: normalizeTags(patch.tags) });
+      if (patch.sensitivity !== undefined && patch.sensitivity !== '' && !SENSITIVITIES.includes(patch.sensitivity)) throw new Error('unknown sensitivity: ' + String(patch.sensitivity));
       for (const [k, v] of Object.entries(patch)) {
         if (!META_KEYS.includes(k) || k === 'id') continue;
         handle.meta[k] = v;
@@ -952,7 +959,7 @@
       contentMarker, notify, create, list, get, ensureOpen, query, count, columnStats, log, appendLog, writeColumns, refreshCounts, save, scheduleSave, flushSaves, hasPendingSaves,
       replaceBytes, rebuild, snapshot, listVersions, restoreVersion, deleteVersion, compareVersion, createFromQuery, copyInto, appendRows,
       createEmpty, appendImportRows, finishImport, abortImport,
-      shortNameFrom, uniqueShortName, validateShortName, ensureShortNames, bytesOf, version, normalizeFolder, normalizeTags, folderPaths, KINDS,
+      shortNameFrom, uniqueShortName, validateShortName, ensureShortNames, bytesOf, version, normalizeFolder, normalizeTags, folderPaths, KINDS, SENSITIVITIES,
       updateMeta, remove, trash, restore, moveToPlace, copyToPlace, adoptPlace, forgetPlace, storedBytes, exportBytes, exportBytesTransformed, allRows, columns, importBytes, duplicate, close, subscribe, quoteIdent: q, ensureIndex, dropIndexes, indexing, valueLabelsText,
     };
   });

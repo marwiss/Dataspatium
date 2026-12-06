@@ -491,13 +491,18 @@
         const desc = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '4', label: t('common.description') }));
         desc.value = ds.description || '';
         desc.addEventListener('change', async () => { await services.datasets.updateMeta(ds.id, { description: desc.value }); shell.log(t('datasets.saved'), 'ok'); });
+        // How sensitive it is (ISO 19650-5): the review before sharing names a sensitive dataset on every way out.
+        const sens = /** @type {any} */ (h('dm-select', { label: t('sensitivity.label'), help: t('sensitivity.help'), 'data-sensitivity': '' }));
+        sens.options = [{ value: '', label: t('sensitivity.none') }].concat(services.datasets.SENSITIVITIES.map((v) => ({ value: v, label: t('sensitivity.' + v) })));
+        sens.value = ds.sensitivity || '';
+        sens.addEventListener('change', async () => { await services.datasets.updateMeta(ds.id, { sensitivity: sens.value }); shell.log(t('datasets.saved'), 'ok'); });
         const kv = /** @type {any} */ (h('dm-kv'));
         kv.items = [
           { label: t('datasets.folder'), value: ds.folder || null },
           { label: t('datasets.tags'), value: (ds.tags || []).length ? h('span', null, ds.tags.map((tag) => h('span', { class: 'dm-chip dm-chip-static', text: tag }))) : null },
           { label: t('common.id'), value: h('code', { text: ds.id }) }, { label: t('common.size'), value: i18n.formatBytes(ds.byteSize || 0) },
         ];
-        replace(slots.right, desc, kv);
+        replace(slots.right, desc, sens, kv);
       }
 
       async function rename(ds) {

@@ -227,7 +227,7 @@
         const chosenDocs = own.filter((d) => docSet.on.has(d.id));
         if (!ids.length && !chosenDashes.length && !chosenDocs.length) { ui.toast.show(t('site.none'), { kind: 'warn' }); return; }
         const review = D.require('ui/share/review');
-        const reviewed = await review.review(ctx, ids);
+        const reviewed = await review.review(ctx, ids, { open: true });
         if (!reviewed) return;
         // Dashboards and documents draw from the datasets as they are, so those are decided on with the facts.
         const charts = D.require('viz/charts');

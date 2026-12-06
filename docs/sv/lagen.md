@@ -126,6 +126,10 @@ lägen utom Inhämta, men den ändras bara i Hantera. I Hantera öppnar ett klic
 arbetsytans sida. Datan lagras i webbläsarens databas på den här datorn och följer inte med till en annan dator eller
 en annan webbläsare, utom genom en säkerhetskopia, ett paket eller en portabel mapp.
 
+**Känslighet.** I inspektören kan en datamängd märkas efter hur känslig informationen är (ISO 19650-5): *Öppen*, *Intern* eller
+*Känslig*; från början är den *Inte bedömd*. Märkningen sparas i datamängdens fil, och granskningen före delning nämner en känslig
+datamängd på alla vägar ut och en intern också när den publiceras för vem som helst (se [dela.md](dela.md#granskning-före-delning)).
+
 **Platser utanför webbläsaren.** En datamängd kan också ligga i en mapp på datorn och läsas och sparas där den ligger. Tryck på
 mappknappen vid *Webbläsaren* (eller *Lägg till plats: mapp på datorn* i dess snabbmeny). I Edge och Chrome väljer du mappen
 själv; webbläsaren minns den men frågar efter en omladdning om appen får använda den igen: tryck då på nyckeln vid platsen

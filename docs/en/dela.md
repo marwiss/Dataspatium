@@ -102,6 +102,10 @@ never reads out the values, but the review names the tags by the file and then s
 raster's previews and thumbnails (see [raster.md](raster.md#export-and-share)), but not the files whose rows you have removed. The
 raster's attribution, the text from the files' Copyright tag, follows the choice for the column *kalla*.
 
+A dataset marked *Sensitive* in Manage (ISO 19650-5) is named first in the review on every way out, also when there is nothing else to
+choose, and the button is then called *Share anyway*; share it only with those who need the information. When something is
+published to anyone, those marked *Internal* are named too.
+
 Only the copy that is shared changes, and the dataset in the app stays as it is. If you change anything, neither the change log nor the recipe comes along, since they can hold the original values.
 Bundles are also cleaned of traces of removed values in the file itself.
 

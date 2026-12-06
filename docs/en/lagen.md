@@ -113,6 +113,11 @@ structure shows in every mode but Import, but it is changed in Manage only. In M
 *Browser* opens the workspace's page. The data is stored in the browser's database on this computer and does not follow
 you to another computer or another browser, except through a backup, a bundle or a portable folder.
 
+**Sensitivity.** In the inspector a dataset can be marked by how sensitive the information is (ISO 19650-5): *Open*, *Internal*
+or *Sensitive*; it starts as *Not assessed*. The mark is saved in the dataset's file, and the review before sharing names a
+sensitive dataset on every way out and an internal one too when it is published to anyone (see
+[dela.md](dela.md#review-before-sharing)).
+
 **Places beyond the browser.** A dataset can also lie in a folder on the computer and be read and saved where it lies. Press the
 folder button at *Browser* (or *Add a place: a folder on the computer* in its context menu). In Edge and Chrome you choose the
 folder yourself; the browser remembers it but asks after a reload whether the app may use it again: then press the key at the

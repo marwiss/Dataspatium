@@ -77,16 +77,37 @@
     }
 
     /**
+     * The datasets marked sensitive (ISO 19650-5; data/datasets SENSITIVITIES) among those on their way out, and with `open` (a way
+     * to anyone, as a published site) the internal ones too: [{id, name, level}].
+     * @param {any} ctx @param {string[]} ids @param {boolean} [open] @returns {Array<{id: string, name: string, level: string}>}
+     */
+    function marked(ctx, ids, open) {
+      const st = ctx.store && ctx.store.get ? ctx.store.get() : {};
+      const byId = new Map((st.datasets || []).concat(st.trash || []).map((d) => [d.id, d]));
+      return ids.map((id) => byId.get(id)).filter((d) => d && (d.sensitivity === 'sensitive' || (open && d.sensitivity === 'internal')))
+        .map((d) => ({ id: d.id, name: d.name, level: d.sensitivity }));
+    }
+    /** The block that names the marked datasets, first in the dialog. */
+    function markedBlock(list, open) {
+      return h('div', { class: 'dm-stack-xs', 'data-review-sensitive': String(list.length) },
+        h('h4', { text: t('review.sensitivity.title') }),
+        h('p', { class: 'dm-warn dm-small', text: t(open ? 'review.sensitivity.help.open' : 'review.sensitivity.help') }),
+        h('ul', { class: 'dm-stack-xs' }, list.map((d) => h('li', { 'data-review-sensitive-id': d.id, text: `${d.name}: ${t('sensitivity.' + d.level)}` }))));
+    }
+
+    /**
      * The dialog. Resolves with { transform, extras, findings } (transform may be empty) or null when the user cancelled.
-     * Nothing is shown when no dataset holds anything to decide on. With `options.include` (a bundle) the charts, dashboards,
-     * notebooks, templates and scripts that would follow are scanned too, and `extras` maps their paths to the choices.
-     * @param {any} ctx @param {string[]} ids @param {{include?: any}} [options]
+     * Nothing is shown when no dataset holds anything to decide on or is marked sensitive (`marked`). With `options.include` (a
+     * bundle) the charts, dashboards, notebooks, templates and scripts that would follow are scanned too, and `extras` maps their
+     * paths to the choices. With `options.open` the way out reaches anyone (a published site), and internal datasets are named too.
+     * @param {any} ctx @param {string[]} ids @param {{include?: any, open?: boolean}} [options]
      */
     async function review(ctx, ids, options = {}) {
       const found = await scan(ids);
       let others = [];
       if (options.include) { try { others = await shareScan.extras(ids, options.include); } catch (err) { D.log('review', 'extras failed', err); } }
-      if (!found.size && !others.length) return { transform: {}, extras: {}, findings: found };
+      const sensitive = marked(ctx, ids, options.open);
+      if (!found.size && !others.length && !sensitive.length) return { transform: {}, extras: {}, findings: found };
       const names = new Map(ctx.store.get().datasets.concat(ctx.store.get().trash || []).map((d) => [d.id, d.name]));
       /** @type {Map<string, string>} */
       const choices = new Map();
@@ -122,12 +143,13 @@
         }
       }
       const body = h('div', { class: 'dm-stack' },
-        h('p', { class: 'dm-help', text: t('review.help') }),
-        h('div', { class: 'dm-stack-sm' }, rows),
+        sensitive.length ? markedBlock(sensitive, options.open) : null,
+        rows.length ? h('p', { class: 'dm-help', text: t('review.help') }) : null,
+        rows.length ? h('div', { class: 'dm-stack-sm' }, rows) : null,
         h('p', { class: 'dm-help dm-small', text: t('review.note') }),
         h('p', { class: 'dm-help dm-small', text: t('review.note.log') }),
         h('p', { class: 'dm-help dm-small', text: t('review.note.extras') }));
-      const ok = await ctx.ui.dialog.open({ title: t('review.title'), help: 'dela#granskning-före-delning', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true }] });
+      const ok = await ctx.ui.dialog.open({ title: t('review.title'), help: 'dela#granskning-före-delning', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t(sensitive.length ? 'review.sensitivity.continue' : 'review.continue'), variant: 'primary', value: true, primary: true }] });
       if (ok !== true) return null;
       const transform = {};
       for (const [key, choice] of choices) {
@@ -153,17 +175,19 @@
 
     /**
      * Whether to go on when nothing can be changed in what leaves, as when a workspace is pushed to GitHub: a pseudonymised
-     * copy could not be fetched back. Shows what is there; nothing to show means yes.
-     * @param {any} ctx @param {string[]} ids @returns {Promise<boolean>}
+     * copy could not be fetched back. Shows what is there, and the datasets marked sensitive; nothing to show means yes.
+     * @param {any} ctx @param {string[]} ids @param {{open?: boolean}} [options] @returns {Promise<boolean>}
      */
-    async function warn(ctx, ids) {
+    async function warn(ctx, ids, options = {}) {
       const found = await scan(ids);
-      if (!found.size) return true;
+      const sensitive = marked(ctx, ids, options.open);
+      if (!found.size && !sensitive.length) return true;
       const names = new Map(ctx.store.get().datasets.concat(ctx.store.get().trash || []).map((d) => [d.id, d.name]));
       const body = h('div', { class: 'dm-stack' },
-        h('p', { text: t('review.warn.help') }),
-        h('ul', { class: 'dm-stack-xs' }, Array.from(found, ([id, list]) => h('li', { text: `${names.get(id) || id}: ${list.columns.map((f) => f.column).concat(list.parts.map(partLabel)).join(', ')}` }))));
-      const ok = await ctx.ui.dialog.open({ title: t('review.warn.title'), help: 'dela#granskning-före-delning', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t('review.continue'), variant: 'primary', value: true, primary: true }] });
+        sensitive.length ? markedBlock(sensitive, options.open) : null,
+        found.size ? h('p', { text: t('review.warn.help') }) : null,
+        found.size ? h('ul', { class: 'dm-stack-xs' }, Array.from(found, ([id, list]) => h('li', { text: `${names.get(id) || id}: ${list.columns.map((f) => f.column).concat(list.parts.map(partLabel)).join(', ')}` }))) : null);
+      const ok = await ctx.ui.dialog.open({ title: t('review.warn.title'), help: 'dela#granskning-före-delning', body, size: 'lg', actions: [{ label: t('common.cancel'), value: false }, { label: t(sensitive.length ? 'review.sensitivity.continue' : 'review.continue'), variant: 'primary', value: true, primary: true }] });
       return ok === true;
     }
 
@@ -296,6 +320,6 @@
       return other ? `${t('review.applied', { hash, drop })} ${t('review.applied.more', { n: other })}` : t('review.applied', { hash, drop });
     }
 
-    return { findings, scan, review, warn, material, changeSet, points, issue, summary, PHONE_NAME: shareScan.PHONE_NAME };
+    return { findings, scan, marked, review, warn, material, changeSet, points, issue, summary, PHONE_NAME: shareScan.PHONE_NAME };
   });
 })();

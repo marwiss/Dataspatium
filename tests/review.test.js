@@ -130,4 +130,48 @@
       await datasets.remove(other.id);
     }
   }, 60000);
+
+  test('review: a dataset marked sensitive is named on every way out and an internal one on the way to anyone, the mark is kept in the file, and cancelling stops the sharing', async (assert) => {
+    const t = D.require('ui/i18n').t;
+    const csv = 'ort;antal\nUmeå;3\nLuleå;4\n';
+    const made = [];
+    try {
+      for (const name of ['Känslig', 'Intern', 'Öppen']) made.push(await D.require('io/import').run(new File([csv], name + '.csv', { type: 'text/csv' }), {}, null, 'Känslighetsprov ' + name));
+      const [sens, inner, open] = made;
+      await datasets.updateMeta(sens.id, { sensitivity: 'sensitive' });
+      await datasets.updateMeta(inner.id, { sensitivity: 'internal' });
+      await datasets.updateMeta(open.id, { sensitivity: 'open' });
+      assert.equal((await datasets.get(sens.id)).sensitivity, 'sensitive', 'kept in the file\'s _meta');
+      let refused = false;
+      try { await datasets.updateMeta(open.id, { sensitivity: 'hemlig' }); } catch (_e) { refused = true; }
+      assert.ok(refused, 'an unknown level is refused');
+      const list = await Promise.all(made.map((d) => datasets.get(d.id)));
+      const ids = made.map((d) => d.id);
+      /** What the dialog was shown, and the answer it gives. */
+      const shown = []; let answer = true;
+      const ctx = { store: { get: () => ({ datasets: list }) }, ui: { dialog: { open: async (spec) => { shown.push({ title: spec.title, body: spec.body, label: spec.actions[1].label }); return answer; } } } };
+      assert.deepEqual(review.marked(ctx, ids).map((d) => d.id), [sens.id], 'the sensitive one on every way');
+      assert.deepEqual(review.marked(ctx, ids, true).map((d) => d.id), [sens.id, inner.id], 'and the internal one on the way to anyone');
+      const out = await review.review(ctx, ids);
+      assert.ok(out && Object.keys(out.transform).length === 0, 'nothing to change in the copies');
+      assert.equal(shown.length, 1, 'the dialog is shown though nothing holds personal data');
+      const block = shown[0].body.querySelector('[data-review-sensitive]');
+      assert.equal(block.getAttribute('data-review-sensitive'), '1');
+      assert.ok(block.querySelector(`[data-review-sensitive-id="${sens.id}"]`).textContent.includes(t('sensitivity.sensitive')), 'named with its level');
+      assert.equal(shown[0].label, t('review.sensitivity.continue'), 'Dela ändå');
+      await review.review(ctx, ids, { open: true });
+      assert.equal(shown[1].body.querySelector('[data-review-sensitive]').getAttribute('data-review-sensitive'), '2', 'the internal one too on the way to anyone');
+      shown.length = 0;
+      assert.ok(await review.review(ctx, [open.id, inner.id]), 'nothing to say about the open and internal ones on a way to the project');
+      assert.equal(shown.length, 0, 'and no dialog');
+      answer = false;
+      assert.equal(await review.review(ctx, [sens.id]), null, 'a cancel stops the sharing');
+      assert.equal(await review.warn(ctx, [sens.id]), false, 'also where nothing can be changed');
+      answer = true;
+      assert.equal(await review.warn(ctx, [sens.id]), true);
+      return 'ok';
+    } finally {
+      for (const d of made) await datasets.remove(d.id).catch(() => {});
+    }
+  }, 60000);
 })();

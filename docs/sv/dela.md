@@ -101,6 +101,10 @@ Appen läser aldrig ut värdena, men granskningen nämner taggarna vid filen och
 rastrets förhandsvisningar och miniatyrer (se [raster.md](raster.md#exportera-och-dela)), men inte filerna vars rader du har tagit
 bort. Rastrets kreditering, texten ur filernas Copyright-tagg, följer valet för kolumnen *kalla*.
 
+En datamängd som är märkt *Känslig* i Hantera (ISO 19650-5) nämns först i granskningen på alla vägar ut, också när inget annat
+finns att välja, och knappen heter då *Dela ändå*; dela den bara med den som behöver informationen. När något publiceras för vem som
+helst nämns också de som är märkta *Intern*.
+
 Bara kopian som delas ändras, och datamängden i appen är kvar som den är. Ändrar du något följer varken ändringsloggen eller receptet med, eftersom de kan innehålla de ursprungliga
 värdena. Paket rensas också från rester av borttagna värden i själva filen.
 
