@@ -306,6 +306,13 @@ den kontrollansvariges eget och ska läsas igenom, ändras och undertecknas.
   publicerade nyckel (Ed25519) och jämför det signerade med det appen skickade: kommentarens text, kontrollpunkten och nyckeln. Verifikatet
   får märket *Signerad och verifierad*, *Signaturen stämmer inte* eller, i en webbläsare utan Ed25519, *kan inte verifieras i den här
   webbläsaren*.
+- En server som ger sina nycklar som en JWK-uppsättning signerar i öppna standarder i stället: servern lägger varje verifikats
+  signatur som ett BCF-dokument (`<kommentarens guid>.jws`, en JWS med EdDSA) som ärendet refererar till. *Hämta status* hämtar den
+  med BCF API och prövar den mot serverns nycklar, mot kommentarens text och mot bilagornas SHA-256. När modellen skickas som ny
+  version med kontrollplanen gör appen först kontrollplanens eget ärende, med etiketten Kontrollplan och kontrollplanens GlobalId
+  som guid, och servern signerar versionen där; *Hämta status* prövar också versionernas signaturer. Signaturen står sedan i
+  modellens IFC vid verifikatets IfcApproval, så att de andra parterna kan pröva den med *Pröva signaturerna*, bara mot en server
+  de är inloggade på. En signatur som inte stämmer förs inte vidare.
 - En administratör kan göra ett nytt projekt med mallen *Kontrollplan PBL* under Administration, som ger projektet listorna för en
   kontrollplan.
 - När modellens version publiceras kan byggnadsnämndens beslut följa med: diarienummer och beslutsdag.

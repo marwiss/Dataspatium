@@ -314,6 +314,13 @@ help; the statement is the controlling official's own and is to be read through,
   published key (Ed25519) and compares what was signed with what the app sent: the comment's text, the control point and the key. The
   verification gets the badge *Signed and verified*, *The signature does not hold* or, in a browser without Ed25519, *cannot be
   verified in this browser*.
+- A server that gives its keys as a JWK set signs in open standards instead: the server puts each verification's signature as a
+  BCF document (`<the comment's guid>.jws`, a JWS with EdDSA) that the topic refers to. *Fetch status* fetches it with the BCF API
+  and checks it against the server's keys, the comment's text and the attachments' SHA-256. When the model is sent as a new version
+  with the control plan, the app first makes the control plan's own topic, with the label Kontrollplan and the control plan's
+  GlobalId as its guid, and the server signs the version there; *Fetch status* also checks the versions' signatures. The signature
+  then stands in the model's IFC at the verification's IfcApproval, so that the other parties can check it with *Check the
+  signatures*, only against a server they are signed in to. A signature that does not hold is not passed on.
 - An administrator can make a new project with the template *Kontrollplan PBL* under Administration, which gives the project the
   lists of a control plan.
 - When the model's version is published, the building committee's decision can go with it: case number and day of decision.

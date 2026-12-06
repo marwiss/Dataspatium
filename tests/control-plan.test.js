@@ -58,6 +58,7 @@
     let r;
     if (path === '/foundation/versions') return Promise.resolve(json({ versions: [{ api_id: 'foundation', version_id: '1.0' }, { api_id: 'bcf', version_id: '3.0' }] }));
     if (world.kpl) { const answer = kplAnswer(path, method, req, body); if (answer) return answer; }
+    if (world.jws) { const answer = jwsAnswer(path, method, req); if (answer) return answer; }
     if (path === '/foundation/1.0/auth') return Promise.resolve(json({ oauth2_auth_url: BASE + '/foundation/oauth2/auth', oauth2_token_url: BASE + '/foundation/oauth2/token', oauth2_pkce_required: true }));
     if (path === '/foundation/oauth2/token') { world.tokens++; return Promise.resolve(json({ access_token: 'a' + world.tokens, refresh_token: 'r' + world.tokens, expires_in: 3600 })); }
     if (path === '/foundation/1.0/current-user') return Promise.resolve(json({ id: 'ka', name: 'KA' }));
@@ -134,6 +135,31 @@
     if ((r = /^\/documents\/1\.0\/documents\/([^/]+)\/versions\/(\d+)\/publication$/.exec(path)) && method === 'POST') {
       k.published.push(body);
       return ok(Object.assign({ published_at: '2026-12-01T11:00:00Z', published_by: 'ka', file_name: 'modell.ifczip', sha256: 'ab' }, body));
+    }
+    return null;
+  }
+  /**
+   * A server that signs as JWS (F266 d, SA-364): its keys as a JWK set on `jwks_url` among the containers' capabilities, the project's
+   * documents kept with their bytes, and `world.jws.sign` making the signature documents as the server does when a comment or a
+   * version comes in (the test calls it where the server would).
+   */
+  function jwsAnswer(path, method, req) {
+    const k = world.jws;
+    const ok = (data, extra = {}) => Promise.resolve(Object.assign({ kind: 'text', data: JSON.stringify(data) }, extra));
+    const p = `/bcf/3.0/projects/${PROJECT}`;
+    let r;
+    if (path === '/.well-known/dataregium') return ok({ server: 'Dataregium', extensions: { containers: { enabled: true, parts: ['containers'], list_url: '/documents/1.0/projects/{project_id}/containers', signing_key_url: '/documents/1.0/signing-key', jwks_url: '/documents/1.0/jwks' } } });
+    if (path === '/documents/1.0/jwks') return ok({ keys: k.keys });
+    if (path === `${p}/documents` && method === 'GET') return ok(world.documents);
+    if (path === `${p}/documents` && method === 'POST') {
+      const doc = { guid: uuid(950 + world.documents.length), filename: /filename="([^"]+)"/.exec(String((req.headers || {})['Content-Disposition'] || ''))?.[1] || 'document' };
+      world.documents.push(doc);
+      k.bytes.set(doc.guid, new Uint8Array(req.body instanceof ArrayBuffer ? req.body : new ArrayBuffer(0)));
+      return ok(doc);
+    }
+    if ((r = /^\/bcf\/3\.0\/projects\/[^/]+\/documents\/([^/]+)$/.exec(path))) {
+      const bytes = k.bytes.get(r[1]);
+      return Promise.resolve(bytes ? { kind: 'binary', data: bytes.slice().buffer } : { kind: 'text', data: '{"message":"Not Found"}', status: 404 });
     }
     return null;
   }
@@ -1110,6 +1136,98 @@
     for (const bad of ['http://cde.example.se/bcf/3.0/projects/p1/documents/d1', 'https://elsewhere.example/bcf/3.0/projects/p1/documents/d1', 'https://cde.example.se/other', 'javascript:alert(1)']) {
       assert.equal(await plan.serverOf(bad), null, bad);
     }
+    return 'ok';
+  }, 60000);
+
+  test('control plan (F266 d): the server\'s signatures as JWS in BCF documents, checked here against its JWK set; the plan\'s own topic for the versions, and the signature named in the model\'s IFC for the other parties', async (assert) => {
+    const plan = D.require('data/control-plan');
+    const opencde = await D.ensure(['families'], () => D.require('api/families/opencde'));
+    const cp = await D.ensure(['export'], () => D.require('io/exporters/control-plan-ifc'));
+    let pair = null;
+    try { pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']); } catch (_e) { pair = null; }
+    if (!pair) return 'skipped: this browser has no Ed25519 in WebCrypto';
+    const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+    const kid = 'k-2026';
+    const text = (s) => b64url(new TextEncoder().encode(s));
+    const sha = async (bytes) => hexOf(await crypto.subtle.digest('SHA-256', bytes));
+    world.topics = []; world.comments = new Map(); world.references = []; world.documents = [];
+    world.jws = { keys: [{ kty: 'OKP', crv: 'Ed25519', x: jwk.x, kid, use: 'sig', alg: 'EdDSA' }], bytes: new Map() };
+    /** The server: a JWS document named `name`, referred to from the topic. */
+    const signAs = async (topicGuid, name, payload) => {
+      const input = text(jcs({ alg: 'EdDSA', cty: 'application/json', kid, typ: 'JOSE' })) + '.' + text(jcs(payload));
+      const jws = input + '.' + b64url(await crypto.subtle.sign({ name: 'Ed25519' }, pair.privateKey, new TextEncoder().encode(input)));
+      const doc = { guid: uuid(980 + world.documents.length), filename: name };
+      world.documents.push(doc); world.jws.bytes.set(doc.guid, new TextEncoder().encode(jws));
+      world.references.push({ topic: topicGuid, document_guid: doc.guid, description: 'Serverns signatur (JWS)' });
+      return doc;
+    };
+    const make = async (name) => { const x = await D.require('io/import').run(fixtures.ifcFile({ walls: 1 }), { format: 'model' }, null, name); created.push(x.id); return x; };
+    realRequest = http.request; http.request = spyRequest;
+    try {
+      await opencde.capabilities(connector, { force: true });
+      assert.equal((await opencde.jwks(connector)).keys[0].kid, kid, 'the key set from jwks_url');
+      const m = await make('Signerad plan');
+      const p = await plan.add(m.id, { title: 'Fuktmätning', method: 'measure', who: 'TE' });
+      await plan.addVerification(m.id, p.guid, { result: 'pass', value: '12', unit: '%', who: 'TE', date: '2026-12-06', files: [{ name: 'matning.pdf', type: 'application/pdf', bytes: new Uint8Array([1, 2, 3]) }] });
+      const sent = await plan.send(connector, PROJECT, m.id);
+      assert.deepEqual([sent.created, sent.comments], [1, 1]);
+      const topic = world.topics[0];
+      const comment = world.comments.get(topic.guid)[0];
+      // As the server does when the comment comes in on a topic labelled Kontrollplan.
+      const attached = world.references.filter((x) => x.topic === topic.guid).map((x) => x.document_guid).sort();
+      const documents = [];
+      for (const g of attached) documents.push({ guid: g, sha256: await sha(world.jws.bytes.get(g)) });
+      const payload = { v: 1, kind: 'control_plan_verification', server: BASE, project_id: PROJECT, signed_at: '2026-12-06T10:00:00Z', topic_guid: topic.guid, comment_guid: comment.guid, author: 'KA', author_id: 'ka', date: '2026-12-06T09:59:00Z', comment_sha256: await sha(new TextEncoder().encode(comment.comment)), viewpoint_guid: null, documents, topic_status: topic.topic_status || 'Ny kommentar', labels: topic.labels || [] };
+      const sigDoc = await signAs(topic.guid, `${comment.guid}.jws`, payload);
+      const pulled = await plan.pull(connector, PROJECT, m.id);
+      assert.equal(pulled.verified, 1, JSON.stringify(pulled));
+      const v = (await plan.list(m.id))[0].verifications[0];
+      assert.deepEqual([v.server.jws.state, v.server.jws.kid, v.server.jws.document, v.server.jws.author], ['valid', kid, sigDoc.guid, 'KA'], JSON.stringify(v.server.jws));
+      // A signature over another text of the comment, or other bytes of the attachment, does not hold.
+      world.references = world.references.filter((x) => x.document_guid !== sigDoc.guid);
+      await signAs(topic.guid, `${comment.guid}.jws`, Object.assign({}, payload, { documents: documents.map((x) => ({ guid: x.guid, sha256: 'f'.repeat(64) })) }));
+      assert.equal((await plan.pull(connector, PROJECT, m.id)).failed, 1, 'other bytes of the attachment');
+      assert.equal((await plan.list(m.id))[0].verifications[0].server.jws.reason, 'documents');
+      world.references = world.references.filter((x) => !/\.jws$/.test((world.documents.find((d) => d.guid === x.document_guid) || {}).filename || ''));
+      await signAs(topic.guid, `${comment.guid}.jws`, Object.assign({}, payload, { comment_sha256: 'e'.repeat(64) }));
+      await plan.pull(connector, PROJECT, m.id);
+      assert.equal((await plan.list(m.id))[0].verifications[0].server.jws.reason, 'comment_sha256', 'another text of the comment');
+      world.references = world.references.filter((x) => !/\.jws$/.test((world.documents.find((d) => d.guid === x.document_guid) || {}).filename || ''));
+      world.references.push({ topic: topic.guid, document_guid: sigDoc.guid, description: 'Serverns signatur (JWS)' });
+      assert.equal((await plan.pull(connector, PROJECT, m.id)).verified, 1, 'the right one again');
+      // The plan's own topic (F268 a): its guid the IfcWorkPlan's GlobalId as a UUID, labelled Kontrollplan, made once.
+      const ifc = new TextDecoder('latin1').decode(new Uint8Array(await (await cp.toIfc(m.id)).arrayBuffer()));
+      const planGid = /=IFCWORKPLAN\('([0-9A-Za-z_$]{22})',[^;]*?'ControlPlan'/.exec(ifc)[1];
+      const planGuid = D.require('data/ifc-step').uuidOf(planGid);
+      const made = await plan.planTopic(connector, PROJECT, m.id, planGid);
+      assert.deepEqual([made.guid, made.created], [planGuid, true]);
+      const pt = world.topics.find((x) => x.guid === planGuid);
+      assert.ok(pt && pt.labels.includes('Kontrollplan') && pt.title === t('controlplan.bcf.plan', { name: 'Signerad plan' }), JSON.stringify(pt));
+      assert.equal((await plan.planTopic(connector, PROJECT, m.id, planGid)).created, false, 'made once');
+      // As the server does when the version comes: its signature from the plan's topic, read here.
+      await signAs(planGuid, 'doc-1-v2.jws', { v: 1, kind: 'container_version', server: BASE, project_id: PROJECT, signed_at: '2026-12-06T11:00:00Z', document_id: 'doc-1', version_index: 2, file_sha256: 'a'.repeat(64), state: 'shared', previous: null });
+      await signAs(planGuid, 'doc-1-v3.jws', { v: 1, kind: 'control_plan_verification', server: BASE, project_id: PROJECT, signed_at: '2026-12-06T11:00:00Z' });
+      const withVersions = await plan.pull(connector, PROJECT, m.id);
+      assert.deepEqual([withVersions.versions, withVersions.versionsValid], [2, 1], 'a version\'s signature holds, a verifikat\'s under a version\'s name does not');
+      const sigs = await plan.signatures(m.id);
+      assert.deepEqual(sigs.versions.map((x) => [x.versionIndex, x.state, x.reason || '']), [[2, 'valid', ''], [3, 'invalid', 'kind']]);
+      // In the model's IFC: the signature on the verifikat's IfcApproval, and read into another party's model.
+      const where = opencde.bcfDocumentUrl(connector, PROJECT, sigDoc.guid);
+      const out = new TextDecoder('latin1').decode(new Uint8Array(await (await cp.toIfc(m.id)).arrayBuffer()));
+      assert.ok(out.includes(`=IFCDOCUMENTREFERENCE('${where}','${sigDoc.guid}','${comment.guid}.jws','JWS EdDSA kid=${kid}',$);`), 'the signature named in the IFC');
+      const other = await make('Annan part');
+      await cp.fromIfc(other.id, new TextEncoder().encode(out));
+      const w = (await plan.list(other.id))[0].verifications[0];
+      assert.deepEqual([w.files.length + w.remote.length, w.server.jws.location, w.server.jws.state], [1, where, ''], 'the signature is not an attachment, and is not checked yet');
+      const asked = [];
+      const checked = await plan.checkSignatures(other.id, { download: async (s) => { asked.push(s.location); return world.jws.bytes.get(s.document); }, keys: async () => ({ keys: world.jws.keys }) });
+      assert.deepEqual([checked, asked], [{ verified: 1, failed: 0, unsupported: 0, unreachable: 0 }, [where]]);
+      assert.equal((await plan.list(other.id))[0].verifications[0].server.jws.state, 'valid');
+      const wrong = await plan.checkSignatures(other.id, { download: async () => world.jws.bytes.get(world.documents.find((d) => d.filename === 'doc-1-v2.jws').guid), keys: async () => ({ keys: world.jws.keys }) });
+      assert.equal(wrong.failed, 1, 'a version\'s signature in its place does not hold');
+      const again = new TextDecoder('latin1').decode(new Uint8Array(await (await cp.toIfc(other.id)).arrayBuffer()));
+      assert.ok(!again.includes('JWS EdDSA kid='), 'a signature that failed its check is not named on');
+    } finally { http.request = realRequest; world.jws = null; await opencde.capabilities(connector, { force: true }).catch(() => {}); }
     return 'ok';
   }, 60000);
 

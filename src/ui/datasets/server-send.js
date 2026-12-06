@@ -150,6 +150,7 @@
         if (ok !== true) return;
         const file = await cdeSend.fileOf(ctx, d, choice.value());
         if (!file) return;
+        planNote(await cdeSend.planTopicFor(connector, at.project, d, file));
         const body = { title: String(title.value || '').trim() || d.name, path: String(path.value || '').trim() || '/' };
         const f = fields.value();
         if (Object.keys(f).length) body.fields = f;
@@ -160,6 +161,9 @@
         await follow(opencde, connector, at, d, { documentId: String(cont.document_id || version.document_id || ''), versionIndex: Number(version.version_index) || 1 });
         toast(t('cde.container.new.done', { name: cont.information_id || body.title, server: connector.name }));
       }
+
+      /** What making the plan's own topic said, when it went wrong: the version goes unsigned (F268 a). @param {any} r */
+      function planNote(r) { if (r && r.error) toast(t('controlplan.signature.notopic', { reason: r.error }), 'info'); }
 
       /** Without containers: the Documents API's own page asks for the project and the title. */
       async function sendDocument(opencde, cdeSend, connector, at, d) {
@@ -872,6 +876,7 @@
         try {
           const file = await cdeSend.fileOf(ctx, d, choice.value());
           if (!file) return;
+          planNote(await cdeSend.planTopicFor(connector, at.project, d, file));
           const base = d.source && d.source.cde && d.source.cde.documentId === at.doc ? d.source.cde.versionIndex : undefined;
           const words = String(message.value || '').trim();
           const version = info.container

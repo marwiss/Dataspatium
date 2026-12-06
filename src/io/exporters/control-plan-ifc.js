@@ -255,6 +255,12 @@
             const doc = add(`IFCDOCUMENTINFORMATION(${str(f.guid)},${str(f.name || 'bilaga')},$,$,$,$,$,$,$,$,$,$,${opt(f.type, 120)},$,$,$,$)`);
             add(`IFCEXTERNALREFERENCERELATIONSHIP($,$,#${add(`IFCDOCUMENTREFERENCE(${opt(f.location, 2000)},${str(f.guid)},$,${hash ? str('SHA-256 ' + hash) : '$'},#${doc})`)},(#${approval}))`);
           }
+          // The server's signature of the verifikat (F266 d, SA-364): its BCF document's address, the document's guid, its name and
+          // `JWS EdDSA kid=<key>`, so that the other parties can fetch it and check it. One that failed its check is not named.
+          const sig = v.server && v.server.jws;
+          if (sig && sig.location && sig.document && sig.state !== 'invalid') {
+            add(`IFCEXTERNALREFERENCERELATIONSHIP($,$,#${add(`IFCDOCUMENTREFERENCE(${opt(sig.location, 2000)},${str(sig.document)},${opt(sig.name, 120)},${str('JWS EdDSA kid=' + String(sig.kid || ''))},$)`)},(#${approval}))`);
+          }
           approvals++;
         }
       });
@@ -303,6 +309,12 @@
      * points} with each point's verifications and their attachments (guid, name, type and SHA-256; no bytes). @param {any} facts
      * @returns {{info: any, points: any[]}}
      */
+    /** The server's signature an IfcApproval names (F266 d): `JWS EdDSA kid=<key>` in the document reference's description. */
+    const JWS = /^JWS EdDSA kid=/;
+    function signatureOf(files) {
+      const f = (files || []).find((x) => JWS.test(x.description) && x.location);
+      return f ? { location: f.location, document: f.identification, name: f.name, kid: f.description.slice(14) } : null;
+    }
     function fromFacts(facts) {
       const status = invert(STATUS_IFC); const result = invert(RESULT_IFC);
       const roleKey = (r) => (r ? Object.keys(ROLE_IFC).find((k) => ROLE_IFC[k][0] === r.role && (r.role !== 'USERDEFINED' || ROLE_IFC[k][1] === r.userDefined)) || '' : '');
@@ -350,7 +362,8 @@
           elements: x.elements.slice(),
           verifications: x.approvals.filter((a) => a.identifier).map((a) => ({ guid: a.identifier, result: result[a.status] || 'pass', value: a.metric ? a.metric.value : '', unit: a.metric ? a.metric.unit : '',
             method: a.qualifier, note: a.description, who: whoOf(a.giver), date: String(a.time || '').slice(0, 10),
-            files: a.files.map((f) => ({ guid: f.identification, name: f.info ? f.info.name : '', type: f.info ? f.info.format : '', sha256: /^SHA-256 [0-9a-f]{64}$/.test(f.description) ? f.description.slice(8) : '', location: f.location || '' })) })),
+            files: a.files.filter((f) => !JWS.test(f.description)).map((f) => ({ guid: f.identification, name: f.info ? f.info.name : '', type: f.info ? f.info.format : '', sha256: /^SHA-256 [0-9a-f]{64}$/.test(f.description) ? f.description.slice(8) : '', location: f.location || '' })),
+            signature: signatureOf(a.files) })),
         };
       });
       return { info: { project, organisation, risk }, points };

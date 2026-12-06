@@ -591,16 +591,26 @@
         await ready();
         const r = await plan.pull(s.connector, s.projectId, ds.id);
         s.done = t('controlplan.pulled', { changed: i18n.formatNumber(r.changed), missing: i18n.formatNumber(r.missing) })
-          + (r.verified || r.failed || r.unsupported ? ' ' + t('controlplan.pulled.signatures', { valid: i18n.formatNumber(r.verified), failed: i18n.formatNumber(r.failed), unsupported: i18n.formatNumber(r.unsupported) }) : '');
+          + (r.verified || r.failed || r.unsupported ? ' ' + t('controlplan.pulled.signatures', { valid: i18n.formatNumber(r.verified), failed: i18n.formatNumber(r.failed), unsupported: i18n.formatNumber(r.unsupported) }) : '')
+          + (r.versions ? ' ' + t('controlplan.pulled.versions', { n: i18n.formatNumber(r.versions), valid: i18n.formatNumber(r.versionsValid || 0) }) : '');
+        shell.log(s.done, 'ok');
+      });
+      /** *Pröva signaturerna*: the server's signatures a model named for its verifikat, fetched and checked (F266 d). */
+      const checkSignatures = () => work('checksigs', async () => {
+        const r = await plan.checkSignatures(ds.id);
+        s.done = t('controlplan.signature.checked', { valid: i18n.formatNumber(r.verified), failed: i18n.formatNumber(r.failed), unsupported: i18n.formatNumber(r.unsupported), unreachable: i18n.formatNumber(r.unreachable) });
         shell.log(s.done, 'ok');
       });
 
       function verifLine(v) {
         const parts = [v.value ? `${v.value} ${v.unit}`.trim() : '', v.who, v.date, v.files.length ? t('controlplan.files.n', { n: i18n.formatNumber(v.files.length) }) : ''].filter(Boolean).join(' · ');
-        const sig = v.server && v.server.signature ? ((v.server.verified && v.server.verified.state) || 'signed') : (v.server && v.server.signError ? 'unsigned' : '');
+        // The server's signature as JWS (F266 d) first, then /kpl/1.0's.
+        const jws = v.server && v.server.jws;
+        const sig = jws ? jws.state || 'signed' : v.server && v.server.signature ? ((v.server.verified && v.server.verified.state) || 'signed') : (v.server && v.server.signError ? 'unsigned' : '');
+        const by = jws ? (jws.author ? { who: jws.author, at: jws.signedAt || '' } : null) : v.server && v.server.verified && v.server.verified.user ? { who: v.server.verified.user, at: v.server.verified.signedAt || '' } : null;
         const SIG = { valid: 'ok', invalid: 'error', 'unknown-key': 'warn', unsupported: 'warn', signed: 'accent', unsigned: 'warn' };
         return h('li', { class: 'dm-row-wrap dm-xs', 'data-control-verif': v.guid }, h('dm-badge', { kind: v.result === 'fail' ? 'error' : 'ok', text: t('controlplan.result.' + v.result) }),
-          sig ? h('dm-badge', { kind: SIG[sig], 'data-control-signature': sig, text: t('controlplan.signature.' + sig), title: v.server.verified && v.server.verified.user ? t('controlplan.signature.by', { who: v.server.verified.user, at: v.server.verified.signedAt || '' }) : null }) : null,
+          sig ? h('dm-badge', { kind: SIG[sig] || 'warn', 'data-control-signature': sig, 'data-control-jws': jws ? '' : null, text: t('controlplan.signature.' + sig), title: by ? t('controlplan.signature.by', by) : null }) : null,
           h('span', { class: 'dm-help', text: [parts, v.note].filter(Boolean).join(' – ') }));
       }
       function pointRow(p) {
@@ -688,6 +698,7 @@
             ui.button({ label: t('controlplan.new.notice'), icon: 'file-output', size: 'sm', variant: 'ghost', title: t('controlplan.new.notice.hint'), 'data-control-add': 'notice', onClick: () => addRow('notice') }),
             ui.button({ label: t('controlplan.new.visit'), icon: 'map-pin', size: 'sm', variant: 'ghost', title: t('controlplan.new.visit.hint'), 'data-control-add': 'visit', onClick: () => addRow('visit') }),
             ui.button({ label: t('controlplan.fromifc'), icon: 'box', size: 'sm', variant: 'ghost', loading: s.busy === 'fromifc', title: t('controlplan.fromifc.hint'), 'data-control-fromifc': '', onClick: fromModel }),
+            points.some((p) => p.verifications.some((v) => v.server && v.server.jws && !v.server.connectorId)) ? ui.button({ label: t('controlplan.signature.check'), icon: 'circle-check', size: 'sm', variant: 'ghost', loading: s.busy === 'checksigs', title: t('controlplan.signature.check.hint'), 'data-control-checksigs': '', onClick: checkSignatures }) : null,
             points.some((p) => p.verifications.some((v) => (v.remote || []).length)) ? ui.button({ label: t('controlplan.files.fetch'), icon: 'download', size: 'sm', variant: 'ghost', loading: s.busy === 'fetchfiles', title: t('controlplan.files.fetch.hint'), 'data-control-fetchfiles': '', onClick: fetchFiles }) : null,
             ds.source && ds.source.cde && ds.source.cde.documentId ? ui.button({ label: t('controlplan.sendmodel'), icon: 'upload', size: 'sm', variant: 'ghost', loading: s.busy === 'sendmodel', disabled: !points.length, title: t('controlplan.sendmodel.hint'), 'data-control-sendmodel': '', onClick: sendWithModel }) : null,
             ui.button({ label: t('controlplan.bcf'), icon: 'download', size: 'sm', variant: 'ghost', loading: s.busy === 'bcf', disabled: !points.length, title: t('controlplan.bcf.hint'), 'data-control-bcf': '', onClick: download }),

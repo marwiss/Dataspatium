@@ -380,8 +380,11 @@
           const result = RESULTS.includes(v.result) ? v.result : 'pass';
           const date = /^\d{4}-\d{2}-\d{2}$/.test(v.date || '') ? v.date : now.slice(0, 10);
           const row = [result, clip(v.value, 255), clip(v.unit, 40), clip(v.method, 255), clip(v.note), clip(v.who, 255), date];
-          if (verifs.has(v.guid)) await handle.engine.run(`update ${VERIF} set result = ?, value = ?, unit = ?, method = ?, note = ?, who = ?, date = ? where guid = ?`, row.concat([v.guid]));
-          else await handle.engine.run(`insert into ${VERIF} (guid, point, ts, result, value, unit, method, note, who, date, server) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null)`, [v.guid, guid, now].concat(row));
+          // A verifikat whose IfcApproval names the server's signature (F266 d) keeps it, to be checked here (checkSignatures), unless
+          // it has a server of its own already.
+          const signed = v.signature && v.signature.location ? JSON.stringify({ jws: { location: clip(v.signature.location, 2000), document: clip(v.signature.document, 64), name: clip(v.signature.name, 120), kid: clip(v.signature.kid, 120), state: '' } }) : null;
+          if (verifs.has(v.guid)) await handle.engine.run(`update ${VERIF} set result = ?, value = ?, unit = ?, method = ?, note = ?, who = ?, date = ?, server = coalesce(server, ?) where guid = ?`, row.concat([signed, v.guid]));
+          else await handle.engine.run(`insert into ${VERIF} (guid, point, ts, result, value, unit, method, note, who, date, server) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [v.guid, guid, now].concat(row, [signed]));
           out.verifications++;
           for (const file of v.files || []) {
             if (!file || !file.guid || files.has(file.guid)) continue;
@@ -735,11 +738,14 @@
       const opencde = await D.ensure(['families'], () => D.require('api/families/opencde'));
       const topics = new Map((await opencde.allTopics(connector, projectId)).map((tp) => [tp.guid, tp]));
       const out = { changed: 0, missing: 0, verified: 0, failed: 0, unsupported: 0 };
+      // The server's signatures as JWS in BCF documents (F266 d) where the server gives its keys as a JWK set; else /kpl/1.0's.
+      const byJws = await pullJws(connector, projectId, id);
+      if (byJws) { out.verified += byJws.verified; out.failed += byJws.failed; out.unsupported += byJws.unsupported; out.versions = byJws.versions; out.versionsValid = byJws.versionsValid; }
       const rows = await list(id);
       // The signatures of the verifications sent here, checked against the server's published keys (KPL-6).
       const kpl = D.require('api/families/kpl');
       const signed = rows.flatMap((p) => p.verifications).filter((v) => v.server && v.server.projectId === projectId && v.server.connectorId === connector.id && v.server.guid && v.server.topicGuid);
-      if (signed.length && (await kpl.extension(connector))) {
+      if (!byJws && signed.length && (await kpl.extension(connector))) {
         const keyList = await kpl.keys(connector);
         for (const v of signed) {
           const sig = v.server.signature || (await kpl.signature(connector, projectId, v.server.topicGuid, v.server.guid));
@@ -815,7 +821,168 @@
       return out;
     }
 
-    return { fetchFiles, serverOf, setFileLocation, WASTE_CODES, WASTE_TOLERANCE, fromWaste, TABLE, VERIF, FILES, INFO, KINDS, STATUSES, RANK, PROPERTIES, METHODS, ROLES, DOCUMENTS, RESULTS, NEW_WORDING, LABEL, TYPES, has, list, get, add, addDeviation, addVerification, setRequirement, setStatus, remove,
+
+    // ---- the server's signatures in open standards (F266 d, KPL-18) --------------------------------------------------------
+    /** The signature documents' kinds, as the agreed payload names them (SA-364). */
+    const JWS_KIND = { verification: 'control_plan_verification', version: 'container_version' };
+    const sha256Hex = async (bytes) => hex(await crypto.subtle.digest('SHA-256', bytes));
+    /** The project of a BCF document's address (…/projects/<id>/documents/<guid>). @param {string} location */
+    function placeOf(location) {
+      const m = /\/projects\/([^/]+)\/documents\/([^/]+)$/.exec(String(location || '').split('?')[0]);
+      return m ? { projectId: decodeURIComponent(m[1]), document: decodeURIComponent(m[2]) } : null;
+    }
+    /** Where the plan's signatures are kept: per server and project. @param {string} id */
+    async function signatures(id) {
+      const handle = await open(id);
+      const r = await handle.engine.exec(`select value from ${INFO} where key = 'signatures'`);
+      const v = r[0] ? json(r[0].values[0][0]) : null;
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    }
+    async function setSignatures(id, value) {
+      const handle = await open(id);
+      await handle.engine.run(`insert or replace into ${INFO} (key, value) values ('signatures', ?)`, [JSON.stringify(value)]);
+      datasets.scheduleSave(id);
+    }
+    /**
+     * The plan's own topic on a server (F268 a, SA-364): its guid is the plan's IfcWorkPlan GlobalId made a UUID, and it carries the
+     * label Kontrollplan, so that the server signs each version of the model whose file has that IfcWorkPlan and puts the signature
+     * there as a document. Made when the server has none; an error the person can act on when the project's labels have no
+     * Kontrollplan. @param {any} connector @param {string} projectId @param {string} id the model dataset @param {string} planGlobalId
+     * @returns {Promise<{guid: string, created: boolean}>}
+     */
+    async function planTopic(connector, projectId, id, planGlobalId) {
+      const opencde = await D.ensure(['families'], () => D.require('api/families/opencde'));
+      const guid = D.require('data/ifc-step').uuidOf(planGlobalId);
+      if (!guid) throw new Error(tt('controlplan.err.planguid'));
+      const there = await opencde.oneTopic(connector, projectId, guid);
+      let created = false;
+      if (!there) {
+        const ext = await opencde.extensions(connector, projectId).catch(() => null);
+        const labels = words(ext && ext.topic_label);
+        if (labels && !labels.includes(LABEL)) throw new Error(tt('controlplan.err.nolabel', { label: LABEL }));
+        const pr = (await info(id)).project;
+        const meta = await datasets.get(id).catch(() => null);
+        const body = { guid, title: clip(tt('controlplan.bcf.plan', { name: pr.property || (meta ? meta.name : '') }), 255), labels: [LABEL] };
+        const types = words(ext && ext.topic_type);
+        if (types) { const hit = types.find((x) => /kontrollplan|control.?plan/i.test(x)); if (hit) body.topic_type = hit; }
+        await opencde.createTopic(connector, projectId, body);
+        created = true;
+      }
+      const all = await signatures(id);
+      all.plan = { connectorId: connector.id, projectId, guid };
+      await setSignatures(id, all);
+      return { guid, created };
+    }
+    /** The signature documents a topic refers to, by their file names. @returns {Promise<Map<string, string>>} name (lower case) to guid */
+    async function jwsDocuments(opencde, connector, projectId, topicGuid, names) {
+      const refs = await opencde.documentReferences(connector, projectId, topicGuid).catch((err) => { if (err && err.status === 404) return []; throw err; });
+      const out = new Map();
+      for (const r of refs) {
+        const guid = r && r.document_guid;
+        const name = guid ? names.get(String(guid).toLowerCase()) : '';
+        if (name && /\.jws$/i.test(name)) out.set(name.toLowerCase(), guid);
+      }
+      return out;
+    }
+    /**
+     * The server's signatures as JWS (F266 d): each verifikat sent here, from the document `<comment guid>.jws` its topic refers to,
+     * checked against the server's JWK set and against what was sent (the comment, its SHA-256, the topic, the project and the
+     * attachments' SHA-256); and each version of the model, from the documents `<document>-v<n>.jws` the plan's topic refers to.
+     * The results are kept with the verifications and the plan; the model's IFC then names each signature (control-plan-ifc).
+     * @param {any} connector @param {string} projectId @param {string} id
+     * @returns {Promise<{verified: number, failed: number, unsupported: number, missing: number, versions: number}|null>} null without a JWK set
+     */
+    async function pullJws(connector, projectId, id) {
+      const opencde = await D.ensure(['families'], () => D.require('api/families/opencde'));
+      const jws = D.require('api/jws');
+      const keys = await opencde.jwks(connector).catch(() => null);
+      if (!keys) return null;
+      const out = { verified: 0, failed: 0, unsupported: 0, missing: 0, versions: 0, versionsValid: 0 };
+      const names = new Map((await opencde.bcfDocuments(connector, projectId).catch(() => [])).map((d) => [String(d.guid).toLowerCase(), String(d.filename || d.file_name || '')]));
+      const count = (state) => { if (state === 'valid') out.verified++; else if (state === 'unsupported') out.unsupported++; else out.failed++; };
+      const rows = await list(id);
+      const sent = rows.flatMap((p) => p.verifications).filter((v) => v.server && v.server.projectId === projectId && v.server.connectorId === connector.id && v.server.guid && v.server.topicGuid);
+      const byTopic = new Map();
+      for (const v of sent) {
+        if (!byTopic.has(v.server.topicGuid)) byTopic.set(v.server.topicGuid, await jwsDocuments(opencde, connector, projectId, v.server.topicGuid, names));
+        const doc = byTopic.get(v.server.topicGuid).get(jws.names.verification(v.server.guid));
+        if (!doc) { out.missing++; continue; }
+        const text = await opencde.bcfDocument(connector, projectId, doc);
+        // The attachments sent with the verifikat: their documents with the SHA-256 of what went.
+        const documents = [];
+        for (const f of v.files) { const at = placeOf(f.location); if (at && f.bytes) documents.push({ guid: at.document, sha256: await sha256Hex(f.bytes) }); }
+        const r = await jws.verify(text, keys, { kind: JWS_KIND.verification, server: connector.baseUrl, fields: { project_id: projectId, topic_guid: v.server.topicGuid, comment_guid: v.server.guid, comment_sha256: v.server.commentSha256 || undefined } });
+        let state = r.state, reason = r.reason || '';
+        if (state === 'valid') {
+          const listed = new Map((Array.isArray(r.payload.documents) ? r.payload.documents : []).map((x) => [String(x && x.guid).toLowerCase(), x && x.sha256]));
+          const off = documents.find((x) => listed.get(String(x.guid).toLowerCase()) !== x.sha256);
+          if (off) { state = 'invalid'; reason = 'documents'; }
+        }
+        count(state);
+        const p = r.payload || {};
+        await setVerifServer(id, v.guid, Object.assign({}, v.server, { jws: { document: doc, location: opencde.bcfDocumentUrl(connector, projectId, doc), name: jws.names.verification(v.server.guid), kid: r.kid || '', state, reason, at: new Date().toISOString(), author: String(p.author || ''), signedAt: String(p.signed_at || '') } }));
+      }
+      // The versions, from the plan's own topic.
+      const all = await signatures(id);
+      const plan = all.plan && all.plan.connectorId === connector.id && all.plan.projectId === projectId ? all.plan : null;
+      if (plan) {
+        const docs = await jwsDocuments(opencde, connector, projectId, plan.guid, names);
+        const versions = [];
+        for (const [name, doc] of docs) {
+          const m = /^(.+)-v(\d+)\.jws$/i.exec(name);
+          if (!m) continue;
+          const r = await jws.verify(await opencde.bcfDocument(connector, projectId, doc), keys, { kind: JWS_KIND.version, server: connector.baseUrl, fields: { project_id: projectId } });
+          const p = r.payload || {};
+          let state = r.state, reason = r.reason || '';
+          if (state === 'valid' && (String(p.document_id).toLowerCase() !== m[1].toLowerCase() || Number(p.version_index) !== Number(m[2]))) { state = 'invalid'; reason = 'document_id'; }
+          versions.push({ document: doc, location: opencde.bcfDocumentUrl(connector, projectId, doc), kid: r.kid || '', state, reason, documentId: String(p.document_id || m[1]), versionIndex: Number(p.version_index || m[2]), fileSha256: String(p.file_sha256 || ''), stateOnServer: String(p.state || ''), signedAt: String(p.signed_at || ''), previous: p.previous || null });
+          out.versions++;
+          if (state === 'valid') out.versionsValid++;
+        }
+        versions.sort((a, b) => a.versionIndex - b.versionIndex);
+        all.versions = versions;
+        await setSignatures(id, all);
+      }
+      return out;
+    }
+    /**
+     * *Pröva signaturerna* for a plan read from another party's model: each verifikat whose IfcApproval names the server's signature
+     * (an IfcDocumentReference with `JWS EdDSA kid=…`) is fetched with the BCF API of the signed-in server its address is on
+     * (serverOf, as the attachments) and checked: the server's key, the kind, the server, the project of the address and the comment
+     * the document is named after. `options.download` and `options.keys` in place of the server, for the tests.
+     * @param {string} id @param {{download?: (sig: any) => Promise<Uint8Array|null>, keys?: (sig: any) => Promise<any>}} [options]
+     * @returns {Promise<{verified: number, failed: number, unsupported: number, unreachable: number}>}
+     */
+    async function checkSignatures(id, options = {}) {
+      const jws = await D.ensure(['families'], () => D.require('api/jws'));
+      const out = { verified: 0, failed: 0, unsupported: 0, unreachable: 0 };
+      const rows = await list(id);
+      for (const v of rows.flatMap((p) => p.verifications)) {
+        const sig = v.server && v.server.jws;
+        if (!sig || !sig.location || v.server.connectorId) continue;
+        const at = placeOf(sig.location);
+        const comment = /^(.+)\.jws$/i.exec(String(sig.name || ''));
+        let text = null, keys = null;
+        try {
+          if (options.download) { text = await options.download(sig); keys = await options.keys(sig); } else {
+            const connector = await serverOf(sig.location);
+            if (connector) {
+              const opencde = D.require('api/families/opencde');
+              keys = await opencde.jwks(connector);
+              text = keys ? new Uint8Array(await opencde.api(connector, sig.location, { responseType: 'arraybuffer', headers: { Accept: '*/*' } })) : null;
+            }
+          }
+        } catch (err) { D.log('control-plan', err); }
+        if (!text || !keys || !at || !comment) { out.unreachable++; continue; }
+        const r = await jws.verify(text, keys, { kind: JWS_KIND.verification, server: sig.location, fields: { project_id: at.projectId, comment_guid: comment[1] } });
+        if (r.state === 'valid') out.verified++; else if (r.state === 'unsupported') out.unsupported++; else out.failed++;
+        const p = r.payload || {};
+        await setVerifServer(id, v.guid, Object.assign({}, v.server, { jws: Object.assign({}, sig, { kid: r.kid || sig.kid || '', state: r.state, reason: r.reason || '', at: new Date().toISOString(), author: String(p.author || ''), signedAt: String(p.signed_at || '') }) }));
+      }
+      return out;
+    }
+
+    return { planTopic, pullJws, checkSignatures, signatures, JWS_KIND, fetchFiles, serverOf, setFileLocation, WASTE_CODES, WASTE_TOLERANCE, fromWaste, TABLE, VERIF, FILES, INFO, KINDS, STATUSES, RANK, PROPERTIES, METHODS, ROLES, DOCUMENTS, RESULTS, NEW_WORDING, LABEL, TYPES, has, list, get, add, addDeviation, addVerification, setRequirement, setStatus, remove,
       info, setInfo, setRisk, merge, fromIds, verifyFromIds, wordingOf, phoneTaken, markPhoneTaken, check, topicOf, commentOf, readLine, viewpointOf, statusOfTopic, toBcf, send, pull };
   });
 })();

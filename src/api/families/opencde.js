@@ -1072,6 +1072,29 @@
      * @param {any} connector @param {string} projectId @param {string} topicGuid @param {any} body @param {{signal?: AbortSignal}} [options]
      */
     const createDocumentReference = (connector, projectId, topicGuid, body, options = {}) => bcf(connector, `/projects/${encode(projectId)}/topics/${encode(topicGuid)}/document_references`, { method: 'POST', json: body, signal: options.signal });
+    /** A topic's document references (3.7.1). @param {any} connector @param {string} projectId @param {string} topicGuid @returns {Promise<any[]>} */
+    async function documentReferences(connector, projectId, topicGuid) {
+      const out = await bcf(connector, `/projects/${encode(projectId)}/topics/${encode(topicGuid)}/document_references`);
+      return Array.isArray(out) ? out : [];
+    }
+    /** A document of the project (3.8.3), its bytes. @param {any} connector @param {string} projectId @param {string} guid @returns {Promise<Uint8Array>} */
+    async function bcfDocument(connector, projectId, guid) {
+      return new Uint8Array(await bcf(connector, `/projects/${encode(projectId)}/documents/${encode(guid)}`, { responseType: 'arraybuffer', headers: { Accept: '*/*' } }));
+    }
+    /** A topic by its guid (3.2.3), or null when the server has none (404). @param {any} connector @param {string} projectId @param {string} guid */
+    async function oneTopic(connector, projectId, guid) {
+      try { return await bcf(connector, `/projects/${encode(projectId)}/topics/${encode(guid)}`); } catch (err) { if (err && err.status === 404) return null; throw err; }
+    }
+    /**
+     * The server's signing keys as a JWK set (F266 d, RFC 7517), from `jwks_url` among the containers' capabilities; null when the
+     * server gives none. @param {any} connector @returns {Promise<{keys: any[]}|null>}
+     */
+    async function jwks(connector) {
+      const c = await containersOf(connector);
+      if (!c || !c.jwksUrl) return null;
+      const out = await api(connector, c.jwksUrl, { headers: { Accept: 'application/jwk-set+json, application/json' } });
+      return out && Array.isArray(out.keys) ? { keys: out.keys } : { keys: [] };
+    }
 
     // ---------------------------------------------------------------------------- a topic's model file and documents
     /**
@@ -1245,7 +1268,9 @@
       const checkKinds = kinds ? Object.fromEntries(Object.entries(kinds).filter(([k]) => /^[a-z_]{1,40}$/.test(k)).map(([k, v]) => [k, Array.isArray(v) ? v.map(String) : []])) : null;
       // The server's signature on a revision's status (ADR 0039); its keys' address is taken as a path only.
       const signingKeyUrl = typeof ext.signing_key_url === 'string' && ext.signing_key_url.startsWith('/') && !ext.signing_key_url.startsWith('//') ? ext.signing_key_url : null;
-      return { parts: ext.parts.slice(), states: Array.isArray(ext.states) ? ext.states.slice() : [], checkKinds, url, revisionSignature: ext.revision_signature === true, revisionSignatureUrl: typeof ext.revision_signature_url === 'string', signingKeyUrl };
+      // The server's keys as a JWK set (F266 d, RFC 7517), beside them; a path too.
+      const jwksUrl = typeof ext.jwks_url === 'string' && ext.jwks_url.startsWith('/') && !ext.jwks_url.startsWith('//') ? ext.jwks_url : null;
+      return { parts: ext.parts.slice(), states: Array.isArray(ext.states) ? ext.states.slice() : [], checkKinds, url, revisionSignature: ext.revision_signature === true, revisionSignatureUrl: typeof ext.revision_signature_url === 'string', signingKeyUrl, jwksUrl };
     }
     /** A project's container template (its identifier fields and code lists), with its ETag. */
     async function containerTemplate(connector, project) {
@@ -2266,7 +2291,7 @@
     }
 
     const tables = { topics: topicsTable, comments: commentsTable, components: componentsTable, events: eventsTable };
-    return { typeLibraries, typeLibraryTypes, typeLibraryFile, typePreview, containersOf, containerTemplate, container, containerList, searchParams, searching, lockContainer, unlockContainer, lockOf, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, handover, closeProject, assetInformation, assetEntry, serverPage, readingOf, alignmentOf, mergeEngine, mergesUploads, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, bcfDocumentUrl, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, resumeStart, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, CLOSED_GRACE, createDocumentReference,
+    return { documentReferences, bcfDocument, oneTopic, jwks, typeLibraries, typeLibraryTypes, typeLibraryFile, typePreview, containersOf, containerTemplate, container, containerList, searchParams, searching, lockContainer, unlockContainer, lockOf, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, handover, closeProject, assetInformation, assetEntry, serverPage, readingOf, alignmentOf, mergeEngine, mergesUploads, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, bcfDocumentUrl, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, resumeStart, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, CLOSED_GRACE, createDocumentReference,
       topicMay, projectMay, topicFiles, filesBody, setTopicFiles, modelFile, linkTopic, attachDocument, identity };
   });
 })();

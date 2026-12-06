@@ -220,7 +220,21 @@
       const bytes = copy ? new Uint8Array(await copy.blob.arrayBuffer()) : undefined;
       const cp = await D.ensure(['export'], () => D.require('io/exporters/control-plan-ifc'));
       const blob = await cp.toIfc(d.id, { bytes, points, info: Object.assign({}, info, { organisation: points.organisation || info.organisation }) });
-      return new File([blob], D.require('platform/files').safeName(d.name, 'ifc'), { type: 'application/x-step' });
+      const file = new File([blob], D.require('platform/files').safeName(d.name, 'ifc'), { type: 'application/x-step' });
+      // The plan's IfcWorkPlan, whose GlobalId names the plan's own topic on the server (F268 a): see planTopicFor.
+      const m = /=IFCWORKPLAN\('([0-9A-Za-z_$]{22})',[^;]*?'ControlPlan'/.exec(await blob.text());
+      if (m) Object.defineProperty(file, 'planGlobalId', { value: m[1] });
+      return file;
+    }
+    /**
+     * Before a version with the control plan goes to a server (F266 d, F268 a): the plan's own topic there, labelled Kontrollplan with
+     * the IfcWorkPlan's GlobalId as its guid, so that the server signs the version when it comes. Never stops the sending: what went
+     * wrong is given back, and the version goes unsigned. @param {any} connector @param {string} projectId @param {any} d @param {any} file
+     * @returns {Promise<{guid?: string, created?: boolean, error?: string}|null>}
+     */
+    async function planTopicFor(connector, projectId, d, file) {
+      if (!file || !file.planGlobalId || !projectId || !connector) return null;
+      try { return await D.require('data/control-plan').planTopic(connector, projectId, d.id, file.planGlobalId); } catch (err) { D.log('cde-send', err); return { error: String((err && err.message) || err) }; }
     }
     function create(ctx, hooks) {
       const { ui, shell, services } = ctx;
@@ -318,6 +332,10 @@
           } else {
             const redirect = redirectOverride || opencde.redirectUri();
             if (!redirect) throw new Error(t('opencde.err.file.documents'));
+            // A new version of a document fetched from this server's project: the plan's own topic first (F268 a).
+            const at = d.source && d.source.cde && d.source.cde.connectorId === s.connector.id && d.source.cde.documentId === options.asVersionOf ? d.source.cde.projectId : '';
+            const pt = options.asVersionOf ? await planTopicFor(s.connector, at, d, file) : null;
+            if (pt && pt.error) shell.log(pt.error, 'warn');
             const version = await opencde.uploadDocument(s.connector, file, { documentId: options.asVersionOf || null, baseVersionIndex: options.asVersionOf && d.source && d.source.cde && d.source.cde.documentId === options.asVersionOf && d.source.cde.versionIndex != null ? Number(d.source.cde.versionIndex) : null, message: options.asVersionOf ? s.message : '', redirectUri: redirect, popup: popup || undefined, onProgress: (p) => { s.progress = p; renderProgress(); } });
             if (!version) { s.done = t('cde.send.cancelled'); }
             else {
@@ -728,6 +746,6 @@
     /** Loads what the panel needs and the start does without: the group 'families' with the OpenCDE family. Call it before create. */
     const load = () => D.ensure(['families']);
 
-    return { create, fileOf, load, mergeView, confirmLoss, setPopup: (fn, redirect) => { popup = fn; redirectOverride = redirect || null; } };
+    return { create, fileOf, planTopicFor, load, mergeView, confirmLoss, setPopup: (fn, redirect) => { popup = fn; redirectOverride = redirect || null; } };
   });
 })();
