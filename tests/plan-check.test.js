@@ -109,6 +109,27 @@
     return 'ok';
   });
 
+  test('plan check: area regulations bind in what they regulate, with no kvartersmark: a use is for the board to weigh and outside them is no finding (P3)', async (assert) => {
+    const pc = D.require('data/plan-check');
+    const full = (o) => Object.assign({ objekttyp: '', beteckning: '', formulering: '', katalogreferens: '', kategori: '', underkategori: '', anvandningsform: '', varde: '', vardetyp: '', enhet: '', underkant: null, overkant: null, farg: '' }, o);
+    // Area regulations over half the building: the main feature of the use (nature), and a nockhöjd of 6 m.
+    const rows = [
+      full({ objektid: 'ob', objekttyp: 'planomrade', beteckning: 'OB', geometri: rect(0, 0, 16, 100) }),
+      full({ objektid: 'l', objekttyp: 'anvandning', beteckning: 'NATUR', formulering: 'Natur', geometri: rect(0, 0, 16, 100) }),
+      full({ objektid: 'h', objekttyp: 'egenskap', beteckning: 'h1', formulering: 'Högsta nockhöjd är 6 meter', kategori: 'Höjd på byggnadsverk', varde: '6', vardetyp: 'max', enhet: 'meter', geometri: rect(0, 0, 16, 100) }),
+    ];
+    const building = await pc.buildingOf(box(10, 10, 22, 18, 7), place(10));
+    const asPlan = pc.check(building, rows);
+    assert.deepEqual([status(asPlan, 'outside'), status(asPlan, 'use', 'l')], ['fail', 'fail'], 'read as a detailed plan, half outside and on what a plan would call allmän plats');
+    const res = pc.check(building, rows, { regulation: true });
+    const use = res.findings.find((f) => f.check === 'use');
+    assert.deepEqual([status(res, 'outside'), use.status, use.regulation, use.text, status(res, 'height', 'h')], ['none', 'unknown', true, 'NATUR Natur', 'fail'], 'no finding outside them, the use for the board, the height tried as in a plan');
+    assert.ok(pc.isRegulation({ typ: 'Områdesbestämmelser' }) && pc.isRegulation({ namn: 'Omradesbestammelser for byn' }) && !pc.isRegulation({ typ: 'Detaljplan' }), 'by their type or name');
+    const i18n = D.require('ui/i18n');
+    assert.ok(i18n.t('plancheck.use.regulation', { share: 50 }) !== 'plancheck.use.regulation' && i18n.t('plancheck.regulation') !== 'plancheck.regulation', 'said in words');
+    return 'ok';
+  });
+
   test('plan check: nockhöjd to the roof, totalhöjd to the top, byggnadshöjd only as an upper bound, least and exact heights, the roof pitch and the gross area (P3)', async (assert) => {
     const pc = D.require('data/plan-check');
     const row = (id, formulering, more) => Object.assign({ objektid: id, objekttyp: 'egenskap', beteckning: '', formulering, katalogreferens: '', kategori: '', underkategori: '', anvandningsform: '', varde: '', vardetyp: '', enhet: '', underkant: null, overkant: null, farg: '', geometri: rect(0, 0, 60, 100) }, more || {});

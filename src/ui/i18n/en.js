@@ -9617,6 +9617,8 @@
     'plancheck.issue.source': 'From the plan check against {plan} ({status}). A support, not a decision: the board decides.',
     'plancheck.issue.saved': '{n} issues saved.',
     'plancheck.issue.saved.one': 'One issue saved.',
+    'plancheck.regulation': 'The plan is area regulations. They bind in what they regulate (4 kap. 41–42 §§ PBL) but give no kvartersmark. Without a detailed plan the board also tries the location against chapters 2 and 8, and the measure must not need a detailed plan (9 kap. 57 §); the buildings around and the conditions of the site below are the basis for that.',
+    'plancheck.use.regulation': 'The main features of the use by the area regulations, on {share} % of the building area. The board judges whether the measure agrees with them.',
     'plancheck.neighbours': 'The buildings around',
     'plancheck.neighbours.help': 'The basis for the question whether the building forms a new coherent settlement, which needs a detailed plan (4 kap. 2 § PBL). A coherent settlement is buildings on plots that border on each other or are parted only by a road, a street or a park (1 kap. 4 §). The board decides; the distances are counted from the building\'s outline to the buildings in the map layers of the workspace.',
     'plancheck.neighbours.count': '{near} buildings within {nearDist} m and {around} within {aroundDist} m.',

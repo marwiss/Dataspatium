@@ -67,9 +67,11 @@
         const neighbours = await siteFacts.neighboursOf(building.place, building.ring, list).catch((err) => { D.log('plan-check', err); return null; });
         return { building, findings: [], samples: 0, ground: { from: 'model', height: null }, conditions, neighbours, planless: true };
       }
-      const { rows, entryOf } = await planMeter.planOf(planId);
+      const { rows, entryOf, regulation } = await planMeter.planOf(planId);
       const parcels = rows.some((r) => planCheck.boundaryRuleOf(r)) ? await planMeter.parcelsOf(building.place, list) : null;
-      return Object.assign({ building, conditions }, planCheck.check(building, rows, { entryOf, groundAt, parcels }));
+      // Area regulations bind where no detailed plan does: the board tries the location too, so the buildings around are told (P3).
+      const neighbours = regulation ? await siteFacts.neighboursOf(building.place, building.ring, list).catch((err) => { D.log('plan-check', err); return null; }) : null;
+      return Object.assign({ building, conditions, regulation: !!regulation, neighbours }, planCheck.check(building, rows, { entryOf, groundAt, parcels, regulation }));
     }
     /**
      * The site's conditions as a list: per layer its theme, whether the building lies in one of its areas or how near the nearest
@@ -144,7 +146,7 @@
         const measured = () => t('plancheck.measured.' + (f.measure === 'nock' ? (f.measured === 'roof' ? 'roof' : 'top') : f.measure || 'other'));
         const words = {
           outside: () => t('plancheck.outside', { share: num(f.share * 100, 0) }),
-          use: () => t(f.form === 'kvarter' ? 'plancheck.use.ok' : 'plancheck.use.' + f.form, { share: num(f.share * 100, 0) }),
+          use: () => t(f.regulation ? 'plancheck.use.regulation' : f.form === 'kvarter' ? 'plancheck.use.ok' : 'plancheck.use.' + f.form, { share: num(f.share * 100, 0) }),
           prick: () => t('plancheck.prick', { share: num(f.share * 100, 0) }) + (f.under ? ' ' + t('plancheck.prick.under', { value: num(f.under, 0) }) : ''),
           height: () => [t(f.bound === 'min' ? 'plancheck.height.min' : f.bound === 'exact' ? 'plancheck.height.exact' : 'plancheck.height.value', v),
             t(f.ground === 'terrain' ? 'plancheck.ground.terrain' : 'plancheck.ground.model'), measured()].join(' '),
@@ -250,6 +252,7 @@
             r.planless ? h('p', { class: 'dm-small', text: t('plancheck.planless') })
               : h('p', { class: fails ? 'dm-error dm-small' : 'dm-small', text: fails ? t('plancheck.fails', { n: fails }) : t('plancheck.passes') }),
             warning ? warning.cloneNode(true) : null,
+            r.regulation ? h('p', { class: 'dm-help dm-small', 'data-plancheck-regulation': '', text: t('plancheck.regulation') }) : null,
             kv,
             r.planless ? null : r.findings.length ? h('ul', { class: 'dm-stack-sm dm-plancheck-findings' }, r.findings.map(finding)) : h('p', { class: 'dm-help dm-small', text: t('plancheck.nothing') }),
             !r.planless && r.findings.some((f) => f.status !== 'ok') ? h('div', { class: 'dm-row-wrap' },
@@ -261,7 +264,7 @@
             h('h4', { text: t('plancheck.conditions') }),
             h('p', { class: 'dm-help dm-xs', text: t('plancheck.conditions.help') }),
             r.conditions && r.conditions.length ? conditionsList(r.conditions, num) : h('p', { class: 'dm-help dm-small', 'data-plancheck-conditions-none': '', text: t('plancheck.conditions.empty') }),
-            r.planless ? neighboursPart(r.neighbours, num) : null) : null);
+            r.planless || r.regulation ? neighboursPart(r.neighbours, num) : null) : null);
       }
       drawCard();
       return el;

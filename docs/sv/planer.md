@@ -369,6 +369,12 @@ Det är underlag för frågan om byggnaden bildar en ny sammanhållen bebyggelse
 menar bebyggelse på tomter som gränsar till varandra eller bara skiljs åt av en väg, gata eller parkmark (1 kap. 4 §), och det är
 nämnden som avgör.
 
+Är planen **områdesbestämmelser** prövas byggnaden mot dem i det de reglerar, till exempel höjd och byggnadsarea, som mot en
+detaljplan. De ger ingen kvartersmark: användningen i dem är grunddragen för användningen, som nämnden bedömer, och visas därför
+som okänd, och den del av byggnaden som ligger utanför dem är inget fynd. Kortet visar då också byggnaderna runt omkring och
+platsens förutsättningar, eftersom nämnden utan detaljplan prövar lokaliseringen mot 2 och 8 kap. PBL (9 kap. 57 §). En plan
+räknas som områdesbestämmelser när dess typ eller namn säger det.
+
 När något inte går igenom eller är okänt sparar **Spara fynden som ärenden** en BCF-fil med ett ärende för varje sådant fynd:
 rubriken, bestämmelsens text, det som antagits, planens namn och modellens fil i ärendets huvud, märkt *Planprövning*. Inget
 skickas; öppna filen i Ärenden eller där projektets ärenden finns.

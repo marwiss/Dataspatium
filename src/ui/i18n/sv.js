@@ -9639,6 +9639,8 @@
     'plancheck.issue.source': 'Ur planprövningen mot {plan} ({status}). Ett stöd, inget besked: det är nämnden som avgör.',
     'plancheck.issue.saved': '{n} ärenden sparade.',
     'plancheck.issue.saved.one': 'Ett ärende sparat.',
+    'plancheck.regulation': 'Planen är områdesbestämmelser. De binder i det de reglerar (4 kap. 41–42 §§ PBL) men ger ingen kvartersmark. Utan detaljplan prövar nämnden också lokaliseringen mot 2 och 8 kap., och åtgärden får inte kräva detaljplan (9 kap. 57 §); byggnaderna runt omkring och platsens förutsättningar nedan är underlag för det.',
+    'plancheck.use.regulation': 'Grunddragen för användningen enligt områdesbestämmelserna, på {share} % av byggnadsarean. Nämnden bedömer om åtgärden stämmer med dem.',
     'plancheck.neighbours': 'Byggnaderna runt omkring',
     'plancheck.neighbours.help': 'Underlag för frågan om byggnaden bildar en ny sammanhållen bebyggelse, som kräver detaljplan (4 kap. 2 § PBL). Sammanhållen bebyggelse är bebyggelse på tomter som gränsar till varandra eller bara skiljs åt av en väg, gata eller parkmark (1 kap. 4 §). Det är nämnden som avgör; avstånden räknas från byggnadens yta till byggnaderna i arbetsytans kartlager.',
     'plancheck.neighbours.count': '{near} byggnader inom {nearDist} m och {around} inom {aroundDist} m.',

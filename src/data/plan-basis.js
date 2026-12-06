@@ -43,7 +43,7 @@
     const today = () => new Date().toISOString().slice(0, 10);
 
     /** Whether a plan's facts say it is area regulations (its type, else its name). @param {any} p */
-    const isRegulation = (p) => /omr[aå]desbest/i.test(`${str(p && p.typ)} ${str(p && p.namn)}`);
+    const isRegulation = planCheck.isRegulation;
     /** The date that tells which version of a plan it is: legal force, else adoption, else the last change of status. @param {any} p */
     const dateOf = (p) => str(p && (p.datumLagakraft || p.datumAntagande || p.datumStatusforandring || p.datumPlanhandelse)).slice(0, 10);
 

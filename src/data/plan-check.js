@@ -438,10 +438,12 @@
 
     /**
      * The building checked against the plan's rows.
-     * @param {any} building buildingOf @param {any[]} rows the plan's rows @param {{entryOf?: (row: any) => any, groundAt?: ((e: number, n: number) => number|null)|null, parcels?: {rings: number[][][], accuracy: number|null, sources: string[]}|null}} [o]
+     * @param {any} building buildingOf @param {any[]} rows the plan's rows @param {{entryOf?: (row: any) => any, groundAt?: ((e: number, n: number) => number|null)|null, parcels?: {rings: number[][][], accuracy: number|null, sources: string[]}|null, regulation?: boolean}} [o]
      *   `parcels` the property boundaries near the building in SWEREF 99 TM, with the largest accuracy their sources give (null
      *   when one does not give it)
      *   `groundAt` the terrain's absolute height at a point in SWEREF 99 TM (the plan's 3D view read it), else null
+     *   `regulation` the plan is area regulations: the building outside their areas is no finding, since they regulate only where
+     *   they lie, and a use is the main feature of the use that the board weighs (unknown), never kvartersmark to pass or fail
      * @returns {{findings: any[], samples: number, ground: {from: 'terrain'|'model', height: number|null}}}
      */
     function check(building, rows, o = {}) {
@@ -487,10 +489,11 @@
       const findings = [];
       const text = (r) => [pg.subscript(r.beteckning), str(r.formulering)].filter(Boolean).join(' ');
       // ---- placement
-      if (outside / n >= TOUCH) findings.push({ check: 'outside', status: 'fail', rows: [], share: r2(outside / n), text: '', by: byOf('outside') });
+      if (!o.regulation && outside / n >= TOUCH) findings.push({ check: 'outside', status: 'fail', rows: [], share: r2(outside / n), text: '', by: byOf('outside') });
       for (const a of touched(uses)) {
         // A combination with kvartersmark in it may be built on (the distribution is the property provisions' to say).
         const form = a.rows.some((r) => pg.formOf(r) === 'kvarter') ? 'kvarter' : pg.formOf(a.row);
+        if (o.regulation) { findings.push({ check: 'use', status: 'unknown', form, regulation: true, rows: a.rows, share: r2(share(a)), text: a.rows.map(text).join(', '), by: null }); continue; }
         findings.push({ check: 'use', status: form === 'kvarter' ? 'ok' : 'fail', form, rows: a.rows, share: r2(share(a)), text: a.rows.map(text).join(', '), by: form === 'kvarter' ? null : byOf(a) });
       }
       // Prickmark: the building area on it (a balcony over 3 m is none, MÖD P 6928-17), and what lies under the ground only when
@@ -586,6 +589,12 @@
       return { findings, samples: pts.length, ground: { from, height: groundAbs } };
     }
 
-    return { SAMPLES, CANTILEVER, EAVE, placementOf, hull, roofIdsOf, buildingOf, areaOf, samplesIn, buildingAreaLimit, undergroundCounts, heightRuleOf, pitchRuleOf, grossRuleOf, grossOf, boundaryRuleOf, edgeDistance, check };
+    /**
+     * Whether a plan is area regulations (områdesbestämmelser) by its type or name: they bind in what they regulate where no
+     * detailed plan does (PBL 4 kap. 41–42 §§), and give the main features of the use, not kvartersmark. @param {any} facts the plan's
+     */
+    const isRegulation = (facts) => /omr[aå]desbest/i.test(`${str(facts && facts.typ)} ${str(facts && facts.namn)}`);
+
+    return { SAMPLES, CANTILEVER, EAVE, isRegulation, placementOf, hull, roofIdsOf, buildingOf, areaOf, samplesIn, buildingAreaLimit, undergroundCounts, heightRuleOf, pitchRuleOf, grossRuleOf, grossOf, boundaryRuleOf, edgeDistance, check };
   });
 })();

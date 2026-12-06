@@ -378,6 +378,12 @@ the new one is to stand. It is the basis for the question whether the building f
 detailed plan (4 kap. 2 § PBL). The law means buildings on plots that border on each other or are parted only by a road, a street
 or a park (1 kap. 4 §), and the board decides.
 
+When the plan is **area regulations** the building is tried against them in what they regulate, for example height and building
+area, as against a detailed plan. They give no kvartersmark: their use is the main features of the use, which the board judges,
+so it is shown as unknown, and the part of the building outside them is no finding. The card then also shows the buildings around
+and the conditions of the site, since without a detailed plan the board tries the location against chapters 2 and 8 of PBL
+(9 kap. 57 §). A plan counts as area regulations when its type or name says so.
+
 When something does not pass or is unknown, **Save the findings as issues** saves a BCF file with an issue for each such finding:
 the heading, the text of the provision, what was assumed, the name of the plan and the model file in the header of the issue,
 labelled *Plan check*. Nothing is sent; open the file in Issues or wherever the issues of the project are.

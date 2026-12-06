@@ -132,7 +132,7 @@
         const r = await handle.engine.exec(`select ${names.map((n) => '"' + n.replace(/"/g, '""') + '"').join(', ')} from data order by ordning, rowid`);
         const rows = plan.fromRows(names, r[0] ? r[0].values : []);
         const cat = await catalog.load().catch(() => null);
-        return { rows, entryOf: (row) => (row.katalogreferens && cat ? cat.byId.get(String(row.katalogreferens).toLowerCase()) || null : null) };
+        return { rows, entryOf: (row) => (row.katalogreferens && cat ? cat.byId.get(String(row.katalogreferens).toLowerCase()) || null : null), regulation: planCheck.isRegulation((handle.meta && handle.meta.plan) || {}) };
       }
       /** The least distance between two closed rings' edges (metres), 0 where they cross, or null. */
       const edgeDistance = planCheck.edgeDistance;
@@ -216,9 +216,9 @@
         const building = await planCheck.buildingOf(parts, base.place, { groundAt, turn });
         let checked = null; let distances = null;
         if (planId) {
-          const { rows, entryOf } = await planOf(planId);
+          const { rows, entryOf, regulation } = await planOf(planId);
           const parcels = o.list && rows.some((r) => planCheck.boundaryRuleOf(r)) ? await parcelsOf(base.place, o.list) : null;
-          checked = planCheck.check(building, rows, { entryOf, groundAt, parcels });
+          checked = planCheck.check(building, rows, { entryOf, groundAt, parcels, regulation });
           distances = distancesOf(building, rows, entryOf);
         }
         return { building, checked, distances, drafted: extra.length, summary: summaryOf(building, checked, distances) };
