@@ -1204,6 +1204,11 @@
       const pt = world.topics.find((x) => x.guid === planGuid);
       assert.ok(pt && pt.labels.includes('Kontrollplan') && pt.title === t('controlplan.bcf.plan', { name: 'Signerad plan' }), JSON.stringify(pt));
       assert.equal((await plan.planTopic(connector, PROJECT, m.id, planGid)).created, false, 'made once');
+      // Before a version goes: only a server that gives its keys as a JWK set gets the topic.
+      const cdeSend = await D.ensure(['dela'], () => D.require('ui/share/cde-send'));
+      const withPlan = new File(['x'], 'x.ifc'); Object.defineProperty(withPlan, 'planGlobalId', { value: planGid });
+      assert.equal((await cdeSend.planTopicFor(connector, PROJECT, { id: m.id }, withPlan)).created, false, 'the topic there already');
+      assert.equal(await cdeSend.planTopicFor(connector, PROJECT, { id: m.id }, new File(['x'], 'x.ifc')), null, 'a file without a plan');
       // As the server does when the version comes: its signature from the plan's topic, read here.
       await signAs(planGuid, 'doc-1-v2.jws', { v: 1, kind: 'container_version', server: BASE, project_id: PROJECT, signed_at: '2026-12-06T11:00:00Z', document_id: 'doc-1', version_index: 2, file_sha256: 'a'.repeat(64), state: 'shared', previous: null });
       await signAs(planGuid, 'doc-1-v3.jws', { v: 1, kind: 'control_plan_verification', server: BASE, project_id: PROJECT, signed_at: '2026-12-06T11:00:00Z' });

@@ -234,7 +234,12 @@
      */
     async function planTopicFor(connector, projectId, d, file) {
       if (!file || !file.planGlobalId || !projectId || !connector) return null;
-      try { return await D.require('data/control-plan').planTopic(connector, projectId, d.id, file.planGlobalId); } catch (err) { D.log('cde-send', err); return { error: String((err && err.message) || err) }; }
+      try {
+        // Only a server that signs in open standards (its keys as a JWK set) gets the topic; another would only get a topic more.
+        const c = await D.require('api/families/opencde').containersOf(connector);
+        if (!c || !c.jwksUrl) return null;
+        return await D.require('data/control-plan').planTopic(connector, projectId, d.id, file.planGlobalId);
+      } catch (err) { D.log('cde-send', err); return { error: String((err && err.message) || err) }; }
     }
     function create(ctx, hooks) {
       const { ui, shell, services } = ctx;
