@@ -3336,6 +3336,162 @@ def _ifc_class_report(model, limit=50):
             "type_conflicts": conflicts, "outside": outside}
 
 
+# Names of properties that hold, in a set of the model's own, what IFC has a place of its own for (Dataspatium's PLAN 28 step 4,
+# phase 5 of modelling: tidy to native IFC). Compared in lower case without spaces, hyphens and underscores.
+NATIVE_CLASS_PROPS = {"classification": None, "klassifikation": None, "klassificering": None, "coclass": "CoClass", "bsab": "BSAB 96",
+                      "bsab96": "BSAB 96", "uniclass": "Uniclass 2015", "uniclass2015": "Uniclass 2015", "omniclass": "OmniClass",
+                      "ns3451": "NS 3451", "cci": "CCI", "ccs": "CCS", "talo2000": "Talo 2000", "tfm": "TFM", "sb11": "SB11"}
+NATIVE_MATERIAL_PROPS = ("material", "materiale", "materiaal", "materiaali")
+NATIVE_GEO_PROPS = ("eastings", "northings", "easting", "northing", "epsg", "epsgcode", "crs", "coordinatesystem", "koordinatsystem",
+                    "coordinatereferencesystem", "mapconversion", "projectbasepoint", "surveypoint")
+NATIVE_STATUS_WORDS = {"NEW": "NEW", "EXISTING": "EXISTING", "DEMOLISH": "DEMOLISH", "TEMPORARY": "TEMPORARY", "NY": "NEW",
+                       "BEFINTLIG": "EXISTING", "RIVS": "DEMOLISH", "RIVNING": "DEMOLISH", "TILLFALLIG": "TEMPORARY", "TILLFÄLLIG": "TEMPORARY"}
+NATIVE_STEP_IDS = 500  # the most ids of one step, the catalogue's max_ids
+
+
+def _ifc_native_report(model, limit=50):
+    """What a model writes in a way of its own where IFC has a place of its own (Dataspatium's PLAN 28 step 4, phase 5 of modelling;
+    the study's idea 8), each check with its count, examples and the steps of the catalogue that write it IFC's way: a status in a set
+    of its own, such as Bonsai's EPset_Status, to Status in the class's Pset_*Common (set_properties); a classification as a text
+    property, named after its system, to IfcClassificationReference (set_classification); a material as a text property to an
+    IfcMaterial (assign); IfcSite's LandTitleNumber, which IFC4.3 deprecates, to Pset_LandRegistration.LandID (set_properties); and
+    georeferencing in properties without an IfcMapConversion, which only Placera på kartan writes (no step). What an element has IFC's
+    way already is left alone, and the properties of its own stay: removing them is the person's choice."""
+    import re
+    import ifcopenshell
+    import ifcopenshell.util.element as el
+    import ifcopenshell.util.pset
+    schema = getattr(model, "schema_identifier", None) or model.schema
+    try:
+        templates = ifcopenshell.util.pset.get_template(schema)
+    except Exception:
+        templates = None
+    common = {}
+
+    def common_of(cls):
+        """The class's (or a superclass's) Pset_*Common that has Status, or None."""
+        if cls not in common:
+            common[cls] = None
+            try:
+                decl = ifcopenshell.schema_by_name(schema).declaration_by_name(cls)
+            except Exception:
+                decl = None
+            names = []
+            while decl is not None:
+                names.append(decl.name())
+                decl = decl.supertype()
+            for name in names:
+                pset = "Pset_" + name[3:] + "Common"
+                t = templates.get_by_name(pset) if templates is not None else None
+                if t is not None and any(q.Name == "Status" for q in (t.HasPropertyTemplates or ())):
+                    common[cls] = pset
+                    break
+        return common[cls]
+
+    def key(name):
+        return re.sub(r"[\s_\-]", "", str(name or "")).lower()
+
+    def own(pset):
+        return not str(pset).startswith(("Pset_", "Qto_"))
+
+    def bucket(rule):
+        return {"count": 0, "examples": [], "rule": rule}
+
+    def add(b, o, **extra):
+        b["count"] += 1
+        if len(b["examples"]) < limit:
+            rec = {"id": o.id(), "guid": getattr(o, "GlobalId", None), "ifc_class": o.is_a(), "name": _ifc_text(getattr(o, "Name", None))}
+            rec.update({k: v for k, v in extra.items() if v is not None})
+            b["examples"].append(rec)
+
+    status, classification, material = bucket("Pset_*Common.Status"), bucket("IfcRelAssociatesClassification"), bucket("IfcRelAssociatesMaterial")
+    land, georef = bucket("Pset_LandRegistration.LandID (IFC4.3 deprecates IfcSite.LandTitleNumber)"), bucket("IfcProjectedCRS and IfcMapConversion")
+    unplaced = {"status": 0, "classification": 0}
+    groups = {"status": {}, "classification": {}, "material": {}}
+    has_map = bool(model.schema != "IFC2X3" and model.by_type("IfcMapConversion"))
+    for o in model.by_type("IfcObject"):
+        guid = getattr(o, "GlobalId", None)
+        try:
+            psets = el.get_psets(o, psets_only=True)
+        except Exception:
+            continue
+        if not psets:
+            continue
+        refs = None
+        for pset, props in psets.items():
+            if not own(pset):
+                continue
+            for name, value in props.items():
+                if name == "id" or value is None or isinstance(value, (list, dict)):
+                    continue
+                k = key(name)
+                text = str(value).strip()
+                if not text:
+                    continue
+                if k == "status" and o.is_a("IfcProduct"):
+                    word = NATIVE_STATUS_WORDS.get(text.upper().replace(" ", ""))
+                    target = common_of(o.is_a())
+                    if word is None or target is None:
+                        unplaced["status"] += 1
+                        continue
+                    if (psets.get(target) or {}).get("Status") in (word, [word]):
+                        continue
+                    add(status, o, found="%s.%s = %s" % (pset, name, text), native="%s.Status = %s" % (target, word))
+                    groups["status"].setdefault((target, word), []).append(guid)
+                elif k in NATIVE_CLASS_PROPS:
+                    system = NATIVE_CLASS_PROPS[k] or (name if k not in ("classification", "klassifikation", "klassificering") else None)
+                    if refs is None:
+                        refs = [r for r in (getattr(o, "HasAssociations", None) or ()) if r.is_a("IfcRelAssociatesClassification")]
+                    if refs:
+                        continue
+                    m = re.match(r"^(\S+)(?:\s*[-–:]?\s+(.+))?$", text)
+                    code, label = (m.group(1), (m.group(2) or "").strip() or None) if m else (text, None)
+                    add(classification, o, found="%s.%s = %s" % (pset, name, text), system=system)
+                    if system is None:
+                        unplaced["classification"] += 1
+                        continue
+                    groups["classification"].setdefault((system, code[:200], (label or "")[:200] or None), []).append(guid)
+                elif k in NATIVE_MATERIAL_PROPS and o.is_a("IfcElement"):
+                    if el.get_material(o) is not None:
+                        continue
+                    add(material, o, found="%s.%s = %s" % (pset, name, text))
+                    groups["material"].setdefault(text[:200], []).append(guid)
+                elif k in NATIVE_GEO_PROPS and not has_map and any(o.is_a(c) for c in ("IfcProject", "IfcSite", "IfcBuilding")):
+                    add(georef, o, found="%s.%s = %s" % (pset, name, text))
+    if model.schema not in ("IFC2X3", "IFC4"):
+        for site in model.by_type("IfcSite"):
+            title = str(getattr(site, "LandTitleNumber", None) or "").strip()
+            if title and not (el.get_pset(site, "Pset_LandRegistration") or {}).get("LandID"):
+                add(land, site, found="IfcSite.LandTitleNumber = %s" % title)
+                groups.setdefault("land", {}).setdefault(title[:200], []).append(site.GlobalId)
+    steps = []
+
+    def chunks(ids):
+        return [ids[i:i + NATIVE_STEP_IDS] for i in range(0, len(ids), NATIVE_STEP_IDS)]
+    for (pset, word), ids in sorted(groups["status"].items()):
+        steps += [{"tool": "set_properties", "args": {"ids": c, "pset": pset, "properties": [{"name": "Status", "value": word}]}} for c in chunks(ids)]
+    for (system, code, label), ids in sorted(groups["classification"].items(), key=lambda x: (x[0][0], x[0][1], x[0][2] or "")):
+        steps += [{"tool": "set_classification", "args": {"ids": c, "system": system, "code": code, "name": label, "uri": None}} for c in chunks(ids)]
+    for name, ids in sorted(groups["material"].items()):
+        steps += [{"tool": "assign", "args": {"ids": c, "storey": None, "material": name}} for c in chunks(ids)]
+    for title, ids in sorted(groups.get("land", {}).items()):
+        steps.append({"tool": "set_properties", "args": {"ids": ids, "pset": "Pset_LandRegistration", "properties": [{"name": "LandID", "value": title}]}})
+    return {"schema": schema, "status": dict(status, unplaced=unplaced["status"]), "classification": dict(classification, unplaced=unplaced["classification"]),
+            "material": material, "land": land, "georef": georef, "steps": steps}
+
+
+def _ifc_native_report_file(in_file, out_file):
+    """The native IFC report (_ifc_native_report) of the model kept in a dataset file, for the card Native IFC in Kontrollera: the
+    original IFC is read from the SQLite file, and the JSON is written to out_file and returned."""
+    _, data = _ifc_original_from(in_file)
+    os.makedirs(os.path.dirname(out_file), exist_ok=True)
+    model = _ifc_open_bytes(os.path.join(os.path.dirname(out_file), "native-in.ifc"), data)
+    text = json.dumps(_ifc_native_report(model), ensure_ascii=False, default=str)
+    with open(out_file, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return text
+
+
 def _ifc_class_report_file(in_file, out_file):
     """The class report (_ifc_class_report) of the model kept in a dataset file, for the read tool get_class_report and the card
     IFC-klasser in Kontrollera: the original IFC is read from the SQLite file, and the JSON is written to out_file and returned."""

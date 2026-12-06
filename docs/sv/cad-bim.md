@@ -1487,6 +1487,23 @@ En standarduppsättning som kom först med IFC4, till exempel Pset_Condition i e
 första gången. Ett ändringsset som bryter mot en regel som modellen klarade förut godkänns inte, och meddelandet namnger regeln; be
 AI:n rätta ändringssetet och godkänn igen. I en modell med fler än 300 000 instanser hoppas EXPRESS-reglerna över, och loggen säger det.
 
+## Native IFC
+
+Kortet **Native IFC** i Kontrollera hittar det som en modell skriver på ett eget sätt där IFC har en egen plats, vanligt i modeller
+från andra program, och föreslår stegen som skriver det på IFC:s sätt:
+
+- status (ny, befintlig, rivs, tillfällig) i en egen egenskapsuppsättning, till exempel Bonsais `EPset_Status`, blir Status i klassens
+  Pset_*Common (`set_properties`);
+- en klass som text i en egenskap som heter som sitt system (CoClass, BSAB, Uniclass, OmniClass, NS 3451, CCI, Talo 2000 med flera)
+  blir en IfcClassificationReference i systemet (`set_classification`); en egenskap som bara heter Klassifikation säger inte vilket
+  system den hör till och får inget steg;
+- ett material som text blir ett IfcMaterial på elementet (`assign`);
+- fastighetsbeteckningen i `IfcSite.LandTitleNumber`, som IFC 4.3 avråder från, blir `Pset_LandRegistration.LandID`;
+- georeferering i egenskaper utan IfcMapConversion visas, men skrivs med *Placera på kartan* i Bearbeta.
+
+Det som redan står på IFC:s plats lämnas. *Lägg steg i ändringssetet* öppnar modellen i Bearbeta med stegen i ändringssetet, där du
+förhandsvisar och godkänner dem; de egna egenskaperna står kvar tills du tar bort dem.
+
 ## Grunduppgifter
 
 Kortet **Grunduppgifter** i Kontrollera prövar en modell mot grundreglerna i Praxi, BIM Alliances anvisningar för IFC, här med appens

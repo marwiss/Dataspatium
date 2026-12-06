@@ -1537,6 +1537,23 @@ A standard set that came with IFC4, such as Pset_Condition in an IFC2X3 file, gi
 the first time. A change set that breaks a rule the model met before is not approved, and the message names the rule; ask the AI to
 mend the change set and approve again. In a model of more than 300,000 instances the EXPRESS rules are left out, and the log says so.
 
+## Native IFC
+
+The card **Native IFC** in Kontrollera finds what a model writes in a way of its own where IFC has a place of its own, common in models
+from other programs, and proposes the steps that write it IFC's way:
+
+- a status (new, existing, demolish, temporary) in a property set of its own, such as Bonsai's `EPset_Status`, becomes Status in the
+  class's Pset_*Common (`set_properties`);
+- a class as text in a property named after its system (CoClass, BSAB, Uniclass, OmniClass, NS 3451, CCI, Talo 2000 and others)
+  becomes an IfcClassificationReference in the system (`set_classification`); a property only called Classification does not say
+  which system it belongs to and gets no step;
+- a material as text becomes an IfcMaterial on the element (`assign`);
+- the property designation in `IfcSite.LandTitleNumber`, which IFC 4.3 deprecates, becomes `Pset_LandRegistration.LandID`;
+- georeferencing in properties without an IfcMapConversion is shown, but written with *Place on the map* in Bearbeta.
+
+What stands in IFC's place already is left alone. *Put steps in the change set* opens the model in Bearbeta with the steps in the
+change set, where you preview and approve them; the properties of the model's own stay until you remove them.
+
 ## Basic requirements
 
 The card **Basic requirements** in Check tries a model against the basic rules of Praxi, BIM Alliance's guidance for IFC, here in the

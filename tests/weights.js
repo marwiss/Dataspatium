@@ -45,6 +45,7 @@
     'ai-spaces.test.js': 0.0,
     'ifc-class.test.js': 0.2,
     'ifc-rules.test.js': 0.2,
+    'ifc-native.test.js': 0.2,
     'folders.test.js': 0.4,
     'tooltips.test.js': 3.1,
     'consent.test.js': 0.5,

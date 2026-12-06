@@ -585,6 +585,18 @@
        * @param {ArrayBuffer|Uint8Array} bytes the model dataset's SQLite file
        * @returns {Promise<any>}
        */
+      async runIfcNativeReport(bytes) {
+        return this.ifcJob(async () => {
+          await this.engine.writeFile('/data/step/model.sqlite', bytes);
+          try {
+            await this.ensurePackages(['ifcopenshell']);
+            this.streams = [];
+            return await this.engine.evalJson('_dataspatium._ifc_native_report_file("/data/step/model.sqlite", "/data/step/native.json")');
+          } finally {
+            for (const p of ['/data/step/model.sqlite', '/data/step/native-in.ifc', '/data/step/native.json']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
+          }
+        });
+      }
       async runIfcClassReport(bytes) {
         return this.ifcJob(async () => {
           await this.engine.writeFile('/data/step/model.sqlite', bytes);

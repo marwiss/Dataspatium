@@ -28,6 +28,7 @@
     const FACINGS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
     /** The checks of the class report (python/dataspatium.py `_ifc_class_report`), in the card's order. */
     const CLASS_CHECKS = ['proxies', 'userdefined', 'untyped', 'type_conflicts', 'outside'];
+    const NATIVE_CHECKS = ['status', 'classification', 'material', 'land', 'georef'];
     /** The checks of the basic requirements (python/dataspatium.py `_ifc_basics`), in the card's order, and the badge per status. */
     const BASICS_CHECKS = ['header', 'crs', 'names', 'rooms', 'psets', 'units'];
     const BASICS_BADGE = { ok: 'ok', warn: 'warn', fail: 'error' };
@@ -341,7 +342,7 @@
         federated = federatedModule.create(ctx, ds, { inspect: (x) => { if (slots) replace(slots.right, x || hint()); } });
         const openBtn = ui.button({ label: t('import.open.bearbeta'), icon: 'box', title: t('kontrollera.model.open.hint'), onClick: () => { store.set({ selectedId: ds.id }); shell.activate('bearbeta'); } });
         replace(slots.center, head(ds, openBtn), h('p', { class: 'dm-help', text: t('kontrollera.model.help') }),
-          h('div', { class: 'dm-stack', 'data-kontrollera-model': '' }, cards.validationCard(ctx, ds), controlPlan.card(ctx, ds), compare.el, federated.el, topologyCard(ds), classCard(ds), basicsCard(ds), planCheckCard.card(ctx, ds), permitCard.card(ctx, ds),
+          h('div', { class: 'dm-stack', 'data-kontrollera-model': '' }, cards.validationCard(ctx, ds), controlPlan.card(ctx, ds), compare.el, federated.el, topologyCard(ds), classCard(ds), nativeCard(ds), basicsCard(ds), planCheckCard.card(ctx, ds), permitCard.card(ctx, ds),
             photoModule.card(ctx, () => openPhoto(ds), () => { photoModule.sendToPhone(ctx, ds).catch((err) => { shell.log(String((err && err.message) || err), 'error'); ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }); })));
         replace(slots.right, hint());
         // A photo placed on the phone that has just arrived (ui/field/receive) opens placed.
@@ -447,6 +448,53 @@
             state.error ? h('p', { class: 'dm-error dm-small', 'data-classes-error': '', text: state.error }) : null,
             r ? h('p', { class: 'dm-help dm-small', 'data-classes-summary': '', text: t('kontrollera.classes.summary', { n: i18n.formatNumber(Number(r.elements) || 0), schema: String(r.schema || '') }) }) : null,
             r ? CLASS_CHECKS.map(check) : null);
+        }
+        draw();
+        return el;
+      }
+
+      /**
+       * The card Native IFC (PLAN 28 step 4, phase 5 of modelling; the study's idea 8): what the model writes in a way of its own where
+       * IFC has a place, read by the wheel (data/ifc-ops.nativeReportOf) on the button. Each check shows its count, the rule and the
+       * first examples; the steps that write it IFC's way go to the model's change set in Bearbeta, where the person previews and
+       * approves them as any other step. The properties of the model's own stay.
+       */
+      function nativeCard(ds) {
+        const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'native' });
+        const state = { busy: false, error: '', report: /** @type {any} */ (null) };
+        const SHOWN = 5;
+        async function run() {
+          if (state.busy) return;
+          state.busy = true; state.error = ''; state.report = null; draw();
+          try { state.report = await D.require('data/ifc-ops').nativeReportOf(ds.id); } catch (err) { state.error = String((err && err.message) || err); }
+          state.busy = false; draw();
+        }
+        function check(key) {
+          const c = (state.report && state.report[key]) || { count: 0, examples: [] };
+          const n = Number(c.count) || 0;
+          const line = (x) => ['#' + x.id, x.ifc_class, x.name || '', x.found || '', x.native ? '→ ' + x.native : ''].filter(Boolean).join(' · ');
+          return h('div', { class: 'dm-stack-xs', 'data-native-check': key, 'data-native-count': String(n) },
+            h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow', text: t('kontrollera.native.' + key) }), h('dm-badge', { text: n ? i18n.formatNumber(n) : t('kontrollera.findings.none'), kind: n ? 'warn' : 'ok' })),
+            h('p', { class: 'dm-help dm-xs', text: t('kontrollera.native.' + key + '.help') + (c.rule ? ` (${c.rule})` : '') }),
+            n ? h('ul', { class: 'dm-stack-xs' }, (c.examples || []).slice(0, SHOWN).map((x) => h('li', { class: 'dm-small', 'data-native-example': String(x.id), text: line(x) }))) : null,
+            n > SHOWN ? h('p', { class: 'dm-help dm-xs', text: t('kontrollera.classes.more', { n: i18n.formatNumber(n - SHOWN) }) }) : null,
+            Number(c.unplaced) ? h('p', { class: 'dm-help dm-xs', 'data-native-unplaced': String(c.unplaced), text: t('kontrollera.native.' + key + '.unplaced', { n: i18n.formatNumber(Number(c.unplaced)) }) }) : null);
+        }
+        /** The steps to the model's change set in Bearbeta, as Python's dm_changeset hands its steps over. */
+        function write(steps) {
+          store.set({ selectedId: ds.id, openModelAi: { datasetId: ds.id, mode: 'change', steps } });
+          shell.activate('bearbeta');
+        }
+        function draw() {
+          const r = state.report;
+          const steps = r && Array.isArray(r.steps) ? r.steps : [];
+          replace(el,
+            h('h3', { text: t('kontrollera.native') }),
+            h('p', { class: 'dm-help', text: t('kontrollera.native.help') }),
+            h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('kontrollera.native.run'), icon: 'sparkles', size: 'sm', loading: state.busy, title: t('kontrollera.native.run.hint'), 'data-native-run': '', onClick: run }),
+              steps.length ? ui.button({ label: t('kontrollera.native.write', { n: i18n.formatNumber(steps.length) }), icon: 'save', size: 'sm', title: t('kontrollera.native.write.hint'), 'data-native-write': String(steps.length), onClick: () => write(steps) }) : null),
+            state.error ? h('p', { class: 'dm-error dm-small', 'data-native-error': '', text: state.error }) : null,
+            r ? NATIVE_CHECKS.map(check) : null);
         }
         draw();
         return el;

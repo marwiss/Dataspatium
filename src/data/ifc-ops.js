@@ -240,6 +240,16 @@
       return (await (await bridge()).runIfcClassReport(await handle.engine.export())) || {};
     }
     /**
+     * What the model writes in a way of its own where IFC has a place (the card Native IFC; python/ `_ifc_native_report`): per check
+     * its count and examples, and the steps of the catalogue that write it IFC's way. Python starts as for classSearch.
+     * @param {string} datasetId @returns {Promise<any>}
+     */
+    async function nativeReportOf(datasetId) {
+      await modelMeta(datasetId);
+      const handle = await datasets.ensureOpen(datasetId);
+      return (await (await bridge()).runIfcNativeReport(await handle.engine.export())) || {};
+    }
+    /**
      * The model's basic requirements (the card Grunduppgifter; python/ `_ifc_basics`): per check its status, facts and faults with
      * examples. Python starts as for classSearch. @param {string} datasetId @returns {Promise<any>}
      */
@@ -317,6 +327,6 @@
       return { changes: Array.isArray(out.changes) ? out.changes : [], truncated: !!out.truncated, instances: Number(out.instances) || 0,
         unexpressed: { created: Number(un.created) || 0, deleted: Number(un.deleted) || 0, relations: Number(un.relations) || 0, geometry: Number(un.geometry) || 0 } };
     }
-    return { python, applyTable, changeset, party, stored, edited, hold, previewChangeset, topologyOf, classSearch, classReportOf, parametersOf, editInfoOf, basicsOf, refuseExpress, stepsSinceFetch, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
+    return { python, applyTable, changeset, party, stored, edited, hold, previewChangeset, topologyOf, classSearch, classReportOf, nativeReportOf, parametersOf, editInfoOf, basicsOf, refuseExpress, stepsSinceFetch, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
   });
 })();
