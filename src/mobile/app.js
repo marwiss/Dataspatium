@@ -15,8 +15,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('mobile/app', ['ui/base', 'ui/components', 'ui/icons', 'ui/overlays', 'ui/basic', 'ui/fonts', 'ui/theme', 'ui/tree', 'ui/menu', 'platform/p2p', 'ui/qr', 'platform/storage/idb', 'platform/storage/zip', 'platform/files', 'engines/sqlite', 'mobile/field', 'platform/startup-profile'],
-    (base, _components, icons, overlays, basic, fonts, _theme, treeMod, _menu, p2p, qr, idb, zip, files, sqlite, fieldMod, startupProfile) => {
+  D.define('mobile/app', ['ui/base', 'ui/components', 'ui/icons', 'ui/overlays', 'ui/basic', 'ui/fonts', 'ui/theme', 'ui/tree', 'ui/menu', 'platform/p2p', 'ui/qr', 'platform/storage/idb', 'platform/storage/zip', 'platform/files', 'engines/sqlite', 'mobile/field', 'platform/startup-profile', 'platform/storage/handoff'],
+    (base, _components, icons, overlays, basic, fonts, _theme, treeMod, _menu, p2p, qr, idb, zip, files, sqlite, fieldMod, startupProfile, handoff) => {
       const { h, t, i18n, replace } = base;
       const { dialog, toast } = overlays;
       const icon = icons.icon;
@@ -88,6 +88,12 @@
         } catch (err) { D.log('mobile', 'inbox', err); }
         return out;
       }
+      /** Forms the app on this device handed over (KPL-19: *Till Mobil här* in Enheter), kept as if received. */
+      async function drainLocal() {
+        const out = [];
+        try { for (const it of await handoff.take('mobile')) out.push(await keep(it.blob, it.name, t('mobile.from.local'))); } catch (err) { D.log('mobile', 'handoff', err); }
+        return out;
+      }
 
       /** A dataset file inside a bundle, opened read-only for viewing: columns, a row count and paged reads. */
       async function openDataset(blob, entryPath) {
@@ -143,12 +149,28 @@
           const inbox = await drainInbox();
           if (inbox.length) { this.state.bundles = await listBundles(); toast.show(t('mobile.inbox.received', { n: inbox.length }), { kind: 'ok' }); }
           for (const meta of inbox) await this.field.adopt(meta);
+          await this.takeLocal(false);
           await this.field.refresh();
           if (this.field.forms().length) this.field.getReady();
           const hash = this.options.hash !== undefined ? this.options.hash : location.hash;
           const m = /#o=([A-Za-z0-9_-]+)/.exec(hash || '');
           if (m) await this.connectTo(m[1]); else this.render();
+          // The app in another tab may hand over a form while this page is open: look again when the page comes back.
+          if (this.options.hash === undefined) window.addEventListener('focus', () => { this.takeLocal(true).catch((err) => D.log('mobile', 'handoff', err)); });
           if (this.options.hash === undefined) window.addEventListener('hashchange', () => { const mm = /#o=([A-Za-z0-9_-]+)/.exec(location.hash); if (mm) this.connectTo(mm[1]).catch(() => {}); });
+        }
+        /**
+         * Keep what the app on this device handed over, and start its forms. @param {boolean} draw whether to draw the page again
+         * @returns {Promise<number>} how many came
+         */
+        async takeLocal(draw) {
+          const got = await drainLocal();
+          if (!got.length) return 0;
+          this.state.bundles = await listBundles();
+          for (const meta of got) await this.field.adopt(meta);
+          toast.show(t('mobile.local.received', { n: got.length }), { kind: 'ok' });
+          if (draw) { await this.field.refresh(); this.render(); }
+          return got.length;
         }
         go(screen) { this.state.screen = screen; this.render(); }
         back() {
@@ -608,6 +630,6 @@
         return app;
       }
 
-      return { start, Mobile, describe, keep, listBundles, loadBlob, removeBundle, openDataset, drainInbox, INBOX, PAGE };
+      return { start, Mobile, describe, keep, listBundles, loadBlob, removeBundle, openDataset, drainInbox, drainLocal, INBOX, PAGE };
     });
 })();

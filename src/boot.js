@@ -117,6 +117,7 @@
     'src/platform/workers.js',
     'src/platform/storage/idb-store.js',
     'src/platform/consent.js',
+    'src/platform/storage/handoff.js',
     'src/platform/storage/zip-bundle.js',
     'src/platform/storage/files.js',
     'src/platform/text.js',
@@ -757,6 +758,7 @@
     ] },
     { name: 'dela', needs: ['issues', 'draw', 'docgen', 'share', 'api'], scripts: [
       'src/platform/p2p.js',
+      'src/platform/storage/handoff.js',
       'src/ui/share/qr-scan.js',
       'src/ui/share/devices-panel.js',
       'src/docgen/viewers.js',

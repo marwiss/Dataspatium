@@ -12,8 +12,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('mobile/field', ['ui/base', 'ui/icons', 'ui/overlays', 'ui/basic', 'platform/storage/idb', 'platform/files', 'engines/sqlite', 'data/field-form', 'mobile/photo'],
-    (base, icons, overlays, basic, idb, files, sqlite, fieldForm, photoMod) => {
+  D.define('mobile/field', ['ui/base', 'ui/icons', 'ui/overlays', 'ui/basic', 'platform/storage/idb', 'platform/files', 'engines/sqlite', 'data/field-form', 'mobile/photo', 'platform/storage/handoff'],
+    (base, icons, overlays, basic, idb, files, sqlite, fieldForm, photoMod, handoff) => {
       const { h, t, i18n, replace } = base;
       const { dialog, toast } = overlays;
       const icon = icons.icon;
@@ -450,6 +450,20 @@
           toast.show(t('mobile.queue.hint'), { kind: 'info' });
           this.app.go('start');
         }
+        /**
+         * The rows to the app on this device (KPL-19): the same files as to a computer, put where the app takes them in Enheter
+         * (*Ta emot från Mobil här*), for the phone that signs in to the server with the whole app (F505 a). No network.
+         */
+        async toLocalApp() {
+          const pending = this.rows.filter(waiting);
+          const rows = pending.length ? pending : this.rows.filter((r) => r.sentAt);
+          if (!rows.length) { toast.show(t('field.send.none'), { kind: 'info' }); return; }
+          const items = await this.packages(rows);
+          for (const it of items) await handoff.put('app', it.data, it.name, { kind: it.kind, label: this.form.title });
+          await this.markSent(this.form.id, rows.map((r) => r.id));
+          toast.show(t('field.local.sent', { n: i18n.formatNumber(rows.length) }), { kind: 'ok' });
+          this.app.render();
+        }
         /** The rows as files through the system's share sheet, or as downloads where there is none. */
         async shareFile() {
           const pending = this.rows.filter(waiting);
@@ -548,6 +562,7 @@
             this.rows.length ? h('div', { class: 'dm-m-actions' },
               button({ label: t('field.send', { n: i18n.formatNumber(unsent) }), icon: 'upload', disabled: !unsent, title: t('field.send.hint'), onClick: () => this.send().catch((err) => this.app.fail(err)) }),
               button({ label: t('field.share'), icon: 'share-2', title: t('field.share.hint'), onClick: () => this.shareFile().catch((err) => this.app.fail(err)) }),
+              button({ label: t('field.local'), icon: 'monitor', variant: 'ghost', title: t('field.local.hint'), 'data-field-local': '', onClick: () => this.toLocalApp().catch((err) => this.app.fail(err)) }),
               sent ? button({ label: t('field.send.again'), icon: 'upload', variant: 'ghost', title: t('field.send.again.hint'), onClick: () => this.send({ all: true }).catch((err) => this.app.fail(err)) }) : null,
               sent ? button({ label: t('field.clear', { n: i18n.formatNumber(sent) }), icon: 'trash-2', variant: 'ghost', title: t('field.clear.hint'), onClick: () => this.clearSent().catch((err) => this.app.fail(err)) }) : null) : null);
           const more = h('section', { class: 'dm-m-card' },

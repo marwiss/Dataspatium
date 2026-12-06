@@ -693,6 +693,67 @@
     }
   }, 60000);
 
+  test('mobile: on the same device a form goes to Mobil and the rows back through the browser, without network (KPL-19)', async (assert) => {
+    const handoff = D.require('platform/storage/handoff');
+    for (const box of handoff.BOXES) await handoff.take(box);
+    const meta = await inventory('Samma enhet');
+    const form = await collect.compile(meta.id, await collect.formFor(meta.id));
+    const before = (await rowsOf(meta.id)).length;
+    const phoneRoot = mount();
+    let app = null;
+    try {
+      await withShell(async (shell) => {
+        const pack = await fieldForm.packForm(form);
+        shell.store.set({ devicesPending: { name: pack.name, label: form.title, blob: pack.blob, kind: 'field-form' } });
+        const panel = await D.require('ui/share/devices').create(shell.ctx);
+        document.body.appendChild(panel.el);
+        try {
+          const card = /** @type {HTMLElement} */ (panel.el.querySelector('[data-devices-local-card]'));
+          assert.ok(card, 'the card for Mobil on this device');
+          assert.ok(!card.querySelector('[data-devices-local="take"]'), 'nothing to take yet');
+          const link = /** @type {HTMLAnchorElement} */ (card.querySelector('[data-devices-local="open"]'));
+          assert.ok(link && /\/m\/index\.html$/.test(link.href), 'links the mobile page: ' + (link && link.href));
+          /** @type {HTMLElement} */ (card.querySelector('[data-devices-local="send"] button')).click();
+          await waitFor(async () => (await handoff.count('mobile')) === 1, 3000, 'the form in the box');
+          assert.equal(shell.store.get().devicesPending, null, 'no longer waiting for a phone');
+          // Mobil takes it when it starts, and gives each file once.
+          app = await phone(phoneRoot);
+          const bundle = await waitFor(() => app.field.forms()[0], 5000, 'the form kept');
+          assert.equal(bundle.form.title, form.title);
+          assert.equal(bundle.from, t('mobile.from.local'));
+          assert.equal(await handoff.count('mobile'), 0, 'taken once');
+          await app.field.open(bundle);
+          press(phoneRoot, t('field.row.add'));
+          await waitFor(() => input(phoneRoot, 'plats'), 2000, 'the row form');
+          type(phoneRoot, 'plats', 'Lycksele');
+          press(phoneRoot, t('common.save'));
+          await waitFor(() => app.field.rows.length === 1, 5000, 'kept');
+          await app.field.toLocalApp();
+          assert.ok(app.field.rows[0].sentAt, 'marked as sent');
+          assert.equal(await handoff.count('app'), 1, 'one package for the app');
+          // The app receives it through the same door as from a phone.
+          await panel.refreshLocal();
+          const take = /** @type {HTMLElement} */ (panel.el.querySelector('[data-devices-local="take"] button'));
+          assert.ok(take, 'the take button with the count');
+          take.click();
+          const dlg = await waitFor(() => document.querySelector('dialog[open]'), 5000, 'the question');
+          assert.ok(dlg.textContent.includes('Samma enhet'), 'names the dataset');
+          const buttons = dlg.querySelectorAll('.dm-dialog-actions dm-button');
+          /** @type {HTMLElement} */ (buttons[buttons.length - 1].querySelector('button')).click();
+          await waitFor(async () => (await rowsOf(meta.id)).length === before + 1, 8000, 'the row added');
+          assert.equal(await handoff.count('app'), 0, 'taken once');
+          await waitFor(() => !panel.el.querySelector('[data-devices-local="take"]'), 3000, 'nothing more to take');
+        } finally { panel.destroy(); panel.el.remove(); }
+      });
+      return 'ok';
+    } finally {
+      for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();
+      for (const box of handoff.BOXES) await handoff.take(box);
+      await cleanPhone(app, form);
+      phoneRoot.remove();
+    }
+  }, 60000);
+
   test('mobile: the page keeps what it needs for use without a network when a service worker is there', async (assert) => {
     const field = D.require('mobile/field');
     if (location.protocol === 'file:') {

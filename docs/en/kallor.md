@@ -348,7 +348,11 @@ that allows requests from the browser (CORS).
 A **local Dataregium** on your own computer (the server's on-premise mode, `opencde init --local`) answers at `http://127.0.0.1:8000`.
 Enter that address and leave the client id empty: the local server lets the app register itself, allows calls from the app opened from
 file:// and from `http://127.0.0.1:8080`, requires PKCE as usual and answers only when the address in the call is the computer's own.
-The app sees from the address that the server is local; everything else works as against a server on the network.
+The app sees from the address that the server is local; everything else works as against a server on the network. When the app is
+opened from an address on the network, such as GitHub Pages, Chromium-based browsers (Edge and Chrome) first ask whether the page may
+reach devices on the local network (*Local Network Access*). Answer yes, or the browser stops the calls to 127.0.0.1 and the app says
+that the server could not be reached. An earlier no is changed in the browser's settings for the site. The server must also allow
+calls from the app's origin (for Pages `https://marwiss.github.io`).
 
 The app speaks BCF API 3.0 and 2.1. It chooses the newest version the server offers, and a server of 2.1 alone works too: such a server often
 has neither the Foundation API nor the Documents API, so the app reads the version from `/bcf/versions` and the sign-in addresses from

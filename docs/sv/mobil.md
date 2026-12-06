@@ -81,6 +81,16 @@ punkt; koden innehåller bara punktens id.
 På datorn tas raderna emot som andra fältrader. *Från telefonen* på kortet gör sedan varje ny rad till ett verifikat med fotona som
 bilagor, en gång, och en underkänd kontroll med en åtgärd till en avvikelse.
 
+### Kontrollplanen ur modellens version, i samma telefon
+
+Utan dator: logga in på servern i hela appen i telefonen (se *Modellerna på servern* nedan), hämta modellens version, öppna kortet
+*Kontrollplan* och tryck *Läs ur modellen*. *Till telefonen* öppnar *Dela → Enheter*, där kortet **Mobil på den här enheten** har
+**Till Mobil här**: formuläret läggs i webbläsarens eget lager, och Mobil tar det när sidan öppnas eller visas igen (**Öppna Mobil**
+öppnar den). När raderna är ifyllda lämnar **Till appen här** i Mobil dem tillbaka på samma sätt, och **Ta emot från Mobil här** i
+*Enheter* tar emot dem som från en telefon; *Från telefonen* gör dem sedan till verifikat. Inget går över nätet och ingen parkoppling
+behövs. Det fungerar när appen och Mobil kommer från samma adress, som från GitHub Pages; från en mapp (file://) beror det på
+webbläsaren.
+
 ## Modellerna på servern
 
 Kortet *Modeller på servern* på telefonens startsida öppnar hela appen, som fungerar i telefonen: panelerna blir flak, och

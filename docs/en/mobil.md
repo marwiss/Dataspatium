@@ -82,6 +82,16 @@ code per point; the code holds only the point's id.
 On the computer the rows are received as other field rows. *From the phone* on the card then makes each new row a verification
 with its photos as attachments, once, and a failed check with an action a deviation.
 
+### The control plan from the model's version, on the same phone
+
+Without a computer: sign in to the server in the whole app on the phone (see *The models on the server* below), fetch the model's
+version, open the card *Control plan* and press *Read from the model*. *To the phone* opens *Share → Devices*, where the card
+**Mobile on this device** has **To Mobile here**: the form is put in the browser's own storage, and Mobile takes it when the page
+opens or is shown again (**Open Mobile** opens it). When the rows are filled in, **To the app here** in Mobile leaves them back the
+same way, and **Receive from Mobile here** in *Devices* receives them as from a phone; *From the phone* then makes them verifications.
+Nothing goes over the network and no pairing is needed. It works when the app and Mobile come from the same address, as from GitHub
+Pages; from a folder (file://) it depends on the browser.
+
 ## The models on the server
 
 The card *Models on the server* on the phone's start page opens the whole app, which works on the phone: the panels become sheets,

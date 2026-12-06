@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/share/devices', ['ui/base', 'platform/p2p', 'ui/qr', 'ui/share/bundle', 'ui/share/review', 'ui/share/qr-scan', 'platform/consent'], (base, p2p, qr, share, review, qrScan, consent) => {
+  D.define('ui/share/devices', ['ui/base', 'platform/p2p', 'ui/qr', 'ui/share/bundle', 'ui/share/review', 'ui/share/qr-scan', 'platform/consent', 'platform/storage/handoff'], (base, p2p, qr, share, review, qrScan, consent, handoff) => {
     const { h, t, i18n, replace } = base;
 
     const formatSize = (n) => i18n.formatBytes(n);
@@ -32,7 +32,7 @@
       const state = {
         target: 'new', session: null, qrEl: null, qrFor: null, status: '', peers: await p2p.peers(), identity: null,
         transfers: /** @type {Array<{id: string, name: string, size: number, received: number, direction: string, done?: boolean}>} */ ([]),
-        destroyed: false, answerShown: false,
+        destroyed: false, answerShown: false, localCount: 0,
       };
       try { state.identity = await p2p.identity(); } catch (err) { D.log('devices', 'identity', err); }
       try { state.stun = await p2p.stunServer(); } catch (err) { D.log('devices', 'stun', err); }
@@ -82,6 +82,27 @@
         shell.log(t('devices.item.imported', { name: meta.name || item.name }), 'ok');
         ui.toast.show(t('devices.item.imported', { name: meta.name || item.name }), { kind: 'ok' });
       }
+
+      // ---- this device (KPL-19): Dataspatium Mobil open in the same browser, as on a phone that also runs the whole app (F505 a) ----
+      /** The form waiting for the phone, put where Mobil on this device takes it when it starts or comes back. */
+      async function toLocalMobile() {
+        const p = store.get().devicesPending;
+        if (!p) return;
+        await handoff.put('mobile', p.blob, p.name, { kind: p.kind, label: p.label });
+        store.set({ devicesPending: null });
+        shell.log(t('devices.local.sent', { name: p.label }), 'ok');
+        ui.toast.show(t('devices.local.sent', { name: p.label }), { kind: 'ok' });
+        render();
+      }
+      /** What Mobil on this device handed over (the rows collected), received as from a phone. */
+      async function fromLocalMobile() {
+        const got = await handoff.take('app');
+        for (const it of got) await onItem({ id: '', name: it.name, kind: it.kind, blob: it.blob, size: it.blob.size, type: it.blob.type });
+        state.localCount = 0;
+        render();
+      }
+      // Relative, so that it is a link also from a folder (ui/base gives a file: address no href).
+      const localUrl = () => (globalThis.DATASPATIUM_BASE || '') + 'm/index.html';
 
       // ---- actions ----
       /**
@@ -278,17 +299,31 @@
         const receiveCard = receive ? h('div', { class: 'dm-card dm-stack', 'data-devices-receive': '' }, h('h3', { text: t('devices.receive.title') }), h('p', { class: 'dm-help', text: t('devices.receive.hint') }), transfersEl) : null;
         // Paired devices
         const peerRows = state.peers.map((p) => h('div', { class: 'dm-row' }, ui.icon('smartphone', 16), h('span', { class: 'dm-grow dm-truncate', text: p.name || p.id.slice(0, 12) }), h('span', { class: 'dm-muted dm-small', text: t('devices.peers.since', { date: i18n.formatDateTime ? i18n.formatDateTime(p.pairedAt) : p.pairedAt }) }), ui.button({ label: t('devices.peers.forget'), icon: 'trash-2', size: 'sm', variant: 'ghost', onClick: async () => { await p2p.forget(p.id); if (state.target === p.id) state.target = 'new'; await refreshPeers(); } })));
+        // Mobil on this device: no network and no pairing, through the browser's own storage.
+        const localParts = [h('h3', { text: t('devices.local.title') }), h('p', { class: 'dm-help', text: t('devices.local.hint') })];
+        const localRow = [];
+        if (s.devicesPending) localRow.push(ui.button({ label: t('devices.local.send'), icon: 'smartphone', title: t('devices.local.send.hint'), 'data-devices-local': 'send', onClick: () => toLocalMobile().catch(fail) }));
+        if (state.localCount) localRow.push(ui.button({ label: t('devices.local.take', { n: i18n.formatNumber(state.localCount) }), icon: 'download', title: t('devices.local.take.hint'), 'data-devices-local': 'take', onClick: () => fromLocalMobile().catch(fail) }));
+        localRow.push(h('a', { class: 'dm-small', 'data-devices-local': 'open', href: localUrl(), target: '_blank', rel: 'noopener', text: t('devices.local.open') }));
+        localParts.push(h('div', { class: 'dm-row-wrap' }, localRow));
+        const localCard = h('div', { class: 'dm-card dm-stack', 'data-devices-local-card': '' }, localParts);
         const peersCard = h('div', { class: 'dm-card dm-stack' }, h('h3', { text: t('devices.peers.title') }), peerRows.length ? h('div', { class: 'dm-stack-sm' }, peerRows) : h('p', { class: 'dm-help', text: t('devices.peers.none') }));
-        replace(el, p2p.supported() ? [thisCard, connectCard, sendCard, receiveCard, peersCard].filter(Boolean) : [h('div', { class: 'dm-card' }, h('p', { class: 'dm-help', text: t('devices.unsupported') }))]);
+        replace(el, p2p.supported() ? [thisCard, connectCard, sendCard, receiveCard, localCard, peersCard].filter(Boolean) : [h('div', { class: 'dm-card' }, h('p', { class: 'dm-help', text: t('devices.unsupported') })), localCard]);
       }
 
+      try { state.localCount = await handoff.count('app'); } catch (err) { D.log('devices', 'handoff', err); }
+      // Mobil in another tab may leave rows while this panel is open: look again when the page comes back.
+      const onFocus = () => { handoff.count('app').then((n) => { if (n !== state.localCount) { state.localCount = n; render(); } }).catch(() => {}); };
+      window.addEventListener('focus', onFocus);
       render();
       return {
         el,
         get session() { return state.session; },
         get state() { return state; },
-        startOffer, answerCode, connectWithAnswer, pairNow, render,
-        destroy() { state.destroyed = true; closeSession(); },
+        startOffer, answerCode, connectWithAnswer, pairNow, render, toLocalMobile, fromLocalMobile,
+        /** Look again for what Mobil on this device handed over. */
+        async refreshLocal() { state.localCount = await handoff.count('app'); render(); },
+        destroy() { state.destroyed = true; window.removeEventListener('focus', onFocus); closeSession(); },
       };
     }
 
