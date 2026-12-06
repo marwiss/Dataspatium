@@ -246,7 +246,11 @@ uppgifter eller övergångar, och servern svarar med vem som har låset och till
 gått ut. Låset gäller containrarnas API; en server som bara följer Documents API 1.0 tittar inte på det.
 
 Har servern en nyare version än den du hämtat står det på raden (*servern har version …*). *Journal* i snabbmenyn visar
-containerns revisioner och journal: vem som gjorde vad och när, och skälen till övergångarna. En datamängd som hämtats
+containerns revisioner och journal: vem som gjorde vad och när, och skälen till övergångarna. Signerar servern revisionernas
+status (Dataregium), står det under en delad eller publicerad revision om statusen är signerad, och appen prövar signaturen mot
+serverns publicerade nyckel: *Signerad av servern: … Signaturen håller*, *Signaturen håller inte* eller att webbläsaren inte kan
+pröva den. En projektansvarig kan be servern signera med *Signera status*, till exempel när revisionen blir bygghandling; signaturen
+gäller revisionens status, tillstånd och filer just då. En datamängd som hämtats
 från en container är en arbetskopia av den: *Sök ny version* på datamängdens kort *Från CDE* visar också identifierare,
 revision, tillstånd, klassificering, team och de informationsmodeller containern ingår i, och *Ladda upp ny version* skickar
 datamängden tillbaka som nästa version.

@@ -1218,7 +1218,8 @@
      * `parts` says what is built (list, template, update, create, versions, transitions, revisions, journal), and only those are
      * offered. `checkKinds` is the checks a requirement may name there, each with its file types (`check_kinds`, the geodata
      * module's among them), or null from a server that does not say. Nothing here claims conformance with ISO 19650.
-     * @param {any} connector @returns {Promise<null|{parts: string[], states: string[], checkKinds: Object<string, string[]>|null, url: (what: string, project: string, doc?: string, model?: string, requirement?: string) => string}>}
+     * `revisionSignature` says the server signs a revision's status (ADR 0039), with its keys at `signingKeyUrl`.
+     * @param {any} connector @returns {Promise<null|{parts: string[], states: string[], checkKinds: Object<string, string[]>|null, revisionSignature: boolean, signingKeyUrl: string|null, url: (what: string, project: string, doc?: string, model?: string, requirement?: string) => string}>}
      */
     async function containersOf(connector) {
       const caps = await capabilities(connector).catch(() => null);
@@ -1233,7 +1234,9 @@
       };
       const kinds = ext.check_kinds && typeof ext.check_kinds === 'object' && !Array.isArray(ext.check_kinds) ? ext.check_kinds : null;
       const checkKinds = kinds ? Object.fromEntries(Object.entries(kinds).filter(([k]) => /^[a-z_]{1,40}$/.test(k)).map(([k, v]) => [k, Array.isArray(v) ? v.map(String) : []])) : null;
-      return { parts: ext.parts.slice(), states: Array.isArray(ext.states) ? ext.states.slice() : [], checkKinds, url };
+      // The server's signature on a revision's status (ADR 0039); its keys' address is taken as a path only.
+      const signingKeyUrl = typeof ext.signing_key_url === 'string' && ext.signing_key_url.startsWith('/') && !ext.signing_key_url.startsWith('//') ? ext.signing_key_url : null;
+      return { parts: ext.parts.slice(), states: Array.isArray(ext.states) ? ext.states.slice() : [], checkKinds, url, revisionSignature: ext.revision_signature === true, signingKeyUrl };
     }
     /** A project's container template (its identifier fields and code lists), with its ETag. */
     async function containerTemplate(connector, project) {

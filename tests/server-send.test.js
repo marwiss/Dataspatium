@@ -30,7 +30,21 @@
   const last = () => seen[seen.length - 1] || { method: 'GET', headers: {}, body: '' };
   const bodyOf = (req) => { try { return JSON.parse(String(req.body || '{}')); } catch (_e) { return {}; } };
   const srv = { n: 0, containers: new Map(), parts: [], models: new Map(), reqs: new Map(), applies: new Map(), orgReqs: new Map(), handover: { state: 'open', actions: ['close'], etag: 1 } };
-  const ext = { enabled: true, parts: ['list', 'template', 'update', 'create', 'versions', 'transitions', 'revisions', 'journal', 'information_models', 'requirements', 'organisations', 'handover'], states: ['wip', 'shared', 'published'], list_url: '/documents/1.0/projects/{project_id}/containers', container_url: '/documents/1.0/projects/{project_id}/containers/{document_id}', template_url: '/documents/1.0/projects/{project_id}/container-template', information_models_url: '/documents/1.0/projects/{project_id}/information-models', information_model_url: '/documents/1.0/projects/{project_id}/information-models/{model_id}', requirements_url: '/documents/1.0/projects/{project_id}/information-requirements', requirement_url: '/documents/1.0/projects/{project_id}/information-requirements/{requirement_id}', container_requirements_url: '/documents/1.0/projects/{project_id}/containers/{document_id}/requirements', organisations_url: '/documents/1.0/organisations', organisation_url: '/documents/1.0/organisations/{organisation_id}', organisation_requirements_url: '/documents/1.0/organisations/{organisation_id}/information-requirements', organisation_requirement_url: '/documents/1.0/organisations/{organisation_id}/information-requirements/{requirement_id}', project_organisation_url: '/documents/1.0/projects/{project_id}/organisation', handover_url: '/documents/1.0/projects/{project_id}/handover', asset_information_url: '/documents/1.0/organisations/{organisation_id}/assets/{asset_id}/information' };
+  const ext = { enabled: true, parts: ['list', 'template', 'update', 'create', 'versions', 'transitions', 'revisions', 'journal', 'information_models', 'requirements', 'organisations', 'handover'], states: ['wip', 'shared', 'published'], list_url: '/documents/1.0/projects/{project_id}/containers', container_url: '/documents/1.0/projects/{project_id}/containers/{document_id}', template_url: '/documents/1.0/projects/{project_id}/container-template', information_models_url: '/documents/1.0/projects/{project_id}/information-models', information_model_url: '/documents/1.0/projects/{project_id}/information-models/{model_id}', requirements_url: '/documents/1.0/projects/{project_id}/information-requirements', requirement_url: '/documents/1.0/projects/{project_id}/information-requirements/{requirement_id}', container_requirements_url: '/documents/1.0/projects/{project_id}/containers/{document_id}/requirements', organisations_url: '/documents/1.0/organisations', organisation_url: '/documents/1.0/organisations/{organisation_id}', organisation_requirements_url: '/documents/1.0/organisations/{organisation_id}/information-requirements', organisation_requirement_url: '/documents/1.0/organisations/{organisation_id}/information-requirements/{requirement_id}', project_organisation_url: '/documents/1.0/projects/{project_id}/organisation', handover_url: '/documents/1.0/projects/{project_id}/handover', asset_information_url: '/documents/1.0/organisations/{organisation_id}/assets/{asset_id}/information', revision_signature: true, signing_key_url: '/kpl/1.0/signing-key' };
+  /** The server's signing key (ADR 0039): Ed25519 where this browser has it in WebCrypto, otherwise none, and a signature of zeros. */
+  const signer = { pair: undefined, sigs: new Map() };
+  const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  async function keyPair() {
+    if (signer.pair === undefined) { try { signer.pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']); } catch (_e) { signer.pair = null; } }
+    return signer.pair;
+  }
+  /** The server signs a revision's status as ADR 0039 has it: the kind first, the revision, its files and the user. */
+  async function signRevision(c) {
+    const pair = await keyPair();
+    const text = JSON.stringify({ kind: 'container_revision_status', v: 1, server: 'serverwrite', project_id: P1, document_id: c.document_id, information_id: c.information_id, revision_id: 'r1', revision_number: 1, code: c.revision.code, status: 'S2', state: c.revision.state, version_index: c.latest_version ? c.latest_version.version_index : null, files: [{ file_name: 'rum.csv', sha256: 'a'.repeat(64) }], user: { id: 'provare', name: 'Provare' }, key_id: 'k1', signed_at: '2026-12-06T08:00:00Z' });
+    const signature = pair ? b64url(await crypto.subtle.sign({ name: 'Ed25519' }, pair.privateKey, new TextEncoder().encode(text))) : b64url(new Uint8Array(64));
+    return { key_id: 'k1', algorithm: 'Ed25519', signed: text, signature, signed_at: '2026-12-06T08:00:00Z' };
+  }
   const qetagOf = (q) => `"q${q.etag}"`;
   const metagOf = (m) => `"m${m.etag}"`;
   const template = { identifier: { delimiter: '-', fields: [{ name: 'project', title: 'Projekt', codes: [{ code: 'PRJ', title: 'Provprojektet' }] }, { name: 'type', title: 'Typ', codes: [{ code: 'T', title: 'Tabell' }] }, { name: 'number', title: 'Nummer', digits: 4 }] }, status_codes: [], container_types: [] };
@@ -153,11 +167,22 @@
         if (method === 'PATCH') { Object.assign(m, bodyOf(req)); m.etag++; return Promise.resolve(view()); }
         if (method === 'DELETE') { srv.models.delete(m.model_id); return Promise.resolve({ kind: 'text', data: '', status: 204 }); }
       }
+      if (path === '/kpl/1.0/signing-key') return keyPair().then(async (pair) => json({ keys: [{ key_id: 'k1', algorithm: 'Ed25519', public_key: pair ? b64url(await crypto.subtle.exportKey('raw', pair.publicKey)) : 'AAAA', active: true, created_at: '2026-12-01T00:00:00Z' }] }));
+      const sg = path.match(/^\/documents\/1\.0\/projects\/[^/]+\/containers\/([^/]+)\/revisions\/([^/]+)\/signature$/);
+      if (sg) {
+        const c = srv.containers.get(sg[1]);
+        const key = sg[1] + '|' + sg[2];
+        if (method === 'POST') {
+          if (signer.sigs.has(key)) return Promise.resolve(json({ code: 'conflict', message: 'signed in this state' }, { status: 409 }));
+          return signRevision(c).then((sig) => { signer.sigs.set(key, sig); return json(sig, { status: 201 }); });
+        }
+        return Promise.resolve(signer.sigs.has(key) ? json(signer.sigs.get(key)) : json({ message: 'Not Found' }, { status: 404 }));
+      }
       const one = path.match(/^\/documents\/1\.0\/projects\/[^/]+\/containers\/([^/]+)(\/versions|\/transitions|\/revisions|\/journal)?$/);
       if (one) {
         const c = srv.containers.get(one[1]);
         if (!c) return Promise.resolve(json({ message: 'Not Found' }, { status: 404 }));
-        if (one[2] === '/revisions') return Promise.resolve(json([{ number: 1, code: c.revision.code, state: c.revision.state, status: '' }]));
+        if (one[2] === '/revisions') return Promise.resolve(json([{ revision_id: 'r1', number: 1, code: c.revision.code, state: c.revision.state, status: 'S2' }]));
         if (one[2] === '/journal') return Promise.resolve(json([{ at: '2026-12-03T09:00:00Z', username: 'provare', action: 'transition', from_state: 'wip', to_state: 'shared', reason: c.reason || '' }]));
         if (method === 'GET') return Promise.resolve(json(c, { headers: { ETag: etagOf(c) } }));
         if (!ifMatch) return Promise.resolve(json({ code: 'precondition_required', message: 'If-Match' }, { status: 428 }));
@@ -294,6 +319,14 @@
       const jbody = await waitFor(() => document.querySelector('dialog[open] [data-server-dialog="journal"]'), 8000, 'the journal');
       assert.equal(jbody.querySelector('[data-server-revisions]').getAttribute('data-server-revisions'), '1');
       assert.ok(jbody.querySelector('[data-server-journal]').textContent.includes('Klar för samordning'), 'the reason in the journal');
+      // The shared revision's status is not signed yet; a manager asks the server to sign it, and the app checks the signature (ADR 0039).
+      await waitFor(() => jbody.querySelector('[data-server-signature-of="r1"] [data-server-signature="none"]'), 5000, 'no signature yet');
+      /** @type {HTMLElement} */ (jbody.querySelector('[data-server-sign="r1"] button')).click();
+      const checked = await waitFor(() => { const el = jbody.querySelector('[data-server-signature-of="r1"] [data-server-signature]'); const s = el && el.getAttribute('data-server-signature'); return s === 'valid' || s === 'unsupported' || s === 'invalid' ? el : null; }, 8000, 'the signature checked');
+      assert.ok(seen.some((r) => r.method === 'POST' && /\/containers\/c1\/revisions\/r1\/signature$/.test(r.url)), 'the server was asked to sign revision r1');
+      assert.equal(checked.getAttribute('data-server-signature'), (await keyPair()) ? 'valid' : 'unsupported', 'the signature holds (or this browser says it cannot check it): ' + checked.textContent);
+      if (await keyPair()) assert.ok(checked.textContent.includes('S2') && checked.textContent.includes('Provare'), 'the status and who: ' + checked.textContent);
+      assert.equal(jbody.querySelector('[data-server-sign="r1"]'), null, 'no second sign button');
       await answer('journal', t('common.close'));
       await reading;
 

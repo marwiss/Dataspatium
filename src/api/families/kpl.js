@@ -12,6 +12,10 @@
  *   JSON), checked here with WebCrypto against the server's published keys (`signing-key`, also retired ones). The check also
  *   compares what the text says with what the app sent: the comment, its SHA-256, the topic and the key. A browser without Ed25519 in
  *   WebCrypto says so instead of guessing.
+ * - the server's signature on a container revision's status (Dataregium's ADR 0039, SA-353, `containers.revision_signature`): the
+ *   same key signs a text of `kind: "container_revision_status"`, made by a manager once the revision is shared or published, and
+ *   checked here the same way against the revision, its state and its files. One key signs two kinds of text, so the kind is checked
+ *   before anything else: a text without `kind` is a verifikat (v1), and a verifikat's check refuses a text that names one.
  * Every request goes through api/families/opencde, with its token and the consent for the server.
  */
 (function () {
@@ -25,6 +29,7 @@
       signing_key_url: '/kpl/1.0/signing-key',
     };
     const TEMPLATE = 'kontrollplan-pbl';
+    const t = (k, p) => D.t(k, p);
     /** The roles a member may have; `performer` reaches only the topics assigned to it. */
     const ROLES = ['viewer', 'commenter', 'performer', 'contributor', 'editor', 'manager'];
 
@@ -130,7 +135,8 @@
      * (`expected`: the comment's guid and SHA-256, the topic). 'valid', 'invalid' (with why), 'unknown-key', or 'unsupported' when the
      * browser has no Ed25519 in WebCrypto.
      * @param {{key_id: string, algorithm: string, signed: string, signature: string}} sig @param {any[]} keyList
-     * @param {{commentGuid?: string, commentSha256?: string, topicGuid?: string}} [expected]
+     * `expected.kind` names the kind of text; without it the text must be a verifikat, which names none.
+     * @param {{kind?: string, commentGuid?: string, commentSha256?: string, topicGuid?: string}} [expected]
      * @returns {Promise<{state: 'valid'|'invalid'|'unknown-key'|'unsupported', reason?: string, signed?: any}>}
      */
     async function verify(sig, keyList, expected = {}) {
@@ -144,6 +150,9 @@
       if (!ok) return { state: 'invalid', reason: 'signature' };
       let signed;
       try { signed = JSON.parse(sig.signed); } catch (_err) { return { state: 'invalid', reason: 'form' }; }
+      if (!signed || typeof signed !== 'object' || Array.isArray(signed)) return { state: 'invalid', reason: 'form' };
+      // The kind first: a signature over another kind of text never counts as this one (ADR 0039).
+      if ((expected.kind || null) !== (signed.kind === undefined ? null : signed.kind)) return { state: 'invalid', reason: 'kind', signed };
       if (signed.key_id !== sig.key_id) return { state: 'invalid', reason: 'key', signed };
       if (expected.commentGuid && String(signed.comment_guid).toLowerCase() !== String(expected.commentGuid).toLowerCase()) return { state: 'invalid', reason: 'comment', signed };
       if (expected.topicGuid && String(signed.topic_guid).toLowerCase() !== String(expected.topicGuid).toLowerCase()) return { state: 'invalid', reason: 'topic', signed };
@@ -151,6 +160,60 @@
       return { state: 'valid', signed };
     }
 
-    return { TEMPLATE, ROLES, extension, projects, roleIn, properties, putProperties, sign, signature, keys, propertiesOf, sha256, verify };
+    // ---- a container revision's status, signed (ADR 0039) ----------------------------------------------------------------------
+    const REVISION_KIND = 'container_revision_status';
+    /**
+     * Whether the server signs container revisions, and where its keys are: {url(project, doc, revision), keysUrl}, or null.
+     * @param {any} connector
+     */
+    async function revisionSigning(connector) {
+      const c = await opencde.containersOf(connector);
+      if (!c || !c.revisionSignature) return null;
+      const keysUrl = String(c.signingKeyUrl || DEFAULTS.signing_key_url);
+      // Only a path from the capabilities, never another server.
+      if (!keysUrl.startsWith('/') || keysUrl.startsWith('//')) return null;
+      return { keysUrl, url: (project, doc, revision) => `${c.url('one', project, doc)}/revisions/${encodeURIComponent(revision)}/signature` };
+    }
+    /** A manager has the server sign a shared or published revision's status (201; 403 for another, 409 when signed in that state). */
+    async function signRevision(connector, project, documentId, revisionId) {
+      const s = await revisionSigning(connector);
+      if (!s) throw new Error(t('cde.signature.none'));
+      return opencde.api(connector, s.url(project, documentId, revisionId), { method: 'POST' });
+    }
+    /** A revision's latest signature, for every member who sees it; null while unsigned (404) or on a server that does not sign. */
+    async function revisionSignature(connector, project, documentId, revisionId) {
+      const s = await revisionSigning(connector);
+      if (!s) return null;
+      try { return await opencde.api(connector, s.url(project, documentId, revisionId)); } catch (err) { if (err && err.status === 404) return null; throw err; }
+    }
+    /** The keys that sign the revisions (the same as the verifikat's), the retired ones too. */
+    async function revisionKeys(connector) {
+      const s = await revisionSigning(connector);
+      if (!s) return [];
+      const data = await opencde.api(connector, s.keysUrl);
+      return Array.isArray(data && data.keys) ? data.keys : [];
+    }
+    /**
+     * Whether a revision's signature holds: the key, Ed25519, the kind and its version, and the text about the revision the app
+     * reads (`expected`: the container, the revision and, when given, its files' SHA-256 in order). The state it signed is in
+     * `signed.state`, the status in `signed.status`.
+     * @param {any} sig @param {any[]} keyList @param {{documentId?: string, revisionId?: string, files?: Array<{sha256: string}>}} [expected]
+     */
+    async function verifyRevision(sig, keyList, expected = {}) {
+      const got = await verify(sig, keyList, { kind: REVISION_KIND });
+      if (got.state !== 'valid') return got;
+      const s = got.signed;
+      if (s.v !== 1) return { state: 'invalid', reason: 'form', signed: s };
+      if (expected.documentId && String(s.document_id) !== String(expected.documentId)) return { state: 'invalid', reason: 'container', signed: s };
+      if (expected.revisionId && String(s.revision_id) !== String(expected.revisionId)) return { state: 'invalid', reason: 'revision', signed: s };
+      if (Array.isArray(expected.files) && expected.files.length) {
+        const theirs = Array.isArray(s.files) ? s.files.map((f) => String((f && f.sha256) || '').toLowerCase()) : [];
+        const ours = expected.files.map((f) => String((f && f.sha256) || '').toLowerCase());
+        if (ours.some((x) => x && !theirs.includes(x))) return { state: 'invalid', reason: 'files', signed: s };
+      }
+      return { state: 'valid', signed: s };
+    }
+
+    return { TEMPLATE, ROLES, REVISION_KIND, extension, projects, roleIn, properties, putProperties, sign, signature, keys, propertiesOf, sha256, verify, revisionSigning, signRevision, revisionSignature, revisionKeys, verifyRevision };
   });
 })();

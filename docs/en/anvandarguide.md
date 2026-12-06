@@ -248,7 +248,11 @@ project manager can release someone else's lock, which goes in the journal. A lo
 lock applies to the containers' API; a server that only follows Documents API 1.0 does not look at it.
 
 When the server has a newer version than the one you fetched, the row says so (*the server has version …*). *Journal* in
-the context menu shows the container's revisions and journal: who did what and when, and the reasons for the moves. A
+the context menu shows the container's revisions and journal: who did what and when, and the reasons for the moves. When the
+server signs the revisions' status (Dataregium), a shared or published revision says whether its status is signed, and the app
+checks the signature against the server's published key: *Signed by the server: … The signature holds*, *The signature does not
+hold* or that the browser cannot check it. A project manager can have the server sign it with *Sign the status*, for example when
+the revision becomes the construction issue; the signature holds for the revision's status, state and files at that moment. A
 dataset fetched from a container is a working copy of it: *Check for a new version* on its card *From the CDE* also shows the identifier,
 revision, state, classification, team and the information models the container is in, and *Upload a new version* sends the
 dataset back as the next version.

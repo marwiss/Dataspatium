@@ -663,7 +663,39 @@
             ? [null, await c.opencde.modelJournal(c.connector, at.project, at.model)]
             : await Promise.all([c.opencde.containerList(c.connector, at.project, at.doc, 'revisions'), c.opencde.containerList(c.connector, at.project, at.doc, 'journal')]);
           const when = (x) => (x ? base.i18n.formatDateTime(x) : '');
-          const revList = Array.isArray(revisions) && revisions.length ? h('ul', { class: 'dm-list dm-xs', 'data-server-revisions': String(revisions.length) }, revisions.map((r) => h('li', { class: 'dm-small', text: [t('cde.container.revision', { n: r.number }), r.code || '', r.status || '', r.state ? t('places.server.state.' + r.state) : '', when(r.published_at || r.shared_at || r.opened_at || r.created_at)].filter(Boolean).join(' · ') }))) : null;
+          // The server's signature on a shared or published revision's status (ADR 0039): read and checked here, and asked for by a manager.
+          const kpl = forModel ? null : D.require('api/families/kpl');
+          const signing = kpl ? await kpl.revisionSigning(c.connector).catch(() => null) : null;
+          const keyList = signing ? await kpl.revisionKeys(c.connector).catch(() => []) : [];
+          const signatureOf = (r) => {
+            if (!signing || !r.revision_id || (r.state !== 'shared' && r.state !== 'published')) return null;
+            const line = h('span', { class: 'dm-help', 'data-server-signature': 'reading', text: t('cde.signature.reading') });
+            const box = h('div', { class: 'dm-row', 'data-server-signature-of': String(r.revision_id) }, line);
+            const show = async () => {
+              const sig = await kpl.revisionSignature(c.connector, at.project, at.doc, r.revision_id).catch((err) => { D.log('opencde', 'revision signature not read', err); return undefined; });
+              if (sig === undefined) { line.setAttribute('data-server-signature', 'error'); line.textContent = t('cde.signature.error'); return; }
+              if (!sig) {
+                line.setAttribute('data-server-signature', 'none'); line.textContent = t('cde.signature.unsigned');
+                if (!box.querySelector('[data-server-sign]')) {
+                  box.appendChild(ui.button({ label: t('cde.signature.sign'), icon: 'circle-check', size: 'sm', title: t('cde.signature.sign.hint'), 'data-server-sign': String(r.revision_id), onClick: async (ev) => {
+                    const btn = /** @type {any} */ (ev.currentTarget);
+                    btn.setAttribute('loading', '');
+                    try { await kpl.signRevision(c.connector, at.project, at.doc, r.revision_id); btn.remove(); await show(); toast(t('cde.signature.signed', { n: r.number })); } catch (err) { btn.removeAttribute('loading'); fail(err); }
+                  } }));
+                }
+                return;
+              }
+              const v = await kpl.verifyRevision(sig, keyList, { documentId: at.doc, revisionId: r.revision_id });
+              const s = v.signed || {};
+              line.setAttribute('data-server-signature', v.state);
+              line.textContent = v.state === 'valid'
+                ? t('cde.signature.valid', { status: String(s.status || ''), state: s.state ? t('places.server.state.' + s.state) : '', when: when(s.signed_at), who: String((s.user && (s.user.name || s.user.id)) || '') })
+                : t('cde.signature.' + v.state, { reason: v.reason || '' });
+            };
+            show();
+            return box;
+          };
+          const revList = Array.isArray(revisions) && revisions.length ? h('ul', { class: 'dm-list dm-xs', 'data-server-revisions': String(revisions.length) }, revisions.map((r) => h('li', { class: 'dm-small' }, h('div', { text: [t('cde.container.revision', { n: r.number }), r.code || '', r.status || '', r.state ? t('places.server.state.' + r.state) : '', when(r.published_at || r.shared_at || r.opened_at || r.created_at)].filter(Boolean).join(' · ') }), signatureOf(r)))) : null;
           const line = (j) => [when(j.at), j.username || '', (base.i18n.has('cde.journal.' + j.action) ? t('cde.journal.' + j.action) : String(j.action || '')), j.outcome && base.i18n.has('cde.journal.outcome.' + j.outcome) ? t('cde.journal.outcome.' + j.outcome) : '', j.from_state && j.to_state ? `${t('places.server.state.' + j.from_state)} → ${t('places.server.state.' + j.to_state)}` : '', j.version_index ? t('opencde.file.version', { n: j.version_index }) : '', j.document_id && forModel ? j.document_id : '', j.reason || ''].filter(Boolean).join(' · ');
           const list = Array.isArray(rows) && rows.length ? h('ul', { class: 'dm-list dm-xs', 'data-server-journal': String(rows.length) }, rows.map((j) => h('li', { class: 'dm-small', text: line(j) }))) : h('p', { class: 'dm-help', text: t('cde.journal.none') });
           await ui.dialog.open({
