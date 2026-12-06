@@ -763,6 +763,32 @@
     return 'ok';
   }, 60000);
 
+  test('the buildings around: counted within 50 and 150 m of the building, the nearest, and one standing where it is to stand (P3)', async (assert) => {
+    const dsFiles = D.require('data/dataset-files');
+    const datasets = D.require('data/datasets');
+    const sf = D.require('data/site-facts');
+    const made = [];
+    try {
+      const place = { toTM: (x, y) => [E0 + x, N0 + y], z0: 0 };
+      const ring = [[E0 + 10, N0 + 10], [E0 + 20, N0 + 10], [E0 + 20, N0 + 18], [E0 + 10, N0 + 18], [E0 + 10, N0 + 10]];
+      assert.equal(await sf.neighboursOf(place, ring, []), null, 'without a building layer, nothing to tell');
+      // A barn where the house is to stand, one house 30 m away, one 100 m away, one 400 m away; and shore protection, no building.
+      const houses = await dsFiles.createDataset({ name: 'Byggnader', columns: [{ name: 'husnummer', type: 'text' }, { name: 'geometri', type: 'text' }],
+        rows: [['1', rect(12, 12, 16, 16)], ['2', rect(50, 10, 60, 18)], ['3', rect(120, 10, 130, 18)], ['4', rect(420, 10, 430, 18)]] });
+      made.push(houses.id);
+      const shore = await dsFiles.createDataset({ name: 'Strandskydd', columns: [{ name: 'namn', type: 'text' }, { name: 'geometri', type: 'text' }], rows: [['Sjön', rect(0, 0, 100, 100)]] });
+      made.push(shore.id);
+      const list = (await datasets.list()).filter((d) => made.includes(d.id));
+      const n = await sf.neighboursOf(place, ring, list);
+      assert.deepEqual([n.near, n.around, n.overlapping, n.nearest], [1, 2, 1, 30], 'one within 50 m, two within 150 m, the nearest 30 m away, one where it stands: ' + JSON.stringify(n));
+      assert.deepEqual(n.layers.map((x) => x.layer), ['Byggnader'], 'from the building layer, not from shore protection');
+      assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(n.layers[0].date), 'with the day it was fetched');
+    } finally {
+      for (const id of made) await datasets.remove(id).catch(() => {});
+    }
+    return 'ok';
+  }, 60000);
+
   test('map layers under the storey: chosen in the line under the plan, drawn and snapped to, and taken away (P1 e)', async (assert) => {
     const datasets = D.require('data/datasets');
     const dsFiles = D.require('data/dataset-files');

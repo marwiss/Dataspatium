@@ -62,7 +62,11 @@
       const groundAt = ground ? (e, n) => { const ll = geo.swerefToWgs84(e, n); return ground(ll[0], ll[1]); } : null;
       const building = await buildingOf(modelId, groundAt);
       const conditions = await siteFacts.conditionsOf(building.place, building.ring, list).catch((err) => { D.log('plan-check', err); return []; });
-      if (!planId) return { building, findings: [], samples: 0, ground: { from: 'model', height: null }, conditions, planless: true };
+      if (!planId) {
+        // Outside a detailed plan: the buildings around, for the question of a new coherent settlement (P3).
+        const neighbours = await siteFacts.neighboursOf(building.place, building.ring, list).catch((err) => { D.log('plan-check', err); return null; });
+        return { building, findings: [], samples: 0, ground: { from: 'model', height: null }, conditions, neighbours, planless: true };
+      }
       const { rows, entryOf } = await planMeter.planOf(planId);
       const parcels = rows.some((r) => planCheck.boundaryRuleOf(r)) ? await planMeter.parcelsOf(building.place, list) : null;
       return Object.assign({ building, conditions }, planCheck.check(building, rows, { entryOf, groundAt, parcels }));
@@ -82,6 +86,21 @@
           h('p', { class: 'dm-small', text: said }),
           h('p', { class: 'dm-help dm-xs', text: c.date ? t('plancheck.cond.source', { layer: c.layer, date: c.date }) : t('plancheck.cond.source.nodate', { layer: c.layer }) }));
       }));
+    }
+
+    /**
+     * The buildings around, outside a detailed plan: the basis for the question of a new coherent settlement, which the board decides.
+     * @param {any} n siteFacts.neighboursOf @param {(v: any, d?: number) => string} num
+     */
+    function neighboursPart(n, num) {
+      return h('div', { class: 'dm-stack-sm', 'data-plancheck-neighbours': n ? String(n.around) : 'none' },
+        h('h4', { text: t('plancheck.neighbours') }),
+        h('p', { class: 'dm-help dm-xs', text: t('plancheck.neighbours.help') }),
+        n ? h('p', { class: 'dm-small', text: t('plancheck.neighbours.count', { near: n.near, around: n.around, nearDist: siteFacts.NEIGHBOURS.near, aroundDist: siteFacts.NEIGHBOURS.around }) }) : null,
+        n ? h('p', { class: 'dm-small', text: n.nearest === null ? t('plancheck.neighbours.nearest.none') : t('plancheck.neighbours.nearest', { distance: num(n.nearest, 0) }) }) : null,
+        n && n.overlapping ? h('p', { class: 'dm-small', 'data-plancheck-overlapping': String(n.overlapping), text: t('plancheck.neighbours.overlapping', { n: n.overlapping }) }) : null,
+        n ? h('p', { class: 'dm-help dm-xs', text: t('plancheck.neighbours.source', { layers: n.layers.map((x) => (x.date ? `${x.layer} (${x.date})` : x.layer)).join(', ') }) })
+          : h('p', { class: 'dm-help dm-small', text: t('plancheck.neighbours.empty') }));
     }
 
     /**
@@ -206,7 +225,8 @@
             // The site's conditions from the workspace's map layers: facts with their source, never a decision (P3).
             h('h4', { text: t('plancheck.conditions') }),
             h('p', { class: 'dm-help dm-xs', text: t('plancheck.conditions.help') }),
-            r.conditions && r.conditions.length ? conditionsList(r.conditions, num) : h('p', { class: 'dm-help dm-small', 'data-plancheck-conditions-none': '', text: t('plancheck.conditions.empty') })) : null);
+            r.conditions && r.conditions.length ? conditionsList(r.conditions, num) : h('p', { class: 'dm-help dm-small', 'data-plancheck-conditions-none': '', text: t('plancheck.conditions.empty') }),
+            r.planless ? neighboursPart(r.neighbours, num) : null) : null);
       }
       drawCard();
       return el;

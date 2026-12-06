@@ -363,6 +363,12 @@ ifrån. Det är upplysningar och inga besked: det är nämnden och myndigheterna
 Finns ingen detaljplan i arbetsytan heter knappen **Pröva platsen**. Kortet visar då byggnaden och platsens förutsättningar, och att
 nämnden prövar lokaliseringen mot 2 och 8 kap. PBL där detaljplan saknas. AI:n får samma förutsättningar med verktyget `check_plan`.
 
+Där detaljplan saknas visar kortet också **byggnaderna runt omkring**, ur arbetsytans kartlager med byggnader: hur många som ligger
+inom 50 och 150 meter från byggnadens yta, hur långt bort den närmaste ligger och om en befintlig byggnad står där den nya ska stå.
+Det är underlag för frågan om byggnaden bildar en ny sammanhållen bebyggelse, som kräver detaljplan (4 kap. 2 § PBL). Lagen
+menar bebyggelse på tomter som gränsar till varandra eller bara skiljs åt av en väg, gata eller parkmark (1 kap. 4 §), och det är
+nämnden som avgör.
+
 #### Platsens prövningsgrund
 
 Överst i kortet står platsens **prövningsgrund**, alltså vad som gäller på platsen och därmed vad byggnaden kan prövas mot. Den

@@ -170,6 +170,46 @@
       return out;
     }
 
-    return { MAX_PROVISIONS, NEAR, siteIdOf, limitsAt, landAt, factsAt, forModel, stepsOf, conditionsOf };
+    /** The distances the neighbouring buildings are counted within, in metres: next to the building, and around it. */
+    const NEIGHBOURS = { near: 50, around: 150 };
+    /**
+     * The existing buildings around a building, from the workspace's building layers (data/site-layers): how many lie within
+     * NEIGHBOURS.near and NEIGHBOURS.around metres of its outline, how near the nearest is, and how many overlap it (a building that
+     * stands there now, which the new one may replace). The basis for the question whether a building outside a detailed plan forms
+     * a new coherent settlement (sammanhållen bebyggelse, 1 kap. 4 § and 4 kap. 2 § PBL), which the board decides: facts with their
+     * layers, never a decision. Null without a building layer in the workspace.
+     * @param {{toTM: (x: number, y: number) => number[]}} place @param {number[][]} ring the building's outline in SWEREF 99 TM, closed
+     * @param {any[]} list the workspace's datasets
+     * @returns {Promise<{near: number, around: number, overlapping: number, nearest: number|null, layers: Array<{layer: string, date: string|null}>, truncated: boolean}|null>}
+     */
+    async function neighboursOf(place, ring, list) {
+      if (!place || !ring || ring.length < 4) return null;
+      const out = { near: 0, around: 0, overlapping: 0, nearest: /** @type {number|null} */ (null), layers: /** @type {any[]} */ ([]), truncated: false };
+      for (const c of await siteLayers.candidatesIn(list)) {
+        if (siteLayers.themeOf(c.name)) continue;
+        let layer = null;
+        try { layer = await siteLayers.layerOf(c.id, place); } catch (err) { D.log('site-facts', err); }
+        if (!layer || !layer.items.some((x) => x.kind === 'building')) continue;
+        const meta = (list || []).find((d) => d && d.id === c.id) || {};
+        out.layers.push({ layer: layer.name, date: str(meta.updatedAt || meta.createdAt).slice(0, 10) || null });
+        out.truncated = out.truncated || layer.truncated;
+        for (const item of layer.items) {
+          if (item.kind !== 'building') continue;
+          const outer = (item.rings[0] || []).map((p) => place.toTM(p[0], p[1]));
+          if (outer.length < 4) continue;
+          const d = planCheck.edgeDistance(ring, outer);
+          if (d === null) continue;
+          if (d === 0 || pg.inRing(ring[0][0], ring[0][1], outer) || pg.inRing(outer[0][0], outer[0][1], ring)) { out.overlapping++; continue; }
+          if (d <= NEIGHBOURS.near) out.near++;
+          if (d <= NEIGHBOURS.around) out.around++;
+          if (out.nearest === null || d < out.nearest) out.nearest = d;
+        }
+      }
+      if (!out.layers.length) return null;
+      out.nearest = out.nearest === null ? null : Math.round(out.nearest * 10) / 10;
+      return out;
+    }
+
+    return { MAX_PROVISIONS, NEAR, NEIGHBOURS, siteIdOf, limitsAt, landAt, factsAt, forModel, stepsOf, conditionsOf, neighboursOf };
   });
 })();

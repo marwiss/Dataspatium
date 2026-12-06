@@ -372,6 +372,12 @@ If there is no detailed plan in the workspace the button is called **Check the s
 site's conditions, and that the board tries the location against chapters 2 and 8 of PBL where there is no detailed plan. The AI
 gets the same conditions with the tool `check_plan`.
 
+Where there is no detailed plan the card also shows **the buildings around**, from the building layers of the workspace: how many
+lie within 50 and 150 metres of the building's outline, how far away the nearest is, and whether an existing building stands where
+the new one is to stand. It is the basis for the question whether the building forms a new coherent settlement, which needs a
+detailed plan (4 kap. 2 § PBL). The law means buildings on plots that border on each other or are parted only by a road, a street
+or a park (1 kap. 4 §), and the board decides.
+
 #### The planning basis of the place
 
 At the top of the card stands the place's **planning basis**: what applies at the place, and so what the building can be checked

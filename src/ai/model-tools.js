@@ -220,6 +220,10 @@
       const got = await meter.measure(datasetId, planId, { ops, storeys, list });
       const conditions = (await siteFacts.conditionsOf(f.place, got.building.ring, list).catch(() => [])).map((c) => ({ theme: c.theme, inside: c.inside, distance: c.distance, labels: c.labels, layer: c.layer, fetched: c.date }));
       const r2 = (v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
+      // Outside a detailed plan, the buildings around: the basis for the question of a new coherent settlement (1 kap. 4 § PBL).
+      const around = !planId ? await siteFacts.neighboursOf(f.place, got.building.ring, list).catch(() => null) : null;
+      const neighbours = around ? { within: { [siteFacts.NEIGHBOURS.near]: around.near, [siteFacts.NEIGHBOURS.around]: around.around }, nearest: around.nearest, overlapping: around.overlapping,
+        layers: around.layers, note: 'Whether the building forms a new coherent settlement, which needs a detailed plan (4 kap. 2 § PBL), is for the board to decide; these are facts from the map layers.' } : null;
       const findings = got.checked ? got.checked.findings.map((x) => Object.assign({ check: x.check, status: x.status, provision: x.text || null },
         x.measure ? { measure: x.measure, measured: x.measured } : {}, x.bound ? { bound: x.bound } : {},
         x.value !== undefined ? { value: r2(x.value) } : {}, x.limit !== undefined ? { limit: r2(x.limit) } : {}, x.share !== undefined ? { share: r2(x.share) } : {},
@@ -227,7 +231,7 @@
       return { basis: f.basis, ...(f.basis === 'forslag' ? { note: 'The plan is a proposal that has not gained legal force: it does not bind. Tell the person so.' } : {}),
         plan: f.plan ? { designation: f.plan.beteckning || null, name: f.plan.namn || f.plan.name || null, kind: f.plan.slag } : null,
         building: { area: r2(got.building.area), height: r2(got.building.height), ground: got.checked ? got.checked.ground.from : got.building.ground.from },
-        drafted: got.drafted, findings, count: findings.length, conditions };
+        drafted: got.drafted, findings, count: findings.length, conditions, ...(planId ? {} : { neighbours }) };
     }
     /**
      * Run one tool. Unknown names and bad arguments give an error object, never an exception, so the model can go on. `images`
