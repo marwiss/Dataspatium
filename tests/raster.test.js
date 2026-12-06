@@ -401,6 +401,14 @@
     const ds = await datasets.get(meta.id);
     assert.ok(ds.raster.files[0].kept === 'original' && ds.raster.files[0].preview.width > 1000, JSON.stringify(ds.raster.files[0].preview));
     assert.ok(run.longest < 50, `the page never waits more than 50 ms: ${run.longest.toFixed(1)} ms`);
+    // The worker drew the thumbnail and the worker read the original out of the File (LD-84): both hold what they should.
+    const thumb = await dsFiles.read(meta.id, 'stor-cog.tif', 'thumb');
+    const small = await createImageBitmap(new Blob([thumb.bytes], { type: thumb.type }));
+    const pv = ds.raster.files[0].preview; const ratio = raster.limits.thumb / Math.max(pv.width, pv.height);
+    assert.deepEqual([thumb.type, small.width, small.height], [pv.type === 'image/jpeg' ? 'image/jpeg' : 'image/png', Math.round(pv.width * ratio), Math.round(pv.height * ratio)], 'the thumbnail');
+    small.close();
+    const orig = await dsFiles.read(meta.id, 'stor-cog.tif', 'original');
+    assert.ok(sameBytes(orig.bytes, new Uint8Array(await file.arrayBuffer())), 'the original byte for byte');
     return `${run.longest.toFixed(1)} ms`;
   }, 90000, { serial: true });
 

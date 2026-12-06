@@ -773,7 +773,14 @@
           var sql = 'insert into "' + String(args.table).replace(/"/g, '""') + '" (' + cols.join(', ') + ') values (' + placeholders + ')';
           withSavepoint(d2, 'dm_insert', function () {
             var stmt = d2.prepare(sql);
-            try { for (var i = 0; i < args.rows.length; i++) stmt.run(args.rows[i]); } finally { stmt.free(); }
+            try {
+              for (var i = 0; i < args.rows.length; i++) {
+                // A Blob among the values is read here, in the worker, and stored as its bytes.
+                var row = args.rows[i];
+                for (var k = 0; k < row.length; k++) if (typeof Blob !== 'undefined' && row[k] instanceof Blob) row[k] = new Uint8Array(new FileReaderSync().readAsArrayBuffer(row[k]));
+                stmt.run(row);
+              }
+            } finally { stmt.free(); }
           });
           return { value: args.rows.length };
         }

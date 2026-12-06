@@ -364,15 +364,18 @@
         }
       }
       let out;
-      try { out = await engines.render(file, { r: m.r, Wm: m.Wm, Hm: m.Hm, display: displayOf(info), warp, keepPixels: !!options.keepPixels }, { signal: options.signal, onProgress: options.onProgress }); } catch (err) { throw engineError(err, file); }
-      const bitmap = await createImageBitmap(out.blob);
-      let thumb;
-      try { thumb = await images.scaled(bitmap, limits.thumb, out.empty ? 'image/png' : 'image/jpeg', 0.85); } finally { bitmap.close(); }
+      try { out = await engines.render(file, { r: m.r, Wm: m.Wm, Hm: m.Hm, display: displayOf(info), warp, keepPixels: !!options.keepPixels, thumb: limits.thumb }, { signal: options.signal, onProgress: options.onProgress }); } catch (err) { throw engineError(err, file); }
+      // The worker draws the thumbnail too; only without OffscreenCanvas there does the page decode the picture for it.
+      let thumb = out.thumb;
+      if (!thumb) {
+        const bitmap = await createImageBitmap(out.blob);
+        try { thumb = await images.scaled(bitmap, limits.thumb, out.empty ? 'image/png' : 'image/jpeg', 0.85); } finally { bitmap.close(); }
+      }
       const kept = file.size <= limits.keepBytes && (options.keptSoFar || 0) + file.size <= limits.totalKeep;
       const year = yearOf(info);
       const list = [];
-      if (kept) list.push({ name: file.name, kind: 'original', type: 'image/tiff', bytes: new Uint8Array(await file.arrayBuffer()) });
-      list.push({ name: file.name, kind: 'preview', type: out.blob.type, bytes: new Uint8Array(await out.blob.arrayBuffer()) });
+      if (kept) list.push({ name: file.name, kind: 'original', type: 'image/tiff', bytes: file });
+      list.push({ name: file.name, kind: 'preview', type: out.blob.type, bytes: out.blob });
       list.push({ name: file.name, kind: 'thumb', type: thumb.type, bytes: thumb.bytes });
       const meta = entryOf(file, info, bbox, crs, fp, {
         resolution, stretch: out.stretch, year, kept: kept ? 'original' : 'none', skipped: kept ? '' : file.size > limits.keepBytes ? 'size' : 'total',

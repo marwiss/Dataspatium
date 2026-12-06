@@ -11,9 +11,9 @@
   const D = globalThis.Dataspatium;
   D.define('platform/storage/idb', [], () => {
     const DB_NAME = 'dataspatium';
-    // Writing one chunk clones it on the main thread; 4 MB keeps each write well under 50 ms. Reading
+    // Writing one chunk clones it on the main thread; 1 MB keeps each write well under 50 ms also on a busy machine (LD-84). Reading
     // concatenates by index, so files saved with other chunk sizes still load.
-    const CHUNK = 4 * 1024 * 1024;
+    const CHUNK = 1024 * 1024;
     /** @type {any} */
     let db = null;
     let opening = null;

@@ -32,7 +32,9 @@
      */
     async function put(handle, files) {
       await ensureTable(handle.engine);
-      const rows = files.map((f) => [f.name, f.kind || 'original', f.type || 'application/octet-stream', f.bytes.byteLength, f.bytes]);
+      // A file's bytes may be a Blob (a File as it was chosen, an image as it was drawn): the worker reads it, so that the page
+      // never copies a large file into the message (LD-84).
+      const rows = files.map((f) => [f.name, f.kind || 'original', f.type || 'application/octet-stream', f.bytes instanceof Blob ? f.bytes.size : f.bytes.byteLength, f.bytes]);
       for (let i = 0; i < rows.length; i += 20) await handle.engine.insertRows(TABLE, FIELDS, rows.slice(i, i + 20), 20);
       return rows.length;
     }

@@ -177,8 +177,9 @@
       return { pixels: out, empty };
     }
     // JPEG when every pixel is covered, WebP otherwise (PNG where the browser cannot encode WebP: the blob says which); null
-    // without OffscreenCanvas (the page encodes).
-    async function encode(pixels, W, H, empty) {
+    // without OffscreenCanvas (the page encodes). With `thumbMax` the thumbnail too (JPEG on white, PNG when some pixel is
+    // empty), drawn here so that the page never decodes the picture to make it (LD-84).
+    async function encode(pixels, W, H, empty, thumbMax) {
       if (typeof OffscreenCanvas !== 'function') return null;
       try {
         const canvas = new OffscreenCanvas(W, H);
@@ -186,7 +187,20 @@
         if (!g) return null;
         g.putImageData(new ImageData(pixels, W, H), 0, 0);
         const blob = await canvas.convertToBlob(empty ? { type: 'image/webp', quality: 0.85 } : { type: 'image/jpeg', quality: 0.9 });
-        return { bytes: await blob.arrayBuffer(), type: blob.type };
+        const out = { bytes: await blob.arrayBuffer(), type: blob.type, thumb: null };
+        if (thumbMax > 0) {
+          const ratio = Math.min(1, thumbMax / Math.max(W, H));
+          const w = Math.max(1, Math.round(W * ratio)); const h = Math.max(1, Math.round(H * ratio));
+          const small = new OffscreenCanvas(w, h);
+          const s = small.getContext('2d');
+          if (s) {
+            if (!empty) { s.fillStyle = '#ffffff'; s.fillRect(0, 0, w, h); }
+            s.drawImage(canvas, 0, 0, w, h);
+            const tb = await small.convertToBlob(empty ? { type: 'image/png' } : { type: 'image/jpeg', quality: 0.85 });
+            out.thumb = { bytes: await tb.arrayBuffer(), type: tb.type, width: w, height: h };
+          }
+        }
+        return out;
       } catch (_e) { return null; }
     }
     async function render(job) {
@@ -242,9 +256,10 @@
       let pixels = mosaic; let width = Wm; let height = Hm; let blank = 0;
       if (spec.warp) { const out = warp(mosaic, Wm, Hm, spec.warp); pixels = out.pixels; width = spec.warp.W; height = spec.warp.H; blank = out.empty; } else for (let k = 3; k < mosaic.length; k += 4) if (!mosaic[k]) blank++;
       if (signal.aborted) throw abortError();
-      const picture = await encode(pixels, width, height, blank);
-      const msg = { type: 'done', id: job.id, ok: true, width, height, empty: blank, stretch, level, bytes: picture ? picture.bytes : null, mime: picture ? picture.type : '', pixels: null };
+      const picture = await encode(pixels, width, height, blank, Number(spec.thumb) || 0);
+      const msg = { type: 'done', id: job.id, ok: true, width, height, empty: blank, stretch, level, bytes: picture ? picture.bytes : null, mime: picture ? picture.type : '', thumb: picture ? picture.thumb : null, pixels: null };
       const transfer = picture ? [picture.bytes] : [];
+      if (picture && picture.thumb) transfer.push(picture.thumb.bytes);
       if (!picture || spec.keepPixels) { msg.pixels = pixels.buffer; transfer.push(pixels.buffer); }
       post(msg, transfer);
     }
@@ -391,18 +406,20 @@
     async function open(file) { return (await call({ type: 'open', file })).info; }
     /**
      * The level that fits painted into a mosaic of `Wm` × `Hm` pixels of `r` native units, warped when `warp` holds control points
-     * (data/raster controlPoints), and encoded. `display` is data/raster displayOf's; `keepPixels` also gives the RGBA pixels.
+     * (data/raster controlPoints), and encoded. `display` is data/raster displayOf's; `keepPixels` also gives the RGBA pixels;
+     * `thumb` (a longest side in pixels) also gives a thumbnail when the worker can draw one (`thumb` null otherwise).
      * @param {File|Blob} file
-     * @param {{r: number, Wm: number, Hm: number, display: any, warp?: any, keepPixels?: boolean}} spec
+     * @param {{r: number, Wm: number, Hm: number, display: any, warp?: any, keepPixels?: boolean, thumb?: number}} spec
      * @param {{signal?: AbortSignal, onProgress?: (p: {done: number, total: number}) => void}} [options]
-     * @returns {Promise<{blob: Blob, width: number, height: number, empty: number, stretch: {min: number, max: number}|null, level: number, pixels?: Uint8ClampedArray|null}>}
+     * @returns {Promise<{blob: Blob, width: number, height: number, empty: number, stretch: {min: number, max: number}|null, level: number, pixels?: Uint8ClampedArray|null, thumb: {bytes: Uint8Array, type: string, width: number, height: number}|null}>}
      */
     async function render(file, spec, options = {}) {
       const transfer = spec.warp ? [spec.warp.U.buffer, spec.warp.V.buffer] : [];
       const done = await call({ type: 'render', file, spec }, options, transfer);
       const pixels = done.pixels ? new Uint8ClampedArray(done.pixels) : null;
       const blob = done.bytes ? new Blob([done.bytes], { type: done.mime }) : await encode(/** @type {Uint8ClampedArray} */ (pixels), done.width, done.height, done.empty);
-      const out = { blob, width: done.width, height: done.height, empty: done.empty, stretch: done.stretch || null, level: done.level };
+      const thumb = done.thumb ? { bytes: new Uint8Array(done.thumb.bytes), type: done.thumb.type, width: done.thumb.width, height: done.thumb.height } : null;
+      const out = { blob, width: done.width, height: done.height, empty: done.empty, stretch: done.stretch || null, level: done.level, thumb };
       if (spec.keepPixels) out.pixels = pixels;
       return out;
     }
