@@ -322,6 +322,72 @@
       datasets.scheduleSave(id);
     }
     /**
+     * A control plan from elsewhere (an IFC file, io/exporters/control-plan-ifc fromIfc) merged into the model's, per guid (KPL-16): a
+     * row or verification whose guid the plan has is brought up to date, one it lacks is added with that guid, and the project, the
+     * organisation and the risk assessment are taken when the source has them. What IFC does not carry (the view and its snapshot,
+     * the elements' STEP ids when the elements are the same, when a requirement was fetched, the IDS dataset, the server's links) is
+     * kept from the model's own plan; an attachment the model does not have is counted, not made. Rows only the model has stay.
+     * @param {string} id the model dataset @param {{info?: any, points: any[]}} source
+     * @returns {Promise<{added: number, updated: number, verifications: number, missingFiles: number}>}
+     */
+    async function merge(id, source) {
+      const handle = await open(id);
+      const have = new Map((await list(id)).map((p) => [p.guid, p]));
+      const files = new Set(Array.from(have.values()).flatMap((p) => p.verifications.flatMap((v) => v.files.map((f) => f.guid))));
+      const verifs = new Map(Array.from(have.values()).flatMap((p) => p.verifications.map((v) => [v.guid, v])));
+      const now = new Date().toISOString();
+      const out = { added: 0, updated: 0, verifications: 0, missingFiles: 0 };
+      const orNull = (v) => (v ? JSON.stringify(v) : null);
+      for (const input of (source && source.points) || []) {
+        if (!input || !/^[0-9a-f-]{36}$/i.test(String(input.guid || ''))) continue;
+        const guid = String(input.guid).toLowerCase();
+        const f = fieldsOf(Object.assign({}, input, { title: input.title || tt('controlplan.ifc.task'), due: /^\d{4}-\d{2}-\d{2}$/.test(input.due || '') ? input.due : '' }));
+        const old = have.get(guid);
+        const status = STATUSES.includes(input.status) ? input.status : 'open';
+        const elements = (input.elements || []).map(String);
+        if (old && f.requirementRef && old.requirementRef && old.requirementRef.regulation === f.requirementRef.regulation && old.requirementRef.paragraph === f.requirementRef.paragraph && !f.requirementRef.fetched) f.requirementRef.fetched = old.requirementRef.fetched;
+        if (old && f.idsRef && old.idsRef && old.idsRef.identifier === f.idsRef.identifier && !f.idsRef.idsId) f.idsRef.idsId = old.idsRef.idsId;
+        const values = [f.title, f.requirement, f.who, f.stage, f.due || null, status, JSON.stringify(elements), f.kind, JSON.stringify(f.properties), f.basis, f.method, f.role, f.documentation, f.related || null, f.action,
+          orNull(f.requirementRef), f.requirementText || null, orNull(f.idsRef), orNull(f.wasteRef)];
+        if (old) {
+          const same = JSON.stringify(old.elements.slice().sort()) === JSON.stringify(elements.slice().sort());
+          await handle.engine.run(`update ${TABLE} set title = ?, requirement = ?, who = ?, stage = ?, due = ?, status = ?, elements = ?, kind = ?, properties = ?, basis = ?, method = ?, role = ?, documentation = ?,
+            related = ?, action = ?, req_ref = ?, req_text = ?, ids_ref = ?, waste_ref = ?, element_ids = ?, modified = ? where guid = ?`, values.concat([JSON.stringify(same ? old.elementIds : []), now, guid]));
+          out.updated++;
+        } else {
+          await handle.engine.run(`insert into ${TABLE} (guid, ts, title, requirement, who, stage, due, status, elements, kind, properties, basis, method, role, documentation, related, action, req_ref, req_text, ids_ref,
+            waste_ref, element_ids, modified) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [guid, now].concat(values, ['[]', now]));
+          out.added++;
+        }
+        for (const v of input.verifications || []) {
+          if (!v || !v.guid) continue;
+          const result = RESULTS.includes(v.result) ? v.result : 'pass';
+          const date = /^\d{4}-\d{2}-\d{2}$/.test(v.date || '') ? v.date : now.slice(0, 10);
+          const row = [result, clip(v.value, 255), clip(v.unit, 40), clip(v.method, 255), clip(v.note), clip(v.who, 255), date];
+          if (verifs.has(v.guid)) await handle.engine.run(`update ${VERIF} set result = ?, value = ?, unit = ?, method = ?, note = ?, who = ?, date = ? where guid = ?`, row.concat([v.guid]));
+          else await handle.engine.run(`insert into ${VERIF} (guid, point, ts, result, value, unit, method, note, who, date, server) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null)`, [v.guid, guid, now].concat(row));
+          out.verifications++;
+          for (const file of v.files || []) if (file && file.guid && !files.has(file.guid)) out.missingFiles++;
+        }
+      }
+      const info = source && source.info;
+      if (info) {
+        const p = info.project || {};
+        const patch = {};
+        if (['property', 'caseNumber', 'action', 'applied', 'start', 'end'].some((k) => String(p[k] || '').trim())) patch.project = p;
+        if ((info.organisation || []).length) patch.organisation = info.organisation;
+        if (Object.keys(patch).length) await setInfo(id, patch);
+        if (info.risk && Object.keys(info.risk).length) {
+          const clean = {};
+          for (const n of PROPERTIES) { const r = info.risk[n]; if (r) clean[n] = { critical: !!r.critical, reason: clip(r.reason, 1000), at: dateOk(r.at) && r.at ? r.at : now.slice(0, 10) }; }
+          await handle.engine.run(`insert or replace into ${INFO} (key, value) values ('risk', ?)`, [JSON.stringify(clean)]);
+        }
+      }
+      await datasets.appendLog(handle, 'control-plan', { description: tt('controlplan.log.merged', { added: out.added, updated: out.updated }) });
+      datasets.scheduleSave(id);
+      return out;
+    }
+    /**
      * Control points from an IDS file (KPL-9): one per specification, what it requires as the requirement, checked by trying the
      * model against the file; a specification that already has its point is left. @param {string} id the model
      * @param {{id: string, name: string}} idsMeta the IDS dataset @param {Array<{name: string, identifier?: string, krav?: string, beskrivning?: string}>} specs
@@ -674,6 +740,6 @@
     }
 
     return { WASTE_CODES, WASTE_TOLERANCE, fromWaste, TABLE, VERIF, FILES, INFO, KINDS, STATUSES, RANK, PROPERTIES, METHODS, ROLES, DOCUMENTS, RESULTS, NEW_WORDING, LABEL, TYPES, has, list, get, add, addDeviation, addVerification, setRequirement, setStatus, remove,
-      info, setInfo, setRisk, fromIds, verifyFromIds, wordingOf, phoneTaken, markPhoneTaken, check, topicOf, commentOf, readLine, viewpointOf, statusOfTopic, toBcf, send, pull };
+      info, setInfo, setRisk, merge, fromIds, verifyFromIds, wordingOf, phoneTaken, markPhoneTaken, check, topicOf, commentOf, readLine, viewpointOf, statusOfTopic, toBcf, send, pull };
   });
 })();

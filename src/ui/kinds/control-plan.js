@@ -181,6 +181,11 @@
         store.set({ selectedId: ds.id, openElement: { datasetId: ds.id, id: use[0] || null, ids: use, viewpoint: p.viewpoint && (p.viewpoint.perspective_camera || p.viewpoint.orthogonal_camera) ? p.viewpoint : null } });
         ctx.shell.activate('bearbeta');
       });
+      /** *Läs ur modellen*: the control plan in the model's IFC file merged into this one per guid (KPL-16, B-126). */
+      const fromModel = () => work('fromifc', async () => {
+        const r = await D.require('io/exporters/control-plan-ifc').fromIfc(ds.id);
+        s.done = t('controlplan.fromifc.done', { added: r.added, updated: r.updated, verifications: r.verifications }) + (r.missingFiles ? ' ' + t('controlplan.fromifc.missing', { n: r.missingFiles }) : '');
+      });
       /** *Anmälan till nämnden*, *Arbetsplatsbesök*: a row without elements. */
       const addRow = (kind) => work('add', async () => {
         const fields = rowFields(kind);
@@ -671,6 +676,7 @@
             ui.button({ label: t('controlplan.waste'), icon: 'package', size: 'sm', variant: 'ghost', title: t('controlplan.waste.hint'), 'data-control-waste': '', onClick: wastePlan }),
             ui.button({ label: t('controlplan.new.notice'), icon: 'file-output', size: 'sm', variant: 'ghost', title: t('controlplan.new.notice.hint'), 'data-control-add': 'notice', onClick: () => addRow('notice') }),
             ui.button({ label: t('controlplan.new.visit'), icon: 'map-pin', size: 'sm', variant: 'ghost', title: t('controlplan.new.visit.hint'), 'data-control-add': 'visit', onClick: () => addRow('visit') }),
+            ui.button({ label: t('controlplan.fromifc'), icon: 'box', size: 'sm', variant: 'ghost', loading: s.busy === 'fromifc', title: t('controlplan.fromifc.hint'), 'data-control-fromifc': '', onClick: fromModel }),
             ui.button({ label: t('controlplan.bcf'), icon: 'download', size: 'sm', variant: 'ghost', loading: s.busy === 'bcf', disabled: !points.length, title: t('controlplan.bcf.hint'), 'data-control-bcf': '', onClick: download }),
             ui.button({ label: t('controlplan.doc'), icon: 'file-text', size: 'sm', variant: 'ghost', loading: s.busy === 'doc', disabled: !points.length, title: t('controlplan.doc.hint'), 'data-control-doc': '', onClick: makeDocument }),
             ui.button({ label: t('controlplan.phone'), icon: 'smartphone', size: 'sm', variant: 'ghost', loading: s.busy === 'phone', disabled: !points.length, title: t('controlplan.phone.hint'), 'data-control-phone': '', onClick: sendToPhone }),

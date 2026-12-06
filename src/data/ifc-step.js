@@ -1408,6 +1408,133 @@
       return { schema: schema.toUpperCase(), maxId: Math.max(f.indexOf.length - 1, guardsOf(f).high), project: project, found: found };
     }
 
+    /**
+     * A control plan in a file, in IFC's own terms (io/exporters/control-plan-ifc reads it into the app's): the IfcWorkPlan with the
+     * given GlobalId, else the first whose ObjectType is ControlPlan; its IfcPermit, the actors assigned to it, its property sets,
+     * and the tasks its schedules control with what is nested in them, each with its time, elements, actor, classifications,
+     * documents, property and quantity sets and approvals (with their metrics and documents). Null when the file has no plan.
+     */
+    function controlPlanOf(f, guid) {
+      var byType = {};
+      f.typeNames.forEach(function (n, i) { byType[n] = i; });
+      var kOf = function (v) { var id = v && v.r !== undefined ? v.r : null; var k = id === null || id >= f.indexOf.length ? -1 : f.indexOf[id]; return k === undefined || k < 0 ? -1 : k; };
+      var typeAt = function (k) { return k < 0 ? '' : f.typeNames[f.types[k]]; };
+      var cache = new Map();
+      var args = function (k) { var a = cache.get(k); if (!a) { a = argsOf(f, k); cache.set(k, a); } return a; };
+      var text = function (v) { return typeof v === 'string' ? v : (v && v.t !== undefined && (typeof v.v === 'string' || typeof v.v === 'number') ? String(v.v) : null); };
+      var valueOf = function (v) {
+        if (v === null || v === undefined) return null;
+        if (typeof v === 'string' || typeof v === 'number') return v;
+        if (v.e !== undefined) return v.e === 'T' ? true : v.e === 'F' ? false : v.e;
+        if (v.t !== undefined) return valueOf(v.v);
+        return null;
+      };
+      var refs = function (v) { return Array.isArray(v) ? v.map(kOf).filter(function (k) { return k >= 0; }) : []; };
+      var WANTED = ['IFCWORKPLAN', 'IFCRELAGGREGATES', 'IFCRELASSIGNSTOCONTROL', 'IFCRELNESTS', 'IFCRELASSIGNSTOPROCESS', 'IFCRELASSOCIATESAPPROVAL', 'IFCRELASSIGNSTOACTOR',
+        'IFCRELASSOCIATESCLASSIFICATION', 'IFCRELASSOCIATESDOCUMENT', 'IFCRELDEFINESBYPROPERTIES', 'IFCRESOURCECONSTRAINTRELATIONSHIP', 'IFCEXTERNALREFERENCERELATIONSHIP'];
+      var lists = {}; var want = {};
+      WANTED.forEach(function (n) { lists[n] = []; if (byType[n] !== undefined) want[byType[n]] = n; });
+      for (var k = 0; k < f.count; k++) { var wn = want[f.types[k]]; if (wn) lists[wn].push(k); }
+      var plan = -1;
+      lists.IFCWORKPLAN.forEach(function (j) { var a = args(j); if (guid && a[0] === guid) plan = j; });
+      if (plan < 0) lists.IFCWORKPLAN.some(function (j) { if (args(j)[4] === 'ControlPlan') { plan = j; return true; } return false; });
+      if (plan < 0) return null;
+      // Who is related to what: per related entity, the relationships (index in the file) that name it.
+      var index = function (name, relatedAt, relatingAt) {
+        var byRelated = new Map(); var byRelating = new Map();
+        lists[name].forEach(function (j) {
+          var a = args(j); var to = kOf(a[relatingAt]);
+          refs(a[relatedAt]).forEach(function (x) { var l = byRelated.get(x); if (!l) { l = []; byRelated.set(x, l); } l.push({ rel: j, to: to, a: a }); });
+          var l2 = byRelating.get(to); if (!l2) { l2 = []; byRelating.set(to, l2); } l2.push({ rel: j, a: a, related: refs(a[relatedAt]) });
+        });
+        return { of: function (x) { return byRelated.get(x) || []; }, from: function (x) { return byRelating.get(x) || []; } };
+      };
+      var aggregates = index('IFCRELAGGREGATES', 5, 4);
+      var control = index('IFCRELASSIGNSTOCONTROL', 4, 6);
+      var nests = index('IFCRELNESTS', 5, 4);
+      var process = index('IFCRELASSIGNSTOPROCESS', 4, 6);
+      var approvals = index('IFCRELASSOCIATESAPPROVAL', 4, 5);
+      var actors = index('IFCRELASSIGNSTOACTOR', 4, 6);
+      var classes = index('IFCRELASSOCIATESCLASSIFICATION', 4, 5);
+      var documents = index('IFCRELASSOCIATESDOCUMENT', 4, 5);
+      var defines = index('IFCRELDEFINESBYPROPERTIES', 4, 5);
+      var constraints = index('IFCRESOURCECONSTRAINTRELATIONSHIP', 3, 2);
+      var external = index('IFCEXTERNALREFERENCERELATIONSHIP', 3, 2);
+      var date = function (v) { var s = text(v); return s ? s.slice(0, 10) : ''; };
+      var setsOf = function (k) {
+        var out = {};
+        defines.of(k).forEach(function (d) {
+          var a = args(d.to); var n = typeAt(d.to); var props = {};
+          if (n === 'IFCPROPERTYSET') refs(a[4]).forEach(function (p) { var pa = args(p); if (typeAt(p) === 'IFCPROPERTYSINGLEVALUE') props[pa[0]] = valueOf(pa[2]); });
+          else if (n === 'IFCELEMENTQUANTITY') refs(a[5]).forEach(function (q) { var qa = args(q); if (/^IFCQUANTITY/.test(typeAt(q))) props[qa[0]] = valueOf(qa[3]); });
+          else return;
+          out[a[2] || ''] = props;
+        });
+        return out;
+      };
+      var partyOf = function (k) {
+        var n = typeAt(k); var a = k >= 0 ? args(k) : [];
+        if (n === 'IFCPERSONANDORGANIZATION') { var p = partyOf(kOf(a[0])); var o = partyOf(kOf(a[1])); return { person: p.person, organization: o.organization }; }
+        if (n === 'IFCORGANIZATION') return { person: null, organization: a[1] || '' };
+        if (n !== 'IFCPERSON') return { person: null, organization: null };
+        var phones = []; var emails = [];
+        refs(a[7]).forEach(function (x) { if (typeAt(x) !== 'IFCTELECOMADDRESS') return; var t = args(x); (t[3] || []).forEach(function (s) { phones.push(text(s)); }); (t[6] || []).forEach(function (s) { emails.push(text(s)); }); });
+        return { person: { identification: a[0] || '', family: a[1] || '', given: a[2] || '', phones: phones.filter(Boolean), emails: emails.filter(Boolean) }, organization: null };
+      };
+      var roleOf = function (v) { var k = kOf(v); if (typeAt(k) !== 'IFCACTORROLE') return null; var a = args(k); return { role: a[0] && a[0].e ? a[0].e : '', userDefined: a[1] || '' }; };
+      var actorOf = function (k) { if (typeAt(k) !== 'IFCACTOR') return null; var a = args(k); return { guid: a[0], name: a[2] || '', party: partyOf(kOf(a[5])), sets: setsOf(k) }; };
+      var documentOf = function (k) {
+        if (typeAt(k) !== 'IFCDOCUMENTREFERENCE') return null;
+        var a = args(k); var i = kOf(a[4]); var info = null;
+        if (typeAt(i) === 'IFCDOCUMENTINFORMATION') { var b = args(i); info = { identification: b[0] || '', name: b[1] || '', description: b[2] || '', lastRevision: date(b[11]), validFrom: date(b[13]), format: b[12] || '' }; }
+        return { location: a[0] || '', identification: a[1] || '', name: a[2] || '', description: a[3] || '', info: info };
+      };
+      var approvalOf = function (k) {
+        var a = args(k); var metric = null; var files = [];
+        constraints.of(k).forEach(function (c) {
+          if (metric || typeAt(c.to) !== 'IFCMETRIC') return;
+          var v = args(c.to)[9]; var u = '';
+          if (v && v.r !== undefined) {
+            var m = kOf(v);
+            if (typeAt(m) === 'IFCMEASUREWITHUNIT') { var ma = args(m); v = ma[0]; var uk = kOf(ma[1]); if (typeAt(uk) === 'IFCCONTEXTDEPENDENTUNIT') u = args(uk)[2] || ''; } else v = null;
+          }
+          var x = valueOf(v);
+          metric = { value: x === null ? '' : String(x), unit: u };
+        });
+        external.of(k).forEach(function (e) { var d = documentOf(e.to); if (d) files.push(d); });
+        return { identifier: a[0] || '', name: a[1] || '', description: a[2] || '', time: text(a[3]) || '', status: a[4] || '', qualifier: a[6] || '', giver: partyOf(kOf(a[8])), metric: metric, files: files };
+      };
+      var guidOf = function (k) { return k >= 0 ? args(k)[0] : null; };
+      var p = args(plan);
+      var out = { guid: p[0], name: p[2] || '', start: date(p[11]), finish: date(p[12]), sets: setsOf(plan), permit: null, organisation: [], tasks: [] };
+      control.of(plan).forEach(function (c) { if (!out.permit && typeAt(c.to) === 'IFCPERMIT') { var pa = args(c.to); out.permit = { identification: pa[5] || '', name: pa[2] || '', description: pa[3] || '' }; } });
+      actors.of(plan).forEach(function (r) { var x = actorOf(r.to); if (x) out.organisation.push({ actor: x, role: roleOf(r.a[7]) }); });
+      var schedules = [];
+      aggregates.from(plan).forEach(function (r) { r.related.forEach(function (s) { if (typeAt(s) === 'IFCWORKSCHEDULE') schedules.push(s); }); });
+      var seen = new Set();
+      var walk = function (k, parent) {
+        if (seen.has(k) || typeAt(k) !== 'IFCTASK') return;
+        seen.add(k);
+        var a = args(k); var tt = kOf(a[11]);
+        var task = { guid: a[0], name: a[2] || '', description: a[3] || '', objectType: a[4] || '', identification: a[5] || '', longDescription: a[6] || '', status: a[7] || '', workMethod: a[8] || '',
+          milestone: valueOf(a[9]) === true, predefined: a[12] && a[12].e ? a[12].e : '', finish: typeAt(tt) === 'IFCTASKTIME' ? date(args(tt)[6]) : '', parent: parent, nested: false,
+          elements: [], actor: null, classifications: [], documents: [], sets: setsOf(k), approvals: [] };
+        process.from(k).forEach(function (r) { r.related.forEach(function (e) { var g = guidOf(e); if (g) task.elements.push(g); }); });
+        actors.of(k).forEach(function (r) { if (!task.actor) task.actor = { name: r.a[2] || '', description: r.a[3], actor: actorOf(r.to), role: roleOf(r.a[7]) }; });
+        classes.of(k).forEach(function (r) {
+          if (typeAt(r.to) !== 'IFCCLASSIFICATIONREFERENCE') return;
+          var c = args(r.to); var s = kOf(c[3]);
+          task.classifications.push({ identification: c[1] || '', name: c[2] || '', source: typeAt(s) === 'IFCCLASSIFICATION' ? args(s)[3] || '' : '' });
+        });
+        documents.of(k).forEach(function (r) { var d = documentOf(r.to); if (d) { d.rel = r.a[2] || ''; task.documents.push(d); } });
+        approvals.of(k).forEach(function (r) { if (typeAt(r.to) === 'IFCAPPROVAL') task.approvals.push(approvalOf(r.to)); });
+        out.tasks.push(task);
+        nests.from(k).forEach(function (r) { r.related.forEach(function (x) { task.nested = true; walk(x, a[0]); }); });
+      };
+      schedules.forEach(function (s) { control.from(s).forEach(function (r) { r.related.forEach(function (x) { walk(x, null); }); }); });
+      return out;
+    }
+
     var parts = null;
     self.onmessage = function (ev) {
       var msg = ev.data || {};
@@ -1428,6 +1555,8 @@
           self.postMessage({ id: msg.id, ok: true, result: typesOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'anchors') {
           self.postMessage({ id: msg.id, ok: true, result: anchorsOf(scan(new Uint8Array(msg.bytes), report), msg.guids) });
+        } else if (msg.type === 'controlplan') {
+          self.postMessage({ id: msg.id, ok: true, result: controlPlanOf(scan(new Uint8Array(msg.bytes), report), msg.guid) });
         } else if (msg.type === 'classes') {
           self.postMessage({ id: msg.id, ok: true, result: classesOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'personal') {
@@ -1589,6 +1718,15 @@
       const copy = bytes.slice().buffer;
       return call({ type: 'anchors', bytes: copy, guids: (guids || []).map(String) }, null, [copy]);
     }
+    /**
+     * The control plan in an IFC file (controlPlanOf in the worker), in IFC's terms, or null: the IfcWorkPlan with the given
+     * GlobalId, else the first whose ObjectType is ControlPlan. The worker stays. @param {Uint8Array} bytes @param {string} [guid]
+     * @returns {Promise<any>}
+     */
+    async function controlPlan(bytes, guid) {
+      const copy = bytes.slice().buffer;
+      return call({ type: 'controlplan', bytes: copy, guid: guid ? String(guid) : '' }, null, [copy]);
+    }
     /** IFC's alphabet for a GlobalId: 128 bits in 22 characters, the first carrying two of them. */
     const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
     /** A new GlobalId from 128 random bits. @returns {string} */
@@ -1600,6 +1738,18 @@
       let s = '';
       for (let i = 0; i < 22; i++) { s = B64[Number(n & 63n)] + s; n >>= 6n; }
       return s;
+    }
+    /**
+     * A GlobalId as the UUID it compresses (lower case, with dashes), or null when it is not 22 of IFC's characters.
+     * @param {string} g @returns {string|null}
+     */
+    function uuidOf(g) {
+      const s = String(g || '');
+      if (!/^[0-3][0-9A-Za-z_$]{21}$/.test(s)) return null;
+      let n = 0n;
+      for (const ch of s) n = (n << 6n) | BigInt(B64.indexOf(ch));
+      const hex = n.toString(16).padStart(32, '0');
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
     }
     /** 128 bits as IFC's 22 characters. @param {bigint} n */
     function compress(n) {
@@ -1646,6 +1796,6 @@
       }
       return `'${out}'`;
     }
-    return { summary, tables, climate, plan, personal, classes, types, anchors, withGuard, idCheck, stop, newGlobalId, globalIdOf, stepString };
+    return { summary, tables, climate, plan, personal, classes, types, anchors, controlPlan, withGuard, idCheck, stop, newGlobalId, globalIdOf, uuidOf, stepString };
   });
 })();

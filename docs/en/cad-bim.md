@@ -710,24 +710,47 @@ The rooms' areas are their floor areas in the model seen from above, not measure
 
 ### The control plan in the model
 
-The control plan lives in the app as issues (BCF) and is never kept twice in the model. The format **The control plan in the model
-(IFC)** in Exportera instead gives a copy of the model's IFC file with the plan in IFC's own places:
+The control plan can go between the parties of the control under the Planning and Building Act as a new version of the model,
+with all it holds on IFC's own places. The format **The control plan in the model (IFC)** in Exportera gives a copy of the model's
+IFC file with the control plan in it, and **Read from the model** on the Control plan card reads a control plan from the model's
+file, for instance from a version another party sent through the CDE. The control points are issues (BCF) too, with the view and
+the conversation.
 
 | In the control plan | In IFC |
 |---|---|
-| The plan | IfcWorkPlan with an IfcWorkSchedule, both PLANNED, declared in the IfcProject |
-| A control point | IfcTask: INSPECTION, or TESTING when it is checked by test or pressure test; the title as Name, the requirement as Description, the requirement's section text as LongDescription, status, method, the point's number and its due date (ScheduleFinish) |
+| The control plan | IfcWorkPlan (PLANNED, ObjectType ControlPlan) with an IfcWorkSchedule, declared to the IfcProject; the project's start and end as StartTime and FinishTime |
+| The permit: case number and action | IfcPermit (BUILDING) that controls the control plan; the case number as Identification, the action as Name |
+| The organisation | One IfcActor per person, assigned to the control plan (IfcRelAssignsToActor) with the role as IfcActorRole: the client CLIENT, the contractor CONTRACTOR, the others USERDEFINED (the controlling official ControllingOfficial). The person is an IfcPerson with the initials as Identification and telephone and e-mail as IfcTelecomAddress; the company an IfcOrganization |
+| A control point | IfcTask: INSPECTION, or TESTING when it is checked by test or pressure test; the title as Name, the requirement as Description, the requirement's text as LongDescription, the point's number, status and method, the due date as ScheduleFinish |
 | A site visit and a notice | An IfcTask that is a milestone; the visit is ATTENDANCE |
-| A deviation | An IfcTask of its own |
-| The stage | A summary IfcTask per stage that holds its points (IfcRelNests) |
-| The elements | Assigned to the point's IfcTask (IfcRelAssignsToProcess), found in the file by their GlobalIds |
-| A verification | IfcApproval associated with the point: the result, the date, the value with its unit and the method |
+| A deviation | An IfcTask in its control point (IfcRelNests), with what is to be done as Description |
+| The stage | A summary IfcTask per stage that the points are nested in (IfcRelNests) |
+| Who, and in what role | IfcRelAssignsToActor from the point to the person, with the role |
+| The building elements | Assigned to the point (IfcRelAssignsToProcess), found in the file by their GlobalIds |
+| The property requirements 1–11 | IfcClassificationReference in the classification PBL 8 kap. 4 § |
+| The requirement from Boverket's statute book | IfcDocumentReference with the link, the section and its heading, and IfcDocumentInformation with the regulation, when it came into force and when it last changed |
+| The basis and the IDS specification | IfcDocumentReference |
+| The waste fraction | Its code from annex 3 of the waste ordinance as IfcClassificationReference, the planned mass as IfcQuantityWeight |
+| A verification | IfcApproval on the point: the result as Status, the day, the method as Qualifier, the note as Description and who as GivingApproval |
+| The measured value | IfcMetric with its unit (IfcContextDependentUnit) |
+| An attachment | IfcDocumentReference with the attachment's guid, name, type and SHA-256; the file itself goes as a document of its own |
 
-IFC4 has no INSPECTION and TESTING; there the point is USERDEFINED with the word in ObjectType. A model in IFC2X3 cannot take the
-plan. Cancelled points are left out. The same control plan gives the same GlobalIds in every export: a control point's IfcTask has the
-point's BCF guid as its GlobalId, so that two exports can be compared and the issue and the task are known as the same. A file that
-already holds the control plan is refused, so that no GlobalId is there twice. Who does a check or has verified it, and free notes, are not written into the file, so that no
-names of people go with it. The dataset is not changed, and nothing is sent.
+What IFC has no place for goes in property sets of the app's own, named as Praxi asks: the property and the day of the application
+(`SE-Dataspatium-KPL_Plan`), the risk assessment (`SE-Dataspatium-KPL_Risk`), the certificate and what a person designed
+(`SE-Dataspatium-KPL_Actor`) and the documentation to be made (`SE-Dataspatium-KPL_Point`).
+
+IFC4 has neither INSPECTION nor TESTING; there the point is USERDEFINED with the word in ObjectType. A model in IFC2X3 cannot take
+the control plan. The same control plan gives the same GlobalIds in every export: a control point's IfcTask has the point's BCF guid
+as its GlobalId, so that the issue and the task are known as the same and two versions can be compared. A file that already holds
+the control plan is refused for export, so that no GlobalId is there twice.
+
+When a control plan is read in, it is merged point by point: a point or a verification that is already here is brought up to date,
+a new one is added with its guid, and points only this plan has stay. What IFC does not carry is kept: the view and its picture,
+when the requirement was fetched, the IDS dataset and the links to the server. Attachments that are not here are counted; they
+come as documents from the CDE.
+
+Names, initials, telephone, e-mail and certificates go with it, since the control under the Planning and Building Act needs them.
+All that is shared goes through the review before sharing. The export changes nothing in the dataset and sends nothing.
 
 ## Limitations
 

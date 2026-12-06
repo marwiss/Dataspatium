@@ -918,7 +918,7 @@
     return 'ok';
   }, 30000);
 
-  test('control plan (T5): the plan written into a copy of the model as IfcWorkPlan, IfcWorkSchedule, IfcTask and IfcApproval, the elements assigned, no names of people', async (assert) => {
+  test('control plan (T5, KPL-15, KPL-16): the whole plan written into a copy of the model on IFC\'s places, and read back from it into another model, row by row by guid', async (assert) => {
     const plan = D.require('data/control-plan');
     const exp = D.require('io/export');
     const m = await D.require('io/import').run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Kontrollplan i IFC');
@@ -930,39 +930,62 @@
     assert.ok(exp.formatsFor(meta).some((f) => f.id === 'model-control-plan' && f.ext === 'ifc'), 'offered for an IFC model');
     const none = await exp.exportDataset(m.id, 'model-control-plan').catch((e) => e);
     assert.equal(none.message, t('controlplan.ifc.err.none'), 'nothing to write without a plan');
-    const a = await plan.add(m.id, { title: 'Täthetsprovning', requirement: 'BBR 9:4 – lufttäthet', method: 'pressure', who: 'ka@example.se', stage: 'Före inklädnad', due: '2026-12-15', elements: [String(wall)] });
-    await plan.add(m.id, { title: 'Platsbesök', kind: 'visit', due: '2027-01-10' });
+    // A plan with all it can hold (made-up people and places).
+    await plan.setInfo(m.id, { project: { property: 'Exempel 1:1', caseNumber: 'BN 2026-000123', action: 'Nybyggnad av enbostadshus', applied: '2026-08-01', start: '2026-09-01', end: '2027-06-30' },
+      organisation: [{ role: 'ka', name: 'Testperson Ett', initials: 'TE', company: 'Exempelbolaget AB', phone: '000-000 00 00', email: 'te@example.se', certificate: 'Exempelcert 0001', designed: '' },
+        { role: 'client', name: 'Byggherre Två', initials: '', company: '', phone: '', email: '', certificate: '', designed: 'Huset' }] });
+    await plan.setRisk(m.id, { 3: { critical: true, reason: 'Fukt i träregelväggar' }, 4: { critical: false } });
+    const a = await plan.add(m.id, { title: 'Täthetsprovning', method: 'pressure', who: 'TE', role: 'ka', stage: 'Före inklädnad', due: '2026-12-15', elements: [String(wall)], properties: [3, 6], basis: 'A-40.1-101', documentation: 'protocol' });
+    await plan.setRequirement(m.id, a.guid, { regulation: 'BFS 2024:12', abbreviation: 'TIL', id: '123', paragraph: '5_2', heading: 'Rullstol', text: 'Texten', inForce: '2025-07-01', updated: '2026-01-15', link: 'https://www.boverket.se/x', fetched: '2026-11-01' });
+    await plan.add(m.id, { title: 'Platsbesök', kind: 'visit', due: '2027-01-10', role: 'client' });
+    const w = await plan.add(m.id, { title: 'Trä till sortering', who: 'Entreprenören', wasteRef: { fraction: 'tra', massKg: 1200 }, idsRef: { idsId: 'x', file: 'avfall.ids', name: 'Trä', identifier: 'W-1' } });
     const gone = await plan.add(m.id, { title: 'Struken punkt' });
     await plan.setStatus(m.id, gone.guid, 'void');
-    await plan.addVerification(m.id, a.guid, { result: 'pass', value: '0,4', unit: 'l/s m²', method: 'pressure', note: 'Kim var där', who: 'Kim Karlsson', date: '2026-12-14' });
+    await plan.addVerification(m.id, a.guid, { result: 'fail', value: '0,8', unit: 'l/s m²', method: 'pressure', note: 'Läckage vid fönster', who: 'TE', date: '2026-12-14', files: [{ name: 'protokoll.pdf', type: 'application/pdf', bytes: new Uint8Array([1, 2, 3]) }] });
+    const dev = await plan.addDeviation(m.id, a.guid, { title: 'Täta fönster', action: 'Fogas om', who: 'Entreprenören', due: '2026-12-20' });
+    await plan.addVerification(m.id, dev.guid, { result: 'pass', value: '0.4', unit: 'l/s m²', method: 'pressure', who: 'TE', date: '2026-12-21' });
+    await plan.addVerification(m.id, w.guid, { result: 'pass', value: '1180', unit: 'kg', method: 'measure', who: 'Entreprenören', date: '2027-01-05' });
+    const mine = await plan.list(m.id);
+    assert.equal(mine.find((p) => p.guid === a.guid).status, 'fixed', 'the point put right by its deviation');
+
     const out = await exp.exportDataset(m.id, 'model-control-plan');
     assert.ok(/\.ifc$/.test(out.filename), out.filename);
-    const text = new TextDecoder('latin1').decode(new Uint8Array(await out.blob.arrayBuffer()));
+    const bytes = new Uint8Array(await out.blob.arrayBuffer());
+    const text = new TextDecoder('latin1').decode(bytes);
     const original = new TextDecoder('latin1').decode((await D.require('data/model').original(m.id)).bytes);
     assert.ok(text.startsWith(original.slice(0, original.lastIndexOf('ENDSEC;'))), 'the file as it was, with the plan after it');
     const added = text.slice(original.lastIndexOf('ENDSEC;'));
     const count = (re) => (added.match(re) || []).length;
     assert.equal(count(/=IFCWORKPLAN\(/g), 1); assert.equal(count(/=IFCWORKSCHEDULE\(/g), 1);
-    assert.ok(/=IFCWORKPLAN\([^;]*,\.PLANNED\.\);/.test(added) && /'2026-12-15T00:00:00','2027-01-10T00:00:00',\.PLANNED\.\);/.test(added), 'planned, from the first date to the last');
-    assert.equal(count(/=IFCTASK\(/g), 3, 'two rows and the stage, not the cancelled row');
+    assert.ok(/=IFCWORKPLAN\([^;]*'ControlPlan',[^;]*'2026-09-01T00:00:00','2027-06-30T00:00:00',\.PLANNED\.\);/.test(added), 'planned, from the project\'s start to its end');
+    assert.ok(/=IFCPERMIT\('[^']{22}',\$,'Nybyggnad av enbostadshus',\$,\$,'BN 2026-000123',\.BUILDING\.,\$,\$\);/.test(added), 'the permit with its case number');
+    assert.equal(count(/=IFCTASK\(/g), 6, 'five rows, the cancelled one too, and the stage');
     assert.ok(/=IFCTASK\([^;]*'TESTING','1',[^;]*\.F\.,\$,#\d+,\.USERDEFINED\.\);/.test(added), 'a pressure test in IFC4: USERDEFINED with its word');
-    assert.ok(/=IFCTASK\([^;]*'2',\$,[^;]*\.T\.,\$,#\d+,\.ATTENDANCE\.\);/.test(added), 'a site visit is a milestone');
+    assert.ok(/=IFCTASK\([^;]*'2',\$,'Open',\$,\.T\.,\$,#\d+,\.ATTENDANCE\.\);/.test(added), 'a site visit is a milestone');
+    assert.ok(/'Cancelled'/.test(added) && /'Corrected','pressure'/.test(added), 'statuses and methods in fixed words');
     assert.ok(added.includes(`\\X2\\00E4\\X0\\`) && !/[^\x00-\x7f]/.test(added), 'written in STEP\'s own escapes');
     assert.ok(/=IFCTASKTIME\(\$,\$,\$,\$,\$,\$,'2026-12-15T00:00:00'(,\$){13}\);/.test(added), 'the due date as ScheduleFinish');
     const ids = new Map(Array.from(original.matchAll(/#(\d+)=IFC[A-Z]+\('([^']{22})'/g), (x) => [x[2], x[1]]));
     assert.ok(new RegExp(`=IFCRELASSIGNSTOPROCESS\\([^;]*\\(#${ids.get(String(wall))}\\),\\$,#\\d+,\\$\\);`).test(added), 'the wall is assigned to its task');
     const project = (/#(\d+)=IFCPROJECT\(/.exec(original) || [])[1];
     assert.ok(new RegExp(`=IFCRELDECLARES\\([^;]*,#${project},\\(#\\d+\\)\\);`).test(added), 'declared to the project');
-    assert.equal(count(/=IFCRELNESTS\(/g), 1); assert.equal(count(/=IFCRELASSIGNSTOCONTROL\(/g), 1); assert.equal(count(/=IFCRELAGGREGATES\(/g), 1);
-    assert.equal(count(/=IFCAPPROVAL\(/g), 1); assert.equal(count(/=IFCRELASSOCIATESAPPROVAL\(/g), 1);
-    assert.ok(/=IFCAPPROVAL\('[^']+','[^']+','0,4 l\/s m\\X2\\00B2\\X0\\ [^']*','2026-12-14T00:00:00',/.test(added), 'the value, unit and date of the verification');
-    assert.ok(!/ka@example|Kim/.test(added), 'no names of people, no free notes');
+    assert.ok(/=IFCPERSON\('TE','Ett','Testperson',\$,\$,\$,\$,\(#\d+\)\);/.test(added) && /=IFCTELECOMADDRESS\(\$,\$,\$,\('000-000 00 00'\),\$,\$,\('te@example.se'\),\$,\$\);/.test(added), 'the controlling official with initials, name and how to reach them');
+    assert.ok(/=IFCACTORROLE\(\.USERDEFINED\.,'ControllingOfficial',\$\);/.test(added) && /=IFCACTORROLE\(\.CLIENT\.,\$,\$\);/.test(added), 'the roles');
+    assert.equal(count(/=IFCCLASSIFICATION\(/g), 2, 'the property requirements and the list of waste');
+    assert.ok(/=IFCCLASSIFICATIONREFERENCE\(\$,'3',/.test(added) && /=IFCCLASSIFICATIONREFERENCE\(\$,'17 02 01',/.test(added), 'a property requirement and a waste code');
+    assert.ok(/=IFCDOCUMENTINFORMATION\('BFS 2024:12','TIL','123',[^;]*'2026-01-15T00:00:00',\$,'2025-07-01',/.test(added), 'the regulation, when it changed, in force from');
+    assert.ok(/=IFCDOCUMENTREFERENCE\(\$,'[0-9a-f-]{36}',\$,'SHA-256 039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81',#\d+\);/.test(added), 'the attachment by guid and SHA-256');
+    assert.equal(count(/=IFCMETRIC\(/g), 3); assert.equal(count(/=IFCCONTEXTDEPENDENTUNIT\(/g), 2);
+    assert.ok(/IFCTEXT\('0,8'\)/.test(added) && /IFCREAL\(0\.4\)/.test(added) && /IFCREAL\(1180\.\)/.test(added), 'measured values: a number as a real, anything else as text');
+    assert.ok(/=IFCQUANTITYWEIGHT\('Mass',\$,#\d+,1200\.,\$\);/.test(added), 'the planned mass of waste');
+    assert.equal(count(/=IFCAPPROVAL\(/g), 3); assert.equal(count(/=IFCRELASSOCIATESAPPROVAL\(/g), 3);
+    assert.ok(/'SE-Dataspatium-KPL_Risk'/.test(added) && /'SE-Dataspatium-KPL_Plan'/.test(added), 'what IFC has no place for, in sets of the app\'s own');
     const maxBefore = Math.max(...Array.from(original.matchAll(/^#(\d+)=/gm), (x) => Number(x[1])));
     const newIds = Array.from(added.matchAll(/^#(\d+)=/gm), (x) => Number(x[1]));
     assert.ok(newIds.every((n) => n > maxBefore) && new Set(newIds).size === newIds.length, 'new STEP ids after the highest');
     const step = D.require('data/ifc-step');
-    const back = await step.summary(new Uint8Array(await out.blob.arrayBuffer()));
-    assert.ok(back.types.some((x) => /task/i.test(x.name)), 'the copy reads as IFC');
+    const summary = await step.summary(bytes);
+    assert.ok(summary.types.some((x) => /task/i.test(x.name)), 'the copy reads as IFC');
     // The same plan gives the same GlobalIds again (F526 a): the task's is its point's BCF guid, IFC's way of writing a UUID.
     const again = new TextDecoder('latin1').decode(new Uint8Array(await (await exp.exportDataset(m.id, 'model-control-plan')).blob.arrayBuffer()));
     const gids = (x) => Array.from(x.slice(original.lastIndexOf('ENDSEC;')).matchAll(/=IFC[A-Z]+\('([^']{22})'/g), (y) => y[1]).sort();
@@ -970,22 +993,51 @@
     assert.ok(gids(text).includes(step.globalIdOf(a.guid)) && new Set(gids(text)).size === gids(text).length, 'the task named by its point, no GlobalId twice');
     assert.equal(step.globalIdOf('00000000-0000-0000-0000-000000000000'), '0000000000000000000000');
     assert.equal(step.globalIdOf('ffffffff-ffff-ffff-ffff-ffffffffffff'), '3$$$$$$$$$$$$$$$$$$$$$');
-    // A file that already holds the plan is refused, so that no GlobalId is there twice.
+    assert.equal(step.uuidOf(step.globalIdOf(a.guid)), a.guid, 'and back');
+
+    // KPL-16: read into another model (as another party would, from a version through the CDE), every row by its guid.
+    const cp = D.require('io/exporters/control-plan-ifc');
+    const m2 = await D.require('io/import').run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Kontrollplan ur IFC');
+    created.push(m2.id);
+    const nothing = await cp.fromIfc(m2.id).catch((e) => e);
+    assert.equal(nothing.message, t('controlplan.ifc.err.notfound'), 'a file without a plan says so');
+    const r = await cp.fromIfc(m2.id, bytes);
+    assert.deepEqual([r.added, r.updated, r.verifications, r.missingFiles], [5, 0, 3, 1], 'five rows and three verifications; the attachment comes as a document');
+    const theirs = await plan.list(m2.id);
+    const fields = ['kind', 'title', 'status', 'method', 'due', 'stage', 'related', 'requirement', 'action', 'requirementText', 'who', 'role', 'documentation', 'basis', 'properties', 'elements', 'wasteRef'];
+    for (const p of mine) {
+      const q = theirs.find((x) => x.guid === p.guid);
+      assert.ok(q, 'the row ' + p.title);
+      for (const k of fields) assert.deepEqual(q[k], p[k], `${p.title}: ${k}`);
+      assert.deepEqual(q.requirementRef && Object.assign({}, q.requirementRef, { fetched: '' }), p.requirementRef && Object.assign({}, p.requirementRef, { fetched: '' }), p.title + ': the requirement');
+      assert.deepEqual(q.idsRef && q.idsRef.identifier, p.idsRef && p.idsRef.identifier, p.title + ': the IDS specification');
+      assert.deepEqual(q.verifications.map((v) => [v.guid, v.result, v.value, v.unit, v.method, v.note, v.who, v.date]), p.verifications.map((v) => [v.guid, v.result, v.value, v.unit, v.method, v.note, v.who, v.date]), p.title + ': the verifications');
+    }
+    const facts = await plan.info(m.id); const got = await plan.info(m2.id);
+    assert.deepEqual(got.project, facts.project, 'the project'); assert.deepEqual(got.organisation, facts.organisation, 'the organisation');
+    assert.deepEqual(got.risk, facts.risk, 'the risk assessment');
+    // Read again into the model it came from: the same rows, brought up to date, nothing added, what IFC lacks kept.
     const realOriginal = D.require('data/model').original;
-    D.require('data/model').original = async () => ({ name: 'x.ifc', bytes: new Uint8Array(await out.blob.arrayBuffer()) });
+    D.require('data/model').original = async () => ({ name: 'x.ifc', bytes });
     try {
+      const same = await cp.fromIfc(m.id);
+      assert.deepEqual([same.added, same.updated, same.missingFiles], [0, 5, 0], 'found by guid, the attachment already here');
+      const after = await plan.list(m.id);
+      assert.equal(after.length, mine.length);
+      assert.equal(after.find((p) => p.guid === a.guid).requirementRef.fetched, '2026-11-01', 'when the requirement was fetched is kept');
+      assert.equal(after.find((p) => p.guid === w.guid).idsRef.idsId, 'x', 'the IDS dataset is kept');
+      // A file that already holds the plan is refused for export, so that no GlobalId is there twice.
       const twice = await exp.exportDataset(m.id, 'model-control-plan').catch((e) => e);
       assert.equal(twice.message, t('controlplan.ifc.err.again'));
     } finally { D.require('data/model').original = realOriginal; }
     // IFC 4.3 has the words of its own; IFC2X3 is refused.
-    const cp = D.require('io/exporters/control-plan-ifc');
-    const bytes = new TextEncoder().encode("ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('IFC4X3_ADD2'));\nENDSEC;\nDATA;\n#1=IFCPROJECT('0000000000000000000001',$,$,$,$,$,$,$,$);\nENDSEC;\nEND-ISO-10303-21;\n");
-    const x3 = new TextDecoder().decode(cp.build(bytes, { schema: 'IFC4X3_ADD2', maxId: 1, project: 1, found: {} }, [{ title: 'A', kind: 'point', method: 'visual', status: 'open', verifications: [] }, { title: 'B', kind: 'point', method: 'test', status: 'done', verifications: [] }]).bytes);
+    const small = new TextEncoder().encode("ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('IFC4X3_ADD2'));\nENDSEC;\nDATA;\n#1=IFCPROJECT('0000000000000000000001',$,$,$,$,$,$,$,$);\nENDSEC;\nEND-ISO-10303-21;\n");
+    const x3 = new TextDecoder().decode(cp.build(small, { schema: 'IFC4X3_ADD2', maxId: 1, project: 1, found: {} }, [{ title: 'A', kind: 'point', method: 'visual', status: 'open', verifications: [] }, { title: 'B', kind: 'point', method: 'test', status: 'done', verifications: [] }]).bytes);
     assert.ok(/\.INSPECTION\.\);/.test(x3) && /\.TESTING\.\);/.test(x3) && /#2=IFCWORKPLAN/.test(x3), 'INSPECTION and TESTING in IFC 4.3, after #1');
-    const old = (() => { try { cp.build(bytes, { schema: 'IFC2X3', maxId: 1, project: 1, found: {} }, []); return null; } catch (e) { return e; } })();
+    const old = (() => { try { cp.build(small, { schema: 'IFC2X3', maxId: 1, project: 1, found: {} }, []); return null; } catch (e) { return e; } })();
     assert.equal(old && old.message, t('controlplan.ifc.err.schema', { schema: 'IFC2X3' }));
     return 'ok';
-  }, 60000);
+  }, 90000);
 
   test('control plan: cleanup', async () => {
     if (connector) { const opencde = D.require('api/families/opencde'); await opencde.logout(connector).catch(() => {}); await D.require('api/connectors').remove(connector.id); }

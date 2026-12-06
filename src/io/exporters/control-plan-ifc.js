@@ -1,21 +1,32 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * A model's control plan written into a copy of its IFC file, on request (PLAN 28.8, T5, B-106 A5 item 14, E9): the plan stays
- * BCF in the app (data/control-plan), and the export puts it where IFC has a place for it, so that nothing is kept twice.
- * - The plan is an IfcWorkPlan (PLANNED) that aggregates an IfcWorkSchedule (PLANNED), declared to the IfcProject with IfcRelDeclares.
- * - Each row of the plan, not cancelled, is an IfcTask: a control point is INSPECTION, or TESTING when it is checked by test or
- *   pressure test; a site visit is an ATTENDANCE milestone; a notice to the committee a milestone; a deviation a task of its own.
- *   IFC4 has none of INSPECTION, TESTING, so there the task is USERDEFINED with the word in ObjectType. Name is the title,
- *   Description the requirement, LongDescription the requirement's text from the statute book, Status and WorkMethod the plan's
- *   words, Identification the row's number and TaskTime the due date (ScheduleFinish).
- * - The rows of a stage are nested (IfcRelNests) in a summary task with the stage's name; the schedule controls the summary tasks
- *   and the rows without a stage (IfcRelAssignsToControl).
- * - The elements a row is about are assigned to its task (IfcRelAssignsToProcess), found in the file by their GlobalIds.
- * - Every GlobalId is made from what it stands for (data/ifc-step globalIdOf: a task's from its row's BCF guid, the plan's from the
- *   model dataset's id), so that two exports of the same plan can be compared and merged (F526 a).
- * - Each verification is an IfcApproval associated with the task (IfcRelAssociatesApproval): its result as Status, its date as
- *   TimeOfApproval, its value, unit and method as Description. Who verified, and the free notes, are left out: no names of people.
+ * A model's control plan in IFC (PLAN 28.8, B-126, KPL-15 and KPL-16; underlag/kontrollplan-plan.md 3.3): written into a copy of the
+ * model's IFC file, and read back from one, so that the plan, its points, controls and results can go between the parties as a new
+ * version of the model through OpenCDE, on IFC's own places.
+ * - The plan is an IfcWorkPlan (PLANNED, ObjectType ControlPlan) that aggregates an IfcWorkSchedule, declared to the IfcProject; its
+ *   start and end the project's. The permit (case number, action) is an IfcPermit (BUILDING) that controls the plan.
+ * - The organisation are IfcActors assigned to the plan (IfcRelAssignsToActor) with their role as IfcActorRole: an IfcPerson
+ *   (initials as Identification, the name as given and family names, telephone and e-mail as IfcTelecomAddress), with the company
+ *   as IfcOrganization in an IfcPersonAndOrganization.
+ * - Each row is an IfcTask: a control point INSPECTION, or TESTING when it is checked by test or pressure test (IFC4: USERDEFINED
+ *   with the word in ObjectType); a site visit an ATTENDANCE milestone; a notice a milestone; a deviation a task nested in its
+ *   point. Name the title; Description the requirement (a deviation's: what is to be done); LongDescription the requirement's text;
+ *   Status and WorkMethod the row's status and method in fixed English words; Identification the row's number; TaskTime the due
+ *   date. The rows of a stage are nested in a summary task with the stage's name, which the schedule controls.
+ * - Who does it: IfcRelAssignsToActor with the actor and the row's role, Description the words the plan has. The elements:
+ *   IfcRelAssignsToProcess. The property requirements of PBL 8 kap. 4 §: IfcClassificationReference. The requirement from the
+ *   statute book: IfcDocumentReference with IfcDocumentInformation (the regulation, in force from, last changed). The basis and the
+ *   IDS specification: IfcDocumentReference. The waste fraction: its code from the list of waste as IfcClassificationReference and
+ *   the planned mass as IfcQuantityWeight.
+ * - Each verification is an IfcApproval on its task: Identifier its guid, Status the result, TimeOfApproval the day, Qualifier the
+ *   method, Description the note, GivingApproval who; the measured value an IfcMetric (IfcResourceConstraintRelationship), with its
+ *   unit as IfcContextDependentUnit; each attachment an IfcDocumentReference (its guid, name, type and SHA-256; the bytes go as a
+ *   document of their own) through IfcExternalReferenceRelationship.
+ * - What IFC has no place for goes in property sets of the app's own (SE-Dataspatium-KPL_*): the property and the day of the
+ *   application on the plan, the risk assessment, an actor's certificate and what they designed, a point's documentation.
+ * - Every GlobalId is made from what it stands for (data/ifc-step globalIdOf: a task's is its row's BCF guid compressed), so that two
+ *   exports can be compared and merged, and so that reading back finds the rows again (F526 a).
  * The new entities go just before the DATA section's ENDSEC, after the file's highest STEP id; the model's dataset is untouched.
  * IFC2X3 is refused (its IfcTask has another form). Asks nothing, fetches nothing.
  */
@@ -26,11 +37,27 @@
     const t = (key, vars) => D.t(key, vars);
     /** The methods that make a control point a test rather than an inspection. */
     const TESTS = new Set(['test', 'pressure']);
+    /** A row's status and a verification's result in IFC, in fixed words that read back. */
+    const STATUS_IFC = { open: 'Open', done: 'Approved', deviation: 'Deviation', fixed: 'Corrected', void: 'Cancelled' };
+    const RESULT_IFC = { pass: 'Approved', fail: 'Not approved', held: 'Carried out' };
+    /** The roles of the organisation as IfcRoleEnum, or USERDEFINED with a word of the app's own. */
+    const ROLE_IFC = { client: ['CLIENT', ''], contractor: ['CONTRACTOR', ''], ka: ['USERDEFINED', 'ControllingOfficial'], designer: ['USERDEFINED', 'Designer'], expert: ['USERDEFINED', 'Expert'],
+      ventilation: ['USERDEFINED', 'VentilationInspector'], body: ['USERDEFINED', 'CertificationBody'], assessor: ['USERDEFINED', 'Assessor'] };
+    /** The app's own property sets, named as Praxi asks (SE-[origin]-[project]_*), for what IFC has no place for. */
+    const PSET = { plan: 'SE-Dataspatium-KPL_Plan', risk: 'SE-Dataspatium-KPL_Risk', actor: 'SE-Dataspatium-KPL_Actor', point: 'SE-Dataspatium-KPL_Point', waste: 'SE-Dataspatium-KPL_Waste' };
+    /** The classifications: the property requirements of the planning and building act, and the waste codes of the waste ordinance. */
+    const PBL = { source: 'Sveriges riksdag', edition: 'SFS 2010:900', name: 'PBL 8 kap. 4 §', location: 'https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/plan-och-bygglag-2010900_sfs-2010-900/' };
+    const WASTE = { source: 'Sveriges riksdag', edition: 'SFS 2020:614', name: 'Avfallsförordningen bilaga 3', location: 'https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/avfallsforordning-2020614_sfs-2020-614/' };
+    /** What a document reference on a task is, as its relationship's Name. */
+    const DOCS = { requirement: 'Requirement', basis: 'Basis', ids: 'IDS' };
+    const invert = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [v, k]));
+
     /** A date or date and time as IfcDateTime (YYYY-MM-DDThh:mm:ss), or null. @param {any} v */
     function dateTime(v) {
       const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::(\d{2}))?)?/.exec(String(v || '').trim());
       return m ? `${m[1]}T${m[2] || '00:00'}:${m[3] || '00'}` : null;
     }
+    const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : null);
     /** IfcTask's PredefinedType and ObjectType for a row, in the file's schema. @param {any} p @param {boolean} x3 */
     function typeOf(p, x3) {
       const word = p.kind === 'visit' ? 'ATTENDANCE' : p.kind === 'point' ? (TESTS.has(p.method) ? 'TESTING' : 'INSPECTION') : '';
@@ -43,15 +70,16 @@
      * @param {Uint8Array} bytes the model's IFC file
      * @param {{schema: string, maxId: number, project: number|null, found: Object<string, number>}} anchors as data/ifc-step anchors gives them
      * @param {any[]} points the rows of the plan, as data/control-plan list gives them
-     * @param {{name?: string, now?: Date, key?: string}} [options] the plan's name, the time of the export and what names the plan's
-     *   own GlobalIds (the model dataset's id): the same plan gives the same GlobalIds in every export (F526 a)
-     * @returns {{bytes: Uint8Array, tasks: number, approvals: number, assigned: number}}
+     * @param {{name?: string, now?: Date, key?: string, info?: any, hashes?: Object<string, string>}} [options] the plan's name, the time
+     *   of the export, what names the plan's own GlobalIds (the model dataset's id: the same plan gives the same GlobalIds in every
+     *   export, F526 a), the project, organisation and risk assessment (data/control-plan info), and the SHA-256 of the attachments by guid
+     * @returns {{bytes: Uint8Array, tasks: number, approvals: number, assigned: number, actors: number}}
      */
     function build(bytes, anchors, points, options = {}) {
       if (!/^IFC4/.test(anchors.schema)) throw new Error(t('controlplan.ifc.err.schema', { schema: anchors.schema || '?' }));
       if (!anchors.project) throw new Error(t('controlplan.ifc.err.project'));
       const x3 = /^IFC4X3/.test(anchors.schema);
-      const str = (v, max) => ifcStep.stepString(v, max);
+      const str = (v, max = 255) => ifcStep.stepString(v, max);
       const opt = (v, max = 255) => (v === null || v === undefined || String(v).trim() === '' ? '$' : str(v, max));
       const own = options.key || 'control-plan';
       const gid = (key) => `'${ifcStep.globalIdOf(key)}'`;
@@ -59,51 +87,247 @@
       let next = Math.max(0, Number(anchors.maxId) || 0) + 1;
       const lines = [];
       const add = (body) => { const id = next++; lines.push(`#${id}=${body};`); return id; };
+      const once = new Map();
+      const shared = (key, body) => { if (!once.has(key)) once.set(key, add(body)); return once.get(key); };
+      const info = options.info || {};
+      const project = info.project || {};
       const now = dateTime((options.now || new Date()).toISOString()) || '';
-      const rows = points.filter((p) => p && p.status !== 'void');
-      const dues = rows.map((p) => dateTime(p.due)).filter(Boolean).sort();
+      const rows = points.filter(Boolean);
+      const dues = rows.filter((p) => p.status !== 'void').map((p) => dateTime(p.due)).filter(Boolean).sort();
+      const start = dateTime(project.start) || dues[0] || now;
+      const finish = dateTime(project.end) || dues[dues.length - 1] || null;
+
+      // Property sets: single values of the given types, related to one object.
+      const prop = (name, type, value) => add(`IFCPROPERTYSINGLEVALUE(${str(name)},$,${type}(${value}),$)`);
+      const label = (name, v) => (String(v || '').trim() ? prop(name, 'IFCLABEL', str(v)) : null);
+      const text = (name, v) => (String(v || '').trim() ? prop(name, 'IFCTEXT', str(v, 4000)) : null);
+      const date = (name, v) => (day(v) ? prop(name, 'IFCDATE', `'${v}'`) : null);
+      const pset = (key, name, target, props) => {
+        const list = props.filter((x) => x !== null);
+        if (!list.length) return;
+        const set = add(`IFCPROPERTYSET(${gid(key)},$,${str(name)},$,${refs(list)})`);
+        add(`IFCRELDEFINESBYPROPERTIES(${gid(key + ':defines')},$,$,$,(#${target}),#${set})`);
+      };
+
+      // The plan, its schedule, its permit.
       const name = options.name || t('controlplan.ifc.plan');
-      const plan = add(`IFCWORKPLAN(${gid(own + ':plan')},$,${str(name, 255)},$,$,$,'${now}',$,${str(t('controlplan.ifc.purpose'), 255)},$,$,'${dues[0] || now}',${dues.length ? `'${dues[dues.length - 1]}'` : '$'},.PLANNED.)`);
-      const schedule = add(`IFCWORKSCHEDULE(${gid(own + ':schedule')},$,${str(name, 255)},$,$,$,'${now}',$,$,$,$,'${dues[0] || now}',${dues.length ? `'${dues[dues.length - 1]}'` : '$'},.PLANNED.)`);
+      const plan = add(`IFCWORKPLAN(${gid(own + ':plan')},$,${str(name)},$,'ControlPlan',$,'${now}',$,${str(t('controlplan.ifc.purpose'))},$,$,'${start}',${finish ? `'${finish}'` : '$'},.PLANNED.)`);
+      const schedule = add(`IFCWORKSCHEDULE(${gid(own + ':schedule')},$,${str(name)},$,$,$,'${now}',$,$,$,$,'${start}',${finish ? `'${finish}'` : '$'},.PLANNED.)`);
       add(`IFCRELAGGREGATES(${gid(own + ':aggregates')},$,$,$,#${plan},(#${schedule}))`);
       add(`IFCRELDECLARES(${gid(own + ':declares')},$,$,$,#${anchors.project},(#${plan}))`);
+      pset(own + ':plan:set', PSET.plan, plan, [label('Property', project.property), date('Applied', project.applied)]);
+      if (String(project.caseNumber || '').trim() || String(project.action || '').trim()) {
+        const permit = add(`IFCPERMIT(${gid(own + ':permit')},$,${opt(project.action)},$,$,${opt(project.caseNumber)},.BUILDING.,$,$)`);
+        add(`IFCRELASSIGNSTOCONTROL(${gid(own + ':permit:control')},$,$,$,(#${plan}),$,#${permit})`);
+      }
+      const risk = info.risk || {};
+      const assessed = Object.values(risk).map((r) => (r && r.at) || '').filter(day).sort();
+      pset(own + ':risk', PSET.risk, plan, controlPlan.PROPERTIES.flatMap((n) => (risk[n] ? [prop(`Critical${n}`, 'IFCBOOLEAN', risk[n].critical ? '.T.' : '.F.'), text(`Reason${n}`, risk[n].reason)] : []))
+        .concat(Object.keys(risk).length ? [date('AssessedOn', assessed[assessed.length - 1])] : []));
+
+      // The organisation, and the parties a row or a verification names that are not in it.
+      const roleOf = (key) => {
+        const r = ROLE_IFC[key];
+        return r ? shared('role:' + key, `IFCACTORROLE(.${r[0]}.,${r[1] ? str(r[1]) : '$'},$)`) : null;
+      };
+      const parties = new Map();
+      const keyOf = (v) => String(v || '').trim().toLowerCase();
+      let actors = 0;
+      (info.organisation || []).forEach((x) => {
+        const words = String(x.name || '').trim().split(/\s+/).filter(Boolean);
+        const family = words.length ? words.pop() : String(x.initials || '');
+        const tel = x.phone || x.email ? add(`IFCTELECOMADDRESS($,$,$,${x.phone ? `(${str(x.phone, 60)})` : '$'},$,$,${x.email ? `(${str(x.email)})` : '$'},$,$)`) : null;
+        const person = add(`IFCPERSON(${opt(x.initials, 20)},${opt(family)},${opt(words.join(' '))},$,$,$,$,${tel ? `(#${tel})` : '$'})`);
+        const party = x.company ? add(`IFCPERSONANDORGANIZATION(#${person},${'#' + add(`IFCORGANIZATION($,${str(x.company)},$,$,$)`)},$)`) : person;
+        let key = `${own}:actor:${x.role}:${x.initials || x.name}`;
+        while (once.has('actor:' + key)) key += '+';
+        const actor = shared('actor:' + key, `IFCACTOR(${gid(key)},$,${opt(x.name || x.initials)},$,$,#${party})`);
+        const role = roleOf(x.role);
+        add(`IFCRELASSIGNSTOACTOR(${gid(key + ':plan')},$,$,$,(#${plan}),$,#${actor},${role ? '#' + role : '$'})`);
+        pset(key + ':set', PSET.actor, actor, [label('Certificate', x.certificate), text('Designed', x.designed)]);
+        const found = { actor, party, role: x.role };
+        for (const k of [keyOf(x.initials), keyOf(x.name)]) if (k && !parties.has(k)) parties.set(k, found);
+        actors++;
+      });
+      const partyOf = (who) => {
+        const k = keyOf(who);
+        if (!k) return null;
+        if (!parties.has(k)) {
+          const person = add(`IFCPERSON(${str(who)},${str(who)},$,$,$,$,$,$)`);
+          parties.set(k, { actor: add(`IFCACTOR(${gid(`${own}:who:${k}`)},$,${str(who)},$,$,#${person})`), party: person, role: '' });
+        }
+        return parties.get(k);
+      };
+      const byRole = (role) => {
+        for (const p of parties.values()) if (p.role === role) return p;
+        const party = add(`IFCORGANIZATION($,${str(ROLE_IFC[role][1] || ROLE_IFC[role][0])},$,$,$)`);
+        const found = { actor: add(`IFCACTOR(${gid(`${own}:role:${role}`)},$,${str(t('controlplan.role.' + role))},$,$,#${party})`), party, role };
+        parties.set('role:' + role, found);
+        return found;
+      };
+
+      // The classifications and the documents, made when first needed.
+      const system = (s) => shared('system:' + s.name, `IFCCLASSIFICATION(${str(s.source)},${str(s.edition)},$,${str(s.name)},$,${str(s.location)},$)`);
+      const classified = new Map();
+      const classify = (s, code, words, task) => {
+        const ref = shared(`class:${s.name}:${code}`, `IFCCLASSIFICATIONREFERENCE($,${str(code)},${opt(words)},#${system(s)},$,$)`);
+        if (!classified.has(ref)) classified.set(ref, { key: `${own}:class:${s.name}:${code}`, tasks: [] });
+        classified.get(ref).tasks.push(task);
+      };
+      const document = (key, rel, task, body) => add(`IFCRELASSOCIATESDOCUMENT(${gid(key)},$,${str(rel)},$,(#${task}),#${add(body)})`);
+      const kg = () => shared('kg', 'IFCSIUNIT(*,.MASSUNIT.,.KILO.,.GRAM.)');
+      const unitOf = (u) => shared('unit:' + u, `IFCCONTEXTDEPENDENTUNIT(#${shared('dimensions', 'IFCDIMENSIONALEXPONENTS(0,0,0,0,0,0,0)')},.USERDEFINED.,${str(u, 40)})`);
+      const numeric = (v) => /^-?\d+(\.\d+)?$/.test(v) && String(Number(v)) === v;
+
+      // The rows.
       let approvals = 0; let assigned = 0;
-      const byStage = new Map(); const loose = [];
+      const taskOf = new Map(); const taskAt = [];
       rows.forEach((p, i) => {
         const type = typeOf(p, x3);
         const due = dateTime(p.due);
         const time = due ? add(`IFCTASKTIME($,$,$,$,$,$,'${due}',$,$,$,$,$,$,$,$,$,$,$,$,$)`) : null;
-        const method = controlPlan.METHODS.includes(p.method) ? t('controlplan.method.' + p.method) : p.method;
         const milestone = p.kind === 'visit' || p.kind === 'notice' ? '.T.' : '.F.';
         const row = p.guid ? String(p.guid) : `${own}:row:${i}`;
-        const task = add(`IFCTASK(${gid(row)},$,${str(p.title || t('controlplan.ifc.task'), 255)},${opt(p.requirement, 2000)},${type.objectType ? str(type.objectType) : '$'},'${i + 1}',${opt(p.requirementText, 2000)},${str(t('controlplan.status.' + p.status), 255)},${opt(method)},${milestone},$,${time ? '#' + time : '$'},${type.predefined})`);
+        const deviation = p.kind === 'deviation';
+        const task = add(`IFCTASK(${gid(row)},$,${str(p.title || t('controlplan.ifc.task'))},${opt(deviation ? p.action : p.requirement, 4000)},${type.objectType ? str(type.objectType) : '$'},'${i + 1}',${deviation ? '$' : opt(p.requirementText, 4000)},${str(STATUS_IFC[p.status] || STATUS_IFC.open)},${opt(p.method)},${milestone},$,${time ? '#' + time : '$'},${type.predefined})`);
+        taskAt[i] = task;
+        if (p.guid) taskOf.set(String(p.guid), task);
         const elements = Array.from(new Set((p.elements || []).map((g) => anchors.found[String(g)]).filter((x) => Number.isInteger(x))));
         if (elements.length) { add(`IFCRELASSIGNSTOPROCESS(${gid(row + ':assign')},$,$,$,${refs(elements)},$,#${task},$)`); assigned += elements.length; }
+        // Who does it, and in what role.
+        const who = String(p.who || '').trim();
+        const party = who ? partyOf(who) : p.role && ROLE_IFC[p.role] ? byRole(p.role) : null;
+        if (party) { const role = roleOf(p.role); add(`IFCRELASSIGNSTOACTOR(${gid(row + ':actor')},$,$,${str(who)},(#${task}),$,#${party.actor},${role ? '#' + role : '$'})`); }
+        for (const n of p.properties || []) classify(PBL, String(n), t('controlplan.property.' + n), task);
+        const req = p.requirementRef;
+        if (req && req.regulation) {
+          const doc = shared(`regulation:${req.regulation}:${req.id}:${req.updated}:${req.inForce}:${req.abbreviation}`,
+            `IFCDOCUMENTINFORMATION(${str(req.regulation)},${str(req.abbreviation || req.regulation)},${opt(req.id)},$,$,$,$,$,$,$,$,${dateTime(req.updated) ? `'${dateTime(req.updated)}'` : '$'},$,${day(req.inForce) ? `'${req.inForce}'` : '$'},$,$,$)`);
+          document(row + ':requirement', DOCS.requirement, task, `IFCDOCUMENTREFERENCE(${opt(req.link, 500)},${opt(req.paragraph)},$,${opt(req.heading)},#${doc})`);
+        }
+        if (String(p.basis || '').trim()) document(row + ':basis', DOCS.basis, task, `IFCDOCUMENTREFERENCE($,$,${str(p.basis)},${p.basis.length > 255 ? str(p.basis, 4000) : '$'},$)`);
+        if (p.idsRef) document(row + ':ids', DOCS.ids, task, `IFCDOCUMENTREFERENCE(${opt(p.idsRef.file)},${opt(p.idsRef.identifier)},${str(p.idsRef.name)},$,$)`);
+        if (p.wasteRef) {
+          classify(WASTE, p.wasteRef.code, t('inventory.fraction.' + p.wasteRef.fraction), task);
+          if (Number.isFinite(p.wasteRef.massKg)) {
+            const mass = add(`IFCQUANTITYWEIGHT('Mass',$,#${kg()},${p.wasteRef.massKg}.,$)`);
+            add(`IFCRELDEFINESBYPROPERTIES(${gid(row + ':waste:defines')},$,$,$,(#${task}),#${add(`IFCELEMENTQUANTITY(${gid(row + ':waste')},$,${str(PSET.waste)},$,$,(#${mass}))`)})`);
+          }
+        }
+        pset(row + ':set', PSET.point, task, [text('Documentation', p.documentation)]);
+        // The verifications.
         for (const v of p.verifications || []) {
-          const what = [v.value !== '' && v.value !== null && v.value !== undefined ? `${v.value}${v.unit ? ' ' + v.unit : ''}` : '', controlPlan.METHODS.includes(v.method) ? t('controlplan.method.' + v.method) : v.method].filter(Boolean).join(' · ');
+          const by = String(v.who || '').trim() ? partyOf(v.who) : null;
           const when = dateTime(v.date) || dateTime(v.ts);
-          const approval = add(`IFCAPPROVAL(${opt(v.guid, 255)},${str(t('controlplan.ifc.approval'), 255)},${opt(what, 2000)},${when ? `'${when}'` : '$'},${str(t('controlplan.result.' + v.result), 255)},$,$,$,$)`);
+          const approval = add(`IFCAPPROVAL(${opt(v.guid)},${str(t('controlplan.ifc.approval'))},${opt(v.note, 4000)},${when ? `'${when}'` : '$'},${str(RESULT_IFC[v.result] || RESULT_IFC.pass)},$,${opt(v.method)},$,${by ? '#' + by.party : '$'})`);
           add(`IFCRELASSOCIATESAPPROVAL(${gid((v.guid ? String(v.guid) : `${row}:v:${approvals}`) + ':approval')},$,$,$,(#${task}),#${approval})`);
+          const value = String(v.value === null || v.value === undefined ? '' : v.value).trim();
+          if (value) {
+            const measure = numeric(value) ? `IFCREAL(${value.includes('.') ? value : value + '.'})` : `IFCTEXT(${str(value)})`;
+            const data = v.unit ? `#${add(`IFCMEASUREWITHUNIT(${measure},#${unitOf(String(v.unit))})`)}` : measure;
+            add(`IFCRESOURCECONSTRAINTRELATIONSHIP($,$,#${add(`IFCMETRIC(${str(t('controlplan.ifc.value'))},$,.NOTDEFINED.,$,$,$,$,.EQUALTO.,$,${data},$)`)},(#${approval}))`);
+          }
+          for (const f of v.files || []) {
+            const hash = options.hashes && options.hashes[f.guid];
+            const doc = add(`IFCDOCUMENTINFORMATION(${str(f.guid)},${str(f.name || 'bilaga')},$,$,$,$,$,$,$,$,$,$,${opt(f.type, 120)},$,$,$,$)`);
+            add(`IFCEXTERNALREFERENCERELATIONSHIP($,$,#${add(`IFCDOCUMENTREFERENCE($,${str(f.guid)},$,${hash ? str('SHA-256 ' + hash) : '$'},#${doc})`)},(#${approval}))`);
+          }
           approvals++;
         }
+      });
+      for (const [ref, c] of classified) add(`IFCRELASSOCIATESCLASSIFICATION(${gid(c.key)},$,$,$,${refs(c.tasks)},#${ref})`);
+
+      // Deviations in their points, the rest by stage; the schedule controls what is not nested.
+      const byStage = new Map(); const byPoint = new Map(); const loose = [];
+      rows.forEach((p, i) => {
+        const task = taskAt[i];
+        const parent = p.kind === 'deviation' && p.related ? taskOf.get(String(p.related)) : undefined;
+        if (parent !== undefined) { if (!byPoint.has(p.related)) byPoint.set(p.related, []); byPoint.get(p.related).push(task); return; }
         const stage = String(p.stage || '').trim();
         if (stage) { if (!byStage.has(stage)) byStage.set(stage, []); byStage.get(stage).push(task); } else loose.push(task);
       });
+      for (const [point, tasks] of byPoint) add(`IFCRELNESTS(${gid(point + ':deviations')},$,$,$,#${taskOf.get(String(point))},${refs(tasks)})`);
       const roots = loose.slice();
       for (const [stage, tasks] of byStage) {
-        const summary = add(`IFCTASK(${gid(`${own}:stage:${stage}`)},$,${str(stage, 255)},$,$,$,$,$,$,.F.,$,$,.NOTDEFINED.)`);
+        const summary = add(`IFCTASK(${gid(`${own}:stage:${stage}`)},$,${str(stage)},$,$,$,$,$,$,.F.,$,$,.NOTDEFINED.)`);
         add(`IFCRELNESTS(${gid(`${own}:stage:${stage}:nests`)},$,$,$,#${summary},${refs(tasks)})`);
         roots.push(summary);
       }
       if (roots.length) add(`IFCRELASSIGNSTOCONTROL(${gid(own + ':control')},$,$,$,${refs(roots)},$,#${schedule})`);
       // The new lines go just before the DATA section's ENDSEC, the last one in the file.
-      const text = new TextDecoder('latin1').decode(bytes);
-      const end = text.lastIndexOf('ENDSEC;');
+      const textOf = new TextDecoder('latin1').decode(bytes);
+      const end = textOf.lastIndexOf('ENDSEC;');
       if (end < 0) throw new Error(t('model.err.notifc'));
       const added = new TextEncoder().encode(lines.join('\n') + '\n');
       const out = new Uint8Array(end + added.length + bytes.length - end);
       out.set(bytes.subarray(0, end), 0); out.set(added, end); out.set(bytes.subarray(end), end + added.length);
-      return { bytes: out, tasks: rows.length + byStage.size, approvals, assigned };
+      return { bytes: out, tasks: rows.length + byStage.size, approvals, assigned, actors };
+    }
+
+    /**
+     * The control plan of a file in IFC's terms (data/ifc-step controlPlan) as the app's: {info: {project, organisation, risk},
+     * points} with each point's verifications and their attachments (guid, name, type and SHA-256; no bytes). @param {any} facts
+     * @returns {{info: any, points: any[]}}
+     */
+    function fromFacts(facts) {
+      const status = invert(STATUS_IFC); const result = invert(RESULT_IFC);
+      const roleKey = (r) => (r ? Object.keys(ROLE_IFC).find((k) => ROLE_IFC[k][0] === r.role && (r.role !== 'USERDEFINED' || ROLE_IFC[k][1] === r.userDefined)) || '' : '');
+      const nameOf = (person) => (!person ? '' : person.family === person.identification && !person.given ? '' : [person.given, person.family].filter(Boolean).join(' '));
+      const whoOf = (party) => (!party ? '' : party.person ? party.person.identification || nameOf(party.person) : party.organization || '');
+      const sets = facts.sets || {};
+      const planSet = sets[PSET.plan] || {};
+      const permit = facts.permit || {};
+      const project = { property: planSet.Property || '', caseNumber: permit.identification || '', action: permit.name || '', applied: planSet.Applied || '', start: facts.start || '', end: facts.finish || '' };
+      const organisation = (facts.organisation || []).map((o) => {
+        const party = o.actor.party || {}; const person = party.person || { identification: '', family: '', given: '', phones: [], emails: [] };
+        const own = o.actor.sets[PSET.actor] || {};
+        return { role: roleKey(o.role), name: nameOf(person), initials: person.identification || '', company: party.organization || '', phone: person.phones[0] || '', email: person.emails[0] || '',
+          certificate: own.Certificate || '', designed: own.Designed || '' };
+      });
+      const riskSet = sets[PSET.risk] || {};
+      const risk = {};
+      for (const n of controlPlan.PROPERTIES) if (riskSet[`Critical${n}`] !== undefined) risk[n] = { critical: riskSet[`Critical${n}`] === true, reason: riskSet[`Reason${n}`] || '', at: riskSet.AssessedOn || '' };
+      const tasks = facts.tasks || [];
+      const byGuid = new Map(tasks.map((x) => [x.guid, x]));
+      const summary = (x) => x && x.nested && !x.identification;
+      const wasteOf = invert(controlPlan.WASTE_CODES);
+      const points = tasks.filter((x) => !summary(x) && ifcStep.uuidOf(x.guid)).map((x) => {
+        const parent = x.parent ? byGuid.get(x.parent) : null;
+        const kind = parent && !summary(parent) ? 'deviation' : x.predefined === 'ATTENDANCE' ? 'visit' : ['INSPECTION', 'TESTING'].includes(x.predefined) || ['INSPECTION', 'TESTING'].includes(x.objectType) ? 'point'
+          : x.objectType === 'NOTICE' ? 'notice' : x.objectType === 'DEVIATION' ? 'deviation' : 'point';
+        const deviation = kind === 'deviation';
+        const doc = (rel) => x.documents.find((d) => d.rel === rel) || null;
+        const req = doc(DOCS.requirement); const basis = doc(DOCS.basis); const ids = doc(DOCS.ids);
+        const waste = x.classifications.find((c) => c.source === WASTE.name && wasteOf[c.identification]);
+        const mass = (x.sets[PSET.waste] || {}).Mass;
+        return {
+          guid: ifcStep.uuidOf(x.guid), kind, title: x.name, status: status[x.status] || 'open', method: x.workMethod, due: x.finish,
+          stage: parent && summary(parent) ? parent.name : '', related: deviation && parent && !summary(parent) ? ifcStep.uuidOf(parent.guid) : '',
+          requirement: deviation ? (parent ? parent.description : '') : x.description, action: deviation ? x.description : '', requirementText: deviation ? '' : x.longDescription,
+          properties: x.classifications.filter((c) => c.source === PBL.name).map((c) => Number(c.identification)).filter((n) => controlPlan.PROPERTIES.includes(n)).sort((m, n) => m - n),
+          who: x.actor ? (typeof x.actor.description === 'string' ? x.actor.description : whoOf(x.actor.actor && x.actor.actor.party)) : '', role: x.actor ? roleKey(x.actor.role) : '',
+          documentation: (x.sets[PSET.point] || {}).Documentation || '', basis: basis ? basis.description || basis.name : '',
+          requirementRef: req && req.info ? { regulation: req.info.identification, abbreviation: req.info.name !== req.info.identification ? req.info.name : '', id: req.info.description, paragraph: req.identification,
+            heading: req.description, inForce: req.info.validFrom, updated: req.info.lastRevision, link: req.location, fetched: '' } : null,
+          idsRef: ids ? { idsId: '', file: ids.location, name: ids.name, identifier: ids.identification } : null,
+          wasteRef: waste ? { fraction: wasteOf[waste.identification], massKg: typeof mass === 'number' ? mass : null } : null,
+          elements: x.elements.slice(),
+          verifications: x.approvals.filter((a) => a.identifier).map((a) => ({ guid: a.identifier, result: result[a.status] || 'pass', value: a.metric ? a.metric.value : '', unit: a.metric ? a.metric.unit : '',
+            method: a.qualifier, note: a.description, who: whoOf(a.giver), date: String(a.time || '').slice(0, 10),
+            files: a.files.map((f) => ({ guid: f.identification, name: f.info ? f.info.name : '', type: f.info ? f.info.format : '', sha256: /^SHA-256 [0-9a-f]{64}$/.test(f.description) ? f.description.slice(8) : '' })) })),
+        };
+      });
+      return { info: { project, organisation, risk }, points };
+    }
+
+    /** The SHA-256 of every attachment of the plan, by its guid. @param {any[]} points @returns {Promise<Object<string, string>>} */
+    async function hashesOf(points) {
+      const out = {};
+      for (const p of points) for (const v of p.verifications || []) for (const f of v.files || []) {
+        if (!f.bytes || !crypto.subtle) continue;
+        out[f.guid] = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', f.bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
+      }
+      return out;
     }
 
     /**
@@ -121,9 +345,23 @@
       if (anchors.found[mine] !== undefined) throw new Error(t('controlplan.ifc.err.again'));
       const meta = await datasets.get(id);
       const name = t('controlplan.ifc.name', { model: meta ? meta.name : '' });
-      return new Blob([build(file.bytes, anchors, points, { name, key: id }).bytes], { type: 'application/x-step' });
+      const out = build(file.bytes, anchors, points, { name, key: id, info: await controlPlan.info(id), hashes: await hashesOf(points) });
+      return new Blob([out.bytes], { type: 'application/x-step' });
     }
 
-    return { build, toIfc, dateTime };
+    /**
+     * The control plan in an IFC file, read into a model's (KPL-16): merged per guid (data/control-plan merge). Throws with words a
+     * person can act on when the file has none. @param {string} id the model dataset @param {Uint8Array} [bytes] the file; the
+     * model's own when left out @returns {Promise<{added: number, updated: number, verifications: number, missingFiles: number}>}
+     */
+    async function fromIfc(id, bytes) {
+      let data = bytes;
+      if (!data) { const file = await model.original(id); if (!file) throw new Error(t('model.err.nofile')); data = file.bytes; }
+      const facts = await ifcStep.controlPlan(data, ifcStep.globalIdOf(`${id}:plan`));
+      if (!facts) throw new Error(t('controlplan.ifc.err.notfound'));
+      return controlPlan.merge(id, fromFacts(facts));
+    }
+
+    return { build, toIfc, fromIfc, fromFacts, dateTime, STATUS_IFC, RESULT_IFC, ROLE_IFC, PSET };
   });
 })();

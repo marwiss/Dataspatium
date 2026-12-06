@@ -687,24 +687,45 @@ Mått på varje vägg, dörrsymboler och beteckningar finns inte ännu. Rummens 
 
 ### Kontrollplanen i modellen
 
-Kontrollplanen bor i appen som ärenden (BCF) och skrivs aldrig dubbelt i modellen. Formatet **Kontrollplanen i modellen (IFC)** i
-Exportera ger i stället en kopia av modellens IFC-fil med planen på IFC:s egna platser:
+Kontrollplanen kan gå mellan parterna i kontrollen enligt plan- och bygglagen som en ny version av modellen, med allt den
+innehåller på IFC:s egna platser. Formatet **Kontrollplanen i modellen (IFC)** i Exportera ger en kopia av modellens IFC-fil med
+kontrollplanen i, och **Läs ur modellen** på kortet Kontrollplan läser in en kontrollplan ur modellens fil, till exempel ur en
+version som en annan part skickat genom CDE:n. Kontrollpunkterna är dessutom ärenden (BCF), med vyn och samtalet.
 
 | I kontrollplanen | I IFC |
 |---|---|
-| Planen | IfcWorkPlan med en IfcWorkSchedule, båda planerade (PLANNED), deklarerade i IfcProject |
-| En kontrollpunkt | IfcTask: INSPECTION, eller TESTING när den görs med provning eller provtryckning; titeln som Name, kravet som Description, kravets paragraftext som LongDescription, status, metod, punktens nummer och sista dag (ScheduleFinish) |
+| Kontrollplanen | IfcWorkPlan (PLANNED, ObjectType ControlPlan) med en IfcWorkSchedule, deklarerad i IfcProject; projektets start och slut som StartTime och FinishTime |
+| Lovet: diarienummer och åtgärd | IfcPermit (BUILDING) som styr kontrollplanen; diarienumret som Identification, åtgärden som Name |
+| Organisationen | En IfcActor per person, tilldelad kontrollplanen (IfcRelAssignsToActor) med rollen som IfcActorRole: byggherren CLIENT, entreprenören CONTRACTOR, de andra USERDEFINED (kontrollansvarig ControllingOfficial). Personen är IfcPerson med initialerna som Identification och telefon och e-post som IfcTelecomAddress; företaget IfcOrganization |
+| En kontrollpunkt | IfcTask: INSPECTION, eller TESTING när den görs med provning eller provtryckning; titeln som Name, kravet som Description, kravets paragraftext som LongDescription, punktens nummer, status och metod, sista dag som ScheduleFinish |
 | Ett arbetsplatsbesök och en anmälan | En IfcTask som är en milstolpe; besöket är ATTENDANCE |
-| En avvikelse | En egen IfcTask |
+| En avvikelse | En IfcTask i sin kontrollpunkt (IfcRelNests), med åtgärden som Description |
 | Skedet | En sammanfattande IfcTask per skede som punkterna ligger i (IfcRelNests) |
-| Byggdelarna | Tilldelade punktens IfcTask (IfcRelAssignsToProcess), funna i filen genom sina GlobalId |
-| Ett verifikat | IfcApproval kopplad till punkten: resultatet, dagen, värdet med enhet och metoden |
+| Vem och i vilken roll | IfcRelAssignsToActor från punkten till personen, med rollen |
+| Byggdelarna | Tilldelade punkten (IfcRelAssignsToProcess), funna i filen genom sina GlobalId |
+| Egenskapskraven 1–11 | IfcClassificationReference i klassifikationen PBL 8 kap. 4 § |
+| Kravet ur Boverkets författningssamling | IfcDocumentReference med länken, paragrafen och rubriken, och IfcDocumentInformation med föreskriften, ikraftträdandet och senaste ändringen |
+| Underlaget och IDS-specifikationen | IfcDocumentReference |
+| Avfallsfraktionen | Koden ur avfallsförordningens bilaga 3 som IfcClassificationReference, den planerade mängden som IfcQuantityWeight |
+| Ett verifikat | IfcApproval på punkten: resultatet som Status, dagen, metoden som Qualifier, anteckningen som Description och vem som GivingApproval |
+| Mätvärdet | IfcMetric med enheten (IfcContextDependentUnit) |
+| En bilaga | IfcDocumentReference med bilagans guid, namn, typ och SHA-256; själva filen går som ett eget dokument |
 
-IFC4 saknar INSPECTION och TESTING; där blir punkten USERDEFINED med ordet i ObjectType. En modell i IFC2X3 kan inte få planen.
-Strukna punkter tas inte med. Samma kontrollplan ger samma GlobalId i varje export: en kontrollpunkts IfcTask har punktens
-BCF-guid som GlobalId, så att två exporter kan jämföras och ärendet och uppgiften känns igen som samma. En fil som redan har
-kontrollplanen i sig vägras, så att inget GlobalId finns två gånger. Vem som gör en kontroll eller har verifierat den, och fria anteckningar, skrivs inte i filen, så att
-inga namn på personer följer med. Datamängden ändras inte, och inget skickas.
+Det IFC saknar plats för ligger i egna egenskapsuppsättningar, namngivna enligt Praxi: fastigheten och dagen för ansökan
+(`SE-Dataspatium-KPL_Plan`), riskbedömningen (`SE-Dataspatium-KPL_Risk`), certifikatet och vad en person projekterat
+(`SE-Dataspatium-KPL_Actor`) och dokumentationen som ska tas fram (`SE-Dataspatium-KPL_Point`).
+
+IFC4 saknar INSPECTION och TESTING; där blir punkten USERDEFINED med ordet i ObjectType. En modell i IFC2X3 kan inte få
+kontrollplanen. Samma kontrollplan ger samma GlobalId i varje export: en kontrollpunkts IfcTask har punktens BCF-guid som GlobalId,
+så att ärendet och uppgiften känns igen som samma och två versioner kan jämföras. En fil som redan har kontrollplanen i sig vägras
+vid export, så att inget GlobalId finns två gånger.
+
+När kontrollplanen läses in förs den samman per kontrollpunkt: en punkt eller ett verifikat som redan finns uppdateras, en ny läggs
+till med sin guid, och punkter som bara finns här står kvar. Det IFC inte bär behålls: vyn och bilden, när kravet hämtades,
+IDS-datamängden och länkarna till servern. Bilagor som inte finns här räknas; de kommer som dokument från CDE:n.
+
+Namn, initialer, telefon, e-post och certifikat följer med, eftersom kontrollen enligt plan- och bygglagen kräver dem. Allt som
+delas går genom granskningen före delning. Exporten ändrar inte datamängden och skickar inget.
 
 ## Begränsningar
 
