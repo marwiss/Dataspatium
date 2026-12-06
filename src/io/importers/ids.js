@@ -21,6 +21,8 @@
       { name: 'nr', type: 'integer' }, { name: 'namn', type: 'text' }, { name: 'identifierare', type: 'text' }, { name: 'ifc_version', type: 'text' },
       { name: 'kardinalitet', type: 'text' }, { name: 'tillampning', type: 'text' }, { name: 'krav', type: 'text' }, { name: 'antal_krav', type: 'integer' },
       { name: 'beskrivning', type: 'text' }, { name: 'instruktioner', type: 'text' },
+      // LOIN's geometry and documentation (ISO 7817-1, data/loin), which IDS 1.0 has no place for: empty until a person writes them.
+      { name: 'geometri', type: 'text' }, { name: 'dokumentation', type: 'text' },
     ];
     const INFO = ['title', 'copyright', 'version', 'description', 'author', 'date', 'purpose', 'milestone'];
     const FACETS = ['entity', 'partOf', 'classification', 'attribute', 'property', 'material'];
@@ -147,7 +149,7 @@
       info.ifcVersions = Array.from(new Set(specs.flatMap((s) => s.ifcVersion.split(', ').filter(Boolean))));
       return { info, specifications: specs };
     }
-    const rowOf = (s) => [s.nr, s.name || null, s.identifier || null, s.ifcVersion || null, s.cardinality, s.applicability.join('\n') || null, s.requirements.join('\n') || null, s.requirements.length, s.description || null, s.instructions || null];
+    const rowOf = (s) => [s.nr, s.name || null, s.identifier || null, s.ifcVersion || null, s.cardinality, s.applicability.join('\n') || null, s.requirements.join('\n') || null, s.requirements.length, s.description || null, s.instructions || null, null, null];
     const baseName = (file) => String((file && file.name) || 'IDS').replace(/\.[^.]+$/, '');
 
     /** The file's text, refused above the limit. @param {File} file @param {any} options */

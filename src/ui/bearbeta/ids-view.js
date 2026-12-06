@@ -3,13 +3,14 @@
 /**
  * The view in Bearbeta for IDS files (kind "ids", io/importers/ids): the file's info, then each specification as a card with its
  * cardinality, identifier and IFC versions, what it applies to and what it requires, a line per facet, and its instructions. It
- * reads the rows, so a change in the table shows here. The table is one click away, and Kontrollera checks a model against the
+ * reads the rows, so a change in the table shows here. Each card also has LOIN's geometry and documentation (data/loin), written in
+ * the columns `geometri` and `dokumentation`, which come when first written to a dataset imported before them. The table is one click away, and Kontrollera checks a model against the
  * file. Söka opens a specification through the store key `openIdsSpec` ({datasetId, nr}).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/ids-view', ['ui/base', 'data/datasets', 'data/kinds'], (base, datasets, kinds) => {
+  D.define('ui/bearbeta/ids-view', ['ui/base', 'data/datasets', 'data/kinds', 'data/recipes', 'data/loin'], (base, datasets, kinds, recipes, loin) => {
     const { h, t, i18n, replace } = base;
     /** The specifications drawn at most; the rest are in the table. */
     const MAX_CARDS = 300;
@@ -28,13 +29,32 @@
         const my = ++seq;
         const full = (await datasets.get(dataset.id)) || dataset;
         const cols = await datasets.columns(dataset.id);
-        const rows = await datasets.query(dataset.id, { limit: MAX_CARDS, orderBy: cols.some((c) => c.name === 'nr') ? 'nr' : undefined });
+        const withId = await datasets.query(dataset.id, { limit: MAX_CARDS, orderBy: cols.some((c) => c.name === 'nr') ? 'nr' : undefined, withRowId: true });
         if (my !== seq || !slots) return;
+        const rows = withId.map((r) => r.slice(1));
         const at = (name) => cols.findIndex((c) => c.name === name);
         const get = (row, name) => { const i = at(name); return i < 0 || row[i] === null || row[i] === undefined ? '' : String(row[i]); };
+        /** LOIN's geometry or documentation of a specification, saved in its cell when it changes (the column comes when first needed). */
+        const need = (r, key) => {
+          const row = r.slice(1);
+          const input = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '2', label: t('loin.' + key), help: t('loin.' + key + '.help'), 'data-loin-need': key }));
+          input.value = get(row, key);
+          input.addEventListener('change', async () => {
+            const value = String(input.value || '').trim();
+            if (value === get(row, key)) return;
+            try {
+              const have = (await datasets.columns(dataset.id)).map((c) => c.name);
+              for (const name of loin.COLUMNS) if (!have.includes(name)) await recipes.apply(dataset.id, 'add_column', { name, type: 'text', expression: 'null' });
+              await recipes.apply(dataset.id, 'edit_cell', { rowid: r[0], column: key, value: value || null });
+              shell.log(t('bearbeta.cell.saved', { column: key }), 'ok');
+            } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
+          });
+          return input;
+        };
         const lines = (text) => String(text || '').split('\n').map((x) => x.trim()).filter(Boolean);
         const list = (heading, items) => (items.length ? h('div', { class: 'dm-stack-sm' }, h('strong', { class: 'dm-small', text: heading }), h('ul', { class: 'dm-small dm-ids-facets' }, items.map((x) => h('li', { text: x })))) : null);
-        const cards = rows.map((row) => {
+        const cards = withId.map((r) => {
+          const row = r.slice(1);
           const nr = get(row, 'nr'); const c = get(row, 'kardinalitet');
           const meta = [get(row, 'identifierare'), get(row, 'ifc_version')].filter(Boolean).join(' · ');
           return h('div', { class: 'dm-card dm-stack-sm dm-ids-spec', 'data-ids-spec': nr },
@@ -44,7 +64,9 @@
             get(row, 'beskrivning') ? h('p', { class: 'dm-small', text: get(row, 'beskrivning') }) : null,
             list(t('ids.applicability'), lines(get(row, 'tillampning'))),
             list(t('ids.requirements'), lines(get(row, 'krav'))),
-            get(row, 'instruktioner') ? h('p', { class: 'dm-help dm-small', text: get(row, 'instruktioner') }) : null);
+            get(row, 'instruktioner') ? h('p', { class: 'dm-help dm-small', text: get(row, 'instruktioner') }) : null,
+            h('details', { class: 'dm-more', 'data-loin': nr, open: !!(get(row, 'geometri') || get(row, 'dokumentation')) },
+              h('summary', { class: 'dm-small', text: t('loin.title') }), need(r, 'geometri'), need(r, 'dokumentation')));
         });
         const total = full.rowCount || rows.length;
         replace(slots.center,

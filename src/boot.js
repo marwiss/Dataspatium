@@ -402,6 +402,7 @@
       'src/data/control-risk.js',
       'src/ui/bearbeta/issue-fields.js',
       'src/data/ifc-validation.js',
+      'src/data/loin.js',
     ] },
     // A dataset's page in Hantera (and Kontrollera): its picture, the cards with what it is (with its code lists and its DCAT
     // description), its health and its checks, its comments

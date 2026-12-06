@@ -306,6 +306,67 @@
 
       // ---- IDS files -------------------------------------------------------------------------------------------
       /**
+       * The card Informationsbehov (LOIN, ISO 7817-1; PLAN 28 step 4, phase 5 of modelling): the IDS file's need per specification in
+       * the standard's three parts, against what a model of the workspace has achieved in its latest IDS check against this file
+       * (data/loin). The alphanumeric part is counted from the check; the geometry and the documentation are a person's to judge.
+       * Spara som tabell makes a dataset of it.
+       */
+      function loinCard(ds, models) {
+        const loin = D.require('data/loin');
+        const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'loin' });
+        const state = { model: models[0].id, needs: /** @type {any} */ (null), got: /** @type {any} */ (null), error: '' };
+        const STATE_KIND = { met: 'ok', unmet: 'warn', none: '', unchecked: '' };
+        async function load() {
+          try {
+            state.needs = await loin.needsOf(ds.id);
+            state.got = loin.achieved(state.needs, await loin.idsResultOf(state.model));
+            state.error = '';
+          } catch (err) { state.error = String((err && err.message) || err); }
+          draw();
+        }
+        async function save() {
+          const model = models.find((m) => m.id === state.model) || models[0];
+          const table = loin.tableOf(state.needs, state.got, model.name);
+          const meta = await D.require('data/datasets').create({
+            name: t('loin.table.name', { ids: ds.name, model: model.name }),
+            description: t('loin.table.description', { ids: ds.name, model: model.name }),
+            columns: table.columns.map((c) => Object.assign({ label: t('loin.col.' + c.name) }, c)), rows: table.rows,
+            source: { kind: 'derived', from: [ds.id, model.id] },
+          });
+          const done = t('loin.table.saved', { name: meta.name });
+          shell.log(done, 'ok');
+          ui.toast.show(done, { kind: 'ok', action: { label: t('import.open.bearbeta'), onClick: () => { store.set({ selectedId: meta.id }); shell.activate('bearbeta'); } } });
+        }
+        function spec(s, g) {
+          const counted = g.state === 'unchecked' ? '' : ' · ' + t('loin.counted', { pass: i18n.formatNumber(g.pass), fail: i18n.formatNumber(g.fail) });
+          return h('li', { class: 'dm-stack-xs', 'data-loin-spec': String(s.nr), 'data-loin-state': g.state },
+            h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: [s.nr, s.name || t('ids.spec.unnamed')].join('. ') }), h('dm-badge', { text: t('loin.state.' + g.state), kind: STATE_KIND[g.state] || null })),
+            h('span', { class: 'dm-help dm-xs', text: t('loin.alphanumeric', { n: i18n.formatNumber(s.requirements) }) + counted }),
+            h('span', { class: 'dm-help dm-xs', 'data-loin-geometry': '', text: t('loin.geometri') + ': ' + (s.geometry || t('loin.unset')) }),
+            h('span', { class: 'dm-help dm-xs', 'data-loin-documentation': '', text: t('loin.dokumentation') + ': ' + (s.documentation || t('loin.unset')) }));
+        }
+        function draw() {
+          const sel = /** @type {any} */ (h('dm-select', { label: t('kontrollera.ids.model'), 'data-loin-model': '' }));
+          sel.options = models.map((m) => ({ value: m.id, label: m.name }));
+          sel.value = state.model;
+          sel.addEventListener('change', () => { state.model = sel.value; load(); });
+          const n = state.needs; const g = state.got;
+          const facts = n ? [n.purpose ? t('loin.purpose', { v: n.purpose }) : '', n.milestone ? t('loin.milestone', { v: n.milestone }) : '', n.actor ? t('loin.actor', { v: n.actor }) : ''].filter(Boolean).join(' · ') : '';
+          replace(el,
+            h('h3', { text: t('loin.title') }),
+            h('p', { class: 'dm-help dm-small', text: t('loin.help') }),
+            facts ? h('p', { class: 'dm-small', 'data-loin-facts': '', text: facts }) : null,
+            h('div', { class: 'dm-row-wrap' }, sel, n ? ui.button({ label: t('loin.save'), icon: 'table', size: 'sm', title: t('loin.save.hint'), 'data-loin-save': '', onClick: () => save().catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' })) }) : null),
+            state.error ? h('p', { class: 'dm-error dm-small', text: state.error }) : null,
+            g ? h('p', { class: 'dm-help dm-small', 'data-loin-checked': g.checked ? '1' : '0', text: g.checked ? t('loin.checked', { date: i18n.formatDateTime(g.at) }) : t('loin.unchecked') }) : null,
+            n && g ? h('ul', { class: 'dm-stack-sm' }, n.specs.map((s, i) => spec(s, g.specs[i]))) : null);
+        }
+        draw();
+        load();
+        return el;
+      }
+
+      /**
        * An IDS file (kind ids): its specifications counted by cardinality, and a model of the workspace checked against it. The check
        * is IDS-kontroll in Analysera (ifctester in Python), opened on the chosen model with this file as a picked one, so that its
        * result shows there and on the card Validera modellen as every IDS check does. The model tools belong to BIM och GIS.
@@ -328,6 +389,7 @@
             h('h3', { text: t('kontrollera.ids.title') }),
             h('p', { class: 'dm-help dm-small', text: t('kontrollera.ids.card.help') }),
             h('div', { class: 'dm-row-wrap' }, sel, ui.button({ label: t('kontrollera.ids.run'), icon: 'play', variant: 'primary', title: t('kontrollera.ids.run.hint'), 'data-kontrollera-ids-run': '', onClick: run }))));
+          parts.push(loinCard(ds, models));
         }
         replace(slots.center, ...parts);
         replace(slots.right, h('p', { class: 'dm-help', text: t('kontrollera.ids.inspector') }));
