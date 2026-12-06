@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.13.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.14.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -14,7 +14,7 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`define_type`](#definetype) | Define a wall, slab, roof, covering, column, beam, footing, railing, door, window or curtain wall type. | creates | one |
 | [`create_wall`](#createwall) | Add a straight wall along an axis on a storey. | creates | one |
 | [`create_slab`](#createslab) | Add a floor slab with an outline on a storey. | creates | one |
-| [`create_roof`](#createroof) | Add a gable, hip, shed or flat roof of roof slabs over a rectangle. | creates | one |
+| [`create_roof`](#createroof) | Add a gable, hip, shed, flat, gambrel or mansard roof of roof slabs over a rectangle. | creates | one |
 | [`create_opening`](#createopening) | Cut an opening in a wall, filled with a door or a window or empty. | creates | one |
 | [`create_element`](#createelement) | Add a building element without a tool of its own, a straight stair, a straight ramp or a curtain wall. | creates | one |
 | [`create_spaces`](#createspaces) | Make the rooms the walls enclose into spaces. | creates | one per room listed |
@@ -81,11 +81,11 @@ Limits: `text_length` 200 characters, `min_outline_corners` 3, `type_tolerance` 
 
 ## create_roof
 
-Add a gable, hip, shed or flat roof of roof slabs over a rectangle.
+Add a gable, hip, shed, flat, gambrel or mansard roof of roof slabs over a rectangle.
 
-Add a roof on the walls of a storey (null: the top storey), as an IfcRoof of roof slabs: shape is gable, hip, shed or flat. outline is the [x, y] corners in metres of the rectangle it covers, or null for the bounding box of the storey's walls; an outline that is not a rectangle along x and y is replaced by its bounding box for now. pitch is degrees, more than 0 and at most 75 (defaults: 30 for gable and hip, 10 for shed; flat ignores it). overhang is metres beyond the outline at the eaves (default 0.4, for flat 0), thickness metres (default 0.25). ridge is x or y: for gable the direction of the ridge (null: along the longer side), for shed the axis it falls along, down toward negative x or y (null: y, so to the south when y points north); hip and flat ignore it. base is the eaves height in metres above the storey (null: the top of the storey's walls, else 2.7). With type (the ref of a define_type roof type, or a roof type's GlobalId or id) every roof slab takes its thickness from the type's layers, so leave thickness null. status is NEW, EXISTING, DEMOLISH or TEMPORARY as the brief says, else null; the app marks the roof external itself. Answers the ref of the roof.
+Add a roof on the walls of a storey (null: the top storey), as an IfcRoof of roof slabs: shape is gable, hip, shed, flat, gambrel or mansard. outline is the [x, y] corners in metres of the rectangle it covers, or null for the bounding box of the storey's walls; an outline that is not a rectangle along x and y is replaced by its bounding box for now. pitch is degrees, more than 0 and at most 75 (defaults: 30 for gable and hip, 10 for shed; flat ignores it). overhang is metres beyond the outline at the eaves (default 0.4, for flat 0), thickness metres (default 0.25). ridge is x or y: for gable the direction of the ridge (null: along the longer side), for shed the axis it falls along, down toward negative x or y (null: y, so to the south when y points north); hip and flat ignore it. gambrel (two sides with gable ends, ridge as for gable) and mansard (four sides, hipped) have two pitches on every side: a steep lower face at lower_pitch (default 60 degrees, steeper than pitch, at most 85) from the eaves to the break, break metres in from the eaves (default a third of half the span), and a gentler upper face at pitch (default 25) above it; lower_pitch and break are null for the other shapes. edit_element only lifts a gambrel or mansard roof. base is the eaves height in metres above the storey (null: the top of the storey's walls, else 2.7). With type (the ref of a define_type roof type, or a roof type's GlobalId or id) every roof slab takes its thickness from the type's layers, so leave thickness null. status is NEW, EXISTING, DEMOLISH or TEMPORARY as the brief says, else null; the app marks the roof external itself. Answers the ref of the roof.
 
-Arguments: `storey` (text | null), `shape` (text), `outline` (list of [x, y] | null), `pitch` (number | null), `overhang` (number | null), `thickness` (number | null), `ridge` (text | null), `base` (number | null), `name` (text | null), `type` (whole number | text | null), `status` (text | null).
+Arguments: `storey` (text | null), `shape` (text), `outline` (list of [x, y] | null), `pitch` (number | null), `overhang` (number | null), `thickness` (number | null), `ridge` (text | null), `base` (number | null), `name` (text | null), `type` (whole number | text | null), `status` (text | null), `lower_pitch` (number | null), `break` (number | null).
 
 Limits: `text_length` 200 characters, `min_outline_corners` 3, `roof_max_pitch` 75°, `roof_min_span` 0.1 m, `type_tolerance` 0.0005 m.
 

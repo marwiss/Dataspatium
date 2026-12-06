@@ -808,20 +808,33 @@
         }
         case 'create_roof': {
           const shape = given(a.shape) ? String(a.shape).toLowerCase() : '';
-          if (!ROOF_SHAPES.includes(shape)) throw new Error('shape must be gable, hip, shed or flat');
+          if (!ROOF_SHAPES.includes(shape)) throw new Error('shape must be gable, hip, shed, flat, gambrel or mansard');
+          const tiered = shape === 'gambrel' || shape === 'mansard';
+          if (!tiered && (given(a.lower_pitch) || given(a.break))) throw new Error('lower_pitch and break are for a gambrel or mansard roof; leave them null');
           const outline = given(a.outline) ? (Array.isArray(a.outline) ? corners(a.outline.map((p) => point(p, 'outline'))) : null) : null;
           if (given(a.outline) && (!outline || outline.length < 3)) throw new Error('outline must be at least three [x, y] points, or null for the bounding box of the storey\'s walls');
           if (outline) { const b = bounds(outline); if (b[2] - b[0] < 0.1 || b[3] - b[1] < 0.1) throw new Error('outline must span at least 0.1 m along x and along y'); }
           const flat = shape === 'flat';
-          const pitch = flat ? 0 : number(a, 'pitch', { fallback: shape === 'shed' ? 10 : 30, unit: 'degrees' });
+          const pitch = flat ? 0 : number(a, 'pitch', { fallback: shape === 'shed' ? 10 : tiered ? 25 : 30, unit: 'degrees' });
           if (!flat && (pitch <= 0 || pitch > 75)) throw new Error('pitch must be more than 0 and at most 75 degrees; use shape flat for a flat roof');
           const overhang = number(a, 'overhang', { fallback: flat ? 0 : 0.4 });
           if (overhang < 0) throw new Error('overhang must be zero or more (metres)');
           const ridge = given(a.ridge) ? String(a.ridge).toLowerCase() || null : null;
           if (ridge && ridge !== 'x' && ridge !== 'y') throw new Error('ridge must be x, y or null');
           const typed = typeOf(cs, a, 'roof', name);
-          const op = { tool: name, storey: text(a, 'storey'), shape, outline, pitch, overhang, thickness: typed ? typedThickness(a, typed) : number(a, 'thickness', { fallback: 0.25, positive: true }), ridge: shape === 'gable' || shape === 'shed' ? ridge : null, base: number(a, 'base'), name: text(a, 'name') };
+          const op = { tool: name, storey: text(a, 'storey'), shape, outline, pitch, overhang, thickness: typed ? typedThickness(a, typed) : number(a, 'thickness', { fallback: 0.25, positive: true }), ridge: shape === 'gable' || shape === 'shed' || shape === 'gambrel' ? ridge : null, base: number(a, 'base'), name: text(a, 'name') };
           if (typed) op.type = typed.ref;
+          if (tiered) {
+            // Only a gambrel or mansard roof carries lower_pitch and break (additive, catalogue 1.14.0); the core takes a third of
+            // half the span as the break when it is null, since only it knows the walls' extent.
+            op.lower_pitch = number(a, 'lower_pitch', { fallback: 60, unit: 'degrees' });
+            if (op.lower_pitch <= pitch || op.lower_pitch > 85) throw new Error(`lower_pitch must be steeper than pitch (${fmt(pitch)} degrees) and at most 85 degrees`);
+            op.break = number(a, 'break', { positive: true });
+            if (op.break !== null && outline) {
+              const b = bounds(outline); const half = (shape === 'mansard' || !ridge ? Math.min(b[2] - b[0], b[3] - b[1]) : ridge === 'x' ? b[3] - b[1] : b[2] - b[0]) / 2;
+              if (op.break > half - 0.05) throw new Error(`break must leave at least 0.05 m to the middle of the roof: less than ${fmt(Math.round((half - 0.05) * 1000) / 1000)} m`);
+            }
+          }
           return common(a, op, false);
         }
         case 'create_opening': {
@@ -1109,7 +1122,7 @@
         case 'create_slab': return t('ai.change.create_slab', { ref: op.ref || '', name: op.name || '', storey: op.storey || t('ai.change.storey.lowest'), thickness: thick(op), outline: op.outline ? t('ai.change.outline.points', { n: String(op.outline.length) }) : t('ai.change.outline.grid') }) + typedText(op) + commonText(op);
         case 'create_roof': {
           const b = op.outline ? bounds(op.outline) : null;
-          return t('ai.change.create_roof', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', storey: op.storey || t('ai.change.storey.top'), shape: t('ai.change.roof.' + op.shape), pitch: op.shape === 'flat' ? '' : ` ${fmt(op.pitch)}°`,
+          return t('ai.change.create_roof', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', storey: op.storey || t('ai.change.storey.top'), shape: t('ai.change.roof.' + op.shape), pitch: op.shape === 'flat' ? '' : ` ${fmt(op.pitch)}°` + (op.lower_pitch ? t('ai.change.roof.lower', { lower: fmt(op.lower_pitch), break: op.break ? fmt(op.break) : '–' }) : ''),
             extent: b ? t('ai.change.roof.size', { x: fmt(b[2] - b[0]), y: fmt(b[3] - b[1]) }) : t('ai.change.roof.walls'), overhang: op.overhang ? t('ai.change.roof.overhang', { overhang: fmt(op.overhang) }) : '' }) + typedText(op) + commonText(op);
         }
         case 'create_opening': return t('ai.change.create_opening', { ref: op.ref || '', fill: t('ai.change.fill.' + (op.fill || 'none')), name: op.name || '', wall: fmt(op.wall_id), width: op.width === null ? '–' : fmt(op.width), height: op.height === null ? '–' : fmt(op.height), offset: fmt(op.offset) })

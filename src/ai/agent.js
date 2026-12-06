@@ -80,7 +80,7 @@
       'objects only, and only from a free dictionary found with search_bsdd or a system the person names; never invent a code.',
       'Build to that level and no further. When that level includes the roof, make it with',
       'create_roof after the top storey\'s walls, its shape from the roof type in the facts or the brief (sadeltak gable, valmat tak hip,',
-      'pulpettak shed, platt tak flat; for mansardtak use hip and say so), and never fake a roof with a flat slab when the brief names a',
+      'pulpettak shed, platt tak flat, mansardtak or brutet tak gambrel, valmat mansardtak mansard), and never fake a roof with a flat slab when the brief names a',
       'pitched one. A caption before each picture says what it shows',
       '(which façade, the inside, a drawing) and where and when it was taken. When the facts give the south-west corner\'s place (an',
       'EPSG code with E and N, and WGS 84), call set_site once before the storeys with crs "EPSG:<code>", eastings and northings of that',

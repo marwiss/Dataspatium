@@ -928,7 +928,11 @@ och radering. Verktyget `set_site` anger modellens plats på jorden: tomtens lat
 3006 för SWEREF 99 TM även kartkonverteringen, det vill säga modellens origo i öst- och nordkoordinater och dess vridning (inte i
 IFC2X3, som saknar den). Verktyget `create_roof` lägger ett sadeltak, valmat tak, pulpettak eller platt tak med lutning, takfot och
 tjocklek på en vånings väggar (utan angiven våning den översta): ett IfcRoof av takskivor (IfcSlab av typen ROOF), en per takfall, över
-väggarnas omskrivande rektangel eller en angiven rektangel (en annan kontur ersätts än så länge av sin omskrivande rektangel).
+väggarnas omskrivande rektangel eller en angiven rektangel (en annan kontur ersätts än så länge av sin omskrivande rektangel). Ett
+brutet sadeltak (mansardtak, `gambrel`) och ett valmat mansardtak (`mansard`) har två lutningar på varje sida: ett brant nedre takfall
+(`lower_pitch`, 60° om inget anges) från takfoten till brytlinjen, `break` meter in (en tredjedel av halva spännvidden om inget anges),
+och ett flackare övre takfall (`pitch`, 25° om inget anges) därifrån till nocken. Det brutna sadeltaket har gavlar, det valmade
+mansardtaket fall åt alla fyra sidor. `edit_element` kan bara lyfta dem; en annan lutning eller takfot görs med ett nytt tak.
 Verktyget `create_spaces` gör rummen som väggarna sluter till utrymmen (IfcSpace) med namn ur rumsprogrammet, valda med en punkt inuti
 eller sitt nummer i topologin, med höjden upp till nästa våning, rumsytor (Qto_SpaceBaseQuantities) och gränser mot väggarna, deras
 dörrar och fönster och bjälklagen under och över (se *Rumsgränser* nedan). Verktygen ändrar ingenting: de fyller ett ändringsset som panelen listar steg för steg (mått i meter; nya element

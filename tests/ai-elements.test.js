@@ -608,6 +608,37 @@
     sameQto(assert, one.qto.Qto_StairFlightBaseQuantities, flightQto(flightVolume(Object.assign({}, STAIR, { risers: 7 }), 0.2)), 'the first flight\'s volume');
     sameQto(assert, two.qto.Qto_StairFlightBaseQuantities, flightQto(flightVolume(Object.assign({}, STAIR, { risers: 8 }), 0.2)), 'the second flight\'s volume');
   });
+  test('ai elements: Python makes a gambrel and a mansard roof in an IFC4 model in millimetres: steep lower faces up to the break and gentler upper faces to the ridge (core 1.18.0)', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
+    const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Takformsprov');
+    created.push(meta.id);
+    await bridge.start();
+    await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
+    const cs = writeTools.create(meta.id);
+    const box = [[0, 0], [12, 0], [12, 8], [0, 8]];
+    const roofArgs = (shape, name) => ({ storey: 'Plan 3', shape, outline: box, pitch: null, overhang: null, thickness: null, ridge: null, base: 2.7, name, lower_pitch: null, break: null });
+    for (const [name, args] of [STEPS[0], ['create_roof', roofArgs('gambrel', 'Brutet')], ['create_roof', roofArgs('mansard', 'Mansard')]]) {
+      const out = writeTools.call(cs, name, args); if (!out.ok) throw new Error(name + ': ' + JSON.stringify(out));
+    }
+    const res = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
+    assert.equal(res.report.errors, 0, 'no errors: ' + JSON.stringify(res.report.findings));
+    const { elements: f } = await factsOf(res.bytes, ELEMENTS);
+    assert.ok(f.Brutet.pt === 'GAMBREL_ROOF' && f.Mansard.pt === 'MANSARD_ROOF', 'IFC\'s own shapes: ' + [f.Brutet.pt, f.Mansard.pt]);
+    const slabs = (prefix) => Object.keys(f).filter((k) => k.startsWith(prefix + ' ')).map((k) => f[k]);
+    assert.equal(slabs('Brutet').length, 4, 'a gambrel: two faces on each long side');
+    assert.equal(slabs('Mansard').length, 8, 'a mansard: four lower faces and a hip roof of four above');
+    // The eaves at 6 + 2.7 m; the break a third of the half span (4 m) in, rounded to mm, reached at 60°; the ridge 4 m in, reached from there at 25°.
+    const tan = (deg) => Math.tan(deg * Math.PI / 180);
+    const k = 1.333; const atBreak = 8.7 + k * tan(60); const ridge = atBreak + (4 - k) * tan(25) + 0.25 / Math.cos(25 * Math.PI / 180);
+    for (const prefix of ['Brutet', 'Mansard']) {
+      const boxes = slabs(prefix).map((x) => x.box);
+      assert.ok(near(Math.max(...boxes.map((b) => b[5])), ridge, 1e-3), prefix + ': the ridge\'s top at ' + ridge + ': ' + JSON.stringify(boxes));
+      assert.ok(near(Math.min(...boxes.map((b) => b[2])), 8.7 - 0.4 * tan(60), 1e-3), prefix + ': the eaves\' underside 0.4 m out at 60°');
+      assert.ok(slabs(prefix).every((x) => x.pt === 'ROOF' && x.part_of === prefix), prefix + ': roof slabs of the roof');
+    }
+    const south = f['Brutet 1'].box;
+    assert.ok(nearAll(south, [-0.4, -0.4, 8.7 - 0.4 * tan(60), 12.4, k, atBreak + 0.5], 1e-3), 'the gambrel\'s lower south face up to the break: ' + JSON.stringify(south));
+  });
   test('ai elements: Python makes a railing along a balcony\'s edge in an IFC4 model in millimetres: its rail, posts and panel in one body, its path as its axis, its height and its length (core 1.16.0)', async (assert) => {
     if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
     const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Räckesprov');

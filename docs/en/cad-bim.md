@@ -959,7 +959,11 @@ deletions. The tool `set_site` sets the model's place on earth: the site's latit
 3006 for SWEREF 99 TM also the map conversion, that is the model's origin in eastings and northings and its rotation (not in IFC2X3,
 which lacks it). The tool `create_roof` puts a gable, hip, shed or flat roof with a pitch, an overhang and a thickness on a storey's
 walls (the top storey when none is named): an IfcRoof of roof slabs (IfcSlab of the type ROOF), one per roof face, over the bounding
-box of the walls or a given rectangle (another outline is replaced by its bounding box for now). The tool `create_spaces` makes the
+box of the walls or a given rectangle (another outline is replaced by its bounding box for now). A gambrel roof (`gambrel`) and a
+mansard roof (`mansard`) have two pitches on every side: a steep lower face (`lower_pitch`, 60° unless given) from the eaves to the
+break, `break` metres in (a third of half the span unless given), and a gentler upper face (`pitch`, 25° unless given) from there to
+the ridge. The gambrel roof has gable ends, the mansard roof falls to all four sides. `edit_element` can only lift them; another pitch
+or overhang takes a new roof. The tool `create_spaces` makes the
 rooms the walls enclose into spaces (IfcSpace) with names from the room programme, chosen by a point inside or their number in the
 topology, with the height up to the next storey, room areas (Qto_SpaceBaseQuantities) and boundaries to the walls, their doors and
 windows and the slabs below and above (see *Space boundaries* below). The tools change nothing: they fill a change set that the panel lists step by step (lengths in metres; new elements get the

@@ -39,8 +39,8 @@
   test('ai roof: create_roof is a create, the four shapes land with their defaults and a ref each, and the wheel keeps every field', async (assert) => {
     assert.ok(writeTools.has('create_roof') && writeTools.CREATES.includes('create_roof'), 'a write tool that creates');
     const tool = writeTools.TOOLS.find((x) => x.name === 'create_roof');
-    assert.ok(tool && tool.parameters.type === 'object' && tool.description.includes('gable, hip, shed or flat'), 'the tool as the providers see it');
-    assert.deepEqual(Object.keys(tool.parameters.properties), ['storey', 'shape', 'outline', 'pitch', 'overhang', 'thickness', 'ridge', 'base', 'name', 'type', 'status'], 'type is a roof type of define_type (tests/ai-types.test.js), status its Status (tests/ai-props.test.js)');
+    assert.ok(tool && tool.parameters.type === 'object' && tool.description.includes('gable, hip, shed, flat, gambrel or mansard'), 'the tool as the providers see it');
+    assert.deepEqual(Object.keys(tool.parameters.properties), ['storey', 'shape', 'outline', 'pitch', 'overhang', 'thickness', 'ridge', 'base', 'name', 'type', 'status', 'lower_pitch', 'break'], 'type is a roof type of define_type (tests/ai-types.test.js), status its Status (tests/ai-props.test.js)');
     assert.ok(agent.SYSTEM_BUILD.includes('create_roof') && agent.SYSTEM_BUILD.includes('mansardtak'), 'the build instructions make the roof with create_roof');
     const cs = writeTools.create('roof-test');
     const gable = roof(cs, { outline: BOX });
@@ -69,7 +69,7 @@
   test('ai roof: the checks refuse an unknown shape, a pitch of 80°, a negative thickness and an outline of fewer than three corners, and a non-rectangle is answered with a note', async (assert) => {
     const cs = writeTools.create('roof-test-2');
     const refused = (patch, label) => { const out = roof(cs, patch); assert.ok(out.error, label + ': ' + JSON.stringify(out)); return out.error || ''; };
-    assert.ok(refused({ shape: 'mansard' }, 'mansard').includes('shape'));
+    assert.ok(refused({ shape: 'tent' }, 'a tent').includes('shape'));
     assert.ok(refused({ shape: null }, 'no shape').includes('shape'));
     assert.ok(refused({ pitch: 80 }, 'pitch 80').includes('pitch'));
     assert.ok(refused({ pitch: 0 }, 'a pitched roof without a pitch').includes('flat'));
@@ -88,6 +88,33 @@
     assert.ok(closed.ok && !closed.note, 'a rectangle with its first corner repeated is a rectangle: ' + JSON.stringify(closed));
     const turned = roof(cs, { outline: [[0, 0], [10, 5], [5, 15], [-5, 10]] });
     assert.ok(turned.ok && turned.note, 'a turned rectangle is not along x and y: ' + JSON.stringify(turned));
+    return 'ok';
+  });
+
+  test('ai roof: create_roof makes gambrel and mansard roofs with lower_pitch and break, refuses them on the other shapes, and describes them (catalogue 1.14.0)', async (assert) => {
+    const cs = writeTools.create('roof-two-pitches');
+    assert.ok(roof(cs, { shape: 'gambrel', outline: BOX }).ok);
+    assert.deepEqual(cs.ops[0], landed({ shape: 'gambrel', outline: BOX, pitch: 25, overhang: 0.4, thickness: 0.25, lower_pitch: 60, break: null }, 'new-1'), 'gambrel: 25° above, 60° below, the break the core\'s');
+    assert.ok(roof(cs, { shape: 'Mansard', outline: BOX, pitch: 15, lower_pitch: 70, break: 1.5, ridge: 'x' }).ok && cs.ops[1].ridge === null && cs.ops[1].break === 1.5, 'mansard ignores the ridge');
+    assert.ok(roof(cs, { shape: 'gambrel', ridge: 'y' }).ok && cs.ops[2].ridge === 'y' && cs.ops[2].break === null, 'a gambrel over the walls, its ridge along y');
+    const refused = (patch, label) => { const out = roof(cs, patch); assert.ok(out.error, label + ': ' + JSON.stringify(out)); return out.error || ''; };
+    assert.ok(refused({ lower_pitch: 60 }, 'a gable with a lower pitch').includes('gambrel or mansard'));
+    assert.ok(refused({ shape: 'hip', break: 1 }, 'a hip with a break').includes('gambrel or mansard'));
+    assert.ok(refused({ shape: 'gambrel', pitch: 45, lower_pitch: 40 }, 'the lower faces gentler').includes('steeper than pitch'));
+    assert.ok(refused({ shape: 'gambrel', lower_pitch: 88 }, 'the lower faces too steep').includes('at most 85'));
+    assert.ok(refused({ shape: 'mansard', outline: BOX, break: 3.98 }, 'a break at the middle').includes('0.05 m to the middle'));
+    assert.equal(cs.ops.length, 3, 'nothing refused was added');
+    const before = i18n.language();
+    try {
+      for (const code of ['sv', 'en']) {
+        assert.equal(await i18n.loadLanguage(code), true, code);
+        i18n.setLanguage(code, { persist: false });
+        const [gambrel, mansard] = cs.ops.map((op) => writeTools.describe(op));
+        assert.ok(gambrel.includes(i18n.t('ai.change.roof.gambrel')) && gambrel.includes('25°') && gambrel.includes(i18n.t('ai.change.roof.lower', { lower: '60', break: '–' })), code + ': ' + gambrel);
+        assert.ok(mansard.includes(i18n.t('ai.change.roof.mansard')) && mansard.includes(i18n.t('ai.change.roof.lower', { lower: '70', break: '1.5' })), code + ': ' + mansard);
+        for (const text of [gambrel, mansard]) assert.ok(!/\{\w+\}|ai\.change\./.test(text), code + ': every placeholder and key filled: ' + text);
+      }
+    } finally { await i18n.loadLanguage(before); i18n.setLanguage(before, { persist: false }); }
     return 'ok';
   });
 
