@@ -1416,16 +1416,24 @@
    * ETag; and create_element with a ramp, an I section and a rectangular tube in a proposal in the ops form on the twin's latest
    * version (Dataregium bb2345c, the core v1.14.0). Needs the twin (VII, so &python=1).
    */
-  const LIB_TYPES = ['1ParprovVaggTyp0000001', '1ParprovBalkTyp0000001'];
+  // The wall and the beam without a shape, the table with one: the server's picture of it (SA-362) and none for the others.
+  const LIB_TYPES = ['1ParprovVaggTyp0000001', '1ParprovBalkTyp0000001', '1ParprovBordTyp0000001'];
   const LIBRARY_TEXT = ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');",
     "FILE_NAME('parprov-typer.ifc','2026-12-06T12:00:00',(''),(''),'Dataspatium','Dataspatium','');", "FILE_SCHEMA(('IFC4'));", 'ENDSEC;', 'DATA;',
-    "#1=IFCPROJECT('2ParprovProjekt0000001',$,'Parprovets typer',$,$,$,$,$,#9);",
+    "#1=IFCPROJECT('2ParprovProjekt0000001',$,'Parprovets typer',$,$,$,$,(#12),#9);",
     "#2=IFCPROJECTLIBRARY('2ParprovBibliotek00001',$,'Parprovets typer',$,$,$,$,$,$);",
     "#3=IFCRELDECLARES('2ParprovDeklaration001',$,$,$,#1,(#2));",
     `#4=IFCWALLTYPE('${LIB_TYPES[0]}',$,'YV-PP',$,$,$,$,$,$,.SOLIDWALL.);`,
     `#5=IFCBEAMTYPE('${LIB_TYPES[1]}',$,'B-PP',$,$,$,$,$,$,.BEAM.);`,
-    "#7=IFCRELDECLARES('2ParprovDeklaration002',$,$,$,#2,(#4,#5));",
+    "#7=IFCRELDECLARES('2ParprovDeklaration002',$,$,$,#2,(#4,#5,#21));",
     '#8=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);', '#9=IFCUNITASSIGNMENT((#8));',
+    '#10=IFCCARTESIANPOINT((0.,0.,0.));', '#11=IFCAXIS2PLACEMENT3D(#10,$,$);',
+    "#12=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#11,$);",
+    "#13=IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body','Model',*,*,*,*,#12,$,.MODEL_VIEW.,$);",
+    '#14=IFCCARTESIANPOINT((0.,0.));', '#15=IFCAXIS2PLACEMENT2D(#14,$);', '#16=IFCRECTANGLEPROFILEDEF(.AREA.,$,#15,1200.,800.);',
+    '#17=IFCDIRECTION((0.,0.,1.));', '#18=IFCEXTRUDEDAREASOLID(#16,#11,#17,720.);',
+    "#19=IFCSHAPEREPRESENTATION(#13,'Body','SweptSolid',(#18));", '#20=IFCREPRESENTATIONMAP(#11,#19);',
+    `#21=IFCFURNITURETYPE('${LIB_TYPES[2]}',$,'BORD-PP',$,$,$,(#20),$,$,.FACTORY.,.TABLE.);`,
     'ENDSEC;', 'END-ISO-10303-21;'].join('\n') + '\n';
   const uploadedLibraries = [];
   async function uploadLibrary(path, name) {
@@ -1474,7 +1482,18 @@
       if (again.status !== 304) finding(`If-None-Match on ${level}'s library file gave ${again.status}, not 304`);
       const types = await waitUntil(async () => { const got = await opencde.typeLibraryTypes(shared.connector, shared.projectId, entry.id); return got.types.length ? got : null; }, 60000, 'the library read').catch(() => null);
       if (types) assert.deepEqual(types.types.map((x) => x.guid).sort(), LIB_TYPES.slice().sort(), 'its types');
-      else finding(`the ${level}'s library was not read within a minute (types null)`);
+      else { finding(`the ${level}'s library was not read within a minute (types null)`); continue; }
+      // The server's picture of the table as binary glTF from the address its entry gives, and none for the shapeless types (SA-362).
+      const byGuid = new Map(types.types.map((x) => [x.guid, x]));
+      const table = byGuid.get(LIB_TYPES[2]);
+      if (!table || !('preview' in table)) { finding(`the ${level}'s types carry no preview (SA-362 not on this server)`); continue; }
+      assert.ok(LIB_TYPES.slice(0, 2).every((g) => byGuid.get(g).preview === null), 'no picture of a type without a shape: ' + JSON.stringify(types.types.map((x) => x.preview)));
+      const href = table.preview && table.preview.gltf_url;
+      assert.ok(typeof href === 'string' && /\/preview\.glb(\?|$)/.test(href), 'the table\'s gltf_url: ' + JSON.stringify(table.preview));
+      const glb = await opencde.typePreview(shared.connector, href);
+      assert.ok(glb && new TextDecoder().decode(glb.subarray(0, 4)) === 'glTF', 'the table as binary glTF');
+      const meshes = await D.ensure(['families'], () => D.require('engines/gltf')).then((g) => g.meshes(glb));
+      assert.ok(meshes && meshes.batches.length > 0, 'with something to draw');
     }
     return levels.join(', ');
   }, 300000);
