@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/plan-check-card', ['ui/base', 'data/model', 'data/plan-check', 'data/plan-meter', 'viz/plan-3d', 'data/geo', 'ui/kinds/plan-basis-view', 'data/plan-basis', 'data/site-facts'], (base, model, planCheck, planMeter, plan3d, geo, basisView, planBasis, siteFacts) => {
+  D.define('ui/kinds/plan-check-card', ['ui/base', 'data/model', 'data/plan-check', 'data/plan-meter', 'viz/plan-3d', 'data/geo', 'ui/kinds/plan-basis-view', 'data/plan-basis', 'data/site-facts', 'data/site-plan', 'viz/plan-sheet', 'data/site-layers', 'data/plan-geometry'], (base, model, planCheck, planMeter, plan3d, geo, basisView, planBasis, siteFacts, sitePlan, planSheet, siteLayers, pg) => {
     const { h, t, i18n, replace } = base;
     /** The start of the file read for the model's origin, where exporters write the georeference. */
     const HEAD = 16 * 1024 * 1024;
@@ -111,7 +111,7 @@
     function card(ctx, ds) {
       const { ui, store, shell } = ctx;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'plan-check' });
-      const st = { busy: false, error: '', saved: '', result: /** @type {any} */ (null), planId: '', chosen: false };
+      const st = { busy: false, error: '', saved: '', sheetBusy: false, sheetSaved: '', result: /** @type {any} */ (null), planId: '', chosen: false };
       const plans = () => plansIn(store.get().datasets || []);
       // The place's basis; a detailed plan or area regulations that hold the place are chosen until the person chooses.
       const basis = basisView.create({ modelId: ds.id, datasets: () => store.get().datasets || [], onFetch: () => shell.activate('inhamta'),
@@ -123,7 +123,7 @@
       originOf(ds.id).then((at) => basis.update(at, 'origin')).catch((err) => { D.log('plan-check', err); basis.update(null); });
       async function go() {
         if (st.busy) return;
-        st.busy = true; st.error = ''; st.saved = ''; st.result = null; drawCard();
+        st.busy = true; st.error = ''; st.saved = ''; st.sheetSaved = ''; st.result = null; drawCard();
         try {
           st.result = await run(ds.id, st.planId, store.get().datasets || []);
           const middle = middleOf(st.result.building);
@@ -210,6 +210,42 @@
         } catch (err) { st.error = String((err && err.message) || err); }
         drawCard();
       }
+      /**
+       * The site plan and the area summary as a PDF (L2): the building checked on the workspace's map layers near it, with its
+       * distances to the property boundaries, its heights and areas, the plan's boundary and prickmark when it stands in a plan,
+       * and the model file's SHA-256 in the title block. Reads only the workspace's own datasets; nothing is sent.
+       */
+      async function saveSitePlan() {
+        const r = st.result;
+        if (!r || !r.building || st.sheetBusy) return;
+        st.sheetBusy = true; st.sheetSaved = ''; st.error = ''; drawCard();
+        try {
+          const list = store.get().datasets || [];
+          const b = r.building;
+          const parcels = await planMeter.parcelsOf(b.place, list).catch((err) => { D.log('site-plan', err); return null; });
+          const layerIds = (await siteLayers.candidatesIn(list)).filter((c) => !siteLayers.themeOf(c.name)).map((c) => c.id);
+          const ground = await D.require('ui/viz/map-overlays').groundOfIds(layerIds);
+          const file = await model.original(ds.id);
+          const sha = file ? await D.require('platform/components').sha256Hex(file.bytes) : '';
+          const facts = await siteFacts.forModel(ds.id, list).catch(() => null);
+          let planRows = []; let entryOf = null; let planName = '';
+          if (st.planId && !r.planless) {
+            const got = await planMeter.planOf(st.planId);
+            entryOf = got.entryOf;
+            planRows = got.rows.filter((row) => row.objekttyp === 'planomrade' || (row.objekttyp === 'egenskap' && pg.patternOf(row, entryOf(row)) === 'prick'));
+            planName = (plans().find((p) => p.id === st.planId) || {}).name || '';
+          }
+          const options = sitePlan.sheetOf({ building: b, parcels, ground, planRows, plan: planName,
+            facts: { model: ds.name, file: file ? file.name : '', sha256: sha, property: facts && facts.land ? facts.land.label : '', date: new Date().toISOString().slice(0, 10) } });
+          const sheet = planSheet.build(Object.assign(options, entryOf ? { entryOf } : {}));
+          const blob = await planSheet.toPdf(sheet, { title: `${t('siteplan.title')} ${ds.name}` });
+          const files = ctx.services.files;
+          files.download(blob, files.safeName(`${t('siteplan.title')} ${ds.name}`.trim(), 'pdf'));
+          st.sheetSaved = t('siteplan.saved', { scale: sheet.scale, n: options.facts.dimensions.length });
+        } catch (err) { st.error = String((err && err.message) || err); D.log('site-plan', err); }
+        st.sheetBusy = false;
+        drawCard();
+      }
       function drawCard() {
         const list = plans();
         if (!list.some((p) => p.id === st.planId)) st.planId = list[0] ? list[0].id : '';
@@ -246,7 +282,9 @@
           warning,
           h('div', { class: 'dm-row-wrap' },
             ui.button({ label: t(list.length ? 'plancheck.run' : 'plancheck.run.site'), icon: 'scan-line', size: 'sm', loading: st.busy, title: t(list.length ? 'plancheck.run.hint' : 'plancheck.run.site.hint'), 'data-plancheck-run': '', onClick: go }),
-            r && !r.planless ? ui.button({ label: t('plancheck.show3d'), icon: 'box', size: 'sm', title: t('plancheck.show3d.hint'), 'data-plancheck-3d': '', onClick: show3d }) : null),
+            r && !r.planless ? ui.button({ label: t('plancheck.show3d'), icon: 'box', size: 'sm', title: t('plancheck.show3d.hint'), 'data-plancheck-3d': '', onClick: show3d }) : null,
+            r && r.building ? ui.button({ label: t('siteplan.save'), icon: 'file-output', size: 'sm', variant: 'ghost', loading: st.sheetBusy, title: t('siteplan.save.hint'), 'data-plancheck-siteplan': '', onClick: saveSitePlan }) : null),
+          st.sheetSaved ? h('p', { class: 'dm-help dm-small', 'data-plancheck-siteplan-saved': '', text: st.sheetSaved }) : null,
           st.error ? h('p', { class: 'dm-error dm-small', 'data-plancheck-error': '', text: st.error }) : null,
           r ? h('div', { class: 'dm-stack-sm', 'data-plancheck-result': r.planless ? 'site' : fails ? 'fail' : 'ok' },
             r.planless ? h('p', { class: 'dm-small', text: t('plancheck.planless') })

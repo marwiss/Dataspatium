@@ -388,6 +388,21 @@ When something does not pass or is unknown, **Save the findings as issues** save
 the heading, the text of the provision, what was assumed, the name of the plan and the model file in the header of the issue,
 labelled *Plan check*. Nothing is sent; open the file in Issues or wherever the issues of the project are.
 
+#### Site plan and areas
+
+**Site plan (PDF)** saves after a check a site plan on A3, at scale 1:500 when the building fits with 25 m around it. It shows
+the building filled on the map layers of the workspace with buildings and property division (not the layers of the conditions of
+the site), the plan's boundary and prickmark when the building stands in a detailed plan, and **the distances to the property
+boundaries**: from the building to each boundary of the property it stands on, within 30 m, at most six. Beside it stands **the
+area summary** by SS 21054 as far as the model allows: building area (BYA), gross area (BTA) in all, above the ground and per
+storey. The open area (OPA) is not counted from the model, and the sheet says so. The heights are above the sea (RH 2000) when the
+model gives its height, else the height of the building.
+
+The title block carries the property, the model file and the file's checksum (SHA-256), so that it can be shown that the drawing
+and the model say the same thing. The distances are taken from the boundaries of the map, which have the map's uncertainty; the
+sheet names the source and the accuracy, and a boundary holds where it is lawfully marked out. Nothing is fetched and nothing is
+sent. The sheet is a basis for an application; the board decides which documents are needed.
+
 #### The planning basis of the place
 
 At the top of the card stands the place's **planning basis**: what applies at the place, and so what the building can be checked

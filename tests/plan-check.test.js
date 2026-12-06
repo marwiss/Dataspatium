@@ -810,6 +810,32 @@
     return 'ok';
   }, 60000);
 
+  test('site plan: the building on an A3 at 1:500 with its distances to the property boundaries, heights, areas and the model file\'s checksum (L2)', async (assert) => {
+    const pc = D.require('data/plan-check');
+    const sp = D.require('data/site-plan');
+    const sheets = D.require('viz/plan-sheet');
+    const i18n = D.require('ui/i18n');
+    const building = await pc.buildingOf(box(10, 10, 22, 18, 7), place(10));
+    // The property 0–40 × 0–30 around it and a neighbour east of it: the distances to its own boundaries, 10, 10, 12 and 18 m.
+    const ring = (x0, y0, x1, y1) => [[E0 + x0, N0 + y0], [E0 + x1, N0 + y0], [E0 + x1, N0 + y1], [E0 + x0, N0 + y1], [E0 + x0, N0 + y0]];
+    const parcels = { rings: [ring(0, 0, 40, 30), ring(40, 0, 80, 30)], accuracy: 1.5, sources: ['Provgränser'] };
+    const dims = sp.boundaryDistances(building.ring, parcels);
+    const values = dims.map((d) => d.value);
+    assert.equal(values.length, 4, 'one per side of its own property: ' + values.join(', '));
+    [10, 10, 12, 18].forEach((v, i) => assert.ok(Math.abs(values[i] - v) < 0.6, `${values[i]} ≈ ${v}`));
+    assert.deepEqual(sp.boundaryDistances(building.ring, null), [], 'no distances without boundaries');
+    const areas = sp.areasOf(building);
+    assert.ok(Math.abs(areas.bya - 96) < 3 && areas.opa === null, 'BYA about 96 m², OPA not counted: ' + areas.bya);
+    const options = sp.sheetOf({ building, parcels, ground: [], facts: { model: 'Provhus', file: 'provhus.ifc', sha256: 'ab12cd34ef56ab78cd90ef12ab34cd56', property: 'Provby 1:1', date: '2026-12-06' } });
+    const sheet = sheets.build(options);
+    const svg = sheet.pages[0];
+    assert.deepEqual([sheet.paper, sheet.scale, sheet.pages.length], ['A3', 500, 1], 'one A3 at 1:500');
+    const nf = (v) => i18n.formatNumber(v, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    for (const text of [i18n.t('siteplan.title').toLocaleUpperCase(i18n.locale()), 'Provby 1:1', 'ab12cd34ef56ab78', nf(values[0]), i18n.t('siteplan.new'), 'Provgränser']) assert.ok(svg.includes(text), 'the sheet says ' + text);
+    assert.ok(!/<script|javascript:/i.test(svg), 'no script in the sheet');
+    return 'ok';
+  });
+
   test('map layers under the storey: chosen in the line under the plan, drawn and snapped to, and taken away (P1 e)', async (assert) => {
     const datasets = D.require('data/datasets');
     const dsFiles = D.require('data/dataset-files');
@@ -1026,6 +1052,16 @@
       assert.equal(bcf.topics.length, notPassed.length, 'a topic per finding that did not pass');
       assert.ok(bcf.topics.every((tp) => tp.labels.includes(i18n.t('plancheck.issue.label'))), 'labelled as from the plan check');
       assert.ok(bcf.topics.some((tp) => /4 meter/.test(tp.description) && tp.description.includes('Låg plan')), 'with the provision and the plan: ' + bcf.topics.map((tp) => tp.description).join(' | '));
+      // The site plan as a PDF (L2), from the same result.
+      const pdfs = [];
+      files.download = (blob, name) => { pdfs.push({ blob, name }); };
+      try {
+        /** @type {any} */ (root.querySelector('[data-plancheck-siteplan] button')).click();
+        await waitFor(() => pdfs.length && root.querySelector('[data-plancheck-siteplan-saved]'), 60000, 'the site plan saved');
+      } finally { files.download = realDownload; }
+      assert.ok(/\.pdf$/.test(pdfs[0].name) && pdfs[0].blob.size > 1000, 'a PDF: ' + pdfs[0].name + ' ' + pdfs[0].blob.size);
+      const head = new TextDecoder('latin1').decode(new Uint8Array(await pdfs[0].blob.slice(0, 8).arrayBuffer()));
+      assert.ok(head.startsWith('%PDF'), 'a PDF file');
       return 'ok';
     } finally {
       root.remove();

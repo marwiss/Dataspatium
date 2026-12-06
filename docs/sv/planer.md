@@ -379,6 +379,20 @@ När något inte går igenom eller är okänt sparar **Spara fynden som ärenden
 rubriken, bestämmelsens text, det som antagits, planens namn och modellens fil i ärendets huvud, märkt *Planprövning*. Inget
 skickas; öppna filen i Ärenden eller där projektets ärenden finns.
 
+#### Situationsplan och areor
+
+**Situationsplan (PDF)** sparar efter en prövning en situationsplan i A3, i skala 1:500 när byggnaden får plats med 25 m runt
+om. Den visar byggnaden fylld på arbetsytans kartlager med byggnader och fastighetsindelning (inte lagren för platsens
+förutsättningar), planens gräns och prickmark när byggnaden står i en detaljplan, och **måtten till fastighetsgränserna**: från
+byggnaden till varje gräns av fastigheten den står på, inom 30 m, högst sex mått. Vid sidan står **areasammanställningen** enligt
+SS 21054 så långt modellen medger: byggnadsarea (BYA), bruttoarea (BTA) i allt, ovan mark och per våning. Öppenarea (OPA) räknas
+inte ur modellen, och det står så. Höjderna står över havet (RH 2000) när modellen anger sin höjd, annars som byggnadens höjd.
+
+Titelfältet bär fastigheten, modellens fil och filens kontrollsumma (SHA-256), så att det går att visa att ritningen och modellen
+säger samma sak. Måtten är tagna ur kartans gränser, som har kartans osäkerhet; bladet anger källan och noggrannheten, och en gräns
+gäller där den är lagligen utmärkt. Inget hämtas och inget skickas. Bladet är underlag till en ansökan; nämnden avgör vilka
+handlingar som behövs.
+
 #### Platsens prövningsgrund
 
 Överst i kortet står platsens **prövningsgrund**, alltså vad som gäller på platsen och därmed vad byggnaden kan prövas mot. Den

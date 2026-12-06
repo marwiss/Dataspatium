@@ -250,9 +250,14 @@
      * @param {string} mapId the plan's dataset
      * @returns {Promise<Array<{id: string, name: string, source: string, date: string, layers: Array<{label: string, kind: 'building'|'property'|'other', mark: string, features: Array<{g: any, label: string}>}>}>>}
      */
-    async function groundOf(mapId) {
+    async function groundOf(mapId) { return groundOfIds(await recall(mapId)); }
+    /**
+     * Datasets as a sheet's base map, as groundOf has them: for a site plan, the workspace's map layers near a building (L2).
+     * @param {string[]} ids @returns {ReturnType<typeof groundOf>}
+     */
+    async function groundOfIds(ids) {
       const out = [];
-      for (const id of await recall(mapId)) {
+      for (const id of ids || []) {
         let meta = null;
         try { meta = await datasets.get(id); } catch (err) { D.log('overlays', err); }
         if (!meta || meta.kind === 'plan' || kinds.of(meta).mapLayer === 'raster') continue;
@@ -764,6 +769,6 @@
       };
     }
 
-    return { SETTING, MAX, MAX_SHOWN, create, candidate, recall, remember, reset, trim, groundOf, backgroundOf };
+    return { SETTING, MAX, MAX_SHOWN, create, candidate, recall, remember, reset, trim, groundOf, groundOfIds, backgroundOf };
   });
 })();

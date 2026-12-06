@@ -687,6 +687,7 @@
       'src/data/site-facts.js',
       'src/ui/kinds/plan-basis-view.js',
       'src/ui/kinds/photo-place.js',
+      'src/data/site-plan.js',
       'src/ui/kinds/plan-check-card.js',
       'src/data/permit-ready.js',
       'src/ui/kinds/permit-card.js',

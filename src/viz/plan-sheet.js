@@ -126,6 +126,9 @@
      *   date the day it was drawn up (else the sheet says the day it was printed); ground the base map (ui/viz/map-overlays.groundOf), none when left out;
      *   backdrop a background picture made for this sheet's frame (viz/plan-backdrop, from `view`), toned down under the plan and
      *   declared as no base map: its PNG as a data URL and a line per source
+     *   site a site plan instead of a plan map (data/site-plan, L2): `focus` the extent in the grid to show (its scale the largest
+     *   that holds it), `draw(ctx, toMm, help)` what it draws over the map, `sections` its column of {heading, lines, note} instead
+     *   of the list of provisions, and `title` the rows of its title block ({text, size, bold, gap})
      * @returns {{pages: string[], width: number, height: number, paper: string, scale: number, labels: string,
      *   view: {grid: number, cx: number, cy: number, scale: number, frame: {x: number, y: number, w: number, h: number}}}} pages as SVG text,
      *   width and height in mm; labels 'placed', 'crowded' (moved apart with leaders) or 'anchored' (all at their areas); view the map's
@@ -149,11 +152,12 @@
       const g = geometryOf(o);
       // The part of the map the plan view showed, when that is chosen, in the plan's grid; it is shown as it is, without room around.
       const box = Array.isArray(o.viewBox) && o.viewBox.length === 4 && o.viewBox.every(Number.isFinite) ? viewExtent(o.viewBox, g.grid) : null;
-      const ext = box || g.ext; const room = box ? 1.02 : ROOM;
+      const site = o.site || null;
+      const ext = box || (site ? site.focus : g.ext); const room = box || site ? 1.02 : ROOM;
       const frameOf = (P) => ({ x: P.left, y: P.top, w: P.w - P.left - P.right - P.gap - P.column, h: P.h - P.top - P.bottom });
       // The smallest paper that holds the plan with its surroundings at 1:1000 or larger, as the municipalities draw their plan
       // maps (a larger sheet before a smaller scale); a plan too large for that goes on A1 (the largest sheet; NS Detaljplan 4.1).
-      const paperName = PAPERS[o.paper] ? String(o.paper) : (['A3', 'A2', 'A1'].find((name) => { const f = frameOf(paperOf(name, o.orientation)); return scaleFor(ext, f.w, f.h, room) <= 1000; }) || 'A1');
+      const paperName = PAPERS[o.paper] ? String(o.paper) : site ? 'A3' : (['A3', 'A2', 'A1'].find((name) => { const f = frameOf(paperOf(name, o.orientation)); return scaleFor(ext, f.w, f.h, room) <= 1000; }) || 'A1');
       const P = paperOf(paperName, o.orientation);
       const frame = frameOf(P);
       const scale = Number(o.scale) > 0 ? Number(o.scale) : scaleFor(ext, frame.w, frame.h, room);
@@ -171,11 +175,17 @@
           // Only a PNG made by viz/plan-backdrop is taken as the background picture; anything else is neither drawn nor named.
           const backdrop = o.backdrop && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(String(o.backdrop.href)) ? o.backdrop : null;
           const labels = drawMap(page1, g, frame, toMm, ground, backdrop);
+          if (site && typeof site.draw === 'function') {
+            const clipId = page1.uid('clip');
+            page1.raw(`<defs><clipPath id="${clipId}"><rect x="${frame.x}" y="${frame.y}" width="${frame.w}" height="${frame.h}"/></clipPath></defs><g clip-path="url(#${clipId})">`);
+            site.draw(page1, toMm, { PT, SIZE, LINE_THIN, font });
+            page1.raw('</g>');
+          }
           drawFrame(page1, frame, scale, toMm, cx, cy, o.grid !== false);
           drawDeclaration(page1, frame, info, g.grid, ground, backdrop);
           const col = { x: P.w - P.right - P.column, y: P.top, w: P.column, h: P.h - P.top - P.bottom };
           const titleH = drawTitle(null, col, o, info, paperName, scale, 1, 1);
-          const items = flowOf(legend.sections({ rows: o.rows || [], info, entryOf: o.entryOf }), col.w);
+          const items = site ? siteFlow(site.sections || [], col.w) : flowOf(legend.sections({ rows: o.rows || [], info, entryOf: o.entryOf }), col.w);
           const room1 = col.h - titleH - 6;
           const [first, rest] = split(items, room1 - 12);
           // The rest of the list in columns across further sheets, each with the title block bottom right.
@@ -481,6 +491,19 @@
       }
       return out;
     }
+    /** A site plan's column as a flow of pieces: per section its heading, its lines and its note in italics. @param {any[]} sections @param {number} width */
+    function siteFlow(sections, width) {
+      const out = [];
+      const lh = (size) => size * PT * 1.3;
+      const text = (s, size, opts = {}) => { const lines = wrap(s, size, width, opts.bold, opts.italic); out.push({ kind: 'text', lines, size, bold: !!opts.bold, italic: !!opts.italic, indent: 0, h: lines.length * lh(size) + (opts.after || 0), keep: !!opts.keep }); };
+      for (const s of sections) {
+        text(upper(str(s.heading)), SIZE.head, { bold: true, after: 1, keep: true });
+        for (const line of s.lines || []) text(str(line), SIZE.body, { after: 0.4 });
+        if (s.note) text(str(s.note), SIZE.small, { italic: true });
+        out.push({ kind: 'gap', h: 2.5 });
+      }
+      return out;
+    }
     /** The pieces that fit in `room` mm, and the rest; a heading is never left alone at the bottom. */
     function split(items, room) {
       let used = 0; let i = 0;
@@ -522,8 +545,11 @@
       const add = (text, size = SIZE.body, bold = false, gapAfter = 0) => { for (const l of wrap(text, size, col.w - 4, bold)) rows.push({ text: l, size, bold, h: lh(size) }); if (gapAfter) rows.push({ gap: gapAfter, h: gapAfter }); };
       // The document's status (Samrådshandling, Granskningshandling, Antagandehandling) heads the block; a plan's legal status
       // (laga kraft, antagen) is no document status and stands only in the table of decisions, as on the municipalities' maps.
-      const status = str(o.status || (/handling$/i.test(str(info.status).trim()) ? info.status : '')).trim();
+      // A site plan's own rows (data/site-plan); a plan map's below.
+      if (o.site) for (const r of o.site.title || []) add(str(r.text), SIZE[r.size] || SIZE.body, Boolean(r.bold), Number(r.gap) || 0);
+      const status = o.site ? '' : str(o.status || (/handling$/i.test(str(info.status).trim()) ? info.status : '')).trim();
       if (status) add(upper(status), SIZE.status, true, 1);
+      if (!o.site) {
       // A name that already says "Detaljplan för" (as some municipalities' data do) is not given it twice.
       add(t('plan.sheet.plan', { name: str(o.title || info.namn || info.beteckning).replace(/^\s*detaljplan\s+för\s+/i, '') }), SIZE.name, true, 1);
       if (info.kommun || info.kommunkod) add(`${t('plan.field.kommun')}: ${Array.from(new Set([info.kommun, info.kommunkod].filter(Boolean).map(String))).join(' ')}`);
@@ -536,6 +562,7 @@
       add(`${t('plan.sheet.belongs')}: ${docs.join(', ')}`, SIZE.body, false, 1);
       add(t('plan.sheet.law'), SIZE.small);
       add(`${t('plan.sheet.archive')}: …`, SIZE.small, false, 1);
+      }
       add(t('plan.sheet.page', { n: page, of: pages }), SIZE.head, true);
       const boxH = rows.reduce((s, r) => s + r.h, 0) + 4;
       const scaleH = 22;
