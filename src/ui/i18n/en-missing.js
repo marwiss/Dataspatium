@@ -2012,6 +2012,8 @@
     'issues.report.due.late': 'overdue, due {date}',
     'issues.report.elements': 'Building elements',
     'issues.report.none': 'The dataset has no issues.',
+    'manage.role.performer': 'performer',
+    'manage.role.commenter': 'commenter',
     'manage.remote': 'Mirror to a forge',
     'manage.remote.hint': 'The server mirrors the project\'s git repository one way to an empty repository at a forge, such as GitHub. The project\'s files, with the personal data they may hold, then leave the server.',
     'manage.remote.url': 'The repository\'s address',
