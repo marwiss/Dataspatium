@@ -663,9 +663,9 @@ avslutas och programmet är stängt, eller när bryggan stoppas.
 Exportera ger originalfilen, egenskaperna och mängderna som CSV (en rad per värde) och ritningen som SVG, utöver de
 vanliga tabellformaten för `data`. Diagram av modeller exporteras som PNG, SVG och PDF; en 3D-modell blir då en bild.
 
-### Planer och sektioner ur modellen
+### Planer, sektioner och fasader ur modellen
 
-Formatet **Planer och sektioner (PDF)** i Exportera ritar modellens egna ritningar på A3-blad, ett blad per ritning i samma
+Formatet **Planer, sektioner och fasader (PDF)** i Exportera ritar modellens egna ritningar på A3-blad, ett blad per ritning i samma
 PDF-fil:
 
 | Ritning | Vad den visar |
@@ -673,6 +673,7 @@ PDF-fil:
 | Planritning, en per våning | Det som skärs 1,2 m över våningens golv, kraftigt ritat; rummen (IfcSpace) med namn och golvarea och summan per våning; byggnadens yttermått i millimeter; var sektionerna A-A och B-B går |
 | Sektion A-A | Ett lodrätt snitt längs modellens X genom byggnadens mitt, sett mot +Y, med våningarnas golvhöjder |
 | Sektion B-B | Ett lodrätt snitt längs modellens Y genom byggnadens mitt, sett mot −X, med våningarnas golvhöjder |
+| Fasad, en per sida | Byggnaden sedd utifrån från var och en av sina fyra sidor, namngiven efter väderstrecket den vetter mot; varje byggdel med sin kontur och sina hörn och öppningar, det närmaste skymmer det bakom; våningarnas golvhöjder och byggnadens bredd |
 
 Varje blad har ram, skala, skalstock och namnruta. Skalan är den största av 1:50, 1:100, 1:200, 1:400, 1:500 och 1:1000 som
 rymmer byggnaden. Norrpilen vrids efter modellens kartkonvertering eller TrueNorth; anger modellen inget norr visar pilen
@@ -680,8 +681,9 @@ modellens +Y, och det står på bladet. Namnrutan anger modellfilen och dess SHA
 att ritningen och modellen säger samma sak.
 
 Ritningarna görs av appen själv ur modellens geometri, eftersom IfcOpenShells ritfunktion behöver delar av OpenCASCADE som saknas i
-webbläsaren. De visar snittet, inte det som syns bortom det: fasader, mått på varje vägg, dörrsymboler och beteckningar finns inte
-ännu. Rummens areor är golvytorna i modellen sedda uppifrån, inte mätta enligt SS 21054. Inget skickas.
+webbläsaren. Planerna och sektionerna visar snittet, inte det som syns bortom det. Fasaderna ritar varje byggdels kanter där ytan bryts mer än
+25 grader och skymmer med hela byggdelar, närmast sist, så en byggdel som både ligger framför och bakom en annan kan skymmas fel.
+Mått på varje vägg, dörrsymboler och beteckningar finns inte ännu. Rummens areor är golvytorna i modellen sedda uppifrån, inte mätta enligt SS 21054. Inget skickas.
 
 ### Kontrollplanen i modellen
 
@@ -1610,7 +1612,7 @@ Efter prövningen sparar **Ansökans paket (ZIP)** det som modellen bidrar med t
 | Fil | Innehåll |
 |---|---|
 | Modell/… .ifc | Lovmodellen som den är |
-| Ritningar/Ritningar … .pdf | Planer och sektioner ur modellen (se *Planer och sektioner ur modellen* under Export) |
+| Ritningar/Ritningar … .pdf | Planer, sektioner och fasader ur modellen (se *Planer, sektioner och fasader ur modellen* under Export) |
 | Redo för bygglov … .txt | Prövningens rapport, som kortet visar den |
 | Innehåll.txt och Innehåll.json | Filerna med storlek och SHA-256, så att nämnden kan se att ritningarna och rapporten är gjorda ur modellen i paketet |
 

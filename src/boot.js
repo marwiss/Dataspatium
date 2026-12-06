@@ -698,6 +698,7 @@
       'src/ui/kinds/plan-basis-view.js',
       'src/ui/kinds/photo-place.js',
       'src/data/site-plan.js',
+      'src/data/model-elevations.js',
       'src/viz/model-sheets.js',
       'src/data/plan-proposal.js',
       'src/data/plan-volumes.js',

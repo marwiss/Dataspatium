@@ -1,7 +1,8 @@
 // @ts-check
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
- * The model's own drawings (PLAN 28.6, fas 9; B-106 C3 L2): a floor plan per storey and two sections through the building, drawn by
+ * The model's own drawings (PLAN 28.6, fas 9; B-106 C3 L2): a floor plan per storey, two sections through the building and its four
+ * elevations (data/model-elevations), drawn by
  * the app from the model, since IfcOpenShell's drawing (ifcopenshell.draw) needs OpenCASCADE's hidden-line removal, which the browser's
  * build lacks (LD-159). A floor plan is what is cut 1.2 m above the storey's floor, as the light drawings have it (data/photo-plans),
  * with the rooms (IfcSpace) named and their floor areas, the overall measures and where the sections are cut; a section is the same
@@ -12,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('viz/model-sheets', ['data/model-plans', 'data/photo-plans', 'data/model', 'viz/model-draw', 'viz/plan-sheet', 'ui/i18n'], (modelPlans, plansMod, model, draw, planSheet, i18n) => {
+  D.define('viz/model-sheets', ['data/model-plans', 'data/photo-plans', 'data/model-elevations', 'data/model', 'viz/model-draw', 'viz/plan-sheet', 'ui/i18n'], (modelPlans, plansMod, elevations, model, draw, planSheet, i18n) => {
     const t = (k, p) => i18n.t(k, p);
     /** The scales a drawing is made in, the largest that holds it first (building drawings are 1:50 or 1:100, a large house 1:200). */
     const SCALES = [50, 100, 200, 400, 500, 1000];
@@ -225,10 +226,62 @@
       };
     }
     const pageOf = (sheet) => (Array.isArray(sheet) ? t('drawing.page', { n: sheet[0], of: sheet[1] }) : '');
+    /** The line of an element's edges on an elevation (mm on the paper). */
+    const LINE_VIEW = 0.25;
+    /** How each side is seen, for the declaration. */
+    const TOWARDS = { '-y': '+Y', '+x': '−X', '+y': '−Y', '-x': '+X' };
+    /**
+     * An elevation's sheet: the elements far to near, each filled white and drawn with its edges, the storeys' levels and the overall
+     * width. @param {{side: string, compass: string, elements: any[], box: number[]|null, truncated: boolean, storeys: Array<{name: string, floor: number}>}} view
+     * @param {{facts: any, sheet?: number[]}} o
+     */
+    function elevationSheetOf(view, o) {
+      const floors = view.storeys.map((s) => s.floor);
+      const b = view.box || [0, 0, 1, 1];
+      const ext = [b[0], Math.min(b[1], ...floors), b[2], Math.max(b[3], ...floors)];
+      const scale = scaleFor(ext);
+      const name = t('drawing.elevation.' + view.compass);
+      const levels = view.storeys;
+      const sections = [{ heading: t('drawing.levels'), lines: levels.length ? levels.map((l) => t('drawing.level', { name: l.name, floor: signed(l.floor) })) : [t('drawing.levels.none')] }];
+      if (view.truncated) sections.push({ heading: t('drawing.view'), lines: [t('drawing.view.truncated')] });
+      return {
+        rows: [], info: {}, title: String(o.facts.model || ''), paper: 'A3', scale, grid: false, ground: [],
+        site: {
+          focus: focusOf(ext, scale), sections, title: titleOf(name, name, o.facts), north: false,
+          declaration: declarationOf(false, t('drawing.decl.elevation', { towards: TOWARDS[view.side] })), page: pageOf(o.sheet),
+          draw: (ctx, toMm, h) => {
+            ctx.setLineDash([]); ctx.strokeStyle = '#000000';
+            for (const e of view.elements) {
+              if (e.tris.length) {
+                ctx.fillStyle = '#ffffff'; ctx.beginPath();
+                for (let i = 0; i + 5 < e.tris.length; i += 6) {
+                  const a = toMm([e.tris[i], e.tris[i + 1]]); const c = toMm([e.tris[i + 2], e.tris[i + 3]]); const d = toMm([e.tris[i + 4], e.tris[i + 5]]);
+                  ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.closePath();
+                }
+                ctx.fill();
+              }
+              stroke(ctx, e.edges, toMm, LINE_VIEW);
+            }
+            ctx.lineWidth = h.LINE_THIN; ctx.fillStyle = '#000000';
+            ctx.setLineDash([3, 1.5]);
+            for (const l of levels) {
+              const a = toMm([ext[2] + MARGIN * 0.05, l.floor]); const c = toMm([ext[2] + MARGIN * 0.3, l.floor]);
+              ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke();
+            }
+            ctx.setLineDash([]);
+            ctx.font = h.font(h.SIZE.small); ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+            for (const l of levels) { const c = toMm([ext[2] + MARGIN * 0.3, l.floor]); ctx.fillText(`${l.name} ${signed(l.floor)}`, c[0] + 1, c[1] - 0.4); }
+            ctx.textBaseline = 'alphabetic';
+            measure(ctx, toMm([ext[0], ext[1]]), toMm([ext[2], ext[1]]), 8, mm(ext[2] - ext[0]), h);
+          },
+        },
+        facts: { scale, side: view.side, compass: view.compass, elements: view.elements.length, width: ext[2] - ext[0], height: ext[3] - ext[1] },
+      };
+    }
 
     /**
      * A model's drawings: a floor plan per storey, then the sections A-A (along X through the middle, seen towards +Y) and B-B (along
-     * Y, seen towards −X), as the options of viz/plan-sheet.build. Reads the model through data/model-plans; nothing is sent.
+     * Y, seen towards −X), then the elevations of the sides facing −Y, +X, +Y and −X, as the options of viz/plan-sheet.build. Reads the model through data/model-plans; nothing is sent.
      * @param {any} ds the model dataset @returns {Promise<{sheets: any[], name: string}>}
      */
     async function sheetsOf(ds) {
@@ -255,10 +308,17 @@
         const got = await plansMod.sectionAsync(m.meshes, all, c.at, turned);
         sections.push(Object.assign({}, c, { segments: got.segments, truncated: got.truncated, storeys: levels }));
       }
-      const count = plans.storeys.length + sections.length;
+      // The four elevations, each named by the way it faces with the model's north.
+      const views = [];
+      for (const side of Object.keys(elevations.SIDES)) {
+        const got = await elevations.elevationAsync(m.meshes, all, side, toModel);
+        views.push(Object.assign({ side, compass: elevations.compassOf(side, north), storeys: levels }, got));
+      }
+      const count = plans.storeys.length + sections.length + views.length;
       const sheets = [
         ...plans.storeys.map((st, i) => planSheetOf(st, { facts, north, sections: cuts, sheet: [i + 1, count] })),
         ...sections.map((s, i) => sectionSheetOf(s, { facts, sheet: [plans.storeys.length + i + 1, count] })),
+        ...views.map((v, i) => elevationSheetOf(v, { facts, sheet: [plans.storeys.length + sections.length + i + 1, count] })),
       ];
       return { sheets, name: facts.model };
     }
@@ -276,6 +336,6 @@
       return planSheet.toPdf({ pages: built.flatMap((b) => b.pages), width: built[0].width, height: built[0].height }, { title: `${t('drawing.title')} ${name}`.trim() });
     }
 
-    return { SCALES, MARGIN, areaOf, middleOf, scaleFor, planSheetOf, sectionSheetOf, sheetsOf, pdfOf };
+    return { SCALES, MARGIN, areaOf, middleOf, scaleFor, planSheetOf, sectionSheetOf, elevationSheetOf, sheetsOf, pdfOf };
   });
 })();

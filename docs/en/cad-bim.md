@@ -685,9 +685,9 @@ the edit ends and the program is closed, or when the bridge stops.
 Export gives the original file, the properties and quantities as CSV (one row per value) and the drawing as SVG, in
 addition to the usual table formats for `data`. Charts of models are exported as PNG, SVG and PDF; a 3D model then becomes a picture.
 
-### Plans and sections from the model
+### Plans, sections and elevations from the model
 
-The format **Plans and sections (PDF)** in Export draws the model's own drawings on A3 sheets, one sheet per drawing in the same
+The format **Plans, sections and elevations (PDF)** in Export draws the model's own drawings on A3 sheets, one sheet per drawing in the same
 PDF file:
 
 | Drawing | What it shows |
@@ -695,6 +695,7 @@ PDF file:
 | Floor plan, one per storey | What is cut 1.2 m above the storey's floor, drawn heavy; the rooms (IfcSpace) with their names and floor areas and the total per storey; the building's overall measures in millimetres; where the sections A-A and B-B go |
 | Section A-A | An upright cut along the model's X through the middle of the building, seen towards +Y, with the storeys' floor levels |
 | Section B-B | An upright cut along the model's Y through the middle of the building, seen towards −X, with the storeys' floor levels |
+| Elevation, one per side | The building seen from outside from each of its four sides, named by the compass direction it faces; each element with its outline, corners and openings, what is nearest hiding what lies behind; the storeys' floor levels and the building's width |
 
 Each sheet has a frame, scale, scale bar and title block. The scale is the largest of 1:50, 1:100, 1:200, 1:400, 1:500 and 1:1000
 that holds the building. The north arrow is turned after the model's map conversion or TrueNorth; when the model gives no north the
@@ -702,7 +703,9 @@ arrow shows the model's +Y, and the sheet says so. The title block names the mod
 that the drawing can be shown to say what the model says.
 
 The app draws them itself from the model's geometry, since IfcOpenShell's drawing needs parts of OpenCASCADE that the browser lacks.
-They show the cut, not what is seen beyond it: elevations, a measure on every wall, door symbols and annotations are not there yet.
+The plans and sections show the cut, not what is seen beyond it. The elevations draw each element's edges where its surface turns
+by more than 25 degrees and hide with whole elements, the nearest last, so an element that lies both in front of and behind another
+can be hidden wrongly. A measure on every wall, door symbols and annotations are not there yet.
 The rooms' areas are their floor areas in the model seen from above, not measured after SS 21054. Nothing is sent.
 
 ### The control plan in the model
@@ -1665,7 +1668,7 @@ municipality's e-service:
 | File | Contents |
 |---|---|
 | Model/… .ifc | The permit model as it is |
-| Drawings/Drawings … .pdf | Plans and sections from the model (see *Plans and sections from the model* under Export) |
+| Drawings/Drawings … .pdf | Plans, sections and elevations from the model (see *Plans, sections and elevations from the model* under Export) |
 | Ready for a building permit … .txt | The trial's report, as the card shows it |
 | Contents.txt and Contents.json | The files with their size and SHA-256, so that the board can see that the drawings and the report were made from the model in the package |
 
