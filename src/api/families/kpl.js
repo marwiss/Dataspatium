@@ -81,11 +81,18 @@
       if (!ext) return null;
       return opencde.api(connector, path(ext, 'properties_url', { project_id: projectId, topic_id: topicGuid }), { method: 'PUT', json: { properties: props }, headers: etag ? { 'If-Match': etag } : {} });
     }
-    /** The server signs a comment for its author, once (201; 403 for another, 409 when signed already). */
+    /**
+     * The server signs a comment for its author, once (201; 403 for another, 409 when signed already). A server that signs a
+     * comment on a topic labelled Kontrollplan when it comes in (SA-365) answers 409 at once: its signature is then read.
+     */
     async function sign(connector, projectId, topicGuid, commentGuid) {
       const ext = await extension(connector);
       if (!ext) return null;
-      return opencde.api(connector, path(ext, 'signature_url', { project_id: projectId, topic_id: topicGuid, comment_id: commentGuid }), { method: 'POST' });
+      const url = path(ext, 'signature_url', { project_id: projectId, topic_id: topicGuid, comment_id: commentGuid });
+      try { return await opencde.api(connector, url, { method: 'POST' }); } catch (err) {
+        if (err && err.status === 409) { const held = await signature(connector, projectId, topicGuid, commentGuid); if (held) return held; }
+        throw err;
+      }
     }
     /** A comment's signature, for every member; null while it is unsigned (404). */
     async function signature(connector, projectId, topicGuid, commentGuid) {

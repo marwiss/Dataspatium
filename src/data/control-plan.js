@@ -662,6 +662,8 @@
       const opencde = await D.ensure(['families'], () => D.require('api/families/opencde'));
       const kpl = D.require('api/families/kpl');
       const kplExt = await kpl.extension(connector);
+      // A server that gives its keys as a JWK set signs a verifikat when it comes in, as a JWS document (F266 d, SA-365): nothing to ask.
+      const signsItself = !!((await opencde.containersOf(connector).catch(() => null)) || {}).jwksUrl;
       const organisation = options.organisation || (await info(id)).organisation;
       const ext = await opencde.extensions(connector, projectId);
       const points = options.points || await list(id);
@@ -721,7 +723,7 @@
           const c = await opencde.createComment(connector, projectId, tg, { comment: text });
           const server = { connectorId: connector.id, projectId, topicGuid: tg, guid: c && c.guid ? c.guid : null, sent: new Date().toISOString(), commentSha256: await kpl.sha256(text) };
           // The server signs the verifikat for its author (the one signed in), once; a refusal leaves it unsigned and is said.
-          if (kplExt && options.sign !== false && server.guid) {
+          if (kplExt && !signsItself && options.sign !== false && server.guid) {
             try { server.signature = await kpl.sign(connector, projectId, tg, server.guid); out.signed++; } catch (err) { server.signError = String((err && err.message) || err); }
           }
           await setVerifServer(id, v.guid, server);
@@ -931,7 +933,7 @@
         for (const [name, doc] of docs) {
           const m = /^(.+)-v(\d+)\.jws$/i.exec(name);
           if (!m) continue;
-          const r = await jws.verify(await opencde.bcfDocument(connector, projectId, doc), keys, { kind: JWS_KIND.version, server: connector.baseUrl, fields: { project_id: projectId } });
+          const r = await jws.verify(await opencde.bcfDocument(connector, projectId, doc), keys, { kind: JWS_KIND.version, server: connector.baseUrl, fields: { project_id: projectId, topic_guid: plan.guid } });
           const p = r.payload || {};
           let state = r.state, reason = r.reason || '';
           if (state === 'valid' && (String(p.document_id).toLowerCase() !== m[1].toLowerCase() || Number(p.version_index) !== Number(m[2]))) { state = 'invalid'; reason = 'document_id'; }

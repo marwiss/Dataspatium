@@ -603,6 +603,8 @@
       // The signature checked against the published key, and what it says against what was sent.
       const pulled = await plan.pull(connector, PROJECT, id);
       const v = (await plan.list(id))[0].verifications[0];
+      // A server that signed the comment when it came in answers 409 to the request: the signature it holds is read (SA-365).
+      assert.equal((await kpl.sign(connector, PROJECT, v.server.topicGuid, v.server.guid)).signature, v.server.signature.signature, 'a 409 reads the held signature');
       if (keyPair) {
         assert.equal(pulled.verified, 1, JSON.stringify(pulled));
         assert.equal(v.server.verified.state, 'valid'); assert.equal(v.server.verified.user, 'KA');
@@ -1169,8 +1171,10 @@
       const m = await make('Signerad plan');
       const p = await plan.add(m.id, { title: 'Fuktmätning', method: 'measure', who: 'TE' });
       await plan.addVerification(m.id, p.guid, { result: 'pass', value: '12', unit: '%', who: 'TE', date: '2026-12-06', files: [{ name: 'matning.pdf', type: 'application/pdf', bytes: new Uint8Array([1, 2, 3]) }] });
+      const before = spy.requests.length;
       const sent = await plan.send(connector, PROJECT, m.id);
-      assert.deepEqual([sent.created, sent.comments], [1, 1]);
+      assert.deepEqual([sent.created, sent.comments, sent.signed], [1, 1, 0]);
+      assert.equal(spy.requests.slice(before).filter((r) => /\/signature$/.test(String(r.url)) && r.method === 'POST').length, 0, 'a server with a JWK set signs by itself: not asked');
       const topic = world.topics[0];
       const comment = world.comments.get(topic.guid)[0];
       // As the server does when the comment comes in on a topic labelled Kontrollplan.
@@ -1210,12 +1214,14 @@
       assert.equal((await cdeSend.planTopicFor(connector, PROJECT, { id: m.id }, withPlan)).created, false, 'the topic there already');
       assert.equal(await cdeSend.planTopicFor(connector, PROJECT, { id: m.id }, new File(['x'], 'x.ifc')), null, 'a file without a plan');
       // As the server does when the version comes: its signature from the plan's topic, read here.
-      await signAs(planGuid, 'doc-1-v2.jws', { v: 1, kind: 'container_version', server: BASE, project_id: PROJECT, signed_at: '2026-12-06T11:00:00Z', document_id: 'doc-1', version_index: 2, file_sha256: 'a'.repeat(64), state: 'shared', previous: null });
+      const version = { v: 1, kind: 'container_version', server: BASE, project_id: PROJECT, signed_at: '2026-12-06T11:00:00Z', topic_guid: planGuid.toUpperCase(), document_id: 'doc-1', version_index: 2, file_sha256: 'a'.repeat(64), state: null, previous: null };
+      await signAs(planGuid, 'doc-1-v2.jws', version);
       await signAs(planGuid, 'doc-1-v3.jws', { v: 1, kind: 'control_plan_verification', server: BASE, project_id: PROJECT, signed_at: '2026-12-06T11:00:00Z' });
+      await signAs(planGuid, 'doc-1-v4.jws', Object.assign({}, version, { version_index: 4, topic_guid: topic.guid, previous: 'b'.repeat(64) }));
       const withVersions = await plan.pull(connector, PROJECT, m.id);
-      assert.deepEqual([withVersions.versions, withVersions.versionsValid], [2, 1], 'a version\'s signature holds, a verifikat\'s under a version\'s name does not');
+      assert.deepEqual([withVersions.versions, withVersions.versionsValid], [3, 1], 'a version\'s signature holds, a verifikat\'s under a version\'s name does not, nor one for another topic');
       const sigs = await plan.signatures(m.id);
-      assert.deepEqual(sigs.versions.map((x) => [x.versionIndex, x.state, x.reason || '']), [[2, 'valid', ''], [3, 'invalid', 'kind']]);
+      assert.deepEqual(sigs.versions.map((x) => [x.versionIndex, x.state, x.reason || '']), [[2, 'valid', ''], [3, 'invalid', 'kind'], [4, 'invalid', 'topic_guid']]);
       // In the model's IFC: the signature on the verifikat's IfcApproval, and read into another party's model.
       const where = opencde.bcfDocumentUrl(connector, PROJECT, sigDoc.guid);
       const out = new TextDecoder('latin1').decode(new Uint8Array(await (await cp.toIfc(m.id)).arrayBuffer()));
