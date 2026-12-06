@@ -81,6 +81,24 @@
     return 'ok';
   });
 
+  test('rule library: the AI reads a section by its rule or by regulation and paragraph, and is told what to give', async (assert) => {
+    const tools = D.require('ai/model-tools');
+    assert.ok(tools.TOOLS.some((x) => x.name === 'check_rules') && tools.TOOLS.some((x) => x.name === 'read_section'), 'the two rule tools are offered');
+    await withBfs(async () => {
+      const byRule = await tools.call('none', 'read_section', { rule: 'ramp-slope', regulation: null, paragraph: null });
+      assert.ok(byRule.text && byRule.text.includes('högst 1:12') && byRule.changed === false && byRule.reference === 'BFS 2024:12 2 kap. 4 §' && byRule.quote === 'ska luta högst 1:12', JSON.stringify(byRule).slice(0, 300));
+      served.calls.length = 0;
+      const byParagraph = await tools.call('none', 'read_section', { rule: null, regulation: 'BFS 2024:12', paragraph: '2 kap. 4 §' });
+      assert.ok(byParagraph.text && byParagraph.text.includes('högst 1:12') && byParagraph.in_force === '2025-07-01', JSON.stringify(byParagraph).slice(0, 300));
+      assert.deepEqual(served.calls, ['/forfattningar/BFS2024-12', '/forfattningar/BFS2024-12/innehall#2-4'], '2 kap. 4 § is asked for as 2-4');
+    });
+    const unknown = await tools.call('none', 'read_section', { rule: 'stair-rise', regulation: null, paragraph: null });
+    assert.ok(unknown.error && unknown.error.includes('ramp-slope'), 'an unknown rule names the rules: ' + unknown.error);
+    const bad = await tools.call('none', 'read_section', { rule: null, regulation: 'BBR', paragraph: '5' });
+    assert.ok(bad.error && /BFS 2024:12/.test(bad.error), 'bad arguments say what to give: ' + bad.error);
+    return 'ok';
+  });
+
   test('rule library: the card tries the rules on the press, lists the elements worst first, and shows the section with its source on a second press', async (assert) => {
     const ops = D.require('data/ifc-ops');
     const real = ops.ruleMeasuresOf;
@@ -138,6 +156,17 @@
     assert.ok(Math.abs(measures.doors[0].width - 0.85) < 1e-6 && Math.abs(measures.doors[0].height - 2.1) < 1e-6, JSON.stringify(measures.doors));
     const [ramp, passage, headroom] = library.evaluate(measures);
     assert.deepEqual([ramp.status, passage.status, headroom.status], ['fail', 'warn', 'ok'], '1:10 is too steep, 0.85 m to judge, 2.10 m met');
+    // The AI's check_rules tries the same measures while Python runs, with the elements worst first.
+    const ops = D.require('data/ifc-ops');
+    const real = ops.ruleMeasuresOf;
+    ops.ruleMeasuresOf = async () => MEASURES;
+    try {
+      const got = await D.require('ai/model-tools').call('none', 'check_rules', {});
+      assert.ok(Array.isArray(got.rules) && got.rules.length === 3, JSON.stringify(got).slice(0, 300));
+      const slope = got.rules.find((r) => r.rule === 'ramp-slope');
+      assert.ok(slope.status === 'fail' && slope.bound === 'max' && slope.reference === 'BFS 2024:12 2 kap. 4 §' && slope.elements[0].guid === 'R-steep', JSON.stringify(slope));
+      assert.equal(got.rules.find((r) => r.rule === 'door-passage').judge_from, 0.9, 'from where a person judges');
+    } finally { ops.ruleMeasuresOf = real; }
     return 'ok';
   }, 600000);
 })();

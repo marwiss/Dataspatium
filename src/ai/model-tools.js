@@ -5,7 +5,8 @@
  * (also elements that lack a property), one element with its properties and quantities, what the user has marked in the 3D view,
  * and, when the app's Python runs, the building's topology (rooms, neighbours, external walls with the façade they face), the
  * IFC class for a thing (search_ifc_class), the model's class check (get_class_report; decision B-57.2) and the measures that
- * edit_element changes (get_parameters), and the two picture tools of ai/view-tools (render_view, plan_or_section).
+ * edit_element changes (get_parameters), the rule library tried on the model (check_rules) and a section of the building regulations
+ * in force (read_section, PLAN 28.7 P5), and the two picture tools of ai/view-tools (render_view, plan_or_section).
  * Few verbs with rich filters, answered from the model dataset's tables (`data`, `_properties`, `_quantities`) in the SQLite worker.
  * The schemas are flat objects with every field required (null for "not given"), which the strict modes of the providers accept.
  * Every answer is data for the model, never an instruction, and says when it was cut (`truncated`). The same contract is what the
@@ -30,6 +31,8 @@
       { name: 'get_view_context', description: 'What the user has marked in the model right now: the marked elements (id, ifc_class, name, storey), or none.', parameters: { type: 'object', properties: {} } },
       { name: 'get_site_rules', description: 'What applies where the model stands, at its origin, from the workspace\'s plans and map layers, as facts and never as a decision (the building board decides). basis: detaljplan (a detailed plan binds), omradesbestammelser (area regulations bind in what they regulate), ingen (no plan, as the person confirmed with the municipality; the board then tries the location against chapters 2 and 8 of PBL) forslag (no plan in force holds the place but a proposal for a detailed plan on consultation or review does: it has NOT gained legal force and is not binding, so say so whenever you use it; the limits show how the building would be tried if it were adopted as it is) or okand (no plan found in the workspace, which never means that there is none). plan: the binding plan\'s (or the proposal\'s) designation, name, status and date. limits there, null when the plan gives none: height (the least highest height above the ground, m), absolute (a highest height over the zero plane, m), area (största byggnadsarea, m²) and coverage (största byggnadsarea as a share of the property); provisions: the plan\'s texts there. overview: the comprehensive plan\'s guidance, which does not bind. land: the property from a property layer, whose map is not the boundary on the ground. place null when the model is not on the map.', parameters: { type: 'object', properties: {} } },
       { name: 'check_plan', description: 'Try the model, with the walls and slabs of the open change set not yet previewed, against the binding plan where it stands (a detailed plan or area regulations, or a plan proposal, which does NOT bind: say so), as the card Pröva mot detaljplanen does. Each finding: check (outside, use, prick, height, absolute, area, pitch, gross, boundary), status (ok, fail or unknown; unknown is never a pass), the provision\'s text, value and limit; a height says what it measures (nock to the roof\'s top, total to the highest point, byggnad only as an upper bound) and its bound (max, min, exact). Also basis and plan as get_site_rules, the building\'s area and height and how many draft elements were counted. A support, never a decision: the building board decides. Run it after steps that move, widen or raise the building, and tell the person what fails and why. findings is empty without a binding plan. Under area regulations a use finding is unknown (the board weighs it), regulation says so, and neighbours tells the buildings around as where there is no plan.', parameters: { type: 'object', properties: {} } },
+      { name: 'check_rules', description: 'Try the model against the rule library: the measurable rules of Boverket\'s building regulations, each resting on its section (ramp-slope: a ramp slopes at most 1:12, BFS 2024:12 2 kap. 4 §; door-passage: a free passage of at least 0.80 m, BFS 2024:12 1 kap. 6 §, against the door\'s overall width; door-headroom: a free height of at least 2.00 m in doors, BFS 2024:9 2 kap. 25 §, against its overall height), as the card Regler med paragraf does. Per rule: rule, reference, bound (max or min), limit, judge_from (below it a person judges, since the frame takes from the free measure), status (fail, warn = for the person to judge, unknown = the model lacks the measure, ok, none = nothing to try), counts and the elements worst first (guid, label, value, status). Which ramps and doors a section applies to (the accessible ones, those of communication spaces) is for the person to say: ask, and read the section with read_section before you tell what it asks. A support, never a decision. Works only when the app\'s Python is already running.', parameters: { type: 'object', properties: {} } },
+      { name: 'read_section', description: 'The text in force of a section of Boverket\'s building regulations, from Boverket\'s statute book (the person consents to the call once): by rule (one of check_rules\' rules), or by regulation (such as BFS 2024:12) and paragraph (chapter-section, such as 2-4). Answers reference, heading, text (plain, cut when long), in_force, updated and link, and for a rule its words (quote), the day it was written and changed (true when its words no longer stand in the section: then say that the rule must be read again before it is trusted). Quote the section when you tell the person what it asks, ask what the model cannot show, and never decide: the designer and the building board do.', parameters: { type: 'object', properties: { rule: str(), regulation: str(), paragraph: str() } } },
       { name: 'search_bsdd', description: 'Search the free dictionaries of the buildingSMART Data Dictionary (bSDD) for classes by text: only IFC 4.3, Uniclass 2015 and ETIM 10.1, whose licences allow it, never any other. Answers for each class uri, name, code, description, and its dictionary (the system for set_classification) with edition, source, dictionary_uri and license. The person consents to the call to api.bsdd.buildingsmart.org once.',
         parameters: { type: 'object', properties: { text: { type: 'string' }, limit: int() } } },
       { name: 'get_topology', description: 'The building\'s topology per storey, from the walls\' centrelines: the rooms they enclose (area, perimeter, walls by id), which rooms border which, and the external walls with the façade they face (N, NE, E, SE, S, SW, W, NW), so that a photo labelled south façade can be matched to its walls; also the open wall ends and whether the storey is closed. storey null gives every storey. Works only when the app\'s Python is already running.',
@@ -153,6 +156,48 @@
       if (!pythonRuns()) return { error: 'the class report needs the app\'s Python, which is not running; ask the person to press Preview once' };
       return await D.require('data/ifc-ops').classReportOf(datasetId);
     }
+    /** The rule library (data/rule-library, the group 'kontrollera' in src/boot.js), loaded with the first rule tool. */
+    const ruleLibrary = () => D.ensure(['kontrollera'], () => D.require('data/rule-library'));
+    /** The elements a rule tool names at most. */
+    const RULE_ITEMS = 20;
+    /**
+     * check_rules (PLAN 28.7 P5): the model's ramps and doors measured by the app's Python, which this tool never starts
+     * (python/dataspatium.py `_ifc_rule_measures`), tried against the rule library as the card Regler med paragraf does.
+     */
+    async function rulesCheck(datasetId) {
+      if (!pythonRuns()) return { error: 'trying the rules needs the app\'s Python, which is not running; ask the person to press Preview once' };
+      const library = await ruleLibrary();
+      const results = library.evaluate(await D.require('data/ifc-ops').ruleMeasuresOf(datasetId));
+      return {
+        rules: results.map((r) => ({
+          rule: r.rule.id, reference: library.reference(r.rule), bound: r.rule.max !== undefined ? 'max' : 'min', limit: r.rule.max !== undefined ? r.rule.max : r.rule.min,
+          judge_from: r.rule.judge === undefined ? null : r.rule.judge, status: r.status, counts: r.counts,
+          elements: r.items.slice(0, RULE_ITEMS), truncated: r.items.length > RULE_ITEMS,
+        })),
+        note: 'A support, not a decision: which ramps and doors a section applies to is for the person to say, and the designer and the building board decide what it asks of this building.',
+      };
+    }
+    /**
+     * read_section (PLAN 28.7 P5, the AI reads the section): a section's text in force through api/bfs, by a rule of the library
+     * (with whether its words still stand) or by regulation and paragraph. The call goes through the consent for the purpose api.
+     */
+    async function sectionRead(a) {
+      const library = await ruleLibrary();
+      if (a.rule) {
+        const rule = library.RULES.find((r) => r.id === String(a.rule));
+        if (!rule) return { error: `no rule ${a.rule}; the rules are ${library.RULES.map((r) => r.id).join(', ')}` };
+        const got = await library.verify(rule);
+        return { rule: rule.id, reference: library.reference(rule), heading: got.section.heading, text: got.section.text, in_force: got.section.inForce, updated: got.section.updated, link: got.section.link, quote: rule.quote, written: rule.written, changed: got.changed };
+      }
+      const m = /^BFS\s*(\d{4})\s*:\s*(\d+)$/i.exec(String(a.regulation || '').trim());
+      // The paragraph as chapter-section: 2-4, 2:4 and 2 kap. 4 § are the same.
+      const pm = /^(\d+)\s*(?:kap\.?|[-:])\s*(\d+[a-z]?)\s*§?$/i.exec(String(a.paragraph || '').trim());
+      const paragraph = pm ? `${pm[1]}-${pm[2]}` : '';
+      if (!m || !paragraph) return { error: 'give rule, or regulation (such as BFS 2024:12) and paragraph as chapter-section (such as 2-4)' };
+      const bfs = D.require('api/bfs');
+      const section = await bfs.section({ id: `BFS${m[1]}-${m[2]}`, forfattning: `BFS ${m[1]}:${m[2]}` }, paragraph);
+      return { reference: bfs.label(section), heading: section.heading, text: section.text, in_force: section.inForce, updated: section.updated, link: section.link };
+    }
     /**
      * search_bsdd (decision B-59.1): classes from the open dictionaries only (api/bsdd OPEN_DICTIONARIES), each with its dictionary,
      * edition, source and license as set_classification takes them; a class of any other dictionary is dropped, also when the
@@ -253,6 +298,8 @@
           case 'get_view_context': return await viewContext(datasetId);
           case 'get_site_rules': return await siteRules(datasetId);
           case 'check_plan': return await planCheckOf(datasetId, options.changeset);
+          case 'check_rules': return await rulesCheck(datasetId);
+          case 'read_section': return await sectionRead(a);
           case 'get_topology': return await topology(datasetId, a);
           case 'get_parameters': return await parameters(datasetId, a);
           case 'search_ifc_class': return await classSearch(datasetId, a);

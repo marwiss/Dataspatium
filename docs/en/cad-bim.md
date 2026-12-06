@@ -1648,6 +1648,10 @@ there. When the wording has changed since the rule was written the card says so,
 trust the rule. Which doors and ramps a section applies to, for example those that must be accessible, is for you to say. The card is
 a support, not a decision, and the model is not changed.
 
+The AI has the same trial with the tool `check_rules` (when the app's Python is already running) and reads a section's text in force
+with `read_section`, either for one of the rules or for a regulation and section, for example BFS 2024:12 2 kap. 4 §. It quotes the
+section, asks you about what the model does not show and never decides.
+
 ## Compare versions
 
 The button *Compare* in the model view compares the open model with a saved version of the same dataset (Versions in Process) or with

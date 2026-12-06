@@ -1593,6 +1593,10 @@ Har lydelsen ändrats sedan regeln skrevs säger kortet det, och då ska du läs
 och ramper paragrafen gäller, till exempel de som ska vara tillgängliga, avgör du. Kortet är ett stöd, inte ett beslut, och modellen
 ändras inte.
 
+AI:n har samma prövning med verktyget `check_rules` (när appens Python redan är igång) och läser en paragrafs gällande text med
+`read_section`, antingen för en av reglerna eller för en föreskrift och paragraf, till exempel BFS 2024:12 2 kap. 4 §. Den citerar
+paragrafen, frågar dig om det modellen inte visar och fäller aldrig något avgörande.
+
 ## Jämför versioner
 
 Knappen *Jämför* i modellvyn jämför den öppna modellen med en sparad version av samma datamängd (Versioner i Bearbeta) eller med en
