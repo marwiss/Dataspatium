@@ -365,7 +365,7 @@
     assert.ok(writeTools.call(cs, 'create_element', element({ ifc_class: 'IfcMember', at: [2, 2], shape: section('l', { x: 0.08, y: 0.1, wall: 0.008 }) })).ok && cs.ops[3].shape.section === null, 'an angle without a designation');
     assert.ok(writeTools.call(cs, 'create_element', element({ at: [3, 3], shape: rect(0.3, 0.3, 3) })).ok && !('wall' in cs.ops[4].shape), 'a rectangle carries no section fields, as before');
     const refused = (shape, label) => { const res = writeTools.call(cs, 'create_element', element({ at: [0, 0], shape })); assert.ok(res.error, label + ': ' + JSON.stringify(res)); return String(res.error || ''); };
-    assert.ok(refused(section('hexagon', { x: 1, y: 1, wall: 0.1 }), 'another profile').includes('rectangle_hollow or circle_hollow'));
+    assert.ok(refused(section('hexagon', { x: 1, y: 1, wall: 0.1 }), 'another profile').includes('rectangle_hollow, circle_hollow or type'));
     assert.ok(refused(Object.assign({}, HEA200, { wall: null }), 'no web').includes('shape.wall'));
     assert.ok(refused(Object.assign({}, HEA200, { flange: null }), 'no flanges').includes('shape.flange'));
     assert.ok(refused(Object.assign({}, HEA200, { y: 0.015 }), 'flanges deeper than the section').includes('too thick'));
@@ -395,7 +395,7 @@
     assert.ok(writeTools.call(cs, 'create_storeys_and_grid', STEPS[0][1]).ok);
     const hea = writeTools.call(cs, 'define_type', { kind: 'column', name: 'HEA 200', layers: null, predefined_type: null, material: 'Stål', material_category: 'steel', profile: TYPE_HEA });
     assert.ok(hea.ok && hea.ref === 'new-1', JSON.stringify(hea));
-    assert.deepEqual(cs.ops[1], { tool: 'define_type', kind: 'column', name: 'HEA 200', layers: null, predefined_type: 'COLUMN', material: 'Stål', material_category: 'steel', profile: TYPE_HEA, ref: 'new-1' }, 'the column type with its profile as the wheel reads it');
+    assert.deepEqual(cs.ops[1], { tool: 'define_type', kind: 'column', name: 'HEA 200', layers: null, predefined_type: null, material: 'Stål', material_category: 'steel', profile: TYPE_HEA, ref: 'new-1' }, 'the column type with its profile as the wheel reads it');
     assert.ok(writeTools.call(cs, 'define_type', { kind: 'beam', name: 'L40', layers: null, predefined_type: null, material: 'Limträ', material_category: 'wood', profile: { profile: 'Rectangle', x: 0.09, y: 0.225, section: 'L40 90x225' } }).ok);
     assert.deepEqual(cs.ops[2].profile, TYPE_GLULAM, 'a rectangle, every field given');
     assert.ok(writeTools.call(cs, 'create_element', element({ name: 'P1', type: 'new-1', at: [1, 1], shape: typeShape(3) })).ok);
@@ -597,13 +597,15 @@
     const [one, landing, two] = [f['Vänster 1'], f['Vänster 2'], f['Vänster 3']];
     assert.ok(one.class === 'IfcStairFlight' && two.class === 'IfcStairFlight' && landing.class === 'IfcSlab' && landing.pt === 'LANDING' && [one, landing, two].every((x) => x.part_of === 'Vänster'), 'two flights and a landing in the stair');
     assert.ok(one.pset.NumberOfRiser === 7 && two.pset.NumberOfRiser === 8 && one.pset.NumberOfTreads === 6 && two.pset.NumberOfTreads === 7, 'seven risers, then eight: ' + JSON.stringify([one.pset, two.pset]));
-    // Plan 3 is at 6 m: the first flight from (2, 2) along +x, 1.5 m on the plan and 7 × 0.18 m up; the landing 1 × 1 m beyond it;
-    // the second flight from the landing's left side along +y, 1.75 m on the plan, up to 15 × 0.18 m.
-    assert.ok(nearAll(one.box, [2, 1.5, 6, 3.5, 2.5, 7.26]), 'the first flight: ' + JSON.stringify(one.box));
+    // Plan 3 is at 6 m: the first flight from (2, 2) along +x, 1.5 m on the plan over 6 treads to the 6th riser's top (its 7th
+    // riser is the landing's edge, as a straight flight's last is); the landing 1 × 1 m beyond it, its top 7 × 0.18 m up; the
+    // second flight from the landing's left side along +y, 1.75 m on the plan over 7 treads to 14 × 0.18 m, the 15th riser the
+    // edge of the floor above or of the top landing.
+    assert.ok(nearAll(one.box, [2, 1.5, 6, 3.5, 2.5, 7.08]), 'the first flight: ' + JSON.stringify(one.box));
     assert.ok(nearAll(landing.box, [3.5, 1.5, 7.06, 4.5, 2.5, 7.26]), 'the turning landing, its top at the first flight\'s: ' + JSON.stringify(landing.box));
-    assert.ok(nearAll(two.box, [3.5, 2.5, 7.26, 4.5, 4.25, 8.7]), 'the second flight turned left: ' + JSON.stringify(two.box));
+    assert.ok(nearAll(two.box, [3.5, 2.5, 7.26, 4.5, 4.25, 8.52]), 'the second flight turned left: ' + JSON.stringify(two.box));
     const [rTwo, top] = [f['Höger 3'], f['Höger 4']];
-    assert.ok(nearAll(rTwo.box, [3.5, 6.75, 7.26, 4.5, 8.5, 8.7]), 'the second flight turned right: ' + JSON.stringify(rTwo.box));
+    assert.ok(nearAll(rTwo.box, [3.5, 6.75, 7.26, 4.5, 8.5, 8.52]), 'the second flight turned right: ' + JSON.stringify(rTwo.box));
     assert.ok(top.pt === 'LANDING' && nearAll(top.box, [3.5, 5.55, 8.5, 4.5, 6.75, 8.7]), 'the top landing after the second flight: ' + JSON.stringify(top.box));
     sameQto(assert, one.qto.Qto_StairFlightBaseQuantities, flightQto(flightVolume(Object.assign({}, STAIR, { risers: 7 }), 0.2)), 'the first flight\'s volume');
     sameQto(assert, two.qto.Qto_StairFlightBaseQuantities, flightQto(flightVolume(Object.assign({}, STAIR, { risers: 8 }), 0.2)), 'the second flight\'s volume');
