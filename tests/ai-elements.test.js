@@ -209,7 +209,7 @@
     // A blank PredefinedType is none (null), never "" in the operation (model-ops.json 1.0.0 refuses "").
     assert.ok(writeTools.call(cs, 'create_element', element({ predefined_type: '  ' })).ok && cs.ops[cs.ops.length - 1].predefined_type === null, 'a blank predefined_type is null');
     assert.ok(refused(element({ shape: null }), 'no shape').includes('shape must be'));
-    assert.ok(refused(element({ shape: Object.assign(rect(0.3, 0.3, 3), { profile: 'hexagon' }) }), 'another profile').includes('rectangle, circle or polygon'));
+    assert.ok(refused(element({ shape: Object.assign(rect(0.3, 0.3, 3), { profile: 'hexagon' }) }), 'another profile').includes('rectangle, circle, polygon'));
     assert.ok(refused(element({ shape: rect(0.3, null, 3) }), 'a rectangle without y').includes('shape.y'));
     assert.ok(refused(element({ shape: rect(0.3, 0.3, null) }), 'no depth').includes('shape.depth'));
     assert.ok(refused(element({ shape: Object.assign(polygon([[0, 0], [1, 0], [1, 1]], 1), { along: 'x' }) }), 'a lying polygon').includes('along must be z'));
@@ -283,7 +283,7 @@
     const cs = writeTools.create('elements-sections');
     assert.ok(writeTools.call(cs, 'create_storeys_and_grid', STEPS[0][1]).ok);
     assert.ok(writeTools.call(cs, 'create_element', element({ name: 'HEA', at: [1, 1], shape: HEA200 })).ok);
-    assert.deepEqual(cs.ops[1].shape, { profile: 'i', x: 0.2, y: 0.19, radius: null, outline: null, wall: 0.0065, flange: 0.01, fillet: 0.018, section: 'HEA 200', depth: 3, along: 'z' }, 'the I section as the wheel reads it');
+    assert.deepEqual(cs.ops[1].shape, { profile: 'i', x: 0.2, y: 0.19, radius: null, outline: null, depth: 3, along: 'z', wall: 0.0065, flange: 0.01, fillet: 0.018, section: 'HEA 200' }, 'the I section as the wheel reads it');
     assert.ok(writeTools.call(cs, 'create_element', element({ ifc_class: 'IfcColumn', at: [7, 1], shape: KKR })).ok && cs.ops[2].shape.radius === 0.0571 && cs.ops[2].shape.flange === null, 'a round tube');
     assert.ok(writeTools.call(cs, 'create_element', element({ ifc_class: 'IfcMember', at: [2, 2], shape: section('l', { x: 0.08, y: 0.1, wall: 0.008 }) })).ok && cs.ops[3].shape.section === null, 'an angle without a designation');
     assert.ok(writeTools.call(cs, 'create_element', element({ at: [3, 3], shape: rect(0.3, 0.3, 3) })).ok && !('wall' in cs.ops[4].shape), 'a rectangle carries no section fields, as before');
@@ -305,9 +305,9 @@
         i18n.setLanguage(code, { persist: false });
         const lines = cs.ops.slice(1, 4).map((op) => writeTools.describe(op));
         for (const line of lines) assert.ok(!/\{\w+\}|ai\.change\./.test(line), code + ': every placeholder and key filled: ' + line);
-        assert.ok(lines[0].includes('HEA 200, ') && ['0.2', '0.19', '0.0065', '0.01'].every((w) => lines[0].includes(w)), code + ': ' + lines[0]);
-        assert.ok(lines[1].includes('KKR 114.3x4, ') && lines[1].includes('0.0571') && lines[1].includes('0.004'), code + ': ' + lines[1]);
-        assert.ok(lines[2].includes(i18n.t('ai.change.shape.l', { x: '0.08', y: '0.1', wall: '0.008' })), code + ': ' + lines[2]);
+        assert.ok(lines[0].includes('HEA 200, ') && ['0.2', '0.19', '6.5 mm', '10 mm'].every((w) => lines[0].includes(w)), code + ': ' + lines[0]);
+        assert.ok(lines[1].includes('KKR 114.3x4, ') && lines[1].includes('57.1 mm') && lines[1].includes('4 mm'), code + ': ' + lines[1]);
+        assert.ok(lines[2].includes(i18n.t('ai.change.shape.l', { x: '0.08', y: '0.1', wall: '8' })), code + ': ' + lines[2]);
       }
     } finally { await i18n.loadLanguage(before); i18n.setLanguage(before, { persist: false }); }
   });
@@ -506,10 +506,10 @@
       '        sa = items(e)[0].SweptArea',
       '        profiles[e.Name] = dict({k: round(getattr(sa, k) * scale, 6) for k in keys if getattr(sa, k, None) is not None}, cls=sa.is_a(), name=sa.ProfileName)',
       'print(json.dumps({"profiles": profiles}))']);
-    assert.deepEqual(p.HEA, { cls: 'IfcIShapeProfileDef', name: 'HEA 200', OverallWidth: 0.2, OverallDepth: 0.19, WebThickness: 0.0065, FlangeThickness: 0.01, FilletRadius: 0.018 }, 'the HEA 200 as IFC\'s I shape');
+    assert.deepEqual(p.HEA, { OverallWidth: 0.2, OverallDepth: 0.19, WebThickness: 0.0065, FlangeThickness: 0.01, FilletRadius: 0.018, cls: 'IfcIShapeProfileDef', name: 'HEA 200' }, 'the HEA 200 as IFC\'s I shape');
     assert.ok(p.IPE.cls === 'IfcIShapeProfileDef' && p.IPE.name === 'IPE 300' && p.IPE.OverallDepth === 0.3, 'the IPE 300: ' + JSON.stringify(p.IPE));
-    assert.deepEqual(p.VKR, { cls: 'IfcRectangleHollowProfileDef', name: 'VKR 100x100x5', XDim: 0.1, YDim: 0.1, WallThickness: 0.005 }, 'the rectangular tube');
-    assert.deepEqual(p.KKR, { cls: 'IfcCircleHollowProfileDef', name: 'KKR 114.3x4', Radius: 0.0571, WallThickness: 0.004 }, 'the round tube');
+    assert.deepEqual(p.VKR, { XDim: 0.1, YDim: 0.1, WallThickness: 0.005, cls: 'IfcRectangleHollowProfileDef', name: 'VKR 100x100x5' }, 'the rectangular tube');
+    assert.deepEqual(p.KKR, { WallThickness: 0.004, Radius: 0.0571, cls: 'IfcCircleHollowProfileDef', name: 'KKR 114.3x4' }, 'the round tube');
     assert.ok(nearAll(f.HEA.box, [0.9, 0.905, 6, 1.1, 1.095, 9]), 'the HEA 200 standing at (1, 1), its flanges along x: ' + JSON.stringify(f.HEA.box));
     assert.ok(nearAll(f.IPE.box, [-0.075, 4, 8.35, 0.075, 10, 8.65]), 'the IPE 300 lying along +y, its web upright: ' + JSON.stringify(f.IPE.box));
     const [area, perimeter] = iFace(HEA200);
