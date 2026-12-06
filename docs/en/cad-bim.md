@@ -1402,7 +1402,8 @@ A model fetched from a Dataregium server gets the button *Libraries on the serve
 model's file reaches there: the file's, your own, the team's, the project's, the organisation's and the server's. They are then
 in the list *Library* with their level, and the types are read from the server's list without fetching the file. The pictures
 and the preview need the library's file, which is fetched when you choose the library, once a session and version: only from the
-same server and only when it matches the server's checksum (SHA-256). When the changes are proposed to the server, the server takes
+same server and only when it matches the server's checksum (SHA-256). When the server has a picture of its own of a type (glTF), the
+type is shown with it, and the file is fetched only for the types without one. When the changes are proposed to the server, the server takes
 the type from its own library. You need to be signed in to the server.
 
 Under *Type libraries on the net* the buttons open manufacturers' type libraries, such as BIMobject, in a new tab; the app fetches

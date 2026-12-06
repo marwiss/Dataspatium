@@ -1356,7 +1356,8 @@ En modell som hämtats från en Dataregium-server får knappen *Serverns bibliot
 modellens fil når där: filens, dina egna, teamets, projektets, organisationens och serverns. De står sedan i listan *Bibliotek*
 med sin nivå, och typerna läses ur serverns lista utan att filen hämtas. Bilderna och förhandsvisningen behöver bibliotekets fil,
 som hämtas när du väljer biblioteket, en gång per session och version: bara från samma server och bara om den stämmer med serverns
-kontrollsumma (SHA-256). När ändringarna föreslås till servern hämtar servern typen ur sitt eget bibliotek.
+kontrollsumma (SHA-256). Har servern en egen bild av en typ (glTF) visas typen med den, och filen hämtas bara för de typer som
+saknar en. När ändringarna föreslås till servern hämtar servern typen ur sitt eget bibliotek.
 Du behöver vara inloggad på servern.
 
 Under *Typbibliotek på nätet* öppnar knapparna tillverkarnas typbibliotek, som BIMobject, i en ny flik; appen hämtar inget därifrån

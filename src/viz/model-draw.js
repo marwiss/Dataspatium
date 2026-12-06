@@ -33,6 +33,8 @@
      * @param {string} datasetId @param {{onProgress?: (elements: number) => void, bytes?: Uint8Array|ArrayBuffer|null}} [options]
      */
     async function meshesOf(datasetId, options = {}) {
+      // A glTF drawn on its own (a type's picture from the server, SA-362), meshed every time and never kept.
+      if (options.gltf) return D.ensure(['families'], () => D.require('engines/gltf')).then((g) => g.meshes(options.gltf)).then(indexed);
       if (options.bytes) return ifc.meshes(options.bytes, { onProgress: options.onProgress }).then((m) => { ifc.release(); return indexed(m); });
       const meta = await datasets.get(datasetId);
       if (!meta) throw new Error(D.t('err.dataset.gone'));
@@ -203,7 +205,7 @@
      */
     async function render(container, def, options = {}) {
       const THREE = await ensureThree();
-      const meshes = await meshesOf(def.datasetId, { onProgress: options.onProgress, bytes: def.bytes || null });
+      const meshes = await meshesOf(def.datasetId, { onProgress: options.onProgress, bytes: def.bytes || null, gltf: def.gltf || null });
       let renderer;
       try {
         renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: !!options.preserve });

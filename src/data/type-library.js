@@ -110,6 +110,23 @@
       return remoteFiles.get(key);
     }
 
+    /** The server's pictures of types, fetched once per library version and type this session. */
+    const previews = new Map();
+    /**
+     * A server library's type as the server draws it (binary glTF, SA-362), or null when the type has no picture there or the library
+     * is not the server's. @param {string} id @param {string} guid @returns {Promise<Uint8Array|null>}
+     */
+    async function previewOf(id, guid) {
+      id = String(id);
+      const r = remote.get(id);
+      if (!r) return null;
+      const type = (await typesOf(id)).find((x) => x.guid === guid);
+      if (!type || !type.preview) return null;
+      const key = `${id}|${r.version}|${guid}`;
+      if (!previews.has(key)) previews.set(key, D.require('api/families/opencde').typePreview(r.connector, type.preview).catch((err) => { previews.delete(key); throw err; }));
+      return previews.get(key);
+    }
+
     /**
      * A library's types, read from its file, by class and name; each with its define_type kind when the modelling tools have one.
      * @param {string} id
@@ -123,7 +140,9 @@
         if (kept && kept.stamp === `remote|${r.version}`) return kept.types;
         const got = await D.require('api/families/opencde').typeLibraryTypes(r.connector, r.project, id, r.container);
         const types = got.types.map((x) => ({ guid: String(x.guid), name: x.name == null ? null : String(x.name), ifcClass: String(x.ifc_class || ''), predefinedType: x.predefined_type == null ? null : String(x.predefined_type),
-          description: x.description == null ? null : String(x.description), origin: null }))
+          description: x.description == null ? null : String(x.description), origin: null,
+          // The server's picture of the type (SA-362): null when the type has no shape, and the file is drawn as before.
+          preview: x.preview && typeof x.preview.gltf_url === 'string' && x.preview.gltf_url ? x.preview.gltf_url : null }))
           .map((x) => Object.assign(x, { kind: kindOf(x) }))
           .sort((a, b) => collator.compare(a.ifcClass, b.ifcClass) || collator.compare(a.name || '', b.name || ''));
         cache.set(id, { stamp: `remote|${r.version}`, types, shape: null });
@@ -248,6 +267,6 @@
       return out;
     }
 
-    return { libraries, serverLibraries, serverOf, isRemote, remoteVersion, typesOf, shapesOf, fileOf, typeIn, forChanges, addressOf, stale, kindOf, nameOf };
+    return { previewOf, libraries, serverLibraries, serverOf, isRemote, remoteVersion, typesOf, shapesOf, fileOf, typeIn, forChanges, addressOf, stale, kindOf, nameOf };
   });
 })();

@@ -302,6 +302,26 @@
   const SRV_ORG = '9e3f4051-1111-4222-8333-444455556666';
   const SRV_BAD = '9e3f4052-1111-4222-8333-444455556666';
   const SRV_AWAY = '9e3f4053-1111-4222-8333-444455556666';
+  /** A binary glTF of one unit cube, as the server draws a type's picture (SA-362). */
+  function cubeGlb() {
+    const positions = new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1]);
+    const indices = new Uint16Array([0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 2, 3, 7, 2, 7, 6, 1, 2, 6, 1, 6, 5, 0, 4, 7, 0, 7, 3]);
+    const bin = new Uint8Array(positions.byteLength + indices.byteLength);
+    bin.set(new Uint8Array(positions.buffer), 0); bin.set(new Uint8Array(indices.buffer), positions.byteLength);
+    const json = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ name: WALL, mesh: 0, extras: { class: 'IfcWallType', step: 1 } }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] }], materials: [{ pbrMetallicRoughness: { baseColorFactor: [0.8, 0.8, 0.8, 1] } }],
+      accessors: [{ bufferView: 0, componentType: 5126, count: 8, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 1] }, { bufferView: 1, componentType: 5123, count: 36, type: 'SCALAR' }],
+      bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: positions.byteLength }, { buffer: 0, byteOffset: positions.byteLength, byteLength: indices.byteLength }], buffers: [{ byteLength: bin.byteLength }] };
+    const jsonBytes = new TextEncoder().encode(JSON.stringify(json));
+    const pad = (n) => (4 - (n % 4)) % 4;
+    const jsonLen = jsonBytes.length + pad(jsonBytes.length); const binLen = bin.length + pad(bin.length);
+    const out = new Uint8Array(12 + 8 + jsonLen + 8 + binLen);
+    const dv = new DataView(out.buffer);
+    dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true);
+    dv.setUint32(12, jsonLen, true); dv.setUint32(16, 0x4E4F534A, true); out.set(jsonBytes, 20); out.fill(0x20, 20 + jsonBytes.length, 20 + jsonLen);
+    dv.setUint32(20 + jsonLen, binLen, true); dv.setUint32(24 + jsonLen, 0x004E4942, true); out.set(bin, 28 + jsonLen);
+    return out;
+  }
   const srvSums = { shaped: '' };
   const srvAsked = [];
   const srvJson = (data, status) => Object.assign({ kind: 'text', data: JSON.stringify(data) }, status ? { status } : {});
@@ -322,8 +342,10 @@
     const bad = Object.assign({}, org, { id: SRV_BAD, name: 'Ändrad', file: Object.assign({}, org.file, { sha256: '0'.repeat(64) }), links: { file: `${SRV}${base}/${SRV_BAD}/file` } });
     const away = Object.assign({}, org, { id: SRV_AWAY, name: 'Bort', links: { file: 'https://elsewhere.invalid/lib.ifc' } });
     if (path === base) return Promise.resolve(srvJson({ items: [lib, org, bad, away] }));
+    // The server's picture of the wall type (SA-362); the door type has none.
+    if (path === `${base}/${SRV_LIB}/types/${WALL}/preview.glb`) return Promise.resolve({ kind: 'binary', data: cubeGlb() });
     if (path === `${base}/${SRV_ORG}/file` || path === `${base}/${SRV_BAD}/file`) return Promise.resolve({ kind: 'text', data: SHAPED });
-    if (path === `${base}/${SRV_LIB}/types`) return Promise.resolve(srvJson(Object.assign({}, lib, { items: [{ guid: WALL, name: 'YV-03', ifc_class: 'IfcWallType', predefined_type: 'SOLIDWALL', description: null }, { guid: DOOR, name: 'D-11', ifc_class: 'IfcDoorType', predefined_type: 'DOOR', description: '<b>Ytterdörr</b>' }] })));
+    if (path === `${base}/${SRV_LIB}/types`) return Promise.resolve(srvJson(Object.assign({}, lib, { items: [{ guid: WALL, preview: { gltf_url: `${SRV}${base}/${SRV_LIB}/types/${WALL}/preview.glb` }, name: 'YV-03', ifc_class: 'IfcWallType', predefined_type: 'SOLIDWALL', description: null }, { guid: DOOR, preview: null, name: 'D-11', ifc_class: 'IfcDoorType', predefined_type: 'DOOR', description: '<b>Ytterdörr</b>' }] })));
     if (path === '/documents/1.0/document-versions') return Promise.resolve(srvJson({ versions: [{ document_id: 'doc-typer', version_index: 4, version_number: '4', title: 'Typer', file_description: { name: 'typer.ifc', size_in_bytes: SHAPED.length }, links: { document_version_download: { url: SRV + '/documents/1.0/documents/doc-typer/versions/4/download' } } }] }));
     if (path === '/documents/1.0/documents/doc-typer/versions/4/download') return Promise.resolve({ kind: 'text', data: SHAPED });
     return Promise.resolve(srvJson({ message: 'Not Found' }, 404));
@@ -366,6 +388,23 @@
       assert.equal(downloads(), 0, 'the list needs no file');
       const show = await D.require('data/type-shapes').showcase(SRV_LIB, ['#336699', '#cc9933']);
       assert.ok(show && show.proxies.has(WALL) && show.proxies.has(DOOR), 'the pictures from the library\'s file');
+      // The server's own picture of a type (SA-362): binary glTF from the address the list gave, once a session; none for the door.
+      const pictures = () => srvAsked.filter((x) => x.endsWith('/preview.glb')).length;
+      const cube = await library.previewOf(SRV_LIB, WALL);
+      assert.ok(cube && new TextDecoder().decode(cube.subarray(0, 4)) === 'glTF', 'the wall type as glTF');
+      assert.equal(await library.previewOf(SRV_LIB, DOOR), null, 'the door type has none, and its file draws it');
+      await library.previewOf(SRV_LIB, WALL);
+      assert.equal(pictures(), 1, 'fetched once a session');
+      const gallery = D.require('ui/bearbeta/type-gallery').create({ onSelect: () => {} });
+      document.body.appendChild(gallery.el);
+      try {
+        await gallery.show(SRV_LIB, types, WALL);
+        const live = /** @type {HTMLElement} */ (gallery.el.querySelector('[data-type-gallery-view]'));
+        if (live && live.hasAttribute('data-type-gallery-shown')) assert.ok(live.hasAttribute('data-type-gallery-glb') && live.getAttribute('data-type-gallery-shown') === WALL, 'the wall drawn from the server\'s picture');
+        else assert.ok(gallery.el.querySelector('[data-type-gallery-error]'), 'without WebGL it says so');
+        assert.equal(gallery.state.glb, true, 'the gallery takes the server\'s pictures');
+        assert.equal(downloads(), 1, 'the file only once, for the door');
+      } finally { gallery.destroy(); gallery.el.remove(); }
       const given = await library.forChanges([{ tool: 'append_type', library: SRV_LIB, type: WALL }]);
       assert.ok(given.length === 1 && given[0].key === SRV_LIB && given[0].name === 'Projektets typer' && given[0].version === '4', 'the library goes to the wheel by its server\'s id');
       assert.equal(new TextDecoder().decode(given[0].bytes.subarray(0, 12)), 'ISO-10303-21', 'as its IFC file');
