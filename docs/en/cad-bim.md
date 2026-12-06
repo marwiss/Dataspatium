@@ -1020,6 +1020,14 @@ LANDING) at the top. The slope and the clear width stand in Pset_RampFlightCommo
 Qto_RampFlightBaseQuantities. The core states the slope but does not judge it; that an accessible ramp slopes at most 1:12 (BFS
 2024:12) is for the checks to say. Materials are given as for a stair.
 
+A railing along an edge (IfcRailing with `railing` instead of `shape`), such as along a slab's, a balcony's or a stair opening's
+edge, follows a line of points in the storey's plane (`path`, at least two; closed around when the last point is the first). It
+has a top rail (`rail`, its width and depth, 0.05 m when not given) with its top at the railing's height (`height`, 1.1 m when not
+given, at most 3 m), a post at every point and between them so that the posts stand at most `spacing` apart (1.2 m when not
+given), and on request a panel (`panel`, its thickness, such as 0.01 m for glass) under the rail, 0.05 m above the railing's
+foot. All of it is one body, and the line is the railing's axis ('Axis'). The height stands in Pset_RailingCommon and the length in
+Qto_RailingBaseQuantities. Whether the openings are small enough (at most 100 mm under BFS 2024:9) is for the checks to say.
+
 A curtain wall (IfcCurtainWall), a glass façade, runs along its axis as a wall does, from a start to an end in the storey's plane, with
 its height from a base above the storey. The axis is its representation, but it has no body of its own: it is made of its parts, which
 lie in it (IfcRelAggregates) and are placed relative to it on an even grid of bays along the axis and rows up, given as counts or as

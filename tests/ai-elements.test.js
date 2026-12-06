@@ -160,6 +160,8 @@
   };
   const flightQto = (volume) => ({ GrossVolume: volume, NetVolume: volume, method: 'BaseQuantities' });
   const RAMP = { length: 6, rise: 0.5, width: 1.5, thickness: null, landing: 1.5 };
+  /** A balcony's railing (catalogue 1.12.0): out from the wall at y = 0, along the front and back, with a glass panel. */
+  const RAILING = { path: [[0, 0], [0, -1.5], [4, -1.5], [4, 0]], height: null, rail: null, spacing: null, panel: 0.01 };
   /** A section of create_element's shape (catalogue 1.10.0): every field, null where not given. */
   const section = (profile, patch) => Object.assign({ profile, x: null, y: null, radius: null, outline: null, wall: null, flange: null, fillet: null, section: null, depth: 3, along: null }, patch);
   const HEA200 = section('i', { x: 0.2, y: 0.19, wall: 0.0065, flange: 0.01, fillet: 0.018, section: 'HEA 200' });
@@ -190,7 +192,7 @@
   test('ai elements: create_element is a create with a ref for the classes without a tool of their own, never a proxy, and checks its shape, PredefinedType, type, part_of and host', async (assert) => {
     assert.ok(writeTools.has('create_element') && writeTools.CREATES.includes('create_element'), 'a write tool that creates');
     const tool = writeTools.TOOLS.find((x) => x.name === 'create_element');
-    assert.deepEqual(Object.keys(tool.parameters.properties), ['storey', 'ifc_class', 'predefined_type', 'object_type', 'type', 'name', 'at', 'z', 'rotation', 'shape', 'stair', 'curtain', 'ramp', 'part_of', 'host']);
+    assert.deepEqual(Object.keys(tool.parameters.properties), ['storey', 'ifc_class', 'predefined_type', 'object_type', 'type', 'name', 'at', 'z', 'rotation', 'shape', 'stair', 'curtain', 'ramp', 'railing', 'part_of', 'host']);
     assert.deepEqual(tool.parameters.properties.shape.required, ['profile', 'x', 'y', 'radius', 'outline', 'depth', 'along'], 'every field of the shape is required, null when not given');
     assert.deepEqual(tool.parameters.properties.stair.required, ['risers', 'riser_height', 'tread_length', 'width', 'thickness', 'landing']);
     assert.deepEqual(writeTools.ELEMENT_CLASSES, ['IfcColumn', 'IfcBeam', 'IfcMember', 'IfcFooting', 'IfcPile', 'IfcCovering', 'IfcRailing', 'IfcChimney', 'IfcShadingDevice', 'IfcSanitaryTerminal', 'IfcFurniture', 'IfcFurnishingElement', 'IfcStair', 'IfcCurtainWall', 'IfcRamp']);
@@ -279,6 +281,44 @@
         const line = writeTools.describe(op);
         assert.ok(line.startsWith('new-1 IfcRamp Ramp') && !/\{\w+\}|ai\.change\./.test(line) && ['6', '0.5', '1:12', '1.5', '90°'].every((w) => line.includes(w))
           && line.includes(i18n.t('ai.change.stair.landing', { landing: '1.5' })), code + ': ' + line);
+      }
+    } finally { await i18n.loadLanguage(before); i18n.setLanguage(before, { persist: false }); }
+  });
+  test('ai elements: create_element makes a railing along an edge with its run checked, refuses it on other classes and beside a shape, and describes it (catalogue 1.12.0)', async (assert) => {
+    const tool = writeTools.TOOLS.find((x) => x.name === 'create_element');
+    assert.deepEqual(tool.parameters.properties.railing.required, ['path', 'height', 'rail', 'spacing', 'panel']);
+    assert.ok(tool.description.includes('IfcRailing along an edge'), 'the tool tells the railing along an edge');
+    const cs = writeTools.create('elements-railing');
+    assert.ok(writeTools.call(cs, 'create_storeys_and_grid', STEPS[0][1]).ok);
+    const railing = element({ ifc_class: 'IfcRailing', predefined_type: 'GUARDRAIL', name: 'Balkongräcke', at: null, shape: null, railing: RAILING });
+    const out = writeTools.call(cs, 'create_element', railing);
+    assert.ok(out.ok && out.ref === 'new-1', JSON.stringify(out));
+    assert.deepEqual(cs.ops[1], { tool: 'create_element', storey: 'Plan 3', ifc_class: 'IfcRailing', predefined_type: 'GUARDRAIL', object_type: null, name: 'Balkongräcke', at: null, z: 0, rotation: 0, shape: null, stair: null,
+      part_of: null, host: null, railing: { path: [[0, 0], [0, -1.5], [4, -1.5], [4, 0]], height: 1.1, rail: 0.05, spacing: 1.2, panel: 0.01 }, ref: 'new-1' }, 'the railing as the wheel reads it, its sizes by default');
+    assert.ok(writeTools.call(cs, 'create_element', element({ ifc_class: 'IfcRailing', at: null, shape: null, railing: { path: [[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]], height: 0.9, rail: 0.04, spacing: 0.8, panel: null } })).ok
+      && cs.ops[2].railing.panel === null && cs.ops[2].railing.path.length === 5, 'a closed railing around an opening, without a panel');
+    const refused = (args, label) => { const res = writeTools.call(cs, 'create_element', args); assert.ok(res.error, label + ': ' + JSON.stringify(res)); return String(res.error || ''); };
+    const withRun = (patch) => Object.assign({}, railing, { railing: Object.assign({}, RAILING, patch) });
+    assert.ok(refused(element({ railing: RAILING, shape: null }), 'a column along an edge').includes('railing is for IfcRailing'));
+    assert.ok(refused(Object.assign({}, railing, { shape: rect(0.05, 0.05, 4, 'x') }), 'a railing with a shape').includes('takes railing, not shape'));
+    assert.ok(refused(Object.assign({}, railing, { host: 'new-2' }), 'a railing with a host').includes('host is for IfcCovering'));
+    assert.ok(refused(withRun({ path: [[0, 0]] }), 'one point').includes('railing.path must be two'));
+    assert.ok(refused(withRun({ path: [[0, 0], [0, 0.005], [1, 1]] }), 'a point twice').includes('are the same'));
+    assert.ok(refused(withRun({ path: [[0, 0], [1, 0], [0, 0]] }), 'closed on two corners').includes('at least three corners'));
+    assert.ok(refused(withRun({ height: 3.5 }), 'too high').includes('at most 3'));
+    assert.ok(refused(withRun({ height: 0.08 }), 'lower than the rail twice').includes('less than half the height'));
+    assert.ok(refused(withRun({ spacing: 0.01 }), 'posts closer than the rail').includes('at least the rail'));
+    assert.ok(refused(withRun({ panel: 0.06 }), 'a panel thicker than the rail').includes('at most the rail'));
+    assert.equal(cs.ops.length, 3, 'nothing refused was added');
+    const before = i18n.language();
+    try {
+      for (const code of ['sv', 'en']) {
+        assert.equal(await i18n.loadLanguage(code), true, code);
+        i18n.setLanguage(code, { persist: false });
+        const line = writeTools.describe(cs.ops[1]);
+        assert.ok(!/\{\w+\}|ai\.change\./.test(line), code + ': every placeholder and key filled: ' + line);
+        assert.ok(line.includes(i18n.t('ai.change.railing', { n: '4', length: '7', height: '1.1', spacing: '1.2' })) && line.includes(i18n.t('ai.change.railing.panel', { panel: '10' })), code + ': ' + line);
+        assert.ok(!writeTools.describe(cs.ops[2]).includes(i18n.t('ai.change.railing.panel', { panel: '10' })), code + ': no panel');
       }
     } finally { await i18n.loadLanguage(before); i18n.setLanguage(before, { persist: false }); }
   });
@@ -505,6 +545,36 @@
     return 'ok';
   }, 900000);
 
+  test('ai elements: Python makes a railing along a balcony\'s edge in an IFC4 model in millimetres: its rail, posts and panel in one body, its path as its axis, its height and its length (core 1.16.0)', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
+    const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Räckesprov');
+    created.push(meta.id);
+    await bridge.start();
+    await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
+    const cs = writeTools.create(meta.id);
+    for (const [name, args] of [STEPS[0], ['create_element', element({ ifc_class: 'IfcRailing', predefined_type: 'GUARDRAIL', name: 'Räcke', at: null, shape: null, railing: RAILING })]]) {
+      const out = writeTools.call(cs, name, args); if (!out.ok) throw new Error(name + ': ' + JSON.stringify(out));
+    }
+    const res = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
+    assert.equal(res.report.errors, 0, 'no errors: ' + JSON.stringify(res.report.findings));
+    assert.deepEqual(ownNotes(res.report.notes), [], 'nothing left out in IFC4');
+    const { elements: f } = await factsOf(res.bytes, ELEMENTS);
+    const r = f['Räcke'];
+    assert.ok(r && r.class === 'IfcRailing' && r.pt === 'GUARDRAIL' && r.storey === 'Plan 3', 'the railing in the storey: ' + JSON.stringify(r));
+    // The rail 0.05 m square reaches half its width past the path's ends and sides; its top 1.1 m above Plan 3 at 6 m.
+    assert.ok(nearAll(r.box, [-0.025, -1.525, 6, 4.025, 0.025, 7.1]), 'the railing out from y = 0 around the balcony: ' + JSON.stringify(r.box));
+    const { railing: g } = await factsOf(res.bytes, [
+      'e = [x for x in m.by_type("IfcRailing") if x.Name == "Räcke"][0]',
+      'reps = {r.RepresentationIdentifier: r for r in e.Representation.Representations}',
+      'pts = [[round(c * scale, 6) + 0.0 for c in p.Coordinates] for p in reps["Axis"].Items[0].Points]',
+      'print(json.dumps({"railing": {"body": [reps["Body"].RepresentationType, len(reps["Body"].Items), sorted(set(i.is_a() for i in reps["Body"].Items))],',
+      '    "axis": [reps["Axis"].RepresentationType, reps["Axis"].Items[0].is_a(), pts], "height": round(el.get_pset(e, "Pset_RailingCommon", "Height") * scale, 6)}}))']);
+    // Three rails and three panels, and nine posts: two, four and two along the segments of 1.5, 4 and 1.5 m (at most 1.2 m apart) and one at the end.
+    assert.deepEqual(g.body, ['SweptSolid', 15, ['IfcExtrudedAreaSolid']], 'one body of extrusions');
+    assert.deepEqual(g.axis, ['Curve3D', 'IfcPolyline', [[0, 0, 0], [0, -1.5, 0], [4, -1.5, 0], [4, 0, 0]]], 'the path as its axis, at its foot');
+    assert.equal(g.height, 1.1, 'Pset_RailingCommon.Height');
+    sameQto(assert, r.qto.Qto_RailingBaseQuantities, { Length: 7000, method: 'BaseQuantities' }, 'the railing\'s length along its path');
+  });
   test('ai elements: Python makes a straight ramp in an IFC4 model in millimetres: the ramp in the storey, its sloped flight with its slope, clear width and volume, and its landing (core 1.13.0)', async (assert) => {
     if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
     const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Rampprov');

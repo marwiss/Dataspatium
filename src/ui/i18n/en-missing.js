@@ -2513,6 +2513,8 @@
     'ai.change.shape.rectangle_hollow': 'rectangular tube {x} × {y} m, wall {wall} mm',
     'ai.change.shape.circle_hollow': 'round tube of radius {radius} mm, wall {wall} mm',
     'ai.change.shape.type': 'the type\'s profile',
+    'ai.change.railing': 'railing along {n} points, {length} m long and {height} m high, posts at most {spacing} m apart',
+    'ai.change.railing.panel': ', with a {panel} mm panel',
     'ai.change.ramp': 'straight ramp {length} m long on the plan and {rise} m high (slope 1:{slope}), {width} m wide, rising in the direction {rotation}°',
     'ai.change.set_classification.under': 'under {path}',
     'ai.change.remove_classification': 'Take {cls} of {system} off {ids}',

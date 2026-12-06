@@ -66,6 +66,7 @@
     const CLASS_KIND = { IfcColumn: 'column', IfcBeam: 'beam', IfcFooting: 'footing', IfcCovering: 'covering', IfcRailing: 'railing', IfcCurtainWall: 'curtain_wall' };
     const MAX_RISERS = LIMITS.max_risers;
     const MAX_RAMP_LENGTH = LIMITS.max_ramp_length;
+    const MAX_RAILING_HEIGHT = LIMITS.max_railing_height;
     /** A curtain wall's members' width and depth and its panels' thickness in metres without a type, as python/ CURTAIN_SIZES. */
     const CURTAIN_SIZES = { member_width: 0.05, member_depth: 0.15, panel_thickness: 0.03 };
     /** The most a bay is wide or a row high without a count or a spacing, and the most bays, rows and panels (python/ the same). */
@@ -574,6 +575,22 @@
       if (out.rise >= out.length) throw new Error(`ramp.rise ${fmt(out.rise)} m must be less than its length, ${fmt(out.length)} m: a steeper way up is a stair`);
       return out;
     }
+    /** create_element's railing, checked: an IfcRailing along an edge, as the core's element_railing (catalogue 1.12.0). @param {any} s */
+    function railingOf(s) {
+      if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('an IfcRailing along an edge needs railing: {path, height, rail, spacing, panel}');
+      const num = (key, options) => { try { return number(s, key, options); } catch (e) { throw new Error('railing.' + String((e && e.message) || e)); } };
+      if (!Array.isArray(s.path) || s.path.length < 2 || s.path.length > MAX_OUTLINE) throw new Error(`railing.path must be two to ${MAX_OUTLINE} [x, y] points in metres in the storey's plane`);
+      const path = s.path.map((p) => point(p, 'railing.path'));
+      path.forEach((p, i) => { const q = path[i + 1]; if (q && Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.01) throw new Error(`railing.path's points ${i + 1} and ${i + 2} are the same; give each corner once`); });
+      const last = path[path.length - 1];
+      if (path[0][0] === last[0] && path[0][1] === last[1] && path.length < 4) throw new Error('a closed railing.path needs at least three corners and its first point again at the end');
+      const out = { path, height: num('height', { fallback: 1.1, positive: true }), rail: num('rail', { fallback: 0.05, positive: true }), spacing: num('spacing', { fallback: 1.2, positive: true }), panel: num('panel', { positive: true }) };
+      if (out.height > MAX_RAILING_HEIGHT) throw new Error(`railing.height is at most ${MAX_RAILING_HEIGHT} m`);
+      if (2 * out.rail >= out.height) throw new Error(`railing.rail ${fmt(out.rail)} m must be less than half the height, ${fmt(out.height)} m`);
+      if (out.spacing < out.rail) throw new Error(`railing.spacing ${fmt(out.spacing)} m must be at least the rail's width, ${fmt(out.rail)} m`);
+      if (out.panel !== null && out.panel > out.rail) throw new Error(`railing.panel ${fmt(out.panel)} m must be at most the rail's width, ${fmt(out.rail)} m, so that it stands under the rail`);
+      return out;
+    }
     /** part_of or host of create_element: a ref of a step that makes such a whole or host, or an id or GlobalId the wheel checks. */
     function wholeRef(cs, x, key, tools) {
       const ref = idOrRef(cs, x, key);
@@ -743,6 +760,16 @@
           }
           if (given(a.curtain)) throw new Error(`curtain is for IfcCurtainWall; ${cls} takes shape`);
           if (given(a.stair)) throw new Error(`stair is for IfcStair; ${cls} takes shape`);
+          if (given(a.railing)) {
+            if (cls !== 'IfcRailing') throw new Error(`railing is for IfcRailing; ${cls} takes shape`);
+            if (given(a.shape)) throw new Error('an IfcRailing along an edge takes railing, not shape; for a straight railing give shape and leave railing null');
+            if (given(a.host)) throw new Error('host is for IfcCovering; a railing on a stair or a slab is its part_of');
+            // Only a railing along an edge carries railing (additive, catalogue 1.12.0); its path is in the storey's plane, so it has no at.
+            op.rotation = 0;
+            op.railing = railingOf(a.railing);
+            if (given(a.part_of)) op.part_of = wholeRef(cs, a.part_of, 'part_of', ['create_element', 'create_roof']);
+            return op;
+          }
           op.shape = shapeOf(a.shape, typed);
           if (op.shape.profile !== 'polygon') op.at = point(a.at, 'at');
           if (given(a.part_of)) op.part_of = wholeRef(cs, a.part_of, 'part_of', ['create_element', 'create_roof']);
@@ -1055,6 +1082,9 @@
           const grid = c ? curtainGrid(c) : null;
           const body = c
             ? t('ai.change.curtain', { x1: fmt(c.start[0]), y1: fmt(c.start[1]), x2: fmt(c.end[0]), y2: fmt(c.end[1]), height: fmt(c.height), bays: fmt(grid[0]), rows: fmt(grid[1]) }) + (c.base ? t('ai.change.curtain.base', { base: fmt(c.base) }) : '')
+            : op.railing
+            ? t('ai.change.railing', { n: String(op.railing.path.length), length: fmt(Math.round(op.railing.path.slice(1).reduce((sum, p, i) => sum + Math.hypot(p[0] - op.railing.path[i][0], p[1] - op.railing.path[i][1]), 0) * 1000) / 1000),
+              height: fmt(op.railing.height), spacing: fmt(op.railing.spacing) }) + (op.railing.panel ? t('ai.change.railing.panel', { panel: fmt(op.railing.panel * 1000) }) : '')
             : op.ramp
             ? t('ai.change.ramp', { length: fmt(op.ramp.length), rise: fmt(op.ramp.rise), width: fmt(op.ramp.width), slope: fmt(Math.round((op.ramp.length / op.ramp.rise) * 10) / 10), rotation: fmt(op.rotation) }) + (op.ramp.landing ? t('ai.change.stair.landing', { landing: fmt(op.ramp.landing) }) : '')
             : op.stair

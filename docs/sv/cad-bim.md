@@ -986,6 +986,14 @@ och tjockleken vinkelrätt mot lutningen (utan värde 0,2 m), och på begäran e
 fria bredden står i Pset_RampFlightCommon och rampens volym i Qto_RampFlightBaseQuantities. Kärnan anger lutningen men avgör inte om
 den är tillåten; att en ramp för tillgänglighet lutar högst 1:12 (BFS 2024:12) är kontrollernas sak. Material ges som för en trappa.
 
+Ett räcke längs en kant (IfcRailing med `railing` i stället för `shape`), till exempel längs ett bjälklags, en balkongs eller ett
+trapphåls kant, följer en linje av punkter i våningens plan (`path`, minst två; sluts runt när den sista punkten är den första). Det
+består av en överliggare (`rail`, bredd och höjd, utan värde 0,05 m) med sin översida i räckets höjd (`height`, utan värde 1,1 m,
+högst 3 m), en stolpe i varje punkt och emellan så att stolparna står högst `spacing` isär (utan värde 1,2 m), och på begäran en
+skiva (`panel`, tjockleken, till exempel 0,01 m för glas) under överliggaren, 0,05 m över räckets fot. Allt är en kropp, och linjen
+är räckets axel ('Axis'). Höjden står i Pset_RailingCommon och längden i Qto_RailingBaseQuantities. Om öppningarna är tillräckligt
+små (högst 100 mm enligt BFS 2024:9) är kontrollernas sak.
+
 En glasfasad (IfcCurtainWall) går längs sin axel som en vägg, från en start till ett slut i våningens plan, med sin höjd från en
 underkant över våningen. Axeln är dess representation, men den har ingen egen kropp: den består av sina delar, som ligger i den
 (IfcRelAggregates) och är placerade i förhållande till den i ett jämnt rutnät av fack längs axeln och rader uppåt, givna som antal

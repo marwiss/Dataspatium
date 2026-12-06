@@ -9350,6 +9350,8 @@
     'ai.change.shape.type': 'typens profil',
     'ai.change.shape.up': ', {depth} m uppåt',
     'ai.change.shape.along': ', {depth} m lång i riktningen {rotation}°',
+    'ai.change.railing': 'räcke längs {n} punkter, {length} m långt och {height} m högt, stolpar högst {spacing} m isär',
+    'ai.change.railing.panel': ', med skiva {panel} mm',
     'ai.change.ramp': 'rak ramp {length} m lång på planen och {rise} m hög (lutning 1:{slope}), {width} m bred, uppåt i riktningen {rotation}°',
     'ai.change.stair': 'rak trappa med {risers} steg, steghöjd {riser} m, stegdjup {tread} m, {width} m bred, uppåt i riktningen {rotation}°',
     'ai.change.stair.landing': ', vilplan {landing} m',

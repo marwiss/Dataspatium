@@ -9328,6 +9328,8 @@
     'ai.change.shape.type': 'the type\'s profile',
     'ai.change.shape.up': ', {depth} m up',
     'ai.change.shape.along': ', {depth} m long in the direction {rotation}°',
+    'ai.change.railing': 'railing along {n} points, {length} m long and {height} m high, posts at most {spacing} m apart',
+    'ai.change.railing.panel': ', with a {panel} mm panel',
     'ai.change.ramp': 'straight ramp {length} m long on the plan and {rise} m high (slope 1:{slope}), {width} m wide, rising in the direction {rotation}°',
     'ai.change.stair': 'straight stair of {risers} risers, riser height {riser} m, tread length {tread} m, {width} m wide, rising in the direction {rotation}°',
     'ai.change.stair.landing': ', landing {landing} m',
