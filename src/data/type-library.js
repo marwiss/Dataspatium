@@ -83,7 +83,7 @@
       return items.map((x) => {
         const id = String(x.id);
         const entry = { id, name: String(x.name || id), count: Number.isFinite(Number(x.types)) ? Number(x.types) : null, level: String(x.level || ''), version: x.version === undefined ? null : x.version, server: /** @type {true} */ (true) };
-        remote.set(id, Object.assign({}, where, { documentId: x.document_id ? String(x.document_id) : null, name: entry.name, version: entry.version, level: entry.level }));
+        remote.set(id, Object.assign({}, where, { documentId: x.document_id ? String(x.document_id) : null, entry: x, name: entry.name, version: entry.version, level: entry.level }));
         names.set(id, entry.name);
         return entry;
       });
@@ -95,11 +95,17 @@
     /** A library of the server's file, fetched once per version this session. @param {string} id @returns {Promise<Uint8Array|null>} */
     async function remoteFile(id) {
       const r = remote.get(String(id));
-      if (!r || !r.documentId) return null;
+      // The entry's own address (Dataregium since its libraries on every level), else the latest version of its document.
+      const linked = !!(r && r.entry && r.entry.links && r.entry.links.file);
+      if (!r || (!linked && !r.documentId)) return null;
       const key = `${id}|${r.version}`;
       if (!remoteFiles.has(key)) {
-        const file = await D.require('api/families/opencde').latestFile(r.connector, r.documentId);
-        remoteFiles.set(key, file ? new Uint8Array(await file.arrayBuffer()) : null);
+        const opencde = D.require('api/families/opencde');
+        if (linked) remoteFiles.set(key, await opencde.typeLibraryFile(r.connector, r.entry));
+        else {
+          const file = await opencde.latestFile(r.connector, r.documentId);
+          remoteFiles.set(key, file ? new Uint8Array(await file.arrayBuffer()) : null);
+        }
       }
       return remoteFiles.get(key);
     }

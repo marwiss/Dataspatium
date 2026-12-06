@@ -299,6 +299,10 @@
   const SRV = 'dataspatium-asset://tests/type-library-srv';
   const SRV_PROJECT = '7c1d2e3f-1111-4222-8333-444455556666';
   const SRV_LIB = '8d2e3f40-1111-4222-8333-444455556666';
+  const SRV_ORG = '9e3f4051-1111-4222-8333-444455556666';
+  const SRV_BAD = '9e3f4052-1111-4222-8333-444455556666';
+  const SRV_AWAY = '9e3f4053-1111-4222-8333-444455556666';
+  const srvSums = { shaped: '' };
   const srvAsked = [];
   const srvJson = (data, status) => Object.assign({ kind: 'text', data: JSON.stringify(data) }, status ? { status } : {});
   D.net.virtual('tests/type-library-srv/', (url) => {
@@ -312,7 +316,13 @@
     if (path === '/t') return Promise.resolve(srvJson({ access_token: 'srv-tok', refresh_token: 'srv-r', expires_in: 3600, token_type: 'bearer' }));
     const base = `/documents/1.0/projects/${SRV_PROJECT}/type-libraries`;
     const lib = { id: SRV_LIB, level: 'project', name: 'Projektets typer', version: 4, types: 2, updated_at: '2026-12-06T08:00:00Z', document_id: 'doc-typer', team_id: null, container_id: null };
-    if (path === base) return Promise.resolve(srvJson({ items: [lib] }));
+    // Libraries uploaded to the organisation (Dataregium since its libraries on every level): their file at their own address.
+    const org = { id: SRV_ORG, level: 'organisation', name: 'Organisationens typer', version: 2, types: 2, organisation_id: 'org-1', document_id: null,
+      file: { file_name: 'org.ifc', size_in_bytes: SHAPED.length, sha256: srvSums.shaped }, links: { file: `${SRV}${base}/${SRV_ORG}/file` } };
+    const bad = Object.assign({}, org, { id: SRV_BAD, name: 'Ändrad', file: Object.assign({}, org.file, { sha256: '0'.repeat(64) }), links: { file: `${SRV}${base}/${SRV_BAD}/file` } });
+    const away = Object.assign({}, org, { id: SRV_AWAY, name: 'Bort', links: { file: 'https://elsewhere.invalid/lib.ifc' } });
+    if (path === base) return Promise.resolve(srvJson({ items: [lib, org, bad, away] }));
+    if (path === `${base}/${SRV_ORG}/file` || path === `${base}/${SRV_BAD}/file`) return Promise.resolve({ kind: 'text', data: SHAPED });
     if (path === `${base}/${SRV_LIB}/types`) return Promise.resolve(srvJson(Object.assign({}, lib, { items: [{ guid: WALL, name: 'YV-03', ifc_class: 'IfcWallType', predefined_type: 'SOLIDWALL', description: null }, { guid: DOOR, name: 'D-11', ifc_class: 'IfcDoorType', predefined_type: 'DOOR', description: '<b>Ytterdörr</b>' }] })));
     if (path === '/documents/1.0/document-versions') return Promise.resolve(srvJson({ versions: [{ document_id: 'doc-typer', version_index: 4, version_number: '4', title: 'Typer', file_description: { name: 'typer.ifc', size_in_bytes: SHAPED.length }, links: { document_version_download: { url: SRV + '/documents/1.0/documents/doc-typer/versions/4/download' } } }] }));
     if (path === '/documents/1.0/documents/doc-typer/versions/4/download') return Promise.resolve({ kind: 'text', data: SHAPED });
@@ -360,6 +370,22 @@
       assert.ok(given.length === 1 && given[0].key === SRV_LIB && given[0].name === 'Projektets typer' && given[0].version === '4', 'the library goes to the wheel by its server\'s id');
       assert.equal(new TextDecoder().decode(given[0].bytes.subarray(0, 12)), 'ISO-10303-21', 'as its IFC file');
       assert.equal(downloads(), 1, 'its file fetched once a session');
+      // An uploaded library's file comes from its own address on the same server, checked against the server's checksum.
+      srvSums.shaped = await D.require('platform/components').sha256Hex(new TextEncoder().encode(SHAPED));
+      await library.serverLibraries(own);
+      const fileAsked = () => srvAsked.filter((x) => x.endsWith('/file')).length;
+      const fromOrg = await library.forChanges([{ tool: 'append_type', library: SRV_ORG, type: WALL }]);
+      assert.ok(fromOrg.length === 1 && fromOrg[0].name === 'Organisationens typer' && new TextDecoder().decode(fromOrg[0].bytes.subarray(0, 12)) === 'ISO-10303-21', 'the organisation\'s library as its file');
+      assert.ok(srvAsked.includes(`/documents/1.0/projects/${SRV_PROJECT}/type-libraries/${SRV_ORG}/file`) && fileAsked() === 1 && downloads() === 1, 'from its own address, not a document: ' + srvAsked.slice(-3).join(' '));
+      const listedNow = await opencde.typeLibraries(connector, SRV_PROJECT, 'doc-hus');
+      const entry = (id) => listedNow.find((x) => x.id === id);
+      assert.deepEqual(await library.forChanges([{ tool: 'append_type', library: SRV_BAD, type: WALL }]), [], 'a file that does not match the checksum goes to no change set');
+      let refused = await opencde.typeLibraryFile(connector, entry(SRV_BAD)).then(() => null, (e) => String(e && e.message || e));
+      assert.equal(refused, D.t('model.types.server.checksum', { name: 'Ändrad' }), 'and says why');
+      const asked = srvAsked.length;
+      assert.deepEqual(await library.forChanges([{ tool: 'append_type', library: SRV_AWAY, type: WALL }]), [], 'nor one on another host');
+      refused = await opencde.typeLibraryFile(connector, entry(SRV_AWAY)).then(() => null, (e) => String(e && e.message || e));
+      assert.ok(refused === D.t('model.types.server.elsewhere') && srvAsked.length === asked, 'another host is never asked with the token: ' + refused + ' ' + srvAsked.slice(asked).join(' '));
       // The AI's tool lists the server's library beside the workspace's.
       const listed = await D.require('ai/model-tools').call(own, 'list_type_libraries', {});
       assert.ok(listed.libraries.some((x) => x.library === SRV_LIB && x.server === true && x.level === 'project'), 'the AI sees it: ' + JSON.stringify(listed));

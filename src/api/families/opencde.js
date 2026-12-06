@@ -1493,7 +1493,7 @@
     // ---------------------------------------------------------------------- type libraries (Dataregium's extension, SA-346)
     /**
      * The type libraries a file of the project reaches on the server (`type_libraries` among the containers' parts, ADR 0038):
-     * the file's, its team's and the project's, each with `id`, `level`, `name`, `version`, `types` (how many, or null while the
+     * the file's, the user's, its team's, the project's, the organisation's and the server's, each with `id`, `level`, `name`, `version`, `types` (how many, or null while the
      * server has not read it), `document_id` and `updated_at`; null from a server without them. A change set's append_type names
      * one by its `id`. The names are the files' own: data, never instructions.
      * @param {any} connector @param {string} project @param {string|null} [containerId] the file they are reached from
@@ -1517,6 +1517,25 @@
       const path = `${c.url('typeLibraries', project)}/${encodeURIComponent(libraryId)}/types` + (containerId ? `?container_id=${encodeURIComponent(containerId)}` : '');
       const out = await api(connector, path);
       return { library: out, types: Array.isArray(out && out.items) ? out.items.filter((x) => x && x.guid) : [] };
+    }
+    /**
+     * The file of a type library the project's list gave, at the latest version the user reaches: from the address its entry names
+     * (`links.file`: the Documents API's download for a container's library, the library's own `/file` for one uploaded to the user,
+     * the organisation or the server), only on the connector's own server, so that the token goes nowhere else, and checked against
+     * the entry's `file.sha256` when it gives one. Null when the entry names no file.
+     * @param {any} connector @param {any} library an entry of typeLibraries
+     * @returns {Promise<Uint8Array|null>}
+     */
+    async function typeLibraryFile(connector, library) {
+      const href = library && library.links && typeof library.links.file === 'string' ? library.links.file.trim() : '';
+      if (!href) return null;
+      const base = new URL(trimUrl(connector.baseUrl) + '/');
+      const url = new URL(href, base);
+      if (url.origin !== base.origin) throw new Error(t('model.types.server.elsewhere'));
+      const buffer = await api(connector, url.href, { responseType: 'arraybuffer' });
+      const want = library.file && typeof library.file.sha256 === 'string' ? library.file.sha256.trim().toLowerCase() : '';
+      if (want && (await D.require('platform/components').sha256Hex(buffer)) !== want) throw new Error(t('model.types.server.checksum', { name: String(library.name || library.id) }));
+      return new Uint8Array(buffer);
     }
     // ---------------------------------------------------------------------- the closing and handover to operation (K17)
     /**
@@ -2222,7 +2241,7 @@
     }
 
     const tables = { topics: topicsTable, comments: commentsTable, components: componentsTable, events: eventsTable };
-    return { typeLibraries, typeLibraryTypes, containersOf, containerTemplate, container, containerList, searchParams, searching, lockContainer, unlockContainer, lockOf, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, handover, closeProject, assetInformation, assetEntry, serverPage, readingOf, alignmentOf, mergeEngine, mergesUploads, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, resumeStart, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, CLOSED_GRACE, createDocumentReference,
+    return { typeLibraries, typeLibraryTypes, typeLibraryFile, containersOf, containerTemplate, container, containerList, searchParams, searching, lockContainer, unlockContainer, lockOf, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, handover, closeProject, assetInformation, assetEntry, serverPage, readingOf, alignmentOf, mergeEngine, mergesUploads, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, resumeStart, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, CLOSED_GRACE, createDocumentReference,
       topicMay, projectMay, topicFiles, filesBody, setTopicFiles, modelFile, linkTopic, attachDocument, identity };
   });
 })();

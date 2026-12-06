@@ -1233,9 +1233,10 @@ någondera står kvar utan bild. Bilderna ritas i webbläsaren ur bibliotekets f
 inte. Klicka på en bild för att välja typen, så står den också i listan *Typ*.
 
 En modell som hämtats från en Dataregium-server får knappen *Serverns bibliotek*. Den hämtar listan över de typbibliotek som
-modellens fil når där: filens, teamets och projektets. De står sedan i listan *Bibliotek* med sin nivå, och typerna läses ur
-serverns lista utan att filen hämtas. Bilderna och förhandsvisningen behöver bibliotekets fil, som hämtas när du väljer
-biblioteket, en gång per session och version. När ändringarna föreslås till servern hämtar servern typen ur sitt eget bibliotek.
+modellens fil når där: filens, dina egna, teamets, projektets, organisationens och serverns. De står sedan i listan *Bibliotek*
+med sin nivå, och typerna läses ur serverns lista utan att filen hämtas. Bilderna och förhandsvisningen behöver bibliotekets fil,
+som hämtas när du väljer biblioteket, en gång per session och version: bara från samma server och bara om den stämmer med serverns
+kontrollsumma (SHA-256). När ändringarna föreslås till servern hämtar servern typen ur sitt eget bibliotek.
 Du behöver vara inloggad på servern.
 
 Under *Typbibliotek på nätet* öppnar knapparna tillverkarnas typbibliotek, som BIMobject, i en ny flik; appen hämtar inget därifrån
