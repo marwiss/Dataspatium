@@ -22,7 +22,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/share/cde-send', ['ui/base', 'ui/basic', 'data/datasets', 'data/kinds', 'data/model', 'data/ifc-ops', 'data/ifc-merge', 'api/connectors', 'ui/share/review', 'data/share-scan', 'platform/tier', 'ui/settings/tier'], (base, basic, datasets, kinds, model, ifcOps, ifcMerge, connectors, review, shareScan, tier, tierUi) => {
+  D.define('ui/share/cde-send', ['ui/base', 'ui/basic', 'data/datasets', 'data/kinds', 'data/model', 'data/ifc-ops', 'data/ifc-merge', 'api/connectors', 'ui/share/review', 'data/share-scan', 'platform/tier', 'ui/settings/tier', 'data/ifc-validation'], (base, basic, datasets, kinds, model, ifcOps, ifcMerge, connectors, review, shareScan, tier, tierUi, validation) => {
     const { h, t, i18n, replace } = base;
     /** A value of a conflict in brief: a typed value, a reference, a list or STEP text (Dataregium's conflict_details). */
     function brief(v) {
@@ -611,6 +611,7 @@
             }
             nodes.push(what, s.what === 'dataset' ? format : null, s.what === 'bundle' ? h('p', { class: 'dm-help dm-small', text: t('cde.send.what.bundle.hint') }) : null, how,
               h('p', { class: 'dm-help dm-small', text: t(s.how === 'bcf' ? 'cde.send.how.bcf.hint' : 'cde.send.how.documents.hint') }),
+              checkLine(d),
               message,
               h('div', { class: 'dm-row-wrap' },
                 ui.button({ label: t('cde.send.button'), icon: 'upload', variant: 'primary', loading: s.busy === 'send', title: t('cde.send.button.hint'), 'data-cde-send': '', onClick: () => send() }),
@@ -626,6 +627,28 @@
         if (s.done) nodes.push(h('p', { class: 'dm-success', 'data-cde-done': '', text: s.done }));
         replace(el, h('div', { class: 'dm-card dm-stack' }, nodes));
         renderProgress(); renderMerging();
+      }
+      /**
+       * The check before sharing (ISO 19650-2; PLAN 28 step 4, phase 5 of modelling): for an IFC model, the latest check against the
+       * project's IDS that Validera modellen in Hantera keeps (data/ifc-validation), its verdict and date, and whether the model has
+       * changed since; without one, a word that the model has not been checked. It tells, and never stops the sending: the person
+       * decides.
+       */
+      function checkLine(d) {
+        if (!d || !model.isModel(d) || model.isDxf(d)) return null;
+        if (s.checksFor !== d.id) {
+          s.checksFor = d.id; s.checks = null;
+          validation.results(d.id).then((r) => { if (s.checksFor === d.id) { s.checks = r || {}; render(); } }, () => {});
+          return null;
+        }
+        if (!s.checks) return null;
+        const ids = s.checks.ids;
+        if (!ids || !ids.at) return h('p', { class: 'dm-help dm-small', 'data-cde-check': 'none', text: t('cde.send.check.none') });
+        const date = i18n.formatDateTime(ids.at);
+        const fail = Number(ids.fail) || 0;
+        const stale = d.updatedAt && String(d.updatedAt) > String(ids.at);
+        return h('p', { class: fail ? 'dm-small dm-warn' : 'dm-help dm-small', 'data-cde-check': fail ? 'fail' : 'pass', 'data-cde-check-stale': stale ? '1' : '0',
+          text: t(fail ? 'cde.send.check.fail' : 'cde.send.check.pass', { file: String(ids.file || 'IDS'), date, fail: i18n.formatNumber(fail), checks: i18n.formatNumber(Number(ids.checks) || 0) }) + (stale ? ' ' + t('cde.send.check.stale') : '') });
       }
       /** The conflicts ifcmerge found against the latest version, with what to do. */
       function conflictReport(c) {

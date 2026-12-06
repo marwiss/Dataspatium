@@ -25,6 +25,8 @@
   const connectors = D.require('api/connectors');
   const http = D.require('api/http');
   const { bridge } = D.require('data/python-bridge');
+  const validation = D.require('data/ifc-validation');
+  const idb = D.require('platform/storage/idb');
   const BASE = 'dataspatium-asset://tests/cde-propose';
   const REDIRECT = 'http://127.0.0.1:8080/oauth-callback.html';
   const json = (data, status) => Object.assign({ kind: 'text', data: JSON.stringify(data) }, status ? { status } : {});
@@ -239,6 +241,28 @@
     const meta = await datasets.get(ds.id);
     await datasets.updateMeta(ds.id, { source: Object.assign({}, meta.source, { cde: Object.assign({}, meta.source.cde, { fetchedAt: new Date(Date.now() + 1000).toISOString() }) }) });
     assert.deepEqual((await ifcOps.stepsSinceFetch(ds.id)).steps, [], 'fetched after the step');
+    return 'ok';
+  }, 30000);
+
+  test('cde propose: the check before sharing says whether the model has been checked against the IDS, its verdict and whether it changed since, and never stops the sending', async (assert) => {
+    const line = () => /** @type {HTMLElement|null} */ (panel.el.querySelector('[data-cde-check]'));
+    const again = async () => { panel.state.checksFor = null; panel.render(); await waitFor(() => panel.state.checksFor === ds.id && panel.state.checks, 3000, 'the checks read'); return waitFor(() => line(), 3000, 'the line'); };
+    await idb.setSetting(validation.PREFIX + ds.id, {});
+    let el = await again();
+    assert.equal(el.getAttribute('data-cde-check'), 'none', 'not checked');
+    assert.equal(el.textContent, t('cde.send.check.none'));
+    assert.ok(panel.el.querySelector('[data-cde-send-version]'), 'the sending is still offered');
+    await validation.record(ds.id, 'ids', { file: 'Bygglov.ids', checks: 12, pass: 10, fail: 2 });
+    el = await again();
+    assert.equal(el.getAttribute('data-cde-check'), 'fail', 'two requirements fail');
+    assert.ok(el.textContent.includes('Bygglov.ids') && el.textContent.includes('12') && el.classList.contains('dm-warn'), el.textContent);
+    assert.equal(el.getAttribute('data-cde-check-stale'), '0', 'the model has not changed since');
+    await validation.record(ds.id, 'ids', { file: 'Bygglov.ids', checks: 12, pass: 12, fail: 0, at: '2000-01-01T00:00:00.000Z' });
+    el = await again();
+    assert.equal(el.getAttribute('data-cde-check'), 'pass', 'all met');
+    assert.equal(el.getAttribute('data-cde-check-stale'), '1', 'but the model has changed since');
+    assert.ok(el.textContent.endsWith(t('cde.send.check.stale')), el.textContent);
+    await idb.deleteSetting(validation.PREFIX + ds.id);
     return 'ok';
   }, 30000);
 

@@ -182,6 +182,10 @@ document, with a message on what the version changes (optional, at most as many 
 Manage then knows about it. Every send is noted in the dataset's history. A server with
 the Documents API alone has no project list here and takes no BCF documents; the server's page asks for the project.
 
+For an IFC model the tab shows the check before sharing that ISO 19650 asks for: the latest IDS check from the card *Validate the
+model* in Manage, with how many requirements are met, which IDS file and when, and whether the model has changed since. A model
+that has not been checked is said to be so. The line never stops the sending; you decide.
+
 *Workspace bundle* sends a bundle instead of a dataset: the bundle dialog chooses datasets and contents as usual, the review is done,
 and the file goes up as a document. The recipient sees the bundle in the source's file list in Import and receives it with a click.
 

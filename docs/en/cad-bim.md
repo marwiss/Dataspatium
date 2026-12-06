@@ -1539,7 +1539,7 @@ mend the change set and approve again. In a model of more than 300,000 instances
 
 ## Native IFC
 
-The card **Native IFC** in Kontrollera finds what a model writes in a way of its own where IFC has a place of its own, common in models
+The card **Native IFC** in Check finds what a model writes in a way of its own where IFC has a place of its own, common in models
 from other programs, and proposes the steps that write it IFC's way:
 
 - a status (new, existing, demolish, temporary) in a property set of its own, such as Bonsai's `EPset_Status`, becomes Status in the
@@ -1549,9 +1549,9 @@ from other programs, and proposes the steps that write it IFC's way:
   which system it belongs to and gets no step;
 - a material as text becomes an IfcMaterial on the element (`assign`);
 - the property designation in `IfcSite.LandTitleNumber`, which IFC 4.3 deprecates, becomes `Pset_LandRegistration.LandID`;
-- georeferencing in properties without an IfcMapConversion is shown, but written with *Place on the map* in Bearbeta.
+- georeferencing in properties without an IfcMapConversion is shown, but written with *Place on the map* in Process.
 
-What stands in IFC's place already is left alone. *Put steps in the change set* opens the model in Bearbeta with the steps in the
+What stands in IFC's place already is left alone. *Put steps in the change set* opens the model in Process with the steps in the
 change set, where you preview and approve them; the properties of the model's own stay until you remove them.
 
 ## Basic requirements

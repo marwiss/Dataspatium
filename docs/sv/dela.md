@@ -178,6 +178,10 @@ varning som i paketen. En datamängd som hämtats från servern kan skickas som 
 meddelande om vad versionen ändrar (valfritt, högst så många tecken som servern tar, 2000 hos Dataregium), och kortet *Från CDE* i Hantera vet sedan om den. Varje skickning noteras i datamängdens historik. En server med bara Documents API har
 ingen projektlista här och tar inga BCF-dokument; serverns sida frågar efter projektet.
 
+För en IFC-modell visar fliken kontrollen före delning, som ISO 19650 ber om: den senaste IDS-kontrollen från kortet *Validera
+modellen* i Hantera, med hur många krav som uppfylls, vilken IDS-fil och när, och om modellen har ändrats sedan dess. Är modellen inte
+kontrollerad sägs det. Raden hindrar aldrig skickningen; det avgör du.
+
 *Arbetsytepaket* skickar ett paket i stället för en datamängd: paketdialogen väljer datamängder och innehåll som vanligt, granskningen
 görs, och filen går upp som dokument. Den som tar emot ser paketet i källans fillista i Inhämta och tar emot det med ett klick.
 
