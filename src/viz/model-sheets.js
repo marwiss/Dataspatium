@@ -141,9 +141,10 @@
      * The doors and windows of a storey as lines to draw in the model's coordinates: a door's leaf from its hinge, open square to the
      * opening, and its swing as an arc back to where it closes, on the side it opens to (+y in the door's frame, IFC's and
      * data/ifc-model-ops' convention: a *_LEFT door has its hinges at x = 0); a sliding door a line along its opening; and each one's
-     * tag (or name) where it stands. An OperationType the drawing does not know gives the tag only.
+     * tag (or name) beside its opening, on either side (`at`, the sheet takes the one toward the building's middle). An OperationType
+     * the drawing does not know gives the tag only.
      * @param {any} step a storey of data/ifc-step's plan
-     * @returns {Array<{id: number, label: string, kind: string, operation: string|null, leaves: number, lines: number[][][], at: number[]}>}
+     * @returns {Array<{id: number, label: string, kind: string, operation: string|null, leaves: number, lines: number[][][], at: number[][]}>}
      */
     function fillsOf(step) {
       if (!step) return [];
@@ -160,9 +161,12 @@
         const door = /door/i.test(String(f.type || ''));
         const op = f.operation ? String(f.operation) : null;
         const lines = [];
+        // The tag inside, clear of the leaves: inside the first leaf's swing when the door has one, else just past the opening.
+        let inside = [width / 2, depth + 0.3];
         if (door && width > 0) {
           for (const leaf of LEAVES[op || ''] || []) {
             const len = width * leaf.share; const hx = leaf.hinge * width; const toward = leaf.hinge ? -1 : 1;
+            if (lines.length === 0) inside = [hx + toward * 0.42 * len, depth + 0.42 * len];
             for (const side of leaf.sides) {
               const y0 = side > 0 ? depth : 0;
               lines.push([toPlan(hx, y0), toPlan(hx, y0 + side * len)]);
@@ -175,7 +179,7 @@
         }
         const label = String(f.tag || f.name || '');
         return { id: f.id, label, kind: door ? 'door' : 'window', operation: op, leaves: (LEAVES[op || ''] || []).length,
-          lines: lines.map((l) => l.map((p) => worldOf(frame, p))), at: worldOf(frame, toPlan(width / 2, -0.45)) };
+          lines: lines.map((l) => l.map((p) => worldOf(frame, p))), at: [worldOf(frame, toPlan(inside[0], inside[1])), worldOf(frame, toPlan(width / 2, -0.3))] };
       });
     }
 
@@ -269,7 +273,9 @@
               measure(ctx, a, b, away >= 0 ? 4.5 : -4.5, mm(w.length), h);
             }
             ctx.fillStyle = '#000000'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = h.font(h.SIZE.small, true);
-            for (const f of fills) if (f.label) { const p = toMm(f.at); ctx.fillText(f.label, p[0], p[1]); }
+            // The tags inside, toward the building's middle, clear of the walls' measures outside.
+            const near = (q) => Math.hypot(q[0] - middle[0], q[1] - middle[1]);
+            for (const f of fills) if (f.label) { const p = toMm(near(f.at[0]) <= near(f.at[1]) ? f.at[0] : f.at[1]); ctx.fillText(f.label, p[0], p[1]); }
             for (const s of o.sections || []) sectionMark(ctx, toMm, s, ext, h);
             measure(ctx, toMm([ext[0], ext[1]]), toMm([ext[2], ext[1]]), 8, mm(ext[2] - ext[0]), h);
             measure(ctx, toMm([ext[0], ext[3]]), toMm([ext[0], ext[1]]), 8, mm(ext[3] - ext[1]), h);
