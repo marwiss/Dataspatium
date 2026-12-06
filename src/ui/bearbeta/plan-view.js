@@ -387,6 +387,8 @@
             onPick: (rows, opts) => mapPick(rows, opts), onBox: (rows, add) => { setBoxMode(false); pick(rows, { add }); }, boxMode: () => s.boxMode, onFit: fit, hiddenCats: s.hiddenCats,
             // While the plan is edited a click on a boundary chooses the area, as the editing tools expect.
             onPickBoundary: (b) => { if (editor.editing) return false; pickBoundary(b); return true; },
+            // The building checked against this plan in Kontrollera, as its outline (P4).
+            building: checkedBuilding(),
             // The part of the map in view, for the plan sheet's *Kartvyn i Bearbeta* (F519 a), once the map has stopped moving.
             onMoved: () => { clearTimeout(viewTimer); viewTimer = setTimeout(() => { if (handle && handle.viewBox) memory.rememberView(ds.id, handle.viewBox()); }, 400); },
           });
@@ -488,11 +490,17 @@
       }
       /**
        * A building checked against this plan in Kontrollera (data/plan-check, F169 d): its footprint, height and whether a check
-       * failed, for the 3D view; null when none was. @returns {{ring: number[][], height: number, failed: boolean}|null}
+       * failed, for the 3D view, with its own shape to load; null when none was.
+       * @returns {{ring: number[][], height: number, failed: boolean, load?: Function}|null}
        */
       function checkedBuilding() {
         const c = ctx.store.get().planCheck;
-        return c && ds && c.planId === ds.id && Array.isArray(c.ring) ? { ring: c.ring, height: Number(c.height) || 0, failed: !!c.failed } : null;
+        if (!(c && ds && c.planId === ds.id && Array.isArray(c.ring))) return null;
+        // The model's own shape, read when the view is drawn (P4): its parts are kept per version, so the check has read them.
+        const load = c.modelId && Number.isFinite(c.base)
+          ? (toLocal) => D.ensure(['kontrollera'], () => D.require('data/plan-meter')).then((meter) => meter.shapeOf(c.modelId, c.base, toLocal))
+          : undefined;
+        return { ring: c.ring, height: Number(c.height) || 0, failed: !!c.failed, load };
       }
       /** The chosen areas drawn with a heavy edge in the error colour, above the others. */
       function highlightPicked() {

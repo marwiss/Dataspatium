@@ -39,7 +39,9 @@
      *   entryOf?: (row: any) => any, basemap?: any, tileFactory?: Function, labels?: boolean, labelText?: (row: any) => string,
      *   onPick?: (rows: any[], opts: {toggle?: boolean}) => void, onBox?: (rows: any[], add: boolean) => void, boxMode?: () => boolean,
      *   onMoved?: () => void, onFit?: () => void, hiddenCats?: Iterable<string>, basemapTone?: boolean, room?: number,
-     *   onPickBoundary?: (b: {type: string, coords: number[][]}) => boolean|void}} o `onPickBoundary` a click on a boundary line (its type
+     *   onPickBoundary?: (b: {type: string, coords: number[][]}) => boolean|void, building?: {ring: number[][], failed: boolean}|null}} o
+     *   `building` a building checked against the plan (data/plan-check: its footprint in degrees), drawn as its outline above the
+     *   plan, in the error colour when a check failed (P4); `onPickBoundary` a click on a boundary line (its type
      *   and its chain; false lets the click choose the area instead); `basemapTone` the
      *   background map toned down in grey (F512 a); `room` the first view's surroundings, times the plan's size (F514 a); `hiddenCats` a comprehensive plan's categories hidden
      *   (the legend's eyes); `onPick` gets `tap` for a click and `toggle` for Shift, Ctrl or a long press `onFit` is what the fit button and the view bar do (the plan view's fit, with
@@ -187,6 +189,19 @@
       const pickLayer = new ol.layer.Vector({ className: 'dm-ol-picked', source: pickSource, style: pickStyle, zIndex: TOP_Z + 1 });
       const markLayer = new ol.layer.Vector({ className: 'dm-ol-marked', source: markSource, style: markStyle, zIndex: TOP_Z });
       const shapeLayer = new ol.layer.Vector({ className: 'dm-ol-shapes', source: shapeSource, zIndex: TOP_Z + 3 });
+      // The building checked against the plan, its footprint as an outline over the plan (P4).
+      const buildingSource = new ol.source.Vector();
+      const buildingLayer = new ol.layer.Vector({ className: 'dm-ol-building', source: buildingSource, zIndex: TOP_Z - 1 });
+      if (o.building && Array.isArray(o.building.ring) && o.building.ring.length >= 4) {
+        const g = readGeometry({ type: 'Polygon', coordinates: [o.building.ring] });
+        if (g) {
+          const c = o.building.failed ? tk.error : tk.muted;
+          const feat = new ol.Feature({ geometry: g });
+          feat.setStyle(new ol.style.Style({ stroke: new ol.style.Stroke({ color: c, width: 2 }), fill: new ol.style.Fill({ color: rgba(c, 0.35) }) }));
+          buildingSource.addFeature(feat);
+          el.setAttribute('data-plan-building', o.building.failed ? 'fail' : 'ok');
+        }
+      }
       let z = FEATURES_Z + 1;
       const view = new ol.View({ projection: proj, center: [0, 0], resolution: 1, constrainResolution: false, enableRotation: true, maxResolution: code === 3857 ? 156543.03392804097 / 2 : 8192, minResolution: 0.05 });
       el.classList.add('dm-ol');
@@ -196,7 +211,7 @@
       const ctl = olMod.controls(el, view, { fit: onFit, attr: 'plan' });
       const message = document.createElement('div');
       message.className = 'dm-ol-message'; message.setAttribute('role', 'status'); message.setAttribute('data-plan-labels-zoom', ''); message.textContent = t('plan.labels.zoom'); message.hidden = true;
-      const layers = [areaLayer, lineLayer, markLayer, pickLayer, labelLayer, shapeLayer];
+      const layers = [areaLayer, lineLayer, buildingLayer, markLayer, pickLayer, labelLayer, shapeLayer];
       const map = new ol.Map({ target: el, layers, view, controls: ctl.controls, interactions: ol.interaction.defaults.defaults({ keyboard: false, altShiftDragRotate: true, pinchRotate: true }) });
       el.appendChild(message);
       /** @type {any} */ (el)._dmMap = map;

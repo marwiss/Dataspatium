@@ -1013,6 +1013,7 @@
       // Visa i planen: the plan map at the provision's area; Visa i 3D: the plan in 3D with the building on it.
       /** @type {any} */ (root.querySelector('[data-plancheck-show="b"] button')).click();
       await waitFor(() => shell.store.get().selectedId === p.id && root.querySelector('.dm-plan-view[data-plan-picked="1"]'), 20000, 'the area chosen on the plan map');
+      await waitFor(() => root.querySelector('.dm-ol[data-plan-building="ok"]'), 20000, 'the outline of the building on the plan map (P4)');
       shell.store.set({ selectedId: meta.id });
       shell.activate('kontrollera');
       await waitFor(() => root.querySelector('[data-card="plan-check"]'), 20000, 'the card again');
@@ -1023,6 +1024,13 @@
       assert.ok(root.querySelector('[data-plancheck-conditions-none]'), 'no layers of the site\'s conditions in the workspace, said so (P3)');
       /** @type {any} */ (root.querySelector('[data-plancheck-3d] button')).click();
       await waitFor(() => root.querySelector('.dm-plan-3d[data-plan-3d-building="ok"]'), 30000, 'the building in 3D');
+      // The model's own shape replaces the raised footprint (P4), standing on its lowest point.
+      const shaped = await waitFor(() => root.querySelector('.dm-plan-3d[data-plan-3d-building-shape="model"]'), 30000, 'the model\'s own shape');
+      const hd3 = /** @type {any} */ (shaped)._dmPlan3d;
+      const pos = hd3.scene.children.map((c) => c.children && c.children[0] && c.children[0].geometry).find((g) => g && g.type === 'BufferGeometry' && g.getAttribute('position').count % 3 === 0 && !g.parameters);
+      assert.ok(pos, 'a mesh of triangles');
+      const zs = pos.getAttribute('position').array.filter((v, i) => i % 3 === 2);
+      assert.ok(Math.abs(Math.min(...zs)) < 0.01 && Math.abs(Math.max(...zs) - check.height) < 0.05, 'from its lowest point to its height: ' + Math.min(...zs) + '..' + Math.max(...zs));
       // The findings that did not pass as issues (P3): against a plan with nockhöjd 4 m, a BCF file with a topic per such finding.
       const lowRows = ROWS().map((o) => (o.objektid === 'h' ? Object.assign(o, { formulering: 'Högsta nockhöjd är 4 meter', varde: '4' }) : o))
         .map((o) => plan.DP_COLUMNS.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : null) : o[c.name])));

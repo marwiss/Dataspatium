@@ -356,8 +356,10 @@ The checks, each *Passes*, *Fails* or *Unknown*, with the provision's text, the 
   its position uncertainty, a distance within it is *Unknown*. If it does not, the finding says so, since the register map's line is
   not the boundary as legally marked (SOU 2025:80). *Unknown* when the workspace has no property boundaries at the model.
 
-A share below one per cent of the building area counts as the building only touching the border. *Show in 3D* opens the plan in 3D
-with the building as the convex hull of its building area raised to its height, grey when everything passes and red when some check fails.
+A share below one per cent of the building area counts as the building only touching the border. The plan map shows the building's outline after the check. *Show in 3D* opens the
+plan in 3D with the building, grey when everything passes and red when some check fails. First the convex hull of the building area raised to
+the building's height is shown, and once the model's elements are read the building is shown with its own shape, standing on the
+ground. A model with more than 300,000 triangles is shown as the hull only.
 
 **The site's conditions.** Under the checks the card shows what the map layers in the workspace say about the place: shore
 protection (strandskydd), ancient monuments and cultural remains, protected nature (nature reserves, Natura 2000, national parks,

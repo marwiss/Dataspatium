@@ -224,6 +224,31 @@
         return { building, checked, distances, drafted: extra.length, summary: summaryOf(building, checked, distances) };
       }
 
-      return { LEFT_OUT, WALL, SLAB, partsOf, draftParts, planOf, distancesOf, summaryOf, parcelsOf, measure };
+      /** The most triangles of a model drawn with its own shape in a plan's 3D view; a larger one stands as its raised footprint. */
+      const MAX_SHAPE = 300000;
+      /**
+       * A model's elements as triangles for a plan's 3D view (P4, B-106 A5 item 26): each corner turned into the view's own metres by
+       * `toLocal` (from degrees), its height above `base`, the building's lowest point in the model's heights (data/plan-check
+       * buildingOf), so that it stands where the checked building stood. Null when the model has no triangles or more than MAX_SHAPE.
+       * @param {string} id @param {number} base @param {(p: number[]) => number[]} toLocal @returns {Promise<Float32Array|null>}
+       */
+      async function shapeOf(id, base, toLocal) {
+        const { parts, place } = await partsOf(id);
+        const n = parts.reduce((m, p) => m + p.tris.length - (p.tris.length % 9), 0);
+        if (!n || n / 9 > MAX_SHAPE) return null;
+        const out = new Float32Array(n);
+        let k = 0;
+        for (const p of parts) {
+          const v = p.tris; const end = v.length - (v.length % 9);
+          for (let i = 0; i < end; i += 3) {
+            const tm = place.toTM(v[i], v[i + 1]);
+            const q = toLocal(geo.swerefToWgs84(tm[0], tm[1]));
+            out[k++] = q[0]; out[k++] = q[1]; out[k++] = v[i + 2] - base;
+            if (k % 30000 === 0) await turn();
+          }
+        }
+        return out;
+      }
+      return { LEFT_OUT, WALL, SLAB, MAX_SHAPE, partsOf, draftParts, planOf, distancesOf, summaryOf, parcelsOf, measure, shapeOf };
     });
 })();

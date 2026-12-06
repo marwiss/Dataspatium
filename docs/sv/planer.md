@@ -349,8 +349,10 @@ Prövningarna, var och en *Går igenom*, *Går inte igenom* eller *Okänt*, med 
   fyndet, eftersom registerkartans linje inte är den lagligen utmärkta gränsen (SOU 2025:80). *Okänt* när arbetsytan inte har några
   fastighetsgränser vid modellen.
 
-En andel under en procent av byggnadsarean räknas som att byggnaden bara nuddar gränsen. *Visa i 3D* öppnar planen i 3D med
-byggnaden som det konvexa höljet av sin byggnadsarea upphöjt till sin höjd, grå när allt går igenom och röd när någon prövning inte gör det.
+En andel under en procent av byggnadsarean räknas som att byggnaden bara nuddar gränsen. Plankartan visar byggnadens kontur efter prövningen. *Visa i 3D* öppnar planen i
+3D med byggnaden, grå när allt går igenom och röd när någon prövning inte gör det. Först visas det konvexa höljet av byggnadsarean upphöjt
+till byggnadens höjd, och när modellens byggdelar är lästa visas byggnaden med sin egen form, stående på marken. En modell med fler
+än 300 000 trianglar visas bara som höljet.
 
 **Platsens förutsättningar.** Under prövningarna visar kortet vad kartlagren i arbetsytan säger om platsen: strandskydd,
 fornlämningar och kulturhistoriska lämningar, skyddad natur (naturreservat, Natura 2000, nationalparker, biotopskydd),

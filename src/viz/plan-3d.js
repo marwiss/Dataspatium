@@ -140,10 +140,12 @@
      * @param {{rows: any[], layers?: any[], hidden?: Set<string>, entryOf?: (row: any) => any, basemap?: any, tileFactory?: Function,
      *   image?: (ground: any) => Promise<any>, onPick?: (rows: any[], opts: {toggle?: boolean}) => void, box?: number[]|null,
      *   onBox?: (rows: any[], add: boolean) => void, boxMode?: () => boolean, groundLayers?: (ol: any, proj: any) => Promise<any[]>,
-     *   label?: string, building?: {ring: number[][], height: number, failed: boolean}|null, groundKey?: string}} o `box` [west, south,
+     *   label?: string, building?: {ring: number[][], height: number, failed: boolean, load?: (toLocal: (p: number[]) => number[]) => Promise<Float32Array|null>}|null,
+     *   groundKey?: string}} o `box` [west, south,
      *   east, north] in degrees, the part of the plan map in view (the same extent); `image` lays a picture read for the ground's view
      *   (Sweden's orthophoto); `building` a building checked against the plan (data/plan-check: its footprint in degrees and its
-     *   height), drawn as its footprint raised to its height, neutral grey, red when a check failed; `groundKey` names the plan
+     *   height), drawn as its footprint raised to its height, neutral grey, red when a check failed, and with its own triangles once
+     *   `load` gives them (the view's metres, heights above its lowest point; P4); `groundKey` names the plan
      *   whose terrain, once read, the check of a building may use (groundOf)
      */
     async function create(el, o) {
@@ -525,6 +527,22 @@
         return { ok: true, base, relief: info.terrain.relief, absolute };
       }
 
+      // The checked building's own shape (P4): its elements' triangles replace the raised footprint once read; the footprint stays
+      // when they cannot be read or are too many.
+      if (building && typeof o.building.load === 'function') {
+        Promise.resolve(o.building.load(grid.toLocal)).then((pos) => {
+          if (destroyed || !pos || !pos.length) return;
+          const geometry = new THREE.BufferGeometry();
+          geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+          geometry.computeVertexNormals();
+          const [mesh, edges] = building.group.children;
+          mesh.geometry.dispose(); mesh.geometry = geometry;
+          edges.geometry.dispose(); edges.geometry = new THREE.EdgesGeometry(geometry, 25);
+          el.setAttribute('data-plan-3d-building-shape', 'model');
+          schedule();
+        }).catch((err) => { D.log('plan-3d', err); });
+      }
+
       const handle = {
         kind: 'plan3d', THREE, renderer, scene, camera, controls, info, volumes, items, grid, ready, adapter,
         fit, viewBox, highlight, setHidden, rowAt, rowsIn, screenOf, resize, redraw: draw, setTerrain, groundAt,
@@ -545,6 +563,7 @@
           controls.dispose();
           for (const it of items) { it.mesh.geometry.dispose(); it.mat.dispose(); it.edges.geometry.dispose(); it.edgeMat.dispose(); }
           groundGeom.dispose(); groundMat.dispose(); if (texture) texture.dispose();
+          if (building) for (const c of building.group.children) { c.geometry.dispose(); c.material.dispose(); }
           renderer.dispose();
           try { renderer.forceContextLoss(); } catch (_e) { /* the context is gone already */ }
           el.classList.remove('dm-plan-3d');
