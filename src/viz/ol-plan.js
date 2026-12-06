@@ -39,9 +39,10 @@
      *   entryOf?: (row: any) => any, basemap?: any, tileFactory?: Function, labels?: boolean, labelText?: (row: any) => string,
      *   onPick?: (rows: any[], opts: {toggle?: boolean}) => void, onBox?: (rows: any[], add: boolean) => void, boxMode?: () => boolean,
      *   onMoved?: () => void, onFit?: () => void, hiddenCats?: Iterable<string>, basemapTone?: boolean, room?: number,
-     *   onPickBoundary?: (b: {type: string, coords: number[][]}) => boolean|void, building?: {ring: number[][], failed: boolean}|null}} o
-     *   `building` a building checked against the plan (data/plan-check: its footprint in degrees), drawn as its outline above the
-     *   plan, in the error colour when a check failed (P4); `onPickBoundary` a click on a boundary line (its type
+     *   onPickBoundary?: (b: {type: string, coords: number[][]}) => boolean|void, building?: {ring: number[][], failed: boolean}|null,
+     *   buildings?: Array<{ring: number[][], failed: boolean}>}} o `buildings` (or one `building`) the buildings checked against the
+     *   plan (data/plan-check: their footprints in degrees), drawn as outlines above the plan, in the error colour when a check
+     *   failed (P4); `onPickBoundary` a click on a boundary line (its type
      *   and its chain; false lets the click choose the area instead); `basemapTone` the
      *   background map toned down in grey (F512 a); `room` the first view's surroundings, times the plan's size (F514 a); `hiddenCats` a comprehensive plan's categories hidden
      *   (the legend's eyes); `onPick` gets `tap` for a click and `toggle` for Shift, Ctrl or a long press `onFit` is what the fit button and the view bar do (the plan view's fit, with
@@ -192,15 +193,18 @@
       // The building checked against the plan, its footprint as an outline over the plan (P4).
       const buildingSource = new ol.source.Vector();
       const buildingLayer = new ol.layer.Vector({ className: 'dm-ol-building', source: buildingSource, zIndex: TOP_Z - 1 });
-      if (o.building && Array.isArray(o.building.ring) && o.building.ring.length >= 4) {
-        const g = readGeometry({ type: 'Polygon', coordinates: [o.building.ring] });
-        if (g) {
-          const c = o.building.failed ? tk.error : tk.muted;
-          const feat = new ol.Feature({ geometry: g });
-          feat.setStyle(new ol.style.Style({ stroke: new ol.style.Stroke({ color: c, width: 2 }), fill: new ol.style.Fill({ color: rgba(c, 0.35) }) }));
-          buildingSource.addFeature(feat);
-          el.setAttribute('data-plan-building', o.building.failed ? 'fail' : 'ok');
-        }
+      const outlines = (Array.isArray(o.buildings) ? o.buildings : o.building ? [o.building] : []).filter((b) => b && Array.isArray(b.ring) && b.ring.length >= 4);
+      for (const b of outlines) {
+        const g = readGeometry({ type: 'Polygon', coordinates: [b.ring] });
+        if (!g) continue;
+        const c = b.failed ? tk.error : tk.muted;
+        const feat = new ol.Feature({ geometry: g });
+        feat.setStyle(new ol.style.Style({ stroke: new ol.style.Stroke({ color: c, width: 2 }), fill: new ol.style.Fill({ color: rgba(c, 0.35) }) }));
+        buildingSource.addFeature(feat);
+      }
+      if (buildingSource.getFeatures().length) {
+        el.setAttribute('data-plan-building', outlines.some((b) => b.failed) ? 'fail' : 'ok');
+        el.setAttribute('data-plan-buildings', String(buildingSource.getFeatures().length));
       }
       let z = FEATURES_Z + 1;
       const view = new ol.View({ projection: proj, center: [0, 0], resolution: 1, constrainResolution: false, enableRotation: true, maxResolution: code === 3857 ? 156543.03392804097 / 2 : 8192, minResolution: 0.05 });

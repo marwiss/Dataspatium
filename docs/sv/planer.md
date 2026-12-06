@@ -349,7 +349,8 @@ Prövningarna, var och en *Går igenom*, *Går inte igenom* eller *Okänt*, med 
   fyndet, eftersom registerkartans linje inte är den lagligen utmärkta gränsen (SOU 2025:80). *Okänt* när arbetsytan inte har några
   fastighetsgränser vid modellen.
 
-En andel under en procent av byggnadsarean räknas som att byggnaden bara nuddar gränsen. Plankartan visar byggnadens kontur efter prövningen. *Visa i 3D* öppnar planen i
+En andel under en procent av byggnadsarean räknas som att byggnaden bara nuddar gränsen. Plankartan visar konturen av varje byggnad som prövats mot planen, med den senaste prövningen för varje modell, så att flera
+hus i samma plan syns tillsammans. *Visa i 3D* öppnar planen i
 3D med byggnaden, grå när allt går igenom och röd när någon prövning inte gör det. Först visas det konvexa höljet av byggnadsarean upphöjt
 till byggnadens höjd, och när modellens byggdelar är lästa visas byggnaden med sin egen form, stående på marken. En modell med fler
 än 300 000 trianglar visas bara som höljet. *Underlag för grannehörande* i 3D-vyn sparar en sida med byggnaden i planen sedd

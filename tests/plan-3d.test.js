@@ -119,6 +119,43 @@
     return 'ok';
   });
 
+  test('plan 3d: several buildings checked against the plan, as outlines on the map and on the ground in 3D, each with its own shape once read (P4)', async (assert) => {
+    const ds = await detailed('Plan med två hus');
+    const ring = (x, y) => [[x, y], [x + 0.0002, y], [x + 0.0002, y + 0.0001], [x, y + 0.0001], [x, y]];
+    const shape = new Float32Array([0, 0, 0, 5, 0, 0, 0, 5, 4]);
+    await withShell(async (shell) => {
+      const keep = { planCheck: shell.store.get().planCheck, planBuildings: shell.store.get().planBuildings };
+      shell.store.set({ planBuildings: [
+        { planId: ds.id, modelId: 'm1', ring: ring(15.205, 59.275), height: 6, base: 0, area: 80, failed: false },
+        { planId: ds.id, modelId: 'm2', ring: ring(15.207, 59.276), height: 9, failed: true },
+        { planId: 'another', modelId: 'm3', ring: ring(15.208, 59.276), height: 3, failed: false },
+      ] });
+      const meter = await D.ensure(['kontrollera'], () => D.require('data/plan-meter'));
+      const realShape = meter.shapeOf;
+      const asked = [];
+      meter.shapeOf = async (id, base, toLocal) => { asked.push(id); return typeof toLocal === 'function' ? shape : null; };
+      const pv = await planView(shell, ds);
+      try {
+        const { view, where } = pv;
+        const map = await waitFor(() => where.center.querySelector('.dm-ol[data-plan-buildings]'), 10000, 'the outlines on the map');
+        assert.equal(map.getAttribute('data-plan-buildings'), '2', 'the two checked against this plan, not the third');
+        assert.equal(map.getAttribute('data-plan-building'), 'fail', 'one failed');
+        /** @type {HTMLElement} */ (where.center.querySelector('[data-plan-view-switch] [data-plan-view="3d"] button')).click();
+        const h3 = await waitFor(() => view.plan3d, 15000, 'the 3D view');
+        const el = /** @type {HTMLElement} */ (where.center.querySelector('.dm-plan-3d'));
+        assert.equal(el.getAttribute('data-plan-3d-buildings'), '2');
+        await waitFor(() => el.getAttribute('data-plan-3d-building-shapes') === '1', 10000, 'the shape of the one that has a base');
+        assert.deepEqual(asked, ['m1'], 'only the model whose lowest point is known is read');
+        const pics = h3.pictures();
+        assert.ok(pics.length === 4 && pics.every((q) => /^data:image[/]png;base64,/.test(q.src)), 'four pictures round both');
+      } finally {
+        meter.shapeOf = realShape;
+        pv.close();
+        shell.store.set(keep);
+      }
+    });
+  });
+
   test('plan 3d: the switch Karta / 3D keeps the choice, a click on a volume chooses its area, fit and the view bar, no worker or lookup', async (assert) => {
     const ds = await detailed('Plan i 3D');
     const RealWorker = globalThis.Worker; const realFetch = globalThis.fetch; const realOpen = XMLHttpRequest.prototype.open;

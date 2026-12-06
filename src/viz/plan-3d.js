@@ -141,11 +141,12 @@
      *   image?: (ground: any) => Promise<any>, onPick?: (rows: any[], opts: {toggle?: boolean}) => void, box?: number[]|null,
      *   onBox?: (rows: any[], add: boolean) => void, boxMode?: () => boolean, groundLayers?: (ol: any, proj: any) => Promise<any[]>,
      *   label?: string, building?: {ring: number[][], height: number, failed: boolean, load?: (toLocal: (p: number[]) => number[]) => Promise<Float32Array|null>}|null,
-     *   groundKey?: string}} o `box` [west, south,
+     *   buildings?: any[], groundKey?: string}} o `box` [west, south,
      *   east, north] in degrees, the part of the plan map in view (the same extent); `image` lays a picture read for the ground's view
      *   (Sweden's orthophoto); `building` a building checked against the plan (data/plan-check: its footprint in degrees and its
      *   height), drawn as its footprint raised to its height, neutral grey, red when a check failed, and with its own triangles once
-     *   `load` gives them (the view's metres, heights above its lowest point; P4); `groundKey` names the plan
+     *   `load` gives them (the view's metres, heights above its lowest point; P4); `buildings` several such, each model checked
+     *   against the plan (P4); `groundKey` names the plan
      *   whose terrain, once read, the check of a building may use (groundOf)
      */
     async function create(el, o) {
@@ -242,13 +243,15 @@
         if (!byRow.has(v.row)) byRow.set(v.row, []);
         byRow.get(v.row).push(item);
       });
-      // ---- a building checked against the plan (F169 d): its footprint raised to its height, on the ground at its middle ----
-      let building = null;
-      if (o.building && Array.isArray(o.building.ring) && o.building.ring.length >= 4 && o.building.height > 0) {
-        const local = o.building.ring.map((p) => grid.toLocal(p));
+      // ---- the buildings checked against the plan (F169 d, P4): each footprint raised to its height, on the ground at its middle ----
+      /** @type {Array<{group: any, mid: number[], span: number, height: number, local: number[][], from: any}>} */
+      const buildings = [];
+      const given = (Array.isArray(o.buildings) ? o.buildings : o.building ? [o.building] : []).filter((b) => b && Array.isArray(b.ring) && b.ring.length >= 4 && b.height > 0);
+      for (const b of given) {
+        const local = b.ring.map((p) => grid.toLocal(p));
         for (const p of local) { box.x0 = Math.min(box.x0, p[0]); box.y0 = Math.min(box.y0, p[1]); box.x1 = Math.max(box.x1, p[0]); box.y1 = Math.max(box.y1, p[1]); }
-        const geometry = new THREE.ExtrudeGeometry(shapeOf([local]), { depth: o.building.height, bevelEnabled: false });
-        const mat = new THREE.MeshLambertMaterial({ color: colour(o.building.failed ? BUILDING_FAILED : BUILDING_OK), transparent: true, opacity: 0.92, side: THREE.DoubleSide });
+        const geometry = new THREE.ExtrudeGeometry(shapeOf([local]), { depth: b.height, bevelEnabled: false });
+        const mat = new THREE.MeshLambertMaterial({ color: colour(b.failed ? BUILDING_FAILED : BUILDING_OK), transparent: true, opacity: 0.92, side: THREE.DoubleSide });
         const mesh = new THREE.Mesh(geometry, mat);
         mesh.renderOrder = 4;
         const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 25), new THREE.LineBasicMaterial({ color: colour(ink) }));
@@ -257,9 +260,12 @@
         scene.add(group);
         const mid = local.slice(0, -1).reduce((m, p) => [m[0] + p[0], m[1] + p[1]], [0, 0]).map((v) => v / (local.length - 1));
         const span = local.reduce((m, p) => Math.max(m, Math.abs(p[0] - mid[0]), Math.abs(p[1] - mid[1])), 0);
-        building = { group, mid, span, height: o.building.height };
-        info.maxHeight = Math.max(info.maxHeight, o.building.height);
-        el.setAttribute('data-plan-3d-building', o.building.failed ? 'fail' : 'ok');
+        buildings.push({ group, mid, span, height: b.height, local, from: b });
+        info.maxHeight = Math.max(info.maxHeight, b.height);
+      }
+      if (buildings.length) {
+        el.setAttribute('data-plan-3d-building', given.some((b) => b.failed) ? 'fail' : 'ok');
+        el.setAttribute('data-plan-3d-buildings', String(buildings.length));
       }
       if (!Number.isFinite(box.x0)) { box.x0 = -100; box.y0 = -100; box.x1 = 100; box.y1 = 100; }
 
@@ -519,7 +525,7 @@
           if (it.solid) top = Math.max(top, g + it.v.height);
         }
         info.maxHeight = Math.max(info.maxHeight, top);
-        if (building) building.group.position.z = groundAt(building.mid[0], building.mid[1]);
+        for (const b of buildings) b.group.position.z = groundAt(b.mid[0], b.mid[1]);
         // The terrain stays known for the plan, so that a building checked against it stands on it (data/plan-check).
         if (o.groundKey) grounds.set(o.groundKey, (lon, lat) => { const p = grid.toLocal([lon, lat]); return Math.round((base + groundAt(p[0], p[1])) * 100) / 100; });
         info.terrain = { base, relief: Math.max(...z), absolute };
@@ -528,11 +534,15 @@
         return { ok: true, base, relief: info.terrain.relief, absolute };
       }
 
-      // The checked building's own shape (P4): its elements' triangles replace the raised footprint once read; the footprint stays
-      // when they cannot be read or are too many.
-      if (building && typeof o.building.load === 'function') {
-        Promise.resolve(o.building.load(grid.toLocal)).then((pos) => {
-          if (destroyed || !pos || !pos.length) return;
+      // Each checked building's own shape (P4): its elements' triangles replace the raised footprint once read, one building after
+      // the other; the footprint stays when they cannot be read or are too many.
+      let shaped = 0;
+      (async () => {
+        for (const building of buildings) {
+          if (typeof building.from.load !== 'function') continue;
+          const pos = await Promise.resolve(building.from.load(grid.toLocal)).catch((err) => { D.log('plan-3d', err); return null; });
+          if (destroyed) return;
+          if (!pos || !pos.length) continue;
           const geometry = new THREE.BufferGeometry();
           geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
           geometry.computeVertexNormals();
@@ -540,22 +550,28 @@
           mesh.geometry.dispose(); mesh.geometry = geometry;
           edges.geometry.dispose(); edges.geometry = new THREE.EdgesGeometry(geometry, 25);
           el.setAttribute('data-plan-3d-building-shape', 'model');
+          el.setAttribute('data-plan-3d-building-shapes', String(++shaped));
           schedule();
-        }).catch((err) => { D.log('plan-3d', err); });
-      }
+        }
+      })();
 
       /**
        * The view as pictures from the four quarters, south, west, north and east, leaning as the first view does: round the checked
-       * building when there is one, else round the point the view looks at (P4, L4: the basis for the neighbours' hearing). Each is
+       * buildings when there are any, else round the point the view looks at (P4, L4: the basis for the neighbours' hearing). Each is
        * a PNG as a data address, read right after it is drawn; the view is put back as it was.
        * @returns {Array<{key: string, src: string}>}
        */
       function pictures() {
         const keepPos = camera.position.clone(); const keepTarget = controls.target.clone();
-        const target = building
-          ? new THREE.Vector3(building.mid[0], building.mid[1], building.group.position.z + building.height / 3)
-          : keepTarget.clone();
-        const half = building ? Math.max(building.span * 2.5, building.height * 1.5, 25) : Math.max(keepPos.distanceTo(keepTarget) * 0.5, 25);
+        let target = keepTarget.clone(); let half = Math.max(keepPos.distanceTo(keepTarget) * 0.5, 25);
+        if (buildings.length) {
+          const pts = buildings.flatMap((b) => b.local);
+          const bx = pts.reduce((m, p) => [Math.min(m[0], p[0]), Math.min(m[1], p[1]), Math.max(m[2], p[0]), Math.max(m[3], p[1])], [Infinity, Infinity, -Infinity, -Infinity]);
+          const top = Math.max(...buildings.map((b) => b.height));
+          const z = Math.min(...buildings.map((b) => b.group.position.z));
+          target = new THREE.Vector3((bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2, z + top / 3);
+          half = Math.max(Math.max(bx[2] - bx[0], bx[3] - bx[1]) * 1.25, top * 1.5, 25);
+        }
         const distance = half / Math.tan((camera.fov * Math.PI / 180) / 2);
         const out = [];
         for (const [key, deg] of [['s', -90], ['w', 180], ['n', 90], ['e', 0]]) {
@@ -594,7 +610,7 @@
           controls.dispose();
           for (const it of items) { it.mesh.geometry.dispose(); it.mat.dispose(); it.edges.geometry.dispose(); it.edgeMat.dispose(); }
           groundGeom.dispose(); groundMat.dispose(); if (texture) texture.dispose();
-          if (building) for (const c of building.group.children) { c.geometry.dispose(); c.material.dispose(); }
+          for (const b of buildings) for (const c of b.group.children) { c.geometry.dispose(); c.material.dispose(); }
           renderer.dispose();
           try { renderer.forceContextLoss(); } catch (_e) { /* the context is gone already */ }
           el.classList.remove('dm-plan-3d');

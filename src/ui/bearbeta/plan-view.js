@@ -387,8 +387,8 @@
             onPick: (rows, opts) => mapPick(rows, opts), onBox: (rows, add) => { setBoxMode(false); pick(rows, { add }); }, boxMode: () => s.boxMode, onFit: fit, hiddenCats: s.hiddenCats,
             // While the plan is edited a click on a boundary chooses the area, as the editing tools expect.
             onPickBoundary: (b) => { if (editor.editing) return false; pickBoundary(b); return true; },
-            // The building checked against this plan in Kontrollera, as its outline (P4).
-            building: checkedBuilding(),
+            // The buildings checked against this plan in Kontrollera, as their outlines (P4).
+            buildings: checkedBuildings(),
             // The part of the map in view, for the plan sheet's *Kartvyn i Bearbeta* (F519 a), once the map has stopped moving.
             onMoved: () => { clearTimeout(viewTimer); viewTimer = setTimeout(() => { if (handle && handle.viewBox) memory.rememberView(ds.id, handle.viewBox()); }, 400); },
           });
@@ -440,7 +440,7 @@
             box: s.viewBox, label: t('plan.3d.label'), onPick: (rows, opts) => mapPick(rows, opts), groundKey: ds.id,
             onBox: (rows, add) => { setBoxMode(false); pick(rows, { add }); }, boxMode: () => s.boxMode,
             // The other datasets shown over the plan map lie on the ground, drawn again when what is shown changes.
-            groundLayers: options.overlays && options.overlays.shown.length ? (ol, proj) => options.overlays.groundLayers(ol, proj) : undefined, building: checkedBuilding(),
+            groundLayers: options.overlays && options.overlays.shown.length ? (ol, proj) => options.overlays.groundLayers(ol, proj) : undefined, buildings: checkedBuildings(),
             image: (ground) => basemapChoice.drawView(ground, { load: true }),
           });
           s.viewBox = null;
@@ -485,7 +485,7 @@
             note.appendChild(h('span', { class: 'dm-block' }, volumesBtn));
           }
           // The building checked against this plan, seen from four quarters, as a page for the neighbours' hearing (P4, L4).
-          if (checkedBuilding()) {
+          if (checkedBuildings().length) {
             note.appendChild(h('span', { class: 'dm-block' }, ui.button({ label: t('hearing.save'), icon: 'file-output', size: 'sm', variant: 'ghost', title: t('hearing.save.hint'), 'data-plan-3d-hearing': '',
               onClick: () => { if (h3 === hd) saveHearing(hd).catch((err) => { D.log('plan-view', err); ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }); } })));
           }
@@ -510,41 +510,51 @@
         }
       }
       /**
-       * A building checked against this plan in Kontrollera (data/plan-check, F169 d): its footprint, height and whether a check
-       * failed, for the 3D view, with its own shape to load; null when none was.
-       * @returns {{ring: number[][], height: number, failed: boolean, load?: Function}|null}
-       */
-      /**
-       * The page for the neighbours' hearing (docgen/neighbour-page): the plan and the model by name, the building's height and
-       * area as the check measured them, and the view from four quarters; saved as an HTML file. @param {any} hd the 3D view
+       * The page for the neighbours' hearing (docgen/neighbour-page): the plan, and per building checked against it the model by
+       * name, its height and area as the check measured them and the check's result; the view from four quarters; saved as an HTML
+       * file. @param {any} hd the 3D view
        */
       async function saveHearing(hd) {
-        const c = ctx.store.get().planCheck;
-        if (!c || !ds) return;
-        const model = (ctx.store.get().datasets || []).find((d) => d.id === c.modelId);
-        const modelName = model ? model.name : '';
+        const list = checkedEntries();
+        if (!list.length || !ds) return;
+        const nameOf = (id) => { const m = (ctx.store.get().datasets || []).find((d) => d.id === id); return m ? m.name : ''; };
+        const names = list.map((c) => nameOf(c.modelId)).filter(Boolean);
+        const title = names.join(', ');
         const views = hd.pictures().map((v) => ({ label: t('hearing.view.' + v.key), src: v.src }));
         const n = (v) => i18n.formatNumber(Math.round(Number(v) * 10) / 10);
-        const facts = [{ label: t('hearing.plan'), value: ds.name }, { label: t('hearing.model'), value: modelName },
-          { label: t('hearing.height'), value: `${n(c.height)} m` }];
-        if (Number.isFinite(c.area)) facts.push({ label: t('hearing.area'), value: `${n(c.area)} m²` });
-        facts.push({ label: t('hearing.result'), value: t(c.failed ? 'hearing.result.fail' : 'hearing.result.ok') });
+        const facts = [{ label: t('hearing.plan'), value: ds.name }];
+        for (const c of list) {
+          const parts = [`${t('hearing.height')} ${n(c.height)} m`];
+          if (Number.isFinite(c.area)) parts.push(`${t('hearing.area')} ${n(c.area)} m²`);
+          parts.push(t(c.failed ? 'hearing.result.fail' : 'hearing.result.ok'));
+          facts.push({ label: `${t('hearing.model')}: ${nameOf(c.modelId)}`, value: parts.join(' · ') });
+        }
         const html = await D.require('docgen/neighbour-page').build({
-          title: t('hearing.title', { model: modelName }), intro: t('hearing.intro', { model: modelName, plan: ds.name }), facts, views,
+          title: t('hearing.title', { model: title }), intro: t('hearing.intro', { model: title, plan: ds.name }), facts, views,
           note: t('hearing.note'), generatedText: D.t('dash.html.generated', { date: i18n.formatDateTime(new Date()) }),
         });
         const files = ctx.services.files;
-        files.download(html, files.safeName(t('hearing.title', { model: modelName }), 'html'));
+        files.download(html, files.safeName(t('hearing.title', { model: title }), 'html'));
         ui.toast.show(t('hearing.saved'), { kind: 'ok' });
       }
-      function checkedBuilding() {
-        const c = ctx.store.get().planCheck;
-        if (!(c && ds && c.planId === ds.id && Array.isArray(c.ring))) return null;
-        // The model's own shape, read when the view is drawn (P4): its parts are kept per version, so the check has read them.
-        const load = c.modelId && Number.isFinite(c.base)
-          ? (toLocal) => D.ensure(['kontrollera'], () => D.require('data/plan-meter')).then((meter) => meter.shapeOf(c.modelId, c.base, toLocal))
-          : undefined;
-        return { ring: c.ring, height: Number(c.height) || 0, failed: !!c.failed, load };
+      /** The buildings checked against this plan in Kontrollera, the latest for each model (else the latest check alone). */
+      function checkedEntries() {
+        const st = ctx.store.get();
+        const all = Array.isArray(st.planBuildings) && st.planBuildings.length ? st.planBuildings : st.planCheck ? [st.planCheck] : [];
+        return ds ? all.filter((c) => c && c.planId === ds.id && Array.isArray(c.ring)) : [];
+      }
+      /**
+       * The buildings checked against this plan (data/plan-check, F169 d, P4): each footprint, height and whether a check failed,
+       * for the map and the 3D view, with its own shape to load (its parts are kept per version, so the check has read them).
+       * @returns {Array<{ring: number[][], height: number, failed: boolean, load?: Function}>}
+       */
+      function checkedBuildings() {
+        return checkedEntries().map((c) => ({
+          ring: c.ring, height: Number(c.height) || 0, failed: !!c.failed,
+          load: c.modelId && Number.isFinite(c.base)
+            ? (toLocal) => D.ensure(['kontrollera'], () => D.require('data/plan-meter')).then((meter) => meter.shapeOf(c.modelId, c.base, toLocal))
+            : undefined,
+        }));
       }
       /** The chosen areas drawn with a heavy edge in the error colour, above the others. */
       function highlightPicked() {

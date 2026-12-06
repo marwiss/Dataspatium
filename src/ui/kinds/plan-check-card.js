@@ -20,6 +20,8 @@
     const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
     const num = (v, d = 1) => i18n.formatNumber(Number(v) || 0, { maximumFractionDigits: d });
 
+    /** The most checked buildings kept for the plans' views while the app runs. */
+    const MAX_BUILDINGS = 24;
     /** The detailed plans of the workspace that the check reads (Swedish ones). @param {any[]} list */
     const plansIn = (list) => list.filter((d) => d.kind === 'plan' && !(d.plan && d.plan.slag === 'oversiktsplan') && (!d.plan || !d.plan.land || d.plan.land === 'SE'));
 
@@ -131,7 +133,12 @@
           const failed = st.result.findings.some((f) => f.status === 'fail');
           // The process guide's step (data/process-guide): tried against the plan, and whether anything failed.
           D.require('data/process-guide').mark(ds.id, 'plancheck', { ok: !failed }).catch((err) => D.log('process-guide', err));
-          if (st.planId) store.set({ planCheck: { planId: st.planId, modelId: ds.id, ring: st.result.building.ringLonLat, height: st.result.building.height, base: st.result.building.base, area: st.result.building.area, failed } });
+          if (st.planId) {
+            const entry = { planId: st.planId, modelId: ds.id, ring: st.result.building.ringLonLat, height: st.result.building.height, base: st.result.building.base, area: st.result.building.area, failed };
+            // Every model checked against a plan is kept for the plan's views, the latest for each model (P4: several buildings).
+            const kept = (store.get().planBuildings || []).filter((b) => !(b.planId === entry.planId && b.modelId === entry.modelId));
+            store.set({ planCheck: entry, planBuildings: kept.concat(entry).slice(-MAX_BUILDINGS) });
+          }
         } catch (err) { st.error = String((err && err.message) || err); D.log('plan-check', err); }
         st.busy = false; drawCard();
       }
