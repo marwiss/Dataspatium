@@ -472,12 +472,13 @@
       const out = { profile, x: null, y: null, radius: null, outline: null, depth: null, along };
       if (profile === 'rectangle') { out.x = num('x', { required: true, positive: true }); out.y = num('y', { required: true, positive: true }); }
       else if (profile === 'circle') out.radius = num('radius', { required: true, positive: true });
+      else if (SECTIONS.includes(profile)) Object.assign(out, sectionOf(s, profile, num));
       else if (profile === 'polygon') {
         if (along !== 'z') throw new Error('a polygon is an outline in the plan, so shape.along must be z');
         if (!Array.isArray(s.outline)) throw new Error('shape.outline must be [x, y] corners in metres in the storey\'s plane');
         out.outline = corners(s.outline.map((p) => point(p, 'shape.outline')));
         if (out.outline.length < 3 || out.outline.length > MAX_OUTLINE) throw new Error(`shape.outline must be 3 to ${MAX_OUTLINE} different [x, y] corners`);
-      } else throw new Error('shape.profile must be rectangle, circle or polygon');
+      } else throw new Error('shape.profile must be rectangle, circle, polygon, i, l, u, t, rectangle_hollow or circle_hollow');
       const depth = num('depth', { positive: true });
       if (typed && typed.thickness !== null) {
         if (depth !== null && Math.abs(depth - typed.thickness) > 0.0005) throw new Error(`shape.depth ${fmt(depth)} m differs from the ${fmt(typed.thickness)} m of the layers of type ${typed.ref}; leave depth null`);
@@ -485,6 +486,44 @@
       } else if (depth === null && !(typed && typed.kind === 'covering')) throw new Error('shape.depth is required (metres)');
       else out.depth = depth;
       if (out.depth !== null && out.depth > 200) throw new Error('shape.depth must be at most 200 m');
+      return out;
+    }
+    /** The profile sections of create_element's shape (catalogue 1.10.0): IFC's parameterized profiles. */
+    const SECTIONS = ['i', 'l', 'u', 't', 'rectangle_hollow', 'circle_hollow'];
+    /**
+     * A section's sizes, checked as the core checks them (element_section): x, y (radius for a round tube), wall, flange for I, U and T,
+     * fillet and section (the designation) or null. Only a section carries wall, flange, fillet and section.
+     * @param {any} s @param {string} profile @param {(key: string, options: object) => any} num
+     */
+    function sectionOf(s, profile, num) {
+      const out = { wall: num('wall', { required: true, positive: true }), flange: null, fillet: num('fillet', { positive: true }),
+        section: given(s.section) ? String(s.section).trim().slice(0, 60) || null : null };
+      const { wall, fillet } = out;
+      if (profile === 'circle_hollow') {
+        out.radius = num('radius', { required: true, positive: true });
+        if (wall >= out.radius) throw new Error(`shape.wall ${fmt(wall)} m must be less than the radius ${fmt(out.radius)} m`);
+        if (fillet !== null) throw new Error('a round tube has no fillet; leave shape.fillet null');
+        return out;
+      }
+      const x = num('x', { required: true, positive: true }); const y = num('y', { required: true, positive: true });
+      Object.assign(out, { x, y });
+      let room;
+      if (['i', 'u', 't'].includes(profile)) {
+        const flange = out.flange = num('flange', { required: true, positive: true });
+        const flanges = profile === 't' ? 1 : 2;
+        if (flanges * flange >= y) throw new Error(`shape.flange ${fmt(flange)} m is too thick for the depth y ${fmt(y)} m`);
+        if (wall >= x) throw new Error(`shape.wall (the web) ${fmt(wall)} m must be less than the width x ${fmt(x)} m`);
+        room = Math.min((x - wall) / (profile === 'u' ? 1 : 2), (y - flanges * flange) / 2);
+      } else if (profile === 'l') {
+        if (given(s.flange)) throw new Error('an L shape has one thickness, wall; leave shape.flange null');
+        if (wall >= Math.min(x, y)) throw new Error(`shape.wall ${fmt(wall)} m must be less than both legs, ${fmt(x)} and ${fmt(y)} m`);
+        room = Math.min(x, y) - wall;
+      } else {
+        if (given(s.flange)) throw new Error('a tube has one thickness, wall; leave shape.flange null');
+        if (2 * wall >= Math.min(x, y)) throw new Error(`shape.wall ${fmt(wall)} m leaves no hollow in ${fmt(x)} × ${fmt(y)} m`);
+        room = Math.min(x, y) / 2 - wall;
+      }
+      if (fillet !== null && fillet > room + 1e-9) throw new Error(`shape.fillet ${fmt(fillet)} m does not fit; at most ${fmt(Math.round(room * 1e6) / 1e6)} m`);
       return out;
     }
     /** create_element's stair, checked: the flight of a straight stair. @param {any} s */
@@ -984,7 +1023,7 @@
             ? t('ai.change.ramp', { length: fmt(op.ramp.length), rise: fmt(op.ramp.rise), width: fmt(op.ramp.width), slope: fmt(Math.round((op.ramp.length / op.ramp.rise) * 10) / 10), rotation: fmt(op.rotation) }) + (op.ramp.landing ? t('ai.change.stair.landing', { landing: fmt(op.ramp.landing) }) : '')
             : op.stair
             ? t('ai.change.stair', { risers: fmt(op.stair.risers), riser: fmt(op.stair.riser_height), tread: fmt(op.stair.tread_length), width: fmt(op.stair.width), rotation: fmt(op.rotation) }) + (op.stair.landing ? t('ai.change.stair.landing', { landing: fmt(op.stair.landing) }) : '')
-            : t('ai.change.shape.' + s.profile, { x: fmt(s.x), y: fmt(s.y), radius: fmt(s.radius), n: String((s.outline || []).length) }) + (s.along === 'x' ? t('ai.change.shape.along', { depth, rotation: fmt(op.rotation) }) : t('ai.change.shape.up', { depth }));
+            : (s.section ? s.section + ', ' : '') + t('ai.change.shape.' + s.profile, { x: fmt(s.x), y: fmt(s.y), radius: fmt(s.radius), n: String((s.outline || []).length), wall: fmt(s.wall), flange: fmt(s.flange) }) + (s.along === 'x' ? t('ai.change.shape.along', { depth, rotation: fmt(op.rotation) }) : t('ai.change.shape.up', { depth }));
           return t('ai.change.create_element', { ref: op.ref || '', cls: op.ifc_class, predefined: op.predefined_type ? ' ' + op.predefined_type : '', name: op.name ? ' ' + op.name : '',
             storey: op.storey || (op.part_of ? t('ai.change.storey.whole') : t('ai.change.storey.lowest')), at: op.at ? t('ai.change.at', { x: fmt(op.at[0]), y: fmt(op.at[1]) }) : '', body })
             + typedText(op) + (op.part_of ? t('ai.change.part_of', { whole: fmt(op.part_of) }) : '') + (op.host ? t('ai.change.host', { host: fmt(op.host) }) : '');

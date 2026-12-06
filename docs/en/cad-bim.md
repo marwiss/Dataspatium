@@ -992,7 +992,12 @@ as in the other tools. The body is an extruded profile: a rectangle, a circle or
 height above the storey (columns, footings, coverings, furniture) or lying in a direction (beams, members and railings). Columns, beams
 and members get their base quantities from the profile and the length: length, cross-section area, outer surface area, total surface
 area and volume; footings get their volume, their height and, when the profile is a rectangle, their length and width (the longer
-and the shorter side). The element
+and the shorter side). Steel or timber columns, beams and members can take IFC's own parameterized profiles instead of a rectangle:
+I and H sections (`i`), channels (`u`), tees (`t`), angles (`l`) and rectangular and round tubes (`rectangle_hollow`,
+`circle_hollow`), with the thickness of the web, leg or wall (`wall`), of the flanges (`flange`), the root radius (`fillet`) and
+the designation (`section`, such as HEA 200 or VKR 100x100x5) as the profile's name. The sizes are given as the standard tables
+give them; the app looks up no tables. The base quantities are computed from the profile's own area and perimeter, and a tube's
+outer surface is its outside. The element
 lies in the storey, or is a part of a whole (`part_of`), such as a railing of a stair, and then lies in the whole and on its storey but
 not directly in the storey. A covering can name what it covers (`host`): a building element or a space. In IFC4 and later it becomes
 a part of the element (IfcRelAggregates) or lies in the space; only in IFC2X3 does it get IfcRelCoversBldgElements or

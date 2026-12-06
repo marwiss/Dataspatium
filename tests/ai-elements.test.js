@@ -160,6 +160,14 @@
   };
   const flightQto = (volume) => ({ GrossVolume: volume, NetVolume: volume, method: 'BaseQuantities' });
   const RAMP = { length: 6, rise: 0.5, width: 1.5, thickness: null, landing: 1.5 };
+  /** A section of create_element's shape (catalogue 1.10.0): every field, null where not given. */
+  const section = (profile, patch) => Object.assign({ profile, x: null, y: null, radius: null, outline: null, wall: null, flange: null, fillet: null, section: null, depth: 3, along: null }, patch);
+  const HEA200 = section('i', { x: 0.2, y: 0.19, wall: 0.0065, flange: 0.01, fillet: 0.018, section: 'HEA 200' });
+  const IPE300 = section('i', { x: 0.15, y: 0.3, wall: 0.0071, flange: 0.0107, fillet: 0.015, section: 'IPE 300', depth: 6, along: 'x' });
+  const VKR = section('rectangle_hollow', { x: 0.1, y: 0.1, wall: 0.005, section: 'VKR 100x100x5', depth: 2.7 });
+  const KKR = section('circle_hollow', { radius: 0.0571, wall: 0.004, section: 'KKR 114.3x4' });
+  /** The area and the outline of an I section with root fillets, as IFC's IfcIShapeProfileDef draws it. */
+  const iFace = ({ x, y, wall, flange, fillet }) => [2 * x * flange + (y - 2 * flange) * wall + (4 - Math.PI) * fillet * fillet, 4 * x + 2 * y - 2 * wall + (2 * Math.PI - 8) * fillet];
   /** The volume of create_ramp's flight t thick: its outline in the walking line's vertical plane (ramp_solid) across the width. */
   const rampVolume = ({ length: l, rise: r, width }, t) => {
     const drop = t * Math.hypot(l, r) / l;
@@ -265,6 +273,41 @@
         const line = writeTools.describe(op);
         assert.ok(line.startsWith('new-1 IfcRamp Ramp') && !/\{\w+\}|ai\.change\./.test(line) && ['6', '0.5', '1:12', '1.5', '90°'].every((w) => line.includes(w))
           && line.includes(i18n.t('ai.change.stair.landing', { landing: '1.5' })), code + ': ' + line);
+      }
+    } finally { await i18n.loadLanguage(before); i18n.setLanguage(before, { persist: false }); }
+  });
+  test('ai elements: create_element takes IFC\'s parameterized profiles for columns and beams, checks their sizes as the core does and describes them (catalogue 1.10.0)', async (assert) => {
+    const tool = writeTools.TOOLS.find((x) => x.name === 'create_element');
+    assert.ok(['wall', 'flange', 'fillet', 'section'].every((k) => k in tool.parameters.properties.shape.properties), 'the tool\'s shape has the section\'s fields');
+    assert.ok(['HEA 200', 'rectangle_hollow', 'looks up no tables'].every((w) => tool.description.includes(w)), 'the tool tells the sections and that the sizes are given');
+    const cs = writeTools.create('elements-sections');
+    assert.ok(writeTools.call(cs, 'create_storeys_and_grid', STEPS[0][1]).ok);
+    assert.ok(writeTools.call(cs, 'create_element', element({ name: 'HEA', at: [1, 1], shape: HEA200 })).ok);
+    assert.deepEqual(cs.ops[1].shape, { profile: 'i', x: 0.2, y: 0.19, radius: null, outline: null, wall: 0.0065, flange: 0.01, fillet: 0.018, section: 'HEA 200', depth: 3, along: 'z' }, 'the I section as the wheel reads it');
+    assert.ok(writeTools.call(cs, 'create_element', element({ ifc_class: 'IfcColumn', at: [7, 1], shape: KKR })).ok && cs.ops[2].shape.radius === 0.0571 && cs.ops[2].shape.flange === null, 'a round tube');
+    assert.ok(writeTools.call(cs, 'create_element', element({ ifc_class: 'IfcMember', at: [2, 2], shape: section('l', { x: 0.08, y: 0.1, wall: 0.008 }) })).ok && cs.ops[3].shape.section === null, 'an angle without a designation');
+    assert.ok(writeTools.call(cs, 'create_element', element({ at: [3, 3], shape: rect(0.3, 0.3, 3) })).ok && !('wall' in cs.ops[4].shape), 'a rectangle carries no section fields, as before');
+    const refused = (shape, label) => { const res = writeTools.call(cs, 'create_element', element({ at: [0, 0], shape })); assert.ok(res.error, label + ': ' + JSON.stringify(res)); return String(res.error || ''); };
+    assert.ok(refused(section('hexagon', { x: 1, y: 1, wall: 0.1 }), 'another profile').includes('rectangle_hollow or circle_hollow'));
+    assert.ok(refused(Object.assign({}, HEA200, { wall: null }), 'no web').includes('shape.wall'));
+    assert.ok(refused(Object.assign({}, HEA200, { flange: null }), 'no flanges').includes('shape.flange'));
+    assert.ok(refused(Object.assign({}, HEA200, { y: 0.015 }), 'flanges deeper than the section').includes('too thick'));
+    assert.ok(refused(Object.assign({}, HEA200, { wall: 0.3 }), 'a web wider than the flanges').includes('less than the width'));
+    assert.ok(refused(Object.assign({}, HEA200, { fillet: 0.2 }), 'a fillet too large').includes('does not fit'));
+    assert.ok(refused(section('l', { x: 0.08, y: 0.1, wall: 0.008, flange: 0.01 }), 'an angle with flanges').includes('one thickness'));
+    assert.ok(refused(Object.assign({}, VKR, { wall: 0.05 }), 'a tube without a hollow').includes('no hollow'));
+    assert.ok(refused(Object.assign({}, KKR, { fillet: 0.001 }), 'a round tube with a fillet').includes('no fillet'));
+    assert.equal(cs.ops.length, 5, 'nothing refused was added');
+    const before = i18n.language();
+    try {
+      for (const code of ['sv', 'en']) {
+        assert.equal(await i18n.loadLanguage(code), true, code);
+        i18n.setLanguage(code, { persist: false });
+        const lines = cs.ops.slice(1, 4).map((op) => writeTools.describe(op));
+        for (const line of lines) assert.ok(!/\{\w+\}|ai\.change\./.test(line), code + ': every placeholder and key filled: ' + line);
+        assert.ok(lines[0].includes('HEA 200, ') && ['0.2', '0.19', '0.0065', '0.01'].every((w) => lines[0].includes(w)), code + ': ' + lines[0]);
+        assert.ok(lines[1].includes('KKR 114.3x4, ') && lines[1].includes('0.0571') && lines[1].includes('0.004'), code + ': ' + lines[1]);
+        assert.ok(lines[2].includes(i18n.t('ai.change.shape.l', { x: '0.08', y: '0.1', wall: '0.008' })), code + ': ' + lines[2]);
       }
     } finally { await i18n.loadLanguage(before); i18n.setLanguage(before, { persist: false }); }
   });
@@ -438,6 +481,43 @@
     assert.ok(landing && landing.class === 'IfcSlab' && landing.pt === 'LANDING' && landing.part_of === 'Ramp' && nearAll(landing.box, [1.25, 8, 6.3, 2.75, 9.5, 6.5]), 'the landing at the top, its top at the rise: ' + JSON.stringify(landing));
     assert.ok(near(flight.pset.Slope * flight.angle, Math.atan2(0.5, 6), 1e-6) && near(flight.pset.ClearWidth, 1500, 1e-6), 'the slope in the file\'s angle unit and the clear width in millimetres: ' + JSON.stringify(flight.pset));
     sameQto(assert, flight.qto.Qto_RampFlightBaseQuantities, flightQto(rampVolume(RAMP, 0.2)), 'the flight\'s volume');
+  });
+  test('ai elements: Python extrudes columns, beams and members from IFC\'s parameterized profiles in an IFC4 model in millimetres, named by their designation, with base quantities from the profiles\' own areas (core 1.14.0)', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
+    const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Profilprov');
+    created.push(meta.id);
+    await bridge.start();
+    await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
+    const cs = writeTools.create(meta.id);
+    const steps = [STEPS[0], ['create_element', element({ name: 'HEA', at: [1, 1], shape: HEA200 })],
+      ['create_element', element({ ifc_class: 'IfcBeam', name: 'IPE', at: [0, 4], z: 2.5, rotation: 90, shape: IPE300 })],
+      ['create_element', element({ ifc_class: 'IfcMember', name: 'VKR', at: [5, 5], shape: VKR })],
+      ['create_element', element({ name: 'KKR', at: [7, 1], shape: KKR })]];
+    for (const [name, args] of steps) { const out = writeTools.call(cs, name, args); if (!out.ok) throw new Error(name + ': ' + JSON.stringify(out)); }
+    const res = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
+    assert.equal(res.report.errors, 0, 'no errors: ' + JSON.stringify(res.report.findings));
+    assert.deepEqual(ownNotes(res.report.notes), [], 'nothing left out in IFC4');
+    const { elements: f } = await factsOf(res.bytes, ELEMENTS);
+    const { profiles: p } = await factsOf(res.bytes, [
+      'keys = ("OverallWidth", "OverallDepth", "WebThickness", "FlangeThickness", "FilletRadius", "XDim", "YDim", "WallThickness", "InnerFilletRadius", "Radius")',
+      'profiles = {}',
+      'for e in m.by_type("IfcElement"):',
+      '    if e.Representation and not e.is_a("IfcWall"):',
+      '        sa = items(e)[0].SweptArea',
+      '        profiles[e.Name] = dict({k: round(getattr(sa, k) * scale, 6) for k in keys if getattr(sa, k, None) is not None}, cls=sa.is_a(), name=sa.ProfileName)',
+      'print(json.dumps({"profiles": profiles}))']);
+    assert.deepEqual(p.HEA, { cls: 'IfcIShapeProfileDef', name: 'HEA 200', OverallWidth: 0.2, OverallDepth: 0.19, WebThickness: 0.0065, FlangeThickness: 0.01, FilletRadius: 0.018 }, 'the HEA 200 as IFC\'s I shape');
+    assert.ok(p.IPE.cls === 'IfcIShapeProfileDef' && p.IPE.name === 'IPE 300' && p.IPE.OverallDepth === 0.3, 'the IPE 300: ' + JSON.stringify(p.IPE));
+    assert.deepEqual(p.VKR, { cls: 'IfcRectangleHollowProfileDef', name: 'VKR 100x100x5', XDim: 0.1, YDim: 0.1, WallThickness: 0.005 }, 'the rectangular tube');
+    assert.deepEqual(p.KKR, { cls: 'IfcCircleHollowProfileDef', name: 'KKR 114.3x4', Radius: 0.0571, WallThickness: 0.004 }, 'the round tube');
+    assert.ok(nearAll(f.HEA.box, [0.9, 0.905, 6, 1.1, 1.095, 9]), 'the HEA 200 standing at (1, 1), its flanges along x: ' + JSON.stringify(f.HEA.box));
+    assert.ok(nearAll(f.IPE.box, [-0.075, 4, 8.35, 0.075, 10, 8.65]), 'the IPE 300 lying along +y, its web upright: ' + JSON.stringify(f.IPE.box));
+    const [area, perimeter] = iFace(HEA200);
+    assert.ok(near(area, 0.005383, 1e-6) && near(perimeter, 1.136, 1e-3), 'the HEA 200 as the tables give it, 53.8 cm² and 1.136 m²/m: ' + [area, perimeter]);
+    sameQto(assert, f.HEA.qto.Qto_ColumnBaseQuantities, profileQto(3, area, perimeter, 1000), 'the HEA 200\'s base quantities');
+    sameQto(assert, f.IPE.qto.Qto_BeamBaseQuantities, profileQto(6, ...iFace(IPE300), 1000), 'the IPE 300\'s base quantities');
+    sameQto(assert, f.VKR.qto.Qto_MemberBaseQuantities, profileQto(2.7, 0.01 - 0.09 * 0.09, 0.4, 1000), 'the tube\'s, its outer surface its outside');
+    sameQto(assert, f.KKR.qto.Qto_ColumnBaseQuantities, profileQto(3, Math.PI * (0.0571 ** 2 - 0.0531 ** 2), 2 * Math.PI * 0.0571, 1000), 'the round tube\'s');
   });
   test('ai elements: Python places typed doors and windows flush with the wall\'s left face, a LEFT door opening toward it with its hinges toward the wall\'s start, turns one around with side right, and takes a type by its GlobalId', async (assert) => {
     if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;

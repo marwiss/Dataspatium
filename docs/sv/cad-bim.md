@@ -960,7 +960,12 @@ modellens schema som i de andra
 verktygen. Kroppen är en extruderad profil: en rektangel, en cirkel eller en kontur i våningens plan, stående uppåt från en höjd över
 våningen (pelare, grundläggning, beklädnader, möbler) eller liggande i en riktning (balkar, stänger och räcken). Pelare, balkar och
 stänger får sina basmängder ur profilen och längden: längd, tvärsnittsarea, mantelyta, hela ytan och volym; fundament får sin
-volym, sin höjd och, när profilen är en rektangel, sin längd och bredd (den längre och den kortare sidan). Elementet ligger i
+volym, sin höjd och, när profilen är en rektangel, sin längd och bredd (den längre och den kortare sidan). Pelare, balkar och
+stänger av stål eller trä kan få IFC:s egna parametriska profiler i stället för en rektangel: I- och H-profiler (`i`), U-profiler
+(`u`), T-profiler (`t`), vinkelprofiler (`l`) och rektangulära och runda rör (`rectangle_hollow`, `circle_hollow`), med livets,
+benets eller godsets tjocklek (`wall`), flänsarnas (`flange`), radien vid roten (`fillet`) och beteckningen (`section`, till
+exempel HEA 200 eller VKR 100x100x5) som profilens namn. Måtten ges som standardtabellerna anger dem; appen slår inte upp
+tabeller. Basmängderna räknas ur profilens egen area och omkrets, och ett rörs mantelyta är dess utsida. Elementet ligger i
 våningen eller är en del av en helhet (`part_of`), till exempel ett räcke i en trappa, och ligger då i helheten och på dess våning men
 inte direkt i våningen. En beklädnad kan ange vad den täcker (`host`): en byggdel eller ett rum. I IFC4 och senare blir den en del av
 byggdelen (IfcRelAggregates) eller ligger i rummet; bara i IFC2X3 får den IfcRelCoversBldgElements eller IfcRelCoversSpaces. En rak
