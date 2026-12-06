@@ -747,7 +747,10 @@
       // The signatures of the verifications sent here, checked against the server's published keys (KPL-6).
       const kpl = D.require('api/families/kpl');
       const signed = rows.flatMap((p) => p.verifications).filter((v) => v.server && v.server.projectId === projectId && v.server.connectorId === connector.id && v.server.guid && v.server.topicGuid);
-      if (!byJws && signed.length && (await kpl.extension(connector))) {
+      // /kpl/1.0's own signatures only on a server without a JWK set (before Dataregium 0.6.0): after Dataregium 0.6.0 those paths are gone (SA-370),
+      // so a JWK set that could not be read now is not a reason to ask them.
+      const oldServer = !byJws && !((await opencde.containersOf(connector).catch(() => null)) || {}).jwksUrl;
+      if (oldServer && signed.length && (await kpl.extension(connector))) {
         const keyList = await kpl.keys(connector);
         for (const v of signed) {
           const sig = v.server.signature || (await kpl.signature(connector, projectId, v.server.topicGuid, v.server.guid));
