@@ -1518,7 +1518,9 @@
       var guidOf = function (k) { return k >= 0 ? args(k)[0] : null; };
       var p = args(mine(plan));
       declares.of(plan).forEach(function (r) { shared(r, refs(r.a[5])); });
-      var out = { guid: p[0], name: p[2] || '', start: date(p[11]), finish: date(p[12]), sets: setsOf(plan), permit: null, organisation: [], tasks: [] };
+      var out = { guid: p[0], name: p[2] || '', start: date(p[11]), finish: date(p[12]), sets: setsOf(plan), permit: null, approvals: [], organisation: [], tasks: [] };
+      // The plan's own approvals: the committee's adoption (KPL-18).
+      approvals.of(plan).forEach(function (r) { if (typeAt(r.to) === 'IFCAPPROVAL') { shared(r, refs(r.a[4])); out.approvals.push(approvalOf(r.to)); } });
       control.of(plan).forEach(function (c) { if (!out.permit && typeAt(c.to) === 'IFCPERMIT') { shared(c, refs(c.a[4])); mine(c.to); var pa = args(c.to); out.permit = { identification: pa[5] || '', name: pa[2] || '', description: pa[3] || '' }; } });
       actors.of(plan).forEach(function (r) { var x = actorOf(r.to); if (x) { shared(r, refs(r.a[4])); out.organisation.push({ actor: x, role: roleOf(r.a[7]) }); } });
       var schedules = [];

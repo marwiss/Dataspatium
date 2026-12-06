@@ -728,6 +728,7 @@ and the control points as issues through the BCF API.
 |---|---|
 | The control plan | IfcWorkPlan (PLANNED, ObjectType ControlPlan) with an IfcWorkSchedule, declared to the IfcProject; the project's start and end as StartTime and FinishTime |
 | The permit: case number and action | IfcPermit (BUILDING) that controls the control plan; the case number as Identification, the action as Name |
+| The adoption: the day, the decision and the building committee (the fields *Adopted*, *Decision* and *Building committee* under Project and organisation) | IfcApproval on IfcWorkPlan (IfcRelAssociatesApproval) with the decision as Identifier, the day as TimeOfApproval, Status Approved and the committee as an IfcOrganization in GivingApproval |
 | The organisation | One IfcActor per person, assigned to the control plan (IfcRelAssignsToActor) with the role as IfcActorRole: the client CLIENT, the contractor CONTRACTOR, the others USERDEFINED (the controlling official ControllingOfficial). The person is an IfcPerson with the initials as Identification and telephone and e-mail as IfcTelecomAddress; the company an IfcOrganization |
 | A control point | IfcTask: INSPECTION, or TESTING when it is checked by test or pressure test; the title as Name, the requirement as Description, the requirement's text as LongDescription, the point's number, status and method, the due date as ScheduleFinish |
 | A site visit and a notice | An IfcTask that is a milestone; the visit is ATTENDANCE |

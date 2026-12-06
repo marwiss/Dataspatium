@@ -703,6 +703,7 @@ API behövs: kontrollplanen går som IFC genom OpenCDE:s Documents API, och kont
 |---|---|
 | Kontrollplanen | IfcWorkPlan (PLANNED, ObjectType ControlPlan) med en IfcWorkSchedule, deklarerad i IfcProject; projektets start och slut som StartTime och FinishTime |
 | Lovet: diarienummer och åtgärd | IfcPermit (BUILDING) som styr kontrollplanen; diarienumret som Identification, åtgärden som Name |
+| Fastställandet: dagen, beslutet och byggnadsnämnden (fälten *Fastställd*, *Beslut* och *Byggnadsnämnd* under Projekt och organisation) | IfcApproval på IfcWorkPlan (IfcRelAssociatesApproval) med beslutet som Identifier, dagen som TimeOfApproval, Status Approved och nämnden som IfcOrganization i GivingApproval |
 | Organisationen | En IfcActor per person, tilldelad kontrollplanen (IfcRelAssignsToActor) med rollen som IfcActorRole: byggherren CLIENT, entreprenören CONTRACTOR, de andra USERDEFINED (kontrollansvarig ControllingOfficial). Personen är IfcPerson med initialerna som Identification och telefon och e-post som IfcTelecomAddress; företaget IfcOrganization |
 | En kontrollpunkt | IfcTask: INSPECTION, eller TESTING när den görs med provning eller provtryckning; titeln som Name, kravet som Description, kravets paragraftext som LongDescription, punktens nummer, status och metod, sista dag som ScheduleFinish |
 | Ett arbetsplatsbesök och en anmälan | En IfcTask som är en milstolpe; besöket är ATTENDANCE |

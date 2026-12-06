@@ -134,6 +134,14 @@
         const permit = add(`IFCPERMIT(${gid(own + ':permit')},$,${opt(project.action)},$,$,${opt(project.caseNumber)},.BUILDING.,$,$)`);
         add(`IFCRELASSIGNSTOCONTROL(${gid(own + ':permit:control')},$,$,$,(#${plan}),$,#${permit})`);
       }
+      // The committee's adoption of the plan (in the start notice, PBL 10 kap. 23-24 §§) as an IfcApproval on the plan: the decision's
+      // number (else the case number), the day and the committee as the giver (KPL-18).
+      const adopted = dateTime(project.adopted);
+      if (adopted) {
+        const committee = String(project.committee || '').trim() ? add(`IFCORGANIZATION($,${str(project.committee)},$,$,$)`) : 0;
+        const approval = add(`IFCAPPROVAL(${opt(project.decision || project.caseNumber, 255)},${str(t('controlplan.ifc.adopted'))},$,'${adopted}','Approved',$,$,$,${committee ? '#' + committee : '$'})`);
+        add(`IFCRELASSOCIATESAPPROVAL(${gid(own + ':adopted')},$,$,$,(#${plan}),#${approval})`);
+      }
       const risk = info.risk || {};
       const assessed = Object.values(risk).map((r) => (r && r.at) || '').filter(day).sort();
       pset(own + ':risk', PSET.risk, plan, controlPlan.PROPERTIES.flatMap((n) => (risk[n] ? [prop(`Critical${n}`, 'IFCBOOLEAN', risk[n].critical ? '.T.' : '.F.'), text(`Reason${n}`, risk[n].reason)] : []))
@@ -303,7 +311,9 @@
       const sets = facts.sets || {};
       const planSet = sets[PSET.plan] || {};
       const permit = facts.permit || {};
-      const project = { property: planSet.Property || '', caseNumber: permit.identification || '', action: permit.name || '', applied: planSet.Applied || '', start: facts.start || '', end: facts.finish || '' };
+      const adoption = (facts.approvals || []).find((a) => a.status === 'Approved' && /^\d{4}-\d{2}-\d{2}/.test(a.time || ''));
+      const project = { property: planSet.Property || '', caseNumber: permit.identification || '', action: permit.name || '', applied: planSet.Applied || '', start: facts.start || '', end: facts.finish || '',
+        adopted: adoption ? adoption.time.slice(0, 10) : '', decision: adoption ? adoption.identifier || '' : '', committee: adoption && adoption.giver ? adoption.giver.organization || '' : '' };
       const organisation = (facts.organisation || []).map((o) => {
         const party = o.actor.party || {}; const person = party.person || { identification: '', family: '', given: '', phones: [], emails: [] };
         const own = o.actor.sets[PSET.actor] || {};

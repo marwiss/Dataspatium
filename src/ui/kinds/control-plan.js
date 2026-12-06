@@ -385,7 +385,7 @@
       const editFacts = () => work('facts', async () => {
         const facts = s.facts || await plan.info(ds.id);
         const pr = facts.project;
-        const fields = { property: input('property', pr.property), caseNumber: input('caseNumber', pr.caseNumber), action: input('action.project', pr.action), applied: input('applied', pr.applied, { type: 'date', help: t('controlplan.field.applied.help') }), start: input('start', pr.start, { type: 'date' }), end: input('end', pr.end, { type: 'date' }) };
+        const fields = { adopted: input('adopted', pr.adopted, { type: 'date', help: t('controlplan.field.adopted.help') }), decision: input('decision', pr.decision), committee: input('committee', pr.committee), property: input('property', pr.property), caseNumber: input('caseNumber', pr.caseNumber), action: input('action.project', pr.action), applied: input('applied', pr.applied, { type: 'date', help: t('controlplan.field.applied.help') }), start: input('start', pr.start, { type: 'date' }), end: input('end', pr.end, { type: 'date' }) };
         const people = facts.organisation.map((x) => Object.assign({}, x));
         const peopleEl = h('div', { class: 'dm-stack-sm', 'data-control-people': '' });
         const drawPeople = () => {
@@ -401,10 +401,11 @@
           }), ui.button({ label: t('controlplan.person.add'), icon: 'plus', size: 'sm', variant: 'ghost', 'data-control-person-add': '', onClick: () => { people.push({ role: '', name: '', initials: '', company: '', certificate: '', designed: '' }); drawPeople(); } }));
         };
         drawPeople();
-        const ok = await ask(ctx, t('controlplan.facts'), t('controlplan.facts.help'), [fields.property, h('div', { class: 'dm-row-wrap' }, fields.caseNumber, fields.action), h('div', { class: 'dm-row-wrap' }, fields.applied, fields.start, fields.end), h('h4', { text: t('controlplan.organisation') }), peopleEl,
+        const ok = await ask(ctx, t('controlplan.facts'), t('controlplan.facts.help'), [fields.property, h('div', { class: 'dm-row-wrap' }, fields.caseNumber, fields.action), h('div', { class: 'dm-row-wrap' }, fields.applied, fields.start, fields.end), h('div', { class: 'dm-row-wrap', 'data-control-adopted': '' }, fields.adopted, fields.decision, fields.committee), h('h4', { text: t('controlplan.organisation') }), peopleEl,
           h('p', { class: 'dm-help dm-small', 'data-control-certs': '' }, t('controlplan.cert.lookup') + ' ', ...CERT_REGISTERS.flatMap((r, i) => [i ? ', ' : '', h('a', { href: r.url, target: '_blank', rel: 'noopener noreferrer', 'data-control-cert': r.key, text: t('controlplan.cert.' + r.key) })]), '.')], t('common.save'));
         if (ok !== true) return;
-        await plan.setInfo(ds.id, { project: { property: fields.property.value, caseNumber: fields.caseNumber.value, action: fields.action.value, applied: fields.applied.value, start: fields.start.value, end: fields.end.value }, organisation: people });
+        await plan.setInfo(ds.id, { project: { property: fields.property.value, caseNumber: fields.caseNumber.value, action: fields.action.value, applied: fields.applied.value, start: fields.start.value, end: fields.end.value,
+          adopted: fields.adopted.value, decision: fields.decision.value, committee: fields.committee.value }, organisation: people });
         s.done = t('controlplan.facts.saved');
       });
       /**

@@ -1082,12 +1082,18 @@
     const where = 'https://cde.example.se/bcf/3.0/projects/p1/documents/d1';
     await plan.setFileLocation(m.id, file.guid, where);
     const sum = '039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81';
+    // The committee's adoption (KPL-18): an IfcApproval on the plan, read back into the other model's facts.
+    await plan.setInfo(m.id, { project: { property: 'Exempel 1:1', caseNumber: 'BN 2026-000123', adopted: '2026-10-01', decision: 'BN 2026-000123:7', committee: 'Byggnadsnämnden i Exempelkommun' } });
     const text = new TextDecoder('latin1').decode(new Uint8Array(await (await cp.toIfc(m.id)).arrayBuffer()));
     assert.ok(text.includes(`=IFCDOCUMENTREFERENCE('${where}','${file.guid}',$,'SHA-256 ${sum}',`), 'the address and the SHA-256 in the model');
     // Read into another model: the attachment is known by its address, not here yet, and goes on in that model's export.
     const other = await make('Bilagor in');
     const r = await cp.fromIfc(other.id, new TextEncoder().encode(text));
     assert.equal(r.missingFiles, 1);
+    assert.ok(/=IFCAPPROVAL\('BN 2026-000123:7',[^;]*'2026-10-01T00:00:00','Approved',\$,\$,\$,#\d+\);/.test(text), 'the adoption as an approval');
+    assert.equal((text.match(/=IFCRELASSOCIATESAPPROVAL\(/g) || []).length, 2, 'the adoption on the plan and the verification on its task');
+    const pr = (await plan.info(other.id)).project;
+    assert.deepEqual([pr.adopted, pr.decision, pr.committee, pr.caseNumber], ['2026-10-01', 'BN 2026-000123:7', 'Byggnadsnämnden i Exempelkommun', 'BN 2026-000123']);
     const v = (await plan.list(other.id))[0].verifications[0];
     assert.deepEqual([v.files.length, v.remote.length, v.remote[0].location, v.remote[0].sha256, v.remote[0].name], [0, 1, where, sum, 'matning.pdf']);
     const again = new TextDecoder('latin1').decode(new Uint8Array(await (await cp.toIfc(other.id)).arrayBuffer()));

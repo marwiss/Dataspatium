@@ -294,7 +294,7 @@
       const handle = await open(id);
       const r = await handle.engine.exec(`select key, value from ${INFO}`);
       const map = new Map((r[0] ? r[0].values : []).map((row) => [String(row[0]), json(row[1])]));
-      const project = Object.assign({ property: '', caseNumber: '', action: '', applied: '', start: '', end: '' }, map.get('project') || {});
+      const project = Object.assign({ property: '', caseNumber: '', action: '', applied: '', start: '', end: '', adopted: '', decision: '', committee: '' }, map.get('project') || {});
       const organisation = (map.get('organisation') || []).filter((p) => p && typeof p === 'object');
       const risk = map.get('risk') && typeof map.get('risk') === 'object' ? map.get('risk') : {};
       return { project, organisation, risk };
@@ -307,8 +307,9 @@
       const handle = await open(id);
       if (input.project) {
         const p = input.project;
-        const project = { property: clip(p.property, 255), caseNumber: clip(p.caseNumber, 120), action: clip(p.action, 255), applied: clip(p.applied, 10), start: clip(p.start, 10), end: clip(p.end, 10) };
-        if (![project.applied, project.start, project.end].every(dateOk)) throw new Error(tt('controlplan.err.due'));
+        const project = { property: clip(p.property, 255), caseNumber: clip(p.caseNumber, 120), action: clip(p.action, 255), applied: clip(p.applied, 10), start: clip(p.start, 10), end: clip(p.end, 10),
+          adopted: clip(p.adopted, 10), decision: clip(p.decision, 120), committee: clip(p.committee, 255) };
+        if (![project.applied, project.start, project.end, project.adopted].every(dateOk)) throw new Error(tt('controlplan.err.due'));
         await handle.engine.run(`insert or replace into ${INFO} (key, value) values ('project', ?)`, [JSON.stringify(project)]);
       }
       if (input.organisation) {
@@ -394,7 +395,7 @@
       if (info) {
         const p = info.project || {};
         const patch = {};
-        if (['property', 'caseNumber', 'action', 'applied', 'start', 'end'].some((k) => String(p[k] || '').trim())) patch.project = p;
+        if (['property', 'caseNumber', 'action', 'applied', 'start', 'end', 'adopted', 'decision', 'committee'].some((k) => String(p[k] || '').trim())) patch.project = p;
         if ((info.organisation || []).length) patch.organisation = info.organisation;
         if (Object.keys(patch).length) await setInfo(id, patch);
         if (info.risk && Object.keys(info.risk).length) {
