@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.16.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.17.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -30,6 +30,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`set_responsible_party`](#setresponsibleparty) | Anger organisationen som svarar för modellen, med dess roll. | ändrar projektet | – |
 | [`set_document`](#setdocument) | Hänvisar element till ett dokument utanför modellen, som detaljplanen platsen ligger i. | ändrar | – |
 | [`set_group`](#setgroup) | Samlar rum i en zon, som en lägenhet eller en brandcell, eller element i ett system, som ett värmesystem. | ändrar | – |
+| [`set_approval`](#setapproval) | Godkänner eller släpper objekt under ett namn, som ett kontrollområde frisläppt för produktion, med status, nivå och dag. | ändrar | – |
 | [`append_type`](#appendtype) | Hämtar en typ ur ett bibliotek till modellen, med dess ursprung. | skapar | en |
 | [`update_type`](#updatetype) | Uppdaterar en typ i modellen från biblioteket den kom ifrån. | ändrar | – |
 | [`change_type`](#changetype) | Ger element en annan typ av deras klass. | ändrar | – |
@@ -197,6 +198,14 @@ Gränser: `max_ids` 500, `document_text_length` 255 tecken, `location_length` 20
 Samlar rum i en zon, som en lägenhet eller en brandcell, eller element i ett system, som ett värmesystem.
 
 Argument: `kind` (text), `name` (text), `ids` (lista med heltal | text), `predefined_type` (text | null), `long_name` (text | null), `remove` (sant eller falskt | null).
+
+Gränser: `max_ids` 500, `text_length` 200 tecken.
+
+## set_approval
+
+Godkänner eller släpper objekt under ett namn, som ett kontrollområde frisläppt för produktion, med status, nivå och dag.
+
+Argument: `name` (text), `identifier` (text | null), `status` (text | null), `level` (text | null), `description` (text | null), `date` (text | null), `ids` (lista med heltal | text), `remove` (sant eller falskt | null).
 
 Gränser: `max_ids` 500, `text_length` 200 tecken.
 

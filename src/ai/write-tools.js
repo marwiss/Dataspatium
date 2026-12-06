@@ -997,6 +997,17 @@
           if (a.remove === true) op.remove = true;
           return op;
         }
+        case 'set_approval': {  // an approval of objects, such as a control area released for construction (core 1.21.0); no person
+          const approvalName = given(a.name) ? String(a.name).trim().slice(0, TEXT) : '';
+          if (!approvalName) throw new Error('name is required: the approval\'s name, such as Release of control area B2');
+          const opt = (key) => given(a[key]) ? String(a[key]).trim().slice(0, TEXT) || null : null;
+          const date = opt('date');
+          if (date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('date must be YYYY-MM-DD, or null');
+          if (a.remove !== undefined && a.remove !== null && typeof a.remove !== 'boolean') throw new Error('remove must be true, false or null');
+          const op = { tool: name, name: approvalName, identifier: opt('identifier'), status: opt('status'), level: opt('level'), description: opt('description'), date, ids: idList(cs, a.ids) };
+          if (a.remove === true) op.remove = true;
+          return op;
+        }
         // Types from libraries (core 1.10.0, fas 4): a library is named by its dataset's id, which the app opens for the wheel.
         case 'append_type': return { tool: name, library: libraryOf(a), type: text(a, 'type', { required: true }).trim() };
         case 'update_type': return { tool: name, id: idOrRef(cs, a.id, 'id'), library: libraryOf(a) };
@@ -1184,6 +1195,8 @@
         case 'set_document': return t(op.remove ? 'ai.change.set_document.remove' : 'ai.change.set_document', { ids: idsText(op.ids), doc: op.identification || op.name || op.location });
         case 'set_group': return op.remove ? t(`ai.change.set_group.${op.kind}.remove`, { ids: idsText(op.ids), name: op.name })
           : t(`ai.change.set_group.${op.kind}`, { ids: idsText(op.ids), name: op.name }) + (op.predefined_type ? ` (${op.predefined_type})` : '') + (op.long_name ? `, ${op.long_name}` : '');
+        case 'set_approval': return op.remove ? t('ai.change.set_approval.remove', { ids: idsText(op.ids), name: op.name })
+          : t('ai.change.set_approval', { ids: idsText(op.ids), name: op.name }) + [op.status, op.level, op.date].filter(Boolean).map((x) => `, ${x}`).join('');
         case 'append_type': return t('ai.change.append_type', { type: op.type, library: libraryName(op.library) });
         case 'update_type': return t('ai.change.update_type', { id: fmt(op.id), library: libraryName(op.library) });
         case 'change_type': return t('ai.change.change_type', { ids: idsText(op.ids), type: fmt(op.type) });

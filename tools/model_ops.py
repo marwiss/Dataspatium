@@ -50,6 +50,7 @@ SV = {
     "set_responsible_party": "Anger organisationen som svarar för modellen, med dess roll.",
     "set_document": "Hänvisar element till ett dokument utanför modellen, som detaljplanen platsen ligger i.",
     "set_group": "Samlar rum i en zon, som en lägenhet eller en brandcell, eller element i ett system, som ett värmesystem.",
+    "set_approval": "Godkänner eller släpper objekt under ett namn, som ett kontrollområde frisläppt för produktion, med status, nivå och dag.",
     "append_type": "Hämtar en typ ur ett bibliotek till modellen, med dess ursprung.",
     "update_type": "Uppdaterar en typ i modellen från biblioteket den kom ifrån.",
     "change_type": "Ger element en annan typ av deras klass.",

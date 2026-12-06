@@ -169,6 +169,47 @@
     return 'ok';
   }, 900000);
 
+  test('ai spaces: set_approval (core 1.21.0) approves objects under a name with a status, level and date, takes them out again, and refuses a missing name, a date of another form and a remove that is no boolean', async (assert) => {
+    const { cs } = box('approval-test');
+    const on = writeTools.call(cs, 'set_approval', { name: ' Frisläppning KO B2 ', identifier: 'KO-B2', status: 'Frisläppt', level: 'MMI 400', description: null, date: '2026-12-07', ids: ['new-1', 'new-7'], remove: null });
+    assert.ok(on.ok && !on.ref, JSON.stringify(on));
+    assert.deepEqual(writeTools.toWheel(cs).pop(), { tool: 'set_approval', name: 'Frisläppning KO B2', identifier: 'KO-B2', status: 'Frisläppt', level: 'MMI 400', description: null, date: '2026-12-07', ids: ['new-1', 'new-7'] });
+    assert.equal(on.description, t('ai.change.set_approval', { ids: 'new-1, new-7', name: 'Frisläppning KO B2' }) + ', Frisläppt, MMI 400, 2026-12-07');
+    const off = writeTools.call(cs, 'set_approval', { name: 'Frisläppning KO B2', identifier: 'KO-B2', ids: ['new-1'], remove: true });
+    assert.equal(writeTools.toWheel(cs).pop().remove, true);
+    assert.equal(off.description, t('ai.change.set_approval.remove', { ids: 'new-1', name: 'Frisläppning KO B2' }));
+    const steps = cs.ops.length;
+    for (const [args, words] of [[{ name: ' ', ids: ['new-1'] }, 'name is required'], [{ name: 'X', ids: ['new-1'], date: '7 dec 2026' }, 'YYYY-MM-DD'],
+      [{ name: 'X', ids: [] }, 'ids must be a list'], [{ name: 'X', ids: ['new-1'], remove: 'yes' }, 'remove must be true']]) {
+      const out = writeTools.call(cs, 'set_approval', args);
+      assert.ok(out.error && out.error.includes(words), words + ': ' + JSON.stringify(out));
+    }
+    assert.equal(cs.ops.length, steps, 'nothing refused was added');
+    return 'ok';
+  });
+
+  test('ai spaces: Python approves walls and rooms as an IfcApproval with its status, level and time by an IfcRelAssociatesApproval, and names no person (core 1.21.0)', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them, about 13 MB more for IfcOpenShell)';
+    const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Godkännandeprov');
+    created.push(meta.id);
+    await bridge.start();
+    await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
+    const { cs } = box(meta.id);
+    const out = writeTools.call(cs, 'set_approval', { name: 'Frisläppning KO B2', identifier: 'KO-B2', status: 'Released', level: 'MMI 400', description: null, date: '2026-12-07', ids: ['new-1', 'new-2', 'new-7'] });
+    if (!out.ok) throw new Error(JSON.stringify(out));
+    const preview = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
+    assert.equal(preview.report.errors, 0, 'no schema errors: ' + JSON.stringify(preview.report.findings));
+    const lines = new TextDecoder().decode(preview.bytes).split('\n');
+    const approval = lines.find((x) => x.includes('=IFCAPPROVAL('));
+    assert.ok(approval && approval.includes("'KO-B2'") && approval.includes("'Released'") && approval.includes("'MMI 400'") && approval.includes("'2026-12-07T00:00:00'"), 'the approval: ' + approval);
+    const id = approval.split('=')[0];
+    const rel = lines.find((x) => x.includes('=IFCRELASSOCIATESAPPROVAL(') && x.trim().endsWith(',' + id + ');'));
+    assert.ok(rel, 'the relation to the approval');
+    assert.equal((rel.match(/\(([^()]*)\),#\d+\);$/) || [null, ''])[1].split(',').filter(Boolean).length, 3, 'two walls and a room: ' + rel);
+    assert.ok(!lines.some((x) => x.includes('=IFCRELASSOCIATESAPPROVAL(') && x !== rel), 'one relation');
+    return 'ok';
+  }, 900000);
+
   test('ai spaces: Python makes the rooms of a 12 × 8 m box with an inner wall and a door into Kök and Vardagsrum, with boundaries to the walls and the door', async (assert) => {
     if (!wantReal() && !(await catalog.cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them, about 13 MB more for IfcOpenShell)';
     const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Rumsprov');

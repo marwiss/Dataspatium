@@ -971,7 +971,11 @@ flat, a fire compartment or a tenancy, or elements in a system: with `predefined
 a distribution system (IfcDistributionSystem) of pipes, ducts, terminals and the like, with LOADBEARING, OUTERSHELL or FENESTRATION a
 building system (IfcBuildingSystem), and without a type an IfcSystem. The members are assigned by IfcRelAssignsToGroup, and a system
 serves the building they stand in (IfcRelServicesBuildings). The same name again adds members, and `remove` takes them out; a zone or
-system without members is removed. The tools change nothing: they fill a change set that the panel lists step by step (lengths in metres; new elements get the
+system without members is removed. The tool `set_approval` approves or releases objects under a name, for instance the walls and
+rooms of a control area released for construction: an approval (IfcApproval) with an identifier, a status (such as Released), a level
+(such as a maturity level, MMI 400) and a day, related to the objects by IfcRelAssociatesApproval. The same identifier, or without one
+the same name, again changes the approval and adds objects, and `remove` takes them out. No person is written in the model: who
+approved is in the server's journal and signature. The tools change nothing: they fill a change set that the panel lists step by step (lengths in metres; new elements get the
 refs new-1, new-2 … until the file has given them ids).
 
 The tool `define_type` makes a wall, slab or roof type (IfcWallType, IfcSlabType, or IfcSlabType ROOF for the roof slabs) with its

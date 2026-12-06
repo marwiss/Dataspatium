@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.16.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.17.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -30,6 +30,7 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`set_responsible_party`](#setresponsibleparty) | Name the organisation that answers for the model, with its role. | changes the project | – |
 | [`set_document`](#setdocument) | Refer elements to a document outside the model, such as the detailed plan a site lies in. | changes | – |
 | [`set_group`](#setgroup) | Group spaces into a zone, such as a flat or a fire compartment, or elements into a system, such as a heating system. | changes | – |
+| [`set_approval`](#setapproval) | Approve or release objects under a name, such as a control area released for construction, with a status, level and date. | changes | – |
 | [`append_type`](#appendtype) | Take a type from a library into the model, with its origin. | creates | one |
 | [`update_type`](#updatetype) | Update a type in the model from the library it came from. | changes | – |
 | [`change_type`](#changetype) | Give occurrences another type of their class. | changes | – |
@@ -237,6 +238,16 @@ Group spaces into a zone, such as a flat or a fire compartment, or elements into
 Group elements (ids or refs) under a name: kind zone makes an IfcZone of spaces (IfcSpace, also spatial zones and other zones), such as a flat, a fire compartment or a tenancy; kind system makes a system of elements. predefined_type is the system's type in IFC's words when the brief gives it: a value of IfcDistributionSystemEnum (such as HEATING, VENTILATION, DOMESTICCOLDWATER, DRAINAGE, ELECTRICAL, LIGHTING, FIREPROTECTION) makes an IfcDistributionSystem of distribution elements (ducts, pipes, cables, terminals and the like), a value of IfcBuildingSystemEnum (such as LOADBEARING, OUTERSHELL, FENESTRATION, SHADING) an IfcBuildingSystem of elements; null makes an IfcSystem, and a zone takes null. long_name is the group's long name (LongName; IfcSystem and IFC2X3's zones have none, which a note says), or null. Written in IFC as an IfcRelAssignsToGroup, and for a system an IfcRelServicesBuildings to the buildings its members stand in. The model's zone or system of the same name is changed in place, so a second call adds members and changes the long name or type given. With remove true the members given leave the group, and a group without members is removed with its relations.
 
 Arguments: `kind` (text), `name` (text), `ids` (list of whole number | text), `predefined_type` (text | null), `long_name` (text | null), `remove` (true or false | null).
+
+Limits: `max_ids` 500, `text_length` 200 characters.
+
+## set_approval
+
+Approve or release objects under a name, such as a control area released for construction, with a status, level and date.
+
+Relate objects (ids or refs: elements, spaces, zones, storeys) to an approval (IfcApproval) by an IfcRelAssociatesApproval: name is the approval's name, such as Release of control area B2; identifier its identifier, such as a number in the project's register, or null; status its status in the project's words, such as Released, Approved or Not approved, or null; level its level, such as a maturity level (MMI 400) or the purpose it is approved for, or null; description a longer text, or null; date the day of the approval as YYYY-MM-DD, or null. IFC2X3 needs a date, and takes the name as the identifier when none is given. The model's approval of the identifier, or without one of the name, is changed in place, so a second call adds objects and changes the status, level, description or date given. With remove true the objects given leave the approval, and an approval that approves nothing is removed with its relations. No person is written: who approved is the server's journal and signature. A control area is best a zone (set_group) whose GlobalId the approval names.
+
+Arguments: `name` (text), `identifier` (text | null), `status` (text | null), `level` (text | null), `description` (text | null), `date` (text | null), `ids` (list of whole number | text), `remove` (true or false | null).
 
 Limits: `max_ids` 500, `text_length` 200 characters.
 

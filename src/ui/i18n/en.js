@@ -9419,6 +9419,8 @@
     'ai.change.set_group.zone.remove': 'Take {ids} out of the zone {name}',
     'ai.change.set_group.system': 'Group {ids} in the system {name}',
     'ai.change.set_group.system.remove': 'Take {ids} out of the system {name}',
+    'ai.change.set_approval': 'Approve {ids} in {name}',
+    'ai.change.set_approval.remove': 'Take {ids} out of the approval {name}',
     'ai.change.classification.materials': 'the materials {names}',
     'ai.change.classification.materials.one': 'the material {names}',
     'ai.change.assign': 'Assign {ids}{storey}{material}',

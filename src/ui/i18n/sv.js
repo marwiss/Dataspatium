@@ -9441,6 +9441,8 @@
     'ai.change.set_group.zone.remove': 'Ta ut {ids} ur zonen {name}',
     'ai.change.set_group.system': 'Samla {ids} i systemet {name}',
     'ai.change.set_group.system.remove': 'Ta ut {ids} ur systemet {name}',
+    'ai.change.set_approval': 'Godkänn {ids} i {name}',
+    'ai.change.set_approval.remove': 'Ta ut {ids} ur godkännandet {name}',
     'ai.change.classification.materials': 'materialen {names}',
     'ai.change.classification.materials.one': 'materialet {names}',
     'ai.change.assign': 'Tilldela {ids}{storey}{material}',

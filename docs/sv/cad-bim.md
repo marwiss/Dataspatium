@@ -940,7 +940,11 @@ som en lägenhet, en brandcell eller en hyresenhet, eller element i ett system: 
 DRAINAGE blir det ett installationssystem (IfcDistributionSystem) av rör, kanaler, don och liknande, med LOADBEARING, OUTERSHELL eller
 FENESTRATION ett byggnadssystem (IfcBuildingSystem), och utan typ ett IfcSystem. Medlemmarna knyts med IfcRelAssignsToGroup, och ett
 system betjänar byggnaden de står i (IfcRelServicesBuildings). Samma namn igen lägger till medlemmar, och med `remove` tas de ut; en
-zon eller ett system utan medlemmar tas bort. Verktygen ändrar ingenting: de fyller ett ändringsset som panelen listar steg för steg (mått i meter; nya element
+zon eller ett system utan medlemmar tas bort. Verktyget `set_approval` godkänner eller frisläpper objekt under ett namn, till exempel
+väggarna och rummen i ett kontrollområde som släpps för produktion: ett godkännande (IfcApproval) med identitet, status (som Frisläppt),
+nivå (som en mognadsnivå, MMI 400) och dag, knutet till objekten med IfcRelAssociatesApproval. Samma identitet, eller utan identitet
+samma namn, igen ändrar godkännandet och lägger till objekt, och med `remove` tas de ut. Ingen person skrivs i modellen: vem som
+godkände står i serverns journal och signatur. Verktygen ändrar ingenting: de fyller ett ändringsset som panelen listar steg för steg (mått i meter; nya element
 får referenserna new-1, new-2 … tills filen har gett dem id).
 
 Verktyget `define_type` gör en väggtyp, bjälklagstyp eller taktyp (IfcWallType, IfcSlabType eller IfcSlabType av typen ROOF för
