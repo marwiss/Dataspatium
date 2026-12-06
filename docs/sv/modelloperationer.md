@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.8.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.9.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -91,9 +91,9 @@ Gränser: `text_length` 200 tecken, `type_tolerance` 0,0005 m.
 
 Lägger till en byggdel utan eget verktyg, en rak trappa eller en glasfasad.
 
-Argument: `storey` (text | null), `ifc_class` (text), `predefined_type` (text | null), `object_type` (text | null), `type` (heltal | text | null), `name` (text | null), `at` ([x, y] | null), `z` (tal | null), `rotation` (tal | null), `shape` (objekt | null), `stair` (objekt | null), `curtain` (objekt | null), `part_of` (heltal | text | null), `host` (heltal | text | null).
+Argument: `storey` (text | null), `ifc_class` (text), `predefined_type` (text | null), `object_type` (text | null), `type` (heltal | text | null), `name` (text | null), `at` ([x, y] | null), `z` (tal | null), `rotation` (tal | null), `shape` (objekt | null), `stair` (objekt | null), `curtain` (objekt | null), `ramp` (objekt | null), `part_of` (heltal | text | null), `host` (heltal | text | null).
 
-Gränser: `text_length` 200 tecken, `min_outline_corners` 3, `max_outline` 500, `max_depth` 200 m, `type_tolerance` 0,0005 m, `min_risers` 2, `max_risers` 60, `curtain_min_length` 0,3 m, `curtain_max_height` 200 m, `curtain_max_bays` 100, `curtain_max_rows` 40, `curtain_max_panels` 200, `curtain_min_panel` 0,05 m, `part_name_length` 60 tecken.
+Gränser: `text_length` 200 tecken, `min_outline_corners` 3, `max_outline` 500, `max_depth` 200 m, `type_tolerance` 0,0005 m, `min_risers` 2, `max_risers` 60, `max_ramp_length` 100 m, `curtain_min_length` 0,3 m, `curtain_max_height` 200 m, `curtain_max_bays` 100, `curtain_max_rows` 40, `curtain_max_panels` 200, `curtain_min_panel` 0,05 m, `part_name_length` 60 tecken.
 
 ## create_spaces
 

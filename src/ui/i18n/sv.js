@@ -9340,6 +9340,7 @@
     'ai.change.shape.polygon': 'kontur med {n} hörn',
     'ai.change.shape.up': ', {depth} m uppåt',
     'ai.change.shape.along': ', {depth} m lång i riktningen {rotation}°',
+    'ai.change.ramp': 'rak ramp {length} m lång på planen och {rise} m hög (lutning 1:{slope}), {width} m bred, uppåt i riktningen {rotation}°',
     'ai.change.stair': 'rak trappa med {risers} steg, steghöjd {riser} m, stegdjup {tread} m, {width} m bred, uppåt i riktningen {rotation}°',
     'ai.change.stair.landing': ', vilplan {landing} m',
     'ai.change.curtain': 'glasfasad från ({x1}, {y1}) till ({x2}, {y2}), {height} m hög, {bays} × {rows} fält',

@@ -4,9 +4,9 @@ ifc-model-ops's core in Dataspatium
 ifc_model_ops.py in this folder is the file ifc_model_ops.py of the ifc-model-ops repository
 (https://github.com/marwiss/ifc-model-ops), copied unchanged, byte for byte:
 
-  commit   b95c3b5d4973605c8fce126877d5c22ce542f37d (tag v1.12.1)
-  version  1.12.1 (__version__), the catalogue model-ops.json 1.8.0
-  SHA-256  67a90e96a4df55cfebcc889372f97c1e7984a3fac933956070160102ac8bb0a3
+  commit   839e05506506a500c12cab1a4b474b6b91bea8fa (tag v1.13.0)
+  version  1.13.0 (__version__), the catalogue model-ops.json 1.9.0
+  SHA-256  97db6cb72aaa020fe1f99eb963f2755a889e4e2735624a3dc516fa146641ba49
 
 ifc-model-ops is written by Dataspatium's own licensor. Its repository is licensed under AGPL-3.0-or-later with additional terms
 under section 7, and its copyright holder lets Dataspatium use its copy under Dataspatium's own licence (the repository's README,
@@ -22,14 +22,14 @@ commit and SHA-256 above and in src/data/python-bridge.js (CORE), and run tools/
   git -C <checkout> show <commit>:ifc_model_ops.py > python/ifc-model-ops/ifc_model_ops.py
 
 conformance/provhuset.json is the file conformance/provhuset.json of the same commit, copied unchanged in the same way (SHA-256
-b24526b3e3f6db4934235464b208dac41f773514ee1ebd021a34337319dea9f5): Provhuset, the reference house, whose steps and facts the
+f9a970272032115b87c75949d49ed90805e0a06396a101625f8ca9fdc6d2735f): Provhuset, the reference house, whose steps and facts the
 tests hold the write tools, the wheel and dm_changeset to (tests/conformance.test.js, tests/ifcopenshell.test.js,
 tests/python.test.js):
 
   git -C <checkout> show <commit>:conformance/provhuset.json > python/ifc-model-ops/conformance/provhuset.json
 
 model-ops.json is the catalogue of the operations, the file model-ops.json of the same commit, copied unchanged in the same way
-(catalogue 1.6.0; SHA-256 67c1de42d52e8f22a0e751396a47536f507287bfd6ef1fa43eab34d88d82ed8a). tools/model_ops.py writes
+(catalogue 1.9.0; SHA-256 1e9acc9b0a71ceb78289a3e084b3e96d441c8871f2004cd9508e20049d9bdb82). tools/model_ops.py writes
 src/ai/model-ops.js from it, from which the AI's write tools take their tools, limits and value lists (tests/model-ops.test.js):
 
   git -C <checkout> show <commit>:model-ops.json > python/ifc-model-ops/model-ops.json

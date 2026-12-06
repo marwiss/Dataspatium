@@ -27,7 +27,7 @@
  * either moves is joined anew and the spaces along it are fitted to the rooms or noted by the wheel (fit_spaces).
  * Since recommendations 4 and 11 of the study, create_element makes the building elements that have no tool of their
  * own (columns, beams, members, footings, piles, coverings, railings, chimneys, shading devices, sanitary terminals, furniture and
- * straight stairs) of the most specific IFC class, with a ref; define_type also makes covering, column, beam, footing, railing, door
+ * straight stairs, and straight ramps since catalogue 1.9.0) of the most specific IFC class, with a ref; define_type also makes covering, column, beam, footing, railing, door
  * and window types, and create_opening takes a door or window type, whose size and geometry the filling gets.
  * Since recommendation 8 of the study of the IFC and BCF guidelines, set_responsible_party names the organisation that answers for
  * the model with its role (IfcRoleEnum), a change without a ref; the model's own form (ui/bearbeta/party) builds the same operation
@@ -65,6 +65,7 @@
     const ELEMENT_CLASSES = ENUMS.element_classes;
     const CLASS_KIND = { IfcColumn: 'column', IfcBeam: 'beam', IfcFooting: 'footing', IfcCovering: 'covering', IfcRailing: 'railing', IfcCurtainWall: 'curtain_wall' };
     const MAX_RISERS = LIMITS.max_risers;
+    const MAX_RAMP_LENGTH = LIMITS.max_ramp_length;
     /** A curtain wall's members' width and depth and its panels' thickness in metres without a type, as python/ CURTAIN_SIZES. */
     const CURTAIN_SIZES = { member_width: 0.05, member_depth: 0.15, panel_thickness: 0.03 };
     /** The most a bay is wide or a row high without a count or a spacing, and the most bays, rows and panels (python/ the same). */
@@ -497,6 +498,16 @@
       if (out.thickness < riser - 1e-9) throw new Error(`stair.thickness ${fmt(out.thickness)} m (the waist at right angles to the slope) must be at least the riser height, ${fmt(riser)} m`);
       return out;
     }
+    /** create_element's ramp, checked: the flight of a straight ramp (catalogue 1.9.0). @param {any} s */
+    function rampOf(s) {
+      if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('an IfcRamp needs ramp: {length, rise, width, thickness, landing}');
+      const num = (key, options) => { try { return number(s, key, options); } catch (e) { throw new Error('ramp.' + String((e && e.message) || e)); } };
+      const out = { length: num('length', { required: true, positive: true }), rise: num('rise', { required: true, positive: true }), width: num('width', { fallback: 1.2, positive: true }),
+        thickness: num('thickness', { fallback: 0.2, positive: true }), landing: num('landing', { positive: true }) };
+      if (out.length > MAX_RAMP_LENGTH) throw new Error(`ramp.length is at most ${MAX_RAMP_LENGTH} m on the plan`);
+      if (out.rise >= out.length) throw new Error(`ramp.rise ${fmt(out.rise)} m must be less than its length, ${fmt(out.length)} m: a steeper way up is a stair`);
+      return out;
+    }
     /** part_of or host of create_element: a ref of a step that makes such a whole or host, or an id or GlobalId the wheel checks. */
     function wholeRef(cs, x, key, tools) {
       const ref = idOrRef(cs, x, key);
@@ -631,6 +642,16 @@
           const op = { tool: name, storey: text(a, 'storey'), ifc_class: cls, predefined_type: predefined, object_type: objectType || null, name: text(a, 'name'), at: null,
             z: number(a, 'z', { fallback: 0 }), rotation: number(a, 'rotation', { fallback: 0, unit: 'degrees' }), shape: null, stair: null, part_of: null, host: null };
           if (typed) op.type = typed.ref;
+          if (given(a.ramp) && cls !== 'IfcRamp') throw new Error(`ramp is for IfcRamp; ${cls} takes ${cls === 'IfcStair' ? 'stair' : cls === 'IfcCurtainWall' ? 'curtain' : 'shape'}`);
+          if (cls === 'IfcRamp') {
+            if (given(a.shape) || given(a.stair) || given(a.curtain)) throw new Error('an IfcRamp takes ramp, not shape, stair or curtain');
+            if (given(a.part_of) || given(a.host)) throw new Error('a ramp is not part_of another element and covers nothing, so part_of and host must be null');
+            if (predefined && predefined !== 'STRAIGHT_RUN_RAMP') throw new Error('create_element makes straight ramps of one flight: predefined_type STRAIGHT_RUN_RAMP or null');
+            op.at = point(a.at, 'at');
+            // Only a ramp carries ramp (additive, catalogue 1.9.0).
+            op.ramp = rampOf(a.ramp);
+            return op;
+          }
           if (cls === 'IfcStair') {
             if (given(a.shape) || given(a.curtain)) throw new Error('an IfcStair takes stair, not shape or curtain');
             if (given(a.part_of) || given(a.host)) throw new Error('a stair is not part_of another element and covers nothing, so part_of and host must be null');
@@ -959,6 +980,8 @@
           const grid = c ? curtainGrid(c) : null;
           const body = c
             ? t('ai.change.curtain', { x1: fmt(c.start[0]), y1: fmt(c.start[1]), x2: fmt(c.end[0]), y2: fmt(c.end[1]), height: fmt(c.height), bays: fmt(grid[0]), rows: fmt(grid[1]) }) + (c.base ? t('ai.change.curtain.base', { base: fmt(c.base) }) : '')
+            : op.ramp
+            ? t('ai.change.ramp', { length: fmt(op.ramp.length), rise: fmt(op.ramp.rise), width: fmt(op.ramp.width), slope: fmt(Math.round((op.ramp.length / op.ramp.rise) * 10) / 10), rotation: fmt(op.rotation) }) + (op.ramp.landing ? t('ai.change.stair.landing', { landing: fmt(op.ramp.landing) }) : '')
             : op.stair
             ? t('ai.change.stair', { risers: fmt(op.stair.risers), riser: fmt(op.stair.riser_height), tread: fmt(op.stair.tread_length), width: fmt(op.stair.width), rotation: fmt(op.rotation) }) + (op.stair.landing ? t('ai.change.stair.landing', { landing: fmt(op.stair.landing) }) : '')
             : t('ai.change.shape.' + s.profile, { x: fmt(s.x), y: fmt(s.y), radius: fmt(s.radius), n: String((s.outline || []).length) }) + (s.along === 'x' ? t('ai.change.shape.along', { depth, rotation: fmt(op.rotation) }) : t('ai.change.shape.up', { depth }));

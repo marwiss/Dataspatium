@@ -2503,6 +2503,7 @@
     'ai.steps.added.one': '1 step from Python put in the change set. Preview and approve it here.',
     'ai.steps.refused': 'Step {step} from Python ({tool}) was not taken: {error}. None of the {n} steps were put in the change set; correct the code and run it again.',
     'ai.steps.refused.one': 'The step from Python ({tool}) was not taken: {error}. Correct the code and run it again.',
+    'ai.change.ramp': 'straight ramp {length} m long on the plan and {rise} m high (slope 1:{slope}), {width} m wide, rising in the direction {rotation}°',
     'ai.change.set_classification.under': 'under {path}',
     'ai.change.remove_classification': 'Take {cls} of {system} off {ids}',
     'ai.change.remove_classification.all': 'every class',

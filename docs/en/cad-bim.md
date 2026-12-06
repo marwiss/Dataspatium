@@ -976,17 +976,17 @@ properties belong to the type, and the AI defines the types first. When the chan
 walls they meet (IfcRelConnectsPathElements): at a corner the thicker wall (for equal thickness the longer) reaches past the corner and
 the other stops against it, and a wall that ends on another's line stops at its side, so that corners have neither gaps nor overlaps
 and no volume is counted twice. The walls' centrelines stay as drawn, and corners at other than right angles are joined as drawn.
-Finally the walls, slabs, roofs, doors, windows, columns, beams, members, plates, footings and stair flights the change set created
+Finally the walls, slabs, roofs, doors, windows, columns, beams, members, plates, footings, stair flights and ramp flights the change set created
 or changed get base quantities (Qto_WallBaseQuantities, Qto_SlabBaseQuantities, Qto_RoofBaseQuantities, Qto_DoorBaseQuantities,
 Qto_WindowBaseQuantities, Qto_ColumnBaseQuantities, Qto_BeamBaseQuantities, Qto_MemberBaseQuantities, Qto_PlateBaseQuantities,
-Qto_FootingBaseQuantities and Qto_StairFlightBaseQuantities) computed from their dimensions in the model's units, with the openings
+Qto_FootingBaseQuantities, Qto_StairFlightBaseQuantities and Qto_RampFlightBaseQuantities) computed from their dimensions in the model's units, with the openings
 deducted and with the names of the schema's templates; IFC2X3, which has no templates, gets IFC4's names.
 
 The tool `create_element` makes the building elements that have no tool of their own, of the most specific IFC class and never as
 IfcBuildingElementProxy: columns (IfcColumn), beams (IfcBeam), members such as studs and rafters (IfcMember), footings (IfcFooting),
 piles (IfcPile), coverings such as flooring, ceilings, cladding, roofing and insulation (IfcCovering), railings (IfcRailing), chimneys
 (IfcChimney), shading devices (IfcShadingDevice), sanitary terminals (IfcSanitaryTerminal), furniture (IfcFurniture,
-IfcFurnishingElement in IFC2X3), straight stairs (IfcStair) and curtain walls (IfcCurtainWall). The class and its PredefinedType are
+IfcFurnishingElement in IFC2X3), straight stairs (IfcStair), straight ramps (IfcRamp) and curtain walls (IfcCurtainWall). The class and its PredefinedType are
 checked against the model's schema
 as in the other tools. The body is an extruded profile: a rectangle, a circle or an outline in the storey's plane, standing up from a
 height above the storey (columns, footings, coverings, furniture) or lying in a direction (beams, members and railings). Columns, beams
@@ -1002,6 +1002,13 @@ LANDING) at the top; the last riser is the front edge of the landing or of the f
 Qto_StairFlightBaseQuantities and the landing its base quantities as a slab. A material the stair gets also goes to the flight and
 the landing, so that the app's IDS Avfallshantering accepts the stair in the same change set; a part's own material is given by its
 GlobalId in a later change set and stays when the stair gets a new one.
+
+A straight ramp (IfcRamp, STRAIGHT_RUN_RAMP) is a sloped flight (IfcRampFlight, STRAIGHT) from the ramp's foot at `at` rising in the
+direction of the rotation: the length on the plan (at most 100 m), the rise (less than the length; steeper is a stair), the width
+(1.2 m when not given) and the thickness at right angles to the slope (0.2 m when not given), and on request a landing (IfcSlab,
+LANDING) at the top. The slope and the clear width stand in Pset_RampFlightCommon and the flight's volume in
+Qto_RampFlightBaseQuantities. The core states the slope but does not judge it; that an accessible ramp slopes at most 1:12 (BFS
+2024:12) is for the checks to say. Materials are given as for a stair.
 
 A curtain wall (IfcCurtainWall), a glass façade, runs along its axis as a wall does, from a start to an end in the storey's plane, with
 its height from a base above the storey. The axis is its representation, but it has no body of its own: it is made of its parts, which

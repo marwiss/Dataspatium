@@ -9318,6 +9318,7 @@
     'ai.change.shape.polygon': 'outline of {n} corners',
     'ai.change.shape.up': ', {depth} m up',
     'ai.change.shape.along': ', {depth} m long in the direction {rotation}°',
+    'ai.change.ramp': 'straight ramp {length} m long on the plan and {rise} m high (slope 1:{slope}), {width} m wide, rising in the direction {rotation}°',
     'ai.change.stair': 'straight stair of {risers} risers, riser height {riser} m, tread length {tread} m, {width} m wide, rising in the direction {rotation}°',
     'ai.change.stair.landing': ', landing {landing} m',
     'ai.change.curtain': 'curtain wall from ({x1}, {y1}) to ({x2}, {y2}), {height} m high, {bays} × {rows} panels',

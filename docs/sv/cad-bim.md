@@ -945,17 +945,17 @@ definierar typerna först. När ändringssetet körs knyts de väggar det skapar
 ett hörn går den tjockare väggen (vid samma tjocklek den längre) förbi hörnet och den andra slutar mot den, och en vägg som slutar mot
 en annans linje slutar mot dess sida, så att hörnen varken får glipor eller överlapp och ingen volym räknas två gånger. Väggarnas
 mittlinjer ändras inte, och hörn i andra vinklar än räta knyts ihop som de är ritade. Till sist får de väggar, bjälklag, tak, dörrar,
-fönster, pelare, balkar, stänger, skivor, fundament och trapplopp som ändringssetet skapat eller ändrat basmängder
+fönster, pelare, balkar, stänger, skivor, fundament, trapplopp och ramplopp som ändringssetet skapat eller ändrat basmängder
 (Qto_WallBaseQuantities, Qto_SlabBaseQuantities, Qto_RoofBaseQuantities, Qto_DoorBaseQuantities, Qto_WindowBaseQuantities,
-Qto_ColumnBaseQuantities, Qto_BeamBaseQuantities, Qto_MemberBaseQuantities, Qto_PlateBaseQuantities, Qto_FootingBaseQuantities och
-Qto_StairFlightBaseQuantities) räknade ur måtten i modellens enheter, med öppningarna avdragna och med namnen ur schemats mallar;
+Qto_ColumnBaseQuantities, Qto_BeamBaseQuantities, Qto_MemberBaseQuantities, Qto_PlateBaseQuantities, Qto_FootingBaseQuantities,
+Qto_StairFlightBaseQuantities och Qto_RampFlightBaseQuantities) räknade ur måtten i modellens enheter, med öppningarna avdragna och med namnen ur schemats mallar;
 IFC2X3, som saknar mallar, får IFC4:s namn.
 
 Verktyget `create_element` gör de byggdelar som inte har ett eget verktyg, av den mest specifika IFC-klassen och aldrig som
 IfcBuildingElementProxy: pelare (IfcColumn), balkar (IfcBeam), stänger som reglar och takstolar (IfcMember), grundsulor och plintar
 (IfcFooting), pålar (IfcPile), beklädnader som golv, undertak, fasadbeklädnad, taktäckning och isolering (IfcCovering), räcken
 (IfcRailing), skorstenar (IfcChimney), solskydd (IfcShadingDevice), sanitetsdon (IfcSanitaryTerminal), möbler (IfcFurniture, i IFC2X3
-IfcFurnishingElement), raka trappor (IfcStair) och glasfasader (IfcCurtainWall). Klassen och dess PredefinedType kontrolleras mot
+IfcFurnishingElement), raka trappor (IfcStair), raka ramper (IfcRamp) och glasfasader (IfcCurtainWall). Klassen och dess PredefinedType kontrolleras mot
 modellens schema som i de andra
 verktygen. Kroppen är en extruderad profil: en rektangel, en cirkel eller en kontur i våningens plan, stående uppåt från en höjd över
 våningen (pelare, grundläggning, beklädnader, möbler) eller liggande i en riktning (balkar, stänger och räcken). Pelare, balkar och
@@ -969,6 +969,12 @@ som attribut och i Pset_StairFlightCommon, och på begäran ett vilplan (IfcSlab
 eller bjälklagets framkant. Trapploppet får sin volym i Qto_StairFlightBaseQuantities och vilplanet sina basmängder som ett bjälklag.
 Ett material som trappan får gäller också trapploppet och vilplanet, så att appens IDS Avfallshantering godtar trappan i samma
 ändringsset; ett eget material på en del ges med delens GlobalId i ett senare ändringsset och står kvar när trappan får ett nytt.
+
+En rak ramp (IfcRamp, STRAIGHT_RUN_RAMP) består av ett lutande ramplopp (IfcRampFlight, STRAIGHT) från rampens fot i `at` uppåt i
+rotationens riktning: längden på planen (högst 100 m), höjden (mindre än längden; brantare är en trappa), bredden (utan värde 1,2 m)
+och tjockleken vinkelrätt mot lutningen (utan värde 0,2 m), och på begäran ett vilplan (IfcSlab, LANDING) överst. Lutningen och den
+fria bredden står i Pset_RampFlightCommon och rampens volym i Qto_RampFlightBaseQuantities. Kärnan anger lutningen men avgör inte om
+den är tillåten; att en ramp för tillgänglighet lutar högst 1:12 (BFS 2024:12) är kontrollernas sak. Material ges som för en trappa.
 
 En glasfasad (IfcCurtainWall) går längs sin axel som en vägg, från en start till ett slut i våningens plan, med sin höjd från en
 underkant över våningen. Axeln är dess representation, men den har ingen egen kropp: den består av sina delar, som ligger i den

@@ -118,6 +118,9 @@
     '        sf = el.get_pset(e, "Pset_StairFlightCommon") or {}',
     '        rec["counts"] = [e.NumberOfRisers if e.NumberOfRisers is not None else sf.get("NumberOfRiser"), e.NumberOfTreads if e.NumberOfTreads is not None else sf.get("NumberOfTreads"),',
     '                         round((e.RiserHeight if e.RiserHeight is not None else sf.get("RiserHeight")) * scale, 6), round((e.TreadLength if e.TreadLength is not None else sf.get("TreadLength")) * scale, 6)]',
+    '    if e.is_a("IfcRampFlight"):',
+    '        rec["pset"] = {k: v for k, v in el.get_psets(e).get("Pset_RampFlightCommon", {}).items() if k != "id"}',
+    '        rec["angle"] = ifcopenshell.util.unit.calculate_unit_scale(m, "PLANEANGLEUNIT")',
     '    facts[e.Name] = rec',
     'print(json.dumps({"scale": scale, "elements": facts}))',
   ];
@@ -156,6 +159,15 @@
     return (drop * (n - 1) * g - x0 * (drop - h) / 2 - (n - 1) * g * h / 2) * width;
   };
   const flightQto = (volume) => ({ GrossVolume: volume, NetVolume: volume, method: 'BaseQuantities' });
+  const RAMP = { length: 6, rise: 0.5, width: 1.5, thickness: null, landing: 1.5 };
+  /** The volume of create_ramp's flight t thick: its outline in the walking line's vertical plane (ramp_solid) across the width. */
+  const rampVolume = ({ length: l, rise: r, width }, t) => {
+    const drop = t * Math.hypot(l, r) / l;
+    const pts = r - drop <= 1e-9 ? [[0, 0], [l, r], [l, 0]] : [[0, 0], [l, r], [l, r - drop], [drop * l / r, 0]];
+    let area = 0;
+    for (let i = 0; i < pts.length; i++) { const [x1, y1] = pts[i]; const [x2, y2] = pts[(i + 1) % pts.length]; area += x1 * y2 - x2 * y1; }
+    return Math.abs(area) / 2 * width;
+  };
   /** That a quantity set has exactly the quantities wanted, each within 1e-6. */
   const sameQto = (assert, got, want, label) => {
     assert.ok(got && Object.keys(got).sort().join() === Object.keys(want).sort().join(), label + ': ' + JSON.stringify(got));
@@ -164,10 +176,10 @@
   test('ai elements: create_element is a create with a ref for the classes without a tool of their own, never a proxy, and checks its shape, PredefinedType, type, part_of and host', async (assert) => {
     assert.ok(writeTools.has('create_element') && writeTools.CREATES.includes('create_element'), 'a write tool that creates');
     const tool = writeTools.TOOLS.find((x) => x.name === 'create_element');
-    assert.deepEqual(Object.keys(tool.parameters.properties), ['storey', 'ifc_class', 'predefined_type', 'object_type', 'type', 'name', 'at', 'z', 'rotation', 'shape', 'stair', 'curtain', 'part_of', 'host']);
+    assert.deepEqual(Object.keys(tool.parameters.properties), ['storey', 'ifc_class', 'predefined_type', 'object_type', 'type', 'name', 'at', 'z', 'rotation', 'shape', 'stair', 'curtain', 'ramp', 'part_of', 'host']);
     assert.deepEqual(tool.parameters.properties.shape.required, ['profile', 'x', 'y', 'radius', 'outline', 'depth', 'along'], 'every field of the shape is required, null when not given');
     assert.deepEqual(tool.parameters.properties.stair.required, ['risers', 'riser_height', 'tread_length', 'width', 'thickness', 'landing']);
-    assert.deepEqual(writeTools.ELEMENT_CLASSES, ['IfcColumn', 'IfcBeam', 'IfcMember', 'IfcFooting', 'IfcPile', 'IfcCovering', 'IfcRailing', 'IfcChimney', 'IfcShadingDevice', 'IfcSanitaryTerminal', 'IfcFurniture', 'IfcFurnishingElement', 'IfcStair', 'IfcCurtainWall']);
+    assert.deepEqual(writeTools.ELEMENT_CLASSES, ['IfcColumn', 'IfcBeam', 'IfcMember', 'IfcFooting', 'IfcPile', 'IfcCovering', 'IfcRailing', 'IfcChimney', 'IfcShadingDevice', 'IfcSanitaryTerminal', 'IfcFurniture', 'IfcFurnishingElement', 'IfcStair', 'IfcCurtainWall', 'IfcRamp']);
     assert.ok(writeTools.ELEMENT_CLASSES.every((c) => tool.description.includes(c)) && tool.description.includes('never IfcBuildingElementProxy'), 'the tool names its classes and never a proxy');
     assert.ok(['FLOORING', 'CEILING', 'CLADDING', 'ROOFING', 'INSULATION', 'search_ifc_class', 'USERDEFINED only with object_type'].every((w) => tool.description.includes(w)), 'the coverings\' values and how to choose');
     const cs = writeTools.create('elements-test');
@@ -217,6 +229,45 @@
     return 'ok';
   });
 
+  test('ai elements: create_element makes a straight ramp with its flight checked, refuses the others\' fields and the ramp\'s on other classes, and describes it (catalogue 1.9.0)', async (assert) => {
+    const tool = writeTools.TOOLS.find((x) => x.name === 'create_element');
+    assert.deepEqual(tool.parameters.properties.ramp.required, ['length', 'rise', 'width', 'thickness', 'landing']);
+    assert.ok(tool.description.includes('IfcRamp'), 'the tool names the ramp');
+    const cs = writeTools.create('elements-ramp');
+    assert.ok(writeTools.call(cs, 'create_storeys_and_grid', STEPS[0][1]).ok);
+    const ramp = element({ ifc_class: 'IfcRamp', name: 'Ramp', at: [2, 2], rotation: 90, shape: null, ramp: RAMP });
+    const out = writeTools.call(cs, 'create_element', ramp);
+    assert.ok(out.ok, JSON.stringify(out));
+    const op = cs.ops[1];
+    assert.ok(op.ref === 'new-1' && op.ifc_class === 'IfcRamp' && op.shape === null && op.stair === null, 'a create with a ref and no shape: ' + JSON.stringify(op));
+    assert.deepEqual(op.ramp, { length: 6, rise: 0.5, width: 1.5, thickness: 0.2, landing: 1.5 }, 'the flight, its thickness 0.2 by default');
+    assert.ok(writeTools.call(cs, 'create_element', element({ ifc_class: 'IfcRamp', at: [0, 0], shape: null, ramp: { length: 4, rise: 0.2, width: null, thickness: null, landing: null }, predefined_type: 'straight_run_ramp' })).ok
+      && cs.ops[2].ramp.width === 1.2 && cs.ops[2].ramp.landing === null && cs.ops[2].predefined_type === 'STRAIGHT_RUN_RAMP', 'width 1.2 by default, no landing, the value in any case: ' + JSON.stringify(cs.ops[2]));
+    const refused = (args, label) => { const res = writeTools.call(cs, 'create_element', args); assert.ok(res.error, label + ': ' + JSON.stringify(res)); return String(res.error || ''); };
+    const withRamp = (patch, rampPatch) => Object.assign({}, ramp, patch || {}, { ramp: rampPatch === null ? null : Object.assign({}, RAMP, rampPatch || {}) });
+    assert.ok(refused(withRamp({}, null), 'a ramp without its flight').includes('ramp:'));
+    assert.ok(refused(withRamp({ shape: rect(1, 1, 1) }), 'a ramp with a shape').includes('takes ramp'));
+    assert.ok(refused(withRamp({ stair: STAIR }), 'a ramp with a stair').includes('takes ramp'));
+    assert.ok(refused(withRamp({}, { length: null }), 'no length').includes('ramp.length'));
+    assert.ok(refused(withRamp({}, { rise: 0 }), 'no rise').includes('ramp.rise'));
+    assert.ok(refused(withRamp({}, { length: 120 }), 'too long').includes('at most 100'));
+    assert.ok(refused(withRamp({}, { length: 2, rise: 2 }), 'as steep as a stair').includes('a steeper way up is a stair'));
+    assert.ok(refused(withRamp({ predefined_type: 'SPIRAL_RAMP' }), 'a spiral').includes('STRAIGHT_RUN_RAMP'));
+    assert.ok(refused(withRamp({ part_of: 'new-1' }), 'a ramp in a ramp').includes('part_of and host must be null'));
+    assert.ok(refused(element({ ramp: RAMP }), 'a column with a ramp').includes('ramp is for IfcRamp'));
+    assert.ok(refused(element({ ifc_class: 'IfcStair', shape: null, stair: STAIR, ramp: RAMP }), 'a stair with a ramp').includes('takes stair'));
+    assert.equal(cs.ops.length, 3, 'nothing refused was added');
+    const before = i18n.language();
+    try {
+      for (const code of ['sv', 'en']) {
+        assert.equal(await i18n.loadLanguage(code), true, code);
+        i18n.setLanguage(code, { persist: false });
+        const line = writeTools.describe(op);
+        assert.ok(line.startsWith('new-1 IfcRamp Ramp') && !/\{\w+\}|ai\.change\./.test(line) && ['6', '0.5', '1:12', '1.5', '90°'].every((w) => line.includes(w))
+          && line.includes(i18n.t('ai.change.stair.landing', { landing: '1.5' })), code + ': ' + line);
+      }
+    } finally { await i18n.loadLanguage(before); i18n.setLanguage(before, { persist: false }); }
+  });
   test('ai elements: define_type makes covering, column, beam, footing, railing, door and window types, a door with its operation and a window with its partitioning and size', async (assert) => {
     assert.deepEqual(writeTools.TYPE_KINDS, ['wall', 'slab', 'roof', 'covering', 'column', 'beam', 'footing', 'railing', 'door', 'window', 'curtain_wall']);
     const tool = writeTools.TOOLS.find((x) => x.name === 'define_type');
@@ -365,6 +416,29 @@
     return 'ok';
   }, 900000);
 
+  test('ai elements: Python makes a straight ramp in an IFC4 model in millimetres: the ramp in the storey, its sloped flight with its slope, clear width and volume, and its landing (core 1.13.0)', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
+    const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Rampprov');
+    created.push(meta.id);
+    await bridge.start();
+    await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
+    const cs = writeTools.create(meta.id);
+    for (const [name, args] of [STEPS[0], ['create_element', element({ ifc_class: 'IfcRamp', name: 'Ramp', at: [2, 2], rotation: 90, shape: null, ramp: RAMP })]]) {
+      const out = writeTools.call(cs, name, args); if (!out.ok) throw new Error(name + ': ' + JSON.stringify(out));
+    }
+    const res = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
+    assert.equal(res.report.errors, 0, 'no errors: ' + JSON.stringify(res.report.findings));
+    assert.deepEqual(ownNotes(res.report.notes), [], 'nothing left out in IFC4');
+    const { elements: f } = await factsOf(res.bytes, ELEMENTS);
+    const ramp = f.Ramp; const flight = f['Ramp 1']; const landing = f['Ramp 2'];
+    assert.ok(ramp && ramp.class === 'IfcRamp' && ramp.pt === 'STRAIGHT_RUN_RAMP' && ramp.storey === 'Plan 3' && ramp.rep.length === 0, 'the ramp in the storey, its body in its parts: ' + JSON.stringify(ramp));
+    assert.ok(flight && flight.class === 'IfcRampFlight' && flight.pt === 'STRAIGHT' && flight.part_of === 'Ramp' && flight.storey === null, 'the flight aggregated in the ramp: ' + JSON.stringify(flight));
+    // Rising along +y from its foot at (2, 2) on Plan 3 at 6 m: 6 m on the plan, 0.5 m up, 1.5 m wide.
+    assert.ok(nearAll(flight.box, [1.25, 2, 6, 2.75, 8, 6.5]), 'the flight from (2, 2) along +y: ' + JSON.stringify(flight.box));
+    assert.ok(landing && landing.class === 'IfcSlab' && landing.pt === 'LANDING' && landing.part_of === 'Ramp' && nearAll(landing.box, [1.25, 8, 6.3, 2.75, 9.5, 6.5]), 'the landing at the top, its top at the rise: ' + JSON.stringify(landing));
+    assert.ok(near(flight.pset.Slope * flight.angle, Math.atan2(0.5, 6), 1e-6) && near(flight.pset.ClearWidth, 1500, 1e-6), 'the slope in the file\'s angle unit and the clear width in millimetres: ' + JSON.stringify(flight.pset));
+    sameQto(assert, flight.qto.Qto_RampFlightBaseQuantities, flightQto(rampVolume(RAMP, 0.2)), 'the flight\'s volume');
+  });
   test('ai elements: Python places typed doors and windows flush with the wall\'s left face, a LEFT door opening toward it with its hinges toward the wall\'s start, turns one around with side right, and takes a type by its GlobalId', async (assert) => {
     if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
     await bridge.start();
