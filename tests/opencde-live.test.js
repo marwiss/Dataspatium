@@ -1407,7 +1407,125 @@
     return `409 after the merge with version ${L + 1}`;
   }, 600000);
 
+  // ------------------------------------------------------------------------------------------------------------------------------
+  /*
+   * X: the pair test of 2026-12-06 (SA-350, SA-352): the type libraries uploaded to the user (and to an organisation where the helper's
+   * user manages one), the project's list with `links.file` and the file fetched from it against `file.sha256`, with the SHA-256 as its
+   * ETag; and create_element with a ramp, an I section and a rectangular tube in a proposal in the ops form on the twin's latest
+   * version (Dataregium bb2345c, the core v1.14.0). Needs the twin (VII, so &python=1).
+   */
+  const LIB_TYPES = ['1ParprovVaggTyp0000001', '1ParprovBalkTyp0000001'];
+  const LIBRARY_TEXT = ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');",
+    "FILE_NAME('parprov-typer.ifc','2026-12-06T12:00:00',(''),(''),'Dataspatium','Dataspatium','');", "FILE_SCHEMA(('IFC4'));", 'ENDSEC;', 'DATA;',
+    "#1=IFCPROJECT('2ParprovProjekt0000001',$,'Parprovets typer',$,$,$,$,$,#9);",
+    "#2=IFCPROJECTLIBRARY('2ParprovBibliotek00001',$,'Parprovets typer',$,$,$,$,$,$);",
+    "#3=IFCRELDECLARES('2ParprovDeklaration001',$,$,$,#1,(#2));",
+    `#4=IFCWALLTYPE('${LIB_TYPES[0]}',$,'YV-PP',$,$,$,$,$,$,.SOLIDWALL.);`,
+    `#5=IFCBEAMTYPE('${LIB_TYPES[1]}',$,'B-PP',$,$,$,$,$,$,.BEAM.);`,
+    "#7=IFCRELDECLARES('2ParprovDeklaration002',$,$,$,#2,(#4,#5));",
+    '#8=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);', '#9=IFCUNITASSIGNMENT((#8));',
+    'ENDSEC;', 'END-ISO-10303-21;'].join('\n') + '\n';
+  const uploadedLibraries = [];
+  async function uploadLibrary(path, name) {
+    const res = await raw('POST', `${path}?name=${encodeURIComponent(name)}`, { body: new TextEncoder().encode(LIBRARY_TEXT), headers: { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="parprov-typer.ifc"' } });
+    let body = null; try { body = JSON.parse(res.text || 'null'); } catch (_e) { body = null; }
+    return { status: res.status, body };
+  }
+
+  test('opencde live X: a type library uploaded to the user (and to a managed organisation) is in the project\'s list with links.file, and its file comes back with its SHA-256 as the ETag', async (assert) => {
+    if (V21) return 'skipped: BCF 2.1 run';
+    assert.ok(shared.projectId && opencde.signedIn(shared.connector), 'signed in with a project from the tests before');
+    const caps = await opencde.containersOf(shared.connector);
+    if (!caps || !caps.parts.includes('type_libraries')) return 'skipped: the server has no type libraries (type_libraries among the containers\' parts)';
+    const want = await D.require('platform/components').sha256Hex(new TextEncoder().encode(LIBRARY_TEXT).buffer);
+    const mine = await uploadLibrary('/documents/1.0/users/me/type-libraries', 'Parprov användare');
+    assert.ok(mine.status === 201 || mine.status === 200, 'the user\'s library uploaded: ' + mine.status + ' ' + JSON.stringify(mine.body).slice(0, 300));
+    const userId = mine.body && (mine.body.id || (mine.body.library && mine.body.library.id));
+    assert.ok(userId, 'with its id');
+    uploadedLibraries.push(`/documents/1.0/users/me/type-libraries/${encodeURIComponent(userId)}`);
+    const levels = ['user'];
+    const orgs = await opencde.organisations(shared.connector).catch(() => []);
+    for (const org of orgs) {
+      const id = org.organisation_id || org.id;
+      if (!id) continue;
+      const got = await uploadLibrary(`/documents/1.0/organisations/${encodeURIComponent(id)}/type-libraries`, 'Parprov organisation');
+      if (got.status === 403) { log(`organisation ${id}: not a manager, no upload`); continue; }
+      assert.ok(got.status === 201 || got.status === 200, 'the organisation\'s library uploaded: ' + got.status + ' ' + JSON.stringify(got.body).slice(0, 300));
+      const libId = got.body && (got.body.id || (got.body.library && got.body.library.id));
+      if (libId) { uploadedLibraries.push(`/documents/1.0/organisations/${encodeURIComponent(id)}/type-libraries/${encodeURIComponent(libId)}`); levels.push('organisation'); }
+      break;
+    }
+    const list = await opencde.typeLibraries(shared.connector, shared.projectId);
+    log(`type libraries in the project: ${list.map((x) => `${x.level}:${x.name}`).join(', ')}`);
+    for (const level of levels) {
+      const entry = list.find((x) => x.level === level && /^Parprov/.test(String(x.name)));
+      assert.ok(entry, `the ${level}'s library in the list: ` + JSON.stringify(list).slice(0, 400));
+      if (!entry) continue;
+      assert.ok(entry.links && typeof entry.links.file === 'string' && entry.links.file, 'its links.file: ' + JSON.stringify(entry.links));
+      assert.equal(String(entry.file && entry.file.sha256 || '').toLowerCase(), want, 'its file.sha256 is the file\'s');
+      const bytes = await opencde.typeLibraryFile(shared.connector, entry);
+      assert.equal(new TextDecoder().decode(bytes), LIBRARY_TEXT, 'the file from links.file, checked against its SHA-256');
+      const res = await raw('GET', entry.links.file, { headers: { Accept: '*/*' }, responseType: 'arraybuffer' });
+      const etag = String(res.headers.get('ETag') || '').replace(/^W\//, '').replace(/"/g, '').toLowerCase();
+      assert.equal(etag, want, 'the SHA-256 as the ETag');
+      const again = await raw('GET', entry.links.file, { headers: { Accept: '*/*', 'If-None-Match': res.headers.get('ETag') || '' }, responseType: 'arraybuffer' });
+      if (again.status !== 304) finding(`If-None-Match on ${level}'s library file gave ${again.status}, not 304`);
+      const types = await waitUntil(async () => { const got = await opencde.typeLibraryTypes(shared.connector, shared.projectId, entry.id); return got.types.length ? got : null; }, 60000, 'the library read').catch(() => null);
+      if (types) assert.deepEqual(types.types.map((x) => x.guid).sort(), LIB_TYPES.slice().sort(), 'its types');
+      else finding(`the ${level}'s library was not read within a minute (types null)`);
+    }
+    return levels.join(', ');
+  }, 300000);
+
+  test('opencde live X: create_element with a ramp, an I section and a rectangular tube goes as a proposal in the ops form, the trial makes them, and the approved version has them', async (assert) => {
+    if (!twin.base) return 'skipped: no twin on the server (see VII)';
+    const latest = await latestVersion();
+    const base = await importVersion(latest, 'Tvilling parprov');
+    const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: (m) => log('panel: ' + m) } }, { datasetId: base.id, mode: 'build', preview: () => {} });
+    document.body.appendChild(panel.el);
+    try {
+      const cs = panel.state.changeset;
+      const ramp = step(cs, 'create_element', element({ ifc_class: 'IfcRamp', name: 'Ramp PP', at: [12, 0], shape: null, ramp: { length: 6, rise: 0.5, width: 1.3, thickness: null, landing: 1.5 } }));
+      const beam = step(cs, 'create_element', element({ ifc_class: 'IfcBeam', name: 'Balk HEA 200', at: [0, 4], z: 3, shape: { profile: 'i', x: 0.2, y: 0.19, radius: null, outline: null, wall: 0.0065, flange: 0.01, fillet: 0.018, section: 'HEA 200', depth: 10, along: 'x' } }));
+      const column = step(cs, 'create_element', element({ ifc_class: 'IfcColumn', name: 'Pelare VKR', at: [5, 2], shape: { profile: 'rectangle_hollow', x: 0.1, y: 0.1, radius: null, outline: null, wall: 0.005, flange: null, fillet: null, section: 'VKR 100x100x5', depth: 3, along: null } }));
+      await timed('preview X', () => panel.preview());
+      assert.equal(panel.state.error, '', 'the preview');
+      const preview = panel.state.preview;
+      assert.ok(preview && Number(preview.report.errors) === 0, 'no errors in the preview: ' + JSON.stringify(preview && preview.report && preview.report.findings).slice(0, 400));
+      await timed('propose X', () => panel.propose({ title: 'Dataspatium: ramp och profiler (parprov)', description: 'En ramp med vilplan, en balk HEA 200 och en pelare VKR 100x100x5.' }));
+      assert.equal(panel.state.error, '', 'proposed');
+      const mine = panel.state.proposed;
+      shared.proposalTopics.push(mine.guid);
+      const sent = mine.changeSet;
+      assert.equal(sent.ops_form, opencde.OPS_FORM, 'the ops form');
+      const sentRamp = sent.ops.find((op) => op.tool === 'create_element' && op.args && op.args.ifc_class === 'IfcRamp');
+      assert.ok(sentRamp && sentRamp.args.ramp && sentRamp.args.ramp.length === 6, 'the ramp went with its flight: ' + JSON.stringify(sentRamp).slice(0, 300));
+      const trial = await untilTried(panel, 'the trial of X');
+      assert.equal(trial.state, 'clean', 'the server\'s trial: ' + trialWords(trial));
+      const report = await opencde.proposalTrial(shared.connector, mine.proposalUrl);
+      const created = report.created || {};
+      for (const ref of [ramp, beam, column]) assert.ok(GLOBAL_ID.test(String(created[ref] || '')), 'the server made ' + ref + ': ' + JSON.stringify(created));
+      await timed('approve X', () => panel.approveOnServer({ confirmed: true }));
+      assert.equal(panel.state.error, '', 'approved');
+      const check = await opencde.newerVersion(shared.connector, await datasets.get(base.id));
+      assert.ok(check.newer, 'a newer version');
+      const after = await elementsOf((await importVersion(check.version, 'Tvilling efter parprov')).id);
+      const at = (ref) => after.get(String(created[ref])) || {};
+      assert.ok(at(ramp).typ === 'IfcRamp' && at(ramp).namn === 'Ramp PP', 'the ramp: ' + JSON.stringify(at(ramp)));
+      assert.ok(at(beam).typ === 'IfcBeam' && at(column).typ === 'IfcColumn', 'the beam and the column');
+      const candidate = await importer.run(new File([preview.bytes.slice()], 'parprov-forslag.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Parprov förhandsvisning');
+      shared.created.push(candidate.id);
+      const app = await elementsOf(candidate.id);
+      const appRefs = new Map((preview.report.created || []).filter((e) => e.ref && e.guid).map((e) => [e.ref, e]));
+      const m = matchElements(app, after, new Map(Array.from(appRefs).map(([ref, e]) => [String(e.guid), String(created[ref])])));
+      assert.deepEqual(m.differ, [], 'each element as in the preview');
+      if (m.props.length) finding(`properties differ between the preview and the server for ${m.props.join(', ')}`);
+      return `v${check.version.version_index}`;
+    } finally { panel.destroy(); panel.el.remove(); }
+  }, 900000);
+
   test('opencde live: cleanup', async (assert) => {
+    for (const path of uploadedLibraries) await raw('DELETE', path).catch((e) => log('delete library: ' + e.message));
     for (const tp of [shared.topic, shared.other].concat(shared.proposalTopics.map((guid) => ({ guid })))) if (tp) await opencde.api(shared.connector, `${BCF}/projects/${shared.projectId}/topics/${tp.guid}`, { method: 'DELETE' }).catch((e) => log('delete topic: ' + e.message));
     const left = await opencde.fetchTopics(shared.connector, shared.projectId);
     log(`topics left in the project: ${left.rows.length}`);
