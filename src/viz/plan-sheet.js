@@ -550,18 +550,18 @@
       const status = o.site ? '' : str(o.status || (/handling$/i.test(str(info.status).trim()) ? info.status : '')).trim();
       if (status) add(upper(status), SIZE.status, true, 1);
       if (!o.site) {
-      // A name that already says "Detaljplan för" (as some municipalities' data do) is not given it twice.
-      add(t('plan.sheet.plan', { name: str(o.title || info.namn || info.beteckning).replace(/^\s*detaljplan\s+för\s+/i, '') }), SIZE.name, true, 1);
-      if (info.kommun || info.kommunkod) add(`${t('plan.field.kommun')}: ${Array.from(new Set([info.kommun, info.kommunkod].filter(Boolean).map(String))).join(' ')}`);
-      add(`${t('plan.field.diarienummer')}: ${str(info.diarienummer) || '…'}`);
-      // The day the map was drawn up when it is given; a plan fetched or opened is not drawn up today, only printed.
-      add(o.date ? t('plan.sheet.made', { date: o.date }) : t('plan.sheet.printed', { date: new Date().toISOString().slice(0, 10) }), SIZE.body, false, 1.5);
-      const steps = [['samrad', ''], ['granskning', ''], ['godkannande', ''], ['antagande', info.datumAntagande], ['lagakraft', info.datumLagakraft]];
-      rows.push({ table: steps.map(([k, v]) => [t('plan.sheet.step.' + k), str(v)]), h: (steps.length + 1) * lh(SIZE.body) + 1.5 });
-      const docs = Array.isArray(info.handlingar) && info.handlingar.length ? info.handlingar.map((d) => str(d.namn)).filter(Boolean) : [t('plan.sheet.doc.plankarta'), t('plan.sheet.doc.planbeskrivning')];
-      add(`${t('plan.sheet.belongs')}: ${docs.join(', ')}`, SIZE.body, false, 1);
-      add(t('plan.sheet.law'), SIZE.small);
-      add(`${t('plan.sheet.archive')}: …`, SIZE.small, false, 1);
+        // A name that already says "Detaljplan för" (as some municipalities' data do) is not given it twice.
+        add(t('plan.sheet.plan', { name: str(o.title || info.namn || info.beteckning).replace(/^\s*detaljplan\s+för\s+/i, '') }), SIZE.name, true, 1);
+        if (info.kommun || info.kommunkod) add(`${t('plan.field.kommun')}: ${Array.from(new Set([info.kommun, info.kommunkod].filter(Boolean).map(String))).join(' ')}`);
+        add(`${t('plan.field.diarienummer')}: ${str(info.diarienummer) || '…'}`);
+        // The day the map was drawn up when it is given; a plan fetched or opened is not drawn up today, only printed.
+        add(o.date ? t('plan.sheet.made', { date: o.date }) : t('plan.sheet.printed', { date: new Date().toISOString().slice(0, 10) }), SIZE.body, false, 1.5);
+        const steps = [['samrad', ''], ['granskning', ''], ['godkannande', ''], ['antagande', info.datumAntagande], ['lagakraft', info.datumLagakraft]];
+        rows.push({ table: steps.map(([k, v]) => [t('plan.sheet.step.' + k), str(v)]), h: (steps.length + 1) * lh(SIZE.body) + 1.5 });
+        const docs = Array.isArray(info.handlingar) && info.handlingar.length ? info.handlingar.map((d) => str(d.namn)).filter(Boolean) : [t('plan.sheet.doc.plankarta'), t('plan.sheet.doc.planbeskrivning')];
+        add(`${t('plan.sheet.belongs')}: ${docs.join(', ')}`, SIZE.body, false, 1);
+        add(t('plan.sheet.law'), SIZE.small);
+        add(`${t('plan.sheet.archive')}: …`, SIZE.small, false, 1);
       }
       add(t('plan.sheet.page', { n: page, of: pages }), SIZE.head, true);
       const boxH = rows.reduce((s, r) => s + r.h, 0) + 4;
