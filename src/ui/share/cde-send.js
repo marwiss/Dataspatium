@@ -179,6 +179,7 @@
      * @param {any} ctx @param {any} d @param {{what: 'dataset'|'original', format: string}} choice @returns {Promise<File|null>}
      */
     async function fileOf(ctx, d, choice) {
+      if (choice.what === 'dataset' && choice.format === 'model-control-plan') return planInModel(ctx, d);
       const { services, shell } = ctx;
       if (choice.what === 'original' && (await shareScan.isIfc(d.id))) {
         const reviewed = await review.review(ctx, [d.id]);
@@ -200,6 +201,26 @@
       if (!reviewed) return null;
       const out = await shareScan.exportCopy(d, choice.format, reviewed.transform[d.id] || {});
       return new File([out.blob], out.filename, { type: out.blob.type || 'application/octet-stream' });
+    }
+    /**
+     * The model's file with its control plan in IFC (KPL-17, B-126), for a new version in the CDE: the file through the model's
+     * review (which looks inside it and cleans a copy) and the plan through the control plan's (the names under who, the texts, the
+     * pictures and the organisation), both on copies. Null when the person cancelled.
+     * @param {any} ctx @param {any} d the model dataset @returns {Promise<File|null>}
+     */
+    async function planInModel(ctx, d) {
+      const controlPlan = D.require('data/control-plan');
+      const reviewed = await review.review(ctx, [d.id]);
+      if (!reviewed) return null;
+      const tr = reviewed.transform[d.id] || {};
+      const info = await controlPlan.info(d.id);
+      const points = /** @type {any} */ (await review.points(ctx, { points: await controlPlan.list(d.id), organisation: info.organisation }));
+      if (!points) return null;
+      const copy = shareScan.changes(tr) ? await shareScan.exportCopy(d, kinds.of(d).wholeFormat, tr, { filename: null }) : null;
+      const bytes = copy ? new Uint8Array(await copy.blob.arrayBuffer()) : undefined;
+      const cp = await D.ensure(['export'], () => D.require('io/exporters/control-plan-ifc'));
+      const blob = await cp.toIfc(d.id, { bytes, points, info: Object.assign({}, info, { organisation: points.organisation || info.organisation }) });
+      return new File([blob], D.require('platform/files').safeName(d.name, 'ifc'), { type: 'application/x-step' });
     }
     function create(ctx, hooks) {
       const { ui, shell, services } = ctx;

@@ -692,6 +692,13 @@ innehåller på IFC:s egna platser. Formatet **Kontrollplanen i modellen (IFC)**
 kontrollplanen i, och **Läs ur modellen** på kortet Kontrollplan läser in en kontrollplan ur modellens fil, till exempel ur en
 version som en annan part skickat genom CDE:n. Kontrollpunkterna är dessutom ärenden (BCF), med vyn och samtalet.
 
+**Skicka med modellen** på kortet Kontrollplan skickar modellen med kontrollplanen i som nästa version av modellens dokument eller
+container i CDE:n, när modellen är hämtad därifrån. Samma format finns när modellen skickas som ny version från Hantera eller
+Dela. Modellens fil går genom granskningen före delning som när modellen skickas som den är, och kontrollplanen genom
+kontrollplanens granskning: namnen under Vem, personuppgifter i texterna, bilderna och organisationen. Kontrollplanens egna
+GlobalId är desamma i varje version du skickar. Den som tar emot hämtar versionen och trycker **Läs ur modellen**. Inget eget
+API behövs: kontrollplanen går som IFC genom OpenCDE:s Documents API, och kontrollpunkterna som ärenden genom BCF API.
+
 | I kontrollplanen | I IFC |
 |---|---|
 | Kontrollplanen | IfcWorkPlan (PLANNED, ObjectType ControlPlan) med en IfcWorkSchedule, deklarerad i IfcProject; projektets start och slut som StartTime och FinishTime |
@@ -717,8 +724,10 @@ Det IFC saknar plats för ligger i egna egenskapsuppsättningar, namngivna enlig
 
 IFC4 saknar INSPECTION och TESTING; där blir punkten USERDEFINED med ordet i ObjectType. En modell i IFC2X3 kan inte få
 kontrollplanen. Samma kontrollplan ger samma GlobalId i varje export: en kontrollpunkts IfcTask har punktens BCF-guid som GlobalId,
-så att ärendet och uppgiften känns igen som samma och två versioner kan jämföras. En fil som redan har kontrollplanen i sig vägras
-vid export, så att inget GlobalId finns två gånger.
+så att ärendet och uppgiften känns igen som samma och två versioner kan jämföras. Har modellens fil redan en kontrollplan, till
+exempel en som lästs in från en annan part, ersätts den: den gamla kontrollplanens entiteter tas bort, och de som har ett GlobalId
+behåller sitt STEP-id, så att det som pekar på dem utanför kontrollplanen fortfarande gör det. Det som något utanför pekar på och
+som den nya kontrollplanen saknar står kvar. Inget GlobalId finns två gånger.
 
 När kontrollplanen läses in förs den samman per kontrollpunkt: en punkt eller ett verifikat som redan finns uppdateras, en ny läggs
 till med sin guid, och punkter som bara finns här står kvar. Det IFC inte bär behålls: vyn och bilden, när kravet hämtades,

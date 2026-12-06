@@ -1026,9 +1026,19 @@
       assert.equal(after.length, mine.length);
       assert.equal(after.find((p) => p.guid === a.guid).requirementRef.fetched, '2026-11-01', 'when the requirement was fetched is kept');
       assert.equal(after.find((p) => p.guid === w.guid).idsRef.idsId, 'x', 'the IDS dataset is kept');
-      // A file that already holds the plan is refused for export, so that no GlobalId is there twice.
-      const twice = await exp.exportDataset(m.id, 'model-control-plan').catch((e) => e);
-      assert.equal(twice.message, t('controlplan.ifc.err.again'));
+      // KPL-17: a file that already holds the plan gets the new one in its place, its entities with the same STEP ids.
+      await plan.setStatus(m.id, w.guid, 'void');
+      const next = new TextDecoder('latin1').decode(new Uint8Array(await (await exp.exportDataset(m.id, 'model-control-plan')).blob.arrayBuffer()));
+      assert.equal((next.match(/=IFCWORKPLAN\(/g) || []).length, 1, 'one plan, not two');
+      const named = (x) => new Map(Array.from(x.matchAll(/^#(\d+)=IFC[A-Z0-9]+\('([0-9A-Za-z_$]{22})'/gm), (y) => [y[2], y[1]]));
+      const was = named(text); const now = named(next);
+      assert.equal(now.size, Array.from(next.matchAll(/^#\d+=IFC[A-Z0-9]+\('[0-9A-Za-z_$]{22}'/gm)).length, 'no GlobalId twice');
+      assert.ok(Array.from(was).every(([gid, id]) => now.get(gid) === id), 'every entity named in the first version keeps its STEP id');
+      assert.ok(new RegExp(`#${now.get(step.globalIdOf(w.guid))}=IFCTASK\\([^;]*'Cancelled'`).test(next), 'the change is there');
+      const defined = new Set(Array.from(next.matchAll(/^#(\d+)=/gm), (y) => y[1]));
+      const refs = Array.from(next.slice(next.indexOf('DATA;')).replace(/'(?:[^']|'')*'/g, "''").matchAll(/#(\d+)/g), (y) => y[1]);
+      assert.ok(refs.every((x) => defined.has(x)), 'no reference without its entity');
+      assert.ok(original.split('\n').filter((l) => /^#\d+=/.test(l)).every((l) => next.includes(l)), 'the model itself as it was');
     } finally { D.require('data/model').original = realOriginal; }
     // IFC 4.3 has the words of its own; IFC2X3 is refused.
     const small = new TextEncoder().encode("ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('IFC4X3_ADD2'));\nENDSEC;\nDATA;\n#1=IFCPROJECT('0000000000000000000001',$,$,$,$,$,$,$,$);\nENDSEC;\nEND-ISO-10303-21;\n");
@@ -1036,6 +1046,27 @@
     assert.ok(/\.INSPECTION\.\);/.test(x3) && /\.TESTING\.\);/.test(x3) && /#2=IFCWORKPLAN/.test(x3), 'INSPECTION and TESTING in IFC 4.3, after #1');
     const old = (() => { try { cp.build(small, { schema: 'IFC2X3', maxId: 1, project: 1, found: {} }, []); return null; } catch (e) { return e; } })();
     assert.equal(old && old.message, t('controlplan.ifc.err.schema', { schema: 'IFC2X3' }));
+    // KPL-17: the model with its plan to the CDE, through both reviews: the model's file (answered here) and the control plan's,
+    // whose choices the copy carries; the plan keeps the GlobalId of every export.
+    const cdeSend = await D.ensure(['dela'], () => D.require('ui/share/cde-send'));
+    const rv = D.require('ui/share/review'); const realReview = rv.review;
+    rv.review = async () => ({ transform: {} });
+    try {
+      const going = cdeSend.fileOf({}, await datasets.get(m.id), { what: 'dataset', format: 'model-control-plan' });
+      const dlg = await waitFor(() => { const d = openDialog(); return d && d.querySelector('[data-review-controlplan]') ? d : null; }, 8000, 'the control plan\'s review');
+      const org = /** @type {any} */ (dlg.querySelector('[data-review-points="organisation"]'));
+      org.value = 'hash'; org.dispatchEvent(new Event('change'));
+      buttonIn(dlg, t('review.continue')).click();
+      const file = await going;
+      assert.ok(file instanceof File && /\.ifc$/.test(file.name), 'an IFC file');
+      const sent = new TextDecoder('latin1').decode(new Uint8Array(await file.arrayBuffer()));
+      assert.equal((sent.match(/=IFCWORKPLAN\(/g) || []).length, 1, 'one plan');
+      assert.ok(!sent.includes('Testperson Ett') && !sent.includes('te@example.se') && !sent.includes('Entreprenören'), 'the names pseudonymised, the e-mail left out');
+      const planOf = (x) => (/=IFCWORKPLAN\('([0-9A-Za-z_$]{22})'/.exec(x) || [])[1];
+      assert.equal(planOf(sent), planOf(text), 'the plan with the GlobalId of every export');
+      // A GlobalId may hold '$', so it is looked for as text, never as a pattern.
+      assert.ok(sent.includes(`=IFCTASK('${step.globalIdOf(a.guid)}'`), 'the rows with their own GlobalIds');
+    } finally { rv.review = realReview; }
     return 'ok';
   }, 90000);
 

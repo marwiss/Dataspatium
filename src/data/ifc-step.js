@@ -1412,9 +1412,10 @@
      * A control plan in a file, in IFC's own terms (io/exporters/control-plan-ifc reads it into the app's): the IfcWorkPlan with the
      * given GlobalId, else the first whose ObjectType is ControlPlan; its IfcPermit, the actors assigned to it, its property sets,
      * and the tasks its schedules control with what is nested in them, each with its time, elements, actor, classifications,
-     * documents, property and quantity sets and approvals (with their metrics and documents). Null when the file has no plan.
+     * documents, property and quantity sets and approvals (with their metrics and documents). Null when the file has no plan. With
+     * `owned`, also what of the file is the plan's (ownedOf), for writing a new plan in its place.
      */
-    function controlPlanOf(f, guid) {
+    function controlPlanOf(f, guid, withOwned) {
       var byType = {};
       f.typeNames.forEach(function (n, i) { byType[n] = i; });
       var kOf = function (v) { var id = v && v.r !== undefined ? v.r : null; var k = id === null || id >= f.indexOf.length ? -1 : f.indexOf[id]; return k === undefined || k < 0 ? -1 : k; };
@@ -1431,7 +1432,7 @@
       };
       var refs = function (v) { return Array.isArray(v) ? v.map(kOf).filter(function (k) { return k >= 0; }) : []; };
       var WANTED = ['IFCWORKPLAN', 'IFCRELAGGREGATES', 'IFCRELASSIGNSTOCONTROL', 'IFCRELNESTS', 'IFCRELASSIGNSTOPROCESS', 'IFCRELASSOCIATESAPPROVAL', 'IFCRELASSIGNSTOACTOR',
-        'IFCRELASSOCIATESCLASSIFICATION', 'IFCRELASSOCIATESDOCUMENT', 'IFCRELDEFINESBYPROPERTIES', 'IFCRESOURCECONSTRAINTRELATIONSHIP', 'IFCEXTERNALREFERENCERELATIONSHIP'];
+        'IFCRELASSOCIATESCLASSIFICATION', 'IFCRELASSOCIATESDOCUMENT', 'IFCRELDEFINESBYPROPERTIES', 'IFCRESOURCECONSTRAINTRELATIONSHIP', 'IFCEXTERNALREFERENCERELATIONSHIP', 'IFCRELDECLARES'];
       var lists = {}; var want = {};
       WANTED.forEach(function (n) { lists[n] = []; if (byType[n] !== undefined) want[byType[n]] = n; });
       for (var k = 0; k < f.count; k++) { var wn = want[f.types[k]]; if (wn) lists[wn].push(k); }
@@ -1439,6 +1440,10 @@
       lists.IFCWORKPLAN.forEach(function (j) { var a = args(j); if (guid && a[0] === guid) plan = j; });
       if (plan < 0) lists.IFCWORKPLAN.some(function (j) { if (args(j)[4] === 'ControlPlan') { plan = j; return true; } return false; });
       if (plan < 0) return null;
+      // What is the plan's: what the walk reaches, and the relationships that relate only what is the plan's.
+      var owned = new Set(); var rels = [];
+      var mine = function (k) { if (k >= 0) owned.add(k); return k; };
+      var shared = function (r, related) { rels.push({ rel: r.rel, related: related }); };
       // Who is related to what: per related entity, the relationships (index in the file) that name it.
       var index = function (name, relatedAt, relatingAt) {
         var byRelated = new Map(); var byRelating = new Map();
@@ -1460,79 +1465,134 @@
       var defines = index('IFCRELDEFINESBYPROPERTIES', 4, 5);
       var constraints = index('IFCRESOURCECONSTRAINTRELATIONSHIP', 3, 2);
       var external = index('IFCEXTERNALREFERENCERELATIONSHIP', 3, 2);
+      var declares = index('IFCRELDECLARES', 5, 4);
       var date = function (v) { var s = text(v); return s ? s.slice(0, 10) : ''; };
       var setsOf = function (k) {
         var out = {};
         defines.of(k).forEach(function (d) {
           var a = args(d.to); var n = typeAt(d.to); var props = {};
-          if (n === 'IFCPROPERTYSET') refs(a[4]).forEach(function (p) { var pa = args(p); if (typeAt(p) === 'IFCPROPERTYSINGLEVALUE') props[pa[0]] = valueOf(pa[2]); });
-          else if (n === 'IFCELEMENTQUANTITY') refs(a[5]).forEach(function (q) { var qa = args(q); if (/^IFCQUANTITY/.test(typeAt(q))) props[qa[0]] = valueOf(qa[3]); });
+          if (n === 'IFCPROPERTYSET') refs(a[4]).forEach(function (p) { var pa = args(p); mine(p); if (typeAt(p) === 'IFCPROPERTYSINGLEVALUE') props[pa[0]] = valueOf(pa[2]); });
+          else if (n === 'IFCELEMENTQUANTITY') refs(a[5]).forEach(function (q) { var qa = args(q); mine(q); mine(kOf(qa[2])); if (/^IFCQUANTITY/.test(typeAt(q))) props[qa[0]] = valueOf(qa[3]); });
           else return;
+          shared(d, refs(d.a[4])); mine(d.to);
           out[a[2] || ''] = props;
         });
         return out;
       };
       var partyOf = function (k) {
         var n = typeAt(k); var a = k >= 0 ? args(k) : [];
+        if (n) mine(k);
         if (n === 'IFCPERSONANDORGANIZATION') { var p = partyOf(kOf(a[0])); var o = partyOf(kOf(a[1])); return { person: p.person, organization: o.organization }; }
         if (n === 'IFCORGANIZATION') return { person: null, organization: a[1] || '' };
         if (n !== 'IFCPERSON') return { person: null, organization: null };
         var phones = []; var emails = [];
-        refs(a[7]).forEach(function (x) { if (typeAt(x) !== 'IFCTELECOMADDRESS') return; var t = args(x); (t[3] || []).forEach(function (s) { phones.push(text(s)); }); (t[6] || []).forEach(function (s) { emails.push(text(s)); }); });
+        refs(a[7]).forEach(function (x) { if (typeAt(x) !== 'IFCTELECOMADDRESS') return; mine(x); var t = args(x); (t[3] || []).forEach(function (s) { phones.push(text(s)); }); (t[6] || []).forEach(function (s) { emails.push(text(s)); }); });
         return { person: { identification: a[0] || '', family: a[1] || '', given: a[2] || '', phones: phones.filter(Boolean), emails: emails.filter(Boolean) }, organization: null };
       };
-      var roleOf = function (v) { var k = kOf(v); if (typeAt(k) !== 'IFCACTORROLE') return null; var a = args(k); return { role: a[0] && a[0].e ? a[0].e : '', userDefined: a[1] || '' }; };
-      var actorOf = function (k) { if (typeAt(k) !== 'IFCACTOR') return null; var a = args(k); return { guid: a[0], name: a[2] || '', party: partyOf(kOf(a[5])), sets: setsOf(k) }; };
+      var roleOf = function (v) { var k = kOf(v); if (typeAt(k) !== 'IFCACTORROLE') return null; mine(k); var a = args(k); return { role: a[0] && a[0].e ? a[0].e : '', userDefined: a[1] || '' }; };
+      var actorOf = function (k) { if (typeAt(k) !== 'IFCACTOR') return null; mine(k); var a = args(k); return { guid: a[0], name: a[2] || '', party: partyOf(kOf(a[5])), sets: setsOf(k) }; };
       var documentOf = function (k) {
         if (typeAt(k) !== 'IFCDOCUMENTREFERENCE') return null;
         var a = args(k); var i = kOf(a[4]); var info = null;
-        if (typeAt(i) === 'IFCDOCUMENTINFORMATION') { var b = args(i); info = { identification: b[0] || '', name: b[1] || '', description: b[2] || '', lastRevision: date(b[11]), validFrom: date(b[13]), format: b[12] || '' }; }
+        mine(k);
+        if (typeAt(i) === 'IFCDOCUMENTINFORMATION') { mine(i); var b = args(i); info = { identification: b[0] || '', name: b[1] || '', description: b[2] || '', lastRevision: date(b[11]), validFrom: date(b[13]), format: b[12] || '' }; }
         return { location: a[0] || '', identification: a[1] || '', name: a[2] || '', description: a[3] || '', info: info };
       };
       var approvalOf = function (k) {
         var a = args(k); var metric = null; var files = [];
+        mine(k);
         constraints.of(k).forEach(function (c) {
           if (metric || typeAt(c.to) !== 'IFCMETRIC') return;
+          shared(c, refs(c.a[3])); mine(c.to);
           var v = args(c.to)[9]; var u = '';
           if (v && v.r !== undefined) {
             var m = kOf(v);
-            if (typeAt(m) === 'IFCMEASUREWITHUNIT') { var ma = args(m); v = ma[0]; var uk = kOf(ma[1]); if (typeAt(uk) === 'IFCCONTEXTDEPENDENTUNIT') u = args(uk)[2] || ''; } else v = null;
+            if (typeAt(m) === 'IFCMEASUREWITHUNIT') { mine(m); var ma = args(m); v = ma[0]; var uk = kOf(ma[1]); if (typeAt(uk) === 'IFCCONTEXTDEPENDENTUNIT') { mine(uk); mine(kOf(args(uk)[0])); u = args(uk)[2] || ''; } } else v = null;
           }
           var x = valueOf(v);
           metric = { value: x === null ? '' : String(x), unit: u };
         });
-        external.of(k).forEach(function (e) { var d = documentOf(e.to); if (d) files.push(d); });
+        external.of(k).forEach(function (e) { var d = documentOf(e.to); if (d) { shared(e, refs(e.a[3])); files.push(d); } });
         return { identifier: a[0] || '', name: a[1] || '', description: a[2] || '', time: text(a[3]) || '', status: a[4] || '', qualifier: a[6] || '', giver: partyOf(kOf(a[8])), metric: metric, files: files };
       };
       var guidOf = function (k) { return k >= 0 ? args(k)[0] : null; };
-      var p = args(plan);
+      var p = args(mine(plan));
+      declares.of(plan).forEach(function (r) { shared(r, refs(r.a[5])); });
       var out = { guid: p[0], name: p[2] || '', start: date(p[11]), finish: date(p[12]), sets: setsOf(plan), permit: null, organisation: [], tasks: [] };
-      control.of(plan).forEach(function (c) { if (!out.permit && typeAt(c.to) === 'IFCPERMIT') { var pa = args(c.to); out.permit = { identification: pa[5] || '', name: pa[2] || '', description: pa[3] || '' }; } });
-      actors.of(plan).forEach(function (r) { var x = actorOf(r.to); if (x) out.organisation.push({ actor: x, role: roleOf(r.a[7]) }); });
+      control.of(plan).forEach(function (c) { if (!out.permit && typeAt(c.to) === 'IFCPERMIT') { shared(c, refs(c.a[4])); mine(c.to); var pa = args(c.to); out.permit = { identification: pa[5] || '', name: pa[2] || '', description: pa[3] || '' }; } });
+      actors.of(plan).forEach(function (r) { var x = actorOf(r.to); if (x) { shared(r, refs(r.a[4])); out.organisation.push({ actor: x, role: roleOf(r.a[7]) }); } });
       var schedules = [];
-      aggregates.from(plan).forEach(function (r) { r.related.forEach(function (s) { if (typeAt(s) === 'IFCWORKSCHEDULE') schedules.push(s); }); });
+      aggregates.from(plan).forEach(function (r) { shared(r, r.related); r.related.forEach(function (s) { if (typeAt(s) === 'IFCWORKSCHEDULE') schedules.push(mine(s)); }); });
       var seen = new Set();
       var walk = function (k, parent) {
         if (seen.has(k) || typeAt(k) !== 'IFCTASK') return;
-        seen.add(k);
+        seen.add(k); mine(k);
         var a = args(k); var tt = kOf(a[11]);
+        if (typeAt(tt) === 'IFCTASKTIME') mine(tt);
         var task = { guid: a[0], name: a[2] || '', description: a[3] || '', objectType: a[4] || '', identification: a[5] || '', longDescription: a[6] || '', status: a[7] || '', workMethod: a[8] || '',
           milestone: valueOf(a[9]) === true, predefined: a[12] && a[12].e ? a[12].e : '', finish: typeAt(tt) === 'IFCTASKTIME' ? date(args(tt)[6]) : '', parent: parent, nested: false,
           elements: [], actor: null, classifications: [], documents: [], sets: setsOf(k), approvals: [] };
-        process.from(k).forEach(function (r) { r.related.forEach(function (e) { var g = guidOf(e); if (g) task.elements.push(g); }); });
-        actors.of(k).forEach(function (r) { if (!task.actor) task.actor = { name: r.a[2] || '', description: r.a[3], actor: actorOf(r.to), role: roleOf(r.a[7]) }; });
+        process.from(k).forEach(function (r) { mine(r.rel); r.related.forEach(function (e) { var g = guidOf(e); if (g) task.elements.push(g); }); });
+        actors.of(k).forEach(function (r) { shared(r, refs(r.a[4])); if (!task.actor) task.actor = { name: r.a[2] || '', description: r.a[3], actor: actorOf(r.to), role: roleOf(r.a[7]) }; else { actorOf(r.to); roleOf(r.a[7]); } });
         classes.of(k).forEach(function (r) {
           if (typeAt(r.to) !== 'IFCCLASSIFICATIONREFERENCE') return;
+          shared(r, refs(r.a[4])); mine(r.to);
           var c = args(r.to); var s = kOf(c[3]);
+          if (typeAt(s) === 'IFCCLASSIFICATION') mine(s);
           task.classifications.push({ identification: c[1] || '', name: c[2] || '', source: typeAt(s) === 'IFCCLASSIFICATION' ? args(s)[3] || '' : '' });
         });
-        documents.of(k).forEach(function (r) { var d = documentOf(r.to); if (d) { d.rel = r.a[2] || ''; task.documents.push(d); } });
-        approvals.of(k).forEach(function (r) { if (typeAt(r.to) === 'IFCAPPROVAL') task.approvals.push(approvalOf(r.to)); });
+        documents.of(k).forEach(function (r) { var d = documentOf(r.to); if (d) { shared(r, refs(r.a[4])); d.rel = r.a[2] || ''; task.documents.push(d); } });
+        approvals.of(k).forEach(function (r) { if (typeAt(r.to) === 'IFCAPPROVAL') { shared(r, refs(r.a[4])); task.approvals.push(approvalOf(r.to)); } });
         out.tasks.push(task);
-        nests.from(k).forEach(function (r) { r.related.forEach(function (x) { task.nested = true; walk(x, a[0]); }); });
+        nests.from(k).forEach(function (r) { mine(r.rel); r.related.forEach(function (x) { task.nested = true; walk(x, a[0]); }); });
       };
-      schedules.forEach(function (s) { control.from(s).forEach(function (r) { r.related.forEach(function (x) { walk(x, null); }); }); });
+      schedules.forEach(function (s) { control.from(s).forEach(function (r) { mine(r.rel); r.related.forEach(function (x) { walk(x, null); }); }); });
+      if (withOwned) out.owned = ownedOf(f, owned, rels);
       return out;
+    }
+
+    /**
+     * What of a file belongs to its control plan (controlPlanOf's walk), for writing a new control plan in its place (KPL-17): the
+     * byte ranges of those entities with their GlobalIds, the STEP ids of the GlobalIds (so that the new entities keep them), and the
+     * GlobalIds that something outside the plan refers to. What something outside refers to keeps the resources it refers to, so
+     * that no reference is left without its entity; a rooted one is replaced only when the new plan has it again.
+     */
+    function ownedOf(f, owned, rels) {
+      var kOfId = function (id) { var k = id < f.indexOf.length ? f.indexOf[id] : -1; return k === undefined ? -1 : k; };
+      var refsIn = function (k) {
+        var b = f.b; var out = []; var inStr = false;
+        for (var i = f.starts[k]; i < f.ends[k]; i++) {
+          var c = b[i];
+          if (c === 39) { inStr = !inStr; continue; }
+          if (inStr || c !== 35) continue;
+          var id = 0;
+          while ((c = b[i + 1]) >= 48 && c <= 57) { id = id * 10 + c - 48; i++; }
+          var j = kOfId(id); if (j >= 0) out.push(j);
+        }
+        return out;
+      };
+      var rooted = function (k) { var at = f.starts[k]; return f.b[at + 1] === 39 && f.b[at + 24] === 39; };
+      // A relationship is the plan's only when all it relates is the plan's.
+      rels.forEach(function (r) { if (r.related.every(function (x) { return owned.has(x); })) owned.add(r.rel); });
+      var keep = new Set(); var referenced = new Set(); var queue = [];
+      var hold = function (j) {
+        if (!owned.has(j)) return;
+        if (rooted(j)) { if (!referenced.has(j)) { referenced.add(j); queue.push(j); } }
+        else if (!keep.has(j)) { keep.add(j); queue.push(j); }
+      };
+      for (var k = 0; k < f.count; k++) if (!owned.has(k)) refsIn(k).forEach(hold);
+      while (queue.length) refsIn(queue.pop()).forEach(function (j) { if (owned.has(j) && !rooted(j)) hold(j); });
+      var ranges = []; var ids = {}; var refd = [];
+      owned.forEach(function (j) {
+        if (keep.has(j)) return;
+        var from = f.starts[j]; while (from > 0 && f.b[from] !== 35) from--;
+        var to = f.ends[j] + 1; while (to < f.b.length && (f.b[to] === 10 || f.b[to] === 13)) to++;
+        var g = rooted(j) ? String.fromCharCode.apply(null, f.b.subarray(f.starts[j] + 2, f.starts[j] + 24)) : null;
+        ranges.push([from, to, g]);
+        if (g) { ids[g] = f.ids[j]; if (referenced.has(j)) refd.push(g); }
+      });
+      ranges.sort(function (x, y) { return x[0] - y[0]; });
+      return { ranges: ranges, ids: ids, referenced: refd };
     }
 
     var parts = null;
@@ -1556,7 +1616,7 @@
         } else if (msg.type === 'anchors') {
           self.postMessage({ id: msg.id, ok: true, result: anchorsOf(scan(new Uint8Array(msg.bytes), report), msg.guids) });
         } else if (msg.type === 'controlplan') {
-          self.postMessage({ id: msg.id, ok: true, result: controlPlanOf(scan(new Uint8Array(msg.bytes), report), msg.guid) });
+          self.postMessage({ id: msg.id, ok: true, result: controlPlanOf(scan(new Uint8Array(msg.bytes), report), msg.guid, !!msg.owned) });
         } else if (msg.type === 'classes') {
           self.postMessage({ id: msg.id, ok: true, result: classesOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'personal') {
@@ -1720,12 +1780,13 @@
     }
     /**
      * The control plan in an IFC file (controlPlanOf in the worker), in IFC's terms, or null: the IfcWorkPlan with the given
-     * GlobalId, else the first whose ObjectType is ControlPlan. The worker stays. @param {Uint8Array} bytes @param {string} [guid]
-     * @returns {Promise<any>}
+     * GlobalId, else the first whose ObjectType is ControlPlan; with `owned`, also what of the file is the plan's ({ranges: [[from, to,
+     * GlobalId|null]], ids: {GlobalId: STEP id}, referenced: [GlobalId]}). The worker stays. @param {Uint8Array} bytes @param {string} [guid]
+     * @param {{owned?: boolean}} [options] @returns {Promise<any>}
      */
-    async function controlPlan(bytes, guid) {
+    async function controlPlan(bytes, guid, options = {}) {
       const copy = bytes.slice().buffer;
-      return call({ type: 'controlplan', bytes: copy, guid: guid ? String(guid) : '' }, null, [copy]);
+      return call({ type: 'controlplan', bytes: copy, guid: guid ? String(guid) : '', owned: !!options.owned }, null, [copy]);
     }
     /** IFC's alphabet for a GlobalId: 128 bits in 22 characters, the first carrying two of them. */
     const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';

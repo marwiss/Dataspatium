@@ -716,6 +716,14 @@ IFC file with the control plan in it, and **Read from the model** on the Control
 file, for instance from a version another party sent through the CDE. The control points are issues (BCF) too, with the view and
 the conversation.
 
+**Send with the model** on the Control plan card sends the model with the control plan in it as the next version of the model's
+document or container in the CDE, when the model was fetched from there. The same format is there when the model is sent as a new
+version from Hantera or Dela. The model's file goes through the review before sharing as when the model is sent as it is, and the
+control plan through the control plan's review: the names under Who, personal data in the texts, the pictures and the
+organisation. The control plan's own GlobalIds are the same in every version you send. Whoever receives it fetches the version
+and presses **Read from the model**. No API of our own is needed: the control plan goes as IFC through OpenCDE's Documents API,
+and the control points as issues through the BCF API.
+
 | In the control plan | In IFC |
 |---|---|
 | The control plan | IfcWorkPlan (PLANNED, ObjectType ControlPlan) with an IfcWorkSchedule, declared to the IfcProject; the project's start and end as StartTime and FinishTime |
@@ -741,8 +749,10 @@ What IFC has no place for goes in property sets of the app's own, named as Praxi
 
 IFC4 has neither INSPECTION nor TESTING; there the point is USERDEFINED with the word in ObjectType. A model in IFC2X3 cannot take
 the control plan. The same control plan gives the same GlobalIds in every export: a control point's IfcTask has the point's BCF guid
-as its GlobalId, so that the issue and the task are known as the same and two versions can be compared. A file that already holds
-the control plan is refused for export, so that no GlobalId is there twice.
+as its GlobalId, so that the issue and the task are known as the same and two versions can be compared. When the model's file already holds a
+control plan, for instance one read in from another party, it is replaced: the old control plan's entities are taken out, and those
+with a GlobalId keep their STEP id, so that what refers to them from outside the control plan still does. What something outside
+refers to and the new control plan lacks stays. No GlobalId is there twice.
 
 When a control plan is read in, it is merged point by point: a point or a verification that is already here is brought up to date,
 a new one is added with its guid, and points only this plan has stay. What IFC does not carry is kept: the view and its picture,

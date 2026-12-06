@@ -66,7 +66,7 @@
        * file as an export in that file's format where the app writes it (an Excel workbook as XLSX, a GeoJSON as GeoJSON). The format
        * is asked only for an export; the formats for places are offered only when the dataset has geometry.
        */
-      async function choiceFields(d) {
+      async function choiceFields(d, preset) {
         const exporter = services.exporter;
         const geometry = await exporter.geometrySource(d.id).then((x) => !!x, () => false);
         const facts = { geometry };
@@ -79,6 +79,8 @@
         const format = /** @type {any} */ (h('dm-select', { label: t('dela.share.format'), 'data-server-format': '' }));
         format.options = formats.map((f) => ({ value: f.id, label: t(f.key) }));
         format.value = own.what === 'dataset' && formats.some((f) => f.id === own.format) ? own.format : (formats.find((f) => f.id === 'csv') || formats[0] || { id: '' }).id;
+        // A format asked for by the caller (the control plan's *Skicka med modellen*), when the dataset can go in it.
+        if (preset && formats.some((f) => f.id === preset)) { what.value = 'dataset'; format.value = preset; }
         const shown = () => { format.hidden = what.value === 'original'; };
         what.addEventListener('change', shown);
         shown();
@@ -838,10 +840,11 @@
       async function newVersion(node) { return sendVersion(whereOf(node), node.label, node.data || {}); }
       /**
        * A local dataset that is the working copy of a container or document (its `source.cde`) goes up as the next version, from
-       * the dataset's own card; whether it is a container is asked of the server.
-       * @param {any} ds
+       * the dataset's own card; whether it is a container is asked of the server. `options.format` chooses the format the dialog
+       * starts with (the control plan in the model, KPL-17).
+       * @param {any} ds @param {{format?: string}} [options]
        */
-      async function newVersionOf(ds) {
+      async function newVersionOf(ds, options = {}) {
         const cde = ds && ds.source && ds.source.cde;
         if (!cde || !cde.documentId) return;
         const { opencde } = await family();
@@ -850,7 +853,7 @@
         const c = await opencde.containersOf(connector).catch(() => null);
         let container = false;
         if (c && c.parts.includes('versions')) container = !!(await opencde.container(connector, cde.projectId, cde.documentId).catch(() => null));
-        await sendVersion({ pl: { connectorId: cde.connectorId }, project: cde.projectId, doc: cde.documentId, projectRow: '' }, ds.name, { datasetId: ds.id, container });
+        await sendVersion({ pl: { connectorId: cde.connectorId }, project: cde.projectId, doc: cde.documentId, projectRow: '' }, ds.name, { datasetId: ds.id, container, format: options.format || '' });
       }
       async function sendVersion(at, label, info) {
         const node = { label };
@@ -858,7 +861,7 @@
         if (!at || !d) return;
         const { opencde, cdeSend } = await family();
         const connector = await connectors.get(at.pl.connectorId);
-        const choice = await choiceFields(d);
+        const choice = await choiceFields(d, info.format);
         const message = input(t('cde.container.message'), '', { 'data-server-message': '' });
         const ok = await ui.dialog.open({
           title: t('cde.container.version.title', { name: node.label }), help: 'anvandarguide#servern-i-hantera',

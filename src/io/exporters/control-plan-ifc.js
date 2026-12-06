@@ -27,7 +27,10 @@
  *   application on the plan, the risk assessment, an actor's certificate and what they designed, a point's documentation.
  * - Every GlobalId is made from what it stands for (data/ifc-step globalIdOf: a task's is its row's BCF guid compressed), so that two
  *   exports can be compared and merged, and so that reading back finds the rows again (F526 a).
- * The new entities go just before the DATA section's ENDSEC, after the file's highest STEP id; the model's dataset is untouched.
+ * The new entities go just before the DATA section's ENDSEC, after the file's highest STEP id; the model's dataset is untouched. A
+ * file that already holds a control plan gets the new one in its place (KPL-17): the old plan's entities are taken out, and an
+ * entity with a GlobalId the old plan had keeps its STEP id, so that what refers to it from outside the plan still does; what
+ * something outside refers to and the new plan lacks stays.
  * IFC2X3 is refused (its IfcTask has another form). Asks nothing, fetches nothing.
  */
 (function () {
@@ -70,9 +73,10 @@
      * @param {Uint8Array} bytes the model's IFC file
      * @param {{schema: string, maxId: number, project: number|null, found: Object<string, number>}} anchors as data/ifc-step anchors gives them
      * @param {any[]} points the rows of the plan, as data/control-plan list gives them
-     * @param {{name?: string, now?: Date, key?: string, info?: any, hashes?: Object<string, string>}} [options] the plan's name, the time
-     *   of the export, what names the plan's own GlobalIds (the model dataset's id: the same plan gives the same GlobalIds in every
-     *   export, F526 a), the project, organisation and risk assessment (data/control-plan info), and the SHA-256 of the attachments by guid
+     * @param {{name?: string, now?: Date, key?: string, info?: any, hashes?: Object<string, string>, replace?: any, planGuid?: string}} [options]
+     *   the plan's name, the time of the export, what names the plan's own GlobalIds (the model dataset's id: the same plan gives the
+     *   same GlobalIds in every export, F526 a), the project, organisation and risk assessment (data/control-plan info), the SHA-256
+     *   of the attachments by guid, the plan already in the file (data/ifc-step controlPlan `owned`) and its GlobalId, to keep
      * @returns {{bytes: Uint8Array, tasks: number, approvals: number, assigned: number, actors: number}}
      */
     function build(bytes, anchors, points, options = {}) {
@@ -86,7 +90,17 @@
       const refs = (ids) => `(${ids.map((i) => '#' + i).join(',')})`;
       let next = Math.max(0, Number(anchors.maxId) || 0) + 1;
       const lines = [];
-      const add = (body) => { const id = next++; lines.push(`#${id}=${body};`); return id; };
+      // An entity whose GlobalId the plan in the file had keeps that entity's STEP id.
+      const reuse = (options.replace && options.replace.ids) || {};
+      const emitted = new Set();
+      const add = (body) => {
+        const g = (/^[A-Z0-9]+\('([0-9A-Za-z_$]{22})'/.exec(body) || [])[1];
+        let id;
+        if (g && reuse[g] !== undefined && !emitted.has(g)) id = reuse[g]; else id = next++;
+        if (g) emitted.add(g);
+        lines.push(`#${id}=${body};`);
+        return id;
+      };
       const once = new Map();
       const shared = (key, body) => { if (!once.has(key)) once.set(key, add(body)); return once.get(key); };
       const info = options.info || {};
@@ -111,7 +125,7 @@
 
       // The plan, its schedule, its permit.
       const name = options.name || t('controlplan.ifc.plan');
-      const plan = add(`IFCWORKPLAN(${gid(own + ':plan')},$,${str(name)},$,'ControlPlan',$,'${now}',$,${str(t('controlplan.ifc.purpose'))},$,$,'${start}',${finish ? `'${finish}'` : '$'},.PLANNED.)`);
+      const plan = add(`IFCWORKPLAN(${options.planGuid ? `'${options.planGuid}'` : gid(own + ':plan')},$,${str(name)},$,'ControlPlan',$,'${now}',$,${str(t('controlplan.ifc.purpose'))},$,$,'${start}',${finish ? `'${finish}'` : '$'},.PLANNED.)`);
       const schedule = add(`IFCWORKSCHEDULE(${gid(own + ':schedule')},$,${str(name)},$,$,$,'${now}',$,$,$,$,'${start}',${finish ? `'${finish}'` : '$'},.PLANNED.)`);
       add(`IFCRELAGGREGATES(${gid(own + ':aggregates')},$,$,$,#${plan},(#${schedule}))`);
       add(`IFCRELDECLARES(${gid(own + ':declares')},$,$,$,#${anchors.project},(#${plan}))`);
@@ -254,7 +268,18 @@
         roots.push(summary);
       }
       if (roots.length) add(`IFCRELASSIGNSTOCONTROL(${gid(own + ':control')},$,$,$,${refs(roots)},$,#${schedule})`);
-      // The new lines go just before the DATA section's ENDSEC, the last one in the file.
+      // The old plan out (what something outside refers to and the new plan lacks stays), and the new lines just before the DATA
+      // section's ENDSEC, the last one in the file.
+      if (options.replace) {
+        const referenced = new Set(options.replace.referenced || []);
+        const drop = (options.replace.ranges || []).filter((r) => !(r[2] && referenced.has(r[2]) && !emitted.has(r[2])));
+        const parts = []; let at = 0;
+        for (const [from, to] of drop) { if (from >= at) { parts.push(bytes.subarray(at, from)); at = to; } }
+        parts.push(bytes.subarray(at));
+        const kept = new Uint8Array(parts.reduce((n, x) => n + x.length, 0));
+        let o = 0; for (const x of parts) { kept.set(x, o); o += x.length; }
+        bytes = kept;
+      }
       const textOf = new TextDecoder('latin1').decode(bytes);
       const end = textOf.lastIndexOf('ENDSEC;');
       if (end < 0) throw new Error(t('model.err.notifc'));
@@ -331,21 +356,26 @@
     }
 
     /**
-     * A model's control plan in a copy of its IFC file, for Exportera. @param {string} id the model dataset @returns {Promise<Blob>}
+     * A model's control plan in a copy of its IFC file, for Exportera and for the CDE (KPL-17). The plan's own GlobalIds are named
+     * by the model dataset whatever the options, so that every copy carries the same.
+     * @param {string} id the model dataset
+     * @param {{bytes?: Uint8Array, points?: any[], info?: any}} [options] in place of the model's own: its file (a reviewed copy), the
+     *   points and the project, organisation and risk assessment (the copies the review let go)
+     * @returns {Promise<Blob>}
      */
-    async function toIfc(id) {
-      const points = await controlPlan.list(id);
+    async function toIfc(id, options = {}) {
+      const points = options.points || await controlPlan.list(id);
       if (!points.some((p) => p.status !== 'void')) throw new Error(t('controlplan.ifc.err.none'));
-      const file = await model.original(id);
+      const file = options.bytes ? { bytes: options.bytes } : await model.original(id);
       if (!file) throw new Error(t('model.err.nofile'));
       const guids = Array.from(new Set(points.flatMap((p) => (p.elements || []).map(String))));
       const mine = ifcStep.globalIdOf(`${id}:plan`);
-      const anchors = await ifcStep.anchors(file.bytes, guids.concat(mine));
-      // A file that already holds this plan (an export taken in again) would get its GlobalIds twice.
-      if (anchors.found[mine] !== undefined) throw new Error(t('controlplan.ifc.err.again'));
+      const anchors = await ifcStep.anchors(file.bytes, guids);
+      // A file that already holds a control plan (this one, or one read in from another party) gets the new one in its place.
+      const old = await ifcStep.controlPlan(file.bytes, mine, { owned: true });
       const meta = await datasets.get(id);
       const name = t('controlplan.ifc.name', { model: meta ? meta.name : '' });
-      const out = build(file.bytes, anchors, points, { name, key: id, info: await controlPlan.info(id), hashes: await hashesOf(points) });
+      const out = build(file.bytes, anchors, points, { name, key: id, info: options.info || await controlPlan.info(id), hashes: await hashesOf(points), replace: old ? old.owned : null, planGuid: old ? old.guid : '' });
       return new Blob([out.bytes], { type: 'application/x-step' });
     }
 
