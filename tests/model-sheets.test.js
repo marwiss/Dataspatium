@@ -28,14 +28,17 @@
     const planSheet = D.require('viz/plan-sheet');
     assert.ok(Math.abs(sheets.areaOf([0, 0, 4, 0, 4, 3]) - 6) < 1e-9, 'a triangle\'s area');
     const o = sheets.planSheetOf(storey(), { facts, north: { rotation: 30, from: 'map' }, sections: [{ id: 'A', axis: 'y', at: 5 }, { id: 'B', axis: 'x', at: 4 }], sheet: [1, 3] });
-    assert.equal(o.facts.scale, 50, 'a small house at 1:50: ' + o.facts.scale);
+    assert.equal(o.facts.scale, 100, 'an 8 × 10 m house with its margins fits A3 at 1:100: ' + o.facts.scale);
+    assert.equal(sheets.scaleFor([0, 0, 3, 4]), 50, 'a small shed at 1:50');
     assert.deepEqual(o.facts.rooms.map((r) => r.area), [36.5, 36.5], 'the rooms\' floor areas');
     const sheet = planSheet.build(o);
     assert.equal(sheet.pages.length, 1);
-    assert.equal(sheet.scale, 50, 'the sheet keeps the scale');
+    assert.equal(sheet.scale, 100, 'the sheet keeps the scale');
     const svg = sheet.pages[0];
+    // Numbers may be grouped with a (narrow) no-break space, written as a character or an entity.
+    const flat = svg.replace(/[\s  ]|&#160;|&#8239;|&#x202f;|&#xa0;|&nbsp;/gi, '');
     for (const text of ['101 Kök', t('drawing.room.unnamed'), '36,5 m²', t('drawing.decl.north.map'), t('drawing.page', { n: 1, of: 3 }), 'abababababababab', '8 000', '10 000'])
-      assert.ok(svg.includes(text.replace(/ /g, ' ')) || svg.includes(text), 'the sheet says ' + text);
+      assert.ok(flat.includes(text.replace(/[\s  ]/g, '')), 'the sheet says ' + text);
     assert.ok(!svg.includes(t('plan.sheet.base')), 'no base map is declared');
     assert.ok(/rotate\(|matrix\(/.test(svg), 'the north arrow is turned');
     // A larger building takes a smaller scale.

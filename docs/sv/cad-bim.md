@@ -61,6 +61,9 @@ Fler sätt att se modellen står under [Vyer och tangentbordet](#vyer-och-tangen
   *Genomskinligt* visar det som filtret lämnar utanför genomskinligt i stället för att dölja det, så att urvalet syns i sitt sammanhang.
 - **Tabell**: fliken med alla kolumner som en vanlig tabell med Bearbetas alla verktyg, med den valda byggdelen som markerad rad.
 - **Spara som diagram**: vyn med sitt filter och sin kameravinkel blir ett diagram i Visualisera.
+- **Färga efter status** i inspektören: byggdelarna får färg efter Status i sin Pset_*Common, ny grön, befintlig i paletten,
+  rivs röd och tillfällig gul, och andra värden som projektet använder, till exempel en produktionsstatus, i paletten. Förklaringen
+  visar antalet per värde. Byggdelar utan status behåller sin färg, och modellen ändras inte.
 
 Geometrin räknas fram ur originalfilen första gången modellen öppnas i en session, och den används bara för att rita och
 mäta. Tabellerna finns kvar även om datorn saknar WebGL, och då visas ett meddelande i stället för 3D-vyn.

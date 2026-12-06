@@ -15,7 +15,7 @@
     const t0 = performance.now();
     for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label); await wait(50); }
   }
-  const REPORT = { ready: true, ids: { requirements: [] }, schema: { errors: 0, warnings: 0, examples: [] }, georef: null, place: { georeferenced: true, basis: 'detaljplan', plan: 'Provplanen', land: 'Provbyn 1:1' } };
+  const REPORT = { ready: true, missing: 0, ids: [{ name: 'Fastigheten', status: 'pass', failed: 0, examples: [] }], schema: { errors: 0, warnings: 0, examples: [] }, georef: null, place: { georeferenced: true, basis: 'detaljplan', plan: 'Provplanen', land: 'Provbyn 1:1' } };
 
   test('permit review: a package becomes a model with its checks, and a changed file is told', async (assert) => {
     const fixtures = D.require('tests/fixtures/ifc');

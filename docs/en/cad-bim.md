@@ -63,6 +63,9 @@ building is not counted. More ways to look at the model are under [Views and the
   DEMOLISH). *See-through* shows what the filter leaves out see-through instead of hiding it, so that the selection is seen in its setting.
 - **Table**: the tab with every column as an ordinary table with all the tools of Process, the element chosen as the row marked.
 - **Save as chart**: the view with its filter and camera angle becomes a chart in Visualise.
+- **Colour by status** in the inspector: the elements are coloured by Status in their Pset_*Common, new green, existing from the
+  palette, demolish red and temporary amber, and other values the project uses, for example a production status, from the palette.
+  The legend shows the count per value. Elements without a status keep their colour, and the model does not change.
 
 The geometry is computed from the original file the first time the model opens in a session, and it is used only for
 drawing and measuring. The tables remain even if the computer has no WebGL, and a message then replaces the 3D view.

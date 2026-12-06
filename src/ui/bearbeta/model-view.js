@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/model-view', ['ui/base', 'data/datasets', 'data/model', 'viz/model-draw', 'viz/charts', 'ui/bearbeta/party', 'platform/tier', 'ui/view-bar', 'ui/bearbeta/edit-apps', 'ui/kinds/control-plan', 'data/ifc-step', 'viz/ol-storey'], (base, datasets, model, draw, charts, party, tier, viewBar, editApps, controlPlan, ifcStep, olStorey) => {
+  D.define('ui/bearbeta/model-view', ['ui/base', 'data/datasets', 'data/model', 'viz/model-draw', 'viz/charts', 'ui/bearbeta/party', 'platform/tier', 'ui/view-bar', 'ui/bearbeta/edit-apps', 'ui/kinds/control-plan', 'data/ifc-step', 'viz/ol-storey', 'data/model-status'], (base, datasets, model, draw, charts, party, tier, viewBar, editApps, controlPlan, ifcStep, olStorey, modelStatus) => {
     const { h, t, i18n, replace } = base;
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
     /** The start of a model's file that its georeference is read from (as Pröva mot detaljplanen reads it). */
@@ -28,7 +28,7 @@
      */
     function create(ctx, options) {
       const { ui, shell, store } = ctx;
-      const s = { id: null, filter: emptyFilter(), selected: null, count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true, planRead: /** @type {any} */ (null), siteOn: false, siteGround: /** @type {any} */ (null), siteLayers: /** @type {Map<string, any>} */ (new Map()) };
+      const s = { id: null, filter: emptyFilter(), selected: null, count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true, planRead: /** @type {any} */ (null), siteOn: false, siteGround: /** @type {any} */ (null), siteLayers: /** @type {Map<string, any>} */ (new Map()), statusOn: false, statusLegend: /** @type {any[]} */ ([]) };
       let ds = null; let slots = null; let handle = null; let host = null; let seq = 0; let searchTimer = 0;
       let svgEl = null; let box = null; let removeDrag = null; let barEl = null; let ghostBtn = null;
       /** The inspector follows the edit of the model in another program (its state, each save taken in or not). */
@@ -271,6 +271,28 @@
       async function newControlPoint() {
         if (!ds || !handle) return null;
         return controlPlan.newPoint(ctx, ds, { view: bcfView, png: () => (handle ? handle.png() : ''), marked: () => (handle ? handle.marked() : (s.selected ? [s.selected] : [])) });
+      }
+      /**
+       * The elements' status as colours (data/model-status, T5): on, the status groups replace other colours; off, the issues' colours
+       * come back when the panel shows them.
+       */
+      async function applyStatus() {
+        if (!s.statusOn) { s.statusLegend = []; if (handle) handle.setColors(issues && issues.currentColors ? issues.currentColors() : []); return; }
+        const out = await modelStatus.of(ds.id);
+        if (!s.statusOn) return;
+        s.statusLegend = out.legend;
+        if (handle) handle.setColors(out.groups);
+      }
+      /** The switch Färga efter status and its legend, in the inspector. */
+      function statusPart() {
+        const sw = /** @type {any} */ (h('dm-switch', { label: t('model.status.colors'), 'data-model-status-colors': '' }));
+        sw.checked = s.statusOn;
+        sw.addEventListener('change', () => { s.statusOn = sw.checked; applyStatus().then(() => renderInspector()).catch((err) => shell.log(String((err && err.message) || err), 'error')); });
+        const legend = s.statusOn ? (s.statusLegend.length ? h('ul', { class: 'dm-model-issues-legend dm-row-wrap' }, s.statusLegend.map((l) => {
+          const swatch = h('span', { class: 'dm-legend-swatch' }); swatch.style.background = l.color;
+          return h('li', { class: 'dm-small', 'data-model-status': l.status }, swatch, h('span', { text: `${i18n.has('model.status.' + l.status) ? t('model.status.' + l.status) : l.status} (${i18n.formatNumber(l.n)})` }));
+        })) : h('p', { class: 'dm-help dm-xs', 'data-model-status-none': '', text: t('model.status.none') })) : null;
+        return h('div', { class: 'dm-stack-xs' }, sw, legend);
       }
       function toggleIssues() {
         if (issues) { issues.destroy(); issues = null; if (handle) handle.setColors([]); } else openIssues();
@@ -845,6 +867,7 @@
           hd.onView((cam) => { cube.orientation = cam.matrixWorldInverse.elements; });
           // A new drawing of the same model keeps the issue colours the panel chose.
           if (issues && issues.currentColors) { const groups = issues.currentColors(); if (groups.length) hd.setColors(groups); }
+          if (s.statusOn) applyStatus().catch((err) => shell.log(String((err && err.message) || err), 'error'));
           s.error = '';
           // A selection made elsewhere shows here: the walls found in Söka, marked in the model.
           const chosen = D.require('data/selection').whereOf(ds.id);
@@ -1031,6 +1054,7 @@
             onClick: () => party.open(ctx, ds).catch((err) => shell.log(String((err && err.message) || err), 'error')) })));
           // Öppna i FreeCAD and Öppna i Bonsai, when the bridge is connected and lets the app open models (--allow-edit).
           if (f.geometry !== 'server') { const edit = editApps.panel(ctx, ds); if (edit) parts.push(edit); }
+          if (f.geometry !== 'server' && !f.points) parts.push(statusPart());
         }
         if (proposals && !isDxf()) parts.push(proposals.el);
         const selected = s.selected ? await model.element(ds.id, s.selected) : null;
