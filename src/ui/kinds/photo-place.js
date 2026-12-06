@@ -22,8 +22,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/photo-place', ['ui/base', 'data/datasets', 'data/kinds', 'data/model', 'data/dataset-files', 'data/exif', 'data/bcf-xml', 'data/photo-camera', 'data/photo-plans', 'viz/model-draw', 'engines/ifc', 'data/comments', 'data/geo'],
-    (base, datasets, kinds, model, dsFiles, exif, bcfXml, camera, plansMod, draw, ifc, comments, geo) => {
+  D.define('ui/kinds/photo-place', ['ui/base', 'data/datasets', 'data/kinds', 'data/dataset-files', 'data/exif', 'data/bcf-xml', 'data/photo-camera', 'data/photo-plans', 'data/model-plans', 'viz/model-draw', 'data/comments', 'data/geo'],
+    (base, datasets, kinds, dsFiles, exif, bcfXml, camera, plansMod, modelPlans, draw, comments, geo) => {
       const { h, t, i18n, replace } = base;
       /** The forms of the comparison: side by side, on top of each other, or as pictures of their own. */
       const FORMS = ['side', 'overlay', 'separate'];
@@ -36,18 +36,6 @@
       const message = (err) => String((err && err.message) || err);
       const num = (v, n = 2) => i18n.formatNumber(Number(v) || 0, { maximumFractionDigits: n });
 
-      /** The box of some elements (the model without odd ones when null) in the model's own coordinates, Z up. */
-      function extentOf(meshes, ids) {
-        const min = [Infinity, Infinity, Infinity]; const max = [-Infinity, -Infinity, -Infinity];
-        const boxes = ids ? ids.map((id) => meshes.stats.get(id)).filter(Boolean) : [meshes.focus];
-        for (const b of boxes) {
-          for (let i = 0; i < 8; i++) {
-            const p = draw.toIfc(meshes.coordination, [i & 1 ? b.max[0] : b.min[0], i & 2 ? b.max[1] : b.min[1], i & 4 ? b.max[2] : b.min[2]]);
-            for (let k = 0; k < 3; k++) { if (p[k] < min[k]) min[k] = p[k]; if (p[k] > max[k]) max[k] = p[k]; }
-          }
-        }
-        return Number.isFinite(min[0]) ? { min, max } : { min: [-1, -1, 0], max: [1, 1, 3] };
-      }
       /** The size of a picture with the photo's aspect, its long side PICTURE. */
       const sizeOf = (aspect) => (aspect >= 1 ? [PICTURE, Math.max(1, Math.round(PICTURE / aspect))] : [Math.max(1, Math.round(PICTURE * aspect)), PICTURE]);
       function canvasOf(w, hgt) { const c = document.createElement('canvas'); c.width = w; c.height = hgt; return c; }
@@ -72,68 +60,8 @@
             onPhone ? ctx.ui.button({ label: t('photo.phone'), icon: 'smartphone', size: 'sm', variant: 'ghost', title: t('photo.phone.hint'), 'data-photo-phone': '', onClick: onPhone }) : null));
       }
 
-      // ---- the model: storeys, site, room names and rooms -------------------------------------------------------
-      /** A storey: its elements with geometry, their box and the floor (its elevation when the elements agree, else their lowest point). */
-      function storeyOf(meshes, name, elevation, ids) {
-        const box = extentOf(meshes, ids);
-        const floor = typeof elevation === 'number' && elevation >= box.min[2] - 1 && elevation <= box.max[2] ? elevation : box.min[2];
-        return { name, elevation, ids, box, floor };
-      }
-      /**
-       * What the placement and the phone's drawings read of a model: its meshes, its storeys with their elements, the site and the
-       * rooms' names. @param {any} ds
-       */
-      async function modelOf(ds) {
-        const meta = await datasets.get(ds.id);
-        const meshes = await draw.meshesOf(ds.id);
-        const engine = (await datasets.ensureOpen(ds.id)).engine;
-        const rows = async (sql, params) => { try { const r = await engine.exec(sql, params); return r[0] ? r[0].values : []; } catch (_e) { return []; } };
-        const storeys = [];
-        for (const st of (meta && meta.model && Array.isArray(meta.model.storeys) ? meta.model.storeys : [])) {
-          const ids = (await rows('select id from data where lower(vaning) = lower(?)', [String(st.name)])).map((r) => Number(r[0])).filter((id) => meshes.byElement.has(id));
-          if (ids.length) storeys.push(storeyOf(meshes, String(st.name), st.elevation, ids));
-        }
-        if (!storeys.length) storeys.push(storeyOf(meshes, t('photo.storey.whole'), null, null));
-        const site = await rows("select attribut from _entities where typ = 'IfcSite' limit 1");
-        const names = new Map((await rows("select id, namn, tagg from data where typ = 'IfcSpace'")).map((r) => [Number(r[0]), [r[1], r[2]].filter(Boolean).join(' ')]));
-        return { meshes, storeys, site: site.length ? camera.siteOf(String(site[0][0])) : null, names };
-      }
-      /** The rooms of the model (web-ifc does not draw them in 3D), with their names; none for a model without its file. */
-      async function roomsOfModel(ds, names) {
-        try {
-          const file = await model.original(ds.id);
-          if (!file) return [];
-          return (await ifc.spaces(file.bytes)).map((r) => Object.assign(r, { name: names.get(r.id) || '' }));
-        } catch (err) { D.log('photo-place', 'rooms', err); return []; }
-      }
-      /** The light drawings of the model's storeys for the phone (data/photo-plans). @param {any} ds */
-      async function plansFor(ds) {
-        const m = await modelOf(ds);
-        const rooms = await roomsOfModel(ds, m.names);
-        const { north } = await northFor(ds);
-        return await plansMod.build({ storeys: m.storeys, meshes: m.meshes, rooms, north: { rotation: north.rotation, from: north.from }, toModel: plansMod.affineOf((p) => draw.toIfc(m.meshes.coordination, p)) });
-      }
-      /** The part of a large IFC file read for its north: the whole file up to 64 MB, else its first 16 MB, where exporters write it. */
-      const NORTH_WHOLE = 64 * 1024 * 1024;
-      const NORTH_HEAD = 16 * 1024 * 1024;
-      /**
-       * The model's north (data/photo-camera northOf) from its IFC file, and a projection of GPS positions into its map conversion's
-       * CRS when the app can convert it (data/geo fromWgs84: SWEREF 99 and its compound codes with RH 2000, the Nordic UTM, TM35FIN and
-       * GK zones, RT 90, ISN93, Web Mercator); +Y and no projection for a model without one or in another system.
-       * @param {any} ds @returns {Promise<{north: any, project: ((lat: number, lon: number) => number[])|null}>}
-       */
-      async function northFor(ds) {
-        try {
-          const file = await model.original(ds.id);
-          if (!file) return { north: Object.assign({}, camera.MODEL_NORTH), project: null };
-          const bytes = file.bytes.length > NORTH_WHOLE ? file.bytes.subarray(0, NORTH_HEAD) : file.bytes;
-          const north = camera.northOf(new TextDecoder('latin1').decode(bytes));
-          let code = north.from === 'map' ? geo.crsCode(north.crs) : null;
-          if (code && code >= 5845 && code <= 5857) code = code === 5845 ? 3006 : code - 5846 + 3007;
-          const project = code && geo.fromWgs84(18, 60, code) ? (lat, lon) => /** @type {number[]} */ (geo.fromWgs84(lon, lat, code)) : null;
-          return { north, project };
-        } catch (err) { D.log('photo-place', 'north', err); return { north: Object.assign({}, camera.MODEL_NORTH), project: null }; }
-      }
+      // ---- the model: storeys, site, room names and rooms (data/model-plans) ------------------------------------------
+      const { modelOf, roomsOfModel, plansFor, northFor } = modelPlans;
       /** The tables that photos of this model come back into from the phone (their form's `photoModel`). */
       async function phoneTables(modelId) {
         return (await datasets.list()).filter((d) => d.field && d.field.form && d.field.form.photoModel && d.field.form.photoModel.id === modelId);

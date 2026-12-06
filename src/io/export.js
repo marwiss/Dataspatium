@@ -56,6 +56,8 @@
       { id: 'model-pdf', key: 'export.format.model-pdf', ext: 'pdf', kind: 'model', modelFormat: 'dxf' },
       { id: 'model-quantities-xlsx', key: 'export.format.model-quantities-xlsx', ext: 'xlsx', kind: 'model', modelFormat: 'ifc' },
       { id: 'model-glb', key: 'export.format.model-glb', ext: 'glb', kind: 'model', modelFormat: 'ifc' },
+      // The model's own drawings: a floor plan per storey and two sections, A3 sheets in one PDF (viz/model-sheets, PLAN 28.6).
+      { id: 'model-drawings', key: 'export.format.model-drawings', ext: 'pdf', kind: 'model', modelFormat: 'ifc' },
       // Rasters: the original GeoTIFF files, and the image on the map as a GeoTIFF in Web Mercator with its attribution beside it.
       { id: 'raster-original', key: 'export.format.raster-original', ext: 'tif', kind: 'raster', original: true },
       { id: 'raster-image', key: 'export.format.raster-image', ext: 'zip', kind: 'raster' },

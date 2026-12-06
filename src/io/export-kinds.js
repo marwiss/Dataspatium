@@ -441,6 +441,8 @@
       return D.require('viz/export').svgToPdf(await svg.text(), { title: meta ? meta.name : '' });
     }
 
+    /** A model's floor plans and sections (viz/model-sheets, which loads with the group 'kontrollera' in src/boot.js). */
+    const toDrawings = (id) => D.ensure(['kontrollera'], () => D.require('viz/model-sheets')).then((sheets) => sheets.pdfOf(id));
     /** A data package (io/datapackage, which loads with the group 'import' in src/boot.js). */
     const toPackage = (id) => D.ensure(['import'], () => D.require('io/datapackage').toZip(id));
     const toDescription = async (id) => new Blob([D.require('data/dcat').toRdf(await datasets.get(id))], { type: 'application/rdf+xml' });
@@ -451,7 +453,7 @@
     const toDetailedPlan = (id) => D.require('io/exporters/detaljplan').toBlob(id);
     /** A Swedish comprehensive plan as the national specification Översiktsplan 2.0 in GeoJSON (io/exporters/detaljplan). */
     const toComprehensivePlan = (id) => D.require('io/exporters/detaljplan').toOpBlob(id);
-    const MAKERS = { datapackage: toPackage, dcat: toDescription, quality: toQuality, kml: toKml, gpx: toGpx, gpkg: toGeoPackage, 'images-sheet': toContactSheet, 'plan-provisions': toProvisions, 'plan-sheet': (id, o) => toPlanSheet(id, 'pdf', o), 'plan-sheet-svg': (id, o) => toPlanSheet(id, 'svg', o), 'plan-delivery': toPlanDelivery, 'plan-detaljplan': toDetailedPlan, 'plan-oversiktsplan': toComprehensivePlan, 'model-quantities-xlsx': toQuantities, 'model-glb': toGlb, 'model-pdf': toDrawingPdf };
+    const MAKERS = { datapackage: toPackage, dcat: toDescription, quality: toQuality, kml: toKml, gpx: toGpx, gpkg: toGeoPackage, 'images-sheet': toContactSheet, 'plan-provisions': toProvisions, 'plan-sheet': (id, o) => toPlanSheet(id, 'pdf', o), 'plan-sheet-svg': (id, o) => toPlanSheet(id, 'svg', o), 'plan-delivery': toPlanDelivery, 'plan-detaljplan': toDetailedPlan, 'plan-oversiktsplan': toComprehensivePlan, 'model-quantities-xlsx': toQuantities, 'model-glb': toGlb, 'model-pdf': toDrawingPdf, 'model-drawings': toDrawings };
     /** @param {string} format @returns {boolean} */
     const handles = (format) => Object.prototype.hasOwnProperty.call(MAKERS, format);
     /** @param {string} id @param {string} format @param {any} [options] what the format takes (the plan sheet's paper and scale) @returns {Promise<Blob>} */

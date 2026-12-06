@@ -654,6 +654,26 @@ avslutas och programmet är stängt, eller när bryggan stoppas.
 Exportera ger originalfilen, egenskaperna och mängderna som CSV (en rad per värde) och ritningen som SVG, utöver de
 vanliga tabellformaten för `data`. Diagram av modeller exporteras som PNG, SVG och PDF; en 3D-modell blir då en bild.
 
+### Planer och sektioner ur modellen
+
+Formatet **Planer och sektioner (PDF)** i Exportera ritar modellens egna ritningar på A3-blad, ett blad per ritning i samma
+PDF-fil:
+
+| Ritning | Vad den visar |
+|---|---|
+| Planritning, en per våning | Det som skärs 1,2 m över våningens golv, kraftigt ritat; rummen (IfcSpace) med namn och golvarea och summan per våning; byggnadens yttermått i millimeter; var sektionerna A-A och B-B går |
+| Sektion A-A | Ett lodrätt snitt längs modellens X genom byggnadens mitt, sett mot +Y, med våningarnas golvhöjder |
+| Sektion B-B | Ett lodrätt snitt längs modellens Y genom byggnadens mitt, sett mot −X, med våningarnas golvhöjder |
+
+Varje blad har ram, skala, skalstock och namnruta. Skalan är den största av 1:50, 1:100, 1:200, 1:400, 1:500 och 1:1000 som
+rymmer byggnaden. Norrpilen vrids efter modellens kartkonvertering eller TrueNorth; anger modellen inget norr visar pilen
+modellens +Y, och det står på bladet. Namnrutan anger modellfilen och dess SHA-256, som situationsplanen, så att det går att visa
+att ritningen och modellen säger samma sak.
+
+Ritningarna görs av appen själv ur modellens geometri, eftersom IfcOpenShells ritfunktion behöver delar av OpenCASCADE som saknas i
+webbläsaren. De visar snittet, inte det som syns bortom det: fasader, mått på varje vägg, dörrsymboler och beteckningar finns inte
+ännu. Rummens areor är golvytorna i modellen sedda uppifrån, inte mätta enligt SS 21054. Inget skickas.
+
 ## Begränsningar
 
 - Tabellerna går inte att redigera direkt. Modellen ändras med receptstegen för IfcOpenShell, med *Ändra med AI*, som skriver en

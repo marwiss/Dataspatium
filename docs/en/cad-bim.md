@@ -676,6 +676,26 @@ the edit ends and the program is closed, or when the bridge stops.
 Export gives the original file, the properties and quantities as CSV (one row per value) and the drawing as SVG, in
 addition to the usual table formats for `data`. Charts of models are exported as PNG, SVG and PDF; a 3D model then becomes a picture.
 
+### Plans and sections from the model
+
+The format **Plans and sections (PDF)** in Export draws the model's own drawings on A3 sheets, one sheet per drawing in the same
+PDF file:
+
+| Drawing | What it shows |
+|---|---|
+| Floor plan, one per storey | What is cut 1.2 m above the storey's floor, drawn heavy; the rooms (IfcSpace) with their names and floor areas and the total per storey; the building's overall measures in millimetres; where the sections A-A and B-B go |
+| Section A-A | An upright cut along the model's X through the middle of the building, seen towards +Y, with the storeys' floor levels |
+| Section B-B | An upright cut along the model's Y through the middle of the building, seen towards −X, with the storeys' floor levels |
+
+Each sheet has a frame, scale, scale bar and title block. The scale is the largest of 1:50, 1:100, 1:200, 1:400, 1:500 and 1:1000
+that holds the building. The north arrow is turned after the model's map conversion or TrueNorth; when the model gives no north the
+arrow shows the model's +Y, and the sheet says so. The title block names the model file and its SHA-256, as the site plan does, so
+that the drawing can be shown to say what the model says.
+
+The app draws them itself from the model's geometry, since IfcOpenShell's drawing needs parts of OpenCASCADE that the browser lacks.
+They show the cut, not what is seen beyond it: elevations, a measure on every wall, door symbols and annotations are not there yet.
+The rooms' areas are their floor areas in the model seen from above, not measured after SS 21054. Nothing is sent.
+
 ## Limitations
 
 - The tables cannot be edited directly. The model is changed with the IfcOpenShell recipe steps, with *Change with AI*, which

@@ -128,7 +128,10 @@
      *   declared as no base map: its PNG as a data URL and a line per source
      *   site a site plan instead of a plan map (data/site-plan, L2): `focus` the extent in the grid to show (its scale the largest
      *   that holds it), `draw(ctx, toMm, help)` what it draws over the map, `sections` its column of {heading, lines, note} instead
-     *   of the list of provisions, and `title` the rows of its title block ({text, size, bold, gap})
+     *   of the list of provisions, and `title` the rows of its title block ({text, size, bold, gap}); a drawing of a model (viz/model-sheets)
+     *   also gives `declaration`, the lines that stand bottom left instead of the base map's, and `north`, the north arrow's turn in
+     *   degrees clockwise on the sheet (the model's north is seldom straight up; false for none, as on a section), and `page` the
+     *   sheet's number in its set instead of the plan map's
      * @returns {{pages: string[], width: number, height: number, paper: string, scale: number, labels: string,
      *   view: {grid: number, cx: number, cy: number, scale: number, frame: {x: number, y: number, w: number, h: number}}}} pages as SVG text,
      *   width and height in mm; labels 'placed', 'crowded' (moved apart with leaders) or 'anchored' (all at their areas); view the map's
@@ -182,7 +185,7 @@
             page1.raw('</g>');
           }
           drawFrame(page1, frame, scale, toMm, cx, cy, o.grid !== false);
-          drawDeclaration(page1, frame, info, g.grid, ground, backdrop);
+          drawDeclaration(page1, frame, info, g.grid, ground, backdrop, site && Array.isArray(site.declaration) ? site.declaration : null);
           const col = { x: P.w - P.right - P.column, y: P.top, w: P.column, h: P.h - P.top - P.bottom };
           const titleH = drawTitle(null, col, o, info, paperName, scale, 1, 1);
           const items = site ? siteFlow(site.sections || [], col.w) : flowOf(legend.sections({ rows: o.rows || [], info, entryOf: o.entryOf }), col.w);
@@ -348,26 +351,30 @@
      * The map's declaration bottom left in the frame: the base map with its sources and dates, the coordinate and height systems,
      * and *Grundkartans beteckningar* when there is a base map.
      */
-    function drawDeclaration(ctx, frame, info, grid, ground, backdrop) {
+    function drawDeclaration(ctx, frame, info, grid, ground, backdrop, own = null) {
       const w = 72; const lh = SIZE.body * PT * 1.35; const indent = 10;
       const rows = [];
       const add = (text, bold = false, left = 0, swatch = null) => wrap(text, SIZE.body, w - 4 - left, bold).forEach((l, i) => rows.push({ text: l, bold, left, swatch: i ? null : swatch, h: lh }));
-      add(t('plan.sheet.base'), true);
-      if (!ground.length) add(t('plan.sheet.base.none'));
-      for (const d of ground) { const about = [d.source, d.date].filter(Boolean).join(', '); add(d.name + (about ? ` (${about})` : '')); }
-      add(t('plan.sheet.crs', { crs: geo.crsLabel(grid) || 'EPSG:' + grid }));
-      add(t('plan.sheet.heights', { h: geo.heightLabel(info.hojdsystem) || 'RH 2000' }));
-      // A background picture is no base map (HMK): it is named as such, with its sources.
-      if (backdrop && backdrop.about && backdrop.about.length) {
-        rows.push({ h: 1.5 });
-        add(t('plan.sheet.backdrop'), true);
-        for (const line of backdrop.about) add(String(line));
-      }
-      const keys = groundKeys(ground);
-      if (keys.length) {
-        rows.push({ h: 1.5 });
-        add(t('plan.sheet.base.legend'), true);
-        for (const k of keys) add(k.label, false, indent, k);
+      // A drawing of a model has no base map: its own lines (the coordinates, the north and the cut) stand here instead.
+      if (own) own.forEach((line, i) => add(String(line), i === 0));
+      else {
+        add(t('plan.sheet.base'), true);
+        if (!ground.length) add(t('plan.sheet.base.none'));
+        for (const d of ground) { const about = [d.source, d.date].filter(Boolean).join(', '); add(d.name + (about ? ` (${about})` : '')); }
+        add(t('plan.sheet.crs', { crs: geo.crsLabel(grid) || 'EPSG:' + grid }));
+        add(t('plan.sheet.heights', { h: geo.heightLabel(info.hojdsystem) || 'RH 2000' }));
+        // A background picture is no base map (HMK): it is named as such, with its sources.
+        if (backdrop && backdrop.about && backdrop.about.length) {
+          rows.push({ h: 1.5 });
+          add(t('plan.sheet.backdrop'), true);
+          for (const line of backdrop.about) add(String(line));
+        }
+        const keys = groundKeys(ground);
+        if (keys.length) {
+          rows.push({ h: 1.5 });
+          add(t('plan.sheet.base.legend'), true);
+          for (const k of keys) add(k.label, false, indent, k);
+        }
       }
       const h = rows.reduce((sum, r) => sum + r.h, 0) + 3;
       const x = frame.x + 3; const y = frame.y + frame.h - 3 - h;
@@ -563,7 +570,7 @@
         add(t('plan.sheet.law'), SIZE.small);
         add(`${t('plan.sheet.archive')}: …`, SIZE.small, false, 1);
       }
-      add(t('plan.sheet.page', { n: page, of: pages }), SIZE.head, true);
+      add(o.site && o.site.page ? str(o.site.page) : t('plan.sheet.page', { n: page, of: pages }), SIZE.head, true);
       const boxH = rows.reduce((s, r) => s + r.h, 0) + 4;
       const scaleH = 22;
       const total = boxH + scaleH;
@@ -593,7 +600,8 @@
       const a3 = paperName === 'A1' ? `, 1:${grouped(scale * 2)} (A3)` : '';
       ctx.fillText(t('plan.sheet.scale', { scale: grouped(scale), paper: paperName }) + a3, col.x, sy + 5);
       scaleBar(ctx, col.x, sy + 9, scale);
-      northArrow(ctx, col.x + col.w - 8, sy + 3);
+      // A section has no north (`north` false).
+      if (!(o.site && o.site.north === false)) northArrow(ctx, col.x + col.w - 8, sy + 3, o.site && Number.isFinite(Number(o.site.north)) ? Number(o.site.north) : 0);
       return total;
     }
     /** A scale bar in metres, black and white, about `mm` (50) mm long (HMK: a scale bar in metres first). */
@@ -609,12 +617,15 @@
       ctx.textAlign = 'left'; ctx.fillText('m', x + len + 2.5, y - 0.2);
       ctx.textBaseline = 'alphabetic';
     }
-    /** A north arrow (the grid's north is up). */
-    function northArrow(ctx, x, y) {
+    /** A north arrow: the grid's north up, or turned `turn` degrees clockwise about its middle (a model's north). */
+    function northArrow(ctx, x, y, turn = 0) {
       ctx.setLineDash([]); ctx.fillStyle = '#000000'; ctx.strokeStyle = '#000000'; ctx.lineWidth = LINE_THIN;
+      const turned = Math.abs(turn) > 0.05;
+      if (turned) { ctx.save(); ctx.translate(x, y + 9.5); ctx.rotate((turn * Math.PI) / 180); ctx.translate(-x, -(y + 9.5)); }
       ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.lineTo(x + 2.6, y + 15); ctx.lineTo(x, y + 12.5); ctx.closePath(); ctx.fill();
       ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.lineTo(x - 2.6, y + 15); ctx.lineTo(x, y + 12.5); ctx.closePath(); ctx.stroke();
       ctx.font = font(SIZE.head, true); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText('N', x, y + 3);
+      if (turned) ctx.restore();
       ctx.textAlign = 'left';
     }
 
