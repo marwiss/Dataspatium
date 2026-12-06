@@ -979,6 +979,10 @@ som attribut och i Pset_StairFlightCommon, och på begäran ett vilplan (IfcSlab
 eller bjälklagets framkant. Trapploppet får sin volym i Qto_StairFlightBaseQuantities och vilplanet sina basmängder som ett bjälklag.
 Ett material som trappan får gäller också trapploppet och vilplanet, så att appens IDS Avfallshantering godtar trappan i samma
 ändringsset; ett eget material på en del ges med delens GlobalId i ett senare ändringsset och står kvar när trappan får ett nytt.
+Med `turn` (left eller right) blir trappan en kvartsvarvstrappa (QUARTER_TURN_STAIR) i två lopp: de första `first` stegen (utan värde
+hälften, minst två i varje lopp) leder upp till ett kvadratiskt vilplan lika brett som loppen, och resten går upp från vilplanets
+vänstra eller högra sida, vridna ett kvarts varv åt det hållet. Varje lopp är ett eget IfcStairFlight med sitt antal steg, och ett
+vilplan överst följer det andra loppet.
 
 En rak ramp (IfcRamp, STRAIGHT_RUN_RAMP) består av ett lutande ramplopp (IfcRampFlight, STRAIGHT) från rampens fot i `at` uppåt i
 rotationens riktning: längden på planen (högst 100 m), höjden (mindre än längden; brantare är en trappa), bredden (utan värde 1,2 m)
