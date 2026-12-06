@@ -24,7 +24,10 @@
       async function run() {
         if (st.busy) return;
         st.busy = true; st.error = ''; st.results = null; draw();
-        try { st.results = library.evaluate(await D.require('data/ifc-ops').ruleMeasuresOf(ds.id)); } catch (err) { st.error = String((err && err.message) || err); }
+        try {
+          st.results = library.evaluate(await D.require('data/ifc-ops').ruleMeasuresOf(ds.id));
+          D.require('data/process-guide').mark(ds.id, 'rules', { ok: !st.results.some((r) => r.status === 'fail') }).catch((err) => D.log('process-guide', err));
+        } catch (err) { st.error = String((err && err.message) || err); }
         st.busy = false; draw();
       }
       async function show(rule) {

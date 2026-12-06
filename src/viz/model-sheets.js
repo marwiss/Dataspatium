@@ -271,6 +271,8 @@
       if (!ds) throw new Error(t('drawing.err.none'));
       const { sheets, name } = await sheetsOf(ds);
       const built = sheets.map((o) => planSheet.build(o));
+      // The process guide's step (data/process-guide): the drawings are made.
+      if (D.has('data/process-guide')) D.require('data/process-guide').mark(id, 'drawings', {}).catch((err) => D.log('process-guide', err));
       return planSheet.toPdf({ pages: built.flatMap((b) => b.pages), width: built[0].width, height: built[0].height }, { title: `${t('drawing.title')} ${name}`.trim() });
     }
 

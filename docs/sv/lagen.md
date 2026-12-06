@@ -263,6 +263,14 @@ först, och den som är projektansvarig startar sammanslagningen.
 
 **Ärenden.** En tabell med ärenden från ett CDE får kortet Ärenden: läget per status, dashboarden Ärendeläge och vägen till modellen. Se [cad-bim.md](cad-bim.md).
 
+**Processguide.** En modell har kortet Processguide med en checklista för den process modellen går igenom: *Ansökan om bygglov*
+(georeferera, pröva mot detaljplanen eller platsen, Redo för bygglov, regler med paragraf, situationsplan, planer och sektioner,
+ansökans paket), *Bygghandling* (IDS, kollisionskontroll, regler med paragraf, godkännanden per kontrollområde, jämförelse med förra
+utgivna revisionen och utgivning på servern) eller *Kontrollplan* (upprätta, publicera, till telefonen och sammanställning inför
+slutsamrådet). Ett steg markeras *Klart* när dess kontroll eller åtgärd har körts här och *Att åtgärda* när kontrollen inte gick
+igenom; du kan också bocka av ett steg själv. *Öppna* går till läget och kortet där steget görs, med modellen vald. Guiden lägger inte
+till några lägen, och markeringarna sparas i den här webbläsaren, inte i modellen.
+
 ## Söka
 
 Hitta och lista utan kod. Fliken *Sök* söker i alla kolumner i en eller alla datamängder; varje ord måste finnas

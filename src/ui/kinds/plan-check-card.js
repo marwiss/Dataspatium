@@ -129,6 +129,8 @@
           const middle = middleOf(st.result.building);
           if (middle) basis.update(middle, 'building');
           const failed = st.result.findings.some((f) => f.status === 'fail');
+          // The process guide's step (data/process-guide): tried against the plan, and whether anything failed.
+          D.require('data/process-guide').mark(ds.id, 'plancheck', { ok: !failed }).catch((err) => D.log('process-guide', err));
           if (st.planId) store.set({ planCheck: { planId: st.planId, modelId: ds.id, ring: st.result.building.ringLonLat, height: st.result.building.height, failed } });
         } catch (err) { st.error = String((err && err.message) || err); D.log('plan-check', err); }
         st.busy = false; drawCard();
@@ -242,6 +244,7 @@
           const files = ctx.services.files;
           files.download(blob, files.safeName(`${t('siteplan.title')} ${ds.name}`.trim(), 'pdf'));
           st.sheetSaved = t('siteplan.saved', { scale: sheet.scale, n: options.facts.dimensions.length });
+          D.require('data/process-guide').mark(ds.id, 'siteplan', {}).catch((err) => D.log('process-guide', err));
         } catch (err) { st.error = String((err && err.message) || err); D.log('site-plan', err); }
         st.sheetBusy = false;
         drawCard();

@@ -24,7 +24,10 @@
       async function run() {
         if (st.busy) return;
         st.busy = true; st.error = ''; st.report = null; draw();
-        try { st.report = await permit.run(ds.id); } catch (err) { st.error = String((err && err.message) || err); }
+        try {
+          st.report = await permit.run(ds.id);
+          D.require('data/process-guide').mark(ds.id, 'permit', { ok: !!st.report.ready }).catch((err) => D.log('process-guide', err));
+        } catch (err) { st.error = String((err && err.message) || err); }
         st.busy = false; draw();
       }
       /**
@@ -45,6 +48,7 @@
           const files = ctx.services.files;
           files.download(got.blob, files.safeName(got.name.replace(/\.zip$/, ''), 'zip'));
           st.pkgSaved = t(drawings ? 'permitpkg.saved' : 'permitpkg.saved.nodrawings', { n: got.files.length });
+          D.require('data/process-guide').mark(ds.id, 'package', {}).catch((err) => D.log('process-guide', err));
         } catch (err) { st.error = String((err && err.message) || err); D.log('permit-package', err); }
         st.pkgBusy = false; draw();
       }
