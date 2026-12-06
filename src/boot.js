@@ -692,6 +692,8 @@
       'src/ui/kinds/plan-check-card.js',
       'src/data/permit-ready.js',
       'src/ui/kinds/permit-card.js',
+      'src/data/rule-library.js',
+      'src/ui/kinds/rules-card.js',
       'src/data/georef.js',
       'src/ui/bearbeta/place-map.js',
       'src/ui/modes/kontrollera.js',

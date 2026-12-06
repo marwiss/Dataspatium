@@ -1,0 +1,143 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * Tests for the rule library (PLAN 28 step 7, P5; data/rule-library, ui/kinds/rules-card): the rules with their sections, the
+ * measures tried against them (fail, to judge, unknown, met), the section's text in force fetched through api/bfs from a virtual
+ * service, the warning when a rule's words no longer stand in its section, and the card; with the real Pyodide (`?python=1` or cached
+ * components) the wheel measures a model with a door and a ramp made by ifc-model-ops.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  const { test } = D.require('tests/harness');
+  const t = D.require('ui/i18n').t;
+  const library = D.require('data/rule-library');
+  const BASE = 'dataspatium-asset://tests/rulebfs';
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function waitFor(fn, timeoutMs = 5000, label = 'condition') {
+    const t0 = performance.now();
+    for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > timeoutMs) throw new Error('timeout waiting for ' + label); await wait(20); }
+  }
+  const wantReal = () => { try { return new URLSearchParams(location.search).get('python') === '1'; } catch (_e) { return false; } };
+  /** The section the virtual service answers with; a test changes its wording. */
+  const served = { text: 'En ramp, som är till för att uppfylla kraven enligt 1 § och 2 § andra stycket, ska luta&nbsp;högst 1:12. Ett vilplan ska vara utformat med hänsyn till användningen.', calls: [] };
+  D.net.virtual('tests/rulebfs/', (url) => {
+    const u = new URL(url);
+    const path = String(url).slice(BASE.length).split('?')[0];
+    served.calls.push(path + (u.searchParams.get('paragraf') ? '#' + u.searchParams.get('paragraf') : ''));
+    const ok = (data) => Promise.resolve({ kind: 'text', data: JSON.stringify(data) });
+    if (path === '/forfattningar/BFS2024-12') return ok({ id: 'BFS2024-12', forfattning: 'BFS 2024:12', typ: 'grundforfattning', ikraft: '2025-07-01', apiUppdaterat: Date.UTC(2024, 10, 22), dokumentlank: 'https://rinfo.boverket.se/BFS2024-12/pdf/BFS2024-12.pdf' });
+    if (path === '/forfattningar/BFS2024-12/innehall') {
+      return ok({ kategori: 'rubrik', egenskaper: { paragraf: 'regler', rubrik: 'Regler' }, underavsnitt: [{ kategori: 'rubrik', egenskaper: { paragraf: '2', rubrik: '2 kap. Utformningskrav vid uppförande av nya byggnader', niva: 1 }, underavsnitt: [{ kategori: 'rubrik', egenskaper: { rubrik: 'Kommunikationsutrymmen', niva: 2 }, underavsnitt: [{ kategori: 'rubrik', egenskaper: { paragraf: '2-4', rubrik: '4 §', niva: 5 }, underavsnitt: [
+        { kategori: 'foreskrift', block: [{ typ: 'text', format: 'html', data: served.text }] }] }] }] }] });
+    }
+    return Promise.resolve({ kind: 'text', data: '{"message":"Not Found"}', status: 404 });
+  });
+  async function withBfs(fn) {
+    const bfs = D.require('api/bfs');
+    const preset = await D.require('api/connectors').get(bfs.CONNECTOR);
+    bfs.setConnector(Object.assign({}, preset, { id: 'test-rulebfs', baseUrl: BASE }));
+    try { return await fn(); } finally { bfs.setConnector(null); }
+  }
+  const MEASURES = {
+    ramps: [{ guid: 'R-ok', label: '#1 IfcRampFlight', slope: 0.083333, clear_width: 1.3 }, { guid: 'R-steep', label: '#2 IfcRampFlight', slope: 0.1, clear_width: 1.2 }, { guid: 'R-none', label: '#3 IfcRampFlight', slope: null, clear_width: null }],
+    doors: [{ guid: 'D-narrow', label: '#4 IfcDoor', width: 0.7, height: 2.1 }, { guid: 'D-judge', label: '#5 IfcDoor', width: 0.85, height: 2.05 }, { guid: 'D-ok', label: '#6 IfcDoor', width: 1, height: 1.95 }],
+  };
+
+  test('rule library: every rule names its regulation, section, words and day, and the measures are tried as fail, to judge, unknown or met', (assert) => {
+    assert.deepEqual(library.RULES.map((r) => r.id), ['ramp-slope', 'door-passage', 'door-headroom']);
+    for (const r of library.RULES) {
+      assert.ok(/^BFS\d{4}-\d+$/.test(r.regulation.id) && /^BFS \d{4}:\d+$/.test(r.regulation.forfattning) && /^\d+-\d+$/.test(r.paragraph), r.id + ': the section as the service names it');
+      assert.ok(r.quote.length > 10 && /^\d{4}-\d{2}-\d{2}$/.test(r.written) && (r.max !== undefined || r.min !== undefined), r.id + ': its words, day and limit');
+      assert.ok(t('rulelib.rule.' + r.id) !== 'rulelib.rule.' + r.id && t('rulelib.rule.' + r.id + '.help') !== 'rulelib.rule.' + r.id + '.help', r.id + ': its texts');
+    }
+    assert.equal(library.reference(library.RULES[0]), 'BFS 2024:12 2 kap. 4 §');
+    const [ramp, passage, headroom] = library.evaluate(MEASURES);
+    assert.equal(ramp.status, 'fail', 'the steep ramp fails the rule');
+    assert.deepEqual(ramp.items.map((x) => [x.guid, x.status]), [['R-steep', 'fail'], ['R-none', 'unknown'], ['R-ok', 'ok']], 'worst first; exactly 1:12 meets it');
+    assert.deepEqual(ramp.counts, { fail: 1, warn: 0, unknown: 1, ok: 1 });
+    assert.deepEqual(passage.items.map((x) => [x.guid, x.status]), [['D-narrow', 'fail'], ['D-judge', 'warn'], ['D-ok', 'ok']], 'under 0.80 fails, under 0.90 is to judge');
+    assert.deepEqual(headroom.items.map((x) => [x.guid, x.status]), [['D-ok', 'fail'], ['D-judge', 'warn'], ['D-narrow', 'ok']], 'under 2.00 fails, under 2.10 is to judge');
+    const none = library.evaluate({ ramps: [], doors: [{ guid: 'D', label: '', width: 0.9, height: 2.1 }] });
+    assert.deepEqual(none.map((r) => r.status), ['none', 'ok', 'ok'], 'no ramp: nothing to try');
+    assert.equal(library.statusOf(library.RULES[0], 1 / 12 + 1e-5), 'ok', 'rounding in the model meets the limit');
+    return 'ok';
+  });
+
+  test('rule library: the section in force comes from the statute book, as plain text with its version, and a changed wording is flagged', async (assert) => {
+    const rule = library.RULES[0];
+    await withBfs(async () => {
+      served.calls.length = 0;
+      const got = await library.verify(rule);
+      assert.deepEqual(served.calls, ['/forfattningar/BFS2024-12', '/forfattningar/BFS2024-12/innehall#2-4'], 'the regulation and the section asked for');
+      assert.equal(got.changed, false, 'the words stand (a non-breaking space read as a space): ' + got.section.text);
+      assert.equal(got.section.inForce, '2025-07-01');
+      assert.ok(got.label.startsWith('BFS 2024:12 2:4'), got.label);
+      served.text = 'En ramp ska luta högst 1:15. Ett vilplan ska finnas.';
+      const changed = await library.verify(rule);
+      assert.equal(changed.changed, true, 'the rule\'s words are gone from the section');
+    });
+    served.text = 'En ramp, som är till för att uppfylla kraven enligt 1 § och 2 § andra stycket, ska luta högst 1:12.';
+    return 'ok';
+  });
+
+  test('rule library: the card tries the rules on the press, lists the elements worst first, and shows the section with its source on a second press', async (assert) => {
+    const ops = D.require('data/ifc-ops');
+    const real = ops.ruleMeasuresOf;
+    let asked = null;
+    ops.ruleMeasuresOf = async (id) => { asked = id; return MEASURES; };
+    const ui = { button: D.require('ui/basic').button };
+    const el = D.require('ui/kinds/rules-card').card({ ui }, { id: 'model-rules' });
+    document.body.appendChild(el);
+    try {
+      await withBfs(async () => {
+        assert.ok(!el.querySelector('[data-rules-rule]'), 'nothing before the press');
+        /** @type {any} */ (el.querySelector('[data-rules-run]')).click();
+        const ramp = await waitFor(() => el.querySelector('[data-rules-rule="ramp-slope"]'), 3000, 'the rules');
+        assert.equal(asked, 'model-rules');
+        assert.equal(ramp.getAttribute('data-rules-status'), 'fail');
+        assert.ok(ramp.textContent.includes('BFS 2024:12 2 kap. 4 §') && ramp.textContent.includes('1:10'), 'the section and the slope as 1:n: ' + ramp.textContent);
+        assert.deepEqual(Array.from(ramp.querySelectorAll('[data-rules-item]')).map((x) => x.getAttribute('data-rules-item')), ['R-steep', 'R-none'], 'the elements not met, worst first; those met are counted');
+        assert.ok(ramp.querySelector('[data-rules-item="R-none"]').textContent.includes(t('rulelib.value.none')));
+        assert.equal(el.querySelector('[data-rules-rule="door-passage"]').getAttribute('data-rules-status'), 'fail');
+        assert.ok(el.textContent.includes(t('rulelib.support')), 'a support, not a decision');
+        /** @type {any} */ (ramp.querySelector('[data-rules-show="ramp-slope"]')).click();
+        const sec = await waitFor(() => el.querySelector('[data-rules-section="ramp-slope"]'), 5000, 'the section');
+        assert.equal(sec.getAttribute('data-rules-changed'), 'false');
+        assert.ok(sec.querySelector('[data-bfs-text]').textContent.includes('högst 1:12'), 'the text in force');
+        assert.ok(sec.textContent.includes('2025-07-01') && sec.textContent.includes('rinfo.boverket.se'), 'with its version and source');
+        assert.ok(!sec.querySelector('a, img, script'), 'plain text');
+      });
+    } finally { ops.ruleMeasuresOf = real; el.remove(); }
+    return 'ok';
+  });
+
+  test('rule library: Pyodide measures a ramp and a door made by ifc-model-ops', async (assert) => {
+    const catalog = D.require('engines/python/catalog');
+    if (!wantReal() && !(await catalog.cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them)';
+    const { bridge } = D.require('data/python-bridge');
+    await bridge.start();
+    await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
+    const code = [
+      'import json, ifcopenshell, dataspatium, ifc_model_ops',
+      'm = ifc_model_ops.new_model(schema="IFC4X3_ADD2")',
+      'cs = dataspatium._ChangeSet(m)',
+      'cs.apply([{"tool": "create_storeys_and_grid", "storeys": [{"name": "Plan 1", "elevation": 0}], "grid": None},',
+      '  {"tool": "create_wall", "storey": "Plan 1", "start": [0, 0], "end": [6, 0], "thickness": 0.2, "height": 3, "name": "W1"},',
+      '  {"tool": "create_opening", "wall_id": "new-1", "offset": 1, "width": 0.85, "height": 2.1, "sill": 0, "fill": "door", "name": "D1"},',
+      '  {"tool": "create_element", "storey": "Plan 1", "ifc_class": "IfcRamp", "name": "R1", "at": [12, 0], "shape": None, "ramp": {"length": 5, "rise": 0.5, "width": 1.3, "thickness": None, "landing": 1.5}}])',
+      'print("MEASURES", json.dumps(dataspatium._ifc_rule_measures(m)))',
+    ].join('\n');
+    const out = await bridge.run(code);
+    const text = out.entries.filter((e) => e.kind === 'stdout').map((e) => e.text).join('');
+    const line = text.split('\n').find((l) => l.startsWith('MEASURES '));
+    assert.ok(line, 'measured: ' + JSON.stringify(out.entries.map((e) => (e.text || '').slice(0, 600))));
+    const measures = JSON.parse(line.slice(9));
+    assert.equal(measures.ramps.length, 1);
+    assert.ok(Math.abs(measures.ramps[0].slope - 0.1) < 1e-6 && Math.abs(measures.ramps[0].clear_width - 1.3) < 1e-6, JSON.stringify(measures.ramps));
+    assert.ok(Math.abs(measures.doors[0].width - 0.85) < 1e-6 && Math.abs(measures.doors[0].height - 2.1) < 1e-6, JSON.stringify(measures.doors));
+    const [ramp, passage, headroom] = library.evaluate(measures);
+    assert.deepEqual([ramp.status, passage.status, headroom.status], ['fail', 'warn', 'ok'], '1:10 is too steep, 0.85 m to judge, 2.10 m met');
+    return 'ok';
+  }, 600000);
+})();

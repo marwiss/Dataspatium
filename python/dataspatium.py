@@ -3643,6 +3643,71 @@ def _ifc_basics(model, limit=8):
     return {"schema": getattr(model, "schema_identifier", None) or model.schema, "checks": out}
 
 
+def _ifc_rule_measures(model):
+    """What the rule library (data/rule-library, the card Regler med paragraf) measures in a model, in metres and as ratios:
+    per ramp flight (IfcRampFlight) its slope as rise over run from Pset_RampFlightCommon.Slope in the file's angle unit and its
+    ClearWidth, and per door (IfcDoor) its OverallWidth and OverallHeight, or Qto_DoorBaseQuantities' Width and Height where the
+    attributes are empty. A value the model does not give is None; nothing is guessed from the geometry."""
+    import math
+    import ifcopenshell.util.element
+    import ifcopenshell.util.unit
+
+    def scale(kind, default=1.0):
+        try:
+            return float(ifcopenshell.util.unit.calculate_unit_scale(model, kind) or default)
+        except Exception:
+            return default
+
+    length = scale("LENGTHUNIT")
+    angle = scale("PLANEANGLEUNIT")
+
+    def label(e):
+        return "#%d %s %s" % (e.id(), e.is_a(), repr(str(getattr(e, "Name", None) or "")) if getattr(e, "Name", None) else "-")
+
+    def number(v):
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            return None
+        return v if math.isfinite(v) else None
+
+    ramps = []
+    for flight in model.by_type("IfcRampFlight"):
+        pset = ifcopenshell.util.element.get_pset(flight, "Pset_RampFlightCommon") or {}
+        slope = number(pset.get("Slope"))
+        width = number(pset.get("ClearWidth"))
+        ratio = None
+        if slope is not None and 0 <= slope * angle < math.pi / 2:
+            ratio = round(math.tan(slope * angle), 6)
+        ramps.append({"guid": flight.GlobalId, "label": label(flight), "slope": ratio,
+                      "clear_width": round(width * length, 4) if width is not None else None})
+    doors = []
+    for door in model.by_type("IfcDoor"):
+        qto = ifcopenshell.util.element.get_pset(door, "Qto_DoorBaseQuantities") or {}
+        width = number(getattr(door, "OverallWidth", None))
+        height = number(getattr(door, "OverallHeight", None))
+        if width is None:
+            width = number(qto.get("Width"))
+        if height is None:
+            height = number(qto.get("Height"))
+        doors.append({"guid": door.GlobalId, "label": label(door),
+                      "width": round(width * length, 4) if width is not None else None,
+                      "height": round(height * length, 4) if height is not None else None})
+    return {"schema": str(getattr(model, "schema", "") or ""), "ramps": ramps, "doors": doors}
+
+
+def _ifc_rule_measures_file(in_file, out_file):
+    """The rule library's measures (_ifc_rule_measures) of the model kept in a dataset file, for the card Regler med paragraf in
+    Kontrollera: the original IFC is read from the SQLite file, and the JSON is written to out_file and returned."""
+    _, data = _ifc_original_from(in_file)
+    os.makedirs(os.path.dirname(out_file), exist_ok=True)
+    model = _ifc_open_bytes(os.path.join(os.path.dirname(out_file), "rules-in.ifc"), data)
+    text = json.dumps(_ifc_rule_measures(model), ensure_ascii=False, default=str)
+    with open(out_file, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return text
+
+
 def _ifc_basics_file(in_file, out_file):
     """The basic requirements (_ifc_basics) of the model kept in a dataset file, for the card Grunduppgifter in Kontrollera: the
     original IFC is read from the SQLite file, and the JSON is written to out_file and returned."""

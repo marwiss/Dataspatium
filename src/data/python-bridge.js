@@ -508,6 +508,25 @@
       }
 
       /**
+       * What the rule library measures in the model kept in a dataset file (the card Regler med paragraf; the wheel's
+       * `_ifc_rule_measures_file`): ramp flights' slopes and clear widths, doors' widths and heights. Read-only.
+       * @param {ArrayBuffer|Uint8Array} bytes the model dataset's SQLite file
+       * @returns {Promise<any>}
+       */
+      async runIfcRuleMeasures(bytes) {
+        return this.ifcJob(async () => {
+          await this.engine.writeFile('/data/step/model.sqlite', bytes);
+          try {
+            await this.ensurePackages(['ifcopenshell']);
+            this.streams = [];
+            return await this.engine.evalJson('_dataspatium._ifc_rule_measures_file("/data/step/model.sqlite", "/data/step/rules.json")');
+          } finally {
+            for (const p of ['/data/step/model.sqlite', '/data/step/rules-in.ifc', '/data/step/rules.json']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
+          }
+        });
+      }
+
+      /**
        * The building's topology (decision F46 a) of the model kept in a dataset file: per storey the rooms the walls enclose, which
        * rooms border which, the external walls with the façade they face and the open wall ends (the wheel's `_ifc_topology_file`).
        * Read-only: nothing is written back.

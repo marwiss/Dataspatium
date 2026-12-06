@@ -12,14 +12,15 @@
  * guidance Praxi in the app's own words, on the button), and the card Foto i modellen (a photo of the building placed in the model as a
  * BCF topic with the model drawn from the photo's camera; ui/kinds/photo-place), and the card Pröva mot detaljplanen (the building against a
  * detailed plan of the workspace: placement, height and building area; ui/kinds/plan-check-card) and Redo för bygglov (the IDS for
- * building permits, the schema, the georeference and the place in one report; ui/kinds/permit-card, PLAN 25 step 9 L1). Other kinds have no checks yet. The inspector shows the chosen finding.
+ * building permits, the schema, the georeference and the place in one report; ui/kinds/permit-card, PLAN 25 step 9 L1), and the card Regler med paragraf (the measurable rules of the building
+ * regulations with their sections; ui/kinds/rules-card, PLAN 28 step 7 P5). Other kinds have no checks yet. The inspector shows the chosen finding.
  * A table of findings from Kontrollera med AI also gets, from the tier BIM och GIS, the card Rapport och underhållsplan, whose
  * buttons open the document generator with the table and the template for findings (docgen/findings).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/kontrollera', ['ui/base', 'data/kinds', 'ui/kinds/insight-cards', 'ui/bearbeta/model-compare', 'ui/kinds/federated-card', 'ui/settings/tier', 'ui/kinds/photo-place', 'ui/kinds/plan-check-card', 'ui/kinds/control-plan', 'ui/kinds/permit-card'], (base, kinds, cards, compareModule, federatedModule, tierUi, photoModule, planCheckCard, controlPlan, permitCard) => {
+  D.define('ui/modes/kontrollera', ['ui/base', 'data/kinds', 'ui/kinds/insight-cards', 'ui/bearbeta/model-compare', 'ui/kinds/federated-card', 'ui/settings/tier', 'ui/kinds/photo-place', 'ui/kinds/plan-check-card', 'ui/kinds/control-plan', 'ui/kinds/permit-card', 'ui/kinds/rules-card'], (base, kinds, cards, compareModule, federatedModule, tierUi, photoModule, planCheckCard, controlPlan, permitCard, rulesCard) => {
     const { h, t, i18n, replace } = base;
     /** A table with fewer rows than this is checked as soon as it is chosen; a larger one waits for the button. */
     const AUTO_ROWS = 10000;
@@ -404,7 +405,7 @@
         federated = federatedModule.create(ctx, ds, { inspect: (x) => { if (slots) replace(slots.right, x || hint()); } });
         const openBtn = ui.button({ label: t('import.open.bearbeta'), icon: 'box', title: t('kontrollera.model.open.hint'), onClick: () => { store.set({ selectedId: ds.id }); shell.activate('bearbeta'); } });
         replace(slots.center, head(ds, openBtn), h('p', { class: 'dm-help', text: t('kontrollera.model.help') }),
-          h('div', { class: 'dm-stack', 'data-kontrollera-model': '' }, cards.validationCard(ctx, ds), controlPlan.card(ctx, ds), compare.el, federated.el, topologyCard(ds), classCard(ds), nativeCard(ds), basicsCard(ds), planCheckCard.card(ctx, ds), permitCard.card(ctx, ds),
+          h('div', { class: 'dm-stack', 'data-kontrollera-model': '' }, cards.validationCard(ctx, ds), controlPlan.card(ctx, ds), compare.el, federated.el, topologyCard(ds), classCard(ds), nativeCard(ds), basicsCard(ds), planCheckCard.card(ctx, ds), permitCard.card(ctx, ds), rulesCard.card(ctx, ds),
             photoModule.card(ctx, () => openPhoto(ds), () => { photoModule.sendToPhone(ctx, ds).catch((err) => { shell.log(String((err && err.message) || err), 'error'); ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }); })));
         replace(slots.right, hint());
         // A photo placed on the phone that has just arrived (ui/field/receive) opens placed.

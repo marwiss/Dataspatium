@@ -1609,6 +1609,25 @@ Planning and Building Act and that an advance ruling can try it first, and the c
 is found at all, the card says that this does not mean the place has none. The card is a support, not a decision: the committee
 decides on the application. The model is not changed.
 
+## Rules with their section
+
+The card **Rules with their section** in Check tries the model against the rules of Boverket's building regulations that give a
+measure, and each rule shows the section it rests on. *Try the rules* starts Python and measures the model's ramps and doors with
+IfcOpenShell:
+
+| Rule | Section | What is measured |
+|---|---|---|
+| A ramp slopes at most 1:12 | BFS 2024:12 chapter 2 section 4 | `Pset_RampFlightCommon.Slope` for each ramp flight |
+| Free passage at least 0.80 m | BFS 2024:12 chapter 1 section 6 | The door's overall width (`OverallWidth`): under 0.80 m the rule is not met, under 0.90 m you judge the frame and leaf |
+| Free height at least 2.00 m in doors | BFS 2024:9 chapter 2 section 25 | The door's overall height (`OverallHeight`): under 2.00 m the rule is not met, under 2.10 m you judge the frame |
+
+Each rule shows its status, how many elements meet it, are to be judged or lack the measure, and the elements that do not meet it,
+worst first. A measure missing in the model is not guessed from the geometry. *Show the section* fetches the section's text in force
+from Boverket's statute book (after consent to API fetching from api.boverket.se) and shows whether the rule's words still stand
+there. When the wording has changed since the rule was written the card says so, and you should then read the new text before you
+trust the rule. Which doors and ramps a section applies to, for example those that must be accessible, is for you to say. The card is
+a support, not a decision, and the model is not changed.
+
 ## Compare versions
 
 The button *Compare* in the model view compares the open model with a saved version of the same dataset (Versions in Process) or with

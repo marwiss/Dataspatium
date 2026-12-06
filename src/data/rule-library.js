@@ -1,0 +1,89 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * The rule library (PLAN 28 step 7, P5; the study's idea 28): rules from Boverket's building regulations that have a number to try,
+ * each with the section it rests on. A rule names its regulation and section as the statute book's service names them, the words of
+ * the section it was written against (`quote`) and the day it was written; `verify` fetches the section's text in force (api/bfs, on
+ * the person's press and with consent) and says whether the words still stand there, so that a rule whose section has changed is
+ * flagged instead of trusted. `evaluate` tries the measures the wheel reads in a model (data/ifc-ops.ruleMeasuresOf) against the rules.
+ *
+ * The rules start with the few sections that give a measure (the new building rules mostly lack general advice and references):
+ * - a ramp slopes at most 1:12 (BFS 2024:12 2 kap. 4 §), read from Pset_RampFlightCommon.Slope;
+ * - an opening for free passage is at least 0.80 m (BFS 2024:12 1 kap. 6 §), against the door's overall width: a door narrower than
+ *   0.80 m fails, and one under JUDGE_WIDTH is for a person to judge, since its frame and leaf take from the free passage;
+ * - the free height in doors and other communication spaces is at least 2.00 m (BFS 2024:9 2 kap. 25 §), against the door's overall
+ *   height in the same way.
+ * Which doors and ramps the sections apply to (the accessible ones, those of communication spaces) is for a person to say: the card
+ * says so, and every finding is a support, not a decision. Nothing in the model changes.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('data/rule-library', ['api/bfs'], (bfs) => {
+    const BFS_2024_12 = { id: 'BFS2024-12', forfattning: 'BFS 2024:12', ikraft: '2025-07-01', link: 'https://rinfo.boverket.se/BFS2024-12/pdf/BFS2024-12.pdf' };
+    const BFS_2024_9 = { id: 'BFS2024-9', forfattning: 'BFS 2024:9', ikraft: '2025-07-01', link: 'https://rinfo.boverket.se/BFS2024-9/pdf/BFS2024-9.pdf' };
+    /** A door this many metres wide or wider has a free passage of at least 0.80 m with an ordinary frame and leaf. */
+    const JUDGE_WIDTH = 0.9;
+    /** A door this many metres high or higher has a free height of at least 2.00 m with an ordinary frame. */
+    const JUDGE_HEIGHT = 2.1;
+    /** Rounding in the model: a slope or measure within this of the limit meets it. */
+    const TOLERANCE = 1e-4;
+    /**
+     * The rules: what they measure (`measure` the list in the wheel's answer, `value` the field), the limit (`max` or `min`), from
+     * where a person judges (`judge`), and the section with its words and the day they were read.
+     * @type {Array<{id: string, measure: 'ramps'|'doors', value: string, max?: number, min?: number, judge?: number, regulation: any, paragraph: string, section: string, quote: string, written: string}>}
+     */
+    const RULES = [
+      { id: 'ramp-slope', measure: 'ramps', value: 'slope', max: 1 / 12, regulation: BFS_2024_12, paragraph: '2-4', section: '2 kap. 4 §', quote: 'ska luta högst 1:12', written: '2026-12-06' },
+      { id: 'door-passage', measure: 'doors', value: 'width', min: 0.8, judge: JUDGE_WIDTH, regulation: BFS_2024_12, paragraph: '1-6', section: '1 kap. 6 §', quote: 'öppningsmåttet för fri passage minst 0,80 meter', written: '2026-12-06' },
+      { id: 'door-headroom', measure: 'doors', value: 'height', min: 2, judge: JUDGE_HEIGHT, regulation: BFS_2024_9, paragraph: '2-25', section: '2 kap. 25 §', quote: 'Den fria höjden ska vara minst 2,00 meter', written: '2026-12-06' },
+    ];
+    const ORDER = { fail: 3, warn: 2, unknown: 1, ok: 0 };
+
+    /** A measured value against a rule: ok, warn (for a person to judge), fail, or unknown when the model does not give it. */
+    function statusOf(rule, v) {
+      if (v === null || v === undefined || !Number.isFinite(Number(v))) return 'unknown';
+      const x = Number(v);
+      if (rule.max !== undefined) return x > rule.max + TOLERANCE ? 'fail' : 'ok';
+      if (rule.min !== undefined && x < rule.min - TOLERANCE) return 'fail';
+      if (rule.judge !== undefined && x < rule.judge - TOLERANCE) return 'warn';
+      return 'ok';
+    }
+
+    /**
+     * The rules tried on a model's measures: per rule its status (the worst of its elements; `none` when the model has nothing it
+     * applies to), the count per status and the elements, worst first.
+     * @param {{ramps?: any[], doors?: any[]}} measures the wheel's answer
+     * @returns {Array<{rule: any, status: string, counts: Record<string, number>, items: Array<{guid: string, label: string, value: number|null, status: string}>}>}
+     */
+    function evaluate(measures) {
+      return RULES.map((rule) => {
+        const list = Array.isArray(measures && measures[rule.measure]) ? measures[rule.measure] : [];
+        const items = list.map((e) => ({ guid: String(e.guid || ''), label: String(e.label || ''), value: e[rule.value] === null || e[rule.value] === undefined ? null : Number(e[rule.value]), status: statusOf(rule, e[rule.value]) }));
+        items.sort((a, b) => ORDER[b.status] - ORDER[a.status]);
+        const counts = { fail: 0, warn: 0, unknown: 0, ok: 0 };
+        for (const it of items) counts[it.status] += 1;
+        const status = !items.length ? 'none' : items[0].status;
+        return { rule, status, counts, items };
+      });
+    }
+
+    const words = (s) => String(s || '').replace(/[   ]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+
+    /**
+     * The section a rule rests on, as it reads in the statute book's service today (api/bfs; fetched on the person's press, through
+     * the consent for the purpose api), and whether the rule's words still stand in it: `changed` is true when they do not, and the
+     * rule must then be read against the new text before it is trusted.
+     * @param {any} rule one of RULES @param {{signal?: AbortSignal}} [options]
+     */
+    async function verify(rule, options = {}) {
+      const section = await bfs.section(rule.regulation, rule.paragraph, options);
+      return { section, label: bfs.label(section), changed: !words(section.text).includes(words(rule.quote)) };
+    }
+
+    /** A rule's reference in words, e.g. "BFS 2024:12 2 kap. 4 §". @param {any} rule */
+    const reference = (rule) => `${rule.regulation.forfattning} ${rule.section}`;
+
+    return { RULES, JUDGE_WIDTH, JUDGE_HEIGHT, TOLERANCE, statusOf, evaluate, verify, reference };
+  });
+})();

@@ -259,6 +259,16 @@
       return (await (await bridge()).runIfcBasics(await handle.engine.export())) || {};
     }
     /**
+     * What the rule library measures in the model (data/rule-library, the card Regler med paragraf; the wheel's
+     * `_ifc_rule_measures`): the ramp flights' slopes and clear widths and the doors' widths and heights, in metres. Python starts as
+     * for basicsOf; the dataset is untouched. @param {string} datasetId @returns {Promise<{ramps: any[], doors: any[]}>}
+     */
+    async function ruleMeasuresOf(datasetId) {
+      await modelMeta(datasetId);
+      const handle = await datasets.ensureOpen(datasetId);
+      return (await (await bridge()).runIfcRuleMeasures(await handle.engine.export())) || { ramps: [], doors: [] };
+    }
+    /**
      * The measures edit_element reads of elements, for the read tool get_parameters (python/ `_ChangeSet.parameters`): per element
      * its kind and a wall's start, end, thickness, height and type, a slab's outline, thickness and type, an opening's offset, width,
      * height and sill, a roof's shape, pitch, overhang and base. Python starts as for classSearch; the dataset is untouched.
@@ -327,6 +337,6 @@
       return { changes: Array.isArray(out.changes) ? out.changes : [], truncated: !!out.truncated, instances: Number(out.instances) || 0,
         unexpressed: { created: Number(un.created) || 0, deleted: Number(un.deleted) || 0, relations: Number(un.relations) || 0, geometry: Number(un.geometry) || 0 } };
     }
-    return { python, applyTable, changeset, party, stored, edited, hold, previewChangeset, topologyOf, classSearch, classReportOf, nativeReportOf, parametersOf, editInfoOf, basicsOf, refuseExpress, stepsSinceFetch, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
+    return { python, applyTable, changeset, party, stored, edited, hold, previewChangeset, topologyOf, classSearch, classReportOf, nativeReportOf, parametersOf, editInfoOf, basicsOf, ruleMeasuresOf, refuseExpress, stepsSinceFetch, proposalBetween, MODEL_STEPS, IDS: ['ifc_apply_table', 'ifc_python'] };
   });
 })();

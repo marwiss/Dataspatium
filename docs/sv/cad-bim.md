@@ -1555,6 +1555,24 @@ plan- och bygglagen och att ett förhandsbesked kan pröva den först, och över
 säger kortet att det inte betyder att platsen saknar plan. Kortet är ett stöd, inte ett besked: nämnden avgör ansökan. Modellen ändras
 inte.
 
+## Regler med paragraf
+
+Kortet **Regler med paragraf** i Kontrollera prövar modellen mot de regler i Boverkets byggregler som har ett mått, och varje regel
+visar paragrafen den vilar på. *Pröva reglerna* startar Python och mäter modellens ramper och dörrar med IfcOpenShell:
+
+| Regel | Paragraf | Vad som mäts |
+|---|---|---|
+| Rampens lutning högst 1:12 | BFS 2024:12 2 kap. 4 § | `Pset_RampFlightCommon.Slope` för varje rampdel |
+| Fri passage minst 0,80 m | BFS 2024:12 1 kap. 6 § | Dörrens hela bredd (`OverallWidth`): under 0,80 m uppfylls regeln inte, under 0,90 m bedömer du karm och dörrblad |
+| Fri höjd minst 2,00 m i dörrar | BFS 2024:9 2 kap. 25 § | Dörrens hela höjd (`OverallHeight`): under 2,00 m uppfylls regeln inte, under 2,10 m bedömer du karmen |
+
+Varje regel visar sin status, hur många element som uppfyller den, ska bedömas eller saknar måttet, och de element som inte uppfyller
+den, de sämsta först. Ett mått som saknas i modellen gissas inte fram ur geometrin. *Visa paragrafen* hämtar paragrafens gällande text
+ur Boverkets författningssamling (efter samtycke för API-hämtning till api.boverket.se) och visar om regelns ord fortfarande står där.
+Har lydelsen ändrats sedan regeln skrevs säger kortet det, och då ska du läsa den nya texten innan du litar på regeln. Vilka dörrar
+och ramper paragrafen gäller, till exempel de som ska vara tillgängliga, avgör du. Kortet är ett stöd, inte ett beslut, och modellen
+ändras inte.
+
 ## Jämför versioner
 
 Knappen *Jämför* i modellvyn jämför den öppna modellen med en sparad version av samma datamängd (Versioner i Bearbeta) eller med en
