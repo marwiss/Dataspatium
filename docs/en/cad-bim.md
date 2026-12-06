@@ -997,7 +997,12 @@ I and H sections (`i`), channels (`u`), tees (`t`), angles (`l`) and rectangular
 `circle_hollow`), with the thickness of the web, leg or wall (`wall`), of the flanges (`flange`), the root radius (`fillet`) and
 the designation (`section`, such as HEA 200 or VKR 100x100x5) as the profile's name. The sizes are given as the standard tables
 give them; the app looks up no tables. The base quantities are computed from the profile's own area and perimeter, and a tube's
-outer surface is its outside. The element
+outer surface is its outside. In IFC4 and later a column or beam type can carry the profile itself (`profile` on the type: a
+rectangle, a circle or one of the sections above), as IFC prescribes: the type gets an IfcMaterialProfileSet with the material and the
+profile. An element of the type with the shape `profile: type` and only its length and direction is then extruded from the type's
+profile, the same IfcProfileDef, and gets an IfcMaterialProfileSetUsage with the profile's centre on the axis and an axis ('Axis')
+beside its body. An element can still have a shape of its own, also with such a type; in IFC2X3 each element gets its own shape. The
+element
 lies in the storey, or is a part of a whole (`part_of`), such as a railing of a stair, and then lies in the whole and on its storey but
 not directly in the storey. A covering can name what it covers (`host`): a building element or a space. In IFC4 and later it becomes
 a part of the element (IfcRelAggregates) or lies in the space; only in IFC2X3 does it get IfcRelCoversBldgElements or

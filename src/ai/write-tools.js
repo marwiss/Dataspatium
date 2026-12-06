@@ -419,13 +419,13 @@
       if (!given(a.type)) return null;
       const ref = idOrRef(cs, a.type, 'type');
       const kind = CLASS_KIND[cls] || null;
-      if (typeof ref !== 'string' || !REF.test(ref)) return { ref, kind, thickness: null, member_width: null };
+      if (typeof ref !== 'string' || !REF.test(ref)) return { ref, kind, thickness: null, member_width: null, profile: undefined };
       const def = stepOf(cs, ref);
-      if (appended(def)) return { ref, kind, thickness: null, member_width: null };
+      if (appended(def)) return { ref, kind, thickness: null, member_width: null, profile: undefined };
       if (!def || def.tool !== 'define_type') throw new Error(`type ${ref} is not a type; give the ref of a define_type or append_type step, or a type's id or GlobalId`);
       if (!kind) throw new Error(`define_type makes no type for ${cls}; give a type of the model by its GlobalId or id, or null`);
       if (def.kind !== kind) throw new Error(`type ${ref} is a ${def.kind} type; ${cls} takes a ${kind} type`);
-      return { ref, kind, thickness: def.layers ? layersThickness(def.layers) : null, member_width: def.member_width || null };
+      return { ref, kind, thickness: def.layers ? layersThickness(def.layers) : null, member_width: def.member_width || null, profile: def.profile || null };
     }
     /** How many bays (or rows) divide a span evenly: the count, else as many as keep each within the spacing (python/ curtain_count). */
     const curtainCount = (count, spacing, span) => (Number.isInteger(count) ? count : Math.max(1, Math.ceil(span / (finite(spacing) && spacing > 0 ? spacing : CURTAIN_SPACING) - 1e-9)));
@@ -470,6 +470,13 @@
       const along = given(s.along) ? String(s.along).trim().toLowerCase() : 'z';
       if (along !== 'z' && along !== 'x') throw new Error('shape.along must be z (standing, extruded up from z) or x (lying, extruded in the direction of rotation)');
       const out = { profile, x: null, y: null, radius: null, outline: null, depth: null, along };
+      if (profile === 'type') {
+        if (!typed) throw new Error('shape.profile type takes the profile of the element\'s column or beam type; give type, or a shape of its own');
+        if (typed.profile === null) throw new Error(`type ${typed.ref} carries no profile; give define_type a profile, or the element a shape of its own`);
+        out.depth = num('depth', { required: true, positive: true });
+        if (out.depth > 200) throw new Error('shape.depth must be at most 200 m');
+        return out;
+      }
       if (profile === 'rectangle') { out.x = num('x', { required: true, positive: true }); out.y = num('y', { required: true, positive: true }); }
       else if (profile === 'circle') out.radius = num('radius', { required: true, positive: true });
       else if (SECTIONS.includes(profile)) Object.assign(out, sectionOf(s, profile, num));
@@ -478,7 +485,7 @@
         if (!Array.isArray(s.outline)) throw new Error('shape.outline must be [x, y] corners in metres in the storey\'s plane');
         out.outline = corners(s.outline.map((p) => point(p, 'shape.outline')));
         if (out.outline.length < 3 || out.outline.length > MAX_OUTLINE) throw new Error(`shape.outline must be 3 to ${MAX_OUTLINE} different [x, y] corners`);
-      } else throw new Error('shape.profile must be rectangle, circle, polygon, i, l, u, t, rectangle_hollow or circle_hollow');
+      } else throw new Error('shape.profile must be rectangle, circle, polygon, i, l, u, t, rectangle_hollow, circle_hollow or type');
       const depth = num('depth', { positive: true });
       if (typed && typed.thickness !== null) {
         if (depth !== null && Math.abs(depth - typed.thickness) > 0.0005) throw new Error(`shape.depth ${fmt(depth)} m differs from the ${fmt(typed.thickness)} m of the layers of type ${typed.ref}; leave depth null`);
@@ -524,6 +531,26 @@
         room = Math.min(x, y) / 2 - wall;
       }
       if (fillet !== null && fillet > room + 1e-9) throw new Error(`shape.fillet ${fmt(fillet)} m does not fit; at most ${fmt(Math.round(room * 1e6) / 1e6)} m`);
+      return out;
+    }
+    /**
+     * define_type's profile, checked as create_element's shape takes it: a rectangle (x, y), a circle (radius) or a section.
+     * @param {any} s
+     */
+    function typeProfileOf(s) {
+      if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('profile must be {profile, x, y, radius, wall, flange, fillet, section}');
+      const num = (key, options) => { try { return number(s, key, options); } catch (e) { throw new Error('profile.' + String((e && e.message) || e)); } };
+      const profile = given(s.profile) ? String(s.profile).trim().toLowerCase() : '';
+      const out = { profile, x: null, y: null, radius: null, wall: null, flange: null, fillet: null, section: null };
+      if (profile === 'rectangle') { out.x = num('x', { required: true, positive: true }); out.y = num('y', { required: true, positive: true }); }
+      else if (profile === 'circle') out.radius = num('radius', { required: true, positive: true });
+      else if (SECTIONS.includes(profile)) {
+        // sectionOf names the fields shape.<field>, as create_element's shape has them; here they are profile.<field>.
+        try { Object.assign(out, sectionOf(s, profile, (key, options) => { try { return number(s, key, options); } catch (e) { throw new Error('shape.' + String((e && e.message) || e)); } })); }
+        catch (e) { throw new Error(String((e && e.message) || e).replace(/\bshape\./g, 'profile.')); }
+      }
+      else throw new Error('profile.profile must be rectangle, circle, i, l, u, t, rectangle_hollow or circle_hollow');
+      if (profile === 'rectangle' || profile === 'circle') out.section = given(s.section) ? String(s.section).trim().slice(0, 60) || null : null;
       return out;
     }
     /** create_element's stair, checked: the flight of a straight stair. @param {any} s */
@@ -585,6 +612,11 @@
       const category = given(a.material_category) ? String(a.material_category).trim().toLowerCase() : null;
       if (category && !MATERIAL_CATEGORIES.includes(category)) throw new Error(`material_category must be ${MATERIAL_CATEGORIES.join(', ')} or null`);
       if (material) { op.material = material; op.material_category = category || null; }
+      // Only a column or beam type carries profile (catalogue 1.11.0): its IfcMaterialProfileSet.
+      if (given(a.profile)) {
+        if (kind !== 'column' && kind !== 'beam') throw new Error('profile is for a column or beam type; leave it null');
+        op.profile = typeProfileOf(a.profile);
+      }
       if (kind === 'curtain_wall') return curtainTypeOp(a, op, predefined);
       if (kind !== 'door' && kind !== 'window') return op;
       const key = kind === 'door' ? 'operation' : 'partitioning';
@@ -998,6 +1030,9 @@
       for (const key of ['offset', 'width', 'height', 'sill', 'pitch', 'overhang', 'base']) if (op[key] !== undefined) parts.push(t('ai.change.edit.' + key, { value: fmt(op[key]) }));
       return parts.join(', ');
     }
+    /** A profile in words: its section, then its kind and sizes (thicknesses and a tube's radius in millimetres). @param {any} s */
+    const profileText = (s) => (s.section ? s.section + ', ' : '') + t('ai.change.shape.' + s.profile, { x: fmt(s.x), y: fmt(s.y), radius: fmt(s.profile === 'circle_hollow' ? s.radius * 1000 : s.radius),
+      n: String((s.outline || []).length), wall: fmt(s.wall * 1000), flange: fmt(s.flange * 1000) });
     /** One line about an operation, for the panel's list and the log. @param {any} op */
     function describe(op) {
       switch (op.tool) {
@@ -1008,6 +1043,7 @@
             return t('ai.change.define_type.element', base) + (op.width ? t('ai.change.define_type.size', { operation: op.operation || op.partitioning, width: fmt(op.width), height: fmt(op.height) }) : '')
               + (op.member_width ? t('ai.change.define_type.curtain', { width: fmt(op.member_width), depth: fmt(op.member_depth), thickness: fmt(op.panel_thickness) }) : '')
               + (op.material ? t('ai.change.define_type.material', { material: op.material }) : '')
+              + (op.profile ? t('ai.change.define_type.profile', { profile: profileText(op.profile) }) : '')
               + (op.panel_material ? t('ai.change.define_type.panel', { material: op.panel_material }) : '');
           }
           return t('ai.change.define_type', Object.assign(base, { layers: op.layers.map((l) => `${l.material} ${fmt(l.thickness)} m`).join(', '), thickness: fmt(layersThickness(op.layers)) }));
@@ -1023,7 +1059,7 @@
             ? t('ai.change.ramp', { length: fmt(op.ramp.length), rise: fmt(op.ramp.rise), width: fmt(op.ramp.width), slope: fmt(Math.round((op.ramp.length / op.ramp.rise) * 10) / 10), rotation: fmt(op.rotation) }) + (op.ramp.landing ? t('ai.change.stair.landing', { landing: fmt(op.ramp.landing) }) : '')
             : op.stair
             ? t('ai.change.stair', { risers: fmt(op.stair.risers), riser: fmt(op.stair.riser_height), tread: fmt(op.stair.tread_length), width: fmt(op.stair.width), rotation: fmt(op.rotation) }) + (op.stair.landing ? t('ai.change.stair.landing', { landing: fmt(op.stair.landing) }) : '')
-            : (s.section ? s.section + ', ' : '') + t('ai.change.shape.' + s.profile, { x: fmt(s.x), y: fmt(s.y), radius: fmt(s.profile === 'circle_hollow' ? s.radius * 1000 : s.radius), n: String((s.outline || []).length), wall: fmt(s.wall * 1000), flange: fmt(s.flange * 1000) }) + (s.along === 'x' ? t('ai.change.shape.along', { depth, rotation: fmt(op.rotation) }) : t('ai.change.shape.up', { depth }));
+            : (s.profile === 'type' ? t('ai.change.shape.type') : profileText(s)) + (s.along === 'x' ? t('ai.change.shape.along', { depth, rotation: fmt(op.rotation) }) : t('ai.change.shape.up', { depth }));
           return t('ai.change.create_element', { ref: op.ref || '', cls: op.ifc_class, predefined: op.predefined_type ? ' ' + op.predefined_type : '', name: op.name ? ' ' + op.name : '',
             storey: op.storey || (op.part_of ? t('ai.change.storey.whole') : t('ai.change.storey.lowest')), at: op.at ? t('ai.change.at', { x: fmt(op.at[0]), y: fmt(op.at[1]) }) : '', body })
             + typedText(op) + (op.part_of ? t('ai.change.part_of', { whole: fmt(op.part_of) }) : '') + (op.host ? t('ai.change.host', { host: fmt(op.host) }) : '');

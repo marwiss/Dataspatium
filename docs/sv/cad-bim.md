@@ -965,7 +965,12 @@ stänger av stål eller trä kan få IFC:s egna parametriska profiler i stället
 (`u`), T-profiler (`t`), vinkelprofiler (`l`) och rektangulära och runda rör (`rectangle_hollow`, `circle_hollow`), med livets,
 benets eller godsets tjocklek (`wall`), flänsarnas (`flange`), radien vid roten (`fillet`) och beteckningen (`section`, till
 exempel HEA 200 eller VKR 100x100x5) som profilens namn. Måtten ges som standardtabellerna anger dem; appen slår inte upp
-tabeller. Basmängderna räknas ur profilens egen area och omkrets, och ett rörs mantelyta är dess utsida. Elementet ligger i
+tabeller. Basmängderna räknas ur profilens egen area och omkrets, och ett rörs mantelyta är dess utsida. En pelar- eller
+balktyp kan i IFC4 och senare själv bära profilen (`profile` på typen: en rektangel, en cirkel eller en av profilerna ovan), som
+IFC föreskriver: typen får en IfcMaterialProfileSet med materialet och profilen. Ett element av typen med formen `profile: type`
+och bara längd och riktning extruderas då ur typens profil, samma IfcProfileDef, och får en IfcMaterialProfileSetUsage med
+profilens mitt på axeln och en axel ('Axis') intill sin kropp. Ett element kan fortfarande ha en egen form, också med en sådan typ;
+i IFC2X3 får varje element sin egen form. Elementet ligger i
 våningen eller är en del av en helhet (`part_of`), till exempel ett räcke i en trappa, och ligger då i helheten och på dess våning men
 inte direkt i våningen. En beklädnad kan ange vad den täcker (`host`): en byggdel eller ett rum. I IFC4 och senare blir den en del av
 byggdelen (IfcRelAggregates) eller ligger i rummet; bara i IFC2X3 får den IfcRelCoversBldgElements eller IfcRelCoversSpaces. En rak

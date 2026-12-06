@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.10.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.11.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -51,7 +51,7 @@ Gränser: `text_length` 200 tecken, `grid_max_bays` 100.
 
 Definierar en typ för väggar, bjälklag, tak, beklädnader, pelare, balkar, fundament, räcken, dörrar, fönster eller glasfasader.
 
-Argument: `kind` (text), `name` (text), `layers` (lista med objekt | null), `predefined_type` (text | null), `material` (text | null), `material_category` (text | null), `operation` (text | null), `partitioning` (text | null), `width` (tal | null), `height` (tal | null), `lining_depth` (tal | null), `panel_material` (text | null), `member_width` (tal | null), `member_depth` (tal | null), `panel_thickness` (tal | null).
+Argument: `kind` (text), `name` (text), `layers` (lista med objekt | null), `predefined_type` (text | null), `material` (text | null), `material_category` (text | null), `operation` (text | null), `partitioning` (text | null), `width` (tal | null), `height` (tal | null), `lining_depth` (tal | null), `panel_material` (text | null), `member_width` (tal | null), `member_depth` (tal | null), `panel_thickness` (tal | null), `profile` (objekt | null).
 
 Gränser: `text_length` 200 tecken, `max_layers` 20, `max_layers_thickness` 5 m, `fill_min_size` 0,3 m, `fill_max_size` 20 m, `lining_min_depth` 0,05 m, `lining_max_depth` 2 m, `member_min_width` 0,02 m, `member_max_width` 0,5 m, `member_min_depth` 0,02 m, `member_max_depth` 1 m, `panel_min_thickness` 0,004 m.
 

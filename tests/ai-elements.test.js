@@ -166,6 +166,12 @@
   const IPE300 = section('i', { x: 0.15, y: 0.3, wall: 0.0071, flange: 0.0107, fillet: 0.015, section: 'IPE 300', depth: 6, along: 'x' });
   const VKR = section('rectangle_hollow', { x: 0.1, y: 0.1, wall: 0.005, section: 'VKR 100x100x5', depth: 2.7 });
   const KKR = section('circle_hollow', { radius: 0.0571, wall: 0.004, section: 'KKR 114.3x4' });
+  /** define_type's profile (catalogue 1.11.0): every field, null where not given. */
+  const typeProfile = (profile, patch) => Object.assign({ profile, x: null, y: null, radius: null, wall: null, flange: null, fillet: null, section: null }, patch);
+  const TYPE_HEA = typeProfile('i', { x: 0.2, y: 0.19, wall: 0.0065, flange: 0.01, fillet: 0.018, section: 'HEA 200' });
+  const TYPE_GLULAM = typeProfile('rectangle', { x: 0.09, y: 0.225, section: 'L40 90x225' });
+  /** create_element's shape that takes the profile of the element's type. */
+  const typeShape = (depth, along) => ({ profile: 'type', x: null, y: null, radius: null, outline: null, depth, along: along || null });
   /** The area and the outline of an I section with root fillets, as IFC's IfcIShapeProfileDef draws it. */
   const iFace = ({ x, y, wall, flange, fillet }) => [2 * x * flange + (y - 2 * flange) * wall + (4 - Math.PI) * fillet * fillet, 4 * x + 2 * y - 2 * wall + (2 * Math.PI - 8) * fillet];
   /** The volume of create_ramp's flight t thick: its outline in the walking line's vertical plane (ramp_solid) across the width. */
@@ -308,6 +314,46 @@
         assert.ok(lines[0].includes('HEA 200, ') && ['0.2', '0.19', '6.5 mm', '10 mm'].every((w) => lines[0].includes(w)), code + ': ' + lines[0]);
         assert.ok(lines[1].includes('KKR 114.3x4, ') && lines[1].includes('57.1 mm') && lines[1].includes('4 mm'), code + ': ' + lines[1]);
         assert.ok(lines[2].includes(i18n.t('ai.change.shape.l', { x: '0.08', y: '0.1', wall: '8' })), code + ': ' + lines[2]);
+      }
+    } finally { await i18n.loadLanguage(before); i18n.setLanguage(before, { persist: false }); }
+  });
+  test('ai elements: define_type gives a column or beam type its profile, and create_element takes it with shape profile type (catalogue 1.11.0)', async (assert) => {
+    assert.ok('profile' in writeTools.TOOLS.find((x) => x.name === 'define_type').parameters.properties, 'define_type has profile');
+    assert.ok(writeTools.TOOLS.find((x) => x.name === 'create_element').description.includes('{profile: type, depth, along}'), 'create_element tells the shape that takes the type\'s profile');
+    const cs = writeTools.create('elements-type-profiles');
+    assert.ok(writeTools.call(cs, 'create_storeys_and_grid', STEPS[0][1]).ok);
+    const hea = writeTools.call(cs, 'define_type', { kind: 'column', name: 'HEA 200', layers: null, predefined_type: null, material: 'Stål', material_category: 'steel', profile: TYPE_HEA });
+    assert.ok(hea.ok && hea.ref === 'new-1', JSON.stringify(hea));
+    assert.deepEqual(cs.ops[1], { tool: 'define_type', kind: 'column', name: 'HEA 200', layers: null, predefined_type: 'COLUMN', material: 'Stål', material_category: 'steel', profile: TYPE_HEA, ref: 'new-1' }, 'the column type with its profile as the wheel reads it');
+    assert.ok(writeTools.call(cs, 'define_type', { kind: 'beam', name: 'L40', layers: null, predefined_type: null, material: 'Limträ', material_category: 'wood', profile: { profile: 'Rectangle', x: 0.09, y: 0.225, section: 'L40 90x225' } }).ok);
+    assert.deepEqual(cs.ops[2].profile, TYPE_GLULAM, 'a rectangle, every field given');
+    assert.ok(writeTools.call(cs, 'create_element', element({ name: 'P1', type: 'new-1', at: [1, 1], shape: typeShape(3) })).ok);
+    assert.deepEqual(cs.ops[3].shape, { profile: 'type', x: null, y: null, radius: null, outline: null, depth: 3, along: 'z' }, 'the column takes its type\'s profile');
+    assert.ok(writeTools.call(cs, 'create_element', element({ ifc_class: 'IfcBeam', name: 'B1', type: 'new-2', at: [0, 4], z: 2.5, rotation: 90, shape: typeShape(6, 'x') })).ok && cs.ops[4].shape.along === 'x', 'a beam lying');
+    const types = (args, label) => { const out = writeTools.call(cs, 'define_type', args); assert.ok(out.error, label + ': ' + JSON.stringify(out)); return String(out.error || ''); };
+    assert.ok(types({ kind: 'wall', name: 'V', layers: [layer('Betong', 0.2, 'concrete', null)], predefined_type: null, profile: TYPE_HEA }, 'a wall type with a profile').includes('column or beam type'));
+    assert.ok(types({ kind: 'column', name: 'X', layers: null, predefined_type: null, profile: typeProfile('polygon', {}) }, 'a polygon').includes('rectangle, circle, i, l'));
+    assert.ok(types({ kind: 'column', name: 'X', layers: null, predefined_type: null, profile: Object.assign({}, TYPE_HEA, { wall: null }) }, 'a section without its web').includes('profile.wall'));
+    assert.ok(types({ kind: 'column', name: 'X', layers: null, predefined_type: null, profile: Object.assign({}, TYPE_HEA, { fillet: 0.2 }) }, 'a fillet too large').includes('profile.fillet'));
+    assert.ok(types({ kind: 'beam', name: 'X', layers: null, predefined_type: null, profile: typeProfile('circle', {}) }, 'a circle without its radius').includes('profile.radius'));
+    assert.ok(writeTools.call(cs, 'define_type', { kind: 'column', name: 'P0', layers: null, predefined_type: null, material: null, material_category: null }).ok && !('profile' in cs.ops[5]), 'a column type without a profile, as before');
+    const elements = (args, label) => { const out = writeTools.call(cs, 'create_element', element(args)); assert.ok(out.error, label + ': ' + JSON.stringify(out)); return String(out.error || ''); };
+    assert.ok(elements({ at: [2, 2], shape: typeShape(3) }, 'no type').includes('give type'));
+    assert.ok(elements({ at: [2, 2], type: 'new-6', shape: typeShape(3) }, 'a type without a profile').includes('carries no profile'));
+    assert.ok(elements({ at: [2, 2], type: 'new-1', shape: typeShape(null) }, 'no length').includes('shape.depth'));
+    assert.equal(cs.ops.length, 6, 'nothing refused was added');
+    assert.ok(writeTools.call(cs, 'create_element', element({ name: 'P2', type: 'new-1', at: [3, 1], shape: HEA200 })).ok, 'a shape of its own with a profiled type, as a library\'s types often have');
+    assert.ok(writeTools.call(cs, 'create_element', element({ name: 'P3', type: 77, at: [5, 1], shape: typeShape(3) })).ok, 'a type of the model: the wheel checks its profile');
+    const before = i18n.language();
+    try {
+      for (const code of ['sv', 'en']) {
+        assert.equal(await i18n.loadLanguage(code), true, code);
+        i18n.setLanguage(code, { persist: false });
+        const [type, glulam, column] = [1, 2, 3].map((i) => writeTools.describe(cs.ops[i]));
+        for (const line of [type, glulam, column]) assert.ok(!/\{\w+\}|ai\.change\./.test(line), code + ': every placeholder and key filled: ' + line);
+        assert.ok(type.includes('HEA 200, ') && ['6.5 mm', '10 mm'].every((w) => type.includes(w)) && type.endsWith(')'), code + ': ' + type);
+        assert.ok(glulam.includes('L40 90x225, ') && glulam.includes('0.09') && glulam.includes('0.225'), code + ': ' + glulam);
+        assert.ok(column.includes(i18n.t('ai.change.shape.type')) && column.endsWith(i18n.t('ai.change.typed', { type: 'new-1' })), code + ': ' + column);
       }
     } finally { await i18n.loadLanguage(before); i18n.setLanguage(before, { persist: false }); }
   });
@@ -518,6 +564,50 @@
     sameQto(assert, f.IPE.qto.Qto_BeamBaseQuantities, profileQto(6, ...iFace(IPE300), 1000), 'the IPE 300\'s base quantities');
     sameQto(assert, f.VKR.qto.Qto_MemberBaseQuantities, profileQto(2.7, 0.01 - 0.09 * 0.09, 0.4, 1000), 'the tube\'s, its outer surface its outside');
     sameQto(assert, f.KKR.qto.Qto_ColumnBaseQuantities, profileQto(3, Math.PI * (0.0571 ** 2 - 0.0531 ** 2), 2 * Math.PI * 0.0571, 1000), 'the round tube\'s');
+  });
+  test('ai elements: Python gives a column and a beam type its profile as an IfcMaterialProfileSet, and their elements extrude the same profile with an IfcMaterialProfileSetUsage and an axis (core 1.15.0)', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
+    const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Typprofilprov');
+    created.push(meta.id);
+    await bridge.start();
+    await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
+    const cs = writeTools.create(meta.id);
+    const steps = [STEPS[0],
+      ['define_type', { kind: 'column', name: 'HEA 200', layers: null, predefined_type: null, material: 'Stål', material_category: 'steel', profile: TYPE_HEA }],
+      ['define_type', { kind: 'beam', name: 'L40', layers: null, predefined_type: null, material: null, material_category: null, profile: TYPE_GLULAM }],
+      ['create_element', element({ name: 'P1', type: 'new-1', at: [1, 1], shape: typeShape(3) })],
+      ['create_element', element({ ifc_class: 'IfcBeam', name: 'B1', type: 'new-2', at: [0, 4], z: 2.5, rotation: 90, shape: typeShape(6, 'x') })],
+      ['create_element', element({ name: 'P2', type: 'new-1', at: [3, 1], shape: HEA200 })]];
+    for (const [name, args] of steps) { const out = writeTools.call(cs, name, args); if (!out.ok) throw new Error(name + ': ' + JSON.stringify(out)); }
+    const res = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
+    assert.equal(res.report.errors, 0, 'no errors: ' + JSON.stringify(res.report.findings));
+    assert.deepEqual(ownNotes(res.report.notes), [], 'nothing left out in IFC4');
+    const { elements: f } = await factsOf(res.bytes, ELEMENTS);
+    const { typed: p } = await factsOf(res.bytes, [
+      'def material(o):',
+      '    return [r.RelatingMaterial for r in (o.HasAssociations or ()) if r.is_a("IfcRelAssociatesMaterial")] if o else []',
+      'typed = {}',
+      'for e in m.by_type("IfcColumn") + m.by_type("IfcBeam"):',
+      '    t = el.get_type(e)',
+      '    own, ts = material(e), (material(t) or [None])[0]',
+      '    sa = items(e)[0].SweptArea',
+      '    sets = ts.is_a("IfcMaterialProfileSet") if ts else False',
+      '    typed[e.Name] = {"usage": [u.is_a() for u in own], "cardinal": [u.CardinalPoint for u in own if u.is_a("IfcMaterialProfileSetUsage")],',
+      '        "for_type": [u.ForProfileSet.id() == ts.id() for u in own if u.is_a("IfcMaterialProfileSetUsage")],',
+      '        "type_set": [ts.Name, [[q.Name, q.Material.Name if q.Material else None, q.Profile.is_a(), q.Profile.ProfileName] for q in ts.MaterialProfiles]] if sets else None,',
+      '        "shared": sets and sa.id() == ts.MaterialProfiles[0].Profile.id(),',
+      '        "reps": [[r.RepresentationIdentifier, r.RepresentationType] for r in e.Representation.Representations]}',
+      'print(json.dumps({"typed": typed}))']);
+    assert.deepEqual(p.P1, { usage: ['IfcMaterialProfileSetUsage'], cardinal: [5], for_type: [true], type_set: ['HEA 200', [['HEA 200', 'Stål', 'IfcIShapeProfileDef', 'HEA 200']]], shared: true,
+      reps: [['Body', 'SweptSolid'], ['Axis', 'Curve3D']] }, 'the column takes its type\'s profile set, with the profile\'s centre on its axis');
+    assert.deepEqual(p.B1, { usage: ['IfcMaterialProfileSetUsage'], cardinal: [5], for_type: [true], type_set: ['L40', [['L40', null, 'IfcRectangleProfileDef', 'L40 90x225']]], shared: true,
+      reps: [['Body', 'SweptSolid'], ['Axis', 'Curve3D']] }, 'the beam\'s, without a material');
+    assert.ok(p.P2.usage.length === 0 && !p.P2.shared && p.P2.type_set && p.P2.reps.length === 1, 'a shape of its own keeps its own profile beside its type\'s: ' + JSON.stringify(p.P2));
+    assert.ok(f.P1.type === 'HEA 200' && f.P1.type_class === 'IfcColumnType' && f.B1.type_class === 'IfcBeamType', 'typed');
+    assert.ok(nearAll(f.P1.box, [0.9, 0.905, 6, 1.1, 1.095, 9]), 'the column standing at (1, 1) as one of its own HEA 200: ' + JSON.stringify(f.P1.box));
+    assert.ok(nearAll(f.B1.box, [-0.045, 4, 8.3875, 0.045, 10, 8.6125]), 'the beam lying along +y, its depth upright: ' + JSON.stringify(f.B1.box));
+    sameQto(assert, f.P1.qto.Qto_ColumnBaseQuantities, profileQto(3, ...iFace(HEA200), 1000), 'the column\'s base quantities from the type\'s profile');
+    sameQto(assert, f.B1.qto.Qto_BeamBaseQuantities, profileQto(6, 0.09 * 0.225, 2 * (0.09 + 0.225), 1000), 'the beam\'s');
   });
   test('ai elements: Python places typed doors and windows flush with the wall\'s left face, a LEFT door opening toward it with its hinges toward the wall\'s start, turns one around with side right, and takes a type by its GlobalId', async (assert) => {
     if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
