@@ -365,6 +365,12 @@ In R and Python `dm_read()` gives the elements, `dm_read_properties()` the prope
 
 Every result can be saved as a dataset.
 
+**The quantity list follows the model.** A table from *Quantities* saved as a dataset knows which model, groups and source it was
+counted from, and the model file's SHA-256. In Hantera it has the card *Quantity list from the model*, which says whether the model
+has changed since the list was counted. *Count again* counts the quantities again from the model as it is now and runs the steps you
+added in Bearbeta again, for example a new column name or a filter; the list keeps its name and log. Quantities copied to a
+spreadsheet lose their version, but the list does not.
+
 ## IfcOpenShell in the app
 
 The app reads, checks and changes IFC models with IfcOpenShell, the library Dataregium is built on. It runs in Python

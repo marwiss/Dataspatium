@@ -418,6 +418,7 @@
       'src/ui/kinds/insight-cards.js',
       'src/data/process-guide.js',
       'src/ui/kinds/process-card.js',
+      'src/ui/kinds/quantity-card.js',
     ] },
     // A new IFC model (Inhämta's source Ny modell): the model's first steps, its responsible party and the AI's writing tools they use,
     // with ifc-model-ops's catalogue they take their tools and limits from.
@@ -445,6 +446,7 @@
       'src/engines/ifc/ifc-engine.js',
       'src/viz/model-draw.js',
       'src/analysis/model.js',
+      'src/analysis/quantity-list.js',
       'src/viz/pictures.js',
       'src/viz/render.js',
       'src/viz/plotly.js',

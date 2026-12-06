@@ -356,6 +356,12 @@ I R och Python ger `dm_read()` byggdelarna, `dm_read_properties()` egenskaperna 
 
 Varje resultat kan sparas som datamängd.
 
+**Mängdlistan följer modellen.** En tabell ur *Mängder* som sparas som datamängd vet vilken modell, vilka grupper och vilken
+källa den räknades ur, och modellfilens SHA-256. I Hantera har den kortet *Mängdlista ur modellen*, som säger om modellen har
+ändrats sedan listan räknades. *Räkna om* räknar mängderna igen ur modellen som den är nu och kör stegen du lagt till i Bearbeta
+igen, till exempel ett nytt kolumnnamn eller ett filter; listan behåller namn och logg. Mängder som kopieras till ett kalkylark
+tappar sin version, men listan gör det inte.
+
 ## IfcOpenShell i appen
 
 Appen kan läsa, kontrollera och ändra IFC-modeller med IfcOpenShell, samma bibliotek som Dataregium bygger på. Det

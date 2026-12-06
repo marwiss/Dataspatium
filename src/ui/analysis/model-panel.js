@@ -199,6 +199,7 @@
               out = await analysis.fromFile(ds.id, { groups, category: s.category });
               out.note = (facts.quantities ? t('model.source.file.note') : t('model.source.file.none'));
             }
+            out.listOf = { modelId: ds.id, settings: { groups, category: s.category, source: s.source } };
           } else if (s.tool === 'issues') {
             const tables = issuesLogic.tablesFor(store.get().datasets, ds);
             if (!tables.some((x) => x.id === s.issuesId)) s.issuesId = tables[0] ? tables[0].id : '';
@@ -464,7 +465,9 @@
         if (!name) return;
         try {
           const label = (c) => (c.label && c.label !== c.name ? c.label : (i18n.has('model.col.' + c.name) ? t('model.col.' + c.name) : c.name));
-          const meta = await datasets.create({ name, columns: out.columns.map((c) => ({ name: c.name, type: c.type, label: label(c) })), rows: out.rows, description: out.note || '', source: { kind: 'derived' } });
+          // A take-off of an IFC model is a quantity list that knows its model and is counted again when the model changes (T6).
+          const meta = out.listOf ? await D.require('analysis/quantity-list').create(out.listOf.modelId, out.listOf.settings, name)
+            : await datasets.create({ name, columns: out.columns.map((c) => ({ name: c.name, type: c.type, label: label(c) })), rows: out.rows, description: out.note || '', source: { kind: 'derived' } });
           const msg = t('text.dataset.created', { name: meta.name, rows: i18n.formatNumber(meta.rowCount) });
           shell.log(msg, 'ok');
           ui.toast.show(msg, { kind: 'ok', action: { label: t('import.open.bearbeta'), onClick: () => { store.set({ selectedId: meta.id }); shell.activate('bearbeta'); } } });
