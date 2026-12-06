@@ -114,7 +114,7 @@
       query: async (_c, documentId, versionIndex, name, params) => {
         calls.push([name, documentId, versionIndex, params.global_id]);
         if (name === 'entity') return { name, columns: ['global_id', 'class', 'step_id', 'attributes', 'references', 'referenced_by'], rows: [['1WallGuid000000000000A', 'IfcWall', 101, { GlobalId: '1WallGuid000000000000A', model_id: 'm', step_id: 101, ifc_class: 'IfcWall', Name: 'Vägg A', Tag: 'V-12', PredefinedType: 'SOLIDWALL', PredefinedType__type: 'IfcWallTypeEnum', Description: null, Layers: [1, 2] }, {}, {}]], truncated: false };
-        if (name === 'element-properties') return { name, columns: ['pset', 'property', 'value', 'type', 'source'], rows: [['Pset_WallCommon', 'FireRating', 'EI60', 'IFCLABEL', 'type'], ['Pset_WallCommon', 'IsExternal', true, 'IFCBOOLEAN', 'occurrence']], truncated: false };
+        if (name === 'element-properties') return { name, columns: ['pset', 'property', 'value', 'type', 'source'], rows: [['Pset_WallCommon', 'IsExternal', true, 'IFCBOOLEAN', 'occurrence'], ['Pset_Egen', 'Skikt', ['Gips', 'Regel'], 'IFCLABEL', 'occurrence'], ['Pset_Egen', 'Gränser', null, null, 'occurrence'], ['Pset_Egen', 'Tom', null, 'IFCLABEL', 'occurrence'], ['Pset_WallCommon', 'FireRating', 'EI60', 'IFCLABEL', 'type']], truncated: withProperties === 'cut' };
         throw new Error('unknown query ' + name);
       },
     };
@@ -126,7 +126,16 @@
     const calls = [];
     const got = await modelServer.readElement(cde, '1WallGuid000000000000A', { connector, io: entityIo(true, calls) });
     assert.deepEqual(got.attributes, [{ name: 'Layers', value: '1, 2' }, { name: 'Name', value: 'Vägg A' }, { name: 'PredefinedType', value: 'SOLIDWALL' }, { name: 'Tag', value: 'V-12' }], 'the IFC attributes, without the graph\'s bookkeeping, the value types and the empty ones');
-    assert.deepEqual(got.properties, [{ uppsattning: 'Pset_WallCommon', namn: 'FireRating', varde: 'EI60', kalla: 'typ' }, { uppsattning: 'Pset_WallCommon', namn: 'IsExternal', varde: 'true', kalla: '' }], 'the properties, the type\'s marked');
+    assert.deepEqual(got.properties, [
+      { uppsattning: 'Pset_WallCommon', namn: 'IsExternal', varde: 'true', kalla: '', sammansatt: false },
+      { uppsattning: 'Pset_Egen', namn: 'Skikt', varde: 'Gips, Regel', kalla: '', sammansatt: false },
+      { uppsattning: 'Pset_Egen', namn: 'Gränser', varde: '', kalla: '', sammansatt: true },
+      { uppsattning: 'Pset_Egen', namn: 'Tom', varde: '', kalla: '', sammansatt: false },
+      { uppsattning: 'Pset_WallCommon', namn: 'FireRating', varde: 'EI60', kalla: 'typ', sammansatt: false },
+    ], 'IFC-DB\'s form (SA-368): in the server\'s order, a list joined, a compound value without value and type marked, the type\'s marked');
+    assert.equal(got.truncated, false);
+    const cut = await modelServer.readElement(cde, '1WallGuid000000000000A', { connector, io: entityIo('cut', []) });
+    assert.equal(cut.truncated, true, 'a list the server cut says so');
     assert.deepEqual(calls, [['entity', 'doc-1', 2, '1WallGuid000000000000A'], ['element-properties', 'doc-1', 2, '1WallGuid000000000000A']]);
     calls.length = 0;
     const only = await modelServer.readElement(cde, '1WallGuid000000000000A', { connector, io: entityIo(false, calls) });
@@ -181,8 +190,10 @@
       assert.equal(attrs.getAttribute('data-model-server-attributes'), '4');
       assert.ok(attrs.textContent.includes('V-12'), attrs.textContent);
       const props = await waitFor(() => root.querySelector('.dm-right [data-model-properties]'), 8000, 'the properties');
-      assert.equal(props.getAttribute('data-model-properties'), '2');
-      assert.ok(root.querySelector('.dm-right').textContent.includes('EI60'), 'the property shown');
+      assert.equal(props.getAttribute('data-model-properties'), '5');
+      const right = root.querySelector('.dm-right').textContent;
+      assert.ok(right.includes('EI60') && right.includes('Gips, Regel'), 'the properties shown, a list joined');
+      assert.ok(right.includes(t('model.server.complex')), 'a compound value said to be one');
       return 'ok';
     } finally {
       modelServer.readElement = real;

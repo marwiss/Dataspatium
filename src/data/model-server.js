@@ -99,7 +99,8 @@
     /**
      * What the server knows of one element of a model fetched from it (PLAN 25 T2, F505 a): the element's own attributes from the
      * named query `entity`, and its properties from `element-properties` where the server offers that query (else null). Only on
-     * the person's asking; the model's rows have no properties, since the IFC file stays on the server.
+     * the person's asking; the model's rows have no properties, since the IFC file stays on the server. A property the query gives
+     * no value of (bounded, table, reference or complex in IFC-DB's form) is `sammansatt`; `truncated` when the server cut the list.
      * @param {{connectorId: string, host?: string, documentId: string, versionIndex: number}} cde the dataset's source.cde @param {string} guid
      * @param {{connector?: any, io?: {query?: Function, names?: Function}}} [options] connector and io replace the source's and the server calls (tests)
      * @returns {Promise<{attributes: {name: string, value: string}[], properties: {uppsattning: string, namn: string, varde: string, kalla: string}[]|null}>}
@@ -120,13 +121,20 @@
         attributes.push({ name, value: shownValue(value) });
       }
       attributes.sort((a, b) => a.name.localeCompare(b.name));
-      let properties = null;
+      let properties = null; let truncated = false;
       if (names.includes(PROPERTIES_QUERY)) {
         const out = await io.query(connector, cde.documentId, cde.versionIndex, PROPERTIES_QUERY, { global_id: guid });
-        const p = column(out, 'pset'); const n = column(out, 'property'); const v = column(out, 'value'); const src = column(out, 'source');
-        properties = ((out && out.rows) || []).map((r) => ({ uppsattning: String(r[p] || ''), namn: String(r[n] || ''), varde: r[v] === null || r[v] === undefined ? '' : shownValue(r[v]), kalla: src >= 0 && r[src] === 'type' ? 'typ' : '' }));
+        // IFC-DB's form (SA-368): value a list for enumerated and list values; a bounded, table, reference or complex property has
+        // neither value nor type, and is shown as such rather than as empty; the rows come occurrence first, then by set.
+        const p = column(out, 'pset'); const n = column(out, 'property'); const v = column(out, 'value'); const ty = column(out, 'type'); const src = column(out, 'source');
+        properties = ((out && out.rows) || []).map((r) => {
+          const none = r[v] === null || r[v] === undefined;
+          return { uppsattning: String(r[p] || ''), namn: String(r[n] || ''), varde: none ? '' : shownValue(r[v]), kalla: src >= 0 && r[src] === 'type' ? 'typ' : '',
+            sammansatt: none && (ty < 0 || r[ty] === null || r[ty] === undefined) };
+        });
+        if (out && out.truncated) truncated = true;
       }
-      return { attributes, properties };
+      return { attributes, properties, truncated };
     }
     return { GEOMETRY_FILE, LODS, PROPERTIES_QUERY, geometry, isServer, fetchLarge, readElement };
   });

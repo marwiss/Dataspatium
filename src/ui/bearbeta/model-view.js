@@ -1151,6 +1151,7 @@
           out.push(h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('model.server.read'), icon: 'download', size: 'sm', title: t('model.server.read.hint'), loading: serverReading === e.guid, 'data-model-server-read': '', onClick: () => readOnServer(e) })));
           if (fromServer && fromServer.attributes.length) out.push(h('h4', { text: t('model.server.attributes') }), h('div', { 'data-model-server-attributes': String(fromServer.attributes.length) }, kv(fromServer.attributes.map((a) => ({ label: a.name, value: a.value })))));
           if (fromServer && !fromServer.properties) out.push(h('p', { class: 'dm-help dm-xs', 'data-model-server-noproperties': '', text: t('model.server.noproperties') }));
+          if (fromServer && fromServer.truncated) out.push(h('p', { class: 'dm-help dm-xs', 'data-model-server-truncated': '', text: t('model.server.truncated') }));
         }
         out.push(...(await requirementsOf(e)));
         const st = handle && handle.meshes.stats.get(Number(e.id));
@@ -1164,7 +1165,7 @@
         if (quantities.length) out.push(h('h4', { text: t('model.quantities') }), ...group(quantities, (r) => fmt(r.varde, 3) + (r.enhet ? ' ' + r.enhet : '')));
         const properties = fromServer && fromServer.properties ? fromServer.properties.map((r) => Object.assign({ tal: null, enhet: '' }, r)) : await model.properties(ds.id, e.id);
         if (properties.length) out.push(h('h4', { text: t('model.properties'), 'data-model-properties': String(properties.length) }), ...group(properties, (r) => {
-          const shown = r.varde === 'true' ? t('common.yes') : (r.varde === 'false' ? t('common.no') : (r.tal !== null ? fmt(r.tal, 3) : (r.varde === null ? '' : r.varde)));
+          const shown = r.sammansatt ? t('model.server.complex') : r.varde === 'true' ? t('common.yes') : (r.varde === 'false' ? t('common.no') : (r.tal !== null ? fmt(r.tal, 3) : (r.varde === null ? '' : r.varde)));
           return shown + (r.enhet ? ' ' + r.enhet : '') + (r.kalla === 'typ' ? ' ' + t('model.from.type') : '');
         }));
         return out;

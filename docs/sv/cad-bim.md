@@ -19,7 +19,9 @@ bakgrundstråd och gör en modelldatamängd med en rad per byggdel (id, GlobalId
 Geometrin sparas med datamängden, så 3D-vyn, markering, urval och ärenden fungerar som för en modell ur en fil. Egenskaper och mängder
 följer inte med, och det som behöver IFC-filen, som kollisionskontrollen i appen och export av originalet, saknas; serverns krocktest
 och frågor går som vanligt. Kortet i Hantera visar *Geometri: Från servern*. **Läs på servern** i inspektören hämtar det valda
-elementets attribut från servern, och dess egenskaper där servern ger dem; inget hämtas förrän du trycker.
+elementets attribut från servern, och dess egenskaper där servern ger dem; inget hämtas förrän du trycker. Egenskaperna kommer i
+serverns ordning, förekomstens före typens; ett listvärde visas som en lista, och ett sammansatt värde (gränser, tabell, referens)
+sägs vara det. Har servern inte skickat alla egenskaper står det under dem.
 
 ## 3D-nät utan IFC
 

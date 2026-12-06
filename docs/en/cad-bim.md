@@ -21,7 +21,9 @@ and storey from the server's named queries). The geometry is kept with the datas
 work as for a model from a file. Properties and quantities do not come along, and what needs the IFC file, such as the clash check in
 the app and the export of the original, is missing; the server's clash test and queries work as usual. The card in Manage shows
 *Geometry: From the server*. **Read on the server** in the inspector fetches the chosen element's attributes from the server, and its
-properties where the server gives them; nothing is fetched until you press it.
+properties where the server gives them; nothing is fetched until you press it. The properties come in the server's order, the
+occurrence's before the type's; a list value is shown as a list, and a compound value (bounds, table, reference) is said to be one.
+When the server has not sent all the properties, it says so below them.
 
 ## 3D meshes without IFC
 
