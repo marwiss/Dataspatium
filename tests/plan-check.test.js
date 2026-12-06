@@ -969,6 +969,56 @@
     return 'ok';
   }, 90000);
 
+  test('plan volumes: the building rights of a detailed plan as an IFC 4.3 model of zones, georeferenced, with the provisions\' texts', async (assert) => {
+    const volumes = await D.ensure(['kontrollera'], () => D.require('data/plan-volumes'));
+    const datasets = D.require('data/datasets');
+    const dsFiles = D.require('data/dataset-files');
+    const plan = D.require('data/plan');
+    assert.equal(volumes.str('Högsta \'x\''), "'H\\X2\\00F6\\X0\\gsta ''x'''", 'a STEP string with its quotes and letters');
+    assert.ok(/^[0-9A-Za-z_$]{22}$/.test(volumes.newGlobalId()) && volumes.newGlobalId() !== volumes.newGlobalId(), 'GlobalIds');
+    const rows = ROWS().map((o) => plan.DP_COLUMNS.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : null) : o[c.name])));
+    const p = await dsFiles.createDataset({ name: 'Volymplan', kind: 'plan', columns: plan.DP_COLUMNS, rows, meta: { plan: { slag: 'detaljplan', namn: 'Volymplan', crs: 'EPSG:3006' } } });
+    const made = [p.id];
+    try {
+      const got = await volumes.volumesOf(p.id);
+      assert.ok(got.volumes.length === 1 && got.volumes[0].height === 8 && got.volumes[0].name === 'h1' && got.absolute === 1, 'nockhöjd 8 m in B, +20,0 left out: ' + JSON.stringify(got.volumes.map((v) => [v.name, v.height])) + ' ' + got.absolute);
+      const r = await volumes.create(p.id);
+      made.push(r.meta.id);
+      assert.equal(r.zones, 1);
+      const file = await D.require('data/model').original(r.meta.id);
+      const text = new TextDecoder().decode(file.bytes);
+      assert.ok(/FILE_SCHEMA\(\('IFC4X3_ADD2'\)\)/.test(text) && (text.match(/IFCSPATIALZONE\(/g) || []).length === 1 && /\.RESERVATION\.\)/.test(text) && /IFCRELREFERENCEDINSPATIALSTRUCTURE\(/.test(text), 'one zone of type RESERVATION referenced in the site');
+      assert.ok(/IFCEXTRUDEDAREASOLID\([^)]*,8\.\)/.test(text), 'extruded 8 m');
+      const place = D.require('data/plan-check').placementOf(text);
+      const tm = place.toTM(0, 0);
+      assert.ok(place && Math.abs(tm[0] - (E0 + 30)) < 1 && Math.abs(tm[1] - (N0 + 50)) < 1, 'georeferenced at the plan\'s middle: ' + tm);
+      assert.equal((await datasets.get(r.meta.id)).kind, 'model');
+    } finally { for (const id of made) await datasets.remove(id).catch(() => {}); }
+  });
+
+  test('neighbour page: escaped text and only pictures held in the page', async (assert) => {
+    const page = await D.ensure(['docgen'], () => D.require('docgen/neighbour-page'));
+    const png = 'data:image/png;base64,iVBORw0KGgo=';
+    const html = await (await page.build({ title: 'Huset <b>', intro: 'Om "huset"', facts: [{ label: 'Höjd', value: '<i>6 m</i>' }], views: [{ label: 'Från söder', src: png }, { label: 'Elsewhere', src: 'https://example.org/x.png' }, { label: 'Script', src: 'javascript:alert(1)' }], note: 'Inget beslut' })).text();
+    assert.equal((html.match(/<img /g) || []).length, 1, 'only the picture held in the page');
+    assert.ok(!html.includes('<b>') && !html.includes('<i>6') && html.includes('&lt;i&gt;6 m&lt;/i&gt;') && !/<script/i.test(html) && html.includes('Inget beslut'), 'escaped, no script');
+  });
+
+  test('plan proposal: a volume study gives the catalogue\'s provisions rounded up, with the ridge under the top', async (assert) => {
+    const proposal = await D.ensure(['kontrollera'], () => D.require('data/plan-proposal'));
+    const geo = D.require('data/geo');
+    const ring = [[E0, N0], [E0 + 8, N0], [E0 + 8, N0 + 10], [E0, N0 + 10], [E0, N0]];
+    const building = { ring, ringLonLat: ring.map((q) => geo.swerefToWgs84(q[0], q[1])), area: 80.4, base: 0, top: 7.6, roofTop: 7.1, height: 7.6, topAbs: null, pitch: { max: 27.2, min: 27.2 } };
+    const items = proposal.proposalOf({ building, ground: { from: 'model', height: null } });
+    assert.deepEqual(items.map((i) => [i.key, i.value]), [['nock', 7.5], ['total', 8], ['area', 85], ['pitch', 28]]);
+    assert.equal(items[0].row.formulering, 'Högsta nockhöjd är 7,5 meter.');
+    assert.ok(items.every((i) => i.row.katalogreferens && i.row.vardetyp === 'max'), 'the catalogue\'s provisions, each a highest value');
+    // Over the terrain: the top 15,2 over a ground at 10,0 is 5,2 m, 5,5 proposed.
+    const terrain = proposal.proposalOf({ building: Object.assign({}, building, { topAbs: 15.2, roofTop: null, pitch: null }), ground: { from: 'terrain', height: 10 } });
+    assert.deepEqual(terrain.map((i) => [i.key, i.value]), [['total', 5.5], ['area', 85]]);
+    assert.deepEqual(proposal.proposalOf({ building: null }), [], 'nothing without a building');
+  });
+
   test('plan check: an IFC model with a map conversion checked in Kontrollera\'s card against a plan of the workspace, and shown on the plan in 3D', async (assert) => {
     const datasets = D.require('data/datasets');
     const dsFiles = D.require('data/dataset-files');
@@ -1010,6 +1060,22 @@
       assert.ok(card.querySelector('[data-plan-basis]').textContent.includes(D.require('ui/i18n').t('planbasis.at.building', { e: '', n: '' }).slice(0, 12)), 'the basis at the middle of the building after the check');
       const check = shell.store.get().planCheck;
       assert.ok(check && check.planId === p.id && check.height > 5 && check.height < 6.5 && check.ring.length >= 4 && !check.failed, 'the building kept for the 3D view: ' + JSON.stringify(check && { h: check.height, n: check.ring.length }));
+      // A volume study (P4): the provisions a new plan could set for the building, made a plan that the building passes.
+      const proposed = Array.from(root.querySelectorAll('[data-planproposal-item]')).map((li) => li.getAttribute('data-planproposal-item'));
+      assert.ok(proposed.includes('total') && proposed.includes('area'), 'proposed: ' + proposed.join(', '));
+      /** @type {any} */ (root.querySelector('[data-planproposal-create] button')).click();
+      const made2 = await waitFor(() => shell.store.get().datasets.find((d) => d.kind === 'plan' && /Provhus/.test(d.name || '')), 20000, 'the plan proposal');
+      made.push(made2.id);
+      await waitFor(() => shell.store.get().selectedId === made2.id && root.querySelector('.dm-plan-view'), 20000, 'the proposal opened in Bearbeta');
+      const again = await D.require('ui/kinds/plan-check-card').run(meta.id, made2.id, shell.store.get().datasets);
+      const limited = again.findings.filter((f) => /^(height|area|pitch)$/.test(f.check));
+      assert.ok(limited.length >= 2 && limited.every((f) => f.status === 'ok'), 'the building fits its proposal: ' + JSON.stringify(limited.map((f) => [f.check, f.status, f.value, f.limit])));
+      shell.store.set({ selectedId: meta.id });
+      shell.activate('kontrollera');
+      const selP = /** @type {any} */ (await waitFor(() => root.querySelector('[data-card="plan-check"] [data-plancheck-plan]'), 20000, 'the card after the proposal'));
+      selP.value = p.id; selP.dispatchEvent(new Event('change'));
+      /** @type {any} */ (root.querySelector('[data-card="plan-check"] [data-plancheck-run] button')).click();
+      await waitFor(() => root.querySelector('[data-plancheck-show="b"] button'), 60000, 'the result again');
       // Visa i planen: the plan map at the provision's area; Visa i 3D: the plan in 3D with the building on it.
       /** @type {any} */ (root.querySelector('[data-plancheck-show="b"] button')).click();
       await waitFor(() => shell.store.get().selectedId === p.id && root.querySelector('.dm-plan-view[data-plan-picked="1"]'), 20000, 'the area chosen on the plan map');
@@ -1031,6 +1097,18 @@
       assert.ok(pos, 'a mesh of triangles');
       const zs = pos.getAttribute('position').array.filter((v, i) => i % 3 === 2);
       assert.ok(Math.abs(Math.min(...zs)) < 0.01 && Math.abs(Math.max(...zs) - check.height) < 0.05, 'from its lowest point to its height: ' + Math.min(...zs) + '..' + Math.max(...zs));
+      // The basis for the neighbours' hearing (P4, L4): the view from four quarters on a page of its own, without script.
+      const pics = hd3.pictures();
+      assert.ok(pics.length === 4 && pics.every((q) => /^data:image[/]png;base64,/.test(q.src) && q.src.length > 1000), 'four pictures: ' + pics.map((q) => q.key + ' ' + q.src.length).join(', '));
+      const hearingFiles = [];
+      const keepDownload = shell.ctx.services.files.download;
+      shell.ctx.services.files.download = (blob, name) => { hearingFiles.push({ blob, name }); };
+      try {
+        /** @type {any} */ (await waitFor(() => root.querySelector('[data-plan-3d-hearing] button'), 5000, 'the button for the hearing')).click();
+        await waitFor(() => hearingFiles.length, 20000, 'the page saved');
+      } finally { shell.ctx.services.files.download = keepDownload; }
+      const page = await hearingFiles[0].blob.text();
+      assert.ok(/[.]html$/.test(hearingFiles[0].name) && (page.match(/<img src="data:image[/]png;base64,/g) || []).length === 4 && !/<script/i.test(page) && page.includes('Provplan'), 'the page: ' + hearingFiles[0].name + ' ' + page.length);
       // The findings that did not pass as issues (P3): against a plan with nockhöjd 4 m, a BCF file with a topic per such finding.
       const lowRows = ROWS().map((o) => (o.objektid === 'h' ? Object.assign(o, { formulering: 'Högsta nockhöjd är 4 meter', varde: '4' }) : o))
         .map((o) => plan.DP_COLUMNS.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : null) : o[c.name])));

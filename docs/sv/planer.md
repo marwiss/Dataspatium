@@ -352,7 +352,22 @@ Prövningarna, var och en *Går igenom*, *Går inte igenom* eller *Okänt*, med 
 En andel under en procent av byggnadsarean räknas som att byggnaden bara nuddar gränsen. Plankartan visar byggnadens kontur efter prövningen. *Visa i 3D* öppnar planen i
 3D med byggnaden, grå när allt går igenom och röd när någon prövning inte gör det. Först visas det konvexa höljet av byggnadsarean upphöjt
 till byggnadens höjd, och när modellens byggdelar är lästa visas byggnaden med sin egen form, stående på marken. En modell med fler
-än 300 000 trianglar visas bara som höljet.
+än 300 000 trianglar visas bara som höljet. *Underlag för grannehörande* i 3D-vyn sparar en sida med byggnaden i planen sedd
+från söder, väster, norr och öster, planen, modellen, höjden, byggnadsarean och prövningens utfall. Sidan är en HTML-fil som
+bär sina bilder, har inget skript och kan skickas och öppnas i en webbläsare. Den är underlag för hörandet, inget beslut.
+
+**Volymmodell som IFC.** I planens 3D-vy gör *Volymmodell som IFC* en egen modell av byggrätten: varje område vars bestämmelse
+ger en högsta höjd över marken blir en zon (IfcSpatialZone av typen RESERVATION), upphöjd från marken till höjden och med
+bestämmelsens beteckning och text. Modellen är IFC 4.3 i meter, georefererad i SWEREF 99 TM, och blir en egen datamängd som
+kan visas, prövas och exporteras som andra modeller. Planen säger inte var marken ligger, så marken är modellens höjd 0, och
+en höjd över nollplanet tas inte med. Planen förblir planen: volymmodellen läggs aldrig in i en byggnads modell.
+
+**Förslag till bestämmelser.** Efter prövningen visar kortet, som en volymstudie, de bestämmelser ur Boverkets
+planbestämmelsekatalog som en ny detaljplan kan ge för byggnaden: högsta nockhöjd (när modellen har tak), högsta totalhöjd,
+största byggnadsarea och största takvinkel (när taket har en lutning). Talen mäts som prövningen mäter dem och avrundas uppåt:
+höjderna till halva meter, byggnadsarean till 5 m² och takvinkeln till hela grader. *Skapa planförslag* gör en ny detaljplan med
+plangränsen tio meter runt byggnaden och bestämmelserna som egenskapsområde över byggnadsarean. Användningen ritar du själv i
+planvyn. Förslaget är ett utkast att pröva och ändra, inget besked.
 
 **Platsens förutsättningar.** Under prövningarna visar kortet vad kartlagren i arbetsytan säger om platsen: strandskydd,
 fornlämningar och kulturhistoriska lämningar, skyddad natur (naturreservat, Natura 2000, nationalparker, biotopskydd),

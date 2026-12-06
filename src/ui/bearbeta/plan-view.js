@@ -468,6 +468,27 @@
           const lead = /** @type {HTMLElement} */ (note.firstChild);
           const absNote = hd.info.absolute ? /** @type {HTMLElement} */ (note.children[1]) : null;
           note.appendChild(h('span', { class: 'dm-block' }, relief));
+          // The plan's building rights as a volume model in IFC, a model dataset of its own (P4).
+          if (s.slag === 'detaljplan' && hd.info.volumes > 0) {
+            const volumesBtn = ui.button({ label: t('planvolumes.save'), icon: 'box', size: 'sm', variant: 'ghost', title: t('planvolumes.save.hint'), 'data-plan-3d-volumes': '',
+              onClick: async () => {
+                volumesBtn.disabled = true;
+                try {
+                  const made = await D.ensure(['kontrollera'], () => D.require('data/plan-volumes')).then((m) => m.create(ds.id));
+                  ui.toast.show(t('planvolumes.created', { name: made.meta.name, n: made.zones }) + (made.absolute ? ' ' + t('planvolumes.absolute', { n: made.absolute }) : ''), { kind: 'ok' });
+                } catch (err) {
+                  D.log('plan-view', err);
+                  ui.toast.show(String((err && err.message) || err), { kind: 'error' });
+                }
+                volumesBtn.disabled = false;
+              } });
+            note.appendChild(h('span', { class: 'dm-block' }, volumesBtn));
+          }
+          // The building checked against this plan, seen from four quarters, as a page for the neighbours' hearing (P4, L4).
+          if (checkedBuilding()) {
+            note.appendChild(h('span', { class: 'dm-block' }, ui.button({ label: t('hearing.save'), icon: 'file-output', size: 'sm', variant: 'ghost', title: t('hearing.save.hint'), 'data-plan-3d-hearing': '',
+              onClick: () => { if (h3 === hd) saveHearing(hd).catch((err) => { D.log('plan-view', err); ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }); } })));
+          }
           mapEl.appendChild(note);
           if (barEl) barEl.actions = Object.assign({}, hd.adapter, { select: () => setBoxMode(false), selectBox: () => setBoxMode(true), selectMany, deselect: () => { if (s.boxMode) setBoxMode(false); else pick([]); } });
           symbols = layerList.symbols(s.layers);
@@ -493,6 +514,29 @@
        * failed, for the 3D view, with its own shape to load; null when none was.
        * @returns {{ring: number[][], height: number, failed: boolean, load?: Function}|null}
        */
+      /**
+       * The page for the neighbours' hearing (docgen/neighbour-page): the plan and the model by name, the building's height and
+       * area as the check measured them, and the view from four quarters; saved as an HTML file. @param {any} hd the 3D view
+       */
+      async function saveHearing(hd) {
+        const c = ctx.store.get().planCheck;
+        if (!c || !ds) return;
+        const model = (ctx.store.get().datasets || []).find((d) => d.id === c.modelId);
+        const modelName = model ? model.name : '';
+        const views = hd.pictures().map((v) => ({ label: t('hearing.view.' + v.key), src: v.src }));
+        const n = (v) => i18n.formatNumber(Math.round(Number(v) * 10) / 10);
+        const facts = [{ label: t('hearing.plan'), value: ds.name }, { label: t('hearing.model'), value: modelName },
+          { label: t('hearing.height'), value: `${n(c.height)} m` }];
+        if (Number.isFinite(c.area)) facts.push({ label: t('hearing.area'), value: `${n(c.area)} m²` });
+        facts.push({ label: t('hearing.result'), value: t(c.failed ? 'hearing.result.fail' : 'hearing.result.ok') });
+        const html = await D.require('docgen/neighbour-page').build({
+          title: t('hearing.title', { model: modelName }), intro: t('hearing.intro', { model: modelName, plan: ds.name }), facts, views,
+          note: t('hearing.note'), generatedText: D.t('dash.html.generated', { date: i18n.formatDateTime(new Date()) }),
+        });
+        const files = ctx.services.files;
+        files.download(html, files.safeName(t('hearing.title', { model: modelName }), 'html'));
+        ui.toast.show(t('hearing.saved'), { kind: 'ok' });
+      }
       function checkedBuilding() {
         const c = ctx.store.get().planCheck;
         if (!(c && ds && c.planId === ds.id && Array.isArray(c.ring))) return null;

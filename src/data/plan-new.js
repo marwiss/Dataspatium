@@ -99,9 +99,11 @@
      * purpose, municipality, type, the day it was begun and the coordinate system). The plan boundary, the uses and the property
      * areas are drawn in the plan view (ui/bearbeta/plan-edit) with provisions from Boverket's catalogue; the plan is exported as
      * the national specification's GeoJSON (io/exporters/detaljplan), which the app reads back the same. Asks nothing, fetches nothing.
-     * @param {Parameters<typeof detailedSettings>[0]} input @returns {Promise<any>} the dataset's meta
+     * `rows` the plan's first objects, when it is made from something (data/plan-proposal); else it starts empty.
+     * @param {Parameters<typeof detailedSettings>[0]} input @param {any[]} [rows] row objects in plan.DP_COLUMNS
+     * @returns {Promise<any>} the dataset's meta
      */
-    async function createDetailed(input) {
+    async function createDetailed(input, rows = []) {
       const s = detailedSettings(input);
       if (s.kommunkod && !s.kommun) { const m = (await municipalities()).find((x) => x.code === s.kommunkod); if (m) s.kommun = m.name; }
       const info = {
@@ -109,7 +111,7 @@
         datumPaborjat: new Date().toISOString().slice(0, 10), format: 'detaljplan-ny', crs: s.crs, hojdsystem: '', antal: {},
       };
       return dsFiles.createDataset({
-        name: s.name, kind: 'plan', columns: plan.DP_COLUMNS, rows: [],
+        name: s.name, kind: 'plan', columns: plan.DP_COLUMNS, rows: plan.toRows(rows, plan.DP_COLUMNS),
         source: { kind: 'new', format: 'detaljplan', crs: s.crs, createdAt: new Date().toISOString() },
         description: D.t('newdetailplan.description', { crs: geo.crsText(s.crs) }),
         meta: { plan: info },

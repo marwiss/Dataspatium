@@ -359,7 +359,24 @@ The checks, each *Passes*, *Fails* or *Unknown*, with the provision's text, the 
 A share below one per cent of the building area counts as the building only touching the border. The plan map shows the building's outline after the check. *Show in 3D* opens the
 plan in 3D with the building, grey when everything passes and red when some check fails. First the convex hull of the building area raised to
 the building's height is shown, and once the model's elements are read the building is shown with its own shape, standing on the
-ground. A model with more than 300,000 triangles is shown as the hull only.
+ground. A model with more than 300,000 triangles is shown as the hull only. *Basis for the neighbours' hearing* in the 3D view
+saves a page with the building in the plan seen from the south, west, north and east, the plan, the model, the height, the
+building area and the result of the check. The page is an HTML file that holds its pictures, has no script and can be sent and
+opened in a web browser. It is a basis for the hearing, not a decision.
+
+**Volume model as IFC.** In the plan's 3D view *Volume model as IFC* makes a model of its own of the building rights: every area
+whose provision gives a highest height above the ground becomes a zone (IfcSpatialZone of type RESERVATION), raised from the
+ground to the height and with the provision's designation and text. The model is IFC 4.3 in metres, georeferenced in SWEREF 99
+TM, and becomes a dataset of its own that can be shown, checked and exported as other models. The plan does not say where the
+ground lies, so the ground is the model's height 0, and a height over the zero plane is left out. The plan stays the plan: the
+volume model is never put into a building's model.
+
+**Proposed provisions.** After the check the card shows, as a volume study, the provisions from Boverket's catalogue of plan
+provisions that a new detailed plan could set for the building: highest ridge height (when the model has a roof), highest total
+height, largest building area and largest roof pitch (when the roof has a slope). The numbers are measured as the check measures
+them and rounded up: heights to half metres, the building area to 5 m² and the pitch to whole degrees. *Create plan proposal*
+makes a new detailed plan with the plan boundary ten metres round the building and the provisions as a property area over the
+building area. You draw the land use yourself in the plan view. The proposal is a draft to try and change, not a decision.
 
 **The site's conditions.** Under the checks the card shows what the map layers in the workspace say about the place: shore
 protection (strandskydd), ancient monuments and cultural remains, protected nature (nature reserves, Natura 2000, national parks,

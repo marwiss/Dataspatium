@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/plan-check-card', ['ui/base', 'data/model', 'data/plan-check', 'data/plan-meter', 'viz/plan-3d', 'data/geo', 'ui/kinds/plan-basis-view', 'data/plan-basis', 'data/site-facts', 'data/site-plan', 'viz/plan-sheet', 'data/site-layers', 'data/plan-geometry'], (base, model, planCheck, planMeter, plan3d, geo, basisView, planBasis, siteFacts, sitePlan, planSheet, siteLayers, pg) => {
+  D.define('ui/kinds/plan-check-card', ['ui/base', 'data/model', 'data/plan-check', 'data/plan-meter', 'viz/plan-3d', 'data/geo', 'ui/kinds/plan-basis-view', 'data/plan-basis', 'data/site-facts', 'data/site-plan', 'viz/plan-sheet', 'data/site-layers', 'data/plan-geometry', 'data/plan-proposal'], (base, model, planCheck, planMeter, plan3d, geo, basisView, planBasis, siteFacts, sitePlan, planSheet, siteLayers, pg, planProposal) => {
     const { h, t, i18n, replace } = base;
     /** The start of the file read for the model's origin, where exporters write the georeference. */
     const HEAD = 16 * 1024 * 1024;
@@ -111,7 +111,7 @@
     function card(ctx, ds) {
       const { ui, store, shell } = ctx;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'plan-check' });
-      const st = { busy: false, error: '', saved: '', sheetBusy: false, sheetSaved: '', result: /** @type {any} */ (null), planId: '', chosen: false };
+      const st = { busy: false, error: '', saved: '', sheetBusy: false, sheetSaved: '', result: /** @type {any} */ (null), planId: '', chosen: false, proposalBusy: false };
       const plans = () => plansIn(store.get().datasets || []);
       // The place's basis; a detailed plan or area regulations that hold the place are chosen until the person chooses.
       const basis = basisView.create({ modelId: ds.id, datasets: () => store.get().datasets || [], onFetch: () => shell.activate('inhamta'),
@@ -131,7 +131,7 @@
           const failed = st.result.findings.some((f) => f.status === 'fail');
           // The process guide's step (data/process-guide): tried against the plan, and whether anything failed.
           D.require('data/process-guide').mark(ds.id, 'plancheck', { ok: !failed }).catch((err) => D.log('process-guide', err));
-          if (st.planId) store.set({ planCheck: { planId: st.planId, modelId: ds.id, ring: st.result.building.ringLonLat, height: st.result.building.height, base: st.result.building.base, failed } });
+          if (st.planId) store.set({ planCheck: { planId: st.planId, modelId: ds.id, ring: st.result.building.ringLonLat, height: st.result.building.height, base: st.result.building.base, area: st.result.building.area, failed } });
         } catch (err) { st.error = String((err && err.message) || err); D.log('plan-check', err); }
         st.busy = false; drawCard();
       }
@@ -217,6 +217,31 @@
        * distances to the property boundaries, its heights and areas, the plan's boundary and prickmark when it stands in a plan,
        * and the model file's SHA-256 in the title block. Reads only the workspace's own datasets; nothing is sent.
        */
+      /** The provisions proposed from the building as a new detailed plan (P4), then opened in Bearbeta to draw its uses. */
+      async function makeProposal() {
+        if (st.proposalBusy || !st.result) return;
+        st.proposalBusy = true; st.error = ''; drawCard();
+        try {
+          const meta = await planProposal.create(st.result, { name: t('planproposal.name', { model: ds.name }) });
+          ui.toast.show(t('planproposal.created', { name: meta.name }), { kind: 'ok' });
+          store.set({ selectedId: meta.id });
+          shell.activate('bearbeta');
+          return;
+        } catch (err) { st.error = String((err && err.message) || err); D.log('plan-check', err); }
+        st.proposalBusy = false; drawCard();
+      }
+      /** The proposed provisions with the measured values they round up, and the way to make them a plan. @param {any} r */
+      function proposalPart(r) {
+        const items = planProposal.proposalOf(r);
+        if (!items.length) return null;
+        return h('div', { class: 'dm-stack-sm', 'data-planproposal': String(items.length) },
+          h('h4', { text: t('planproposal.title') }),
+          h('p', { class: 'dm-help dm-xs', text: t('planproposal.help') }),
+          h('ul', { class: 'dm-stack-sm' }, items.map((it) => h('li', { class: 'dm-small', 'data-planproposal-item': it.key, 'data-planproposal-value': String(it.value),
+            text: t('planproposal.item', { text: it.row.formulering, measured: num(it.measured, it.key === 'area' ? 0 : 2) }) }))),
+          h('div', { class: 'dm-row-wrap' },
+            ui.button({ label: t('planproposal.create'), icon: 'plus', size: 'sm', variant: 'ghost', loading: st.proposalBusy, title: t('planproposal.create.hint'), 'data-planproposal-create': '', onClick: makeProposal })));
+      }
       async function saveSitePlan() {
         const r = st.result;
         if (!r || !r.building || st.sheetBusy) return;
@@ -301,6 +326,8 @@
               st.saved ? h('span', { class: 'dm-help dm-small', 'data-plancheck-issues-saved': '', text: st.saved }) : null) : null,
             r.ground.from === 'model' && !r.planless ? h('p', { class: 'dm-help dm-xs', 'data-plancheck-assumption': '', text: t('plancheck.assume.ground') }) : null,
             h('p', { class: 'dm-help dm-xs', 'data-plancheck-bya': '', text: t('plancheck.assume.bya') }),
+            // Provisions a new plan could set for this building, as a volume study (P4).
+            proposalPart(r),
             // The site's conditions from the workspace's map layers: facts with their source, never a decision (P3).
             h('h4', { text: t('plancheck.conditions') }),
             h('p', { class: 'dm-help dm-xs', text: t('plancheck.conditions.help') }),

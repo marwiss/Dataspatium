@@ -256,7 +256,8 @@
         group.add(mesh, edges);
         scene.add(group);
         const mid = local.slice(0, -1).reduce((m, p) => [m[0] + p[0], m[1] + p[1]], [0, 0]).map((v) => v / (local.length - 1));
-        building = { group, mid };
+        const span = local.reduce((m, p) => Math.max(m, Math.abs(p[0] - mid[0]), Math.abs(p[1] - mid[1])), 0);
+        building = { group, mid, span, height: o.building.height };
         info.maxHeight = Math.max(info.maxHeight, o.building.height);
         el.setAttribute('data-plan-3d-building', o.building.failed ? 'fail' : 'ok');
       }
@@ -543,9 +544,39 @@
         }).catch((err) => { D.log('plan-3d', err); });
       }
 
+      /**
+       * The view as pictures from the four quarters, south, west, north and east, leaning as the first view does: round the checked
+       * building when there is one, else round the point the view looks at (P4, L4: the basis for the neighbours' hearing). Each is
+       * a PNG as a data address, read right after it is drawn; the view is put back as it was.
+       * @returns {Array<{key: string, src: string}>}
+       */
+      function pictures() {
+        const keepPos = camera.position.clone(); const keepTarget = controls.target.clone();
+        const target = building
+          ? new THREE.Vector3(building.mid[0], building.mid[1], building.group.position.z + building.height / 3)
+          : keepTarget.clone();
+        const half = building ? Math.max(building.span * 2.5, building.height * 1.5, 25) : Math.max(keepPos.distanceTo(keepTarget) * 0.5, 25);
+        const distance = half / Math.tan((camera.fov * Math.PI / 180) / 2);
+        const out = [];
+        for (const [key, deg] of [['s', -90], ['w', 180], ['n', 90], ['e', 0]]) {
+          const a = deg * Math.PI / 180;
+          const dir = new THREE.Vector3(Math.cos(a) * 0.85, Math.sin(a) * 0.85, 0.75).normalize();
+          camera.position.copy(target).addScaledVector(dir, distance);
+          controls.target.copy(target);
+          controls.update();
+          renderer.render(scene, camera);
+          out.push({ key, src: renderer.domElement.toDataURL('image/png') });
+        }
+        camera.position.copy(keepPos);
+        controls.target.copy(keepTarget);
+        controls.update();
+        schedule();
+        return out;
+      }
+
       const handle = {
         kind: 'plan3d', THREE, renderer, scene, camera, controls, info, volumes, items, grid, ready, adapter,
-        fit, viewBox, highlight, setHidden, rowAt, rowsIn, screenOf, resize, redraw: draw, setTerrain, groundAt,
+        fit, viewBox, highlight, setHidden, rowAt, rowsIn, screenOf, resize, redraw: draw, setTerrain, groundAt, pictures,
         /** The scene's height at the top of a row's volume (null when it lies flat). */
         heightOfRow: (row) => { const it = (byRow.get(row) || []).find((x) => x.solid); return it ? it.v.height : null; },
         /** The texture on the ground, or null. */
