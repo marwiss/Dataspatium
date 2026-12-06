@@ -410,7 +410,7 @@
     assert.ok(writeTools.call(cs, 'define_type', { kind: 'column', name: 'P0', layers: null, predefined_type: null, material: null, material_category: null }).ok && !('profile' in cs.ops[5]), 'a column type without a profile, as before');
     const elements = (args, label) => { const out = writeTools.call(cs, 'create_element', element(args)); assert.ok(out.error, label + ': ' + JSON.stringify(out)); return String(out.error || ''); };
     assert.ok(elements({ at: [2, 2], shape: typeShape(3) }, 'no type').includes('give type'));
-    assert.ok(elements({ at: [2, 2], type: 'new-6', shape: typeShape(3) }, 'a type without a profile').includes('carries no profile'));
+    assert.ok(elements({ at: [2, 2], type: 'new-5', shape: typeShape(3) }, 'a type without a profile').includes('carries no profile'));
     assert.ok(elements({ at: [2, 2], type: 'new-1', shape: typeShape(null) }, 'no length').includes('shape.depth'));
     assert.equal(cs.ops.length, 6, 'nothing refused was added');
     assert.ok(writeTools.call(cs, 'create_element', element({ name: 'P2', type: 'new-1', at: [3, 1], shape: HEA200 })).ok, 'a shape of its own with a profiled type, as a library\'s types often have');

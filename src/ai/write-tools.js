@@ -710,6 +710,7 @@
           const typeName = text(a, 'name', { required: true }).trim();
           if (!typeName) throw new Error('name is required');
           if (!LAYERED_KINDS.includes(kind)) return elementTypeOp(cs, name, kind, typeName, a);
+          if (given(a.profile)) throw new Error('profile is for a column or beam type; leave it null');
           if (!Array.isArray(a.layers) || !a.layers.length || a.layers.length > MAX_LAYERS) throw new Error(`layers must be a list of 1 to ${MAX_LAYERS} {material, thickness, category, role}, the thickness in metres`);
           const layers = a.layers.map((l, i) => {
             const which = `layer ${i + 1}`;
