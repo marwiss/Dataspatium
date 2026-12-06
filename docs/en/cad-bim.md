@@ -1023,7 +1023,9 @@ the landing, so that the app's IDS Avfallshantering accepts the stair in the sam
 GlobalId in a later change set and stays when the stair gets a new one. With `turn` (left or right) the stair is a quarter-turn stair
 (QUARTER_TURN_STAIR) of two flights: the first `first` risers (half when not given, at least two in each flight) lead up to a square
 landing as wide as the flights, and the rest rise from the landing's left or right side, turned a quarter that way. Each flight is
-an IfcStairFlight of its own with its number of risers, and a landing at the top follows the second flight.
+an IfcStairFlight of its own with its number of risers, and a landing at the top follows the second flight. With `angle` 180 it is a
+half-turn stair (HALF_TURN_STAIR): the landing is as long as the flights are wide and twice as wide, and the second flight rises from
+its near edge back beside the first, on its left or right; `angle` 90 or no value gives the quarter turn.
 
 A straight ramp (IfcRamp, STRAIGHT_RUN_RAMP) is a sloped flight (IfcRampFlight, STRAIGHT) from the ramp's foot at `at` rising in the
 direction of the rotation: the length on the plan (at most 100 m), the rise (less than the length; steeper is a stair), the width

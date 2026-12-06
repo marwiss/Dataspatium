@@ -9401,6 +9401,8 @@
     'ai.change.ramp': 'rak ramp {length} m lång på planen och {rise} m hög (lutning 1:{slope}), {width} m bred, uppåt i riktningen {rotation}°',
     'ai.change.stair.turn.left': ', svänger vänster efter {first} steg över ett vilplan',
     'ai.change.stair.turn.right': ', svänger höger efter {first} steg över ett vilplan',
+    'ai.change.stair.back.left': ', vänder tillbaka åt vänster efter {first} steg över ett vilplan',
+    'ai.change.stair.back.right': ', vänder tillbaka åt höger efter {first} steg över ett vilplan',
     'ai.change.stair.quarter': 'trappa i två lopp med {risers} steg, steghöjd {riser} m, stegdjup {tread} m, {width} m bred, uppåt i riktningen {rotation}°',
     'ai.change.stair': 'rak trappa med {risers} steg, steghöjd {riser} m, stegdjup {tread} m, {width} m bred, uppåt i riktningen {rotation}°',
     'ai.change.stair.landing': ', vilplan {landing} m',

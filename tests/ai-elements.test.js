@@ -315,6 +315,36 @@
       }
     } finally { await i18n.loadLanguage(before); i18n.setLanguage(before, { persist: false }); }
   });
+  test('ai elements: create_element makes a half-turn stair with stair.angle 180, keeps a quarter turn as before, refuses an angle on a straight stair, and describes it (catalogue 1.16.0)', async (assert) => {
+    const tool = writeTools.TOOLS.find((x) => x.name === 'create_element');
+    assert.ok('angle' in tool.parameters.properties.stair.properties, 'the tool has the angle');
+    assert.ok(tool.description.includes('HALF_TURN_STAIR'), 'the tool tells the half turn');
+    const cs = writeTools.create('elements-half-turn-stair');
+    assert.ok(writeTools.call(cs, 'create_storeys_and_grid', STEPS[0][1]).ok);
+    const stair = (patch, own) => element(Object.assign({ ifc_class: 'IfcStair', name: 'Trappa', at: [2, 2], shape: null, stair: Object.assign({}, STAIR, { landing: null, turn: 'left', first: null, angle: 180 }, patch) }, own));
+    assert.ok(writeTools.call(cs, 'create_element', stair({})).ok && !cs.ops[1].predefined_type);
+    assert.deepEqual(cs.ops[1].stair, { risers: 15, riser_height: 0.18, tread_length: 0.25, width: 1, thickness: 0.2, landing: null, turn: 'left', first: 7, angle: 180 }, 'turning back after half the risers');
+    assert.ok(writeTools.call(cs, 'create_element', stair({ turn: 'right' }, { predefined_type: 'half_turn_stair' })).ok && cs.ops[2].predefined_type === 'HALF_TURN_STAIR', 'right, the value in any case');
+    assert.ok(writeTools.call(cs, 'create_element', stair({ angle: 90 })).ok && !('angle' in cs.ops[3].stair), 'a quarter turn given as 90 is kept as before, without the angle');
+    const refused = (args, label) => { const res = writeTools.call(cs, 'create_element', args); assert.ok(res.error, label + ': ' + JSON.stringify(res)); return String(res.error || ''); };
+    assert.ok(refused(stair({ angle: 45 }), 'another angle').includes('90 (a quarter turn), 180 (a half turn) or null'));
+    assert.ok(refused(stair({ turn: null }), 'an angle on a straight stair').includes('leave it null for a straight stair'));
+    assert.ok(refused(stair({}, { predefined_type: 'QUARTER_TURN_STAIR' }), 'a half-turn stair called quarter-turn').includes('HALF_TURN_STAIR or null'));
+    assert.ok(refused(stair({ angle: null }, { predefined_type: 'HALF_TURN_STAIR' }), 'a quarter-turn stair called half-turn').includes('QUARTER_TURN_STAIR or null'));
+    assert.equal(cs.ops.length, 4, 'nothing refused was added');
+    const before = i18n.language();
+    try {
+      for (const code of ['sv', 'en']) {
+        assert.equal(await i18n.loadLanguage(code), true, code);
+        i18n.setLanguage(code, { persist: false });
+        const [left, right, quarter] = [1, 2, 3].map((i) => writeTools.describe(cs.ops[i]));
+        for (const line of [left, right]) assert.ok(!/\{\w+\}|ai\.change\./.test(line), code + ': every placeholder and key filled: ' + line);
+        assert.ok(left.includes(i18n.t('ai.change.stair.back.left', { first: '7' })), code + ': ' + left);
+        assert.ok(right.includes(i18n.t('ai.change.stair.back.right', { first: '7' })), code + ': ' + right);
+        assert.ok(quarter.includes(i18n.t('ai.change.stair.turn.left', { first: '7' })), code + ': ' + quarter);
+      }
+    } finally { await i18n.loadLanguage(before); i18n.setLanguage(before, { persist: false }); }
+  });
   test('ai elements: create_element makes a railing along an edge with its run checked, refuses it on other classes and beside a shape, and describes it (catalogue 1.12.0)', async (assert) => {
     const tool = writeTools.TOOLS.find((x) => x.name === 'create_element');
     assert.deepEqual(tool.parameters.properties.railing.required, ['path', 'height', 'rail', 'spacing', 'panel']);
@@ -608,6 +638,38 @@
     assert.ok(nearAll(rTwo.box, [3.5, 6.75, 7.26, 4.5, 8.5, 8.52]), 'the second flight turned right: ' + JSON.stringify(rTwo.box));
     assert.ok(top.pt === 'LANDING' && nearAll(top.box, [3.5, 5.55, 8.5, 4.5, 6.75, 8.7]), 'the top landing after the second flight: ' + JSON.stringify(top.box));
     sameQto(assert, one.qto.Qto_StairFlightBaseQuantities, flightQto(flightVolume(Object.assign({}, STAIR, { risers: 7 }), 0.2)), 'the first flight\'s volume');
+    sameQto(assert, two.qto.Qto_StairFlightBaseQuantities, flightQto(flightVolume(Object.assign({}, STAIR, { risers: 8 }), 0.2)), 'the second flight\'s volume');
+  });
+  test('ai elements: Python makes a half-turn stair in an IFC4 model in millimetres: the landing across both flights and the second flight back beside the first, on its left or right (core 1.20.0)', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
+    const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Halvvarvsprov');
+    created.push(meta.id);
+    await bridge.start();
+    await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
+    const cs = writeTools.create(meta.id);
+    const left = Object.assign({}, STAIR, { landing: 1.2, turn: 'left', first: 7, angle: 180 });
+    const right = Object.assign({}, STAIR, { landing: null, turn: 'right', first: 7, angle: 180 });
+    for (const [name, args] of [STEPS[0], ['create_element', element({ ifc_class: 'IfcStair', name: 'Vänster', at: [2, 2], shape: null, stair: left })],
+      ['create_element', element({ ifc_class: 'IfcStair', name: 'Höger', at: [2, 9], shape: null, stair: right })]]) {
+      const out = writeTools.call(cs, name, args); if (!out.ok) throw new Error(name + ': ' + JSON.stringify(out));
+    }
+    const res = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
+    assert.equal(res.report.errors, 0, 'no errors: ' + JSON.stringify(res.report.findings));
+    assert.deepEqual(ownNotes(res.report.notes), [], 'nothing left out in IFC4');
+    const { elements: f } = await factsOf(res.bytes, ELEMENTS);
+    assert.ok(f['Vänster'].pt === 'HALF_TURN_STAIR' && f['Höger'].pt === 'HALF_TURN_STAIR', 'two half-turn stairs: ' + JSON.stringify([f['Vänster'], f['Höger']]));
+    const [one, landing, two, top] = [f['Vänster 1'], f['Vänster 2'], f['Vänster 3'], f['Vänster 4']];
+    assert.ok(one.class === 'IfcStairFlight' && two.class === 'IfcStairFlight' && landing.pt === 'LANDING' && top.pt === 'LANDING' && [one, landing, two, top].every((x) => x.part_of === 'Vänster'), 'two flights and two landings in the stair');
+    assert.ok(one.pset.NumberOfRiser === 7 && two.pset.NumberOfRiser === 8, 'seven risers, then eight: ' + JSON.stringify([one.pset, two.pset]));
+    // Plan 3 is at 6 m: the first flight from (2, 2) along +x to x 3.5, as in a quarter turn; the landing 1 m long and 2 m wide,
+    // over both flights; the second flight from its near edge back along -x, 1.75 m on the plan, a flight's width to the side;
+    // the top landing 1.2 m on beyond it.
+    assert.ok(nearAll(one.box, [2, 1.5, 6, 3.5, 2.5, 7.08]), 'the first flight: ' + JSON.stringify(one.box));
+    assert.ok(nearAll(landing.box, [3.5, 1.5, 7.06, 4.5, 3.5, 7.26]), 'the turning landing over both flights: ' + JSON.stringify(landing.box));
+    assert.ok(nearAll(two.box, [1.75, 2.5, 7.26, 3.5, 3.5, 8.52]), 'the second flight back on the left: ' + JSON.stringify(two.box));
+    assert.ok(nearAll(top.box, [0.55, 2.5, 8.5, 1.75, 3.5, 8.7]), 'the top landing after the second flight: ' + JSON.stringify(top.box));
+    assert.ok(nearAll(f['Höger 2'].box, [3.5, 7.5, 7.06, 4.5, 9.5, 7.26]), 'the right one\'s landing: ' + JSON.stringify(f['Höger 2'].box));
+    assert.ok(nearAll(f['Höger 3'].box, [1.75, 7.5, 7.26, 3.5, 8.5, 8.52]), 'the second flight back on the right: ' + JSON.stringify(f['Höger 3'].box));
     sameQto(assert, two.qto.Qto_StairFlightBaseQuantities, flightQto(flightVolume(Object.assign({}, STAIR, { risers: 8 }), 0.2)), 'the second flight\'s volume');
   });
   test('ai elements: Python makes a gambrel and a mansard roof in an IFC4 model in millimetres: steep lower faces up to the break and gentler upper faces to the ridge (core 1.18.0)', async (assert) => {

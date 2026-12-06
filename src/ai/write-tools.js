@@ -569,11 +569,14 @@
       if (turn !== null && turn !== 'left' && turn !== 'right') throw new Error('stair.turn must be left, right or null (straight)');
       if (turn === null) {
         if (given(s.first)) throw new Error('stair.first is the risers before the turn; leave it null for a straight stair');
+        if (given(s.angle)) throw new Error('stair.angle is how far the stair turns; leave it null for a straight stair');
         return out;
       }
+      // A half-turn stair turns 180 degrees (additive, catalogue 1.16.0); 90, the default, is kept as null.
+      if (given(s.angle) && s.angle !== 90 && s.angle !== 180) throw new Error('stair.angle must be 90 (a quarter turn), 180 (a half turn) or null');
       const first = given(s.first) ? s.first : Math.floor(s.risers / 2);
       if (!Number.isInteger(first) || first < 2 || first > s.risers - 2) throw new Error(`stair.first must be a whole number from 2 to ${s.risers - 2}, so that each flight has at least two risers`);
-      return Object.assign(out, { turn, first });
+      return Object.assign(out, { turn, first }, s.angle === 180 ? { angle: 180 } : {});
     }
     /** create_element's ramp, checked: the flight of a straight ramp (catalogue 1.9.0). @param {any} s */
     function rampOf(s) {
@@ -756,8 +759,8 @@
             if (given(a.part_of) || given(a.host)) throw new Error('a stair is not part_of another element and covers nothing, so part_of and host must be null');
             op.at = point(a.at, 'at');
             op.stair = stairOf(a.stair);
-            const shape = op.stair.turn ? 'QUARTER_TURN_STAIR' : 'STRAIGHT_RUN_STAIR';
-            if (predefined && predefined !== shape) throw new Error(`create_element makes straight stairs of one flight and, with stair.turn, quarter-turn stairs of two: predefined_type ${shape} or null`);
+            const shape = !op.stair.turn ? 'STRAIGHT_RUN_STAIR' : op.stair.angle === 180 ? 'HALF_TURN_STAIR' : 'QUARTER_TURN_STAIR';
+            if (predefined && predefined !== shape) throw new Error(`create_element makes straight stairs of one flight and, with stair.turn, quarter-turn and half-turn stairs of two: predefined_type ${shape} or null`);
             return op;
           }
           if (cls === 'IfcCurtainWall') {
@@ -1129,7 +1132,7 @@
             ? t('ai.change.ramp', { length: fmt(op.ramp.length), rise: fmt(op.ramp.rise), width: fmt(op.ramp.width), slope: fmt(Math.round((op.ramp.length / op.ramp.rise) * 10) / 10), rotation: fmt(op.rotation) }) + (op.ramp.landing ? t('ai.change.stair.landing', { landing: fmt(op.ramp.landing) }) : '')
             : op.stair
             ? t(op.stair.turn ? 'ai.change.stair.quarter' : 'ai.change.stair', { risers: fmt(op.stair.risers), riser: fmt(op.stair.riser_height), tread: fmt(op.stair.tread_length), width: fmt(op.stair.width), rotation: fmt(op.rotation) })
-              + (op.stair.turn ? t('ai.change.stair.turn.' + op.stair.turn, { first: fmt(op.stair.first) }) : '') + (op.stair.landing ? t('ai.change.stair.landing', { landing: fmt(op.stair.landing) }) : '')
+              + (op.stair.turn ? t((op.stair.angle === 180 ? 'ai.change.stair.back.' : 'ai.change.stair.turn.') + op.stair.turn, { first: fmt(op.stair.first) }) : '') + (op.stair.landing ? t('ai.change.stair.landing', { landing: fmt(op.stair.landing) }) : '')
             : (s.profile === 'type' ? t('ai.change.shape.type') : profileText(s)) + (s.along === 'x' ? t('ai.change.shape.along', { depth, rotation: fmt(op.rotation) }) : t('ai.change.shape.up', { depth }));
           return t('ai.change.create_element', { ref: op.ref || '', cls: op.ifc_class, predefined: op.predefined_type ? ' ' + op.predefined_type : '', name: op.name ? ' ' + op.name : '',
             storey: op.storey || (op.part_of ? t('ai.change.storey.whole') : t('ai.change.storey.lowest')), at: op.at ? t('ai.change.at', { x: fmt(op.at[0]), y: fmt(op.at[1]) }) : '', body })

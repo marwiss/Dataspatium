@@ -2564,6 +2564,8 @@
     'ai.change.ramp': 'straight ramp {length} m long on the plan and {rise} m high (slope 1:{slope}), {width} m wide, rising in the direction {rotation}°',
     'ai.change.stair.turn.left': ', turning left after {first} risers over a landing',
     'ai.change.stair.turn.right': ', turning right after {first} risers over a landing',
+    'ai.change.stair.back.left': ', turning back to the left after {first} risers over a landing',
+    'ai.change.stair.back.right': ', turning back to the right after {first} risers over a landing',
     'ai.change.stair.quarter': 'stair of two flights with {risers} risers, riser height {riser} m, tread length {tread} m, {width} m wide, rising in the direction {rotation}°',
     'ai.change.set_classification.under': 'under {path}',
     'ai.change.remove_classification': 'Take {cls} of {system} off {ids}',

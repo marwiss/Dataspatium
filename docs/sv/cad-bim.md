@@ -991,7 +991,9 @@ Ett material som trappan får gäller också trapploppet och vilplanet, så att 
 Med `turn` (left eller right) blir trappan en kvartsvarvstrappa (QUARTER_TURN_STAIR) i två lopp: de första `first` stegen (utan värde
 hälften, minst två i varje lopp) leder upp till ett kvadratiskt vilplan lika brett som loppen, och resten går upp från vilplanets
 vänstra eller högra sida, vridna ett kvarts varv åt det hållet. Varje lopp är ett eget IfcStairFlight med sitt antal steg, och ett
-vilplan överst följer det andra loppet.
+vilplan överst följer det andra loppet. Med `angle` 180 blir den en halvvarvstrappa (HALF_TURN_STAIR): vilplanet är lika långt som
+loppen är breda och dubbelt så brett, och det andra loppet går upp från dess närmsta kant tillbaka bredvid det första, på dess
+vänstra eller högra sida; `angle` 90 eller inget värde ger kvartsvarvet.
 
 En rak ramp (IfcRamp, STRAIGHT_RUN_RAMP) består av ett lutande ramplopp (IfcRampFlight, STRAIGHT) från rampens fot i `at` uppåt i
 rotationens riktning: längden på planen (högst 100 m), höjden (mindre än längden; brantare är en trappa), bredden (utan värde 1,2 m)
