@@ -12,6 +12,8 @@
  * skipped. With cdebcf=2.1 the suite speaks BCF API 2.1, and checks that each version's answers hold what its specification says. The helper (tools/cde-helper.py) plays the user at the server's own pages. See docs/utveckling.md.
  * VII (F43 a and b, step 5): the twin on the server, a new model built with the write tools as the brief mode builds it, proposed in the
  * ops form, tried, approved, and a second proposal against the old base resolved with keep_theirs (needs &python=1, see its comment).
+ * XI (F266 d): the control plan's signatures as JWS against the server's JWK set, for a verifikat and for a version, in a project whose
+ * labels have Kontrollplan.
  */
 (function () {
   'use strict';
@@ -1552,6 +1554,64 @@
       return `v${check.version.version_index}`;
     } finally { panel.destroy(); panel.el.remove(); }
   }, 900000);
+
+  test('opencde live XI (F266 d): a verifikat on a topic labelled Kontrollplan is signed by the server as a JWS document, checked here against its JWK set; a version with the control plan is signed in the plan\'s own topic; the signature named in the model\'s IFC holds for another party', async (assert) => {
+    if (V21) return 'skipped: BCF 2.1 run';
+    assert.ok(shared.projectId && opencde.signedIn(shared.connector), 'signed in with a project from the tests before');
+    const caps = await opencde.containersOf(shared.connector);
+    if (!caps || !caps.jwksUrl) return 'skipped: the server gives no JWK set (jwks_url among the containers\' capabilities)';
+    const ext = await opencde.extensions(shared.connector, shared.projectId);
+    if (!(ext.topic_label || []).includes('Kontrollplan')) return 'skipped: the project\'s labels lack Kontrollplan (make it from the template kontrollplan-pbl)';
+    const plan = D.require('data/control-plan');
+    const cp = await D.ensure(['export'], () => D.require('io/exporters/control-plan-ifc'));
+    const keys = await opencde.jwks(shared.connector);
+    log(`JWK set: ${keys.keys.map((k) => k.kid).join(', ')}`);
+    assert.ok(keys.keys.length && keys.keys.every((k) => k.kty === 'OKP' && k.crv === 'Ed25519'), 'Ed25519 keys');
+    const m = await importer.run(new File([IFC_TEXT], 'kontrollplan-parprov.ifc'), { format: 'model' }, null, 'Kontrollplan parprov');
+    shared.created.push(m.id);
+    const p = await plan.add(m.id, { title: 'Fuktmätning före inbyggnad', method: 'measure', who: 'TE' });
+    await plan.addVerification(m.id, p.guid, { result: 'pass', value: '12', unit: '%', who: 'TE', date: '2026-12-06', files: [{ name: 'matprotokoll.txt', type: 'text/plain', bytes: new TextEncoder().encode('Fukt 12 %') }] });
+    const sent = await timed('send the plan', () => plan.send(shared.connector, shared.projectId, m.id));
+    log('sent: ' + JSON.stringify(sent));
+    assert.deepEqual([sent.created, sent.comments, sent.signed], [1, 1, 0], 'one topic and one verifikat, and no signature asked for');
+    const sentPoint = (await plan.list(m.id))[0];
+    if (sentPoint.server && sentPoint.server.guid) shared.proposalTopics.push(sentPoint.server.guid);
+    const pulled = await timed('pull with the signatures', () => plan.pull(shared.connector, shared.projectId, m.id));
+    log('pulled: ' + JSON.stringify(pulled));
+    const v = (await plan.list(m.id))[0].verifications[0];
+    assert.equal(pulled.verified, 1, 'the verifikat\'s signature holds: ' + JSON.stringify(v.server && v.server.jws));
+    assert.ok(v.server.jws && v.server.jws.state === 'valid' && keys.keys.some((k) => k.kid === v.server.jws.kid), 'signed with a key in the set');
+    // The plan's own topic, then the model with the plan in it as a new document: the server signs the version there.
+    const ifcOut = await cp.toIfc(m.id);
+    const text = new TextDecoder('latin1').decode(new Uint8Array(await ifcOut.arrayBuffer()));
+    const planGid = /=IFCWORKPLAN\('([0-9A-Za-z_$]{22})',[^;]*?'ControlPlan'/.exec(text)[1];
+    const made = await plan.planTopic(shared.connector, shared.projectId, m.id, planGid);
+    shared.proposalTopics.push(made.guid);
+    assert.ok(made.guid, 'the plan\'s topic: ' + JSON.stringify(made));
+    const popupUpload = async (url) => (await helper('/upload', { url, project: shared.projectId, title: 'Kontrollplan parprov', version: '1' })).callback;
+    const version = await timed('upload the model with the plan', () => opencde.uploadDocument(shared.connector, new File([ifcOut], 'kontrollplan-parprov.ifc', { type: 'application/x-step' }), { redirectUri: REDIRECT, popup: popupUpload }));
+    assert.ok(version && version.document_id, 'uploaded: ' + JSON.stringify(version));
+    let again = null;
+    for (let i = 0; i < 30; i++) {
+      again = await plan.pull(shared.connector, shared.projectId, m.id);
+      if (again.versions) break;
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+    log('versions: ' + JSON.stringify(again));
+    const sigs = await plan.signatures(m.id);
+    const mine = (sigs.versions || []).filter((x) => String(x.documentId).toLowerCase() === String(version.document_id).toLowerCase());
+    assert.ok(mine.length && mine.every((x) => x.state === 'valid'), 'the version\'s signature in the plan\'s topic holds: ' + JSON.stringify(sigs.versions));
+    // Another party reads the plan out of the model and checks the signature named there.
+    const named = new TextDecoder('latin1').decode(new Uint8Array(await (await cp.toIfc(m.id)).arrayBuffer()));
+    assert.ok(/JWS EdDSA kid=/.test(named), 'the signature named in the IFC');
+    const other = await importer.run(new File([IFC_TEXT], 'annan-part.ifc'), { format: 'model' }, null, 'Kontrollplan annan part');
+    shared.created.push(other.id);
+    await cp.fromIfc(other.id, new TextEncoder().encode(named));
+    const checked = await plan.checkSignatures(other.id);
+    log('checked: ' + JSON.stringify(checked));
+    assert.equal(checked.verified, 1, 'the other party checks it against the server');
+    return 'ok';
+  }, 240000);
 
   test('opencde live: cleanup', async (assert) => {
     for (const path of uploadedLibraries) await raw('DELETE', path).catch((e) => log('delete library: ' + e.message));
