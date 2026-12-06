@@ -40,7 +40,9 @@
   const V21 = VERSION === '2.1';
   const BCF = '/bcf/' + VERSION;
   const REDIRECT = location.origin + '/oauth-callback.html';
-  const IFC_TEXT = fixtures.ifcText({ walls: 3, name: 'testhus.ifc' });
+  // STEP as the standard writes it: every character outside ASCII as \X2\…\X0\, so that the server reads the walls' names (Vägg 1.1)
+  // as the app does; raw UTF-8 in a STEP string is read differently by different readers.
+  const IFC_TEXT = fixtures.ifcText({ walls: 3, name: 'testhus.ifc' }).replace(/[^\x00-\x7f]/g, (c) => '\\X2\\' + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0') + '\\X0\\');
   const WALLS = Array.from(IFC_TEXT.matchAll(/IFCWALL\('([^']+)'/g)).map((m) => m[1]).slice(0, 3);
   const ifcBytes = () => new TextEncoder().encode(IFC_TEXT).buffer;
   const log = (text) => console.log('DATASPATIUM-LOG: cde ' + text);
@@ -1479,11 +1481,17 @@
 
   test('opencde live X: create_element with a ramp, an I section and a rectangular tube goes as a proposal in the ops form, the trial makes them, and the approved version has them', async (assert) => {
     if (!twin.base) return 'skipped: no twin on the server (see VII)';
+    // The latest version fetched as the app fetches it, so that the dataset remembers its document and version and the panel may
+    // propose on it.
     const latest = await latestVersion();
-    const base = await importVersion(latest, 'Tvilling parprov');
+    const entry = (await opencde.filesList(shared.connector, shared.projectId)).find((f) => f.documentId === twin.documentId);
+    const base = await opencde.importFile(shared.connector, { project_id: shared.projectId, name: PROJECT_NAME }, entry, { name: 'Tvilling parprov' });
+    shared.created.push(base.id);
+    assert.equal(Number(base.source.cde.versionIndex), Number(latest.version_index), 'the latest version');
     const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: (m) => log('panel: ' + m) } }, { datasetId: base.id, mode: 'build', preview: () => {} });
     document.body.appendChild(panel.el);
     try {
+      await waitUntil(() => panel.state.cde && panel.state.canPropose !== null && panel.state.opsForm, 30000, 'the panel knows the twin on the server');
       const cs = panel.state.changeset;
       const ramp = step(cs, 'create_element', element({ ifc_class: 'IfcRamp', name: 'Ramp PP', at: [12, 0], shape: null, ramp: { length: 6, rise: 0.5, width: 1.3, thickness: null, landing: 1.5 } }));
       const beam = step(cs, 'create_element', element({ ifc_class: 'IfcBeam', name: 'Balk HEA 200', at: [0, 4], z: 3, shape: { profile: 'i', x: 0.2, y: 0.19, radius: null, outline: null, wall: 0.0065, flange: 0.01, fillet: 0.018, section: 'HEA 200', depth: 10, along: 'x' } }));
