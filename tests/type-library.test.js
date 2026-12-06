@@ -162,7 +162,7 @@
    */
   const SHAPED = ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');",
     "FILE_NAME('former.ifc','2026-12-05T12:00:00',('Testare'),('Testbolaget'),'Testverktyg','Testprogram 1.0','');", "FILE_SCHEMA(('IFC4'));", 'ENDSEC;', 'DATA;',
-    "#1=IFCPROJECT('2O2Fr$t4X7Zf8NOew3FLPA',$,'Former',$,$,$,(#21),#9);",
+    "#1=IFCPROJECT('2O2Fr$t4X7Zf8NOew3FLPA',$,'Former',$,$,$,$,(#21),#9);",
     '#8=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);', '#9=IFCUNITASSIGNMENT((#8));',
     `#2=IFCWALLTYPE('${WALL}',$,'YV-03',$,$,$,$,$,$,.SOLIDWALL.);`,
     "#3=IFCMATERIAL('Gips',$,$);", "#4=IFCMATERIAL('Mineralull',$,$);",
@@ -177,6 +177,7 @@
     "#29=IFCSHAPEREPRESENTATION(#23,'Body','SweptSolid',(#28));", '#30=IFCREPRESENTATIONMAP(#20,#29);',
     `#31=IFCDOORTYPE('${DOOR}',$,'D-11',$,$,$,(#30),$,$,.DOOR.,.SINGLE_SWING_LEFT.,$,$);`,
     `#32=IFCSLABTYPE('${ROOF}',$,'T-02',$,$,$,$,$,$,.ROOF.);`,
+    "#33=IFCPROJECTLIBRARY('2O2Fr$t4X7Zf8NOew3FLPC',$,'Former',$,$,$,$,$,#9);", "#34=IFCRELDECLARES('2O2Fr$t4X7Zf8NOew3FLPD',$,$,$,#33,(#2,#31,#32));",
     'ENDSEC;', 'END-ISO-10303-21;'].join('\n') + '\n';
 
   test('type library: a type\'s shape is read, made into a picture of its own or of its layers, and the gallery shows the types (F521 a)', async (assert) => {
@@ -185,7 +186,7 @@
     const byName = (n) => read.types.find((x) => x.name === n);
     assert.deepEqual(byName('YV-03').layers, [{ material: 'Gips', thickness: 0.013 }, { material: 'Mineralull', thickness: 0.095 }], 'the layers in metres, outside first');
     assert.deepEqual([byName('D-11').maps, byName('T-02').maps, byName('T-02').layers], [[30], [], []], 'the door\'s map; the slab type has neither');
-    assert.deepEqual(read.shape, { schema: 'IFC4', maxId: 32, metres: 0.001, context: 23 }, 'the file\'s facts');
+    assert.deepEqual(read.shape, { schema: 'IFC4', maxId: 34, metres: 0.001, context: 23 }, 'the file\'s facts');
     // The showcase: one proxy per type with a shape, which the 3D engine meshes at the type's size.
     const shapes = D.require('data/type-shapes');
     const kinds = { 'YV-03': 'wall', 'D-11': 'door', 'T-02': 'roof' };

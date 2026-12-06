@@ -1372,7 +1372,7 @@
           if (!layer || layer.name !== 'IFCMATERIALLAYER') return null;
           var m = entity(ref(layer.args[0]));
           var thick = Number(plain(layer.args[1]));
-          return Number.isFinite(thick) && thick > 0 ? { material: m && m.name === 'IFCMATERIAL' ? text(m.args[0]) : null, thickness: thick * metres } : null;
+          return Number.isFinite(thick) && thick > 0 ? { material: m && m.name === 'IFCMATERIAL' ? text(m.args[0]) : null, thickness: Math.round(thick * metres * 1e6) / 1e6 } : null;
         }).filter(Boolean).slice(0, 20);
       };
       out.forEach(function (x) {
