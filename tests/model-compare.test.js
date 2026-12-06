@@ -293,6 +293,55 @@
     return 'ok';
   }, 30000);
 
+  test('model compare: on a server with revisions the first choice is the last version of the latest published revision before this one, named by its code and status (changed since the last construction issue)', async (assert) => {
+    const opencde = D.require('api/families/opencde');
+    const families = D.require('api/families/databases');
+    const connectors = D.require('api/connectors');
+    const CDE = 'dataspatium-asset://tests/compare-revisions';
+    const REDIRECT = 'http://127.0.0.1:8080/oauth-callback.html';
+    const json = (data, status) => ({ kind: 'text', data: JSON.stringify(data), status });
+    const asked = [];
+    const containers = { enabled: true, parts: ['list', 'revisions', 'journal'], states: ['wip', 'shared', 'published'], list_url: '/documents/1.0/projects/{project_id}/containers', container_url: '/documents/1.0/projects/{project_id}/containers/{document_id}' };
+    D.net.virtual('tests/compare-revisions/', (url) => {
+      const path = (url.startsWith(CDE) ? url.slice(CDE.length) : new URL(url).pathname).split('?')[0];
+      asked.push(path);
+      if (path === '/.well-known/dataregium') return Promise.resolve(json({ server: { name: 'Dataregium', version: '3.0.0' }, apis: { foundation: '1.0', documents: '1.0' }, extensions: { containers, ifc_diff: { enabled: true, url: '/documents/1.0/documents/{document_id}/versions/{version_index}/ifc-diff/{other_index}', max_entries: 10000 } } }));
+      if (path === '/documents/1.0/document-versions') return Promise.resolve(json({ versions: [1, 2, 3, 4].map((n) => ({ document_id: 'doc-r', version_index: n, version_number: String(n) })) }));
+      // Revision 1 published (versions 1 and 2), revision 2 shared (version 3), revision 3 in WIP with this version, 4.
+      if (path === '/documents/1.0/projects/p-1/containers/doc-r/revisions') return Promise.resolve(json([
+        { revision_id: 'r1', number: 1, code: 'C01', status: 'A1', state: 'published', version_indexes: [1, 2] },
+        { revision_id: 'r2', number: 2, code: 'P02', status: 'S2', state: 'shared', version_indexes: [3] },
+        { revision_id: 'r3', number: 3, code: '', status: '', state: 'wip', version_indexes: [4] }]));
+      if (path === '/documents/1.0/documents/doc-r/versions/4/ifc-diff/2') return Promise.resolve(json({ a: { document_id: 'doc-r', version_index: 4 }, b: { document_id: 'doc-r', version_index: 2 }, added: [], removed: [], changed: [], same: 9, truncated: false }));
+      if (path === '/foundation/versions') return Promise.resolve(json({ versions: [{ api_id: 'foundation', version_id: '1.0' }, { api_id: 'documents', version_id: '1.0' }] }));
+      if (path === '/foundation/1.0/auth') return Promise.resolve(json({ oauth2_auth_url: CDE + '/foundation/oauth2/auth', oauth2_token_url: CDE + '/foundation/oauth2/token' }));
+      if (path === '/foundation/oauth2/token') return Promise.resolve(json({ access_token: 'tok', refresh_token: 'r', expires_in: 3600 }));
+      return Promise.resolve(json({ message: 'Not Found' }, 404));
+    });
+    const { connector } = await families.createConnector('opencde', { baseUrl: CDE, clientId: 'dataspatium', clientSecret: '' });
+    let panel = null;
+    try {
+      await opencde.login(connector, { popup: (url) => Promise.resolve(`${new URL(url).searchParams.get('redirect_uri')}?code=abc&state=${new URL(url).searchParams.get('state')}`), redirectUri: REDIRECT });
+      const source = { kind: 'file', cde: { connectorId: connector.id, connectorName: connector.name, host: 'tests', projectId: 'p-1', documentId: 'doc-r', versionIndex: 4 } };
+      panel = D.require('ui/bearbeta/model-compare').create({ shell: { log: () => {} } }, Object.assign({}, a, { source }), { preview: () => {} });
+      document.body.appendChild(panel.el);
+      await waitFor(() => panel.el.querySelector('[data-compare-server-versions]'), 3000, 'the versions button');
+      await panel.loadServerVersions();
+      assert.equal(panel.state.serverError, '', 'the versions came');
+      const first = panel.state.choices.find((c) => c.versionIndex);
+      assert.ok(first && first.versionIndex === 2 && first.label === t('compare.server.revision', { code: 'C01', state: t('places.server.state.published'), status: ', A1', n: '2' }), 'the published revision\'s last version, before the shared one: ' + JSON.stringify(first));
+      assert.equal(panel.state.choice, 'server:revision:r1', 'and chosen');
+      assert.deepEqual(panel.state.choices.filter((c) => c.server && !c.versionIndex).map((c) => c.server), [3, 2, 1], 'the other versions too');
+      await panel.run();
+      assert.equal(panel.state.error, '');
+      assert.ok(asked.includes('/documents/1.0/documents/doc-r/versions/4/ifc-diff/2'), 'compared with version 2 by the server');
+    } finally {
+      if (panel) { panel.destroy(); panel.el.remove(); }
+      await opencde.logout(connector).catch(() => {}); await connectors.remove(connector.id);
+    }
+    return 'ok';
+  }, 20000);
+
   test('model compare: cleanup', async () => {
     selection.clear();
     if (a) await datasets.remove(a.id);

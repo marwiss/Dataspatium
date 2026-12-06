@@ -9107,6 +9107,7 @@
     'compare.server.mark': 'Markera {n}',
     'compare.server.versions': 'Serverns versioner',
     'compare.server.versions.hint': 'Hämtar dokumentets övriga versioner på Dataregium som val att jämföra med, eller dess historik i git när servern har en; jämförelsen räknas då av servern och visas som listorna här, utan 3D av den andra versionen.',
+    'compare.server.revision': 'Sedan revision {code} ({state}{status}), version {n}',
     'compare.server.version': 'Dataregium version {n}',
     'compare.server.nodiff': 'Servern har ingen diff mellan versioner (ifc_diff saknas i dess kapabiliteter).',
     'compare.server.noversions': 'Dokumentet har inga andra versioner på servern.',

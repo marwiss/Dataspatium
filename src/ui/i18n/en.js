@@ -9085,6 +9085,7 @@
     'compare.server.mark': 'Mark {n}',
     'compare.server.versions': 'The server\'s versions',
     'compare.server.versions.hint': 'Fetches the document\'s other versions on Dataregium as choices to compare with, or its history in git when the server keeps one; the comparison is then computed by the server and shown as the lists here, without the other version in 3D.',
+    'compare.server.revision': 'Since revision {code} ({state}{status}), version {n}',
     'compare.server.version': 'Dataregium version {n}',
     'compare.server.nodiff': 'The server has no diff between versions (ifc_diff is missing from its capabilities).',
     'compare.server.noversions': 'The document has no other versions on the server.',

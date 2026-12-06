@@ -2511,6 +2511,7 @@
     'place.cancel.tip': 'Closes without putting anything in Changes.',
     'place.err.origin': 'Give the origin: click on the map or type the eastings and northings.',
     'place.err.crs': 'The app cannot convert {crs} to latitude and longitude.',
+    'compare.server.revision': 'Since revision {code} ({state}{status}), version {n}',
     'compare.history.hint': 'The document\'s history in the project\'s git, newest first: versions, uploads as they came, the proposals\' trials and uploads that could not be merged. The server compares the chosen point with this version.',
     'compare.history.version': 'Version {n} · {date} · {author}: {subject}',
     'compare.history.upload': 'Upload as it came (version {n}) · {date} · {author}: {subject}',

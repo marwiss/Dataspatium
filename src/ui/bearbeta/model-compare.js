@@ -43,8 +43,10 @@
       /** The branch of an upload that did not merge, as a choice: this side is the upload (the model here), the other the latest version. */
       let serverChoices = conflict ? [{ datasetId: ds.id, server: conflict.commit, sides: { a: conflict.commit, b: Number(conflict.latest) }, expiresAt: conflict.expiresAt || null, diff: conflict.diff || null,
         label: t('compare.conflict.label', { latest: String(conflict.latest) }) }] : [];
+      /** The version of the latest published (else shared) revision before this one's, when the server keeps revisions (T4). */
+      let revChoice = null;
       async function load() {
-        s.choices = (await modelDiff.choices(ds.id)).concat(serverChoices);
+        s.choices = (await modelDiff.choices(ds.id)).concat(revChoice ? [revChoice] : [], serverChoices);
         if (!s.choices.some((c) => keyOf(c) === s.choice)) s.choice = s.choices[0] ? keyOf(s.choices[0]) : '';
       }
       /** The colours: on this version green for only here and yellow for changed; on the other red for only there and yellow for changed. */
@@ -95,6 +97,26 @@
         const key = e.kind === 'conflict' && opencde.expired(e.expiresAt) ? 'compare.history.conflict.gone' : 'compare.history.' + e.kind;
         return { datasetId: ds.id, server: e.commit, sides: { a: Number(cde.versionIndex), b: e.kind === 'version' && e.versionIndex ? e.versionIndex : e.commit }, expiresAt: e.expiresAt, label: t(key, params) };
       }
+      /**
+       * "Changed since the last construction issue" (T4): the last version of the latest published revision before this version, or of the
+       * latest shared one when none is published, as the first choice, named by its code, status and state; null on a server without
+       * revisions, or when there is none before.
+       * @param {any} connector @param {boolean} history the server compares through its sides
+       */
+      async function revisionChoice(connector, history) {
+        if (!cde.projectId) return null;
+        const list = await opencde.containerList(connector, cde.projectId, cde.documentId, 'revisions').catch(() => null);
+        if (!Array.isArray(list)) return null;
+        const mine = Number(cde.versionIndex);
+        const before = list.map((r) => ({ r, last: Math.max(-Infinity, ...(Array.isArray(r.version_indexes) ? r.version_indexes.map(Number).filter(Number.isFinite) : [])) }))
+          .filter((x) => Number.isFinite(x.last) && x.last < mine && (x.r.state === 'published' || x.r.state === 'shared'));
+        const pick = (state) => before.filter((x) => x.r.state === state).sort((x, y) => y.last - x.last)[0];
+        const hit = pick('published') || pick('shared');
+        if (!hit) return null;
+        const r = hit.r;
+        const label = t('compare.server.revision', { code: String(r.code || r.number || ''), state: t('places.server.state.' + r.state), status: r.status ? ', ' + String(r.status) : '', n: String(hit.last) });
+        return { datasetId: ds.id, server: 'revision:' + String(r.revision_id || r.number), versionIndex: hit.last, sides: history ? { a: mine, b: hit.last } : null, label };
+      }
       /** A page of the document's history as the choices, newest first; this version itself is left out. */
       async function loadHistory(connector, skip) {
         const page = await opencde.history(connector, cde.documentId, { top: opencde.HISTORY_TOP, skip });
@@ -126,8 +148,10 @@
           const caps = await opencde.capabilities(connector);
           s.canRevert = opencde.canRevert(caps);
           if (opencde.canHistory(caps)) {
+            revChoice = await revisionChoice(connector, true);
             await loadHistory(connector, 0);
-            if (!serverChoices.length && !s.history.more) throw new Error(t('compare.server.noversions'));
+            if (!serverChoices.length && !revChoice && !s.history.more) throw new Error(t('compare.server.noversions'));
+            if (revChoice) s.choice = keyOf(revChoice);
             s.serverBusy = false; render();
             return;
           }
@@ -136,8 +160,9 @@
           serverChoices = versions.filter((v) => Number(v.version_index) !== Number(cde.versionIndex)).map((v) => ({ datasetId: ds.id, server: Number(v.version_index), label: t('compare.server.version', { n: String(v.version_number || v.version_index) }) }))
             .sort((x, y) => y.server - x.server);
           if (!serverChoices.length) throw new Error(t('compare.server.noversions'));
+          revChoice = await revisionChoice(connector, false);
           await load();
-          s.choice = keyOf(serverChoices[0]);
+          s.choice = keyOf(revChoice || serverChoices[0]);
         } catch (err) { s.serverError = String((err && err.message) || err); }
         s.serverBusy = false; render();
       }
@@ -147,7 +172,7 @@
         if (!json) {
           const connector = await connectorOf();
           try {
-            json = c.sides ? await opencde.sidesDiff(connector, cde.documentId, c.sides.a, c.sides.b) : await opencde.versionDiff(connector, cde.documentId, Number(cde.versionIndex), c.server);
+            json = c.sides ? await opencde.sidesDiff(connector, cde.documentId, c.sides.a, c.sides.b) : await opencde.versionDiff(connector, cde.documentId, Number(cde.versionIndex), c.versionIndex || c.server);
           } catch (err) {
             // A conflict's branch is taken away at the first cleanup after its time (Dataregium's phase 5.5).
             if (err && err.status === 404 && c.expiresAt) throw new Error(t('compare.conflict.expired', { date: i18n.formatDateTime(c.expiresAt) }));

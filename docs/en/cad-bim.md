@@ -1628,6 +1628,10 @@ such as an owner history, are under *Without an object*, and instances that more
 under *Shared instances*, marking no objects. When one version is a re-export, or you compare with another document, the panel says
 that the comparison was made by GlobalId.
 
+When the server keeps revisions of the container (Dataregium), the latest published revision before this version comes first and is
+chosen, for example *Since revision C01 (published, A1), version 2*, or the latest shared one when none is published: the comparison
+then shows what changed since the last construction issue or the last delivery.
+
 When the server keeps the document's history in the project's git (Dataregium from phase 5.5), *The server's versions* fetches the
 history instead, newest first and a hundred points at a time with *Newer* and *Older*: the versions, uploads as they came before the
 server merged them, the proposals' trials and uploads that could not be merged. Each point shows when it was made, by whom and its

@@ -1574,6 +1574,10 @@ en ägarhistorik, står under *Utan objekt*, och instanser som fler än 100 obje
 instanser*, utan att markera några objekt. Är den ena versionen en omexport, eller jämför du med ett annat dokument, säger panelen att
 jämförelsen gjordes på GlobalId.
 
+Har servern revisioner för containern (Dataregium) står den senaste publicerade revisionen före den här versionen först och är vald,
+till exempel *Sedan revision C01 (publicerad, A1), version 2*, eller den senaste delade när ingen är publicerad: då visar jämförelsen
+vad som ändrats sedan förra bygghandlingen eller förra leveransen.
+
 Har servern dokumentets historik i projektets git (Dataregium från fas 5.5) hämtar *Serverns versioner* i stället historiken, nyast
 först och hundra punkter åt gången med *Nyare* och *Äldre*: versionerna, uppladdningar som de kom innan servern sammanfogade dem,
 förslagens prövningar och uppladdningar som inte gick att sammanfoga. Varje punkt visar när den gjordes, av vem och dess rubrik. Den
