@@ -1611,6 +1611,47 @@ AI:n har samma prövning med verktyget `check_rules` (när appens Python redan �
 `read_section`, antingen för en av reglerna eller för en föreskrift och paragraf, till exempel BFS 2024:12 2 kap. 4 §. Den citerar
 paragrafen, frågar dig om det modellen inte visar och fäller aldrig något avgörande.
 
+## Granska lovmodellen
+
+Nämnden tar emot ansökans paket (ZIP) i Inhämta som vilken fil som helst. Appen känner igen paketet på innehållsförteckningen
+(`Innehåll.json`), prövar varje förtecknad fil mot dess storlek och SHA-256 och läser modellen som en modelldatamängd. Ritningarna och
+rapporten sparas bredvid modellen som bilagor. En fil som ändrats, saknas eller inte står i förteckningen sägs, men paketet vägras inte.
+
+En sådan modell har kortet **Granska lovmodellen** först i Kontrollera:
+
+- vad paketet gäller (bygglov, eller förhandsbesked eller bygglov utanför detaljplan), när det sammanställdes och togs emot;
+- om filerna stämmer med innehållsförteckningen, och annars vilka som inte gör det;
+- vad sökandens rapport Redo för bygglov sade, och knappar för att spara ritningarna och rapporten ur paketet;
+- *Ändrat sedan förra inlämningen*: välj en tidigare inlämning av samma ansökan och tryck *Jämför*, så listas de tillkomna, borttagna
+  och ändrade elementen efter GlobalId;
+- *Nämndens beslut*: diarienummer, beslut (komplettering begärs, beviljat eller avslag), datum och en anteckning, som *Spara
+  beslutet* sparar i datamängden.
+
+Samma kontroller som sökandens, Redo för bygglov, Pröva mot detaljplanen och Regler med paragraf, står i korten nedanför och körs på
+samma version. Synpunkter på element skriver du som ärenden (BCF) i Bearbeta och skickar med Dela. Kortet markerar stegen i
+processguidens *Granskning av lovansökan*. Beslutet sparas bara i datamängden; att sätta det på versionen på servern väntar på
+Dataregium.
+
+## Byggt enligt lovet
+
+Kortet **Byggt enligt lovet** i Kontrollera jämför modellen, det som byggts, med den version som bygglovet gavs för, som underlag
+inför slutbeskedet. Lägg in den beviljade versionen som en egen datamängd, till exempel modellen som skickades med ansökan eller den
+signerade versionen från servern, och välj den under *Den beviljade versionen*. *Jämför* mäter båda byggnaderna uppifrån på samma
+sätt som Pröva mot detaljplanen och jämför elementen på GlobalId:
+
+| Mått | Vad som jämförs | Som beviljat när skillnaden är högst |
+|---|---|---|
+| Läget | Hur långt byggnadens fotavtryck har flyttats, i mitten och i det hörn som flyttats längst (SWEREF 99 TM) | 0,1 m |
+| Byggnadsarea | Fotavtryckets area | 1 m² eller 1 % |
+| Bruttoarea | Våningarnas area | 1 m² eller 1 % |
+| Höjd | Byggnadens höjd över sin lägsta punkt | 0,1 m |
+| Högsta punkt | Den högsta punkten i RH 2000, när modellen är georefererad | 0,1 m |
+| Element | Tillkomna, borttagna och ändrade element, med de första av varje | Inga skillnader |
+
+Ett mått som inte kan mätas, till exempel för att en modell saknar georeferering, står som *Okänt* och aldrig som godkänt. Kortet
+markerar steget *Byggt enligt lovet* i processguidens kontrollplan. Jämförelsen är ett stöd, inte ett beslut: byggnadsnämnden avgör
+om byggnaden stämmer med lovet och om en avvikelse kräver ett nytt lov. Ingen av modellerna ändras.
+
 ## Jämför versioner
 
 Knappen *Jämför* i modellvyn jämför den öppna modellen med en sparad version av samma datamängd (Versioner i Bearbeta) eller med en

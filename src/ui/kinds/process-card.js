@@ -19,6 +19,8 @@
       const { ui, store, shell } = ctx;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'process' });
       let gone = false;
+      // A model received as an application's package starts in the committee's review.
+      let process = ds.source && ds.source.permit && ds.source.permit.format ? 'lovgranskning' : chosen;
       /** The step's mode with the model chosen, and its card in view when it has one. */
       async function open(step) {
         store.set({ selectedId: ds.id });
@@ -32,11 +34,11 @@
       }
       async function draw() {
         if (gone) return;
-        const p = await guide.progress(ds.id, chosen);
+        const p = await guide.progress(ds.id, process);
         const sel = /** @type {any} */ (h('dm-select', { label: t('process.choose'), 'data-process-choose': '' }));
         sel.options = guide.PROCESSES.map((x) => ({ value: x.id, label: t('process.' + x.id) }));
         sel.value = p.process;
-        sel.addEventListener('change', () => { chosen = sel.value; draw(); });
+        sel.addEventListener('change', () => { chosen = process = sel.value; draw(); });
         const rows = p.steps.map((s, i) => {
           const sw = /** @type {any} */ (h('dm-switch', { label: `${i + 1}. ${t('process.step.' + p.process + '.' + s.id)}`, 'data-process-tick': s.id }));
           sw.checked = s.status !== 'todo';

@@ -21,7 +21,7 @@
     const guide = D.require('data/process-guide');
     const id = 'process-test-' + Date.now();
     try {
-      assert.deepEqual(guide.PROCESSES.map((p) => p.id), ['bygglov', 'bygghandling', 'kontrollplan']);
+      assert.deepEqual(guide.PROCESSES.map((p) => p.id), ['bygglov', 'bygghandling', 'kontrollplan', 'lovgranskning']);
       for (const p of guide.PROCESSES) for (const s of p.steps) {
         assert.ok(t('process.step.' + p.id + '.' + s.id) !== 'process.step.' + p.id + '.' + s.id, p.id + '.' + s.id + ' has its words');
         assert.ok(['inhamta', 'hantera', 'soka', 'bearbeta', 'kontrollera', 'analysera', 'visualisera', 'exportera', 'dela'].includes(s.mode), s.id + ' goes to a mode');

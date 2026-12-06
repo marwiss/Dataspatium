@@ -32,8 +32,9 @@
     }
 
     /**
-     * An IFC file as a model dataset.
-     * @param {{name: string, fileName: string, bytes: Uint8Array, source?: any, description?: string, onProgress?: (share: number) => void}} input
+     * An IFC file as a model dataset; `attachments` are files that came with it (an application's drawings and report), kept beside the
+     * original as kind `bilaga`.
+     * @param {{name: string, fileName: string, bytes: Uint8Array, source?: any, description?: string, onProgress?: (share: number) => void, attachments?: Array<{name: string, type?: string, bytes: Uint8Array}>}} input
      */
     async function createIfcDataset(input) {
       const handle = await datasets.createEmpty({ name: input.name, columns: IFC_COLUMNS, kind: 'model', source: input.source || null, description: input.description || '' });
@@ -54,7 +55,8 @@
         if (!summary.rows && !isLibrary(summary)) throw new Error(D.t('model.err.noelements'));
         await e.run('create index _properties_id on _properties (id)');
         await e.run('create index _quantities_id on _quantities (id)');
-        await files.put(handle, [{ name: input.fileName, kind: 'original', type: 'application/x-step', bytes: input.bytes }]);
+        await files.put(handle, [{ name: input.fileName, kind: 'original', type: 'application/x-step', bytes: input.bytes }]
+          .concat((input.attachments || []).map((a) => ({ name: a.name, kind: 'bilaga', type: a.type || 'application/octet-stream', bytes: a.bytes }))));
         summary.file = input.fileName;
         await saveFacts(handle, summary);
         return await datasets.finishImport(handle, {});

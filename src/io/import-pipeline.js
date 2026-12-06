@@ -72,6 +72,8 @@
       try { list = await archive.entries(file); } catch (_err) { return null; }
       // An empty ZIP has nothing to sort; the shapefile reader says what it lacks, as before.
       if (!list.length) return null;
+      // An application's package (io/importers/permit-package) is read whole, by its table of contents.
+      if (list.some((e) => !e.path.includes('/') && /\.json$/i.test(e.path)) && await D.require('io/importers/permit-package').sniff(file)) return null;
       const manifest = list.find((e) => e.path === 'manifest.json');
       if (manifest && manifest.size < 1048576) {
         try {
@@ -135,6 +137,8 @@
       // MapInfo's binary table (a .tab text that starts with !table, with .map, .dat and .id beside it) is read by the MIF importer.
       if (!forced && await mif.isTab(file)) return mif;
       if (!forced && /\.zip$/i.test(file.name) && await D.require('io/datapackage').sniff(file)) return D.require('io/datapackage');
+      // An application's package for a building permit: the model with the package's checks (PLAN 28.8, L4).
+      if (forced === 'permitpackage' || (!forced && /\.zip$/i.test(file.name) && await D.require('io/importers/permit-package').sniff(file))) return D.require('io/importers/permit-package');
       // A ZIP of other files is read file by file (sortFiles); asked for as one file, it says so.
       if (!forced && await zipKind(file) === 'unknown') throw new Error(D.t('import.err.zip.many', { name: file.name }));
       // An archive package of a plan (metadata/PREMIS.xml with the plan in content/), zipped as a whole.
@@ -253,6 +257,7 @@
       files = await Promise.all(mif.bundle(shapefile.bundle(files)).map(recognise));
       for (const file of files) {
         if (JUNK.test(file.name)) continue;
+        if (/\.zip$/i.test(file.name) && await D.require('io/importers/permit-package').sniff(file)) { singles.push({ importer: 'permitpackage', collection: false, files: [file] }); continue; }
         if (!importers.some((i) => i.detect(file)) && !(await D.require('io/datapackage').sniff(file))) { skipped.push(file); continue; }
         let importer;
         try { importer = await resolveImporter(file); } catch (err) { D.log('import', err); skipped.push(file); continue; }
@@ -319,7 +324,7 @@
       // A digital plan becomes a plan dataset (rows per provision, the original kept); so does an ÖP-model GeoPackage when asked.
       // A mesh (OBJ, STL) is a model dataset; so are CityJSON, CityGML and LandXML when Inhämta's switch asks for them in 3D.
       if (importer.id === 'mesh' || importer.id === 'las' || (options.model && (importer.id === 'cityjson' || importer.id === 'citygml' || importer.id === 'landxml'))) return importer.importFile(file, options, name, progress);
-      if (importer.id === 'detaljplan' || importer.id === 'planarchive' || importer.id === 'opdelivery' || importer.id === 'graph' || importer.id === 'model' || importer.id === 'datapackage' || importer.id === 'bcf' || importer.id === 'ids' || importer.id === 'kontrollplan') return importer.importFile(file, options, name, progress);
+      if (importer.id === 'detaljplan' || importer.id === 'planarchive' || importer.id === 'opdelivery' || importer.id === 'graph' || importer.id === 'model' || importer.id === 'datapackage' || importer.id === 'bcf' || importer.id === 'ids' || importer.id === 'kontrollplan' || importer.id === 'permitpackage') return importer.importFile(file, options, name, progress);
       // A plan GeoPackage whole: an ÖP-model one through data/plan-delivery (a delivery of one file, with its sections and
       // links), the others as their plan (data/plan-delivery hands them to the plan importer).
       if (importer.id === 'sqlite' && options.plan) return delivery.importDelivery([file], options, name, progress);

@@ -37,7 +37,16 @@
         { id: 'plan', mode: 'kontrollera', card: 'control-plan' },
         { id: 'publish', mode: 'dela' },
         { id: 'phone', mode: 'dela' },
+        { id: 'asbuilt', mode: 'kontrollera', card: 'as-built' },
         { id: 'final', mode: 'kontrollera', card: 'control-plan' },
+      ] },
+      { id: 'lovgranskning', steps: [
+        { id: 'receive', mode: 'kontrollera', card: 'permit-review' },
+        { id: 'permit', mode: 'kontrollera', card: 'permit' },
+        { id: 'plancheck', mode: 'kontrollera', card: 'plan-check' },
+        { id: 'rules', mode: 'kontrollera', card: 'rules' },
+        { id: 'changes', mode: 'kontrollera', card: 'permit-review' },
+        { id: 'decision', mode: 'kontrollera', card: 'permit-review' },
       ] },
     ];
     const KEY = (id) => 'process.' + id;

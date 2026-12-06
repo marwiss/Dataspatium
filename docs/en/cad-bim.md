@@ -1667,6 +1667,49 @@ The AI has the same trial with the tool `check_rules` (when the app's Python is 
 with `read_section`, either for one of the rules or for a regulation and section, for example BFS 2024:12 2 kap. 4 §. It quotes the
 section, asks you about what the model does not show and never decides.
 
+## Review the permit model
+
+The committee receives the application package (ZIP) in Inhämta like any other file. The app knows the package by its table of
+contents (`Contents.json`, or `Innehåll.json` from a Swedish app), checks each listed file against its size and SHA-256 and reads the
+model as a model dataset. The drawings and the report are kept beside the model as attachments. A file that has changed, is missing
+or is not in the table of contents is told, but the package is not refused.
+
+Such a model has the card **Review the permit model** first in Kontrollera:
+
+- what the package applies for (a building permit, or an advance notice or a building permit outside a detailed plan), when it was
+  compiled and received;
+- whether the files match the table of contents, and if not, which do not;
+- what the applicant's report Ready for a building permit said, and buttons to save the drawings and the report from the package;
+- *Changed since the last submission*: choose an earlier submission of the same application and press *Compare*, and the added,
+  removed and changed elements are listed by GlobalId;
+- *The committee's decision*: case number, decision (supplement requested, granted or refused), date and a note, which *Save the
+  decision* keeps in the dataset.
+
+The same checks as the applicant's, Ready for a building permit, Try against the detailed plan and Rules with their section, are in
+the cards below and run on the same version. Write remarks on elements as issues (BCF) in Bearbeta and send them with Dela. The card
+marks the steps of the process guide's *Review of a permit application*. The decision is kept only in the dataset; setting it on the
+server's version waits for Dataregium.
+
+## Built as permitted
+
+The card **Built as permitted** in Kontrollera compares the model, what was built, with the version the building permit was granted
+for, as support before the final notice. Add the granted version as a dataset of its own, for example the model sent with the
+application or the signed version from the server, and choose it under *The granted version*. *Compare* measures both buildings from
+above in the same way as Try against the detailed plan and compares the elements on GlobalId:
+
+| Measure | What is compared | As granted when the difference is at most |
+|---|---|---|
+| Place | How far the building's footprint has moved, at its middle and at the corner that moved the most (SWEREF 99 TM) | 0.1 m |
+| Building area | The footprint's area | 1 m² or 1 % |
+| Gross area | The storeys' area | 1 m² or 1 % |
+| Height | The building's height above its lowest point | 0.1 m |
+| Highest point | The highest point in RH 2000, when the model is georeferenced | 0.1 m |
+| Elements | Added, removed and changed elements, with the first of each | No differences |
+
+A measure that cannot be taken, for example because a model has no georeference, is shown as *Unknown* and never as passed. The card
+marks the step *Built as permitted* in the process guide's control plan. The comparison is a support, not a decision: the building
+committee decides whether the building agrees with the permit and whether a difference needs a new permit. Neither model changes.
+
 ## Compare versions
 
 The button *Compare* in the model view compares the open model with a saved version of the same dataset (Versions in Process) or with

@@ -1,0 +1,96 @@
+// @ts-check
+// SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
+/**
+ * The card *Byggt enligt lovet* in Kontrollera for an IFC model (PLAN 28.8, L5): the person chooses the version the permit was granted
+ * for (another model in the workspace, such as the one sent with the application or fetched from the server), and on a press the card
+ * measures both buildings from above as the plan check does (ui/kinds/plan-check-card buildingOf), compares their elements on GlobalId
+ * (data/model-diff) and shows per measure (data/as-built.compareFacts) what was built, what was granted and whether it differs: the
+ * place, the building area, the gross area, the height, the highest point and the elements added, removed and changed. It marks the
+ * control plan's step in the process guide. A support before the final notice, not a decision: the board says whether the building
+ * agrees with the permit. Nothing in either model changes.
+ */
+(function () {
+  'use strict';
+  const D = globalThis.Dataspatium;
+  D.define('ui/kinds/as-built-card', ['ui/base', 'data/as-built', 'data/model-diff', 'ui/kinds/plan-check-card'], (base, asBuilt, modelDiff, planCheckCard) => {
+    const { h, t, i18n, replace } = base;
+    const BADGE = { ok: 'ok', changed: 'warn', unknown: null };
+    /** Elements named per list. */
+    const SHOWN = 5;
+    const num = (v) => i18n.formatNumber(v, { maximumFractionDigits: 2 });
+
+    /** @param {any} ctx @param {any} ds the as-built model dataset */
+    function card(ctx, ds) {
+      const { ui } = ctx;
+      const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'as-built' });
+      const st = { busy: false, error: '', granted: '', choices: /** @type {any[]|null} */ (null), result: /** @type {any} */ (null), notes: /** @type {string[]} */ ([]), diff: /** @type {any} */ (null) };
+      async function load() {
+        try { st.choices = (await modelDiff.choices(ds.id)).filter((c) => !c.snapshot); } catch (err) { st.choices = []; D.log('as-built-card', err); }
+        if (!st.granted && st.choices.length) st.granted = st.choices[0].datasetId;
+        draw();
+      }
+      /** A building measured from above, or null with the reason noted. */
+      async function measure(id, side) {
+        try { return await planCheckCard.buildingOf(id); } catch (err) { st.notes.push(t('asbuilt.side.' + side) + ': ' + String((err && err.message) || err)); return null; }
+      }
+      async function run() {
+        if (st.busy || !st.granted) return;
+        st.busy = true; st.error = ''; st.result = null; st.notes = []; st.diff = null; draw();
+        try {
+          const built = await measure(ds.id, 'built');
+          const granted = await measure(st.granted, 'granted');
+          try { st.diff = await modelDiff.diff(ds.id, { datasetId: st.granted }); } catch (err) { st.notes.push(t('asbuilt.check.elements') + ': ' + String((err && err.message) || err)); }
+          st.result = asBuilt.compareFacts(built, granted, st.diff);
+          D.require('data/process-guide').mark(ds.id, 'asbuilt', { ok: st.result.changed === 0 && st.result.unknown === 0 ? true : st.result.changed ? false : null }).catch((err) => D.log('process-guide', err));
+        } catch (err) { st.error = String((err && err.message) || err); }
+        st.busy = false; draw();
+      }
+      /** The words of a measure's row. */
+      function said(r) {
+        if (r.check === 'elements') return r.status === 'unknown' ? t('asbuilt.value.none') : t('asbuilt.value.elements', { added: r.added, removed: r.removed, changed: r.changed });
+        if (r.check === 'place') return r.status === 'unknown' ? t('asbuilt.value.none') : t('asbuilt.value.place', { moved: num(r.diff), corner: r.corner === null ? '–' : num(r.corner) });
+        if (r.built === null && r.granted === null) return t('asbuilt.value.none');
+        const v = (x) => (x === null ? '–' : num(x) + ' ' + r.unit);
+        return t('asbuilt.value', { built: v(r.built), granted: v(r.granted), diff: r.diff === null ? '–' : (r.diff > 0 ? '+' : '') + num(r.diff) + ' ' + r.unit });
+      }
+      /** The elements of one list in brief: class, name and GlobalId. */
+      function names(list, key) {
+        const shown = (list || []).slice(0, SHOWN);
+        if (!shown.length) return null;
+        return h('li', { class: 'dm-small', 'data-asbuilt-list': key, text: t('asbuilt.list.' + key) + ': ' + shown.map((e) => `${e.typ}${e.namn ? ' ' + e.namn : ''} (${e.guid})`).join(', ') + (list.length > SHOWN ? ' …' : '') });
+      }
+      function rowPart(r) {
+        const extra = r.check === 'elements' && st.diff ? h('ul', { class: 'dm-stack-xs' }, names(st.diff.onlyHere, 'added'), names(st.diff.onlyThere, 'removed'), names(st.diff.changed, 'changed')) : null;
+        return h('div', { class: 'dm-stack-xs', 'data-asbuilt-check': r.check, 'data-asbuilt-status': r.status },
+          h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: t('asbuilt.check.' + r.check) }), h('dm-badge', { text: t('asbuilt.status.' + r.status), kind: BADGE[r.status] })),
+          h('p', { class: 'dm-small', text: said(r) }), extra);
+      }
+      function draw() {
+        const choices = st.choices || [];
+        let chooser = null;
+        if (st.choices && choices.length) {
+          const sel = /** @type {any} */ (h('dm-select', { label: t('asbuilt.granted'), 'data-asbuilt-granted': '' }));
+          sel.options = choices.map((c) => ({ value: c.datasetId, label: c.label }));
+          sel.value = st.granted;
+          sel.addEventListener('change', () => { st.granted = sel.value; st.result = null; draw(); });
+          chooser = sel;
+        } else if (st.choices) chooser = h('p', { class: 'dm-help dm-small', 'data-asbuilt-none': '', text: t('asbuilt.granted.none') });
+        const r = st.result;
+        replace(el,
+          h('h3', { text: t('asbuilt.title') }),
+          h('p', { class: 'dm-help', text: t('asbuilt.help') }),
+          chooser,
+          h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('asbuilt.run'), icon: 'arrow-right-left', size: 'sm', loading: st.busy, disabled: !st.granted, title: t('asbuilt.run.hint'), 'data-asbuilt-run': '', onClick: run })),
+          st.error ? h('p', { class: 'dm-error dm-small', 'data-asbuilt-error': '', text: st.error }) : null,
+          r ? h('p', { class: 'dm-small', 'data-asbuilt-changed': String(r.changed), text: r.changed ? t('asbuilt.summary.changed', { n: r.changed }) : r.unknown ? t('asbuilt.summary.unknown', { n: r.unknown }) : t('asbuilt.summary.same') }) : null,
+          r ? r.rows.map(rowPart) : null,
+          st.notes.length ? h('ul', { class: 'dm-stack-xs' }, st.notes.map((n) => h('li', { class: 'dm-help dm-xs', text: n }))) : null,
+          r ? h('p', { class: 'dm-help dm-xs', text: t('asbuilt.support') }) : null);
+      }
+      draw();
+      load();
+      return el;
+    }
+    return { card };
+  });
+})();

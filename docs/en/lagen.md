@@ -254,8 +254,9 @@ manager of the project starts the merge.
 **Process guide.** A model has the card Process guide with a checklist for the process the model goes through: *Building permit
 application* (georeference, try against the detailed plan or the place, Ready for a building permit, rules with their section, site
 plan, plans and sections, application package), *Construction documents* (IDS, clash detection, rules with their section, approvals
-per control area, comparison with the last issued revision and issue on the server) or *Control plan* (draw up, publish, to the phone
-and summary before the final consultation). A step is marked *Done* when its check or action has run here and *To fix* when the check
+per control area, comparison with the last issued revision and issue on the server) or *Control plan* (draw up, publish, to the phone,
+built as permitted and summary before the final consultation) or, for the committee, *Review of a permit application* (receive the package, the
+same checks, changed since the last submission and the decision). A step is marked *Done* when its check or action has run here and *To fix* when the check
 did not pass; you can also tick a step yourself. *Open* goes to the mode and the card where the step is done, with the model chosen.
 The guide adds no modes, and the marks are kept in this browser, not in the model.
 
