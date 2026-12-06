@@ -5,7 +5,7 @@
  * asked for at sign-in, the projects the user manages and their members, adding by user name, a user who does not exist, changing a
  * role, removing a member, the refusal to leave a project without a manager, renaming through the BCF API, and a server without it.
  * Teams (Dataregium 3.0.0): listed, added in the server's form with the IDS document picked among the project's files, refused with the
- * server's words, and removed.
+ * server's words, and removed. Every role the server announces has a name.
  */
 (function () {
   'use strict';
@@ -207,5 +207,12 @@
     }
     return 'ok';
   }, 60000);
+
+  test('manage: every role Dataregium announces for a project has its own name, the control plan\'s performer and commenter too', async (assert) => {
+    const i18n = D.require('ui/i18n');
+    for (const role of ['viewer', 'commenter', 'performer', 'contributor', 'editor', 'manager']) assert.equal(i18n.has('manage.role.' + role), true, role);
+    assert.ok(t('manage.role.performer') !== 'performer', 'not the bare word');
+    return 'ok';
+  });
 
 })();

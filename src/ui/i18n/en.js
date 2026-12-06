@@ -8397,6 +8397,8 @@
     'manage.role.contributor': 'contributor',
     'manage.role.editor': 'editor',
     'manage.role.manager': 'manager',
+    'manage.role.performer': 'performer',
+    'manage.role.commenter': 'commenter',
     'manage.role.confirm': 'Give {name} the role {role}?',
     'manage.role.done': '{name} now has the role {role}.',
     'manage.remove': 'Remove',

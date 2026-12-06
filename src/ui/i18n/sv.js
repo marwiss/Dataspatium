@@ -8419,6 +8419,8 @@
     'manage.role.contributor': 'bidragsgivare',
     'manage.role.editor': 'redaktör',
     'manage.role.manager': 'projektansvarig',
+    'manage.role.performer': 'utförare',
+    'manage.role.commenter': 'kommentator',
     'manage.role.confirm': 'Ge {name} rollen {role}?',
     'manage.role.done': '{name} har nu rollen {role}.',
     'manage.remove': 'Ta bort',
