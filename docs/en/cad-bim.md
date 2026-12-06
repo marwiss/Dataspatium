@@ -699,7 +699,7 @@ PDF file:
 
 | Drawing | What it shows |
 |---|---|
-| Floor plan, one per storey | What is cut 1.2 m above the storey's floor, drawn heavy; the rooms (IfcSpace) with their names and floor areas and the total per storey; the building's overall measures in millimetres; where the sections A-A and B-B go |
+| Floor plan, one per storey | What is cut 1.2 m above the storey's floor, drawn heavy; the rooms (IfcSpace) with their names and floor areas and the total per storey; the building's overall measures and every wall's length along its axis in millimetres; the doors' leaves and swings after their OperationType; the doors' and windows' tags (Tag, else the name); where the sections A-A and B-B go |
 | Section A-A | An upright cut along the model's X through the middle of the building, seen towards +Y, with the storeys' floor levels |
 | Section B-B | An upright cut along the model's Y through the middle of the building, seen towards −X, with the storeys' floor levels |
 | Elevation, one per side | The building seen from outside from each of its four sides, named by the compass direction it faces; each element with its outline, corners and openings, what is nearest hiding what lies behind; the storeys' floor levels and the building's width |
@@ -712,7 +712,10 @@ that the drawing can be shown to say what the model says.
 The app draws them itself from the model's geometry, since IfcOpenShell's drawing needs parts of OpenCASCADE that the browser lacks.
 The plans and sections show the cut, not what is seen beyond it. The elevations draw each element's edges where its surface turns
 by more than 25 degrees and hide with whole elements, the nearest last, so an element that lies both in front of and behind another
-can be hidden wrongly. A measure on every wall, door symbols and annotations are not there yet.
+can be hidden wrongly. A wall's length is measured along its axis (IFC's Axis representation), or along its middle line when the wall has only a
+rectangular body, and stands on the side away from the building's middle. A door is drawn open square to its opening with its swing,
+the way IFC gives it (+y in the door's own system; a LEFT door has its hinges on the left as seen in the direction it opens); a door
+whose operation is not given gets its tag only.
 The rooms' areas are their floor areas in the model seen from above, not measured after SS 21054. Nothing is sent.
 
 ### The control plan in the model

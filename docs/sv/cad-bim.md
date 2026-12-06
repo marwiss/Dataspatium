@@ -677,7 +677,7 @@ PDF-fil:
 
 | Ritning | Vad den visar |
 |---|---|
-| Planritning, en per våning | Det som skärs 1,2 m över våningens golv, kraftigt ritat; rummen (IfcSpace) med namn och golvarea och summan per våning; byggnadens yttermått i millimeter; var sektionerna A-A och B-B går |
+| Planritning, en per våning | Det som skärs 1,2 m över våningens golv, kraftigt ritat; rummen (IfcSpace) med namn och golvarea och summan per våning; byggnadens yttermått och varje väggs längd längs sin axel i millimeter; dörrarnas blad och slag efter deras öppningssätt (OperationType); dörrarnas och fönstrens beteckningar (Tag, annars namnet); var sektionerna A-A och B-B går |
 | Sektion A-A | Ett lodrätt snitt längs modellens X genom byggnadens mitt, sett mot +Y, med våningarnas golvhöjder |
 | Sektion B-B | Ett lodrätt snitt längs modellens Y genom byggnadens mitt, sett mot −X, med våningarnas golvhöjder |
 | Fasad, en per sida | Byggnaden sedd utifrån från var och en av sina fyra sidor, namngiven efter väderstrecket den vetter mot; varje byggdel med sin kontur och sina hörn och öppningar, det närmaste skymmer det bakom; våningarnas golvhöjder och byggnadens bredd |
@@ -690,7 +690,10 @@ att ritningen och modellen säger samma sak.
 Ritningarna görs av appen själv ur modellens geometri, eftersom IfcOpenShells ritfunktion behöver delar av OpenCASCADE som saknas i
 webbläsaren. Planerna och sektionerna visar snittet, inte det som syns bortom det. Fasaderna ritar varje byggdels kanter där ytan bryts mer än
 25 grader och skymmer med hela byggdelar, närmast sist, så en byggdel som både ligger framför och bakom en annan kan skymmas fel.
-Mått på varje vägg, dörrsymboler och beteckningar finns inte ännu. Rummens areor är golvytorna i modellen sedda uppifrån, inte mätta enligt SS 21054. Inget skickas.
+Väggens längd mäts längs väggens axel (IFC:s representation Axis), eller längs mittlinjen när väggen bara har en rektangulär kropp, och
+står på den sida som vetter bort från byggnadens mitt. En dörr ritas öppen i rät vinkel mot öppningen med sitt slag, åt det håll IFC anger
+(+y i dörrens eget system; en dörr med LEFT har gångjärnen till vänster sett i den riktning den öppnas); en dörr vars öppningssätt
+inte är angivet får bara sin beteckning. Rummens areor är golvytorna i modellen sedda uppifrån, inte mätta enligt SS 21054. Inget skickas.
 
 ### Kontrollplanen i modellen
 

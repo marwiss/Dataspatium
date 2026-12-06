@@ -842,9 +842,10 @@
       var num = function (v) { var x = plain(v); return typeof x === 'number' && isFinite(x) ? x : null; };
       var tidy = function (v) { return Math.round(v * 1e6) / 1e6; };
 
-      var contained = new Map(); var parent = new Map();
+      var contained = new Map(); var parent = new Map(); var typeOf = new Map();
       rooted.byType.forEach(function (list, t) {
         var name = f.typeNames[t];
+        if (name === 'IFCRELDEFINESBYTYPE') { list.forEach(function (k) { var ta = argsOf(f, k); var ty = ref(ta[5]); refs(ta[4]).forEach(function (x) { typeOf.set(x, ty); }); }); return; }
         if (name !== 'IFCRELCONTAINEDINSPATIALSTRUCTURE' && name !== 'IFCRELAGGREGATES') return;
         for (var i = 0; i < list.length; i++) {
           var a = argsOf(f, list[i]);
@@ -859,7 +860,7 @@
         var fr = placementFrame(f, a[5]) || { origin: [0, 0, typeof z === 'number' ? z : 0], angle: 0 };
         storeys.set(f.ids[k], { id: f.ids[k], name: a[2] || '', elevation: typeof z === 'number' ? tidy(z * L) : null,
           frame: { origin: [tidy(fr.origin[0] * L), tidy(fr.origin[1] * L), tidy(fr.origin[2] * L)], angle: Math.round(fr.angle * 1e9) / 1e9 },
-          own: fr, axes: [], outlines: [], grids: [], unread: {} });
+          own: fr, axes: [], outlines: [], grids: [], fills: [], unread: {} });
       });
       function storeyOf(id) {
         var cur = id;
@@ -1027,6 +1028,20 @@
           if (axis) st.axes.push({ id: base.id, guid: base.guid, type: base.type, name: base.name, pts: axis.map(toPlan) });
           if (rings) st.outlines.push({ id: base.id, guid: base.guid, type: base.type, name: base.name, from: from, rings: rings.map(function (ring) { return ring.map(toPlan); }) });
           if (!axis && !rings) st.unread[base.type] = (st.unread[base.type] || 0) + 1;
+          // A door or a window, for the drawings' symbols and tags (viz/model-sheets): its frame in the storey's plane (x across the
+          // opening, a door opening toward +y), its overall width, its tag and a door's OperationType, its own (IFC4 on) or its type's.
+          if (/^IFC(DOOR|WINDOW)(STANDARDCASE)?$/.test(name)) {
+            var o0 = toPlan([0, 0]); var o1 = toPlan([1 / L, 0]);
+            var op = name.indexOf('DOOR') >= 0 && a[11] && a[11].e ? a[11].e : null;
+            if (name.indexOf('DOOR') >= 0 && (!op || op === 'NOTDEFINED' || op === 'USERDEFINED')) {
+              var tk = at(typeOf.get(f.ids[k]));
+              var tv = tk < 0 ? null : nameOfType(tk) === 'IFCDOORSTYLE' ? argsOf(f, tk)[8] : nameOfType(tk) === 'IFCDOORTYPE' ? argsOf(f, tk)[10] : null;
+              op = tv && tv.e ? tv.e : op;
+            }
+            var width = num(a[9]);
+            st.fills.push({ id: base.id, guid: base.guid, type: base.type, name: base.name, tag: typeof a[7] === 'string' ? a[7] : '',
+              width: width !== null && width > 0 ? tidy(width * L) : null, operation: op, origin: o0, angle: Math.round(Math.atan2(o1[1] - o0[1], o1[0] - o0[0]) * 1e9) / 1e9 });
+          }
         }
       });
       // ---- the grids: an IfcGrid's axes (IfcGridAxis) by their tags, on the storey it stands on, or on every storey when it stands
@@ -1056,7 +1071,7 @@
         });
       });
       var out = [];
-      storeys.forEach(function (st) { out.push({ id: st.id, name: st.name, elevation: st.elevation, frame: st.frame, axes: st.axes, outlines: st.outlines, grids: st.grids, unread: st.unread }); });
+      storeys.forEach(function (st) { out.push({ id: st.id, name: st.name, elevation: st.elevation, frame: st.frame, axes: st.axes, outlines: st.outlines, grids: st.grids, fills: st.fills, unread: st.unread }); });
       out.sort(function (x, y) { return (x.elevation === null ? 0 : x.elevation) - (y.elevation === null ? 0 : y.elevation); });
       return { storeys: out };
     }
@@ -1712,7 +1727,8 @@
     }
     /**
      * Every storey's plan, for the plan view (viz/ol-storey): {storeys: [{id, name, elevation, frame: {origin, angle}, axes: [{id,
-     * guid, type, name, pts}], outlines: [{id, guid, type, name, from: 'footprint'|'body', rings}], grids: [{id, tag, pts}], unread:
+     * guid, type, name, pts}], outlines: [{id, guid, type, name, from: 'footprint'|'body', rings}], grids: [{id, tag, pts}], fills:
+     * [{id, guid, type, name, tag, width, operation, origin, angle}] (the doors and windows with their frames, for the drawings), unread:
      * {type: count}}]}, the points in metres in the storey's plane, the storeys from the lowest; a grid's axes (IfcGridAxis) are on
      * its storey, or on every storey when it stands on the building or the site. The worker stays for the next call.
      * @param {Uint8Array} bytes @param {{onProgress?: (share: number) => void}} [options] @returns {Promise<{storeys: any[]}>}

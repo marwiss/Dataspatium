@@ -5,7 +5,8 @@
  * elevations (data/model-elevations), drawn by
  * the app from the model, since IfcOpenShell's drawing (ifcopenshell.draw) needs OpenCASCADE's hidden-line removal, which the browser's
  * build lacks (LD-159). A floor plan is what is cut 1.2 m above the storey's floor, as the light drawings have it (data/photo-plans),
- * with the rooms (IfcSpace) named and their floor areas, the overall measures and where the sections are cut; a section is the same
+ * with the rooms (IfcSpace) named and their floor areas, the overall measures, every wall's length along its axis, the doors' leaves
+ * and swings after their OperationType, the doors' and windows' tags (data/ifc-step's plan) and where the sections are cut; a section is the same
  * cut made upright through the middle of the building, with the storeys' levels. Each is an A3 sheet of viz/plan-sheet (frame, scale,
  * scale bar, north arrow turned to the model's north and title block), marked with the model file's SHA-256 as the site plan is, so
  * that a drawing can be shown to say what the model says. Nothing is drawn beside the model and nothing leaves the computer.
@@ -94,6 +95,90 @@
       return [t('drawing.decl'), t('drawing.decl.coords'), ...(north === false ? [] : [t('drawing.decl.north.' + from)]), cut];
     }
 
+    // ---- what the plan reads of the file (data/ifc-step's plan) -----------------------------------------------------------------
+    /** A point of a storey's plane [x, y] in the model's coordinates, as viz/ol-storey's toWorld. */
+    function worldOf(frame, q) {
+      const c = Math.cos(frame.angle); const s = Math.sin(frame.angle);
+      return [frame.origin[0] + c * q[0] - s * q[1], frame.origin[1] + s * q[0] + c * q[1]];
+    }
+    /**
+     * Every wall's length on a storey, as lines in the model's coordinates: along its axis (IFC's Axis representation), or along the
+     * longer middle line of a body that is a rectangle in plan. Shorter than 0.3 m is not measured.
+     * @param {any} step a storey of data/ifc-step's plan @returns {Array<{a: number[], b: number[], length: number}>}
+     */
+    function wallLinesOf(step) {
+      if (!step) return [];
+      const frame = step.frame || { origin: [0, 0, 0], angle: 0 };
+      const wall = (x) => /wall/i.test(String(x.type || ''));
+      const out = [];
+      const push = (p, q) => { const length = Math.hypot(q[0] - p[0], q[1] - p[1]); if (length >= 0.3) out.push({ a: worldOf(frame, p), b: worldOf(frame, q), length }); };
+      const axed = new Set();
+      for (const ax of (step.axes || []).filter(wall)) {
+        if (!Array.isArray(ax.pts) || ax.pts.length < 2) continue;
+        axed.add(ax.id);
+        for (let i = 0; i + 1 < ax.pts.length; i++) push(ax.pts[i], ax.pts[i + 1]);
+      }
+      for (const o of (step.outlines || []).filter((x) => wall(x) && !axed.has(x.id))) {
+        const ring = (o.rings || [])[0] || [];
+        const pts = ring.length === 5 && Math.hypot(ring[4][0] - ring[0][0], ring[4][1] - ring[0][1]) < 1e-6 ? ring.slice(0, 4) : ring;
+        if (pts.length !== 4) continue;
+        const e = (i) => Math.hypot(pts[(i + 1) % 4][0] - pts[i][0], pts[(i + 1) % 4][1] - pts[i][1]);
+        const long = e(0) >= e(1) ? 0 : 1;
+        const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+        // The middle line runs between the middles of the two short sides.
+        push(mid(pts[(long + 1) % 4], pts[(long + 2) % 4]), mid(pts[(long + 3) % 4], pts[long]));
+      }
+      return out;
+    }
+    /** The leaves of a door after its OperationType: hinge at 0 or 1 of the width, the share of the width, the sides it swings to. */
+    const LEAVES = {
+      SINGLE_SWING_LEFT: [{ hinge: 0, share: 1, sides: [1] }], SINGLE_SWING_RIGHT: [{ hinge: 1, share: 1, sides: [1] }],
+      DOUBLE_SWING_LEFT: [{ hinge: 0, share: 1, sides: [1, -1] }], DOUBLE_SWING_RIGHT: [{ hinge: 1, share: 1, sides: [1, -1] }],
+      DOUBLE_DOOR_SINGLE_SWING: [{ hinge: 0, share: 0.5, sides: [1] }, { hinge: 1, share: 0.5, sides: [1] }],
+      DOUBLE_DOOR_DOUBLE_SWING: [{ hinge: 0, share: 0.5, sides: [1, -1] }, { hinge: 1, share: 0.5, sides: [1, -1] }],
+    };
+    /**
+     * The doors and windows of a storey as lines to draw in the model's coordinates: a door's leaf from its hinge, open square to the
+     * opening, and its swing as an arc back to where it closes, on the side it opens to (+y in the door's frame, IFC's and
+     * data/ifc-model-ops' convention: a *_LEFT door has its hinges at x = 0); a sliding door a line along its opening; and each one's
+     * tag (or name) where it stands. An OperationType the drawing does not know gives the tag only.
+     * @param {any} step a storey of data/ifc-step's plan
+     * @returns {Array<{id: number, label: string, kind: string, operation: string|null, leaves: number, lines: number[][][], at: number[]}>}
+     */
+    function fillsOf(step) {
+      if (!step) return [];
+      const frame = step.frame || { origin: [0, 0, 0], angle: 0 };
+      const outlines = new Map((step.outlines || []).map((o) => [o.id, o]));
+      return (step.fills || []).map((f) => {
+        const c = Math.cos(f.angle || 0); const s = Math.sin(f.angle || 0);
+        const toPlan = (x, y) => [f.origin[0] + c * x - s * y, f.origin[1] + s * x + c * y];
+        const local = (p) => { const dx = p[0] - f.origin[0]; const dy = p[1] - f.origin[1]; return [c * dx + s * dy, -s * dx + c * dy]; };
+        // The opening's width and the panel's face (the far side of the lining) from the outline, when the file has one.
+        const ring = outlines.has(f.id) ? [].concat(...outlines.get(f.id).rings).map(local) : [];
+        const width = Number(f.width) > 0 ? Number(f.width) : ring.length ? Math.max(...ring.map((p) => p[0])) - Math.min(...ring.map((p) => p[0])) : 0;
+        const depth = ring.length ? Math.max(0, Math.max(...ring.map((p) => p[1]))) : 0;
+        const door = /door/i.test(String(f.type || ''));
+        const op = f.operation ? String(f.operation) : null;
+        const lines = [];
+        if (door && width > 0) {
+          for (const leaf of LEAVES[op || ''] || []) {
+            const len = width * leaf.share; const hx = leaf.hinge * width; const toward = leaf.hinge ? -1 : 1;
+            for (const side of leaf.sides) {
+              const y0 = side > 0 ? depth : 0;
+              lines.push([toPlan(hx, y0), toPlan(hx, y0 + side * len)]);
+              const arc = [];
+              for (let i = 0; i <= 16; i++) { const tt = (i / 16) * (Math.PI / 2); arc.push(toPlan(hx + toward * len * Math.sin(tt), y0 + side * len * Math.cos(tt))); }
+              lines.push(arc);
+            }
+          }
+          if (op && /SLIDING/.test(op)) lines.push([toPlan(0, depth + 0.05), toPlan(width, depth + 0.05)]);
+        }
+        const label = String(f.tag || f.name || '');
+        return { id: f.id, label, kind: door ? 'door' : 'window', operation: op, leaves: (LEAVES[op || ''] || []).length,
+          lines: lines.map((l) => l.map((p) => worldOf(frame, p))), at: worldOf(frame, toPlan(width / 2, -0.45)) };
+      });
+    }
+
     // ---- drawing on the sheet ------------------------------------------------------------------------------------------------
     function stroke(ctx, segs, toMm, width) {
       ctx.setLineDash([]); ctx.lineWidth = width; ctx.strokeStyle = '#000000'; ctx.lineCap = 'round';
@@ -147,12 +232,16 @@
      * The options of viz/plan-sheet.build for a storey's floor plan.
      * @param {{name: string, floor: number, box: number[], walls: number[], truncated?: boolean, rooms: Array<{name?: string, tris: number[], outline: number[]}>}} storey
      *   a storey of data/photo-plans.build
-     * @param {{facts: {model: string, file: string, sha256: string, date: string}, north?: any, sections?: Array<{id: string, axis: 'x'|'y', at: number}>, sheet?: number[]}} o
-     *   sections the sections to mark; sheet [n, of] the sheet's number in the set
+     * @param {{facts: {model: string, file: string, sha256: string, date: string}, north?: any, sections?: Array<{id: string, axis: 'x'|'y', at: number}>, sheet?: number[], step?: any}} o
+     *   sections the sections to mark; sheet [n, of] the sheet's number in the set; step the same storey of data/ifc-step's plan, for
+     *   the walls' lengths and the doors and windows
      */
     function planSheetOf(storey, o) {
       const ext = boxOfSegments(storey.walls) || storey.box;
       const scale = scaleFor(ext);
+      const walls = wallLinesOf(o.step);
+      const fills = fillsOf(o.step);
+      const middle = [(ext[0] + ext[2]) / 2, (ext[1] + ext[3]) / 2];
       const rooms = (storey.rooms || []).map((r) => ({ name: String(r.name || ''), area: Math.round(areaOf(r.tris) * 10) / 10, at: middleOf(r.tris), outline: r.outline }));
       const total = rooms.reduce((s, r) => s + r.area, 0);
       const sections = [{ heading: t('drawing.rooms'), lines: rooms.length
@@ -169,6 +258,18 @@
           draw: (ctx, toMm, h) => {
             for (const r of rooms) stroke(ctx, r.outline || [], toMm, LINE_ROOM);
             stroke(ctx, storey.walls, toMm, LINE_CUT);
+            for (const f of fills) for (const line of f.lines) stroke(ctx, line.slice(1).flatMap((p, i) => [line[i][0], line[i][1], p[0], p[1]]), toMm, LINE_ROOM);
+            // Each wall's length along its axis, on the side away from the building's middle (outside for the outer walls).
+            const mid = toMm(middle);
+            for (const w of walls) {
+              const a = toMm(w.a); const b = toMm(w.b);
+              const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+              const n = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
+              const away = ((a[0] + b[0]) / 2 - mid[0]) * n[0] + ((a[1] + b[1]) / 2 - mid[1]) * n[1];
+              measure(ctx, a, b, away >= 0 ? 4.5 : -4.5, mm(w.length), h);
+            }
+            ctx.fillStyle = '#000000'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = h.font(h.SIZE.small, true);
+            for (const f of fills) if (f.label) { const p = toMm(f.at); ctx.fillText(f.label, p[0], p[1]); }
             for (const s of o.sections || []) sectionMark(ctx, toMm, s, ext, h);
             measure(ctx, toMm([ext[0], ext[1]]), toMm([ext[2], ext[1]]), 8, mm(ext[2] - ext[0]), h);
             measure(ctx, toMm([ext[0], ext[3]]), toMm([ext[0], ext[1]]), 8, mm(ext[3] - ext[1]), h);
@@ -183,7 +284,8 @@
           },
         },
         // What the sheet shows, for the tests.
-        facts: { scale, rooms: rooms.map((r) => ({ name: r.name, area: r.area })), width: ext[2] - ext[0], depth: ext[3] - ext[1] },
+        facts: { scale, rooms: rooms.map((r) => ({ name: r.name, area: r.area })), width: ext[2] - ext[0], depth: ext[3] - ext[1],
+          walls: walls.map((w) => Math.round(w.length * 1000)), fills: fills.map((f) => ({ label: f.label, kind: f.kind, operation: f.operation, leaves: f.leaves })) },
       };
     }
     /**
@@ -292,6 +394,12 @@
       const toModel = plansMod.affineOf((p) => draw.toIfc(m.meshes.coordination, p));
       const plans = await plansMod.build({ storeys: m.storeys, meshes: m.meshes, rooms, north, toModel });
       const file = await model.original(ds.id);
+      // The file's own plan for the walls' axes and the doors and windows; the drawings stand without it.
+      const step = file ? await D.require('data/ifc-step').plan(file.bytes).catch((err) => { D.log('model-sheets', 'plan', err); return null; }) : null;
+      const stepOf = (st, i) => {
+        const list = (step && step.storeys) || [];
+        return list.find((x) => String(x.name).toLowerCase() === String(st.name).toLowerCase()) || (list.length === plans.storeys.length ? list[i] : null);
+      };
       const sha = file ? await D.require('platform/components').sha256Hex(file.bytes) : '';
       const facts = { model: String(ds.name || ''), file: file ? file.name : '', sha256: sha, date: new Date().toISOString().slice(0, 10) };
       // The sections through the middle of everything drawn on the plans.
@@ -316,7 +424,7 @@
       }
       const count = plans.storeys.length + sections.length + views.length;
       const sheets = [
-        ...plans.storeys.map((st, i) => planSheetOf(st, { facts, north, sections: cuts, sheet: [i + 1, count] })),
+        ...plans.storeys.map((st, i) => planSheetOf(st, { facts, north, sections: cuts, sheet: [i + 1, count], step: stepOf(st, i) })),
         ...sections.map((s, i) => sectionSheetOf(s, { facts, sheet: [plans.storeys.length + i + 1, count] })),
         ...views.map((v, i) => elevationSheetOf(v, { facts, sheet: [plans.storeys.length + sections.length + i + 1, count] })),
       ];
@@ -336,6 +444,6 @@
       return planSheet.toPdf({ pages: built.flatMap((b) => b.pages), width: built[0].width, height: built[0].height }, { title: `${t('drawing.title')} ${name}`.trim() });
     }
 
-    return { SCALES, MARGIN, areaOf, middleOf, scaleFor, planSheetOf, sectionSheetOf, elevationSheetOf, sheetsOf, pdfOf };
+    return { SCALES, MARGIN, areaOf, middleOf, scaleFor, wallLinesOf, fillsOf, planSheetOf, sectionSheetOf, elevationSheetOf, sheetsOf, pdfOf };
   });
 })();

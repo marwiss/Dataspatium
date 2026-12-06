@@ -46,6 +46,63 @@
     assert.equal(sheets.scaleFor([0, 0, 40, 25]), 200, 'a 40 m building at 1:200');
   });
 
+  const G = (n) => '0Sheet' + String(n).padStart(16, '0');
+  /**
+   * A storey in millimetres at (10, 20) m: a wall with an axis from (0, 0) to (8, 0), a wall of 0.2 × 6 m with only its body, a door
+   * at (1, −0.1) whose OperationType comes from its type (SINGLE_SWING_RIGHT), a double door with its own and a window, each with a
+   * body of 0.9 (1.6, 1.2) × 0.1 m from its placement.
+   */
+  const FILLS = ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');", "FILE_NAME('fills.ifc','2026-12-06T00:00:00',(''),(''),'','','');", "FILE_SCHEMA(('IFC4'));", 'ENDSEC;', 'DATA;',
+    "#1=IFCPROJECT('" + G(1) + "',$,'Fills',$,$,$,$,(#9),#2);", '#2=IFCUNITASSIGNMENT((#3));', '#3=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);',
+    "#9=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#10,$);", '#10=IFCAXIS2PLACEMENT3D(#11,$,$);', '#11=IFCCARTESIANPOINT((0.,0.,0.));', '#12=IFCDIRECTION((0.,0.,1.));',
+    "#20=IFCBUILDINGSTOREY('" + G(20) + "',$,'Plan 1',$,$,#21,$,$,.ELEMENT.,0.);", '#21=IFCLOCALPLACEMENT($,#22);', '#22=IFCAXIS2PLACEMENT3D(#23,$,$);', '#23=IFCCARTESIANPOINT((10000.,20000.,0.));',
+    "#30=IFCWALL('" + G(30) + "',$,'V1',$,$,#31,#34,$,.SOLIDWALL.);", '#31=IFCLOCALPLACEMENT(#21,#10);',
+    '#34=IFCPRODUCTDEFINITIONSHAPE($,$,(#35));', "#35=IFCSHAPEREPRESENTATION(#9,'Axis','Curve2D',(#36));", '#36=IFCPOLYLINE((#37,#38));', '#37=IFCCARTESIANPOINT((0.,0.));', '#38=IFCCARTESIANPOINT((8000.,0.));',
+    "#40=IFCWALL('" + G(40) + "',$,'V2',$,$,#41,#44,$,.SOLIDWALL.);", '#41=IFCLOCALPLACEMENT(#21,#42);', '#42=IFCAXIS2PLACEMENT3D(#43,$,$);', '#43=IFCCARTESIANPOINT((8000.,0.,0.));',
+    '#44=IFCPRODUCTDEFINITIONSHAPE($,$,(#45));', "#45=IFCSHAPEREPRESENTATION(#9,'Body','SweptSolid',(#46));", '#46=IFCEXTRUDEDAREASOLID(#47,#10,#12,2500.);',
+    '#47=IFCRECTANGLEPROFILEDEF(.AREA.,$,#48,200.,6000.);', '#48=IFCAXIS2PLACEMENT2D(#49,$);', '#49=IFCCARTESIANPOINT((0.,3000.));',
+    // The doors and the window: a body of the width × 0.1 m from the placement, so that the panel's face is at y = 0.1 m.
+    "#50=IFCDOOR('" + G(50) + "',$,'Dörr 1',$,$,#51,#54,'D1',2100.,900.,.DOOR.,$,$);", '#51=IFCLOCALPLACEMENT(#21,#52);', '#52=IFCAXIS2PLACEMENT3D(#53,$,$);', '#53=IFCCARTESIANPOINT((1000.,-100.,0.));',
+    '#54=IFCPRODUCTDEFINITIONSHAPE($,$,(#55));', "#55=IFCSHAPEREPRESENTATION(#9,'Body','SweptSolid',(#56));", '#56=IFCEXTRUDEDAREASOLID(#57,#10,#12,2100.);',
+    '#57=IFCRECTANGLEPROFILEDEF(.AREA.,$,#58,900.,100.);', '#58=IFCAXIS2PLACEMENT2D(#59,$);', '#59=IFCCARTESIANPOINT((450.,50.));',
+    "#60=IFCDOORTYPE('" + G(60) + "',$,'DT1',$,$,$,$,$,$,.DOOR.,.SINGLE_SWING_RIGHT.,.F.,$);", "#61=IFCRELDEFINESBYTYPE('" + G(61) + "',$,$,$,(#50),#60);",
+    "#70=IFCDOOR('" + G(70) + "',$,'Pardörr',$,$,#71,#74,'D2',2100.,1600.,.DOOR.,.DOUBLE_DOOR_SINGLE_SWING.,$);", '#71=IFCLOCALPLACEMENT(#21,#72);', '#72=IFCAXIS2PLACEMENT3D(#73,$,$);', '#73=IFCCARTESIANPOINT((4000.,-100.,0.));',
+    '#74=IFCPRODUCTDEFINITIONSHAPE($,$,(#75));', "#75=IFCSHAPEREPRESENTATION(#9,'Body','SweptSolid',(#76));", '#76=IFCEXTRUDEDAREASOLID(#77,#10,#12,2100.);',
+    '#77=IFCRECTANGLEPROFILEDEF(.AREA.,$,#78,1600.,100.);', '#78=IFCAXIS2PLACEMENT2D(#79,$);', '#79=IFCCARTESIANPOINT((800.,50.));',
+    "#80=IFCWINDOW('" + G(80) + "',$,'Fönster',$,$,#81,#84,'F1',1200.,1200.,.WINDOW.,.SINGLE_PANEL.,$);", '#81=IFCLOCALPLACEMENT(#21,#82);', '#82=IFCAXIS2PLACEMENT3D(#83,$,$);', '#83=IFCCARTESIANPOINT((6000.,-100.,900.));',
+    '#84=IFCPRODUCTDEFINITIONSHAPE($,$,(#85));', "#85=IFCSHAPEREPRESENTATION(#9,'Body','SweptSolid',(#86));", '#86=IFCEXTRUDEDAREASOLID(#87,#10,#12,1200.);',
+    '#87=IFCRECTANGLEPROFILEDEF(.AREA.,$,#88,1200.,100.);', '#88=IFCAXIS2PLACEMENT2D(#89,$);', '#89=IFCCARTESIANPOINT((600.,50.));',
+    "#90=IFCRELCONTAINEDINSPATIALSTRUCTURE('" + G(90) + "',$,$,$,(#30,#40,#50,#70,#80),#20);",
+    'ENDSEC;', 'END-ISO-10303-21;'].join('\n');
+
+  test('model sheets: a floor plan measures every wall along its axis, draws the doors\' leaves after their OperationType and tags the doors and windows', async (assert) => {
+    const sheets = await D.ensure(['kontrollera'], () => D.require('viz/model-sheets'));
+    const planSheet = D.require('viz/plan-sheet');
+    const plan = await D.require('data/ifc-step').plan(new TextEncoder().encode(FILLS));
+    const step = plan.storeys[0];
+    assert.deepEqual(step.fills.map((f) => [f.tag, f.type, f.width, f.operation, f.origin, f.angle]),
+      [['D1', 'IfcDoor', 0.9, 'SINGLE_SWING_RIGHT', [1, -0.1], 0], ['D2', 'IfcDoor', 1.6, 'DOUBLE_DOOR_SINGLE_SWING', [4, -0.1], 0], ['F1', 'IfcWindow', 1.2, null, [6, -0.1], 0]],
+      'the doors and the window in the storey\'s plane, a door\'s OperationType its own or its type\'s');
+    const walls = sheets.wallLinesOf(step);
+    assert.deepEqual(walls.map((w) => [w.a.map((v) => Math.round(v * 1000) / 1000), w.b.map((v) => Math.round(v * 1000) / 1000), Math.round(w.length * 1000)]),
+      [[[10, 20], [18, 20], 8000], [[18, 26], [18, 20], 6000]], 'along the axis, and along the middle of a body without one, in the model\'s coordinates');
+    const fills = sheets.fillsOf(step);
+    const one = fills[0];
+    // A right-hand door: hinged at x = 0.9 m of its frame, the leaf open square to the opening from the panel's face (y = 0.1 m).
+    const round = (p) => p.map((v) => Math.round(v * 1000) / 1000);
+    assert.deepEqual(one.lines[0].map(round), [[11.9, 20], [11.9, 20.9]], 'the leaf from the hinge, open toward +y');
+    assert.deepEqual([round(one.lines[1][0]), round(one.lines[1][16])], [[11.9, 20.9], [11, 20]], 'the swing back to where it closes');
+    assert.deepEqual(fills.map((f) => [f.label, f.leaves, f.lines.length]), [['D1', 1, 2], ['D2', 2, 4], ['F1', 0, 0]], 'two leaves for a double door, none for a window');
+    const storey = { name: 'Plan 1', floor: 0, box: [10, 19, 18, 26], walls: [10, 19.9, 18, 19.9, 18, 19.9, 18, 26, 18, 26, 10, 26, 10, 26, 10, 19.9], rooms: [] };
+    const o = sheets.planSheetOf(storey, { facts, step, sheet: [1, 1] });
+    assert.deepEqual(o.facts.walls, [8000, 6000]);
+    assert.deepEqual(o.facts.fills.map((f) => [f.label, f.kind, f.operation]), [['D1', 'door', 'SINGLE_SWING_RIGHT'], ['D2', 'door', 'DOUBLE_DOOR_SINGLE_SWING'], ['F1', 'window', null]]);
+    const flat = planSheet.build(o).pages[0].replace(/[\s  ]|&#160;|&#8239;|&#x202f;|&#xa0;|&nbsp;/gi, '');
+    for (const text of ['D1', 'D2', 'F1', '6000']) assert.ok(flat.includes(text), 'the sheet says ' + text);
+    // Without the file's plan the sheet is drawn as before.
+    assert.deepEqual(sheets.planSheetOf(storey, { facts }).facts.walls, []);
+  });
+
   test('model sheets: a section shows its cut and the storeys\' levels, without a north arrow', async (assert) => {
     const sheets = D.require('viz/model-sheets');
     const planSheet = D.require('viz/plan-sheet');
