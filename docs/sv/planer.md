@@ -369,6 +369,10 @@ Det är underlag för frågan om byggnaden bildar en ny sammanhållen bebyggelse
 menar bebyggelse på tomter som gränsar till varandra eller bara skiljs åt av en väg, gata eller parkmark (1 kap. 4 §), och det är
 nämnden som avgör.
 
+När något inte går igenom eller är okänt sparar **Spara fynden som ärenden** en BCF-fil med ett ärende för varje sådant fynd:
+rubriken, bestämmelsens text, det som antagits, planens namn och modellens fil i ärendets huvud, märkt *Planprövning*. Inget
+skickas; öppna filen i Ärenden eller där projektets ärenden finns.
+
 #### Platsens prövningsgrund
 
 Överst i kortet står platsens **prövningsgrund**, alltså vad som gäller på platsen och därmed vad byggnaden kan prövas mot. Den

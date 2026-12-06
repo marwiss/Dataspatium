@@ -378,6 +378,10 @@ the new one is to stand. It is the basis for the question whether the building f
 detailed plan (4 kap. 2 § PBL). The law means buildings on plots that border on each other or are parted only by a road, a street
 or a park (1 kap. 4 §), and the board decides.
 
+When something does not pass or is unknown, **Save the findings as issues** saves a BCF file with an issue for each such finding:
+the heading, the text of the provision, what was assumed, the name of the plan and the model file in the header of the issue,
+labelled *Plan check*. Nothing is sent; open the file in Issues or wherever the issues of the project are.
+
 #### The planning basis of the place
 
 At the top of the card stands the place's **planning basis**: what applies at the place, and so what the building can be checked

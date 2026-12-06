@@ -976,6 +976,35 @@
       assert.ok(root.querySelector('[data-plancheck-conditions-none]'), 'no layers of the site\'s conditions in the workspace, said so (P3)');
       /** @type {any} */ (root.querySelector('[data-plancheck-3d] button')).click();
       await waitFor(() => root.querySelector('.dm-plan-3d[data-plan-3d-building="ok"]'), 30000, 'the building in 3D');
+      // The findings that did not pass as issues (P3): against a plan with nockhöjd 4 m, a BCF file with a topic per such finding.
+      const lowRows = ROWS().map((o) => (o.objektid === 'h' ? Object.assign(o, { formulering: 'Högsta nockhöjd är 4 meter', varde: '4' }) : o))
+        .map((o) => plan.DP_COLUMNS.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : null) : o[c.name])));
+      const low = await dsFiles.createDataset({ name: 'Låg plan', kind: 'plan', columns: plan.DP_COLUMNS, rows: lowRows, meta: { plan: { slag: 'detaljplan', namn: 'Låg plan', crs: 'EPSG:3006' } } });
+      made.push(low.id);
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === low.id), 5000, 'the low plan in the store');
+      shell.store.set({ selectedId: meta.id });
+      shell.activate('kontrollera');
+      await waitFor(() => root.querySelector(`[data-card="plan-check"] [data-plancheck-plan] option[value="${low.id}"]`), 20000, 'the low plan offered');
+      const sel3 = /** @type {any} */ (root.querySelector('[data-plancheck-plan]'));
+      sel3.value = low.id; sel3.dispatchEvent(new Event('change'));
+      /** @type {any} */ (root.querySelector('[data-plancheck-run] button')).click();
+      const save = await waitFor(() => root.querySelector('[data-plancheck-issues] button'), 60000, 'Spara fynden som ärenden');
+      const notPassed = Array.from(root.querySelectorAll('[data-plancheck-finding]')).filter((li) => li.getAttribute('data-plancheck-status') !== 'ok');
+      assert.ok(notPassed.some((li) => li.getAttribute('data-plancheck-finding') === 'height'), 'too high for 4 m');
+      const files = shell.ctx.services.files;
+      const realDownload = files.download;
+      const saved = [];
+      files.download = (blob, name) => { saved.push({ blob, name }); };
+      try {
+        /** @type {any} */ (save).click();
+        await waitFor(() => saved.length && root.querySelector('[data-plancheck-issues-saved]'), 20000, 'the file saved');
+      } finally { files.download = realDownload; }
+      assert.ok(/\.bcfzip$/.test(saved[0].name), 'a BCF file: ' + saved[0].name);
+      const bcf = await D.require('data/bcf-xml').read(new Uint8Array(await saved[0].blob.arrayBuffer()));
+      const i18n = D.require('ui/i18n');
+      assert.equal(bcf.topics.length, notPassed.length, 'a topic per finding that did not pass');
+      assert.ok(bcf.topics.every((tp) => tp.labels.includes(i18n.t('plancheck.issue.label'))), 'labelled as from the plan check');
+      assert.ok(bcf.topics.some((tp) => /4 meter/.test(tp.description) && tp.description.includes('Låg plan')), 'with the provision and the plan: ' + bcf.topics.map((tp) => tp.description).join(' | '));
       return 'ok';
     } finally {
       root.remove();

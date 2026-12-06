@@ -109,7 +109,7 @@
     function card(ctx, ds) {
       const { ui, store, shell } = ctx;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'plan-check' });
-      const st = { busy: false, error: '', result: /** @type {any} */ (null), planId: '', chosen: false };
+      const st = { busy: false, error: '', saved: '', result: /** @type {any} */ (null), planId: '', chosen: false };
       const plans = () => plansIn(store.get().datasets || []);
       // The place's basis; a detailed plan or area regulations that hold the place are chosen until the person chooses.
       const basis = basisView.create({ modelId: ds.id, datasets: () => store.get().datasets || [], onFetch: () => shell.activate('inhamta'),
@@ -121,7 +121,7 @@
       originOf(ds.id).then((at) => basis.update(at, 'origin')).catch((err) => { D.log('plan-check', err); basis.update(null); });
       async function go() {
         if (st.busy) return;
-        st.busy = true; st.error = ''; st.result = null; drawCard();
+        st.busy = true; st.error = ''; st.saved = ''; st.result = null; drawCard();
         try {
           st.result = await run(ds.id, st.planId, store.get().datasets || []);
           const middle = middleOf(st.result.building);
@@ -136,7 +136,8 @@
       const KIND = { ok: 'ok', fail: 'error', unknown: 'warn' };
       const storeyName = (name) => name || t('plancheck.storey.none');
       /** A finding: its status, what was checked, the provision's text and the numbers, and the way to its area. */
-      function finding(f) {
+      /** A finding's heading, its words and the storeys and parts it names, for the list and for an issue. @param {any} f */
+      function wordsOf(f) {
         const v = { value: num(f.value), limit: num(f.limit) };
         // How the height was measured: the ridge to the roof's top, or the building's top standing for it, and what the top means
         // for a total height, a byggnadshöjd and a height of no named kind.
@@ -169,12 +170,43 @@
           f.by.kinds.length ? t('plancheck.by.kinds', { list: f.by.kinds.slice(0, 8).map((s) => `${s.name || t('plancheck.kind.none')} ${num(s.m2, 0)} m²`).join(', ') }) : '',
         ].filter(Boolean) : [];
         if (f.storeys && f.storeys.length) parts.push(t('plancheck.by.over', { list: f.storeys.map((s) => `${storeyName(s.name)} ${num(s.value)} m`).join(', ') }));
+        return { title, said: words[f.check] ? words[f.check]() : '', parts };
+      }
+      function finding(f) {
+        const { title, said, parts } = wordsOf(f);
         return h('li', { class: 'dm-stack-xs', 'data-plancheck-finding': f.check, 'data-plancheck-status': f.status },
           h('div', { class: 'dm-row-wrap' }, h('dm-badge', { kind: KIND[f.status] || null, text: t('plancheck.status.' + f.status) }), h('strong', { text: title })),
           f.text ? h('p', { class: 'dm-small', text: f.text }) : null,
-          h('p', { class: 'dm-help dm-small', text: words[f.check] ? words[f.check]() : '' }),
+          h('p', { class: 'dm-help dm-small', text: said }),
           parts.length ? h('p', { class: 'dm-help dm-small', 'data-plancheck-by': '', text: parts.join(' ') }) : null,
           f.rows && f.rows.length ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('plancheck.show'), icon: 'map', size: 'sm', title: t('plancheck.show.hint'), 'data-plancheck-show': String(f.rows[0].objektid || ''), onClick: () => showInPlan(f.rows[0]) })) : null);
+      }
+      /**
+       * The findings that did not pass as issues (P3): a BCF file with a topic per finding, its words and the plan's provision, and
+       * the model's file in its header, saved to the computer. Nothing is sent; the person opens it where the project's issues are.
+       */
+      async function saveIssues() {
+        const r = st.result;
+        const todo = r ? r.findings.filter((f) => f.status !== 'ok') : [];
+        if (!todo.length) return;
+        try {
+          const bcfXml = await D.ensure(['issues'], () => D.require('data/bcf-xml'));
+          const meta = await D.require('data/datasets').get(ds.id);
+          const planName = (plans().find((p) => p.id === st.planId) || {}).name || '';
+          const author = bcfXml.authorOf(null, await D.require('data/comments').author());
+          const now = new Date().toISOString();
+          const header = bcfXml.headerOf(meta);
+          const items = todo.map((f) => {
+            const w = wordsOf(f);
+            const description = [f.text || '', w.said, w.parts.join(' '), t('plancheck.issue.source', { plan: planName, status: t('plancheck.status.' + f.status) })].filter(Boolean).join('\n\n');
+            return { topic: { guid: bcfXml.newGuid(), title: `${w.title}: ${t('plancheck.status.' + f.status)}`.slice(0, 255), description, topic_type: bcfXml.DEFAULT_TYPE, topic_status: bcfXml.DEFAULT_STATUS, labels: [t('plancheck.issue.label')], creation_date: now, creation_author: author }, comments: [], header, viewpoints: [] };
+          });
+          const blob = await bcfXml.write(items, { author, projectName: String((meta && meta.name) || ds.name || '') });
+          const files = ctx.services.files;
+          files.download(blob, files.safeName(`${t('plancheck.issue.file')} ${(meta && meta.name) || ''}`.trim(), 'bcfzip'));
+          st.saved = t('plancheck.issue.saved', { n: todo.length });
+        } catch (err) { st.error = String((err && err.message) || err); }
+        drawCard();
       }
       function drawCard() {
         const list = plans();
@@ -220,6 +252,9 @@
             warning ? warning.cloneNode(true) : null,
             kv,
             r.planless ? null : r.findings.length ? h('ul', { class: 'dm-stack-sm dm-plancheck-findings' }, r.findings.map(finding)) : h('p', { class: 'dm-help dm-small', text: t('plancheck.nothing') }),
+            !r.planless && r.findings.some((f) => f.status !== 'ok') ? h('div', { class: 'dm-row-wrap' },
+              ui.button({ label: t('plancheck.issue.save'), icon: 'message-square', size: 'sm', variant: 'ghost', title: t('plancheck.issue.save.hint'), 'data-plancheck-issues': '', onClick: saveIssues }),
+              st.saved ? h('span', { class: 'dm-help dm-small', 'data-plancheck-issues-saved': '', text: st.saved }) : null) : null,
             r.ground.from === 'model' && !r.planless ? h('p', { class: 'dm-help dm-xs', 'data-plancheck-assumption': '', text: t('plancheck.assume.ground') }) : null,
             h('p', { class: 'dm-help dm-xs', 'data-plancheck-bya': '', text: t('plancheck.assume.bya') }),
             // The site's conditions from the workspace's map layers: facts with their source, never a decision (P3).
