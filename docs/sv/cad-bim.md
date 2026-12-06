@@ -683,6 +683,27 @@ Ritningarna görs av appen själv ur modellens geometri, eftersom IfcOpenShells 
 webbläsaren. De visar snittet, inte det som syns bortom det: fasader, mått på varje vägg, dörrsymboler och beteckningar finns inte
 ännu. Rummens areor är golvytorna i modellen sedda uppifrån, inte mätta enligt SS 21054. Inget skickas.
 
+### Kontrollplanen i modellen
+
+Kontrollplanen bor i appen som ärenden (BCF) och skrivs aldrig dubbelt i modellen. Formatet **Kontrollplanen i modellen (IFC)** i
+Exportera ger i stället en kopia av modellens IFC-fil med planen på IFC:s egna platser:
+
+| I kontrollplanen | I IFC |
+|---|---|
+| Planen | IfcWorkPlan med en IfcWorkSchedule, båda planerade (PLANNED), deklarerade i IfcProject |
+| En kontrollpunkt | IfcTask: INSPECTION, eller TESTING när den görs med provning eller provtryckning; titeln som Name, kravet som Description, kravets paragraftext som LongDescription, status, metod, punktens nummer och sista dag (ScheduleFinish) |
+| Ett arbetsplatsbesök och en anmälan | En IfcTask som är en milstolpe; besöket är ATTENDANCE |
+| En avvikelse | En egen IfcTask |
+| Skedet | En sammanfattande IfcTask per skede som punkterna ligger i (IfcRelNests) |
+| Byggdelarna | Tilldelade punktens IfcTask (IfcRelAssignsToProcess), funna i filen genom sina GlobalId |
+| Ett verifikat | IfcApproval kopplad till punkten: resultatet, dagen, värdet med enhet och metoden |
+
+IFC4 saknar INSPECTION och TESTING; där blir punkten USERDEFINED med ordet i ObjectType. En modell i IFC2X3 kan inte få planen.
+Strukna punkter tas inte med. Samma kontrollplan ger samma GlobalId i varje export: en kontrollpunkts IfcTask har punktens
+BCF-guid som GlobalId, så att två exporter kan jämföras och ärendet och uppgiften känns igen som samma. En fil som redan har
+kontrollplanen i sig vägras, så att inget GlobalId finns två gånger. Vem som gör en kontroll eller har verifierat den, och fria anteckningar, skrivs inte i filen, så att
+inga namn på personer följer med. Datamängden ändras inte, och inget skickas.
+
 ## Begränsningar
 
 - Tabellerna går inte att redigera direkt. Modellen ändras med receptstegen för IfcOpenShell, med *Ändra med AI*, som skriver en

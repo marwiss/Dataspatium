@@ -705,6 +705,27 @@ The app draws them itself from the model's geometry, since IfcOpenShell's drawin
 They show the cut, not what is seen beyond it: elevations, a measure on every wall, door symbols and annotations are not there yet.
 The rooms' areas are their floor areas in the model seen from above, not measured after SS 21054. Nothing is sent.
 
+### The control plan in the model
+
+The control plan lives in the app as issues (BCF) and is never kept twice in the model. The format **The control plan in the model
+(IFC)** in Exportera instead gives a copy of the model's IFC file with the plan in IFC's own places:
+
+| In the control plan | In IFC |
+|---|---|
+| The plan | IfcWorkPlan with an IfcWorkSchedule, both PLANNED, declared in the IfcProject |
+| A control point | IfcTask: INSPECTION, or TESTING when it is checked by test or pressure test; the title as Name, the requirement as Description, the requirement's section text as LongDescription, status, method, the point's number and its due date (ScheduleFinish) |
+| A site visit and a notice | An IfcTask that is a milestone; the visit is ATTENDANCE |
+| A deviation | An IfcTask of its own |
+| The stage | A summary IfcTask per stage that holds its points (IfcRelNests) |
+| The elements | Assigned to the point's IfcTask (IfcRelAssignsToProcess), found in the file by their GlobalIds |
+| A verification | IfcApproval associated with the point: the result, the date, the value with its unit and the method |
+
+IFC4 has no INSPECTION and TESTING; there the point is USERDEFINED with the word in ObjectType. A model in IFC2X3 cannot take the
+plan. Cancelled points are left out. The same control plan gives the same GlobalIds in every export: a control point's IfcTask has the
+point's BCF guid as its GlobalId, so that two exports can be compared and the issue and the task are known as the same. A file that
+already holds the control plan is refused, so that no GlobalId is there twice. Who does a check or has verified it, and free notes, are not written into the file, so that no
+names of people go with it. The dataset is not changed, and nothing is sent.
+
 ## Limitations
 
 - The tables cannot be edited directly. The model is changed with the IfcOpenShell recipe steps, with *Change with AI*, which

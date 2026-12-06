@@ -490,6 +490,7 @@
     // a model's glTF and PDF, the quality report); io/export stays at start and awaits the group for them.
     { name: 'export', needs: ['draw', 'docgen', 'cards'], scripts: [
       'src/docgen/quality.js',
+      'src/io/exporters/control-plan-ifc.js',
       'src/io/export-kinds.js',
       'src/io/exporters/plan-delivery.js',
       'src/io/exporters/detaljplan.js',

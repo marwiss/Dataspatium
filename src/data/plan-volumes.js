@@ -14,41 +14,12 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/plan-volumes', ['data/plan-meter', 'data/plan-check', 'viz/plan-3d', 'data/model'], (planMeter, planCheck, plan3d, model) => {
-    /** IFC's alphabet for a GlobalId: 128 bits in 22 characters, the first carrying two of them. */
-    const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
-    /** A new GlobalId from 128 random bits. */
-    function newGlobalId() {
-      const b = new Uint8Array(16);
-      crypto.getRandomValues(b);
-      let n = 0n;
-      for (const x of b) n = (n << 8n) | BigInt(x);
-      let s = '';
-      for (let i = 0; i < 22; i++) { s = B64[Number(n & 63n)] + s; n >>= 6n; }
-      return s;
-    }
+  D.define('data/plan-volumes', ['data/plan-meter', 'data/plan-check', 'viz/plan-3d', 'data/model', 'data/ifc-step'], (planMeter, planCheck, plan3d, model, ifcStep) => {
+    /** A new GlobalId, and a STEP string (data/ifc-step, shared with the other writers). */
+    const newGlobalId = ifcStep.newGlobalId;
+    const str = (v) => ifcStep.stepString(v);
     /** A STEP real: always with its decimal point, never in exponent form. @param {number} v */
     const real = (v) => { const t = (Math.round(v * 1e4) / 1e4).toFixed(4).replace(/0+$/, ''); return t === '-0.' ? '0.' : t; };
-    /**
-     * A STEP string: quotes doubled, a backslash doubled, and every character beyond printable ASCII written as \X2\…\X0\ (UTF-16).
-     * @param {any} v
-     */
-    function str(v) {
-      let out = '';
-      for (const ch of String(v === null || v === undefined ? '' : v).slice(0, 2000)) {
-        const c = ch.codePointAt(0) || 0;
-        if (c === 39) out += "''";
-        else if (c === 92) out += '\\\\';
-        else if (c >= 32 && c <= 126) out += ch;
-        else if (c < 32) out += ' ';
-        else {
-          let hex = '';
-          for (let i = 0; i < ch.length; i++) hex += ch.charCodeAt(i).toString(16).toUpperCase().padStart(4, '0');
-          out += '\\X2\\' + hex + '\\X0\\';
-        }
-      }
-      return `'${out}'`;
-    }
 
     /**
      * The plan's volumes: per area with a highest height above the ground, its polygons in SWEREF 99 TM and the height; the

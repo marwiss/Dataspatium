@@ -308,7 +308,7 @@
   test('model: export gives the original file and the long tables, and the chart kind draws and exports', async (assert) => {
     const meta = await imports.run(fixtures.ifcFile(), { format: 'model' }, null, 'Exporthus');
     created.push(meta.id);
-    assert.deepEqual(exporter.formatsFor(meta).filter((f) => f.kind === 'model').map((f) => f.id), ['model-original', 'model-properties', 'model-quantities', 'model-quantities-xlsx', 'model-glb', 'model-drawings']);
+    assert.deepEqual(exporter.formatsFor(meta).filter((f) => f.kind === 'model').map((f) => f.id), ['model-original', 'model-properties', 'model-quantities', 'model-quantities-xlsx', 'model-glb', 'model-drawings', 'model-control-plan']);
     assert.ok(exporter.formatsFor({ kind: 'table' }).every((f) => f.kind !== 'model'), 'tables do not get them');
     const original = await exporter.exportDataset(meta.id, 'model-original');
     assert.equal(original.filename, 'testhus.ifc');

@@ -918,6 +918,75 @@
     return 'ok';
   }, 30000);
 
+  test('control plan (T5): the plan written into a copy of the model as IfcWorkPlan, IfcWorkSchedule, IfcTask and IfcApproval, the elements assigned, no names of people', async (assert) => {
+    const plan = D.require('data/control-plan');
+    const exp = D.require('io/export');
+    const m = await D.require('io/import').run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Kontrollplan i IFC');
+    created.push(m.id);
+    const cols = await datasets.columns(m.id);
+    const g = cols.findIndex((c) => c.name === 'guid'); const typ = cols.findIndex((c) => c.name === 'typ');
+    const wall = (await datasets.query(m.id, {})).filter((r) => /wall/i.test(String(r[typ])))[0][g];
+    const meta = await datasets.get(m.id);
+    assert.ok(exp.formatsFor(meta).some((f) => f.id === 'model-control-plan' && f.ext === 'ifc'), 'offered for an IFC model');
+    const none = await exp.exportDataset(m.id, 'model-control-plan').catch((e) => e);
+    assert.equal(none.message, t('controlplan.ifc.err.none'), 'nothing to write without a plan');
+    const a = await plan.add(m.id, { title: 'Täthetsprovning', requirement: 'BBR 9:4 – lufttäthet', method: 'pressure', who: 'ka@example.se', stage: 'Före inklädnad', due: '2026-12-15', elements: [String(wall)] });
+    await plan.add(m.id, { title: 'Platsbesök', kind: 'visit', due: '2027-01-10' });
+    const gone = await plan.add(m.id, { title: 'Struken punkt' });
+    await plan.setStatus(m.id, gone.guid, 'void');
+    await plan.addVerification(m.id, a.guid, { result: 'pass', value: '0,4', unit: 'l/s m²', method: 'pressure', note: 'Kim var där', who: 'Kim Karlsson', date: '2026-12-14' });
+    const out = await exp.exportDataset(m.id, 'model-control-plan');
+    assert.ok(/\.ifc$/.test(out.filename), out.filename);
+    const text = new TextDecoder('latin1').decode(new Uint8Array(await out.blob.arrayBuffer()));
+    const original = new TextDecoder('latin1').decode((await D.require('data/model').original(m.id)).bytes);
+    assert.ok(text.startsWith(original.slice(0, original.lastIndexOf('ENDSEC;'))), 'the file as it was, with the plan after it');
+    const added = text.slice(original.lastIndexOf('ENDSEC;'));
+    const count = (re) => (added.match(re) || []).length;
+    assert.equal(count(/=IFCWORKPLAN\(/g), 1); assert.equal(count(/=IFCWORKSCHEDULE\(/g), 1);
+    assert.ok(/=IFCWORKPLAN\([^;]*,\.PLANNED\.\);/.test(added) && /'2026-12-15T00:00:00','2027-01-10T00:00:00',\.PLANNED\.\);/.test(added), 'planned, from the first date to the last');
+    assert.equal(count(/=IFCTASK\(/g), 3, 'two rows and the stage, not the cancelled row');
+    assert.ok(/=IFCTASK\([^;]*'TESTING','1',[^;]*\.F\.,\$,#\d+,\.USERDEFINED\.\);/.test(added), 'a pressure test in IFC4: USERDEFINED with its word');
+    assert.ok(/=IFCTASK\([^;]*'2',\$,[^;]*\.T\.,\$,#\d+,\.ATTENDANCE\.\);/.test(added), 'a site visit is a milestone');
+    assert.ok(added.includes(`\\X2\\00E4\\X0\\`) && !/[^\x00-\x7f]/.test(added), 'written in STEP\'s own escapes');
+    assert.ok(/=IFCTASKTIME\(\$,\$,\$,\$,\$,\$,'2026-12-15T00:00:00'(,\$){13}\);/.test(added), 'the due date as ScheduleFinish');
+    const ids = new Map(Array.from(original.matchAll(/#(\d+)=IFC[A-Z]+\('([^']{22})'/g), (x) => [x[2], x[1]]));
+    assert.ok(new RegExp(`=IFCRELASSIGNSTOPROCESS\\([^;]*\\(#${ids.get(String(wall))}\\),\\$,#\\d+,\\$\\);`).test(added), 'the wall is assigned to its task');
+    const project = (/#(\d+)=IFCPROJECT\(/.exec(original) || [])[1];
+    assert.ok(new RegExp(`=IFCRELDECLARES\\([^;]*,#${project},\\(#\\d+\\)\\);`).test(added), 'declared to the project');
+    assert.equal(count(/=IFCRELNESTS\(/g), 1); assert.equal(count(/=IFCRELASSIGNSTOCONTROL\(/g), 1); assert.equal(count(/=IFCRELAGGREGATES\(/g), 1);
+    assert.equal(count(/=IFCAPPROVAL\(/g), 1); assert.equal(count(/=IFCRELASSOCIATESAPPROVAL\(/g), 1);
+    assert.ok(/=IFCAPPROVAL\('[^']+','[^']+','0,4 l\/s m\\X2\\00B2\\X0\\ [^']*','2026-12-14T00:00:00',/.test(added), 'the value, unit and date of the verification');
+    assert.ok(!/ka@example|Kim/.test(added), 'no names of people, no free notes');
+    const maxBefore = Math.max(...Array.from(original.matchAll(/^#(\d+)=/gm), (x) => Number(x[1])));
+    const newIds = Array.from(added.matchAll(/^#(\d+)=/gm), (x) => Number(x[1]));
+    assert.ok(newIds.every((n) => n > maxBefore) && new Set(newIds).size === newIds.length, 'new STEP ids after the highest');
+    const step = D.require('data/ifc-step');
+    const back = await step.summary(new Uint8Array(await out.blob.arrayBuffer()));
+    assert.ok(back.types.some((x) => /task/i.test(x.name)), 'the copy reads as IFC');
+    // The same plan gives the same GlobalIds again (F526 a): the task's is its point's BCF guid, IFC's way of writing a UUID.
+    const again = new TextDecoder('latin1').decode(new Uint8Array(await (await exp.exportDataset(m.id, 'model-control-plan')).blob.arrayBuffer()));
+    const gids = (x) => Array.from(x.slice(original.lastIndexOf('ENDSEC;')).matchAll(/=IFC[A-Z]+\('([^']{22})'/g), (y) => y[1]).sort();
+    assert.deepEqual(gids(again), gids(text), 'the same GlobalIds in both exports');
+    assert.ok(gids(text).includes(step.globalIdOf(a.guid)) && new Set(gids(text)).size === gids(text).length, 'the task named by its point, no GlobalId twice');
+    assert.equal(step.globalIdOf('00000000-0000-0000-0000-000000000000'), '0000000000000000000000');
+    assert.equal(step.globalIdOf('ffffffff-ffff-ffff-ffff-ffffffffffff'), '3$$$$$$$$$$$$$$$$$$$$$');
+    // A file that already holds the plan is refused, so that no GlobalId is there twice.
+    const realOriginal = D.require('data/model').original;
+    D.require('data/model').original = async () => ({ name: 'x.ifc', bytes: new Uint8Array(await out.blob.arrayBuffer()) });
+    try {
+      const twice = await exp.exportDataset(m.id, 'model-control-plan').catch((e) => e);
+      assert.equal(twice.message, t('controlplan.ifc.err.again'));
+    } finally { D.require('data/model').original = realOriginal; }
+    // IFC 4.3 has the words of its own; IFC2X3 is refused.
+    const cp = D.require('io/exporters/control-plan-ifc');
+    const bytes = new TextEncoder().encode("ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('IFC4X3_ADD2'));\nENDSEC;\nDATA;\n#1=IFCPROJECT('0000000000000000000001',$,$,$,$,$,$,$,$);\nENDSEC;\nEND-ISO-10303-21;\n");
+    const x3 = new TextDecoder().decode(cp.build(bytes, { schema: 'IFC4X3_ADD2', maxId: 1, project: 1, found: {} }, [{ title: 'A', kind: 'point', method: 'visual', status: 'open', verifications: [] }, { title: 'B', kind: 'point', method: 'test', status: 'done', verifications: [] }]).bytes);
+    assert.ok(/\.INSPECTION\.\);/.test(x3) && /\.TESTING\.\);/.test(x3) && /#2=IFCWORKPLAN/.test(x3), 'INSPECTION and TESTING in IFC 4.3, after #1');
+    const old = (() => { try { cp.build(bytes, { schema: 'IFC2X3', maxId: 1, project: 1, found: {} }, []); return null; } catch (e) { return e; } })();
+    assert.equal(old && old.message, t('controlplan.ifc.err.schema', { schema: 'IFC2X3' }));
+    return 'ok';
+  }, 60000);
+
   test('control plan: cleanup', async () => {
     if (connector) { const opencde = D.require('api/families/opencde'); await opencde.logout(connector).catch(() => {}); await D.require('api/connectors').remove(connector.id); }
     for (const id of created) await datasets.remove(id).catch(() => {});

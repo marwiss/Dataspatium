@@ -1389,6 +1389,25 @@
       return { types: out, shape: { schema: schema.toUpperCase(), maxId: f.indexOf.length - 1, metres: metres, context: body !== null ? body : context } };
     }
 
+    /**
+     * What a writer needs to add entities to a file: its schema, the highest STEP id it has had (its guards' too), the IfcProject's
+     * STEP id and the STEP ids of the given GlobalIds (only the entities whose first attribute is one of them; the rest unparsed).
+     */
+    function anchorsOf(f, guids) {
+      var wanted = {}; (guids || []).forEach(function (g) { if (typeof g === 'string' && g.length === 22) wanted[g] = true; });
+      var found = {}; var project = null; var projectType = -1;
+      f.typeNames.forEach(function (n, i) { if (n === 'IFCPROJECT') projectType = i; });
+      for (var k = 0; k < f.count; k++) {
+        if (f.types[k] === projectType && project === null) project = f.ids[k];
+        var at = f.starts[k];
+        if (f.b[at + 1] !== 39 || f.b[at + 24] !== 39) continue;
+        var g = String.fromCharCode.apply(null, f.b.subarray(at + 2, at + 24));
+        if (wanted[g] && found[g] === undefined) found[g] = f.ids[k];
+      }
+      var schema = (/FILE_SCHEMA\s*\(\s*\(\s*'([^']*)'/.exec(f.header || '') || [])[1] || '';
+      return { schema: schema.toUpperCase(), maxId: Math.max(f.indexOf.length - 1, guardsOf(f).high), project: project, found: found };
+    }
+
     var parts = null;
     self.onmessage = function (ev) {
       var msg = ev.data || {};
@@ -1407,6 +1426,8 @@
           self.postMessage({ id: msg.id, ok: true, result: { bytes: guarded ? guarded.buffer : null } }, guarded ? [guarded.buffer] : []);
         } else if (msg.type === 'types') {
           self.postMessage({ id: msg.id, ok: true, result: typesOf(scan(new Uint8Array(msg.bytes), report)) });
+        } else if (msg.type === 'anchors') {
+          self.postMessage({ id: msg.id, ok: true, result: anchorsOf(scan(new Uint8Array(msg.bytes), report), msg.guids) });
         } else if (msg.type === 'classes') {
           self.postMessage({ id: msg.id, ok: true, result: classesOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'personal') {
@@ -1559,6 +1580,72 @@
       const copy = bytes.slice().buffer;
       return call({ type: 'types', bytes: copy }, options.onProgress, [copy]);
     }
-    return { summary, tables, climate, plan, personal, classes, types, withGuard, idCheck, stop };
+    /**
+     * What a writer needs to add entities to an IFC file (anchorsOf in the worker): {schema, maxId, project, found: {GlobalId: STEP
+     * id}} for the given GlobalIds. The worker stays. @param {Uint8Array} bytes @param {string[]} guids
+     * @returns {Promise<{schema: string, maxId: number, project: number|null, found: Object<string, number>}>}
+     */
+    async function anchors(bytes, guids) {
+      const copy = bytes.slice().buffer;
+      return call({ type: 'anchors', bytes: copy, guids: (guids || []).map(String) }, null, [copy]);
+    }
+    /** IFC's alphabet for a GlobalId: 128 bits in 22 characters, the first carrying two of them. */
+    const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
+    /** A new GlobalId from 128 random bits. @returns {string} */
+    function newGlobalId() {
+      const b = new Uint8Array(16);
+      crypto.getRandomValues(b);
+      let n = 0n;
+      for (const x of b) n = (n << 8n) | BigInt(x);
+      let s = '';
+      for (let i = 0; i < 22; i++) { s = B64[Number(n & 63n)] + s; n >>= 6n; }
+      return s;
+    }
+    /** 128 bits as IFC's 22 characters. @param {bigint} n */
+    function compress(n) {
+      let s = '';
+      for (let i = 0; i < 22; i++) { s = B64[Number(n & 63n)] + s; n >>= 6n; }
+      return s;
+    }
+    /**
+     * The same GlobalId for the same key wherever and whenever it is made (F526 a): a UUID's own 128 bits, as IFC compresses a UUID,
+     * else 128 bits mixed from the key's characters (four FNV-1a lanes with different starts, each finished with MurmurHash3's fmix32).
+     * Not a secret: only so that two exports of the same thing name it the same. @param {string} key @returns {string}
+     */
+    function globalIdOf(key) {
+      const k = String(key);
+      const hex = k.replace(/-/g, '');
+      if (/^[0-9a-f]{32}$/i.test(hex) && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(k)) return compress(BigInt('0x' + hex));
+      const lanes = [0x811c9dc5, 0x01000193, 0x9e3779b9, 0x85ebca6b];
+      for (let i = 0; i < k.length; i++) {
+        const c = k.charCodeAt(i);
+        for (let j = 0; j < 4; j++) lanes[j] = Math.imul(lanes[j] ^ c ^ (j * 0x5bd1), 0x01000193) >>> 0;
+      }
+      const fmix = (h) => { h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return h >>> 0; };
+      let n = 0n;
+      for (let j = 0; j < 4; j++) n = (n << 32n) | BigInt(fmix((lanes[j] + Math.imul(lanes[(j + 1) % 4], j + 1)) >>> 0));
+      return compress(n);
+    }
+    /**
+     * A STEP string: quotes doubled, a backslash doubled, and every character beyond printable ASCII written as \X2\…\X0\ (UTF-16).
+     * @param {any} v @param {number} [max] the most characters kept @returns {string}
+     */
+    function stepString(v, max = 2000) {
+      let out = '';
+      for (const ch of Array.from(String(v === null || v === undefined ? '' : v)).slice(0, max)) {
+        const c = ch.codePointAt(0) || 0;
+        if (c === 39) out += "''";
+        else if (c === 92) out += '\\\\';
+        else if (c >= 32 && c <= 126) out += ch;
+        else if (c < 32) out += ' ';
+        else {
+          let hex = '';
+          for (let i = 0; i < ch.length; i++) hex += ch.charCodeAt(i).toString(16).toUpperCase().padStart(4, '0');
+          out += '\\X2\\' + hex + '\\X0\\';
+        }
+      }
+      return `'${out}'`;
+    }
+    return { summary, tables, climate, plan, personal, classes, types, anchors, withGuard, idCheck, stop, newGlobalId, globalIdOf, stepString };
   });
 })();
