@@ -1218,14 +1218,15 @@
      * `parts` says what is built (list, template, update, create, versions, transitions, revisions, journal), and only those are
      * offered. `checkKinds` is the checks a requirement may name there, each with its file types (`check_kinds`, the geodata
      * module's among them), or null from a server that does not say. Nothing here claims conformance with ISO 19650.
-     * `revisionSignature` says the server signs a revision's status (ADR 0039), with its keys at `signingKeyUrl`.
-     * @param {any} connector @returns {Promise<null|{parts: string[], states: string[], checkKinds: Object<string, string[]>|null, revisionSignature: boolean, signingKeyUrl: string|null, url: (what: string, project: string, doc?: string, model?: string, requirement?: string) => string}>}
+     * `revisionSignature` says the server signs a revision's status (ADR 0039), at `url('revisionSignature', …)` with `{revision_id}` left
+     * for the caller when the server names the address (`revisionSignatureUrl`), with its keys at `signingKeyUrl`.
+     * @param {any} connector @returns {Promise<null|{parts: string[], states: string[], checkKinds: Object<string, string[]>|null, revisionSignature: boolean, revisionSignatureUrl: boolean, signingKeyUrl: string|null, url: (what: string, project: string, doc?: string, model?: string, requirement?: string) => string}>}
      */
     async function containersOf(connector) {
       const caps = await capabilities(connector).catch(() => null);
       const ext = caps && caps.extensions && caps.extensions.containers;
       if (!ext || !ext.enabled || !Array.isArray(ext.parts)) return null;
-      const urls = { list: ext.list_url, one: ext.container_url, template: ext.template_url, models: ext.information_models_url, model: ext.information_model_url, requirements: ext.requirements_url, requirement: ext.requirement_url, containerRequirements: ext.container_requirements_url, lock: ext.lock_url, organisations: ext.organisations_url, organisation: ext.organisation_url, orgRequirements: ext.organisation_requirements_url, orgRequirement: ext.organisation_requirement_url, projectOrganisation: ext.project_organisation_url, handover: ext.handover_url, assetInformation: ext.asset_information_url, typeLibraries: ext.type_libraries_url };
+      const urls = { list: ext.list_url, one: ext.container_url, template: ext.template_url, models: ext.information_models_url, model: ext.information_model_url, requirements: ext.requirements_url, requirement: ext.requirement_url, containerRequirements: ext.container_requirements_url, lock: ext.lock_url, organisations: ext.organisations_url, organisation: ext.organisation_url, orgRequirements: ext.organisation_requirements_url, orgRequirement: ext.organisation_requirement_url, projectOrganisation: ext.project_organisation_url, handover: ext.handover_url, assetInformation: ext.asset_information_url, typeLibraries: ext.type_libraries_url, revisionSignature: ext.revision_signature_url };
       const url = (what, project, doc, model, requirement, organisation, asset) => {
         const tpl = String(urls[what] || '');
         // Only a path is taken from the capabilities, never another server (as ownUrl).
@@ -1236,7 +1237,7 @@
       const checkKinds = kinds ? Object.fromEntries(Object.entries(kinds).filter(([k]) => /^[a-z_]{1,40}$/.test(k)).map(([k, v]) => [k, Array.isArray(v) ? v.map(String) : []])) : null;
       // The server's signature on a revision's status (ADR 0039); its keys' address is taken as a path only.
       const signingKeyUrl = typeof ext.signing_key_url === 'string' && ext.signing_key_url.startsWith('/') && !ext.signing_key_url.startsWith('//') ? ext.signing_key_url : null;
-      return { parts: ext.parts.slice(), states: Array.isArray(ext.states) ? ext.states.slice() : [], checkKinds, url, revisionSignature: ext.revision_signature === true, signingKeyUrl };
+      return { parts: ext.parts.slice(), states: Array.isArray(ext.states) ? ext.states.slice() : [], checkKinds, url, revisionSignature: ext.revision_signature === true, revisionSignatureUrl: typeof ext.revision_signature_url === 'string', signingKeyUrl };
     }
     /** A project's container template (its identifier fields and code lists), with its ETag. */
     async function containerTemplate(connector, project) {

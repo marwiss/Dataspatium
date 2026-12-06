@@ -172,7 +172,10 @@
       const keysUrl = String(c.signingKeyUrl || DEFAULTS.signing_key_url);
       // Only a path from the capabilities, never another server.
       if (!keysUrl.startsWith('/') || keysUrl.startsWith('//')) return null;
-      return { keysUrl, url: (project, doc, revision) => `${c.url('one', project, doc)}/revisions/${encodeURIComponent(revision)}/signature` };
+      // The address the capabilities name (revision_signature_url), else the container's own followed by the revision.
+      const url = (project, doc, revision) => (c.revisionSignatureUrl ? c.url('revisionSignature', project, doc).replace('{revision_id}', encodeURIComponent(revision))
+        : `${c.url('one', project, doc)}/revisions/${encodeURIComponent(revision)}/signature`);
+      return { keysUrl, url };
     }
     /** A manager has the server sign a shared or published revision's status (201; 403 for another, 409 when signed in that state). */
     async function signRevision(connector, project, documentId, revisionId) {
