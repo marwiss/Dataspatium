@@ -130,10 +130,13 @@
 
   test('opencde live: a topic with a comment, a viewpoint, references and related topics', async (assert) => {
     const ext = shared.ext;
-    const body = { title: 'Dataspatium: väggtyp stämmer inte med schemat', description: 'Jämför de tre markerade väggarna med väggschemat.' };
+    const body = { title: 'Dataspatium: väggtyp stämmer inte med schemat ' + RUN, description: 'Jämför de tre markerade väggarna med väggschemat.' };
     if (ext.topic_type && ext.topic_type.length) body.topic_type = ext.topic_type[0];
     if (ext.topic_status && ext.topic_status.length) body.topic_status = ext.topic_status[0];
-    if (ext.topic_label && ext.topic_label.length) body.labels = ext.topic_label.slice(0, 1);
+    // Not Kontrollplan: a server with a JWK set signs every comment on such a topic as it comes in, and a signed comment cannot be
+    // changed (409), which the test after this one does (SA-365).
+    const label = (ext.topic_label || []).find((l) => l !== 'Kontrollplan');
+    if (label) body.labels = [label];
     const topic = await timed('create topic', () => opencde.api(shared.connector, `${BCF}/projects/${shared.projectId}/topics`, { method: 'POST', json: body }));
     assert.ok(topic.guid && (V21 ? !('server_assigned_id' in topic) : topic.server_assigned_id), JSON.stringify(topic).slice(0, 200));
     shared.topic = topic;
@@ -181,7 +184,9 @@
     assert.ok(comments.rows.length >= 1, 'comments');
     const components = await timed('fetchComponents', () => opencde.fetchComponents(shared.connector, shared.projectId));
     const guid = components.columns.indexOf('ifc_guid'); const role = components.columns.indexOf('role'); const color = components.columns.indexOf('color');
-    const ours = components.rows.filter((r) => WALLS.includes(r[guid]));
+    // This run's topic only: a run that stopped half way may have left its topics on a shared server.
+    const topicCol = components.columns.indexOf('topic_guid');
+    const ours = components.rows.filter((r) => WALLS.includes(r[guid]) && r[topicCol] === shared.topic.guid);
     assert.equal(ours.length, 4, 'three selected and one coloured: ' + ours.length);
     assert.ok(ours.some((r) => r[role] === 'coloring' && r[color] === 'FF0000'), 'coloured wall');
     const events = await timed('fetchEvents', () => opencde.fetchEvents(shared.connector, shared.projectId));
@@ -1248,7 +1253,7 @@
   let PAIR_NAMES = new Map();
   let PAIR_WALLS = [];
   const PAIR_DOC = params.get('cdepairdoc') || '';
-  /** A mark of this run, so that the server's own model can be tried again with new values. */
+  /** A mark of this run, so that the server's own model can be tried again with new values, and so that a topic another run left on a shared server is never taken for this run's. */
   const RUN = Date.now().toString(36).slice(-5);
   async function pairPropose(title, base, changes, extra = {}) {
     const ext = (await opencde.extensions(shared.connector, shared.projectId).catch(() => null)) || {};
@@ -1571,11 +1576,14 @@
     shared.created.push(m.id);
     const p = await plan.add(m.id, { title: 'Fuktmätning före inbyggnad', method: 'measure', who: 'TE' });
     await plan.addVerification(m.id, p.guid, { result: 'pass', value: '12', unit: '%', who: 'TE', date: '2026-12-06', files: [{ name: 'matprotokoll.txt', type: 'text/plain', bytes: new TextEncoder().encode('Fukt 12 %') }] });
-    const sent = await timed('send the plan', () => plan.send(shared.connector, shared.projectId, m.id));
+    let sent;
+    try { sent = await timed('send the plan', () => plan.send(shared.connector, shared.projectId, m.id)); } finally {
+      // The point's topic is removed at the end also when the sending stopped after making it.
+      const sentPoint = (await plan.list(m.id))[0];
+      if (sentPoint && sentPoint.server && sentPoint.server.guid) shared.proposalTopics.push(sentPoint.server.guid);
+    }
     log('sent: ' + JSON.stringify(sent));
     assert.deepEqual([sent.created, sent.comments, sent.signed], [1, 1, 0], 'one topic and one verifikat, and no signature asked for');
-    const sentPoint = (await plan.list(m.id))[0];
-    if (sentPoint.server && sentPoint.server.guid) shared.proposalTopics.push(sentPoint.server.guid);
     const pulled = await timed('pull with the signatures', () => plan.pull(shared.connector, shared.projectId, m.id));
     log('pulled: ' + JSON.stringify(pulled));
     const v = (await plan.list(m.id))[0].verifications[0];
