@@ -610,6 +610,8 @@ body.dm-presenting { overflow: hidden; }
 .dm-model-plan-empty { margin: 0; padding: var(--dm-s-4); }
 .dm-model-canvas { position: absolute; inset: 0; display: block; max-width: none; touch-action: none; }
 .dm-model-canvas:focus-visible { outline: 2px solid var(--dm-focus); outline-offset: -2px; }
+/* Markera med rektangel over the 3D view, as over the plan map. */
+.dm-model-dragbox { position: absolute; pointer-events: none; border: 1px dashed var(--dm-accent); background: var(--dm-accent-soft); opacity: 0.6; }
 .dm-model-loading { padding: var(--dm-s-4); }
 .dm-model-preview { min-height: 420px; height: 520px; flex: none; }
 .dm-model-picture { display: block; width: 100%; height: auto; }

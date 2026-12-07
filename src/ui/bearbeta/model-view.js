@@ -28,7 +28,9 @@
      */
     function create(ctx, options) {
       const { ui, shell, store } = ctx;
-      const s = { id: null, filter: emptyFilter(), selected: null, count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true, planRead: /** @type {any} */ (null), siteOn: false, siteGround: /** @type {any} */ (null), siteLayers: /** @type {Map<string, any>} */ (new Map()), statusOn: false, statusLegend: /** @type {any[]} */ ([]) };
+      // `picked` the elements marked (the last is `selected`), `stack` Utpekade och markerade: every element under Markera's point or
+      // in its rectangle ([{id, point}]), `many` Markera flera and `boxMode` Markera med rektangel; `names` the list's words by id.
+      const s = { id: null, filter: emptyFilter(), selected: null, picked: /** @type {number[]} */ ([]), stack: /** @type {Array<{id: number, point: number[]|null}>} */ ([]), stackFrom: '', many: false, boxMode: false, names: /** @type {Map<number, string>} */ (new Map()), count: 0, hidden: new Set(), error: '', progress: null, preview: null, plan: '', under: /** @type {any} */ (null), underOn: true, planRead: /** @type {any} */ (null), siteOn: false, siteGround: /** @type {any} */ (null), siteLayers: /** @type {Map<string, any>} */ (new Map()), statusOn: false, statusLegend: /** @type {any[]} */ ([]) };
       let ds = null; let slots = null; let handle = null; let host = null; let seq = 0; let searchTimer = 0;
       let svgEl = null; let box = null; let removeDrag = null; let barEl = null; let ghostBtn = null;
       /** The inspector follows the edit of the model in another program (its state, each save taken in or not). */
@@ -111,7 +113,7 @@
         slots = target;
         const my = ++seq;
         if (!unEdit) unEdit = editApps.subscribe((id) => { if (slots && ds && (id === ds.id || id === '*')) renderInspector(); });
-        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = emptyFilter(); s.selected = null; s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.plan = ''; s.siteOn = false; s.siteGround = null; s.siteLayers = new Map(); closeModelTools(); closeEditor(); closePlacing(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
+        if (s.id !== dataset.id) { s.id = dataset.id; s.filter = emptyFilter(); s.selected = null; s.picked = []; s.stack = []; s.stackFrom = ''; s.many = false; s.boxMode = false; s.names = new Map(); s.hidden = new Set(); s.preview = null; s.isolated = null; s.sectionOpen = false; s.sectionPlanes = null; s.lastView = null; s.pendingViewpoint = null; s.plan = ''; s.siteOn = false; s.siteGround = null; s.siteLayers = new Map(); closeModelTools(); closeEditor(); closePlacing(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; } if (proposals) { proposals.destroy(); proposals = null; } }
         ds = dataset;
         if (!proposals && !isDxf()) proposals = D.require('ui/bearbeta/proposals-card').create(ctx, ds);
         // Hantera asks for the issues of the model; the panel opens with the view.
@@ -205,7 +207,7 @@
           ui.toast.show(made ? t('selection.made', { n: i18n.formatNumber(made.rowids.length) }) : t('selection.none'), { kind: made ? 'ok' : 'info' });
         } });
         // The view bar under the 3D view and under a DXF drawing; the drawing keeps its own keys (the bar then answers none of them).
-        barEl = viewBar.create({ actions: {}, target: dxfView ? null : host, label: t('viewbar.label'), state: () => ({ mode: 'select', chosen: handle ? handle.marked().length : (s.selected ? 1 : 0) }) });
+        barEl = viewBar.create({ actions: {}, target: dxfView ? null : host, label: t('viewbar.label'), state: () => ({ mode: s.boxMode ? 'box' : 'select', many: s.many, chosen: (handle ? handle.marked().length : (s.selected ? 1 : 0)) + (s.boxMode ? 1 : 0) }) });
         // The model's frame without margins, as the plan map's (PLAN 19): the head with the tabs, then the view with its bar.
         replace(slots.center, viewBar.frame({ attrs: { 'data-model-frame': '' },
           head: viewBar.head({ icon: 'box', title: dataset.name, tabs: options.tabs ? options.tabs() : null, badges: [t(dxfView ? 'model.entities.n' : 'model.elements.n', { n: i18n.formatNumber(dxfView ? (dataset.rowCount || 0) : (facts().elements || 0)) })],
@@ -809,10 +811,29 @@
       }
 
       // ---- selection ------------------------------------------------------------------------------------------
-      async function selectElement(id, from) {
+      /**
+       * Mark an element. A click in the 3D view (`from` 'draw' with `opts.stack`) lists every element under the point in
+       * Utpekade och markerade and marks the one on top; with Shift, Ctrl or Markera flera (`toggle`) it is added to the marked or
+       * taken away and the list grows. 'list' keeps the list and the marked as they are (its boxes, the rectangle); anything else
+       * (the table, the plan, Avmarkera) marks the one alone and lets the list go.
+       * @param {number|null} id @param {string} from @param {{stack?: Array<{id: number, point: number[]}>, toggle?: boolean}} [opts]
+       */
+      async function selectElement(id, from, opts = {}) {
+        if (from === 'draw' && opts.stack) {
+          const toggle = !!opts.toggle || s.many;
+          const here = opts.stack.slice();
+          if (id && !here.some((x) => x.id === id)) here.unshift({ id, point: null });
+          if (toggle) {
+            s.stack = s.stack.concat(here.filter((x) => !s.stack.some((y) => y.id === x.id)));
+            if (id) s.picked = s.picked.includes(id) ? s.picked.filter((x) => x !== id) : s.picked.concat([id]);
+            if (s.stackFrom !== 'box') s.stackFrom = 'point';
+          } else { s.stack = id ? here : []; s.stackFrom = id ? 'point' : ''; s.picked = id ? [id] : []; }
+          id = s.picked.length ? s.picked[s.picked.length - 1] : null;
+        } else if (from !== 'list') { s.picked = id ? [id] : []; s.stack = []; s.stackFrom = ''; }
         s.selected = id;
-        if (handle && from !== 'draw') handle.select(id ? [id] : [], { fit: from === 'table' && !!id && !plan });
-        if (plan && from !== 'plan') { plan.select(id ? [id] : []); if (from === 'table' && id && plan.drawn().has(id)) plan.fit([id]); }
+        // A control point's elements, marked by the drawing itself, stay marked when it is shown (`draw` without a list).
+        if (handle && !(from === 'draw' && !opts.stack)) handle.select(s.picked, { fit: from === 'table' && !!id && !plan });
+        if (plan && from !== 'plan') { plan.select(s.picked); if (from === 'table' && id && plan.drawn().has(id)) plan.fit([id]); }
         if (barEl) barEl.sync();
         if (svgEl) markDxf(id);
         if (svgEl && from === 'table' && id) zoomDxfTo(id);
@@ -822,6 +843,62 @@
           if (s.selected === id) options.onMark(rowid);
         }
         renderInspector();
+      }
+
+      /** Markera med rektangel on or off: the next drag in the 3D view draws a rectangle; Esc or Markera turns it off. @param {boolean} on */
+      function setBoxMode(on) {
+        s.boxMode = !!on && !!handle;
+        if (handle) handle.setBoxMode(s.boxMode ? (rect, add) => { boxSelect(rect, add).catch((err) => shell.log(String((err && err.message) || err), 'error')); } : null);
+        if (barEl) barEl.sync();
+        if (s.boxMode) ui.toast.show(t('model.select.box.on'), { kind: 'info' });
+      }
+      /**
+       * Mark every element shown that a rectangle of the 3D view meets, through the whole depth (added to the marked with Shift),
+       * and list them in Utpekade och markerade. @param {number[]} rect canvas pixels @param {boolean} [add] @returns {Promise<number[]>}
+       */
+      async function boxSelect(rect, add) {
+        setBoxMode(false);
+        if (!handle) return [];
+        const found = await handle.elementsIn(rect);
+        const ids = found.map((x) => x.id);
+        s.stack = add && s.stackFrom ? s.stack.concat(found.filter((x) => !s.stack.some((y) => y.id === x.id))) : found;
+        s.stackFrom = 'box';
+        s.picked = add ? s.picked.concat(ids.filter((i) => !s.picked.includes(i))) : ids;
+        await selectElement(s.picked.length ? s.picked[s.picked.length - 1] : null, 'list');
+        return ids;
+      }
+      /** Markera flera on or off: every click in the 3D view then adds the element to the marked or takes it away. */
+      function selectMany() {
+        s.many = !s.many;
+        if (barEl) barEl.sync();
+        if (s.many) ui.toast.show(t('model.select.many.on'), { kind: 'info' });
+      }
+      /** An element in Utpekade och markerade ticked or unticked: marked as well, or let go; the list stays. @param {number} id */
+      function toggleListed(id) {
+        s.picked = s.picked.includes(id) ? s.picked.filter((x) => x !== id) : s.picked.concat([id]);
+        return selectElement(s.picked.length ? s.picked[s.picked.length - 1] : null, 'list');
+      }
+      /**
+       * Utpekade och markerade: everything under Markera's point or in its rectangle and whatever else is marked, the nearest the eye
+       * first (as the camera stands now), each with a box ticked while it is marked; empty, how to fill it.
+       */
+      async function stackPart() {
+        const all = s.stack.concat(s.picked.filter((id) => !s.stack.some((x) => x.id === id)).map((id) => ({ id, point: null })));
+        if (!all.length) return h('div', { class: 'dm-stack-sm', 'data-model-stack': '0' }, h('h4', { text: t('plan.stack.title') }), h('p', { class: 'dm-help dm-small', text: t('model.stack.empty') }));
+        const list = (handle ? handle.nearestFirst(all) : all).slice(0, 200);
+        const missing = list.map((x) => x.id).filter((id) => !s.names.has(id));
+        if (missing.length) {
+          for (const r of await model.rowsOf(ds.id, `select id, typ, namn from data where id in (${missing.map(Number).join(',')})`)) s.names.set(Number(r.id), [r.typ, r.namn].filter(Boolean).join(' · '));
+        }
+        return h('div', Object.assign({ class: 'dm-stack-sm', 'data-model-stack': String(all.length), 'data-model-stack-from': s.stackFrom || 'picked' }, s.picked.length > 1 ? { 'data-model-picked': String(s.picked.length) } : {}),
+          h('h4', { text: t('plan.stack.title.n', { n: all.length }) }),
+          h('ul', { class: 'dm-plan-provisions dm-plan-stack' }, list.map((x) => h('li', { 'data-model-stack-element': String(x.id) },
+            h('label', { class: 'dm-check' },
+              h('input', { type: 'checkbox', checked: s.picked.includes(x.id) ? true : null, onchange: () => { toggleListed(x.id).catch((err) => D.log('model', err)); } }),
+              h('span', { text: s.names.get(x.id) || '#' + x.id }))))),
+          all.length > 200 ? h('p', { class: 'dm-help dm-small', text: t('plan.select.more', { n: all.length - 200 }) }) : null,
+          h('p', { class: 'dm-help dm-small', text: t('model.stack.hint') }),
+          h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('model.select.clear'), icon: 'x', size: 'sm', variant: 'ghost', title: t('model.select.clear.hint'), 'data-model-picked-clear': '', onClick: () => selectElement(null, 'bar') })));
       }
 
       // ---- IFC ------------------------------------------------------------------------------------------------
@@ -843,7 +920,7 @@
             label: t('model.canvas'),
             onProjection: (kind) => { if (orthoBtn) orthoBtn.toggleAttribute('active', kind === 'orthographic'); },
             onSection: (planes) => { s.sectionPlanes = planes.length ? planes : null; if (sectionBtn) sectionBtn.toggleAttribute('active', planes.length > 0); },
-            onSelect: (id) => selectElement(id, 'draw'),
+            onSelect: (id, opts) => selectElement(id, 'draw', opts || {}),
             onProgress: (n) => { if (my === seq) note.textContent = t('model.loading.n', { n: i18n.formatNumber(n) }); },
           });
           if (my !== seq || !host) { hd.destroy(); return; }
@@ -885,8 +962,10 @@
           // The view bar answers for the camera; Markera gives the view the keys, Avmarkera clears the choice.
           if (barEl) {
             barEl.actions = Object.assign({}, hd.adapter, {
-              select: () => { const c = host && host.querySelector('canvas'); if (c) c.focus({ preventScroll: true }); },
-              deselect: () => selectElement(null, 'bar'),
+              select: () => { setBoxMode(false); const c = host && host.querySelector('canvas'); if (c) c.focus({ preventScroll: true }); },
+              selectBox: () => setBoxMode(true),
+              selectMany,
+              deselect: () => { if (s.boxMode) setBoxMode(false); else selectElement(null, 'bar'); },
             });
           }
           renderInspector();
@@ -1057,7 +1136,8 @@
           if (f.geometry !== 'server' && !f.points) parts.push(statusPart());
         }
         if (proposals && !isDxf()) parts.push(proposals.el);
-        const selected = s.selected ? await model.element(ds.id, s.selected) : null;
+        const selected = s.selected && s.picked.length <= 1 ? await model.element(ds.id, s.selected) : null;
+        const listed = handle && !isDxf() ? await stackPart() : null;
         if (my !== seq || !slots) return;
         if (s.sectionOpen && sectionEl && !isDxf()) parts.unshift(sectionEl);
         changesIn = changesShown();
@@ -1067,12 +1147,13 @@
         if (compare) parts.unshift(compare.el);
         if (placing && !isDxf()) parts.unshift(placing.el);
         if (issues) parts.unshift(issues.el);
+        if (listed) parts.push(listed);
         if (selected) {
           parts.push(...(isDxf() ? dxfSelected(selected) : await ifcSelected(selected)));
           const block = D.require('ui/kinds/comment-block');
           parts.push(block.create(ctx, ds, block.targetOf(ds, `element:${s.selected}`, selected.namn || `${selected.typ} ${s.selected}`, () => s.selected)));
         }
-        else parts.push(h('p', { class: 'dm-help', text: t('model.select.hint') }));
+        else if (!listed) parts.push(h('p', { class: 'dm-help', text: t('model.select.hint') }));
         if (my !== seq || !slots) return;
         replace(slots.right, ...parts);
       }

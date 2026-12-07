@@ -501,6 +501,99 @@
     } finally { root.remove(); }
   }, 60000);
 
+  test('navigation: every element under a point through the whole model, the nearest first, and every element a rectangle meets', async (assert) => {
+    await withView(async (hd) => {
+      hd.standardView('top');
+      // Looking down, a point over a wall of the upper storey has the wall below it too (the walls are thin strips seen from above).
+      let at = null;
+      for (let fx = 0.02; fx < 0.99 && !at; fx += 0.02) for (let fy = 0.02; fy < 0.99 && !at; fy += 0.004) { const list = hd.elementsAt(800 * fx, 500 * fy); if (list.length >= 2) at = { x: 800 * fx, y: 500 * fy, list }; }
+      assert.ok(at, 'a point with two elements or more under it');
+      assert.equal(at.list[0].id, hd.pickAt(at.x, at.y), 'the nearest first, the one the click marks');
+      const eye = hd.view().position;
+      const dist = (p) => Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]);
+      assert.ok(at.list.every((x, i) => i === 0 || dist(x.point) >= dist(at.list[i - 1].point) - 1e-6), 'nearer before farther');
+      assert.deepEqual(hd.nearestFirst(at.list.slice().reverse()).map((x) => x.id), at.list.map((x) => x.id), 'the order kept from the camera');
+      assert.ok(hd.elementsAt(1, 1).length === 0, 'nothing in the corner');
+      // A small rectangle about the point has all of them; the whole view every element.
+      const small = (await hd.elementsIn([at.x - 2, at.y - 2, at.x + 2, at.y + 2])).map((x) => x.id);
+      assert.ok(at.list.every((x) => small.includes(x.id)), 'the rectangle about the point: ' + small.join());
+      const all = (await hd.elementsIn([0, 0, 800, 500])).map((x) => x.id);
+      assert.equal(all.length, hd.meshes.byElement.size, 'the whole view: every element drawn');
+      assert.equal((await hd.elementsIn([0, 0, 3, 3])).length, 0, 'a corner: none');
+      // Shown elements only.
+      hd.setVisible([at.list[0].id]);
+      assert.deepEqual(hd.elementsAt(at.x, at.y).map((x) => x.id), [at.list[0].id], 'what is hidden is not listed');
+    });
+    return 'ok';
+  }, 60000);
+
+  test('navigation: Bearbeta lists Utpekade och markerade under Markera, Markera med rektangel and Markera flera in the 3D view', async (assert) => {
+    const root = document.createElement('div');
+    root.style.cssText = 'position:fixed; left:0; top:0; width:1400px; height:900px; z-index:9000; background:white;';
+    document.body.appendChild(root);
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root);
+      const id = await theModel();
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === id), 5000, 'dataset in the store');
+      shell.store.set({ selectedId: id });
+      shell.activate('bearbeta');
+      const cube = await waitFor(() => root.querySelector('.dm-model-host dm-viewcube'), 30000, 'the view cube');
+      const canvas = /** @type {HTMLElement} */ (root.querySelector('.dm-model-canvas'));
+      /** @type {any} */ (canvas).setPointerCapture = () => {}; /** @type {any} */ (canvas).releasePointerCapture = () => {};
+      const right = /** @type {HTMLElement} */ (root.querySelector('.dm-right'));
+      const stack = () => right.querySelector('[data-model-stack]');
+      const listed = () => Array.from(right.querySelectorAll('[data-model-stack] [data-model-stack-element]')).map((li) => Number(li.getAttribute('data-model-stack-element')));
+      const ticked = () => Array.from(right.querySelectorAll('[data-model-stack] [data-model-stack-element]')).filter((li) => /** @type {any} */ (li.querySelector('input')).checked).map((li) => Number(li.getAttribute('data-model-stack-element')));
+      await waitFor(() => stack() && stack().getAttribute('data-model-stack') === '0', 5000, 'the list, empty');
+      assert.ok(stack().textContent.includes(t('model.stack.empty')), 'how to fill it');
+      for (const tool of ['select', 'selectBox', 'selectMany', 'deselect']) assert.ok(root.querySelector(`[data-view-tool="${tool}"]`), 'the view bar has ' + tool);
+      /** @type {any} */ (cube.querySelector('[data-view="top"]')).click();
+      await wait(300);
+      const box = canvas.getBoundingClientRect();
+      const ev = (type, x, y, extra = {}) => canvas.dispatchEvent(new PointerEvent(type, Object.assign({ bubbles: true, clientX: box.left + x, clientY: box.top + y, pointerId: 1, button: 0, isPrimary: true }, extra)));
+      const click = async (x, y, extra = {}) => { ev('pointerdown', x, y, extra); ev('pointerup', x, y, extra); await wait(250); };
+      // Markera med rektangel: the next drag lists and marks every element it meets.
+      /** @type {any} */ (root.querySelector('[data-view-tool="selectBox"] button') || root.querySelector('[data-view-tool="selectBox"]')).click();
+      assert.ok(canvas.hasAttribute('data-model-box-mode'), 'the rectangle on');
+      ev('pointerdown', 2, 2); ev('pointermove', box.width - 2, box.height - 2); ev('pointerup', box.width - 2, box.height - 2);
+      await waitFor(() => stack().getAttribute('data-model-stack-from') === 'box' && listed().length === 7, 8000, 'every element in the rectangle');
+      assert.deepEqual(ticked().sort(), listed().sort(), 'all marked');
+      assert.equal(stack().getAttribute('data-model-picked'), '7');
+      assert.ok(!canvas.hasAttribute('data-model-box-mode'), 'and the mode ends');
+      // Unticking lets one go; the list stays.
+      const all = listed();
+      /** @type {any} */ (right.querySelector(`[data-model-stack-element="${all[0]}"] input`)).click();
+      await waitFor(() => ticked().length === 6 && listed().length === 7 && !ticked().includes(all[0]), 3000, 'one let go, the list kept');
+      /** @type {any} */ (right.querySelector(`[data-model-stack-element="${all[0]}"] input`)).click();
+      await waitFor(() => ticked().length === 7, 3000, 'and marked again');
+      // Avmarkera clears the marked and the list.
+      /** @type {any} */ (right.querySelector('[data-model-picked-clear] button') || right.querySelector('[data-model-picked-clear]')).click();
+      await waitFor(() => stack().getAttribute('data-model-stack') === '0', 3000, 'the list empty');
+      // A click: what lies under the point listed, the nearest marked.
+      let at = null;
+      for (let fx = 0.2; fx < 0.85 && !at; fx += 0.05) for (let fy = 0.2; fy < 0.85 && !at; fy += 0.05) { await click(box.width * fx, box.height * fy); if (listed().length) at = [box.width * fx, box.height * fy]; }
+      assert.ok(at, 'a click on an element');
+      const first = listed();
+      assert.deepEqual(ticked(), [first[0]], 'the nearest marked');
+      assert.equal(stack().getAttribute('data-model-stack-from'), 'point');
+      // Markera flera: a click on another element adds it, and its list to the list.
+      /** @type {any} */ (root.querySelector('[data-view-tool="selectMany"] button') || root.querySelector('[data-view-tool="selectMany"]')).click();
+      let other = false;
+      for (let fx = 0.2; fx < 0.85 && !other; fx += 0.05) for (let fy = 0.2; fy < 0.85 && !other; fy += 0.05) {
+        await click(box.width * fx, box.height * fy);
+        if (ticked().length === 2) other = true;
+        else if (!ticked().length) await click(at[0], at[1]);
+      }
+      assert.ok(other, 'a second element added with Markera flera');
+      assert.ok(first.every((id) => listed().includes(id)), 'the list kept and added to');
+      return 'ok';
+    } finally {
+      root.remove();
+      draw.clearCache();
+    }
+  }, 180000);
+
   test('navigation: cleanup', async () => {
     for (const id of created) await datasets.remove(id).catch(() => {});
     created.length = 0;

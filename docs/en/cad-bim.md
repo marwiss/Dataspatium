@@ -101,10 +101,18 @@ drawing and measuring. The tables remain even if the computer has no WebGL, and 
 | Esc | clears the choice |
 
 Under the 3D view is the same slim bar as under the plan map: pan left, right, up and down, zoom in and out, *Fit to all*, turn
-clockwise and anticlockwise about the vertical axis, *Choose* (gives the 3D view the keyboard; click an element to choose it) and
-*Clear the choice*. Every button has a tip with its shortcut. The buttons move a third of the view, while the arrows in the 3D
-view move in small steps. A DXF drawing has a bar of its own without turning and choosing tools: pan, zoom, *Fit to all* and
-*Clear the choice*.
+clockwise and anticlockwise about the vertical axis, *Choose* (gives the 3D view the keyboard; click an element to choose it),
+*Choose with a rectangle*, *Mark several* and *Clear the choice*. Every button has a tip with its shortcut. The buttons move a third
+of the view, while the arrows in the 3D view move in small steps. A DXF drawing has a bar of its own without turning and choosing
+tools: pan, zoom, *Fit to all* and *Clear the choice*.
+
+At the top of the inspector is the list *Pointed out and chosen*, as on the plan map. When you click with *Choose*, everything under
+the point through the whole model is listed, as in a section, what lies nearest you first. The nearest is chosen and ticked.
+*Choose with a rectangle* makes the next drag draw a rectangle instead of turning the view, and everything the rectangle touches,
+also what lies behind, is listed and chosen. Tick something to choose it as well and untick it to let it go; the list stays. With
+*Mark several* or Shift what you click is added, and the list grows. What a filter hides is not listed, and a section cuts the list
+as it cuts the picture. A new click gives a new list, and Esc or *Clear the elements* empties it. When one element is chosen its
+facts are shown under the list.
 
 **Walk and fly.** The list *Movement* in the model's head switches between *Turn* (as above), *Walk* and *Fly*. When you walk the
 camera stands at eye height, 1.6 m over the floor below it, and follows the floor when its height changes: W, A, S and D or the

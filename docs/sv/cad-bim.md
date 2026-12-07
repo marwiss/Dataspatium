@@ -99,9 +99,17 @@ mäta. Tabellerna finns kvar även om datorn saknar WebGL, och då visas ett med
 
 Under 3D-vyn finns samma smala rad som under plankartan: panorera åt vänster, höger, uppåt och nedåt, zooma in och ut,
 *Anpassa till allt*, rotera medurs och moturs runt den lodräta axeln, *Markera* (ger 3D-vyn tangentbordet; klicka på en byggdel för
-att markera den) och *Avmarkera*. Varje knapp har ett tips med sitt kortkommando. Knapparna flyttar en tredjedel av vyn, medan
-pilarna i 3D-vyn flyttar i små steg. En DXF-ritning har en egen rad utan rotation och markeringsverktyg: panorera, zooma,
-*Anpassa till allt* och *Avmarkera*.
+att markera den), *Markera med rektangel*, *Markera flera* och *Avmarkera*. Varje knapp har ett tips med sitt kortkommando.
+Knapparna flyttar en tredjedel av vyn, medan pilarna i 3D-vyn flyttar i små steg. En DXF-ritning har en egen rad utan rotation och
+markeringsverktyg: panorera, zooma, *Anpassa till allt* och *Avmarkera*.
+
+Överst i egenskapspanelen står listan *Utpekade och markerade*, som i plankartan. När du klickar med *Markera* listas allt som
+ligger under punkten genom hela modellen, som i en genomskärning, med det som ligger närmast dig först. Det närmaste är markerat
+och ikryssat. *Markera med rektangel* gör att nästa drag ritar en rektangel i stället för att vrida vyn, och allt som rektangeln
+rör, också det som ligger bakom, listas och markeras. Kryssa i för att markera något också och kryssa ur för att avmarkera det;
+listan står kvar. Med *Markera flera* eller Skift läggs det du klickar på till, och listan växer. Det som är dolt av ett filter
+listas inte, och ett snitt skär listan som det skär bilden. Ett nytt klick ger en ny lista, och Esc eller *Avmarkera elementen*
+tömmer den. Är ett enda element markerat visas dess uppgifter under listan.
 
 **Gå och flyg.** Listan *Rörelse* i modellens huvud växlar mellan *Vrid* (som ovan), *Gå* och *Flyg*. När du går står kameran i
 ögonhöjd, 1,6 m över golvet under den, och följer golvet när det ändrar höjd: W, A, S och D eller pilarna går och vänder, Skift

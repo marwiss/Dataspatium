@@ -593,6 +593,155 @@
         }
         return point;
       }
+      /** The elements drawn now: the ones shown (setVisible), not those drawn see-through. */
+      const shownIds = () => (visibleIds ? visibleIds : Array.from(meshes.byElement.keys()));
+      /** An element's box in the view's coordinates (from the meshes' stats), or null. @param {number} id */
+      function boxOf(id) {
+        const st = meshes.stats.get(id);
+        return st ? new THREE.Box3(new THREE.Vector3().fromArray(st.min), new THREE.Vector3().fromArray(st.max)) : null;
+      }
+      /**
+       * Every element shown at a point of the canvas, through the whole depth of the model as a section would show it, the one
+       * nearest the eye first: [{id, point}] with the point where the ray first meets it (in the view's coordinates). What Markera
+       * lists in the inspector; the section cuts here as in the picture. @param {number} x @param {number} y
+       */
+      function elementsAt(px, py) {
+        // Through the middle of the pixel that pickAt reads, so that the element it gives is met here too.
+        const ratio = renderer.getPixelRatio();
+        const x = (Math.round(px * ratio) + 0.5) / ratio; const y = (Math.round(py * ratio) + 0.5) / ratio;
+        // The camera as it stands now, also before the next drawing (a standard view just chosen).
+        camera.updateMatrixWorld();
+        raycaster.setFromCamera(new THREE.Vector2(x / width() * 2 - 1, 1 - y / height() * 2), camera);
+        const ray = raycaster.ray.clone();
+        const out = [];
+        for (const id of shownIds()) {
+          const box = boxOf(id);
+          // A point cloud's or a line's box may be flat: the ray only has to come near it.
+          if (!box || !ray.intersectsBox(box.expandByScalar(0.05))) continue;
+          const p = pointAt(x, y, id);
+          if (p) out.push({ id, point: p.toArray(), d: p.distanceTo(ray.origin) });
+        }
+        out.sort((a, b) => a.d - b.d);
+        return out.map((o) => ({ id: o.id, point: o.point }));
+      }
+      /**
+       * Every element shown that a rectangle of the canvas meets (CSS pixels, any two corners), through the whole depth: one of its
+       * triangles, lines' or points' within the rectangle and in front of the eye, on the side a section keeps. The nearest the eye
+       * first ([{id, point}], the point the nearest corner of its box). Long models are read in parts, so that the page stays
+       * responsive. @param {number[]} rect [x0, y0, x1, y1] @returns {Promise<Array<{id: number, point: number[]}>>}
+       */
+      async function elementsIn(rect) {
+        const x0 = Math.min(rect[0], rect[2]); const x1 = Math.max(rect[0], rect[2]);
+        const y0 = Math.min(rect[1], rect[3]); const y1 = Math.max(rect[1], rect[3]);
+        const w = width(); const hgt = height();
+        camera.updateMatrixWorld();
+        const view = camera.matrixWorldInverse; const proj = camera.projectionMatrix;
+        const v = new THREE.Vector3();
+        /** A point in canvas pixels, or null behind the eye. */
+        const screen = (px, py, pz) => {
+          v.set(px, py, pz).applyMatrix4(view);
+          if (v.z >= 0 && camera !== ortho) return null;
+          v.applyMatrix4(proj);
+          return [(v.x + 1) / 2 * w, (1 - v.y) / 2 * hgt];
+        };
+        const inside = (p) => p && p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1;
+        const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+        const segsMeet = (a, b, c, d) => { const d1 = cross(c, d, a); const d2 = cross(c, d, b); const d3 = cross(a, b, c); const d4 = cross(a, b, d); return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0)); };
+        const corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+        const inTri = (p, a, b, c) => { const s1 = cross(a, b, p); const s2 = cross(b, c, p); const s3 = cross(c, a, p); return (s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0); };
+        /** Whether a triangle on the canvas meets the rectangle. */
+        const meets = (a, b, c) => {
+          if (inside(a) || inside(b) || inside(c)) return true;
+          if (corners.some((q) => inTri(q, a, b, c))) return true;
+          const edges = [[a, b], [b, c], [c, a]];
+          for (let k = 0; k < 4; k++) { const q = corners[k]; const r = corners[(k + 1) % 4]; if (edges.some((e) => segsMeet(e[0], e[1], q, r))) return true; }
+          return false;
+        };
+        const kept = (px, py, pz) => !clipPlanes.length || !clipPlanes.some((pl) => pl.distanceToPoint(v.set(px, py, pz)) < 0);
+        const found = [];
+        let started = performance.now();
+        for (const id of shownIds()) {
+          if (performance.now() - started > 15) { await new Promise((r) => setTimeout(r, 0)); started = performance.now(); camera.updateMatrixWorld(); }
+          const box = boxOf(id);
+          if (!box) continue;
+          // The box's corners on the canvas first: an element whose box lies wholly outside the rectangle is not read.
+          const pts = [];
+          for (const cx of [box.min.x, box.max.x]) for (const cy of [box.min.y, box.max.y]) for (const cz of [box.min.z, box.max.z]) pts.push(screen(cx, cy, cz));
+          const front = pts.filter(Boolean);
+          if (front.length === 8 && (Math.max(...front.map((p) => p[0])) < x0 || Math.min(...front.map((p) => p[0])) > x1 || Math.max(...front.map((p) => p[1])) < y0 || Math.min(...front.map((p) => p[1])) > y1)) continue;
+          if (!front.length) continue;
+          const list = meshes.byElement.get(id);
+          let hit = false;
+          for (let i = 0; i < list.length && !hit; i += 3) {
+            const batch = meshes.batches[list[i]]; const pos = batch.positions; const index = batch.index;
+            const end = list[i + 1] + list[i + 2];
+            if (batch.points) {
+              for (let k = list[i + 1]; k < end && !hit; k++) { const q = index[k] * 3; if (kept(pos[q], pos[q + 1], pos[q + 2]) && inside(screen(pos[q], pos[q + 1], pos[q + 2]))) hit = true; }
+              continue;
+            }
+            for (let k = list[i + 1]; k < end && !hit; k += 3) {
+              const qa = index[k] * 3; const qb = index[k + 1] * 3; const qc = index[k + 2] * 3;
+              if (!kept(pos[qa], pos[qa + 1], pos[qa + 2]) && !kept(pos[qb], pos[qb + 1], pos[qb + 2]) && !kept(pos[qc], pos[qc + 1], pos[qc + 2])) continue;
+              const a = screen(pos[qa], pos[qa + 1], pos[qa + 2]); const b = screen(pos[qb], pos[qb + 1], pos[qb + 2]); const c = screen(pos[qc], pos[qc + 1], pos[qc + 2]);
+              if (a && b && c && meets(a, b, c)) hit = true;
+            }
+          }
+          if (hit) { const near = box.clampPoint(camera.position, new THREE.Vector3()); found.push({ id, point: near.toArray(), d: near.distanceTo(camera.position) }); }
+        }
+        found.sort((a, b) => a.d - b.d);
+        return found.map((o) => ({ id: o.id, point: o.point }));
+      }
+      /**
+       * Elements in the order the eye sees them now, the nearest first: by the point each was met at, else by its box. A list made
+       * at one camera stays right after the camera has moved. @param {Array<{id: number, point?: number[]|null}>} items
+       */
+      function nearestFirst(items) {
+        const eye = camera.position;
+        const dist = (it) => { if (it.point) return eye.distanceTo(new THREE.Vector3().fromArray(it.point)); const b = boxOf(it.id); return b ? b.distanceToPoint(eye) : Infinity; };
+        return items.map((it) => ({ it, d: dist(it) })).sort((a, b) => a.d - b.d).map((x) => x.it);
+      }
+      // ---- Markera med rektangel: the next drag draws a rectangle over the view instead of turning it ----------------------
+      let boxMode = null; let dragBox = null;
+      /**
+       * Markera med rektangel on (`onBox(rect, add)` gets the rectangle in canvas pixels and whether Shift was held) or off (null):
+       * while on, a drag draws the rectangle and the view does not turn. @param {((rect: number[], add: boolean) => void)|null} onBox
+       */
+      function setBoxMode(onBox) {
+        boxMode = onBox || null;
+        controls.enabled = !boxMode && nav === 'orbit';
+        canvas.toggleAttribute('data-model-box-mode', !!boxMode);
+        if (!boxMode && dragBox) { dragBox.el.remove(); dragBox = null; }
+      }
+      const onBoxDown = (ev) => {
+        if (!boxMode || !ev.isPrimary || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+        const r = canvas.getBoundingClientRect();
+        const el = document.createElement('div');
+        el.className = 'dm-model-dragbox';
+        el.setAttribute('data-model-dragbox', '');
+        container.appendChild(el);
+        dragBox = { x: ev.clientX - r.left, y: ev.clientY - r.top, el, ox: canvas.offsetLeft, oy: canvas.offsetTop };
+        try { canvas.setPointerCapture(ev.pointerId); } catch (_e) { /* a pointer made by a test cannot be captured */ }
+        placeBox(dragBox.x, dragBox.y);
+      };
+      const placeBox = (x, y) => {
+        const b = dragBox; if (!b) return;
+        Object.assign(b.el.style, { left: (b.ox + Math.min(b.x, x)) + 'px', top: (b.oy + Math.min(b.y, y)) + 'px', width: Math.abs(x - b.x) + 'px', height: Math.abs(y - b.y) + 'px' });
+      };
+      const onBoxMove = (ev) => { if (!dragBox) return; const r = canvas.getBoundingClientRect(); placeBox(ev.clientX - r.left, ev.clientY - r.top); };
+      const onBoxUp = (ev) => {
+        if (!dragBox) return;
+        const r = canvas.getBoundingClientRect();
+        const b = dragBox; dragBox = null; b.el.remove();
+        const x = ev.clientX - r.left; const y = ev.clientY - r.top;
+        // A click without a drag chooses as a click does.
+        if (Math.hypot(x - b.x, y - b.y) <= 4 || !boxMode) return;
+        boxDragged = true;
+        boxMode([b.x, b.y, x, y], !!ev.shiftKey);
+      };
+      let boxDragged = false;
+      canvas.addEventListener('pointerdown', onBoxDown);
+      canvas.addEventListener('pointermove', onBoxMove);
+      canvas.addEventListener('pointerup', onBoxUp);
       /** The point under a point of the canvas becomes the centre the view turns about (a double click). Returns the element or null. */
       function pivotAt(x, y) {
         const id = pickAt(x, y);
@@ -735,13 +884,16 @@
       let downAt = null;
       const onDown = (ev) => { downAt = [ev.clientX, ev.clientY]; };
       const onUp = (ev) => {
+        if (boxDragged) { boxDragged = false; downAt = null; return; }
         if (!downAt || Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) > 4) { downAt = null; return; }
         downAt = null;
         const box = canvas.getBoundingClientRect();
         if (tool) { tool.click(ev.clientX - box.left, ev.clientY - box.top, ev); return; }
-        const id = pickAt(ev.clientX - box.left, ev.clientY - box.top);
-        select(id ? [id] : []);
-        if (options.onSelect) options.onSelect(id);
+        const x = ev.clientX - box.left; const y = ev.clientY - box.top;
+        const id = pickAt(x, y);
+        // The chooser decides what is marked: the element on top, and every element under the point listed (Markera's list).
+        if (options.onSelect) options.onSelect(id, { stack: id ? elementsAt(x, y) : [], toggle: !!(ev.shiftKey || ev.ctrlKey || ev.metaKey) });
+        else select(id ? [id] : []);
       };
       const onToolMove = (ev) => { if (!tool || !tool.move || ev.buttons) return; const box = canvas.getBoundingClientRect(); tool.move(ev.clientX - box.left, ev.clientY - box.top, ev); };
       const onToolKey = (ev) => { if (tool && tool.key) tool.key(ev); };
@@ -813,7 +965,7 @@
           controls.update();
         }
         nav = next;
-        controls.enabled = nav === 'orbit';
+        controls.enabled = nav === 'orbit' && !boxMode;
         keys.clear();
         canvas.classList.toggle('dm-model-walking', nav !== 'orbit');
         schedule();
@@ -941,7 +1093,7 @@
         meshes, renderer, scene,
         /** The camera in use. */
         get camera() { return camera; },
-        fit, select, setVisible, setColors, pickAt, pointAt, pivotAt, resize, redraw: draw, adapter, setNavigation, stepBy,
+        fit, select, setVisible, setColors, pickAt, pointAt, pivotAt, elementsAt, elementsIn, nearestFirst, setBoxMode, resize, redraw: draw, adapter, setNavigation, stepBy,
         rayIfc, cornerNear, setSketch, setLines, setSite,
         /** The tool that takes the clicks (ui/bearbeta/model-tools), or null for the selection. */
         setTool(next) { tool = next || null; canvas.toggleAttribute('data-drawing', !!tool); if (!tool) setSketch(null); },
@@ -973,6 +1125,9 @@
           for (const m of colorMaterials.values()) m.dispose();
           while (colored.children.length) { const c = colored.children.pop(); c.geometry.dispose(); }
           if (observer) observer.disconnect();
+          canvas.removeEventListener('pointerdown', onBoxDown);
+          canvas.removeEventListener('pointermove', onBoxMove);
+          canvas.removeEventListener('pointerup', onBoxUp);
           canvas.removeEventListener('pointerdown', onDown);
           canvas.removeEventListener('pointerup', onUp);
           canvas.removeEventListener('pointermove', onToolMove);
