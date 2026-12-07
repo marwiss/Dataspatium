@@ -1734,7 +1734,7 @@ the model and the sensitivity marking. Nothing is sent.
 ## Rules with their section
 
 The card **Rules with their section** in Check tries the model against the rules of Boverket's building regulations that give a
-measure, and each rule shows the section it rests on. *Try the rules* starts Python and measures the model's ramps and doors with
+measure, and each rule shows the section it rests on. *Try the rules* starts Python and measures the model's ramps, doors and storeys with
 IfcOpenShell:
 
 | Rule | Section | What is measured |
@@ -1742,6 +1742,7 @@ IfcOpenShell:
 | A ramp slopes at most 1:12 | BFS 2024:12 chapter 2 section 4 | `Pset_RampFlightCommon.Slope` for each ramp flight |
 | Free passage at least 0.80 m | BFS 2024:12 chapter 1 section 6 | The door's overall width (`OverallWidth`): under 0.80 m the rule is not met, under 0.90 m you judge the frame and leaf |
 | Free height at least 2.00 m in doors | BFS 2024:9 chapter 2 section 25 | The door's overall height (`OverallHeight`): under 2.00 m the rule is not met, under 2.10 m you judge the frame |
+| A lift where the difference in level is more than 1 m | BFS 2024:12 chapter 2 section 2 | The difference between the building's highest and lowest storey (`Elevation`): with more than 1 m and without a lift (`IfcTransportElement` of the type `ELEVATOR`) the rule is not met |
 
 Each rule shows its status, how many elements meet it, are to be judged or lack the measure, and the elements that do not meet it,
 worst first. A measure missing in the model is not guessed from the geometry. *Show the section* fetches the section's text in force
@@ -1754,7 +1755,7 @@ The AI has the same trial with the tool `check_rules` (when the app's Python is 
 with `read_section`, either for one of the rules or for a regulation and section, for example BFS 2024:12 2 kap. 4 §. It quotes the
 section, asks you about what the model does not show and never decides.
 
-**As an IDS file** makes the rules an IDS file among the datasets, `SE-Dataspatium_Regler`: one specification per rule and IFC class,
+**As an IDS file** makes the rules an IDS file among the datasets, `SE-Dataspatium_Regler`: one specification per rule and IFC class (not the lift, whose exception IDS cannot say),
 with the section as its name, the section's words as its description and what the rule reads as its instructions. It can be checked
 against models like other IDS files and made into control points in the control plan. The limits are in SI units as IDS requires, a
 ramp's slope as an angle in radians. A door's width and height are read from its quantities (`Qto_DoorBaseQuantities`), since the IDS

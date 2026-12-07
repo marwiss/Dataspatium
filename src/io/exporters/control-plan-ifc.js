@@ -201,7 +201,8 @@
       };
       const document = (key, rel, task, body) => add(`IFCRELASSOCIATESDOCUMENT(${gid(key)},$,${str(rel)},$,(#${task}),#${add(body)})`);
       const kg = () => shared('kg', 'IFCSIUNIT(*,.MASSUNIT.,.KILO.,.GRAM.)');
-      // A requirement with a number in the rule library, as an objective the tasks resting on it share.
+      // A requirement with a number in the rule library, as an objective the tasks resting on it share (not one with an "unless",
+      // such as the lift, which a metric cannot say).
       const real = (x) => { const v = String(Number(x)).toUpperCase(); return v.includes('.') ? v : v.replace(/^(-?\d+)/, '$1.'); };
       const objectives = new Map();
       const objective = (rule, task) => {
@@ -244,7 +245,7 @@
             `IFCDOCUMENTINFORMATION(${str(req.regulation)},${str(req.abbreviation || req.regulation)},${opt(req.id)},$,$,$,$,$,$,$,$,${dateTime(req.updated) ? `'${dateTime(req.updated)}'` : '$'},$,${day(req.inForce) ? `'${req.inForce}'` : '$'},$,$,$)`);
           document(row + ':requirement', DOCS.requirement, task, `IFCDOCUMENTREFERENCE(${opt(req.link, 500)},${opt(req.paragraph)},$,${opt(req.heading)},#${doc})`);
           const rule = deviation ? null : rules.ruleFor(req);
-          if (rule) objective(rule, task);
+          if (rule && !rule.unless) objective(rule, task);
         }
         if (String(p.basis || '').trim()) document(row + ':basis', DOCS.basis, task, `IFCDOCUMENTREFERENCE($,$,${str(p.basis)},${p.basis.length > 255 ? str(p.basis, 4000) : '$'},$)`);
         if (p.idsRef) document(row + ':ids', DOCS.ids, task, `IFCDOCUMENTREFERENCE(${opt(p.idsRef.file)},${opt(p.idsRef.identifier)},${str(p.idsRef.name)},$,$)`);

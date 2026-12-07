@@ -3646,8 +3646,10 @@ def _ifc_basics(model, limit=8):
 def _ifc_rule_measures(model):
     """What the rule library (data/rule-library, the card Regler med paragraf) measures in a model, in metres and as ratios:
     per ramp flight (IfcRampFlight) its slope as rise over run from Pset_RampFlightCommon.Slope in the file's angle unit and its
-    ClearWidth, and per door (IfcDoor) its OverallWidth and OverallHeight, or Qto_DoorBaseQuantities' Width and Height where the
-    attributes are empty. A value the model does not give is None; nothing is guessed from the geometry."""
+    ClearWidth, per door (IfcDoor) its OverallWidth and OverallHeight, or Qto_DoorBaseQuantities' Width and Height where the
+    attributes are empty, and per building (IfcBuilding) the difference between its highest and lowest storey's Elevation (`rise`)
+    and its lifts (`lifts`, IfcTransportElement of the predefined type ELEVATOR in its storeys or spaces). A value the model does not
+    give is None; nothing is guessed from the geometry."""
     import math
     import ifcopenshell.util.element
     import ifcopenshell.util.unit
@@ -3693,7 +3695,33 @@ def _ifc_rule_measures(model):
         doors.append({"guid": door.GlobalId, "label": label(door),
                       "width": round(width * length, 4) if width is not None else None,
                       "height": round(height * length, 4) if height is not None else None})
-    return {"schema": str(getattr(model, "schema", "") or ""), "ramps": ramps, "doors": doors}
+    def building_of(e):
+        seen = 0
+        while e is not None and seen < 50:
+            if e.is_a("IfcBuilding"):
+                return e
+            e = ifcopenshell.util.element.get_container(e) or ifcopenshell.util.element.get_aggregate(e)
+            seen += 1
+        return None
+
+    lifts = {}
+    for t in model.by_type("IfcTransportElement"):
+        if str(ifcopenshell.util.element.get_predefined_type(t) or "").upper() == "ELEVATOR":
+            b = building_of(t)
+            if b is not None:
+                lifts[b.id()] = lifts.get(b.id(), 0) + 1
+    levels_of = {}
+    for s in model.by_type("IfcBuildingStorey"):
+        v = number(getattr(s, "Elevation", None))
+        b = building_of(s)
+        if v is not None and b is not None:
+            levels_of.setdefault(b.id(), []).append(v * length)
+    buildings = []
+    for b in model.by_type("IfcBuilding"):
+        levels = levels_of.get(b.id(), [])
+        buildings.append({"guid": b.GlobalId, "label": label(b), "rise": round(max(levels) - min(levels), 4) if levels else None,
+                          "lifts": lifts.get(b.id(), 0)})
+    return {"schema": str(getattr(model, "schema", "") or ""), "ramps": ramps, "doors": doors, "buildings": buildings}
 
 
 def _ifc_rule_measures_file(in_file, out_file):

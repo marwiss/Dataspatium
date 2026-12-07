@@ -1675,13 +1675,14 @@ känslighetsmärkningen. Inget skickas.
 ## Regler med paragraf
 
 Kortet **Regler med paragraf** i Kontrollera prövar modellen mot de regler i Boverkets byggregler som har ett mått, och varje regel
-visar paragrafen den vilar på. *Pröva reglerna* startar Python och mäter modellens ramper och dörrar med IfcOpenShell:
+visar paragrafen den vilar på. *Pröva reglerna* startar Python och mäter modellens ramper, dörrar och våningar med IfcOpenShell:
 
 | Regel | Paragraf | Vad som mäts |
 |---|---|---|
 | Rampens lutning högst 1:12 | BFS 2024:12 2 kap. 4 § | `Pset_RampFlightCommon.Slope` för varje rampdel |
 | Fri passage minst 0,80 m | BFS 2024:12 1 kap. 6 § | Dörrens hela bredd (`OverallWidth`): under 0,80 m uppfylls regeln inte, under 0,90 m bedömer du karm och dörrblad |
 | Fri höjd minst 2,00 m i dörrar | BFS 2024:9 2 kap. 25 § | Dörrens hela höjd (`OverallHeight`): under 2,00 m uppfylls regeln inte, under 2,10 m bedömer du karmen |
+| Hiss där nivåskillnaden är större än 1 m | BFS 2024:12 2 kap. 2 § | Skillnaden mellan byggnadens högsta och lägsta våning (`Elevation`): med mer än 1 m och utan hiss (`IfcTransportElement` av typen `ELEVATOR`) uppfylls regeln inte |
 
 Varje regel visar sin status, hur många element som uppfyller den, ska bedömas eller saknar måttet, och de element som inte uppfyller
 den, de sämsta först. Ett mått som saknas i modellen gissas inte fram ur geometrin. *Visa paragrafen* hämtar paragrafens gällande text
@@ -1694,7 +1695,7 @@ AI:n har samma prövning med verktyget `check_rules` (när appens Python redan �
 `read_section`, antingen för en av reglerna eller för en föreskrift och paragraf, till exempel BFS 2024:12 2 kap. 4 §. Den citerar
 paragrafen, frågar dig om det modellen inte visar och fäller aldrig något avgörande.
 
-**Som IDS-fil** gör reglerna till en IDS-fil bland datamängderna, `SE-Dataspatium_Regler`: en specifikation per regel och IFC-klass,
+**Som IDS-fil** gör reglerna till en IDS-fil bland datamängderna, `SE-Dataspatium_Regler`: en specifikation per regel och IFC-klass (inte hissen, vars undantag IDS inte kan säga),
 med paragrafen som namn, paragrafens ord som beskrivning och vad regeln läser som instruktion. Den kan prövas mot modeller som andra
 IDS-filer och göras till kontrollpunkter i kontrollplanen. Gränserna står i SI-enheter som IDS kräver, rampens lutning som vinkel i
 radianer. Dörrens bredd och höjd läses ur dess mängder (`Qto_DoorBaseQuantities`), eftersom IDS-prövningen räknar om en egenskaps

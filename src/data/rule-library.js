@@ -12,7 +12,10 @@
  * - an opening for free passage is at least 0.80 m (BFS 2024:12 1 kap. 6 §), against the door's overall width: a door narrower than
  *   0.80 m fails, and one under JUDGE_WIDTH is for a person to judge, since its frame and leaf take from the free passage;
  * - the free height in doors and other communication spaces is at least 2.00 m (BFS 2024:9 2 kap. 25 §), against the door's overall
- *   height in the same way.
+ *   height in the same way;
+ * - where the difference in level is more than 1 m there is a lift (BFS 2024:12 2 kap. 2 §), against the difference between the
+ *   building's highest and lowest storey (IfcBuildingStorey.Elevation): a building that has a lift (IfcTransportElement ELEVATOR)
+ *   meets it whatever the difference (`unless`). It is not written as an IDS specification or an IfcMetric, which cannot say "unless".
  * Which doors and ramps the sections apply to (the accessible ones, those of communication spaces) is for a person to say: the card
  * says so, and every finding is a support, not a decision. Nothing in the model changes.
  */
@@ -32,18 +35,24 @@
      * The rules: what they measure (`measure` the list in the wheel's answer, `value` the field), the limit (`max` or `min`), from
      * where a person judges (`judge`), and the section with its words and the day they were read.
      * The limit's unit (`unit`: a ratio, or metres) is for writing the rule as a requirement in IFC (IfcMetric), and `property` the
-     * property requirement of PBL 8 kap. 4 § the section serves, for a control point made of the rule.
-     * @type {Array<{id: string, measure: 'ramps'|'doors', value: string, unit: 'ratio'|'m', property: number, max?: number, min?: number, judge?: number, regulation: any, paragraph: string, section: string, quote: string, written: string}>}
+     * property requirement of PBL 8 kap. 4 § the section serves, for a control point made of the rule. `unless` names a count in the
+     * measures that meets the rule whatever the value (a building's lifts).
+     * @type {Array<{id: string, measure: 'ramps'|'doors'|'buildings', value: string, unit: 'ratio'|'m', property: number, max?: number, min?: number, judge?: number, unless?: string, regulation: any, paragraph: string, section: string, quote: string, written: string}>}
      */
     const RULES = [
       { id: 'ramp-slope', measure: 'ramps', value: 'slope', unit: 'ratio', property: 8, max: 1 / 12, regulation: BFS_2024_12, paragraph: '2-4', section: '2 kap. 4 §', quote: 'ska luta högst 1:12', written: '2026-12-06' },
       { id: 'door-passage', measure: 'doors', value: 'width', unit: 'm', property: 8, min: 0.8, judge: JUDGE_WIDTH, regulation: BFS_2024_12, paragraph: '1-6', section: '1 kap. 6 §', quote: 'öppningsmåttet för fri passage minst 0,80 meter', written: '2026-12-06' },
       { id: 'door-headroom', measure: 'doors', value: 'height', unit: 'm', property: 4, min: 2, judge: JUDGE_HEIGHT, regulation: BFS_2024_9, paragraph: '2-25', section: '2 kap. 25 §', quote: 'Den fria höjden ska vara minst 2,00 meter', written: '2026-12-06' },
+      { id: 'level-lift', measure: 'buildings', value: 'rise', unit: 'm', property: 8, max: 1, unless: 'lifts', regulation: BFS_2024_12, paragraph: '2-2', section: '2 kap. 2 §', quote: 'Om nivåskillnaden är större än 1 meter ska det finnas en hiss', written: '2026-12-07' },
     ];
     const ORDER = { fail: 3, warn: 2, unknown: 1, ok: 0 };
 
-    /** A measured value against a rule: ok, warn (for a person to judge), fail, or unknown when the model does not give it. */
-    function statusOf(rule, v) {
+    /**
+     * A measured value against a rule: ok, warn (for a person to judge), fail, or unknown when the model does not give it; ok
+     * whatever the value when the element has what the rule's `unless` names (a lift). @param {any} rule @param {any} v @param {any} [element]
+     */
+    function statusOf(rule, v, element) {
+      if (rule.unless && element && Number(element[rule.unless]) > 0) return 'ok';
       if (v === null || v === undefined || !Number.isFinite(Number(v))) return 'unknown';
       const x = Number(v);
       if (rule.max !== undefined) return x > rule.max + TOLERANCE ? 'fail' : 'ok';
@@ -55,13 +64,13 @@
     /**
      * The rules tried on a model's measures: per rule its status (the worst of its elements; `none` when the model has nothing it
      * applies to), the count per status and the elements, worst first.
-     * @param {{ramps?: any[], doors?: any[]}} measures the wheel's answer
+     * @param {{ramps?: any[], doors?: any[], buildings?: any[]}} measures the wheel's answer
      * @returns {Array<{rule: any, status: string, counts: Record<string, number>, items: Array<{guid: string, label: string, value: number|null, status: string}>}>}
      */
     function evaluate(measures) {
       return RULES.map((rule) => {
         const list = Array.isArray(measures && measures[rule.measure]) ? measures[rule.measure] : [];
-        const items = list.map((e) => ({ guid: String(e.guid || ''), label: String(e.label || ''), value: e[rule.value] === null || e[rule.value] === undefined ? null : Number(e[rule.value]), status: statusOf(rule, e[rule.value]) }));
+        const items = list.map((e) => ({ guid: String(e.guid || ''), label: String(e.label || ''), value: e[rule.value] === null || e[rule.value] === undefined ? null : Number(e[rule.value]), status: statusOf(rule, e[rule.value], e) }));
         items.sort((a, b) => ORDER[b.status] - ORDER[a.status]);
         const counts = { fail: 0, warn: 0, unknown: 0, ok: 0 };
         for (const it of items) counts[it.status] += 1;
@@ -126,7 +135,8 @@
     };
 
     /**
-     * The rules as an IDS 1.0 file (P5, IDS rules with their section): one specification per rule and class, named by its section,
+     * The rules as an IDS 1.0 file (P5, IDS rules with their section): one specification per rule that IDS can say and class (not the
+     * lift, whose "unless" IDS cannot say), named by its section,
      * its identifier the rule's, its description the section's words and its instructions what the rule reads and when a person
      * judges. The limit is a bound on the property or quantity in SI units (a slope as an angle in radians), and the requirement is
      * optional: an element that lacks the value is not failed, as the rule library says unknown. What a person judges (a door between
@@ -139,7 +149,8 @@
       const date = /^\d{4}-\d{2}-\d{2}$/.test(String(options.date || '')) ? String(options.date) : new Date().toISOString().slice(0, 10);
       const written = RULES.map((r) => r.written).sort().pop();
       const specs = [];
-      for (const rule of RULES) {
+      const said = RULES.filter((r) => IDS_FORM[r.measure]);
+      for (const rule of said) {
         const form = IDS_FORM[rule.measure];
         const bound = `<xs:${rule.max !== undefined ? 'maxInclusive' : 'minInclusive'} value="${limitOf(rule)}"/>`;
         const value = `<value><xs:restriction base="xs:double">${bound}</xs:restriction></value>`;
@@ -159,7 +170,7 @@
     <title>${xmlText(options.title || 'SE-Dataspatium_Regler')}</title>
     <copyright>Dataspatium</copyright>
     <version>${written}</version>
-    <description>${xmlText(RULES.map(reference).join('; '))}</description>
+    <description>${xmlText(said.map(reference).join('; '))}</description>
     <date>${date}</date>
   </info>
   <specifications>
