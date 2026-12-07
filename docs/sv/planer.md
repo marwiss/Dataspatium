@@ -185,6 +185,12 @@ När du redigerar planen har varje rad i listan två pilar. *Lägg överst* läg
 ett steg i planens historik och kan ångras. Pilarna flyttar bara inom en rubrik och aldrig så att ordningen ovan bryts. Ordningen
 sparas i planens kolumn `ordning`.
 
+Kartan ritar alltid nivåerna efter reglerna, vilken ordning planens fil än har. Men ett annat program, till exempel QGIS, ritar
+filens ordning, och en plan som kommer utifrån kan ha en användning efter ett egenskapsområde i filen. Ligger några av de listade
+så, säger listan det. När du redigerar planen lägger *Rätta ordningen* dem i kartans ordning i filen, nivå för nivå och i samma
+ordning som förut inom varje nivå, som ett steg som kan ångras. Vill du rätta hela planen: dra en rektangel med *Markera med
+rektangel* runt hela planen och tryck på *Rätta ordningen*.
+
 Egenskapspanelens avsnitt (*Valt objekt*, *Om planen*, *Lager* och *Planbestämmelser*) fälls
 ut och in, och appen kommer ihåg hur de var fällda. Under *Lager* slås lagren av och på per typ, och *Beteckningar* slår av och på
 beteckningarna.

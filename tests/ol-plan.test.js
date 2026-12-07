@@ -265,6 +265,37 @@
     return 'ok';
   }, 60000);
 
+  test('ol plan: Utpekade och markerade says where the plan file stores a use over a property area, and while editing puts the file in the map\'s order, one step of the plan\'s log', async (assert) => {
+    // The use C comes after the property area e1 in the file, over it: a program drawing the file's order would cover e1's pattern.
+    const ds = await detailed('OL lagerföljd', [{ objektid: 'c', objekttyp: 'anvandning', beteckning: 'C', formulering: 'Centrum', anvandningsform: 'Kvartersmark', geometri: sq(15.2025, 59.2725, 0.003) }]);
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds);
+      try {
+        const { center, right } = pv.where;
+        const listed = () => Array.from(right.querySelectorAll('[data-plan-stack] [data-plan-stack-area]')).map((li) => li.getAttribute('data-plan-stack-area'));
+        const wrong = () => right.querySelector('[data-plan-stack-wrong]');
+        await olh.clickAt(pv.view, [15.204, 59.274]);
+        await waitFor(() => listed().length === 4, 3000, 'four listed');
+        assert.deepEqual(listed(), ['e', 'c', 'b', 'dp'], 'the map by the rules all the same: ' + listed().join());
+        await waitFor(wrong, 3000, 'the file\'s order said');
+        assert.equal(wrong().getAttribute('data-plan-stack-wrong'), '2', 'e1 and C against each other');
+        assert.ok(!right.querySelector('[data-plan-stack-fix]'), 'put right only while editing');
+        /** @type {any} */ (center.querySelector('[data-plan-edit="start"]')).click();
+        const fix = await waitFor(() => right.querySelector('[data-plan-stack-fix]'), 10000, 'Rätta ordningen while editing');
+        const before = (await datasets.log(ds.id)).length;
+        /** @type {any} */ (fix.querySelector('button') || fix).click();
+        await waitFor(() => !wrong() && listed().length === 4, 10000, 'nothing against the rules');
+        const hd = await datasets.ensureOpen(ds.id);
+        const r = await hd.engine.exec('select objektid, ordning from data order by ordning, rowid');
+        assert.deepEqual(r[0].values.map((v) => v[0]), ['dp', 'b', 'g', 'c', 'e'], 'the file in the map\'s order, GATA kept in its place');
+        assert.deepEqual(r[0].values.map((v) => Number(v[1])), [1, 2, 3, 4, 5], 'each its place');
+        assert.deepEqual(listed(), ['e', 'c', 'b', 'dp'], 'the map as before');
+        assert.equal((await datasets.log(ds.id)).length, before + 1, 'one step of the plan\'s log');
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
   test('ol plan: a click on a designation or a boundary chooses what it stands for, and Planbestämmelser shows it marked, opened and in view', async (assert) => {
     const ds = await detailed('OL klick på beteckning');
     const symbols = D.require('viz/plan-symbols');

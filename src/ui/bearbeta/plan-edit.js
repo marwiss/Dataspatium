@@ -583,6 +583,21 @@
         api.changed();
       }
 
+      /**
+       * Put the plan file's order (`ordning`) right where it breaks the plan map's rules: `order` is every row of the plan in the
+       * order it should be stored, the lowest first, and each row whose `ordning` is not its place gets it, in one step of the
+       * plan's log, undone at once. The map draws by the rules either way; the file's order is what other programs draw by.
+       * @param {any[]} order @returns {Promise<number>} the rows changed
+       */
+      async function putInOrder(order) {
+        const steps = [];
+        order.forEach((r, i) => { if (r && r.objektid && Number(r.ordning) !== i + 1) steps.push({ op: 'plan_area_set', params: { objektid: str(r.objektid), fields: JSON.stringify({ ordning: i + 1 }) } }); });
+        if (!steps.length) return 0;
+        await planEdit.applyChanges(ds().id, steps, { tool: 'plan-edit', at: new Date().toISOString() });
+        api.changed();
+        return steps.length;
+      }
+
       /** A shape drawn: a new area in the layer or theme chosen, chosen when the plan is drawn again. @param {any} g GeoJSON @param {any[]} [extra] */
       async function onCreate(g, extra = []) {
         if (!g) return;
@@ -1139,7 +1154,7 @@
       }
 
       function destroy() { stopDrawing(); removeShape(); handle = null; barEl = null; }
-      return { buttons, exports, bar, mapDrawn, selection, inspector, objectSectionTools, textHead, sectionTools, restack, destroy, begin, start, stop, state: st, get editing() { return st.editing && available(); } };
+      return { buttons, exports, bar, mapDrawn, selection, inspector, objectSectionTools, textHead, sectionTools, restack, putInOrder, destroy, begin, start, stop, state: st, get editing() { return st.editing && available(); } };
     }
     return { create, ensureLibrary, combine };
   });

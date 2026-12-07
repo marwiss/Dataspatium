@@ -189,6 +189,12 @@ While you edit the plan, each line of the list has two arrows. *Put on top* puts
 step in the plan's history and can be undone. The arrows move only within a heading, never so that the order above is broken. The
 order is kept in the plan's column `ordning`.
 
+The map always draws the levels by the rules, whatever order the plan's file has. But another program, QGIS for one, draws the
+file's order, and a plan from elsewhere may have a use after a property area in its file. When some of those listed lie so, the
+list says it. While you edit the plan, *Put the order right* stores them in the map's order in the file, level by level and in the
+same order as before within each level, as one step that can be undone. To put the whole plan right, drag a rectangle with *Choose
+with a rectangle* round the whole plan and press *Put the order right*.
+
 The inspector's sections (*Selected object*, *About the plan*, *Layers* and *Plan provisions*) fold in and
 out, and the app remembers how they were folded. Under *Layers* the layers are switched on and off per type, and *Designations*
 switches the designations on and off.

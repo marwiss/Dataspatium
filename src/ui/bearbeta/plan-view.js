@@ -900,6 +900,30 @@
         }
         return out;
       }
+      /**
+       * The listed rows the plan file stores against the plan map's rules: a row of a lower level (a use, a comprehensive plan's
+       * earlier group, an area under its group's lines) after one of a higher level it is listed with, so that a program drawing
+       * the file's order puts it on top. The map itself always draws by the rules. @param {any[]} rows @returns {any[]}
+       */
+      function outOfOrder(rows) {
+        if (!handle || !handle.fileRankOf) return [];
+        const placed = rows.map((r) => ({ r, l: handle.levelOfRow(r) })).filter((x) => x.l).map((x) => ({ r: x.r, z: x.l.z, at: handle.fileRankOf(x.r) }));
+        return placed.filter((a) => placed.some((b) => (a.z < b.z && a.at > b.at) || (a.z > b.z && a.at < b.at))).map((x) => x.r);
+      }
+      /**
+       * Store the listed rows in the plan file in the map's order: they keep the places in the file they had among themselves, but
+       * take them level by level, the lowest first, and within a level in the order they had. Every row of the plan then has its
+       * place as `ordning` (editor.putInOrder). @param {any[]} rows
+       */
+      async function fixOrder(rows) {
+        const placed = rows.map((r) => ({ r, l: handle.levelOfRow(r) })).filter((x) => x.l).map((x) => ({ r: x.r, z: x.l.z, at: handle.fileRankOf(x.r) }));
+        const file = s.rows.slice().sort((a, b) => handle.fileRankOf(a) - handle.fileRankOf(b));
+        const slots = placed.map((x) => x.at).sort((a, b) => a - b);
+        const wanted = placed.slice().sort((a, b) => a.z - b.z || a.at - b.at);
+        slots.forEach((at, i) => { file[at] = wanted[i].r; });
+        const n = await editor.putInOrder(file);
+        shell.log(t('plan.stack.fixed', { n }), 'ok');
+      }
       /** A level's heading: a detailed plan's kind of object, a comprehensive plan's group as the legend names it. @param {string} key */
       const levelText = (key) => (key.startsWith('op:') ? opSymbols.groupLabel(key.slice(3)) : t('plan.stack.level.' + key));
       /**
@@ -925,6 +949,7 @@
         if (!stack.length) {
           return h('div', { class: 'dm-stack-sm', 'data-plan-stack': '0' }, h('h4', { text: t('plan.stack.title') }), h('p', { class: 'dm-help dm-small', text: t('plan.stack.empty') }));
         }
+        const wrong = outOfOrder(stack.slice(0, 200));
         return h('div', Object.assign({ class: 'dm-stack-sm', 'data-plan-stack': String(stack.length), 'data-plan-stack-from': s.stackFrom || 'picked' }, s.picked.length > 1 ? { 'data-plan-picked': String(s.picked.length) } : {}),
           h('h4', { text: t('plan.stack.title.n', { n: stack.length }) }),
           // Under a heading per level of the map (a detailed plan's lines and points, property areas and uses, a comprehensive
@@ -940,6 +965,10 @@
           stack.length > 200 ? h('p', { class: 'dm-help dm-small', text: t('plan.select.more', { n: stack.length - 200 }) }) : null,
           h('p', { class: 'dm-help dm-small', text: t('plan.stack.hint') }),
           reorder ? h('p', { class: 'dm-help dm-small', 'data-plan-stack-order': '', text: t(s.slag === 'oversiktsplan' ? 'plan.stack.order.op' : 'plan.stack.order.dp') }) : null,
+          // The file's own order against the rules: said always, put right while the plan is edited.
+          wrong.length ? h('div', { class: 'dm-stack-sm', 'data-plan-stack-wrong': String(wrong.length) },
+            h('p', { class: 'dm-help dm-small', text: t('plan.stack.wrong', { n: wrong.length }) }),
+            editor.editing ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('plan.stack.fix'), icon: 'list-ordered', size: 'sm', title: t('plan.stack.fix.hint'), 'data-plan-stack-fix': '', onClick: () => fixOrder(stack).catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' })) })) : null) : null,
           h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('plan.select.clear'), icon: 'x', size: 'sm', variant: 'ghost', title: t('plan.select.clear.hint'), 'data-plan-picked-clear': '', onClick: () => pick([]) })));
       }
       /** What is known about the plan's standing, kept with the dataset: its status, when it gained legal force, and a note. */

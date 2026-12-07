@@ -392,6 +392,11 @@
         const key = z >= 4 || (z === 3 && !fs.some((f) => geomType(f) === 'polygon')) ? 'lines' : z === 3 ? 'other' : z === 2 ? 'prop' : z === 1 ? 'use' : 'plan';
         return { key, z };
       }
+      /**
+       * A row's place in the plan file's own order (`ordning`, then the order of the rows), the order a program that does not know
+       * the plan's symbols draws it in, the last on top. @param {any} row @returns {number}
+       */
+      const fileRankOf = (row) => (rankByRow.has(row) ? rankByRow.get(row) : o.rows.length);
       /** Rows in the order the map draws them, the one on top first (a row on top by its highest feature). @param {any[]} rows */
       function topFirst(rows) {
         const key = new Map(rows.map((r) => [r, (featureByRow.get(r) || []).filter(shown).map(placeOf).reduce((m, p) => (p[0] > m[0] || (p[0] === m[0] && p[1] > m[1]) ? p : m), [-Infinity, -Infinity])]));
@@ -653,7 +658,7 @@
         get lineTypes() { return state.lineTypes; },
         get basemap() { return basemapLayer; },
         hasBasemap: (made) => !!(basemapLayer && basemapLayer.get('dmMade') === made),
-        fit, setHidden, setHiddenCategories, setLabels, refreshLabels, highlight, highlightBoundary, labelRowsAt, boundaryAt, itemsAt, topFirst, placeOfRow, levelOfRow, mark, fitMarks, zoomTo, drawShapes, fitShapes, rowsIn, rowAt, extentOf,
+        fit, setHidden, setHiddenCategories, setLabels, refreshLabels, highlight, highlightBoundary, labelRowsAt, boundaryAt, itemsAt, topFirst, placeOfRow, levelOfRow, fileRankOf, mark, fitMarks, zoomTo, drawShapes, fitShapes, rowsIn, rowAt, extentOf,
         /** The boundaries and designations again from the areas as the map has them now (after Modify or Translate). */
         syncAreas: () => { for (const f of areaSource.getFeatures()) { const a = f.get('area'); if (a) a.rings = f.getGeometry().getCoordinates(); } rebuild(); refreshLabels(); },
         /** Whether a feature shows (its layer is not hidden). */
