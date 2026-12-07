@@ -8806,6 +8806,7 @@
     'model.types.server.level.user': 'dina',
     'model.types.server.level.team': 'teamet',
     'model.types.server.level.project': 'projektet',
+    'model.types.server.level.asset': 'förvaltningsobjektet',
     'model.types.server.level.organisation': 'organisationen',
     'model.types.server.level.server': 'servern',
     'model.types.online': 'Typbibliotek på nätet',

@@ -24,7 +24,7 @@
     const labelOf = (x) => `${x.name || t('model.types.unnamed')} · ${String(x.ifcClass || '').replace(/^Ifc/, '')}`;
     /** Libraries of types on the net: their own pages, opened by the person; the app fetches nothing from them. */
     /** The levels of the server's libraries (Dataregium's list, nearest first). */
-    const LEVELS = new Set(['file', 'user', 'team', 'project', 'organisation', 'server']);
+    const LEVELS = new Set(['file', 'user', 'team', 'project', 'asset', 'organisation', 'server']);
     const ONLINE = [{ name: 'BIMobject', url: 'https://www.bimobject.com/' }, { name: 'BIM&CO', url: 'https://www.bimandco.com/' }, { name: 'NBS Source', url: 'https://source.thenbs.com/' }];
 
     /**

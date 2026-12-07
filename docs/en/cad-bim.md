@@ -1412,7 +1412,8 @@ first. A type with neither stays without a picture. The pictures are drawn in th
 the app is open; the library is not changed. Click a picture to choose the type, and it is in the list *Type* too.
 
 A model fetched from a Dataregium server gets the button *Libraries on the server*. It fetches the list of the type libraries the
-model's file reaches there: the file's, your own, the team's, the project's, the organisation's and the server's. They are then
+model's file reaches there: the file's, your own, the team's, the project's, the asset's (the
+asset the project belongs to), the organisation's and the server's. They are then
 in the list *Library* with their level, and the types are read from the server's list without fetching the file. The pictures
 and the preview need the library's file, which is fetched when you choose the library, once a session and version: only from the
 same server and only when it matches the server's checksum (SHA-256). When the server has a picture of its own of a type (glTF), the

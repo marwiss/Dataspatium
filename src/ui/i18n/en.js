@@ -8784,6 +8784,7 @@
     'model.types.server.level.user': 'yours',
     'model.types.server.level.team': 'the team',
     'model.types.server.level.project': 'the project',
+    'model.types.server.level.asset': 'the asset',
     'model.types.server.level.organisation': 'the organisation',
     'model.types.server.level.server': 'the server',
     'model.types.online': 'Type libraries on the net',

@@ -1366,7 +1366,8 @@ någondera står kvar utan bild. Bilderna ritas i webbläsaren ur bibliotekets f
 inte. Klicka på en bild för att välja typen, så står den också i listan *Typ*.
 
 En modell som hämtats från en Dataregium-server får knappen *Serverns bibliotek*. Den hämtar listan över de typbibliotek som
-modellens fil når där: filens, dina egna, teamets, projektets, organisationens och serverns. De står sedan i listan *Bibliotek*
+modellens fil når där: filens, dina egna, teamets, projektets, förvaltningsobjektets (det objekt projektet
+hör till), organisationens och serverns. De står sedan i listan *Bibliotek*
 med sin nivå, och typerna läses ur serverns lista utan att filen hämtas. Bilderna och förhandsvisningen behöver bibliotekets fil,
 som hämtas när du väljer biblioteket, en gång per session och version: bara från samma server och bara om den stämmer med serverns
 kontrollsumma (SHA-256). Har servern en egen bild av en typ (glTF) visas typen med den, och filen hämtas bara för de typer som

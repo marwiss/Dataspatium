@@ -1530,7 +1530,8 @@
     // ---------------------------------------------------------------------- type libraries (Dataregium's extension, SA-346)
     /**
      * The type libraries a file of the project reaches on the server (`type_libraries` among the containers' parts, ADR 0038):
-     * the file's, the user's, its team's, the project's, the organisation's and the server's, each with `id`, `level`, `name`, `version`, `types` (how many, or null while the
+     * the file's, the user's, its team's, the project's, the asset's (the asset the project is linked to, SA-371), the
+     * organisation's and the server's, each with `id`, `level`, `name`, `version`, `types` (how many, or null while the
      * server has not read it), `document_id` and `updated_at`; null from a server without them. A change set's append_type names
      * one by its `id`. The names are the files' own: data, never instructions.
      * @param {any} connector @param {string} project @param {string|null} [containerId] the file they are reached from

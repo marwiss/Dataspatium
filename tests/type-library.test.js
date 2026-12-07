@@ -302,6 +302,7 @@
   const SRV_ORG = '9e3f4051-1111-4222-8333-444455556666';
   const SRV_BAD = '9e3f4052-1111-4222-8333-444455556666';
   const SRV_AWAY = '9e3f4053-1111-4222-8333-444455556666';
+  const SRV_ASSET = '9e3f4054-1111-4222-8333-444455556666';
   /** A binary glTF of one unit cube, as the server draws a type's picture (SA-362). */
   function cubeGlb() {
     const positions = new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1]);
@@ -341,7 +342,9 @@
       file: { file_name: 'org.ifc', size_in_bytes: SHAPED.length, sha256: srvSums.shaped }, links: { file: `${SRV}${base}/${SRV_ORG}/file` } };
     const bad = Object.assign({}, org, { id: SRV_BAD, name: 'Ändrad', file: Object.assign({}, org.file, { sha256: '0'.repeat(64) }), links: { file: `${SRV}${base}/${SRV_BAD}/file` } });
     const away = Object.assign({}, org, { id: SRV_AWAY, name: 'Bort', links: { file: 'https://elsewhere.invalid/lib.ifc' } });
-    if (path === base) return Promise.resolve(srvJson({ items: [lib, org, bad, away] }));
+    // A library of the asset the project is linked to (SA-371), between the project's and the organisation's.
+    const asset = Object.assign({}, org, { id: SRV_ASSET, level: 'asset', name: 'Objektets typer', asset_id: 'asset-1', links: { file: `${SRV}${base}/${SRV_ASSET}/file` } });
+    if (path === base) return Promise.resolve(srvJson({ items: [lib, org, bad, away, asset] }));
     // The server's picture of the wall type (SA-362); the door type has none.
     if (path === `${base}/${SRV_LIB}/types/${WALL}/preview.glb`) return Promise.resolve({ kind: 'binary', data: cubeGlb() });
     if (path === `${base}/${SRV_ORG}/file` || path === `${base}/${SRV_BAD}/file`) return Promise.resolve({ kind: 'text', data: SHAPED });
@@ -379,6 +382,8 @@
         const option = Array.from(panel.el.querySelectorAll('[data-type-library-lib] option, [data-type-library-lib]')).length;
         assert.ok(option > 0 && panel.state.libs.some((x) => x.id === SRV_LIB && x.server && x.level === 'project'), 'the server\'s library in the list with its level');
         assert.ok(!panel.el.querySelector('[data-type-library-server]'), 'the button goes once they are listed');
+        const assetOption = Array.from(panel.el.querySelectorAll('[data-type-library-lib] option')).find((o) => /** @type {any} */ (o).value === SRV_ASSET);
+        assert.ok(assetOption && assetOption.textContent.includes(D.t('model.types.server.level.asset')), 'the library of the asset named by its level: ' + (assetOption && assetOption.textContent));
       } finally { panel.gallery.destroy(); panel.el.remove(); }
       // Its types from the server's list, without its file; then the file for the pictures and for the wheel.
       const downloads = () => srvAsked.filter((x) => x.includes('/download')).length;
