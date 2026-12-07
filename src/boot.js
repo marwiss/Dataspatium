@@ -117,6 +117,7 @@
     'src/platform/workers.js',
     'src/platform/storage/idb-store.js',
     'src/platform/consent.js',
+    'src/platform/storage/handoff.js',
     'src/platform/storage/zip-bundle.js',
     'src/platform/storage/files.js',
     'src/platform/text.js',
@@ -758,6 +759,7 @@
     ] },
     { name: 'dela', needs: ['issues', 'draw', 'docgen', 'share', 'api'], scripts: [
       'src/platform/p2p.js',
+      'src/platform/storage/handoff.js',
       'src/ui/share/qr-scan.js',
       'src/ui/share/devices-panel.js',
       'src/docgen/viewers.js',
@@ -856,7 +858,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.6.0-20261207-0612';
+  const BUILD = 'dataspatium-0.6.0-20261207-0653';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */
