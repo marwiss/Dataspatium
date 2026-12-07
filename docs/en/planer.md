@@ -170,7 +170,15 @@ Click an object and the inspector shows its facts and what the catalogue says ab
 catalogue's formulation. What lies on top where you click is chosen: a designation (click B in a block and the use is chosen, e₁
 and that property provision), a line or point provision such as an exit, a boundary line, or else the area. A boundary line is shown
 with its type and what it bounds after BFS 2020:6. What you clicked is marked under *Plan provisions* too: the headings above it
-open and its line is brought into view, so that you can read the provision. Click once more to let the choice go. The inspector's sections (*Selected object*, *About the plan*, *Layers* and *Plan provisions*) fold in and
+open and its line is brought into view, so that you can read the provision. Click once more to let the choice go.
+
+Where several areas lie on each other at the point you click, for example two property areas in a block, all of them are listed
+under *Areas under the point* at the top of the inspector, the one on top of the map first. The area the click chose is ticked.
+Tick an area to choose it as well, and untick it to let it go. *Choose with a rectangle* lists in the same way every area the
+rectangle touches under *Areas in the rectangle*, all ticked, and there you untick those you do not want. The list stays until you
+click elsewhere on the map or clear the choice with Esc or *Clear the areas*.
+
+The inspector's sections (*Selected object*, *About the plan*, *Layers* and *Plan provisions*) fold in and
 out, and the app remembers how they were folded. Under *Layers* the layers are switched on and off per type, and *Designations*
 switches the designations on and off.
 

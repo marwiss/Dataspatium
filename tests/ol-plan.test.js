@@ -156,6 +156,51 @@
     return 'ok';
   }, 60000);
 
+  test('ol plan: Markera lists every area under the point and Markera med rektangel every area it meets, the one on top first, ticked while chosen and chosen or let go from the list', async (assert) => {
+    // e1 and e2 overlap in B; GATA beside it.
+    const ds = await detailed('OL under punkten', [{ objektid: 'e2', objekttyp: 'egenskap', beteckning: 'f1', formulering: 'Fasad ska vara av trä.', anvandningsform: 'Kvartersmark', geometri: sq(15.203, 59.273, 0.004) }]);
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds);
+      try {
+        const { right } = pv.where;
+        const listed = () => Array.from(right.querySelectorAll('[data-plan-stack] [data-plan-stack-area]')).map((li) => li.getAttribute('data-plan-stack-area'));
+        const ticked = () => Array.from(right.querySelectorAll('[data-plan-stack] [data-plan-stack-area]')).filter((li) => /** @type {HTMLInputElement} */ (li.querySelector('input')).checked).map((li) => li.getAttribute('data-plan-stack-area'));
+        const box = (id) => /** @type {HTMLInputElement} */ (right.querySelector(`[data-plan-stack-area="${id}"] input`));
+        // A real click where e1, e2 and B lie on each other: the one on top is chosen, and all three are listed in the map's order.
+        await olh.clickAt(pv.view, [15.2045, 59.2745]);
+        await waitFor(() => listed().length === 3, 3000, 'three areas under the point');
+        const top = pv.view.state.selected.objektid;
+        assert.equal(listed()[0], top, 'the one chosen by the click is the one on top, first in the list: ' + listed().join());
+        assert.equal(listed()[2], 'b', 'the use under the properties last');
+        assert.deepEqual(ticked(), [top], 'only it is ticked');
+        assert.equal(right.querySelector('[data-plan-stack]').getAttribute('data-plan-stack-from'), 'point');
+        assert.ok(right.querySelector('[data-plan-stack] h4').textContent.includes(t('plan.stack.point', { n: 3 })), 'under the point');
+        // Ticking chooses it as well; unticking lets it go; the list stays.
+        box('b').click();
+        await waitFor(() => pv.view.state.picked.length === 2 && ticked().join() === [top, 'b'].join(), 3000, 'B ticked and chosen');
+        assert.equal(pv.where.center.querySelector('.dm-plan-view').getAttribute('data-plan-picked'), '2', 'both drawn as chosen');
+        box(top).click();
+        await waitFor(() => pv.view.state.picked.length === 1 && pv.view.state.picked[0].objektid === 'b' && listed().length === 3, 3000, 'the top one let go, the list kept');
+        // A click on GATA alone lists nothing to choose among.
+        await olh.clickAt(pv.view, [15.215, 59.275]);
+        await waitFor(() => pv.view.state.selected && pv.view.state.selected.objektid === 'g' && !right.querySelector('[data-plan-stack]'), 3000, 'GATA alone, no list');
+        // A rectangle over B and GATA: every area it meets, the properties on top first, all ticked; the plan boundary never.
+        const hits = pv.view.selectBox(olh.extentOf(pv.view, [15.2035, 59.2735], [15.212, 59.2745]));
+        assert.deepEqual(hits.map((r) => r.objektid).sort(), ['b', 'e', 'e2', 'g'], 'the four areas, not the boundary');
+        await waitFor(() => listed().length === 4, 3000, 'four in the list');
+        assert.deepEqual(listed().slice(2).sort(), ['b', 'g'], 'the uses after the properties: ' + listed().join());
+        assert.deepEqual(ticked().sort(), ['b', 'e', 'e2', 'g'], 'all chosen');
+        assert.ok(right.querySelector('[data-plan-stack] h4').textContent.includes(t('plan.stack.box', { n: 4 })), 'in the rectangle');
+        box('g').click();
+        await waitFor(() => pv.view.state.picked.length === 3 && !ticked().includes('g'), 3000, 'GATA let go from the list');
+        // Avmarkera clears the choice and the list.
+        /** @type {HTMLElement} */ (right.querySelector('[data-plan-stack] [data-plan-picked-clear] button') || right.querySelector('[data-plan-stack] [data-plan-picked-clear]')).click();
+        await waitFor(() => !pv.view.state.picked.length && !right.querySelector('[data-plan-stack]'), 3000, 'nothing chosen, no list');
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
   test('ol plan: a click on a designation or a boundary chooses what it stands for, and Planbestämmelser shows it marked, opened and in view', async (assert) => {
     const ds = await detailed('OL klick på beteckning');
     const symbols = D.require('viz/plan-symbols');

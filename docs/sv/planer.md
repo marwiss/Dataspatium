@@ -165,7 +165,15 @@ giltighet och katalogens formulering. Det som ligger överst där du klickar vä
 användningen, på e₁ så väljs den egenskapsbestämmelsen), en linje- eller punktbestämmelse som en utfart, en gränslinje eller annars
 området. En gränslinje visas med sin typ och vad den avgränsar enligt BFS 2020:6. Det du klickade på markeras också under
 *Planbestämmelser*: rubrikerna över det fälls ut och raden visas, så att du kan läsa bestämmelsen. Klicka en gång till för att släppa
-valet. Egenskapspanelens avsnitt (*Valt objekt*, *Om planen*, *Lager* och *Planbestämmelser*) fälls
+valet.
+
+Ligger flera områden på varandra där du klickar, till exempel två egenskapsområden i ett kvarter, listas alla under *Områden under
+punkten* överst i egenskapspanelen, med det som ligger överst i kartan först. Det område som klicket valde är ikryssat. Kryssa i
+ett område för att markera det också, och kryssa ur för att avmarkera det. *Markera med rektangel* listar på samma sätt alla
+områden som rektangeln rör under *Områden i rektangeln*, alla ikryssade, och där kryssar du ur dem du inte vill ha. Listan finns
+kvar tills du klickar någon annanstans i kartan eller avmarkerar med Esc eller *Avmarkera områdena*.
+
+Egenskapspanelens avsnitt (*Valt objekt*, *Om planen*, *Lager* och *Planbestämmelser*) fälls
 ut och in, och appen kommer ihåg hur de var fällda. Under *Lager* slås lagren av och på per typ, och *Beteckningar* slår av och på
 beteckningarna.
 

@@ -78,7 +78,9 @@
       /** A detailed plan's areas by their id (a multipolygon's parts share it), for a click on a designation. */
       const areaById = new Map();
       const featureByRow = new Map();
-      const addFeature = (f, row) => { f.set('row', row); f.set('layer', keyByRow.get(row) || layerKey(row)); areaSource.addFeature(f); if (!featureByRow.has(row)) featureByRow.set(row, []); featureByRow.get(row).push(f); };
+      // Each feature's place in the order it was added: OpenLayers draws the features of one zIndex in that order, the last on top.
+      let added = 0;
+      const addFeature = (f, row) => { f.set('row', row); f.set('layer', keyByRow.get(row) || layerKey(row)); f.set('seq', added++); areaSource.addFeature(f); if (!featureByRow.has(row)) featureByRow.set(row, []); featureByRow.get(row).push(f); };
       if (isDp) {
         const { areas, lines } = pg.featuresOf(o.rows, toMap, o.entryOf);
         dpAreas = areas;
@@ -99,6 +101,8 @@
       const catKeys = new WeakMap();
       const catOf = (row) => { if (!catKeys.has(row)) catKeys.set(row, opSymbols.symbolOf(row).key); return catKeys.get(row); };
       /** Whether a feature shows: its layer shown, and for a comprehensive plan its category too (the legend's eye). */
+      /** The plan boundary, which a rectangle or the list of areas under a click never chooses. */
+      const isBoundary = (r) => r.objekttyp === 'planomrade' || r.tema === 'plangeometri';
       const shown = (f) => !state.hidden.has(f.get('layer')) && (isDp || !state.hiddenCats.size || !state.hiddenCats.has(catOf(f.get('row'))));
 
       // ---- styles ----------------------------------------------------------------------------------------------
@@ -357,6 +361,29 @@
         }
         return null;
       }
+      /** A feature's place on the map, highest on top: its style's zIndex, then the order it was added in. */
+      function placeOf(f) {
+        const st = areaStyle(f, view.getResolution());
+        const z = Math.max(0, ...(Array.isArray(st) ? st : st ? [st] : []).map((x) => x.getZIndex() || 0));
+        return [z, f.get('seq') || 0];
+      }
+      /** Rows in the order the map draws them, the one on top first (a row on top by its highest feature). @param {any[]} rows */
+      function topFirst(rows) {
+        const key = new Map(rows.map((r) => [r, (featureByRow.get(r) || []).filter(shown).map(placeOf).reduce((m, p) => (p[0] > m[0] || (p[0] === m[0] && p[1] > m[1]) ? p : m), [-Infinity, -Infinity])]));
+        return rows.slice().sort((a, b) => key.get(b)[0] - key.get(a)[0] || key.get(b)[1] - key.get(a)[1]);
+      }
+      /**
+       * Every shown area that covers a point of the map (in the map's coordinates), the one on top first: what lies under Markera's
+       * click, listed in the inspector to choose among. The plan boundary is no area to choose. @param {number[]} coord
+       */
+      function areasAt(coord) {
+        const rows = new Set();
+        for (const f of areaSource.getFeaturesAtCoordinate(coord)) {
+          const r = f.get('row'); const tp = f.getGeometry() ? f.getGeometry().getType() : '';
+          if (r && shown(f) && !isBoundary(r) && (tp === 'Polygon' || tp === 'MultiPolygon')) rows.add(r);
+        }
+        return topFirst(Array.from(rows));
+      }
       /** The boundary line at a pixel (data/plan-geometry boundaries): its type and its chain, or null. */
       function boundaryAt(pixel) {
         let hit = null;
@@ -381,7 +408,7 @@
           // A boundary the view does not take (false: while the plan is edited) lets the click choose the area under it.
           if (edge && o.onPickBoundary(edge) !== false) return;
           const row = rowAt(e.pixel);
-          if (row) o.onPick([row], { toggle, tap: true });
+          if (row) o.onPick([row], { toggle, tap: true, stack: areasAt(map.getCoordinateFromPixel(e.pixel)) });
         },
         hover: (pixel) => !!(labelRowsAt(pixel) || rowAt(pixel) || (o.onPickBoundary && boundaryAt(pixel))),
       });
@@ -407,7 +434,7 @@
           if (!row) return;
           noClickUntil = Date.now() + 700;
           el.setAttribute('data-plan-long-press', String(Date.now()));
-          o.onPick([row], { toggle: true });
+          o.onPick([row], { toggle: true, stack: areasAt(map.getCoordinateFromPixel(pixel)) });
         }, PRESS_MS) };
       });
       vp.addEventListener('pointermove', (e) => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > PRESS_SLOP) cancelPress(); });
@@ -419,7 +446,6 @@
       // The browser's own menu of a long touch (or a right click) is never shown over the plan map: a long press chooses.
       vp.addEventListener('contextmenu', (e) => e.preventDefault());
       // A rectangle: Shift and drag, or any drag after Markera område; it chooses every area that shows and meets it.
-      const isBoundary = (r) => r.objekttyp === 'planomrade' || r.tema === 'plangeometri';
       const dragBox = new ol.interaction.DragBox({ className: 'dm-ol-dragbox', condition: (e) => state.interactive && ol.events.condition.primaryAction(e) && (ol.events.condition.shiftKeyOnly(e) || !!(o.boxMode && o.boxMode())) });
       let boxShift = false;
       dragBox.on('boxstart', (e) => { boxShift = !!(e.mapBrowserEvent && e.mapBrowserEvent.originalEvent && e.mapBrowserEvent.originalEvent.shiftKey); });
@@ -431,7 +457,7 @@
         if (o.onBox) o.onBox(rows, add);
       });
       map.addInteraction(dragBox);
-      /** The rows whose shown features meet a polygon (the rectangle, turned with the map), the plan boundary aside. */
+      /** The rows whose shown features meet a polygon (the rectangle, turned with the map), the plan boundary aside, the one on top first. */
       function rowsIn(geom) {
         const ext = geom.getExtent();
         const found = new Set();
@@ -442,7 +468,7 @@
           const coords = geom.getCoordinates()[0];
           if (coords.some((c) => g.intersectsCoordinate(c)) || g.intersectsExtent(ext) && intersects(g, geom)) found.add(r);
         });
-        return o.rows.filter((r) => found.has(r));
+        return topFirst(o.rows.filter((r) => found.has(r)));
       }
       /** Whether a geometry meets a polygon: one of its vertices inside it, or one of the polygon's corners inside the geometry. */
       function intersects(g, poly) {
@@ -596,13 +622,13 @@
         get lineTypes() { return state.lineTypes; },
         get basemap() { return basemapLayer; },
         hasBasemap: (made) => !!(basemapLayer && basemapLayer.get('dmMade') === made),
-        fit, setHidden, setHiddenCategories, setLabels, refreshLabels, highlight, highlightBoundary, labelRowsAt, boundaryAt, mark, fitMarks, zoomTo, drawShapes, fitShapes, rowsIn, rowAt, extentOf,
+        fit, setHidden, setHiddenCategories, setLabels, refreshLabels, highlight, highlightBoundary, labelRowsAt, boundaryAt, areasAt, topFirst, mark, fitMarks, zoomTo, drawShapes, fitShapes, rowsIn, rowAt, extentOf,
         /** The boundaries and designations again from the areas as the map has them now (after Modify or Translate). */
         syncAreas: () => { for (const f of areaSource.getFeatures()) { const a = f.get('area'); if (a) a.rings = f.getGeometry().getCoordinates(); } rebuild(); refreshLabels(); },
         /** Whether a feature shows (its layer is not hidden). */
         isShown: (f) => shown(f),
         /** A feature chosen as a click on it chooses it (Shift adds or removes it). */
-        clickFeature: (f, opts = {}) => { if (o.onPick && f && f.get('row')) o.onPick([f.get('row')], { toggle: !!opts.shift, tap: true }); },
+        clickFeature: (f, opts = {}) => { if (o.onPick && f && f.get('row')) o.onPick([f.get('row')], { toggle: !!opts.shift, tap: true, stack: opts.at ? areasAt(opts.at) : undefined }); },
         /** The colours a feature is drawn in: {fill, stroke} (CSS colours, or null). */
         styleOf: (f) => { const st = areaStyle(f, view.getResolution()); const one = Array.isArray(st) ? st[0] : st; return (one && colours.get(one)) || { fill: null, stroke: null }; },
         /** The designations' features on the map (a block, where it is drawn, and the areas it stands for). */
