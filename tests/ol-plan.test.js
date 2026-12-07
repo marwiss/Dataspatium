@@ -156,46 +156,71 @@
     return 'ok';
   }, 60000);
 
-  test('ol plan: Markera lists every area under the point and Markera med rektangel every area it meets, the one on top first, ticked while chosen and chosen or let go from the list', async (assert) => {
-    // e1 and e2 overlap in B; GATA beside it.
-    const ds = await detailed('OL under punkten', [{ objektid: 'e2', objekttyp: 'egenskap', beteckning: 'f1', formulering: 'Fasad ska vara av trä.', anvandningsform: 'Kvartersmark', geometri: sq(15.203, 59.273, 0.004) }]);
+  test('ol plan: Utpekade och markerade is always in the inspector and lists everything under Markera\'s point or in the rectangle, the one on top first, the plan area unticked, chosen or let go with the boxes', async (assert) => {
+    // e1 and e2 overlap in B, a point provision in both; GATA beside B; the plan area under all.
+    const ds = await detailed('OL under punkten', [
+      { objektid: 'e2', objekttyp: 'egenskap', beteckning: 'f1', formulering: 'Fasad ska vara av trä.', anvandningsform: 'Kvartersmark', geometri: sq(15.203, 59.273, 0.004) },
+      { objektid: 'p1', objekttyp: 'egenskap', beteckning: 'n1', formulering: 'Markens höjd ska vara 12 meter.', anvandningsform: 'Kvartersmark', geometri: JSON.stringify({ type: 'Point', coordinates: [15.2045, 59.2755] }) },
+    ]);
     await withShell(async (shell) => {
       const pv = await planView(shell, ds);
       try {
         const { right } = pv.where;
-        const listed = () => Array.from(right.querySelectorAll('[data-plan-stack] [data-plan-stack-area]')).map((li) => li.getAttribute('data-plan-stack-area'));
-        const ticked = () => Array.from(right.querySelectorAll('[data-plan-stack] [data-plan-stack-area]')).filter((li) => /** @type {HTMLInputElement} */ (li.querySelector('input')).checked).map((li) => li.getAttribute('data-plan-stack-area'));
+        const items = () => Array.from(right.querySelectorAll('[data-plan-stack] [data-plan-stack-area]'));
+        const listed = () => items().map((li) => li.getAttribute('data-plan-stack-area'));
+        const ticked = () => items().filter((li) => /** @type {HTMLInputElement} */ (li.querySelector('input')).checked).map((li) => li.getAttribute('data-plan-stack-area'));
         const box = (id) => /** @type {HTMLInputElement} */ (right.querySelector(`[data-plan-stack-area="${id}"] input`));
-        // A real click where e1, e2 and B lie on each other: the one on top is chosen, and all three are listed in the map's order.
+        const heading = () => right.querySelector('[data-plan-stack] h4').textContent;
+        // Before anything is chosen the list is there, empty, and says how to fill it.
+        assert.equal(right.querySelector('[data-plan-stack]').getAttribute('data-plan-stack'), '0', 'the list, empty');
+        assert.equal(heading(), t('plan.stack.title'));
+        assert.ok(right.querySelector('[data-plan-stack]').textContent.includes(t('plan.stack.empty')), 'how to fill it');
+        // A real click where e1, e2 and B lie on each other: the one on top is chosen; all of them and the plan area are listed in
+        // the map's order, the plan area last and unticked.
         await olh.clickAt(pv.view, [15.2045, 59.2745]);
-        await waitFor(() => listed().length === 3, 3000, 'three areas under the point');
+        await waitFor(() => listed().length === 4, 3000, 'four under the point');
         const top = pv.view.state.selected.objektid;
-        assert.equal(listed()[0], top, 'the one chosen by the click is the one on top, first in the list: ' + listed().join());
-        assert.equal(listed()[2], 'b', 'the use under the properties last');
+        assert.ok(['e', 'e2'].includes(top), 'a property area chosen: ' + top);
+        assert.deepEqual(listed().slice(0, 1).concat(listed().slice(2)), [top, 'b', 'dp'], 'the one chosen first, the use, the plan area last: ' + listed().join());
         assert.deepEqual(ticked(), [top], 'only it is ticked');
+        assert.ok(items()[3].textContent.includes('DP 1'), 'the plan area by its designation');
+        assert.equal(heading(), t('plan.stack.title.n', { n: 4 }));
         assert.equal(right.querySelector('[data-plan-stack]').getAttribute('data-plan-stack-from'), 'point');
-        assert.ok(right.querySelector('[data-plan-stack] h4').textContent.includes(t('plan.stack.point', { n: 3 })), 'under the point');
         // Ticking chooses it as well; unticking lets it go; the list stays.
         box('b').click();
         await waitFor(() => pv.view.state.picked.length === 2 && ticked().join() === [top, 'b'].join(), 3000, 'B ticked and chosen');
         assert.equal(pv.where.center.querySelector('.dm-plan-view').getAttribute('data-plan-picked'), '2', 'both drawn as chosen');
         box(top).click();
-        await waitFor(() => pv.view.state.picked.length === 1 && pv.view.state.picked[0].objektid === 'b' && listed().length === 3, 3000, 'the top one let go, the list kept');
-        // A click on GATA alone lists nothing to choose among.
+        await waitFor(() => pv.view.state.picked.length === 1 && pv.view.state.picked[0].objektid === 'b' && listed().length === 4, 3000, 'the top one let go, the list kept');
+        // The plan area is chosen only with its box.
+        box('dp').click();
+        await waitFor(() => pv.view.state.picked.some((r) => r.objektid === 'dp') && ticked().includes('dp'), 3000, 'the plan area chosen with its box');
+        box('dp').click();
+        await waitFor(() => !pv.view.state.picked.some((r) => r.objektid === 'dp'), 3000, 'and let go');
+        // A click on the point provision chooses it; it is listed first, over the areas it lies in.
+        await olh.clickAt(pv.view, [15.2045, 59.2755]);
+        await waitFor(() => pv.view.state.selected && pv.view.state.selected.objektid === 'p1' && listed().length === 5, 3000, 'the point and the four under it');
+        assert.equal(listed()[0], 'p1', 'the point on top: ' + listed().join());
+        assert.equal(listed()[4], 'dp', 'the plan area last');
+        assert.deepEqual(ticked(), ['p1'], 'only the point ticked');
+        // A click on GATA alone lists it and the plan area: the list is shown for one object too.
         await olh.clickAt(pv.view, [15.215, 59.275]);
-        await waitFor(() => pv.view.state.selected && pv.view.state.selected.objektid === 'g' && !right.querySelector('[data-plan-stack]'), 3000, 'GATA alone, no list');
-        // A rectangle over B and GATA: every area it meets, the properties on top first, all ticked; the plan boundary never.
+        await waitFor(() => pv.view.state.selected && pv.view.state.selected.objektid === 'g' && listed().join() === 'g,dp', 3000, 'GATA and the plan area');
+        assert.deepEqual(ticked(), ['g'], 'GATA ticked, the plan area not');
+        assert.ok(right.querySelector('[data-plan-stack]') && right.textContent.includes(t('plan.selected')), 'the list and the object chosen');
+        // A rectangle over B and GATA: everything it meets, the properties on top first, all ticked but the plan area, listed last.
         const hits = pv.view.selectBox(olh.extentOf(pv.view, [15.2035, 59.2735], [15.212, 59.2745]));
-        assert.deepEqual(hits.map((r) => r.objektid).sort(), ['b', 'e', 'e2', 'g'], 'the four areas, not the boundary');
-        await waitFor(() => listed().length === 4, 3000, 'four in the list');
-        assert.deepEqual(listed().slice(2).sort(), ['b', 'g'], 'the uses after the properties: ' + listed().join());
-        assert.deepEqual(ticked().sort(), ['b', 'e', 'e2', 'g'], 'all chosen');
-        assert.ok(right.querySelector('[data-plan-stack] h4').textContent.includes(t('plan.stack.box', { n: 4 })), 'in the rectangle');
+        assert.deepEqual(hits.map((r) => r.objektid).sort(), ['b', 'e', 'e2', 'g'], 'the four areas chosen, not the plan area');
+        await waitFor(() => listed().length === 5, 3000, 'five in the list');
+        assert.deepEqual(listed().slice(2, 4).sort(), ['b', 'g'], 'the uses after the properties: ' + listed().join());
+        assert.equal(listed()[4], 'dp', 'the plan area last');
+        assert.deepEqual(ticked().sort(), ['b', 'e', 'e2', 'g'], 'all chosen but the plan area');
+        assert.equal(right.querySelector('[data-plan-stack]').getAttribute('data-plan-stack-from'), 'box');
         box('g').click();
         await waitFor(() => pv.view.state.picked.length === 3 && !ticked().includes('g'), 3000, 'GATA let go from the list');
-        // Avmarkera clears the choice and the list.
+        // Avmarkera clears the choice and the list, which is there again, empty.
         /** @type {HTMLElement} */ (right.querySelector('[data-plan-stack] [data-plan-picked-clear] button') || right.querySelector('[data-plan-stack] [data-plan-picked-clear]')).click();
-        await waitFor(() => !pv.view.state.picked.length && !right.querySelector('[data-plan-stack]'), 3000, 'nothing chosen, no list');
+        await waitFor(() => !pv.view.state.picked.length && right.querySelector('[data-plan-stack="0"]'), 3000, 'nothing chosen, the list empty');
       } finally { pv.close(); }
     });
     return 'ok';

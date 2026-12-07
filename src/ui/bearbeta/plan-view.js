@@ -48,7 +48,7 @@
     function create(ctx, options) {
       const { ui, shell, store } = ctx;
       // `selected` is the area chosen last, `picked` every area chosen (Shift-click, a rectangle), `boxMode` true after Markera med rektangel,
-      // `stack` every area under the point clicked or in the rectangle (the one on top first) and `stackFrom` 'point' or 'box'.
+      // `stack` everything under the point clicked or in the rectangle (the one on top first) and `stackFrom` 'point' or 'box'.
       const s = { id: null, view: 'map', viewBox: /** @type {number[]|null} */ (null), basemap: 'none', wms: null, tiles: null, projection: 'web', tone: false, grid: /** @type {number|null} */ (null), labels: true, hidden: new Set(), selected: null, picked: [], stack: /** @type {any[]} */ ([]), stackFrom: '', boxMode: false, many: false, hiddenCats: /** @type {Set<string>} */ (new Set()), rows: [], byId: new Map(), info: null, slag: 'detaljplan', updatedAt: null, layers: [], marked: [],
         /** The catalogue's entries by UUID (their symbols: prickmark, utfart …), and the boundaries the map drew with every layer shown. */
         entries: /** @type {Map<string, any>|null} */ (null), lineTypes: /** @type {string[]|null} */ (null),
@@ -385,7 +385,7 @@
           const hd = await olPlan.create(mapEl, {
             crs: s.projection === 'plan' ? planGrid() : 3857, rows: s.rows, slag: s.slag, layers: s.layers, symbols, hidden: s.hidden, entryOf,
             basemap: tier.shows('map.basemap') ? def : null, basemapTone: s.tone, room: s.slag === 'detaljplan' ? sheetRoom() : 1, tileFactory: options.tileFactory, labels: s.labels, labelText,
-            onPick: (rows, opts) => mapPick(rows, opts), onBox: (rows, add) => { setBoxMode(false); boxPick(rows, add); }, boxMode: () => s.boxMode, onFit: fit, hiddenCats: s.hiddenCats,
+            onPick: (rows, opts) => mapPick(rows, opts), onBox: (rows, add, listed) => { setBoxMode(false); boxPick(rows, add, listed); }, boxMode: () => s.boxMode, onFit: fit, hiddenCats: s.hiddenCats,
             // While the plan is edited a click on a boundary chooses the area, as the editing tools expect.
             onPickBoundary: (b) => { if (editor.editing) return false; pickBoundary(b); return true; },
             // The buildings checked against this plan in Kontrollera, as their outlines (P4).
@@ -595,8 +595,8 @@
        */
       function mapPick(rows, opts = {}) {
         const toggle = !!opts.toggle || s.many;
-        // Every area under the point, the one on top first, listed in the inspector to choose among (with Markera flera, added to
-        // the list); a designation or a line chosen has no such list.
+        // Everything under the point, the one on top first, listed in the inspector to choose among (with Markera flera, added to
+        // the list); a click without it (the 3D view) lets the list go.
         if (Array.isArray(opts.stack)) {
           const here = rows.filter((r) => !opts.stack.includes(r)).concat(opts.stack);
           s.stack = toggle && s.stackFrom ? s.stack.concat(here.filter((r) => !s.stack.includes(r))) : here;
@@ -607,9 +607,13 @@
         s.reveal = true;
         pick(rows, { toggle, keepList: true });
       }
-      /** The areas a rectangle meets, the one on top first: chosen (added with Shift) and listed in the inspector. @param {any[]} rows @param {boolean} [add] */
-      function boxPick(rows, add) {
-        s.stack = add && s.stackFrom ? s.stack.concat(rows.filter((r) => !s.stack.includes(r))) : rows.slice();
+      /**
+       * The objects a rectangle meets, the one on top first: chosen (added with Shift) and listed in the inspector, with the plan
+       * area it meets listed but not chosen. @param {any[]} rows @param {boolean} [add] @param {any[]} [listed] rows and the plan area
+       */
+      function boxPick(rows, add, listed) {
+        const here = listed || rows;
+        s.stack = add && s.stackFrom ? s.stack.concat(here.filter((r) => !s.stack.includes(r))) : here.slice();
         s.stackFrom = 'box';
         pick(rows, { add, keepList: true });
       }
@@ -647,8 +651,9 @@
       function selectBox(extent, add) {
         if (!handle) return [];
         const ol = handle.ol;
-        const hits = handle.rowsIn(ol.geom.Polygon.fromExtent(extent));
-        boxPick(hits, add);
+        const poly = ol.geom.Polygon.fromExtent(extent);
+        const hits = handle.rowsIn(poly);
+        boxPick(hits, add, handle.rowsIn(poly, true));
         return hits;
       }
       /** Markera med rektangel on or off: the next drag draws a rectangle; Esc or a click on Markera turns it off. @param {boolean} on */
@@ -821,9 +826,9 @@
         const focus = [];
         const chosen = s.marked.length ? sections.chosenBlock() : null;
         if (chosen) focus.push(chosen);
-        const stack = s.stack.filter((r) => !categoryHidden(r));
-        if (stack.length > 1) focus.push(stackBlock(stack));
-        else if (s.picked.length > 1) focus.push(pickedBlock());
+        // Utpekade och markerade: always there, with what lies under the click or in the rectangle and what is chosen.
+        const stack = s.stack.concat(s.picked.filter((r) => !s.stack.includes(r))).filter((r) => !categoryHidden(r));
+        focus.push(stackBlock(stack));
         // One area chosen: what is known of it, under the list when there is one.
         if (s.picked.length === 1 && s.selected) {
           focus.push(fold('selected', t('plan.selected'), [editor.inspector(s.selected) || selectedDetails(s.selected), s.slag === 'oversiktsplan' ? h('p', { class: 'dm-help dm-small', text: t('plan.select.hint') }) : null]));
@@ -875,31 +880,28 @@
           if (el) (el.tagName === 'DM-BUTTON' ? el.querySelector('button') || el : el).focus();
         }
       }
-      /** An area's words in a list: a comprehensive plan's name or content type, a detailed plan's designation and formulation. */
-      const areaText = (r) => (s.slag === 'oversiktsplan' ? r.namn || r.innehallstyp : [r.beteckning, r.formulering].filter(Boolean).join(' ')) || String(r.objektid || '–');
       /**
-       * Every area under the point Markera clicked, or that the rectangle met, the one on top of the map first, each with a box
-       * that is ticked while the area is chosen: ticking chooses it as well, unticking lets it go. @param {any[]} stack
+       * An object's words in a list: a comprehensive plan's name or content type, a detailed plan's designation and formulation,
+       * the plan area's type.
+       */
+      const areaText = (r) => (s.slag === 'oversiktsplan' ? r.namn || r.innehallstyp : [r.beteckning, r.formulering].filter(Boolean).join(' ')) || (r.objekttyp === 'planomrade' ? t('plan.type.planomrade') : '') || String(r.objektid || '–');
+      /**
+       * Utpekade och markerade: everything under the point Markera clicked, or that the rectangle met, the one on top of the map
+       * first, and whatever else is chosen, each with a box that is ticked while it is chosen: ticking chooses it as well,
+       * unticking lets it go. Empty, it says how to fill it. @param {any[]} stack
        */
       function stackBlock(stack) {
-        const box = s.stackFrom === 'box';
-        return h('div', Object.assign({ class: 'dm-stack-sm', 'data-plan-stack': String(stack.length), 'data-plan-stack-from': s.stackFrom }, s.picked.length > 1 ? { 'data-plan-picked': String(s.picked.length) } : {}),
-          h('h4', { text: t(box ? 'plan.stack.box' : 'plan.stack.point', { n: stack.length }) }),
+        if (!stack.length) {
+          return h('div', { class: 'dm-stack-sm', 'data-plan-stack': '0' }, h('h4', { text: t('plan.stack.title') }), h('p', { class: 'dm-help dm-small', text: t('plan.stack.empty') }));
+        }
+        return h('div', Object.assign({ class: 'dm-stack-sm', 'data-plan-stack': String(stack.length), 'data-plan-stack-from': s.stackFrom || 'picked' }, s.picked.length > 1 ? { 'data-plan-picked': String(s.picked.length) } : {}),
+          h('h4', { text: t('plan.stack.title.n', { n: stack.length }) }),
           h('ul', { class: 'dm-plan-provisions dm-plan-stack' }, stack.slice(0, 200).map((r) => h('li', { 'data-plan-stack-area': String(r.objektid || ''), 'data-plan-stack-chosen': s.picked.includes(r) ? '' : null },
             h('label', { class: 'dm-check' },
               h('input', { type: 'checkbox', checked: s.picked.includes(r) ? true : null, onchange: () => pick([r], { toggle: true, keepList: true }) }),
               h('span', { text: areaText(r) }))))),
           stack.length > 200 ? h('p', { class: 'dm-help dm-small', text: t('plan.select.more', { n: stack.length - 200 }) }) : null,
           h('p', { class: 'dm-help dm-small', text: t('plan.stack.hint') }),
-          h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('plan.select.clear'), icon: 'x', size: 'sm', variant: 'ghost', title: t('plan.select.clear.hint'), 'data-plan-picked-clear': '', onClick: () => pick([]) })));
-      }
-      /** Several areas chosen: their names (each chooses that one alone) and the way to clear the choice. */
-      function pickedBlock() {
-        const text = areaText;
-        return h('div', { class: 'dm-stack-sm', 'data-plan-picked': String(s.picked.length) },
-          h('h4', { text: t('plan.select.title', { n: s.picked.length }) }),
-          h('ul', { class: 'dm-plan-provisions' }, s.picked.slice(0, 200).map((r) => h('li', { 'data-plan-picked-area': String(r.objektid || ''), onclick: () => pick([r]) }, h('span', { text: text(r) })))),
-          h('p', { class: 'dm-help dm-small', text: t('plan.select.hint') }),
           h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('plan.select.clear'), icon: 'x', size: 'sm', variant: 'ghost', title: t('plan.select.clear.hint'), 'data-plan-picked-clear': '', onClick: () => pick([]) })));
       }
       /** What is known about the plan's standing, kept with the dataset: its status, when it gained legal force, and a note. */

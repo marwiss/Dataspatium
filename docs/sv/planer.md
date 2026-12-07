@@ -167,11 +167,13 @@ området. En gränslinje visas med sin typ och vad den avgränsar enligt BFS 202
 *Planbestämmelser*: rubrikerna över det fälls ut och raden visas, så att du kan läsa bestämmelsen. Klicka en gång till för att släppa
 valet.
 
-Ligger flera områden på varandra där du klickar, till exempel två egenskapsområden i ett kvarter, listas alla under *Områden under
-punkten* överst i egenskapspanelen, med det som ligger överst i kartan först. Det område som klicket valde är ikryssat. Kryssa i
-ett område för att markera det också, och kryssa ur för att avmarkera det. *Markera med rektangel* listar på samma sätt alla
-områden som rektangeln rör under *Områden i rektangeln*, alla ikryssade, och där kryssar du ur dem du inte vill ha. Listan finns
-kvar tills du klickar någon annanstans i kartan eller avmarkerar med Esc eller *Avmarkera områdena*.
+Överst i egenskapspanelen står alltid listan *Utpekade och markerade*. När du klickar med *Markera* listas allt som ligger under
+punkten: områden, linjer och punkter, till exempel två egenskapsområden i ett kvarter och en utfart, med det som ligger överst i
+kartan först. Det som klicket valde är ikryssat. Kryssa i för att markera något också, och kryssa ur för att avmarkera det; kartan
+följer med och listan står kvar. *Markera med rektangel* listar på samma sätt allt som rektangeln rör, och allt är ikryssat. Med
+*Markera flera* eller Skift läggs det nya till i listan. Planområdet listas när punkten eller rektangeln rör det men är aldrig
+ikryssat från början; du markerar det med dess kryssruta. Ett nytt klick i kartan ger en ny lista, och Esc eller *Avmarkera
+områdena* tömmer den.
 
 Egenskapspanelens avsnitt (*Valt objekt*, *Om planen*, *Lager* och *Planbestämmelser*) fälls
 ut och in, och appen kommer ihåg hur de var fällda. Under *Lager* slås lagren av och på per typ, och *Beteckningar* slår av och på

@@ -101,7 +101,7 @@
       const catKeys = new WeakMap();
       const catOf = (row) => { if (!catKeys.has(row)) catKeys.set(row, opSymbols.symbolOf(row).key); return catKeys.get(row); };
       /** Whether a feature shows: its layer shown, and for a comprehensive plan its category too (the legend's eye). */
-      /** The plan boundary, which a rectangle or the list of areas under a click never chooses. */
+      /** The plan area, which a rectangle never chooses (the list of what lies under a click or in it shows it, unticked). */
       const isBoundary = (r) => r.objekttyp === 'planomrade' || r.tema === 'plangeometri';
       const shown = (f) => !state.hidden.has(f.get('layer')) && (isDp || !state.hiddenCats.size || !state.hiddenCats.has(catOf(f.get('row'))));
 
@@ -372,16 +372,17 @@
         const key = new Map(rows.map((r) => [r, (featureByRow.get(r) || []).filter(shown).map(placeOf).reduce((m, p) => (p[0] > m[0] || (p[0] === m[0] && p[1] > m[1]) ? p : m), [-Infinity, -Infinity])]));
         return rows.slice().sort((a, b) => key.get(b)[0] - key.get(a)[0] || key.get(b)[1] - key.get(a)[1]);
       }
+      const isArea = (f) => { const tp = f.getGeometry() ? f.getGeometry().getType() : ''; return tp === 'Polygon' || tp === 'MultiPolygon'; };
       /**
-       * Every shown area that covers a point of the map (in the map's coordinates), the one on top first: what lies under Markera's
-       * click, listed in the inspector to choose among. The plan boundary is no area to choose. @param {number[]} coord
+       * Every shown object at a point of the map (in the map's coordinates), the one on top first: the areas that cover it, the plan
+       * area too, and the lines and points within a few pixels. What lies under Markera's click, listed in the inspector.
+       * @param {number[]} coord
        */
-      function areasAt(coord) {
+      function itemsAt(coord) {
         const rows = new Set();
-        for (const f of areaSource.getFeaturesAtCoordinate(coord)) {
-          const r = f.get('row'); const tp = f.getGeometry() ? f.getGeometry().getType() : '';
-          if (r && shown(f) && !isBoundary(r) && (tp === 'Polygon' || tp === 'MultiPolygon')) rows.add(r);
-        }
+        const pixel = map.getPixelFromCoordinate(coord);
+        if (pixel) map.forEachFeatureAtPixel(pixel, (f) => { const r = f.get('row'); if (r && shown(f) && !isArea(f)) rows.add(r); return false; }, { layerFilter: (l) => l === areaLayer, hitTolerance: 3 });
+        for (const f of areaSource.getFeaturesAtCoordinate(coord)) { const r = f.get('row'); if (r && shown(f) && isArea(f)) rows.add(r); }
         return topFirst(Array.from(rows));
       }
       /** The boundary line at a pixel (data/plan-geometry boundaries): its type and its chain, or null. */
@@ -400,15 +401,17 @@
           const toggle = !!(oe.shiftKey || oe.ctrlKey || oe.metaKey);
           // What lies on top is chosen: a designation (the provision it stands for), a line or point provision, a boundary line,
           // else the area.
+          // Everything under the point is listed in the inspector, whatever the click chose.
+          const stack = itemsAt(map.getCoordinateFromPixel(e.pixel));
           const labelled = labelRowsAt(e.pixel);
-          if (labelled && labelled.length) { o.onPick(labelled, { toggle, tap: true, label: true }); return; }
+          if (labelled && labelled.length) { o.onPick(labelled, { toggle, tap: true, label: true, stack }); return; }
           const line = rowAt(e.pixel, false);
-          if (line) { o.onPick([line], { toggle, tap: true }); return; }
+          if (line) { o.onPick([line], { toggle, tap: true, stack }); return; }
           const edge = !toggle && o.onPickBoundary ? boundaryAt(e.pixel) : null;
           // A boundary the view does not take (false: while the plan is edited) lets the click choose the area under it.
           if (edge && o.onPickBoundary(edge) !== false) return;
           const row = rowAt(e.pixel);
-          if (row) o.onPick([row], { toggle, tap: true, stack: areasAt(map.getCoordinateFromPixel(e.pixel)) });
+          if (row) o.onPick([row], { toggle, tap: true, stack });
         },
         hover: (pixel) => !!(labelRowsAt(pixel) || rowAt(pixel) || (o.onPickBoundary && boundaryAt(pixel))),
       });
@@ -434,7 +437,7 @@
           if (!row) return;
           noClickUntil = Date.now() + 700;
           el.setAttribute('data-plan-long-press', String(Date.now()));
-          o.onPick([row], { toggle: true, stack: areasAt(map.getCoordinateFromPixel(pixel)) });
+          o.onPick([row], { toggle: true, stack: itemsAt(map.getCoordinateFromPixel(pixel)) });
         }, PRESS_MS) };
       });
       vp.addEventListener('pointermove', (e) => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > PRESS_SLOP) cancelPress(); });
@@ -453,17 +456,20 @@
         noClickUntil = Date.now() + 400;
         const geom = dragBox.getGeometry();
         const add = boxShift || !!(e.mapBrowserEvent && e.mapBrowserEvent.originalEvent && e.mapBrowserEvent.originalEvent.shiftKey);
-        const rows = rowsIn(geom);
-        if (o.onBox) o.onBox(rows, add);
+        // What it chooses, and what it lists in the inspector: the plan area as well.
+        if (o.onBox) o.onBox(rowsIn(geom), add, rowsIn(geom, true));
       });
       map.addInteraction(dragBox);
-      /** The rows whose shown features meet a polygon (the rectangle, turned with the map), the plan boundary aside, the one on top first. */
-      function rowsIn(geom) {
+      /**
+       * The rows whose shown features meet a polygon (the rectangle, turned with the map), the one on top first; the plan area only
+       * with `withPlan` (to list, never to choose). @param {any} geom @param {boolean} [withPlan]
+       */
+      function rowsIn(geom, withPlan = false) {
         const ext = geom.getExtent();
         const found = new Set();
         areaSource.forEachFeatureIntersectingExtent(ext, (f) => {
           const r = f.get('row');
-          if (!r || isBoundary(r) || !shown(f)) return;
+          if (!r || (!withPlan && isBoundary(r)) || !shown(f)) return;
           const g = f.getGeometry();
           const coords = geom.getCoordinates()[0];
           if (coords.some((c) => g.intersectsCoordinate(c)) || g.intersectsExtent(ext) && intersects(g, geom)) found.add(r);
@@ -622,13 +628,13 @@
         get lineTypes() { return state.lineTypes; },
         get basemap() { return basemapLayer; },
         hasBasemap: (made) => !!(basemapLayer && basemapLayer.get('dmMade') === made),
-        fit, setHidden, setHiddenCategories, setLabels, refreshLabels, highlight, highlightBoundary, labelRowsAt, boundaryAt, areasAt, topFirst, mark, fitMarks, zoomTo, drawShapes, fitShapes, rowsIn, rowAt, extentOf,
+        fit, setHidden, setHiddenCategories, setLabels, refreshLabels, highlight, highlightBoundary, labelRowsAt, boundaryAt, itemsAt, topFirst, mark, fitMarks, zoomTo, drawShapes, fitShapes, rowsIn, rowAt, extentOf,
         /** The boundaries and designations again from the areas as the map has them now (after Modify or Translate). */
         syncAreas: () => { for (const f of areaSource.getFeatures()) { const a = f.get('area'); if (a) a.rings = f.getGeometry().getCoordinates(); } rebuild(); refreshLabels(); },
         /** Whether a feature shows (its layer is not hidden). */
         isShown: (f) => shown(f),
         /** A feature chosen as a click on it chooses it (Shift adds or removes it). */
-        clickFeature: (f, opts = {}) => { if (o.onPick && f && f.get('row')) o.onPick([f.get('row')], { toggle: !!opts.shift, tap: true, stack: opts.at ? areasAt(opts.at) : undefined }); },
+        clickFeature: (f, opts = {}) => { if (o.onPick && f && f.get('row')) o.onPick([f.get('row')], { toggle: !!opts.shift, tap: true, stack: opts.at ? itemsAt(opts.at) : undefined }); },
         /** The colours a feature is drawn in: {fill, stroke} (CSS colours, or null). */
         styleOf: (f) => { const st = areaStyle(f, view.getResolution()); const one = Array.isArray(st) ? st[0] : st; return (one && colours.get(one)) || { fill: null, stroke: null }; },
         /** The designations' features on the map (a block, where it is drawn, and the areas it stands for). */

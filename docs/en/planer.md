@@ -172,11 +172,12 @@ and that property provision), a line or point provision such as an exit, a bound
 with its type and what it bounds after BFS 2020:6. What you clicked is marked under *Plan provisions* too: the headings above it
 open and its line is brought into view, so that you can read the provision. Click once more to let the choice go.
 
-Where several areas lie on each other at the point you click, for example two property areas in a block, all of them are listed
-under *Areas under the point* at the top of the inspector, the one on top of the map first. The area the click chose is ticked.
-Tick an area to choose it as well, and untick it to let it go. *Choose with a rectangle* lists in the same way every area the
-rectangle touches under *Areas in the rectangle*, all ticked, and there you untick those you do not want. The list stays until you
-click elsewhere on the map or clear the choice with Esc or *Clear the areas*.
+The list *Pointed out and chosen* is always at the top of the inspector. When you click with *Choose*, everything under the point
+is listed: areas, lines and points, for example two property areas in a block and an exit, what lies on top of the map first.
+What the click chose is ticked. Tick something to choose it as well, and untick it to let it go; the map follows and the list
+stays. *Choose with a rectangle* lists in the same way everything the rectangle touches, all of it ticked. With *Mark several* or
+Shift the new is added to the list. The plan area is listed when the point or the rectangle touches it but is never ticked from
+the start; you choose it with its box. A new click on the map gives a new list, and Esc or *Clear the areas* empties it.
 
 The inspector's sections (*Selected object*, *About the plan*, *Layers* and *Plan provisions*) fold in and
 out, and the app remembers how they were folded. Under *Layers* the layers are switched on and off per type, and *Designations*
