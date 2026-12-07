@@ -105,9 +105,9 @@
     const got = await ids.read(xml);
     assert.equal(got.info.title, 'Regler & mer', 'the title, escaped and read back');
     assert.deepEqual(got.specifications.map((s) => [s.name, s.identifier, s.ifcVersion]), [
-      ['BFS 2024:12 2 kap. 4 §', 'ramp-slope', 'IFC4 IFC4X3_ADD2'],
-      ['BFS 2024:12 1 kap. 6 §', 'door-passage', 'IFC4 IFC4X3_ADD2'], ['BFS 2024:12 1 kap. 6 §', 'door-passage', 'IFC4'],
-      ['BFS 2024:9 2 kap. 25 §', 'door-headroom', 'IFC4 IFC4X3_ADD2'], ['BFS 2024:9 2 kap. 25 §', 'door-headroom', 'IFC4']], 'one specification per rule and class, named by its section');
+      ['BFS 2024:12 2 kap. 4 §', 'ramp-slope', 'IFC4, IFC4X3_ADD2'],
+      ['BFS 2024:12 1 kap. 6 §', 'door-passage', 'IFC4, IFC4X3_ADD2'], ['BFS 2024:12 1 kap. 6 §', 'door-passage', 'IFC4'],
+      ['BFS 2024:9 2 kap. 25 §', 'door-headroom', 'IFC4, IFC4X3_ADD2'], ['BFS 2024:9 2 kap. 25 §', 'door-headroom', 'IFC4']], 'one specification per rule and class, named by its section');
     assert.equal(got.specifications[1].description, library.RULES[1].quote, 'the section\'s words');
     assert.equal(got.specifications[0].instructions, 'Läs <ramp-slope>');
     assert.ok(xml.includes('<xs:maxInclusive value="' + Math.atan(1 / 12) + '"/>'), 'a slope as an angle in radians, in SI units as IDS has it');
