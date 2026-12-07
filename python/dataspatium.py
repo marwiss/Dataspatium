@@ -3647,11 +3647,11 @@ def _ifc_rule_measures(model):
     """What the rule library (data/rule-library, the card Regler med paragraf) measures in a model, in metres and as ratios:
     per ramp flight (IfcRampFlight) its slope as rise over run from Pset_RampFlightCommon.Slope in the file's angle unit and its
     ClearWidth, per door (IfcDoor) its OverallWidth and OverallHeight, or Qto_DoorBaseQuantities' Width and Height where the
-    attributes are empty, and per building (IfcBuilding) the difference between its highest and lowest storey's Elevation (`rise`)
-    its storeys (`storeys`) and its lifts (`lifts`, IfcTransportElement of the predefined type ELEVATOR in its storeys or spaces), and per lift the shorter
-    of Pset_TransportElementElevator's ClearWidth and ClearDepth (`short_side`), the longer (`long_side`) and whether it is a
-    firefighting lift (`firefighting`, 1 when FireFightingLift is true). A value the model does not give is None; nothing is
-    guessed from the geometry."""
+    attributes are empty; per building (IfcBuilding) the difference between its highest and lowest storey (`rise`, from Elevation,
+    or from the placement where IFC4.3 leaves Elevation out), its storeys (`storeys`) and its lifts (`lifts`, IfcTransportElement of
+    the predefined type ELEVATOR in its storeys or spaces); and per lift the shorter of Pset_TransportElementElevator's ClearWidth
+    and ClearDepth (`short_side`), the longer (`long_side`) and whether it is a firefighting lift (`firefighting`, 1 when
+    FireFightingLift is true). A value the model does not give is None; nothing is guessed from the geometry."""
     import math
     import ifcopenshell.util.element
     import ifcopenshell.util.unit
@@ -3722,7 +3722,7 @@ def _ifc_rule_measures(model):
     levels_of = {}
     storeys_of = {}
     for s in model.by_type("IfcBuildingStorey"):
-        v = number(getattr(s, "Elevation", None))
+        v = number(_topo_elevation(s, 1.0))  # Elevation, or the placement where IFC4.3 leaves it out
         b = building_of(s)
         if b is not None:
             storeys_of[b.id()] = storeys_of.get(b.id(), 0) + 1
