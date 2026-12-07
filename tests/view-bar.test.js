@@ -147,7 +147,7 @@
         shell.activate('bearbeta');
         const cube = await waitFor(() => root.querySelector('.dm-model-pane > .dm-model-host dm-viewcube'), 60000, 'the 3D view');
         const bar = await barIn(root, '.dm-model-pane > dm-view-bar');
-        assert.deepEqual(toolsOf(bar), ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'rotate', 'rotateBack', 'select', 'deselect'], 'no rectangle in the 3D view');
+        assert.deepEqual(toolsOf(bar), ['panLeft', 'panRight', 'panUp', 'panDown', 'zoomIn', 'zoomOut', 'fit', 'rotate', 'rotateBack', 'select', 'selectBox', 'selectMany', 'deselect'], 'Markera med rektangel and Markera flera in the 3D view too');
         assert.ok(clearOff(bar), 'Avmarkera off with nothing chosen');
         const inner = cube.querySelector('.dm-viewcube-cube');
         await waitFor(() => /matrix3d/.test(inner.style.transform), 5000, 'the cube follows the camera');
