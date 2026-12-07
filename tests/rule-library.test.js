@@ -42,29 +42,33 @@
   const MEASURES = {
     ramps: [{ guid: 'R-ok', label: '#1 IfcRampFlight', slope: 0.083333, clear_width: 1.3 }, { guid: 'R-steep', label: '#2 IfcRampFlight', slope: 0.1, clear_width: 1.2 }, { guid: 'R-none', label: '#3 IfcRampFlight', slope: null, clear_width: null }],
     doors: [{ guid: 'D-narrow', label: '#4 IfcDoor', width: 0.7, height: 2.1 }, { guid: 'D-judge', label: '#5 IfcDoor', width: 0.85, height: 2.05 }, { guid: 'D-ok', label: '#6 IfcDoor', width: 1, height: 1.95 }],
-    buildings: [{ guid: 'B-low', label: '#7 IfcBuilding', rise: 0.5, lifts: 0 }, { guid: 'B-lift', label: '#8 IfcBuilding', rise: 6, lifts: 1 }, { guid: 'B-stairs', label: '#9 IfcBuilding', rise: 3, lifts: 0 }],
+    buildings: [{ guid: 'B-low', label: '#7 IfcBuilding', rise: 0.5, storeys: 1, lifts: 0 }, { guid: 'B-lift', label: '#8 IfcBuilding', rise: 36, storeys: 12, lifts: 1 },
+      { guid: 'B-stairs', label: '#9 IfcBuilding', rise: 3, storeys: 2, lifts: 0 }, { guid: 'B-tower', label: '#12 IfcBuilding', rise: 45, storeys: 15, lifts: 2 }],
     lifts: [{ guid: 'L-ok', label: '#10 IfcTransportElement', short_side: 1.1 }, { guid: 'L-small', label: '#11 IfcTransportElement', short_side: 1 }],
   };
 
   test('rule library: every rule names its regulation, section, words and day, and the measures are tried as fail, to judge, unknown or met', (assert) => {
-    assert.deepEqual(library.RULES.map((r) => r.id), ['ramp-slope', 'door-passage', 'door-headroom', 'level-lift', 'lift-size']);
+    assert.deepEqual(library.RULES.map((r) => r.id), ['ramp-slope', 'door-passage', 'door-headroom', 'level-lift', 'lift-size', 'lifts-tall']);
     for (const r of library.RULES) {
       assert.ok(/^BFS\d{4}-\d+$/.test(r.regulation.id) && /^BFS \d{4}:\d+$/.test(r.regulation.forfattning) && /^\d+-\d+$/.test(r.paragraph), r.id + ': the section as the service names it');
       assert.ok(r.quote.length > 10 && /^\d{4}-\d{2}-\d{2}$/.test(r.written) && (r.max !== undefined || r.min !== undefined), r.id + ': its words, day and limit');
       assert.ok(t('rulelib.rule.' + r.id) !== 'rulelib.rule.' + r.id && t('rulelib.rule.' + r.id + '.help') !== 'rulelib.rule.' + r.id + '.help', r.id + ': its texts');
     }
     assert.equal(library.reference(library.RULES[0]), 'BFS 2024:12 2 kap. 4 §');
-    const [ramp, passage, headroom, lift, car] = library.evaluate(MEASURES);
+    const [ramp, passage, headroom, lift, car, tall] = library.evaluate(MEASURES);
     assert.equal(ramp.status, 'fail', 'the steep ramp fails the rule');
     assert.deepEqual(ramp.items.map((x) => [x.guid, x.status]), [['R-steep', 'fail'], ['R-none', 'unknown'], ['R-ok', 'ok']], 'worst first; exactly 1:12 meets it');
     assert.deepEqual(ramp.counts, { fail: 1, warn: 0, unknown: 1, ok: 1 });
     assert.deepEqual(passage.items.map((x) => [x.guid, x.status]), [['D-narrow', 'fail'], ['D-judge', 'warn'], ['D-ok', 'ok']], 'under 0.80 fails, under 0.90 is to judge');
     assert.deepEqual(headroom.items.map((x) => [x.guid, x.status]), [['D-ok', 'fail'], ['D-judge', 'warn'], ['D-narrow', 'ok']], 'under 2.00 fails, under 2.10 is to judge');
-    assert.deepEqual(lift.items.map((x) => [x.guid, x.status, x.value]), [['B-stairs', 'fail', 3], ['B-low', 'ok', 0.5], ['B-lift', 'ok', 6]], 'over 1 m without a lift fails; a lift meets it whatever the difference');
+    assert.deepEqual(lift.items.map((x) => [x.guid, x.status, x.value]), [['B-stairs', 'fail', 3], ['B-low', 'ok', 0.5], ['B-lift', 'ok', 36], ['B-tower', 'ok', 45]], 'over 1 m without a lift fails; a lift meets it whatever the difference');
     assert.equal(library.reference(lift.rule), 'BFS 2024:12 2 kap. 2 §');
     assert.deepEqual(car.items.map((x) => [x.guid, x.status]), [['L-small', 'fail'], ['L-ok', 'ok']], 'a short side under 1.10 m fails; exactly 1.10 m meets it');
+    assert.deepEqual(tall.items.map((x) => [x.guid, x.status, x.value]), [['B-lift', 'fail', 1], ['B-tower', 'ok', 2]], 'only buildings over ten storeys, which need more than one lift');
+    assert.equal(library.ruleFor(library.requirementOf(tall.rule), 'Hissen ska ... ' + tall.rule.quote + '.').id, 'lifts-tall', 'two rules on one section: by its words');
+    assert.equal(library.ruleFor(library.requirementOf(tall.rule)).id, 'lift-size', 'without words the first');
     const none = library.evaluate({ ramps: [], doors: [{ guid: 'D', label: '', width: 0.9, height: 2.1 }] });
-    assert.deepEqual(none.map((r) => r.status), ['none', 'ok', 'ok', 'none', 'none'], 'no ramp: nothing to try');
+    assert.deepEqual(none.map((r) => r.status), ['none', 'ok', 'ok', 'none', 'none', 'none'], 'no ramp: nothing to try');
     assert.equal(library.statusOf(library.RULES[0], 1 / 12 + 1e-5), 'ok', 'rounding in the model meets the limit');
     return 'ok';
   });
@@ -188,9 +192,9 @@
         assert.ok(done.hasAttribute('data-rules-points-made'), done.textContent);
         return Number(done.getAttribute('data-rules-points-made'));
       };
-      assert.equal(await press(), 5, 'one point per rule');
+      assert.equal(await press(), 6, 'one point per rule');
       const points = await cp.list(model.id);
-      assert.deepEqual(points.map((p) => library.ruleFor(p.requirementRef) && library.ruleFor(p.requirementRef).id), ['ramp-slope', 'door-passage', 'door-headroom', 'level-lift', 'lift-size'], 'each read back as its rule');
+      assert.deepEqual(points.map((p) => library.ruleFor(p.requirementRef, p.requirementText) && library.ruleFor(p.requirementRef, p.requirementText).id), ['ramp-slope', 'door-passage', 'door-headroom', 'level-lift', 'lift-size', 'lifts-tall'], 'each read back as its rule');
       const ramp = points[0];
       assert.deepEqual([ramp.title, ramp.method, ramp.documentation, ramp.requirement, ramp.requirementText], [t('rulelib.rule.ramp-slope'), 'measure', 'protocol', 'BFS 2024:12 2 kap. 4 §', library.RULES[0].quote]);
       assert.deepEqual(ramp.properties, [8]);
@@ -199,7 +203,7 @@
       assert.deepEqual([ramp.requirementRef.regulation, ramp.requirementRef.paragraph, ramp.requirementRef.id], ['BFS 2024:12', '2-4', 'BFS2024-12']);
       assert.ok(ramp.basis.includes('3') && ramp.basis.includes('1'), ramp.basis);
       assert.equal(await press(), 0, 'a rule that has its point gets no new one');
-      assert.equal((await cp.list(model.id)).length, 5);
+      assert.equal((await cp.list(model.id)).length, 6);
     } finally { ops.ruleMeasuresOf = real; el.remove(); await datasets.remove(model.id).catch(() => {}); }
     return 'ok';
   }, 30000);
@@ -228,7 +232,7 @@
     assert.equal(measures.ramps.length, 1);
     assert.ok(Math.abs(measures.ramps[0].slope - 0.1) < 1e-6 && Math.abs(measures.ramps[0].clear_width - 1.3) < 1e-6, JSON.stringify(measures.ramps));
     assert.ok(Math.abs(measures.doors[0].width - 0.85) < 1e-6 && Math.abs(measures.doors[0].height - 2.1) < 1e-6, JSON.stringify(measures.doors));
-    assert.ok(measures.buildings.length === 1 && Math.abs(measures.buildings[0].rise - 3) < 1e-6 && measures.buildings[0].lifts === 0, JSON.stringify(measures.buildings));
+    assert.ok(measures.buildings.length === 1 && Math.abs(measures.buildings[0].rise - 3) < 1e-6 && measures.buildings[0].storeys === 2 && measures.buildings[0].lifts === 0, JSON.stringify(measures.buildings));
     const [ramp, passage, headroom, lift] = library.evaluate(measures);
     assert.deepEqual([ramp.status, passage.status, headroom.status, lift.status], ['fail', 'warn', 'ok', 'fail'], '1:10 is too steep, 0.85 m to judge, 2.10 m met, two storeys 3 m apart without a lift');
     // The AI's check_rules tries the same measures while Python runs, with the elements worst first.
@@ -237,7 +241,7 @@
     ops.ruleMeasuresOf = async () => MEASURES;
     try {
       const got = await D.require('ai/model-tools').call('none', 'check_rules', {});
-      assert.ok(Array.isArray(got.rules) && got.rules.length === 5, JSON.stringify(got).slice(0, 300));
+      assert.ok(Array.isArray(got.rules) && got.rules.length === 6, JSON.stringify(got).slice(0, 300));
       assert.equal(got.rules.find((r) => r.rule === 'level-lift').unless, 'lifts', 'the AI is told what meets the rule whatever the value');
       const slope = got.rules.find((r) => r.rule === 'ramp-slope');
       assert.ok(slope.status === 'fail' && slope.bound === 'max' && slope.reference === 'BFS 2024:12 2 kap. 4 §' && slope.elements[0].guid === 'R-steep', JSON.stringify(slope));

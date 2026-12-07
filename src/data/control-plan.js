@@ -479,7 +479,7 @@
      *   data/rule-library evaluate @returns {Promise<number>} how many were made
      */
     async function fromRules(id, results) {
-      const have = new Set((await list(id)).map((p) => rules.ruleFor(p.requirementRef)).filter(Boolean).map((r) => r.id));
+      const have = new Set((await list(id)).map((p) => rules.ruleFor(p.requirementRef, p.requirementText)).filter(Boolean).map((r) => r.id));
       let made = 0;
       for (const r of results || []) {
         const rule = r && r.rule;

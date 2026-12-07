@@ -750,7 +750,7 @@ and the control points as issues through the BCF API.
 | The building elements | Assigned to the point (IfcRelAssignsToProcess), found in the file by their GlobalIds |
 | The property requirements 1–11 | IfcClassificationReference in the classification PBL 8 kap. 4 § |
 | The requirement from Boverket's statute book | IfcDocumentReference with the link, the section and its heading, and IfcDocumentInformation with the regulation, when it came into force and when it last changed |
-| A requirement the rule library has as a number (the same regulation and section: free passage, free height, a ramp's slope, a lift's short side; not the requirement of a lift, whose exception a measure cannot say) | IfcObjective (CODECOMPLIANCE, HARD) with the section as Name and its words as Description, and the limit as an IfcMetric: at most (LESSTHANOREQUALTO) or at least (GREATERTHANOREQUALTO), a slope as a ratio and a length in metres; associated with the points through IfcRelAssociatesConstraint, one per rule |
+| A requirement the rule library has as a number (the same regulation and section: free passage, free height, a ramp's slope, a lift's short side; not the requirements of lifts, whose conditions a measure cannot say) | IfcObjective (CODECOMPLIANCE, HARD) with the section as Name and its words as Description, and the limit as an IfcMetric: at most (LESSTHANOREQUALTO) or at least (GREATERTHANOREQUALTO), a slope as a ratio and a length in metres; associated with the points through IfcRelAssociatesConstraint, one per rule |
 | The basis and the IDS specification | IfcDocumentReference |
 | The waste fraction | Its code from annex 3 of the waste ordinance as IfcClassificationReference, the planned mass as IfcQuantityWeight |
 | A verification | IfcApproval on the point: the result as Status, the day, the method as Qualifier, the note as Description and who as GivingApproval |
@@ -1744,6 +1744,7 @@ IfcOpenShell:
 | Free height at least 2.00 m in doors | BFS 2024:9 chapter 2 section 25 | The door's overall height (`OverallHeight`): under 2.00 m the rule is not met, under 2.10 m you judge the frame |
 | A lift where the difference in level is more than 1 m | BFS 2024:12 chapter 2 section 2 | The difference between the building's highest and lowest storey (`Elevation`): with more than 1 m and without a lift (`IfcTransportElement` of the type `ELEVATOR`) the rule is not met |
 | The free space of a lift has a short side of at least 1.10 m | BFS 2024:12 chapter 2 section 5 | The shorter of `ClearWidth` and `ClearDepth` in `Pset_TransportElementElevator` |
+| More than one lift in buildings with more than ten storeys | BFS 2024:12 chapter 2 section 5 | The number of lifts in buildings with more than ten storeys (`IfcBuildingStorey`); other buildings are not tried |
 
 Each rule shows its status, how many elements meet it, are to be judged or lack the measure, and the elements that do not meet it,
 worst first. A measure missing in the model is not guessed from the geometry. *Show the section* fetches the section's text in force

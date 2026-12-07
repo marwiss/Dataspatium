@@ -57,7 +57,7 @@
         try { st.points = { made: await D.require('data/control-plan').fromRules(ds.id, st.results) }; } catch (err) { st.points = { error: String((err && err.message) || err) }; }
         draw();
       }
-      const value = (rule, v) => (v === null ? t('rulelib.value.none') : rule.measure === 'ramps' ? t('rulelib.value.slope', { n: i18n.formatNumber(1 / v, { maximumFractionDigits: 1 }) }) : t('rulelib.value.metres', { v: i18n.formatNumber(v, { maximumFractionDigits: 2 }) }));
+      const value = (rule, v) => (v === null ? t('rulelib.value.none') : rule.measure === 'ramps' ? t('rulelib.value.slope', { n: i18n.formatNumber(1 / v, { maximumFractionDigits: 1 }) }) : rule.unit === 'count' ? t('rulelib.value.count', { n: v }) : t('rulelib.value.metres', { v: i18n.formatNumber(v, { maximumFractionDigits: 2 }) }));
       /** The section's text in force, its version and source, and whether the rule's words still stand in it. */
       function sectionPart(rule) {
         const s = st.sections[rule.id];

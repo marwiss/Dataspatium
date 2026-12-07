@@ -3648,7 +3648,7 @@ def _ifc_rule_measures(model):
     per ramp flight (IfcRampFlight) its slope as rise over run from Pset_RampFlightCommon.Slope in the file's angle unit and its
     ClearWidth, per door (IfcDoor) its OverallWidth and OverallHeight, or Qto_DoorBaseQuantities' Width and Height where the
     attributes are empty, and per building (IfcBuilding) the difference between its highest and lowest storey's Elevation (`rise`)
-    and its lifts (`lifts`, IfcTransportElement of the predefined type ELEVATOR in its storeys or spaces), and per lift the shorter
+    its storeys (`storeys`) and its lifts (`lifts`, IfcTransportElement of the predefined type ELEVATOR in its storeys or spaces), and per lift the shorter
     of Pset_TransportElementElevator's ClearWidth and ClearDepth (`short_side`). A value the model does not give is None; nothing is
     guessed from the geometry."""
     import math
@@ -3717,16 +3717,19 @@ def _ifc_rule_measures(model):
             if b is not None:
                 lifts[b.id()] = lifts.get(b.id(), 0) + 1
     levels_of = {}
+    storeys_of = {}
     for s in model.by_type("IfcBuildingStorey"):
         v = number(getattr(s, "Elevation", None))
         b = building_of(s)
+        if b is not None:
+            storeys_of[b.id()] = storeys_of.get(b.id(), 0) + 1
         if v is not None and b is not None:
             levels_of.setdefault(b.id(), []).append(v * length)
     buildings = []
     for b in model.by_type("IfcBuilding"):
         levels = levels_of.get(b.id(), [])
         buildings.append({"guid": b.GlobalId, "label": label(b), "rise": round(max(levels) - min(levels), 4) if levels else None,
-                          "lifts": lifts.get(b.id(), 0)})
+                          "storeys": storeys_of.get(b.id(), 0), "lifts": lifts.get(b.id(), 0)})
     return {"schema": str(getattr(model, "schema", "") or ""), "ramps": ramps, "doors": doors, "buildings": buildings, "lifts": cars}
 
 

@@ -17,7 +17,9 @@
  *   building's highest and lowest storey (IfcBuildingStorey.Elevation): a building that has a lift (IfcTransportElement ELEVATOR)
  *   meets it whatever the difference (`unless`). It is not written as an IDS specification or an IfcMetric, which cannot say "unless";
  * - a lift has a free space whose short side is at least 1 100 mm (BFS 2024:12 2 kap. 5 §), against the shorter of
- *   Pset_TransportElementElevator's ClearWidth and ClearDepth.
+ *   Pset_TransportElementElevator's ClearWidth and ClearDepth;
+ * - in a building with more than ten storeys there is more than one lift (BFS 2024:12 2 kap. 5 § third paragraph), against the
+ *   building's lifts: it applies only to such buildings (`when`), and is neither IDS nor an IfcMetric.
  * Which doors and ramps the sections apply to (the accessible ones, those of communication spaces) is for a person to say: the card
  * says so, and every finding is a support, not a decision. Nothing in the model changes.
  */
@@ -38,8 +40,9 @@
      * where a person judges (`judge`), and the section with its words and the day they were read.
      * The limit's unit (`unit`: a ratio, or metres) is for writing the rule as a requirement in IFC (IfcMetric), and `property` the
      * property requirement of PBL 8 kap. 4 § the section serves, for a control point made of the rule. `unless` names a count in the
-     * measures that meets the rule whatever the value (a building's lifts).
-     * @type {Array<{id: string, measure: 'ramps'|'doors'|'buildings'|'lifts', value: string, unit: 'ratio'|'m', property: number, max?: number, min?: number, judge?: number, unless?: string, regulation: any, paragraph: string, section: string, quote: string, written: string}>}
+     * measures that meets the rule whatever the value (a building's lifts), and `when` the elements the rule applies to (a field over
+     * a number: buildings with more than ten storeys); a rule with either is not written as IDS or as an IfcMetric.
+     * @type {Array<{id: string, measure: 'ramps'|'doors'|'buildings'|'lifts', value: string, unit: 'ratio'|'m', property: number, max?: number, min?: number, judge?: number, unless?: string, when?: {field: string, over: number}, regulation: any, paragraph: string, section: string, quote: string, written: string}>}
      */
     const RULES = [
       { id: 'ramp-slope', measure: 'ramps', value: 'slope', unit: 'ratio', property: 8, max: 1 / 12, regulation: BFS_2024_12, paragraph: '2-4', section: '2 kap. 4 §', quote: 'ska luta högst 1:12', written: '2026-12-06' },
@@ -47,6 +50,7 @@
       { id: 'door-headroom', measure: 'doors', value: 'height', unit: 'm', property: 4, min: 2, judge: JUDGE_HEIGHT, regulation: BFS_2024_9, paragraph: '2-25', section: '2 kap. 25 §', quote: 'Den fria höjden ska vara minst 2,00 meter', written: '2026-12-06' },
       { id: 'level-lift', measure: 'buildings', value: 'rise', unit: 'm', property: 8, max: 1, unless: 'lifts', regulation: BFS_2024_12, paragraph: '2-2', section: '2 kap. 2 §', quote: 'Om nivåskillnaden är större än 1 meter ska det finnas en hiss', written: '2026-12-07' },
       { id: 'lift-size', measure: 'lifts', value: 'short_side', unit: 'm', property: 8, min: 1.1, regulation: BFS_2024_12, paragraph: '2-5', section: '2 kap. 5 §', quote: 'Hissen ska ha ett fritt utrymme med en kortsida på minst 1 100 mm', written: '2026-12-07' },
+      { id: 'lifts-tall', measure: 'buildings', value: 'lifts', unit: 'count', property: 8, min: 2, when: { field: 'storeys', over: 10 }, regulation: BFS_2024_12, paragraph: '2-5', section: '2 kap. 5 §', quote: 'I en byggnad som har fler än tio plan ska byggnadens användare ha tillgång till mer än en personhiss', written: '2026-12-07' },
     ];
     const ORDER = { fail: 3, warn: 2, unknown: 1, ok: 0 };
 
@@ -72,7 +76,8 @@
      */
     function evaluate(measures) {
       return RULES.map((rule) => {
-        const list = Array.isArray(measures && measures[rule.measure]) ? measures[rule.measure] : [];
+        const all = Array.isArray(measures && measures[rule.measure]) ? measures[rule.measure] : [];
+        const list = rule.when ? all.filter((e) => Number(e && e[rule.when.field]) > rule.when.over) : all;
         const items = list.map((e) => ({ guid: String(e.guid || ''), label: String(e.label || ''), value: e[rule.value] === null || e[rule.value] === undefined ? null : Number(e[rule.value]), status: statusOf(rule, e[rule.value], e) }));
         items.sort((a, b) => ORDER[b.status] - ORDER[a.status]);
         const counts = { fail: 0, warn: 0, unknown: 0, ok: 0 };
@@ -110,13 +115,21 @@
 
     /**
      * The rule a requirement from the statute book rests on (api/bfs `section`, a control point's `requirementRef`): the one with
-     * the same regulation and section, or null. Used to write the requirement as a measurable objective (KPL-15).
-     * @param {{regulation?: string, paragraph?: string}|null|undefined} ref
+     * the same regulation and section, or null; where several rules rest on one section (2 kap. 5 §: a lift's size, and more than
+     * one lift in a tall building), the one whose words stand in the requirement's text. Used to write the requirement as a measurable
+     * objective (KPL-15) and to know which rules have their control point.
+     * @param {{regulation?: string, paragraph?: string}|null|undefined} ref @param {string} [text] the requirement's text
      */
-    function ruleFor(ref) {
+    function ruleFor(ref, text) {
       if (!ref || !ref.regulation || !ref.paragraph) return null;
       const key = sectionKey(ref.paragraph);
-      return RULES.find((r) => r.regulation.forfattning === String(ref.regulation).trim() && sectionKey(r.paragraph) === key) || null;
+      const found = RULES.filter((r) => r.regulation.forfattning === String(ref.regulation).trim() && sectionKey(r.paragraph) === key);
+      if (found.length > 1 && text) {
+        const said = words(text);
+        const by = found.find((r) => said.includes(words(r.quote)));
+        if (by) return by;
+      }
+      return found[0] || null;
     }
 
     /**
