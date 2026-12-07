@@ -1693,6 +1693,16 @@ AI:n har samma prövning med verktyget `check_rules` (när appens Python redan �
 `read_section`, antingen för en av reglerna eller för en föreskrift och paragraf, till exempel BFS 2024:12 2 kap. 4 §. Den citerar
 paragrafen, frågar dig om det modellen inte visar och fäller aldrig något avgörande.
 
+**Som IDS-fil** gör reglerna till en IDS-fil bland datamängderna, `SE-Dataspatium_Regler`: en specifikation per regel och IFC-klass,
+med paragrafen som namn, paragrafens ord som beskrivning och vad regeln läser som instruktion. Den kan prövas mot modeller som andra
+IDS-filer och göras till kontrollpunkter i kontrollplanen. Gränserna står i SI-enheter som IDS kräver, rampens lutning som vinkel i
+radianer. Dörrens bredd och höjd läses ur dess mängder (`Qto_DoorBaseQuantities`), eftersom IDS-prövningen räknar om en egenskaps
+värde till meter men inte ett attributs; en dörr utan mängderna prövas inte av IDS-filen, men kortet läser dess mått. Ett element
+som saknar värdet underkänns inte, och det som kortet säger att du ska bedöma passerar i IDS-filen.
+
+En kontrollpunkt vars krav ur Boverkets författningssamling är en av reglerna (samma föreskrift och paragraf) får regeln med sig när
+kontrollplanen skrivs i modellens IFC: gränsvärdet som IfcObjective med IfcMetric, se *Kontrollplanen i modellen*.
+
 ## Granska lovmodellen
 
 Nämnden tar emot ansökans paket (ZIP) i Inhämta som vilken fil som helst. Appen känner igen paketet på innehållsförteckningen

@@ -5,7 +5,8 @@
  * model (data/ifc-ops.ruleMeasuresOf, which may start Python as the other cards do) and data/rule-library tries the measures against
  * its rules. Each rule shows its section, its status and the elements, worst first, and on a second press the section's text in force
  * from Boverket's statute book (api/bfs, with consent), with a warning when the rule's words no longer stand in it. The card always
- * says that it is a support and that a person says which doors and ramps a section applies to. Nothing in the model changes.
+ * says that it is a support and that a person says which doors and ramps a section applies to. *Som IDS-fil* makes the rules an IDS
+ * dataset (data/rule-library toIds), one specification per rule named by its section. Nothing in the model changes.
  */
 (function () {
   'use strict';
@@ -20,7 +21,7 @@
     function card(ctx, ds) {
       const { ui } = ctx;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'rules' });
-      const st = { busy: false, error: '', results: /** @type {any[]|null} */ (null), sections: /** @type {Record<string, any>} */ ({}) };
+      const st = { busy: false, error: '', results: /** @type {any[]|null} */ (null), sections: /** @type {Record<string, any>} */ ({}), ids: /** @type {any} */ (null) };
       async function run() {
         if (st.busy) return;
         st.busy = true; st.error = ''; st.results = null; draw();
@@ -35,6 +36,18 @@
         draw();
         try { s.got = await library.verify(rule); } catch (err) { s.error = String((err && err.message) || err); }
         s.busy = false; draw();
+      }
+      /** The rules as an IDS file among the datasets, named by the file's title. */
+      async function asIds() {
+        if (st.ids && st.ids.busy) return;
+        st.ids = { busy: true }; draw();
+        try {
+          const title = 'SE-Dataspatium_Regler';
+          const xml = library.toIds({ title, instructions: (rule) => `${t('rulelib.rule.' + rule.id)}. ${t('rulelib.ids.instr.' + rule.measure)}` });
+          const meta = await D.require('io/import').run(new File([xml], title + '.ids', { type: 'application/xml' }), { format: 'ids' }, null, title);
+          st.ids = { name: meta.name || title, id: meta.id };
+        } catch (err) { st.ids = { error: String((err && err.message) || err) }; }
+        draw();
       }
       const value = (rule, v) => (v === null ? t('rulelib.value.none') : rule.measure === 'ramps' ? t('rulelib.value.slope', { n: i18n.formatNumber(1 / v, { maximumFractionDigits: 1 }) }) : t('rulelib.value.metres', { v: i18n.formatNumber(v, { maximumFractionDigits: 2 }) }));
       /** The section's text in force, its version and source, and whether the rule's words still stand in it. */
@@ -67,7 +80,10 @@
         replace(el,
           h('h3', { text: t('rulelib.title') }),
           h('p', { class: 'dm-help', text: t('rulelib.help') }),
-          h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('rulelib.run'), icon: 'ruler', size: 'sm', loading: st.busy, title: t('rulelib.run.hint'), 'data-rules-run': '', onClick: run })),
+          h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('rulelib.run'), icon: 'ruler', size: 'sm', loading: st.busy, title: t('rulelib.run.hint'), 'data-rules-run': '', onClick: run }),
+            ui.button({ label: t('rulelib.ids'), icon: 'list-checks', size: 'sm', variant: 'ghost', loading: !!(st.ids && st.ids.busy), title: t('rulelib.ids.hint'), 'data-rules-ids': '', onClick: asIds })),
+          st.ids && st.ids.error ? h('p', { class: 'dm-error dm-small', 'data-rules-ids-error': '', text: st.ids.error }) : null,
+          st.ids && st.ids.id ? h('p', { class: 'dm-help dm-xs', 'data-rules-ids-done': st.ids.id, text: t('rulelib.ids.done', { name: st.ids.name }) }) : null,
           st.error ? h('p', { class: 'dm-error dm-small', 'data-rules-error': '', text: st.error }) : null,
           st.results ? st.results.map(rulePart) : null,
           st.results ? h('p', { class: 'dm-help dm-xs', text: t('rulelib.support') }) : null);

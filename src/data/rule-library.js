@@ -99,6 +99,68 @@
       return RULES.find((r) => r.regulation.forfattning === String(ref.regulation).trim() && sectionKey(r.paragraph) === key) || null;
     }
 
-    return { RULES, JUDGE_WIDTH, JUDGE_HEIGHT, TOLERANCE, statusOf, evaluate, verify, reference, ruleFor };
+    /**
+     * Where a rule's measure stands in IFC, for writing it as an IDS specification: the classes (with the IFC versions that have
+     * them; IDS names a class without its subtypes) and the property or quantity it reads, with its data type. A door's width and
+     * height are read from Qto_DoorBaseQuantities, not from OverallWidth and OverallHeight: a checker converts a property's value
+     * to SI units before it compares, an attribute's it does not (ifctester), so a door in millimetres would pass any bound.
+     */
+    const IDS_FORM = {
+      ramps: { classes: [['IFCRAMPFLIGHT', 'IFC4 IFC4X3_ADD2']], property: { slope: ['Pset_RampFlightCommon', 'Slope', 'IFCPLANEANGLEMEASURE'] } },
+      doors: { classes: [['IFCDOOR', 'IFC4 IFC4X3_ADD2'], ['IFCDOORSTANDARDCASE', 'IFC4']],
+        property: { width: ['Qto_DoorBaseQuantities', 'Width', 'IFCLENGTHMEASURE'], height: ['Qto_DoorBaseQuantities', 'Height', 'IFCLENGTHMEASURE'] } },
+    };
+    const xmlText = (v) => String(v === null || v === undefined ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    /** A limit in IDS: in SI units, so a slope (rise over run) as the angle in radians. */
+    const limitOf = (rule) => {
+      const x = rule.max !== undefined ? rule.max : rule.min;
+      return rule.measure === 'ramps' ? Math.atan(x) : x;
+    };
+
+    /**
+     * The rules as an IDS 1.0 file (P5, IDS rules with their section): one specification per rule and class, named by its section,
+     * its identifier the rule's, its description the section's words and its instructions what the rule reads and when a person
+     * judges. The limit is a bound on the property or quantity in SI units (a slope as an angle in radians), and the requirement is
+     * optional: an element that lacks the value is not failed, as the rule library says unknown. What a person judges (a door between
+     * 0.80 and 0.90 m) passes here as it does not fail in the rule library.
+     * @param {{title?: string, date?: string, instructions?: (rule: any) => string}} [options] the file's title, its date (YYYY-MM-DD)
+     *   and the words of each rule's instructions (the card's help)
+     * @returns {string}
+     */
+    function toIds(options = {}) {
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(String(options.date || '')) ? String(options.date) : new Date().toISOString().slice(0, 10);
+      const written = RULES.map((r) => r.written).sort().pop();
+      const specs = [];
+      for (const rule of RULES) {
+        const form = IDS_FORM[rule.measure];
+        const bound = `<xs:${rule.max !== undefined ? 'maxInclusive' : 'minInclusive'} value="${limitOf(rule)}"/>`;
+        const value = `<value><xs:restriction base="xs:double">${bound}</xs:restriction></value>`;
+        const [set, name, type] = form.property[rule.value];
+        const requirement = `<property dataType="${type}" cardinality="optional"><propertySet><simpleValue>${set}</simpleValue></propertySet><baseName><simpleValue>${name}</simpleValue></baseName>${value}</property>`;
+        const instructions = options.instructions ? options.instructions(rule) : '';
+        for (const [cls, versions] of form.classes) {
+          specs.push(`    <specification name="${xmlText(reference(rule))}" ifcVersion="${versions}" identifier="${xmlText(rule.id)}" description="${xmlText(rule.quote)}"${instructions ? ` instructions="${xmlText(instructions)}"` : ''}>
+      <applicability minOccurs="0" maxOccurs="unbounded"><entity><name><simpleValue>${cls}</simpleValue></name></entity></applicability>
+      <requirements>${requirement}</requirements>
+    </specification>`);
+        }
+      }
+      return `<?xml version="1.0" encoding="UTF-8"?>
+<ids xmlns="http://standards.buildingsmart.org/IDS" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://standards.buildingsmart.org/IDS http://standards.buildingsmart.org/IDS/1.0/ids.xsd">
+  <info>
+    <title>${xmlText(options.title || 'SE-Dataspatium_Regler')}</title>
+    <copyright>Dataspatium</copyright>
+    <version>${written}</version>
+    <description>${xmlText(RULES.map(reference).join('; '))}</description>
+    <date>${date}</date>
+  </info>
+  <specifications>
+${specs.join('\n')}
+  </specifications>
+</ids>
+`;
+    }
+
+    return { RULES, JUDGE_WIDTH, JUDGE_HEIGHT, TOLERANCE, statusOf, evaluate, verify, reference, ruleFor, toIds };
   });
 })();

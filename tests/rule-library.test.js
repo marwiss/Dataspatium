@@ -99,6 +99,37 @@
     return 'ok';
   });
 
+  test('rule library: the rules as an IDS file with their sections (P5), read by the IDS importer, and made a dataset from the card', async (assert) => {
+    const xml = library.toIds({ title: 'Regler & mer', date: '2026-12-07', instructions: (r) => 'Läs <' + r.id + '>' });
+    const ids = await D.ensure(['import'], () => D.require('io/importers/ids'));
+    const got = await ids.read(xml);
+    assert.equal(got.info.title, 'Regler & mer', 'the title, escaped and read back');
+    assert.deepEqual(got.specifications.map((s) => [s.name, s.identifier, s.ifcVersion]), [
+      ['BFS 2024:12 2 kap. 4 §', 'ramp-slope', 'IFC4 IFC4X3_ADD2'],
+      ['BFS 2024:12 1 kap. 6 §', 'door-passage', 'IFC4 IFC4X3_ADD2'], ['BFS 2024:12 1 kap. 6 §', 'door-passage', 'IFC4'],
+      ['BFS 2024:9 2 kap. 25 §', 'door-headroom', 'IFC4 IFC4X3_ADD2'], ['BFS 2024:9 2 kap. 25 §', 'door-headroom', 'IFC4']], 'one specification per rule and class, named by its section');
+    assert.equal(got.specifications[1].description, library.RULES[1].quote, 'the section\'s words');
+    assert.equal(got.specifications[0].instructions, 'Läs <ramp-slope>');
+    assert.ok(xml.includes('<xs:maxInclusive value="' + Math.atan(1 / 12) + '"/>'), 'a slope as an angle in radians, in SI units as IDS has it');
+    assert.ok(/Qto_DoorBaseQuantities<\/simpleValue><\/propertySet><baseName><simpleValue>Width<\/simpleValue><\/baseName><value><xs:restriction base="xs:double"><xs:minInclusive value="0.8"\/>/.test(xml), 'a door\'s width from its quantities, which a checker converts to metres');
+    assert.equal((xml.match(/cardinality="optional"/g) || []).length, 5, 'an element without the value is not failed');
+    // From the card: a dataset of the kind ids.
+    const datasets = D.require('data/datasets');
+    const el = D.require('ui/kinds/rules-card').card({ ui: { button: D.require('ui/basic').button } }, { id: 'model-rules' });
+    document.body.appendChild(el);
+    let made = '';
+    try {
+      /** @type {any} */ (el.querySelector('[data-rules-ids]')).click();
+      const done = await waitFor(() => el.querySelector('[data-rules-ids-done]') || el.querySelector('[data-rules-ids-error]'), 10000, 'the IDS dataset');
+      made = done.getAttribute('data-rules-ids-done') || '';
+      assert.ok(made, done.textContent);
+      const meta = await datasets.get(made);
+      assert.deepEqual([meta.kind, meta.name], ['ids', 'SE-Dataspatium_Regler']);
+      assert.ok(done.textContent.includes('SE-Dataspatium_Regler'));
+    } finally { el.remove(); if (made) await datasets.remove(made).catch(() => {}); }
+    return 'ok';
+  }, 30000);
+
   test('rule library: the card tries the rules on the press, lists the elements worst first, and shows the section with its source on a second press', async (assert) => {
     const ops = D.require('data/ifc-ops');
     const real = ops.ruleMeasuresOf;

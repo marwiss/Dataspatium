@@ -17,7 +17,11 @@
 'use strict';
 
 /** Changes with every push that changes the cached files (tools/bump_cache.py), so old caches are dropped on activation. */
+<<<<<<< HEAD
 const CACHE = 'dataspatium-0.6.0-20261206-2146';
+=======
+const CACHE = 'dataspatium-0.6.0-20261207-0612';
+>>>>>>> be2363dd (Make the rule library an IDS file with each rule's section, from the rules card)
 const CACHE_FIRST = /\/(vendor|presets|src|r|python)\//;
 /** Files shared into the mobile page (manifest share_target) wait here until m/index.html reads them. */
 const INBOX = 'dataspatium-inbox';

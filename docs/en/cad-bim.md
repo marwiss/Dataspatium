@@ -1753,6 +1753,18 @@ The AI has the same trial with the tool `check_rules` (when the app's Python is 
 with `read_section`, either for one of the rules or for a regulation and section, for example BFS 2024:12 2 kap. 4 §. It quotes the
 section, asks you about what the model does not show and never decides.
 
+**As an IDS file** makes the rules an IDS file among the datasets, `SE-Dataspatium_Regler`: one specification per rule and IFC class,
+with the section as its name, the section's words as its description and what the rule reads as its instructions. It can be checked
+against models like other IDS files and made into control points in the control plan. The limits are in SI units as IDS requires, a
+ramp's slope as an angle in radians. A door's width and height are read from its quantities (`Qto_DoorBaseQuantities`), since the IDS
+check converts a property's value to metres but not an attribute's; a door without the quantities is not checked by the IDS file,
+but the card reads its dimensions. An element that lacks the value is not failed, and what the card says you judge passes in the IDS
+file.
+
+A control point whose requirement from Boverket's statute book is one of the rules (the same regulation and section) takes the rule
+with it when the control plan is written into the model's IFC: the limit as an IfcObjective with an IfcMetric, see *The control plan
+in the model*.
+
 ## Review the permit model
 
 The committee receives the application package (ZIP) in Inhämta like any other file. The app knows the package by its table of
