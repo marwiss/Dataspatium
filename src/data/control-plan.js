@@ -26,7 +26,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/control-plan', ['data/datasets', 'data/bcf-xml', 'data/issues'], (datasets, bcfXml, issues) => {
+  D.define('data/control-plan', ['data/datasets', 'data/bcf-xml', 'data/issues', 'data/rule-library'], (datasets, bcfXml, issues, rules) => {
     const TABLE = '_control_plan';
     const VERIF = '_control_verif';
     const FILES = '_control_files';
@@ -467,6 +467,28 @@
           basis: kg === null ? tt('controlplan.waste.basis.nomass', { n: f.elements }) : tt('controlplan.waste.basis', { kg, n: f.elements }), method: 'visual', documentation: 'protocol',
           stage: tt('controlplan.waste.stage'), wasteRef: { fraction: f.fraction, massKg: kg } });
         made++;
+      }
+      return made;
+    }
+    /**
+     * Control points from the rule library's trial of the model (P5, T5: a check per object type): one per rule that found elements,
+     * about those elements, with the rule's section as the requirement from the statute book (so that it is written as an IfcObjective
+     * in the model's IFC), its words as the requirement's text, its property requirement, measuring as the method, and what the trial
+     * found as the basis. Which of the elements the section applies to is for the person to narrow; a rule that has its point already
+     * keeps it. @param {string} id the model @param {Array<{rule: any, counts: Record<string, number>, items: Array<{guid: string}>}>} results
+     *   data/rule-library evaluate @returns {Promise<number>} how many were made
+     */
+    async function fromRules(id, results) {
+      const have = new Set((await list(id)).map((p) => rules.ruleFor(p.requirementRef)).filter(Boolean).map((r) => r.id));
+      let made = 0;
+      for (const r of results || []) {
+        const rule = r && r.rule;
+        if (!rule || have.has(rule.id) || !(r.items || []).length) continue;
+        const c = r.counts || {};
+        await add(id, { title: tt('rulelib.rule.' + rule.id), properties: [rule.property], requirement: rules.reference(rule), requirementText: rule.quote,
+          requirementRef: rules.requirementOf(rule), method: 'measure', documentation: 'protocol', elements: r.items.map((x) => x.guid).filter(Boolean),
+          basis: tt('controlplan.rules.basis', { n: r.items.length, fail: c.fail || 0, warn: c.warn || 0, unknown: c.unknown || 0 }) });
+        have.add(rule.id); made++;
       }
       return made;
     }
@@ -988,6 +1010,6 @@
     }
 
     return { planTopic, pullJws, checkSignatures, signatures, JWS_KIND, fetchFiles, serverOf, setFileLocation, WASTE_CODES, WASTE_TOLERANCE, fromWaste, TABLE, VERIF, FILES, INFO, KINDS, STATUSES, RANK, PROPERTIES, METHODS, ROLES, DOCUMENTS, RESULTS, NEW_WORDING, LABEL, TYPES, has, list, get, add, addDeviation, addVerification, setRequirement, setStatus, remove,
-      info, setInfo, setRisk, merge, fromIds, verifyFromIds, wordingOf, phoneTaken, markPhoneTaken, check, topicOf, commentOf, readLine, viewpointOf, statusOfTopic, toBcf, send, pull };
+      info, setInfo, setRisk, merge, fromIds, fromRules, verifyFromIds, wordingOf, phoneTaken, markPhoneTaken, check, topicOf, commentOf, readLine, viewpointOf, statusOfTopic, toBcf, send, pull };
   });
 })();

@@ -1762,6 +1762,13 @@ check converts a property's value to metres but not an attribute's; a door witho
 but the card reads its dimensions. An element that lacks the value is not failed, and what the card says you judge passes in the IDS
 file.
 
+**Make control points** is shown when the rules have been tried and makes a control point in the model's control plan for each rule
+that found elements: the section as the requirement from Boverket's statute book, the section's words as the requirement's text, the
+property requirement of PBL 8 kap. 4 § the section belongs to, measuring as the method, a protocol as the documentation and the
+elements the rule found. The basis says how many elements did not meet the rule, how many you judge and how many lacked dimensions. A
+rule that has a control point already gets no new one, so the button can be pressed again when the model has changed. Which of the
+elements the section applies to, for example which doors are to be accessible, you narrow down yourself in the control plan.
+
 A control point whose requirement from Boverket's statute book is one of the rules (the same regulation and section) takes the rule
 with it when the control plan is written into the model's IFC: the limit as an IfcObjective with an IfcMetric, see *The control plan
 in the model*.

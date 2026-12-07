@@ -161,6 +161,40 @@
     return 'ok';
   });
 
+  test('rule library: the card makes a control point per rule that found elements (T5), with its section as the requirement, and none twice', async (assert) => {
+    const ops = D.require('data/ifc-ops');
+    const cp = D.require('data/control-plan');
+    const datasets = D.require('data/datasets');
+    const real = ops.ruleMeasuresOf;
+    ops.ruleMeasuresOf = async () => MEASURES;
+    const model = await D.require('io/import').run(D.require('tests/fixtures/ifc').ifcFile({ walls: 1 }), { format: 'model' }, null, 'Regelpunkter');
+    const el = D.require('ui/kinds/rules-card').card({ ui: { button: D.require('ui/basic').button } }, { id: model.id });
+    document.body.appendChild(el);
+    try {
+      assert.ok(!el.querySelector('[data-rules-points]'), 'no button before the rules are tried');
+      /** @type {any} */ (el.querySelector('[data-rules-run]')).click();
+      const press = async () => {
+        /** @type {any} */ (await waitFor(() => el.querySelector('[data-rules-points]:not([disabled])'), 3000, 'the button')).click();
+        const done = await waitFor(() => el.querySelector('[data-rules-points-made]') || el.querySelector('[data-rules-points-error]'), 10000, 'the points');
+        assert.ok(done.hasAttribute('data-rules-points-made'), done.textContent);
+        return Number(done.getAttribute('data-rules-points-made'));
+      };
+      assert.equal(await press(), 3, 'one point per rule');
+      const points = await cp.list(model.id);
+      assert.deepEqual(points.map((p) => library.ruleFor(p.requirementRef) && library.ruleFor(p.requirementRef).id), ['ramp-slope', 'door-passage', 'door-headroom'], 'each read back as its rule');
+      const ramp = points[0];
+      assert.deepEqual([ramp.title, ramp.method, ramp.documentation, ramp.requirement, ramp.requirementText], [t('rulelib.rule.ramp-slope'), 'measure', 'protocol', 'BFS 2024:12 2 kap. 4 §', library.RULES[0].quote]);
+      assert.deepEqual(ramp.properties, [8]);
+      assert.deepEqual(points[2].properties, [4], 'free height is safety in use');
+      assert.deepEqual(ramp.elements, ['R-steep', 'R-none', 'R-ok'], 'the elements the rule found');
+      assert.deepEqual([ramp.requirementRef.regulation, ramp.requirementRef.paragraph, ramp.requirementRef.id], ['BFS 2024:12', '2-4', 'BFS2024-12']);
+      assert.ok(ramp.basis.includes('3') && ramp.basis.includes('1'), ramp.basis);
+      assert.equal(await press(), 0, 'a rule that has its point gets no new one');
+      assert.equal((await cp.list(model.id)).length, 3);
+    } finally { ops.ruleMeasuresOf = real; el.remove(); await datasets.remove(model.id).catch(() => {}); }
+    return 'ok';
+  }, 30000);
+
   test('rule library: Pyodide measures a ramp and a door made by ifc-model-ops', async (assert) => {
     const catalog = D.require('engines/python/catalog');
     if (!wantReal() && !(await catalog.cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them)';

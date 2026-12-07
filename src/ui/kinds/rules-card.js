@@ -6,7 +6,8 @@
  * its rules. Each rule shows its section, its status and the elements, worst first, and on a second press the section's text in force
  * from Boverket's statute book (api/bfs, with consent), with a warning when the rule's words no longer stand in it. The card always
  * says that it is a support and that a person says which doors and ramps a section applies to. *Som IDS-fil* makes the rules an IDS
- * dataset (data/rule-library toIds), one specification per rule named by its section. Nothing in the model changes.
+ * dataset (data/rule-library toIds), one specification per rule named by its section, and *Gör kontrollpunkter* makes a control
+ * point per rule that found elements (data/control-plan fromRules). Nothing in the model's file changes.
  */
 (function () {
   'use strict';
@@ -21,7 +22,7 @@
     function card(ctx, ds) {
       const { ui } = ctx;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'rules' });
-      const st = { busy: false, error: '', results: /** @type {any[]|null} */ (null), sections: /** @type {Record<string, any>} */ ({}), ids: /** @type {any} */ (null) };
+      const st = { busy: false, error: '', results: /** @type {any[]|null} */ (null), sections: /** @type {Record<string, any>} */ ({}), ids: /** @type {any} */ (null), points: /** @type {any} */ (null) };
       async function run() {
         if (st.busy) return;
         st.busy = true; st.error = ''; st.results = null; draw();
@@ -47,6 +48,13 @@
           const meta = await D.require('io/import').run(new File([xml], title + '.ids', { type: 'application/xml' }), { format: 'ids' }, null, title);
           st.ids = { name: meta.name || title, id: meta.id };
         } catch (err) { st.ids = { error: String((err && err.message) || err) }; }
+        draw();
+      }
+      /** A control point per rule that found elements, in the model's control plan. */
+      async function toPoints() {
+        if (!st.results || (st.points && st.points.busy)) return;
+        st.points = { busy: true }; draw();
+        try { st.points = { made: await D.require('data/control-plan').fromRules(ds.id, st.results) }; } catch (err) { st.points = { error: String((err && err.message) || err) }; }
         draw();
       }
       const value = (rule, v) => (v === null ? t('rulelib.value.none') : rule.measure === 'ramps' ? t('rulelib.value.slope', { n: i18n.formatNumber(1 / v, { maximumFractionDigits: 1 }) }) : t('rulelib.value.metres', { v: i18n.formatNumber(v, { maximumFractionDigits: 2 }) }));
@@ -86,6 +94,10 @@
           st.ids && st.ids.id ? h('p', { class: 'dm-help dm-xs', 'data-rules-ids-done': st.ids.id, text: t('rulelib.ids.done', { name: st.ids.name }) }) : null,
           st.error ? h('p', { class: 'dm-error dm-small', 'data-rules-error': '', text: st.error }) : null,
           st.results ? st.results.map(rulePart) : null,
+          st.results && st.results.some((r) => r.items.length) ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('rulelib.points'), icon: 'square-check', size: 'sm', variant: 'ghost',
+            loading: !!(st.points && st.points.busy), title: t('rulelib.points.hint'), 'data-rules-points': '', onClick: toPoints })) : null,
+          st.points && st.points.error ? h('p', { class: 'dm-error dm-small', 'data-rules-points-error': '', text: st.points.error }) : null,
+          st.points && typeof st.points.made === 'number' ? h('p', { class: 'dm-help dm-xs', 'data-rules-points-made': String(st.points.made), text: t('rulelib.points.made', { n: st.points.made }) }) : null,
           st.results ? h('p', { class: 'dm-help dm-xs', text: t('rulelib.support') }) : null);
       }
       draw();

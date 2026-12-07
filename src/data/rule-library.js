@@ -31,13 +31,14 @@
     /**
      * The rules: what they measure (`measure` the list in the wheel's answer, `value` the field), the limit (`max` or `min`), from
      * where a person judges (`judge`), and the section with its words and the day they were read.
-     * The limit's unit (`unit`: a ratio, or metres) is for writing the rule as a requirement in IFC (IfcMetric).
-     * @type {Array<{id: string, measure: 'ramps'|'doors', value: string, unit: 'ratio'|'m', max?: number, min?: number, judge?: number, regulation: any, paragraph: string, section: string, quote: string, written: string}>}
+     * The limit's unit (`unit`: a ratio, or metres) is for writing the rule as a requirement in IFC (IfcMetric), and `property` the
+     * property requirement of PBL 8 kap. 4 § the section serves, for a control point made of the rule.
+     * @type {Array<{id: string, measure: 'ramps'|'doors', value: string, unit: 'ratio'|'m', property: number, max?: number, min?: number, judge?: number, regulation: any, paragraph: string, section: string, quote: string, written: string}>}
      */
     const RULES = [
-      { id: 'ramp-slope', measure: 'ramps', value: 'slope', unit: 'ratio', max: 1 / 12, regulation: BFS_2024_12, paragraph: '2-4', section: '2 kap. 4 §', quote: 'ska luta högst 1:12', written: '2026-12-06' },
-      { id: 'door-passage', measure: 'doors', value: 'width', unit: 'm', min: 0.8, judge: JUDGE_WIDTH, regulation: BFS_2024_12, paragraph: '1-6', section: '1 kap. 6 §', quote: 'öppningsmåttet för fri passage minst 0,80 meter', written: '2026-12-06' },
-      { id: 'door-headroom', measure: 'doors', value: 'height', unit: 'm', min: 2, judge: JUDGE_HEIGHT, regulation: BFS_2024_9, paragraph: '2-25', section: '2 kap. 25 §', quote: 'Den fria höjden ska vara minst 2,00 meter', written: '2026-12-06' },
+      { id: 'ramp-slope', measure: 'ramps', value: 'slope', unit: 'ratio', property: 8, max: 1 / 12, regulation: BFS_2024_12, paragraph: '2-4', section: '2 kap. 4 §', quote: 'ska luta högst 1:12', written: '2026-12-06' },
+      { id: 'door-passage', measure: 'doors', value: 'width', unit: 'm', property: 8, min: 0.8, judge: JUDGE_WIDTH, regulation: BFS_2024_12, paragraph: '1-6', section: '1 kap. 6 §', quote: 'öppningsmåttet för fri passage minst 0,80 meter', written: '2026-12-06' },
+      { id: 'door-headroom', measure: 'doors', value: 'height', unit: 'm', property: 4, min: 2, judge: JUDGE_HEIGHT, regulation: BFS_2024_9, paragraph: '2-25', section: '2 kap. 25 §', quote: 'Den fria höjden ska vara minst 2,00 meter', written: '2026-12-06' },
     ];
     const ORDER = { fail: 3, warn: 2, unknown: 1, ok: 0 };
 
@@ -84,6 +85,13 @@
 
     /** A rule's reference in words, e.g. "BFS 2024:12 2 kap. 4 §". @param {any} rule */
     const reference = (rule) => `${rule.regulation.forfattning} ${rule.section}`;
+
+    /**
+     * A rule's section as a control point's requirement from the statute book (the fields api/bfs `section` gives, without the text,
+     * which the point fetches when the person asks). @param {any} rule
+     */
+    const requirementOf = (rule) => ({ regulation: rule.regulation.forfattning, abbreviation: '', id: rule.regulation.id, paragraph: rule.paragraph, heading: '',
+      inForce: rule.regulation.ikraft, updated: '', link: rule.regulation.link, fetched: '' });
 
     /** A section as the statute book's service names it ("2_4", "2-4", "2:4") in one form. */
     const sectionKey = (v) => String(v || '').trim().replace(/[_:]/g, '-').replace(/\s+/g, '');
@@ -161,6 +169,6 @@ ${specs.join('\n')}
 `;
     }
 
-    return { RULES, JUDGE_WIDTH, JUDGE_HEIGHT, TOLERANCE, statusOf, evaluate, verify, reference, ruleFor, toIds };
+    return { RULES, JUDGE_WIDTH, JUDGE_HEIGHT, TOLERANCE, statusOf, evaluate, verify, reference, ruleFor, requirementOf, toIds };
   });
 })();

@@ -1701,6 +1701,13 @@ radianer. Dörrens bredd och höjd läses ur dess mängder (`Qto_DoorBaseQuantit
 värde till meter men inte ett attributs; en dörr utan mängderna prövas inte av IDS-filen, men kortet läser dess mått. Ett element
 som saknar värdet underkänns inte, och det som kortet säger att du ska bedöma passerar i IDS-filen.
 
+**Gör kontrollpunkter** visas när reglerna har prövats och gör en kontrollpunkt i modellens kontrollplan per regel som hittade
+element: paragrafen som krav ur Boverkets författningssamling, paragrafens ord som kravets text, det egenskapskrav i PBL 8 kap. 4 §
+som paragrafen hör till, mätning som metod, protokoll som dokumentation och elementen som regeln hittade. Underlaget säger hur många
+element som inte uppfyllde regeln, hur många du ska bedöma och hur många som saknade mått. En regel som redan har en kontrollpunkt
+får ingen ny, så knappen kan tryckas igen när modellen har ändrats. Vilka av elementen paragrafen gäller, till exempel vilka dörrar
+som ska vara tillgängliga, begränsar du själv i kontrollplanen.
+
 En kontrollpunkt vars krav ur Boverkets författningssamling är en av reglerna (samma föreskrift och paragraf) får regeln med sig när
 kontrollplanen skrivs i modellens IFC: gränsvärdet som IfcObjective med IfcMetric, se *Kontrollplanen i modellen*.
 
