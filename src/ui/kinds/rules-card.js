@@ -57,7 +57,9 @@
         try { st.points = { made: await D.require('data/control-plan').fromRules(ds.id, st.results) }; } catch (err) { st.points = { error: String((err && err.message) || err) }; }
         draw();
       }
-      const value = (rule, v) => (v === null ? t('rulelib.value.none') : rule.measure === 'ramps' ? t('rulelib.value.slope', { n: i18n.formatNumber(1 / v, { maximumFractionDigits: 1 }) }) : rule.unit === 'count' ? t('rulelib.value.count', { n: v }) : t('rulelib.value.metres', { v: i18n.formatNumber(v, { maximumFractionDigits: 2 }) }));
+      const value = (rule, v, also) => (rule.also && v !== null && also && also.every((x) => x !== null)
+        ? t('rulelib.value.size', { a: i18n.formatNumber(v, { maximumFractionDigits: 2 }), b: also.map((x) => i18n.formatNumber(x, { maximumFractionDigits: 2 })).join(' × ') })
+        : v === null ? t('rulelib.value.none') : rule.measure === 'ramps' ? t('rulelib.value.slope', { n: i18n.formatNumber(1 / v, { maximumFractionDigits: 1 }) }) : rule.unit === 'count' ? t('rulelib.value.count', { n: v }) : t('rulelib.value.metres', { v: i18n.formatNumber(v, { maximumFractionDigits: 2 }) }));
       /** The section's text in force, its version and source, and whether the rule's words still stand in it. */
       function sectionPart(rule) {
         const s = st.sections[rule.id];
@@ -79,7 +81,7 @@
           h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: t('rulelib.rule.' + rule.id) }), h('dm-badge', { text: t('rulelib.status.' + r.status), kind: BADGE[r.status] })),
           h('p', { class: 'dm-help dm-xs', text: library.reference(rule) + ' · ' + t('rulelib.rule.' + rule.id + '.help') }),
           counts ? h('p', { class: 'dm-small', 'data-rules-counts': '', text: counts }) : null,
-          shown.length ? h('ul', { class: 'dm-stack-xs' }, shown.map((x) => h('li', { class: x.status === 'fail' ? 'dm-small dm-error' : 'dm-small', 'data-rules-item': x.guid, 'data-rules-item-status': x.status, text: `${x.label} (${x.guid}): ${value(rule, x.value)}` }))) : null,
+          shown.length ? h('ul', { class: 'dm-stack-xs' }, shown.map((x) => h('li', { class: x.status === 'fail' ? 'dm-small dm-error' : 'dm-small', 'data-rules-item': x.guid, 'data-rules-item-status': x.status, text: `${x.label} (${x.guid}): ${value(rule, x.value, x.also)}` }))) : null,
           rest > 0 ? h('p', { class: 'dm-help dm-xs', text: t('kontrollera.classes.more', { n: i18n.formatNumber(rest) }) }) : null,
           h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('rulelib.section'), icon: 'book-open', size: 'sm', loading: !!(st.sections[rule.id] && st.sections[rule.id].busy), title: t('rulelib.section.hint'), 'data-rules-show': rule.id, onClick: () => show(rule) })),
           sectionPart(rule));

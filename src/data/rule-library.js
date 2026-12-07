@@ -19,7 +19,9 @@
  * - a lift has a free space whose short side is at least 1 100 mm (BFS 2024:12 2 kap. 5 §), against the shorter of
  *   Pset_TransportElementElevator's ClearWidth and ClearDepth;
  * - in a building with more than ten storeys there is more than one lift (BFS 2024:12 2 kap. 5 § third paragraph), against the
- *   building's lifts: it applies only to such buildings (`when`), and is neither IDS nor an IfcMetric.
+ *   building's lifts: it applies only to such buildings (`when`), and is neither IDS nor an IfcMetric;
+ * - the car of a firefighting lift has a free measure of at least 1.1 x 2.1 m (BFS 2024:7 2 kap. 43 §), against the lifts whose
+ *   Pset_TransportElementElevator.FireFightingLift is true: the short side at least 1.1 m and (`also`) the long side at least 2.1 m.
  * Which doors and ramps the sections apply to (the accessible ones, those of communication spaces) is for a person to say: the card
  * says so, and every finding is a support, not a decision. Nothing in the model changes.
  */
@@ -28,6 +30,7 @@
   const D = globalThis.Dataspatium;
   D.define('data/rule-library', ['api/bfs'], (bfs) => {
     const BFS_2024_12 = { id: 'BFS2024-12', forfattning: 'BFS 2024:12', ikraft: '2025-07-01', link: 'https://rinfo.boverket.se/BFS2024-12/pdf/BFS2024-12.pdf' };
+    const BFS_2024_7 = { id: 'BFS2024-7', forfattning: 'BFS 2024:7', ikraft: '2025-07-01', link: 'https://rinfo.boverket.se/BFS2024-7/pdf/BFS2024-7.pdf' };
     const BFS_2024_9 = { id: 'BFS2024-9', forfattning: 'BFS 2024:9', ikraft: '2025-07-01', link: 'https://rinfo.boverket.se/BFS2024-9/pdf/BFS2024-9.pdf' };
     /** A door this many metres wide or wider has a free passage of at least 0.80 m with an ordinary frame and leaf. */
     const JUDGE_WIDTH = 0.9;
@@ -41,8 +44,9 @@
      * The limit's unit (`unit`: a ratio, or metres) is for writing the rule as a requirement in IFC (IfcMetric), and `property` the
      * property requirement of PBL 8 kap. 4 § the section serves, for a control point made of the rule. `unless` names a count in the
      * measures that meets the rule whatever the value (a building's lifts), and `when` the elements the rule applies to (a field over
-     * a number: buildings with more than ten storeys); a rule with either is not written as IDS or as an IfcMetric.
-     * @type {Array<{id: string, measure: 'ramps'|'doors'|'buildings'|'lifts', value: string, unit: 'ratio'|'m', property: number, max?: number, min?: number, judge?: number, unless?: string, when?: {field: string, over: number}, regulation: any, paragraph: string, section: string, quote: string, written: string}>}
+     * a number: buildings with more than ten storeys), and `also` further measures of the same element that must meet their bounds
+     * too (a lift car's long side); a rule with any of them is not written as IDS or as an IfcMetric.
+     * @type {Array<{id: string, measure: 'ramps'|'doors'|'buildings'|'lifts', value: string, unit: 'ratio'|'m', property: number, max?: number, min?: number, judge?: number, unless?: string, when?: {field: string, over: number}, also?: Array<{value: string, min?: number, max?: number}>, regulation: any, paragraph: string, section: string, quote: string, written: string}>}
      */
     const RULES = [
       { id: 'ramp-slope', measure: 'ramps', value: 'slope', unit: 'ratio', property: 8, max: 1 / 12, regulation: BFS_2024_12, paragraph: '2-4', section: '2 kap. 4 §', quote: 'ska luta högst 1:12', written: '2026-12-06' },
@@ -51,6 +55,7 @@
       { id: 'level-lift', measure: 'buildings', value: 'rise', unit: 'm', property: 8, max: 1, unless: 'lifts', regulation: BFS_2024_12, paragraph: '2-2', section: '2 kap. 2 §', quote: 'Om nivåskillnaden är större än 1 meter ska det finnas en hiss', written: '2026-12-07' },
       { id: 'lift-size', measure: 'lifts', value: 'short_side', unit: 'm', property: 8, min: 1.1, regulation: BFS_2024_12, paragraph: '2-5', section: '2 kap. 5 §', quote: 'Hissen ska ha ett fritt utrymme med en kortsida på minst 1 100 mm', written: '2026-12-07' },
       { id: 'lifts-tall', measure: 'buildings', value: 'lifts', unit: 'count', property: 8, min: 2, when: { field: 'storeys', over: 10 }, regulation: BFS_2024_12, paragraph: '2-5', section: '2 kap. 5 §', quote: 'I en byggnad som har fler än tio plan ska byggnadens användare ha tillgång till mer än en personhiss', written: '2026-12-07' },
+      { id: 'firelift-car', measure: 'lifts', value: 'short_side', unit: 'm', property: 2, min: 1.1, also: [{ value: 'long_side', min: 2.1 }], when: { field: 'firefighting', over: 0 }, regulation: BFS_2024_7, paragraph: '2-43', section: '2 kap. 43 §', quote: 'Hisskorg i räddningshiss ska ha ett fritt mått på minst 1,1 x 2,1 meter', written: '2026-12-07' },
     ];
     const ORDER = { fail: 3, warn: 2, unknown: 1, ok: 0 };
 
@@ -67,6 +72,15 @@
       if (rule.judge !== undefined && x < rule.judge - TOLERANCE) return 'warn';
       return 'ok';
     }
+    /** The worst of a rule's own measure and its `also` measures of the same element. */
+    function statusOfAll(rule, e) {
+      let worst = statusOf(rule, e[rule.value], e);
+      for (const a of rule.also || []) {
+        const s = statusOf({ max: a.max, min: a.min }, e[a.value], e);
+        if (ORDER[s] > ORDER[worst]) worst = s;
+      }
+      return worst;
+    }
 
     /**
      * The rules tried on a model's measures: per rule its status (the worst of its elements; `none` when the model has nothing it
@@ -78,7 +92,8 @@
       return RULES.map((rule) => {
         const all = Array.isArray(measures && measures[rule.measure]) ? measures[rule.measure] : [];
         const list = rule.when ? all.filter((e) => Number(e && e[rule.when.field]) > rule.when.over) : all;
-        const items = list.map((e) => ({ guid: String(e.guid || ''), label: String(e.label || ''), value: e[rule.value] === null || e[rule.value] === undefined ? null : Number(e[rule.value]), status: statusOf(rule, e[rule.value], e) }));
+        const items = list.map((e) => ({ guid: String(e.guid || ''), label: String(e.label || ''), value: e[rule.value] === null || e[rule.value] === undefined ? null : Number(e[rule.value]), status: statusOfAll(rule, e),
+          also: (rule.also || []).map((a) => (e[a.value] === null || e[a.value] === undefined ? null : Number(e[a.value]))) }));
         items.sort((a, b) => ORDER[b.status] - ORDER[a.status]);
         const counts = { fail: 0, warn: 0, unknown: 0, ok: 0 };
         for (const it of items) counts[it.status] += 1;
@@ -169,7 +184,7 @@
       const date = /^\d{4}-\d{2}-\d{2}$/.test(String(options.date || '')) ? String(options.date) : new Date().toISOString().slice(0, 10);
       const written = RULES.map((r) => r.written).sort().pop();
       const specs = [];
-      const said = RULES.filter((r) => IDS_FORM[r.measure]);
+      const said = RULES.filter((r) => IDS_FORM[r.measure] && !r.when && !r.unless && !r.also);
       for (const rule of said) {
         const form = IDS_FORM[rule.measure];
         const bound = `<xs:${rule.max !== undefined ? 'maxInclusive' : 'minInclusive'} value="${limitOf(rule)}"/>`;

@@ -1675,7 +1675,7 @@ känslighetsmärkningen. Inget skickas.
 ## Regler med paragraf
 
 Kortet **Regler med paragraf** i Kontrollera prövar modellen mot de regler i Boverkets byggregler som har ett mått, och varje regel
-visar paragrafen den vilar på. *Pröva reglerna* startar Python och mäter modellens ramper, dörrar, våningar och hissar med IfcOpenShell:
+visar paragrafen den vilar på. *Pröva reglerna* startar Python och mäter modellens ramper, dörrar, våningar och hissar med IfcOpenShell (reglerna ur BFS 2024:7, 2024:9 och 2024:12):
 
 | Regel | Paragraf | Vad som mäts |
 |---|---|---|
@@ -1685,6 +1685,7 @@ visar paragrafen den vilar på. *Pröva reglerna* startar Python och mäter mode
 | Hiss där nivåskillnaden är större än 1 m | BFS 2024:12 2 kap. 2 § | Skillnaden mellan byggnadens högsta och lägsta våning (`Elevation`): med mer än 1 m och utan hiss (`IfcTransportElement` av typen `ELEVATOR`) uppfylls regeln inte |
 | Hissens fria utrymme har en kortsida på minst 1,10 m | BFS 2024:12 2 kap. 5 § | Den kortare av `ClearWidth` och `ClearDepth` i `Pset_TransportElementElevator` |
 | Mer än en hiss i byggnader med fler än tio plan | BFS 2024:12 2 kap. 5 § | Antalet hissar i byggnader med fler än tio våningar (`IfcBuildingStorey`); andra byggnader prövas inte |
+| Räddningshissens korg minst 1,1 × 2,1 m | BFS 2024:7 2 kap. 43 § | `ClearWidth` och `ClearDepth` på hissar där `FireFightingLift` är sant: kortsidan minst 1,1 m och långsidan minst 2,1 m |
 
 Varje regel visar sin status, hur många element som uppfyller den, ska bedömas eller saknar måttet, och de element som inte uppfyller
 den, de sämsta först. Ett mått som saknas i modellen gissas inte fram ur geometrin. *Visa paragrafen* hämtar paragrafens gällande text

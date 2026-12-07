@@ -1735,7 +1735,7 @@ the model and the sensitivity marking. Nothing is sent.
 
 The card **Rules with their section** in Check tries the model against the rules of Boverket's building regulations that give a
 measure, and each rule shows the section it rests on. *Try the rules* starts Python and measures the model's ramps, doors, storeys and lifts with
-IfcOpenShell:
+IfcOpenShell (the rules from BFS 2024:7, 2024:9 and 2024:12):
 
 | Rule | Section | What is measured |
 |---|---|---|
@@ -1745,6 +1745,7 @@ IfcOpenShell:
 | A lift where the difference in level is more than 1 m | BFS 2024:12 chapter 2 section 2 | The difference between the building's highest and lowest storey (`Elevation`): with more than 1 m and without a lift (`IfcTransportElement` of the type `ELEVATOR`) the rule is not met |
 | The free space of a lift has a short side of at least 1.10 m | BFS 2024:12 chapter 2 section 5 | The shorter of `ClearWidth` and `ClearDepth` in `Pset_TransportElementElevator` |
 | More than one lift in buildings with more than ten storeys | BFS 2024:12 chapter 2 section 5 | The number of lifts in buildings with more than ten storeys (`IfcBuildingStorey`); other buildings are not tried |
+| The car of a firefighting lift at least 1.1 × 2.1 m | BFS 2024:7 chapter 2 section 43 | `ClearWidth` and `ClearDepth` on lifts whose `FireFightingLift` is true: the short side at least 1.1 m and the long side at least 2.1 m |
 
 Each rule shows its status, how many elements meet it, are to be judged or lack the measure, and the elements that do not meet it,
 worst first. A measure missing in the model is not guessed from the geometry. *Show the section* fetches the section's text in force

@@ -3649,7 +3649,8 @@ def _ifc_rule_measures(model):
     ClearWidth, per door (IfcDoor) its OverallWidth and OverallHeight, or Qto_DoorBaseQuantities' Width and Height where the
     attributes are empty, and per building (IfcBuilding) the difference between its highest and lowest storey's Elevation (`rise`)
     its storeys (`storeys`) and its lifts (`lifts`, IfcTransportElement of the predefined type ELEVATOR in its storeys or spaces), and per lift the shorter
-    of Pset_TransportElementElevator's ClearWidth and ClearDepth (`short_side`). A value the model does not give is None; nothing is
+    of Pset_TransportElementElevator's ClearWidth and ClearDepth (`short_side`), the longer (`long_side`) and whether it is a
+    firefighting lift (`firefighting`, 1 when FireFightingLift is true). A value the model does not give is None; nothing is
     guessed from the geometry."""
     import math
     import ifcopenshell.util.element
@@ -3712,7 +3713,9 @@ def _ifc_rule_measures(model):
             pset = ifcopenshell.util.element.get_pset(t, "Pset_TransportElementElevator") or {}
             sides = [number(pset.get("ClearWidth")), number(pset.get("ClearDepth"))]
             cars.append({"guid": t.GlobalId, "label": label(t),
-                         "short_side": round(min(sides) * length, 4) if None not in sides else None})
+                         "short_side": round(min(sides) * length, 4) if None not in sides else None,
+                         "long_side": round(max(sides) * length, 4) if None not in sides else None,
+                         "firefighting": 1 if pset.get("FireFightingLift") is True else 0})
             b = building_of(t)
             if b is not None:
                 lifts[b.id()] = lifts.get(b.id(), 0) + 1
