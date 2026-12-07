@@ -171,9 +171,19 @@ valet.
 punkten: områden, linjer och punkter, till exempel två egenskapsområden i ett kvarter och en utfart, med det som ligger överst i
 kartan först. Det som klicket valde är ikryssat. Kryssa i för att markera något också, och kryssa ur för att avmarkera det; kartan
 följer med och listan står kvar. *Markera med rektangel* listar på samma sätt allt som rektangeln rör, och allt är ikryssat. Med
-*Markera flera* eller Skift läggs det nya till i listan. Planområdet listas när punkten eller rektangeln rör det men är aldrig
+*Markera flera* eller Skift läggs det nya till i listan, och listan står alltid i kartans ordning. Planområdet listas när punkten eller rektangeln rör det men är aldrig
 ikryssat från början; du markerar det med dess kryssruta. Ett nytt klick i kartan ger en ny lista, och Esc eller *Avmarkera
 områdena* tömmer den.
+
+Listan har en rubrik per nivå i kartan. I en detaljplan är det *Linjer och punkter*, *Egenskapsområden*, *Användningar* och
+*Planområde*, i den ordningen uppifrån, så att en användnings färg aldrig täcker egenskapsområdenas mönster. I en översiktsplan är
+det teckenförklaringens grupper, i den ordning de ritas, och i varje grupp ligger punkterna över linjerna och linjerna över
+områdena.
+
+När du redigerar planen har varje rad i listan två pilar. *Lägg överst* lägger objektet över det som står ovanför i listan, och
+*Lägg underst* under det som står nedanför, så att du bestämmer vad som ligger överst där två objekt ligger på varandra. Bytet blir
+ett steg i planens historik och kan ångras. Pilarna flyttar bara inom en rubrik och aldrig så att ordningen ovan bryts. Ordningen
+sparas i planens kolumn `ordning`.
 
 Egenskapspanelens avsnitt (*Valt objekt*, *Om planen*, *Lager* och *Planbestämmelser*) fälls
 ut och in, och appen kommer ihåg hur de var fällda. Under *Lager* slås lagren av och på per typ, och *Beteckningar* slår av och på

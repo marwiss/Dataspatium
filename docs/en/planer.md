@@ -176,8 +176,18 @@ The list *Pointed out and chosen* is always at the top of the inspector. When yo
 is listed: areas, lines and points, for example two property areas in a block and an exit, what lies on top of the map first.
 What the click chose is ticked. Tick something to choose it as well, and untick it to let it go; the map follows and the list
 stays. *Choose with a rectangle* lists in the same way everything the rectangle touches, all of it ticked. With *Mark several* or
-Shift the new is added to the list. The plan area is listed when the point or the rectangle touches it but is never ticked from
+Shift the new is added to the list, and the list is always in the map's order. The plan area is listed when the point or the rectangle touches it but is never ticked from
 the start; you choose it with its box. A new click on the map gives a new list, and Esc or *Clear the areas* empties it.
+
+The list has a heading per level of the map. In a detailed plan these are *Lines and points*, *Property areas*, *Uses* and
+*Plan area*, in that order from the top, so that a use's colour never covers the property areas' patterns. In a comprehensive plan
+they are the legend's groups, in the order they are drawn, and in each group the points lie over the lines and the lines over the
+areas.
+
+While you edit the plan, each line of the list has two arrows. *Put on top* puts the object over the one above it in the list, and
+*Put underneath* under the one below it, so that you decide what lies on top where two objects lie on each other. The change is a
+step in the plan's history and can be undone. The arrows move only within a heading, never so that the order above is broken. The
+order is kept in the plan's column `ordning`.
 
 The inspector's sections (*Selected object*, *About the plan*, *Layers* and *Plan provisions*) fold in and
 out, and the app remembers how they were folded. Under *Layers* the layers are switched on and off per type, and *Designations*

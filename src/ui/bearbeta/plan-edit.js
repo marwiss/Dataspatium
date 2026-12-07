@@ -567,6 +567,22 @@
         return row.objektid;
       }
 
+      /**
+       * Put one object over or under another it lies on in the map (the arrows in the plan view's list): their places in the
+       * plan's drawing order (`ordning`) swapped, or the one put just past the other where they share a place; one step of the
+       * plan's log, undone at once. @param {any} row @param {any} other @param {boolean} up over it, else under it
+       */
+      async function restack(row, other, up) {
+        const at = (r) => { const v = r.ordning; const n = v === null || v === undefined || v === '' ? NaN : Number(v); return Number.isFinite(n) ? Math.trunc(n) : null; };
+        const a = at(row); const b = at(other);
+        let mine; let theirs = b;
+        if (a !== null && b !== null && (up ? a < b : a > b)) { mine = b; theirs = a; } else { theirs = b !== null ? b : a !== null ? a : 0; mine = up ? theirs + 1 : theirs - 1; }
+        const set = (r, v) => ({ op: 'plan_area_set', params: { objektid: str(r.objektid), fields: JSON.stringify({ ordning: v }) } });
+        const steps = [set(row, mine)].concat(theirs !== b ? [set(other, theirs)] : []);
+        await planEdit.applyChanges(ds().id, steps, { tool: 'plan-edit', at: new Date().toISOString() });
+        api.changed();
+      }
+
       /** A shape drawn: a new area in the layer or theme chosen, chosen when the plan is drawn again. @param {any} g GeoJSON @param {any[]} [extra] */
       async function onCreate(g, extra = []) {
         if (!g) return;
@@ -1123,7 +1139,7 @@
       }
 
       function destroy() { stopDrawing(); removeShape(); handle = null; barEl = null; }
-      return { buttons, exports, bar, mapDrawn, selection, inspector, objectSectionTools, textHead, sectionTools, destroy, begin, start, stop, state: st, get editing() { return st.editing && available(); } };
+      return { buttons, exports, bar, mapDrawn, selection, inspector, objectSectionTools, textHead, sectionTools, restack, destroy, begin, start, stop, state: st, get editing() { return st.editing && available(); } };
     }
     return { create, ensureLibrary, combine };
   });

@@ -516,6 +516,9 @@
         const hits = pv.view.selectBox(extentOf(pv.view, [15.205, 59.2705], [15.225, 59.275]));
         assert.deepEqual(hits.map((r) => r.objektid).sort(), ['o-1', 'o-2'], 'the areas the rectangle meets');
         await waitFor(() => right.querySelector('[data-plan-picked="2"]'), 3000, 'two by the rectangle');
+        // Utpekade och markerade has a heading per group of the legend.
+        const heads = Array.from(right.querySelectorAll('[data-plan-stack] [data-plan-stack-level]'));
+        assert.ok(heads.length && heads.every((el) => el.getAttribute('data-plan-stack-level').startsWith('op:') && el.querySelector('h5').textContent === D.require('viz/op-symbols').groupLabel(el.getAttribute('data-plan-stack-level').slice(3))), 'the groups as headings: ' + heads.map((el) => el.getAttribute('data-plan-stack-level')).join());
         // Shift and drag on the map itself adds the third.
         await drag(pv.view, [15.2405, 59.2705], [15.245, 59.275], true);
         await waitFor(() => right.querySelector('[data-plan-picked="3"]'), 3000, 'the third added by Shift and drag');

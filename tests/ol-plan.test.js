@@ -201,6 +201,7 @@
         await olh.clickAt(pv.view, [15.2045, 59.2755]);
         await waitFor(() => pv.view.state.selected && pv.view.state.selected.objektid === 'p1' && listed().length === 5, 3000, 'the point and the four under it');
         assert.equal(listed()[0], 'p1', 'the point on top: ' + listed().join());
+        assert.deepEqual(Array.from(right.querySelectorAll('[data-plan-stack] [data-plan-stack-level]')).map((el) => el.getAttribute('data-plan-stack-level')), ['lines', 'prop', 'use', 'plan'], 'Linjer och punkter, Egenskapsområden, Användningar, Planområde');
         assert.equal(listed()[4], 'dp', 'the plan area last');
         assert.deepEqual(ticked(), ['p1'], 'only the point ticked');
         // A click on GATA alone lists it and the plan area: the list is shown for one object too.
@@ -221,6 +222,44 @@
         // Avmarkera clears the choice and the list, which is there again, empty.
         /** @type {HTMLElement} */ (right.querySelector('[data-plan-stack] [data-plan-picked-clear] button') || right.querySelector('[data-plan-stack] [data-plan-picked-clear]')).click();
         await waitFor(() => !pv.view.state.picked.length && right.querySelector('[data-plan-stack="0"]'), 3000, 'nothing chosen, the list empty');
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
+  test('ol plan: what Shift adds to Utpekade och markerade takes its place in the map\'s order, and while editing the arrows put one over the other on the map, one step of the plan\'s log', async (assert) => {
+    // e1 and e2 overlap in B; all rows have the same ordning, so e2 (the later row) lies over e1.
+    const ds = await detailed('OL ordning', [{ objektid: 'e2', objekttyp: 'egenskap', beteckning: 'f1', formulering: 'Fasad ska vara av trä.', anvandningsform: 'Kvartersmark', geometri: sq(15.203, 59.273, 0.004) }]);
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds);
+      try {
+        const { center, right } = pv.where;
+        const listed = () => Array.from(right.querySelectorAll('[data-plan-stack] [data-plan-stack-area]')).map((li) => li.getAttribute('data-plan-stack-area'));
+        // GATA first, then Shift on the properties: the list is in the map's order, not in the order of the clicks.
+        await olh.clickAt(pv.view, [15.215, 59.275]);
+        await waitFor(() => listed().join() === 'g,dp', 3000, 'GATA and the plan area');
+        await olh.clickAt(pv.view, [15.2045, 59.2745], true);
+        await waitFor(() => listed().length === 5, 3000, 'five listed');
+        assert.deepEqual(listed(), ['e2', 'e', 'g', 'b', 'dp'], 'the properties over the uses, the plan area last: ' + listed().join());
+        const levels = () => Array.from(right.querySelectorAll('[data-plan-stack] [data-plan-stack-level]')).map((el) => el.getAttribute('data-plan-stack-level') + ':' + el.querySelector('h5').textContent);
+        assert.deepEqual(levels(), ['prop', 'use', 'plan'].map((k) => k + ':' + t('plan.stack.level.' + k)), 'a heading per level');
+        assert.ok(!right.querySelector('[data-plan-stack-up]'), 'no arrows outside editing');
+        // While editing: the arrows, only between objects drawn at the same level.
+        /** @type {any} */ (center.querySelector('[data-plan-edit="start"]')).click();
+        await waitFor(() => center.querySelector('[data-plan-edit="done"]') && right.querySelector('[data-plan-stack-down="e2"]'), 10000, 'edit mode with the arrows');
+        const btn = (dir, id) => /** @type {any} */ (right.querySelector(`[data-plan-stack-${dir}="${id}"]`));
+        const off = (dir, id) => btn(dir, id).hasAttribute('disabled');
+        assert.ok(off('up', 'e2') && !off('down', 'e2'), 'e2 on top can go under e1');
+        assert.ok(!off('up', 'e') && off('down', 'e'), 'e1 over e2, not under GATA');
+        assert.ok(off('up', 'g') && !off('down', 'g') && !off('up', 'b') && off('down', 'b'), 'the uses among themselves');
+        assert.ok(off('up', 'dp') && off('down', 'dp'), 'the plan area at its own level');
+        assert.ok(right.querySelector('[data-plan-stack-order]').textContent === t('plan.stack.order.dp'), 'what the arrows do');
+        const before = (await datasets.log(ds.id)).length;
+        (btn('down', 'e2').querySelector('button') || btn('down', 'e2')).click();
+        await waitFor(() => listed().join() === 'e,e2,g,b,dp', 10000, 'e1 now on top');
+        const top = pv.view.handle.itemsAt(olh.extentOf(pv.view, [15.2045, 59.2745], [15.2045, 59.2745]).slice(0, 2));
+        assert.equal(top[0].objektid, 'e', 'the map draws e1 over e2');
+        assert.equal((await datasets.log(ds.id)).length, before + 1, 'one step of the plan\'s log');
       } finally { pv.close(); }
     });
     return 'ok';

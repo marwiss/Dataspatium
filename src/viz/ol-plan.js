@@ -61,9 +61,10 @@
       const layerKey = (row) => { for (const l of o.layers) if (l.rows && l.rows.includes(row)) return l.key; return ''; };
       const keyByRow = new Map();
       for (const l of o.layers) for (const r of l.rows || []) keyByRow.set(r, l.key);
-      /** Drawing order: a detailed plan's uses under its property areas, under its lines and points; a comprehensive plan by layer. */
-      const layerIndex = new Map(o.layers.map((l, i) => [l.key, i]));
+      /** Drawing order: a detailed plan's uses under its property areas, under its lines and points; a comprehensive plan by group. */
       const KIND_Z = { plan: 0, use: 1, prop: 2, sec: 2 };
+      /** Within a comprehensive plan's group: the points over the lines over the areas. */
+      const GEOM_Z = { polygon: 0, line: 1, point: 2 };
       const state = { labels: o.labels !== false, hidden: new Set(o.hidden || []), basemapShown: false, interactive: true, lineTypes: /** @type {string[]} */ ([]), placed: 0, candidates: 0, hiddenCats: new Set(o.hiddenCats || []) };
 
       // ---- the plan's features ---------------------------------------------------------------------------------
@@ -78,9 +79,13 @@
       /** A detailed plan's areas by their id (a multipolygon's parts share it), for a click on a designation. */
       const areaById = new Map();
       const featureByRow = new Map();
-      // Each feature's place in the order it was added: OpenLayers draws the features of one zIndex in that order, the last on top.
+      // Each feature's place among those of its zIndex: its row's place in the plan's order (`ordning`, which the list in the
+      // inspector changes while editing; else the order of the rows), then the order it was added. The layer draws them in that
+      // order (renderOrder), the last on top.
+      const ordOf = (r) => { const v = r ? r.ordning : null; const n = v === null || v === undefined || v === '' ? NaN : Number(v); return Number.isFinite(n) ? n : Infinity; };
+      const rankByRow = new Map(o.rows.map((r, i) => [r, i]).sort((a, b) => ordOf(a[0]) - ordOf(b[0]) || a[1] - b[1]).map((pair, k) => [pair[0], k]));
       let added = 0;
-      const addFeature = (f, row) => { f.set('row', row); f.set('layer', keyByRow.get(row) || layerKey(row)); f.set('seq', added++); areaSource.addFeature(f); if (!featureByRow.has(row)) featureByRow.set(row, []); featureByRow.get(row).push(f); };
+      const addFeature = (f, row) => { f.set('row', row); f.set('layer', keyByRow.get(row) || layerKey(row)); f.set('seq', (rankByRow.has(row) ? rankByRow.get(row) : o.rows.length) * 1e7 + added++); areaSource.addFeature(f); if (!featureByRow.has(row)) featureByRow.set(row, []); featureByRow.get(row).push(f); };
       if (isDp) {
         const { areas, lines } = pg.featuresOf(o.rows, toMap, o.entryOf);
         dpAreas = areas;
@@ -149,13 +154,14 @@
         return m[k] || (m[k] = opSymbols.shownSymbolOf(row, type));
       }
       /**
-       * A comprehensive plan's feature in its symbol: land use lowest, the overlays above in the order of their groups, the plan's
-       * boundary on top, and within a group by layer; its hatch from the legend's own tile.
+       * A comprehensive plan's feature in its symbol: land use lowest, the overlays above in the order of their groups (groups of one
+       * rank in the legend's order), the plan's boundary on top; within a group the points over the lines over the areas, and
+       * then the plan's order (`ordning`, renderOrder); its hatch from the legend's own tile.
        */
       function opStyle(f, ratio) {
         const row = f.get('row');
         const sym = opSymOf(row, geomType(f));
-        const zz = opSymbols.rankOf(row) * 1000 + (layerIndex.get(f.get('layer')) || 0);
+        const zz = opSymbols.rankOf(row) * 10000 + opSymbols.orderOf(opSymbols.groupOf(row)) * 10 + (GEOM_Z[geomType(f)] || 0);
         return cached(['op', sym.key, sym.hatch, ratio, state.basemapShown, theme.isDark(), zz].join('|'), () => {
           const list = opSymbols.olStyles(ol, sym, { ctx: patternCtx, ratio, basemap: state.basemapShown }).map((st) => withZ(zz, st));
           noted(list[0], sym.fill, sym.stroke);
@@ -174,7 +180,8 @@
         void resolution;
         if (!isDp) return opStyle(f, ratio);
         const sym = o.symbols.get(f.get('layer')) || { color: tk.muted, weight: 1, fillOpacity: 0 };
-        return layerStyle(sym, f.get('row'), geomType(f), 3);
+        // An object without a boundary of BFS 2020:6: an area over the property areas, a line or point with the provisions' lines.
+        return layerStyle(sym, f.get('row'), geomType(f), geomType(f) === 'polygon' ? 3 : 4);
       }
       /** The boundary line types, each drawn by its own function from viz/plan-symbols (the list of provisions draws with it). */
       const lineStyle = (type) => cached('line:' + type, () => new ol.style.Style({ renderer: (coords, st) => symbols.LINE[type].draw(st.context, /** @type {any} */ (coords), st.pixelRatio) }));
@@ -188,7 +195,7 @@
       const Kind = big ? ol.layer.VectorImage : ol.layer.Vector;
       // The order as in viz/ol-map: the background map 0, the orthophoto 0.5, the other datasets' rasters from 3, the plan from 100,
       // the other datasets' features above it (`nextZ`), then the marks, the choice, the designations and the shapes.
-      const areaLayer = new Kind({ className: 'dm-ol-areas', source: areaSource, style: areaStyle, zIndex: FEATURES_Z });
+      const areaLayer = new Kind({ className: 'dm-ol-areas', source: areaSource, style: areaStyle, zIndex: FEATURES_Z, renderOrder: (a, b) => (a.get('seq') || 0) - (b.get('seq') || 0) });
       const lineLayer = new Kind({ className: 'dm-ol-lines', source: lineSource, style: (f) => lineStyle(f.get('type')), zIndex: FEATURES_Z + 1 });
       const labelLayer = new ol.layer.Vector({ className: 'dm-ol-labels', source: labelSource, declutter: false, style: (f) => (f.get('leader') ? leaderStyle : blockStyle(f.get('block'), f.get('framed'))), zIndex: TOP_Z + 2 });
       const pickLayer = new ol.layer.Vector({ className: 'dm-ol-picked', source: pickSource, style: pickStyle, zIndex: TOP_Z + 1 });
@@ -366,6 +373,24 @@
         const st = areaStyle(f, view.getResolution());
         const z = Math.max(0, ...(Array.isArray(st) ? st : st ? [st] : []).map((x) => x.getZIndex() || 0));
         return [z, f.get('seq') || 0];
+      }
+      /** A row's highest place on the map ([zIndex, order]), or null when none of its features shows. @param {any} row */
+      function placeOfRow(row) {
+        const ps = (featureByRow.get(row) || []).filter(shown).map(placeOf);
+        return ps.length ? ps.reduce((m, p) => (p[0] > m[0] || (p[0] === m[0] && p[1] > m[1]) ? p : m)) : null;
+      }
+      /**
+       * A row's level on the map, which the list in the inspector heads and which its arrows never cross: a detailed plan's lines
+       * and points, property areas, other areas, uses or plan area; a comprehensive plan's group (viz/op-symbols). Null when none of
+       * its features shows. @param {any} row @returns {{key: string, z: number}|null}
+       */
+      function levelOfRow(row) {
+        const fs = (featureByRow.get(row) || []).filter(shown);
+        if (!fs.length) return null;
+        const z = placeOfRow(row)[0];
+        if (!isDp) return { key: 'op:' + opSymbols.groupOf(row), z };
+        const key = z >= 4 || (z === 3 && !fs.some((f) => geomType(f) === 'polygon')) ? 'lines' : z === 3 ? 'other' : z === 2 ? 'prop' : z === 1 ? 'use' : 'plan';
+        return { key, z };
       }
       /** Rows in the order the map draws them, the one on top first (a row on top by its highest feature). @param {any[]} rows */
       function topFirst(rows) {
@@ -628,7 +653,7 @@
         get lineTypes() { return state.lineTypes; },
         get basemap() { return basemapLayer; },
         hasBasemap: (made) => !!(basemapLayer && basemapLayer.get('dmMade') === made),
-        fit, setHidden, setHiddenCategories, setLabels, refreshLabels, highlight, highlightBoundary, labelRowsAt, boundaryAt, itemsAt, topFirst, mark, fitMarks, zoomTo, drawShapes, fitShapes, rowsIn, rowAt, extentOf,
+        fit, setHidden, setHiddenCategories, setLabels, refreshLabels, highlight, highlightBoundary, labelRowsAt, boundaryAt, itemsAt, topFirst, placeOfRow, levelOfRow, mark, fitMarks, zoomTo, drawShapes, fitShapes, rowsIn, rowAt, extentOf,
         /** The boundaries and designations again from the areas as the map has them now (after Modify or Translate). */
         syncAreas: () => { for (const f of areaSource.getFeatures()) { const a = f.get('area'); if (a) a.rings = f.getGeometry().getCoordinates(); } rebuild(); refreshLabels(); },
         /** Whether a feature shows (its layer is not hidden). */

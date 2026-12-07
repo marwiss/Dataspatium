@@ -154,6 +154,7 @@
         s.byId = new Map(s.rows.filter((r) => planLinks.key(r.objektid)).map((r) => [planLinks.key(r.objektid), r]));
         // The areas chosen before are the same objects in the rows read again.
         s.picked = s.picked.map((r) => s.byId.get(planLinks.key(r.objektid))).filter(Boolean);
+        s.stack = s.stack.map((r) => s.byId.get(planLinks.key(r.objektid))).filter(Boolean);
         s.selected = s.picked[s.picked.length - 1] || null;
         s.layers = planLayers.of(s.rows, { slag: s.slag, name: dataset.name, shown: true });
         s.lineTypes = null;
@@ -827,8 +828,9 @@
         const chosen = s.marked.length ? sections.chosenBlock() : null;
         if (chosen) focus.push(chosen);
         // Utpekade och markerade: always there, with what lies under the click or in the rectangle and what is chosen.
-        const stack = s.stack.concat(s.picked.filter((r) => !s.stack.includes(r))).filter((r) => !categoryHidden(r));
-        focus.push(stackBlock(stack));
+        // Whatever was added to it, the list is in the map's order, the one on top first.
+        const listed = s.stack.concat(s.picked.filter((r) => !s.stack.includes(r))).filter((r) => !categoryHidden(r));
+        focus.push(stackBlock(handle ? handle.topFirst(listed) : listed));
         // One area chosen: what is known of it, under the list when there is one.
         if (s.picked.length === 1 && s.selected) {
           focus.push(fold('selected', t('plan.selected'), [editor.inspector(s.selected) || selectedDetails(s.selected), s.slag === 'oversiktsplan' ? h('p', { class: 'dm-help dm-small', text: t('plan.select.hint') }) : null]));
@@ -886,22 +888,58 @@
        */
       const areaText = (r) => (s.slag === 'oversiktsplan' ? r.namn || r.innehallstyp : [r.beteckning, r.formulering].filter(Boolean).join(' ')) || (r.objekttyp === 'planomrade' ? t('plan.type.planomrade') : '') || String(r.objektid || '–');
       /**
+       * The list's rows in runs of one level each, in order. @param {any[]} rows @param {(r: any) => {key: string}|null} levelOf
+       * @returns {Array<{key: string, rows: any[]}>}
+       */
+      function levels(rows, levelOf) {
+        const out = [];
+        for (const r of rows) {
+          const l = levelOf(r); const key = l ? l.key : '';
+          if (!out.length || out[out.length - 1].key !== key) out.push({ key, rows: [] });
+          out[out.length - 1].rows.push(r);
+        }
+        return out;
+      }
+      /** A level's heading: a detailed plan's kind of object, a comprehensive plan's group as the legend names it. @param {string} key */
+      const levelText = (key) => (key.startsWith('op:') ? opSymbols.groupLabel(key.slice(3)) : t('plan.stack.level.' + key));
+      /**
        * Utpekade och markerade: everything under the point Markera clicked, or that the rectangle met, the one on top of the map
        * first, and whatever else is chosen, each with a box that is ticked while it is chosen: ticking chooses it as well,
        * unticking lets it go. Empty, it says how to fill it. @param {any[]} stack
        */
       function stackBlock(stack) {
+        // While the plan is edited each object can be put over or under its neighbour in the list, where both are drawn at the same
+        // level (data/plan-edit's ordning); the levels themselves (the uses under the property areas, a comprehensive plan's
+        // groups) stay as the plan map's symbols have them.
+        const levelOf = (r) => (handle ? handle.levelOfRow(r) : null);
+        const level = (r) => { const l = levelOf(r); return l ? l.z : null; };
+        const reorder = editor.editing && handle ? (list, i) => {
+          const r = list[i]; const z = level(r);
+          const above = i > 0 && z !== null && level(list[i - 1]) === z ? list[i - 1] : null;
+          const below = i < list.length - 1 && z !== null && level(list[i + 1]) === z ? list[i + 1] : null;
+          const move = (other, up) => () => editor.restack(r, other, up).catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' }));
+          return h('div', { class: 'dm-row' },
+            ui.button({ label: t('plan.stack.up'), icon: 'arrow-up', 'icon-only': true, variant: 'ghost', size: 'sm', title: t('plan.stack.up.hint'), disabled: !above, 'data-plan-stack-up': String(r.objektid || ''), onClick: above ? move(above, true) : undefined }),
+            ui.button({ label: t('plan.stack.down'), icon: 'arrow-down', 'icon-only': true, variant: 'ghost', size: 'sm', title: t('plan.stack.down.hint'), disabled: !below, 'data-plan-stack-down': String(r.objektid || ''), onClick: below ? move(below, false) : undefined }));
+        } : null;
         if (!stack.length) {
           return h('div', { class: 'dm-stack-sm', 'data-plan-stack': '0' }, h('h4', { text: t('plan.stack.title') }), h('p', { class: 'dm-help dm-small', text: t('plan.stack.empty') }));
         }
         return h('div', Object.assign({ class: 'dm-stack-sm', 'data-plan-stack': String(stack.length), 'data-plan-stack-from': s.stackFrom || 'picked' }, s.picked.length > 1 ? { 'data-plan-picked': String(s.picked.length) } : {}),
           h('h4', { text: t('plan.stack.title.n', { n: stack.length }) }),
-          h('ul', { class: 'dm-plan-provisions dm-plan-stack' }, stack.slice(0, 200).map((r) => h('li', { 'data-plan-stack-area': String(r.objektid || ''), 'data-plan-stack-chosen': s.picked.includes(r) ? '' : null },
-            h('label', { class: 'dm-check' },
-              h('input', { type: 'checkbox', checked: s.picked.includes(r) ? true : null, onchange: () => pick([r], { toggle: true, keepList: true }) }),
-              h('span', { text: areaText(r) }))))),
+          // Under a heading per level of the map (a detailed plan's lines and points, property areas and uses, a comprehensive
+          // plan's groups), in the map's order.
+          levels(stack.slice(0, 200), levelOf).map((part) => h('div', { class: 'dm-stack-sm', 'data-plan-stack-level': part.key },
+            part.key ? h('h5', { class: 'dm-plan-stack-level', text: levelText(part.key) }) : null,
+            h('ul', { class: 'dm-plan-provisions dm-plan-stack' }, part.rows.map((r) => h('li', { 'data-plan-stack-area': String(r.objektid || ''), 'data-plan-stack-chosen': s.picked.includes(r) ? '' : null },
+              h('div', { class: 'dm-row' },
+                h('label', { class: 'dm-check dm-grow' },
+                  h('input', { type: 'checkbox', checked: s.picked.includes(r) ? true : null, onchange: () => pick([r], { toggle: true, keepList: true }) }),
+                  h('span', { text: areaText(r) })),
+                reorder ? reorder(stack, stack.indexOf(r)) : null)))))),
           stack.length > 200 ? h('p', { class: 'dm-help dm-small', text: t('plan.select.more', { n: stack.length - 200 }) }) : null,
           h('p', { class: 'dm-help dm-small', text: t('plan.stack.hint') }),
+          reorder ? h('p', { class: 'dm-help dm-small', 'data-plan-stack-order': '', text: t(s.slag === 'oversiktsplan' ? 'plan.stack.order.op' : 'plan.stack.order.dp') }) : null,
           h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('plan.select.clear'), icon: 'x', size: 'sm', variant: 'ghost', title: t('plan.select.clear.hint'), 'data-plan-picked-clear': '', onClick: () => pick([]) })));
       }
       /** What is known about the plan's standing, kept with the dataset: its status, when it gained legal force, and a note. */

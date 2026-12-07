@@ -350,7 +350,8 @@
     }
 
     /** The columns an area's attributes may change: a detailed plan's provision fields, else a comprehensive plan's. */
-    const fieldsOf = (ctx) => (isDp(ctx) ? DP_FIELDS : AREA_FIELDS);
+    // The place in the plan's drawing order (`ordning`) may be set on any plan's object (the list in the plan view's inspector).
+    const fieldsOf = (ctx) => (isDp(ctx) ? DP_FIELDS : AREA_FIELDS).concat(['ordning']);
     /** An object's facts (`egenskaper`) as JSON text of an object, or '' when there are none; anything else is refused. */
     function factsText(v) {
       const o = typeof v === 'string' ? parse(v) : v;
@@ -570,7 +571,8 @@
         const fields = parse(p.fields) || {};
         const keys = Object.keys(fields).filter((k) => fieldsOf(ctx).includes(k) && hasColumn(ctx, k));
         if (!keys.length) return { rows: 0 };
-        const values = keys.map((k) => { const v = k === 'egenskaper' ? factsText(fields[k]) : k === 'precisering' || k === 'etikett' ? cleanText(fields[k]) : cleanLine(fields[k]); return v === '' ? null : v; });
+        const whole = (v) => { const n = v === null || v === undefined || v === '' ? NaN : Number(v); return Number.isFinite(n) ? String(Math.trunc(n)) : ''; };
+        const values = keys.map((k) => { const v = k === 'ordning' ? whole(fields[k]) : k === 'egenskaper' ? factsText(fields[k]) : k === 'precisering' || k === 'etikett' ? cleanText(fields[k]) : cleanLine(fields[k]); return v === '' ? null : v; });
         await ctx.engine.run(`update data set ${keys.map((k) => q(k) + ' = ?').join(', ')} where objektid = ?`, values.concat([a.objektid]));
         return { rows: 1 };
       },
