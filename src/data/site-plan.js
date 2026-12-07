@@ -5,7 +5,8 @@
  * outline on the workspace's map layers, with its distances to the property boundaries, its heights and areas, drawn on an A3 sheet
  * by viz/plan-sheet (frame, scale bar, north arrow, base map and title block) and marked with the model file's SHA-256, so that the
  * drawing can be shown to say what the model says. The areas follow SS 21054 as far as the model allows (data/plan-check): the
- * building area (BYA) and the gross area (BTA) per storey; the open area (OPA) is not counted from the model and is said so.
+ * building area (BYA) and the gross area (BTA) per storey, and the open area (OPA) from the spaces the model calls external
+ * (data/plan-meter.openAreaOf), or that it has none.
  * The distances are taken from the map's boundaries, which hold where they are lawfully marked out, so the sheet names their sources
  * and accuracy. Nothing here reads the network or the datasets: the card gathers the building, the boundaries and the base map.
  */
@@ -70,14 +71,15 @@
     }
     /**
      * The area summary from the building (data/plan-check.buildingOf): BYA, BTA in all and above the ground, per storey, and OPA
-     * as not counted. @param {any} building
+     * from the model's external spaces (null when it has none). @param {any} building
+     * @param {{value: number, count: number}|null} [open] data/plan-meter.openAreaOf
      */
-    function areasOf(building) {
+    function areasOf(building, open = null) {
       const gross = building.gross || null;
       return {
         bya: building.area, bta: gross ? gross.all : null, above: gross ? gross.above : null,
         storeys: (building.storeys || []).filter((s) => s.name && Number.isFinite(s.gross)).map((s) => ({ name: s.name, gross: Math.round(s.gross * 10) / 10 })),
-        opa: null,
+        opa: open && open.count ? Math.round(open.value * 10) / 10 : null, opaSpaces: open ? open.count : 0,
       };
     }
     /** The box of rings [e0, n0, e1, n1]. */
@@ -89,16 +91,16 @@
     /**
      * The options of viz/plan-sheet.build for the site plan.
      * @param {{building: any, parcels?: {rings: number[][][], accuracy: number|null, sources: string[]}|null, ground?: any[],
-     *   planRows?: any[], plan?: string, facts: {model: string, file: string, sha256: string, property?: string, date: string}}} o
+     *   planRows?: any[], plan?: string, open?: {value: number, count: number}|null, facts: {model: string, file: string, sha256: string, property?: string, date: string}}} o
      *   building data/plan-check.buildingOf; parcels the property boundaries near it (data/plan-meter.parcelsOf); ground the base map
-     *   (ui/viz/map-overlays.groundOfIds); planRows the plan's area and prickmark rows, when the building stands in a plan named `plan`
+     *   (ui/viz/map-overlays.groundOfIds); open the open area (data/plan-meter.openAreaOf); planRows the plan's area and prickmark rows, when the building stands in a plan named `plan`
      * @returns {any}
      */
     function sheetOf(o) {
       const b = o.building;
       const ring = b.ring;
       const dims = boundaryDistances(ring, o.parcels || null);
-      const areas = areasOf(b);
+      const areas = areasOf(b, o.open || null);
       const heights = [];
       if (Number.isFinite(b.baseAbs) && Number.isFinite(b.topAbs)) {
         heights.push(t('siteplan.height.base', { value: signed(b.baseAbs) }));
@@ -111,7 +113,7 @@
           t('siteplan.bya', { value: num(areas.bya, 0) }),
           areas.bta === null ? t('siteplan.bta.none') : t('siteplan.bta', { value: num(areas.bta, 0), above: num(areas.above, 0) }),
           ...areas.storeys.map((s) => t('siteplan.storey', { name: s.name, value: num(s.gross, 0) })),
-          t('siteplan.opa'),
+          areas.opa === null ? t('siteplan.opa') : t('siteplan.opa.value', { value: num(areas.opa, 0), n: areas.opaSpaces }),
         ], note: t('siteplan.areas.note') },
         { heading: t('siteplan.heights'), lines: heights },
         { heading: t('siteplan.distances'), lines: [

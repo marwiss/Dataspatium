@@ -403,8 +403,10 @@ skickas; öppna filen i Ärenden eller där projektets ärenden finns.
 om. Den visar byggnaden fylld på arbetsytans kartlager med byggnader och fastighetsindelning (inte lagren för platsens
 förutsättningar), planens gräns och prickmark när byggnaden står i en detaljplan, och **måtten till fastighetsgränserna**: från
 byggnaden till varje gräns av fastigheten den står på, inom 30 m, högst sex mått. Vid sidan står **areasammanställningen** enligt
-SS 21054 så långt modellen medger: byggnadsarea (BYA), bruttoarea (BTA) i allt, ovan mark och per våning. Öppenarea (OPA) räknas
-inte ur modellen, och det står så. Höjderna står över havet (RH 2000) när modellen anger sin höjd, annars som byggnadens höjd.
+SS 21054 så långt modellen medger: byggnadsarea (BYA), bruttoarea (BTA) i allt, ovan mark och per våning. Öppenarean (OPA) är
+de rum på våningarna som modellen kallar yttre, genom IfcSpace med typen EXTERNAL eller egenskapen IsExternal i Pset_SpaceCommon,
+med rummets mängd (NetFloorArea, annars GrossFloorArea) eller dess form sedd uppifrån. Vilka rum som är öppenarea avgör den som
+modellerar: en balkong som bara är ritad som bjälklag räknas inte. Saknar modellen yttre rum står det så. Höjderna står över havet (RH 2000) när modellen anger sin höjd, annars som byggnadens höjd.
 
 Titelfältet bär fastigheten, modellens fil och filens kontrollsumma (SHA-256), så att det går att visa att ritningen och modellen
 säger samma sak. Måtten är tagna ur kartans gränser, som har kartans osäkerhet; bladet anger källan och noggrannheten, och en gräns

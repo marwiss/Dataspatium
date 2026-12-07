@@ -836,6 +836,42 @@
     return 'ok';
   });
 
+  test('open area: the spaces the model calls external, by PredefinedType or IsExternal, with their floor from above, on the site plan (L2)', async (assert) => {
+    const pc = D.require('data/plan-check');
+    const pm = D.require('data/plan-meter');
+    const sp = D.require('data/site-plan');
+    const i18n = D.require('ui/i18n');
+    const datasets = D.require('data/datasets');
+    const fixtures = D.require('tests/fixtures/ifc');
+    const ext = pc.externalSpacesOf([
+      "#1=IFCSPACE('a',#2,'B1',$,$,#3,#4,'Balkong',.ELEMENT.,.EXTERNAL.,$);",
+      "#5=IFCSPACE('b',#2,'R1',$,$,#3,#4,'Rum, med .EXTERNAL. i namnet',.ELEMENT.,.INTERNAL.,$);",
+      "#6=IFCSPACE('c',#2,'L1',$,$,#3,#4,$,.ELEMENT.,.EXTERNAL.,0.);",
+      "#7=IFCSPACETYPE('d',#2,'Typ',$,$,$,$,$,$,.EXTERNAL.,$);"].join('\n'));
+    assert.deepEqual(Array.from(ext), [1, 6], 'IFC4 PredefinedType and IFC2X3 InteriorOrExteriorSpace, not a name or a type');
+    const building = await pc.buildingOf(box(10, 10, 22, 18, 7), place(10));
+    assert.deepEqual([sp.areasOf(building, { value: 12.04, count: 1 }).opa, sp.areasOf(building, { value: 12, count: 1 }).opaSpaces, sp.areasOf(building, null).opa], [12, 1, null], 'OPA from the external spaces, null without');
+    const made = [];
+    try {
+      let text = fixtures.ifcText({ walls: 2, spaces: true });
+      text = text.replace('.ELEMENT.,.SPACE.,$)', '.ELEMENT.,.EXTERNAL.,$)');
+      const meta = await D.require('io/import').run(new File([text], 'oppen.ifc'), { format: 'model' }, null, 'Öppenarean');
+      made.push(meta.id);
+      const open = await pm.openAreaOf(meta.id);
+      assert.ok(open && open.count === 1 && open.measured === 1 && Math.abs(open.value - 12) < 0.05, 'the kitchen called external, 4 × 3 m measured from above: ' + JSON.stringify(open));
+      assert.deepEqual(open.storeys.map((s) => s.name), ['Plan 1'], 'on its storey');
+      const none = await D.require('io/import').run(new File([fixtures.ifcText({ walls: 2, spaces: true })], 'inre.ifc'), { format: 'model' }, null, 'Bara inre rum');
+      made.push(none.id);
+      assert.equal(await pm.openAreaOf(none.id), null, 'no external space, no open area');
+      const options = sp.sheetOf({ building, parcels: null, ground: [], open, facts: { model: 'Provhus', file: 'oppen.ifc', sha256: 'ab12', property: 'Provby 1:1', date: '2026-12-07' } });
+      const line = i18n.t('siteplan.opa.value', { value: i18n.formatNumber(12, { minimumFractionDigits: 0, maximumFractionDigits: 0 }), n: 1 });
+      assert.ok(options.site.sections[0].lines.includes(line), 'the sheet says it: ' + options.site.sections[0].lines.join(' | '));
+    } finally {
+      for (const id of made) await datasets.remove(id).catch(() => {});
+    }
+    return 'ok';
+  }, 60000);
+
   test('map layers under the storey: chosen in the line under the plan, drawn and snapped to, and taken away (P1 e)', async (assert) => {
     const datasets = D.require('data/datasets');
     const dsFiles = D.require('data/dataset-files');

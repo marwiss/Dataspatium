@@ -415,7 +415,10 @@ the building filled on the map layers of the workspace with buildings and proper
 the site), the plan's boundary and prickmark when the building stands in a detailed plan, and **the distances to the property
 boundaries**: from the building to each boundary of the property it stands on, within 30 m, at most six. Beside it stands **the
 area summary** by SS 21054 as far as the model allows: building area (BYA), gross area (BTA) in all, above the ground and per
-storey. The open area (OPA) is not counted from the model, and the sheet says so. The heights are above the sea (RH 2000) when the
+storey. The open area (OPA) is the
+spaces on the storeys that the model calls external, by IfcSpace of the type EXTERNAL or the property IsExternal in Pset_SpaceCommon,
+with the space's quantity (NetFloorArea, else GrossFloorArea) or its shape seen from above. Which spaces are open area is the
+modeller's call: a balcony drawn only as a slab is not counted. When the model has no external spaces, the sheet says so. The heights are above the sea (RH 2000) when the
 model gives its height, else the height of the building.
 
 The title block carries the property, the model file and the file's checksum (SHA-256), so that it can be shown that the drawing

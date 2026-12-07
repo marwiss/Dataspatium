@@ -262,6 +262,7 @@
           const file = await model.original(ds.id);
           const sha = file ? await D.require('platform/components').sha256Hex(file.bytes) : '';
           const facts = await siteFacts.forModel(ds.id, list).catch(() => null);
+          const open = await planMeter.openAreaOf(ds.id).catch((err) => { D.log('site-plan', err); return null; });
           let planRows = []; let entryOf = null; let planName = '';
           if (st.planId && !r.planless) {
             const got = await planMeter.planOf(st.planId);
@@ -269,7 +270,7 @@
             planRows = got.rows.filter((row) => row.objekttyp === 'planomrade' || (row.objekttyp === 'egenskap' && pg.patternOf(row, entryOf(row)) === 'prick'));
             planName = (plans().find((p) => p.id === st.planId) || {}).name || '';
           }
-          const options = sitePlan.sheetOf({ building: b, parcels, ground, planRows, plan: planName,
+          const options = sitePlan.sheetOf({ building: b, parcels, ground, planRows, plan: planName, open,
             facts: { model: ds.name, file: file ? file.name : '', sha256: sha, property: facts && facts.land ? facts.land.label : '', date: new Date().toISOString().slice(0, 10) } });
           const sheet = planSheet.build(Object.assign(options, entryOf ? { entryOf } : {}));
           const blob = await planSheet.toPdf(sheet, { title: `${t('siteplan.title')} ${ds.name}` });

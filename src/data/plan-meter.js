@@ -14,8 +14,8 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/plan-meter', ['ui/i18n', 'data/datasets', 'data/model', 'data/plan', 'data/plan-catalog', 'data/plan-geometry', 'data/plan-check', 'data/photo-plans', 'viz/model-draw', 'viz/plan-3d', 'data/geo', 'data/mesh-model', 'data/site-layers'],
-    (i18n, datasets, model, plan, catalog, pg, planCheck, photoPlans, draw, plan3d, geo, meshModel, siteLayers) => {
+  D.define('data/plan-meter', ['ui/i18n', 'data/datasets', 'data/model', 'data/plan', 'data/plan-catalog', 'data/plan-geometry', 'data/plan-check', 'data/photo-plans', 'viz/model-draw', 'viz/plan-3d', 'data/geo', 'data/mesh-model', 'data/site-layers', 'engines/ifc'],
+    (i18n, datasets, model, plan, catalog, pg, planCheck, photoPlans, draw, plan3d, geo, meshModel, siteLayers, ifc) => {
       const { t } = i18n;
       /** The kinds of element that are no part of the building's body. */
       const LEFT_OUT = ['IfcSite', 'IfcSpace', 'IfcOpeningElement', 'IfcGeographicElement', 'IfcAnnotation', 'IfcGrid', 'IfcVirtualElement'];
@@ -74,6 +74,54 @@
         const p = { parts, place };
         if (v !== null) cache.set(id, { v, p });
         return p;
+      }
+      const yes = (v) => ['true', 't', '.t.', '1'].includes(String(v === null || v === undefined ? '' : v).trim().toLowerCase());
+      /**
+       * The open area (öppenarea, OPA) as the model tells it (L2): the spaces on the building's storeys that the model calls
+       * external, by their PredefinedType (data/plan-check.externalSpacesOf) or Pset_SpaceCommon.IsExternal (the occurrence's
+       * value before its type's). Each counts with its Qto NetFloorArea, else GrossFloorArea, else its shape seen from above.
+       * Which spaces are open area is the modeller's call: a balcony drawn only as a slab is not one.
+       * @param {string} id @returns {Promise<{value: number, count: number, measured: number, storeys: Array<{name: string, value: number}>}|null>}
+       *   null when the model has no external space on a storey
+       */
+      async function openAreaOf(id) {
+        const engine = (await datasets.ensureOpen(id)).engine;
+        const rowsOf = async (sql) => { const r = await engine.exec(sql); return (r[0] && r[0].values) || []; };
+        const spaces = await rowsOf("select id, vaning from data where typ = 'IfcSpace' and vaning is not null and vaning != ''");
+        if (!spaces.length) return null;
+        const file = await model.original(id);
+        const external = file ? planCheck.externalSpacesOf(new TextDecoder('latin1').decode(file.bytes.length > WHOLE ? file.bytes.subarray(0, HEAD) : file.bytes)) : new Set();
+        const said = new Map();
+        for (const [el, value, source] of await rowsOf("select id, varde, kalla from _properties where namn = 'IsExternal' and uppsattning = 'Pset_SpaceCommon'")) {
+          if (!said.has(Number(el)) || source === 'objekt') said.set(Number(el), yes(value));
+        }
+        const open = spaces.filter(([el]) => (said.has(Number(el)) ? said.get(Number(el)) : external.has(Number(el))));
+        if (!open.length) return null;
+        const areas = new Map();
+        for (const [el, name, value] of await rowsOf("select id, namn, varde from _quantities where slag = 'area' and namn in ('NetFloorArea', 'GrossFloorArea')")) {
+          if (!(value > 0)) continue;
+          const had = areas.get(Number(el));
+          if (!had || (name === 'NetFloorArea' && had.name !== 'NetFloorArea')) areas.set(Number(el), { name, value: Number(value) });
+        }
+        const missing = open.filter(([el]) => !areas.has(Number(el)));
+        // The rooms' faces seen from above as web-ifc gives them (engines/ifc.spaces): those not edge-on, facing one way.
+        const floors = new Map();
+        if (missing.length && file) {
+          for (const r of await ifc.spaces(file.bytes)) {
+            let a = 0;
+            for (let k = 0; k + 5 < r.tris.length; k += 6) a += Math.abs((r.tris[k + 2] - r.tris[k]) * (r.tris[k + 5] - r.tris[k + 1]) - (r.tris[k + 4] - r.tris[k]) * (r.tris[k + 3] - r.tris[k + 1])) / 2;
+            floors.set(Number(r.id), a);
+          }
+        }
+        const storeys = new Map(); let total = 0; let measured = 0;
+        for (const [el, storey] of open) {
+          const q = areas.get(Number(el));
+          const value = q ? q.value : (floors.get(Number(el)) || 0);
+          if (!q) measured++;
+          total += value;
+          storeys.set(String(storey), (storeys.get(String(storey)) || 0) + value);
+        }
+        return { value: r2(total), count: open.length, measured, storeys: Array.from(storeys, ([name, value]) => ({ name, value: r2(value) })) };
       }
 
       /** A point of a storey's plane in the model's own coordinates. @param {{origin: number[], angle: number}} f @param {number[]} q @param {number} z */
@@ -249,6 +297,6 @@
         }
         return out;
       }
-      return { LEFT_OUT, WALL, SLAB, MAX_SHAPE, partsOf, draftParts, planOf, distancesOf, summaryOf, parcelsOf, measure, shapeOf };
+      return { LEFT_OUT, WALL, SLAB, MAX_SHAPE, partsOf, openAreaOf, draftParts, planOf, distancesOf, summaryOf, parcelsOf, measure, shapeOf };
     });
 })();

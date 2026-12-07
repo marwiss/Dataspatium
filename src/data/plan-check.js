@@ -127,6 +127,15 @@
       return ids;
     }
     /**
+     * The spaces the model calls external (IfcSpace with PredefinedType .EXTERNAL. in IFC4, InteriorOrExteriorSpace .EXTERNAL. in
+     * IFC2X3: the tenth attribute in both): the open area's candidates (data/plan-meter.openAreaOf). @param {string} text @returns {Set<number>}
+     */
+    function externalSpacesOf(text) {
+      const ids = new Set();
+      for (const m of String(text || '').matchAll(/#(\d+)\s*=\s*IFCSPACE\s*\(([^;]*)\)\s*;/gi)) if (/,\s*\.EXTERNAL\.\s*,[^,]*$/i.test(m[2])) ids.add(Number(m[1]));
+      return ids;
+    }
+    /**
      * The building from its elements' triangles in its own coordinates: its building area (byggnadsarea) as cells on a grid seen
      * from above, sampled in SWEREF 99 TM, the area left out (eaves, parts over 3 m, parts under the ground), an outline for the maps
      * (the hull of the counted cells), its lowest and highest point, absolute where the placement gives the model's elevation.
@@ -595,6 +604,6 @@
      */
     const isRegulation = (facts) => /omr[aå]desbest/i.test(`${str(facts && facts.typ)} ${str(facts && facts.namn)}`);
 
-    return { SAMPLES, CANTILEVER, EAVE, isRegulation, placementOf, hull, roofIdsOf, buildingOf, areaOf, samplesIn, buildingAreaLimit, undergroundCounts, heightRuleOf, pitchRuleOf, grossRuleOf, grossOf, boundaryRuleOf, edgeDistance, check };
+    return { SAMPLES, CANTILEVER, EAVE, isRegulation, placementOf, hull, roofIdsOf, externalSpacesOf, buildingOf, areaOf, samplesIn, buildingAreaLimit, undergroundCounts, heightRuleOf, pitchRuleOf, grossRuleOf, grossOf, boundaryRuleOf, edgeDistance, check };
   });
 })();
