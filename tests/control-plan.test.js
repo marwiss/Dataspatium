@@ -1141,6 +1141,55 @@
     return 'ok';
   }, 60000);
 
+  test('control plan (KPL-15): a requirement the rule library has as a number is an IfcObjective with its limit as an IfcMetric on the tasks, read back and replaced with the plan', async (assert) => {
+    const cp = await D.ensure(['export'], () => D.require('io/exporters/control-plan-ifc'));
+    const step = D.require('data/ifc-step');
+    const rules = D.require('data/rule-library');
+    const ref = (regulation, paragraph) => ({ regulation, abbreviation: '', id: regulation.replace(/[ :]/g, ''), paragraph, heading: '', inForce: '2025-07-01', updated: '', link: '', fetched: '' });
+    assert.equal(rules.ruleFor(ref('BFS 2024:12', '1_6')).id, 'door-passage', 'the section as the statute book\'s service names it');
+    assert.equal(rules.ruleFor(ref('BFS 2024:12', '1:6')).id, 'door-passage');
+    assert.equal(rules.ruleFor(ref('BFS 2024:9', '1_6')), null, 'another regulation');
+    assert.equal(rules.ruleFor(ref('BFS 2024:12', '5_2')), null, 'a section without a number');
+    const g = (n) => `aaaaaaaa-0000-4000-8000-00000000000${n}`;
+    const points = [
+      { guid: g(1), title: 'Dörr A', kind: 'point', method: 'measure', status: 'open', requirementRef: ref('BFS 2024:12', '1_6'), verifications: [] },
+      { guid: g(2), title: 'Dörr B', kind: 'point', method: 'measure', status: 'open', requirementRef: ref('BFS 2024:12', '1-6'), verifications: [] },
+      { guid: g(3), title: 'Ramp', kind: 'point', method: 'measure', status: 'open', requirementRef: ref('BFS 2024:12', '2_4'), verifications: [] },
+      { guid: g(4), title: 'Fri höjd', kind: 'point', method: 'measure', status: 'open', requirementRef: ref('BFS 2024:9', '2_25'), verifications: [] },
+      { guid: g(5), title: 'Ljus', kind: 'point', method: 'visual', status: 'open', requirementRef: ref('BFS 2024:12', '5_2'), verifications: [] },
+      { guid: g(6), title: 'Smal dörr', kind: 'deviation', related: g(1), action: 'Byt dörren', status: 'open', requirementRef: ref('BFS 2024:12', '1_6'), verifications: [] },
+    ];
+    const small = new TextEncoder().encode("ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n#1=IFCPROJECT('0000000000000000000001',$,$,$,$,$,$,$,$);\nENDSEC;\nEND-ISO-10303-21;\n");
+    const out = cp.build(small, { schema: 'IFC4', maxId: 1, project: 1, found: {} }, points, { key: 'objectives' });
+    const text = new TextDecoder().decode(out.bytes);
+    const count = (x, re) => (x.match(re) || []).length;
+    assert.equal(out.objectives, 3, 'one objective per rule');
+    assert.equal(count(text, /=IFCOBJECTIVE\(/g), 3);
+    assert.equal(count(text, /=IFCRELASSOCIATESCONSTRAINT\(/g), 3);
+    assert.equal(count(text, /=IFCSIUNIT\(\*,\.LENGTHUNIT\.,\$,\.METRE\.\)/g), 1, 'the metre once');
+    assert.ok(/=IFCOBJECTIVE\('BFS 2024:12 1 kap\. 6 \\X2\\00A7\\X0\\','[^']*0,80 meter',\.HARD\.,'BFS 2024:12',\$,\$,\$,\(#\d+\),\$,\.CODECOMPLIANCE\.,\$\);/.test(text), 'the section, its words and its regulation');
+    assert.ok(/=IFCMETRIC\('ramp-slope',\$,\.HARD\.,\$,\$,\$,\$,\.LESSTHANOREQUALTO\.,\$,IFCRATIOMEASURE\(0\.0833/.test(text), 'a maximum slope as a ratio');
+    assert.ok(/=IFCMEASUREWITHUNIT\(IFCLENGTHMEASURE\(2\.\),#\d+\);/.test(text), 'a length in metres, a whole number with its point');
+    const facts = await step.controlPlan(out.bytes, '');
+    const of = (n) => facts.tasks.find((x) => x.guid === step.globalIdOf(g(n)));
+    assert.deepEqual(of(1).objectives.map((o) => [o.name, o.qualifier, o.grade, o.source]), [['BFS 2024:12 1 kap. 6 §', 'CODECOMPLIANCE', 'HARD', 'BFS 2024:12']], 'read back');
+    assert.deepEqual(of(1).objectives[0].metrics, [{ name: 'door-passage', benchmark: 'GREATERTHANOREQUALTO', value: 0.8, measure: 'IFCLENGTHMEASURE', unit: 'METRE' }]);
+    assert.equal(of(2).objectives[0].name, of(1).objectives[0].name, 'the two doors share the objective');
+    const slope = of(3).objectives[0].metrics[0];
+    assert.deepEqual([slope.benchmark, slope.measure, slope.unit, Math.abs(slope.value - 1 / 12) < 1e-12], ['LESSTHANOREQUALTO', 'IFCRATIOMEASURE', '', true]);
+    assert.equal(of(4).objectives[0].metrics[0].value, 2);
+    assert.deepEqual([of(5).objectives.length, of(6).objectives.length], [0, 0], 'none for a section without a number, nor for a deviation');
+    // Written again in the plan's place (KPL-17): the objectives once, nothing left of the old ones.
+    const old = await step.controlPlan(out.bytes, '', { owned: true });
+    const anchors = await step.anchors(out.bytes, []);
+    const next = new TextDecoder().decode(cp.build(out.bytes, anchors, points.slice(0, 2), { key: 'objectives', replace: old.owned, planGuid: old.guid }).bytes);
+    assert.deepEqual([count(next, /=IFCOBJECTIVE\(/g), count(next, /=IFCMETRIC\(/g), count(next, /=IFCRELASSOCIATESCONSTRAINT\(/g), count(next, /=IFCSIUNIT\(/g)], [1, 1, 1, 1], 'only the doors\' objective');
+    const defined = new Set(Array.from(next.matchAll(/^#(\d+)=/gm), (y) => y[1]));
+    const used = Array.from(next.slice(next.indexOf('DATA;')).replace(/'(?:[^']|'')*'/g, "''").matchAll(/#(\d+)/g), (y) => y[1]);
+    assert.ok(used.every((x) => defined.has(x)), 'no reference without its entity');
+    return 'ok';
+  }, 30000);
+
   test('control plan (F266 d): the server\'s signatures as JWS in BCF documents, checked here against its JWK set; the plan\'s own topic for the versions, and the signature named in the model\'s IFC for the other parties', async (assert) => {
     const plan = D.require('data/control-plan');
     const opencde = await D.ensure(['families'], () => D.require('api/families/opencde'));

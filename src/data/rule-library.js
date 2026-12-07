@@ -31,12 +31,13 @@
     /**
      * The rules: what they measure (`measure` the list in the wheel's answer, `value` the field), the limit (`max` or `min`), from
      * where a person judges (`judge`), and the section with its words and the day they were read.
-     * @type {Array<{id: string, measure: 'ramps'|'doors', value: string, max?: number, min?: number, judge?: number, regulation: any, paragraph: string, section: string, quote: string, written: string}>}
+     * The limit's unit (`unit`: a ratio, or metres) is for writing the rule as a requirement in IFC (IfcMetric).
+     * @type {Array<{id: string, measure: 'ramps'|'doors', value: string, unit: 'ratio'|'m', max?: number, min?: number, judge?: number, regulation: any, paragraph: string, section: string, quote: string, written: string}>}
      */
     const RULES = [
-      { id: 'ramp-slope', measure: 'ramps', value: 'slope', max: 1 / 12, regulation: BFS_2024_12, paragraph: '2-4', section: '2 kap. 4 §', quote: 'ska luta högst 1:12', written: '2026-12-06' },
-      { id: 'door-passage', measure: 'doors', value: 'width', min: 0.8, judge: JUDGE_WIDTH, regulation: BFS_2024_12, paragraph: '1-6', section: '1 kap. 6 §', quote: 'öppningsmåttet för fri passage minst 0,80 meter', written: '2026-12-06' },
-      { id: 'door-headroom', measure: 'doors', value: 'height', min: 2, judge: JUDGE_HEIGHT, regulation: BFS_2024_9, paragraph: '2-25', section: '2 kap. 25 §', quote: 'Den fria höjden ska vara minst 2,00 meter', written: '2026-12-06' },
+      { id: 'ramp-slope', measure: 'ramps', value: 'slope', unit: 'ratio', max: 1 / 12, regulation: BFS_2024_12, paragraph: '2-4', section: '2 kap. 4 §', quote: 'ska luta högst 1:12', written: '2026-12-06' },
+      { id: 'door-passage', measure: 'doors', value: 'width', unit: 'm', min: 0.8, judge: JUDGE_WIDTH, regulation: BFS_2024_12, paragraph: '1-6', section: '1 kap. 6 §', quote: 'öppningsmåttet för fri passage minst 0,80 meter', written: '2026-12-06' },
+      { id: 'door-headroom', measure: 'doors', value: 'height', unit: 'm', min: 2, judge: JUDGE_HEIGHT, regulation: BFS_2024_9, paragraph: '2-25', section: '2 kap. 25 §', quote: 'Den fria höjden ska vara minst 2,00 meter', written: '2026-12-06' },
     ];
     const ORDER = { fail: 3, warn: 2, unknown: 1, ok: 0 };
 
@@ -84,6 +85,20 @@
     /** A rule's reference in words, e.g. "BFS 2024:12 2 kap. 4 §". @param {any} rule */
     const reference = (rule) => `${rule.regulation.forfattning} ${rule.section}`;
 
-    return { RULES, JUDGE_WIDTH, JUDGE_HEIGHT, TOLERANCE, statusOf, evaluate, verify, reference };
+    /** A section as the statute book's service names it ("2_4", "2-4", "2:4") in one form. */
+    const sectionKey = (v) => String(v || '').trim().replace(/[_:]/g, '-').replace(/\s+/g, '');
+
+    /**
+     * The rule a requirement from the statute book rests on (api/bfs `section`, a control point's `requirementRef`): the one with
+     * the same regulation and section, or null. Used to write the requirement as a measurable objective (KPL-15).
+     * @param {{regulation?: string, paragraph?: string}|null|undefined} ref
+     */
+    function ruleFor(ref) {
+      if (!ref || !ref.regulation || !ref.paragraph) return null;
+      const key = sectionKey(ref.paragraph);
+      return RULES.find((r) => r.regulation.forfattning === String(ref.regulation).trim() && sectionKey(r.paragraph) === key) || null;
+    }
+
+    return { RULES, JUDGE_WIDTH, JUDGE_HEIGHT, TOLERANCE, statusOf, evaluate, verify, reference, ruleFor };
   });
 })();

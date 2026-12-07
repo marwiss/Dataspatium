@@ -18,7 +18,10 @@
  *   IfcRelAssignsToProcess. The property requirements of PBL 8 kap. 4 §: IfcClassificationReference. The requirement from the
  *   statute book: IfcDocumentReference with IfcDocumentInformation (the regulation, in force from, last changed). The basis and the
  *   IDS specification: IfcDocumentReference. The waste fraction: its code from the list of waste as IfcClassificationReference and
- *   the planned mass as IfcQuantityWeight.
+ *   the planned mass as IfcQuantityWeight. A requirement the rule library has as a number (data/rule-library: the same regulation
+ *   and section) is also an IfcObjective (CODECOMPLIANCE, HARD) with the limit as an IfcMetric (LESSTHANOREQUALTO a maximum,
+ *   GREATERTHANOREQUALTO a minimum; a slope as IfcRatioMeasure, a length in metres as IfcMeasureWithUnit), associated with the
+ *   tasks through IfcRelAssociatesConstraint: one objective per rule, Name the section, Description the section's words.
  * - Each verification is an IfcApproval on its task: Identifier its guid, Status the result, TimeOfApproval the day, Qualifier the
  *   method, Description the note, GivingApproval who; the measured value an IfcMetric (IfcResourceConstraintRelationship), with its
  *   unit as IfcContextDependentUnit; each attachment an IfcDocumentReference (its guid, name, type and SHA-256; the bytes go as a
@@ -36,7 +39,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/exporters/control-plan-ifc', ['data/control-plan', 'data/ifc-step', 'data/model', 'data/datasets'], (controlPlan, ifcStep, model, datasets) => {
+  D.define('io/exporters/control-plan-ifc', ['data/control-plan', 'data/ifc-step', 'data/model', 'data/datasets', 'data/rule-library'], (controlPlan, ifcStep, model, datasets, rules) => {
     const t = (key, vars) => D.t(key, vars);
     /** The methods that make a control point a test rather than an inspection. */
     const TESTS = new Set(['test', 'pressure']);
@@ -77,7 +80,7 @@
      *   the plan's name, the time of the export, what names the plan's own GlobalIds (the model dataset's id: the same plan gives the
      *   same GlobalIds in every export, F526 a), the project, organisation and risk assessment (data/control-plan info), the SHA-256
      *   of the attachments by guid, the plan already in the file (data/ifc-step controlPlan `owned`) and its GlobalId, to keep
-     * @returns {{bytes: Uint8Array, tasks: number, approvals: number, assigned: number, actors: number}}
+     * @returns {{bytes: Uint8Array, tasks: number, approvals: number, assigned: number, actors: number, objectives: number}}
      */
     function build(bytes, anchors, points, options = {}) {
       if (!/^IFC4/.test(anchors.schema)) throw new Error(t('controlplan.ifc.err.schema', { schema: anchors.schema || '?' }));
@@ -198,6 +201,20 @@
       };
       const document = (key, rel, task, body) => add(`IFCRELASSOCIATESDOCUMENT(${gid(key)},$,${str(rel)},$,(#${task}),#${add(body)})`);
       const kg = () => shared('kg', 'IFCSIUNIT(*,.MASSUNIT.,.KILO.,.GRAM.)');
+      // A requirement with a number in the rule library, as an objective the tasks resting on it share.
+      const real = (x) => { const v = String(Number(x)).toUpperCase(); return v.includes('.') ? v : v.replace(/^(-?\d+)/, '$1.'); };
+      const objectives = new Map();
+      const objective = (rule, task) => {
+        if (!objectives.has(rule.id)) {
+          const max = rule.max !== undefined;
+          const limit = max ? rule.max : rule.min;
+          const data = rule.unit === 'm' ? `#${add(`IFCMEASUREWITHUNIT(IFCLENGTHMEASURE(${real(limit)}),#${shared('metre', 'IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.)')})`)}` : `IFCRATIOMEASURE(${real(limit)})`;
+          const metric = add(`IFCMETRIC(${str(rule.id)},$,.HARD.,$,$,$,$,.${max ? 'LESSTHANOREQUALTO' : 'GREATERTHANOREQUALTO'}.,$,${data},$)`);
+          const id = add(`IFCOBJECTIVE(${str(rules.reference(rule))},${str(rule.quote)},.HARD.,${str(rule.regulation.forfattning)},$,$,$,(#${metric}),$,.CODECOMPLIANCE.,$)`);
+          objectives.set(rule.id, { id, tasks: [] });
+        }
+        objectives.get(rule.id).tasks.push(task);
+      };
       const unitOf = (u) => shared('unit:' + u, `IFCCONTEXTDEPENDENTUNIT(#${shared('dimensions', 'IFCDIMENSIONALEXPONENTS(0,0,0,0,0,0,0)')},.USERDEFINED.,${str(u, 40)})`);
       const numeric = (v) => /^-?\d+(\.\d+)?$/.test(v) && String(Number(v)) === v;
 
@@ -226,6 +243,8 @@
           const doc = shared(`regulation:${req.regulation}:${req.id}:${req.updated}:${req.inForce}:${req.abbreviation}`,
             `IFCDOCUMENTINFORMATION(${str(req.regulation)},${str(req.abbreviation || req.regulation)},${opt(req.id)},$,$,$,$,$,$,$,$,${dateTime(req.updated) ? `'${dateTime(req.updated)}'` : '$'},$,${day(req.inForce) ? `'${req.inForce}'` : '$'},$,$,$)`);
           document(row + ':requirement', DOCS.requirement, task, `IFCDOCUMENTREFERENCE(${opt(req.link, 500)},${opt(req.paragraph)},$,${opt(req.heading)},#${doc})`);
+          const rule = deviation ? null : rules.ruleFor(req);
+          if (rule) objective(rule, task);
         }
         if (String(p.basis || '').trim()) document(row + ':basis', DOCS.basis, task, `IFCDOCUMENTREFERENCE($,$,${str(p.basis)},${p.basis.length > 255 ? str(p.basis, 4000) : '$'},$)`);
         if (p.idsRef) document(row + ':ids', DOCS.ids, task, `IFCDOCUMENTREFERENCE(${opt(p.idsRef.file)},${opt(p.idsRef.identifier)},${str(p.idsRef.name)},$,$)`);
@@ -265,6 +284,7 @@
         }
       });
       for (const [ref, c] of classified) add(`IFCRELASSOCIATESCLASSIFICATION(${gid(c.key)},$,$,$,${refs(c.tasks)},#${ref})`);
+      for (const [rule, o] of objectives) add(`IFCRELASSOCIATESCONSTRAINT(${gid(`${own}:objective:${rule}`)},$,$,$,${refs(o.tasks)},$,#${o.id})`);
 
       // Deviations in their points, the rest by stage; the schedule controls what is not nested.
       const byStage = new Map(); const byPoint = new Map(); const loose = [];
@@ -301,7 +321,7 @@
       const added = new TextEncoder().encode(lines.join('\n') + '\n');
       const out = new Uint8Array(end + added.length + bytes.length - end);
       out.set(bytes.subarray(0, end), 0); out.set(added, end); out.set(bytes.subarray(end), end + added.length);
-      return { bytes: out, tasks: rows.length + byStage.size, approvals, assigned, actors };
+      return { bytes: out, tasks: rows.length + byStage.size, approvals, assigned, actors, objectives: objectives.size };
     }
 
     /**

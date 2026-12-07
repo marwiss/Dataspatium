@@ -725,6 +725,7 @@ API behövs: kontrollplanen går som IFC genom OpenCDE:s Documents API, och kont
 | Byggdelarna | Tilldelade punkten (IfcRelAssignsToProcess), funna i filen genom sina GlobalId |
 | Egenskapskraven 1–11 | IfcClassificationReference i klassifikationen PBL 8 kap. 4 § |
 | Kravet ur Boverkets författningssamling | IfcDocumentReference med länken, paragrafen och rubriken, och IfcDocumentInformation med föreskriften, ikraftträdandet och senaste ändringen |
+| Ett krav som regelbiblioteket har som tal (samma föreskrift och paragraf: fri passage, fri höjd, rampens lutning) | IfcObjective (CODECOMPLIANCE, HARD) med paragrafen som Name och dess ord som Description, och gränsvärdet som IfcMetric: högst (LESSTHANOREQUALTO) eller minst (GREATERTHANOREQUALTO), en lutning som kvot och en längd i meter; kopplat till punkterna med IfcRelAssociatesConstraint, ett per regel |
 | Underlaget och IDS-specifikationen | IfcDocumentReference |
 | Avfallsfraktionen | Koden ur avfallsförordningens bilaga 3 som IfcClassificationReference, den planerade mängden som IfcQuantityWeight |
 | Ett verifikat | IfcApproval på punkten: resultatet som Status, dagen, metoden som Qualifier, anteckningen som Description och vem som GivingApproval |

@@ -1427,8 +1427,8 @@
      * A control plan in a file, in IFC's own terms (io/exporters/control-plan-ifc reads it into the app's): the IfcWorkPlan with the
      * given GlobalId, else the first whose ObjectType is ControlPlan; its IfcPermit, the actors assigned to it, its property sets,
      * and the tasks its schedules control with what is nested in them, each with its time, elements, actor, classifications,
-     * documents, property and quantity sets and approvals (with their metrics and documents). Null when the file has no plan. With
-     * `owned`, also what of the file is the plan's (ownedOf), for writing a new plan in its place.
+     * documents, property and quantity sets, approvals (with their metrics and documents) and objectives (with their metrics).
+     * Null when the file has no plan. With `owned`, also what of the file is the plan's (ownedOf), for writing a new plan in its place.
      */
     function controlPlanOf(f, guid, withOwned) {
       var byType = {};
@@ -1447,7 +1447,8 @@
       };
       var refs = function (v) { return Array.isArray(v) ? v.map(kOf).filter(function (k) { return k >= 0; }) : []; };
       var WANTED = ['IFCWORKPLAN', 'IFCRELAGGREGATES', 'IFCRELASSIGNSTOCONTROL', 'IFCRELNESTS', 'IFCRELASSIGNSTOPROCESS', 'IFCRELASSOCIATESAPPROVAL', 'IFCRELASSIGNSTOACTOR',
-        'IFCRELASSOCIATESCLASSIFICATION', 'IFCRELASSOCIATESDOCUMENT', 'IFCRELDEFINESBYPROPERTIES', 'IFCRESOURCECONSTRAINTRELATIONSHIP', 'IFCEXTERNALREFERENCERELATIONSHIP', 'IFCRELDECLARES'];
+        'IFCRELASSOCIATESCLASSIFICATION', 'IFCRELASSOCIATESDOCUMENT', 'IFCRELDEFINESBYPROPERTIES', 'IFCRESOURCECONSTRAINTRELATIONSHIP', 'IFCEXTERNALREFERENCERELATIONSHIP', 'IFCRELDECLARES',
+        'IFCRELASSOCIATESCONSTRAINT'];
       var lists = {}; var want = {};
       WANTED.forEach(function (n) { lists[n] = []; if (byType[n] !== undefined) want[byType[n]] = n; });
       for (var k = 0; k < f.count; k++) { var wn = want[f.types[k]]; if (wn) lists[wn].push(k); }
@@ -1481,6 +1482,7 @@
       var constraints = index('IFCRESOURCECONSTRAINTRELATIONSHIP', 3, 2);
       var external = index('IFCEXTERNALREFERENCERELATIONSHIP', 3, 2);
       var declares = index('IFCRELDECLARES', 5, 4);
+      var objectives = index('IFCRELASSOCIATESCONSTRAINT', 4, 6);
       var date = function (v) { var s = text(v); return s ? s.slice(0, 10) : ''; };
       var setsOf = function (k) {
         var out = {};
@@ -1530,6 +1532,26 @@
         external.of(k).forEach(function (e) { var d = documentOf(e.to); if (d) { shared(e, refs(e.a[3])); files.push(d); } });
         return { identifier: a[0] || '', name: a[1] || '', description: a[2] || '', time: text(a[3]) || '', status: a[4] || '', qualifier: a[6] || '', giver: partyOf(kOf(a[8])), metric: metric, files: files };
       };
+      // A requirement as an objective (KPL-15): its name, words, source and qualifier, and its metrics' benchmark, value and unit.
+      var objectiveOf = function (k) {
+        if (typeAt(k) !== 'IFCOBJECTIVE') return null;
+        mine(k);
+        var a = args(k); var metrics = [];
+        refs(a[7]).forEach(function (m) {
+          if (typeAt(m) !== 'IFCMETRIC') return;
+          mine(m);
+          var ma = args(m); var v = ma[9]; var unit = '';
+          if (v && v.r !== undefined) {
+            var w = kOf(v); v = null;
+            if (typeAt(w) === 'IFCMEASUREWITHUNIT') {
+              mine(w); var wa = args(w); v = wa[0]; var uk = kOf(wa[1]);
+              if (typeAt(uk) === 'IFCSIUNIT') { mine(uk); var ua = args(uk); unit = (ua[2] && ua[2].e ? ua[2].e : '') + (ua[3] && ua[3].e ? ua[3].e : ''); }
+            }
+          }
+          metrics.push({ name: ma[0] || '', benchmark: ma[7] && ma[7].e ? ma[7].e : '', value: valueOf(v), measure: v && v.t !== undefined ? v.t : '', unit: unit });
+        });
+        return { name: a[0] || '', description: a[1] || '', grade: a[2] && a[2].e ? a[2].e : '', source: a[3] || '', qualifier: a[9] && a[9].e ? a[9].e : '', metrics: metrics };
+      };
       var guidOf = function (k) { return k >= 0 ? args(k)[0] : null; };
       var p = args(mine(plan));
       declares.of(plan).forEach(function (r) { shared(r, refs(r.a[5])); });
@@ -1548,7 +1570,7 @@
         if (typeAt(tt) === 'IFCTASKTIME') mine(tt);
         var task = { guid: a[0], name: a[2] || '', description: a[3] || '', objectType: a[4] || '', identification: a[5] || '', longDescription: a[6] || '', status: a[7] || '', workMethod: a[8] || '',
           milestone: valueOf(a[9]) === true, predefined: a[12] && a[12].e ? a[12].e : '', finish: typeAt(tt) === 'IFCTASKTIME' ? date(args(tt)[6]) : '', parent: parent, nested: false,
-          elements: [], actor: null, classifications: [], documents: [], sets: setsOf(k), approvals: [] };
+          elements: [], actor: null, classifications: [], documents: [], sets: setsOf(k), approvals: [], objectives: [] };
         process.from(k).forEach(function (r) { mine(r.rel); r.related.forEach(function (e) { var g = guidOf(e); if (g) task.elements.push(g); }); });
         actors.of(k).forEach(function (r) { shared(r, refs(r.a[4])); if (!task.actor) task.actor = { name: r.a[2] || '', description: r.a[3], actor: actorOf(r.to), role: roleOf(r.a[7]) }; else { actorOf(r.to); roleOf(r.a[7]); } });
         classes.of(k).forEach(function (r) {
@@ -1560,6 +1582,7 @@
         });
         documents.of(k).forEach(function (r) { var d = documentOf(r.to); if (d) { shared(r, refs(r.a[4])); d.rel = r.a[2] || ''; task.documents.push(d); } });
         approvals.of(k).forEach(function (r) { if (typeAt(r.to) === 'IFCAPPROVAL') { shared(r, refs(r.a[4])); task.approvals.push(approvalOf(r.to)); } });
+        objectives.of(k).forEach(function (r) { var o = objectiveOf(r.to); if (o) { shared(r, refs(r.a[4])); task.objectives.push(o); } });
         out.tasks.push(task);
         nests.from(k).forEach(function (r) { mine(r.rel); r.related.forEach(function (x) { task.nested = true; walk(x, a[0]); }); });
       };

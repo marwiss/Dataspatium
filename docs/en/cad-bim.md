@@ -750,6 +750,7 @@ and the control points as issues through the BCF API.
 | The building elements | Assigned to the point (IfcRelAssignsToProcess), found in the file by their GlobalIds |
 | The property requirements 1–11 | IfcClassificationReference in the classification PBL 8 kap. 4 § |
 | The requirement from Boverket's statute book | IfcDocumentReference with the link, the section and its heading, and IfcDocumentInformation with the regulation, when it came into force and when it last changed |
+| A requirement the rule library has as a number (the same regulation and section: free passage, free height, a ramp's slope) | IfcObjective (CODECOMPLIANCE, HARD) with the section as Name and its words as Description, and the limit as an IfcMetric: at most (LESSTHANOREQUALTO) or at least (GREATERTHANOREQUALTO), a slope as a ratio and a length in metres; associated with the points through IfcRelAssociatesConstraint, one per rule |
 | The basis and the IDS specification | IfcDocumentReference |
 | The waste fraction | Its code from annex 3 of the waste ordinance as IfcClassificationReference, the planned mass as IfcQuantityWeight |
 | A verification | IfcApproval on the point: the result as Status, the day, the method as Qualifier, the note as Description and who as GivingApproval |

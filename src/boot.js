@@ -393,12 +393,14 @@
       'src/data/share-scan.js',
       'src/ui/share/review.js',
     ] },
-    // Issues and their checks: BCF files, the issues of a model and their fields, and the validation of an IFC model; for the
-    // dataset's cards, the CDE's issues (families), Dela's Till CDE and the modes of Bearbeta.
+    // Issues and their checks: BCF files, the issues of a model and their fields, the validation of an IFC model, and the rules with
+    // their sections (data/rule-library, which the control plan's export in IFC reads as well); for the dataset's cards, the CDE's
+    // issues (families), Dela's Till CDE and the modes of Bearbeta.
     { name: 'issues', needs: [], scripts: [
       'src/data/bcf-xml.js',
       'src/data/issues.js',
       'src/api/bfs.js',
+      'src/data/rule-library.js',
       'src/data/control-plan.js',
       'src/data/control-risk.js',
       'src/ui/bearbeta/issue-fields.js',
@@ -708,7 +710,6 @@
       'src/data/permit-ready.js',
       'src/data/permit-package.js',
       'src/ui/kinds/permit-card.js',
-      'src/data/rule-library.js',
       'src/ui/kinds/rules-card.js',
       'src/data/as-built.js',
       'src/ui/kinds/as-built-card.js',
