@@ -1181,6 +1181,9 @@
 
   test('opencde live VII: a second proposal against the old base collides with the approved one, gives its change up with keep_theirs and becomes version 3', async (assert) => {
     if (!twin.v2) return 'skipped: no approved version 2 (see the test before)';
+    // Without git the server cannot merge a proposal on an old base: it answers 412 with the whole file (["*"]) as the collision.
+    const gitExt = ((await opencde.capabilities(shared.connector)).extensions || {}).git;
+    if (!gitExt || !gitExt.enabled || !gitExt.ifcmerge) return 'skipped: the server merges with ifcmerge only with git on (OPENCDE_GIT_ENABLED)';
     const panel = twinPanel();
     try {
       const cs = panel.state.changeset;
@@ -1620,6 +1623,60 @@
     assert.equal(checked.verified, 1, 'the other party checks it against the server');
     return 'ok';
   }, 240000);
+
+  // XII, IFC-DB's element-properties through Dataregium's ifc_queries (SA-368, SA-372, SA-374, FU-3519): the properties of one wall
+  // of the uploaded testhus, its own set and the one it has from its type, as the inspector reads them for a model from the server.
+  test('opencde live XII: element-properties gives a wall\'s own properties and its type\'s, and both sides refuse a malformed GlobalId', async (assert) => {
+    if (!shared.documentId) return 'skipped: no model was uploaded by the tests before';
+    const caps = await opencde.capabilities(shared.connector, { force: true });
+    if (!opencde.hasExtension(caps, 'ifc_queries')) return 'skipped: the server has no ifc_queries (the IFC-DB module is off)';
+    const latest = await opencde.api(shared.connector, '/documents/1.0/document-versions', { method: 'POST', json: { document_ids: [shared.documentId] } });
+    const versionIndex = Number(latest.versions[0].version_index);
+    const names = await waitUntil(async () => {
+      const list = await opencde.ifcQueryNames(shared.connector, shared.documentId, versionIndex).catch(() => null);
+      return list && list.length ? list : null;
+    }, 60000, 'the named queries of the model');
+    log('ifc_queries names: ' + names.join(','));
+    const announced = (caps.extensions.ifc_queries || {}).names;
+    if (Array.isArray(announced)) assert.ok(announced.includes('element-properties'), 'the capabilities announce element-properties: ' + announced.join(','));
+    assert.ok(names.includes('element-properties'), 'the model offers element-properties: ' + names.join(','));
+    const guid = WALLS[0];
+    // The graph is filled after the upload; wait until the wall is there.
+    await waitUntil(async () => {
+      const out = await opencde.ifcQuery(shared.connector, shared.documentId, versionIndex, 'entity', { global_id: guid }).catch(() => null);
+      return out && Array.isArray(out.rows) && out.rows.length ? out : null;
+    }, 60000, 'the wall in the graph');
+    const raw0 = await opencde.ifcQuery(shared.connector, shared.documentId, versionIndex, 'element-properties', { global_id: guid });
+    assert.deepEqual(raw0.columns, ['pset', 'property', 'value', 'type', 'source'], 'IFC-DB\'s columns: ' + JSON.stringify(raw0.columns));
+    log('element-properties: ' + JSON.stringify(raw0).slice(0, 600));
+    const cde = { connectorId: shared.connector.id, host: '', documentId: shared.documentId, versionIndex };
+    const read = await timed('read the wall', () => D.require('data/model-server').readElement(cde, guid, { connector: shared.connector }));
+    assert.ok(read.attributes.some((x) => x.name === 'Name' && x.value === 'Vägg 1.1'), 'the wall\'s own attributes: ' + JSON.stringify(read.attributes).slice(0, 300));
+    assert.ok(Array.isArray(read.properties), 'properties, since the server offers the query');
+    const prop = (set, name) => read.properties.find((x) => x.uppsattning === set && x.namn === name);
+    const fire = prop('Pset_WallCommon', 'FireRating');
+    assert.ok(fire && fire.varde === 'EI60' && fire.kalla === '', 'its own FireRating: ' + JSON.stringify(fire));
+    const bearing = prop('Pset_WallCommon', 'LoadBearing');
+    assert.ok(bearing && bearing.varde === 'true', 'its own LoadBearing: ' + JSON.stringify(bearing));
+    const u = prop('Pset_WallCommon', 'ThermalTransmittance');
+    assert.ok(u && Math.abs(Number(u.varde) - 0.17) < 1e-9, 'its own ThermalTransmittance: ' + JSON.stringify(u));
+    const maker = prop('Typens egenskaper', 'Tillverkare');
+    assert.ok(maker && maker.varde === 'Testfabriken' && maker.kalla === 'typ', 'the property it has from its type: ' + JSON.stringify(maker));
+    const firstType = read.properties.findIndex((x) => x.kalla === 'typ');
+    assert.ok(firstType < 0 || read.properties.slice(firstType).every((x) => x.kalla === 'typ'), 'the occurrence\'s rows come first, then the type\'s');
+    // A GlobalId that is not 22 characters of IFC's base64: refused in the app before any call, and by the server.
+    let local = null;
+    try { await D.require('data/model-server').readElement(cde, 'not-a-guid', { connector: shared.connector }); } catch (e) { local = e; }
+    assert.ok(local, 'the app refuses a malformed GlobalId');
+    let remote = null;
+    try { await opencde.ifcQuery(shared.connector, shared.documentId, versionIndex, 'element-properties', { global_id: 'not-a-guid' }); } catch (e) { remote = e; }
+    assert.ok(remote, 'the server refuses a malformed GlobalId');
+    log('server on a malformed GlobalId: ' + (remote && remote.message).slice(0, 200));
+    const none = await opencde.ifcQuery(shared.connector, shared.documentId, versionIndex, 'element-properties', { global_id: '0000000000000000000000' }).catch((e) => ({ error: e.message }));
+    log('element-properties of an unknown GlobalId: ' + JSON.stringify(none).slice(0, 200));
+    assert.ok(none.error || (Array.isArray(none.rows) && none.rows.length === 0), 'nothing for a GlobalId the model does not have');
+    return `${read.properties.length} properties of ${guid}`;
+  }, 180000);
 
   test('opencde live: cleanup', async (assert) => {
     for (const path of uploadedLibraries) await raw('DELETE', path).catch((e) => log('delete library: ' + e.message));
