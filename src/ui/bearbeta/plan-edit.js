@@ -1345,7 +1345,8 @@
         st.filling = true;
         handle.setInteractive(false);
         handle.el.setAttribute('data-plan-filling', '');
-        const key = handle.map.once('singleclick', (e) => { stopFilling(); fillAt(e.coordinate).catch(failed); });
+        // The point is read before the bar changes under the map (LD-164).
+        const key = handle.map.once('click', (e) => { const at = e.coordinate.slice(); stopFilling(); fillAt(at).catch(failed); });
         st.fillKey = key;
         fillBar();
       }
