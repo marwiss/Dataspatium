@@ -75,7 +75,7 @@
       function fillEdit() { const open = ds ? editApps.buttons(ctx, ds) : []; replace(editSlot, open); editSlot.hidden = !open.length; }
       const nameOf = (id) => { const r = s.byId.get(planLinks.key(id)); return r ? (s.slag === 'oversiktsplan' ? r.namn || r.innehallstyp : r.beteckning || r.formulering) || '' : ''; };
       /** Editing a plan (ui/bearbeta/plan-edit): its buttons and bar, the map's drawing and the inspector's fields. */
-      const editor = planEdit.create(ctx, { state: () => s, dataset: () => ds, grid: () => planGrid(), snapSources: () => (options.overlays && options.overlays.snapSources ? options.overlays.snapSources() : []), pick: (rows) => pick(rows), changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, inspector: () => renderInspector() });
+      const editor = planEdit.create(ctx, { state: () => s, dataset: () => ds, grid: () => planGrid(), snapSources: () => (options.overlays && options.overlays.snapSources ? options.overlays.snapSources() : []), pick: (rows) => pick(rows), changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, inspector: () => renderInspector(), syncBar: () => { if (barEl) barEl.sync(); } });
       /** The plan's text and files beside the map. */
       const sections = planSections.create(ctx, { mark: (ids) => markObjects(ids), nameOf, themeOf: (ids) => themeOf(ids), shown: () => { if (handle) { handle.map.updateSize(); if (s.marked.length) handle.fitMarks(); } }, changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, editor });
       /**
@@ -203,7 +203,8 @@
         // The map alone, or beside the plan description and Filer of a delivered plan (ui/bearbeta/plan-sections).
         const body = await sections.mount(dataset, mapEl);
         if (my !== seq || !slots) return;
-        barEl = viewBar.create({ actions: {}, target: mapEl, state: () => ({ mode: s.boxMode ? 'box' : 'select', many: s.many, chosen: s.picked.length + (s.boxMode ? 1 : 0) + (options.overlays && options.overlays.selected ? 1 : 0) }) });
+        // The edit tools follow Markera while the plan is edited (B-129), with what the editor says is pressed and off.
+        barEl = viewBar.create({ actions: {}, target: mapEl, toolAttrs: editor.barAttrs(), state: () => Object.assign({ mode: s.boxMode ? 'box' : 'select', many: s.many, chosen: s.picked.length + (s.boxMode ? 1 : 0) + (editor.busy ? 1 : 0) + (options.overlays && options.overlays.selected ? 1 : 0) }, editor.barState()) });
         replace(slots.center, viewBar.frame({ attrs: { class: 'dm-plan-frame', 'data-plan-frame': '' }, head: head(dataset), between: [editor.bar()], body: h('div', { class: 'dm-plan-body' }, body), bar: barEl }));
         if (options.onLeft) options.onLeft();
         await draw();
@@ -402,8 +403,8 @@
           layerCtl = layerList.create({ layers: s.layers, symbols, hidden: s.hidden, onChange: onLayers, onAll });
           // The boundaries the plan has, for the list of provisions (when every layer shows the map drew them all).
           s.lineTypes = s.hidden.size ? null : hd.lineTypes.slice();
-          // Avmarkera (Esc) ends Markera med rektangel first, then clears the choice.
-          if (barEl) barEl.actions = Object.assign({}, hd.adapter, { select: () => setBoxMode(false), selectBox: () => setBoxMode(true), selectMany, deselect: () => { if (s.boxMode) setBoxMode(false); else pick([]); } });
+          // Avmarkera (Esc) lets go of the edit tool at work first (B-129), then ends Markera med rektangel, then clears the choice.
+          if (barEl) barEl.actions = Object.assign({}, hd.adapter, { select: () => setBoxMode(false), selectBox: () => setBoxMode(true), selectMany, deselect: () => { if (editor.escape()) return; if (s.boxMode) setBoxMode(false); else pick([]); } }, editor.barActions());
           // The other datasets shown over the plan (ui/viz/map-overlays), before the map fits them all; a feature chosen on one
           // lets go of the plan's areas chosen.
           if (options.overlays) {

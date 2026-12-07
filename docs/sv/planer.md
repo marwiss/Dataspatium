@@ -147,7 +147,8 @@ Längst ned i mittfältet finns en smal rad med samma knappar i alla kartvyer:
 - panorera åt vänster, höger, uppåt och nedåt;
 - zooma in och ut, och anpassa till allt;
 - vrida medurs och moturs;
-- *Markera*, *Markera med rektangel*, *Markera flera* och *Avmarkera*.
+- *Markera*, *Markera med rektangel*, *Markera flera* och *Avmarkera*;
+- medan planen redigeras: verktygen för formerna ([Verktygen under kartan](#verktygen-under-kartan)).
 
 Varje knapp har ett tips med sitt kortkommando. Kortkommandona gäller när kartan har fokus: piltangenterna panorerar, + och − zoomar,
 F anpassar, R roterar (Skift+R åt andra hållet), V markerar, B markerar med rektangel, M slår på och av Markera flera och Esc avmarkerar.
@@ -693,7 +694,7 @@ I redigeringsläget väljer raden ovanför kartan vad som ritas: *Plangräns*, *
   saknas, om ett användningsområde går utanför den, hur stor del av planområdet som saknar användning, om två användningsområden
   överlappar och om ett egenskapsområde ligger utanför användningsområdena. *Visa* väljer objekten det gäller i kartan. Överlapp
   prövas som under [Kontrollera planen](#kontrollera-planen).
-- *Fyll en lucka* och ett klick i en del av planområdet som saknar användning gör den delen till ett användningsområde med den
+- *Fyll luckan* under kartan och ett klick i en del av planområdet som saknar användning gör den delen till ett användningsområde med den
   valda bestämmelsen. Det får samma gränser som plangränsen och grannarna, så att inget glapp eller överlapp uppstår.
 
 Ett nytt område får en ny objektidentitet och bestämmelsens katalogreferens, kod, kategori, användningsform, beteckning och färg.
@@ -702,11 +703,11 @@ Klicka på ett område för att ändra det i inspektören:
 - byta bestämmelse;
 - fylla i bestämmelsens värden, till exempel höjden i *Högsta nockhöjd är [höjd] meter*. Formuleringen fylls i med värdet, och
   mallen sparas med området;
-- ändra beteckningen på plankartan (till exempel e1) och skriva motivet;
-- *Redigera formen*, *Flytta*, *Dela med linje*, *Hål* och *Ta bort området*, som för en översiktsplan. *Slå ihop* gör
-  valda områden av samma slag till ett: användningsområden med användningsområden och egenskapsområden med egenskapsområden.
+- ändra beteckningen på plankartan (till exempel e1) och skriva motivet.
 
-Varje ändring är ett steg i datamängdens logg och ångras med *Ångra* i redigeringsraden.
+Formen ritas, ändras, flyttas, delas och tas bort med [verktygen under kartan](#verktygen-under-kartan), som för en översiktsplan.
+*Slå ihop* gör valda områden av samma slag till ett: användningsområden med användningsområden och egenskapsområden med
+egenskapsområden. Varje ändring är ett steg i datamängdens logg och ångras med *Ångra* under kartan.
 
 ### Flera användningar på ett område
 
@@ -725,8 +726,8 @@ regleras med egenskapsbestämmelser, till exempel *Byggnaders användning* (BFS 
   *Lägg till* lägger användningen som en egen bestämmelse på samma område.
 - Redigeringsradens väljare *Rita* är bestämmelsen som nästa yta du ritar får; den ändrar inte den markerade ytan.
 - Krysset bredvid en användning tar bort den från området; de andra står kvar. Den sista användningen kan inte tas bort ensam:
-  byt dess bestämmelse, eller ta bort hela området med *Ta bort området*.
-- *Redigera formen*, *Flytta*, *Dela med linje*, *Hål*, *Slå ihop* och *Ta bort området* gäller hela området med alla dess
+  byt dess bestämmelse, eller ta bort hela området med *Ta bort* under kartan.
+- *Redigera hörn*, *Flytta*, *Dela med linje*, *Hål*, *Slå ihop* och *Ta bort* gäller hela området med alla dess
   användningar, i ett steg som ångras på en gång. I kartan är området ett område; ett klick väljer det.
 - En användning som är avgränsad i höjdled (med en undre eller övre höjd, BFS 2020:5 3 kap. 2 §) skrivs inom parentes på
   plankartan, till exempel (B), som BFS 2020:6 3.5 tillåter. Användningar vars höjder inte möts, till exempel GATA upp till +5 och
@@ -778,7 +779,7 @@ sambandsnivå och geometri i SWEREF 99. Innehåll utan geometri skrivs utan geom
 
 En digital översiktsplan kan redigeras i planvyn: planbeskrivningens avsnitt, områdena i plankartan och kopplingarna mellan
 dem. Välj *Redigera planen* i verktygsraden; *Klar* lämnar redigeringen. Varje ändring sparas direkt som ett steg i
-datamängdens logg och kan ångras med *Ångra* i redigeringsraden, en ändring i taget. Versioner fungerar som för andra
+datamängdens logg och kan ångras med *Ångra* under kartan, en ändring i taget, och göras om med *Gör om*. Versioner fungerar som för andra
 datamängder.
 
 ### Avsnitt och ställningstaganden
@@ -796,10 +797,10 @@ till markerade* och *Ta bort*.
 
 ### Områden
 
-Redigeringsraden ovanför kartan väljer var nya objekt hamnar: ett lager i planen eller ett tema ur ÖP-modellen. *Rita yta*,
-*Rita linje* och *Rita punkt* ritar i kartan: klicka ut hörnen och avsluta på det första hörnet, med ett dubbelklick eller med
+Redigeringsraden ovanför kartan väljer var nya objekt hamnar: ett lager i planen eller ett tema ur ÖP-modellen. *Rita område*,
+*Rita linje* och *Rita punkt* under kartan ritar i kartan: klicka ut hörnen och avsluta på det första hörnet, med ett dubbelklick eller med
 *Avsluta formen*. Ett hörn som hamnar nära ett befintligt hörn eller en befintlig gräns fästs exakt på det, och ett hörn på en grannes gräns läggs in i grannen också, så att de delar hörnet. Hörnen fästs också mot hörn och kanter i de datamängder som visas över planen (*Visa i kartan* i
-listan), till exempel fastighetsgränser och byggnader; *Fäst mot andra lager* i raden slår av och på det. Medan du ritar visar
+listan), till exempel fastighetsgränser och byggnader; *Fäst mot andra lager* under kartan slår av och på det. Medan du ritar visar
 raden under kartans knappar måtten: en linjes längd, en ytas area och omkrets, och längden på sträckan från förra hörnet till
 pekaren. Med Skift låses riktningen i steg om 15° från förra sträckan (den första från norr). *Exakt inmatning* i raden ger
 fält för hörnen: N och E i planens koordinatsystem och *Lägg till hörnet*, eller längd och riktning (grader medurs från norr) och
@@ -807,22 +808,35 @@ fält för hörnen: N och E i planens koordinatsystem och *Lägg till hörnet*, 
 ny objektidentitet (UUID) och hamnar i temats tabell i plankartans GeoPackage-fil, till exempel `innehall_op_lis_point`, när
 planen inte redan har ett sådant lager.
 
-Klicka på ett område så kan inspektören ändra det:
-
-- innehållstypen ur listan (ÖP-katalogens värden ur planens GeoPackage-fil, Boverkets markanvändningar och de typer planen
-  redan har) eller en annan under *Fler alternativ*, namnet och preciseringen; *Spara* sparar dem;
-- *Redigera formen* låter dig dra hörnen. Ett hörn som området delar med sina grannar flyttas i alla, och ett hörn som läggs på en
-  delad gräns hamnar i båda områdena. Alt och ett klick tar bort ett hörn. *Flytta* drar hela formen. *Spara formen* sparar alla
-  områden som ändrades som ett steg, som ångras på en gång, och *Avbryt* släpper ändringen;
-- *Dela med linje*: rita en linje över området. Det delas längs linjen, som förlängs rakt ut från sina ändar, och varje del får
-  områdets uppgifter och kopplingar; den första delen behåller områdets objektidentitet, de andra får nya;
-- *Hål*: rita en yta som tas bort ur området, till exempel ett hål mitt i det eller ett hörn av det;
-- *Ta bort området* tar bort området och dess kopplingar, efter en fråga.
-
-Med två eller fler områden i samma tema valda gör *Slå ihop* dem till ett. Det får det först valda områdets uppgifter och allas
-kopplingar, och områdena måste dela en gräns. Varje delning, hål och sammanslagning är ett steg som ångras på en gång.
+Klicka på ett område så kan inspektören ändra innehållstypen ur listan (ÖP-katalogens värden ur planens GeoPackage-fil, Boverkets
+markanvändningar och de typer planen redan har) eller en annan under *Fler alternativ*, namnet och preciseringen; *Spara* sparar
+dem. Formen ändras med verktygen under kartan.
 
 Planens antal objekt per tema och per lager hålls aktuella.
+
+### Verktygen under kartan
+
+I redigeringsläget har verktygsraden under kartan, efter *Markera*, verktygen för formerna. De syns bara medan planen redigeras,
+och under 1100 pixlars bredd samlas de i menyn *Redigera* så att navigeringen får plats. Ett verktyg som inte går att använda
+just nu är grått, och det som pågår är intryckt; trycks det in igen, eller trycker du Esc, avslutas det. Tangenterna gäller när kartan eller raden har
+fokus, inte i ett textfält.
+
+| Verktyg | Tangent | Gör |
+|---|---|---|
+| *Rita område*, *Rita linje*, *Rita punkt* | O, L, P | Ritar ett nytt objekt i lagret eller temat som är valt ovanför kartan. |
+| *Redigera hörn* | N | Låter dig dra det valda objektets hörn. Ett hörn som det delar med sina grannar flyttas i alla, och ett hörn som läggs på en delad gräns hamnar i båda. Alt och ett klick tar bort ett hörn. |
+| *Flytta* | | Drar de valda objekten, ett eller flera, till ett nytt läge. |
+| *Dela med linje* | | Rita en linje över det valda området. Det delas längs linjen, som förlängs rakt ut från sina ändar, och varje del får områdets uppgifter och kopplingar; den första delen behåller områdets objektidentitet, de andra får nya. |
+| *Hål* | | Rita en yta som tas bort ur det valda området, till exempel ett hål mitt i det eller ett hörn av det. |
+| *Slå ihop* | | Gör två eller fler valda områden till ett. Det får det först valda områdets uppgifter och allas kopplingar, och områdena måste dela en gräns. |
+| *Fyll luckan* | | I en detaljplan: nästa klick i en del av planområdet som saknar användning gör den delen till ett användningsområde. |
+| *Ta bort* | Delete | Tar bort de valda objekten och deras kopplingar, efter en fråga. |
+| *Fäst mot andra lager* | S | Slår av och på fästningen mot de datamängder som visas över planen. |
+| *Ångra*, *Gör om* | Ctrl+Z, Ctrl+Y | Ångrar den senaste ändringen, eller gör om den som ångrades; Ctrl+Skift+Z gör också om. En ny ändring efter en ångring går inte att göra om. |
+
+Medan *Redigera hörn* eller *Flytta* är intryckt står *Spara formen* och *Avbryt* i raden ovanför kartan. *Spara formen*, eller
+verktyget en gång till, sparar alla objekt som ändrades som ett steg, och *Avbryt* släpper ändringen. Varje form som ritas,
+flyttas, delas, slås ihop eller tas bort är ett steg som ångras på en gång.
 
 ### Kopplingar
 
@@ -854,14 +868,14 @@ redigeringar, samma som ovan. Panelen listar stegen, med texten i de nya och än
 
 - *Förhandsvisa* prövar ändringarna på en kopia av planen och ritar områdena i kartan: nytt grönt, ändrat gult och borttaget rött
   och streckat. Ett steg som inte går att göra visas med sitt fel, och då kan ändringssetet inte godkännas.
-- *Godkänn* gör ändringarna till ett enda steg i datamängdens logg, med leverantör, modell och frågor. *Ångra* i redigeringsraden,
+- *Godkänn* gör ändringarna till ett enda steg i datamängdens logg, med leverantör, modell och frågor. *Ångra* under kartan,
   eller i meddelandet som visas, tar bort dem på en gång.
 - *Avvisa* släpper ändringssetet utan att röra planen.
 
 Ett ändringsset som tar bort områden eller avsnitt bekräftas en gång till, och AI:n får bara ta bort något när du har bett om
 det. Områdenas former anges i planens koordinatsystem. AI:n kan också kopiera formen från ett objekt i en annan datamängd som
 visas i kartan (ögat i listan över datamängder), till exempel en detaljplan eller ett kartlager, eller från ett annat område i
-planen. Formerna som AI:n ritar själv är utkast: justera dem med *Redigera formen* och *Flytta*.
+planen. Formerna som AI:n ritar själv är utkast: justera dem med *Redigera hörn* och *Flytta*.
 
 Till AI-leverantören skickas planens uppgifter, texter, namn och lägen och de objekt i andra datamängder som visas i kartan och som
 AI:n läser, efter samtycke för leverantörens värd. AI-panelen hör till nivån BIM och GIS.

@@ -894,6 +894,48 @@
           "as": "icons/folder-input.svg",
           "wrap": "text",
           "bundle": "icons"
+        },
+        {
+          "path": "icons/pen-tool.svg",
+          "as": "icons/pen-tool.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/move.svg",
+          "as": "icons/move.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/combine.svg",
+          "as": "icons/combine.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/paint-bucket.svg",
+          "as": "icons/paint-bucket.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/magnet.svg",
+          "as": "icons/magnet.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/undo-2.svg",
+          "as": "icons/undo-2.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/redo-2.svg",
+          "as": "icons/redo-2.svg",
+          "wrap": "text",
+          "bundle": "icons"
         }
       ]
     },

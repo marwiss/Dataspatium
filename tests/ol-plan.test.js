@@ -392,18 +392,60 @@
         await waitFor(() => center.querySelector('[data-plan-edit-bar]') && center.querySelector('[data-plan-edit="done"]') && center.querySelector('.dm-plan-view[data-plan-layers-drawn]') && pv.view.handle && pv.view.handle.el.isConnected, 10000, 'edit mode');
         await pv.view.handle.ready;
         pv.view.pick([pv.view.state.rows.find((r) => r.objektid === 'b')]);
-        /** @type {any} */ (await waitFor(() => right.querySelector('[data-plan-shape-edit="vertices"]'), 5000, 'Redigera formen')).click();
+        await olh.tool(center, 'editVertices');
         const el = /** @type {HTMLElement} */ (center.querySelector('.dm-plan-view'));
         await waitFor(() => el.getAttribute('data-plan-edit-shape') === 'vertices', 3000, 'Modify on');
         // The corner B and GATA share at the top, dragged in and down.
         await olh.drag(pv.view, [15.21, 59.28], [15.211, 59.279]);
-        /** @type {any} */ (await waitFor(() => right.querySelector('[data-plan-shape-save]'), 3000, 'Spara formen')).click();
+        /** @type {any} */ (await waitFor(() => center.querySelector('[data-plan-edit-bar] [data-plan-shape-save]'), 3000, 'Spara formen')).click();
         const moved = (g) => JSON.parse(g).coordinates[0].some((p) => Math.abs(p[0] - 15.211) < 0.0002 && Math.abs(p[1] - 59.279) < 0.0002);
         const geom = async (id) => { const hd = await datasets.ensureOpen(ds.id); const res = await hd.engine.exec('select geometri from data where objektid = ?', [id]); return res[0].values[0][0]; };
         await waitFor(async () => moved(await geom('b')) && moved(await geom('g')), 10000, 'the shared corner moved in both areas');
         assert.equal(D.require('data/recipes').undoLabel(ds.id), t('op.plan_changeset'), 'one step for both');
         await edit.undo(ds.id);
         await waitFor(async () => !moved(await geom('b')) && !moved(await geom('g')), 10000, 'both back at once');
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
+  test('ol plan: Flytta moves the objects chosen together and the tool again keeps them, and Ta bort removes several, each as one step (B-129)', async (assert) => {
+    const ds = await detailed('OL flytta flera');
+    const recipes = D.require('data/recipes');
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds);
+      try {
+        const { center } = pv.where;
+        /** @type {any} */ (center.querySelector('[data-plan-edit="start"]')).click();
+        await waitFor(() => center.querySelector('[data-plan-edit="done"]') && center.querySelector('.dm-plan-view[data-plan-layers-drawn]') && pv.view.handle && pv.view.handle.el.isConnected, 10000, 'edit mode');
+        await pv.view.handle.ready;
+        const byId = (id) => pv.view.state.rows.find((r) => r.objektid === id);
+        const geom = async (id) => { const hd = await datasets.ensureOpen(ds.id); const res = await hd.engine.exec('select geometri from data where objektid = ?', [id]); return res[0] ? JSON.parse(res[0].values[0][0]).coordinates[0] : null; };
+        const [e0, g0] = [await geom('e'), await geom('g')];
+        // The property area e and the street g chosen, moved together by a drag on e.
+        pv.view.pick([byId('e'), byId('g')]);
+        assert.ok((await olh.toolStatus(center, 'editVertices')).off && !(await olh.toolStatus(center, 'moveShape')).off && (await olh.toolStatus(center, 'split')).off, 'two chosen: Flytta on, Redigera hörn and Dela off');
+        await olh.tool(center, 'moveShape');
+        const el = /** @type {HTMLElement} */ (center.querySelector('.dm-plan-view'));
+        await waitFor(() => el.getAttribute('data-plan-edit-shape') === 'move', 3000, 'Translate on');
+        assert.ok((await olh.toolStatus(center, 'moveShape')).pressed, 'Flytta pressed');
+        await olh.drag(pv.view, [15.204, 59.274], [15.205, 59.274]);
+        await olh.tool(center, 'moveShape');
+        const shifted = (now, was) => now && now.every((p, i) => Math.abs(p[0] - was[i][0] - 0.001) < 0.0002 && Math.abs(p[1] - was[i][1]) < 0.0002);
+        await waitFor(async () => shifted(await geom('e'), e0) && shifted(await geom('g'), g0), 10000, 'both moved east by the drag');
+        assert.equal(recipes.undoLabel(ds.id), t('op.plan_changeset'), 'one step for both');
+        // Ta bort with both chosen: asked once, both gone as one step, both back with one Ångra.
+        await waitFor(() => !el.isConnected || !el.hasAttribute('data-plan-edit-shape'), 5000, 'the move kept');
+        await waitFor(() => pv.view.handle && pv.view.handle.el.isConnected && byId('e'), 10000, 'the plan drawn again');
+        pv.view.pick([byId('e'), byId('g')]);
+        await olh.tool(center, 'remove');
+        const ask = await waitFor(() => document.querySelector('dialog[open]'), 3000, 'the question');
+        assert.ok(ask.textContent.includes(t('plan.edit.areas.delete.confirm', { n: 2 })), 'asked about both at once');
+        /** @type {any} */ (ask.querySelector('.dm-dialog-actions dm-button[variant="danger"] button')).click();
+        await waitFor(async () => !(await geom('e')) && !(await geom('g')), 10000, 'both removed');
+        assert.equal(recipes.undoLabel(ds.id), t('op.plan_changeset'), 'one step for both');
+        await olh.tool(center, 'undo');
+        await waitFor(async () => (await geom('e')) && (await geom('g')), 10000, 'both back at once');
       } finally { pv.close(); }
     });
     return 'ok';
@@ -446,7 +488,7 @@
         /** @type {any} */ (right.querySelector('[data-plan-use-remove="d"]')).click();
         await waitFor(async () => (await uses()).length === 2 && right.querySelector('[data-plan-uses="1"]'), 10000, 'D gone, B alone');
         assert.ok(!right.querySelector('[data-plan-use-remove]'), 'the last use cannot be removed');
-        /** @type {any} */ (center.querySelector('[data-plan-edit-undo]')).click();
+        await olh.tool(center, 'undo');
         await waitFor(async () => (await uses()).length === 3, 10000, 'D back');
         pv.view.pick([byId('b')]);
         await waitFor(() => right.querySelector('[data-plan-uses="2"]'), 5000, 'B and D again');
@@ -482,11 +524,11 @@
         await waitFor(() => right.querySelector('[data-plan-uses="3"] [data-plan-use-add]'), 5000, 'D chosen, with Lägg till användning');
         // Redigera formen: the corner BDC shares with GATA dragged; B, D, C and GATA keep it, as one step.
         pv.view.pick([byId('d')]);
-        /** @type {any} */ (await waitFor(() => right.querySelector('[data-plan-shape-edit="vertices"]'), 5000, 'Redigera formen')).click();
+        await olh.tool(center, 'editVertices');
         const el = /** @type {HTMLElement} */ (center.querySelector('.dm-plan-view'));
         await waitFor(() => el.getAttribute('data-plan-edit-shape') === 'vertices', 3000, 'Modify on');
         await olh.drag(pv.view, [15.21, 59.28], [15.211, 59.279]);
-        /** @type {any} */ (await waitFor(() => right.querySelector('[data-plan-shape-save]'), 3000, 'Spara formen')).click();
+        /** @type {any} */ (await waitFor(() => center.querySelector('[data-plan-edit-bar] [data-plan-shape-save]'), 3000, 'Spara formen')).click();
         const moved = (g) => JSON.parse(g).coordinates[0].some((p) => Math.abs(p[0] - 15.211) < 0.0002 && Math.abs(p[1] - 59.279) < 0.0002);
         await waitFor(async () => { const u = await uses(); return u.every((r) => moved(r.geometri)); }, 10000, 'the corner moved in every use');
         const u = await uses();
@@ -508,7 +550,7 @@
         await pv.view.handle.ready;
         // The property area e lies inside B; its corner is dragged onto the edge B shares with GATA (Snap puts it exactly there).
         pv.view.pick([pv.view.state.rows.find((r) => r.objektid === 'e')]);
-        /** @type {any} */ (await waitFor(() => right.querySelector('[data-plan-shape-edit="vertices"]'), 5000, 'Redigera formen')).click();
+        await olh.tool(center, 'editVertices');
         const el = /** @type {HTMLElement} */ (center.querySelector('.dm-plan-view'));
         await waitFor(() => el.getAttribute('data-plan-edit-shape') === 'vertices', 3000, 'Modify on');
         await olh.drag(pv.view, [15.206, 59.276], [15.21, 59.2765]);
@@ -516,7 +558,7 @@
         const near = (c) => Math.abs(c[0] - 15.21) < 0.0002 && Math.abs(c[1] - 59.2765) < 0.0002;
         const vertices = (id) => (hd.featureByRow.get(pv.view.state.rows.find((r) => r.objektid === id)) || []).flatMap((f) => f.getGeometry().getCoordinates()[0].map((c) => hd.toLonLat(c)));
         await waitFor(() => vertices('b').some(near) && vertices('g').some(near), 3000, 'the vertex put into B and GATA too');
-        /** @type {any} */ (await waitFor(() => right.querySelector('[data-plan-shape-save]'), 3000, 'Spara formen')).click();
+        /** @type {any} */ (await waitFor(() => center.querySelector('[data-plan-edit-bar] [data-plan-shape-save]'), 3000, 'Spara formen')).click();
         const geom = async (id) => { const h = await datasets.ensureOpen(ds.id); const res = await h.engine.exec('select geometri from data where objektid = ?', [id]); return JSON.parse(res[0].values[0][0]).coordinates[0]; };
         await waitFor(async () => (await geom('e')).some(near) && (await geom('b')).some(near) && (await geom('g')).some(near), 10000, 'all three kept with the shared vertex');
         assert.equal(recipes.undoLabel(ds.id), t('op.plan_changeset'), 'one step for the three');

@@ -76,6 +76,57 @@
     } finally { target.remove(); bar.remove(); }
   });
 
+  test('view bar: the edit tools after Markera, pressed and off as the view says, Ctrl+Z and Delete, and the menu Redigera where narrow (B-129)', async (assert) => {
+    const calls = [];
+    const st = { mode: 'select', chosen: 1, pressed: ['drawArea'], off: ['redo', 'join'] };
+    const act = (id) => () => { calls.push(id); };
+    const ids = ['drawArea', 'drawLine', 'drawPoint', 'editVertices', 'moveShape', 'split', 'hole', 'join', 'fill', 'remove', 'snap', 'undo', 'redo'];
+    const actions = { select: act('select'), deselect: act('deselect') };
+    for (const id of ids) actions[id] = act(id);
+    const target = document.createElement('div'); target.tabIndex = 0;
+    const bar = viewBar.create({ actions, target, state: () => st, toolAttrs: { drawArea: { 'data-plan-draw': 'polygon', title: 'Klicka ut hörnen' } } });
+    // Wide, whatever the window: the tools as buttons.
+    bar._media = { matches: false, addEventListener() {}, removeEventListener() {} };
+    document.body.append(target, bar);
+    try {
+      assert.deepEqual(toolsOf(bar), ['select', 'deselect'].concat(ids), 'the edit tools after the choice tools, in order');
+      assert.equal(bar.querySelectorAll('.dm-view-bar-sep').length, 4, 'in groups of their own: draw, shape, snap, history');
+      assert.ok(bar.querySelector('[data-view-tool="drawArea"][data-plan-draw="polygon"]'), 'the view\'s own attribute on the button');
+      const tip = (id) => bar.querySelector(`[data-view-tool="${id}"] button`).getAttribute('data-tip');
+      assert.equal(tip('drawArea'), `${t('viewbar.drawArea')} (O) – Klicka ut hörnen`, 'the view\'s tip after the name and key');
+      assert.equal(tip('moveShape'), t('viewbar.moveShape'), 'a tool without a key: its name');
+      const icons = ids.map((id) => bar.querySelector(`[data-view-tool="${id}"]`).getAttribute('icon'));
+      assert.ok(icons.every((n) => D.assets.info(`lucide/icons/${n}.svg`)), 'every icon ships with the app: ' + icons.join(','));
+      assert.equal(bar.querySelector('[data-view-tool="drawArea"] button').getAttribute('aria-pressed'), 'true', 'Rita område pressed');
+      assert.ok(bar.querySelector('[data-view-tool="redo"]').disabled && !bar.querySelector('[data-view-tool="undo"]').disabled, 'Gör om off, Ångra on');
+      // Keys: a letter alone, Ctrl+Z and Ctrl+Y (and Ctrl+Shift+Z), Delete; z alone and an off tool do nothing.
+      key(target, 'l'); key(target, 'z'); key(target, 'z', { ctrlKey: true }); key(target, 'Delete'); key(target, 'y', { ctrlKey: true }); key(target, 'Z', { ctrlKey: true, shiftKey: true });
+      press(bar, 'join');
+      await wait(20);
+      assert.deepEqual(calls, ['drawLine', 'undo', 'remove'], 'L, Ctrl+Z and Delete; Gör om and Slå ihop off: ' + calls.join(','));
+      st.off = []; st.pressed = []; bar.sync();
+      key(target, 'y', { metaKey: true });
+      await wait(20);
+      assert.equal(calls[calls.length - 1], 'redo', 'Cmd+Y on a Mac');
+      assert.equal(bar.querySelector('[data-view-tool="drawArea"] button').getAttribute('aria-pressed'), 'false', 'let go as the view says');
+      // Narrow: the edit tools in the menu Redigera, the navigation and choice as before.
+      bar._media = { matches: true, addEventListener() {}, removeEventListener() {} };
+      bar.render();
+      assert.deepEqual(toolsOf(bar), ['select', 'deselect', 'editMenu'], 'the edit tools gathered in Redigera');
+      st.off = ['join']; st.pressed = ['snap'];
+      const items = /** @type {any} */ (bar.querySelector('[data-view-tool="editMenu"]')).items();
+      assert.deepEqual(items.map((x) => x.id), ids, 'every edit tool in the menu');
+      assert.ok(items.find((x) => x.id === 'join').disabled && !items.find((x) => x.id === 'split').disabled, 'off in the menu too');
+      assert.ok(items.find((x) => x.id === 'snap').label.endsWith('✓'), 'pressed marked in the menu');
+      items.find((x) => x.id === 'split').onSelect();
+      await wait(20);
+      assert.equal(calls[calls.length - 1], 'split', 'chosen in the menu, the tool runs');
+      key(target, 'o');
+      await wait(20);
+      assert.equal(calls[calls.length - 1], 'drawArea', 'the keys work with the tools in the menu');
+    } finally { target.remove(); bar.remove(); }
+  });
+
   test('view bar: the graph view has a head and the bar, Cytoscape with the rectangle and sigma without, and the bar moves the view', async (assert) => {
     const graph = D.require('data/graph');
     const datasets = D.require('data/datasets');

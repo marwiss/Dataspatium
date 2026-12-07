@@ -153,7 +153,8 @@ At the bottom of the work area is a slim bar with the same buttons in every map 
 - pan left, right, up and down;
 - zoom in and out, and fit to all;
 - rotate clockwise and anticlockwise;
-- *Choose*, *Choose with a rectangle*, *Mark several* and *Clear the choice*.
+- *Choose*, *Choose with a rectangle*, *Mark several* and *Clear the choice*;
+- while the plan is edited: the tools for the shapes ([The tools under the map](#the-tools-under-the-map)).
 
 Every button has a tip with its shortcut. The shortcuts work while the map has the focus: the arrow keys pan, + and − zoom, F fits,
 R rotates (Shift+R the other way), V chooses, B chooses with a rectangle, M turns Mark several on and off and Esc clears the choice.
@@ -713,7 +714,7 @@ In edit mode the bar above the map chooses what is drawn: *Plan boundary*, *Use 
   plan boundary is missing, whether a use area goes outside it, how much of the plan area has no use, whether two use areas
   overlap and whether a property area lies outside the use areas. *Show* chooses the objects concerned on the map. Overlaps are
   checked as under [Check the plan](#check-the-plan).
-- *Fill a gap* and a click in a part of the plan area with no use makes that part a use area with the provision chosen. It gets
+- *Fill the gap* under the map and a click in a part of the plan area with no use makes that part a use area with the provision chosen. It gets
   the same boundaries as the plan boundary and its neighbours, so that no gap or overlap is left.
 
 A new area gets a new object identity and the provision's catalogue reference, code, category, use form, designation and
@@ -722,11 +723,11 @@ colour. Click an area to change it in the inspector:
 - choose another provision;
 - fill in the provision's values, for example the height in *Högsta nockhöjd är [höjd] meter*. The formulation is filled in
   with the value, and the template is kept with the area;
-- change the designation on the plan map (e1, for example) and write the motive;
-- *Edit the shape*, *Move*, *Split with a line*, *Hole* and *Remove the area*, as for a comprehensive plan. *Join* makes chosen
-  areas of the same kind one: use areas with use areas and property areas with property areas.
+- change the designation on the plan map (e1, for example) and write the motive.
 
-Every change is a step in the dataset's log and is undone with *Undo* in the edit bar.
+The shape is drawn, changed, moved, split and removed with [the tools under the map](#the-tools-under-the-map), as for a
+comprehensive plan. *Join* makes chosen areas of the same kind one: use areas with use areas and property areas with property
+areas. Every change is a step in the dataset's log and is undone with *Undo* under the map.
 
 ### Several uses on one area
 
@@ -745,8 +746,8 @@ for example *Byggnaders användning* (BFS 2020:5 ch. 7 § 11), put on the area a
   the use on the same area as a provision of its own.
 - The edit bar's choice *Draw* is the provision the next area you draw gets; it does not change the area chosen.
 - The cross beside a use removes it from the area; the others stay. The last use cannot be removed alone: change its provision,
-  or remove the whole area with *Remove the area*.
-- *Edit the shape*, *Move*, *Split with a line*, *Hole*, *Join* and *Remove the area* apply to the whole area with all its uses,
+  or remove the whole area with *Remove* under the map.
+- *Edit the vertices*, *Move*, *Split along a line*, *Hole*, *Join* and *Remove* apply to the whole area with all its uses,
   in one step that is undone at once. On the map the area is one area; a click chooses it.
 - A use delimited vertically (with a lower or an upper height, BFS 2020:5 ch. 3 § 2) is written in parentheses on the plan map,
   for example (B), as BFS 2020:6 3.5 allows. Uses whose heights do not meet, for example GATA up to +5 and B from +5, do not
@@ -799,7 +800,8 @@ as the same plan.
 
 A digital comprehensive plan can be edited in the plan view: the plan description's sections, the areas on the plan map and
 the links between them. Choose *Edit the plan* in the toolbar; *Done* leaves editing. Each change is saved at once as a step in
-the dataset's log and can be undone with *Undo* in the edit bar, one change at a time. Versions work as for other datasets.
+the dataset's log and can be undone with *Undo* under the map, one change at a time, and done again with *Redo*. Versions work
+as for other datasets.
 
 ### Sections and positions
 
@@ -817,9 +819,9 @@ areas* and *Delete*.
 ### Areas
 
 The edit bar above the map chooses where new objects go: a layer of the plan or a theme of the ÖP model. *Draw an area*, *Draw
-a line* and *Draw a point* draw on the map: click the corners and finish on the first corner, with a double click or with
+a line* and *Draw a point* under the map draw on the map: click the corners and finish on the first corner, with a double click or with
 *Finish the shape*. A corner placed near an existing corner or boundary is fixed exactly on it, and a corner on a neighbour's boundary goes into the neighbour too, so that they share it. Corners also snap to the corners and edges of the datasets shown over the plan (*Show on the map* in the
-list), such as property boundaries and buildings; *Snap to other layers* in the bar turns that off and on. While you draw, the
+list), such as property boundaries and buildings; *Snap to other layers* under the map turns that off and on. While you draw, the
 line under the map's buttons shows the measurements: a line's length, an area's area and perimeter, and the length of the
 segment from the last corner to the pointer. Shift locks the direction in steps of 15° from the last segment (the first from
 north). *Exact input* in the bar gives fields for the corners: N and E in the plan's coordinate system and *Add the corner*, or a
@@ -828,22 +830,35 @@ layer takes only its own kind of geometry, and the themes Area and Plan geometry
 gets a new objektidentitet (UUID) and goes into the theme's table in the plan map's GeoPackage file, for example
 `innehall_op_lis_point`, when the plan has no such layer yet.
 
-Click an area and the inspector can change it:
-
-- the content type from the list (the ÖP catalogue's values from the plan's GeoPackage file, Boverket's land uses and the types
-  the plan already has) or another one under *More options*, the name and the precision; *Save* saves them;
-- *Edit the shape* lets you drag the corners. A corner the area shares with its neighbours moves in all of them, and a corner put on
-  a shared boundary goes into both areas. Alt and a click removes a corner. *Move* drags the whole shape. *Save the shape* saves every
-  area that changed as one step, undone at once, and *Cancel* drops the change;
-- *Split with a line*: draw a line across the area. It is split along the line, which is extended straight out from its ends, and
-  each part gets the area's attributes and links; the first part keeps the area's objektidentitet, the others get new ones;
-- *Hole*: draw a shape that is taken out of the area, for example a hole in its middle or a corner of it;
-- *Remove the area* removes the area and its links, after a question.
-
-With two or more areas of the same theme chosen, *Join* makes them one. It gets the attributes of the area chosen first and the
-links of them all, and the areas must share a boundary. Each split, hole and join is a step undone at once.
+Click an area and the inspector can change its content type from the list (the ÖP catalogue's values from the plan's GeoPackage
+file, Boverket's land uses and the types the plan already has) or another one under *More options*, the name and the precision;
+*Save* saves them. The shape is changed with the tools under the map.
 
 The plan's counts of objects per theme and per layer are kept up to date.
+
+### The tools under the map
+
+In edit mode the toolbar under the map has the tools for the shapes after *Choose*. They are shown only while the plan is edited,
+and below a width of 1100 pixels they gather in the menu *Edit*, so that the navigation fits. A tool that cannot be used just now
+is grey, and the one at work is pressed; pressed again, or with Esc, it stops. The keys work when the map or the bar has the focus, not in a
+text field.
+
+| Tool | Key | Does |
+|---|---|---|
+| *Draw an area*, *Draw a line*, *Draw a point* | O, L, P | Draws a new object in the layer or theme chosen above the map. |
+| *Edit the vertices* | N | Lets you drag the corners of the object chosen. A corner it shares with its neighbours moves in all of them, and a corner put on a shared boundary goes into both. Alt and a click removes a corner. |
+| *Move* | | Drags the objects chosen, one or several, to a new place. |
+| *Split along a line* | | Draw a line across the area chosen. It is split along the line, which is extended straight out from its ends, and each part gets the area's attributes and links; the first part keeps the area's objektidentitet, the others get new ones. |
+| *Hole* | | Draw a shape that is taken out of the area chosen, for example a hole in its middle or a corner of it. |
+| *Join* | | Makes two or more areas chosen one. It gets the attributes of the area chosen first and the links of them all, and the areas must share a boundary. |
+| *Fill the gap* | | In a detailed plan: the next click in a part of the plan area with no use makes that part a use area. |
+| *Remove* | Delete | Removes the objects chosen and their links, after a question. |
+| *Snap to other layers* | S | Turns the snapping to the datasets shown over the plan off and on. |
+| *Undo*, *Redo* | Ctrl+Z, Ctrl+Y | Undoes the last change, or does again the one undone; Ctrl+Shift+Z redoes too. A new change after an undo cannot be redone. |
+
+While *Edit the vertices* or *Move* is pressed, *Save the shape* and *Cancel* stand in the bar above the map. *Save the shape*, or
+the tool once more, saves every object that changed as one step, and *Cancel* drops the change. Every shape drawn, moved, split,
+joined or removed is a step undone at once.
 
 ### Links
 
@@ -874,14 +889,14 @@ the same as above. The panel lists the steps, with the text of the new and chang
 
 - *Preview* tries the changes on a copy of the plan and draws the areas on the map: new green, changed yellow and removed red and
   dashed. A step that cannot be made is shown with its error, and the change set cannot then be approved.
-- *Approve* makes the changes one step of the dataset's log, with the provider, the model and the questions. *Undo* in the edit
-  bar, or in the message shown, removes them at once.
+- *Approve* makes the changes one step of the dataset's log, with the provider, the model and the questions. *Undo* under the
+  map, or in the message shown, removes them at once.
 - *Reject* drops the change set without touching the plan.
 
 A change set that removes areas or sections is confirmed once more, and the AI may only remove something when you have asked for
 it. The areas' shapes are given in the plan's coordinate system. The AI can also copy the shape of a feature of another dataset
 shown on the map (the eye in the list of datasets), for example a detailed plan or a map layer, or of another area of the plan.
-The shapes the AI draws itself are drafts: adjust them with *Edit the shape* and *Move*.
+The shapes the AI draws itself are drafts: adjust them with *Edit the vertices* and *Move*.
 
 What goes to the AI provider is the plan's facts, texts, names and places and the features of other datasets shown on the map that
 the AI reads, after consent for the provider's host. The AI panel belongs to the tier BIM and GIS.

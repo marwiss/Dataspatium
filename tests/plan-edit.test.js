@@ -417,29 +417,36 @@
       const ol = /** @type {any} */ (globalThis).ol;
       assert.ok(ol && ol.interaction.Draw && ol.interaction.Modify && ol.interaction.Snap, 'OpenLayers\' drawing loaded');
       assert.ok(center.querySelector('[data-plan-edit="done"]'), 'Klar');
-      assert.deepEqual(Array.from(bar.querySelectorAll('[data-plan-draw]')).map((b) => b.getAttribute('data-plan-draw')), ['polygon', 'line', 'point']);
-      assert.ok(bar.querySelector('[data-plan-edit-target]') && bar.querySelector('[data-plan-edit-undo]'));
+      // The edit tools in the view bar under the map (B-129), the layer to draw into in the bar over it.
+      const olh = D.require('tests/ol-helpers');
+      const tools = await olh.editBar(center);
+      assert.ok(['drawArea', 'drawLine', 'drawPoint', 'editVertices', 'moveShape', 'split', 'hole', 'join', 'remove', 'snap', 'undo', 'redo'].every((x) => typeof tools.actions[x] === 'function') && !tools.actions.fill, 'the tools of a comprehensive plan, without Fyll luckan');
+      assert.ok(bar.querySelector('[data-plan-edit-target]') && !bar.querySelector('[data-plan-draw]') && !bar.querySelector('[data-plan-edit-undo]'), 'the bar over the map has the layer, not the tools');
+      assert.ok((await olh.toolStatus(center, 'remove')).off && (await olh.toolStatus(center, 'redo')).off, 'Ta bort off with nothing chosen, Gör om with nothing undone');
       // The text pane's edit buttons.
       assert.ok(center.querySelector('[data-plan-section-add="statement"]') && center.querySelector('[data-plan-section-edit="op_stall_bostader"]'), 'the sections can be edited');
       // Rita yta: OpenLayers' Draw on the map; a finished shape becomes an area of the plan.
       const rows = (await datasets.get(meta.id)).rowCount;
       const mapEl = /** @type {HTMLElement} */ (center.querySelector('.dm-plan-view'));
-      const snapBtn = /** @type {any} */ (bar.querySelector('[data-plan-snap-others]'));
-      assert.ok(snapBtn && snapBtn.getAttribute('pressed') === 'true' && !snapBtn.hasAttribute('disabled'), 'Fäst mot andra lager is on, with a dataset over the plan');
+      const snapState = await olh.toolStatus(center, 'snap');
+      assert.ok(snapState.pressed && !snapState.off, 'Fäst mot andra lager is on, with a dataset over the plan');
       const snaps = () => view.handle.map.getInteractions().getArray().filter((x) => x instanceof ol.interaction.Snap);
-      snapBtn.click();
-      /** @type {any} */ (center.querySelector('[data-plan-draw="polygon"]')).click();
+      await olh.tool(center, 'snap');
+      assert.ok(!(await olh.toolStatus(center, 'snap')).pressed, 'turned off');
+      await olh.tool(center, 'drawArea');
       await waitFor(() => mapEl.getAttribute('data-plan-drawing') === 'polygon', 3000, 'drawing');
       assert.equal(snaps().length, 1, 'turned off, a drawing snaps to the plan only');
-      /** @type {any} */ (await waitFor(() => center.querySelector('[data-plan-draw-cancel]'), 3000, 'Avbryt')).click();
+      await waitFor(() => center.querySelector('[data-plan-draw-cancel]'), 3000, 'Avbryt');
+      // Esc in the map lets the drawing go, as Avbryt does (B-129).
+      mapEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
       await waitFor(() => !mapEl.hasAttribute('data-plan-drawing'), 3000, 'drawing stopped');
       assert.equal(snaps().length, 0, 'cancelled, no snapping left on the map');
-      /** @type {any} */ (center.querySelector('[data-plan-snap-others]')).click();
-      /** @type {any} */ (center.querySelector('[data-plan-draw="polygon"]')).click();
+      await olh.tool(center, 'snap');
+      await olh.tool(center, 'drawArea');
+      assert.ok((await olh.toolStatus(center, 'drawArea')).pressed && (await olh.toolStatus(center, 'drawLine')).off, 'Rita område pressed while it draws, the others off');
       await waitFor(() => mapEl.getAttribute('data-plan-drawing') === 'polygon', 3000, 'drawing');
       assert.equal(snaps().length, 2, 'on again, it snaps to the plan and to the dataset over it');
       const finish = /** @type {any} */ (await waitFor(() => center.querySelector('[data-plan-draw-finish]'), 3000, 'Avsluta formen'));
-      const olh = D.require('tests/ol-helpers');
       const measure = () => /** @type {HTMLElement} */ (center.querySelector('[data-plan-measure]'));
       assert.equal(measure().textContent, t('plan.edit.measure.none'), 'no measurements before the first point');
       for (const at of [[15.21, 59.27], [15.215, 59.27], [15.215, 59.275]]) await olh.clickAt(view, at);
@@ -458,12 +465,24 @@
       finish.click();
       await waitFor(async () => (await datasets.get(meta.id)).rowCount === rows + 1, 10000, 'the new area');
       const added = await waitFor(() => right.querySelector('[data-plan-area-edit]'), 10000, 'the new area in the inspector');
-      assert.ok(added.querySelector('[data-plan-area-type]') && added.querySelector('[data-plan-area-delete]') && added.querySelector('[data-plan-shape-edit="vertices"]'), 'its fields and buttons');
+      assert.ok(added.querySelector('[data-plan-area-type]') && added.querySelector('[data-plan-tools-hint]'), 'its fields, and where its shape is changed');
       assert.ok(right.querySelector('[data-plan-edit-selection="1"]'), 'selected');
-      // Redigera formen puts Modify and Snap on the map; Avbryt drops it.
-      /** @type {any} */ (added.querySelector('[data-plan-shape-edit="vertices"]')).click();
+      // Redigera hörn puts Modify and Snap on the map; Avbryt over the map drops it.
+      await olh.tool(center, 'editVertices');
       await waitFor(() => { const el = center.querySelector('.dm-plan-view'); return el && el.getAttribute('data-plan-edit-shape') === 'vertices'; }, 3000, 'the shape edited');
-      /** @type {any} */ (await waitFor(() => right.querySelector('[data-plan-shape-cancel]'), 3000, 'Avbryt')).click();
+      assert.ok((await olh.toolStatus(center, 'editVertices')).pressed && (await olh.toolStatus(center, 'remove')).off, 'Redigera hörn pressed, Ta bort off meanwhile');
+      /** @type {any} */ (await waitFor(() => center.querySelector('[data-plan-edit-bar] [data-plan-shape-cancel]'), 3000, 'Avbryt')).click();
+      await waitFor(() => { const el = center.querySelector('.dm-plan-view'); return el && !el.hasAttribute('data-plan-edit-shape'); }, 3000, 'the shape let go');
+      // Ta bort the new area: asked, removed, and back with Ångra and gone again with Gör om (B-129).
+      await olh.tool(center, 'remove');
+      /** @type {any} */ (await waitFor(() => document.querySelector('dialog[open] .dm-dialog-actions dm-button[variant="danger"] button'), 3000, 'the question')).click();
+      await waitFor(async () => (await datasets.get(meta.id)).rowCount === rows, 10000, 'removed');
+      await olh.tool(center, 'undo');
+      await waitFor(async () => (await datasets.get(meta.id)).rowCount === rows + 1, 10000, 'back with Ångra');
+      await olh.tool(center, 'redo');
+      await waitFor(async () => (await datasets.get(meta.id)).rowCount === rows, 10000, 'gone again with Gör om');
+      await olh.tool(center, 'undo');
+      await waitFor(async () => (await datasets.get(meta.id)).rowCount === rows + 1, 10000, 'back again');
       // Klar leaves edit mode.
       /** @type {any} */ (await waitFor(() => center.querySelector('[data-plan-edit="done"]'), 5000, 'Klar')).click();
       await waitFor(() => !center.querySelector('[data-plan-edit-bar]') && center.querySelector('[data-plan-edit="start"]'), 5000, 'out of edit mode');

@@ -17,6 +17,9 @@
      * @type {Map<string, Array<{bytes?: ArrayBuffer, inverse?: {op: string, params: any}, label: string}>>}
      */
     const undoStacks = new Map();
+    // What was undone, to do again (B-129): the step itself where it has an inverse, else the bytes before the undo. A new step
+    // (not a redo) clears it.
+    const redoStacks = new Map();
 
     function pushUndo(id, entry) {
       let stack = undoStacks.get(id);
@@ -128,8 +131,9 @@
       let undoEntry = null;
       if (!options.noUndo) {
         const label = describe(opId, params);
-        undoEntry = op.inverse ? { inverse: await op.inverse(ctx, params), label } : { bytes: await handle.engine.export(), label };
+        undoEntry = op.inverse ? { inverse: await op.inverse(ctx, params), forward: { op: opId, params }, label } : { bytes: await handle.engine.export(), label };
         pushUndo(id, undoEntry);
+        if (!options.redo) redoStacks.delete(id);
       }
       // After the snapshot (export reopens the connection): operations that need other datasets attach them here.
       if (op.prepare) await op.prepare(ctx, params);
@@ -168,14 +172,37 @@
 
     function canUndo(id) { const s = undoStacks.get(id); return !!(s && s.length); }
     function undoLabel(id) { const s = undoStacks.get(id); return s && s.length ? s[s.length - 1].label : ''; }
+    function canRedo(id) { const s = redoStacks.get(id); return !!(s && s.length); }
+    function redoLabel(id) { const s = redoStacks.get(id); return s && s.length ? s[s.length - 1].label : ''; }
 
     /** Restore the state before the last operation. */
     async function undo(id) {
       const stack = undoStacks.get(id);
       if (!stack || !stack.length) throw new Error(D.t('recipe.err.nothing.undo'));
       const entry = stack.pop();
-      if (entry.inverse) await apply(id, entry.inverse.op, entry.inverse.params, { noUndo: true, logAction: 'undo', description: D.t('recipe.undo.prefix', { label: entry.label }) });
-      else await datasets.replaceBytes(id, entry.bytes, { action: 'undo', description: D.t('recipe.undo.prefix', { label: entry.label }) });
+      const redo = redoStacks.get(id) || [];
+      if (entry.inverse) {
+        await apply(id, entry.inverse.op, entry.inverse.params, { noUndo: true, logAction: 'undo', description: D.t('recipe.undo.prefix', { label: entry.label }) });
+        if (entry.forward) redo.push({ forward: entry.forward, label: entry.label });
+      } else {
+        const now = await (await datasets.ensureOpen(id)).engine.export();
+        await datasets.replaceBytes(id, entry.bytes, { action: 'undo', description: D.t('recipe.undo.prefix', { label: entry.label }) });
+        redo.push({ bytes: now, label: entry.label });
+      }
+      redoStacks.set(id, redo.slice(-UNDO_LIMIT));
+      return entry.label;
+    }
+
+    /** Do again the last step undone (B-129): it can be undone once more. @param {string} id @returns {Promise<string>} its label */
+    async function redo(id) {
+      const stack = redoStacks.get(id);
+      if (!stack || !stack.length) throw new Error(D.t('recipe.err.nothing.redo'));
+      const entry = stack.pop();
+      if (entry.forward) await apply(id, entry.forward.op, entry.forward.params, { redo: true, logAction: 'redo', description: D.t('recipe.redo.prefix', { label: entry.label }) });
+      else {
+        pushUndo(id, { bytes: await (await datasets.ensureOpen(id)).engine.export(), label: entry.label });
+        await datasets.replaceBytes(id, entry.bytes, { action: 'redo', description: D.t('recipe.redo.prefix', { label: entry.label }) });
+      }
       return entry.label;
     }
 
@@ -232,6 +259,6 @@
       return JSON.stringify({ app: 'Dataspatium', kind: 'recipe', version: D.version, name: name || D.t('recipe.default.name'), created: new Date().toISOString(), steps: recipeSteps.map((s) => ({ op: s.op, params: s.params, description: s.description })) }, null, 2);
     }
 
-    return { apply, preview, undo, canUndo, undoLabel, steps, replay, toSQL, toR, exportJson, describe };
+    return { apply, preview, undo, redo, canUndo, canRedo, undoLabel, redoLabel, steps, replay, toSQL, toR, exportJson, describe };
   });
 })();

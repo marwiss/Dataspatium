@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Editing a digital comprehensive plan in the plan view (ui/bearbeta/plan-view, F65): the buttons *Redigera planen* (and *Klar*)
- * and *Exportera som leverans*, and in edit mode a bar to draw a new area, line or point into a layer or theme (OpenLayers' Draw
- * with Snap on the plan map, viz/ol-plan, B-90), the area's attributes, shape (Modify, with the vertices it shares with its
- * neighbours moving in all of them) and position (Translate) in the inspector, the sections of the areas chosen
+ * and *Exportera som leverans*, and in edit mode a bar over the map with the layer or theme to draw into, the measurements and the
+ * exact input, and the edit tools in the view bar under the map (B-129: draw an area, a line or a point with OpenLayers' Draw and
+ * Snap on the plan map, viz/ol-plan, B-90; edit the vertices with Modify, the vertices it shares with its neighbours moving in all
+ * of them; move one or several with Translate; split, a hole, join, fill a gap, remove one or several, the snapping, undo and
+ * redo), the area's attributes in the inspector, the sections of the areas chosen
  * with *Ta bort koppling*, the areas chosen (a click, Shift-click, *Markera område* or Shift and drag: the plan view's own choice)
  * linked to a ställningstagande, and the plan description's sections edited in place, added and removed beside the map
  * (ui/bearbeta/plan-sections). Every change goes through data/plan-edit, so it is logged and undone with the app's undo (*Ångra*
@@ -28,7 +30,6 @@
     const { h, t, i18n, replace } = base;
     /** OpenLayers' types of the shapes drawn, by the kind of geometry. */
     const TYPES = { polygon: 'Polygon', line: 'LineString', point: 'Point' };
-    const ICONS = { polygon: 'square', line: 'trending-up', point: 'map-pin' };
     const AREA_ONLY = new Set(['omrade', 'plangeometri']);
     /** What a detailed plan's bar draws: its plan boundary, a use area or a property area (data/plan object types). */
     const DP_TARGETS = ['planomrade', 'anvandning', 'egenskap'];
@@ -188,6 +189,13 @@
         shell.log(t('bearbeta.undone', { label }), 'ok');
         api.changed();
       }
+      /** *Gör om*: the last change undone done again (B-129). */
+      async function redo() {
+        stopDrawing(); dropShape();
+        const label = await planEdit.redo(ds().id);
+        shell.log(t('plan.edit.redone', { label }), 'ok');
+        api.changed();
+      }
 
       // ---- the bar -----------------------------------------------------------------------------------------------
       /** The layers and themes to draw into: the plan map's layers (not the underlag), then every theme of the ÖP model. */
@@ -232,29 +240,123 @@
         const sel = /** @type {any} */ (h('dm-select', { 'aria-label': t('plan.edit.target'), inline: true, title: t('plan.edit.target'), 'data-plan-edit-target': '' }));
         sel.options = list; sel.value = st.target;
         sel.addEventListener('change', () => { st.target = sel.value; fillBar(); });
-        const fam = familyOf(st.target);
-        const busy = !!(st.drawing || st.shape || st.filling);
-        const draw = (family) => basic.button({ label: t('plan.edit.draw.' + family), icon: ICONS[family], size: 'sm', title: t('plan.edit.draw.' + family + '.hint'), disabled: (fam && fam !== family) || busy ? true : null, 'data-plan-draw': family, onClick: guard(() => startDraw(family)) });
         const drawing = st.drawing ? [
           basic.button({ label: t('plan.edit.draw.finish'), icon: 'check', size: 'sm', title: t('plan.edit.draw.finish.hint'), 'data-plan-draw-finish': '', onClick: () => finishDraw() }),
           basic.button({ label: t('common.cancel'), icon: 'x', size: 'sm', variant: 'ghost', title: t('plan.edit.draw.cancel.hint'), 'data-plan-draw-cancel': '', onClick: () => stopDrawing() }),
         ] : [];
-        const id = ds().id;
-        const can = recipes.canUndo(id);
-        const undoBtn = basic.button({ label: t('common.undo'), icon: 'history', size: 'sm', disabled: can && !busy ? null : true, title: can ? t('bearbeta.undo.title', { label: recipes.undoLabel(id) }) : t('bearbeta.undo.none'), 'data-plan-edit-undo': '', onClick: guard(undo) });
-        const others = api.snapSources ? api.snapSources() || [] : [];
-        const snapBtn = basic.button({ label: t('plan.edit.snap.others'), icon: 'layers', size: 'sm', variant: 'ghost', pressed: String(st.snapOthers), disabled: others.length && !busy ? null : true,
-          title: t(others.length ? 'plan.edit.snap.others.hint' : 'plan.edit.snap.others.none'), 'data-plan-snap-others': '', onClick: () => { st.snapOthers = !st.snapOthers; fillBar(); } });
+        // A shape being edited is kept or let go here (its tool pressed again keeps it too).
+        const shapeBtns = st.shape ? [
+          basic.button({ label: t('plan.edit.shape.save'), icon: 'check', size: 'sm', title: t('plan.edit.shape.save.hint'), 'data-plan-shape-save': '', onClick: guard(saveShape) }),
+          basic.button({ label: t('common.cancel'), icon: 'x', size: 'sm', variant: 'ghost', 'data-plan-shape-cancel': '', onClick: () => { dropShape(); api.changed(); } }),
+        ] : [];
         measureEl = st.drawing && st.drawing !== 'point' ? h('p', { class: 'dm-small', 'data-plan-measure': '', text: st.measure || t('plan.edit.measure.none') }) : null;
         const exactBtn = st.drawing ? basic.button({ label: t('plan.edit.exact'), icon: 'ruler', size: 'sm', variant: 'ghost', pressed: String(st.exact), title: t('plan.edit.exact.hint'), 'data-plan-exact': '', onClick: () => { st.exact = !st.exact; fillBar(); } }) : null;
-        const hasBoundary = view().rows.some((r) => r.objekttyp === 'planomrade');
-        const fillBtn = isDp() && st.target === 'dp:anvandning' && !st.drawing ? basic.button({ label: t('plan.edit.fill'), icon: 'square-dashed', size: 'sm', pressed: String(st.filling), disabled: hasBoundary && !st.shape ? null : true,
-          title: t(hasBoundary ? 'plan.edit.fill.hint' : 'plan.edit.fill.err.boundary'), 'data-plan-fill': '', onClick: guard(async () => (st.filling ? stopFilling() : startFilling())) }) : null;
         replace(barEl,
-          h('div', { class: 'dm-toolbar' }, sel, ...provisionPicker(), draw('polygon'), draw('line'), draw('point'), fillBtn, ...drawing, exactBtn, snapBtn, undoBtn),
+          h('div', { class: 'dm-toolbar' }, sel, ...provisionPicker(), ...drawing, exactBtn, ...shapeBtns),
           st.drawing && st.exact ? exactRow() : null,
-          h('p', { class: 'dm-help dm-small', text: t(st.operation ? 'plan.edit.' + st.operation.kind + '.drawing' : st.filling ? 'plan.edit.fill.waiting' : st.drawing ? (isDp() ? 'plan.dp.drawing.hint' : 'plan.edit.drawing.hint') : st.shape ? 'plan.edit.shape.hint' : isDp() ? 'plan.dp.hint' : 'plan.edit.hint') }),
+          h('p', { class: 'dm-help dm-small', text: t(st.operation ? 'plan.edit.' + st.operation.kind + '.drawing' : st.filling ? 'plan.edit.fill.waiting' : st.drawing ? (isDp() ? 'plan.dp.drawing.hint' : 'plan.edit.drawing.hint') : st.shape ? 'plan.edit.shape.bar.hint' : isDp() ? 'plan.dp.hint' : 'plan.edit.hint') }),
           measureEl, structureLine());
+        if (api.syncBar) api.syncBar();
+      }
+
+      // ---- the edit tools under the map (B-129) ---------------------------------------------------------------------
+      /** The object chosen alone, for the tools that change one. */
+      const single = () => { const p = picked(); return p.length === 1 ? p[0] : null; };
+      const busy = () => !!(st.drawing || st.shape || st.filling);
+      /** Whether *Dela med linje* and *Hål* take an object: an area, not the plan boundary. @param {any} r */
+      const reshapable = (r) => !!r && isArea(r) && r.objekttyp !== 'planomrade';
+      /**
+       * The edit tools of the view bar under the map (ui/view-bar), while the plan is edited; none else. A tool pressed again
+       * stops what it does: a drawing is let go, a shape kept. @returns {Record<string, Function>}
+       */
+      function barActions() {
+        if (!st.editing || !available()) return {};
+        const drawTool = (family) => guard(async () => { if (st.drawing === family && !st.operation) stopDrawing(); else startDraw(family); });
+        const shapeTool = (mode) => guard(async () => {
+          if (st.shape && st.shape.mode === mode) { await saveShape(); return; }
+          const rows = mode === 'move' ? picked() : [single()].filter(Boolean);
+          if (rows.length) editShape(rows, mode);
+        });
+        const operation = (kind) => guard(async () => {
+          if (st.operation && st.operation.kind === kind) stopDrawing();
+          else if (reshapable(single())) await startOperation(kind, single());
+        });
+        const out = {
+          drawArea: drawTool('polygon'), drawLine: drawTool('line'), drawPoint: drawTool('point'),
+          editVertices: shapeTool('vertices'), moveShape: shapeTool('move'), split: operation('split'), hole: operation('cut'),
+          join: guard(join), remove: guard(removePicked),
+          snap: () => { st.snapOthers = !st.snapOthers; fillBar(); },
+          undo: guard(undo), redo: guard(redo),
+        };
+        // A gap is filled with a use: the bar's target becomes the use area.
+        if (isDp()) out.fill = guard(async () => { if (st.filling) stopFilling(); else { st.target = 'dp:anvandning'; await startFilling(); } });
+        return out;
+      }
+      /** The edit tools pressed (what goes on) and off (what cannot be done now), for the view bar. @returns {{pressed?: string[], off?: string[]}} */
+      function barState() {
+        if (!st.editing || !available()) return {};
+        const pressed = []; const off = [];
+        const b = busy(); const fam = familyOf(st.target); const p = picked(); const one = single(); const id = ds().id;
+        const tool = (name, on, can) => { if (on) pressed.push(name); else if (!can) off.push(name); };
+        for (const [name, family] of [['drawArea', 'polygon'], ['drawLine', 'line'], ['drawPoint', 'point']]) tool(name, st.drawing === family && !st.operation, !b && (!fam || fam === family));
+        tool('editVertices', !!st.shape && st.shape.mode === 'vertices', !b && !!(one && one.geometri));
+        tool('moveShape', !!st.shape && st.shape.mode === 'move', !b && p.length > 0 && p.every((r) => r.geometri));
+        tool('split', !!st.operation && st.operation.kind === 'split', !b && reshapable(one));
+        tool('hole', !!st.operation && st.operation.kind === 'cut', !b && reshapable(one));
+        tool('join', false, !b && p.filter(isArea).length > 1);
+        tool('fill', st.filling, !b && view().rows.some((r) => r.objekttyp === 'planomrade'));
+        tool('remove', false, !b && p.length > 0);
+        const others = api.snapSources ? api.snapSources() || [] : [];
+        if (st.snapOthers && others.length) pressed.push('snap');
+        if (b || !others.length) off.push('snap');
+        tool('undo', false, !b && recipes.canUndo(id));
+        tool('redo', false, !b && recipes.canRedo(id));
+        return { pressed, off };
+      }
+      /** The edit tools' tips and the attributes the plan's tests and pages know them by, for the view bar. */
+      function barAttrs() {
+        if (!st.editing || !available()) return {};
+        const id = ds().id;
+        const others = api.snapSources ? api.snapSources() || [] : [];
+        const hasBoundary = view().rows.some((r) => r.objekttyp === 'planomrade');
+        return {
+          drawArea: { 'data-plan-draw': 'polygon', title: t('plan.edit.draw.polygon.hint') },
+          drawLine: { 'data-plan-draw': 'line', title: t('plan.edit.draw.line.hint') },
+          drawPoint: { 'data-plan-draw': 'point', title: t('plan.edit.draw.point.hint') },
+          editVertices: { title: t('plan.edit.shape.edit.hint') },
+          moveShape: { title: t('plan.edit.move.hint') },
+          split: { title: t('plan.edit.split.hint') },
+          hole: { title: t('plan.edit.cut.hint') },
+          join: { title: t('plan.edit.join.hint') },
+          fill: { 'data-plan-fill': '', title: t(hasBoundary ? 'plan.edit.fill.hint' : 'plan.edit.fill.err.boundary') },
+          remove: { title: t('plan.edit.remove.hint') },
+          snap: { 'data-plan-snap-others': '', title: t(others.length ? 'plan.edit.snap.others.hint' : 'plan.edit.snap.others.none') },
+          undo: { 'data-plan-edit-undo': '', title: recipes.canUndo(id) ? t('bearbeta.undo.title', { label: recipes.undoLabel(id) }) : t('bearbeta.undo.none') },
+          redo: { 'data-plan-edit-redo': '', title: recipes.canRedo(id) ? t('plan.edit.redo.title', { label: recipes.redoLabel(id) }) : t('plan.edit.redo.none') },
+        };
+      }
+      /** Esc while a tool works: the drawing, the filling or the shape let go; false when none was at work. */
+      function escape() {
+        if (st.drawing) { stopDrawing(); return true; }
+        if (st.filling) { stopFilling(); return true; }
+        if (st.shape) { dropShape(); api.changed(); return true; }
+        return false;
+      }
+      /** *Ta bort*: the objects chosen, after asking, as one step of the plan's log (a use area with all its uses). */
+      async function removePicked() {
+        const rows = picked();
+        if (!rows.length) return;
+        const one = rows.length === 1 ? rows[0] : null;
+        let name = '';
+        if (one && isDp()) name = one.objekttyp === 'anvandning' ? pg.areaRows(view().rows, one).map(provisionLabel).join(', ') : one.objekttyp === 'planomrade' ? t('plan.type.planomrade') : provisionLabel(one);
+        else if (one) name = one.namn || one.innehallstyp || '';
+        const ask = one ? t('plan.edit.area.delete.confirm', { name: name || str(one.objektid) }) : t('plan.edit.areas.delete.confirm', { n: rows.length });
+        if (!(await ui.dialog.confirm(ask, { okLabel: t('common.delete'), danger: true }))) return;
+        dropShape();
+        await planEdit.deleteAreas(ds().id, rows.map((r) => str(r.objektid)).filter((x) => idOf(x)));
+        api.pick([]);
+        ui.toast.show(one ? t('plan.edit.area.deleted') : t('plan.edit.areas.deleted', { n: rows.length }), { kind: 'ok' });
+        api.changed();
       }
 
       /**
@@ -746,38 +848,32 @@
         await createProvision(kept(gap), []);
         ui.toast.show(t('plan.edit.fill.done'), { kind: 'ok' });
       }
-      /** *Dela med linje* and *Hål* for the area chosen. @param {any} row */
-      function reshapeButtons(row) {
-        if (!isArea(row) || row.objekttyp === 'planomrade') return [];
-        const off = st.drawing || st.shape || st.filling ? true : null;
-        return [basic.button({ label: t('plan.edit.split'), icon: 'scissors', size: 'sm', title: t('plan.edit.split.hint'), disabled: off, 'data-plan-split': '', onClick: guard(() => startOperation('split', row)) }),
-          basic.button({ label: t('plan.edit.cut'), icon: 'circle-dot', size: 'sm', title: t('plan.edit.cut.hint'), disabled: off, 'data-plan-cut': '', onClick: guard(() => startOperation('cut', row)) })];
-      }
 
       // ---- an area's shape ----------------------------------------------------------------------------------
       /**
        * Edit an area's shape on the map: its vertices with Modify over the whole plan, so that a vertex the area shares with its
        * neighbours moves in all of them (and a vertex put on a shared edge goes into both; Alt and a click removes one), with Snap;
-       * or the whole area moved with Translate. *Spara formen* keeps every area that changed as one step of the plan's log.
+       * or the objects chosen moved with Translate. *Spara formen* keeps every object that changed as one step of the plan's log.
+       * @param {any[]} rows the object whose vertices are edited, or those moved @param {'vertices'|'move'} mode
        */
-      function editShape(row, mode) {
+      function editShape(rows, mode) {
         if (!handle) throw new Error(t('plan.edit.err.library'));
-        stopDrawing();
-        st.shape = { objektid: idOf(row.objektid), mode, changed: new Set() };
+        stopDrawing(); stopFilling();
+        st.shape = { objektid: idOf(rows[0].objektid), objektids: rows.map((r) => idOf(r.objektid)), mode, changed: new Set() };
         setupShape();
         fillBar();
         api.inspector();
       }
       function setupShape() {
         removeShape();
-        const row = st.shape ? rowOf(st.shape.objektid) : null;
-        const feats = row && handle ? handle.featureByRow.get(row) || [] : [];
+        const rows = st.shape ? st.shape.objektids.map(rowOf).filter(Boolean) : [];
+        const feats = handle ? rows.flatMap((r) => handle.featureByRow.get(r) || []) : [];
         if (!handle || !feats.length) { st.shape = null; return; }
         const ol = handle.ol;
         const add = (x) => { handle.map.addInteraction(x); shaping.push(x); };
         if (st.shape.mode === 'move') {
           const tr = new ol.interaction.Translate({ features: new ol.Collection(feats) });
-          tr.on('translateend', () => { if (!st.shape) return; st.shape.changed.add(row); for (const f of nodeShape(feats.map((x) => x.getGeometry()), feats)) if (f.get('row')) st.shape.changed.add(f.get('row')); handle.syncAreas(); });
+          tr.on('translateend', () => { if (!st.shape) return; for (const r of rows) st.shape.changed.add(r); for (const f of nodeShape(feats.map((x) => x.getGeometry()), feats)) if (f.get('row')) st.shape.changed.add(f.get('row')); handle.syncAreas(); });
           add(tr);
         } else {
           const mod = new ol.interaction.Modify({ source: handle.areaSource, deleteCondition: (e) => ol.events.condition.altKeyOnly(e) && ol.events.condition.singleClick(e) });
@@ -793,7 +889,7 @@
           for (const snap of snapsFor()) add(snap);
         }
         handle.setInteractive(false);
-        handle.highlight([row]);
+        handle.highlight(rows);
         handle.el.setAttribute('data-plan-edit-shape', st.shape.mode);
       }
       function removeShape() {
@@ -807,8 +903,8 @@
       function rowGeometry(row) { return combine((handle.featureByRow.get(row) || []).map((f) => geometryOut(f.getGeometry()))); }
       async function saveShape() {
         if (!st.shape || !handle) return;
-        const own = rowOf(st.shape.objektid);
-        const rows = st.shape.changed.size ? Array.from(st.shape.changed) : own ? [own] : [];
+        const own = st.shape.objektids.map(rowOf).filter(Boolean);
+        const rows = st.shape.changed.size ? Array.from(st.shape.changed) : own;
         const steps = rows.map((r) => ({ op: 'plan_area_geometry', params: { objektid: str(r.objektid), geometri: JSON.stringify(rowGeometry(r)) } }));
         dropShape();
         if (steps.length === 1) await planEdit.setGeometry(ds().id, steps[0].params.objektid, JSON.parse(steps[0].params.geometri));
@@ -818,19 +914,16 @@
       }
 
       // ---- the inspector ----------------------------------------------------------------------------------------
-      /** The areas chosen, in edit mode: *Koppla till ställningstagande*; null outside edit mode or with none chosen. */
+      /** The areas chosen, in edit mode: *Koppla till ställningstagande*; null outside edit mode, with none chosen or in a detailed plan. */
       function selection() {
         const n = pickedIds().length;
-        if (!st.editing || !available() || !n) return null;
-        const areas = picked().filter(isArea).length;
-        const joinBtn = areas > 1 ? basic.button({ label: t('plan.edit.join'), icon: 'grid-2x2', size: 'sm', title: t('plan.edit.join.hint'), disabled: st.drawing || st.shape || st.filling ? true : null, 'data-plan-join': '', onClick: guard(join) }) : null;
-        if (isDp() && !joinBtn) return null;
+        if (!st.editing || !available() || !n || isDp()) return null;
         return h('div', { class: 'dm-row-wrap', 'data-plan-edit-selection': String(n) },
-          isDp() ? null : basic.button({ label: t('plan.edit.link'), icon: 'link', size: 'sm', title: t('plan.edit.link.hint'), 'data-plan-link': '', onClick: guard(linkDialog) }), joinBtn);
+          basic.button({ label: t('plan.edit.link'), icon: 'link', size: 'sm', title: t('plan.edit.link.hint'), 'data-plan-link': '', onClick: guard(linkDialog) }));
       }
       /**
-       * The chosen area's attributes to change, its shape and position, and *Ta bort området*; null outside edit mode (the view
-       * then shows its facts as before). @param {any} row
+       * The chosen area's attributes to change (its shape, place and removal are the tools under the map); null outside edit mode
+       * (the view then shows its facts as before). @param {any} row
        */
       function inspector(row) {
         if (!st.editing || !row || !available()) return null;
@@ -862,44 +955,12 @@
           ui.toast.show(t('plan.edit.area.saved'), { kind: 'ok' });
           api.changed();
         }) });
-        const mine = st.shape && st.shape.objektid === idOf(objektid);
-        const shapeButtons = mine
-          ? [basic.button({ label: t('plan.edit.shape.save'), icon: 'check', size: 'sm', 'data-plan-shape-save': '', onClick: guard(saveShape) }),
-            basic.button({ label: t('common.cancel'), icon: 'x', size: 'sm', variant: 'ghost', 'data-plan-shape-cancel': '', onClick: () => { dropShape(); api.changed(); } })]
-          : [basic.button({ label: t('plan.edit.shape.edit'), icon: 'pencil', size: 'sm', title: t('plan.edit.shape.edit.hint'), disabled: row.geometri && !st.drawing ? null : true, 'data-plan-shape-edit': 'vertices', onClick: guard(() => editShape(row, 'vertices')) }),
-            basic.button({ label: t('plan.edit.shape.move'), icon: 'arrow-right-left', size: 'sm', title: t('plan.edit.shape.move.hint'), disabled: row.geometri && !st.drawing ? null : true, 'data-plan-shape-edit': 'move', onClick: guard(() => editShape(row, 'move')) })];
-        const remove = basic.button({ label: t('plan.edit.area.delete'), icon: 'trash-2', size: 'sm', variant: 'danger', title: t('plan.edit.area.delete.hint'), 'data-plan-area-delete': '', onClick: guard(async () => {
-          if (!(await ui.dialog.confirm(t('plan.edit.area.delete.confirm', { name: row.namn || row.innehallstyp || objektid }), { okLabel: t('common.delete'), danger: true }))) return;
-          await planEdit.deleteArea(id, objektid);
-          if (st.shape && st.shape.objektid === idOf(objektid)) dropShape();
-          api.pick([]);
-          ui.toast.show(t('plan.edit.area.deleted'), { kind: 'ok' });
-          api.changed();
-        }) });
         return h('div', { class: 'dm-stack-sm', 'data-plan-area-edit': objektid }, kv, groupSel, typeSel,
           h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), other),
-          name, prec, h('div', { class: 'dm-row-wrap' }, save), h('div', { class: 'dm-row-wrap' }, ...shapeButtons, ...(mine ? [] : reshapeButtons(row)), remove));
+          name, prec, h('div', { class: 'dm-row-wrap' }, save), toolsHint());
       }
-      /** The shape buttons of the area chosen (*Redigera formen*, *Flytta*, or *Spara formen* and *Avbryt*) and *Ta bort området*. */
-      function shapeTools(row, label) {
-        const id = ds().id;
-        const objektid = str(row.objektid).trim();
-        const mine = st.shape && st.shape.objektid === idOf(objektid);
-        const shapeButtons = mine
-          ? [basic.button({ label: t('plan.edit.shape.save'), icon: 'check', size: 'sm', 'data-plan-shape-save': '', onClick: guard(saveShape) }),
-            basic.button({ label: t('common.cancel'), icon: 'x', size: 'sm', variant: 'ghost', 'data-plan-shape-cancel': '', onClick: () => { dropShape(); api.changed(); } })]
-          : [basic.button({ label: t('plan.edit.shape.edit'), icon: 'pencil', size: 'sm', title: t('plan.edit.shape.edit.hint'), disabled: row.geometri && !st.drawing ? null : true, 'data-plan-shape-edit': 'vertices', onClick: guard(() => editShape(row, 'vertices')) }),
-            basic.button({ label: t('plan.edit.shape.move'), icon: 'arrow-right-left', size: 'sm', title: t('plan.edit.shape.move.hint'), disabled: row.geometri && !st.drawing ? null : true, 'data-plan-shape-edit': 'move', onClick: guard(() => editShape(row, 'move')) })];
-        const remove = basic.button({ label: t('plan.edit.area.delete'), icon: 'trash-2', size: 'sm', variant: 'danger', title: t('plan.edit.area.delete.hint'), 'data-plan-area-delete': '', onClick: guard(async () => {
-          if (!(await ui.dialog.confirm(t('plan.edit.area.delete.confirm', { name: label || objektid }), { okLabel: t('common.delete'), danger: true }))) return;
-          await planEdit.deleteArea(id, objektid);
-          if (st.shape && st.shape.objektid === idOf(objektid)) dropShape();
-          api.pick([]);
-          ui.toast.show(t('plan.edit.area.deleted'), { kind: 'ok' });
-          api.changed();
-        }) });
-        return h('div', { class: 'dm-row-wrap' }, ...shapeButtons, ...(mine ? [] : reshapeButtons(row)), remove);
-      }
+      /** Where the shape is changed now: the tools under the map. */
+      const toolsHint = () => h('p', { class: 'dm-help dm-small', 'data-plan-tools-hint': '', text: t('plan.edit.tools.hint') });
       /**
        * A detailed plan's area in edit mode: under *Vald användning* (or *Vald bestämmelse*; F516 a) its provision (the catalogue's,
        * chosen as in the bar), the values of the provision's variables, its designation and motive (a provision outside the
@@ -918,13 +979,13 @@
           const other = typ === 'anvandning' ? 'egenskap' : 'anvandning';
           box.appendChild(h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('plan.kind.to.' + other), icon: 'repeat', size: 'sm', variant: 'ghost', title: t('plan.kind.to.hint'), 'data-plan-area-kind': other, onClick: guard(() => changeKind(row, other)) })));
         }
-        if (typ === 'planomrade' || !(typ in st.common)) { box.appendChild(shapeTools(row, row.formulering || t('plan.type.planomrade'))); return box; }
+        if (typ === 'planomrade' || !(typ in st.common)) { box.appendChild(toolsHint()); return box; }
         const fields = h('div', { class: 'dm-stack-sm', 'data-plan-area-chosen': objektid });
         // A use area: its uses, the one chosen to change, and *Lägg till användning* last (F516 a).
         if (typ === 'anvandning') box.appendChild(usesBlock(row, fields));
         else box.appendChild(fields);
         if (typ === 'egenskap') box.appendChild(appliesBlock(row));
-        box.appendChild(shapeTools(row, typ === 'anvandning' ? pg.areaRows(view().rows, row).map(provisionLabel).join(', ') : provisionLabel(row)));
+        box.appendChild(toolsHint());
         let facts = {};
         try { facts = row.egenskaper ? JSON.parse(row.egenskaper) : {}; } catch (_e) { facts = {}; }
         /** The fields for a provision: `entry` the catalogue's (null outside it); `values` its variables' values. */
@@ -1197,7 +1258,7 @@
       }
 
       function destroy() { stopDrawing(); removeShape(); handle = null; barEl = null; }
-      return { buttons, exports, bar, mapDrawn, selection, inspector, objectSectionTools, textHead, sectionTools, restack, putInOrder, changeKind, NO_GROUP: planEdit.NO_GROUP, destroy, begin, start, stop, state: st, get editing() { return st.editing && available(); } };
+      return { buttons, exports, bar, barActions, barState, barAttrs, escape, get busy() { return st.editing && busy(); }, mapDrawn, selection, inspector, objectSectionTools, textHead, sectionTools, restack, putInOrder, changeKind, NO_GROUP: planEdit.NO_GROUP, destroy, begin, start, stop, state: st, get editing() { return st.editing && available(); } };
     }
     return { create, ensureLibrary, combine };
   });

@@ -96,6 +96,36 @@
       const el = doc.getElementById(id + '-spec');
       return el ? JSON.parse(el.textContent || 'null') : null;
     }
-    return { drawnFor, contains, extentOf, pointer, drag, clickAt, hexOf, featuresOf, colorsOf, pick, shows, inView, publishedSpec };
+    /** The view bar under a plan map in edit mode, once it has the edit tools (B-129). @param {Element} root */
+    async function editBar(root) {
+      const t0 = performance.now();
+      for (;;) {
+        const bar = /** @type {any} */ (root.querySelector('dm-view-bar'));
+        if (bar && bar.actions && typeof bar.actions.remove === 'function') return bar;
+        if (performance.now() - t0 > 10000) throw new Error('timeout waiting for the edit tools under the map');
+        await wait(40);
+      }
+    }
+    /**
+     * Run an edit tool under the plan map, once it is on: its button, or where the window is narrow (the tools in the menu
+     * Redigera) what the menu runs. @param {Element} root @param {string} id @param {number} [ms]
+     */
+    async function tool(root, id, ms = 8000) {
+      const t0 = performance.now();
+      for (;;) {
+        const bar = await editBar(root);
+        if (!bar.status(id).off) {
+          bar.sync();
+          const b = bar.querySelector(`[data-view-tool="${id}"] button`);
+          if (b) b.click(); else bar.run(id);
+          return;
+        }
+        if (performance.now() - t0 > ms) throw new Error('the tool ' + id + ' stays off');
+        await wait(40);
+      }
+    }
+    /** Whether an edit tool under the plan map is pressed and whether it is off. @param {Element} root @param {string} id */
+    async function toolStatus(root, id) { return (await editBar(root)).status(id); }
+    return { drawnFor, contains, extentOf, pointer, drag, clickAt, hexOf, featuresOf, colorsOf, pick, shows, inView, publishedSpec, editBar, tool, toolStatus };
   });
 })();

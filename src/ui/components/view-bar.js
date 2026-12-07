@@ -12,17 +12,24 @@
  *   parent.appendChild(bar);   bar.sync();   // after the view's mode or choice changed
  *
  * `state()` gives {mode: 'select'|'box'|'' (the choice tool pressed), chosen: number (the deselect button is off at 0),
- * many: boolean (Markera flera pressed), rotation: radians}. Keys: the arrows pan, + and − zoom, F fits, R rotates (Shift+R the other way), V chooses, B chooses with a
+ * many: boolean (Markera flera pressed), rotation: radians, pressed: string[] and off: string[] (the edit tools pressed and
+ * turned off)}. Keys: the arrows pan, + and − zoom, F fits, R rotates (Shift+R the other way), V chooses, B chooses with a
  * rectangle, M turns Markera flera on and off, Escape clears the choice, < and > make the view's text smaller and larger (A− and A+, where the view has text).
+ *
+ * A view that edits gives the edit tools too (B-129): draw an area, a line or a point (O, L, P), edit the vertices (N), move,
+ * split, a hole, join, fill the gap, remove (Delete), the snapping (S), undo and redo (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z). They
+ * follow the choice tools, in groups of their own; where the window is narrow (under 1100 px) they gather in the menu
+ * *Redigera*, so that the navigation stays in view. `toolAttrs` gives a tool's button attributes of the view's own.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/view-bar', ['ui/base', 'ui/basic', 'ui/icons'], (base, basic, icons) => {
+  D.define('ui/view-bar', ['ui/base', 'ui/basic', 'ui/icons', 'ui/menu'], (base, basic, icons, menu) => {
     const { h, t, DmElement, define } = base;
     /**
      * The buttons in their order: action, icon (vendor/lucide), key (as shown and as matched), group.
-     * @type {Array<{id: string, icon?: string, text?: string, key: string, match: (e: KeyboardEvent) => boolean, group: string}>}
+     * `ctrl` tools answer Ctrl (or Cmd) and their key, the others only the key alone; a tool without a key has none.
+     * @type {Array<{id: string, icon?: string, text?: string, key: string, match: (e: KeyboardEvent) => boolean, group: string, ctrl?: boolean}>}
      */
     const TOOLS = [
       { id: 'panLeft', icon: 'chevron-left', key: '←', match: (e) => e.key === 'ArrowLeft', group: 'pan' },
@@ -42,7 +49,24 @@
       // The size of a view's text (a plan's designations): small buttons with a letter, since the icons have no such sign.
       { id: 'textSmaller', text: 'A−', key: '<', match: (e) => e.key === '<', group: 'text' },
       { id: 'textLarger', text: 'A+', key: '>', match: (e) => e.key === '>', group: 'text' },
+      // The edit tools (B-129), shown only while the view edits.
+      { id: 'drawArea', icon: 'square', key: 'O', match: (e) => e.key === 'o' || e.key === 'O', group: 'draw' },
+      { id: 'drawLine', icon: 'trending-up', key: 'L', match: (e) => e.key === 'l' || e.key === 'L', group: 'draw' },
+      { id: 'drawPoint', icon: 'map-pin', key: 'P', match: (e) => e.key === 'p' || e.key === 'P', group: 'draw' },
+      { id: 'editVertices', icon: 'pen-tool', key: 'N', match: (e) => e.key === 'n' || e.key === 'N', group: 'shape' },
+      { id: 'moveShape', icon: 'move', key: '', match: () => false, group: 'shape' },
+      { id: 'split', icon: 'scissors', key: '', match: () => false, group: 'shape' },
+      { id: 'hole', icon: 'circle-dot', key: '', match: () => false, group: 'shape' },
+      { id: 'join', icon: 'combine', key: '', match: () => false, group: 'shape' },
+      { id: 'fill', icon: 'paint-bucket', key: '', match: () => false, group: 'shape' },
+      { id: 'remove', icon: 'trash-2', key: 'Delete', match: (e) => e.key === 'Delete', group: 'shape' },
+      { id: 'snap', icon: 'magnet', key: 'S', match: (e) => e.key === 's' || e.key === 'S', group: 'snap' },
+      { id: 'undo', icon: 'undo-2', key: 'Ctrl+Z', match: (e) => !e.shiftKey && (e.key === 'z' || e.key === 'Z'), group: 'history', ctrl: true },
+      { id: 'redo', icon: 'redo-2', key: 'Ctrl+Y', match: (e) => e.key === 'y' || e.key === 'Y' || (e.shiftKey && (e.key === 'z' || e.key === 'Z')), group: 'history', ctrl: true },
     ];
+    /** The groups of the edit tools, gathered in the menu *Redigera* where the window is narrow. */
+    const EDIT_GROUPS = new Set(['draw', 'shape', 'snap', 'history']);
+    const NARROW = '(max-width: 1099px)';
     /** A key typed in a field is the field's. */
     const typing = (el) => !!(el && el.closest && el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], dm-input, dm-select, .CodeMirror'));
 
@@ -50,9 +74,18 @@
       connectedCallback() {
         if (!this.built) { this.built = true; this.setAttribute('role', 'toolbar'); this.addEventListener('keydown', (e) => this.onKey(e)); }
         if (!this.getAttribute('aria-label')) this.setAttribute('aria-label', t('viewbar.label'));
+        // The edit tools gather in a menu where the window is narrow, and spread out again where it is wide.
+        if (!this._media && typeof matchMedia === 'function') {
+          this._media = matchMedia(NARROW);
+          this._onMedia = () => { if (this._narrow !== this._media.matches) this.render(); };
+          this._media.addEventListener('change', this._onMedia);
+        }
         this.render();
       }
-      disconnectedCallback() { this.listen(null); }
+      disconnectedCallback() { this.listen(null); if (this._media) { this._media.removeEventListener('change', this._onMedia); this._media = null; } }
+      /** The view's own attributes for a tool's button ({id: {attr: value}}). @param {Record<string, Record<string, string>>} map */
+      set toolAttrs(map) { this._toolAttrs = map || {}; if (this.built) this.render(); }
+      get toolAttrs() { return this._toolAttrs || {}; }
       /** @param {Record<string, Function>} map the callbacks the view has */
       set actions(map) { this._actions = map || {}; if (this.built) this.render(); }
       get actions() { return this._actions || {}; }
@@ -68,17 +101,34 @@
       render() {
         const acts = this.actions;
         const tools = TOOLS.filter((x) => typeof acts[x.id] === 'function');
+        this._narrow = !!(this._media && this._media.matches);
+        const gathered = this._narrow ? tools.filter((x) => EDIT_GROUPS.has(x.group)) : [];
         const nodes = []; let group = '';
         this.buttons = new Map();
         for (const x of tools) {
+          if (gathered.includes(x)) continue;
           if (group && x.group !== group) nodes.push(h('span', { class: 'dm-view-bar-sep', 'aria-hidden': 'true' }));
           group = x.group;
           const label = t('viewbar.' + x.id);
+          // The view's own tip (its `title`) follows the tool's name and key.
+          const { title: tip, ...own } = this.toolAttrs[x.id] || {};
+          const title = (x.key ? `${label} (${x.key})` : label) + (tip ? ` – ${tip}` : '');
           const b = /** @type {any} */ (x.icon
-            ? basic.button({ label, icon: x.icon, 'icon-only': true, variant: 'ghost', size: 'sm', title: `${label} (${x.key})`, 'data-view-tool': x.id, onClick: () => this.run(x.id) })
-            : basic.button({ label: x.text || '', variant: 'ghost', size: 'sm', 'aria-label': label, title: `${label} (${x.key})`, 'data-view-tool': x.id, onClick: () => this.run(x.id) }));
+            ? basic.button(Object.assign({ label, icon: x.icon, 'icon-only': true, variant: 'ghost', size: 'sm', title, 'data-view-tool': x.id, onClick: () => this.run(x.id) }, own))
+            : basic.button(Object.assign({ label: x.text || '', variant: 'ghost', size: 'sm', 'aria-label': label, title, 'data-view-tool': x.id, onClick: () => this.run(x.id) }, own)));
           this.buttons.set(x.id, b);
           nodes.push(b);
+        }
+        // Narrow: the edit tools as the items of *Redigera*, each turned off as its button would be.
+        if (gathered.length) {
+          const more = /** @type {any} */ (h('dm-menu-button', { icon: 'pencil', label: t('viewbar.edit'), title: t('viewbar.edit.hint'), 'data-view-tool': 'editMenu' }));
+          more.items = () => {
+            const st = this._state ? this._state() || {} : {};
+            const off = new Set(st.off || []); const pressed = new Set(st.pressed || []);
+            return gathered.map((x) => ({ id: x.id, icon: x.icon, label: t('viewbar.' + x.id) + (pressed.has(x.id) ? ' ✓' : ''), hint: x.key || '', disabled: off.has(x.id), onSelect: () => this.run(x.id) }));
+          };
+          if (group) nodes.push(h('span', { class: 'dm-view-bar-sep', 'aria-hidden': 'true' }));
+          nodes.push(more);
         }
         base.replace(this, nodes);
         this.hidden = !tools.length;
@@ -88,6 +138,8 @@
       run(id) {
         const fn = this.actions[id];
         if (typeof fn !== 'function') return false;
+        const st = this._state ? this._state() || {} : {};
+        if ((st.off || []).includes(id)) return false;
         try {
           const r = fn();
           if (r && typeof r.then === 'function') r.then(() => this.sync(), (err) => D.log('view-bar', err)); else this.sync();
@@ -95,6 +147,11 @@
         return true;
       }
       /** The pressed choice tool and the clear button follow the view's state. */
+      /** Whether a tool is pressed and whether it is off, as the view says. @param {string} id @returns {{pressed: boolean, off: boolean}} */
+      status(id) {
+        const st = this._state ? this._state() || {} : {};
+        return { pressed: (st.pressed || []).includes(id), off: (st.off || []).includes(id) };
+      }
       sync() {
         if (!this.buttons) return;
         const st = this._state ? this._state() || {} : {};
@@ -103,13 +160,23 @@
         if (many) many.setAttribute('pressed', String(!!st.many));
         const clear = this.buttons.get('deselect');
         if (clear) clear.disabled = st.chosen === 0;
+        // The edit tools: pressed while they work, off where they cannot (the view says why in its tips).
+        const pressed = new Set(st.pressed || []); const off = new Set(st.off || []);
+        for (const x of TOOLS) {
+          if (!EDIT_GROUPS.has(x.group)) continue;
+          const b = this.buttons.get(x.id);
+          if (!b) continue;
+          b.setAttribute('pressed', String(pressed.has(x.id)));
+          b.disabled = off.has(x.id);
+        }
         this.setAttribute('data-mode', st.mode || '');
       }
       /** @param {KeyboardEvent} e */
       onKey(e) {
-        if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || typing(/** @type {any} */ (e.target))) return;
-        // The arrows pan in the bar too; Tab moves between its buttons.
-        const x = TOOLS.find((tool) => typeof this.actions[tool.id] === 'function' && tool.match(e));
+        if (e.defaultPrevented || e.altKey || typing(/** @type {any} */ (e.target))) return;
+        // The arrows pan in the bar too; Tab moves between its buttons. Ctrl (or Cmd) goes only to the tools that take it.
+        const ctrl = e.ctrlKey || e.metaKey;
+        const x = TOOLS.find((tool) => typeof this.actions[tool.id] === 'function' && !!tool.ctrl === ctrl && tool.match(e));
         if (!x) return;
         if (x.id === 'deselect' && this._state && (this._state() || {}).chosen === 0) return;
         e.preventDefault();
@@ -150,11 +217,12 @@
     }
     /**
      * A view bar for a view: `actions` its callbacks, `target` the element whose keys it answers, `state` its mode and choice.
-     * @param {{actions: Record<string, Function>, target?: HTMLElement|null, state?: () => any, label?: string}} o
+     * @param {{actions: Record<string, Function>, target?: HTMLElement|null, state?: () => any, label?: string, toolAttrs?: Record<string, Record<string, string>>}} o
      * @returns {any} the dm-view-bar element
      */
     function create(o) {
       const el = /** @type {any} */ (h('dm-view-bar', { 'aria-label': o.label || null }));
+      if (o.toolAttrs) el._toolAttrs = o.toolAttrs;
       el.actions = o.actions;
       if (o.state) el._state = o.state;
       if (o.target) el.target = o.target;

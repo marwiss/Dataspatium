@@ -726,6 +726,28 @@
       await datasets.flushSaves();
       return label;
     }
+    /** Do again the last change undone (B-129). @param {string} id @returns {Promise<string>} its label */
+    async function redo(id) {
+      const label = await D.require('data/recipes').redo(id);
+      await datasets.flushSaves();
+      return label;
+    }
+    /** Remove several areas at once, as one step of the plan's log (B-129). @param {string} id @param {string[]} objektids */
+    async function deleteAreas(id, objektids) {
+      if (objektids.length === 1) return deleteArea(id, objektids[0]);
+      const handle = await datasets.ensureOpen(id);
+      const ctx = ops.makeContext(handle.engine, handle.columns);
+      const dp = isDp(ctx);
+      // A detailed plan's use area goes with all its uses: one step for each area, not for each use on it.
+      const gone = new Set(); const steps = [];
+      for (const objektid of objektids) {
+        if (gone.has(pg.idKey(objektid))) continue;
+        const a = await areaOrFail(ctx, objektid);
+        for (const r of dp ? await areaRowsOf(ctx, a) : [a]) gone.add(pg.idKey(r.objektid));
+        steps.push({ op: 'plan_area_delete', params: dp ? { objektid: str(a.objektid), area: '1' } : { objektid: str(a.objektid) } });
+      }
+      return applyChanges(id, steps, { tool: 'plan-edit', at: new Date().toISOString() });
+    }
     /**
      * Change a section's heading, text or type. @param {string} id @param {{avsnitt: string, dokument?: string}} key
      * @param {{rubrik?: string, text?: string, typ?: string}} values
@@ -1132,7 +1154,7 @@
       SECTIONS, LINKS, BOOKMARK_NAME, STATEMENT, STATEMENT_UUID, DEFAULT_DOCUMENT, AREA_FIELDS, DP_FIELDS, EDITED,
       variablesOf, provisionFields, valuesIn, provisionRow, addProvision, addUse, removeUse, setLinks,
       validBookmark, bookmarkName, newId, cleanLine, cleanText, bodyOf, composeText, spansHeading, isStatement, checkGeometry, layerFamily, familyOf, tableFor,
-      editSection, addSection, deleteSection, link, unlink, addArea, editArea, setGeometry, deleteArea, undo, catalogue,
+      editSection, addSection, deleteSection, link, unlink, addArea, editArea, setGeometry, deleteArea, deleteAreas, undo, redo, catalogue,
       STEPS, areaRow, documentFor, tryChanges, applyChanges, partSteps, joinSteps, changeKind, KIND_SWAP, NO_GROUP,
     };
   });

@@ -296,12 +296,12 @@
       assert.equal(structure().getAttribute('data-plan-structure'), 'fail');
       assert.ok(structure().textContent.includes(t('kindcheck.plan.noboundary')), 'no boundary yet');
       assert.ok(!box.center.querySelector('[data-plan-text]'), 'no pane of ställningstaganden beside a detaljplan being edited');
-      assert.ok(bar.querySelector('[data-plan-draw="line"] button').disabled, 'a boundary is an area');
+      assert.ok((await olh.toolStatus(box.center, 'drawLine')).off && !(await olh.toolStatus(box.center, 'drawArea')).off, 'a boundary is an area');
       // A square drawn with clicks on the map (OpenLayers' Draw), the place in view first.
       const drawSquare = async (lat, lon, d) => {
         await fitView(view, [lon - d, lat - d], [lon + 2 * d, lat + 2 * d]);
         await new Promise((r) => setTimeout(r, 100));
-        click(box.center.querySelector('[data-plan-draw="polygon"]'));
+        await olh.tool(box.center, 'drawArea');
         await waitFor(() => { const el = box.center.querySelector('.dm-plan-view'); return el && el.getAttribute('data-plan-drawing') === 'polygon'; }, 3000, 'drawing');
         for (const [y, x] of [[lat, lon], [lat, lon + d], [lat + d, lon + d], [lat + d, lon]]) await olh.clickAt(view, [x, y]);
         await finishShape(box.center);
@@ -320,8 +320,9 @@
       assert.deepEqual(await rowsOf(meta.id, "select beteckning, formulering, katalogreferens from data where objekttyp = 'anvandning'"), [['B', 'Bostäder', B]]);
       // The inspector may draw again while the step settles, so the card is looked up afresh each time rather than held.
       const edit = await waitFor(() => { const card = box.right.querySelector('[data-plan-area-edit]'); return card && card.querySelector('[data-plan-area-provision]') && card.querySelector('[data-plan-area-motive]') ? card : null; }, 15000, 'the use in the inspector with its provision and motive');
-      assert.ok(edit.querySelector('[data-plan-area-delete]') && edit.querySelector('[data-plan-shape-edit="vertices"]'), 'its shape and Ta bort');
-      click(await waitFor(() => { const b = box.center.querySelector('[data-plan-edit-undo] button'); return b && !b.disabled ? b : null; }, 8000, 'Ångra'));
+      assert.ok(edit.querySelector('[data-plan-tools-hint]') && !edit.querySelector('[data-plan-area-delete]'), 'its shape and Ta bort under the map');
+      assert.ok(!(await olh.toolStatus(box.center, 'remove')).off && !(await olh.toolStatus(box.center, 'editVertices')).off && (await olh.toolStatus(box.center, 'join')).off, 'Ta bort and Redigera hörn on, Slå ihop off with one chosen');
+      await olh.tool(box.center, 'undo');
       await waitFor(async () => (await datasets.get(meta.id)).rowCount === 1, 10000, 'the use undone');
       // A use across the plan boundary is said at once, and Visa chooses it.
       await drawSquare(59.278, 15.208, 0.004);
@@ -345,7 +346,7 @@
         return rings.find((ring) => ring.some((p) => Math.hypot(p[0] - e, p[1] - n) < 1)) || [];
       };
       const shown = (ring) => JSON.stringify(ring.map((p) => p.map((v) => Math.round(v * 100) / 100)));
-      click(box.center.querySelector('[data-plan-draw="polygon"]'));
+      await olh.tool(box.center, 'drawArea');
       await waitFor(() => box.center.querySelector('.dm-plan-view[data-plan-drawing="polygon"]'), 3000, 'drawing');
       click(await waitFor(() => box.center.querySelector('[data-plan-exact]'), 3000, 'Exakt inmatning'));
       const field = (name) => /** @type {any} */ (box.center.querySelector(`[data-plan-exact-field="${name}"]`));
@@ -363,7 +364,7 @@
       const want = [[e0, n0], [e0 + 100, n0], [e0 + 100, n0 + 100], [e0, n0 + 100]];
       assert.ok(want.every((w) => exact.some((p) => Math.hypot(p[0] - w[0], p[1] - w[1]) < 0.01)) && exact.length === 5, 'the corners within a centimetre: ' + shown(exact));
       // A word for a number is refused in the field, and nothing is added.
-      click(box.center.querySelector('[data-plan-draw="polygon"]'));
+      await olh.tool(box.center, 'drawArea');
       await waitFor(() => field('n'), 3000, 'the fields again');
       field('n').value = 'norr';
       click(box.center.querySelector('[data-plan-exact-point]'));
@@ -373,7 +374,7 @@
       // Shift locks the direction to 15° steps from the last segment: a corner clicked 2° off a right angle lands on it.
       const drawWith = async (corners, shiftFrom) => {
         await fitView(view, corner(-100, -100), corner(300, 300));
-        click(box.center.querySelector('[data-plan-draw="polygon"]'));
+        await olh.tool(box.center, 'drawArea');
         await waitFor(() => box.center.querySelector('.dm-plan-view[data-plan-drawing="polygon"]'), 3000, 'drawing');
         for (let i = 0; i < corners.length; i++) await olh.clickAt(view, corners[i], i >= shiftFrom);
         await finishShape(box.center);
@@ -442,7 +443,7 @@
       await wait(100);
       // Dela med linje: the use chosen on the map, a line across it at N + 100 m.
       await olh.clickAt(view, at(75, 200));
-      click(await waitFor(() => box.right.querySelector('[data-plan-split]'), 5000, 'Dela med linje'));
+      await olh.tool(box.center, 'split');
       await waitFor(() => box.center.querySelector('.dm-plan-view[data-plan-drawing="line"]'), 5000, 'drawing the line');
       await olh.clickAt(view, at(-20, 100));
       await olh.clickAt(view, at(170, 100));
@@ -457,16 +458,15 @@
       const northFirst = list.find((u) => u.id === useId).rings[0].some((p) => p[1] > N + 150);
       // Slå ihop: the other part added with Shift, one use again, the first's.
       await olh.clickAt(view, northFirst ? at(75, 50) : at(75, 200), true);
-      const joinBtn = await waitFor(() => box.right.querySelector('[data-plan-join]'), 5000, 'Slå ihop');
       before = drawn();
-      click(joinBtn);
+      await olh.tool(box.center, 'join');
       await waitFor(async () => (await uses()).length === 1, 10000, 'one use');
       list = await uses();
       assert.equal(list[0].id, useId, 'the first part keeps it');
       assert.ok(list[0].type === 'Polygon' && near(areaOf(list[0]), 45000, 50), 'the whole again: ' + Math.round(areaOf(list[0])));
       // Hål: a square of 50 m drawn inside the use, which is chosen after the join, is taken out of it.
       await redrawn(before, 'the joined use chosen');
-      click(await waitFor(() => box.right.querySelector('[data-plan-cut]'), 5000, 'Hål'));
+      await olh.tool(box.center, 'hole');
       await waitFor(() => box.center.querySelector('.dm-plan-view[data-plan-drawing="polygon"]'), 5000, 'drawing the hole');
       for (const [e, n] of [[50, 150], [100, 150], [100, 200], [50, 200]]) await olh.clickAt(view, at(e, n));
       before = drawn();
@@ -475,7 +475,7 @@
       assert.ok(near(areaOf((await uses())[0]), 45000 - 2500, 100), 'the hole taken out: ' + Math.round(areaOf((await uses())[0])));
       // Fyll en lucka: a click in the east half, with no use, makes it a use with the same border as its neighbour.
       await redrawn(before, 'the use with its hole chosen');
-      click(await waitFor(() => { const b = box.center.querySelector('[data-plan-fill]'); const inner = b && b.querySelector('button'); return b && !(inner || b).disabled ? b : null; }, 5000, 'Fyll en lucka'));
+      await olh.tool(box.center, 'fill');
       await waitFor(() => box.center.querySelector('.dm-plan-view[data-plan-filling]'), 3000, 'waiting for the click');
       await olh.clickAt(view, at(225, 150));
       await waitFor(async () => (await uses()).length === 2, 10000, 'the gap filled');
