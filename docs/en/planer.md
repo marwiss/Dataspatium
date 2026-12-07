@@ -846,12 +846,16 @@ text field.
 | Tool | Key | Does |
 |---|---|---|
 | *Draw an area*, *Draw a line*, *Draw a point* | O, L, P | Draws a new object in the layer or theme chosen above the map. |
+| *Shape from layer* | | The next click in a shape of a dataset shown over the plan, for example a property in the property map or an area of an older plan, makes the shape a new object in the layer chosen. Where several shapes lie, the smallest is taken. A property becomes the plan area with one click this way. |
 | *Edit the vertices* | N | Lets you drag the corners of the object chosen. A corner it shares with its neighbours moves in all of them, and a corner put on a shared boundary goes into both. Alt and a click removes a corner. |
 | *Move* | | Drags the objects chosen, one or several, to a new place. |
 | *Reshape boundary* | | Draw a line from the edge of the area chosen, out or in, and back to the edge. The line takes the place of the edge between. The neighbours on the same level follow: what the area takes from a neighbour is taken out of it, and what the area lets go goes to the neighbour when only one neighbour borders it. It is all one step. |
 | *Move boundary line* | | Click an edge of the area chosen and write how many metres to move it, positive outwards and negative inwards. The edge moves square to itself in the plan's coordinate system, its ends slide along the edges before and after, and every neighbour's corner on the edge follows, so that a street is widened two metres in one go. |
+| *Strip along edge* | | In a detailed plan: click an edge of the area chosen, and a property strip is put along the edge inside the area, for example prickmark four metres from the street. The width and the provision are chosen above the map while the tool is pressed, and the tool stays for the next edge. The strip's corners go into the area and the neighbours. |
+| *Place the designation* | | In a detailed plan: the next click inside the area chosen becomes the place of its designation, kept with the area (in `egenskaper`, as `beteckningLage`). *Automatic placement* above the map lets the place go again. |
 | *Split along a line* | | Draw a line across the area chosen. It is split along the line, which is extended straight out from its ends, and each part gets the area's attributes and links; the first part keeps the area's objektidentitet, the others get new ones. |
 | *Hole* | | Draw a shape that is taken out of the area chosen, for example a hole in its middle or a corner of it. |
+| *Remove holes* | | Removes every hole of the area chosen. |
 | *Join* | | Makes two or more areas chosen one. It gets the attributes of the area chosen first and the links of them all, and the areas must share a boundary. |
 | *Fill the gap* | | In a detailed plan: the next click in a part of the plan area with no use makes that part a use area. |
 | *Remove* | Delete | Removes the objects chosen and their links, after a question. |
@@ -868,6 +872,12 @@ against its neighbours and the plan boundary when it is drawn: draw it roughly o
 boundary exactly, with no gap or overlap. Should it fall apart, the largest part is kept. Property provision areas, property
 units and themes that may lie over others are not cut. A split, a hole and a reshape put their new corners into the neighbours
 sharing the boundary.
+
+The inspector has under *Corners* the corners of the object chosen as N and E in the plan's coordinate system. Write new values
+and choose *Save the corners*; a corner shared with a neighbour moves in both, and all the corners changed are one step. A shape
+with more than 200 corners is changed with *Edit the vertices*. With several objects of one kind chosen, uses or property areas in
+a detailed plan or areas of one theme in a comprehensive plan, *Give all* under *The same provision on … objects* in the inspector
+gives them all the provision or content type chosen, in one step.
 
 In a detailed plan the map shows, while the plan is edited, the gaps, parts of the plan area with no use, with a dashed edge, and
 the overlaps between use areas filled, both in the error colour. They are the gaps and overlaps the line above the map counts.

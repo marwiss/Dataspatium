@@ -42,6 +42,8 @@
     const LOCK_STEP = Math.PI / 12;
     /** A number as written in a field: with a decimal comma or point and spaces between the thousands. @param {any} v */
     const numberOf = (v) => { const s = String(v === null || v === undefined ? '' : v).replace(/[\s\u00a0\u202f]/g, '').replace(',', '.'); return s && /^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(s) ? Number(s) : NaN; };
+    /** The most corners the inspector's corner table lists (B-129). */
+    const CORNER_MAX = 200;
     /** The snapping tolerance in pixels to start with, and those to choose among (B-129). */
     const SNAP_PX = 10;
     const SNAP_CHOICES = [5, 10, 15, 25];
@@ -194,7 +196,7 @@
      */
     function create(ctx, api) {
       const { ui, shell } = ctx;
-      const st = { addingUse: false, addingFor: '', editing: false, target: '', drawing: '', shape: /** @type {any} */ (null), pending: '', snapOthers: true, trace: false, tolerance: SNAP_PX, edgePick: false, edgeKey: /** @type {any} */ (null), measure: '', exact: false, operation: /** @type {{kind: string, objektid: string}|null} */ (null), filling: false, fillKey: /** @type {any} */ (null), exactValues: /** @type {Record<string, string>} */ ({}), catalogue: /** @type {Map<string, string[]>|null} */ (null), catalogueFor: '',
+      const st = { addingUse: false, addingFor: '', editing: false, target: '', drawing: '', shape: /** @type {any} */ (null), pending: '', snapOthers: true, trace: false, tolerance: SNAP_PX, edgePick: '', edgeKey: /** @type {any} */ (null), stripWidth: '4', measure: '', exact: false, operation: /** @type {{kind: string, objektid: string}|null} */ (null), filling: false, fillKey: /** @type {any} */ (null), exactValues: /** @type {Record<string, string>} */ ({}), catalogue: /** @type {Map<string, string[]>|null} */ (null), catalogueFor: '',
         /** A detailed plan's provisions to draw with: the common ones per type, those found in the catalogue, the one chosen per type. */
         common: /** @type {Record<string, any[]>} */ ({ anvandning: [], egenskap: [] }), found: /** @type {Record<string, any[]>} */ ({ anvandning: [], egenskap: [] }), provision: /** @type {Record<string, string>} */ ({}) };
       /** The plan map's handle (viz/ol-plan), the drawing going on, the interactions of a shape edited, and the bar. */
@@ -243,7 +245,7 @@
       }
       async function start() { await begin(); api.changed(); }
       async function stop() {
-        stopDrawing(); dropShape(); stopEdgePick();
+        stopDrawing(); dropShape(); stopPick();
         st.editing = false; st.shape = null;
         api.changed();
       }
@@ -334,13 +336,35 @@
         measureEl = st.drawing && st.drawing !== 'point' ? h('p', { class: 'dm-small', 'data-plan-measure': '', text: st.measure || t('plan.edit.measure.none') }) : null;
         const exactBtn = st.drawing ? basic.button({ label: t('plan.edit.exact'), icon: 'ruler', size: 'sm', variant: 'ghost', pressed: String(st.exact), title: t('plan.edit.exact.hint'), 'data-plan-exact': '', onClick: () => { st.exact = !st.exact; fillBar(); } }) : null;
         replace(barEl,
-          h('div', { class: 'dm-toolbar' }, sel, ...provisionPicker(), ...drawing, exactBtn, ...shapeBtns, toleranceMore()),
+          h('div', { class: 'dm-toolbar' }, sel, ...(st.edgePick === 'strip' ? [] : provisionPicker()), ...drawing, exactBtn, ...shapeBtns, ...pickRow(), toleranceMore()),
           st.drawing && st.exact ? exactRow() : null,
-          h('p', { class: 'dm-help dm-small', text: t(st.operation ? 'plan.edit.' + st.operation.kind + '.drawing' : st.filling ? 'plan.edit.fill.waiting' : st.edgePick ? 'plan.edit.edge.waiting' : st.drawing ? (isDp() ? 'plan.dp.drawing.hint' : 'plan.edit.drawing.hint') : st.shape ? 'plan.edit.shape.bar.hint' : isDp() ? 'plan.dp.hint' : 'plan.edit.hint') }),
+          h('p', { class: 'dm-help dm-small', text: t(st.operation ? 'plan.edit.' + st.operation.kind + '.drawing' : st.filling ? 'plan.edit.fill.waiting' : st.edgePick ? 'plan.edit.pick.' + st.edgePick + '.waiting' : st.drawing ? (isDp() ? 'plan.dp.drawing.hint' : 'plan.edit.drawing.hint') : st.shape ? 'plan.edit.shape.bar.hint' : isDp() ? 'plan.dp.hint' : 'plan.edit.hint') }),
           measureEl, structureLine());
         if (api.syncBar) api.syncBar();
       }
 
+      /**
+       * While *Remsa längs gräns* waits for an edge: the strip's width and its property provision (prickmark first); while
+       * *Beteckningens placering* waits: *Automatisk placering* (B-129).
+       */
+      function pickRow() {
+        if (st.edgePick === 'strip') {
+          const width = /** @type {any} */ (h('dm-input', { label: t('plan.edit.strip.width'), inline: true, inputmode: 'decimal', title: t('plan.edit.strip.width.hint'), 'data-plan-strip-width': '' }));
+          width.value = st.stripWidth;
+          width.addEventListener('input', () => { st.stripWidth = width.value; });
+          const options = provisionOptions('egenskap', null);
+          if (!st.provision.egenskap && options.length) st.provision.egenskap = options[0].value;
+          const kind = /** @type {any} */ (h('dm-select', { label: t('plan.edit.strip.provision'), inline: true, 'data-plan-strip-provision': '' }));
+          kind.options = options; kind.value = st.provision.egenskap || '';
+          kind.addEventListener('change', () => { st.provision.egenskap = kind.value; });
+          return [width, kind];
+        }
+        const one = single();
+        if (st.edgePick === 'label' && one && labelPlaceOf(one)) {
+          return [basic.button({ label: t('plan.edit.label.auto'), icon: 'rotate-ccw', size: 'sm', variant: 'ghost', title: t('plan.edit.label.auto.hint'), 'data-plan-label-auto': '', onClick: guard(async () => { stopPick(); await placeLabel(one, null); }) })];
+        }
+        return [];
+      }
       /** *Fäst inom* under Fler alternativ: how close in pixels a corner snaps (B-129). */
       function toleranceMore() {
         const sel = /** @type {any} */ (h('dm-select', { label: t('plan.edit.tolerance'), inline: true, title: t('plan.edit.tolerance.hint'), 'data-plan-tolerance': '' }));
@@ -368,6 +392,7 @@
           const rows = mode === 'move' ? picked() : [single()].filter(Boolean);
           if (rows.length) editShape(rows, mode);
         });
+        const pickTool = (kind, can) => guard(async () => { if (st.edgePick === kind) stopPick(); else if (can()) startPick(kind); });
         const operation = (kind) => guard(async () => {
           if (st.operation && st.operation.kind === kind) stopDrawing();
           else if (reshapable(single())) await startOperation(kind, single());
@@ -376,7 +401,9 @@
           drawArea: drawTool('polygon'), drawLine: drawTool('line'), drawPoint: drawTool('point'),
           editVertices: shapeTool('vertices'), moveShape: shapeTool('move'),
           reshape: guard(async () => { if (st.operation && st.operation.kind === 'reshape') stopDrawing(); else if (isArea(single() || {})) await startOperation('reshape', single()); }),
-          moveEdge: guard(async () => { if (st.edgePick) stopEdgePick(); else if (isArea(single() || {})) startEdgePick(); }),
+          moveEdge: pickTool('move', () => isArea(single() || {})),
+          fromLayer: pickTool('layer', () => layerSources().length > 0),
+          removeHoles: guard(async () => { const one = single(); if (holesIn(one)) await removeHoles(one); }),
           split: operation('split'), hole: operation('cut'),
           join: guard(join), remove: guard(removePicked),
           snap: () => { st.snapOthers = !st.snapOthers; fillBar(); },
@@ -384,6 +411,7 @@
           undo: guard(undo), redo: guard(redo),
         };
         // A gap is filled with a use: the bar's target becomes the use area.
+        if (isDp()) Object.assign(out, { strip: pickTool('strip', () => isArea(single() || {})), placeLabel: pickTool('label', () => labelled(single())) });
         if (isDp()) out.fill = guard(async () => { if (st.filling) stopFilling(); else { st.target = 'dp:anvandning'; await startFilling(); } });
         return out;
       }
@@ -397,7 +425,11 @@
         tool('editVertices', !!st.shape && st.shape.mode === 'vertices', !b && !!(one && one.geometri));
         tool('moveShape', !!st.shape && st.shape.mode === 'move', !b && p.length > 0 && p.every((r) => r.geometri));
         tool('reshape', !!st.operation && st.operation.kind === 'reshape', !b && !!one && isArea(one));
-        tool('moveEdge', st.edgePick, !b && !!one && isArea(one));
+        tool('moveEdge', st.edgePick === 'move', !b && !!one && isArea(one));
+        tool('strip', st.edgePick === 'strip', !b && isDp() && !!one && isArea(one));
+        tool('placeLabel', st.edgePick === 'label', !b && labelled(one));
+        tool('fromLayer', st.edgePick === 'layer', !b && layerSources().length > 0 && (!fam || fam === 'polygon'));
+        tool('removeHoles', false, !b && holesIn(one));
         tool('split', !!st.operation && st.operation.kind === 'split', !b && reshapable(one));
         tool('hole', !!st.operation && st.operation.kind === 'cut', !b && reshapable(one));
         tool('join', false, !b && p.filter(isArea).length > 1);
@@ -425,6 +457,10 @@
           moveShape: { title: t('plan.edit.move.hint') },
           reshape: { title: t('plan.edit.reshape.hint') },
           moveEdge: { title: t('plan.edit.edge.hint') },
+          strip: { title: t('plan.edit.strip.hint') },
+          placeLabel: { title: t('plan.edit.label.hint') },
+          fromLayer: { title: t(layerSources().length ? 'plan.edit.layer.hint' : 'plan.edit.layer.none') },
+          removeHoles: { title: t('plan.edit.holes.hint') },
           split: { title: t('plan.edit.split.hint') },
           hole: { title: t('plan.edit.cut.hint') },
           join: { title: t('plan.edit.join.hint') },
@@ -440,7 +476,7 @@
       function escape() {
         if (st.drawing) { stopDrawing(); return true; }
         if (st.filling) { stopFilling(); return true; }
-        if (st.edgePick) { stopEdgePick(); return true; }
+        if (st.edgePick) { stopPick(); return true; }
         if (st.shape) { dropShape(); api.changed(); return true; }
         return false;
       }
@@ -637,6 +673,7 @@
         // A new area is the one chosen (the view draws it as chosen and lists it in the inspector).
         if (st.pending) { const row = rowOf(st.pending); st.pending = ''; if (row) { s.picked = [row]; s.selected = row; handle.highlight([row]); } }
         if (st.shape) setupShape();
+        armPick();
         showCoverage().catch((err) => D.log('plan-edit', err));
       }
       /**
@@ -1063,21 +1100,43 @@
         ui.toast.show(t('plan.edit.reshape.done', { n: changed.size }), { kind: 'ok' });
         api.changed();
       }
-      /** *Flytta gränslinje*: the next click on the map, on an edge of the area chosen, asks how far and moves it (B-129). */
-      function startEdgePick() {
+      /**
+       * A tool that waits for a click on the map (B-129): *Flytta gränslinje* ('move') and *Remsa längs gräns* ('strip') on an edge
+       * of the area chosen, *Beteckningens placering* ('label') in it and *Form från lager* ('layer') in a shape of a dataset over
+       * the plan. A strip leaves the tool pressed for the next edge; the others let it go. @param {string} kind
+       */
+      function startPick(kind) {
         if (!handle) throw new Error(t('plan.edit.err.library'));
-        stopDrawing(); dropShape(); stopFilling();
-        st.edgePick = true;
-        handle.setInteractive(false);
-        handle.el.setAttribute('data-plan-edge-pick', '');
-        st.edgeKey = handle.map.once('singleclick', (e) => { const row = single(); stopEdgePick(); if (row) moveEdgeAt(row, e.coordinate).catch(failed); });
+        stopDrawing(); dropShape(); stopFilling(); stopPick();
+        st.edgePick = kind;
+        armPick();
         fillBar();
       }
-      function stopEdgePick() {
+      /** The pick on the map drawn now (again after each change, as the map is drawn anew). */
+      function armPick() {
+        if (!handle || !st.edgePick) return;
+        const kind = st.edgePick;
+        handle.setInteractive(false);
+        handle.el.setAttribute('data-plan-pick', kind);
+        handle.el.toggleAttribute('data-plan-edge-pick', kind === 'move' || kind === 'strip');
+        // On the click itself, not a quarter second later (singleclick), when the view may have changed under it.
+        st.edgeKey = handle.map.on('click', (e) => {
+          const at = e.coordinate.slice();
+          // A double click is two clicks: the second must not lay a second strip on the same edge.
+          const now = Date.now(); if (now - (st.pickClickAt || 0) < 500) return; st.pickClickAt = now;
+          const row = single();
+          if (kind === 'strip') { if (row) stripAt(row, at).catch(failed); return; }
+          stopPick();
+          if (kind === 'move' && row) moveEdgeAt(row, at).catch(failed);
+          else if (kind === 'label' && row) placeLabelAt(row, at).catch(failed);
+          else if (kind === 'layer') shapeFromLayer(at).catch(failed);
+        });
+      }
+      function stopPick() {
         if (!st.edgePick) return;
-        if (handle && st.edgeKey) handle.ol.Observable.unByKey(st.edgeKey);
-        st.edgePick = false; st.edgeKey = null;
-        if (handle) { handle.el.removeAttribute('data-plan-edge-pick'); if (!st.drawing && !st.shape && !st.filling) handle.setInteractive(true); }
+        if (st.edgeKey) handle && handle.ol.Observable.unByKey(st.edgeKey);
+        st.edgePick = ''; st.edgeKey = null;
+        if (handle) { handle.el.removeAttribute('data-plan-edge-pick'); handle.el.removeAttribute('data-plan-pick'); if (!st.drawing && !st.shape && !st.filling) handle.setInteractive(true); }
         fillBar();
       }
       /** How far to move an edge, in metres (outwards from the area positive), or null. */
@@ -1093,25 +1152,25 @@
         });
         return typeof v === 'number' ? v : null;
       }
-      /**
-       * The edge of an area nearest a point moved a distance square to it, measured in the plan's grid; its ends slide along the
-       * edges before and after, and every vertex of the plan on the edge (the neighbours', the property areas') moves with it.
-       * One step of the plan's log. @param {any} row @param {number[]} at the map's coordinates
-       */
-      async function moveEdgeAt(row, at) {
-        const feats = handle.featureByRow.get(row) || [];
+      /** The edge of an area's features nearest a point, within twice the snapping tolerance: its ring and place on it. */
+      function edgeNear(row, at) {
         const tol = 2 * st.tolerance * handle.map.getView().getResolution();
         let best = null;
-        for (const f of feats) {
+        for (const f of handle.featureByRow.get(row) || []) {
           const g = f.getGeometry(); const tp = g.getType();
           const rings = tp === 'Polygon' ? g.getCoordinates() : tp === 'MultiPolygon' ? g.getCoordinates().flat() : [];
           for (const ring of rings) { const hit = nearestOnRing(ring, at); if (hit.d <= tol && (!best || hit.d < best.hit.d)) best = { ring, hit }; }
         }
         if (!best) throw new Error(t('plan.edit.edge.err.none'));
-        const d = await askDistance();
-        if (d === null || !handle) return;
+        return best;
+      }
+      /**
+       * An edge of an area moved `d` metres square to itself in the plan's grid, outwards from the area when positive: its ends P
+       * and Q and where they go, slid along the edges before and after (the moved edge meeting the lines through them).
+       * @returns {Promise<{P: number[], Q: number[], nP: number[], nQ: number[]}>} in the map's coordinates
+       */
+      async function offsetEdge(row, ring, hit, d) {
         const turf = await ensureTurf();
-        const { ring, hit } = best;
         const n = ring.length - 1;
         const P = ring[hit.i]; const Q = ring[(hit.i + 1) % n];
         const before = ring[(hit.i - 1 + n) % n]; const after = ring[(hit.i + 2) % n];
@@ -1123,8 +1182,7 @@
         // Outwards: the side of the edge away from the area.
         const mid = gridToMap([(gP[0] + gQ[0]) / 2 + nrm[0] * 0.01, (gP[1] + gQ[1]) / 2 + nrm[1] * 0.01], code);
         if (turf.booleanPointInPolygon(turf.point(mid), turf.feature(shapeOf(row)))) nrm = [-nrm[0], -nrm[1]];
-        const off = [nrm[0] * d, nrm[1] * d];
-        const p2 = [gP[0] + off[0], gP[1] + off[1]]; const q2 = [gQ[0] + off[0], gQ[1] + off[1]];
+        const p2 = [gP[0] + nrm[0] * d, gP[1] + nrm[1] * d]; const q2 = [gQ[0] + nrm[0] * d, gQ[1] + nrm[1] * d];
         // Where the moved edge meets the line through an end and its other neighbour, the end slid along it.
         const meet = (a, b, fallback) => {
           const r = [q2[0] - p2[0], q2[1] - p2[1]]; const s = [b[0] - a[0], b[1] - a[1]];
@@ -1134,7 +1192,18 @@
           const x = [p2[0] + u * r[0], p2[1] + u * r[1]];
           return Math.hypot(x[0] - fallback[0], x[1] - fallback[1]) > 10 * (Math.abs(d) + len) ? fallback : x;
         };
-        const nP = gridToMap(meet(gB, gP, p2), code); const nQ = gridToMap(meet(gQ, gA, q2), code);
+        return { P, Q, nP: gridToMap(meet(gB, gP, p2), code), nQ: gridToMap(meet(gQ, gA, q2), code) };
+      }
+      /**
+       * The edge of an area nearest a point moved a distance square to it, measured in the plan's grid; its ends slide along the
+       * edges before and after, and every vertex of the plan on the edge (the neighbours', the property areas') moves with it.
+       * One step of the plan's log. @param {any} row @param {number[]} at the map's coordinates
+       */
+      async function moveEdgeAt(row, at) {
+        const { ring, hit } = edgeNear(row, at);
+        const d = await askDistance();
+        if (d === null || !handle) return;
+        const { P, Q, nP, nQ } = await offsetEdge(row, ring, hit, d);
         // Every vertex of the plan on the old edge to its place on the new one.
         const eps = 1e-3;
         const dx = Q[0] - P[0]; const dy = Q[1] - P[1]; const l2 = dx * dx + dy * dy;
@@ -1156,6 +1225,102 @@
         await planEdit.applyChanges(ds().id, geometrySteps(changed), provenance());
         st.pending = str(row.objektid);
         ui.toast.show(t('plan.edit.edge.done', { n: new Set(changed.map((f) => f.get('row'))).size }), { kind: 'ok' });
+        api.changed();
+      }
+      /**
+       * *Remsa längs gräns* (B-129): a property area along the edge of the area chosen nearest a click, the bar's width into the
+       * area, with the bar's property provision (prickmark four metres from the street); its corners on the area's edges go into the
+       * area and its neighbours. One step; the area stays chosen for the next edge. @param {any} row @param {number[]} at
+       */
+      async function stripAt(row, at) {
+        const width = numberOf(st.stripWidth);
+        if (!Number.isFinite(width) || width <= 0) throw new Error(t('plan.edit.strip.err.width'));
+        const entry = entryOf('egenskap', st.provision.egenskap);
+        if (!entry) throw new Error(t('plan.edit.strip.err.provision'));
+        const { ring, hit } = edgeNear(row, at);
+        const { P, Q, nP, nQ } = await offsetEdge(row, ring, hit, -width);
+        const turf = await ensureTurf();
+        const band = { type: 'Polygon', coordinates: [[P, Q, nQ, nP, P]] };
+        const kept = turf.intersect(turf.featureCollection([turf.feature(band), turf.feature(shapeOf(row))]));
+        const parts = kept ? polygonsIn(kept.geometry) : [];
+        if (!parts.length) throw new Error(t('plan.edit.strip.err.none'));
+        const geom = planar().readGeometry(parts.reduce((m, x) => (polygonArea(x) > polygonArea(m) ? x : m)));
+        const neighbours = nodeShape([geom], []);
+        const made = await planEdit.provisionRow(ds().id, { objekttyp: 'egenskap', geometry: geometryOut(geom), entry });
+        await addWith(made, geometrySteps(neighbours));
+        st.pending = str(row.objektid);
+        ui.toast.show(t('plan.edit.strip.done', { name: provisionLabel(entry), width: st.stripWidth }), { kind: 'ok' });
+        api.changed();
+      }
+      /** A row's own place for its designation ([lon, lat] in `egenskaper.beteckningLage`), or null. */
+      function labelPlaceOf(row) {
+        let facts = {};
+        try { facts = row && row.egenskaper ? JSON.parse(row.egenskaper) : {}; } catch (_e) { facts = {}; }
+        const at = facts && facts.beteckningLage;
+        return Array.isArray(at) && at.length === 2 && at.every(Number.isFinite) ? at : null;
+      }
+      /** Whether a row is a detailed plan's area with a designation of its own to place: a use or a property area. */
+      const labelled = (row) => !!row && isDp() && isArea(row) && (row.objekttyp === 'anvandning' || row.objekttyp === 'egenskap');
+      /** *Beteckningens placering*: the designation where the click is, in the area chosen (B-129). */
+      async function placeLabelAt(row, at) {
+        const turf = await ensureTurf();
+        if (!turf.booleanPointInPolygon(turf.point(at), turf.feature(shapeOf(row)))) throw new Error(t('plan.edit.label.err.outside'));
+        const ll = handle.toLonLat(at).map((v) => Math.round(v * 1e8) / 1e8);
+        await placeLabel(row, ll);
+      }
+      /**
+       * A designation's place kept with its area, or let go for the map to place (null); for a use area on every use of it, as one
+       * step. @param {any} row @param {number[]|null} ll [lon, lat]
+       */
+      async function placeLabel(row, ll) {
+        const rows = row.objekttyp === 'anvandning' ? pg.areaRows(view().rows, row) : [row];
+        const steps = rows.map((r) => {
+          let facts = {};
+          try { facts = r.egenskaper ? JSON.parse(r.egenskaper) : {}; } catch (_e) { facts = {}; }
+          if (!facts || typeof facts !== 'object' || Array.isArray(facts)) facts = {};
+          if (ll) facts.beteckningLage = ll; else delete facts.beteckningLage;
+          return { op: 'plan_area_set', params: { objektid: str(r.objektid), fields: JSON.stringify({ egenskaper: Object.keys(facts).length ? JSON.stringify(facts) : '' }) } };
+        });
+        await planEdit.applyChanges(ds().id, steps, provenance());
+        st.pending = str(row.objektid);
+        ui.toast.show(t(ll ? 'plan.edit.label.done' : 'plan.edit.label.auto.done'), { kind: 'ok' });
+        api.changed();
+      }
+      /** The sources a shape can be taken from: the datasets shown over the plan. */
+      const layerSources = () => (api.snapSources ? api.snapSources() || [] : []);
+      /**
+       * *Form från lager* (B-129): the smallest area under a click among the datasets shown over the plan (a property, an older
+       * plan's area) as a new object of the layer chosen, cut by the plan's rules as a drawn one. @param {number[]} at
+       */
+      async function shapeFromLayer(at) {
+        const fam = familyOf(st.target);
+        if (fam && fam !== 'polygon') throw new Error(t('plan.edit.layer.err.family'));
+        const turf = await ensureTurf();
+        const found = [];
+        for (const s of layerSources()) {
+          for (const f of s.getFeaturesAtCoordinate(at)) {
+            const g = f.getGeometry(); const tp = g ? g.getType() : '';
+            if (tp !== 'Polygon' && tp !== 'MultiPolygon') continue;
+            const parts = polygonsIn(planar().writeGeometryObject(g)).filter((x) => turf.booleanPointInPolygon(turf.point(at), turf.feature(x)));
+            for (const x of parts) found.push(x);
+          }
+        }
+        if (!found.length) throw new Error(t('plan.edit.layer.err.none'));
+        const shape = found.reduce((m, x) => (polygonArea(x) < polygonArea(m) ? x : m));
+        await place(planar().readGeometry(shape));
+      }
+      /** Whether the area chosen has holes, for *Ta bort hål*. @param {any} row */
+      function holesIn(row) {
+        if (!row || !handle || !isArea(row) || !(handle.featureByRow.get(row) || []).some((f) => f.getGeometry())) return false;
+        return polygonsIn(shapeOf(row)).some((x) => x.coordinates.length > 1);
+      }
+      /** *Ta bort hål*: the area chosen without its holes, one step (B-129). @param {any} row */
+      async function removeHoles(row) {
+        const outer = polygonsIn(shapeOf(row)).map((x) => [x.coordinates[0]]);
+        const g = planar().readGeometry(outer.length === 1 ? { type: 'Polygon', coordinates: outer[0] } : { type: 'MultiPolygon', coordinates: outer });
+        await planEdit.setGeometry(ds().id, str(row.objektid), geometryOut(g));
+        st.pending = str(row.objektid);
+        ui.toast.show(t('plan.edit.holes.done'), { kind: 'ok' });
         api.changed();
       }
       /** *Slå ihop*: the areas chosen as one, the first's; they must share a border. */
@@ -1273,9 +1438,61 @@
       /** The areas chosen, in edit mode: *Koppla till ställningstagande*; null outside edit mode, with none chosen or in a detailed plan. */
       function selection() {
         const n = pickedIds().length;
-        if (!st.editing || !available() || !n || isDp()) return null;
-        return h('div', { class: 'dm-row-wrap', 'data-plan-edit-selection': String(n) },
-          basic.button({ label: t('plan.edit.link'), icon: 'link', size: 'sm', title: t('plan.edit.link.hint'), 'data-plan-link': '', onClick: guard(linkDialog) }));
+        if (!st.editing || !available() || !n) return null;
+        const same = n > 1 ? sameProvision() : null;
+        if (isDp()) return same;
+        return h('div', { class: 'dm-stack-sm' }, same, h('div', { class: 'dm-row-wrap', 'data-plan-edit-selection': String(n) },
+          basic.button({ label: t('plan.edit.link'), icon: 'link', size: 'sm', title: t('plan.edit.link.hint'), 'data-plan-link': '', onClick: guard(linkDialog) })));
+      }
+      /**
+       * *Samma bestämmelse på flera* (B-129): with several of one kind chosen (a detailed plan's uses or property areas, a
+       * comprehensive plan's areas of one theme), the provision or the content type to give them all, as one step.
+       * @returns {HTMLElement|null}
+       */
+      function sameProvision() {
+        const rows = picked();
+        const id = ds().id;
+        const apply = async (fieldsOf, name) => {
+          const steps = rows.map((r) => ({ op: 'plan_area_set', params: { objektid: str(r.objektid), fields: JSON.stringify(fieldsOf(r)) } }));
+          await planEdit.applyChanges(id, steps, provenance());
+          ui.toast.show(t('plan.edit.same.done', { n: rows.length, name }), { kind: 'ok' });
+          api.changed();
+        };
+        const box = (fields, save) => h('div', { class: 'dm-stack-sm', 'data-plan-same-provision': String(rows.length) }, h('h4', { text: t('plan.edit.same.title', { n: rows.length }) }), ...fields, h('div', { class: 'dm-row-wrap' }, save));
+        if (isDp()) {
+          const typ = str(rows[0].objekttyp);
+          if (!(typ in st.common) || !rows.every((r) => str(r.objekttyp) === typ)) return null;
+          const sel = /** @type {any} */ (h('dm-select', { label: t('plan.edit.same.provision'), 'data-plan-same-provision-choice': '' }));
+          const vars = h('div', { class: 'dm-stack-sm' });
+          const draw = () => {
+            const entry = entryOf(typ, sel.value);
+            replace(vars, ...(entry ? planEdit.variablesOf(entry.formulering) : []).map((v) => /** @type {any} */ (h('dm-input', { label: v.name, help: t('plan.dp.variable.' + (v.type === 'decimaltal' ? 'number' : 'text')), 'data-plan-same-variable': v.name }))));
+          };
+          sel.options = provisionOptions(typ, null);
+          sel.value = st.provision[typ] || (sel.options[0] || { value: '' }).value;
+          sel.addEventListener('change', draw);
+          draw();
+          const search = basic.button({ label: t('plan.dp.search'), icon: 'search', size: 'sm', title: t('plan.dp.search.hint'), onClick: guard(async () => { const e = await searchDialog(typ); if (e) { sel.options = provisionOptions(typ, null); sel.value = e.uuid; draw(); } }) });
+          const save = basic.button({ label: t('plan.edit.same.save'), icon: 'list-checks', variant: 'primary', size: 'sm', title: t('plan.edit.same.hint'), 'data-plan-same-provision-save': '', onClick: guard(async () => {
+            const entry = entryOf(typ, sel.value);
+            if (!entry) return;
+            const given = {};
+            for (const el of Array.from(vars.children)) given[el.getAttribute('data-plan-same-variable')] = /** @type {any} */ (el).value;
+            await apply((r) => { let facts = {}; try { facts = r.egenskaper ? JSON.parse(r.egenskaper) : {}; } catch (_e) { facts = {}; } return planEdit.provisionFields(entry, given, facts); }, provisionLabel(entry));
+          }) });
+          return box([h('div', { class: 'dm-row-end' }, sel, search), vars], save);
+        }
+        const tema = str(rows[0].tema);
+        if (!tema || !rows.every((r) => str(r.tema) === tema)) return null;
+        const values = ((st.catalogue && st.catalogue.get(tema)) || []).slice();
+        for (const r of rows) if (r.innehallstyp && !values.includes(r.innehallstyp)) values.push(r.innehallstyp);
+        const sel = /** @type {any} */ (h('dm-select', { label: t('plan.field.innehallstyp'), 'data-plan-same-provision-choice': '' }));
+        sel.options = values.map((v) => ({ value: v, label: v }));
+        sel.value = rows[0].innehallstyp || values[0] || '';
+        const save = basic.button({ label: t('plan.edit.same.save'), icon: 'list-checks', variant: 'primary', size: 'sm', title: t('plan.edit.same.hint'), 'data-plan-same-provision-save': '', onClick: guard(async () => {
+          if (sel.value) await apply(() => ({ innehallstyp: sel.value }), sel.value);
+        }) });
+        return box([sel], save);
       }
       /**
        * The chosen area's attributes to change (its shape, place and removal are the tools under the map); null outside edit mode
@@ -1313,7 +1530,65 @@
         }) });
         return h('div', { class: 'dm-stack-sm', 'data-plan-area-edit': objektid }, kv, groupSel, typeSel,
           h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), other),
-          name, prec, h('div', { class: 'dm-row-wrap' }, save), toolsHint());
+          name, prec, h('div', { class: 'dm-row-wrap' }, save), cornerTable(row), toolsHint());
+      }
+      /**
+       * *Hörn*: the corners of the object chosen as N and E in the plan's grid, to change by number (B-129); a corner it shares with
+       * a neighbour moves in both, and *Spara hörnen* keeps them as one step. Null for a shape with more than CORNER_MAX corners.
+       * @param {any} row @returns {HTMLElement|null}
+       */
+      function cornerTable(row) {
+        if (!handle || !row || !row.geometri) return null;
+        const feats = (handle.featureByRow.get(row) || []).filter((f) => f.getGeometry());
+        if (!feats.length) return null;
+        const code = api.grid ? api.grid() : 3006;
+        // Each corner once: a ring's closing corner is its first.
+        const corners = [];
+        feats.forEach((f, fi) => {
+          const c = f.getGeometry().getCoordinates();
+          const walk = (x, path) => {
+            if (typeof x[0] === 'number') { corners.push({ fi, path, at: x }); return; }
+            const closed = x.length > 3 && typeof x[0][0] === 'number' && x[0][0] === x[x.length - 1][0] && x[0][1] === x[x.length - 1][1];
+            (closed ? x.slice(0, -1) : x).forEach((y, k) => walk(y, path.concat(k)));
+          };
+          walk(c, []);
+        });
+        if (corners.length > CORNER_MAX) return h('p', { class: 'dm-help dm-small', 'data-plan-corners-many': '', text: t('plan.edit.corners.many', { n: corners.length }) });
+        const inputs = corners.map((k, i) => {
+          const [e, n] = mapToGrid(k.at, code);
+          const ni = /** @type {any} */ (h('dm-input', { 'aria-label': t('plan.edit.corners.n', { n: i + 1 }), inline: true, inputmode: 'decimal', 'data-plan-corner-n': String(i) }));
+          const ei = /** @type {any} */ (h('dm-input', { 'aria-label': t('plan.edit.corners.e', { n: i + 1 }), inline: true, inputmode: 'decimal', 'data-plan-corner-e': String(i) }));
+          ni.value = n.toFixed(3); ei.value = e.toFixed(3);
+          return { k, ni, ei, n0: ni.value, e0: ei.value };
+        });
+        const save = basic.button({ label: t('plan.edit.corners.save'), icon: 'save', size: 'sm', title: t('plan.edit.corners.save.hint'), 'data-plan-corners-save': '', onClick: guard(async () => {
+          const moves = [];
+          for (const x of inputs) {
+            if (x.ni.value === x.n0 && x.ei.value === x.e0) continue;
+            const n = numberOf(x.ni.value); const e = numberOf(x.ei.value);
+            if (!Number.isFinite(n) || !Number.isFinite(e)) throw new Error(t('plan.edit.exact.err.number'));
+            moves.push({ from: x.k.at, to: gridToMap([e, n], code) });
+          }
+          if (!moves.length) return;
+          // Every vertex of the plan at a corner moved goes with it: the object's own and its neighbours'.
+          const changed = [];
+          for (const f of handle.areaSource.getFeatures()) {
+            const g = f.getGeometry();
+            if (!g || !f.get('row')) continue;
+            let moved = false;
+            const c = mapPoints(g.getCoordinates(), (v) => { const m = moves.find((x) => Math.hypot(v[0] - x.from[0], v[1] - x.from[1]) < 1e-3); if (!m) return v; moved = true; return m.to; });
+            if (moved) { g.setCoordinates(c); changed.push(f); }
+          }
+          await planEdit.applyChanges(ds().id, geometrySteps(changed), provenance());
+          st.pending = str(row.objektid);
+          ui.toast.show(t('plan.edit.corners.saved', { n: moves.length }), { kind: 'ok' });
+          api.changed();
+        }) });
+        const head = h('div', { class: 'dm-row dm-small' }, h('span', { text: '' }), h('span', { text: 'N' }), h('span', { text: 'E' }));
+        return h('details', { class: 'dm-more', 'data-plan-corners': String(corners.length) }, h('summary', { text: t('plan.edit.corners', { n: corners.length }) }),
+          h('p', { class: 'dm-help dm-small', text: t('plan.edit.corners.help', { crs: 'EPSG:' + code }) }), head,
+          ...inputs.map((x, i) => h('div', { class: 'dm-row', 'data-plan-corner': String(i) }, h('span', { class: 'dm-small', text: String(i + 1) }), x.ni, x.ei)),
+          h('div', { class: 'dm-row-wrap' }, save));
       }
       /** Where the shape is changed now: the tools under the map. */
       const toolsHint = () => h('p', { class: 'dm-help dm-small', 'data-plan-tools-hint': '', text: t('plan.edit.tools.hint') });
@@ -1335,12 +1610,14 @@
           const other = typ === 'anvandning' ? 'egenskap' : 'anvandning';
           box.appendChild(h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('plan.kind.to.' + other), icon: 'repeat', size: 'sm', variant: 'ghost', title: t('plan.kind.to.hint'), 'data-plan-area-kind': other, onClick: guard(() => changeKind(row, other)) })));
         }
-        if (typ === 'planomrade' || !(typ in st.common)) { box.appendChild(toolsHint()); return box; }
+        if (typ === 'planomrade' || !(typ in st.common)) { box.append(cornerTable(row) || '', toolsHint()); return box; }
         const fields = h('div', { class: 'dm-stack-sm', 'data-plan-area-chosen': objektid });
         // A use area: its uses, the one chosen to change, and *Lägg till användning* last (F516 a).
         if (typ === 'anvandning') box.appendChild(usesBlock(row, fields));
         else box.appendChild(fields);
         if (typ === 'egenskap') box.appendChild(appliesBlock(row));
+        const corners = cornerTable(row);
+        if (corners) box.appendChild(corners);
         box.appendChild(toolsHint());
         let facts = {};
         try { facts = row.egenskaper ? JSON.parse(row.egenskaper) : {}; } catch (_e) { facts = {}; }
@@ -1613,7 +1890,7 @@
         api.changed();
       }
 
-      function destroy() { stopDrawing(); stopEdgePick(); removeShape(); handle = null; barEl = null; }
+      function destroy() { stopDrawing(); stopPick(); removeShape(); handle = null; barEl = null; }
       return { buttons, exports, bar, barActions, barState, barAttrs, escape, get busy() { return st.editing && busy(); }, mapDrawn, selection, inspector, objectSectionTools, textHead, sectionTools, restack, putInOrder, changeKind, NO_GROUP: planEdit.NO_GROUP, destroy, begin, start, stop, state: st, get editing() { return st.editing && available(); } };
     }
     return { create, ensureLibrary, combine };

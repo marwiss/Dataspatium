@@ -257,6 +257,16 @@
      * @param {(row: any) => any} [entryOf] the catalogue's entry of a row (its symbol), when known
      * @returns {{areas: any[], lines: any[]}} the areas, and the lines and points with a symbol of their own
      */
+    /** The place a designation was put by hand ([lon, lat], `egenskaper.beteckningLage`) of the first of rows that has one, or null. */
+    function labelPlaceOf(rows) {
+      for (const r of rows || []) {
+        let facts = null;
+        try { facts = r && r.egenskaper ? JSON.parse(r.egenskaper) : null; } catch (_e) { facts = null; }
+        const at = facts && facts.beteckningLage;
+        if (Array.isArray(at) && at.length === 2 && at.every(Number.isFinite)) return at;
+      }
+      return null;
+    }
     function featuresOf(rows, project, entryOf) {
       const areas = []; const lines = [];
       const codes = designations(rows);
@@ -282,9 +292,12 @@
           let block = null;
           if (kind === 'use' && code) block = { big: code };
           else if ((kind === 'prop' || kind === 'sec') && (code || height) && !pattern) block = Object.assign(code ? { rows: [code] } : {}, height ? { height } : {});
+          // The designation's own place, where it was put by hand (B-129), for the part it lies in.
+          const own = labelPlaceOf(together);
+          const labelAt = own ? conv([own])[0] : null;
           polys.forEach((rings, part) => {
             const r = rings.map(conv).filter((x) => x.length >= 4);
-            if (r.length) areas.push({ id: String(row.objektid || row._i), part, kind, row: lead, rows: together, code, symbol: pattern, block, rings: r });
+            if (r.length) areas.push(Object.assign({ id: String(row.objektid || row._i), part, kind, row: lead, rows: together, code, symbol: pattern, block, rings: r }, labelAt && inPolygon(labelAt[0], labelAt[1], r) ? { labelAt } : {}));
           });
           continue;
         }
@@ -546,7 +559,7 @@
       }
       const boxOf = (rings) => extentOf([{ rings }]);
       for (const f of areas.filter((x) => x.kind === 'use' && x.block)) {
-        const anchor = pole(f.rings, precision);
+        const anchor = f.labelAt || pole(f.rings, precision);
         const block = { big: f.block.big, rows: [] };
         const ids = [f.id];
         const row = [];
@@ -563,10 +576,10 @@
         for (let i = 0; i < tokens.length; i += BLOCK_ROW) block.rows.push(tokens.slice(i, i + BLOCK_ROW).join(' '));
         out.push({ id: f.id, ids, block, rings: f.rings, anchor, area: Math.abs(ringArea(f.rings[0])), box: boxOf(f.rings) });
       }
-      for (const p of props) if (!merged.has(p)) out.push({ id: p.id, ids: [p.id], block: p.block, rings: p.rings, anchor: pole(p.rings, precision), area: Math.abs(ringArea(p.rings[0])), box: boxOf(p.rings) });
+      for (const p of props) if (!merged.has(p)) out.push({ id: p.id, ids: [p.id], block: p.block, rings: p.rings, anchor: p.labelAt || pole(p.rings, precision), area: Math.abs(ringArea(p.rings[0])), box: boxOf(p.rings) });
       return out;
     }
 
-    return { subscript, designations, formOf, patternOf, lineSymbolOf, factsOf, kindOf, heightOf, featuresOf, geometryKey, areaKey, areaRows, groupAreas, vertical, heightRange, heightsMeet, combinedCode, meets, usesOf, linksOf, partOf, idKey, node, insertOnEdges, BIT, LINE_ORDER, typeOf, boundaries, keyOf, ringArea, inRing, inPolygon, distance, pole, extentOf, labelBlocks };
+    return { labelPlaceOf, subscript, designations, formOf, patternOf, lineSymbolOf, factsOf, kindOf, heightOf, featuresOf, geometryKey, areaKey, areaRows, groupAreas, vertical, heightRange, heightsMeet, combinedCode, meets, usesOf, linksOf, partOf, idKey, node, insertOnEdges, BIT, LINE_ORDER, typeOf, boundaries, keyOf, ringArea, inRing, inPolygon, distance, pole, extentOf, labelBlocks };
   });
 })();

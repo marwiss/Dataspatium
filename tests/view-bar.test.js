@@ -80,7 +80,7 @@
     const calls = [];
     const st = { mode: 'select', chosen: 1, pressed: ['drawArea'], off: ['redo', 'join'] };
     const act = (id) => () => { calls.push(id); };
-    const ids = ['drawArea', 'drawLine', 'drawPoint', 'editVertices', 'moveShape', 'reshape', 'moveEdge', 'split', 'hole', 'join', 'fill', 'remove', 'snap', 'trace', 'undo', 'redo'];
+    const ids = ['drawArea', 'drawLine', 'drawPoint', 'fromLayer', 'editVertices', 'moveShape', 'reshape', 'moveEdge', 'strip', 'placeLabel', 'split', 'hole', 'removeHoles', 'join', 'fill', 'remove', 'snap', 'trace', 'undo', 'redo'];
     const actions = { select: act('select'), deselect: act('deselect') };
     for (const id of ids) actions[id] = act(id);
     const target = document.createElement('div'); target.tabIndex = 0;

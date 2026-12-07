@@ -31,7 +31,7 @@
       ({ objektid: 'b', objekttyp: 'anvandning', beteckning: 'B', formulering: 'Bostäder', anvandningsform: 'Kvartersmark', farg: 'gul', geometri: JSON.stringify({ type: 'Polygon', coordinates: [[[15.2, 59.27], [15.21, 59.27], [15.21, 59.28], [15.2, 59.28], [15.2, 59.27]]] }) }),
       ({ objektid: 'g', objekttyp: 'anvandning', beteckning: 'GATA', formulering: 'Gata', anvandningsform: 'Allmän plats', geometri: JSON.stringify({ type: 'Polygon', coordinates: [[[15.21, 59.27], [15.22, 59.27], [15.22, 59.28], [15.21, 59.28], [15.21, 59.27]]] }) }),
       ({ objektid: 'e', objekttyp: 'egenskap', beteckning: 'e1', formulering: 'Största byggnadsarea är 200 m².', anvandningsform: 'Kvartersmark', geometri: sq(15.202, 59.272, 0.004) }),
-    ].map((o) => row(Object.assign({}, o, over[o.objektid] || {}))).concat(extra.map(row));
+    ].filter((o) => over[o.objektid] !== null).map((o) => row(Object.assign({}, o, over[o.objektid] || {}))).concat(extra.map(row));
     const meta = await dsFiles.createDataset({ name, kind: 'plan', columns: plan.DP_COLUMNS, rows, meta: { plan: { slag: 'detaljplan', namn: name, crs: 'EPSG:3006' } } });
     made.push(meta.id);
     return datasets.get(meta.id);
@@ -56,9 +56,9 @@
       await fn(shell);
     } finally { consent.setAsker(null); root.remove(); }
   }
-  async function planView(shell, ds) {
+  async function planView(shell, ds, options = {}) {
     const where = target();
-    const view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, tileFactory: () => ({}) });
+    const view = D.require('ui/bearbeta/plan-view').create(shell.ctx, Object.assign({ onTable() {}, tileFactory: () => ({}) }, options));
     await view.render(ds, where);
     await waitFor(() => view.handle && where.center.querySelector('.dm-plan-view[data-plan-layers-drawn]'), 10000, 'the plan map');
     await view.handle.ready;
@@ -705,6 +705,139 @@
         const moved = ol.sphere.getDistance([15.21, 59.27], [west, 59.27]);
         assert.ok(Math.abs(moved - 2) < 0.05, `two metres out from GATA: ${moved.toFixed(3)} m`);
         assert.ok(g.coordinates[0].some((c) => Math.abs(c[1] - 59.27) < 1e-6 && Math.abs(c[0] - west) < 1e-8) && g.coordinates[0].some((c) => Math.abs(c[1] - 59.28) < 2e-6 && Math.abs(c[0] - west) < 1e-6), 'its ends slid along the plan boundary');
+        assert.equal(recipes.undoLabel(ds.id), t('op.plan_changeset'), 'one step for both');
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
+  test('ol plan: Remsa längs gräns lays prickmark four metres along B\'s edge to the street with two clicks, and Beteckningens placering keeps B\'s designation where it is put (B-129)', async (assert) => {
+    const ds = await detailed('OL remsa');
+    const recipes = D.require('data/recipes');
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds);
+      try {
+        const { center } = pv.where;
+        await editing(pv);
+        const el = () => /** @type {HTMLElement} */ (center.querySelector('.dm-plan-view'));
+        const byId = (id) => pv.view.state.rows.find((r) => r.objektid === id);
+        pv.view.pick([byId('b')]);
+        // Two clicks: the tool, and the edge.
+        await olh.tool(center, 'strip');
+        await waitFor(() => el().getAttribute('data-plan-pick') === 'strip', 3000, 'waiting for the edge');
+        const width = /** @type {any} */ (await waitFor(() => center.querySelector('[data-plan-strip-width]'), 3000, 'the width'));
+        const prov = /** @type {any} */ (center.querySelector('[data-plan-strip-provision]'));
+        assert.ok(width.value === '4' && prov && prov.value, 'four metres and a property provision to begin with');
+        const rows = (await datasets.get(ds.id)).rowCount;
+        await olh.clickAt(pv.view, [15.2099, 59.275]);
+        await waitFor(async () => (await datasets.get(ds.id)).rowCount === rows + 1, 10000, 'the strip');
+        const hd = await datasets.ensureOpen(ds.id);
+        const res = await hd.engine.exec("select geometri, katalogreferens from data where objekttyp = 'egenskap' and objektid <> 'e'");
+        const g = JSON.parse(res[0].values[0][0]);
+        const lon = xs(g); const lat = g.coordinates[0].map((c) => c[1]);
+        const ol = pv.view.handle.ol;
+        const across = ol.sphere.getDistance([Math.min(...lon), 59.275], [Math.max(...lon), 59.275]);
+        assert.ok(Math.abs(Math.max(...lon) - 15.21) < 1e-7 && Math.abs(across - 4) < 0.1, `along the edge, four metres in: ${across.toFixed(3)} m`);
+        assert.ok(Math.abs(Math.min(...lat) - 59.27) < 1e-6 && Math.abs(Math.max(...lat) - 59.28) < 1e-6, 'from end to end of the edge');
+        assert.equal(res[0].values[0][1], String(prov.value).toLowerCase(), 'with the provision chosen');
+        assert.equal(recipes.undoLabel(ds.id), t('op.plan_changeset'), 'one step');
+        await waitFor(() => el() && el().getAttribute('data-plan-pick') === 'strip', 5000, 'the tool kept for the next edge');
+        assert.ok((await olh.toolStatus(center, 'strip')).pressed && pv.view.state.picked[0] && pv.view.state.picked[0].objektid === 'b', 'pressed, B still chosen');
+        await olh.tool(center, 'strip');
+        await waitFor(() => !el().hasAttribute('data-plan-pick'), 3000, 'let go');
+        // The designation of B where it is put.
+        pv.view.pick([byId('b')]);
+        await olh.tool(center, 'placeLabel');
+        await waitFor(() => el().getAttribute('data-plan-pick') === 'label', 3000, 'waiting for the place');
+        // The choice may move the view: the click is placed once it stands still.
+        await waitFor(() => !pv.view.handle.map.getView().getAnimating() && !pv.view.handle.map.getView().getInteracting(), 5000, 'the view still');
+        await new Promise((r) => setTimeout(r, 300));
+        await olh.clickAt(pv.view, [15.203, 59.278]);
+        const placeOf = async () => { const r = await hd.engine.exec("select egenskaper from data where objektid = 'b'"); const v = r[0].values[0][0]; return v ? JSON.parse(v).beteckningLage : null; };
+        const at = await waitFor(placeOf, 10000, 'the place kept');
+        assert.ok(Math.abs(at[0] - 15.203) < 1e-4 && Math.abs(at[1] - 59.278) < 1e-4, 'where it was put: ' + at.join(','));
+        const pg = D.require('data/plan-geometry');
+        const { areas } = pg.featuresOf(pv.view.state.rows, pv.view.handle.toMap);
+        const block = pg.labelBlocks(areas).find((b) => b.id === 'b');
+        const want = pv.view.handle.toMap(at);
+        assert.ok(block && Math.hypot(block.anchor[0] - want[0], block.anchor[1] - want[1]) < 0.01, 'the map places B\'s designation from there');
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
+  test('ol plan: Form från lager makes a property shown over a new plan its plan area with one click (B-129)', async (assert) => {
+    const ds = await detailed('OL form från lager', [], { dp: null });
+    const olLib = await D.require('viz/ol').ensure();
+    const other = new olLib.source.Vector();
+    const overlays = { attach: async () => {}, bounds: () => null, block: () => null, clear() {}, detach() {}, features: () => null, selected: null, shown: [], snapSources: () => [other] };
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds, { overlays });
+      try {
+        const { center } = pv.where;
+        const toMap = pv.view.handle.toMap;
+        other.addFeature(new olLib.Feature(new olLib.geom.Polygon([[[15.205, 59.271], [15.215, 59.271], [15.215, 59.279], [15.205, 59.279], [15.205, 59.271]].map(toMap)])));
+        await editing(pv);
+        assert.equal(/** @type {any} */ (center.querySelector('[data-plan-edit-target]')).value, 'dp:planomrade', 'the boundary first');
+        await olh.tool(center, 'fromLayer');
+        await waitFor(() => center.querySelector('.dm-plan-view').getAttribute('data-plan-pick') === 'layer', 3000, 'waiting for the shape');
+        await olh.clickAt(pv.view, [15.21, 59.275]);
+        const hd = await datasets.ensureOpen(ds.id);
+        const geom = async () => { const r = await hd.engine.exec("select geometri from data where objekttyp = 'planomrade'"); return r[0] ? JSON.parse(r[0].values[0][0]) : null; };
+        const g = await waitFor(geom, 10000, 'the plan area');
+        const near = (a, b) => Math.abs(a - b) < 1e-6;
+        assert.ok(g.coordinates[0].every(([x, y]) => (near(x, 15.205) || near(x, 15.215)) && (near(y, 59.271) || near(y, 59.279))), 'the property\'s shape: ' + JSON.stringify(g.coordinates));
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
+  test('ol plan: Ta bort hål, the corners of the inspector moving a shared corner in both, and the same provision on two uses, each one step (B-129)', async (assert) => {
+    const ring = [[15.2, 59.27], [15.21, 59.27], [15.21, 59.28], [15.2, 59.28], [15.2, 59.27]];
+    const hole = [[15.207, 59.277], [15.208, 59.277], [15.208, 59.278], [15.207, 59.278], [15.207, 59.277]];
+    const ds = await detailed('OL hål och hörn', [], { b: { geometri: JSON.stringify({ type: 'Polygon', coordinates: [ring, hole] }) } });
+    const recipes = D.require('data/recipes');
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds);
+      try {
+        const { center, right } = pv.where;
+        await editing(pv);
+        const byId = (id) => pv.view.state.rows.find((r) => r.objektid === id);
+        assert.ok((await olh.toolStatus(center, 'removeHoles')).off, 'Ta bort hål off with nothing chosen');
+        pv.view.pick([byId('b')]);
+        await olh.tool(center, 'removeHoles');
+        await waitFor(async () => (await geomOf(ds, 'b')).coordinates.length === 1, 10000, 'the hole gone');
+        assert.equal(recipes.undoLabel(ds.id), t('op.plan_area_geometry'), 'one step');
+        // The corner B and GATA share at the bottom of their common edge, a metre east.
+        await waitFor(() => pv.view.handle && pv.view.handle.el.isConnected && byId('b'), 10000, 'the plan drawn again');
+        pv.view.pick([byId('b')]);
+        const table = await waitFor(() => right.querySelector('[data-plan-corners]'), 5000, 'the corners');
+        assert.ok(table.querySelectorAll('[data-plan-corner]').length >= 4, 'a row per corner');
+        const code = 3006;
+        const geo = D.require('data/geo');
+        const [e0, n0] = geo.fromWgs84(15.21, 59.27, code);
+        const rowEl = Array.from(table.querySelectorAll('[data-plan-corner]')).find((x) => Math.abs(Number(/** @type {any} */ (x.querySelector('[data-plan-corner-e]')).value) - e0) < 0.01 && Math.abs(Number(/** @type {any} */ (x.querySelector('[data-plan-corner-n]')).value) - n0) < 0.01);
+        assert.ok(rowEl, 'the corner at the bottom of the common edge listed');
+        /** @type {any} */ (rowEl.querySelector('[data-plan-corner-e]')).value = (e0 + 1).toFixed(3);
+        /** @type {any} */ (table.querySelector('[data-plan-corners-save]')).click();
+        const east = (g) => g.coordinates[0].some(([x, y]) => Math.abs(y - 59.27) < 1e-5 && x > 15.21 + 1e-6);
+        await waitFor(async () => east(await geomOf(ds, 'b')) && east(await geomOf(ds, 'g')), 10000, 'moved in B and GATA');
+        const b = await geomOf(ds, 'b');
+        const moved = b.coordinates[0].find(([x, y]) => Math.abs(y - 59.27) < 1e-5 && x > 15.21 + 1e-6);
+        const ol = pv.view.handle.ol;
+        assert.ok(Math.abs(ol.sphere.getDistance([15.21, 59.27], moved) - 1) < 0.05, 'a metre east');
+        assert.equal(recipes.undoLabel(ds.id), t('op.plan_changeset'), 'one step for both');
+        // B and GATA chosen: one provision for both.
+        await waitFor(() => pv.view.handle && pv.view.handle.el.isConnected && byId('g'), 10000, 'the plan drawn again');
+        pv.view.pick([byId('b'), byId('g')]);
+        const card = await waitFor(() => right.querySelector('[data-plan-same-provision="2"]'), 5000, 'Samma bestämmelse på 2 objekt');
+        const choice = /** @type {any} */ (card.querySelector('[data-plan-same-provision-choice]'));
+        const pickValue = choice.options.map((x) => x.value).find((v) => v && v !== byId('b').katalogreferens);
+        choice.value = pickValue;
+        choice.dispatchEvent(new Event('change'));
+        /** @type {any} */ (card.querySelector('[data-plan-same-provision-save]')).click();
+        const refs = async () => { const hd = await datasets.ensureOpen(ds.id); const r = await hd.engine.exec("select katalogreferens from data where objektid in ('b', 'g')"); return r[0].values.map((v) => v[0]); };
+        await waitFor(async () => (await refs()).every((v) => v === String(pickValue).toLowerCase()), 10000, 'both given it');
         assert.equal(recipes.undoLabel(ds.id), t('op.plan_changeset'), 'one step for both');
       } finally { pv.close(); }
     });

@@ -824,12 +824,16 @@ fokus, inte i ett textfält.
 | Verktyg | Tangent | Gör |
 |---|---|---|
 | *Rita område*, *Rita linje*, *Rita punkt* | O, L, P | Ritar ett nytt objekt i lagret eller temat som är valt ovanför kartan. |
+| *Form från lager* | | Nästa klick i en yta i en datamängd som visas över planen, till exempel en fastighet i fastighetskartan eller ett område i en äldre plan, gör ytan till ett nytt objekt i lagret som är valt. Ligger flera ytor där tas den minsta. En fastighet blir på så sätt planområde med ett klick. |
 | *Redigera hörn* | N | Låter dig dra det valda objektets hörn. Ett hörn som det delar med sina grannar flyttas i alla, och ett hörn som läggs på en delad gräns hamnar i båda. Alt och ett klick tar bort ett hörn. |
 | *Flytta* | | Drar de valda objekten, ett eller flera, till ett nytt läge. |
 | *Omforma gräns* | | Rita en linje från det valda områdets kant, ut eller in, och tillbaka till kanten. Linjen ersätter kanten emellan. Grannarna på samma nivå följer med: det området tar från en granne tas ur grannen, och det området släpper går till grannen när bara en granne gränsar till det. Allt är ett steg. |
 | *Flytta gränslinje* | | Klicka på en kant av det valda området och skriv hur många meter den ska flyttas, positivt utåt och negativt inåt. Kanten flyttas vinkelrätt i planens koordinatsystem, dess ändar glider längs kanterna före och efter, och varje grannes hörn på kanten följer med, så att en gata breddas två meter med ett grepp. |
+| *Remsa längs gräns* | | I en detaljplan: klicka på en kant av det valda området, så läggs en egenskapsremsa längs kanten inne i området, till exempel prickmark fyra meter mot gatan. Bredden och bestämmelsen väljs ovanför kartan medan verktyget är intryckt, och verktyget är kvar för nästa kant. Remsans hörn läggs in i området och grannarna. |
+| *Beteckningens placering* | | I en detaljplan: nästa klick inne i det valda området blir platsen för dess beteckning, som sparas med området (i `egenskaper`, som `beteckningLage`). *Automatisk placering* ovanför kartan släpper platsen igen. |
 | *Dela med linje* | | Rita en linje över det valda området. Det delas längs linjen, som förlängs rakt ut från sina ändar, och varje del får områdets uppgifter och kopplingar; den första delen behåller områdets objektidentitet, de andra får nya. |
 | *Hål* | | Rita en yta som tas bort ur det valda området, till exempel ett hål mitt i det eller ett hörn av det. |
+| *Ta bort hål* | | Tar bort alla hål i det valda området. |
 | *Slå ihop* | | Gör två eller fler valda områden till ett. Det får det först valda områdets uppgifter och allas kopplingar, och områdena måste dela en gräns. |
 | *Fyll luckan* | | I en detaljplan: nästa klick i en del av planområdet som saknar användning gör den delen till ett användningsområde. |
 | *Ta bort* | Delete | Tar bort de valda objekten och deras kopplingar, efter en fråga. |
@@ -845,6 +849,12 @@ inom plangränsen (BFS 2020:6), och i en översiktsplan gäller samma sak för m
 klipps därför mot grannarna och plangränsen när det ritas: rita det grovt över grannen, så får det exakt grannens gräns utan
 lucka eller överlapp. Faller det isär behålls den största delen. Egenskapsområden, fastighetsindelning och teman som får ligga
 över andra klipps inte. En delning, ett hål och en omformning lägger sina nya hörn i grannarna som delar gränsen.
+
+Inspektören har under *Hörn* det valda objektets hörn som N och E i planens koordinatsystem. Skriv nya värden och välj *Spara
+hörnen*; ett hörn som delas med en granne flyttas i båda, och alla ändrade hörn är ett steg. En form med fler än 200 hörn ändras
+med *Redigera hörn*. Med flera objekt av samma slag valda, användningar eller egenskapsområden i en detaljplan eller områden i
+samma tema i en översiktsplan, ger *Sätt på alla* under *Samma bestämmelse på … objekt* i inspektören dem alla bestämmelsen
+eller innehållstypen som väljs, i ett steg.
 
 I en detaljplan visar kartan medan planen redigeras luckorna, delar av planområdet utan användning, med streckad kant, och
 överlappen mellan användningsområden fyllda, båda i felfärgen. Det är samma luckor och överlapp som raden ovanför kartan räknar.

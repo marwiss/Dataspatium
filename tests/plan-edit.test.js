@@ -420,7 +420,7 @@
       // The edit tools in the view bar under the map (B-129), the layer to draw into in the bar over it.
       const olh = D.require('tests/ol-helpers');
       const tools = await olh.editBar(center);
-      assert.ok(['drawArea', 'drawLine', 'drawPoint', 'editVertices', 'moveShape', 'reshape', 'moveEdge', 'split', 'hole', 'join', 'remove', 'snap', 'trace', 'undo', 'redo'].every((x) => typeof tools.actions[x] === 'function') && !tools.actions.fill, 'the tools of a comprehensive plan, without Fyll luckan');
+      assert.ok(['drawArea', 'drawLine', 'drawPoint', 'fromLayer', 'editVertices', 'moveShape', 'reshape', 'moveEdge', 'split', 'hole', 'removeHoles', 'join', 'remove', 'snap', 'trace', 'undo', 'redo'].every((x) => typeof tools.actions[x] === 'function') && !tools.actions.fill && !tools.actions.strip && !tools.actions.placeLabel, 'the tools of a comprehensive plan, without Fyll luckan, Remsa längs gräns and Beteckningens placering');
       assert.ok(bar.querySelector('[data-plan-edit-target]') && !bar.querySelector('[data-plan-draw]') && !bar.querySelector('[data-plan-edit-undo]'), 'the bar over the map has the layer, not the tools');
       assert.ok((await olh.toolStatus(center, 'remove')).off && (await olh.toolStatus(center, 'redo')).off, 'Ta bort off with nothing chosen, Gör om with nothing undone');
       // The text pane's edit buttons.
