@@ -3648,8 +3648,9 @@ def _ifc_rule_measures(model):
     per ramp flight (IfcRampFlight) its slope as rise over run from Pset_RampFlightCommon.Slope in the file's angle unit and its
     ClearWidth, per door (IfcDoor) its OverallWidth and OverallHeight, or Qto_DoorBaseQuantities' Width and Height where the
     attributes are empty, and per building (IfcBuilding) the difference between its highest and lowest storey's Elevation (`rise`)
-    and its lifts (`lifts`, IfcTransportElement of the predefined type ELEVATOR in its storeys or spaces). A value the model does not
-    give is None; nothing is guessed from the geometry."""
+    and its lifts (`lifts`, IfcTransportElement of the predefined type ELEVATOR in its storeys or spaces), and per lift the shorter
+    of Pset_TransportElementElevator's ClearWidth and ClearDepth (`short_side`). A value the model does not give is None; nothing is
+    guessed from the geometry."""
     import math
     import ifcopenshell.util.element
     import ifcopenshell.util.unit
@@ -3705,8 +3706,13 @@ def _ifc_rule_measures(model):
         return None
 
     lifts = {}
+    cars = []
     for t in model.by_type("IfcTransportElement"):
         if str(ifcopenshell.util.element.get_predefined_type(t) or "").upper() == "ELEVATOR":
+            pset = ifcopenshell.util.element.get_pset(t, "Pset_TransportElementElevator") or {}
+            sides = [number(pset.get("ClearWidth")), number(pset.get("ClearDepth"))]
+            cars.append({"guid": t.GlobalId, "label": label(t),
+                         "short_side": round(min(sides) * length, 4) if None not in sides else None})
             b = building_of(t)
             if b is not None:
                 lifts[b.id()] = lifts.get(b.id(), 0) + 1
@@ -3721,7 +3727,7 @@ def _ifc_rule_measures(model):
         levels = levels_of.get(b.id(), [])
         buildings.append({"guid": b.GlobalId, "label": label(b), "rise": round(max(levels) - min(levels), 4) if levels else None,
                           "lifts": lifts.get(b.id(), 0)})
-    return {"schema": str(getattr(model, "schema", "") or ""), "ramps": ramps, "doors": doors, "buildings": buildings}
+    return {"schema": str(getattr(model, "schema", "") or ""), "ramps": ramps, "doors": doors, "buildings": buildings, "lifts": cars}
 
 
 def _ifc_rule_measures_file(in_file, out_file):

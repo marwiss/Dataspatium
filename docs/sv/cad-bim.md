@@ -725,7 +725,7 @@ API behövs: kontrollplanen går som IFC genom OpenCDE:s Documents API, och kont
 | Byggdelarna | Tilldelade punkten (IfcRelAssignsToProcess), funna i filen genom sina GlobalId |
 | Egenskapskraven 1–11 | IfcClassificationReference i klassifikationen PBL 8 kap. 4 § |
 | Kravet ur Boverkets författningssamling | IfcDocumentReference med länken, paragrafen och rubriken, och IfcDocumentInformation med föreskriften, ikraftträdandet och senaste ändringen |
-| Ett krav som regelbiblioteket har som tal (samma föreskrift och paragraf: fri passage, fri höjd, rampens lutning) | IfcObjective (CODECOMPLIANCE, HARD) med paragrafen som Name och dess ord som Description, och gränsvärdet som IfcMetric: högst (LESSTHANOREQUALTO) eller minst (GREATERTHANOREQUALTO), en lutning som kvot och en längd i meter; kopplat till punkterna med IfcRelAssociatesConstraint, ett per regel |
+| Ett krav som regelbiblioteket har som tal (samma föreskrift och paragraf: fri passage, fri höjd, rampens lutning, hissens kortsida; inte kravet på hiss, vars undantag ett mått inte kan säga) | IfcObjective (CODECOMPLIANCE, HARD) med paragrafen som Name och dess ord som Description, och gränsvärdet som IfcMetric: högst (LESSTHANOREQUALTO) eller minst (GREATERTHANOREQUALTO), en lutning som kvot och en längd i meter; kopplat till punkterna med IfcRelAssociatesConstraint, ett per regel |
 | Underlaget och IDS-specifikationen | IfcDocumentReference |
 | Avfallsfraktionen | Koden ur avfallsförordningens bilaga 3 som IfcClassificationReference, den planerade mängden som IfcQuantityWeight |
 | Ett verifikat | IfcApproval på punkten: resultatet som Status, dagen, metoden som Qualifier, anteckningen som Description och vem som GivingApproval |
@@ -1675,7 +1675,7 @@ känslighetsmärkningen. Inget skickas.
 ## Regler med paragraf
 
 Kortet **Regler med paragraf** i Kontrollera prövar modellen mot de regler i Boverkets byggregler som har ett mått, och varje regel
-visar paragrafen den vilar på. *Pröva reglerna* startar Python och mäter modellens ramper, dörrar och våningar med IfcOpenShell:
+visar paragrafen den vilar på. *Pröva reglerna* startar Python och mäter modellens ramper, dörrar, våningar och hissar med IfcOpenShell:
 
 | Regel | Paragraf | Vad som mäts |
 |---|---|---|
@@ -1683,6 +1683,7 @@ visar paragrafen den vilar på. *Pröva reglerna* startar Python och mäter mode
 | Fri passage minst 0,80 m | BFS 2024:12 1 kap. 6 § | Dörrens hela bredd (`OverallWidth`): under 0,80 m uppfylls regeln inte, under 0,90 m bedömer du karm och dörrblad |
 | Fri höjd minst 2,00 m i dörrar | BFS 2024:9 2 kap. 25 § | Dörrens hela höjd (`OverallHeight`): under 2,00 m uppfylls regeln inte, under 2,10 m bedömer du karmen |
 | Hiss där nivåskillnaden är större än 1 m | BFS 2024:12 2 kap. 2 § | Skillnaden mellan byggnadens högsta och lägsta våning (`Elevation`): med mer än 1 m och utan hiss (`IfcTransportElement` av typen `ELEVATOR`) uppfylls regeln inte |
+| Hissens fria utrymme har en kortsida på minst 1,10 m | BFS 2024:12 2 kap. 5 § | Den kortare av `ClearWidth` och `ClearDepth` i `Pset_TransportElementElevator` |
 
 Varje regel visar sin status, hur många element som uppfyller den, ska bedömas eller saknar måttet, och de element som inte uppfyller
 den, de sämsta först. Ett mått som saknas i modellen gissas inte fram ur geometrin. *Visa paragrafen* hämtar paragrafens gällande text

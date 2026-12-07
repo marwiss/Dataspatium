@@ -266,7 +266,7 @@
     async function ruleMeasuresOf(datasetId) {
       await modelMeta(datasetId);
       const handle = await datasets.ensureOpen(datasetId);
-      return (await (await bridge()).runIfcRuleMeasures(await handle.engine.export())) || { ramps: [], doors: [], buildings: [] };
+      return (await (await bridge()).runIfcRuleMeasures(await handle.engine.export())) || { ramps: [], doors: [], buildings: [], lifts: [] };
     }
     /**
      * The measures edit_element reads of elements, for the read tool get_parameters (python/ `_ChangeSet.parameters`): per element

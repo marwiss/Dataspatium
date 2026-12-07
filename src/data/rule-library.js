@@ -15,7 +15,9 @@
  *   height in the same way;
  * - where the difference in level is more than 1 m there is a lift (BFS 2024:12 2 kap. 2 §), against the difference between the
  *   building's highest and lowest storey (IfcBuildingStorey.Elevation): a building that has a lift (IfcTransportElement ELEVATOR)
- *   meets it whatever the difference (`unless`). It is not written as an IDS specification or an IfcMetric, which cannot say "unless".
+ *   meets it whatever the difference (`unless`). It is not written as an IDS specification or an IfcMetric, which cannot say "unless";
+ * - a lift has a free space whose short side is at least 1 100 mm (BFS 2024:12 2 kap. 5 §), against the shorter of
+ *   Pset_TransportElementElevator's ClearWidth and ClearDepth.
  * Which doors and ramps the sections apply to (the accessible ones, those of communication spaces) is for a person to say: the card
  * says so, and every finding is a support, not a decision. Nothing in the model changes.
  */
@@ -37,13 +39,14 @@
      * The limit's unit (`unit`: a ratio, or metres) is for writing the rule as a requirement in IFC (IfcMetric), and `property` the
      * property requirement of PBL 8 kap. 4 § the section serves, for a control point made of the rule. `unless` names a count in the
      * measures that meets the rule whatever the value (a building's lifts).
-     * @type {Array<{id: string, measure: 'ramps'|'doors'|'buildings', value: string, unit: 'ratio'|'m', property: number, max?: number, min?: number, judge?: number, unless?: string, regulation: any, paragraph: string, section: string, quote: string, written: string}>}
+     * @type {Array<{id: string, measure: 'ramps'|'doors'|'buildings'|'lifts', value: string, unit: 'ratio'|'m', property: number, max?: number, min?: number, judge?: number, unless?: string, regulation: any, paragraph: string, section: string, quote: string, written: string}>}
      */
     const RULES = [
       { id: 'ramp-slope', measure: 'ramps', value: 'slope', unit: 'ratio', property: 8, max: 1 / 12, regulation: BFS_2024_12, paragraph: '2-4', section: '2 kap. 4 §', quote: 'ska luta högst 1:12', written: '2026-12-06' },
       { id: 'door-passage', measure: 'doors', value: 'width', unit: 'm', property: 8, min: 0.8, judge: JUDGE_WIDTH, regulation: BFS_2024_12, paragraph: '1-6', section: '1 kap. 6 §', quote: 'öppningsmåttet för fri passage minst 0,80 meter', written: '2026-12-06' },
       { id: 'door-headroom', measure: 'doors', value: 'height', unit: 'm', property: 4, min: 2, judge: JUDGE_HEIGHT, regulation: BFS_2024_9, paragraph: '2-25', section: '2 kap. 25 §', quote: 'Den fria höjden ska vara minst 2,00 meter', written: '2026-12-06' },
       { id: 'level-lift', measure: 'buildings', value: 'rise', unit: 'm', property: 8, max: 1, unless: 'lifts', regulation: BFS_2024_12, paragraph: '2-2', section: '2 kap. 2 §', quote: 'Om nivåskillnaden är större än 1 meter ska det finnas en hiss', written: '2026-12-07' },
+      { id: 'lift-size', measure: 'lifts', value: 'short_side', unit: 'm', property: 8, min: 1.1, regulation: BFS_2024_12, paragraph: '2-5', section: '2 kap. 5 §', quote: 'Hissen ska ha ett fritt utrymme med en kortsida på minst 1 100 mm', written: '2026-12-07' },
     ];
     const ORDER = { fail: 3, warn: 2, unknown: 1, ok: 0 };
 
@@ -64,7 +67,7 @@
     /**
      * The rules tried on a model's measures: per rule its status (the worst of its elements; `none` when the model has nothing it
      * applies to), the count per status and the elements, worst first.
-     * @param {{ramps?: any[], doors?: any[], buildings?: any[]}} measures the wheel's answer
+     * @param {{ramps?: any[], doors?: any[], buildings?: any[], lifts?: any[]}} measures the wheel's answer
      * @returns {Array<{rule: any, status: string, counts: Record<string, number>, items: Array<{guid: string, label: string, value: number|null, status: string}>}>}
      */
     function evaluate(measures) {
@@ -120,12 +123,16 @@
      * Where a rule's measure stands in IFC, for writing it as an IDS specification: the classes (with the IFC versions that have
      * them; IDS names a class without its subtypes) and the property or quantity it reads, with its data type. A door's width and
      * height are read from Qto_DoorBaseQuantities, not from OverallWidth and OverallHeight: a checker converts a property's value
-     * to SI units before it compares, an attribute's it does not (ifctester), so a door in millimetres would pass any bound.
+     * to SI units before it compares, an attribute's it does not (ifctester), so a door in millimetres would pass any bound. A class
+     * may name its predefined type, and a measure may be several properties that all meet the bound (a lift's short side: both its
+     * clear width and its clear depth).
      */
     const IDS_FORM = {
       ramps: { classes: [['IFCRAMPFLIGHT', 'IFC4 IFC4X3_ADD2']], property: { slope: ['Pset_RampFlightCommon', 'Slope', 'IFCPLANEANGLEMEASURE'] } },
       doors: { classes: [['IFCDOOR', 'IFC4 IFC4X3_ADD2'], ['IFCDOORSTANDARDCASE', 'IFC4']],
         property: { width: ['Qto_DoorBaseQuantities', 'Width', 'IFCLENGTHMEASURE'], height: ['Qto_DoorBaseQuantities', 'Height', 'IFCLENGTHMEASURE'] } },
+      lifts: { classes: [['IFCTRANSPORTELEMENT', 'IFC4 IFC4X3_ADD2', 'ELEVATOR']],
+        property: { short_side: [['Pset_TransportElementElevator', 'ClearWidth', 'IFCPOSITIVELENGTHMEASURE'], ['Pset_TransportElementElevator', 'ClearDepth', 'IFCPOSITIVELENGTHMEASURE']] } },
     };
     const xmlText = (v) => String(v === null || v === undefined ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     /** A limit in IDS: in SI units, so a slope (rise over run) as the angle in radians. */
@@ -154,12 +161,13 @@
         const form = IDS_FORM[rule.measure];
         const bound = `<xs:${rule.max !== undefined ? 'maxInclusive' : 'minInclusive'} value="${limitOf(rule)}"/>`;
         const value = `<value><xs:restriction base="xs:double">${bound}</xs:restriction></value>`;
-        const [set, name, type] = form.property[rule.value];
-        const requirement = `<property dataType="${type}" cardinality="optional"><propertySet><simpleValue>${set}</simpleValue></propertySet><baseName><simpleValue>${name}</simpleValue></baseName>${value}</property>`;
+        const read = form.property[rule.value];
+        const requirement = (Array.isArray(read[0]) ? read : [read]).map(([set, name, type]) =>
+          `<property dataType="${type}" cardinality="optional"><propertySet><simpleValue>${set}</simpleValue></propertySet><baseName><simpleValue>${name}</simpleValue></baseName>${value}</property>`).join('');
         const instructions = options.instructions ? options.instructions(rule) : '';
-        for (const [cls, versions] of form.classes) {
+        for (const [cls, versions, predefined] of form.classes) {
           specs.push(`    <specification name="${xmlText(reference(rule))}" ifcVersion="${versions}" identifier="${xmlText(rule.id)}" description="${xmlText(rule.quote)}"${instructions ? ` instructions="${xmlText(instructions)}"` : ''}>
-      <applicability minOccurs="0" maxOccurs="unbounded"><entity><name><simpleValue>${cls}</simpleValue></name></entity></applicability>
+      <applicability minOccurs="0" maxOccurs="unbounded"><entity><name><simpleValue>${cls}</simpleValue></name>${predefined ? `<predefinedType><simpleValue>${predefined}</simpleValue></predefinedType>` : ''}</entity></applicability>
       <requirements>${requirement}</requirements>
     </specification>`);
         }
