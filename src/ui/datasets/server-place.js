@@ -180,7 +180,7 @@
       return list.slice().sort((a, b) => order(a).localeCompare(order(b), i18n.locale())).map((r) => Object.assign({
         id: n.id + '|' + r.requirement_id, label: [r.code, r.title].filter(Boolean).join(' '), icon: 'list-checks',
         sub: [r.level, r.asset && r.asset.name ? r.asset.name : r.organisation && r.organisation.name && !owner ? r.organisation.name : '', r.team && r.team.name ? r.team.name : '', r.check && r.check.kind ? checkText(r.check) : '', Array.isArray(r.file_types) ? r.file_types.join(', ') : ''].filter(Boolean).join(' · '),
-        rowAttrs: { 'data-server-requirement': r.requirement_id }, data: { connectorId: connector.id, requirement: r.requirement_id, actions: Array.isArray(r.actions) ? r.actions : [] },
+        rowAttrs: { 'data-server-requirement': r.requirement_id }, data: { connectorId: connector.id, requirement: r.requirement_id, actions: Array.isArray(r.actions) ? r.actions : [], idsFile: !!(r.check && r.check.kind === 'ids' && 'ids_file' in r.check) },
       }, fixed));
     }
 
@@ -193,7 +193,9 @@
       const kind = String(check.kind);
       const name = i18n.has('cde.req.check.' + kind) ? t('cde.req.check.' + kind) : kind;
       const layers = Array.isArray(check.layers) ? check.layers.map((l) => String((l && l.name) || '')).filter(Boolean).join(', ') : '';
-      const more = [check.crs ? String(check.crs) : '', layers, check.version ? String(check.version) : ''].filter(Boolean).join(', ');
+      // An organisation's IDS requirement holds its own file (SA-376): its name, or that none is uploaded yet.
+      const file = check.kind === 'ids' && 'ids_file' in check ? (check.ids_file && check.ids_file.name ? String(check.ids_file.name) : t('cde.req.idsfile.none')) : '';
+      const more = [check.crs ? String(check.crs) : '', layers, check.version ? String(check.version) : '', file].filter(Boolean).join(', ');
       return more ? name + ' (' + more + ')' : name;
     }
 

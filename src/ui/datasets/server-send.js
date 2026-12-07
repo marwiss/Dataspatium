@@ -308,6 +308,7 @@
         const actions = Array.isArray(info.actions) ? info.actions : [];
         return [
           actions.includes('update') ? { id: 'server-req-edit', label: t('cde.req.edit'), icon: 'pencil', onSelect: () => editRequirement(node) } : null,
+          actions.includes('update') && at.org && info.idsFile ? { id: 'server-req-ids', label: t('cde.req.idsfile.upload'), icon: 'upload', onSelect: () => uploadRequirementIds(node) } : null,
           actions.includes('retire') || actions.includes('delete') ? { id: 'server-req-retire', label: t('cde.req.retire'), icon: 'trash-2', onSelect: () => retireRequirement(node) } : null,
         ].filter(Boolean);
       }
@@ -323,10 +324,11 @@
        * The check of a new requirement: the server's checks with their file types, and the options of the geodata module's (the
        * coordinate system, the layers and their fields, the specification's version), shown for the check chosen.
        * @param {any} caps the server's containers (`containersOf`) @param {boolean} withIds whether an IDS check may be named
-       * @param {any} [ids] the select of IDS containers, shown for `ids`
+       * @param {any} [ids] the select of IDS containers, or the IDS file of an organisation's requirement, shown for `ids`
+       * @param {boolean} [ownFile] the organisation's requirement holds its own IDS file (SA-376): no container is named
        * @returns {{fields: any[], kind: any, check: () => any}}
        */
-      function checkPicker(caps, withIds, ids) {
+      function checkPicker(caps, withIds, ids, ownFile) {
         const offered = caps && caps.checkKinds ? caps.checkKinds : Object.fromEntries(CORE_CHECKS.map((k) => [k, []]));
         const kinds = Object.keys(offered).filter((k) => withIds || k !== 'ids');
         const label = (k) => checkName(k) + (offered[k] && offered[k].length ? ' (' + offered[k].join(', ') + ')' : '');
@@ -343,7 +345,7 @@
         shown();
         const check = () => {
           const k = kind.value; const out = { kind: k };
-          if (k === 'ids' && ids) out.ids_document_id = ids.value;
+          if (k === 'ids' && ids && !ownFile) out.ids_document_id = ids.value;
           if (k === 'geodata_crs') out.crs = String(crs.value || '').trim();
           if (k === 'geodata_layers') out.layers = layersOf(layers.value);
           if (k === 'detaljplan_natspec') out.version = version.value;
@@ -406,8 +408,53 @@
       }
 
       /**
+       * A field for an IDS file chosen from the computer: a button, the file's name, and the file as `field.file`.
+       * @returns {any}
+       */
+      function idsFileField() {
+        const name = h('span', { class: 'dm-help', text: t('cde.req.idsfile.none') });
+        const field = /** @type {any} */ (h('div', { class: 'dm-row-wrap', 'data-server-req-idsfile': '' }));
+        field.file = null;
+        field.append(ui.button({ label: t('cde.req.idsfile.pick'), icon: 'folder-open', size: 'sm', title: t('cde.req.idsfile.pick.hint'), onClick: async () => {
+          const f = await pickIds();
+          if (f) { field.file = f; name.textContent = f.name; }
+        } }), name);
+        return field;
+      }
+      /** An IDS file picked from the computer, or null when the person cancels. @returns {Promise<File|null>} */
+      function pickIds() {
+        return new Promise((resolve) => {
+          const el = /** @type {HTMLInputElement} */ (h('input', { type: 'file', accept: '.ids,.xml', hidden: '' }));
+          const done = (f) => { el.remove(); resolve(f); };
+          el.addEventListener('change', () => done((el.files && el.files[0]) || null));
+          el.addEventListener('cancel', () => done(null));
+          document.body.appendChild(el);
+          el.click();
+        });
+      }
+      /** The IDS file to the organisation's requirement under If-Match with its ETag; the projects it reaches are checked again. */
+      async function putIds(c, organisation, requirementId, file, etag) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        return c.opencde.putRequirementIds(c.connector, organisation, requirementId, { name: file.name, bytes }, etag);
+      }
+      /** Give an organisation's IDS requirement its IDS file, or replace it (a manager). */
+      async function uploadRequirementIds(node) {
+        const at = whereOf(node);
+        const c = at && await signedIn(at);
+        if (!c) return;
+        const file = await pickIds();
+        if (!file) return;
+        try {
+          await putIds(c, at.owner.organisation, at.requirement, file);
+          toast(t('cde.req.idsfile.done', { name: file.name }));
+        } catch (err) { fail(err); }
+        reload(reqRow(at));
+      }
+
+      /**
        * A new requirement of an organisation, by its manager: OIR for all its projects or AIR for one asset's, with a check of the
-       * file (no IDS: an organisation has no IDS files); a code it has is 409, a wrong asset or check 400 with the field.
+       * file; an IDS check holds its own IDS file where the server has `requirement_ids` (SA-376), uploaded after the requirement is
+       * made. A code it has is 409, a wrong asset or check 400 with the field.
        */
       async function newOrgRequirement(node, at, c) {
         try {
@@ -418,12 +465,15 @@
           const code = input(t('cde.req.code'), '', { 'data-server-req-code': '' });
           const title = input(t('cde.container.title'), '', { 'data-server-req-title': '' });
           const description = input(t('cde.container.description'), '', { 'data-server-description': '', rows: '3' });
-          const picker = checkPicker(await c.opencde.containersOf(c.connector), false);
+          const caps = await c.opencde.containersOf(c.connector);
+          const withIds = !!(caps && caps.parts.includes('requirement_ids'));
+          const idsFile = withIds ? idsFileField() : null;
+          const picker = checkPicker(caps, withIds, idsFile, true);
           const types = input(t('cde.req.types'), '', { 'data-server-req-types': '' });
           const classes = input(t('cde.req.classes'), '', { 'data-server-req-classes': '' });
           const ok = await ui.dialog.open({
             title: t('cde.req.new'), help: 'anvandarguide#servern-i-hantera',
-            body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'req-new' }, h('p', { class: 'dm-help', text: t('cde.req.org.hint') }), level, asset, code, title, description, ...picker.fields, types, classes),
+            body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'req-new' }, h('p', { class: 'dm-help', text: t(withIds ? 'cde.req.org.hint.ids' : 'cde.req.org.hint') }), level, asset, code, title, description, ...picker.fields, types, classes),
             actions: [{ label: t('common.cancel'), value: false }, { label: t('common.save'), variant: 'primary', value: true, primary: true }],
           });
           if (ok !== true) return;
@@ -432,8 +482,12 @@
           if (String(description.value || '').trim()) body.description = String(description.value).trim();
           if (list(types.value).length) body.container_types = list(types.value);
           if (list(classes.value).length) body.classifications = list(classes.value);
-          await c.opencde.createRequirement(c.connector, at.owner, body);
+          const made = await c.opencde.createRequirement(c.connector, at.owner, body);
           toast(t('cde.req.new.done', { code: body.code }));
+          if (body.check.kind === 'ids' && idsFile && idsFile.file && made && made.data) {
+            await putIds(c, at.owner.organisation, made.data.requirement_id, idsFile.file, made.etag || undefined);
+            toast(t('cde.req.idsfile.done', { name: idsFile.file.name }));
+          }
         } catch (err) { fail(err); }
         reload(reqRow(at));
       }

@@ -81,9 +81,10 @@
     /**
      * The checks the server made, from the report's `checks`: the schema check, buildingSMART's rules and the project's IDS
      * documents when the server has them. The IDS check also has the `documents` it used and every `specification` with its
-     * verdict (passed, failed or not applicable); a document it could not read is in `notRun` by its title.
+     * verdict (passed, failed or not applicable); a document it could not read is in `notRun` by its title. The IDS file of an
+     * organisation's requirement (OIR, AIR) is a source too, by its `requirement_id` and `level` in place of a document (SA-376).
      * @param {any} report
-     * @returns {Array<{name: string, state: string, ruleset: string, findings: number, notRun: string[], documents?: Array<{id: string, version: number|null, title: string}>, specifications?: Array<{documentId: string, document: string, name: string, identifier: string, usage: string, status: string, applicable: number, issues: number, forThisSchema: boolean}>}>}
+     * @returns {Array<{name: string, state: string, ruleset: string, findings: number, notRun: string[], documents?: Array<{id: string, version: number|null, title: string, level: string}>, specifications?: Array<{documentId: string, document: string, name: string, identifier: string, usage: string, status: string, applicable: number, issues: number, forThisSchema: boolean}>}>}
      */
     function checksOf(report) {
       const list = report && Array.isArray(report.checks) ? report.checks : [];
@@ -96,11 +97,13 @@
         // Dataregium writes both lists, empty, on every check: only the IDS check (or a check that has some) gets them.
         const some = (v) => Array.isArray(v) && v.length > 0;
         if (out.name === 'ids' || some(c.documents) || some(c.specifications)) {
-          const documents = (Array.isArray(c.documents) ? c.documents : []).filter(Boolean).map((d) => ({ id: String(d.document_id || ''), version: Number.isInteger(d.version_index) ? d.version_index : null, title: String(d.title || '') }));
-          const titles = new Map(documents.map((d) => [d.id, d.title]));
+          const source = (x) => String(x.document_id || x.requirement_id || '');
+          const documents = (Array.isArray(c.documents) ? c.documents : []).filter(Boolean).map((d) => ({ id: source(d), version: Number.isInteger(d.version_index) ? d.version_index : null,
+            title: String(d.title || (d.level ? d.level + ' ' + source(d) : '')), level: d.requirement_id ? String(d.level || '') : '' }));
+          const titles = new Map(documents.map((d) => [d.id, d.level ? d.level + ' ' + d.title : d.title]));
           out.documents = documents;
           out.specifications = (Array.isArray(c.specifications) ? c.specifications : []).filter(Boolean).map((s) => ({
-            documentId: String(s.document_id || ''), document: titles.get(String(s.document_id || '')) || String(s.document_id || ''),
+            documentId: source(s), document: titles.get(source(s)) || source(s),
             name: String(s.name || ''), identifier: s.identifier ? String(s.identifier) : '', usage: String(s.usage || ''), status: String(s.status || ''),
             applicable: Number(s.applicable) || 0, issues: Number(s.issues) || 0, forThisSchema: s.for_this_schema !== false,
           }));

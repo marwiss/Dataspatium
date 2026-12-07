@@ -133,7 +133,7 @@
             const many = s.pirs && s.pirs.length > 1;
             parts.push(h('div', { class: 'dm-row-wrap', 'data-ifc-ids-pirs': s.pirs ? String(s.pirs.length) : '' },
               ui.button({ label: t('model.ids.pir'), icon: 'list-checks', size: 'sm', variant: 'ghost', loading: s.pirBusy, title: t('model.ids.pir.hint', { host: cde.host || '' }), 'data-ifc-ids-pir': '', onClick: () => projectIdsFor(ds).then(() => { renderFields(); if (s.ids) run(); }) }),
-              many ? select(t('model.ids.pir.which'), s.pirs.map((p) => ({ value: p.documentId, label: [p.code, p.title].filter(Boolean).join(' ') })), s.idsPreset.startsWith(PIR) ? s.idsPreset.slice(PIR.length) : '', (v) => { pirIds(ds, s.pirs.find((p) => p.documentId === v)).then(() => { renderFields(); run(); }); }, { 'data-ifc-ids-pir-which': '' }) : null,
+              many ? select(t('model.ids.pir.which'), s.pirs.map((p) => ({ value: p.key, label: [p.level === 'PIR' ? '' : p.level, p.code, p.title].filter(Boolean).join(' ') })), s.idsPreset.startsWith(PIR) ? s.idsPreset.slice(PIR.length) : '', (v) => { pirIds(ds, s.pirs.find((p) => p.key === v)).then(() => { renderFields(); run(); }); }, { 'data-ifc-ids-pir-which': '' }) : null,
               s.pirError ? h('span', { class: 'dm-warn dm-xs', 'data-ifc-ids-pir-error': '', text: s.pirError }) : null));
           }
           parts.push(h('div', { class: 'dm-row-wrap' },
@@ -504,15 +504,15 @@
         } catch (err) { s.pirError = String((err && err.message) || err); }
         s.pirBusy = false;
       }
-      /** The IDS file of a PIR, fetched from the server, as the file the check runs with. */
+      /** The IDS file of a PIR (its IDS container) or of an OIR or AIR (its organisation's file), fetched from the server, as the file the check runs with. */
       async function pirIds(ds, pir, got) {
         if (!pir) return;
         try {
           const { opencde, connector } = got || (await cdeConnector(ds.source.cde));
-          const file = await opencde.latestFile(connector, pir.documentId);
+          const file = await opencde.requirementIdsFile(connector, pir);
           if (!file) throw new Error(t('model.ids.pir.nofile', { code: pir.code || pir.title }));
           s.ids = { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
-          s.idsPreset = PIR + pir.documentId;
+          s.idsPreset = PIR + pir.key;
         } catch (err) { s.pirError = String((err && err.message) || err); }
       }
       async function choosePreset(name) {

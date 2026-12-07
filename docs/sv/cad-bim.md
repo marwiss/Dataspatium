@@ -402,7 +402,9 @@ servern. Uses ifc-model-ops, <https://github.com/marwiss/ifc-model-ops>, license
   avfallshanteringsplanen*), som prövas på samma sätt; *Spara IDS-filen* sparar den valda på datorn. En IDS-fil som hämtats i Inhämta (slaget IDS) står i
   samma lista, och Kontrollera öppnar verktyget med den vald.
   För en modell som hämtats ur ett projekt på en server hämtar *Projektets IDS* den IDS-fil som projektets krav (PIR) anger för
-  modellens filtyp, i sin senaste version, och kör kontrollen med den; har projektet flera sådana krav väljer du bland dem. Ingen
+  modellens filtyp, i sin senaste version, och kör kontrollen med den; organisationens krav (OIR och AIR) som når projektet med en
+  egen IDS-fil räknas med, och deras fil hämtas från organisationen, vilket kräver att du är medlem där. Har projektet flera sådana
+  krav väljer du bland dem. Ingen
   hänvisning till kravet skrivs i IFC-filen: det är projektets krav som säger vilken IDS som gäller. Har projektet inget sådant krav
   säger appen det, och du väljer en IDS för hand.
   Den senaste IDS-kontrollen här, också den i *Redo för bygglov*, sparar vilka krav varje element inte uppfyller. När du väljer ett
@@ -447,6 +449,8 @@ Kortet **Validera modellen** i Hantera samlar kontrollerna av en IFC-modell, med
 - **Projektets IDS-filer**: kontrollerar servern också filen mot projektets IDS-dokument (den senaste versionen av varje dokument vars
   namn slutar på `.ids`), visar rapporten hur många specifikationer som godkändes, inte godkändes eller inte gällde filen, och vilka som
   inte godkändes, med dokumentets namn och antal fynd. Ett IDS-dokument som inte kunde läsas står bland reglerna som inte kunde köras.
+  IDS-filerna i organisationens krav (OIR och AIR) som når projektet prövas med, och deras specifikationer står med kravets nivå, kod
+  och rubrik.
 - **Det som inget GlobalId når**: hittar serverns kontroll graph instanser som inget med ett GlobalId når, visar rapporten knappen
   *Ta bort det som inget GlobalId når*. Servern föreslår då, efter din bekräftelse, ett ändringsset som tar bort dem; förslaget
   blir ett ärende som prövas och godkänns som andra, och versionen behåller allt.

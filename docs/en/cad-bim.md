@@ -413,8 +413,9 @@ AGPL-3.0-or-later (see *Licences*).
   for the waste management plan*), which is checked the same way; *Save the IDS file* saves the chosen one on the computer. An IDS file imported in Import (the
   kind IDS) is in the same list, and Check opens the tool with it chosen.
   For a model fetched from a project on a server, *The project's IDS* fetches the IDS file that the project's requirements (PIR) set
-  for the model's file type, in its latest version, and runs the check with it; when the project has several such requirements you
-  choose among them. No reference to the requirement is written into the IFC file: the project's requirements say which IDS
+  for the model's file type, in its latest version, and runs the check with it; the organisation's requirements (OIR and AIR) that
+  reach the project with an IDS file of their own count too, and their file is fetched from the organisation, which needs you to be
+  a member there. When the project has several such requirements you choose among them. No reference to the requirement is written into the IFC file: the project's requirements say which IDS
   applies. When the project has no such requirement the app says so, and you choose an IDS by hand.
   The latest IDS check here, also the one in *Ready for a building permit*, keeps which requirements each element does not meet.
   When you choose an element in Process, the inspector shows them under **Requirements not met** with the reason, or that it meets
@@ -460,7 +461,8 @@ The card **Validate the model** in Manage gathers the checks of an IFC model, wi
 - **The project's IDS files**: when the server also checks the file against the project's IDS documents (the latest version of every
   document whose name ends in `.ids`), the report shows how many specifications passed, failed or did not apply to the file, and which
   failed, with the document's name and the number of findings. An IDS document that could not be read is among the rules that could not
-  run.
+  run. The IDS files of the organisation's requirements (OIR and AIR) that reach the project are checked too, and their specifications
+  are shown with the requirement's level, code and title.
 - **What no GlobalId reaches**: when the server’s check graph finds instances that nothing with a GlobalId reaches, the report
   shows the button *Remove what no GlobalId reaches*. The server then proposes, after your confirmation, a change set that removes
   them; the proposal becomes a topic that is tried and approved like others, and the version keeps everything.

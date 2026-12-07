@@ -284,7 +284,11 @@ A server with organisations shows *Organisations* before the projects: the organ
 their assets. An organisation's manager creates, changes and retires its requirements in the context menu: OIR applies to all the
 organisation's projects and AIR to the projects of one asset, with the check of the IFC schema, the STEP file or buildingSMART's
 rules. The projects show them first among their own requirements, and the containers inherit them as the project's. The manager
-sees only the requirements; the results are seen in the projects.
+sees only the requirements; the results are seen in the projects. When the server holds IDS files on the organisation's
+requirements, an OIR or AIR can also be an IDS check with an IDS file of its own: choose *Choose IDS file* when the requirement is
+made, or *Upload IDS file* in the requirement's context menu to replace it. The requirement's row shows the file's name, or that no
+file is uploaded. The server then checks the projects' models again, and shared revisions keep their verdict. The file's name is
+sent in ASCII letters; other letters become underscores.
 
 A server with closing (Dataregium) has *Close the project…* in the project's context menu. A manager chooses how long the
 server keeps the project, a reason and, when the project has information models, whether only one model's containers are

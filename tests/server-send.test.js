@@ -30,7 +30,7 @@
   const last = () => seen[seen.length - 1] || { method: 'GET', headers: {}, body: '' };
   const bodyOf = (req) => { try { return JSON.parse(String(req.body || '{}')); } catch (_e) { return {}; } };
   const srv = { n: 0, containers: new Map(), parts: [], models: new Map(), reqs: new Map(), applies: new Map(), orgReqs: new Map(), handover: { state: 'open', actions: ['close'], etag: 1 } };
-  const ext = { enabled: true, parts: ['list', 'template', 'update', 'create', 'versions', 'transitions', 'revisions', 'journal', 'information_models', 'requirements', 'organisations', 'handover'], states: ['wip', 'shared', 'published'], list_url: '/documents/1.0/projects/{project_id}/containers', container_url: '/documents/1.0/projects/{project_id}/containers/{document_id}', template_url: '/documents/1.0/projects/{project_id}/container-template', information_models_url: '/documents/1.0/projects/{project_id}/information-models', information_model_url: '/documents/1.0/projects/{project_id}/information-models/{model_id}', requirements_url: '/documents/1.0/projects/{project_id}/information-requirements', requirement_url: '/documents/1.0/projects/{project_id}/information-requirements/{requirement_id}', container_requirements_url: '/documents/1.0/projects/{project_id}/containers/{document_id}/requirements', organisations_url: '/documents/1.0/organisations', organisation_url: '/documents/1.0/organisations/{organisation_id}', organisation_requirements_url: '/documents/1.0/organisations/{organisation_id}/information-requirements', organisation_requirement_url: '/documents/1.0/organisations/{organisation_id}/information-requirements/{requirement_id}', project_organisation_url: '/documents/1.0/projects/{project_id}/organisation', handover_url: '/documents/1.0/projects/{project_id}/handover', asset_information_url: '/documents/1.0/organisations/{organisation_id}/assets/{asset_id}/information', revision_signature: true, revision_signature_url: '/documents/1.0/projects/{project_id}/containers/{document_id}/revisions/{revision_id}/signature', signing_key_url: '/documents/1.0/signing-key' };
+  const ext = { enabled: true, parts: ['list', 'template', 'update', 'create', 'versions', 'transitions', 'revisions', 'journal', 'information_models', 'requirements', 'organisations', 'handover', 'requirement_ids'], states: ['wip', 'shared', 'published'], list_url: '/documents/1.0/projects/{project_id}/containers', container_url: '/documents/1.0/projects/{project_id}/containers/{document_id}', template_url: '/documents/1.0/projects/{project_id}/container-template', information_models_url: '/documents/1.0/projects/{project_id}/information-models', information_model_url: '/documents/1.0/projects/{project_id}/information-models/{model_id}', requirements_url: '/documents/1.0/projects/{project_id}/information-requirements', requirement_url: '/documents/1.0/projects/{project_id}/information-requirements/{requirement_id}', container_requirements_url: '/documents/1.0/projects/{project_id}/containers/{document_id}/requirements', organisations_url: '/documents/1.0/organisations', organisation_url: '/documents/1.0/organisations/{organisation_id}', organisation_requirements_url: '/documents/1.0/organisations/{organisation_id}/information-requirements', organisation_requirement_url: '/documents/1.0/organisations/{organisation_id}/information-requirements/{requirement_id}', organisation_requirement_ids_url: '/documents/1.0/organisations/{organisation_id}/information-requirements/{requirement_id}/ids', project_organisation_url: '/documents/1.0/projects/{project_id}/organisation', handover_url: '/documents/1.0/projects/{project_id}/handover', asset_information_url: '/documents/1.0/organisations/{organisation_id}/assets/{asset_id}/information', revision_signature: true, revision_signature_url: '/documents/1.0/projects/{project_id}/containers/{document_id}/revisions/{revision_id}/signature', signing_key_url: '/documents/1.0/signing-key' };
   /** The server's signing key (ADR 0039): Ed25519 where this browser has it in WebCrypto, otherwise none, and a signature of zeros. */
   const signer = { pair: undefined, sigs: new Map() };
   const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -67,7 +67,9 @@
       if (path === '/documents/1.0/organisations') return Promise.resolve(json([{ organisation_id: 'o1', name: 'Fastighetsbolaget', description: '', role: 'manager', assets: [{ asset_id: 'a1', name: 'Kvarteret Linden', description: '' }], actions: ['requirements'] }]));
       if (path === '/documents/1.0/organisations/o1/information-requirements' && method === 'POST') {
         const b = bodyOf(req);
-        if (b.check && b.check.kind === 'ids') return Promise.resolve(json({ code: 'invalid', field: 'check', message: 'no ids' }, { status: 400 }));
+        // An organisation's IDS requirement holds its own file (SA-376): naming a container is refused, the file comes after.
+        if (b.check && b.check.kind === 'ids' && b.check.ids_document_id) return Promise.resolve(json({ code: 'invalid', field: 'check', message: 'no ids container' }, { status: 400 }));
+        if (b.check && b.check.kind === 'ids') b.check = { kind: 'ids', ids_file: null };
         const q = Object.assign({ requirement_id: 'o' + (srv.orgReqs.size + 1), organisation: { organisation_id: 'o1', name: 'Fastighetsbolaget' }, asset: b.asset_id ? { asset_id: b.asset_id, name: 'Kvarteret Linden' } : null, file_types: ['ifc'], retired_at: null, actions: ['update', 'retire'], etag: 1 }, b);
         srv.orgReqs.set(q.requirement_id, q);
         return Promise.resolve(json(q, { status: 201, headers: { ETag: qetagOf(q) } }));
@@ -76,6 +78,17 @@
       if (path === '/documents/1.0/organisations/o1/assets/a1/information') return Promise.resolve(json([{ project: { project_id: P1, name: 'Skrivprojektet', closed_at: '2026-12-05T02:00:00Z' }, document_id: 'h1', information_id: 'PRJ-T-001', title: 'Rumstabell', container_type: 'T', revision_number: 1, code: 'P01', version_index: 1, handed_over_at: '2026-12-05T02:00:00Z', file: { file_name: 'rum.csv', size_in_bytes: 14, sha256: 'x' }, links: { download: 'https://elsewhere.example/x' } }]));
       if (path === '/documents/1.0/organisations/o1/assets/a1/information/h1/download') return Promise.resolve({ kind: 'text', data: 'rum,yta\nA,12\n' });
       if (path === '/documents/1.0/organisations/o1/information-requirements') return Promise.resolve(json(Array.from(srv.orgReqs.values()).filter((q) => !q.retired_at)));
+      const oi = path.match(/^\/documents\/1\.0\/organisations\/o1\/information-requirements\/([^/]+)\/ids$/);
+      if (oi) {
+        const q = srv.orgReqs.get(oi[1]);
+        if (!q) return Promise.resolve(json({ message: 'Not Found' }, { status: 404 }));
+        if (method === 'GET') return Promise.resolve(q.idsBytes ? { kind: 'text', data: q.idsBytes } : json({ message: 'no IDS file' }, { status: 404 }));
+        if (ifMatch !== qetagOf(q)) return Promise.resolve(json({ code: 'precondition_failed', message: 'stale' }, { status: ifMatch ? 412 : 428 }));
+        q.idsBytes = new TextDecoder().decode(req.body);
+        q.check = { kind: 'ids', ids_file: { name: (req.headers || {})['X-File-Name'], sha256: 'ab', size: req.body.byteLength, uploaded_at: '2026-12-07T12:00:00Z' } };
+        q.etag++;
+        return Promise.resolve(json(q, { headers: { ETag: qetagOf(q) } }));
+      }
       const oq = path.match(/^\/documents\/1\.0\/organisations\/o1\/information-requirements\/([^/]+)$/);
       if (oq) {
         const q = srv.orgReqs.get(oq[1]);
@@ -474,8 +487,8 @@
       assert.ok(orgRow && orgRow.label === 'Fastighetsbolaget' && orgRow.sub.includes('Kvarteret Linden') && orgRow.sub.includes(t('places.server.organisations.role.manager')), 'the organisation: ' + (orgRow && orgRow.sub));
       assert.deepEqual(writer.menu(orgRow).map((i) => i.id), ['server-req-new'], 'a manager makes requirements');
       assert.deepEqual(writer.menu(Object.assign({}, orgRow, { data: Object.assign({}, orgRow.data, { actions: [] }) })), [], 'a member does not');
-      const ids = await opencde.createRequirement(connector, { organisation: 'o1' }, { level: 'OIR', code: 'X', title: 'x', check: { kind: 'ids' } }).catch((e) => e);
-      assert.ok(ids.status === 400 && ids.field === 'check', 'no IDS for an organisation');
+      const ids = await opencde.createRequirement(connector, { organisation: 'o1' }, { level: 'OIR', code: 'X', title: 'x', check: { kind: 'ids', ids_document_id: 'd' } }).catch((e) => e);
+      assert.ok(ids.status === 400 && ids.field === 'check', 'no IDS container for an organisation');
       const makingOrg = writer.newRequirement(orgRow);
       await answer('req-new', t('common.save'), (body) => {
         const level = /** @type {any} */ (body.querySelector('[data-server-req-level]')); level.value = 'AIR'; level.dispatchEvent(new Event('change'));
@@ -506,6 +519,27 @@
       await answer('req-retire', t('cde.req.retire'));
       await retiringOrg;
       assert.ok(srv.orgReqs.get('o1').retired_at, 'the AIR retired');
+
+      // An OIR whose IDS check holds its own file (SA-376): made with the file, which goes up under If-Match with its name.
+      const makingIds = writer.newRequirement(orgRow);
+      await answer('req-new', t('common.save'), (body) => {
+        const kind = /** @type {any} */ (body.querySelector('[data-server-req-kind]')); kind.value = 'ids'; kind.dispatchEvent(new Event('change'));
+        const field = /** @type {any} */ (body.querySelector('[data-server-req-idsfile]'));
+        assert.ok(field && !field.hidden, 'the IDS file is asked for');
+        field.file = new File(['<ids:ids>förvaltning</ids:ids>'], 'förvaltning.ids', { type: 'application/xml' });
+        setField(body, '[data-server-req-code]', 'O9'); setField(body, '[data-server-req-title]', 'Förvaltningens IDS');
+      });
+      await makingIds;
+      const madeIds = seen.filter((r) => r.method === 'POST' && /\/organisations\/o1\/information-requirements$/.test(r.url)).pop();
+      assert.deepEqual(bodyOf(madeIds), { level: 'OIR', code: 'O9', title: 'Förvaltningens IDS', check: { kind: 'ids' } }, 'no container is named');
+      const putIds = seen.filter((r) => r.method === 'PUT' && /\/organisations\/o1\/information-requirements\/o2\/ids$/.test(r.url)).pop();
+      assert.ok(putIds && putIds.headers['If-Match'] === '"q1"' && putIds.headers['Content-Type'] === 'application/xml' && putIds.headers['X-File-Name'] === 'f_rvaltning.ids', 'the file under If-Match with its name in ASCII: ' + JSON.stringify(putIds && putIds.headers));
+      assert.equal(srv.orgReqs.get('o2').idsBytes, '<ids:ids>förvaltning</ids:ids>', 'the file\'s bytes');
+      const idsRow = (await serverPlace.loadChildren(orgRow)).find((r) => r.rowAttrs && r.rowAttrs['data-server-requirement'] === 'o2');
+      assert.ok(idsRow && idsRow.sub.includes('f_rvaltning.ids'), 'the row names the file: ' + (idsRow && idsRow.sub));
+      assert.deepEqual(writer.menu(idsRow).map((i) => i.id), ['server-req-edit', 'server-req-ids', 'server-req-retire'], 'a manager may replace the file');
+      const back = await opencde.requirementIdsFile(connector, { organisation: 'o1', requirementId: 'o2', name: 'förvaltning.ids' });
+      assert.ok(back && back.name === 'förvaltning.ids' && (await back.text()) === '<ids:ids>förvaltning</ids:ids>', 'the file comes back from the organisation');
     } finally { http.request = realRequest; }
     return 'ok';
   }, 60000);

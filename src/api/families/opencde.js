@@ -1257,7 +1257,7 @@
       const caps = await capabilities(connector).catch(() => null);
       const ext = caps && caps.extensions && caps.extensions.containers;
       if (!ext || !ext.enabled || !Array.isArray(ext.parts)) return null;
-      const urls = { list: ext.list_url, one: ext.container_url, template: ext.template_url, models: ext.information_models_url, model: ext.information_model_url, requirements: ext.requirements_url, requirement: ext.requirement_url, containerRequirements: ext.container_requirements_url, lock: ext.lock_url, organisations: ext.organisations_url, organisation: ext.organisation_url, orgRequirements: ext.organisation_requirements_url, orgRequirement: ext.organisation_requirement_url, projectOrganisation: ext.project_organisation_url, handover: ext.handover_url, assetInformation: ext.asset_information_url, typeLibraries: ext.type_libraries_url, revisionSignature: ext.revision_signature_url };
+      const urls = { list: ext.list_url, one: ext.container_url, template: ext.template_url, models: ext.information_models_url, model: ext.information_model_url, requirements: ext.requirements_url, requirement: ext.requirement_url, containerRequirements: ext.container_requirements_url, lock: ext.lock_url, organisations: ext.organisations_url, organisation: ext.organisation_url, orgRequirements: ext.organisation_requirements_url, orgRequirement: ext.organisation_requirement_url, orgRequirementIds: ext.organisation_requirement_ids_url, projectOrganisation: ext.project_organisation_url, handover: ext.handover_url, assetInformation: ext.asset_information_url, typeLibraries: ext.type_libraries_url, revisionSignature: ext.revision_signature_url };
       const url = (what, project, doc, model, requirement, organisation, asset) => {
         const tpl = String(urls[what] || '');
         // Only a path is taken from the capabilities, never another server (as ownUrl).
@@ -1508,18 +1508,25 @@
     /** A file type as requirements name it: lower case, without a leading dot. @param {any} v */
     const fileTypeOf = (v) => String(v || '').trim().toLowerCase().replace(/^\./, '');
     /**
-     * The IDS files a project's requirements set for a file (F502 d): its PIR that are not retired, whose check is an IDS document
-     * and whose file types name the file's type, or none (every type). No reference to the requirement or the IDS goes into the file:
-     * the project's requirements say it. @param {any} connector @param {string} projectId @param {string} fileName the model's file
-     * @returns {Promise<Array<{requirementId: string, code: string, title: string, documentId: string}>>}
+     * The IDS files a project's requirements set for a file (F502 d): its PIR that are not retired, whose check is an IDS document,
+     * and the OIR and AIR that reach it with an IDS file of their own (SA-376), whose file types name the file's type, or none (every
+     * type). `key` tells them apart: the IDS container's id, or the requirement's. No reference to the requirement or the IDS goes
+     * into the file: the project's requirements say it. @param {any} connector @param {string} projectId @param {string} fileName the model's file
+     * @returns {Promise<Array<{requirementId: string, code: string, title: string, level: string, documentId: string, organisation: string, name: string, key: string}>>}
      */
     async function projectIds(connector, projectId, fileName) { return idsRequirementsOf(await informationRequirements(connector, projectId), fileName); }
     /** projectIds on a list of requirements already read. @param {any[]} list @param {string} fileName */
     function idsRequirementsOf(list, fileName) {
       const type = fileTypeOf(String(fileName || '').split('.').pop());
-      return (list || []).filter((r) => r && r.level === 'PIR' && !r.retired_at && r.check && r.check.kind === 'ids' && r.check.ids_document_id
+      const own = (r) => (r.level === 'OIR' || r.level === 'AIR') && r.organisation && r.organisation.organisation_id && r.check.ids_file && r.check.ids_file.sha256;
+      return (list || []).filter((r) => r && !r.retired_at && r.check && r.check.kind === 'ids' && ((r.level === 'PIR' && r.check.ids_document_id) || own(r))
         && (!Array.isArray(r.file_types) || !r.file_types.length || r.file_types.map(fileTypeOf).includes(type)))
-        .map((r) => ({ requirementId: String(r.requirement_id || ''), code: String(r.code || ''), title: String(r.title || ''), documentId: String(r.check.ids_document_id) }));
+        .map((r) => {
+          const org = r.level === 'PIR' ? '' : String(r.organisation.organisation_id);
+          const documentId = org ? '' : String(r.check.ids_document_id);
+          return { requirementId: String(r.requirement_id || ''), code: String(r.code || ''), title: String(r.title || ''), level: String(r.level), documentId, organisation: org,
+            name: org ? String(r.check.ids_file.name || '') : '', key: org ? 'req:' + String(r.requirement_id || '') : documentId };
+        });
     }
     /** The latest version of a document on the server as a File, or null when it has none. @param {any} connector @param {string} documentId */
     async function latestFile(connector, documentId) {
@@ -1655,6 +1662,31 @@
     async function updateRequirement(connector, owner, requirementId, changes, etag) {
       const match = etag || (await requirement(connector, owner, requirementId)).etag;
       return api(connector, await requirementUrl(connector, owner, requirementId), { method: 'PATCH', json: changes, headers: { 'If-Match': match }, withEtag: true });
+    }
+    /**
+     * Give an organisation's IDS requirement (OIR, AIR) its IDS file, or replace it, under If-Match with the requirement's ETag (a
+     * manager; Dataregium's `requirement_ids`, SA-376): the body is the file as XML, its name in `X-File-Name` (ASCII, since a header
+     * carries no other letters). The projects it reaches are checked again; frozen revisions keep their verdict.
+     * @param {any} connector @param {string} organisation @param {string} requirementId @param {{name: string, bytes: Uint8Array}} file
+     * @param {string} [etag] @returns {Promise<{data: any, etag: string|null}>} the requirement with its new `check.ids_file`
+     */
+    async function putRequirementIds(connector, organisation, requirementId, file, etag) {
+      const c = await requirementsOf(connector, 'requirement_ids');
+      const match = etag || (await requirement(connector, { organisation }, requirementId)).etag;
+      const name = String(file.name || 'krav.ids').replace(/[^\x20-\x7e]/g, '_').slice(0, 200);
+      return api(connector, c.url('orgRequirementIds', '', '', '', requirementId, organisation), { method: 'PUT', body: file.bytes, headers: { 'Content-Type': 'application/xml', 'If-Match': match, 'X-File-Name': name }, withEtag: true });
+    }
+    /**
+     * The IDS file of an IDS requirement as a File: a PIR's from the latest version of its IDS container, an OIR's or AIR's from its
+     * organisation (for the organisation's members), named as the server holds it. Null when there is none yet.
+     * @param {any} connector @param {{documentId?: string, organisation?: string, requirementId: string, name?: string}} entry one of idsRequirementsOf
+     * @returns {Promise<File|null>}
+     */
+    async function requirementIdsFile(connector, entry) {
+      if (!entry.organisation) return entry.documentId ? latestFile(connector, entry.documentId) : null;
+      const c = await requirementsOf(connector, 'requirement_ids');
+      const bytes = await api(connector, c.url('orgRequirementIds', '', '', '', entry.requirementId, entry.organisation), { responseType: 'arraybuffer', headers: { Accept: 'application/xml' } });
+      return new File([bytes], entry.name || (entry.code || entry.requirementId) + '.ids', { type: 'application/xml' });
     }
     /** Retire a requirement (a manager; 204): new revisions no longer get it, frozen ones keep their copy. */
     async function retireRequirement(connector, owner, requirementId, etag) {
@@ -2292,7 +2324,7 @@
     }
 
     const tables = { topics: topicsTable, comments: commentsTable, components: componentsTable, events: eventsTable };
-    return { documentReferences, bcfDocument, oneTopic, jwks, typeLibraries, typeLibraryTypes, typeLibraryFile, typePreview, containersOf, containerTemplate, container, containerList, searchParams, searching, lockContainer, unlockContainer, lockOf, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, handover, closeProject, assetInformation, assetEntry, serverPage, readingOf, alignmentOf, mergeEngine, mergesUploads, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, bcfDocumentUrl, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, resumeStart, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, CLOSED_GRACE, createDocumentReference,
+    return { documentReferences, bcfDocument, oneTopic, jwks, typeLibraries, typeLibraryTypes, typeLibraryFile, typePreview, containersOf, containerTemplate, container, containerList, searchParams, searching, lockContainer, unlockContainer, lockOf, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, handover, closeProject, assetInformation, assetEntry, serverPage, readingOf, alignmentOf, mergeEngine, mergesUploads, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, putRequirementIds, requirementIdsFile, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, bcfDocumentUrl, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, resumeStart, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, CLOSED_GRACE, createDocumentReference,
       topicMay, projectMay, topicFiles, filesBody, setTopicFiles, modelFile, linkTopic, attachDocument, identity };
   });
 })();

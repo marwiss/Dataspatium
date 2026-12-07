@@ -273,7 +273,16 @@
       req({ requirement_id: 'r4', level: 'EIR' }), req({ requirement_id: 'r5', retired_at: '2026-01-01' }), req({ requirement_id: 'r6', check: { kind: 'manual' } })];
     assert.deepEqual(opencde.idsRequirementsOf(list, 'hus.ifc').map((r) => r.code), ['K1', 'K3'], 'PIR with an IDS for .ifc, or for every type; not EIR, retired or manual');
     assert.deepEqual(opencde.idsRequirementsOf(list, 'Hus.IFCZIP').map((r) => r.code), ['K2', 'K3'], 'a file type in any case, with or without its dot');
-    assert.deepEqual(opencde.idsRequirementsOf(list, 'hus.ifc')[0], { requirementId: 'r', code: 'K1', title: 'Modellkrav', documentId: 'doc-ids' });
+    assert.deepEqual(opencde.idsRequirementsOf(list, 'hus.ifc')[0], { requirementId: 'r', code: 'K1', title: 'Modellkrav', level: 'PIR', documentId: 'doc-ids', organisation: '', name: '', key: 'doc-ids' });
+    // An organisation's OIR or AIR that reaches the project with an IDS file of its own (SA-376); not before a file is uploaded.
+    const org = { organisation_id: 'o1', name: 'Fastighetsbolaget' };
+    const withOrg = list.concat([
+      req({ requirement_id: 'q1', level: 'OIR', code: 'O1', organisation: org, check: { kind: 'ids', ids_file: { name: 'förvaltning.ids', sha256: 'ab', size: 10, uploaded_at: '2026-12-07T10:00:00Z' } } }),
+      req({ requirement_id: 'q2', level: 'AIR', code: 'A1', organisation: org, check: { kind: 'ids', ids_file: null } }),
+      req({ requirement_id: 'q3', level: 'OIR', code: 'O2', organisation: org, check: { kind: 'ids', ids_file: { name: 'x.ids', sha256: 'cd' } }, file_types: ['csv'] })]);
+    const fromOrg = opencde.idsRequirementsOf(withOrg, 'hus.ifc');
+    assert.deepEqual(fromOrg.map((r) => r.code), ['K1', 'K3', 'O1'], 'the OIR with its own file for .ifc; not one without a file, nor one for another type');
+    assert.deepEqual(fromOrg[2], { requirementId: 'q1', code: 'O1', title: 'Modellkrav', level: 'OIR', documentId: '', organisation: 'o1', name: 'förvaltning.ids', key: 'req:q1' });
     await signedIn();
     const file = await opencde.latestFile(connector, 'doc-ids');
     assert.ok(file && file.name === 'krav.ids' && (await file.text()) === '<ids:ids>krav</ids:ids>', 'the IDS file of its latest version');

@@ -528,7 +528,8 @@
           assert.ok(!(await opencde.informationRequirements(shared.connector, shared.projectId)).some((r) => r.requirement_id === reqId), 'retired');
           log(`information requirement written: ${code}, frozen=${set.data.frozen}`);
         }
-        // Organisations (Dataregium's 10 d3): an OIR of an organisation the person manages reaches the project; no IDS; retired.
+        // Organisations (Dataregium's 10 d3): an OIR of an organisation the person manages reaches the project; retired. An IDS
+        // check names no container there; with requirement_ids (SA-376) it holds its own file, which reaches the project's IDS list.
         if (ext.parts.includes('organisations')) {
           const orgs = await opencde.organisations(shared.connector);
           const where = await opencde.projectOrganisation(shared.connector, shared.projectId);
@@ -536,8 +537,26 @@
           if (org) {
             const owner = { organisation: org.organisation_id };
             const code = 'DS-O' + n3;
-            const ids = await opencde.createRequirement(shared.connector, owner, { level: 'OIR', code: code + 'x', title: 'x', check: { kind: 'ids' } }).catch((e) => e);
-            assert.ok(ids.status === 400 && ids.field === 'check', 'no IDS for an organisation: ' + ids.status);
+            const ownIds = ext.parts.includes('requirement_ids');
+            const ids = await opencde.createRequirement(shared.connector, owner, { level: 'OIR', code: code + 'x', title: 'x', check: ownIds ? { kind: 'ids', ids_document_id: shared.documentId || 'x' } : { kind: 'ids' } }).catch((e) => e);
+            assert.ok(ids.status === 400 && ids.field === 'check', 'no IDS container for an organisation: ' + ids.status);
+            if (ownIds) {
+              const madeIds = await opencde.createRequirement(shared.connector, owner, { level: 'OIR', code: code + 'i', title: 'Förvaltningens IDS', check: { kind: 'ids' } });
+              const rid = madeIds.data.requirement_id;
+              assert.ok(madeIds.data.check && madeIds.data.check.kind === 'ids' && madeIds.data.check.ids_file === null, 'no file yet: ' + JSON.stringify(madeIds.data.check));
+              const text = '<?xml version="1.0" encoding="UTF-8"?><ids:ids xmlns:ids="http://standards.buildingsmart.org/IDS" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://standards.buildingsmart.org/IDS http://standards.buildingsmart.org/IDS/1.0/ids.xsd"><ids:info><ids:title>Parprov</ids:title></ids:info><ids:specifications><ids:specification name="Väggar har namn" ifcVersion="IFC4"><ids:applicability minOccurs="0" maxOccurs="unbounded"><ids:entity><ids:name><ids:simpleValue>IFCWALL</ids:simpleValue></ids:name></ids:entity></ids:applicability><ids:requirements><ids:attribute><ids:name><ids:simpleValue>Name</ids:simpleValue></ids:name></ids:attribute></ids:requirements></ids:specification></ids:specifications></ids:ids>';
+              const stale = await opencde.putRequirementIds(shared.connector, org.organisation_id, rid, { name: 'x.ids', bytes: new TextEncoder().encode(text) }, '"stale"').catch((e) => e);
+              assert.equal(stale.status, 412, 'a stale ETag is refused');
+              const put = await opencde.putRequirementIds(shared.connector, org.organisation_id, rid, { name: 'förvaltning.ids', bytes: new TextEncoder().encode(text) }, madeIds.etag || undefined);
+              const held = put.data.check.ids_file;
+              assert.ok(held && held.name === 'f_rvaltning.ids' && /^[0-9a-f]{64}$/.test(held.sha256) && held.size === new TextEncoder().encode(text).byteLength, 'the file held: ' + JSON.stringify(held));
+              const reachedIds = opencde.idsRequirementsOf(await opencde.informationRequirements(shared.connector, shared.projectId), 'hus.ifc').find((r) => r.requirementId === rid);
+              assert.ok(reachedIds && reachedIds.level === 'OIR' && reachedIds.organisation === org.organisation_id, 'the OIR among the project\'s IDS files: ' + JSON.stringify(reachedIds));
+              const back = await opencde.requirementIdsFile(shared.connector, reachedIds);
+              assert.equal(await back.text(), text, 'the file comes back from the organisation');
+              await opencde.retireRequirement(shared.connector, owner, rid);
+              log(`organisation IDS requirement: ${code}i with ${held.name} (${held.size} bytes)`);
+            }
             const made = await opencde.createRequirement(shared.connector, owner, { level: 'OIR', code, title: 'IFC-schemat i förvaltningen', check: { kind: 'ifc_schema' } });
             const reqId = made.data.requirement_id;
             const reached = (await opencde.informationRequirements(shared.connector, shared.projectId)).find((r) => r.requirement_id === reqId);

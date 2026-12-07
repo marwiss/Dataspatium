@@ -167,9 +167,16 @@
     // The IDS check (Dataregium 3.0.0): its documents and every specification's verdict, a document it could not read among the rules not run.
     const [ids] = validation.checksOf({ checks: [IDS_CHECK] });
     assert.deepEqual([ids.name, ids.findings, ids.notRun], ['ids', 1, ['trasig.ids']]);
-    assert.deepEqual(ids.documents, [{ id: 'doc-ids', version: 2, title: 'krav.ids' }]);
+    assert.deepEqual(ids.documents, [{ id: 'doc-ids', version: 2, title: 'krav.ids', level: '' }]);
     assert.deepEqual(ids.specifications.map((s) => [s.identifier, s.status, s.issues, s.document]), [['S1', 'passed', 0, 'krav.ids'], ['S2', 'failed', 1, 'krav.ids'], ['', 'not applicable', 0, 'krav.ids']]);
     assert.deepEqual(validation.specsSummary(ids), { documents: 1, total: 3, passed: 1, failed: 1, notApplicable: 1 });
+    // The IDS file of an organisation's requirement as a source beside the project's documents (SA-376): by its requirement_id.
+    const [withOrg] = validation.checksOf({ checks: [Object.assign({}, IDS_CHECK, {
+      documents: IDS_CHECK.documents.concat([{ requirement_id: 'q1', level: 'OIR', sha256: 'ab', title: 'O1 Förvaltningens krav' }]),
+      specifications: IDS_CHECK.specifications.concat([{ requirement_id: 'q1', name: 'Rum har nummer', identifier: 'R1', usage: 'required', for_this_schema: true, status: 'failed', applicable: 2, issues: 2 }]) })] });
+    assert.deepEqual(withOrg.documents[1], { id: 'q1', version: null, title: 'O1 Förvaltningens krav', level: 'OIR' });
+    assert.deepEqual([withOrg.specifications[3].documentId, withOrg.specifications[3].document], ['q1', 'OIR O1 Förvaltningens krav'], 'the specification names its requirement with its level');
+    assert.deepEqual(validation.specsSummary(withOrg), { documents: 2, total: 4, passed: 1, failed: 2, notApplicable: 1 });
     const [schema] = validation.checksOf({ checks: [{ name: 'schema', state: 'done', ruleset: 'R', issue_count: 0, rules_not_run: [], documents: [], specifications: [] }] });
     assert.equal(schema.specifications, undefined, 'the empty lists the server writes on a check that is not IDS are left out');
     assert.ok(validation.KINDS.includes('ids') && t('validation.kind.ids') !== 'validation.kind.ids', 'the kind ids has a name');
