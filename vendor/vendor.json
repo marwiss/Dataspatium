@@ -936,6 +936,24 @@
           "as": "icons/redo-2.svg",
           "wrap": "text",
           "bundle": "icons"
+        },
+        {
+          "path": "icons/route.svg",
+          "as": "icons/route.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/spline.svg",
+          "as": "icons/spline.svg",
+          "wrap": "text",
+          "bundle": "icons"
+        },
+        {
+          "path": "icons/move-horizontal.svg",
+          "as": "icons/move-horizontal.svg",
+          "wrap": "text",
+          "bundle": "icons"
         }
       ]
     },

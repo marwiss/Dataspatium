@@ -848,17 +848,33 @@ text field.
 | *Draw an area*, *Draw a line*, *Draw a point* | O, L, P | Draws a new object in the layer or theme chosen above the map. |
 | *Edit the vertices* | N | Lets you drag the corners of the object chosen. A corner it shares with its neighbours moves in all of them, and a corner put on a shared boundary goes into both. Alt and a click removes a corner. |
 | *Move* | | Drags the objects chosen, one or several, to a new place. |
+| *Reshape boundary* | | Draw a line from the edge of the area chosen, out or in, and back to the edge. The line takes the place of the edge between. The neighbours on the same level follow: what the area takes from a neighbour is taken out of it, and what the area lets go goes to the neighbour when only one neighbour borders it. It is all one step. |
+| *Move boundary line* | | Click an edge of the area chosen and write how many metres to move it, positive outwards and negative inwards. The edge moves square to itself in the plan's coordinate system, its ends slide along the edges before and after, and every neighbour's corner on the edge follows, so that a street is widened two metres in one go. |
 | *Split along a line* | | Draw a line across the area chosen. It is split along the line, which is extended straight out from its ends, and each part gets the area's attributes and links; the first part keeps the area's objektidentitet, the others get new ones. |
 | *Hole* | | Draw a shape that is taken out of the area chosen, for example a hole in its middle or a corner of it. |
 | *Join* | | Makes two or more areas chosen one. It gets the attributes of the area chosen first and the links of them all, and the areas must share a boundary. |
 | *Fill the gap* | | In a detailed plan: the next click in a part of the plan area with no use makes that part a use area. |
 | *Remove* | Delete | Removes the objects chosen and their links, after a question. |
 | *Snap to other layers* | S | Turns the snapping to the datasets shown over the plan off and on. |
+| *Trace along edges* | T | While drawing: click an existing edge and then further along the same edge, and the new object follows the edge between, with all its corners. Off to begin with. |
 | *Undo*, *Redo* | Ctrl+Z, Ctrl+Y | Undoes the last change, or does again the one undone; Ctrl+Shift+Z redoes too. A new change after an undo cannot be redone. |
+
+Corners snap to corners, edges and the crossings of edges, for example where a use boundary crosses a property boundary. *Snap
+within* under *More options* above the map chooses how close the pointer must be, from 5 to 25 pixels.
+
+The plan's rules decide where a new area goes. In a detailed plan the use areas may not overlap and must lie within the plan
+boundary (BFS 2020:6), and in a comprehensive plan the same holds for the land and water use. A new such area is therefore cut
+against its neighbours and the plan boundary when it is drawn: draw it roughly over the neighbour, and it gets the neighbour's
+boundary exactly, with no gap or overlap. Should it fall apart, the largest part is kept. Property provision areas, property
+units and themes that may lie over others are not cut. A split, a hole and a reshape put their new corners into the neighbours
+sharing the boundary.
+
+In a detailed plan the map shows, while the plan is edited, the gaps, parts of the plan area with no use, with a dashed edge, and
+the overlaps between use areas filled, both in the error colour. They are the gaps and overlaps the line above the map counts.
 
 While *Edit the vertices* or *Move* is pressed, *Save the shape* and *Cancel* stand in the bar above the map. *Save the shape*, or
 the tool once more, saves every object that changed as one step, and *Cancel* drops the change. Every shape drawn, moved, split,
-joined or removed is a step undone at once.
+reshaped, joined or removed is a step undone at once.
 
 ### Links
 

@@ -24,14 +24,14 @@
   const made = [];
   const sq = (x, y, d) => JSON.stringify({ type: 'Polygon', coordinates: [[[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]]] });
   /** A detailed plan near Örebro: its boundary, B and GATA side by side, and a property area with e1 in B. */
-  async function detailed(name, extra = []) {
+  async function detailed(name, extra = [], over = {}) {
     const row = (o) => plan.DP_COLUMNS.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : c.name === 'underkant' || c.name === 'overkant' ? null : '') : o[c.name]));
     const rows = [
-      row({ objektid: 'dp', objekttyp: 'planomrade', beteckning: 'DP 1', geometri: JSON.stringify({ type: 'Polygon', coordinates: [[[15.2, 59.27], [15.22, 59.27], [15.22, 59.28], [15.2, 59.28], [15.2, 59.27]]] }) }),
-      row({ objektid: 'b', objekttyp: 'anvandning', beteckning: 'B', formulering: 'Bostäder', anvandningsform: 'Kvartersmark', farg: 'gul', geometri: JSON.stringify({ type: 'Polygon', coordinates: [[[15.2, 59.27], [15.21, 59.27], [15.21, 59.28], [15.2, 59.28], [15.2, 59.27]]] }) }),
-      row({ objektid: 'g', objekttyp: 'anvandning', beteckning: 'GATA', formulering: 'Gata', anvandningsform: 'Allmän plats', geometri: JSON.stringify({ type: 'Polygon', coordinates: [[[15.21, 59.27], [15.22, 59.27], [15.22, 59.28], [15.21, 59.28], [15.21, 59.27]]] }) }),
-      row({ objektid: 'e', objekttyp: 'egenskap', beteckning: 'e1', formulering: 'Största byggnadsarea är 200 m².', anvandningsform: 'Kvartersmark', geometri: sq(15.202, 59.272, 0.004) }),
-    ].concat(extra.map(row));
+      ({ objektid: 'dp', objekttyp: 'planomrade', beteckning: 'DP 1', geometri: JSON.stringify({ type: 'Polygon', coordinates: [[[15.2, 59.27], [15.22, 59.27], [15.22, 59.28], [15.2, 59.28], [15.2, 59.27]]] }) }),
+      ({ objektid: 'b', objekttyp: 'anvandning', beteckning: 'B', formulering: 'Bostäder', anvandningsform: 'Kvartersmark', farg: 'gul', geometri: JSON.stringify({ type: 'Polygon', coordinates: [[[15.2, 59.27], [15.21, 59.27], [15.21, 59.28], [15.2, 59.28], [15.2, 59.27]]] }) }),
+      ({ objektid: 'g', objekttyp: 'anvandning', beteckning: 'GATA', formulering: 'Gata', anvandningsform: 'Allmän plats', geometri: JSON.stringify({ type: 'Polygon', coordinates: [[[15.21, 59.27], [15.22, 59.27], [15.22, 59.28], [15.21, 59.28], [15.21, 59.27]]] }) }),
+      ({ objektid: 'e', objekttyp: 'egenskap', beteckning: 'e1', formulering: 'Största byggnadsarea är 200 m².', anvandningsform: 'Kvartersmark', geometri: sq(15.202, 59.272, 0.004) }),
+    ].map((o) => row(Object.assign({}, o, over[o.objektid] || {}))).concat(extra.map(row));
     const meta = await dsFiles.createDataset({ name, kind: 'plan', columns: plan.DP_COLUMNS, rows, meta: { plan: { slag: 'detaljplan', namn: name, crs: 'EPSG:3006' } } });
     made.push(meta.id);
     return datasets.get(meta.id);
@@ -600,6 +600,112 @@
         const wx = ol.extent.getWidth(seen) / ol.extent.getWidth(plan); const wy = ol.extent.getHeight(seen) / ol.extent.getHeight(plan);
         assert.ok(wx >= room - 0.02 && wy >= room - 0.02, 'the surroundings in view on both axes: ' + wx.toFixed(2) + ' × ' + wy.toFixed(2));
         assert.ok(Math.min(wx, wy) < room + 0.25, 'and not much more on the tighter axis');
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
+  /** Edit mode on a detailed plan's map, its handle ready. */
+  async function editing(pv) {
+    const { center } = pv.where;
+    /** @type {any} */ (center.querySelector('[data-plan-edit="start"]')).click();
+    await waitFor(() => center.querySelector('[data-plan-edit="done"]') && center.querySelector('.dm-plan-view[data-plan-layers-drawn]') && pv.view.handle && pv.view.handle.el.isConnected, 10000, 'edit mode');
+    await pv.view.handle.ready;
+  }
+  const geomOf = async (ds, id) => { const hd = await datasets.ensureOpen(ds.id); const res = await hd.engine.exec('select geometri from data where objektid = ?', [id]); return res[0] ? JSON.parse(res[0].values[0][0]) : null; };
+  const xs = (g) => (g ? g.coordinates[0].map((c) => c[0]) : []);
+
+  test('ol plan: a new use drawn roughly over its neighbours and past the plan boundary gets their boundaries exactly, and the gap it fills leaves the map (B-129)', async (assert) => {
+    // GATA two thousandths of a degree narrower: a gap between B and GATA. The boundary has their corners, as a plan made with the
+    // tools has (in the grid a straight edge between two corners on a parallel passes a few centimetres from a third on it).
+    const ds = await detailed('OL undvik överlapp', [], {
+      dp: { geometri: JSON.stringify({ type: 'Polygon', coordinates: [[[15.2, 59.27], [15.21, 59.27], [15.212, 59.27], [15.22, 59.27], [15.22, 59.28], [15.212, 59.28], [15.21, 59.28], [15.2, 59.28], [15.2, 59.27]]] }) },
+      g: { geometri: JSON.stringify({ type: 'Polygon', coordinates: [[[15.212, 59.27], [15.22, 59.27], [15.22, 59.28], [15.212, 59.28], [15.212, 59.27]]] }) },
+    });
+    const recipes = D.require('data/recipes');
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds);
+      try {
+        const { center } = pv.where;
+        await editing(pv);
+        const el = () => /** @type {HTMLElement} */ (center.querySelector('.dm-plan-view'));
+        await waitFor(() => el().getAttribute('data-plan-coverage') === '1/0', 10000, 'the gap shown on the map');
+        const rows = (await datasets.get(ds.id)).rowCount;
+        await olh.tool(center, 'drawArea');
+        await waitFor(() => el().getAttribute('data-plan-drawing') === 'polygon', 3000, 'drawing');
+        for (const at of [[15.2085, 59.2695], [15.2135, 59.2695], [15.2135, 59.2805], [15.2085, 59.2805]]) await olh.clickAt(pv.view, at);
+        /** @type {any} */ (await waitFor(() => center.querySelector('[data-plan-draw-finish]'), 3000, 'Avsluta formen')).click();
+        await waitFor(async () => (await datasets.get(ds.id)).rowCount === rows + 1, 10000, 'the new use');
+        const hd = await datasets.ensureOpen(ds.id);
+        const res = await hd.engine.exec("select objektid, geometri from data where objekttyp = 'anvandning' and objektid not in ('b', 'g')");
+        const g = JSON.parse(res[0].values[0][1]);
+        const lon = xs(g); const lat = g.coordinates[0].map((c) => c[1]);
+        const near = (a, b) => Math.abs(a - b) < 1e-7;
+        assert.ok(lon.every((x) => near(x, 15.21) || near(x, 15.212)), 'between B and GATA exactly: ' + lon.join(','));
+        assert.ok(lat.every((y) => near(y, 59.27) || near(y, 59.28)), 'within the plan boundary exactly: ' + lat.join(','));
+        assert.equal(recipes.undoLabel(ds.id), t('op.plan_changeset'), 'one step');
+        await waitFor(() => el() && el().getAttribute('data-plan-coverage') === '0/0', 10000, 'no gap and no overlap left on the map');
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
+  test('ol plan: Omforma gräns puts a line from B\'s edge into GATA and back in the edge\'s place, and GATA gives the piece up, as one step (B-129)', async (assert) => {
+    const ds = await detailed('OL omforma');
+    const recipes = D.require('data/recipes');
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds);
+      try {
+        const { center } = pv.where;
+        await editing(pv);
+        const el = () => /** @type {HTMLElement} */ (center.querySelector('.dm-plan-view'));
+        pv.view.pick([pv.view.state.rows.find((r) => r.objektid === 'b')]);
+        await olh.tool(center, 'reshape');
+        await waitFor(() => el().getAttribute('data-plan-drawing') === 'line', 3000, 'a line drawn');
+        assert.ok((await olh.toolStatus(center, 'reshape')).pressed, 'Omforma gräns pressed');
+        for (const at of [[15.21, 59.273], [15.212, 59.273], [15.212, 59.277], [15.21, 59.277]]) await olh.clickAt(pv.view, at);
+        /** @type {any} */ (await waitFor(() => center.querySelector('[data-plan-draw-finish]'), 3000, 'Avsluta formen')).click();
+        // The clicks land on whole pixels, a metre or two from the points asked for.
+        const near = (c, p, d = 1e-4) => Math.abs(c[0] - p[0]) < d && Math.abs(c[1] - p[1]) < d;
+        await waitFor(async () => { const b = await geomOf(ds, 'b'); return b && Math.max(...xs(b)) > 15.2115; }, 10000, 'B reshaped');
+        const b = await geomOf(ds, 'b'); const g = await geomOf(ds, 'g');
+        const bump = b.coordinates[0].filter((c) => c[0] > 15.2105);
+        assert.ok(bump.length === 2 && [[15.212, 59.273], [15.212, 59.277]].every((p) => bump.some((c) => near(c, p))), 'the bump in B: ' + JSON.stringify(bump));
+        assert.ok(bump.every((p) => g.coordinates[0].some((c) => near(c, p, 1e-8))) && Math.min(...xs(g)) > 15.2099, 'cut out of GATA, the same corners: ' + JSON.stringify(g.coordinates));
+        assert.ok(b.coordinates[0].some((c) => near(c, [15.2, 59.28], 1e-6)) && Math.max(...xs(b)) < 15.2125, 'the rest of B kept');
+        assert.equal(recipes.undoLabel(ds.id), t('op.plan_changeset'), 'one step for both');
+        await olh.tool(center, 'undo');
+        await waitFor(async () => Math.max(...xs(await geomOf(ds, 'b'))) < 15.2101 && Math.min(...xs(await geomOf(ds, 'g'))) > 15.2099, 10000, 'both back at once');
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
+  test('ol plan: Flytta gränslinje widens GATA two metres in one go, B and every corner on the edge following, as one step (B-129)', async (assert) => {
+    const ds = await detailed('OL flytta gränslinje');
+    const recipes = D.require('data/recipes');
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds);
+      try {
+        const { center } = pv.where;
+        await editing(pv);
+        const ol = pv.view.handle.ol;
+        pv.view.pick([pv.view.state.rows.find((r) => r.objektid === 'g')]);
+        await olh.tool(center, 'moveEdge');
+        assert.ok((await olh.toolStatus(center, 'moveEdge')).pressed, 'Flytta gränslinje pressed');
+        await waitFor(() => pv.view.handle.el.hasAttribute('data-plan-edge-pick'), 3000, 'waiting for the edge');
+        await olh.clickAt(pv.view, [15.2101, 59.275]);
+        const input = /** @type {any} */ (await waitFor(() => document.querySelector('dialog[open] [data-plan-edge-distance]'), 3000, 'how far'));
+        input.value = '2';
+        /** @type {any} */ (document.querySelector('dialog[open] [data-plan-edge-ok]')).click();
+        await waitFor(async () => Math.max(...xs(await geomOf(ds, "b"))) < 15.20999, 10000, "the edge moved");
+        const b = await geomOf(ds, 'b'); const g = await geomOf(ds, 'g');
+        const west = Math.min(...xs(g));
+        assert.ok(Math.abs(Math.max(...xs(b)) - west) < 1e-8, 'B follows: the same edge: ' + JSON.stringify([b.coordinates, g.coordinates]));
+        const moved = ol.sphere.getDistance([15.21, 59.27], [west, 59.27]);
+        assert.ok(Math.abs(moved - 2) < 0.05, `two metres out from GATA: ${moved.toFixed(3)} m`);
+        assert.ok(g.coordinates[0].some((c) => Math.abs(c[1] - 59.27) < 1e-6 && Math.abs(c[0] - west) < 1e-8) && g.coordinates[0].some((c) => Math.abs(c[1] - 59.28) < 2e-6 && Math.abs(c[0] - west) < 1e-6), 'its ends slid along the plan boundary');
+        assert.equal(recipes.undoLabel(ds.id), t('op.plan_changeset'), 'one step for both');
       } finally { pv.close(); }
     });
     return 'ok';

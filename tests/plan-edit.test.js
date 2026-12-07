@@ -420,7 +420,7 @@
       // The edit tools in the view bar under the map (B-129), the layer to draw into in the bar over it.
       const olh = D.require('tests/ol-helpers');
       const tools = await olh.editBar(center);
-      assert.ok(['drawArea', 'drawLine', 'drawPoint', 'editVertices', 'moveShape', 'split', 'hole', 'join', 'remove', 'snap', 'undo', 'redo'].every((x) => typeof tools.actions[x] === 'function') && !tools.actions.fill, 'the tools of a comprehensive plan, without Fyll luckan');
+      assert.ok(['drawArea', 'drawLine', 'drawPoint', 'editVertices', 'moveShape', 'reshape', 'moveEdge', 'split', 'hole', 'join', 'remove', 'snap', 'trace', 'undo', 'redo'].every((x) => typeof tools.actions[x] === 'function') && !tools.actions.fill, 'the tools of a comprehensive plan, without Fyll luckan');
       assert.ok(bar.querySelector('[data-plan-edit-target]') && !bar.querySelector('[data-plan-draw]') && !bar.querySelector('[data-plan-edit-undo]'), 'the bar over the map has the layer, not the tools');
       assert.ok((await olh.toolStatus(center, 'remove')).off && (await olh.toolStatus(center, 'redo')).off, 'Ta bort off with nothing chosen, Gör om with nothing undone');
       // The text pane's edit buttons.
@@ -430,22 +430,32 @@
       const mapEl = /** @type {HTMLElement} */ (center.querySelector('.dm-plan-view'));
       const snapState = await olh.toolStatus(center, 'snap');
       assert.ok(snapState.pressed && !snapState.off, 'Fäst mot andra lager is on, with a dataset over the plan');
-      const snaps = () => view.handle.map.getInteractions().getArray().filter((x) => x instanceof ol.interaction.Snap);
+      const allSnaps = () => view.handle.map.getInteractions().getArray().filter((x) => x instanceof ol.interaction.Snap);
+      const snaps = () => allSnaps().filter((x) => !x.get('crossings'));
       await olh.tool(center, 'snap');
       assert.ok(!(await olh.toolStatus(center, 'snap')).pressed, 'turned off');
       await olh.tool(center, 'drawArea');
       await waitFor(() => mapEl.getAttribute('data-plan-drawing') === 'polygon', 3000, 'drawing');
       assert.equal(snaps().length, 1, 'turned off, a drawing snaps to the plan only');
+      assert.equal(allSnaps().length, 2, 'and to the crossings of the edges in view (B-129)');
       await waitFor(() => center.querySelector('[data-plan-draw-cancel]'), 3000, 'Avbryt');
       // Esc in the map lets the drawing go, as Avbryt does (B-129).
       mapEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
       await waitFor(() => !mapEl.hasAttribute('data-plan-drawing'), 3000, 'drawing stopped');
-      assert.equal(snaps().length, 0, 'cancelled, no snapping left on the map');
+      assert.equal(allSnaps().length, 0, 'cancelled, no snapping left on the map');
       await olh.tool(center, 'snap');
       await olh.tool(center, 'drawArea');
       assert.ok((await olh.toolStatus(center, 'drawArea')).pressed && (await olh.toolStatus(center, 'drawLine')).off, 'Rita område pressed while it draws, the others off');
       await waitFor(() => mapEl.getAttribute('data-plan-drawing') === 'polygon', 3000, 'drawing');
       assert.equal(snaps().length, 2, 'on again, it snaps to the plan and to the dataset over it');
+      const draws = () => view.handle.map.getInteractions().getArray().filter((x) => x instanceof ol.interaction.Draw);
+      // OpenLayers keeps the trace condition as an always or a never.
+      const traces = () => !!draws()[0].traceCondition_({});
+      assert.ok(!(await olh.toolStatus(center, 'trace')).pressed && draws().length === 1 && !traces(), 'Spåra längs kanter off to begin with');
+      await olh.tool(center, 'trace');
+      assert.ok((await olh.toolStatus(center, 'trace')).pressed && traces(), 'on: the drawing traces');
+      await olh.tool(center, 'trace');
+      assert.ok(!(await olh.toolStatus(center, 'trace')).pressed && !traces(), 'and off again');
       const finish = /** @type {any} */ (await waitFor(() => center.querySelector('[data-plan-draw-finish]'), 3000, 'Avsluta formen'));
       const measure = () => /** @type {HTMLElement} */ (center.querySelector('[data-plan-measure]'));
       assert.equal(measure().textContent, t('plan.edit.measure.none'), 'no measurements before the first point');

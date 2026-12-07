@@ -80,7 +80,7 @@
     const calls = [];
     const st = { mode: 'select', chosen: 1, pressed: ['drawArea'], off: ['redo', 'join'] };
     const act = (id) => () => { calls.push(id); };
-    const ids = ['drawArea', 'drawLine', 'drawPoint', 'editVertices', 'moveShape', 'split', 'hole', 'join', 'fill', 'remove', 'snap', 'undo', 'redo'];
+    const ids = ['drawArea', 'drawLine', 'drawPoint', 'editVertices', 'moveShape', 'reshape', 'moveEdge', 'split', 'hole', 'join', 'fill', 'remove', 'snap', 'trace', 'undo', 'redo'];
     const actions = { select: act('select'), deselect: act('deselect') };
     for (const id of ids) actions[id] = act(id);
     const target = document.createElement('div'); target.tabIndex = 0;
@@ -100,10 +100,10 @@
       assert.equal(bar.querySelector('[data-view-tool="drawArea"] button').getAttribute('aria-pressed'), 'true', 'Rita område pressed');
       assert.ok(bar.querySelector('[data-view-tool="redo"]').disabled && !bar.querySelector('[data-view-tool="undo"]').disabled, 'Gör om off, Ångra on');
       // Keys: a letter alone, Ctrl+Z and Ctrl+Y (and Ctrl+Shift+Z), Delete; z alone and an off tool do nothing.
-      key(target, 'l'); key(target, 'z'); key(target, 'z', { ctrlKey: true }); key(target, 'Delete'); key(target, 'y', { ctrlKey: true }); key(target, 'Z', { ctrlKey: true, shiftKey: true });
+      key(target, 'l'); key(target, 't'); key(target, 'z'); key(target, 'z', { ctrlKey: true }); key(target, 'Delete'); key(target, 'y', { ctrlKey: true }); key(target, 'Z', { ctrlKey: true, shiftKey: true });
       press(bar, 'join');
       await wait(20);
-      assert.deepEqual(calls, ['drawLine', 'undo', 'remove'], 'L, Ctrl+Z and Delete; Gör om and Slå ihop off: ' + calls.join(','));
+      assert.deepEqual(calls, ['drawLine', 'trace', 'undo', 'remove'], 'L, T, Ctrl+Z and Delete; Gör om and Slå ihop off: ' + calls.join(','));
       st.off = []; st.pressed = []; bar.sync();
       key(target, 'y', { metaKey: true });
       await wait(20);

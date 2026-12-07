@@ -1528,7 +1528,7 @@ Dataspatium.assets.manifest({
    "size": 397,
    "sha256": "43cce5657df4a6534a522a4c9feb8b8374bc36ad741a6918b74d4925373031fb",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/layout-grid.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1536,7 +1536,7 @@ Dataspatium.assets.manifest({
    "size": 498,
    "sha256": "750c7d191e4febabf2194eb3f63f6ae5b889562a4140d99525f09f16e273b11e",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/trending-up.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1544,7 +1544,7 @@ Dataspatium.assets.manifest({
    "size": 353,
    "sha256": "6d91b60bc5941db33993fc13c839fcf4407a96910c5eec93ea54eb55bafd30ce",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/chart-line.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1552,7 +1552,7 @@ Dataspatium.assets.manifest({
    "size": 362,
    "sha256": "2a2143f5a0d3276a93b92c1e25816ca5126c3d78d94827490063bb8f5efc44f8",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/chart-area.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1560,7 +1560,7 @@ Dataspatium.assets.manifest({
    "size": 493,
    "sha256": "1bc072f6d2591c2ac0cefdb317894e9d4dfbe15355d852ba3921361190d03aeb",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/chart-scatter.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1568,7 +1568,7 @@ Dataspatium.assets.manifest({
    "size": 628,
    "sha256": "a812837dced659b192d7f4f3e1a6c51540c83d63b2e856dfe3c6a6921b6c0cb9",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/chart-pie.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1576,7 +1576,7 @@ Dataspatium.assets.manifest({
    "size": 451,
    "sha256": "808b9be7a5a595af4e29729a4ca005086da62b8347c841b2e6eb9c321f2e0122",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/map-pin.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1584,7 +1584,7 @@ Dataspatium.assets.manifest({
    "size": 437,
    "sha256": "b8e1df866a9cc2d8844c1a36064370c5e93c0e026c7a1745ab11b8a6bde9e2bb",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/languages.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1592,7 +1592,7 @@ Dataspatium.assets.manifest({
    "size": 442,
    "sha256": "7dd77c2be1638b3114bce027e9b942c1e0d6417d24df51d3a88ec3ef47813707",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/graduation-cap.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1600,7 +1600,7 @@ Dataspatium.assets.manifest({
    "size": 497,
    "sha256": "8fe183714eedc32f6fc80631083bb76c315dd788bdb72c2db43181a29132ee8d",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/regex.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1608,7 +1608,7 @@ Dataspatium.assets.manifest({
    "size": 462,
    "sha256": "e8f01ea2843b00ad6c4b08e29cb6f4e34df40ffd14df0c91b5be55e3c5c9c20f",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/text-search.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1616,7 +1616,7 @@ Dataspatium.assets.manifest({
    "size": 426,
    "sha256": "983256b4be76bd8dd21de34aa2943dde85478e782dcd69b45bb18440aaff9d0b",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/share-2.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1624,7 +1624,7 @@ Dataspatium.assets.manifest({
    "size": 496,
    "sha256": "ad11b4351ae4bfd2da612018f6ab0173b82c3ee872200553e2b852b1f1b06f71",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/folder-plus.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1632,7 +1632,7 @@ Dataspatium.assets.manifest({
    "size": 471,
    "sha256": "5817f83f9c38aafda92b58d3f108d42f35c576a4629163532fac5d423e639924",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/tag.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1640,7 +1640,7 @@ Dataspatium.assets.manifest({
    "size": 504,
    "sha256": "124e536fd59d6143c0ce94bed6af9f3d9b67b69daec2f485711eb5df54aa29eb",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/tags.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1648,7 +1648,7 @@ Dataspatium.assets.manifest({
    "size": 581,
    "sha256": "ae6c2c1b42270466e3e156dd093306121f092f063a19010f33e9272aa3a2c4f9",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/activity.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1656,7 +1656,7 @@ Dataspatium.assets.manifest({
    "size": 425,
    "sha256": "655ae1c9f68ccd6be5648ee997cb5a5647488e72fc22fb9f3f30a3bac6e3bcae",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/list-checks.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1664,7 +1664,7 @@ Dataspatium.assets.manifest({
    "size": 418,
    "sha256": "4baeebe19593af834339fdb75ef49dd156742ca8e0d45f095713a3b5cf0a53e4",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/square-check-big.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1672,7 +1672,7 @@ Dataspatium.assets.manifest({
    "size": 407,
    "sha256": "de8ce679546f6b1aa50f490e804f9fc4e6a268933ade58ed96af5e0d3bf217a7",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/square-check.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1680,7 +1680,7 @@ Dataspatium.assets.manifest({
    "size": 378,
    "sha256": "e4210311bad2d640f014e3f35d48192eabd5829a3a88289c9db7d1e99d66397a",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/circle-dot.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1688,7 +1688,7 @@ Dataspatium.assets.manifest({
    "size": 360,
    "sha256": "05da2c5d8955aeffb94e735288dd13c0b93f97e22931b72067c9aec2d13aaa20",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/logs.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1696,7 +1696,7 @@ Dataspatium.assets.manifest({
    "size": 490,
    "sha256": "7c2372fff3130614785771617327135580e93e288bffbd37ed5f4ef36b4eccae",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/map.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1704,7 +1704,7 @@ Dataspatium.assets.manifest({
    "size": 590,
    "sha256": "cf4df1f2ad25b8f2d0b74f03ce308310d773df886b41f6c9e1941b97f8c37457",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/network.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1712,7 +1712,7 @@ Dataspatium.assets.manifest({
    "size": 523,
    "sha256": "a50c3d7043f4d6034823c183420d791cadf520362d050d3b988cab033d799830",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/code.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1720,7 +1720,7 @@ Dataspatium.assets.manifest({
    "size": 341,
    "sha256": "3ac4fe86aeab15c7bbdeab3db5f9a7d50f680838051a9f5f6e2913edf1e5fca9",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/cpu.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1728,7 +1728,7 @@ Dataspatium.assets.manifest({
    "size": 664,
    "sha256": "b2aa3fd7000a5607c99506fe765e091dd869a5ed0746927a43ba0ec297d3fe5e",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/wifi.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1736,7 +1736,7 @@ Dataspatium.assets.manifest({
    "size": 432,
    "sha256": "463c00603f50caa383a975fbc4e72a8c60ffcab7f76bf581857ea2fb81eddbe7",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/wifi-off.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1744,7 +1744,7 @@ Dataspatium.assets.manifest({
    "size": 573,
    "sha256": "1ea189b8f9c326bd6e33529e2b3cdc20009fc950d4e26ef10f434b0ef7171f29",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/arrow-right-left.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1752,7 +1752,7 @@ Dataspatium.assets.manifest({
    "size": 400,
    "sha256": "db3c05680c92ad8b51b3e4e703038678dbaa4305003cce4a8a2cbe518b3247ea",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/smartphone.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1760,7 +1760,7 @@ Dataspatium.assets.manifest({
    "size": 375,
    "sha256": "f9c52d2a5c665e5d862e085e83b123a52d1b3662bbfdc041a0a7b77e0856f0e4",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/qr-code.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1768,7 +1768,7 @@ Dataspatium.assets.manifest({
    "size": 698,
    "sha256": "df02c0dbca9c5676863809ef6c5f6074ce2828245e8f01f2f9032744ce93acfa",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/scan-line.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1776,7 +1776,7 @@ Dataspatium.assets.manifest({
    "size": 470,
    "sha256": "142d23f6f2fe5fbc13ea022fb7270ada6e0da2a2d5a24f3cd751a09ffcb379d8",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/monitor.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1784,7 +1784,7 @@ Dataspatium.assets.manifest({
    "size": 424,
    "sha256": "e268f29d5d23e55cf3631abdb91b363178c91bddc1a6ba73d65f0a4d9182979e",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/message-square.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1792,7 +1792,7 @@ Dataspatium.assets.manifest({
    "size": 424,
    "sha256": "535b1413a4254e3a54cfec0d28a56e60de33188a23ee7dd80ed550636277b7af",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/git-branch.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1800,7 +1800,7 @@ Dataspatium.assets.manifest({
    "size": 394,
    "sha256": "9109e7222531e6f688d19d6bd2c017b2de8c387aec8bdaf3277a46951790aa64",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/grid-2x2.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1808,7 +1808,7 @@ Dataspatium.assets.manifest({
    "size": 388,
    "sha256": "ffc51c5cde92bf0329810c1cae47d58810c08f714aa38b0c0675928ed93274b0",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/chart-candlestick.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1816,7 +1816,7 @@ Dataspatium.assets.manifest({
    "size": 531,
    "sha256": "34a319a2ad7a61f3e745053c4654e34b9630dccf70e035ff1cd21d2db57d4fd7",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/chart-bar-big.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1824,7 +1824,7 @@ Dataspatium.assets.manifest({
    "size": 436,
    "sha256": "9bab7329c9a0eb09638ba189b144dfebadead4457ed88ae2f29ac4fe20b96197",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/list-ordered.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1832,7 +1832,7 @@ Dataspatium.assets.manifest({
    "size": 483,
    "sha256": "d31a5e663dd77ee6657680419eabaefd5da7f756754f75926c5f7caae44b1b4a",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/align-center-vertical.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1840,7 +1840,7 @@ Dataspatium.assets.manifest({
    "size": 549,
    "sha256": "df358690dd081cfc9590b5e24e6d9727d14ec578a02f68d4d6501fee1ea26184",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/upload.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1848,7 +1848,7 @@ Dataspatium.assets.manifest({
    "size": 395,
    "sha256": "acd76e595b761fb7d873e4532cb95648885fc10bb75cf85df2fd76db1cceed0f",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/database.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1856,7 +1856,7 @@ Dataspatium.assets.manifest({
    "size": 408,
    "sha256": "bc4edbaaea7f39131cfcd05dda9f34725c7c3b61eea0f2cd8c4ef2912df6db65",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/table.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1864,7 +1864,7 @@ Dataspatium.assets.manifest({
    "size": 408,
    "sha256": "fa5d563675ce0c1d1bb44c4cd171fc0fdca61a9b1b392cb756739ffafc631367",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/pencil.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1872,7 +1872,7 @@ Dataspatium.assets.manifest({
    "size": 454,
    "sha256": "c1cb374ad0eacb479202429df9fecfdf0aabec3d254c8fb76305ff9637436272",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/wand-sparkles.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1880,7 +1880,7 @@ Dataspatium.assets.manifest({
    "size": 613,
    "sha256": "45461a6167b99f6773cd960fb00c3e5561754dea8be8c7fc921735c76bba2e21",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/chart-column.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1888,7 +1888,7 @@ Dataspatium.assets.manifest({
    "size": 403,
    "sha256": "bb77e0467b6181cf9c1cc5d9ffbf4ba6c86c13a2458c8c00bd9cb6fa45fd3cae",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/file-output.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1896,7 +1896,7 @@ Dataspatium.assets.manifest({
    "size": 524,
    "sha256": "b655f880cc042185cb4172bb59554db9492159aa765a53ac9cab4efd1749cc7c",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/settings.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1904,7 +1904,7 @@ Dataspatium.assets.manifest({
    "size": 665,
    "sha256": "971da964e73b3cb0652b7ab640c5b376b5159b262ff43ca019933bf24bb2e296",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/search.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1912,7 +1912,7 @@ Dataspatium.assets.manifest({
    "size": 352,
    "sha256": "aad1fb44a964c5841a107239b45bfbe6ab08ac62bf3a13377b5412002e8068db",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/plus.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1920,7 +1920,7 @@ Dataspatium.assets.manifest({
    "size": 331,
    "sha256": "8c4a1c1daadd43cabe41603041a608e5c4c082228cb03c2d537caed0e2477ff0",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/trash-2.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1928,7 +1928,7 @@ Dataspatium.assets.manifest({
    "size": 467,
    "sha256": "b0d211b5a6314a87ce857307653631ef64d448234c7809bf251f9dbfaa9a9128",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/x.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1936,7 +1936,7 @@ Dataspatium.assets.manifest({
    "size": 332,
    "sha256": "ddc7615296480f81db85fc5ae666fce70de1a2643160a8ef6db1709529f88b17",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/check.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1944,7 +1944,7 @@ Dataspatium.assets.manifest({
    "size": 315,
    "sha256": "7bb664a727396418e1ddc4f7126dad52a7e686e3293251080787296a0d8aa278",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/chevron-down.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1952,7 +1952,7 @@ Dataspatium.assets.manifest({
    "size": 319,
    "sha256": "21f54984deac62e4be286b4ed04cb84915809abb2078e0736fae52fe9bac8341",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/chevron-right.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1960,7 +1960,7 @@ Dataspatium.assets.manifest({
    "size": 321,
    "sha256": "2b52578742943788abdfb140559fb666be62d8178f233cf936bd2718ab13b9a6",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/chevron-left.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1968,7 +1968,7 @@ Dataspatium.assets.manifest({
    "size": 321,
    "sha256": "f157826f2ae49cb74df90501d0183d84cfe52d5fd4d4ac5a58f8e38ddf49d361",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/chevron-up.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1976,7 +1976,7 @@ Dataspatium.assets.manifest({
    "size": 319,
    "sha256": "c3d38d1f494235bc656e9c8841c1985f8e4578f9242d16076c473adbf6867ed2",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/panel-left.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1984,7 +1984,7 @@ Dataspatium.assets.manifest({
    "size": 365,
    "sha256": "ec601775c0d35c77492f24eeb47352c9821bb89d936502e0f8e1bda1044fb9c4",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/panel-right.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -1992,7 +1992,7 @@ Dataspatium.assets.manifest({
    "size": 367,
    "sha256": "0b81e6983e7e08d5b02eb194ca66a304fc910b23c72a2d02baf761bcd09e994e",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/panel-bottom.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2000,7 +2000,7 @@ Dataspatium.assets.manifest({
    "size": 368,
    "sha256": "a76816c92df31c1ce06ce10d0a8356c9751903416709c8efc2e18c5fb8eb7721",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/terminal.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2008,7 +2008,7 @@ Dataspatium.assets.manifest({
    "size": 340,
    "sha256": "18112907c9078357048785432f83f9c4aa826bb0ae0e0cc43c07a6345365558d",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/play.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2016,7 +2016,7 @@ Dataspatium.assets.manifest({
    "size": 381,
    "sha256": "a80d3f2f4de3aa8cb48b42a0f01e5eaad6fbd428773586577e30c2035876aa06",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/repeat.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2024,7 +2024,7 @@ Dataspatium.assets.manifest({
    "size": 424,
    "sha256": "49950bb6c7d8c2c05b19b0c2cb0aac6a4874f303844df1ed4fe7273ba1e9e628",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/octagon-x.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2032,7 +2032,7 @@ Dataspatium.assets.manifest({
    "size": 587,
    "sha256": "97e6a04bf745b104f710b2e0f997f7582fda81d3c829d3fdbeea9a0eb0474d9a",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/square.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2040,7 +2040,7 @@ Dataspatium.assets.manifest({
    "size": 338,
    "sha256": "0e77cfe4f01b8fbaf36f05ba93b618b6bf93f00370ef5641d3a4522eeb8954e6",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/refresh-cw.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2048,7 +2048,7 @@ Dataspatium.assets.manifest({
    "size": 473,
    "sha256": "aca5b435761bf7556421dbf5f1950f1b8486184290501e05480af6395f36dcd1",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/minus.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2056,7 +2056,7 @@ Dataspatium.assets.manifest({
    "size": 308,
    "sha256": "cac2bb143f70338b05d952dec5afd8024f9dae3febe3619589850b8686fa34e3",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/rotate-cw.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2064,7 +2064,7 @@ Dataspatium.assets.manifest({
    "size": 379,
    "sha256": "696f7864503bf086e6b0ae9232b1fb5ea4f99decf4778ad4bde402aa5f7c380f",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/rotate-ccw.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2072,7 +2072,7 @@ Dataspatium.assets.manifest({
    "size": 378,
    "sha256": "723421bc0dfda968c0991089c47ec0f7abdddaa5e8a90749a2974cb2dda9868f",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/mouse-pointer-2.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2080,7 +2080,7 @@ Dataspatium.assets.manifest({
    "size": 442,
    "sha256": "dbb65309764fa1ed1d5c006ab5d760e68156bab6098479af9393952a4e48629e",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/square-dashed.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2088,7 +2088,7 @@ Dataspatium.assets.manifest({
    "size": 616,
    "sha256": "e5790cfec1a8833c4c9e99d2b0397f79511838571533b4320584ac1bde22fe14",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/save.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2096,7 +2096,7 @@ Dataspatium.assets.manifest({
    "size": 492,
    "sha256": "2f5bce714cb7add3eff7bc19df7e107f0729b3c2b14b4e6d1a40cc6f6eae8be6",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/folder.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2104,7 +2104,7 @@ Dataspatium.assets.manifest({
    "size": 419,
    "sha256": "8ca9c1dbd10cb4a357ef039dca0aa65d63e7b008db8e4df3b753f76d179ac1a7",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/folder-open.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2112,7 +2112,7 @@ Dataspatium.assets.manifest({
    "size": 483,
    "sha256": "db7d5c09e978922756538e30352141be7087d67d801599b6ff43bc60808b8385",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/file.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2120,7 +2120,7 @@ Dataspatium.assets.manifest({
    "size": 448,
    "sha256": "1aba571719f195785d099caec2bdbd0594e9fb7e64fe5d28cd8c4e0f68fb030c",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/file-spreadsheet.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2128,7 +2128,7 @@ Dataspatium.assets.manifest({
    "size": 554,
    "sha256": "d993575a1c0c6edc36d77024a02bcbf06764b91f33d1f8bccaddbbbfd6f07427",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/file-json.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2136,7 +2136,7 @@ Dataspatium.assets.manifest({
    "size": 619,
    "sha256": "e1b03c82ed5240d360c09abd8ff8fe18efc8065f8fa2e9e4609bff9a206588b3",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/file-text.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2144,7 +2144,7 @@ Dataspatium.assets.manifest({
    "size": 524,
    "sha256": "26b2c26f298745d0215b105d1599d3ff3e4f13e29a5f5bbcf48718ed4d45861b",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/braces.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2152,7 +2152,7 @@ Dataspatium.assets.manifest({
    "size": 457,
    "sha256": "709e05fb080a51d083356a304828f5dd5cdf9ab088cb4bc33fee3b3bb7f31f31",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/filter.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2160,7 +2160,7 @@ Dataspatium.assets.manifest({
    "size": 447,
    "sha256": "1291ee2930b8e230d8138bc8cc9290bd21a65fae236d1f4af3b30b53fe71a8f8",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/arrow-up-down.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2168,7 +2168,7 @@ Dataspatium.assets.manifest({
    "size": 397,
    "sha256": "ea9626d032014c4065237a2d1749a82f5ef9b4c4383da033265b70a1c5a5bd2c",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/arrow-up.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2176,7 +2176,7 @@ Dataspatium.assets.manifest({
    "size": 340,
    "sha256": "f41766c0580cddc9205c6eac1ce935a052a0d0b44e5c6467a0d564d5a52590f0",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/arrow-down.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2184,7 +2184,7 @@ Dataspatium.assets.manifest({
    "size": 343,
    "sha256": "c2d517ceeb7f2edc142f081563cb2ec0962209efe3b06be909dc1b4846298ff2",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/info.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2192,7 +2192,7 @@ Dataspatium.assets.manifest({
    "size": 369,
    "sha256": "3374d0b5169cf1a6b2454907cbd51448e7e5fde4db68ecf03461fc908bb3b008",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/triangle-alert.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2200,7 +2200,7 @@ Dataspatium.assets.manifest({
    "size": 430,
    "sha256": "456054288ade09e5d0b77d80b75cfb5733bbf32e3eb09a78522e6a6a09def275",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/circle-alert.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2208,7 +2208,7 @@ Dataspatium.assets.manifest({
    "size": 415,
    "sha256": "0d9e1ce02e17b59fa0a469109af33bef465f2e9520fc2c2a14b5f46bc008ec8f",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/circle-check.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2216,7 +2216,7 @@ Dataspatium.assets.manifest({
    "size": 361,
    "sha256": "8060d78fab415a2a84470a845ee29d59f02b8f5361e2a238f8d1cdbf99d2955c",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/loader-circle.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2224,7 +2224,7 @@ Dataspatium.assets.manifest({
    "size": 335,
    "sha256": "df1197726c2e4e421faff80363f4f8cf5ae0b0bd1544e0ed3752f39396e6c961",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/moon.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2232,7 +2232,7 @@ Dataspatium.assets.manifest({
    "size": 409,
    "sha256": "fb3881ebc561007e8eaded60827f2c9365f70d5910794105b8efb1b2cafb0d35",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/sun.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2240,7 +2240,7 @@ Dataspatium.assets.manifest({
    "size": 559,
    "sha256": "456f85acc731d51ed1b2b550f76dca068dea504131ead46a4dbce90e79520c33",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/copy.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2248,7 +2248,7 @@ Dataspatium.assets.manifest({
    "size": 414,
    "sha256": "36a37a38292a9078aedfa5a11666d48cd5a057802fa9f85792421e8c619eb39c",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/external-link.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2256,7 +2256,7 @@ Dataspatium.assets.manifest({
    "size": 416,
    "sha256": "11534bf842a070702d1d97b61e7b6e239e981831141606ef376333f8eaeba623",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/eye.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2264,7 +2264,7 @@ Dataspatium.assets.manifest({
    "size": 434,
    "sha256": "3c145d43a459a61433c34b343c199419ba2b25306832aecd28f45f602cb21ca5",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/eye-off.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2272,7 +2272,7 @@ Dataspatium.assets.manifest({
    "size": 582,
    "sha256": "8d87102d473c185b061e09eabd167ad42b223036141d019fa58297bdf2ea23d5",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/key-round.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2280,7 +2280,7 @@ Dataspatium.assets.manifest({
    "size": 533,
    "sha256": "7717d6bcc01ccea595632ca26dfa88cc66ec6cdc4e6fde79fee18a15f48008f1",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/lock.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2288,7 +2288,7 @@ Dataspatium.assets.manifest({
    "size": 384,
    "sha256": "f29aeb84a1e646ac427ac89e0357d02da736158a10ed33ed42030960b36009fc",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/history.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2296,7 +2296,7 @@ Dataspatium.assets.manifest({
    "size": 402,
    "sha256": "850a8d76afc4bcf883a19c5979d3c166b8fe81312bbf7fff89f6394cb2d05d4e",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/layers.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2304,7 +2304,7 @@ Dataspatium.assets.manifest({
    "size": 587,
    "sha256": "b6693d9e1f7f0858e95f7eb3c01150819a7a80e92e973d6b3b79bfde7fec96d5",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/columns-3.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2312,7 +2312,7 @@ Dataspatium.assets.manifest({
    "size": 388,
    "sha256": "1d7511d47178ce54c00fe075a6fb2f4bf004808ba930a58e5df57a8e506b47b3",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/rows-3.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2320,7 +2320,7 @@ Dataspatium.assets.manifest({
    "size": 385,
    "sha256": "c89cfacb518e88aabdb719f79ae8c5a5ab73301aa25e9ffcec7170eead0f5702",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/list.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2328,7 +2328,7 @@ Dataspatium.assets.manifest({
    "size": 428,
    "sha256": "e597bbc28747b1d4a25b0d8123cc7ddf8fb659b854a57fce0a8871e1b954ccdc",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/grip-vertical.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2336,7 +2336,7 @@ Dataspatium.assets.manifest({
    "size": 497,
    "sha256": "7cab2717fb8f49f950267195a938fae18adb712dcb51043810c4e1bcb19f7f06",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/more-horizontal.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2344,7 +2344,7 @@ Dataspatium.assets.manifest({
    "size": 398,
    "sha256": "3df120c355dc2993f317fd6f8eb9da2f26e143b269e4496c0758760e7a703275",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/sparkles.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2352,7 +2352,7 @@ Dataspatium.assets.manifest({
    "size": 646,
    "sha256": "4dd096584e2b7b9349ec94b104918eddc5a8e687e22ff272c6f2a6ba31813933",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/package.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2360,7 +2360,7 @@ Dataspatium.assets.manifest({
    "size": 524,
    "sha256": "74ca507badc7abc5fcb33bf57b014516266dd1c5295a48df715d67f0af787671",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/globe.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2368,7 +2368,7 @@ Dataspatium.assets.manifest({
    "size": 407,
    "sha256": "a2917fe24ca4aefed772c875dd95bbe07dbd146c2ef6501f5dd3032e0c4cb001",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/link.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2376,7 +2376,7 @@ Dataspatium.assets.manifest({
    "size": 434,
    "sha256": "1ecfcb597e3080501822e6fbf0e439c05ecaeaf3fbc4d7f989f1cf409b962e64",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/hard-drive.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2384,7 +2384,7 @@ Dataspatium.assets.manifest({
    "size": 540,
    "sha256": "1236fd0abcd8072d0932f3e4b20b99df0ca446a7b6d3104ec4e5d4060ce0fe0c",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/clipboard-paste.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2392,7 +2392,7 @@ Dataspatium.assets.manifest({
    "size": 521,
    "sha256": "12194bd933d6a0f3a134be5cccb6f7fff900496fe0f36c4fc74d930479ab34e4",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/circle-help.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2400,7 +2400,7 @@ Dataspatium.assets.manifest({
    "size": 404,
    "sha256": "ffff66b160a6448913edc2dafb7a1d87cd320bf37c22483e3ed93b1818b26b4a",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/image.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2408,7 +2408,7 @@ Dataspatium.assets.manifest({
    "size": 434,
    "sha256": "c4078fd954a98256124c9749b6f9a6a48621e8dcec07ec78236b3ecc26b819c3",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/images.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2416,7 +2416,7 @@ Dataspatium.assets.manifest({
    "size": 522,
    "sha256": "8a826d146b7fc3a3007bcd5352ac1e1bcd747d57f8061f6360becf0e846ccd83",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/book-open.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2424,7 +2424,7 @@ Dataspatium.assets.manifest({
    "size": 467,
    "sha256": "0b7ff1dc787aa4b50271fdcc2d50192067fa43189dfa040d903d70f9e5920fc1",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/box.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2432,7 +2432,7 @@ Dataspatium.assets.manifest({
    "size": 475,
    "sha256": "3b37dc309f5e7dec02898c5b4ee065301555eee512757e536b68c80251ebf135",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/ruler.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2440,7 +2440,7 @@ Dataspatium.assets.manifest({
    "size": 537,
    "sha256": "1d778fc1ceb2f93fa8b19a600472940852c8c80f66a27dcd8e9870f97e126070",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/building-2.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2448,7 +2448,7 @@ Dataspatium.assets.manifest({
    "size": 522,
    "sha256": "1351b6df413b505b589e0e0dcf986f4cf3b996295c92362a92821e90b871b1c7",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/scissors.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2456,7 +2456,7 @@ Dataspatium.assets.manifest({
    "size": 450,
    "sha256": "e314b41c7c95bc65187499a159cba11110e3ba623317b00baf03ed5d5cf6c17f",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/folder-input.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2464,7 +2464,7 @@ Dataspatium.assets.manifest({
    "size": 479,
    "sha256": "b6c85dded1f8543a7a126b6a3cb8c65a8a563366a875a10e11b1c586deeed953",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/pen-tool.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2472,7 +2472,7 @@ Dataspatium.assets.manifest({
    "size": 669,
    "sha256": "a78bde5adecc4b08d981e0bdcaa81b056509eda9f1bd63d779ecbf497ac62b7b",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/move.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2480,7 +2480,7 @@ Dataspatium.assets.manifest({
    "size": 446,
    "sha256": "e9d22d3dd244fc394854772ef0a569c851f8ec945de01fdaada2f6574223c093",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/combine.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2488,7 +2488,7 @@ Dataspatium.assets.manifest({
    "size": 561,
    "sha256": "5822f48019584be9dd6d99595a5591c7bbb0e33ff2bec69214c12a16f79ab857",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/paint-bucket.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2496,7 +2496,7 @@ Dataspatium.assets.manifest({
    "size": 705,
    "sha256": "dbc8513e5fb0ec19b92d1a63da327f616a3c31d52de4bc3ff2c2ccd95ea1346c",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/magnet.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2504,7 +2504,7 @@ Dataspatium.assets.manifest({
    "size": 566,
    "sha256": "c74bd99fef426f519b489aace60eab7330e808174838f337003a0f895ba28ac8",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/undo-2.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2512,7 +2512,7 @@ Dataspatium.assets.manifest({
    "size": 386,
    "sha256": "b5682e751c044078304586e88300f57aefcf04f736823bbc1963c7a59146b882",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
   },
   "lucide/icons/redo-2.svg": {
    "file": "vendor/lucide/icons.bundle.js",
@@ -2520,7 +2520,31 @@ Dataspatium.assets.manifest({
    "size": 385,
    "sha256": "e5b16ee0976e0d99220bffdf63011309234ae23c33f2f81207f9d5aa79aa0905",
    "library": "lucide",
-   "fileSize": 71326
+   "fileSize": 72863
+  },
+  "lucide/icons/route.svg": {
+   "file": "vendor/lucide/icons.bundle.js",
+   "encoding": "text",
+   "size": 420,
+   "sha256": "e174ec31f8a974fcd2fd775d7e498d44cde705d2d802695b9ef5abb0f640d09f",
+   "library": "lucide",
+   "fileSize": 72863
+  },
+  "lucide/icons/spline.svg": {
+   "file": "vendor/lucide/icons.bundle.js",
+   "encoding": "text",
+   "size": 391,
+   "sha256": "362c97d17b53a2b8a5487093336b3918892a9ddcc6105dc39cd05631697fda97",
+   "library": "lucide",
+   "fileSize": 72863
+  },
+  "lucide/icons/move-horizontal.svg": {
+   "file": "vendor/lucide/icons.bundle.js",
+   "encoding": "text",
+   "size": 375,
+   "sha256": "20b33b156e86491fb7ea5eb44a1fadb120887338a4ffd44e97ef2b11efdf99d8",
+   "library": "lucide",
+   "fileSize": 72863
   },
   "pdfjs/pdf.worker.min.js": {
    "file": "vendor/pdfjs/pdf.worker.min.js.js",

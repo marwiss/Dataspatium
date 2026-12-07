@@ -17,7 +17,8 @@
  * rectangle, M turns Markera flera on and off, Escape clears the choice, < and > make the view's text smaller and larger (A− and A+, where the view has text).
  *
  * A view that edits gives the edit tools too (B-129): draw an area, a line or a point (O, L, P), edit the vertices (N), move,
- * split, a hole, join, fill the gap, remove (Delete), the snapping (S), undo and redo (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z). They
+ * reshape a boundary, move a boundary line, split, a hole, join, fill the gap, remove (Delete), the snapping (S), tracing (T),
+ * undo and redo (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z). They
  * follow the choice tools, in groups of their own; where the window is narrow (under 1100 px) they gather in the menu
  * *Redigera*, so that the navigation stays in view. `toolAttrs` gives a tool's button attributes of the view's own.
  */
@@ -55,12 +56,15 @@
       { id: 'drawPoint', icon: 'map-pin', key: 'P', match: (e) => e.key === 'p' || e.key === 'P', group: 'draw' },
       { id: 'editVertices', icon: 'pen-tool', key: 'N', match: (e) => e.key === 'n' || e.key === 'N', group: 'shape' },
       { id: 'moveShape', icon: 'move', key: '', match: () => false, group: 'shape' },
+      { id: 'reshape', icon: 'spline', key: '', match: () => false, group: 'shape' },
+      { id: 'moveEdge', icon: 'move-horizontal', key: '', match: () => false, group: 'shape' },
       { id: 'split', icon: 'scissors', key: '', match: () => false, group: 'shape' },
       { id: 'hole', icon: 'circle-dot', key: '', match: () => false, group: 'shape' },
       { id: 'join', icon: 'combine', key: '', match: () => false, group: 'shape' },
       { id: 'fill', icon: 'paint-bucket', key: '', match: () => false, group: 'shape' },
       { id: 'remove', icon: 'trash-2', key: 'Delete', match: (e) => e.key === 'Delete', group: 'shape' },
       { id: 'snap', icon: 'magnet', key: 'S', match: (e) => e.key === 's' || e.key === 'S', group: 'snap' },
+      { id: 'trace', icon: 'route', key: 'T', match: (e) => e.key === 't' || e.key === 'T', group: 'snap' },
       { id: 'undo', icon: 'undo-2', key: 'Ctrl+Z', match: (e) => !e.shiftKey && (e.key === 'z' || e.key === 'Z'), group: 'history', ctrl: true },
       { id: 'redo', icon: 'redo-2', key: 'Ctrl+Y', match: (e) => e.key === 'y' || e.key === 'Y' || (e.shiftKey && (e.key === 'z' || e.key === 'Z')), group: 'history', ctrl: true },
     ];

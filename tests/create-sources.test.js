@@ -324,10 +324,20 @@
       assert.ok(!(await olh.toolStatus(box.center, 'remove')).off && !(await olh.toolStatus(box.center, 'editVertices')).off && (await olh.toolStatus(box.center, 'join')).off, 'Ta bort and Redigera hörn on, Slå ihop off with one chosen');
       await olh.tool(box.center, 'undo');
       await waitFor(async () => (await datasets.get(meta.id)).rowCount === 1, 10000, 'the use undone');
-      // A use across the plan boundary is said at once, and Visa chooses it.
+      // A use drawn across the plan boundary is cut to it by the plan's rules (B-129).
       await drawSquare(59.278, 15.208, 0.004);
-      await waitFor(async () => (await datasets.get(meta.id)).rowCount === 2, 10000, 'a use across the boundary');
-      const show = await waitFor(() => structure() && structure().querySelector('[data-plan-structure-show]'), 5000, 'Visa');
+      await waitFor(async () => (await datasets.get(meta.id)).rowCount === 2, 10000, 'a use drawn across the boundary');
+      const [[drawnGeom]] = await rowsOf(meta.id, "select geometri from data where objekttyp = 'anvandning'");
+      const drawnRing = (typeof drawnGeom === 'string' ? JSON.parse(drawnGeom) : drawnGeom).coordinates[0];
+      assert.ok(drawnRing.every(([lon, lat]) => lon < 15.21 + 1e-6 && lat < 59.28 + 1e-6), 'cut to the plan boundary: ' + JSON.stringify(drawnRing));
+      // Moved out across the boundary, it is said at once, and Visa chooses it.
+      await waitFor(() => view.state.rows.some((r) => r.objekttyp === 'anvandning'), 5000, 'the use in the view');
+      view.pick([view.state.rows.find((r) => r.objekttyp === 'anvandning')]);
+      await olh.tool(box.center, 'moveShape');
+      await waitFor(() => { const el = box.center.querySelector('.dm-plan-view'); return el && el.getAttribute('data-plan-edit-shape') === 'move'; }, 3000, 'Translate on');
+      await olh.drag(view, [15.209, 59.279], [15.211, 59.281]);
+      await olh.tool(box.center, 'moveShape');
+      const show = await waitFor(() => structure() && structure().querySelector('[data-plan-structure-show]'), 10000, 'Visa');
       assert.ok(structure().textContent.includes(t('kindcheck.plan.use.outside', { n: 1 })), 'the use outside the boundary');
       assert.equal(structure().getAttribute('data-plan-structure'), 'fail');
       const [[acrossId]] = await rowsOf(meta.id, "select objektid from data where objekttyp = 'anvandning'");
