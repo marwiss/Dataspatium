@@ -24,7 +24,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/plan-edit', ['ui/base', 'ui/basic', 'data/plan', 'data/plan-edit', 'data/plan-delivery', 'data/plan-links', 'data/plan-catalog', 'data/recipes', 'data/plan-geometry', 'viz/ol', 'viz/theme', 'platform/files', 'ui/bearbeta/plan-layers', 'data/kind-checks', 'data/geo'], (base, basic, plan, planEdit, delivery, planLinks, catalog, recipes, pg, olMod, theme, files, planLayers, kindChecks, geo) => {
+  D.define('ui/bearbeta/plan-edit', ['ui/base', 'ui/basic', 'data/plan', 'data/plan-edit', 'data/plan-delivery', 'data/plan-links', 'data/plan-catalog', 'data/recipes', 'data/plan-geometry', 'viz/ol', 'viz/theme', 'platform/files', 'ui/bearbeta/plan-layers', 'data/kind-checks', 'data/geo', 'viz/op-symbols'], (base, basic, plan, planEdit, delivery, planLinks, catalog, recipes, pg, olMod, theme, files, planLayers, kindChecks, geo, opSymbols) => {
     const { h, t, i18n, replace } = base;
     /** OpenLayers' types of the shapes drawn, by the kind of geometry. */
     const TYPES = { polygon: 'Polygon', line: 'LineString', point: 'Point' };
@@ -598,6 +598,36 @@
         return steps.length;
       }
 
+      /**
+       * Change an object's kind and with it its level on the map and its heading in the list (B-128): a detailed plan's use to a
+       * property provision or back, with the provision chosen in the catalogue for the new type; a comprehensive plan's area to
+       * another group, with the content type it has when that group's catalogue holds it, else the group's first, after asking
+       * unless `ask` is false. The object stays chosen. @param {any} row @param {string} target 'anvandning' or 'egenskap', or a
+       * group's id @param {{ask?: boolean}} [opts] @returns {Promise<boolean>} whether it was changed
+       */
+      async function changeKind(row, target, opts = {}) {
+        const id = ds().id;
+        const name = provisionLabel(row) || row.namn || row.innehallstyp || str(row.objektid);
+        if (isDp()) {
+          const entry = await searchDialog(target);
+          if (!entry) return false;
+          await planEdit.changeKind(id, str(row.objektid), { objekttyp: target, entry });
+          shell.log(t('plan.kind.done.' + target, { name }), 'ok');
+        } else {
+          const types = (st.catalogue && st.catalogue.get(target)) || [];
+          const innehallstyp = types.includes(row.innehallstyp) ? row.innehallstyp : types[0] || plan.OP_CATEGORIES[target] || '';
+          const group = opSymbols.groupLabel(target);
+          if (opts.ask !== false && !(await ui.dialog.confirm(t('plan.kind.confirm.op', { name, group }), { title: t('plan.kind.title'), okLabel: t('plan.kind.move') }))) return false;
+          await planEdit.changeKind(id, str(row.objektid), { tema: target, innehallstyp });
+          shell.log(t('plan.kind.done.op', { name, group }), 'ok');
+        }
+        st.pending = str(row.objektid);
+        api.changed();
+        return true;
+      }
+      /** The groups a comprehensive plan's area can be moved to, as the legend names them (B-128). */
+      const groupOptions = () => opSymbols.GROUPS.filter((g) => !planEdit.NO_GROUP.has(g.id)).map((g) => ({ value: g.id, label: opSymbols.groupLabel(g.id) }));
+
       /** A shape drawn: a new area in the layer or theme chosen, chosen when the plan is drawn again. @param {any} g GeoJSON @param {any[]} [extra] */
       async function onCreate(g, extra = []) {
         if (!g) return;
@@ -811,6 +841,14 @@
         kv.items = [{ label: t('plan.field.tema'), value: planLayers.themeLabel(row.tema) }, row.lager ? { label: t('plan.edit.layer'), value: row.lager } : null, { label: t('plan.field.objektid'), value: objektid }].filter(Boolean);
         const values = ((st.catalogue && st.catalogue.get(str(row.tema))) || []).slice();
         if (row.innehallstyp && !values.includes(row.innehallstyp)) values.unshift(row.innehallstyp);
+        // The group (its theme), which moves the area to that group's level on the map (B-128).
+        const own = opSymbols.groupOf(row);
+        const groupSel = planEdit.NO_GROUP.has(own) ? null : /** @type {any} */ (h('dm-select', { label: t('plan.kind.group'), help: t('plan.kind.group.help'), 'data-plan-area-group': '' }));
+        if (groupSel) {
+          groupSel.options = groupOptions();
+          groupSel.value = own;
+          groupSel.addEventListener('change', () => { if (groupSel.value && groupSel.value !== own) guard(() => changeKind(row, groupSel.value, { ask: false }))(); });
+        }
         const typeSel = /** @type {any} */ (h('dm-select', { label: t('plan.field.innehallstyp'), 'data-plan-area-type': '' }));
         typeSel.options = values.map((v) => ({ value: v, label: v }));
         typeSel.value = row.innehallstyp || '';
@@ -838,7 +876,7 @@
           ui.toast.show(t('plan.edit.area.deleted'), { kind: 'ok' });
           api.changed();
         }) });
-        return h('div', { class: 'dm-stack-sm', 'data-plan-area-edit': objektid }, kv, typeSel,
+        return h('div', { class: 'dm-stack-sm', 'data-plan-area-edit': objektid }, kv, groupSel, typeSel,
           h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), other),
           name, prec, h('div', { class: 'dm-row-wrap' }, save), h('div', { class: 'dm-row-wrap' }, ...shapeButtons, ...(mine ? [] : reshapeButtons(row)), remove));
       }
@@ -875,6 +913,11 @@
         const kv = /** @type {any} */ (h('dm-kv'));
         kv.items = [{ label: t('plan.field.objekttyp'), value: t('plan.type.' + (typ || 'annan')) }, { label: t('plan.field.objektid'), value: objektid }];
         const box = h('div', { class: 'dm-stack-sm', 'data-plan-area-edit': objektid }, kv);
+        // A use becomes a property provision or the other way, with a provision of the new type (B-128).
+        if (planEdit.KIND_SWAP.has(typ)) {
+          const other = typ === 'anvandning' ? 'egenskap' : 'anvandning';
+          box.appendChild(h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('plan.kind.to.' + other), icon: 'repeat', size: 'sm', variant: 'ghost', title: t('plan.kind.to.hint'), 'data-plan-area-kind': other, onClick: guard(() => changeKind(row, other)) })));
+        }
         if (typ === 'planomrade' || !(typ in st.common)) { box.appendChild(shapeTools(row, row.formulering || t('plan.type.planomrade'))); return box; }
         const fields = h('div', { class: 'dm-stack-sm', 'data-plan-area-chosen': objektid });
         // A use area: its uses, the one chosen to change, and *Lägg till användning* last (F516 a).
@@ -1154,7 +1197,7 @@
       }
 
       function destroy() { stopDrawing(); removeShape(); handle = null; barEl = null; }
-      return { buttons, exports, bar, mapDrawn, selection, inspector, objectSectionTools, textHead, sectionTools, restack, putInOrder, destroy, begin, start, stop, state: st, get editing() { return st.editing && available(); } };
+      return { buttons, exports, bar, mapDrawn, selection, inspector, objectSectionTools, textHead, sectionTools, restack, putInOrder, changeKind, NO_GROUP: planEdit.NO_GROUP, destroy, begin, start, stop, state: st, get editing() { return st.editing && available(); } };
     }
     return { create, ensureLibrary, combine };
   });

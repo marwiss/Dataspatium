@@ -52,6 +52,10 @@
     const DP_FIELDS = ['beteckning', 'formulering', 'katalogreferens', 'kod', 'kategori', 'underkategori', 'anvandningsform', 'varde', 'vardetyp', 'enhet', 'farg', 'etikett', 'egenskaper'];
     /** The object types of a detailed plan that take only areas: the plan area and the uses. */
     const DP_AREA_ONLY = new Set(['planomrade', 'anvandning']);
+    // The kinds an object can change between, which moves it to another level of the plan map (B-128): a detailed plan's use and
+    // property provisions; a comprehensive plan's groups (themes) except the plan's own geometry and the basis.
+    const KIND_SWAP = new Set(['anvandning', 'egenskap']);
+    const NO_GROUP = new Set(['plangeometri', 'underlag']);
     /** Themes whose content may only be areas (ÖP catalogue: Område; the plan's boundary). */
     const AREA_ONLY = new Set(['omrade', 'plangeometri']);
     const FAMILY = { Point: 'point', MultiPoint: 'point', LineString: 'line', MultiLineString: 'line', Polygon: 'polygon', MultiPolygon: 'polygon' };
@@ -351,7 +355,7 @@
 
     /** The columns an area's attributes may change: a detailed plan's provision fields, else a comprehensive plan's. */
     // The place in the plan's drawing order (`ordning`) may be set on any plan's object (the list in the plan view's inspector).
-    const fieldsOf = (ctx) => (isDp(ctx) ? DP_FIELDS : AREA_FIELDS).concat(['ordning']);
+    const fieldsOf = (ctx) => (isDp(ctx) ? DP_FIELDS.concat(['objekttyp']) : AREA_FIELDS.concat(['tema', 'lager', 'fil'])).concat(['ordning']);
     /** An object's facts (`egenskaper`) as JSON text of an object, or '' when there are none; anything else is refused. */
     function factsText(v) {
       const o = typeof v === 'string' ? parse(v) : v;
@@ -571,6 +575,16 @@
         const fields = parse(p.fields) || {};
         const keys = Object.keys(fields).filter((k) => fieldsOf(ctx).includes(k) && hasColumn(ctx, k));
         if (!keys.length) return { rows: 0 };
+        // A change of kind only between the kinds that may change (KIND_SWAP, a group outside NO_GROUP), with a geometry that fits.
+        const g = a.geometri ? checkGeometry(a.geometri) : null;
+        if (keys.includes('objekttyp') && str(fields.objekttyp) !== str(a.objekttyp)) {
+          if (!KIND_SWAP.has(str(fields.objekttyp)) || !KIND_SWAP.has(str(a.objekttyp))) throw new Error(t('plan.kind.err.dp'));
+          if (g) fitsRow(ctx, g, Object.assign({}, a, { objekttyp: str(fields.objekttyp) }));
+        }
+        if (keys.includes('tema') && plan.themeKey(fields.tema) !== plan.themeKey(a.tema)) {
+          if (NO_GROUP.has(plan.themeKey(fields.tema)) || NO_GROUP.has(plan.themeKey(a.tema))) throw new Error(t('plan.kind.err.op'));
+          if (g) fitsLayer(g, keys.includes('lager') ? str(fields.lager) : a.lager, str(fields.tema));
+        }
         const whole = (v) => { const n = v === null || v === undefined || v === '' ? NaN : Number(v); return Number.isFinite(n) ? String(Math.trunc(n)) : ''; };
         const values = keys.map((k) => { const v = k === 'ordning' ? whole(fields[k]) : k === 'egenskaper' ? factsText(fields[k]) : k === 'precisering' || k === 'etikett' ? cleanText(fields[k]) : cleanLine(fields[k]); return v === '' ? null : v; });
         await ctx.engine.run(`update data set ${keys.map((k) => q(k) + ' = ?').join(', ')} where objektid = ?`, values.concat([a.objektid]));
@@ -929,6 +943,48 @@
      * A change set made one step of the plan's log (plan_changeset), with where it came from, undone at once with the app's undo.
      * @param {string} id @param {Array<{op: string, params: any}>} steps @param {Record<string, any>} [provenance]
      */
+    /**
+     * Change an object's kind, which moves it to another level of the plan map as well (B-128): a comprehensive plan's area to
+     * another group (its theme, a content type, and the layer that holds that theme and geometry), a detailed plan's provision
+     * between use and property with a provision from the catalogue for the new type (its own facts kept, its links to uses
+     * dropped, and links to it from property provisions when it was a use). One step of the plan's log, undone at once.
+     * @param {string} id @param {string} objektid
+     * @param {{tema?: string, innehallstyp?: string, objekttyp?: string, entry?: any}} to
+     */
+    async function changeKind(id, objektid, to) {
+      const handle = await datasets.ensureOpen(id);
+      const ctx = ops.makeContext(handle.engine, handle.columns);
+      requireArea(ctx);
+      const a = await areaOrFail(ctx, objektid);
+      const set = (r, fields) => ({ op: 'plan_area_set', params: { objektid: str(r.objektid), fields: JSON.stringify(fields) } });
+      const steps = [];
+      if (isDp(ctx)) {
+        const typ = str(to.objekttyp);
+        if (typ === str(a.objekttyp) || !KIND_SWAP.has(typ) || !KIND_SWAP.has(str(a.objekttyp)) || !to.entry) throw new Error(t('plan.kind.err.dp'));
+        const facts = Object.assign({}, pg.factsOf(a));
+        delete facts.reglerarAnvandningsbestammelse;
+        const fields = Object.assign(provisionFields(to.entry, {}, facts), { objekttyp: typ });
+        steps.push(set(a, fields));
+        if (str(a.objekttyp) === 'anvandning' && hasColumn(ctx, 'egenskaper')) {
+          const key = pg.idKey(a.objektid);
+          for (const r of await rowsWhere(ctx, "where coalesce(egenskaper, '') like '%reglerarAnvandningsbestammelse%'")) {
+            const list = pg.linksOf(r);
+            if (list.some((x) => pg.idKey(x) === key)) steps.push(set(r, { egenskaper: linkedTo(r, list.filter((x) => pg.idKey(x) !== key)) }));
+          }
+        }
+      } else {
+        const tema = plan.themeKey(to.tema);
+        if (!tema || tema === plan.themeKey(a.tema) || NO_GROUP.has(tema) || NO_GROUP.has(plan.themeKey(a.tema))) throw new Error(t('plan.kind.err.op'));
+        const fields = { tema, innehallstyp: cleanLine(to.innehallstyp !== undefined ? to.innehallstyp : plan.OP_CATEGORIES[tema] || '') };
+        if (hasColumn(ctx, 'lager') && a.geometri) {
+          const place = await placeFor(handle, tema, familyOf(checkGeometry(a.geometri)));
+          if (place.lager) Object.assign(fields, place);
+        }
+        steps.push(set(a, fields));
+      }
+      await applyChanges(id, steps, { tool: 'plan-edit', at: new Date().toISOString() });
+      return steps.length;
+    }
     const applyChanges = (id, steps, provenance) => run(id, 'plan_changeset', { steps: JSON.stringify(stepsOf(steps)), provenance: JSON.stringify(provenance || {}) });
 
     /** The sections a comprehensive plan's area is linked to [{avsnitt, dokument, typ, kalla}], without making the tables. */
@@ -1077,7 +1133,7 @@
       variablesOf, provisionFields, valuesIn, provisionRow, addProvision, addUse, removeUse, setLinks,
       validBookmark, bookmarkName, newId, cleanLine, cleanText, bodyOf, composeText, spansHeading, isStatement, checkGeometry, layerFamily, familyOf, tableFor,
       editSection, addSection, deleteSection, link, unlink, addArea, editArea, setGeometry, deleteArea, undo, catalogue,
-      STEPS, areaRow, documentFor, tryChanges, applyChanges, partSteps, joinSteps,
+      STEPS, areaRow, documentFor, tryChanges, applyChanges, partSteps, joinSteps, changeKind, KIND_SWAP, NO_GROUP,
     };
   });
 })();

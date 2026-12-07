@@ -250,10 +250,11 @@
         const btn = (dir, id) => /** @type {any} */ (right.querySelector(`[data-plan-stack-${dir}="${id}"]`));
         const off = (dir, id) => btn(dir, id).hasAttribute('disabled');
         assert.ok(off('up', 'e2') && !off('down', 'e2'), 'e2 on top can go under e1');
-        assert.ok(!off('up', 'e') && off('down', 'e'), 'e1 over e2, not under GATA');
-        assert.ok(off('up', 'g') && !off('down', 'g') && !off('up', 'b') && off('down', 'b'), 'the uses among themselves');
+        const kind = (dir, id) => btn(dir, id).getAttribute('data-plan-stack-kind');
+        assert.ok(!off('up', 'e') && !kind('up', 'e') && kind('down', 'e') === 'anvandning', 'e1 over e2, and under GATA only as a use');
+        assert.ok(kind('up', 'g') === 'egenskap' && !off('down', 'g') && !kind('down', 'g') && !off('up', 'b') && off('down', 'b'), 'the uses among themselves, past the heading as a property');
         assert.ok(off('up', 'dp') && off('down', 'dp'), 'the plan area at its own level');
-        assert.ok(right.querySelector('[data-plan-stack-order]').textContent === t('plan.stack.order.dp'), 'what the arrows do');
+        assert.ok(right.querySelector('[data-plan-stack-order]').textContent.startsWith(t('plan.stack.order.dp')), 'what the arrows do');
         const before = (await datasets.log(ds.id)).length;
         (btn('down', 'e2').querySelector('button') || btn('down', 'e2')).click();
         await waitFor(() => listed().join() === 'e,e2,g,b,dp', 10000, 'e1 now on top');
@@ -295,6 +296,43 @@
     });
     return 'ok';
   }, 60000);
+
+  test('ol plan: an arrow past a heading in Utpekade och markerade makes a use a property provision with one from the catalogue, and the inspector makes it a use again (B-128)', async (assert) => {
+    const ds = await detailed('OL slag');
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds);
+      try {
+        const { center, right } = pv.where;
+        const listed = () => Array.from(right.querySelectorAll('[data-plan-stack] [data-plan-stack-area]')).map((li) => li.getAttribute('data-plan-stack-area'));
+        const under = (key, id) => right.querySelector(`[data-plan-stack-level="${key}"] [data-plan-stack-area="${id}"]`);
+        const pickFirst = async () => { const b = await waitFor(() => document.querySelector('dialog[open] [data-plan-dp-result]'), 10000, 'the catalogue'); const uuid = b.getAttribute('data-plan-dp-result'); /** @type {any} */ (b).click(); return uuid; };
+        const typeOf = async (id) => { const hd = await datasets.ensureOpen(ds.id); const r = await hd.engine.exec('select objekttyp, katalogreferens from data where objektid = ?', [id]); return r[0].values[0]; };
+        await olh.clickAt(pv.view, [15.204, 59.274]);
+        await waitFor(() => listed().join() === 'e,b,dp', 3000, 'e1, B and the plan area');
+        /** @type {any} */ (center.querySelector('[data-plan-edit="start"]')).click();
+        const up = await waitFor(() => right.querySelector('[data-plan-stack-up="b"][data-plan-stack-kind="egenskap"]'), 10000, 'B\'s arrow past the heading');
+        assert.equal((up.querySelector('button[data-tip]') || up).getAttribute('data-tip') || '', t('plan.stack.kind.up', { heading: t('plan.stack.level.prop') }), 'its tip says where it goes');
+        assert.ok(right.querySelector('[data-plan-stack-up="dp"]').hasAttribute('disabled'), 'the plan area keeps its kind');
+        const before = (await datasets.log(ds.id)).length;
+        (up.querySelector('button') || up).click();
+        const uuid = await pickFirst();
+        await waitFor(() => under('prop', 'b'), 10000, 'B under Egenskapsområden');
+        assert.deepEqual(await typeOf('b'), ['egenskap', uuid.toLowerCase()], 'a property provision from the catalogue');
+        assert.equal((await datasets.log(ds.id)).length, before + 1, 'one step of the plan\'s log');
+        // The inspector, with B chosen, makes it a use again.
+        const back = await waitFor(() => right.querySelector('[data-plan-area-kind="anvandning"]'), 10000, 'Gör till användningsbestämmelse');
+        (back.querySelector('button') || back).click();
+        const uuid2 = await pickFirst();
+        await waitFor(() => under('use', 'b'), 10000, 'B under Användningar again');
+        assert.deepEqual(await typeOf('b'), ['anvandning', uuid2.toLowerCase()], 'a use again');
+        // A kind that cannot change is refused by the step itself.
+        let refused = '';
+        try { await D.require('data/plan-edit').changeKind(ds.id, 'dp', { objekttyp: 'egenskap', entry: { uuid: uuid } }); } catch (err) { refused = String(err.message || err); }
+        assert.equal(refused, t('plan.kind.err.dp'), 'the plan area stays the plan area');
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 90000);
 
   test('ol plan: a click on a designation or a boundary chooses what it stands for, and Planbestämmelser shows it marked, opened and in view', async (assert) => {
     const ds = await detailed('OL klick på beteckning');

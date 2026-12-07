@@ -191,6 +191,21 @@ så, säger listan det. När du redigerar planen lägger *Rätta ordningen* dem 
 ordning som förut inom varje nivå, som ett steg som kan ångras. Vill du rätta hela planen: dra en rektangel med *Markera med
 rektangel* runt hela planen och tryck på *Rätta ordningen*.
 
+Ett objekt kan också ligga under fel rubrik för att det har fel slag, till exempel en egenskapsbestämmelse som lagts in som
+användning, eller ett område i en översiktsplan med fel tema. Nivån följer alltid av slaget, så att flytta objektet till en annan
+rubrik är detsamma som att byta dess slag, och det går åt båda hållen:
+
+- **Från listan.** När du redigerar flyttar en pil förbi en rubrik objektet till den rubriken och byter dess slag. I en detaljplan
+  blir en användning en egenskapsbestämmelse eller tvärtom, och du väljer den nya bestämmelsen i katalogen; objektet behåller sin
+  form och sitt id. I en översiktsplan flyttar området till gruppen ovanför eller nedanför, temat byts och innehållstypen väljs ur
+  gruppens katalog. Där slaget inte kan bytas, till exempel planområdet, linjer och punkter i en detaljplan eller planens gräns, är
+  pilen av, och dess tips säger varför.
+- **Från inspektören.** I en detaljplan gör *Gör till egenskapsbestämmelse* eller *Gör till användningsbestämmelse* samma byte. I
+  en översiktsplan väljer du gruppen under *Grupp*. Objektet flyttar då till sin nya rubrik i listan och sin nya nivå i kartan.
+
+Bytet är ett steg i planens historik och kan ångras. När en användning blir en egenskapsbestämmelse tas länkarna till den bort från
+de egenskapsbestämmelser som gällde den.
+
 Egenskapspanelens avsnitt (*Valt objekt*, *Om planen*, *Lager* och *Planbestämmelser*) fälls
 ut och in, och appen kommer ihåg hur de var fällda. Under *Lager* slås lagren av och på per typ, och *Beteckningar* slår av och på
 beteckningarna.

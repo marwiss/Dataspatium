@@ -937,14 +937,28 @@
         // groups) stay as the plan map's symbols have them.
         const levelOf = (r) => (handle ? handle.levelOfRow(r) : null);
         const level = (r) => { const l = levelOf(r); return l ? l.z : null; };
+        // Past a heading an arrow changes the object's kind to that heading's (B-128): a detailed plan's use to a property provision
+        // or back, a comprehensive plan's area to the group above or below; where its kind cannot change, the arrow is off.
+        const kindAt = (r, other) => {
+          const a = levelOf(r); const b = other ? levelOf(other) : null;
+          if (!a || !b || a.key === b.key) return '';
+          if (a.key.startsWith('op:') && b.key.startsWith('op:')) return editor.NO_GROUP.has(a.key.slice(3)) || editor.NO_GROUP.has(b.key.slice(3)) ? '' : b.key.slice(3);
+          return a.key === 'use' && b.key === 'prop' ? 'egenskap' : a.key === 'prop' && b.key === 'use' ? 'anvandning' : '';
+        };
+        const failed = (err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' });
         const reorder = editor.editing && handle ? (list, i) => {
           const r = list[i]; const z = level(r);
-          const above = i > 0 && z !== null && level(list[i - 1]) === z ? list[i - 1] : null;
-          const below = i < list.length - 1 && z !== null && level(list[i + 1]) === z ? list[i + 1] : null;
-          const move = (other, up) => () => editor.restack(r, other, up).catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' }));
-          return h('div', { class: 'dm-row' },
-            ui.button({ label: t('plan.stack.up'), icon: 'arrow-up', 'icon-only': true, variant: 'ghost', size: 'sm', title: t('plan.stack.up.hint'), disabled: !above, 'data-plan-stack-up': String(r.objektid || ''), onClick: above ? move(above, true) : undefined }),
-            ui.button({ label: t('plan.stack.down'), icon: 'arrow-down', 'icon-only': true, variant: 'ghost', size: 'sm', title: t('plan.stack.down.hint'), disabled: !below, 'data-plan-stack-down': String(r.objektid || ''), onClick: below ? move(below, false) : undefined }));
+          const next = { up: i > 0 ? list[i - 1] : null, down: i < list.length - 1 ? list[i + 1] : null };
+          const arrow = (dir) => {
+            const other = next[dir];
+            const same = other && z !== null && level(other) === z ? other : null;
+            const kind = same || !other ? '' : kindAt(r, other);
+            const heading = other && !same && levelOf(other) ? levelText(levelOf(other).key) : '';
+            const title = same || !heading ? t('plan.stack.' + dir + '.hint') : kind ? t('plan.stack.kind.' + dir, { heading }) : t('plan.stack.kind.no', { heading });
+            const onClick = same ? () => editor.restack(r, same, dir === 'up').catch(failed) : kind ? () => editor.changeKind(r, kind).catch(failed) : undefined;
+            return ui.button(Object.assign({ label: t('plan.stack.' + dir), icon: 'arrow-' + dir, 'icon-only': true, variant: 'ghost', size: 'sm', title, disabled: !onClick, onClick, ['data-plan-stack-' + dir]: String(r.objektid || '') }, kind ? { 'data-plan-stack-kind': kind } : {}));
+          };
+          return h('div', { class: 'dm-row' }, arrow('up'), arrow('down'));
         } : null;
         if (!stack.length) {
           return h('div', { class: 'dm-stack-sm', 'data-plan-stack': '0' }, h('h4', { text: t('plan.stack.title') }), h('p', { class: 'dm-help dm-small', text: t('plan.stack.empty') }));
@@ -964,7 +978,7 @@
                 reorder ? reorder(stack, stack.indexOf(r)) : null)))))),
           stack.length > 200 ? h('p', { class: 'dm-help dm-small', text: t('plan.select.more', { n: stack.length - 200 }) }) : null,
           h('p', { class: 'dm-help dm-small', text: t('plan.stack.hint') }),
-          reorder ? h('p', { class: 'dm-help dm-small', 'data-plan-stack-order': '', text: t(s.slag === 'oversiktsplan' ? 'plan.stack.order.op' : 'plan.stack.order.dp') }) : null,
+          reorder ? h('p', { class: 'dm-help dm-small', 'data-plan-stack-order': '', text: t(s.slag === 'oversiktsplan' ? 'plan.stack.order.op' : 'plan.stack.order.dp') + ' ' + t(s.slag === 'oversiktsplan' ? 'plan.stack.kind.op' : 'plan.stack.kind.dp') }) : null,
           // The file's own order against the rules: said always, put right while the plan is edited.
           wrong.length ? h('div', { class: 'dm-stack-sm', 'data-plan-stack-wrong': String(wrong.length) },
             h('p', { class: 'dm-help dm-small', text: t('plan.stack.wrong', { n: wrong.length }) }),

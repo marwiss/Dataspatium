@@ -195,6 +195,22 @@ list says it. While you edit the plan, *Put the order right* stores them in the 
 same order as before within each level, as one step that can be undone. To put the whole plan right, drag a rectangle with *Choose
 with a rectangle* round the whole plan and press *Put the order right*.
 
+An object may also lie under the wrong heading because it has the wrong kind, say a property provision entered as a use, or an
+area of a comprehensive plan with the wrong theme. The level always follows from the kind, so moving the object to another heading
+is the same as changing its kind, and it works both ways:
+
+- **From the list.** While you edit, an arrow past a heading moves the object to that heading and changes its kind. In a detailed
+  plan a use becomes a property provision or the other way round, and you choose the new provision in the catalogue; the object
+  keeps its shape and its id. In a comprehensive plan the area moves to the group above or below, its theme changes and the
+  content type is chosen from the group's catalogue. Where the kind cannot change, such as the plan area, a detailed plan's lines
+  and points or the plan's boundary, the arrow is off, and its tip says why.
+- **From the inspector.** In a detailed plan *Make a property provision* or *Make a use provision* makes the same change. In a
+  comprehensive plan you choose the group under *Group*. The object then moves to its new heading in the list and its new level
+  on the map.
+
+The change is a step in the plan's history and can be undone. When a use becomes a property provision, the links to it are taken
+away from the property provisions that applied to it.
+
 The inspector's sections (*Selected object*, *About the plan*, *Layers* and *Plan provisions*) fold in and
 out, and the app remembers how they were folded. Under *Layers* the layers are switched on and off per type, and *Designations*
 switches the designations on and off.

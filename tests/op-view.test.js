@@ -491,6 +491,42 @@
     return 'ok';
   }, 60000);
 
+  test('op view: an arrow past a group in Utpekade och markerade moves an area to that group, its theme and layer changed, and the inspector chooses the group (B-128)', async (assert) => {
+    const ds = await deliveredPlan('ÖP slag');
+    await withApp(async (shell) => {
+      const pv = await planView(shell, ds, tiles().factory);
+      try {
+        const { center, right } = pv.where;
+        const under = (group, id) => right.querySelector(`[data-plan-stack-level="op:${group}"] [data-plan-stack-area="${id}"]`);
+        const ok = async () => { const b = await waitFor(() => document.querySelector('dialog[open] .dm-dialog-actions dm-button[variant="primary"] button'), 5000, 'Flytta'); /** @type {any} */ (b).click(); };
+        const rowOf = async (id) => { const hd = await datasets.ensureOpen(ds.id); const r = await hd.engine.exec('select tema, innehallstyp, lager from data where objektid = ?', [id]); return r[0].values[0]; };
+        // Verksamheter and the development area Stråket side by side.
+        pv.view.selectBox(extentOf(pv.view, [15.2405, 59.2705], [15.265, 59.275]));
+        await waitFor(() => under('markochvattenanvandning', 'o-3') && under('utvecklingsinriktning', 'u-1'), 3000, 'two groups listed');
+        /** @type {any} */ (center.querySelector('[data-plan-edit="start"]')).click();
+        const up = await waitFor(() => right.querySelector('[data-plan-stack-up="o-3"][data-plan-stack-kind="utvecklingsinriktning"]'), 10000, 'the arrow past the group');
+        const above = right.querySelector('[data-plan-stack-up="u-1"]');
+        assert.ok(above.hasAttribute('disabled') && !above.hasAttribute('data-plan-stack-kind'), 'nothing moves into the plan boundary');
+        const before = (await datasets.log(ds.id)).length;
+        (up.querySelector('button') || up).click();
+        await ok();
+        await waitFor(() => under('utvecklingsinriktning', 'o-3'), 10000, 'Verksamheter in the development group');
+        const [tema, typ, lager] = await rowOf('o-3');
+        const [, , lagerU] = await rowOf('u-1');
+        assert.ok(tema === 'utvecklingsinriktning' && lager === lagerU && typ, 'the theme, the group\'s layer and a content type: ' + [tema, typ, lager].join());
+        assert.equal((await datasets.log(ds.id)).length, before + 1, 'one step of the plan\'s log');
+        // The inspector's Grupp, with the area chosen, moves it back without asking.
+        const group = /** @type {any} */ (await waitFor(() => right.querySelector('[data-plan-area-edit="o-3"] [data-plan-area-group]'), 10000, 'Grupp'));
+        assert.equal(group.value, 'utvecklingsinriktning', 'its group');
+        group.value = 'markochvattenanvandning';
+        group.dispatchEvent(new Event('change'));
+        await waitFor(() => under('markochvattenanvandning', 'o-3'), 10000, 'back among the land uses');
+        assert.equal((await rowOf('o-3'))[0], 'markochvattenanvandning', 'the theme back');
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 90000);
+
   test('op view: Shift-click and a rectangle choose several areas; the inspector lists the union of their sections with the areas each covers, and Visa i planbeskrivningen goes to the text', async (assert) => {
     const ds = await deliveredPlan('ÖP urval');
     await withApp(async (shell) => {
