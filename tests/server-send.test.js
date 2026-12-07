@@ -85,7 +85,8 @@
         if (method === 'GET') return Promise.resolve(q.idsBytes ? { kind: 'text', data: q.idsBytes } : json({ message: 'no IDS file' }, { status: 404 }));
         if (ifMatch !== qetagOf(q)) return Promise.resolve(json({ code: 'precondition_failed', message: 'stale' }, { status: ifMatch ? 412 : 428 }));
         q.idsBytes = new TextDecoder().decode(req.body);
-        q.check = { kind: 'ids', ids_file: { name: (req.headers || {})['X-File-Name'], sha256: 'ab', size: req.body.byteLength, uploaded_at: '2026-12-07T12:00:00Z' } };
+        const cd = String((req.headers || {})['Content-Disposition'] || ''); const star = cd.match(/filename\*=UTF-8''([^;]+)/);
+        q.check = { kind: 'ids', ids_file: { name: star ? decodeURIComponent(star[1]) : (cd.match(/filename="([^"]*)"/) || [])[1], sha256: 'ab', size: req.body.byteLength, uploaded_at: '2026-12-07T12:00:00Z' } };
         q.etag++;
         return Promise.resolve(json(q, { headers: { ETag: qetagOf(q) } }));
       }
@@ -533,13 +534,14 @@
       const madeIds = seen.filter((r) => r.method === 'POST' && /\/organisations\/o1\/information-requirements$/.test(r.url)).pop();
       assert.deepEqual(bodyOf(madeIds), { level: 'OIR', code: 'O9', title: 'Förvaltningens IDS', check: { kind: 'ids' } }, 'no container is named');
       const putIds = seen.filter((r) => r.method === 'PUT' && /\/organisations\/o1\/information-requirements\/o2\/ids$/.test(r.url)).pop();
-      assert.ok(putIds && putIds.headers['If-Match'] === '"q1"' && putIds.headers['Content-Type'] === 'application/xml' && putIds.headers['X-File-Name'] === 'f_rvaltning.ids', 'the file under If-Match with its name in ASCII: ' + JSON.stringify(putIds && putIds.headers));
+      assert.ok(putIds && putIds.headers['If-Match'] === '"q1"' && putIds.headers['Content-Type'] === 'application/xml' && putIds.headers['Content-Disposition'] === 'attachment; filename="f_rvaltning.ids"; filename*=UTF-8\'\'f%C3%B6rvaltning.ids' && !putIds.headers['X-File-Name'], 'the file under If-Match with its name in Content-Disposition: ' + JSON.stringify(putIds && putIds.headers));
       assert.equal(srv.orgReqs.get('o2').idsBytes, '<ids:ids>förvaltning</ids:ids>', 'the file\'s bytes');
       const idsRow = (await serverPlace.loadChildren(orgRow)).find((r) => r.rowAttrs && r.rowAttrs['data-server-requirement'] === 'o2');
-      assert.ok(idsRow && idsRow.sub.includes('f_rvaltning.ids'), 'the row names the file: ' + (idsRow && idsRow.sub));
+      assert.ok(idsRow && idsRow.sub.includes('förvaltning.ids'), 'the row names the file: ' + (idsRow && idsRow.sub));
       assert.deepEqual(writer.menu(idsRow).map((i) => i.id), ['server-req-edit', 'server-req-ids', 'server-req-retire'], 'a manager may replace the file');
       const back = await opencde.requirementIdsFile(connector, { organisation: 'o1', requirementId: 'o2', name: 'förvaltning.ids' });
       assert.ok(back && back.name === 'förvaltning.ids' && (await back.text()) === '<ids:ids>förvaltning</ids:ids>', 'the file comes back from the organisation');
+      assert.equal(opencde.dispositionOf('a "b"\\(1).ids'), 'attachment; filename="a _b__(1).ids"; filename*=UTF-8\'\'a%20%22b%22%5C%281%29.ids', 'quotes and backslashes kept out of filename, all of it in filename*');
     } finally { http.request = realRequest; }
     return 'ok';
   }, 60000);

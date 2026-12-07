@@ -549,7 +549,7 @@
               assert.equal(stale.status, 412, 'a stale ETag is refused');
               const put = await opencde.putRequirementIds(shared.connector, org.organisation_id, rid, { name: 'förvaltning.ids', bytes: new TextEncoder().encode(text) }, madeIds.etag || undefined);
               const held = put.data.check.ids_file;
-              assert.ok(held && held.name === 'f_rvaltning.ids' && /^[0-9a-f]{64}$/.test(held.sha256) && held.size === new TextEncoder().encode(text).byteLength, 'the file held: ' + JSON.stringify(held));
+              assert.ok(held && held.name === 'förvaltning.ids' && /^[0-9a-f]{64}$/.test(held.sha256) && held.size === new TextEncoder().encode(text).byteLength, 'the file held: ' + JSON.stringify(held));
               const reachedIds = opencde.idsRequirementsOf(await opencde.informationRequirements(shared.connector, shared.projectId), 'hus.ifc').find((r) => r.requirementId === rid);
               assert.ok(reachedIds && reachedIds.level === 'OIR' && reachedIds.organisation === org.organisation_id, 'the OIR among the project\'s IDS files: ' + JSON.stringify(reachedIds));
               const back = await opencde.requirementIdsFile(shared.connector, reachedIds);

@@ -281,8 +281,7 @@ projekt och AIR projekten för en tillgång, med kontrollen av IFC-schemat, STEP
 visar dem först bland sina egna krav, och containrarna ärver dem som projektets krav. Förvaltaren ser bara kraven; resultaten syns
 i projekten. Har servern IDS-filer på organisationens krav kan ett OIR eller AIR också vara en IDS-kontroll med en egen IDS-fil: välj
 *Välj IDS-fil* när kravet skapas, eller *Ladda upp IDS-fil* i kravets snabbmeny för att byta den. Kravets rad visar filens namn, eller
-att ingen fil är uppladdad. Servern prövar då projektens modeller igen, och delade revisioner behåller sin dom. Filens namn skickas
-med engelska bokstäver; å, ä och ö blir understreck.
+att ingen fil är uppladdad. Servern prövar då projektens modeller igen, och delade revisioner behåller sin dom.
 
 En server med avslut (Dataregium) har *Avsluta projektet…* i projektets snabbmeny. En förvaltare väljer hur länge servern
 ska behålla projektet, ett skäl och, om projektet har informationsmodeller, om bara en modells containrar ska lämnas över.
