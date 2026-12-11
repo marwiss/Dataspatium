@@ -429,6 +429,6 @@
       return [(x / R) / DEG, Math.atan(Math.sinh(y / R)) / DEG];
     }
 
-    return { SWEREF_ZONES, TM_ZONES, ISN93, SYSTEMS, HEIGHT_SYSTEMS, COMPOUND, swerefZone, epsgOf, crsCode, compoundHeight, crsUnknown, crsLabel, crsText, crsOfMeta, proj4Def, heightLabel, knownCrs, parseGeometry, wktToGeoJson, firstCoordinate, isProjected, bounds, swerefToWgs84, wgs84ToSweref, fromWgs84, tmToWgs84, lccToWgs84, mercatorToWgs84, mapCoordinates, toWgs84 };
+    return { SWEREF_ZONES, TM_ZONES, ISN93, SYSTEMS, HEIGHT_SYSTEMS, COMPOUND, swerefZone, epsgOf, crsCode, compoundHeight, crsUnknown, crsLabel, crsText, crsOfMeta, proj4Def, heightLabel, knownCrs, parseGeometry, wktToGeoJson, firstCoordinate, isProjected, bounds, swerefToWgs84, wgs84ToSweref, fromWgs84, tmFromWgs84, tmToWgs84, lccToWgs84, mercatorToWgs84, mapCoordinates, toWgs84 };
   });
 })();

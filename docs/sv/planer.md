@@ -775,6 +775,29 @@ när planen har dem, och ett `innehallOP` per innehållsobjekt med innehållstyp
 sambandsnivå och geometri i SWEREF 99. Innehåll utan geometri skrivs utan geometri. ÖP-katalogens id för värdena
 (`vardereferens`) känner appen inte till; de lämnas utanför. Filen läses in igen som samma plan.
 
+## Mät i planen
+
+*Mät* i inspektören mäter i kartan, både när planen visas och när den redigeras. Välj ett läge och klicka i kartan; punkterna
+fästs mot hörn, kanter och kanternas mittpunkter i planen och i de datamängder som visas över den.
+
+- *Längd*: klicka punkterna längs sträckan och klicka på den sista igen eller dubbelklicka. Inspektören visar längden, varje
+  delsträcka med sin riktning (grader medurs från nätnorr) och det raka avståndet mellan första och sista punkten.
+- *Yta*: klicka hörnen och avsluta på det första. Inspektören visar arean, omkretsen och antalet hörn.
+- *Vinkel*: klicka en punkt på det första benet, spetsen och en punkt på det andra benet.
+- *Vinkelrätt*: klicka en punkt och sedan en kant. Avståndet är det vinkelräta till kanten; hamnar fotpunkten utanför kanten
+  säger inspektören att avståndet gäller kantens förlängning.
+- *Punkt*: punktens N och E i planens koordinatsystem, latitud och longitud och meridiankonvergensen.
+
+Värdet står också som en kort etikett i kartan. *Kopiera* kopierar måtten som text, *Rensa* tar bort mätningen och Esc avslutar
+läget. Ett av redigeringens verktyg avslutar också mätningen.
+
+**Så mäts det.** Längder, areor och vinklar räknas i en lokal SWEREF 99-zon, där kartans meter är meter på marken med en
+avvikelse under 0,01 promille. Ligger planen i en lokal zon mäts det i planens eget system. Ligger planen i SWEREF 99 TM mäts
+det i den lokala zon som passar platsen, eftersom TM:s skala avviker upp till 1,7 promille i landets östra och västra delar;
+koordinaterna visas ändå i planens system. Utanför de svenska zonerna mäts det i en transversal Mercator med skalan 1 längs den
+närmaste meridianen. Inspektören säger varje gång vilket system måttet är räknat i. Måttet bygger på punkterna du klickat och blir
+inte säkrare än det de fästs mot: en fastighetsgräns i kartan har kartans osäkerhet.
+
 ## Redigera planen
 
 En digital översiktsplan kan redigeras i planvyn: planbeskrivningens avsnitt, områdena i plankartan och kopplingarna mellan
@@ -802,7 +825,7 @@ Redigeringsraden ovanför kartan väljer var nya objekt hamnar: ett lager i plan
 *Avsluta formen*. Ett hörn som hamnar nära ett befintligt hörn eller en befintlig gräns fästs exakt på det, och ett hörn på en grannes gräns läggs in i grannen också, så att de delar hörnet. Hörnen fästs också mot hörn och kanter i de datamängder som visas över planen (*Visa i kartan* i
 listan), till exempel fastighetsgränser och byggnader; *Fäst mot andra lager* under kartan slår av och på det. Medan du ritar visar
 raden under kartans knappar måtten: en linjes längd, en ytas area och omkrets, och längden på sträckan från förra hörnet till
-pekaren. Med Skift låses riktningen i steg om 15° från förra sträckan (den första från norr). *Exakt inmatning* i raden ger
+pekaren, räknade som i *Mät* (se Mät i planen). Med Skift låses riktningen i steg om 15° från förra sträckan (den första från norr). *Exakt inmatning* i raden ger
 fält för hörnen: N och E i planens koordinatsystem och *Lägg till hörnet*, eller längd och riktning (grader medurs från norr) och
 *Från förra hörnet*; för en punkt blir koordinaterna punkten. Ett lager tar bara sin sorts geometri, och temana Område och Plangeometri bara ytor. Det nya området får en
 ny objektidentitet (UUID) och hamnar i temats tabell i plankartans GeoPackage-fil, till exempel `innehall_op_lis_point`, när

@@ -351,6 +351,7 @@
       'src/viz/op-symbols.js',
       'src/viz/plan-qml.js',
       'src/viz/plan-labels.js',
+      'src/data/measure.js',
       'src/viz/ol-plan.js',
       'src/viz/plan-sheet.js',
       'src/viz/plan-backdrop.js',
@@ -643,6 +644,7 @@
       'src/ui/bearbeta/plan-layers.js',
       'src/data/kind-checks.js',
       'src/ui/bearbeta/plan-edit.js',
+      'src/ui/bearbeta/plan-measure.js',
       'src/ui/bearbeta/plan-sections.js',
       'src/ui/bearbeta/plan-provisions.js',
       'src/ui/bearbeta/op-legend.js',
@@ -858,7 +860,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.6.0-20261207-1952';
+  const BUILD = 'dataspatium-0.6.0-20261211-2136';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

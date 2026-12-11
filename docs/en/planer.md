@@ -796,6 +796,30 @@ specification, planning event, level of connection and geometry in SWEREF 99. Co
 one. The app does not know the ÖP catalogue's ids for the values (`vardereferens`), so they are left out. The file reads back
 as the same plan.
 
+## Measure in the plan
+
+*Measure* in the inspector measures in the map, both when the plan is viewed and when it is edited. Choose a mode and click in
+the map; the points snap to the corners, edges and edge midpoints of the plan and of the datasets shown over it.
+
+- *Length*: click the points along the distance and click the last one again or double-click. The inspector shows the length,
+  each segment with its direction (degrees clockwise from grid north) and the straight distance between the first and last point.
+- *Area*: click the corners and finish on the first one. The inspector shows the area, the perimeter and the number of corners.
+- *Angle*: click a point on the first leg, the vertex and a point on the second leg.
+- *Perpendicular*: click a point and then an edge. The distance is the perpendicular one to the edge; when the foot falls outside
+  the edge, the inspector says that the distance is to the edge's extension.
+- *Point*: the point's N and E in the plan's coordinate system, latitude and longitude, and the meridian convergence.
+
+The value also stands as a short label in the map. *Copy* copies the measurements as text, *Clear* removes the measurement and Esc
+ends the mode. Any of the editing tools also ends measuring.
+
+**How it is measured.** Lengths, areas and angles are computed in a local SWEREF 99 zone, where the map's metres are metres on
+the ground to within 0.01 per mille. When the plan is in a local zone, it is measured in the plan's own system. When the plan is
+in SWEREF 99 TM, it is measured in the local zone that fits the place, since TM's scale is up to 1.7 per mille off in the east and
+west of the country; the coordinates are still shown in the plan's system. Outside the Swedish zones it is measured in a
+transverse Mercator with scale 1 along the nearest meridian. The inspector says each time which system the measurement was
+computed in. The measurement rests on the points you clicked and is no more certain than what they snap to: a property boundary
+in the map has the map's uncertainty.
+
 ## Edit the plan
 
 A digital comprehensive plan can be edited in the plan view: the plan description's sections, the areas on the plan map and
@@ -823,7 +847,7 @@ a line* and *Draw a point* under the map draw on the map: click the corners and 
 *Finish the shape*. A corner placed near an existing corner or boundary is fixed exactly on it, and a corner on a neighbour's boundary goes into the neighbour too, so that they share it. Corners also snap to the corners and edges of the datasets shown over the plan (*Show on the map* in the
 list), such as property boundaries and buildings; *Snap to other layers* under the map turns that off and on. While you draw, the
 line under the map's buttons shows the measurements: a line's length, an area's area and perimeter, and the length of the
-segment from the last corner to the pointer. Shift locks the direction in steps of 15° from the last segment (the first from
+segment from the last corner to the pointer, computed as in *Measure* (see Measure in the plan). Shift locks the direction in steps of 15° from the last segment (the first from
 north). *Exact input* in the bar gives fields for the corners: N and E in the plan's coordinate system and *Add the corner*, or a
 length and direction (degrees clockwise from north) and *From the last corner*; for a point the coordinates become the point. A
 layer takes only its own kind of geometry, and the themes Area and Plan geometry only areas. The new area

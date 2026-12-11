@@ -30,7 +30,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/plan-view', ['ui/base', 'data/datasets', 'data/plan', 'data/plan-catalog', 'data/geo', 'data/plan-links', 'viz/leaflet', 'viz/ol-plan', 'viz/plan-3d', 'viz/charts', 'viz/data', 'platform/files', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'ui/viz/tiles-dialog', 'platform/tier', 'ui/viz/layer-list', 'ui/bearbeta/plan-layers', 'ui/bearbeta/plan-sections', 'ui/bearbeta/plan-edit', 'ui/collapsible', 'ui/bearbeta/plan-provisions', 'ui/view-bar', 'ui/bearbeta/edit-apps', 'ui/bearbeta/op-legend', 'viz/op-symbols', 'ui/viz/map-login'], (base, datasets, plan, catalog, geo, planLinks, leaflet, olPlan, plan3d, charts, vizData, files, basemapChoice, memory, tilesDialog, tier, layerList, planLayers, planSections, planEdit, collapsible, planProvisions, viewBar, editApps, opLegend, opSymbols, mapLogin) => {
+  D.define('ui/bearbeta/plan-view', ['ui/base', 'data/datasets', 'data/plan', 'data/plan-catalog', 'data/geo', 'data/plan-links', 'viz/leaflet', 'viz/ol-plan', 'viz/plan-3d', 'viz/charts', 'viz/data', 'platform/files', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'ui/viz/tiles-dialog', 'platform/tier', 'ui/viz/layer-list', 'ui/bearbeta/plan-layers', 'ui/bearbeta/plan-sections', 'ui/bearbeta/plan-edit', 'ui/bearbeta/plan-measure', 'ui/collapsible', 'ui/bearbeta/plan-provisions', 'ui/view-bar', 'ui/bearbeta/edit-apps', 'ui/bearbeta/op-legend', 'viz/op-symbols', 'ui/viz/map-login'], (base, datasets, plan, catalog, geo, planLinks, leaflet, olPlan, plan3d, charts, vizData, files, basemapChoice, memory, tilesDialog, tier, layerList, planLayers, planSections, planEdit, planMeasure, collapsible, planProvisions, viewBar, editApps, opLegend, opSymbols, mapLogin) => {
     const { h, t, i18n, replace } = base;
     const MAX_ROWS = 20000;
 
@@ -75,7 +75,9 @@
       function fillEdit() { const open = ds ? editApps.buttons(ctx, ds) : []; replace(editSlot, open); editSlot.hidden = !open.length; }
       const nameOf = (id) => { const r = s.byId.get(planLinks.key(id)); return r ? (s.slag === 'oversiktsplan' ? r.namn || r.innehallstyp : r.beteckning || r.formulering) || '' : ''; };
       /** Editing a plan (ui/bearbeta/plan-edit): its buttons and bar, the map's drawing and the inspector's fields. */
-      const editor = planEdit.create(ctx, { state: () => s, dataset: () => ds, grid: () => planGrid(), snapSources: () => (options.overlays && options.overlays.snapSources ? options.overlays.snapSources() : []), pick: (rows) => pick(rows), changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, inspector: () => renderInspector(), syncBar: () => { if (barEl) barEl.sync(); } });
+      // Mät in the inspector (PLAN 29 b): it lets go of the editor's tools before it starts, and they of it (`beforeTool`).
+      const measurer = planMeasure.create(ctx, { handle: () => handle, grid: () => planGrid(), snapSources: () => (options.overlays && options.overlays.snapSources ? options.overlays.snapSources() : []), before: () => { for (let i = 0; i < 4 && editor.escape(); i++) { /* every tool at work */ } } });
+      const editor = planEdit.create(ctx, { beforeTool: () => { if (measurer.mode) measurer.stop(); }, state: () => s, dataset: () => ds, grid: () => planGrid(), snapSources: () => (options.overlays && options.overlays.snapSources ? options.overlays.snapSources() : []), pick: (rows) => pick(rows), changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, inspector: () => renderInspector(), syncBar: () => { if (barEl) barEl.sync(); } });
       /** The plan's text and files beside the map. */
       const sections = planSections.create(ctx, { mark: (ids) => markObjects(ids), nameOf, themeOf: (ids) => themeOf(ids), shown: () => { if (handle) { handle.map.updateSize(); if (s.marked.length) handle.fitMarks(); } }, changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, editor });
       /**
@@ -404,7 +406,7 @@
           // The boundaries the plan has, for the list of provisions (when every layer shows the map drew them all).
           s.lineTypes = s.hidden.size ? null : hd.lineTypes.slice();
           // Avmarkera (Esc) lets go of the edit tool at work first (B-129), then ends Markera med rektangel, then clears the choice.
-          if (barEl) barEl.actions = Object.assign({}, hd.adapter, { select: () => setBoxMode(false), selectBox: () => setBoxMode(true), selectMany, deselect: () => { if (editor.escape()) return; if (s.boxMode) setBoxMode(false); else pick([]); } }, editor.barActions());
+          if (barEl) barEl.actions = Object.assign({}, hd.adapter, { select: () => setBoxMode(false), selectBox: () => setBoxMode(true), selectMany, deselect: () => { if (measurer.escape() || editor.escape()) return; if (s.boxMode) setBoxMode(false); else pick([]); } }, editor.barActions());
           // The other datasets shown over the plan (ui/viz/map-overlays), before the map fits them all; a feature chosen on one
           // lets go of the plan's areas chosen.
           if (options.overlays) {
@@ -413,6 +415,7 @@
             if (options.overlays.shown.length) fit();
           }
           editor.mapDrawn(hd);
+          measurer.mapDrawn();
           // The part of the plan that was in view in 3D.
           if (s.viewBox) { const box = s.viewBox; s.viewBox = null; try { hd.view.fit(hd.ol.proj.transformExtent(box, 'EPSG:4326', hd.proj), { size: hd.map.getSize(), duration: 0 }); } catch (_e) { /* the map fits the plan */ } }
           // A section's areas stay marked, and the chosen areas chosen, when the map is drawn again (another background map or grid).
@@ -854,6 +857,8 @@
         const labels = /** @type {any} */ (h('dm-switch', { label: t('plan.labels'), 'data-plan-labels-toggle': '' }));
         labels.checked = s.labels;
         labels.addEventListener('change', () => { s.labels = labels.checked; updateLabels(); });
+        // Mät (PLAN 29 b): length, area, angle, a perpendicular distance and a point, clicked in the map.
+        if (handle) items.push(fold('measure', t('measure.title'), [measurer.block()], { 'data-plan-measure-fold': '' }));
         items.push(fold('layers', t('map.layers'), [labels, h('div', { class: 'dm-stack-sm dm-plan-layers' }, layerCtl ? layerCtl.list() : null)]));
         // The other datasets over the plan: the feature chosen on one first, else their layers and legend after the plan's.
         const over = options.overlays ? options.overlays.block() : null;
@@ -1165,8 +1170,8 @@
         }).catch((err) => ctx.shell.partFailed(err));
       }
 
-      function destroy() { seq++; if (unEdit) { unEdit(); unEdit = null; } if (unTheme) { unTheme(); unTheme = null; } if (ai) { ai.destroy(); ai = null; } if (options.overlays) options.overlays.detach(); editor.destroy(); sections.destroy(); if (handle) { handle.finalize(); handle = null; } if (h3) { h3.destroy(); h3 = null; } if (unOverlays) { unOverlays(); unOverlays = null; } layerCtl = null; legendCtl = null; mapEl = null; slots = null; barEl = null; leftEl.replaceChildren(); }
-      return { render, destroy, pick, selectBox, setBoxMode, toolbar, renderInspector, leftPanel, fit, setView, state: s, sections, editor, openAi, get ai() { return ai; }, get handle() { return handle; }, get plan3d() { return h3; }, get layers() { return layerCtl; }, get legend() { return legendCtl; }, get viewBar() { return barEl; } };
+      function destroy() { seq++; if (unEdit) { unEdit(); unEdit = null; } if (unTheme) { unTheme(); unTheme = null; } if (ai) { ai.destroy(); ai = null; } if (options.overlays) options.overlays.detach(); editor.destroy(); measurer.destroy(); sections.destroy(); if (handle) { handle.finalize(); handle = null; } if (h3) { h3.destroy(); h3 = null; } if (unOverlays) { unOverlays(); unOverlays = null; } layerCtl = null; legendCtl = null; mapEl = null; slots = null; barEl = null; leftEl.replaceChildren(); }
+      return { render, destroy, pick, selectBox, setBoxMode, toolbar, renderInspector, leftPanel, fit, setView, state: s, sections, editor, measurer, openAi, get ai() { return ai; }, get handle() { return handle; }, get plan3d() { return h3; }, get layers() { return layerCtl; }, get legend() { return legendCtl; }, get viewBar() { return barEl; } };
     }
     /**
      * The views of a plan that Bearbeta shows as tabs beside Tabell (B-124): a detailed plan's 2D map and its volumes in 3D; a

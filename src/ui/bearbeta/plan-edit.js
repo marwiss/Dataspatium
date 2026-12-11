@@ -26,7 +26,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/plan-edit', ['ui/base', 'ui/basic', 'data/plan', 'data/plan-edit', 'data/plan-delivery', 'data/plan-links', 'data/plan-catalog', 'data/recipes', 'data/plan-geometry', 'viz/ol', 'viz/theme', 'platform/files', 'ui/bearbeta/plan-layers', 'data/kind-checks', 'data/geo', 'viz/op-symbols'], (base, basic, plan, planEdit, delivery, planLinks, catalog, recipes, pg, olMod, theme, files, planLayers, kindChecks, geo, opSymbols) => {
+  D.define('ui/bearbeta/plan-edit', ['ui/base', 'ui/basic', 'data/plan', 'data/plan-edit', 'data/plan-delivery', 'data/plan-links', 'data/plan-catalog', 'data/recipes', 'data/plan-geometry', 'viz/ol', 'viz/theme', 'platform/files', 'ui/bearbeta/plan-layers', 'data/kind-checks', 'data/geo', 'viz/op-symbols', 'data/measure'], (base, basic, plan, planEdit, delivery, planLinks, catalog, recipes, pg, olMod, theme, files, planLayers, kindChecks, geo, opSymbols, measure) => {
     const { h, t, i18n, replace } = base;
     /** OpenLayers' types of the shapes drawn, by the kind of geometry. */
     const TYPES = { polygon: 'Polygon', line: 'LineString', point: 'Point' };
@@ -128,10 +128,6 @@
     }
     /** The points over the plan area for the structure while editing (data/kind-checks takes 4000 for the check itself). */
     const LIVE_SAMPLES = 1000;
-    /** A length in metres as shown while drawing: metres, from a kilometre kilometres. @param {number} m */
-    const lengthText = (m) => (m < 1000 ? i18n.formatNumber(m, { maximumFractionDigits: 2 }) + ' m' : i18n.formatNumber(m / 1000, { maximumFractionDigits: 3 }) + ' km');
-    /** An area in square metres as shown while drawing: square metres, from a hectare hectares. @param {number} a */
-    const areaText = (a) => (a < 10000 ? i18n.formatNumber(a, { maximumFractionDigits: 1 }) + ' m²' : i18n.formatNumber(a / 10000, { maximumFractionDigits: 2 }) + ' ha');
 
     /** The drawing library: OpenLayers (viz/ol), loaded on first use. @returns {Promise<any>} ol */
     function ensureLibrary() { return olMod.ensure(); }
@@ -563,22 +559,28 @@
       }
 
       /**
-       * The measurements of the shape being drawn (B-105 c): a line's length, an area's area and perimeter, and the segment the
-       * pointer draws, geodesic in the map's projection (ol.sphere). @param {any} geom @returns {string}
+       * The measurements of the shape being drawn (B-105 c, PLAN 29 b): a line's length, an area's area and perimeter, and the
+       * segment the pointer draws, in the plan's own local zone or the local zone for the place when the plan is in SWEREF 99 TM
+       * (data/measure, F536 a), with the grid named. @param {any} geom @returns {string}
        */
       function measureOf(geom) {
-        const ol = handle.ol;
-        const opts = { projection: handle.proj };
-        const segment = (a, b) => (a && b ? ol.sphere.getLength(new ol.geom.LineString([a, b]), opts) : 0);
+        const planCrs = api.grid ? api.grid() : 3006;
+        const ll = (c) => handle.toLonLat(c);
+        const tx = measure.texts(i18n.formatNumber);
+        const segment = (a, b) => (a && b ? measure.measure({ kind: 'line', coords: [ll(a), ll(b)], planCrs }).length : 0);
         if (geom.getType() === 'LineString') {
           const c = geom.getCoordinates();
-          return t('plan.edit.measure.line', { length: lengthText(ol.sphere.getLength(geom, opts)), segment: lengthText(segment(c[c.length - 2], c[c.length - 1])) });
+          const r = measure.measure({ kind: 'line', coords: c.map(ll), planCrs });
+          if (!r) return '';
+          return t('plan.edit.measure.line', { length: tx.length(r.length, true), segment: tx.length(segment(c[c.length - 2], c[c.length - 1]), true), grid: r.grid.label });
         }
         if (geom.getType() === 'Polygon') {
           // Draw's sketch ring is closed and ends with the pointer before the first vertex again.
           const ring = geom.getCoordinates()[0] || [];
-          return t('plan.edit.measure.area', { area: areaText(Math.abs(ol.sphere.getArea(geom, opts))), perimeter: lengthText(ol.sphere.getLength(new ol.geom.LineString(ring), opts)),
-            segment: lengthText(segment(ring[ring.length - 3], ring[ring.length - 2])) });
+          const r = measure.measure({ kind: 'area', coords: [ring.map(ll)], planCrs });
+          if (!r) return '';
+          return t('plan.edit.measure.area', { area: tx.area(r.area), perimeter: tx.length(r.perimeter, true),
+            segment: tx.length(segment(ring[ring.length - 3], ring[ring.length - 2]), true), grid: r.grid.label });
         }
         return '';
       }
@@ -757,6 +759,7 @@
       function startDraw(family, operation = null) {
         if (!handle) throw new Error(t('plan.edit.err.library'));
         stopDrawing(); stopFilling();
+        if (api.beforeTool) api.beforeTool();
         const ol = handle.ol;
         const source = new ol.source.Vector();
         const layer = new ol.layer.Vector({ source, style: accent(ol), zIndex: handle.nextZ() });
@@ -1108,6 +1111,7 @@
       function startPick(kind) {
         if (!handle) throw new Error(t('plan.edit.err.library'));
         stopDrawing(); dropShape(); stopFilling(); stopPick();
+        if (api.beforeTool) api.beforeTool();
         st.edgePick = kind;
         armPick();
         fillBar();
@@ -1342,6 +1346,7 @@
         if (!handle) throw new Error(t('plan.edit.err.library'));
         await ensureTurf();
         stopDrawing(); dropShape();
+        if (api.beforeTool) api.beforeTool();
         st.filling = true;
         handle.setInteractive(false);
         handle.el.setAttribute('data-plan-filling', '');
@@ -1381,6 +1386,7 @@
       function editShape(rows, mode) {
         if (!handle) throw new Error(t('plan.edit.err.library'));
         stopDrawing(); stopFilling();
+        if (api.beforeTool) api.beforeTool();
         st.shape = { objektid: idOf(rows[0].objektid), objektids: rows.map((r) => idOf(r.objektid)), mode, changed: new Set() };
         setupShape();
         fillBar();

@@ -465,7 +465,7 @@
       for (let i = 0; i < 2; i++) olh.pointer(view, 'pointermove', [15.21, 59.275], { buttons: 0 });
       await waitFor(() => measure().textContent !== t('plan.edit.measure.none'), 3000, 'the measurements');
       const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const shape = esc(t('plan.edit.measure.area', { area: '\u0001', perimeter: '\u0002', segment: '\u0003' })).replace('\u0001', '(.+)').replace('\u0002', '(.+)').replace('\u0003', '(.+)');
+      const shape = esc(t('plan.edit.measure.area', { area: '\u0001', perimeter: '\u0002', segment: '\u0003', grid: '\u0004' })).replace('\u0001', '(.+)').replace('\u0002', '(.+)').replace('\u0003', '(.+)').replace('\u0004', '(.+)');
       const parts = new RegExp('^' + shape + '$').exec(measure().textContent);
       assert.ok(parts, 'area, perimeter and segment: ' + measure().textContent);
       const metres = (s) => { const m = /^([\d\s  .,]+?)\s*(km|m)$/.exec(String(s).trim()); return m ? parseFloat(m[1].replace(/[\s  ]/g, '').replace(',', '.')) * (m[2] === 'km' ? 1000 : 1) : NaN; };
@@ -502,6 +502,79 @@
       consent.setAsker(null);
       if (kept === null) await idb.deleteSetting(memory.SETTING); else await idb.setSetting(memory.SETTING, kept);
       memory.reset();
+      for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();
+      host.remove(); root.remove();
+    }
+    return 'ok';
+  }, 60000);
+
+  test('plan view: Mät measures a length, an angle and a point in the local zone for the place, and says so (PLAN 29 b)', async (assert) => {
+    if (typeof document === 'undefined') return 'ok';
+    const meta = await deliveredPlan();
+    const consent = D.require('platform/consent');
+    const geo = D.require('data/geo');
+    const measure = D.require('data/measure');
+    const asked = [];
+    consent.setAsker(async (purpose) => { asked.push(purpose); return { allow: false, remember: false }; });
+    const root = document.createElement('div');
+    root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
+    document.body.appendChild(root);
+    const host = document.createElement('div');
+    host.style.cssText = 'position:absolute; left:-10000px; top:0; width:1000px; height:800px; display:flex;';
+    const center = document.createElement('div'); center.style.cssText = 'width:680px; height:700px; display:flex; flex-direction:column;';
+    const right = document.createElement('div'); right.style.cssText = 'width:320px;';
+    host.append(center, right); document.body.appendChild(host);
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const waitFor = async (fn, ms, label) => { const t0 = performance.now(); for (;;) { const v = await fn(); if (v) return v; if (performance.now() - t0 > ms) throw new Error('timeout waiting for ' + label); await wait(40); } };
+    const fetched = [];
+    let view = null;
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root);
+      await D.require('viz/ol').ensure();
+      view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, tileFactory: (url) => { fetched.push(url); return {}; } });
+      await view.render(await datasets.get(meta.id), { center, right });
+      await waitFor(() => view.handle && center.querySelector('.dm-plan-view[data-plan-layers-drawn]'), 10000, 'the plan map');
+      view.renderInspector();
+      const modeBtn = async (m) => /** @type {any} */ (await waitFor(() => right.querySelector(`[data-measure-mode="${m}"] button`) || right.querySelector(`[data-measure-mode="${m}"]`), 5000, 'Mät ' + m));
+      const olh = D.require('tests/ol-helpers');
+      // The points are the plan's corners, which the clicks snap to: SWEREF 99 TM's metres, about 0.3 per mille off on the ground here.
+      const ll = (e, n) => geo.swerefToWgs84(e, n, 3006);
+      // Längd: two points, the second clicked again to end the line.
+      (await modeBtn('line')).click();
+      await waitFor(() => view.handle.el.getAttribute('data-plan-measuring') === 'line', 3000, 'measuring a length');
+      const a = ll(512000, 6571000); const b = ll(513000, 6571000);
+      for (const at of [a, b, b]) await olh.clickAt(view, at);
+      const line = await waitFor(() => view.measurer.result && view.measurer.result.kind === 'line' ? view.measurer.result : null, 5000, 'the length');
+      const expected = measure.measure({ kind: 'line', coords: [a, b], planCrs: 3006 }).length;
+      assert.ok(Math.abs(line.length - expected) < 0.01 && Math.abs(line.length - 1000) > 0.1 && Math.abs(line.length - 1000) < 1, `the length ${line.length} is ${expected} m, not TM's 1000 m`);
+      assert.equal(line.grid.code, 3009, 'a plan in SWEREF 99 TM at 15.2° E is measured in SWEREF 99 15 00');
+      assert.equal(line.grid.own, false);
+      const methodText = right.querySelector('[data-measure-method]').textContent;
+      assert.equal(methodText, t('measure.method.local', { grid: geo.crsLabel(3009), plan: geo.crsLabel(3006) }), 'the inspector says how: ' + methodText);
+      assert.ok(right.querySelector('[data-measure-result="line"]') && right.querySelector('[data-measure-copy]'), 'the result with Kopiera');
+      assert.ok(view.measurer.text().includes(t('measure.length') + ': '), 'the text copied: ' + view.measurer.text());
+      // Vinkel: three clicks end it by themselves.
+      (await modeBtn('angle')).click();
+      await waitFor(() => view.handle.el.getAttribute('data-plan-measuring') === 'angle', 3000, 'measuring an angle');
+      for (const at of [ll(512000, 6571000), ll(513000, 6571000), ll(513000, 6571900)]) await olh.clickAt(view, at);
+      const ang = await waitFor(() => view.measurer.result && view.measurer.result.kind === 'angle' ? view.measurer.result : null, 5000, 'the angle');
+      assert.ok(Math.abs(ang.angle - 90) < 0.05, 'a right angle: ' + ang.angle);
+      // Punkt: the coordinates in the plan's own system.
+      (await modeBtn('point')).click();
+      const p = ll(514000, 6571000);
+      await olh.clickAt(view, p);
+      const pt = await waitFor(() => view.measurer.result && view.measurer.result.kind === 'point' ? view.measurer.result : null, 5000, 'the point');
+      const back = geo.swerefToWgs84(pt.plan[0], pt.plan[1], 3006);
+      assert.ok(Math.abs(back[0] - pt.lon) < 1e-7 && Math.abs(back[1] - pt.lat) < 1e-7, 'E and N in SWEREF 99 TM are the point clicked');
+      assert.ok(Math.abs(pt.plan[0] - 514000) < 0.01 && Math.abs(pt.plan[1] - 6571000) < 0.01, 'the corner: ' + pt.plan);
+      // Esc lets go of the mode, and the plan's own clicks work again.
+      view.viewBar.actions.deselect();
+      assert.ok(!view.measurer.mode && !view.handle.el.hasAttribute('data-plan-measuring'), 'Esc ends measuring');
+      assert.ok(!fetched.length && !asked.length, 'nothing fetched, nothing asked');
+    } finally {
+      if (view) view.destroy();
+      consent.setAsker(null);
       for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();
       host.remove(); root.remove();
     }
