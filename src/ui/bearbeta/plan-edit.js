@@ -1169,7 +1169,7 @@
         return best;
       }
       /**
-       * An edge of an area moved `d` metres square to itself in the plan's grid, outwards from the area when positive: its ends P
+       * An edge of an area moved `d` metres (on the ground) square to itself in the plan's grid, outwards from the area when positive: its ends P
        * and Q and where they go, slid along the edges before and after (the moved edge meeting the lines through them).
        * @returns {Promise<{P: number[], Q: number[], nP: number[], nQ: number[]}>} in the map's coordinates
        */
@@ -1182,6 +1182,10 @@
         const [gP, gQ, gB, gA] = [P, Q, before, after].map((c) => mapToGrid(c, code));
         const len = Math.hypot(gQ[0] - gP[0], gQ[1] - gP[1]);
         if (!len) throw new Error(t('plan.edit.edge.err.none'));
+        // `d` is metres on the ground (F536 a): in a plan in SWEREF 99 TM a grid metre is up to 1.7 per mille off, so the distance
+        // is scaled by the grid's length of the edge over its length in the local zone for the place (data/measure).
+        const ground = measure.measure({ kind: 'line', coords: [handle.toLonLat(P), handle.toLonLat(Q)], planCrs: code });
+        if (ground && ground.length > 0) d *= len / ground.length;
         let nrm = [-(gQ[1] - gP[1]) / len, (gQ[0] - gP[0]) / len];
         // Outwards: the side of the edge away from the area.
         const mid = gridToMap([(gP[0] + gQ[0]) / 2 + nrm[0] * 0.01, (gP[1] + gQ[1]) / 2 + nrm[1] * 0.01], code);

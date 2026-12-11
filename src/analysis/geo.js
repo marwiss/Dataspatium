@@ -10,12 +10,46 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/geo', ['data/geo', 'data/datasets', 'viz/leaflet'], (geo, datasets, leaflet) => {
+  D.define('analysis/geo', ['data/geo', 'data/datasets', 'viz/leaflet', 'data/measure'], (geo, datasets, leaflet, kernel) => {
     const VENDOR = 'vendor/turf/turf.min.js';
     const CHUNK = 200;
     const MAX_ROWS = 100000;
     /** @type {Promise<any>|null} */ let loading = null;
     const pause = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    /**
+     * Whether a feature is small enough for the measuring kernel (data/measure, PLAN 29 a): within 3° each way, where a local
+     * SWEREF 99 zone (or a scale-1 TM on the nearest 1.5° meridian) measures far better than the sphere Turf uses. Larger ones, such
+     * as countries, keep Turf's spherical measure, which distorts less over such distances. @param {number[]} b [w, s, e, n]
+     */
+    const small = (b) => b && b[2] - b[0] <= 3 && b[3] - b[1] <= 3;
+    /** The coordinates' extent [w, s, e, n]. @param {any} c */
+    function extentOf(c) {
+      const b = [Infinity, Infinity, -Infinity, -Infinity];
+      const visit = (x) => { if (typeof x[0] === 'number') { if (x[0] < b[0]) b[0] = x[0]; if (x[1] < b[1]) b[1] = x[1]; if (x[0] > b[2]) b[2] = x[0]; if (x[1] > b[3]) b[3] = x[1]; } else for (const y of x) visit(y); };
+      if (c && c.length) visit(c);
+      return b[0] === Infinity ? null : b;
+    }
+    /** A polygon feature's area in m²: by the kernel when it is small, else by Turf. @param {any} turf @param {any} f */
+    function areaOf(turf, f) {
+      const g = f.geometry || f;
+      if (!small(extentOf(g.coordinates))) return turf.area(f);
+      const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+      return polys.reduce((sum, rings) => { const r = rings.length && rings[0].length > 3 ? kernel.measure({ kind: 'area', coords: rings }) : null; return sum + (r ? r.area : 0); }, 0);
+    }
+    /** A line feature's length in km: by the kernel when it is small, else by Turf. @param {any} turf @param {any} f */
+    function lengthOf(turf, f) {
+      const g = f.geometry || f;
+      if (!small(extentOf(g.coordinates))) return turf.length(f, { units: 'kilometers' });
+      const lines = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+      return lines.reduce((sum, c) => { const r = c.length > 1 ? kernel.measure({ kind: 'line', coords: c }) : null; return sum + (r ? r.length : 0); }, 0) / 1000;
+    }
+    /** The distance in km between two point features: by the kernel when they are near each other, else by Turf. */
+    function distanceOf(turf, p, q) {
+      const a = p.geometry.coordinates; const b = q.geometry.coordinates;
+      if (!small(extentOf([a, b]))) return turf.distance(p, q, { units: 'kilometers' });
+      return kernel.measure({ kind: 'line', coords: [a, b] }).length / 1000;
+    }
 
     function available() { return !!globalThis.turf; }
     /** Load the vendored Turf build (classic script, global `turf`). */
@@ -87,7 +121,7 @@
         if (i && i % CHUNK === 0) { await pause(); if (options.onProgress) options.onProgress(i, src.features.length); }
         const f = src.features[i];
         const c = turf.centroid(f).geometry.coordinates; const b = bboxOf(turf, f);
-        rows.push(propsRow(f.properties || {}, own).concat([f.geometry.type, isPolygon(f) ? round(turf.area(f) / 1e6) : null, isLine(f) ? round(turf.length(f, { units: 'kilometers' })) : null, round(c[0], 6), round(c[1], 6), round(b[0], 6), round(b[1], 6), round(b[2], 6), round(b[3], 6), JSON.stringify(f.geometry)]));
+        rows.push(propsRow(f.properties || {}, own).concat([f.geometry.type, isPolygon(f) ? round(areaOf(turf, f) / 1e6) : null, isLine(f) ? round(lengthOf(turf, f)) : null, round(c[0], 6), round(c[1], 6), round(b[0], 6), round(b[1], 6), round(b[2], 6), round(b[3], 6), JSON.stringify(f.geometry)]));
       }
       return { columns: cols, rows };
     }
@@ -127,7 +161,7 @@
       for (let i = 0; i < hits.length; i++) if (hits[i] >= 0) { counts[hits[i]]++; if (vi) { const v = Number((points.features[i].properties || {})[vi]); if (Number.isFinite(v)) sums[hits[i]] += v; } }
       const own = polygons.columns.filter((c) => c.name !== polygons.geometryColumn);
       const cols = own.map((c) => ({ name: c.name, type: c.type, label: c.label || c.name })).concat([{ name: options.countName || 'antal_punkter', type: 'integer' }], vi ? [{ name: 'summa_' + vi, type: 'number' }] : [], [{ name: 'geometry', type: 'text' }]);
-      const areas = options.density ? polys.map((p) => turf.area(p) / 1e6) : null;
+      const areas = options.density ? polys.map((p) => areaOf(turf, p) / 1e6) : null;
       const rows = polys.map((p, j) => propsRow(p.properties || {}, own).concat([counts[j]], vi ? [round(sums[j], 6)] : [], areas ? [round(areas[j], 3), areas[j] ? round(counts[j] / areas[j], 4) : null] : [], [JSON.stringify(p.geometry)]));
       if (areas) cols.splice(cols.length - 1, 0, { name: 'area_km2', type: 'number', label: 'area_km2' }, { name: 'per_km2', type: 'number', label: 'per_km2' });
       return { columns: cols, rows, matched: hits.filter((h) => h >= 0).length };
@@ -147,7 +181,7 @@
         if (i && i % 50 === 0) { await pause(); if (options.onProgress) options.onProgress(i, from.features.length); }
         const f = from.features[i];
         let near = null; let dist = null;
-        if (targets.length) { const p = pointOf(turf, f); const n = turf.nearestPoint(p, tc); near = to.features[n.properties.__i]; dist = round(turf.distance(p, n, { units: 'kilometers' }), 3); }
+        if (targets.length) { const p = pointOf(turf, f); const n = turf.nearestPoint(p, tc); near = to.features[n.properties.__i]; dist = round(distanceOf(turf, p, n), 3); }
         rows.push(propsRow(f.properties || {}, fromOwn).concat(toOwn.map((c) => (near ? ((near.properties || {})[c.name] === undefined ? null : near.properties[c.name]) : null)), [dist, JSON.stringify(f.geometry)]));
       }
       return { columns: cols, rows };
@@ -164,7 +198,7 @@
         const f = src.features[i];
         const b = turf.buffer(f, radius / 1000, { units: 'kilometers', steps: options.steps || 16 });
         if (!b) continue;
-        rows.push(propsRow(f.properties || {}, own).concat([radius, round(turf.area(b) / 1e6), JSON.stringify(b.geometry)]));
+        rows.push(propsRow(f.properties || {}, own).concat([radius, round(areaOf(turf, b) / 1e6), JSON.stringify(b.geometry)]));
       }
       return { columns: cols, rows };
     }
@@ -187,7 +221,7 @@
           let cur = polysA[i];
           for (const q of polysB) { if (!cur || !overlaps(polysA[i].bbox, q.bbox)) continue; cur = turf.difference(turf.featureCollection([cur, q])); }
           if (!cur) continue;
-          rows.push(propsRow(polysA[i].properties || {}, ownA).concat([round(turf.area(cur) / 1e6), JSON.stringify(cur.geometry)]));
+          rows.push(propsRow(polysA[i].properties || {}, ownA).concat([round(areaOf(turf, cur) / 1e6), JSON.stringify(cur.geometry)]));
         }
         return { columns: cols, rows };
       }
@@ -200,7 +234,7 @@
           let x = null;
           try { x = turf.intersect(turf.featureCollection([polysA[i], q])); } catch (_err) { x = null; }
           if (!x) continue;
-          rows.push(propsRow(polysA[i].properties || {}, ownA).concat(ownB.map((c) => ((q.properties || {})[c.name] === undefined ? null : q.properties[c.name])), [round(turf.area(x) / 1e6), JSON.stringify(x.geometry)]));
+          rows.push(propsRow(polysA[i].properties || {}, ownA).concat(ownB.map((c) => ((q.properties || {})[c.name] === undefined ? null : q.properties[c.name])), [round(areaOf(turf, x) / 1e6), JSON.stringify(x.geometry)]));
         }
       }
       return { columns: cols, rows };
@@ -219,7 +253,7 @@
         let u = feats[0];
         if (feats.length > 1) { try { u = turf.union(turf.featureCollection(feats)); } catch (_err) { u = feats[0]; } }
         if (!u) continue;
-        rows.push((col ? [k === '' ? null : (feats[0].properties || {})[column]] : []).concat([feats.length, round(turf.area(u) / 1e6), JSON.stringify(u.geometry)]));
+        rows.push((col ? [k === '' ? null : (feats[0].properties || {})[column]] : []).concat([feats.length, round(areaOf(turf, u) / 1e6), JSON.stringify(u.geometry)]));
       }
       return { columns: cols, rows };
     }

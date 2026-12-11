@@ -70,6 +70,21 @@
     assert.ok(Math.abs(perp.distance - 7) < 1e-4, 'perpendicular ' + perp.distance);
   });
 
+  test('measure: Analysera\'s Geo measures a small area in the local zone and a large one on the globe (PLAN 29 a)', async (assert) => {
+    const geoTools = D.require('analysis/geo');
+    const turf = await geoTools.ensure();
+    // 1 × 1 km in SWEREF 99 18 00, and 4 × 4 degrees around Jönköping.
+    const sq = [[150000, 6580000], [151000, 6580000], [151000, 6581000], [150000, 6581000], [150000, 6580000]].map((p) => ll(p[0], p[1], 3011));
+    const big = [[12, 56], [16, 56], [16, 60], [12, 60], [12, 56]];
+    const line = [ll(150000, 6580000, 3011), ll(153000, 6584000, 3011)];
+    const f = (type, coordinates) => ({ type: 'Feature', properties: {}, geometry: { type, coordinates } });
+    const r = await geoTools.measure({ features: [f('Polygon', [sq]), f('Polygon', [big]), f('LineString', line)], columns: [], geometryColumn: null });
+    const col = (n) => r.columns.findIndex((c) => c.name === n);
+    assert.equal(r.rows[0][col('area_km2')], 1, 'a square kilometre is 1 km² (the sphere says ' + (turf.area(f('Polygon', [sq])) / 1e6).toFixed(4) + ')');
+    assert.equal(r.rows[1][col('area_km2')], Math.round(turf.area(f('Polygon', [big])) / 1e6 * 1e4) / 1e4, 'four degrees: Turf\'s area');
+    assert.equal(r.rows[2][col('langd_km')], 5, 'a 3-4-5 line is 5 km');
+  });
+
   test('measure: the texts follow the rule of UL-105', (assert) => {
     const tx = m.texts((n, o) => new Intl.NumberFormat('en', o).format(n));
     assert.equal(tx.length(12.345, true), '12.35 m', 'two decimals while editing');

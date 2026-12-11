@@ -351,5 +351,6 @@ opens in the map layers' view.
 - Exports draw the layers, not the background map, WMS layers or map tiles.
 - Rasters over a plan map in the plan's own coordinate system are not shown; they are drawn in Web Mercator only.
 - Map tiles from OGC API – Tiles are shown only as images in Web Mercator; vector tiles need a library the app does not have.
-- Buffers and overlays are planar computations on WGS 84 coordinates through Turf; at kilometre scale in the Nordic
-  countries the error is small, for very large areas noticeable.
+- Buffers and overlays are computed with Turf on WGS 84 coordinates. Areas, lengths and distances in Geo are computed, for
+  features within 3 degrees each way, in the local SWEREF 99 zone for the place, as *Measure* in the plans; larger features,
+  such as countries, are measured on the globe with Turf, with an error of a few per mille.

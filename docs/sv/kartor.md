@@ -342,5 +342,6 @@ vill ha den moturs, men de flesta program läser båda. Ett valt fynd visar sina
 - Exporten ritar lagren, inte bakgrundskartan, WMS-lager eller kartrutor.
 - Raster över en plankarta i planens eget koordinatsystem visas inte; de ritas bara i Web Mercator.
 - Kartrutor från OGC API – Tiles visas bara som bilder i Web Mercator; vektorrutor kräver ett bibliotek som appen inte har.
-- Buffertar och överlagringar är planära beräkningar på WGS 84-koordinater via Turf; för kilometerskala i Norden är
-  felet litet, för mycket stora ytor märkbart.
+- Buffertar och överlagringar räknas med Turf på WGS 84-koordinater. Areor, längder och avstånd i Geo räknas för objekt inom 3
+  grader åt varje håll i den lokala SWEREF 99-zonen för platsen, som *Mät* i planerna; större objekt, till exempel länder, mäts
+  på jordklotet med Turf, med ett fel på några promille.
