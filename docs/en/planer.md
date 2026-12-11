@@ -812,6 +812,15 @@ the map; the points snap to the corners, edges and edge midpoints of the plan an
 The value also stands as a short label in the map. *Copy* copies the measurements as text, *Clear* removes the measurement and Esc
 ends the mode. Any of the editing tools also ends measuring.
 
+Under the modes, *Measure* measures what you have chosen in the map, without clicking any points:
+
+- **One object**: its area, perimeter or length and the number of corners, holes and parts.
+- **Two objects**: the shortest distance between them, as a line in the map. When they touch, cross or lie inside each other
+  the distance is 0.
+- **More objects**: the total of their areas and lengths.
+- **Nothing chosen**: *Areas per use* counts the area per use, a detailed plan's by designation and a comprehensive plan's by
+  category of land and water use, and the area of the plan area.
+
 **How it is measured.** Lengths, areas and angles are computed in a local SWEREF 99 zone, where the map's metres are metres on
 the ground to within 0.01 per mille. When the plan is in a local zone, it is measured in the plan's own system. When the plan is
 in SWEREF 99 TM, it is measured in the local zone that fits the place, since TM's scale is up to 1.7 per mille off in the east and

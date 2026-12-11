@@ -85,6 +85,35 @@
     assert.equal(r.rows[2][col('langd_km')], 5, 'a 3-4-5 line is 5 km');
   });
 
+  test('measure: an object\'s shape and the shortest distance between two objects (PLAN 29 c, M2)', (assert) => {
+    const P = (pts) => pts.map((p) => ll(p[0], p[1], 3011));
+    const box = (e, n, w, h) => P([[e, n], [e + w, n], [e + w, n + h], [e, n + h], [e, n]]);
+    const a = { type: 'Polygon', coordinates: [box(150000, 6580000, 20, 10), box(150002, 6580002, 4, 4)] };
+    const s = m.shape(a, 3011);
+    assert.ok(Math.abs(s.area - 184) < 1e-4, 'area with the hole ' + s.area);
+    assert.ok(Math.abs(s.perimeter - 76) < 1e-5, 'perimeter round both rings ' + s.perimeter);
+    assert.equal(s.holes, 1);
+    assert.equal(s.vertices, 8);
+    assert.equal(s.grid.label, 'SWEREF 99 18 00');
+    const line = { type: 'MultiLineString', coordinates: [P([[150000, 6580050], [150030, 6580050]]), P([[150000, 6580060], [150000, 6580070]])] };
+    const sl = m.shape(line, 3011);
+    assert.ok(Math.abs(sl.length - 40) < 1e-5, 'length of both lines ' + sl.length);
+    assert.equal(sl.parts, 2);
+    assert.equal(m.shape({ type: 'Polygon', coordinates: [] }, 3011), null, 'no coordinates: no measures');
+    // 30 m apart: the box ends at e 150020, the other starts at 150050.
+    const b = { type: 'Polygon', coordinates: [box(150050, 6580003, 10, 4)] };
+    const d = m.nearest(a, b, 3011);
+    assert.ok(Math.abs(d.distance - 30) < 1e-5, 'distance ' + d.distance);
+    const back = geo.wgs84ToSweref(d.from[0], d.from[1], 3011);
+    assert.ok(Math.abs(back[0] - 150020) < 1e-3, 'the line starts on the nearer edge ' + back);
+    // The end of a line that is not the last part counts too.
+    const l2 = { type: 'MultiLineString', coordinates: [P([[150100, 6580000], [150090, 6580005]]), P([[150200, 6580000], [150210, 6580000]])] };
+    assert.ok(Math.abs(m.nearest(b, l2, 3011).distance - 30) < 1e-5, 'from e 150060 to the first line\'s end at 150090');
+    assert.equal(m.nearest(a, { type: 'Point', coordinates: ll(150010, 6580008, 3011) }, 3011).distance, 0, 'a point inside: 0');
+    assert.equal(m.nearest(a, { type: 'Point', coordinates: ll(150004, 6580004, 3011) }, 3011).distance > 1.9, true, 'a point in the hole is outside');
+    assert.equal(m.nearest(a, { type: 'LineString', coordinates: P([[150010, 6579990], [150010, 6580030]]) }, 3011).distance, 0, 'a crossing line: 0');
+  });
+
   test('measure: the texts follow the rule of UL-105', (assert) => {
     const tx = m.texts((n, o) => new Intl.NumberFormat('en', o).format(n));
     assert.equal(tx.length(12.345, true), '12.35 m', 'two decimals while editing');

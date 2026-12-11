@@ -176,6 +176,8 @@ SWEREF 99 TM) och koordinatkolumner:
   till exempel för att rita kommuner som bubblor i en punktkarta.
 - **Area ur geometri** lägger till arean i kvadratkilometer (planärt för SWEREF 99 TM, på jordklotet för
   longitud/latitud; hål dras av).
+- **Längd och omkrets ur geometri** lägger till längden i kilometer: linjernas längd och ytornas omkrets, med hålens
+  ränder (planärt för SWEREF 99 TM, längs storcirkeln för longitud/latitud).
 - **Omprojicera koordinater** räknar om två kolumner mellan SWEREF 99 TM (öst, norr) och WGS 84 (longitud,
   latitud) till nya kolumner, med Lantmäteriets formler.
 - **Kommun och län ur koordinater** slår upp vilken kommun och vilket län varje punkt ligger i med SCB:s
@@ -189,7 +191,7 @@ SWEREF 99 TM) och koordinatkolumner:
   var tionde meter som förval (högst 200 per geometri), i kolumnerna `hojd_min`, `hojd_max` och `hojd_medel`.
 
 Alla fyra är receptsteg som kan ångras och spelas upp igen. I SQL-exporten syns de som anrop till Dataspatiums
-funktioner (`dm_geo_lon`, `dm_geo_area`, `dm_to_lon`, `dm_region` med flera); R-exporten ger motsvarande kod
+funktioner (`dm_geo_lon`, `dm_geo_area`, `dm_geo_length`, `dm_to_lon`, `dm_region` med flera); R-exporten ger motsvarande kod
 med paketet sf.
 
 ## Versioner

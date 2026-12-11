@@ -119,6 +119,108 @@
       }
       return null;
     }
+    /** A GeoJSON geometry's parts: polygons as rings, lines as points, points; GeometryCollection flattened. @param {any} g */
+    function partsOf(g) {
+      const out = { polygons: /** @type {any[]} */ ([]), lines: /** @type {any[]} */ ([]), points: /** @type {any[]} */ ([]) };
+      const visit = (x) => {
+        if (!x || !x.type) return;
+        if (x.type === 'Polygon') out.polygons.push(x.coordinates);
+        else if (x.type === 'MultiPolygon') out.polygons.push(...x.coordinates);
+        else if (x.type === 'LineString') out.lines.push(x.coordinates);
+        else if (x.type === 'MultiLineString') out.lines.push(...x.coordinates);
+        else if (x.type === 'Point') out.points.push(x.coordinates);
+        else if (x.type === 'MultiPoint') out.points.push(...x.coordinates);
+        else if (x.type === 'GeometryCollection') (x.geometries || []).forEach(visit);
+      };
+      visit(g);
+      return out;
+    }
+    /** The first [lon, lat] of a geometry's parts, or null. @param {any} pr */
+    const firstOf = (pr) => (pr.polygons[0] && pr.polygons[0][0] && pr.polygons[0][0][0]) || (pr.lines[0] && pr.lines[0][0]) || pr.points[0] || null;
+    /**
+     * The measures of an object's shape (PLAN 29 c, M2): area, perimeter, length, and the counts of corners, parts and holes, in the
+     * grid `gridFor` gives at its first point. Null for a shape without coordinates.
+     * @param {any} geometry GeoJSON in WGS 84 @param {any} [planCrs]
+     * @returns {{grid: any, area: number, perimeter: number, length: number, vertices: number, parts: number, holes: number, points: number}|null}
+     */
+    function shape(geometry, planCrs) {
+      const pr = partsOf(geometry);
+      const first = firstOf(pr);
+      if (!first) return null;
+      const grid = gridFor(planCrs, first[0], first[1]);
+      const P = (ll) => project(ll, grid);
+      let a = 0; let per = 0; let len = 0; let vertices = 0; let holes = 0;
+      for (const rings of pr.polygons) {
+        const r = rings.map((ring) => ring.map(P));
+        a += area(r); per += perimeter(r); holes += r.length - 1;
+        vertices += r.reduce((n, ring) => n + Math.max(0, closed(ring).length - 1), 0);
+      }
+      for (const line of pr.lines) { const pts = line.map(P); len += length(pts); vertices += pts.length; }
+      return { grid: { code: grid.code, label: grid.label, own: grid.own, planCode: grid.planCode }, area: a, perimeter: per, length: len, vertices: vertices + pr.points.length,
+        parts: pr.polygons.length + pr.lines.length + pr.points.length, holes, points: pr.points.length };
+    }
+    /** The segments and lone points of a geometry in the grid, with their [lon, lat] ends for drawing. */
+    function pieces(geometry, P) {
+      const pr = partsOf(geometry); const segs = []; const pts = [];
+      const chain = (c) => { for (let i = 1; i < c.length; i++) segs.push([P(c[i - 1]), P(c[i]), c[i - 1], c[i]]); if (c.length === 1) pts.push([P(c[0]), c[0]]); };
+      pr.polygons.forEach((rings) => rings.forEach((r) => chain(closed(r))));
+      pr.lines.forEach(chain);
+      pr.points.forEach((c) => pts.push([P(c), c]));
+      return { segs, pts };
+    }
+    /** Whether a grid point lies inside rings (even-odd). */
+    function inside(p, rings) {
+      let inn = false;
+      for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+        const a = r[i]; const b = r[j];
+        if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) inn = !inn;
+      }
+      return inn;
+    }
+    /**
+     * The shortest distance between two objects (PLAN 29 c, M2) in the grid `gridFor` gives at the first one, with the two nearest
+     * points in [lon, lat] for the line in the map. 0 when they touch, cross or one lies inside the other.
+     * @param {any} a GeoJSON @param {any} b GeoJSON @param {any} [planCrs] @returns {{distance: number, from: number[], to: number[], grid: any}|null}
+     */
+    function nearest(a, b, planCrs) {
+      const fa = firstOf(partsOf(a)); const fb = firstOf(partsOf(b));
+      if (!fa || !fb) return null;
+      const grid = gridFor(planCrs, fa[0], fa[1]);
+      const P = (ll) => project(ll, grid);
+      const A = pieces(a, P); const B = pieces(b, P);
+      const g = { code: grid.code, label: grid.label, own: grid.own, planCode: grid.planCode };
+      // Inside: a corner of one in a polygon of the other.
+      const polysOf = (x) => partsOf(x).polygons.map((rings) => rings.map((r) => r.map(P)));
+      for (const [pa, pb] of [[A, b], [B, a]]) {
+        const any = pa.segs.length ? pa.segs[0] : pa.pts[0] ? [pa.pts[0][0], null, pa.pts[0][1]] : null;
+        if (any && polysOf(pb).some((rings) => inside(any[0], rings))) return { distance: 0, from: any[2], to: any[2], grid: g };
+      }
+      let best = { d: Infinity, from: fa, to: fb };
+      const seg = (p, s0, s1, l0, l1) => {
+        const dx = s1[0] - s0[0]; const dy = s1[1] - s0[1]; const L = dx * dx + dy * dy;
+        const u = L ? Math.max(0, Math.min(1, ((p[0] - s0[0]) * dx + (p[1] - s0[1]) * dy) / L)) : 0;
+        return { d: Math.hypot(s0[0] + u * dx - p[0], s0[1] + u * dy - p[1]), ll: [l0[0] + u * (l1[0] - l0[0]), l0[1] + u * (l1[1] - l0[1])] };
+      };
+      const cross = (p1, p2, q1, q2) => {
+        const d = (q2[1] - q1[1]) * (p2[0] - p1[0]) - (q2[0] - q1[0]) * (p2[1] - p1[1]);
+        if (!d) return false;
+        const ua = ((q2[0] - q1[0]) * (p1[1] - q1[1]) - (q2[1] - q1[1]) * (p1[0] - q1[0])) / d;
+        const ub = ((p2[0] - p1[0]) * (p1[1] - q1[1]) - (p2[1] - p1[1]) * (p1[0] - q1[0])) / d;
+        return ua >= 0 && ua <= 1 && ub >= 0 && ub <= 1;
+      };
+      const ends = (X) => X.segs.flatMap((x) => [[x[0], x[2]], [x[1], x[3]]]).concat(X.pts);
+      const ptsA = ends(A); const ptsB = ends(B);
+      // Brute force, capped: more than 4 million pairs is beyond a click.
+      if ((ptsA.length + 1) * (B.segs.length + ptsB.length + 1) > 4e6) return null;
+      for (const sa of A.segs) for (const sb of B.segs) if (cross(sa[0], sa[1], sb[0], sb[1])) return { distance: 0, from: sa[2], to: sa[2], grid: g };
+      for (const [p, l] of ptsA) {
+        for (const s of B.segs) { const r = seg(p, s[0], s[1], s[2], s[3]); if (r.d < best.d) best = { d: r.d, from: l, to: r.ll }; }
+        for (const [q, lq] of B.pts) { const d = dist(p, q); if (d < best.d) best = { d, from: l, to: lq }; }
+      }
+      for (const [q, lq] of ptsB) for (const s of A.segs) { const r = seg(q, s[0], s[1], s[2], s[3]); if (r.d < best.d) best = { d: r.d, from: r.ll, to: lq }; }
+      return Number.isFinite(best.d) ? { distance: best.d, from: best.from, to: best.to, grid: g } : null;
+    }
+
     /** The first [lon, lat] of nested coordinates. @param {any} c @returns {number[]|null} */
     function firstPoint(c) { let v = c; while (Array.isArray(v) && Array.isArray(v[0])) v = v[0]; return Array.isArray(v) && typeof v[0] === 'number' ? v : null; }
 
@@ -137,6 +239,6 @@
       };
     }
 
-    return { gridFor, project, toPlanGrid, segments, length, area, perimeter, angle, bearing, perpendicular, convergence, measure, texts, LOCAL };
+    return { gridFor, project, toPlanGrid, segments, length, area, perimeter, angle, bearing, perpendicular, convergence, measure, shape, nearest, texts, LOCAL };
   });
 })();

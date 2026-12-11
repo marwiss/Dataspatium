@@ -6,6 +6,8 @@
  * are clicked in the map, snapped to the corners, edges and edge midpoints of the plan and the layers shown over it, and the value
  * stands as a short label in the map. The numbers come from the measuring kernel (data/measure): in the plan's own local zone, or
  * in the local zone for the place when the plan is in SWEREF 99 TM (F536 a), and the result says how and in what it was measured.
+ * Under the tools the objects chosen are measured (M2): one object's area, perimeter or length, the shortest distance between two
+ * drawn in the map, the sum for more, and with none chosen the plan's areas per use.
  */
 (function () {
   'use strict';
@@ -248,6 +250,131 @@
         return false;
       }
 
+
+      // ---- The objects chosen (PLAN 29 c, M2): one object's measures, the shortest distance between two, the areas per use.
+      /** The line of the shortest distance between two objects, on its own layer of the map it was drawn on. */
+      let near = /** @type {any} */ (null);
+      /** Each row's shape, kept while its features are unchanged. */
+      let shapes = new WeakMap();
+      /** The areas per use, counted on *Ytor per användning* and kept until the plan's rows change. */
+      let uses = /** @type {any} */ (null);
+      /** A row's shape as GeoJSON in WGS 84, from its features on the map. @param {any} row */
+      function geoJsonOf(row) {
+        const hd = api.handle();
+        const fs = hd ? hd.featureByRow.get(row) || [] : [];
+        if (!fs.length) return null;
+        const fmt = new hd.ol.format.GeoJSON();
+        const opt = { featureProjection: hd.map.getView().getProjection(), dataProjection: 'EPSG:4326' };
+        const gs = fs.map((f) => f.getGeometry()).filter(Boolean).map((g) => fmt.writeGeometryObject(g, opt));
+        return gs.length === 1 ? gs[0] : gs.length ? { type: 'GeometryCollection', geometries: gs } : null;
+      }
+      /** A row's measures (data/measure shape), or null. @param {any} row */
+      function shapeOf(row) {
+        const hd = api.handle();
+        const rev = (hd ? hd.featureByRow.get(row) || [] : []).map((f) => f.getRevision() + ':' + (f.getGeometry() ? f.getGeometry().getRevision() : '')).join(',');
+        const had = shapes.get(row);
+        if (had && had.rev === rev && had.grid === planCrs()) return had.shape;
+        const g = geoJsonOf(row);
+        const sh = g ? measure.shape(g, planCrs()) : null;
+        shapes.set(row, { rev, grid: planCrs(), shape: sh });
+        return sh;
+      }
+      /** The shortest-distance line drawn, or taken away with no ends. @param {number[]|null} from @param {number[]} [to] @param {string} [value] */
+      function nearLine(from, to, value) {
+        const hd = api.handle();
+        if (near && (!hd || near.map !== hd.map)) { near.map.removeLayer(near.layer); near = null; }
+        if (!from || !hd) { if (near) near.source.clear(); return; }
+        const ol = hd.ol;
+        if (!near) { const source = new ol.source.Vector(); const layer = new ol.layer.Vector({ source, style: style(ol), zIndex: hd.nextZ() }); hd.map.addLayer(layer); near = { map: hd.map, layer, source }; }
+        near.source.clear();
+        const a = hd.toMap(from); const b = hd.toMap(to);
+        const f = new ol.Feature(new ol.geom.LineString([a, b]));
+        f.set('label', value || ''); f.set('labelAt', [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+        near.source.addFeature(f);
+      }
+      /** A part of the block: a heading, the values and how they were measured. */
+      function part(kind, heading, items, r) {
+        const kv = /** @type {any} */ (h('dm-kv'));
+        kv.items = items.filter(Boolean);
+        return h('div', { class: 'dm-stack-sm', 'data-measure-objects': kind }, h('p', { class: 'dm-label', text: heading }), kv,
+          r ? h('p', { class: 'dm-help dm-small', 'data-measure-objects-method': '', text: method(r) }) : null);
+      }
+      /** The rows of one shape's measures, the ones it has. @param {any} sh */
+      function shapeRows(sh) {
+        return [sh.area > 0 ? { label: t('measure.area'), value: tx.area(sh.area) } : null,
+          sh.perimeter > 0 ? { label: t('measure.perimeter'), value: tx.length(sh.perimeter, true) } : null,
+          sh.length > 0 ? { label: t('measure.length'), value: tx.length(sh.length, true) } : null,
+          sh.vertices ? { label: t('measure.vertices'), value: i18n.formatNumber(sh.vertices) } : null,
+          sh.holes ? { label: t('measure.holes'), value: i18n.formatNumber(sh.holes) } : null,
+          sh.parts > 1 ? { label: t('measure.parts'), value: i18n.formatNumber(sh.parts) } : null];
+      }
+      /**
+       * What the objects chosen measure, under the tools: one object's area, perimeter or length; the shortest distance between two,
+       * drawn in the map; the sum of the areas of more; with none chosen, the plan's areas per use on *Ytor per användning*.
+       * @param {{chosen: any[], rows: any[], useOf: (r: any) => string|null, isBoundary?: (r: any) => boolean}} o
+       * @returns {HTMLElement|null}
+       */
+      function objects(o) {
+        const hd = api.handle();
+        if (!hd) { nearLine(null); return null; }
+        const chosen = (o.chosen || []).filter((r) => (hd.featureByRow.get(r) || []).length);
+        if (chosen.length === 2) {
+          const r = measure.nearest(geoJsonOf(chosen[0]), geoJsonOf(chosen[1]), planCrs());
+          if (!r) { nearLine(null); return h('p', { class: 'dm-help dm-small', 'data-measure-objects': 'far', text: t('measure.objects.far') }); }
+          nearLine(r.distance > 0 ? r.from : null, r.to, tx.length(r.distance, true));
+          return part('two', t('measure.objects.two'), [{ label: t('measure.distance'), value: tx.length(r.distance, true) },
+            r.distance > 0 ? null : { label: '', value: t('measure.objects.zero') }], { kind: 'line', grid: r.grid });
+        }
+        nearLine(null);
+        if (chosen.length === 1) {
+          const sh = shapeOf(chosen[0]);
+          return sh ? part('one', t('measure.objects.one'), shapeRows(sh), { kind: 'area', grid: sh.grid }) : null;
+        }
+        if (chosen.length > 2) {
+          const all = chosen.map(shapeOf).filter(Boolean);
+          const sum = (k) => all.reduce((n, sh) => n + sh[k], 0);
+          return all.length ? part('many', t('measure.objects.many', { n: all.length }), [sum('area') > 0 ? { label: t('measure.area'), value: tx.area(sum('area')) } : null,
+            sum('length') > 0 ? { label: t('measure.length'), value: tx.length(sum('length'), true) } : null], { kind: 'area', grid: all[0].grid }) : null;
+        }
+        // None chosen: the areas per use, counted on request (a large plan has many corners).
+        if (uses && uses.rows !== o.rows) uses = null;
+        const wrap = h('div', { class: 'dm-stack-sm', 'data-measure-uses': '' });
+        const fill = () => {
+          if (!uses || !uses.list) {
+            wrap.replaceChildren(h('div', { class: 'dm-row-wrap' }, basic.button({ label: t('measure.objects.uses'), icon: 'chart-pie', size: 'sm', title: t('measure.objects.uses.hint'), 'data-measure-uses-count': '',
+              disabled: !!(uses && uses.busy), onClick: () => count(o).then(fill).catch((err) => ui.toast.show(String((err && err.message) || err), { kind: 'error' })) })));
+            return;
+          }
+          const L = uses.list;
+          const top = L.groups.slice(0, 15);
+          const rest = L.groups.slice(15);
+          const items = top.map((g) => ({ label: g.n > 1 ? `${g.use} (${i18n.formatNumber(g.n)})` : g.use, value: tx.area(g.area) }));
+          if (rest.length) items.push({ label: t('measure.objects.other', { n: rest.length }), value: tx.area(rest.reduce((n, g) => n + g.area, 0)) });
+          if (L.plan > 0) items.push({ label: t('measure.objects.plan'), value: tx.area(L.plan) });
+          wrap.replaceChildren(L.groups.length || L.plan > 0 ? part('uses', t('measure.objects.uses'), items, L.grid ? { kind: 'area', grid: L.grid } : null)
+            : h('p', { class: 'dm-help dm-small', text: t('measure.objects.uses.none') }));
+        };
+        fill();
+        return wrap;
+      }
+      /** The areas per use, in runs that leave the page free between them. @param {{rows: any[], useOf: (r: any) => string|null, isBoundary?: (r: any) => boolean}} o */
+      async function count(o) {
+        uses = { rows: o.rows, busy: true, list: null };
+        const by = new Map(); let plan = 0; let grid = null; let t0 = performance.now();
+        for (const r of o.rows) {
+          const boundary = o.isBoundary && o.isBoundary(r);
+          const use = boundary ? null : o.useOf(r);
+          if (!boundary && !use) continue;
+          const sh = shapeOf(r);
+          if (!sh || !(sh.area > 0)) continue;
+          if (!grid) grid = sh.grid;
+          if (boundary) plan += sh.area;
+          else { const g = by.get(use) || { use, area: 0, n: 0 }; g.area += sh.area; g.n += 1; by.set(use, g); }
+          if (performance.now() - t0 > 30) { await new Promise((res) => setTimeout(res, 0)); t0 = performance.now(); }
+        }
+        if (uses && uses.rows === o.rows) uses = { rows: o.rows, busy: false, list: { groups: Array.from(by.values()).sort((a, b) => b.area - a.area), plan, grid } };
+      }
+
       /** The modes' buttons and the result, built again in place. */
       function render() {
         if (!el) return;
@@ -265,10 +392,10 @@
         return el;
       }
       /** A new map: what was measured on the old one is gone. */
-      function mapDrawn() { drop(); render(); }
-      function destroy() { drop(); el = null; resultEl = null; }
+      function mapDrawn() { drop(); nearLine(null); shapes = new WeakMap(); uses = null; render(); }
+      function destroy() { drop(); if (near) near.map.removeLayer(near.layer); near = null; el = null; resultEl = null; }
 
-      return { block, start, stop, clear, escape, mapDrawn, destroy, get mode() { return st.mode; }, get result() { return st.result; }, text };
+      return { block, objects, start, stop, clear, escape, mapDrawn, destroy, get mode() { return st.mode; }, get result() { return st.result; }, text };
     }
 
     return { create, MODES };

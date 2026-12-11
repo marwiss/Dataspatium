@@ -568,6 +568,27 @@
       const back = geo.swerefToWgs84(pt.plan[0], pt.plan[1], 3006);
       assert.ok(Math.abs(back[0] - pt.lon) < 1e-7 && Math.abs(back[1] - pt.lat) < 1e-7, 'E and N in SWEREF 99 TM are the point clicked');
       assert.ok(Math.abs(pt.plan[0] - 514000) < 0.01 && Math.abs(pt.plan[1] - 6571000) < 0.01, 'the corner: ' + pt.plan);
+      // Mått för valda objekt (M2): one area's measures, the distance between two, the areas per use with none chosen.
+      const rowNamed = (n) => view.state.rows.find((r) => r.namn === n);
+      view.pick([rowNamed('Centrum')]);
+      const one = await waitFor(() => right.querySelector('[data-measure-objects="one"]'), 3000, 'the chosen object\'s measures');
+      const sq = [[512000, 6571000], [513000, 6571000], [513000, 6572000], [512000, 6572000], [512000, 6571000]].map((p) => ll(p[0], p[1]));
+      const tx = measure.texts(D.require('ui/i18n').formatNumber);
+      const area = measure.measure({ kind: 'area', coords: [sq], planCrs: 3006 }).area;
+      assert.ok(one.textContent.includes(tx.area(area)), `the area ${tx.area(area)} shown: ` + one.textContent);
+      view.pick([rowNamed('Centrum'), rowNamed('Ängen')]);
+      const two = await waitFor(() => right.querySelector('[data-measure-objects="two"]'), 3000, 'the distance between two');
+      // The edges are parallel to well under a millimetre: the gap is the one at either end of the shorter edge.
+      const gaps = [6571000, 6571700].map((n) => tx.length(measure.measure({ kind: 'line', coords: [ll(513000, n), ll(514000, n)], planCrs: 3006 }).length, true));
+      assert.ok(gaps.some((g) => two.textContent.includes(g)), `the gap ${gaps[0]} on the ground: ` + two.textContent);
+      view.pick([rowNamed('Centrum'), rowNamed('Norra staden')]);
+      const touch = await waitFor(() => right.querySelector('[data-measure-objects="two"]'), 3000, 'two that touch');
+      assert.ok(touch.textContent.includes(t('measure.objects.zero')), 'neighbours touch: ' + touch.textContent);
+      view.pick([]);
+      const countBtn = /** @type {any} */ (await waitFor(() => right.querySelector('[data-measure-uses-count] button') || right.querySelector('[data-measure-uses-count]'), 3000, 'Ytor per användning'));
+      countBtn.click();
+      const usesEl = await waitFor(() => right.querySelector('[data-measure-objects="uses"]'), 5000, 'the areas per use');
+      assert.ok(/Bostadsbebyggelse/i.test(usesEl.textContent) && /\(2\)/.test(usesEl.textContent), 'two areas of housing in one row: ' + usesEl.textContent);
       // Esc lets go of the mode, and the plan's own clicks work again.
       view.viewBar.actions.deselect();
       assert.ok(!view.measurer.mode && !view.handle.el.hasAttribute('data-plan-measuring'), 'Esc ends measuring');

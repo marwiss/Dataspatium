@@ -558,6 +558,18 @@
     });
 
     define({
+      id: 'geo_length', group: 'geo',
+      params: [GEOMETRY_PARAM, { name: 'name', type: 'text', default: 'length_km' }],
+      async apply(ctx, p) {
+        const name = await addColumnOf(ctx, p.name || 'length_km', 'number');
+        const rows = await ctx.engine.run(`update data set ${q(name)} = dm_geo_length(${q(p.column)}) where ${q(p.column)} is not null`);
+        return { rows };
+      },
+      toSQL: (p) => [`ALTER TABLE data ADD COLUMN ${q(p.name || 'length_km')} REAL;`, `UPDATE data SET ${q(p.name || 'length_km')} = dm_geo_length(${q(p.column)});${GEO_SQL_NOTE}`],
+      toR: (p) => `# ${D.t('code.requires', { pkg: 'sf' })}\ng <- sf::st_as_sfc(df$${q(p.column)}, GeoJSON = TRUE)\ndf$${q(p.name || 'length_km')} <- ifelse(sf::st_dimension(g) == 2, as.numeric(sf::st_length(sf::st_boundary(g))), as.numeric(sf::st_length(g))) / 1000`,
+    });
+
+    define({
       id: 'geo_reproject', group: 'geo',
       params: [{ name: 'xColumn', type: 'column', required: true, kinds: NUMERIC, prefer: PREFER_X }, { name: 'yColumn', type: 'column', required: true, kinds: NUMERIC, prefer: PREFER_Y }, { name: 'direction', type: 'select', required: true, options: ['to_wgs84', 'to_sweref'], default: 'to_wgs84' }, { name: 'xName', type: 'text' }, { name: 'yName', type: 'text' }],
       names(p) { const sweref = p.direction === 'to_sweref'; return [String(p.xName || (sweref ? 'ost' : 'lon')).trim(), String(p.yName || (sweref ? 'norr' : 'lat')).trim()]; },

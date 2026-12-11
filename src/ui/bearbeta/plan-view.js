@@ -591,6 +591,14 @@
         highlightPicked();
         renderInspector();
       }
+      /**
+       * The use an area is counted under in Mät (M2): a detailed plan's use by its designation, a comprehensive plan's land and
+       * water use by its category; null for the rest. @param {any} r @returns {string|null}
+       */
+      function useOf(r) {
+        if (s.slag === 'oversiktsplan') { const sy = opSymbols.symbolOf(r); return sy.group === 'markochvattenanvandning' && sy.mark === 'polygon' ? sy.label : null; }
+        return r.objekttyp === 'anvandning' ? String(r.beteckning || r.formulering || '–') : null;
+      }
       /** Whether a row's category is hidden by the legend's eye (a comprehensive plan's; viz/op-symbols' keys). @param {any} r */
       const categoryHidden = (r) => s.slag === 'oversiktsplan' && s.hiddenCats.has(opSymbols.symbolOf(r).key);
       /**
@@ -858,7 +866,7 @@
         labels.checked = s.labels;
         labels.addEventListener('change', () => { s.labels = labels.checked; updateLabels(); });
         // Mät (PLAN 29 b): length, area, angle, a perpendicular distance and a point, clicked in the map.
-        if (handle) items.push(fold('measure', t('measure.title'), [measurer.block()], { 'data-plan-measure-fold': '' }));
+        if (handle) items.push(fold('measure', t('measure.title'), [measurer.block(), measurer.objects({ chosen: s.picked.filter((r) => !categoryHidden(r)), rows: s.rows, useOf: useOf, isBoundary: (r) => r.objekttyp === 'planomrade' })], { 'data-plan-measure-fold': '' }));
         items.push(fold('layers', t('map.layers'), [labels, h('div', { class: 'dm-stack-sm dm-plan-layers' }, layerCtl ? layerCtl.list() : null)]));
         // The other datasets over the plan: the feature chosen on one first, else their layers and legend after the plan's.
         const over = options.overlays ? options.overlays.block() : null;

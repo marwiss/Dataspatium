@@ -13,7 +13,7 @@
  * dm_date_part(), dm_date_diff(), dm_valid_id() (Nordic identity numbers), the regex functions
  * dm_regex_test(), dm_regex_extract(), dm_regex_all(), dm_regex_count(), dm_regex_split() and dm_shape()
  * (pattern profile), and for geodata
- * dm_geo_lon()/dm_geo_lat()/dm_geo_area() (centroids and areas of GeoJSON or WKT geometry),
+ * dm_geo_lon()/dm_geo_lat()/dm_geo_area()/dm_geo_length() (centroids, areas, and lengths or perimeters of GeoJSON or WKT geometry),
  * dm_to_lon()/dm_to_lat()/dm_to_east()/dm_to_north() (SWEREF 99 TM <-> WGS 84) and dm_region()
  * (region of a coordinate among boundaries loaded with the 'regions' message).
  *
@@ -361,6 +361,30 @@
       for (var i = 0; i < n; i++) { var prev = pts[(i + n - 1) % n], cur = pts[i], next = pts[(i + 1) % n]; total += (next[0] - prev[0]) * GEO.deg * Math.sin(cur[1] * GEO.deg); }
       return Math.abs(total) * GEO.radius * GEO.radius / 2;
     }
+    /** Length in kilometres of lines, and of polygons' rings (the perimeter, holes included): planar for metres, great circle for degrees. */
+    function geoLength(g) {
+      var chains = [];
+      (function visit(x) {
+        if (!x) return;
+        var c = x.coordinates || [];
+        if (x.type === 'LineString') chains.push(c);
+        else if (x.type === 'MultiLineString' || x.type === 'Polygon') c.forEach(function (r) { chains.push(r); });
+        else if (x.type === 'MultiPolygon') c.forEach(function (p) { p.forEach(function (r) { chains.push(r); }); });
+        else if (x.type === 'GeometryCollection') (x.geometries || []).forEach(visit);
+      })(g);
+      if (!chains.length) return null;
+      var projected = geoIsProjected(g); var total = 0;
+      chains.forEach(function (c) {
+        for (var i = 1; i < c.length; i++) {
+          var a = c[i - 1], b = c[i];
+          if (projected) { total += Math.hypot(b[0] - a[0], b[1] - a[1]); continue; }
+          var p1 = a[1] * GEO.deg, p2 = b[1] * GEO.deg, dp = p2 - p1, dl = (b[0] - a[0]) * GEO.deg;
+          var h = Math.sin(dp / 2) * Math.sin(dp / 2) + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
+          total += 2 * GEO.radius * Math.asin(Math.min(1, Math.sqrt(h)));
+        }
+      });
+      return total / 1000;
+    }
     /** Area in square kilometres: planar for projected metres, spherical for degrees; holes subtracted. */
     function geoArea(g) {
       var polys = geoPolygons(g);
@@ -699,6 +723,7 @@
       database.create_function('dm_geo_lon', function (text) { var c = centroidOf(text); return c ? c[0] : null; });
       database.create_function('dm_geo_lat', function (text) { var c = centroidOf(text); return c ? c[1] : null; });
       database.create_function('dm_geo_area', function (text) { var g = geoParse(text); return g ? geoArea(g) : null; });
+      database.create_function('dm_geo_length', function (text) { var g = geoParse(text); return g ? geoLength(g) : null; });
       database.create_function('dm_to_lon', function (x, y) { var a = num(x), b = num(y); return a === null || b === null ? null : swerefToWgs84(a, b)[0]; });
       database.create_function('dm_to_lat', function (x, y) { var a = num(x), b = num(y); return a === null || b === null ? null : swerefToWgs84(a, b)[1]; });
       database.create_function('dm_to_east', function (lon, lat) { var a = num(lon), b = num(lat); return a === null || b === null ? null : wgs84ToSweref(a, b)[0]; });

@@ -175,6 +175,8 @@ SWEREF 99 TM) and coordinate columns:
   draw municipalities as bubbles in a point map.
 - **Area from geometry** adds the area in square kilometres (planar for SWEREF 99 TM, on the globe for
   longitude/latitude; holes are subtracted).
+- **Length and perimeter from geometry** adds the length in kilometres: the length of lines and the perimeter of areas,
+  with the edges of holes (planar for SWEREF 99 TM, along the great circle for longitude/latitude).
 - **Reproject coordinates** converts two columns between SWEREF 99 TM (east, north) and WGS 84 (longitude,
   latitude) into new columns, with Lantmäteriet's formulas.
 - **Municipality and county from coordinates** looks up which Swedish municipality and county each point lies in
@@ -189,7 +191,7 @@ SWEREF 99 TM) and coordinate columns:
   point every ten metres by default (at most 200 per geometry), in the columns `hojd_min`, `hojd_max` and `hojd_medel`.
 
 All four are recipe steps that can be undone and replayed. In the SQL export they appear as calls to Dataspatium's
-functions (`dm_geo_lon`, `dm_geo_area`, `dm_to_lon`, `dm_region` and others); the R export gives corresponding code
+functions (`dm_geo_lon`, `dm_geo_area`, `dm_geo_length`, `dm_to_lon`, `dm_region` and others); the R export gives corresponding code
 with the package sf.
 
 ## Versions

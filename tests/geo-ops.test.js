@@ -35,9 +35,17 @@
     assert.ok(Math.abs(by.hal[4] - 96) < 1e-9, 'holes are subtracted: ' + by.hal[4]);
     assert.ok(Math.abs(by.wkt[2] - 18.07) < 1e-9 && Math.abs(by.wkt[3] - 59.33) < 1e-9 && by.wkt[4] === null, 'WKT point: own coordinates, no area');
     assert.equal(by.tom[2], null); assert.equal(by.tom[4], null);
+    // Längd och omkrets (PLAN 29 c, M2): a ring's perimeter with the hole's, a degree side along the great circle.
+    const r3 = await recipes.apply(meta.id, 'geo_length', { column: 'geometry', name: 'length_km' });
+    assert.equal(r3.rows, 4);
+    const len = Object.fromEntries((await datasets.query(meta.id)).map((r) => [r[0], r[5]]));
+    assert.ok(Math.abs(len.meter - 4) < 1e-9 && Math.abs(len.hal - 48) < 1e-9, 'perimeters 4 and 40 + 8 km: ' + len.meter + ', ' + len.hal);
+    const side = 6371.0088 * Math.PI / 180;
+    assert.ok(len.grader > 3 * side && len.grader < 4 * side, 'a degree square: two meridians and two parallels shorter than them ' + len.grader);
+    assert.equal(len.wkt, null, 'a point has no length');
     await assert.throws(() => recipes.apply(meta.id, 'geo_area', { column: 'geometry', name: 'lon' }), /finns redan/);
     const sql = await recipes.toSQL(meta.id); const r = await recipes.toR(meta.id);
-    assert.ok(/dm_geo_lon/.test(sql) && /dm_geo_area/.test(sql), 'SQL export names the engine functions');
+    assert.ok(/dm_geo_lon/.test(sql) && /dm_geo_area/.test(sql) && /dm_geo_length/.test(sql), 'SQL export names the engine functions');
     assert.ok(/sf::st_centroid/.test(r) && /sf::st_area/.test(r), 'R export uses sf');
     return by.grader[4].toFixed(1) + ' km²';
   }, 30000);

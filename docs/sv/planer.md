@@ -791,6 +791,14 @@ fästs mot hörn, kanter och kanternas mittpunkter i planen och i de datamängde
 Värdet står också som en kort etikett i kartan. *Kopiera* kopierar måtten som text, *Rensa* tar bort mätningen och Esc avslutar
 läget. Ett av redigeringens verktyg avslutar också mätningen.
 
+Under lägena mäter *Mät* det du har valt i kartan, utan att du klickar några punkter:
+
+- **Ett objekt**: dess area, omkrets eller längd och antalet hörn, hål och delar.
+- **Två objekt**: det kortaste avståndet mellan dem, som en linje i kartan. Rör, korsar eller ligger de i varandra är avståndet 0.
+- **Fler objekt**: summan av deras areor och längder.
+- **Inget valt**: *Ytor per användning* räknar arean per användning, en detaljplans per beteckning och en översiktsplans per
+  kategori av mark- och vattenanvändning, och planområdets area.
+
 **Så mäts det.** Längder, areor och vinklar räknas i en lokal SWEREF 99-zon, där kartans meter är meter på marken med en
 avvikelse under 0,01 promille. Ligger planen i en lokal zon mäts det i planens eget system. Ligger planen i SWEREF 99 TM mäts
 det i den lokala zon som passar platsen, eftersom TM:s skala avviker upp till 1,7 promille i landets östra och västra delar;
