@@ -749,6 +749,10 @@
         assert.ok(Math.abs(d - 50) < 0.01, `50 m away: ${d}`);
         // Slå ihop till flera delar, and Dela upp i delar back.
         await waitFor(() => pv.view.state.rows.some((r) => r.objektid === copyId), 10000, 'the copy on the map');
+        // Every toast while the parts are joined and split again, for the message if a step does not come (they go after seconds).
+        const toasts = [];
+        const watcher = new MutationObserver((list) => { for (const m of list) for (const n of Array.from(m.addedNodes)) if (n instanceof HTMLElement && n.matches('.dm-toast')) toasts.push(n.textContent); });
+        watcher.observe(document.body, { childList: true, subtree: true });
         await runOn(['e', copyId], 'merge');
         // The step writes row by row: wait for its end, not its first row (the shape and the removal both).
         await waitFor(async () => (await datasets.get(ds.id)).rowCount === rows && (await geomOf(ds, 'e')).type === 'MultiPolygon', 20000, 'one object of two parts');
@@ -756,8 +760,8 @@
         await waitFor(() => { const r = pv.view.state.rows.find((x) => x.objektid === 'e'); return r && /MultiPolygon/.test(String(r.geometri || '')) && !pv.view.state.rows.some((x) => x.objektid === copyId); }, 10000, 'the view redrawn');
         await runOn(['e'], 'explode');
         try { await waitFor(async () => (await datasets.get(ds.id)).rowCount === rows + 1, 20000, 'split into parts'); } catch (e) {
-          throw new Error(e.message + ' ' + JSON.stringify({ rows, now: (await datasets.get(ds.id)).rowCount, type: (await geomOf(ds, 'e')).type, toasts: [...document.querySelectorAll('.dm-toast')].map((x) => x.textContent) }));
-        }
+          throw new Error(e.message + ' ' + JSON.stringify({ rows, now: (await datasets.get(ds.id)).rowCount, type: (await geomOf(ds, 'e')).type, toasts }));
+        } finally { watcher.disconnect(); }
         assert.equal((await geomOf(ds, 'e')).type, 'Polygon');
         // The view redraws after the split as well; a redraw during the drag below would drop the rectangle (LD-167).
         await waitFor(() => { const r = pv.view.state.rows.find((x) => x.objektid === 'e'); return r && /Polygon/.test(String(r.geometri || '')) && !/MultiPolygon/.test(String(r.geometri || '')); }, 10000, 'the view redrawn after the split');
