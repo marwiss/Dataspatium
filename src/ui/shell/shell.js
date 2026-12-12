@@ -461,6 +461,8 @@
           const shown = this.activate(MODES.includes(route.mode) ? route.mode : landing);
           if (route.object) shown.then(() => this.openRoute(route)).catch((err) => D.log('shell', 'route', err));
           window.addEventListener('hashchange', () => {
+            // A shell that has left the page no longer follows the address (LD-165): each one would switch mode and search again.
+            if (this.leftPage()) return;
             const r = this.parseRoute();
             if (!MODES.includes(r.mode)) return;
             const there = r.mode !== this.store.get().mode ? this.activate(r.mode) : Promise.resolve();

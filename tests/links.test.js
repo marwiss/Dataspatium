@@ -38,12 +38,10 @@
       await waitFor(() => shell.store.get().mode === 'bearbeta' && shell.store.get().selectedId === meta.id, 5000, 'mode and dataset from the link');
       assert.equal(location.hash, '#/bearbeta/' + short, 'object kept in the address');
       location.hash = '#/soka/' + encodeURIComponent('Stockholm');
-      // The link searches every dataset in the workspace, one after another: in the whole suite that is all earlier files' datasets.
-      await waitFor(() => shell.store.get().mode === 'soka' && shell.store.get().lastSearch && shell.store.get().lastSearch.text === 'Stockholm', 30000, 'search from the link');
+      await waitFor(() => shell.store.get().mode === 'soka' && shell.store.get().lastSearch && shell.store.get().lastSearch.text === 'Stockholm', 8000, 'search from the link');
       assert.ok(shell.store.get().lastSearch.hits >= 1, 'the linked search found the row');
       location.hash = '#/hantera/' + meta.id;
-      // Hantera's tree is drawn first, with all those datasets.
-      await waitFor(() => shell.store.get().mode === 'hantera', 8000, 'id works as object too');
+      await waitFor(() => shell.store.get().mode === 'hantera', 3000, 'id works as object too');
       assert.equal(shell.store.get().selectedId, meta.id);
       return 'ok';
     } finally {
@@ -51,5 +49,25 @@
       history.replaceState(null, '', location.pathname + location.search);
       root.remove();
     }
-  }, 60000);
+  }, 30000);
+
+  test('shell: a shell that has left the page no longer follows the address (LD-165)', async (assert) => {
+    const root = document.createElement('div');
+    root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
+    document.body.appendChild(root);
+    history.replaceState(null, '', location.pathname + location.search);
+    const shell = await D.require('app').start(root);
+    try {
+      location.hash = '#/exportera';
+      await waitFor(() => shell.store.get().mode === 'exportera', 5000, 'the mode from the address');
+      root.remove();
+      location.hash = '#/dela';
+      await wait(400);
+      assert.equal(shell.store.get().mode, 'exportera', 'the shell off the page stays where it was');
+      return 'ok';
+    } finally {
+      history.replaceState(null, '', location.pathname + location.search);
+      root.remove();
+    }
+  }, 30000);
 })();
