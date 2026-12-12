@@ -431,13 +431,13 @@
       const snapState = await olh.toolStatus(center, 'snap');
       assert.ok(snapState.pressed && !snapState.off, 'Fäst mot andra lager is on, with a dataset over the plan');
       const allSnaps = () => view.handle.map.getInteractions().getArray().filter((x) => x instanceof ol.interaction.Snap);
-      const snaps = () => allSnaps().filter((x) => !x.get('crossings'));
+      const snaps = () => allSnaps().filter((x) => !x.get('crossings') && !x.get('midpoints'));
       await olh.tool(center, 'snap');
       assert.ok(!(await olh.toolStatus(center, 'snap')).pressed, 'turned off');
       await olh.tool(center, 'drawArea');
       await waitFor(() => mapEl.getAttribute('data-plan-drawing') === 'polygon', 3000, 'drawing');
       assert.equal(snaps().length, 1, 'turned off, a drawing snaps to the plan only');
-      assert.equal(allSnaps().length, 2, 'and to the crossings of the edges in view (B-129)');
+      assert.equal(allSnaps().length, 3, 'and to the crossings and the midpoints of the edges in view (B-129, PLAN 30 b)');
       await waitFor(() => center.querySelector('[data-plan-draw-cancel]'), 3000, 'Avbryt');
       // Esc in the map lets the drawing go, as Avbryt does (B-129).
       mapEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));

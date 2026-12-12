@@ -1471,6 +1471,17 @@ lämnar som det är ändras inte.
 *Lägg i Ändringar* lägger stegen i ändringssetet och stänger rutan; där förhandsvisar och godkänner du dem som andra steg. Avvisar
 skrivverktygen ett av stegen läggs inget av dem in, och rutan säger varför.
 
+### Ändra de markerade
+
+När flera element är markerade, i listan *Utpekade och markerade* i inspektören, ger **Ändra de markerade** dem en **Status** (ny,
+befintlig, rivs eller tillfällig) och ett **Farligt ämne** med **Vad och var** på en gång, till exempel *Rivs* och *Asbest* för alla
+fogade fönster i en inventering inför rivning. Python läser IfcOpenShells mallar för ett element av varje klass, och stegen blir som i
+*Ändra*: statusen i klassens gemensamma uppsättning (Pset_WallCommon och så vidare) och ämnet som RiskType och NatureOfRisk i
+Pset_Risk, på elementen. Det blir ett steg per klass och uppsättning med alla markerade element av klassen. Element vars klass inte
+har Status i sin uppsättning, eller inte har Pset_Risk med ämnet (IFC4), får inget, och rutan säger hur många de är; appen gör
+aldrig en egen uppsättning för dem. *Lägg till i Ändringar* lägger stegen i ändringssetet, där du förhandsvisar och godkänner dem,
+och avvisas ett steg läggs inget in. Materialinventeringen och avfallshanteringsplanen läser statusen och ämnena.
+
 ### Placera på kartan
 
 *Placera på kartan* i modellens verktygsrad ger modellen dess läge på kartan, utan AI. Rutan i inspektören visar först vad modellen
@@ -1726,6 +1737,34 @@ som ska vara tillgängliga, begränsar du själv i kontrollplanen.
 
 En kontrollpunkt vars krav ur Boverkets författningssamling är en av reglerna (samma föreskrift och paragraf) får regeln med sig när
 kontrollplanen skrivs i modellens IFC: gränsvärdet som IfcObjective med IfcMetric, se *Kontrollplanen i modellen*.
+
+### Byggnadsklass
+
+Under reglerna visar kortet varje byggnads **byggnadsklass** Br0–Br3 enligt brandreglerna, BFS 2024:7 2 kap. 5–8 §§ i lydelsen enligt
+BFS 2025:10. Klassen räknas ur antalet plan ovan och under mark och byggnadsarean:
+
+| Klass | Byggnader | Paragraf |
+|---|---|---|
+| Br0 | Fler än tjugo plan ovan mark, eller fler än två plan under mark | 2 kap. 5 § |
+| Br1 | Tre till tjugo plan ovan mark, utom tre plan i ett en- eller tvåbostadshus eller en komplementbyggnad till ett sådant | 2 kap. 6 § |
+| Br2 | Två plan ovan mark och en byggnadsarea större än 200 m², eller tre plan i ett en- eller tvåbostadshus eller en komplementbyggnad till ett sådant | 2 kap. 7 § |
+| Br3 | Högst ett plan ovan mark, två plan och högst 200 m² byggnadsarea, eller två plan i ett en- eller tvåbostadshus eller en komplementbyggnad till ett sådant | 2 kap. 8 § |
+
+Planen läses ur `Pset_BuildingStoreyCommon.AboveGround`. Säger modellen inte det räknas ett plan ovan mark när dess nivå är noll
+eller högre, och kortet säger hur många plan som räknades så. Byggnadsarean läses ur `Qto_BuildingBaseQuantities.FootPrintArea`, och
+om byggnaden är ett en- eller tvåbostadshus eller en komplementbyggnad gissas ur `Pset_BuildingCommon.OccupancyType`. Allt kan du
+ändra i kortet. Varken föreskriften, Boverkets begreppsbank eller vägledningen definierar vad ett plan är, så det här säger du själv:
+
+- vilka plan som ligger under mark där marken sluttar;
+- om personer vistas varaktigt på det översta planet; ett plan utan varaktig vistelse, till exempel ett fläktrum eller en
+  förrådsvind, räknas inte;
+- hur många entresolplan som inte räknas: högst hälften av planet under och högst 100 m², i Br3 högst 200 m² eller 500 m² i lager
+  och industrier.
+
+Klassen visas med paragrafen den vilar på. Har byggnaden två plan ovan mark och ingen byggnadsarea säger kortet att arean behövs.
+**Skriv i modellen** skriver klassen i `Pset_BuildingCommon.FireProtectionClass` på byggnaden, IFC:s plats för den, som ett steg
+som kan ångras. Klassen är ett stöd för brandskyddet och kontrollplanen, inget beslut. AI:ns `check_rules` ger samma klass per
+byggnad, räknad som om alla plan har varaktig vistelse och alla entresolplan räknas.
 
 ## Granska lovmodellen
 

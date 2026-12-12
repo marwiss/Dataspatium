@@ -873,6 +873,7 @@ fokus, inte i ett textfält.
 | *Slå ihop* | | Gör två eller fler valda områden till ett. Det får det först valda områdets uppgifter och allas kopplingar, och områdena måste dela en gräns. |
 | *Fyll luckan* | | I en detaljplan: nästa klick i en del av planområdet som saknar användning gör den delen till ett användningsområde. |
 | *Ta bort* | Delete | Tar bort de valda objekten och deras kopplingar, efter en fråga. |
+| *Fler verktyg* | | Öppnar en meny med de verktyg som används mer sällan, se [Fler verktyg](#fler-verktyg). |
 | *Fäst mot andra lager* | S | Slår av och på fästningen mot de datamängder som visas över planen. |
 | *Spåra längs kanter* | T | Medan du ritar: klicka på en befintlig kant och sedan längre fram på samma kant, så följer det nya objektet kanten emellan, med alla dess hörn. Av från början. |
 | *Ångra*, *Gör om* | Ctrl+Z, Ctrl+Y | Ångrar den senaste ändringen, eller gör om den som ångrades; Ctrl+Skift+Z gör också om. En ny ändring efter en ångring går inte att göra om. |
@@ -898,6 +899,33 @@ I en detaljplan visar kartan medan planen redigeras luckorna, delar av planområ
 Medan *Redigera hörn* eller *Flytta* är intryckt står *Spara formen* och *Avbryt* i raden ovanför kartan. *Spara formen*, eller
 verktyget en gång till, sparar alla objekt som ändrades som ett steg, och *Avbryt* släpper ändringen. Varje form som ritas,
 flyttas, delas, omformas, slås ihop eller tas bort är ett steg som ångras på en gång.
+
+#### Fler verktyg
+
+Menyn *Fler verktyg* i raden under kartan har de verktyg som används mer sällan. Det som inte går att använda med det som är valt
+är grått. Alla avstånd är meter på marken, räknade i den lokala SWEREF 99-zonen som i *Mät*, och vinklar är grader medurs som på
+en karta med norr uppåt. Varje ändring är ett steg som ångras på en gång.
+
+| Verktyg | Gör |
+|---|---|
+| *Rita rektangel* | Klicka i ett hörn och sedan i det motsatta hörnet. Rektangeln blir ett nytt objekt i det som är valt ovanför kartan. |
+| *Rita cirkel* | Klicka i mitten och sedan på cirkelns kant; radien visas medan du drar. Cirkeln sparas som ett område med 64 hörn och radien på marken. |
+| *Rita på frihand* | Håll ned knappen och dra. Formen följer pekaren, och hörn närmare än en halv bildpunkt från formen tas bort. |
+| *Zon runt objektet* | Ett område på det avstånd du skriver runt det valda objektet, en punkt, linje eller yta, till exempel ett skyddsavstånd runt en anläggning. Zonen blir ett nytt objekt i det som är valt ovanför kartan och klipps efter planens regler som ett ritat område. |
+| *Rotera* | Vrider de valda objekten det antal grader du skriver, runt mitten av dem alla. |
+| *Flytta en sträcka* | Flyttar de valda objekten så många meter österut och norrut som du skriver; negativa tal flyttar västerut och söderut. |
+| *Kopiera* | Lägger till en kopia av varje valt objekt med dess bestämmelse eller innehåll och kopplingar, flyttad så många meter österut och norrut som du skriver. Med 0 och 0 ligger kopian ovanpå originalet tills du flyttar den. |
+| *Förenkla* | Tar bort hörn ur det valda området eller den valda linjen så länge inget hörn ligger längre från den nya formen än toleransen. Hörn som objektet delar med grannar står kvar, så att det inte uppstår glipor. Det passar gränser som hämtats ur fastighetskartan med många hörn. |
+| *Flytta hörn i en rektangel* | Dra en rektangel över det valda objektet. Hörnen inom rektangeln flyttas så många meter österut och norrut som du skriver, och grannarnas hörn på samma plats följer med. |
+| *Dela upp i delar* | Gör varje del av ett objekt med flera delar till ett eget objekt med samma uppgifter. |
+| *Slå ihop till flera delar* | Gör två eller fler valda objekt av samma slag till ett objekt med flera delar, också när de inte gränsar till varandra. |
+| *Vänd linjens riktning* | Vänder den valda linjen. |
+| *Förskjut linjen* | Flyttar den valda linjen vinkelrätt, positivt åt vänster sett i linjens riktning och negativt åt höger. |
+| *Förläng eller förkorta i början* eller *i slutet* | Ett positivt tal förlänger linjen längs den yttersta sträckan, ett negativt förkortar den längs linjen. |
+| *Dela linjen där du klickar* | Nästa klick på den valda linjen delar den i två; den andra delen blir ett eget objekt med samma uppgifter. |
+| *Slå ihop två linjer* | Gör två valda linjer som möts i en ände till en. |
+
+Hörnen fästs också mot mittpunkten på varje kant medan du ritar och ändrar formen.
 
 ### Kopplingar
 

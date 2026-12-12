@@ -3649,7 +3649,10 @@ def _ifc_rule_measures(model):
     ClearWidth, per door (IfcDoor) its OverallWidth and OverallHeight, or Qto_DoorBaseQuantities' Width and Height where the
     attributes are empty; per building (IfcBuilding) the difference between its highest and lowest storey (`rise`, from Elevation,
     or from the placement where IFC4.3 leaves Elevation out), its storeys (`storeys`) and its lifts (`lifts`, IfcTransportElement of
-    the predefined type ELEVATOR in its storeys or spaces); and per lift the shorter of Pset_TransportElementElevator's ClearWidth
+    the predefined type ELEVATOR in its storeys or spaces), for the building class its storeys above and below ground (`above`,
+    `below`: Pset_BuildingStoreyCommon.AboveGround, or the storey's level where the model does not say, `by_level` counting those),
+    its building area (`footprint`, Qto_BuildingBaseQuantities.FootPrintArea in m²), OccupancyType and FireProtectionClass of
+    Pset_BuildingCommon; and per lift the shorter of Pset_TransportElementElevator's ClearWidth
     and ClearDepth (`short_side`), the longer (`long_side`) and whether it is a firefighting lift (`firefighting`, 1 when
     FireFightingLift is true). A value the model does not give is None; nothing is guessed from the geometry."""
     import math
@@ -3721,18 +3724,37 @@ def _ifc_rule_measures(model):
                 lifts[b.id()] = lifts.get(b.id(), 0) + 1
     levels_of = {}
     storeys_of = {}
+    ground_of = {}
     for s in model.by_type("IfcBuildingStorey"):
         v = number(_topo_elevation(s, 1.0))  # Elevation, or the placement where IFC4.3 leaves it out
         b = building_of(s)
         if b is not None:
             storeys_of[b.id()] = storeys_of.get(b.id(), 0) + 1
+            # Above or below ground for the building class: Pset_BuildingStoreyCommon.AboveGround where the model says it, else by
+            # the storey's level (below nought is below ground), counted apart so that the card can say it was taken from the level.
+            g = ground_of.setdefault(b.id(), {"above": 0, "below": 0, "by_level": 0})
+            said = (ifcopenshell.util.element.get_pset(s, "Pset_BuildingStoreyCommon") or {}).get("AboveGround")
+            if said is True or said is False:
+                g["above" if said else "below"] += 1
+            elif v is not None:
+                g["above" if v * length >= -1e-6 else "below"] += 1
+                g["by_level"] += 1
         if v is not None and b is not None:
             levels_of.setdefault(b.id(), []).append(v * length)
+    area = scale("AREAUNIT")
     buildings = []
     for b in model.by_type("IfcBuilding"):
         levels = levels_of.get(b.id(), [])
+        common = ifcopenshell.util.element.get_pset(b, "Pset_BuildingCommon") or {}
+        qto = ifcopenshell.util.element.get_pset(b, "Qto_BuildingBaseQuantities") or {}
+        foot = number(qto.get("FootPrintArea"))
+        g = ground_of.get(b.id(), {"above": 0, "below": 0, "by_level": 0})
         buildings.append({"guid": b.GlobalId, "label": label(b), "rise": round(max(levels) - min(levels), 4) if levels else None,
-                          "storeys": storeys_of.get(b.id(), 0), "lifts": lifts.get(b.id(), 0)})
+                          "storeys": storeys_of.get(b.id(), 0), "lifts": lifts.get(b.id(), 0),
+                          "above": g["above"], "below": g["below"], "by_level": g["by_level"],
+                          "footprint": round(foot * area, 2) if foot is not None else None,
+                          "occupancy": str(common.get("OccupancyType") or "") or None,
+                          "fire_class": str(common.get("FireProtectionClass") or "") or None})
     return {"schema": str(getattr(model, "schema", "") or ""), "ramps": ramps, "doors": doors, "buildings": buildings, "lifts": cars}
 
 

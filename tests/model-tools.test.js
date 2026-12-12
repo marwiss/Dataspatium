@@ -581,6 +581,54 @@
     } finally { ifcOps.editInfoOf = real; panel.destroy(); }
   }, 30000);
 
+  test('Ändra de markerade: status and substance for many elements, one step per class and set, only where the templates have them (PLAN 30 c)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const t = D.require('ui/i18n').t;
+    const ifcOps = D.require('data/ifc-ops');
+    const batch = D.require('ui/bearbeta/elements-batch');
+    const own = ds || await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Ritad modell');
+    ds = own;
+    // Python is stubbed: walls with IFC 4.3's templates, slabs with a common set but no Pset_Risk, a proxy with neither.
+    const real = ifcOps.editInfoOf;
+    const common = (name) => ({ name, properties: [{ name: 'Status', kind: 'enum', values: ['NEW', 'EXISTING', 'DEMOLISH', 'TEMPORARY', 'OTHER'] }] });
+    const risk = { name: 'Pset_Risk', properties: [{ name: 'RiskType', kind: 'enum', values: ['ASBESTOSEFFECTS', 'LEADEFFECTS', 'FALL'] }, { name: 'NatureOfRisk', kind: 'text' }] };
+    const TEMPLATES = { 1: [common('Pset_WallCommon'), risk], 3: [common('Pset_SlabCommon')], 4: [] };
+    const asked = [];
+    ifcOps.editInfoOf = async (id, el) => { asked.push(el); return { templates: JSON.parse(JSON.stringify(TEMPLATES[el])) }; };
+    const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: () => {} } }, { datasetId: own.id, mode: 'change', preview: () => {} });
+    const elements = [{ id: 1, typ: 'IfcWall' }, { id: 2, typ: 'IfcWall' }, { id: 3, typ: 'IfcSlab' }, { id: 4, typ: 'IfcBuildingElementProxy' }];
+    const settled = (b) => new Promise((resolve) => { const tick = () => (b.state.loading ? setTimeout(tick, 20) : resolve(b)); tick(); });
+    let done = -1;
+    const open = () => settled(batch.create({ datasetId: own.id, elements, add: (name, args) => panel.add(name, args), onDone: (n) => { done = n; } }));
+    const ops = () => panel.state.changeset.ops;
+    try {
+      const a = await open();
+      assert.deepEqual(asked, [1, 3, 4], 'one element per class read');
+      assert.ok(a.el.querySelector('[data-model-batch-status]') && a.el.querySelector('[data-model-batch-hazard]'), 'status, and the substance since a class has Pset_Risk');
+      assert.equal(await a.apply(), 0, 'nothing chosen');
+      assert.equal(a.state.error, t('model.batch.err.none'));
+      a.state.status = 'DEMOLISH'; a.state.hazard = 'ASBESTOSEFFECTS'; a.state.text = 'Asbest i fogarna';
+      assert.equal(await a.apply(), 3, 'Rivs on walls and slabs, asbestos on the walls');
+      assert.equal(done, 3);
+      assert.deepEqual(ops().map((o) => [o.ids, o.pset, o.properties]), [
+        [[1, 2], 'Pset_WallCommon', { Status: 'DEMOLISH' }], [[1, 2], 'Pset_Risk', { RiskType: 'ASBESTOSEFFECTS', NatureOfRisk: 'Asbest i fogarna' }], [[3], 'Pset_SlabCommon', { Status: 'DEMOLISH' }]]);
+      assert.equal(a.state.left, `${t('model.batch.noStatus.one')} ${t('model.batch.noHazard', { n: 2 })}`, 'the elements left out are said');
+      // A substance no class's template has adds nothing, and a text without a substance is refused.
+      const b = await open();
+      b.state.hazard = 'SILICADUST';
+      assert.equal(await b.apply(), 0);
+      assert.equal(b.state.error, t('model.batch.err.nothing'));
+      b.state.hazard = ''; b.state.text = 'PCB';
+      assert.equal(await b.apply(), 0);
+      assert.equal(b.state.error, t('element.edit.err.hazard'));
+      // IFC4: no class offers Pset_Risk, so no substance field.
+      TEMPLATES[1] = [common('Pset_WallCommon')];
+      const c = await open();
+      assert.ok(!c.el.querySelector('[data-model-batch-hazard]') && c.el.querySelector('[data-model-batch-no-risk]'), 'said why there is no substance');
+      assert.equal(ops().length, 3, 'nothing more added');
+    } finally { ifcOps.editInfoOf = real; panel.destroy(); }
+  }, 30000);
+
   test('Ändra in the inspector: Karm och bågar of a typed door changes its type by edit_fill_type, only what differs (core 1.12.0, PLAN 25.11)', async (assert) => {
     await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
     const t = D.require('ui/i18n').t;

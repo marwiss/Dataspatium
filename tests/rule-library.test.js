@@ -176,6 +176,81 @@
     return 'ok';
   });
 
+  test('building class: BFS 2024:7 2 kap. 5–8 §§ from the storeys, the building area and what the person says (PLAN 30 c)', (assert) => {
+    const fire = D.require('data/fire-class');
+    const cls = (b) => { const c = fire.classify(b); return c.cls === null ? 'needs ' + c.needs.join(',') : `${c.label} ${fire.reference(c)}`; };
+    assert.equal(cls({ above: 1, below: 0 }), 'Br3 BFS 2024:7 2 kap. 8 § 1', 'one storey');
+    assert.equal(cls({ above: 2, below: 1, area: 150 }), 'Br3 BFS 2024:7 2 kap. 8 § 2', 'two storeys, at most 200 m²');
+    assert.equal(cls({ above: 2, below: 0, area: 200 }), 'Br3 BFS 2024:7 2 kap. 8 § 2', 'exactly 200 m² is "högst 200"');
+    assert.equal(cls({ above: 2, below: 0, area: 200.5 }), 'Br2 BFS 2024:7 2 kap. 7 § 1', 'larger than 200 m²');
+    assert.equal(cls({ above: 2, below: 0 }), 'needs area', 'two storeys without the area cannot be said');
+    assert.equal(cls({ above: 2, below: 0, kind: 'house' }), 'Br3 BFS 2024:7 2 kap. 8 § 3', 'a two-storey house whatever its area');
+    assert.equal(cls({ above: 3, below: 0, kind: 'house' }), 'Br2 BFS 2024:7 2 kap. 7 § 2', 'a three-storey house');
+    assert.equal(cls({ above: 3, below: 0, kind: 'complement' }), 'Br2 BFS 2024:7 2 kap. 7 § 2', 'a complementary building to a house');
+    assert.equal(cls({ above: 3, below: 0, kind: 'other' }), 'Br1 BFS 2024:7 2 kap. 6 §', 'three storeys otherwise');
+    assert.equal(cls({ above: 4, below: 0, kind: 'house' }), 'Br1 BFS 2024:7 2 kap. 6 §', 'four storeys, a house too');
+    assert.equal(cls({ above: 20, below: 2 }), 'Br1 BFS 2024:7 2 kap. 6 §', 'twenty storeys and two below');
+    assert.equal(cls({ above: 21, below: 0 }), 'Br0 BFS 2024:7 2 kap. 5 § 1', 'more than twenty');
+    assert.equal(cls({ above: 21, below: 0, topNoStay: true }), 'Br1 BFS 2024:7 2 kap. 6 §', 'the top storey without lasting stay is not counted');
+    assert.equal(cls({ above: 3, below: 0, entresols: 1, area: 300 }), 'Br2 BFS 2024:7 2 kap. 7 § 1', 'an entresol not counted');
+    assert.equal(cls({ above: 1, below: 3 }), 'Br0 BFS 2024:7 2 kap. 5 § 2', 'more than two below ground');
+    assert.equal(cls({ above: null, below: 3 }), 'Br0 BFS 2024:7 2 kap. 5 § 2', 'below ground decides without the storeys above');
+    assert.equal(cls({ above: null, below: 0 }), 'needs above');
+    assert.equal(cls({ above: 1, below: 0, topNoStay: true, entresols: 2 }), 'Br3 BFS 2024:7 2 kap. 8 § 1', 'never fewer than none');
+    assert.deepEqual(['Villa', 'Enbostadshus', 'Garage', 'Kontor', '', null].map(fire.kindOf), ['house', 'house', 'complement', 'other', 'other', 'other']);
+    assert.deepEqual(fire.stepFor('B-1', 2), { tool: 'set_properties', args: { ids: ['B-1'], pset: 'Pset_BuildingCommon', properties: [{ name: 'FireProtectionClass', value: 'Br2' }] } });
+    const tools = D.require('ai/write-tools');
+    const cs = tools.create('none');
+    const step = fire.stepFor('2O2Fr$t4X7Zf8NOew3FLOH', 1);
+    const got = tools.call(cs, step.tool, step.args);
+    assert.ok(!got || !got.error, 'the write tools take the step: ' + JSON.stringify(got));
+    assert.deepEqual(tools.toWheel(cs)[0].properties, { FireProtectionClass: 'Br1' });
+    return 'ok';
+  });
+
+  test('building class: the card counts each building, takes what the person says and writes the class in the model as one step (PLAN 30 c)', async (assert) => {
+    const ops = D.require('data/ifc-ops');
+    const recipes = D.require('data/recipes');
+    const real = ops.ruleMeasuresOf; const realApply = recipes.apply;
+    const applied = [];
+    ops.ruleMeasuresOf = async () => Object.assign({}, MEASURES, { buildings: [
+      { guid: '3vB2YO$MX4xv5uCqZZG05x', label: '#20 IfcBuilding', rise: 3, storeys: 3, lifts: 0, above: 2, below: 1, by_level: 1, footprint: 250, occupancy: 'Villa', fire_class: null },
+      { guid: 'B-set', label: '#21 IfcBuilding', rise: 0, storeys: 1, lifts: 0, above: 1, below: 0, by_level: 0, footprint: null, occupancy: null, fire_class: 'Br3' }] });
+    recipes.apply = async (id, op, params) => { applied.push({ id, op, params }); return {}; };
+    const el = D.require('ui/kinds/rules-card').card({ ui: { button: D.require('ui/basic').button } }, { id: 'model-fire' });
+    document.body.appendChild(el);
+    try {
+      /** @type {any} */ (el.querySelector('[data-rules-run]')).click();
+      const villa = await waitFor(() => el.querySelector('[data-fireclass-building="3vB2YO$MX4xv5uCqZZG05x"]'), 3000, 'the building');
+      const part = () => /** @type {HTMLElement} */ (el.querySelector('[data-fireclass-building="3vB2YO$MX4xv5uCqZZG05x"]'));
+      const shown = () => { const p = part().querySelector('[data-fireclass-class]'); return p ? p.getAttribute('data-fireclass-class') : 'needs ' + part().querySelector('[data-fireclass-needs]').getAttribute('data-fireclass-needs'); };
+      assert.ok(villa.querySelector('[data-fireclass-by-level="1"]'), 'a storey counted by its level is said');
+      assert.equal(shown(), 'Br3', 'a two-storey villa');
+      assert.ok(part().textContent.includes('2 kap. 8 § 3'), part().textContent);
+      const field = (key) => /** @type {any} */ (part().querySelector(`[data-fireclass-field="${key}"]`));
+      const set = (key, v) => { const f = field(key); if (key === 'kind') f.value = v; else if (key === 'topNoStay') f.checked = v; else f.value = v; f.dispatchEvent(new Event('change', { bubbles: true })); };
+      set('kind', 'other');
+      assert.equal(shown(), 'Br2', 'another building of 250 m² on two storeys');
+      set('area', '');
+      assert.equal(shown(), 'needs area');
+      set('area', '180');
+      assert.equal(shown(), 'Br3');
+      set('below', '3');
+      assert.equal(shown(), 'Br0', 'three storeys below ground');
+      assert.ok(el.querySelector('[data-fireclass-building="B-set"] [data-fireclass-model="Br3"]'), 'the class already in the model');
+      assert.ok(!el.querySelector('[data-fireclass-write="B-set"]'), 'nothing to write when the model has the class');
+      /** @type {any} */ (part().querySelector('[data-fireclass-write="3vB2YO$MX4xv5uCqZZG05x"]')).click();
+      await waitFor(() => part().querySelector('[data-fireclass-written]') || part().querySelector('[data-fireclass-error]'), 5000, 'written');
+      assert.ok(part().querySelector('[data-fireclass-written="Br0"]'), part().textContent);
+      assert.equal(applied.length, 1, 'one step');
+      assert.equal(applied[0].op, 'ifc_changeset');
+      assert.deepEqual(JSON.parse(applied[0].params.changes), [{ tool: 'set_properties', ids: ['3vB2YO$MX4xv5uCqZZG05x'], pset: 'Pset_BuildingCommon', properties: { FireProtectionClass: 'Br0' } }]);
+      assert.ok(/^[0-9a-f]{32}$/.test(applied[0].params.changeset_id) && JSON.parse(applied[0].params.provenance).section === 'BFS 2024:7 2 kap. 5 § 2', applied[0].params.provenance);
+      assert.ok(!part().querySelector('[data-fireclass-write]'), 'written: nothing more to write');
+    } finally { ops.ruleMeasuresOf = real; recipes.apply = realApply; el.remove(); }
+    return 'ok';
+  });
+
   test('rule library: the card makes a control point per rule that found elements (T5), with its section as the requirement, and none twice', async (assert) => {
     const ops = D.require('data/ifc-ops');
     const cp = D.require('data/control-plan');
@@ -236,6 +311,8 @@
     assert.ok(Math.abs(measures.ramps[0].slope - 0.1) < 1e-6 && Math.abs(measures.ramps[0].clear_width - 1.3) < 1e-6, JSON.stringify(measures.ramps));
     assert.ok(Math.abs(measures.doors[0].width - 0.85) < 1e-6 && Math.abs(measures.doors[0].height - 2.1) < 1e-6, JSON.stringify(measures.doors));
     assert.ok(measures.buildings.length === 1 && Math.abs(measures.buildings[0].rise - 3) < 1e-6 && measures.buildings[0].storeys === 2 && measures.buildings[0].lifts === 0, JSON.stringify(measures.buildings));
+    const house = measures.buildings[0];
+    assert.ok(house.above === 2 && house.below === 0 && house.by_level === 2 && house.footprint === null && house.fire_class === null, 'two storeys above ground by their level (PLAN 30 c): ' + JSON.stringify(house));
     const [ramp, passage, headroom, lift] = library.evaluate(measures);
     assert.deepEqual([ramp.status, passage.status, headroom.status, lift.status], ['fail', 'warn', 'ok', 'fail'], '1:10 is too steep, 0.85 m to judge, 2.10 m met, two storeys 3 m apart without a lift');
     // The AI's check_rules tries the same measures while Python runs, with the elements worst first.

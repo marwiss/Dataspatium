@@ -681,6 +681,160 @@
     return 'ok';
   }, 60000);
 
+  test('ol plan: Fler verktyg rotates, copies, joins as parts and splits again, moves the vertices in a rectangle and draws a rectangle and a circle (PLAN 30 b)', async (assert) => {
+    const ds = await detailed('OL fler verktyg');
+    const recipes = D.require('data/recipes');
+    const measure = D.require('data/measure');
+    const areaOf = (g) => measure.measure({ kind: 'area', coords: g.coordinates, planCrs: 3006 }).area;
+    const middle = (g) => { const c = g.coordinates[0].slice(0, -1); return [c.reduce((s, p) => s + p[0], 0) / c.length, c.reduce((s, p) => s + p[1], 0) / c.length]; };
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds);
+      try {
+        const { center } = pv.where;
+        await editing(pv);
+        const el = () => /** @type {HTMLElement} */ (center.querySelector('.dm-plan-view'));
+        const choose = (...ids) => pv.view.pick(ids.map((id) => pv.view.state.rows.find((r) => r.objektid === id)));
+        const item = (id) => /** @type {any} */ (document.querySelector(`.dm-menu [data-menu-item="${id}"]`));
+        const open = async () => { await olh.tool(center, 'more'); return waitFor(() => document.querySelector('.dm-menu'), 3000, 'Fler verktyg'); };
+        const run = async (id, values) => {
+          await open();
+          item(id).click();
+          for (const [k, v] of Object.entries(values || {})) /** @type {any} */ (await waitFor(() => document.querySelector(`dialog[open] [data-plan-more-input="${k}"]`), 3000, k)).value = v;
+          if (values) /** @type {any} */ (document.querySelector('dialog[open] [data-plan-more-ok]')).click();
+        };
+        // The menu: with a property area chosen the shape tools are on and the line tools off.
+        choose('e');
+        await open();
+        assert.ok(['box', 'circle', 'freehand', 'zone', 'rotate', 'moveBy', 'copy', 'simplify', 'vertexBox', 'explode', 'merge', 'reverse', 'offset', 'splitLine', 'joinLines'].every((id) => item(id)), 'every tool in the menu');
+        assert.ok(item('rotate').getAttribute('aria-disabled') !== 'true' && item('copy').getAttribute('aria-disabled') !== 'true', 'Rotera and Kopiera on');
+        assert.ok(['reverse', 'offset', 'splitLine', 'merge', 'explode'].every((id) => item(id).getAttribute('aria-disabled') === 'true'), 'the line tools, Slå ihop and Dela upp off');
+        document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        await waitFor(() => !document.querySelector('.dm-menu'), 3000, 'the menu closed');
+        // Rotera 30° clockwise: the same area round the same middle, one step.
+        const before = await geomOf(ds, 'e');
+        await run('rotate', { degrees: '30' });
+        await waitFor(async () => { const g = await geomOf(ds, 'e'); return g && Math.abs(g.coordinates[0][0][1] - before.coordinates[0][0][1]) > 1e-5; }, 10000, 'e rotated');
+        const turned = await geomOf(ds, 'e');
+        // Rounded to 1e-9 degrees, a corner moves up to 0.1 mm: the area is kept to 10 ppm.
+        assert.ok(Math.abs(areaOf(turned) - areaOf(before)) < 1e-5 * areaOf(before), `the area kept: ${areaOf(before)} m² before, ${areaOf(turned)} m² after`);
+        const [m0, m1] = [middle(before), middle(turned)];
+        assert.ok(Math.abs(m0[0] - m1[0]) < 1e-7 && Math.abs(m0[1] - m1[1]) < 1e-7, 'round its middle');
+        assert.equal(recipes.undoLabel(ds.id), t('op.plan_area_geometry'), 'one step');
+        // Kopiera 50 m east: a property area more, the copy 50 m from the original on the ground.
+        const rows = (await datasets.get(ds.id)).rowCount;
+        choose('e');
+        await run('copy', { east: '50', north: '0' });
+        await waitFor(async () => (await datasets.get(ds.id)).rowCount === rows + 1, 10000, 'the copy');
+        const hd = await datasets.ensureOpen(ds.id);
+        const res = await hd.engine.exec("select objektid, geometri, beteckning from data where objekttyp = 'egenskap' and objektid != 'e'");
+        const copy = JSON.parse(res[0].values[0][1]); const copyId = res[0].values[0][0];
+        assert.equal(res[0].values[0][2], 'e1', 'with its provision');
+        const d = measure.measure({ kind: 'line', coords: [middle(turned), middle(copy)], planCrs: 3006 }).length;
+        assert.ok(Math.abs(d - 50) < 0.01, `50 m away: ${d}`);
+        // Slå ihop till flera delar, and Dela upp i delar back.
+        await waitFor(() => pv.view.state.rows.some((r) => r.objektid === copyId), 10000, 'the copy on the map');
+        choose('e', copyId);
+        await run('merge');
+        // The step writes row by row: wait for its end, not its first row (the shape and the removal both).
+        await waitFor(async () => (await datasets.get(ds.id)).rowCount === rows && (await geomOf(ds, 'e')).type === 'MultiPolygon', 10000, 'one object of two parts');
+        // The view redraws after the step: Dela upp reads the shape on the map, so wait until it shows the two parts.
+        await waitFor(() => { const r = pv.view.state.rows.find((x) => x.objektid === 'e'); return r && /MultiPolygon/.test(String(r.geometri || '')) && !pv.view.state.rows.some((x) => x.objektid === copyId); }, 10000, 'the view redrawn');
+        choose('e');
+        await run('explode');
+        await waitFor(async () => (await datasets.get(ds.id)).rowCount === rows + 1, 10000, 'split into parts');
+        assert.equal((await geomOf(ds, 'e')).type, 'Polygon');
+        // The view redraws after the split as well; a redraw during the drag below would drop the rectangle (LD-167).
+        await waitFor(() => { const r = pv.view.state.rows.find((x) => x.objektid === 'e'); return r && /Polygon/.test(String(r.geometri || '')) && !/MultiPolygon/.test(String(r.geometri || '')); }, 10000, 'the view redrawn after the split');
+        // Flytta hörn i en rektangel: B's two eastern corners, shared with GATA, two metres east, GATA following.
+        choose('b');
+        await run('vertexBox');
+        await waitFor(() => el().getAttribute('data-plan-pick') === 'vertexBox', 3000, 'the rectangle tool');
+        await olh.drag(pv.view, [15.2095, 59.2695], [15.2105, 59.2805]);
+        /** @type {any} */ (await waitFor(() => document.querySelector('dialog[open] [data-plan-more-input="east"]'), 8000, 'how far')).value = '2';
+        /** @type {any} */ (document.querySelector('dialog[open] [data-plan-more-ok]')).click();
+        await waitFor(async () => Math.max(...xs(await geomOf(ds, 'b'))) > 15.21001 && Math.min(...xs(await geomOf(ds, 'g'))) > 15.21001, 10000, 'the corners moved, in B and GATA');
+        const b = await geomOf(ds, 'b'); const g = await geomOf(ds, 'g');
+        // Two metres east on the grid is not quite along a meridian: the two corners differ a little in longitude, and GATA has both.
+        const corners = (geom, test) => geom.coordinates[0].slice(0, -1).filter((p) => test(p[0])).map((p) => p.join(',')).sort();
+        assert.deepEqual(corners(g, (x) => x < 15.215), corners(b, (x) => x > 15.205), `GATA follows: the same corners (B ${JSON.stringify(b.coordinates)}, GATA ${JSON.stringify(g.coordinates)})`);
+        assert.ok(Math.abs(Math.min(...xs(b)) - 15.2) < 1e-8, 'the western corners stay, within the rounding of the way through the map');
+        const moved = measure.measure({ kind: 'line', coords: [[15.21, 59.27], [Math.max(...xs(b)), 59.27]], planCrs: 3006 }).length;
+        assert.ok(Math.abs(moved - 2) < 0.02, `two metres: ${moved}`);
+        // Rita rektangel and Rita cirkel draw as OpenLayers' Circle, a rectangle through its box; the circle snaps to midpoints too.
+        pv.view.pick([]);
+        await run('box');
+        await waitFor(() => el().getAttribute('data-plan-draw-shape') === 'box', 3000, 'drawing a rectangle');
+        const draws = () => pv.view.handle.map.getInteractions().getArray().filter((x) => x instanceof pv.view.handle.ol.interaction.Draw);
+        assert.equal(draws()[0].mode_, 'Circle', 'dragged as a circle, shaped as a box');
+        assert.ok(pv.view.handle.map.getInteractions().getArray().some((x) => x.get && x.get('midpoints')), 'snapping to the edges\' midpoints');
+        assert.ok((await olh.toolStatus(center, 'more')).pressed, 'Fler verktyg pressed while it draws');
+        el().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        await waitFor(() => !el().hasAttribute('data-plan-drawing'), 3000, 'let go');
+        assert.ok(!el().hasAttribute('data-plan-draw-shape'));
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
+  test('ol plan: Fler verktyg turns, offsets, lengthens, splits and joins a comprehensive plan\'s line, each in ground metres (PLAN 30 b)', async (assert) => {
+    const row = (o) => plan.OP_COLUMNS.map((c) => (o[c.name] === undefined ? (c.name === 'ordning' ? 0 : '') : o[c.name]));
+    const line = (id, coords) => row({ objektid: id, tema: 'utvecklingsinriktning', innehallstyp: 'Utvecklingsinriktning', namn: id, geometrityp: 'LineString', lager: 'innehall_op_utvecklingsinriktning_linje', geometri: JSON.stringify({ type: 'LineString', coordinates: coords }) });
+    const meta = await dsFiles.createDataset({ name: 'OL linjeverktyg', kind: 'plan', columns: plan.OP_COLUMNS, rows: [
+      row({ objektid: 'yta', tema: 'markochvattenanvandning', innehallstyp: 'Bostadsbebyggelse', namn: 'Bostäder', geometrityp: 'Polygon', geometri: sq(15.2, 59.27, 0.01) }),
+      line('l1', [[15.202, 59.272], [15.208, 59.272]]),
+    ], meta: { plan: { slag: 'oversiktsplan', namn: 'OL linjeverktyg', crs: 'EPSG:3006' } } });
+    made.push(meta.id);
+    const ds = await datasets.get(meta.id);
+    const measure = D.require('data/measure');
+    const lengthOf = (g) => measure.measure({ kind: 'line', coords: g.coordinates, planCrs: 3006 }).length;
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds);
+      try {
+        const { center } = pv.where;
+        await editing(pv);
+        const el = () => /** @type {HTMLElement} */ (center.querySelector('.dm-plan-view'));
+        const choose = (...ids) => pv.view.pick(ids.map((id) => pv.view.state.rows.find((r) => r.objektid === id)));
+        const item = (id) => /** @type {any} */ (document.querySelector(`.dm-menu [data-menu-item="${id}"]`));
+        const run = async (id, values) => {
+          await olh.tool(center, 'more');
+          (await waitFor(() => item(id), 3000, id)).click();
+          for (const [k, v] of Object.entries(values || {})) /** @type {any} */ (await waitFor(() => document.querySelector(`dialog[open] [data-plan-more-input="${k}"]`), 3000, k)).value = v;
+          if (values) /** @type {any} */ (document.querySelector('dialog[open] [data-plan-more-ok]')).click();
+        };
+        const first = await geomOf(ds, 'l1');
+        choose('l1');
+        await run('reverse');
+        await waitFor(async () => Math.abs((await geomOf(ds, 'l1')).coordinates[0][0] - first.coordinates[1][0]) < 1e-8, 10000, 'reversed');
+        await run('offset', { distance: '10' });
+        // Going west after the turn, the left is south.
+        await waitFor(async () => (await geomOf(ds, 'l1')).coordinates[0][1] < 59.272 - 1e-6, 10000, 'offset');
+        const off = await geomOf(ds, 'l1');
+        const d = measure.measure({ kind: 'line', coords: [[15.205, 59.272], [15.205, off.coordinates[0][1]]], planCrs: 3006 }).length;
+        assert.ok(Math.abs(d - 10) < 0.05, `ten metres south: ${d}`);
+        assert.ok(Math.abs(lengthOf(off) - lengthOf(first)) < 0.01, 'as long as before');
+        await run('extendEnd', { distance: '20' });
+        await waitFor(async () => lengthOf(await geomOf(ds, 'l1')) > lengthOf(first) + 19, 10000, 'longer');
+        assert.ok(Math.abs(lengthOf(await geomOf(ds, 'l1')) - lengthOf(first) - 20) < 0.01, 'twenty metres longer');
+        const whole = await geomOf(ds, 'l1');
+        const rows = (await datasets.get(ds.id)).rowCount;
+        await run('splitLine');
+        await waitFor(() => el().getAttribute('data-plan-pick') === 'splitLine', 3000, 'waiting for the click');
+        const mid = whole.coordinates[0].map((v, i) => (v + whole.coordinates[1][i]) / 2);
+        await olh.clickAt(pv.view, mid);
+        await waitFor(async () => (await datasets.get(ds.id)).rowCount === rows + 1, 10000, 'split');
+        const hd = await datasets.ensureOpen(ds.id);
+        const other = (await hd.engine.exec("select objektid from data where objektid not in ('yta', 'l1')"))[0].values[0][0];
+        const parts = [await geomOf(ds, 'l1'), await geomOf(ds, other)];
+        assert.ok(Math.abs(lengthOf(parts[0]) + lengthOf(parts[1]) - lengthOf(whole)) < 0.01, 'the parts as long as the whole');
+        await waitFor(() => pv.view.state.rows.some((r) => r.objektid === other), 10000, 'the part on the map');
+        choose('l1', other);
+        await run('joinLines');
+        await waitFor(async () => (await datasets.get(ds.id)).rowCount === rows && Math.abs(lengthOf(await geomOf(ds, 'l1')) - lengthOf(whole)) < 0.01, 10000, 'one line again, as long as before');
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
   test('ol plan: Flytta gränslinje widens GATA two metres in one go, B and every corner on the edge following, as one step (B-129)', async (assert) => {
     const ds = await detailed('OL flytta gränslinje');
     const recipes = D.require('data/recipes');

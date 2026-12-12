@@ -7,12 +7,17 @@
  * from Boverket's statute book (api/bfs, with consent), with a warning when the rule's words no longer stand in it. The card always
  * says that it is a support and that a person says which doors and ramps a section applies to. *Som IDS-fil* makes the rules an IDS
  * dataset (data/rule-library toIds), one specification per rule named by its section, and *Gör kontrollpunkter* makes a control
- * point per rule that found elements (data/control-plan fromRules). Nothing in the model's file changes.
+ * point per rule that found elements (data/control-plan fromRules). Nothing in the model's file changes, except on *Skriv i modellen*.
+ * *Byggnadsklass* (PLAN 30 c) gives each building its class Br0–Br3 of the fire rules (data/fire-class) from its storeys above and
+ * below ground and its building area as the wheel reads them, which the person can change, and from what the person says: whether
+ * it is a one- or two-dwelling house or a complementary building to one, whether people stay on the top storey, and how many
+ * entresols are not counted. *Skriv i modellen* writes the class in Pset_BuildingCommon.FireProtectionClass as one approved change
+ * set (ifc_changeset), which is undone as any step.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/kinds/rules-card', ['ui/base', 'data/rule-library'], (base, library) => {
+  D.define('ui/kinds/rules-card', ['ui/base', 'data/rule-library', 'data/fire-class'], (base, library, fireClass) => {
     const { h, t, i18n, replace } = base;
     const BADGE = { ok: 'ok', warn: 'warn', fail: 'error', unknown: null, none: null };
     /** Elements shown per rule. */
@@ -22,12 +27,18 @@
     function card(ctx, ds) {
       const { ui } = ctx;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'rules' });
-      const st = { busy: false, error: '', results: /** @type {any[]|null} */ (null), sections: /** @type {Record<string, any>} */ ({}), ids: /** @type {any} */ (null), points: /** @type {any} */ (null) };
+      const st = { busy: false, error: '', results: /** @type {any[]|null} */ (null), buildings: /** @type {any[]} */ ([]), answers: /** @type {Record<string, any>} */ ({}), sections: /** @type {Record<string, any>} */ ({}), ids: /** @type {any} */ (null), points: /** @type {any} */ (null) };
       async function run() {
         if (st.busy) return;
         st.busy = true; st.error = ''; st.results = null; draw();
         try {
-          st.results = library.evaluate(await D.require('data/ifc-ops').ruleMeasuresOf(ds.id));
+          const measures = await D.require('data/ifc-ops').ruleMeasuresOf(ds.id);
+          st.results = library.evaluate(measures);
+          st.buildings = Array.isArray(measures && measures.buildings) ? measures.buildings : [];
+          for (const b of st.buildings) {
+            st.answers[b.guid] = { above: b.above ?? null, below: b.below ?? null, area: b.footprint ?? null, kind: fireClass.kindOf(b.occupancy),
+              topNoStay: false, entresols: 0, written: null, busy: false, error: '' };
+          }
           D.require('data/process-guide').mark(ds.id, 'rules', { ok: !st.results.some((r) => r.status === 'fail') }).catch((err) => D.log('process-guide', err));
         } catch (err) { st.error = String((err && err.message) || err); }
         st.busy = false; draw();
@@ -56,6 +67,64 @@
         st.points = { busy: true }; draw();
         try { st.points = { made: await D.require('data/control-plan').fromRules(ds.id, st.results) }; } catch (err) { st.points = { error: String((err && err.message) || err) }; }
         draw();
+      }
+      /** A count or area the person typed: a number not below nought, or null when the field is empty. */
+      const typed = (raw) => { const x = String(raw || '').replace(/[\s  ]/g, '').replace(',', '.'); if (!x) return null; const n = Number(x); return Number.isFinite(n) && n >= 0 ? n : null; };
+      /** The class written in the model as one approved change set: Pset_BuildingCommon.FireProtectionClass on the building. */
+      async function writeClass(b, cls) {
+        const a = st.answers[b.guid];
+        if (a.busy) return;
+        a.busy = true; a.error = ''; draw();
+        try {
+          const tools = D.require('ai/write-tools');
+          const cs = tools.create(ds.id);
+          const step = fireClass.stepFor(b.guid, cls);
+          const got = tools.call(cs, step.tool, step.args);
+          if (got && got.error) throw new Error(String(got.error));
+          await D.require('data/recipes').apply(ds.id, 'ifc_changeset', { changes: JSON.stringify(tools.toWheel(cs)),
+            provenance: JSON.stringify({ card: 'fireclass', section: fireClass.reference(fireClass.classify(a)), at: new Date().toISOString() }), changeset_id: cs.id });
+          a.written = fireClass.LABELS[cls]; b.fire_class = a.written;
+        } catch (err) { a.error = String((err && err.message) || err); }
+        a.busy = false; draw();
+      }
+      /** A building's class: the counts and what the person says, the class with its section, and Skriv i modellen. */
+      function buildingPart(b) {
+        const a = st.answers[b.guid];
+        const c = fireClass.classify(a);
+        const number = (key, attrs) => {
+          const el = /** @type {any} */ (h('dm-input', Object.assign({ label: t('fireclass.' + key), inputmode: 'decimal', 'data-fireclass-field': key }, attrs || {})));
+          el.value = a[key] === null || a[key] === undefined ? '' : String(a[key]);
+          el.addEventListener('change', () => { a[key] = typed(el.value); a.written = null; draw(); });
+          return el;
+        };
+        const kind = /** @type {any} */ (h('dm-select', { label: t('fireclass.kind'), 'data-fireclass-field': 'kind' }));
+        kind.options = fireClass.KINDS.map((k) => ({ value: k, label: t('fireclass.kind.' + k) }));
+        kind.value = a.kind;
+        kind.addEventListener('change', () => { a.kind = kind.value; a.written = null; draw(); });
+        const top = /** @type {any} */ (h('dm-switch', { label: t('fireclass.topNoStay'), 'data-fireclass-field': 'topNoStay' }));
+        top.checked = a.topNoStay;
+        top.addEventListener('change', () => { a.topNoStay = !!top.checked; a.written = null; draw(); });
+        const result = c.cls === null
+          ? h('p', { class: 'dm-small', 'data-fireclass-needs': c.needs.join(' '), text: t('fireclass.needs.' + c.needs[0]) })
+          : h('p', { class: 'dm-small', 'data-fireclass-class': c.label, text: t('fireclass.result', { cls: c.label, ref: fireClass.reference(c), above: i18n.formatNumber(c.above ?? 0), below: i18n.formatNumber(c.below ?? 0) }) });
+        return h('div', { class: 'dm-stack-xs', 'data-fireclass-building': b.guid },
+          h('strong', { class: 'dm-small', text: b.label }),
+          Number(b.by_level) > 0 ? h('p', { class: 'dm-help dm-xs', 'data-fireclass-by-level': String(b.by_level), text: t('fireclass.byLevel', { n: b.by_level }) }) : null,
+          h('div', { class: 'dm-row-wrap' }, number('above'), number('below'), number('area'), number('entresols')),
+          h('div', { class: 'dm-row-wrap' }, kind, top),
+          result,
+          b.fire_class ? h('p', { class: 'dm-help dm-xs', 'data-fireclass-model': b.fire_class, text: t('fireclass.inModel', { cls: b.fire_class }) }) : null,
+          c.cls !== null && b.fire_class !== c.label ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('fireclass.write'), icon: 'pencil', size: 'sm', variant: 'ghost', loading: a.busy,
+            title: t('fireclass.write.hint', { cls: c.label }), 'data-fireclass-write': b.guid, onClick: () => writeClass(b, /** @type {number} */ (c.cls)) })) : null,
+          a.written ? h('p', { class: 'dm-help dm-xs', 'data-fireclass-written': a.written, text: t('fireclass.written', { cls: a.written }) }) : null,
+          a.error ? h('p', { class: 'dm-error dm-small', 'data-fireclass-error': '', text: a.error }) : null);
+      }
+      function classPart() {
+        if (!st.results || !st.buildings.length) return null;
+        return h('div', { class: 'dm-stack-sm', 'data-fireclass': '' },
+          h('h4', { text: t('fireclass.title') }),
+          h('p', { class: 'dm-help dm-xs', text: t('fireclass.help') }),
+          st.buildings.map(buildingPart));
       }
       const value = (rule, v, also) => (rule.also && v !== null && also && also.every((x) => x !== null)
         ? t('rulelib.value.size', { a: i18n.formatNumber(v, { maximumFractionDigits: 2 }), b: also.map((x) => i18n.formatNumber(x, { maximumFractionDigits: 2 })).join(' × ') })
@@ -96,6 +165,7 @@
           st.ids && st.ids.id ? h('p', { class: 'dm-help dm-xs', 'data-rules-ids-done': st.ids.id, text: t('rulelib.ids.done', { name: st.ids.name }) }) : null,
           st.error ? h('p', { class: 'dm-error dm-small', 'data-rules-error': '', text: st.error }) : null,
           st.results ? st.results.map(rulePart) : null,
+          classPart(),
           st.results && st.results.some((r) => r.items.length) ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('rulelib.points'), icon: 'square-check', size: 'sm', variant: 'ghost',
             loading: !!(st.points && st.points.busy), title: t('rulelib.points.hint'), 'data-rules-points': '', onClick: toPoints })) : null,
           st.points && st.points.error ? h('p', { class: 'dm-error dm-small', 'data-rules-points-error': '', text: st.points.error }) : null,

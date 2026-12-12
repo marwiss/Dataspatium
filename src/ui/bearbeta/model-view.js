@@ -63,6 +63,8 @@
       /** The modelling tools (ui/bearbeta/model-tools), when open: their steps go to the session's change set. */ let modelTools = null;
       /** Ändra of the chosen element in the inspector (ui/bearbeta/element-edit, phase 3 a), when open: its steps go there too. */ let editor = null;
       const closeEditor = () => { if (editor) { editor.destroy(); editor = null; } };
+      /** Ändra de markerade (ui/bearbeta/elements-batch, PLAN 30 c), when open: status and substance for the marked elements. */ /** @type {any} */ let batch = null;
+      const closeBatch = () => { if (batch) { batch.destroy(); batch = null; } };
       /** Placera på kartan (ui/bearbeta/place-map, phase 3 c), when open: its step set_site goes into Ändringar. */ let placing = null;
       const closePlacing = () => { if (placing) { placing.destroy(); placing = null; } };
       const closeModelTools = () => { if (modelTools) { modelTools.destroy(); modelTools = null; } };
@@ -98,7 +100,7 @@
         if (handle) { handle.destroy(); handle = null; }
         if (plan) { plan.destroy(); plan = null; }
         if (removeDrag) { removeDrag(); removeDrag = null; }
-        closeModelTools(); closeEditor(); closePlacing(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; }
+        closeModelTools(); closeEditor(); closeBatch(); closePlacing(); if (issues) { issues.destroy(); issues = null; } closeSession(); if (compare) { compare.destroy(); compare = null; }
         if (proposals) { proposals.destroy(); proposals = null; }
         if (unEdit) { unEdit(); unEdit = null; }
         slots = null; host = null; svgEl = null; barEl = null; planHost = null; navEl = null;
@@ -365,6 +367,20 @@
           editor = D.require('ui/bearbeta/element-edit').create({ datasetId: ds.id, element: { id: Number(e.id), typ: e.typ, namn: e.namn || null },
             add: (name, args) => session('change').add(name, args),
             onDone: () => { closeEditor(); renderInspector(); } });
+          renderInspector();
+        }).catch((err) => ctx.shell.partFailed(err));
+      }
+      /** Ändra de markerade: the marked elements' classes read, the editor under the list; its steps go to Ändringar. */
+      function openBatch() {
+        D.ensure(['ai'], async () => {
+          if (!slots || !ds || s.picked.length < 2) return;
+          closeBatch();
+          const ids = s.picked.map(Number);
+          const rows = await model.rowsOf(ds.id, `select id, typ from data where id in (${ids.join(',')})`);
+          batch = D.require('ui/bearbeta/elements-batch').create({ datasetId: ds.id, elements: rows.map((r) => ({ id: Number(r.id), typ: String(r.typ || '') })),
+            add: (name, args) => session('change').add(name, args),
+            onDone: () => { closeBatch(); renderInspector(); } });
+          batch.ids = ids.slice().sort((x, y) => x - y).join(',');
           renderInspector();
         }).catch((err) => ctx.shell.partFailed(err));
       }
@@ -898,7 +914,10 @@
               h('span', { text: s.names.get(x.id) || '#' + x.id }))))),
           all.length > 200 ? h('p', { class: 'dm-help dm-small', text: t('plan.select.more', { n: all.length - 200 }) }) : null,
           h('p', { class: 'dm-help dm-small', text: t('model.stack.hint') }),
-          h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('model.select.clear'), icon: 'x', size: 'sm', variant: 'ghost', title: t('model.select.clear.hint'), 'data-model-picked-clear': '', onClick: () => selectElement(null, 'bar') })));
+          h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('model.select.clear'), icon: 'x', size: 'sm', variant: 'ghost', title: t('model.select.clear.hint'), 'data-model-picked-clear': '', onClick: () => selectElement(null, 'bar') }),
+            s.picked.length > 1 && facts().geometry !== 'server' ? ui.button({ label: t('model.batch.open'), icon: 'pencil', size: 'sm', variant: 'ghost', title: t('model.batch.open.tip'), pressed: String(!!batch), 'data-model-batch-open': '',
+              onClick: () => { if (batch) { closeBatch(); renderInspector(); } else openBatch(); } }) : null),
+          batch && s.picked.length > 1 ? batch.el : null);
       }
 
       // ---- IFC ------------------------------------------------------------------------------------------------
@@ -1103,6 +1122,7 @@
         const f = facts();
         const parts = [];
         if (editor && editor.id !== s.selected) closeEditor();
+        if (batch && (s.picked.length < 2 || batch.ids !== s.picked.map(Number).sort((x, y) => x - y).join(','))) closeBatch();
         if (isDxf()) {
           parts.push(h('h4', { text: t('model.facts') }), kv([
             { label: t('model.field.format'), value: 'DXF' + (f.version ? ' · ' + f.version : '') },

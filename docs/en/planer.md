@@ -897,6 +897,7 @@ text field.
 | *Join* | | Makes two or more areas chosen one. It gets the attributes of the area chosen first and the links of them all, and the areas must share a boundary. |
 | *Fill the gap* | | In a detailed plan: the next click in a part of the plan area with no use makes that part a use area. |
 | *Remove* | Delete | Removes the objects chosen and their links, after a question. |
+| *More tools* | | Opens a menu of the tools used less often, see [More tools](#more-tools). |
 | *Snap to other layers* | S | Turns the snapping to the datasets shown over the plan off and on. |
 | *Trace along edges* | T | While drawing: click an existing edge and then further along the same edge, and the new object follows the edge between, with all its corners. Off to begin with. |
 | *Undo*, *Redo* | Ctrl+Z, Ctrl+Y | Undoes the last change, or does again the one undone; Ctrl+Shift+Z redoes too. A new change after an undo cannot be redone. |
@@ -923,6 +924,33 @@ the overlaps between use areas filled, both in the error colour. They are the ga
 While *Edit the vertices* or *Move* is pressed, *Save the shape* and *Cancel* stand in the bar above the map. *Save the shape*, or
 the tool once more, saves every object that changed as one step, and *Cancel* drops the change. Every shape drawn, moved, split,
 reshaped, joined or removed is a step undone at once.
+
+#### More tools
+
+The menu *More tools* in the bar under the map has the tools used less often. What cannot be used with what is chosen is grey.
+Every distance is metres on the ground, computed in the local SWEREF 99 zone as in *Measure*, and angles are degrees clockwise, as
+on a map with north up. Each change is a step undone at once.
+
+| Tool | Does |
+|---|---|
+| *Draw a rectangle* | Click a corner and then the opposite corner. The rectangle becomes a new object in what is chosen above the map. |
+| *Draw a circle* | Click the middle and then the circle's edge; the radius is shown as you drag. The circle is kept as an area of 64 corners with the radius on the ground. |
+| *Draw freehand* | Hold the button down and drag. The shape follows the pointer, and vertices closer than half a pixel to the shape are taken away. |
+| *Zone round the object* | An area the distance you write round the object chosen, a point, line or area, for example a safety distance round an installation. The zone becomes a new object in what is chosen above the map and is cut by the plan's rules as an area drawn is. |
+| *Rotate* | Turns the objects chosen the number of degrees you write, round the middle of them all. |
+| *Move a distance* | Moves the objects chosen as many metres east and north as you write; negative numbers move west and south. |
+| *Copy* | Adds a copy of each object chosen with its provision or content and links, moved as many metres east and north as you write. With 0 and 0 the copy lies on the original until you move it. |
+| *Simplify* | Takes vertices away from the area or line chosen as long as no vertex lies further from the new shape than the tolerance. Vertices the object shares with neighbours stay, so that no gaps open. It suits boundaries taken from the property map with many vertices. |
+| *Move the vertices in a rectangle* | Drag a rectangle over the object chosen. The vertices in the rectangle move as many metres east and north as you write, and the neighbours' vertices in the same place follow. |
+| *Split into parts* | Makes each part of an object of several parts an object of its own with the same attributes. |
+| *Join as one of several parts* | Makes two or more objects of one kind chosen one object of several parts, also when they do not border each other. |
+| *Reverse the line* | Turns the line chosen the other way. |
+| *Offset the line* | Moves the line chosen square to itself, positive to the left seen along the line and negative to the right. |
+| *Extend or shorten at the start* or *at the end* | A positive number extends the line along its outermost segment, a negative one shortens it along the line. |
+| *Split the line where you click* | The next click on the line chosen splits it in two; the second part becomes an object of its own with the same attributes. |
+| *Join two lines* | Makes two lines chosen that meet at an end one. |
+
+Vertices also snap to the midpoint of every edge while you draw and change shapes.
 
 ### Links
 

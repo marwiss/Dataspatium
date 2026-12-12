@@ -1519,6 +1519,18 @@ leave as it is does not change.
 *Add to Changes* puts the steps in the change set and closes the box; there you preview and approve them as other steps. If the write
 tools refuse one of the steps, none of them is put in, and the box says why.
 
+### Changing the marked
+
+When several elements are marked, in the list *Pointed out and chosen* in the inspector, **Change the marked** gives them a
+**Status** (new, existing, demolish or temporary) and a **Hazardous substance** with **What and where** at once, for example
+*Demolish* and *Asbestos* for all sealed windows in an inventory before demolition. Python reads IfcOpenShell's templates for one
+element of each class, and the steps are as in *Change*: the status in the class's common set (Pset_WallCommon and so on) and the
+substance as RiskType and NatureOfRisk in Pset_Risk, on the elements. There is one step per class and set with all the marked
+elements of the class. Elements whose class has no Status in its set, or no Pset_Risk with the substance (IFC4), get nothing, and
+the box says how many they are; the app never makes a set of its own for them. *Add to Changes* puts the steps in the change set,
+where you preview and approve them, and if a step is refused none is put in. The material inventory and the waste management plan
+read the status and the substances.
+
 ### Placing on the map
 
 *Place on the map* in the model's toolbar gives the model its place on the map, without the AI. The box in the inspector first
@@ -1786,6 +1798,34 @@ elements the section applies to, for example which doors are to be accessible, y
 A control point whose requirement from Boverket's statute book is one of the rules (the same regulation and section) takes the rule
 with it when the control plan is written into the model's IFC: the limit as an IfcObjective with an IfcMetric, see *The control plan
 in the model*.
+
+### Building class
+
+Below the rules the card shows each building's **building class** Br0–Br3 under the fire rules, BFS 2024:7 chapter 2 sections 5–8 as
+worded by BFS 2025:10. The class is counted from the storeys above and below ground and the building area:
+
+| Class | Buildings | Section |
+|---|---|---|
+| Br0 | More than twenty storeys above ground, or more than two below ground | 2 kap. 5 § |
+| Br1 | Three to twenty storeys above ground, except three storeys in a one- or two-dwelling house or a complementary building to one | 2 kap. 6 § |
+| Br2 | Two storeys above ground and a building area larger than 200 m², or three storeys in a one- or two-dwelling house or a complementary building to one | 2 kap. 7 § |
+| Br3 | At most one storey above ground, two storeys and at most 200 m² building area, or two storeys in a one- or two-dwelling house or a complementary building to one | 2 kap. 8 § |
+
+The storeys are read from `Pset_BuildingStoreyCommon.AboveGround`. Where the model does not say, a storey counts as above ground when
+its level is nought or higher, and the card says how many storeys were counted so. The building area is read from
+`Qto_BuildingBaseQuantities.FootPrintArea`, and whether the building is a one- or two-dwelling house or a complementary building is
+guessed from `Pset_BuildingCommon.OccupancyType`. You can change all of it in the card. Neither the regulation, Boverket's term bank
+nor its guidance defines a storey, so you say:
+
+- which storeys are below ground where the ground slopes;
+- whether people stay for long on the top storey; a storey where no one does, such as a fan room or a storage attic, is not counted;
+- how many entresols are not counted: at most half the storey below and at most 100 m², in Br3 at most 200 m² or 500 m² in storage
+  and industry.
+
+The class is shown with the section it rests on. With two storeys above ground and no building area the card says the area is
+needed. **Write in the model** writes the class in `Pset_BuildingCommon.FireProtectionClass` on the building, IFC's place for it, as
+a step that can be undone. The class supports the fire safety and the control plan; it is no decision. The AI's `check_rules` gives
+the same class per building, counted as if people stay on every storey and every entresol counts.
 
 ## Review the permit model
 
