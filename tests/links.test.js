@@ -38,10 +38,11 @@
       await waitFor(() => shell.store.get().mode === 'bearbeta' && shell.store.get().selectedId === meta.id, 5000, 'mode and dataset from the link');
       assert.equal(location.hash, '#/bearbeta/' + short, 'object kept in the address');
       location.hash = '#/soka/' + encodeURIComponent('Stockholm');
-      await waitFor(() => shell.store.get().mode === 'soka' && shell.store.get().lastSearch && shell.store.get().lastSearch.text === 'Stockholm', 8000, 'search from the link');
+      // The link searches every dataset in the workspace, one after another: in the whole suite that is all earlier files' datasets.
+      await waitFor(() => shell.store.get().mode === 'soka' && shell.store.get().lastSearch && shell.store.get().lastSearch.text === 'Stockholm', 30000, 'search from the link');
       assert.ok(shell.store.get().lastSearch.hits >= 1, 'the linked search found the row');
       location.hash = '#/hantera/' + meta.id;
-      // Hantera's tree is drawn first: with a whole suite's datasets in Firefox that has taken over three seconds.
+      // Hantera's tree is drawn first, with all those datasets.
       await waitFor(() => shell.store.get().mode === 'hantera', 8000, 'id works as object too');
       assert.equal(shell.store.get().selectedId, meta.id);
       return 'ok';
@@ -50,5 +51,5 @@
       history.replaceState(null, '', location.pathname + location.search);
       root.remove();
     }
-  }, 30000);
+  }, 60000);
 })();
