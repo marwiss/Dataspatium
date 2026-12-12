@@ -410,7 +410,7 @@
           // The other datasets shown over the plan (ui/viz/map-overlays), before the map fits them all; a feature chosen on one
           // lets go of the plan's areas chosen.
           if (options.overlays) {
-            await options.overlays.attach(hd, ds, { hostLayers: s.layers, fit, refresh: () => { renderInspector(); if (barEl) barEl.sync(); }, onSelect: () => { s.picked = []; s.selected = null; highlightPicked(); } });
+            await options.overlays.attach(hd, ds, { hostLayers: s.layers, fit, refresh: () => { renderInspector(); if (barEl) barEl.sync(); }, onSelect: (o) => { if ((o && o.add) || s.many) return; s.picked = []; s.selected = null; highlightPicked(); } });
             if (my !== seq) return;
             if (options.overlays.shown.length) fit();
           }
@@ -583,8 +583,8 @@
         else next = rows.slice();
         // A category hidden by the legend's eye is never chosen.
         if (s.hiddenCats.size) next = next.filter((r) => !categoryHidden(r));
-        // A choice on the plan lets go of the feature chosen on another dataset over it.
-        if (options.overlays) options.overlays.clear();
+        // A choice on the plan lets go of the feature chosen on another dataset over it, unless it is added to (Mät's distance to it).
+        if (options.overlays && !opts.toggle && !opts.add) options.overlays.clear();
         s.boundary = null;
         s.picked = next;
         s.selected = next[next.length - 1] || null;
@@ -875,7 +875,7 @@
         labels.checked = s.labels;
         labels.addEventListener('change', () => { s.labels = labels.checked; updateLabels(); });
         // Mät (PLAN 29 b): length, area, angle, a perpendicular distance and a point, clicked in the map.
-        if (handle) items.push(fold('measure', t('measure.title'), [measurer.block(), measurer.objects({ chosen: s.picked.filter((r) => !categoryHidden(r)), rows: s.rows, useOf: useOf, propOf: propOf, isBoundary: (r) => r.objekttyp === 'planomrade' })], { 'data-plan-measure-fold': '' }));
+        if (handle) items.push(fold('measure', t('measure.title'), [measurer.block(), measurer.objects({ chosen: s.picked.filter((r) => !categoryHidden(r)), rows: s.rows, useOf: useOf, propOf: propOf, isBoundary: (r) => r.objekttyp === 'planomrade', other: overlayChosen(), others: !!(options.overlays && options.overlays.shown.length) })], { 'data-plan-measure-fold': '' }));
         items.push(fold('layers', t('map.layers'), [labels, h('div', { class: 'dm-stack-sm dm-plan-layers' }, layerCtl ? layerCtl.list() : null)]));
         // The other datasets over the plan: the feature chosen on one first, else their layers and legend after the plan's.
         const over = options.overlays ? options.overlays.block() : null;
@@ -1163,6 +1163,18 @@
       function syncAi() { const b = slots && slots.center ? slots.center.querySelector('[data-plan-ai-toggle]') : null; if (b) b.setAttribute('pressed', ai ? 'true' : 'false'); }
       /** The other datasets shown on the map, as the AI's tools read them (ui/viz/map-overlays). */
       const overlaySources = () => (options.overlays && options.overlays.features ? options.overlays.shown.map((id) => options.overlays.features(id)).filter(Boolean) : []);
+      /**
+       * The feature chosen on another dataset over the plan, for Mät's distance to it: its dataset's name, and the position
+       * uncertainty in metres when one of its attributes gives it (a column like site-layers' ACCURACY), else its words.
+       */
+      function overlayChosen() {
+        const sel = options.overlays ? options.overlays.selected : null;
+        if (!sel || !sel.feature) return null;
+        const acc = (sel.items || []).find((x) => /l[äa]gesos[äa]kerhet|noggrannhet|n[øo]yaktighet|n[øo]jagtighed|tarkkuus|accuracy|uncertainty|precision/i.test(String(x.label)));
+        const raw = acc ? String(acc.value).replace(/[\s\u00a0\u202f]/g, '').replace(/[,\u2212]/g, (c) => (c === ',' ? '.' : '-')) : '';
+        const m = /^-?\d+(\.\d+)?/.exec(raw);
+        return { feature: sel.feature, name: sel.entry.name, loading: !sel.items, accuracy: m ? Number(m[0]) : null, accuracyText: acc && !m ? String(acc.value) : null };
+      }
       /** The feature of another dataset clicked on the map, with its ref for copying its shape. */
       function overlayFeature() {
         const sel = options.overlays ? options.overlays.selected : null;

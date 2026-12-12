@@ -372,6 +372,57 @@
     return 'ok';
   }, 60000);
 
+  test('map overlays: Mät gives the distance from a plan area to a boundary Shift-clicked over the plan, unknown within its position uncertainty (PLAN 29 d)', async (assert) => {
+    const f = await fixtures();
+    const line = (lon) => JSON.stringify({ type: 'LineString', coordinates: [[lon, 59.8], [lon, 59.9]] });
+    const bounds = await datasets.create({ name: 'Överlagring gränser', columns: [{ name: 'fastighet', type: 'text' }, { name: 'lagesosakerhet', type: 'number' }, { name: 'geometry', type: 'text' }],
+      rows: [['Nära 1:1', 2, line(17.76)], ['Osäker 1:2', 5000, line(17.8)], ['Okänd 1:3', null, line(17.84)]] });
+    created.push(bounds.id);
+    const measure = D.require('data/measure');
+    const tx = measure.texts(D.require('ui/i18n').formatNumber);
+    await withApp(async (shell, _root, net) => {
+      shell.store.set({ selectedId: f.opPlan.id });
+      const { made: tileUrls, factory } = tiles();
+      const overlays = overlaysMod.create(shell.ctx);
+      const where = target();
+      const view = D.require('ui/bearbeta/plan-view').create(shell.ctx, { onTable() {}, tileFactory: factory, overlays });
+      try {
+        await view.render(await record(f.opPlan.id), where);
+        await waitFor(() => view.handle && overlays.hostId === f.opPlan.id && !overlays.busy, 10000, 'the plan map with its overlays');
+        await overlays.toggle(bounds.id);
+        await waitFor(() => overlays.groups(bounds.id)[0] && !overlays.busy, 8000, 'the boundaries over the plan');
+        view.handle.adapter.fit();
+        await olh.clickAt(view, [17.67, 59.85]);
+        await waitFor(() => view.state.picked.length === 1, 4000, 'Parken chosen');
+        assert.ok(await waitFor(() => where.right.querySelector('[data-measure-other-hint]'), 4000, 'how to measure to a boundary'), 'the line on Shift-click');
+        // Shift-click on the first boundary: the plan's area stays chosen beside it.
+        await olh.clickAt(view, [17.76, 59.85], true);
+        const near = await waitFor(() => { const el = where.right.querySelector('[data-measure-objects="other"]'); return el && el.querySelector('[data-measure-objects-method]') && overlays.selected && overlays.selected.items ? el : null; }, 5000, 'the distance to the boundary');
+        assert.equal(view.state.picked.length, 1, 'the plan\'s area kept');
+        const hd = view.handle;
+        const fmt = new hd.ol.format.GeoJSON();
+        const geoOf = (feat) => fmt.writeGeometryObject(feat.getGeometry(), { featureProjection: hd.map.getView().getProjection(), dataProjection: 'EPSG:4326' });
+        const parken = geoOf(hd.featureByRow.get(view.state.picked[0])[0]);
+        const want = measure.nearest(parken, JSON.parse(line(17.76)), null);
+        assert.ok(want && near.textContent.includes(tx.length(want.distance, true)), `${tx.length(want.distance, true)} to the boundary: ` + near.textContent);
+        assert.ok(near.textContent.includes(t('measure.objects.accuracy.upTo', { m: '2' })) && near.getAttribute('data-measure-unknown') === 'false', 'up to 2 m, the distance known: ' + near.textContent);
+        // A boundary less sure than the distance: unknown.
+        await olh.clickAt(view, [17.8, 59.85], true);
+        const unsure = await waitFor(() => { const el = where.right.querySelector('[data-measure-objects="other"]'); return el && el.getAttribute('data-measure-unknown') === 'true' ? el : null; }, 5000, 'the distance unknown');
+        assert.ok(unsure.textContent.includes(t('measure.objects.unknown')), 'said to be unknown: ' + unsure.textContent);
+        // One without a value says the dataset gives none.
+        await olh.clickAt(view, [17.84, 59.85], true);
+        const none = await waitFor(() => { const el = where.right.querySelector('[data-measure-objects="other"]'); return el && el.textContent.includes(t('measure.objects.noAccuracy')) ? el : null; }, 5000, 'no uncertainty given');
+        assert.equal(none.getAttribute('data-measure-unknown'), 'false');
+        // A plain click on the plan lets go of the boundary, as before (and of Parken, chosen alone and tapped again).
+        await olh.clickAt(view, [17.67, 59.85]);
+        await waitFor(() => !overlays.selected && !where.right.querySelector('[data-measure-objects="other"]'), 4000, 'the boundary let go');
+        assert.deepEqual([net.asked, net.fetched, tileUrls], [[], [], []], 'nothing asked, fetched or tiled');
+      } finally { view.destroy(); where.host.remove(); }
+    });
+    return 'ok';
+  }, 60000);
+
   test('map overlays: cleanup', async (assert) => {
     for (const id of created) await datasets.remove(id).catch(() => {});
     assert.ok(true);

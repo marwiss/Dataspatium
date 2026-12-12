@@ -416,7 +416,7 @@
           const sym = syms.get(info.key);
           if (!sym) continue;
           const { layer, source } = layerList.layerFor(hd, sym, { count: (info.rows || []).length, label: labelOf(entry),
-            onClick: (row, f, _e, l) => { select(entry, row, f, l).catch((err) => D.log('overlays', err)); } });
+            onClick: (row, f, e, l) => { select(entry, row, f, l, e).catch((err) => D.log('overlays', err)); } });
           layer.setVisible(!st.hidden.has(info.key));
           map.addLayer(layer);
           const item = { key: info.key, group: layer, source, count: 0 };
@@ -581,13 +581,17 @@
         return r[0].columns.map((c, i) => ({ label: c, value: values[i] })).filter((x) => x.label !== entry.geometry).slice(0, 40).map((x) => ({ label: x.label, value: show(x.value) }));
       }
       function unpick() { if (picked) picked(); picked = null; }
-      /** A feature clicked: marked in the accent colour, its attributes under its dataset's name in the inspector. */
-      async function select(entry, row, feature, layer) {
+      /**
+       * A feature clicked: marked in the accent colour, its attributes under its dataset's name in the inspector. The host is told
+       * whether Shift, Ctrl or Cmd was held, to keep its own choice beside it (Mät's distance to a boundary, PLAN 29 d).
+       */
+      async function select(entry, row, feature, layer, e) {
         unpick();
         if (feature && mapAlive()) picked = olMod.emphasize(feature, layer, host.handle.map.getView().getResolution());
-        const chosen = { entry, row, items: null };
+        const chosen = { entry, row, feature: feature || null, items: null };
         st.selected = chosen;
-        if (host && host.opts.onSelect) host.opts.onSelect();
+        const oe = e && e.originalEvent;
+        if (host && host.opts.onSelect) host.opts.onSelect({ add: !!(oe && (oe.shiftKey || oe.ctrlKey || oe.metaKey)) });
         refresh();
         chosen.items = await attributesOf(entry, row).catch((err) => { D.log('overlays', err); return []; });
         if (st.selected === chosen) refresh();
@@ -663,7 +667,7 @@
        * Draw the datasets shown over a map that has just drawn its own layers: the ones remembered for its dataset the first time
        * (never asking, never fetching), the same again after a redraw. Resolves when they are drawn, before the map fits.
        * @param {any} handle viz/ol-map's handle @param {any} dataset the map's dataset
-       * @param {{hostLayers?: any[], listHost?: boolean, fit?: () => void, refresh?: () => void, onSelect?: () => void}} [opts]
+       * @param {{hostLayers?: any[], listHost?: boolean, fit?: () => void, refresh?: () => void, onSelect?: (o: {add: boolean}) => void}} [opts]
        *   `hostLayers` the layers the map drew with palette colours (the overlays' colours come after), `listHost` its own
        *   layers (handle.groups) in the list and legend too, `fit` and `refresh` its fit and inspector, `onSelect` told when an
        *   overlay's feature is chosen

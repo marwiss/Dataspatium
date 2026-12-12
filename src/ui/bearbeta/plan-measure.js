@@ -261,8 +261,12 @@
       /** A row's shape as GeoJSON in WGS 84, from its features on the map. @param {any} row */
       function geoJsonOf(row) {
         const hd = api.handle();
-        const fs = hd ? hd.featureByRow.get(row) || [] : [];
-        if (!fs.length) return null;
+        return featuresGeoJson(hd ? hd.featureByRow.get(row) || [] : []);
+      }
+      /** Features of the map as one GeoJSON geometry in WGS 84, or null. @param {any[]} fs */
+      function featuresGeoJson(fs) {
+        const hd = api.handle();
+        if (!hd || !fs.length) return null;
         const fmt = new hd.ol.format.GeoJSON();
         const opt = { featureProjection: hd.map.getView().getProjection(), dataProjection: 'EPSG:4326' };
         const gs = fs.map((f) => f.getGeometry()).filter(Boolean).map((g) => fmt.writeGeometryObject(g, opt));
@@ -312,13 +316,18 @@
        * What the objects chosen measure, under the tools: one object's area, perimeter or length; the shortest distance between two,
        * drawn in the map; the sum of the areas of more; with none chosen, the plan's areas per use on *Ytor per användning*, and
        * per property provision when the plan has them.
-       * @param {{chosen: any[], rows: any[], useOf: (r: any) => string|null, propOf?: (r: any) => string|null, isBoundary?: (r: any) => boolean}} o
+       * With one chosen and a feature chosen beside it on another dataset over the plan (`other`, Shift-click), the shortest
+       * distance to that, with its position uncertainty: a distance within it is unknown (PLAN 29 d, as Pröva mot detaljplanen).
+       * `others` says that datasets are shown over the plan, for the line on how to choose one.
+       * @param {{chosen: any[], rows: any[], useOf: (r: any) => string|null, propOf?: (r: any) => string|null, isBoundary?: (r: any) => boolean,
+       *   other?: {feature: any, name: string, loading?: boolean, accuracy: number|null, accuracyText: string|null}|null, others?: boolean}} o
        * @returns {HTMLElement|null}
        */
       function objects(o) {
         const hd = api.handle();
         if (!hd) { nearLine(null); return null; }
         const chosen = (o.chosen || []).filter((r) => (hd.featureByRow.get(r) || []).length);
+        if (chosen.length === 1 && o.other) return toOther(chosen[0], o.other);
         if (chosen.length === 2) {
           const r = measure.nearest(geoJsonOf(chosen[0]), geoJsonOf(chosen[1]), planCrs());
           if (!r) { nearLine(null); return h('p', { class: 'dm-help dm-small', 'data-measure-objects': 'far', text: t('measure.objects.far') }); }
@@ -329,7 +338,8 @@
         nearLine(null);
         if (chosen.length === 1) {
           const sh = shapeOf(chosen[0]);
-          return sh ? part('one', t('measure.objects.one'), shapeRows(sh), { kind: 'area', grid: sh.grid }) : null;
+          return sh ? h('div', { class: 'dm-stack-sm' }, part('one', t('measure.objects.one'), shapeRows(sh), { kind: 'area', grid: sh.grid }),
+            o.others ? h('p', { class: 'dm-help dm-small', 'data-measure-other-hint': '', text: t('measure.objects.toOther.hint') }) : null) : null;
         }
         if (chosen.length > 2) {
           const all = chosen.map(shapeOf).filter(Boolean);
@@ -357,6 +367,25 @@
         };
         fill();
         return wrap;
+      }
+      /**
+       * The shortest distance from a chosen object to a feature on another dataset, drawn in the map, with the feature's position
+       * uncertainty; within it the distance is unknown, never passed or failed. @param {any} row @param {any} other
+       */
+      function toOther(row, other) {
+        const r = measure.nearest(geoJsonOf(row), featuresGeoJson([other.feature]), planCrs());
+        if (!r) { nearLine(null); return h('p', { class: 'dm-help dm-small', 'data-measure-objects': 'far', text: t('measure.objects.far') }); }
+        nearLine(r.distance > 0 ? r.from : null, r.to, tx.length(r.distance, true));
+        const unknown = other.accuracy !== null && r.distance <= other.accuracy;
+        const items = [{ label: t('measure.distance'), value: tx.length(r.distance, true) },
+          r.distance > 0 ? null : { label: '', value: t('measure.objects.zero') },
+          other.accuracy !== null ? { label: t('measure.objects.accuracy'), value: t('measure.objects.accuracy.upTo', { m: i18n.formatNumber(other.accuracy) }) }
+            : other.accuracyText ? { label: t('measure.objects.accuracy'), value: other.accuracyText } : null];
+        const out = part('other', t('measure.objects.toOther', { name: other.name }), items, { kind: 'line', grid: r.grid });
+        out.setAttribute('data-measure-unknown', unknown ? 'true' : 'false');
+        const note = unknown ? t('measure.objects.unknown') : other.accuracy === null && !other.accuracyText && !other.loading ? t('measure.objects.noAccuracy') : '';
+        if (note) out.append(h('p', { class: unknown ? 'dm-warn dm-small' : 'dm-help dm-small', 'data-measure-accuracy-note': '', text: note }));
+        return out;
       }
       /** The rows of a list of groups, the largest 15 and the rest as one. @param {{use: string, area: number, n: number}[]} groups */
       function listOf(groups) {

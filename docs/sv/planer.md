@@ -795,6 +795,10 @@ Under lägena mäter *Mät* det du har valt i kartan, utan att du klickar några
 
 - **Ett objekt**: dess area, omkrets eller längd och antalet hörn, hål och delar.
 - **Två objekt**: det kortaste avståndet mellan dem, som en linje i kartan. Rör, korsar eller ligger de i varandra är avståndet 0.
+- **Ett objekt och ett i en datamängd över planen**: Skift-klicka (eller slå på *Markera flera* och tryck) på till exempel en
+  fastighetsgräns i ett lager som visas över planen, så visas det kortaste avståndet dit. Har datamängden en kolumn för
+  lägesosäkerhet (lägesosäkerhet, noggrannhet, accuracy) visas den, och ett avstånd inom den är okänt, som i *Pröva mot
+  detaljplanen*: en gräns i registerkartan är registrets linje, och bara en inmätt gräns avgör.
 - **Fler objekt**: summan av deras areor och längder.
 - **Inget valt**: *Ytor per användning* räknar arean per användning, en detaljplans per beteckning och en översiktsplans per
   kategori av mark- och vattenanvändning, och planområdets area. En detaljplans egenskapsytor räknas för sig per bestämmelse

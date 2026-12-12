@@ -41,7 +41,8 @@
       await waitFor(() => shell.store.get().mode === 'soka' && shell.store.get().lastSearch && shell.store.get().lastSearch.text === 'Stockholm', 8000, 'search from the link');
       assert.ok(shell.store.get().lastSearch.hits >= 1, 'the linked search found the row');
       location.hash = '#/hantera/' + meta.id;
-      await waitFor(() => shell.store.get().mode === 'hantera', 3000, 'id works as object too');
+      // Hantera's tree is drawn first: with a whole suite's datasets in Firefox that has taken over three seconds.
+      await waitFor(() => shell.store.get().mode === 'hantera', 8000, 'id works as object too');
       assert.equal(shell.store.get().selectedId, meta.id);
       return 'ok';
     } finally {

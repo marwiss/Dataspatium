@@ -817,6 +817,10 @@ Under the modes, *Measure* measures what you have chosen in the map, without cli
 - **One object**: its area, perimeter or length and the number of corners, holes and parts.
 - **Two objects**: the shortest distance between them, as a line in the map. When they touch, cross or lie inside each other
   the distance is 0.
+- **One object and one in a dataset over the plan**: Shift-click (or turn on *Mark several* and tap) for example a property
+  boundary in a layer shown over the plan, and the shortest distance to it is shown. When the dataset has a column of position
+  uncertainty (lägesosäkerhet, noggrannhet, accuracy) it is shown, and a distance within it is unknown, as in *Check against the
+  detailed plan*: a boundary in the register map is the register's line, and only a surveyed boundary decides.
 - **More objects**: the total of their areas and lengths.
 - **Nothing chosen**: *Areas per use* counts the area per use, a detailed plan's by designation and a comprehensive plan's by
   category of land and water use, and the area of the plan area. A detailed plan's property areas are counted on their own
