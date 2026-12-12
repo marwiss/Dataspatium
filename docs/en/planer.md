@@ -344,19 +344,22 @@ below). Choose a detailed plan in the workspace and press *Check*:
 - **The placement** is read from the model's georeference: IfcMapConversion (easting and northing, direction, scale and height in a
   SWEREF 99 system), or else IfcSite (latitude, longitude and elevation, with the model's north). A model without a georeference
   cannot be checked, and the card says so.
-- **The building area** is counted by SS 21054:2020 as far as the model allows. The building's parts are drawn from above on a grid
+- **The building area** is counted by SS 21054:2020 section 6 as far as the model allows. The building's parts are drawn from above on a grid
   (rooms, openings, the site and the terrain do not count), so that a courtyard or the inside corner of a building with wings is not
   counted.
-  - Overhanging parts, such as balconies and bay windows, count when their underside is at most 3 m above the ground.
-  - Eaves reaching at most 0.5 m out from the facade do not count; one reaching further counts in full, as does a roof standing on
-    its own (a carport, a canopy on posts). The roof is read from the file: IfcRoof with its parts, IfcSlab with ROOF and IfcCovering
-    with ROOFING.
+  - Overhanging parts, such as balconies and bay windows, and eaves count in full when their lowest point is under 3 m above the
+    ground and they reach more than 0.5 m out from the facade, or when the lowest point is at most 5 m above the ground and they
+    reach more than 1.5 m out. Higher than 5 m they do not count. A roof standing on its own (a carport, a canopy on posts) counts
+    as an eave. The roof is read from the file: IfcRoof with its parts, IfcSlab with ROOF and IfcCovering with ROOFING.
+  - Outdoor stairs and ramps with their railings (IfcStair, IfcRamp and IfcRailing where nothing else stands) do not count, nor do
+    parts whose highest point is lower than 0.6 m above the ground and that no roof covers, such as a low deck or a light well.
+  - Decks and terraces on posts and canopies over entrances do not count by the standard, but the model cannot tell them apart, so
+    they count as other parts. Judge them yourself.
   - Parts wholly under the ground do not count, and for prickmark only when the provision says it covers what is under the ground.
   - The ground is the terrain under the building's middle when you have read it in the plan's 3D view, otherwise the building's
     lowest point.
 
-  The limits 3 m and 0.5 m rest on the municipalities' summaries of the standard, not on its text, and the card says so. The card
-  also shows how much is not counted: eaves, parts more than 3 m above the ground and parts under the ground.
+  The card shows how much is not counted: eaves, overhanging parts, parts under the ground, low parts and outdoor stairs.
 - **The height** is the highest point of the building's parts. With the model's elevation (IfcMapConversion or IfcSite) it is also a
   height above sea level (RH 2000, as the plan's heights).
 - **Per storey and building part:** the card shows the building area each storey (IfcBuildingStorey) and each kind of building part

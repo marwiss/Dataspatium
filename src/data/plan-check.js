@@ -4,12 +4,15 @@
  * A building (an IFC model) checked against a detailed plan (F169 d, PLAN 19): pure logic over the model's points and the plan's
  * rows. The model is placed by its georeference: IfcMapConversion (eastings, northings, the X axis's direction, the scale and the
  * orthogonal height, data/photo-camera.northOf) in a SWEREF 99 grid, else IfcSite's reference latitude, longitude and elevation with
- * the model's true north. Its building area (byggnadsarea, F170 b) follows SS 21054:2020 as far as the model allows: the elements'
- * triangles are drawn from above on a grid (the union of their projections, so a courtyard or the inside corner of an L is not
- * counted), a part counts where its underside is at most CANTILEVER (3 m) over the ground, an eave reaching at most EAVE (0.5 m) out
- * from the body does not count, and a part wholly under the ground counts only for a prickmark provision that says so. The 3 m and
- * 0.5 m are the municipalities' summaries of the standard (underlag/byggnadsarea.md), not its text; the card says so. The same area
- * decides prickmark (MÖD 2018-03-26, P 6928-17: a balcony breaks it only when it is building area). The height is the top of the
+ * the model's true north. Its building area (byggnadsarea, F170 b) follows SS 21054:2020 section 6 as far as the model allows: the
+ * elements' triangles are drawn from above on a grid (the union of their projections, so a courtyard or the inside corner of an L is
+ * not counted); a part counts where its underside is at most CANTILEVER (3 m) over the ground; an overhanging part or eave counts
+ * when its lowest point is under CANTILEVER and it reaches more than EAVE (0.5 m) out from the body, or its lowest point is at most
+ * HIGH_TOP (5 m) and it reaches more than HIGH_REACH (1.5 m) out (6.4.2); outdoor stairs, ramps and their railings (IfcStair, IfcRamp,
+ * IfcRailing where nothing else stands), and parts whose top is lower than LOW_PART (0.6 m) over the ground and that no roof covers,
+ * such as a light well or a low deck, do not count (6.3.1); and a part wholly under the ground counts only for a prickmark provision
+ * that says so. Terraces on posts and canopies over an entrance are not told apart in IFC and count as other parts; the card says
+ * what was left out. The same area decides prickmark (MÖD 2018-03-26, P 6928-17: a balcony breaks it only when it is building area). The height is the top of the
  * highest element, absolute (RH 2000 as the plan's heights) when the model gives its elevation, else above its own lowest point.
  *
  * The building area is sampled on its grid (at most SAMPLES points) and each point looked up in the plan's areas, in SWEREF 99 TM:
@@ -49,8 +52,14 @@
     const SLACK = 0.05;
     /** Metres over the ground up to which an overhanging part's underside makes it building area (municipal summaries of SS 21054). */
     const CANTILEVER = 3;
-    /** Metres an eave may reach out from the building's body without being building area (municipal summaries of SS 21054). */
+    /** Metres an eave may reach out from the building's body without being building area (SS 21054:2020 6.4.2). */
     const EAVE = 0.5;
+    /** Metres over the ground up to which a part whose underside is over CANTILEVER still counts when it reaches more than HIGH_REACH out (6.4.2). */
+    const HIGH_TOP = 5; const HIGH_REACH = 1.5;
+    /** Metres over the ground under which a part's top leaves it out of the building area, unless a roof covers it (6.3.1). */
+    const LOW_PART = 0.6;
+    /** Outdoor stairs and ramps and their railings are no building area (6.3.1): such parts count only where other parts stand too. */
+    const OUTDOOR = /^Ifc(Stair|StairFlight|Ramp|RampFlight|Railing)$/;
     /** At most this many cells on the grid the building is drawn on from above, and the smallest cell in metres. */
     const CELLS = 1500000; const MIN_CELL = 0.05;
     /** A roof face steeper than this (degrees) is an edge or a wall, not a slope of the roof. */
@@ -183,7 +192,7 @@
       const pitch = pitches.length ? { max: pitches[pitches.length - 1], min: pitches[0] } : null;
       const z0 = place.z0 === null || place.z0 === undefined ? null : place.z0;
       const abs = (z) => (z0 === null ? null : r2(z0 + z));
-      const empty = { ring: [], ringLonLat: [], area: 0, samples: [], under: [], excluded: { eave: 0, high: 0, under: 0 }, cell: 0, base: zMin, top: zMax, height: 0, baseAbs: null, topAbs: null, roofTop: null, roofTopAbs: null, pitch: null, gross: null, ground: { from: 'model', height: null }, storeys: [], kinds: [], coverOf: () => ({ storeys: [], kinds: [] }) };
+      const empty = { ring: [], ringLonLat: [], area: 0, samples: [], under: [], excluded: { eave: 0, high: 0, under: 0, low: 0, stairs: 0 }, cell: 0, base: zMin, top: zMax, height: 0, baseAbs: null, topAbs: null, roofTop: null, roofTopAbs: null, pitch: null, gross: null, ground: { from: 'model', height: null }, storeys: [], kinds: [], coverOf: () => ({ storeys: [], kinds: [] }) };
       if (!(x1 >= x0) || !(y1 >= y0)) return empty;
       // The ground in the model's own heights.
       let gz = zMin; let ground = { from: 'model', height: null };
@@ -197,13 +206,14 @@
       const nx = Math.max(1, Math.ceil((x1 - x0) / s - 1e-9)); const ny = Math.max(1, Math.ceil((y1 - y0) / s - 1e-9));
       const n = nx * ny;
       const low = new Float32Array(n).fill(Infinity); const high = new Float32Array(n).fill(-Infinity); const roof = new Uint8Array(n);
+      const roofLow = new Float32Array(n).fill(Infinity); const stair = new Uint8Array(n);
       // One bit per cell for each storey and kind: the cells its parts cover from above.
       const bytes = Math.ceil(n / 8);
       const sBits = storeys.map(() => new Uint8Array(bytes)); const kBits = kinds.map(() => new Uint8Array(bytes));
       let done = 0;
       for (let pi = 0; pi < parts.length; pi++) {
         const p = parts[pi];
-        const v = p.tris; const isRoof = !!p.roof;
+        const v = p.tris; const isRoof = !!p.roof; const isStair = !isRoof && OUTDOOR.test(str(p.kind));
         const sb = sBits[partGroups[pi][0]]; const kb = kBits[partGroups[pi][1]];
         for (let t = 0; t + 8 < v.length; t += 9) {
           const ax = v[t]; const ay = v[t + 1]; const az = v[t + 2]; const bx = v[t + 3]; const by = v[t + 4]; const bz = v[t + 5]; const cx = v[t + 6]; const cy = v[t + 7]; const cz = v[t + 8];
@@ -219,20 +229,24 @@
               if (w0 < -1e-9 || w1 < -1e-9 || w2 < -1e-9) continue;
               const k = j * nx + i;
               sb[k >> 3] |= 1 << (k & 7); kb[k >> 3] |= 1 << (k & 7);
-              if (isRoof) { roof[k] = 1; continue; }
               const z = w0 * az + w1 * bz + w2 * cz;
+              if (isRoof) { roof[k] = 1; if (z < roofLow[k]) roofLow[k] = z; continue; }
+              if (isStair) { stair[k] = 1; continue; }
               if (z < low[k]) low[k] = z; if (z > high[k]) high[k] = z;
             }
           }
           if (turn && ++done % 20000 === 0) await turn();
         }
       }
-      // Each cell: 1 counted, 2 over CANTILEVER, 3 under the ground, 4 roof only (an eave or a roof of its own), 5 an eave left out.
+      // Each cell: 1 counted, 2 over CANTILEVER (counted below when it reaches far enough out), 3 under the ground, 4 roof only (an
+      // eave or a roof of its own), 5 an eave left out, 6 a low part (top under LOW_PART, no roof over it), 7 an outdoor stair or ramp.
       const cls = new Uint8Array(n);
       for (let k = 0; k < n; k++) {
-        if (low[k] !== Infinity) cls[k] = high[k] <= gz + SLACK ? 3 : low[k] - gz <= CANTILEVER + 1e-6 ? 1 : 2;
+        if (low[k] !== Infinity) cls[k] = high[k] <= gz + SLACK ? 3 : high[k] - gz < LOW_PART - 1e-6 && !roof[k] ? 6 : low[k] - gz <= CANTILEVER + 1e-6 ? 1 : 2;
         else if (roof[k]) cls[k] = 4;
+        else if (stair[k]) cls[k] = 7;
       }
+      const reaches = (c) => c === 4 || c === 2;
       // How far each roof-only cell is from the counted body (a chamfer distance through roof cells), and each group of them
       // counted when it reaches further out than EAVE, or stands apart (a carport's roof, a canopy on posts).
       const dist = new Float32Array(n).fill(Infinity);
@@ -241,28 +255,33 @@
       const diag = s;
       const relax = (k, kk, w) => { if (kk >= 0 && kk < n && dist[kk] + w < dist[k]) dist[k] = dist[kk] + w; };
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-        const k = j * nx + i; if (cls[k] !== 4) continue;
+        const k = j * nx + i; if (!reaches(cls[k])) continue;
         if (i > 0) relax(k, k - 1, s); if (j > 0) { relax(k, k - nx, s); if (i > 0) relax(k, k - nx - 1, diag); if (i < nx - 1) relax(k, k - nx + 1, diag); }
       }
       for (let j = ny - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--) {
-        const k = j * nx + i; if (cls[k] !== 4) continue;
+        const k = j * nx + i; if (!reaches(cls[k])) continue;
         if (i < nx - 1) relax(k, k + 1, s); if (j < ny - 1) { relax(k, k + nx, s); if (i < nx - 1) relax(k, k + nx + 1, diag); if (i > 0) relax(k, k + nx - 1, diag); }
       }
       if (turn) await turn();
+      // Each group of roof-only cells, and each group of parts over CANTILEVER, by its lowest point and how far it reaches (6.4.2).
       const seen = new Uint8Array(n);
       for (let k = 0; k < n; k++) {
-        if (cls[k] !== 4 || seen[k]) continue;
-        const group = [k]; seen[k] = 1; let far = 0;
+        const kind = cls[k];
+        if (!reaches(kind) || seen[k]) continue;
+        const group = [k]; seen[k] = 1; let far = 0; let lowest = Infinity;
         for (let q = 0; q < group.length; q++) {
           const c = group[q]; if (dist[c] > far) far = dist[c];
+          const z = kind === 4 ? roofLow[c] : low[c]; if (z < lowest) lowest = z;
           const i = c % nx;
-          for (const kk of [i > 0 ? c - 1 : -1, i < nx - 1 ? c + 1 : -1, c - nx, c + nx]) if (kk >= 0 && kk < n && cls[kk] === 4 && !seen[kk]) { seen[kk] = 1; group.push(kk); }
+          for (const kk of [i > 0 ? c - 1 : -1, i < nx - 1 ? c + 1 : -1, c - nx, c + nx]) if (kk >= 0 && kk < n && cls[kk] === kind && !seen[kk]) { seen[kk] = 1; group.push(kk); }
         }
-        const mark = far > EAVE + s / 2 ? 1 : 5;
+        const over = lowest - gz;
+        const keep = (over <= CANTILEVER + 1e-6 && far > EAVE + s / 2) || (over <= HIGH_TOP + 1e-6 && far > HIGH_REACH + s / 2);
+        const mark = keep ? 1 : kind === 4 ? 5 : 2;
         for (const c of group) cls[c] = mark;
       }
       // The counted cells: their area, samples in SWEREF 99 TM on a coarser grid, and the outline from each row's ends.
-      const counts = [0, 0, 0, 0, 0, 0];
+      const counts = [0, 0, 0, 0, 0, 0, 0, 0];
       for (let k = 0; k < n; k++) counts[cls[k]]++;
       const sampleCells = [];
       const sampleOf = (want, total) => {
@@ -304,7 +323,7 @@
       };
       return {
         ring, ringLonLat: ring.map((p) => geo.swerefToWgs84(p[0], p[1])), area: r2(counts[1] * cell), cell: s,
-        samples, under: sampleOf(3, counts[3]), storeys: storeyList, kinds: kindList, coverOf, excluded: { eave: r2(counts[5] * cell), high: r2(counts[2] * cell), under: r2(counts[3] * cell) },
+        samples, under: sampleOf(3, counts[3]), storeys: storeyList, kinds: kindList, coverOf, excluded: { eave: r2(counts[5] * cell), high: r2(counts[2] * cell), under: r2(counts[3] * cell), low: r2(counts[6] * cell), stairs: r2(counts[7] * cell) },
         base: zMin, top: zMax, height: r2(zMax - zMin), baseAbs: abs(zMin), topAbs: abs(zMax), ground,
         roofTop: roofMax > -Infinity ? r2(roofMax) : null, roofTopAbs: roofMax > -Infinity ? abs(roofMax) : null, pitch,
         gross: grossOf(storeyList, gz),
@@ -604,6 +623,6 @@
      */
     const isRegulation = (facts) => /omr[aå]desbest/i.test(`${str(facts && facts.typ)} ${str(facts && facts.namn)}`);
 
-    return { SAMPLES, CANTILEVER, EAVE, isRegulation, placementOf, hull, roofIdsOf, externalSpacesOf, buildingOf, areaOf, samplesIn, buildingAreaLimit, undergroundCounts, heightRuleOf, pitchRuleOf, grossRuleOf, grossOf, boundaryRuleOf, edgeDistance, check };
+    return { SAMPLES, CANTILEVER, EAVE, HIGH_TOP, HIGH_REACH, LOW_PART, isRegulation, placementOf, hull, roofIdsOf, externalSpacesOf, buildingOf, areaOf, samplesIn, buildingAreaLimit, undergroundCounts, heightRuleOf, pitchRuleOf, grossRuleOf, grossOf, boundaryRuleOf, edgeDistance, check };
   });
 })();

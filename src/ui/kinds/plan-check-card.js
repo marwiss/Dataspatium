@@ -292,7 +292,7 @@
         const r = st.result;
         const b = r ? r.building : null;
         const kv = /** @type {any} */ (h('dm-kv'));
-        const left = b ? ['eave', 'high', 'under'].filter((k) => b.excluded[k] >= 0.5).map((k) => t('plancheck.excluded.' + k, { value: num(b.excluded[k], 0) })) : [];
+        const left = b ? ['eave', 'high', 'under', 'low', 'stairs'].filter((k) => b.excluded[k] >= 0.5).map((k) => t('plancheck.excluded.' + k, { value: num(b.excluded[k], 0) })) : [];
         if (b) kv.items = [
           { label: t('plancheck.footprint'), value: `${num(b.area, 0)} m²` },
           ...(left.length ? [{ label: t('plancheck.excluded'), value: left.join(', ') }] : []),

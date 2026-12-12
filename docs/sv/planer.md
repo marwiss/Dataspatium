@@ -343,16 +343,20 @@ detaljplan i arbetsytan och tryck på *Pröva*:
 - **Placeringen** läses ur modellens georeferens: IfcMapConversion (östlig och nordlig koordinat, riktning, skala och höjd i ett
   SWEREF 99-system) eller annars IfcSite (latitud, longitud och höjd, med modellens norr). En modell utan georeferens kan inte prövas,
   och kortet säger det.
-- **Byggnadsarean** räknas enligt SS 21054:2020 så långt modellen medger. Byggnadsdelarna ritas uppifrån på ett rutnät (rum,
+- **Byggnadsarean** räknas enligt SS 21054:2020 avsnitt 6 så långt modellen medger. Byggnadsdelarna ritas uppifrån på ett rutnät (rum,
   öppningar, tomten och terrängen räknas inte), så att en gård eller det inre hörnet i en vinkelbyggnad inte räknas med.
-  - Utkragande delar, som balkonger och burspråk, räknas när deras undersida är högst 3 m över marken.
-  - Takutsprång som når högst 0,5 m ut från fasaden räknas inte; ett som når längre räknas i sin helhet, liksom ett tak som står för
-    sig (carport, skärmtak på stolpar). Taket läses ur filen: IfcRoof med sina delar, IfcSlab med ROOF och IfcCovering med ROOFING.
+  - Utkragande delar, som balkonger och burspråk, och takutsprång räknas i sin helhet när deras lägsta punkt är under 3 m över
+    marken och de når mer än 0,5 m ut från fasaden, eller när lägsta punkten är högst 5 m över marken och de når mer än 1,5 m ut.
+    Högre än 5 m räknas de inte. Ett tak som står för sig (carport, skärmtak på stolpar) räknas som ett takutsprång. Taket läses ur
+    filen: IfcRoof med sina delar, IfcSlab med ROOF och IfcCovering med ROOFING.
+  - Yttertrappor och ramper med sina räcken (IfcStair, IfcRamp och IfcRailing där inget annat står) räknas inte, och inte heller
+    delar vars högsta punkt är lägre än 0,6 m över marken och som inget tak täcker, som en låg trall eller ett ljusschakt.
+  - Altaner och terrasser på stolpar och skärmtak över entréer räknas inte enligt standarden, men de går inte att skilja ut i
+    modellen och räknas därför som andra delar. Bedöm dem själv.
   - Delar helt under mark räknas inte, och för prickmark bara när bestämmelsen säger att den gäller under mark.
   - Marken är terrängen under byggnadens mitt när du har läst in den i planens 3D-vy, annars byggnadens lägsta punkt.
 
-  Gränserna 3 m och 0,5 m bygger på kommunernas sammanfattningar av standarden, inte på standardens text, och kortet säger det.
-  Kortet visar också hur mycket som inte räknas: takutsprång, delar mer än 3 m över marken och delar under mark.
+  Kortet visar hur mycket som inte räknas: takutsprång, utkragande delar, delar under mark, låga delar och yttertrappor.
 - **Höjden** är byggnadsdelarnas högsta punkt. Med modellens höjd (IfcMapConversion eller IfcSite) blir den också en höjd över havet
   (RH 2000, som planens höjder).
 - **Per våning och byggnadsdel:** kortet visar byggnadsarean som varje våning (IfcBuildingStorey) och varje slag av byggnadsdel

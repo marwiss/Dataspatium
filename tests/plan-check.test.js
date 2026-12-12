@@ -219,7 +219,7 @@
     return 'ok';
   }, 30000);
 
-  test('plan check: the building area by SS 21054 as far as the model allows: an L\'s inside corner, balconies under and over 3 m, eaves, a courtyard, the roof from the file and parts under the ground', async (assert) => {
+  test('plan check: the building area by SS 21054 as far as the model allows: an L\'s inside corner, balconies and eaves under 3 m, between 3 and 5 m and over 5 m, outdoor stairs and low decks, a courtyard, the roof from the file and parts under the ground', async (assert) => {
     const pc = D.require('data/plan-check');
     const pg = D.require('data/plan-geometry');
     // Prickmark at x 30–60 (ROWS) and, for the L, in its inside corner (x 20–29, y 25–40).
@@ -233,22 +233,39 @@
     assert.ok(Math.abs(b.area - (190 + 160)) < 1 && b.area < hullArea - 50, 'the L\'s area, not its hull\'s: ' + b.area);
     let res = pc.check(b, rows);
     assert.equal(prick(res, 'pc'), 'none', 'the inside corner on prickmark passes');
-    // A balcony 2 m out over prickmark: its underside at 2.5 m makes it building area, at 4 m it is none (MÖD P 6928-17).
+    // A balcony 2 m out over prickmark: its underside at 2.5 m makes it building area, and at 4 m too, since it reaches more than
+    // 1.5 m out (SS 21054:2020 6.4.2); 1.2 m out at 4 m, or 2 m out at 5.5 m, it is none (MÖD P 6928-17).
     const house = { tris: boxTris(14, 10, 29.5, 18, 0, 9) };
-    const balcony = (z) => ({ tris: boxTris(29.5, 10, 31.5, 14, z, z + 0.2) });
+    const balcony = (z, x = 31.5) => ({ tris: boxTris(29.5, 10, x, 14, z, z + 0.2) });
     res = pc.check(await pc.buildingOf([house, balcony(2.5)], place(10)), rows);
     assert.equal(prick(res, 'p'), 'fail', 'a balcony 2.5 m over the ground fails');
-    b = await pc.buildingOf([house, balcony(4)], place(10));
+    res = pc.check(await pc.buildingOf([house, balcony(4)], place(10)), rows);
+    assert.equal(prick(res, 'p'), 'fail', 'a balcony 4 m over the ground reaching 2 m out fails');
+    b = await pc.buildingOf([house, balcony(4, 30.7)], place(10));
     res = pc.check(b, rows);
-    assert.ok(prick(res, 'p') === 'none' && Math.abs(b.excluded.high - 8) < 0.3 && Math.abs(b.area - 124) < 0.5, 'a balcony 4 m over it passes and is left out: ' + JSON.stringify(b.excluded));
-    // Eaves over prickmark: 0.4 m is no building area, 1 m is.
-    const body = { tris: boxTris(14, 10, 29.8, 18, 0, 6) };
-    const eave = (x) => ({ tris: boxTris(13.6, 9.6, x, 18.4, 6, 6.2), roof: true });
-    b = await pc.buildingOf([body, eave(30.2)], place(10));
+    assert.ok(prick(res, 'p') === 'none' && Math.abs(b.excluded.high - 4.8) < 0.3 && Math.abs(b.area - 124) < 0.5, 'a balcony 4 m over it reaching 1.2 m passes and is left out: ' + JSON.stringify(b.excluded));
+    b = await pc.buildingOf([house, balcony(5.5)], place(10));
+    res = pc.check(b, rows);
+    assert.ok(prick(res, 'p') === 'none' && Math.abs(b.excluded.high - 8) < 0.3, 'a balcony 5.5 m over it passes and is left out: ' + JSON.stringify(b.excluded));
+    // Eaves over prickmark: 0.4 m is no building area; 1 m is when the eave is under 3 m, not at 4 or 6 m; 2 m is at 4 m, not at 6 m.
+    const body = (top) => ({ tris: boxTris(14, 10, 29.8, 18, 0, top) });
+    const eave = (x, z) => ({ tris: boxTris(13.6, 9.6, x, 18.4, z, z + 0.2), roof: true });
+    b = await pc.buildingOf([body(6), eave(30.2, 6)], place(10));
     res = pc.check(b, rows);
     assert.ok(prick(res, 'p') === 'none' && b.excluded.eave > 5 && Math.abs(b.area - 15.8 * 8) < 0.5, 'an eave of 0.4 m passes: ' + JSON.stringify(b.excluded));
-    res = pc.check(await pc.buildingOf([body, eave(30.8)], place(10)), rows);
-    assert.equal(prick(res, 'p'), 'fail', 'an eave of 1 m fails');
+    const eaveAt = async (x, z) => prick(pc.check(await pc.buildingOf([body(z), eave(x, z)], place(10)), rows), 'p');
+    assert.deepEqual([await eaveAt(30.8, 2.6), await eaveAt(30.8, 4), await eaveAt(30.8, 6), await eaveAt(31.8, 4), await eaveAt(31.8, 6)],
+      ['fail', 'none', 'none', 'fail', 'none'], 'eaves of 1 m at 2.6, 4 and 6 m, and of 2 m at 4 and 6 m');
+    // An outdoor stair and a low deck over prickmark are no building area (6.3.1); a deck reaching 0.8 m over the ground is.
+    const home = { tris: boxTris(14, 10, 29, 18, 0, 6) };
+    b = await pc.buildingOf([home, { tris: boxTris(29, 12, 31, 14, 0, 1), kind: 'IfcStair' }], place(10));
+    res = pc.check(b, rows);
+    assert.ok(prick(res, 'p') === 'none' && Math.abs(b.excluded.stairs - 4) < 0.3, 'an outdoor stair is left out: ' + JSON.stringify(b.excluded));
+    b = await pc.buildingOf([home, { tris: boxTris(29, 10, 33, 18, 0.2, 0.4), kind: 'IfcSlab' }], place(10));
+    res = pc.check(b, rows);
+    assert.ok(prick(res, 'p') === 'none' && Math.abs(b.excluded.low - 32) < 0.5 && Math.abs(b.area - 120) < 0.5, 'a deck 0.4 m over the ground is left out: ' + JSON.stringify(b.excluded));
+    res = pc.check(await pc.buildingOf([home, { tris: boxTris(29, 10, 33, 18, 0.2, 0.8), kind: 'IfcSlab' }], place(10)), rows);
+    assert.equal(prick(res, 'p'), 'fail', 'a deck 0.8 m over the ground counts');
     // A courtyard is no building area: 20 × 20 with 8 × 8 open in the middle.
     const ring = [boxTris(0, 0, 20, 6, 0, 4), boxTris(0, 14, 20, 20, 0, 4), boxTris(0, 6, 6, 14, 0, 4), boxTris(14, 6, 20, 14, 0, 4)].map((tris) => ({ tris }));
     b = await pc.buildingOf(ring, place(10));
