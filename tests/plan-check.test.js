@@ -109,6 +109,50 @@
     return 'ok';
   });
 
+  test('plan check: byggnadshöjd from allmän plats\'s level within six metres, nockhöjd by the plan\'s dates, the uncertainty of a sloping ground and a compound building (PLAN 30 a)', async (assert) => {
+    const pc = D.require('data/plan-check');
+    const row = (id, formulering, more) => Object.assign({ objektid: id, objekttyp: 'egenskap', beteckning: '', formulering, katalogreferens: '', kategori: '', underkategori: '', anvandningsform: '', varde: '', vardetyp: '', enhet: '', underkant: null, overkant: null, farg: '', geometri: rect(0, 0, 60, 100) }, more || {});
+    const base = ROWS().filter((r) => ['dp', 'b', 'g'].includes(r.objektid));
+    // A long house 8 × 30 m, 7 m high, its floor at +15, its east long side 4 m from GATA; the ground rises 0.1 m per metre eastwards.
+    const slope = (e) => 10 + 0.1 * (e - E0);
+    const groundAt = (e) => slope(e);
+    const b = await pc.buildingOf(box(48, 10, 56, 40, 7), place(15), { groundAt });
+    assert.deepEqual([b.facades.length, b.compound, b.outline.length], [4, false, 5], 'four facades and the outline of a rectangle');
+    const one = (rows, plan) => pc.check(b, base.concat(rows), { groundAt, plan }).findings.find((f) => f.check === 'height');
+    const y = row('y', 'Högsta byggnadshöjd är 6,5 meter', { varde: '6,5', vardetyp: 'max', enhet: 'meter' });
+    let f = one([y], {});
+    const east = f.facades[f.facade];
+    assert.deepEqual([f.why, east.bearing, east.length], ['street', 90, 30], 'the long side facing GATA suggested');
+    assert.ok(Math.abs(f.reference.mean - 15.2) < 0.02 && Math.abs(f.reference.corners - 15.2) < 0.02, 'the mean level beside the building: ' + JSON.stringify(f.reference));
+    assert.ok(f.reference.from === 'street' && Math.abs(f.reference.street - 16) < 0.06 && Math.abs(f.reference.near - 4) < 0.05, 'allmän plats\'s level within six metres: ' + JSON.stringify(f.reference));
+    assert.ok(f.status === 'ok' && Math.abs(f.value - 6) < 0.06 && f.assume.includes('existing'), '22 − 16 = 6 m: ' + f.value);
+    // nockhöjd: from the mean level in a plan under BFS 2020:5 (6.8 m fails), from allmän plats's in an older one (6.0 passes).
+    const n = row('n', 'Högsta nockhöjd är 6,5 meter', { varde: '6,5', vardetyp: 'max', enhet: 'meter' });
+    f = one([n], { datumPaborjat: '2023-03-01' });
+    assert.deepEqual([f.status, f.reference.from, f.reference.applies, f.assume.includes('regime.pbf')], ['fail', 'mean', false, true], 'BFS 2020:5: ' + JSON.stringify(f));
+    assert.ok(Math.abs(f.value - 6.8) < 0.02, 'from the mean level');
+    f = one([n], { datumPaborjat: '2015-01-01' });
+    assert.deepEqual([f.status, f.reference.from, f.assume.includes('six.old')], ['ok', 'street', true], 'an older plan, an interpretation');
+    f = one([n], {});
+    assert.deepEqual([f.status, f.reference.from, f.assume.includes('six.unknown'), f.assume.includes('regime.unknown')], ['fail', 'mean', true, true], 'the dates unknown');
+    assert.deepEqual([pc.regimeOf({ datumLagakraft: '1985-06-01' }), pc.regimeOf({ datumPaborjat: '2012-01-01' }), pc.regimeOf({ datumLagakraft: '2024-01-01' })],
+      [{ regime: 'apbf', bfs2020: false }, { regime: 'pbf', bfs2020: false }, { regime: null, bfs2020: null }], 'the rules by the plan\'s dates');
+    // A ground curved across the house: the corners lie 0.23 m over the mean, so 0.13 m over a limit cannot be said, 0.6 m fails.
+    const curved = (e) => 10 + 0.1 * Math.pow(e - E0 - 52, 2);
+    const c = await pc.buildingOf(box(48, 10, 56, 40, 7), place(10), { groundAt: curved });
+    const nock = (limit) => pc.check(c, base.concat([row('n', 'Högsta nockhöjd är ' + limit + ' meter', { varde: String(limit), vardetyp: 'max', enhet: 'meter' })]), { groundAt: curved, plan: { datumPaborjat: '2023-03-01' } }).findings.find((x) => x.check === 'height');
+    f = nock(5.5);
+    assert.ok(f.status === 'unknown' && f.within > 0.2 && f.within < 0.26 && f.value > 5.55, 'within the uncertainty: ' + JSON.stringify([f.value, f.within, f.reference]));
+    assert.equal(nock(5).status, 'fail', 'beyond it');
+    // An L: compound, its outline with six corners, four facades.
+    const l = await pc.buildingOf([{ tris: boxTris(10, 10, 30, 18, 0, 6) }, { tris: boxTris(10, 18, 18, 40, 0, 6) }], place(15), { groundAt: () => 15 });
+    assert.deepEqual([l.compound, l.outline.length, l.facades.length], [true, 7, 4], 'an L');
+    // Said in words.
+    const i18n = D.require('ui/i18n');
+    assert.ok(['plancheck.measured.facade', 'plancheck.level.street', 'plancheck.facade.why.street', 'plancheck.assume.six.old', 'plancheck.within', 'plancheck.dir.nw'].every((k) => i18n.t(k) !== k), 'the words');
+    return 'ok';
+  });
+
   test('plan check: area regulations bind in what they regulate, with no kvartersmark: a use is for the board to weigh and outside them is no finding (P3)', async (assert) => {
     const pc = D.require('data/plan-check');
     const full = (o) => Object.assign({ objekttyp: '', beteckning: '', formulering: '', katalogreferens: '', kategori: '', underkategori: '', anvandningsform: '', varde: '', vardetyp: '', enhet: '', underkant: null, overkant: null, farg: '' }, o);
@@ -130,7 +174,7 @@
     return 'ok';
   });
 
-  test('plan check: nockhöjd to the roof, totalhöjd to the top, byggnadshöjd only as an upper bound, least and exact heights, the roof pitch and the gross area (P3)', async (assert) => {
+  test('plan check: nockhöjd to the roof, totalhöjd to the top, byggnadshöjd against the facade, least and exact heights, the roof pitch and the gross area (P3)', async (assert) => {
     const pc = D.require('data/plan-check');
     const row = (id, formulering, more) => Object.assign({ objektid: id, objekttyp: 'egenskap', beteckning: '', formulering, katalogreferens: '', kategori: '', underkategori: '', anvandningsform: '', varde: '', vardetyp: '', enhet: '', underkant: null, overkant: null, farg: '', geometri: rect(0, 0, 60, 100) }, more || {});
     const base = ROWS().filter((r) => r.objektid === 'dp' || r.objektid === 'b');
@@ -154,15 +198,18 @@
     assert.deepEqual([f.status, f.measure, f.bound, f.measured, f.value], ['ok', 'nock', 'max', 'roof', 7.81], 'nockhöjd to the roof: ' + JSON.stringify(f));
     f = one([row('t', 'Högsta totalhöjd är 9 meter', { varde: '9', vardetyp: 'max', enhet: 'meter' })], 'height');
     assert.deepEqual([f.status, f.measure, f.measured, f.value], ['fail', 'total', 'top', 9.5], 'totalhöjd to the top');
-    // byggnadshöjd is at most the top: over its highest limit unknown, under it ok, under a least one a failure.
+    // byggnadshöjd against a long side: the 30° roof lies under the 45° plane from the wall's top at 5.5 m, the chimney is left out,
+    // and the gables reach the ridge.
     f = one([row('y', 'Högsta byggnadshöjd är 5 meter', { varde: '5', vardetyp: 'max', enhet: 'meter' })], 'height');
-    assert.deepEqual([f.status, f.measure], ['unknown', 'byggnad'], 'byggnadshöjd over 5 m is not decided');
+    assert.deepEqual([f.status, f.measure, f.measured, f.value, f.facades.length, f.facades[f.facade].length, f.why, f.reference.from], ['fail', 'byggnad', 'facade', 5.5, 4, 12, 'high', 'model'], 'byggnadshöjd 5.5 m against a long side: ' + JSON.stringify(f.facades));
+    assert.ok(f.facades.filter((x) => x.length === 8).every((x) => x.value > 7.7 && x.value <= 7.82), 'the gables to the ridge');
+    assert.ok(['regime.unknown', 'fittings', 'own'].every((a) => f.assume.includes(a)) && !f.assume.includes('existing'), 'the assumptions: ' + f.assume);
     f = one([row('y', 'Högsta byggnadshöjd är 10 meter', { varde: '10', vardetyp: 'max', enhet: 'meter' })], 'height');
     assert.equal(f.status, 'ok', 'the top under 10 m');
     f = one([row('y', 'Lägsta byggnadshöjd är 10 meter', { varde: '10', vardetyp: 'min', enhet: 'meter' })], 'height');
     assert.deepEqual([f.status, f.bound], ['fail', 'min'], 'the top under a least byggnadshöjd');
     f = one([row('y', 'Lägsta byggnadshöjd är 4 meter', { varde: '4', vardetyp: 'min', enhet: 'meter' })], 'height');
-    assert.equal(f.status, 'unknown', 'never told as met');
+    assert.equal(f.status, 'ok', 'over the least');
     // A least ridge and an exact total height.
     f = one([row('m', 'Lägsta nockhöjd är 9 meter', { varde: '9', vardetyp: 'min', enhet: 'meter' })], 'height');
     assert.deepEqual([f.status, f.bound, f.limit, f.storeys], ['fail', 'min', 9, []], 'the ridge under the least');

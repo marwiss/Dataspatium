@@ -373,15 +373,25 @@ The checks, each *Passes*, *Fails* or *Unknown*, with the provision's text, the 
 - **Prickmark:** the land may not have buildings. What decides is the building area, so a balcony more than 3 m above the ground
   does not break the provision (the Land and Environment Court of Appeal, P 6928-17).
 - **Height:** the building's height above the ground against the area's ridge height, total height or building height, as the
-  highest, the least or the exact height. If you have read the terrain in the plan's 3D view the height is counted from the ground
-  there, otherwise from the building's lowest point, and the card says it is an assumption. The app never fetches the terrain for the
-  check. The heights are measured differently:
+  highest, the least or the exact height. If you have read the terrain in the plan's 3D view the height is counted from *the ground's
+  mean level beside the building*: the mean of the ground along the building's outline, each point weighted by the length it stands
+  for, with the corners' mean beside it for comparison (PBF 1 kap. 3 §). Otherwise it is counted from the building's lowest point,
+  and the card says it is an assumption. The app never fetches the terrain for the check. If the building stands less than six
+  metres from a public place, the building height is counted from the public place's mean level opposite the building instead (the
+  six-metre rule); for the ridge and total heights that holds only in plans older than BFS 2020:5, which the card reads from the
+  plan's start date and calls an interpretation. The heights are measured differently:
   - the *ridge height* (nockhöjd) to the roof's highest part (IfcRoof, IfcSlab of the kind ROOF and IfcCovering of the kind
     ROOFING), so that a chimney does not count; without a roof the building's highest point stands for the ridge, and the card says so;
   - the *total height* (totalhöjd) to the building's highest point;
-  - the *building height* (byggnadshöjd, PBF 1:3) is measured against the facade and the roof and is not computed here. The
-    building's highest point is its upper bound, so a highest building height *Passes* when the whole building fits under it and is
-    otherwise *Unknown*, and a least building height *Fails* when the building does not reach it and is otherwise *Unknown*.
+  - the *building height* (byggnadshöjd, PBF 1:3) where the facade's plane meets a plane sloping 45° inwards that touches the roof.
+    The card measures it against each of the building's four facades: the facade's plane lies where most of the wall stands, so
+    that small projections and recesses do not move it, and eaves, balconies and chimneys do not count. It suggests a long side
+    facing a public place, otherwise the higher long side, and shows the height against each facade. Which facade the height is
+    measured against is for a person to judge, by which one has the greatest public impact.
+  A height over its limit by less than the difference between the mean level and the corners' level is *Unknown*, with the
+  uncertainty given. Under each height stand its assumptions: the rules by the plan's start date, that the ground is the existing
+  and not the finished one, whether the building is compound and counted undivided, which parts of the roof count, and that the
+  plan's own measuring rules come first.
 - **Height above the zero level:** the same heights against a height such as *+20,0*; *Unknown* when the model does not give its
   height above sea level.
 - **Roof pitch:** the roof's steepest part against *Största takvinkel* and its flattest against *Minsta takvinkel*, in degrees. The

@@ -69,11 +69,11 @@
         const neighbours = await siteFacts.neighboursOf(building.place, building.ring, list).catch((err) => { D.log('plan-check', err); return null; });
         return { building, findings: [], samples: 0, ground: { from: 'model', height: null }, conditions, neighbours, planless: true };
       }
-      const { rows, entryOf, regulation } = await planMeter.planOf(planId);
+      const { rows, entryOf, regulation, facts } = await planMeter.planOf(planId);
       const parcels = rows.some((r) => planCheck.boundaryRuleOf(r)) ? await planMeter.parcelsOf(building.place, list) : null;
       // Area regulations bind where no detailed plan does: the board tries the location too, so the buildings around are told (P3).
       const neighbours = regulation ? await siteFacts.neighboursOf(building.place, building.ring, list).catch((err) => { D.log('plan-check', err); return null; }) : null;
-      return Object.assign({ building, conditions, regulation: !!regulation, neighbours }, planCheck.check(building, rows, { entryOf, groundAt, parcels, regulation }));
+      return Object.assign({ building, conditions, regulation: !!regulation, neighbours }, planCheck.check(building, rows, { entryOf, groundAt, parcels, regulation, plan: facts }));
     }
     /**
      * The site's conditions as a list: per layer its theme, whether the building lies in one of its areas or how near the nearest
@@ -152,13 +152,34 @@
         const v = { value: num(f.value), limit: num(f.limit) };
         // How the height was measured: the ridge to the roof's top, or the building's top standing for it, and what the top means
         // for a total height, a byggnadshöjd and a height of no named kind.
-        const measured = () => t('plancheck.measured.' + (f.measure === 'nock' ? (f.measured === 'roof' ? 'roof' : 'top') : f.measure || 'other'));
+        const measured = () => t('plancheck.measured.' + (f.measure === 'nock' ? (f.measured === 'roof' ? 'roof' : 'top') : f.measured === 'facade' ? 'facade' : f.measure || 'other'));
+        const dir = (b) => t('plancheck.dir.' + ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'][Math.round((((b % 360) + 360) % 360) / 45) % 8]);
+        // The level a height is measured from (PLAN 30 a): the ground's mean level beside the building, allmän plats's level within
+        // six metres of it, or the model's lowest point.
+        const reference = () => {
+          const r = f.reference;
+          if (!r) return t(f.ground === 'terrain' ? 'plancheck.ground.terrain' : 'plancheck.ground.model');
+          if (r.from === 'model') return t('plancheck.ground.model');
+          if (r.from === 'street') return t('plancheck.level.street', { near: num(r.near), street: num(r.street), mean: num(r.mean) });
+          const said = [t('plancheck.level.mean', { mean: num(r.mean), corners: r.corners === null ? '–' : num(r.corners) })];
+          if (r.sixMetre && r.applies) said.push(t('plancheck.level.street.none', { near: num(r.near) }));
+          else if (r.sixMetre && r.bfs2020 === true) said.push(t('plancheck.level.street.not', { near: num(r.near) }));
+          return said.join(' ');
+        };
+        // The facade a byggnadshöjd is measured against, why it is suggested, and the height against each facade.
+        const facade = () => {
+          const fa = f.facades && f.facade >= 0 ? f.facades[f.facade] : null;
+          if (!fa) return '';
+          return [t('plancheck.facade.at', { dir: dir(fa.bearing), length: num(fa.length) }), f.why ? t('plancheck.facade.why.' + f.why) : '',
+            t('plancheck.facades', { list: f.facades.map((x) => `${dir(x.bearing)} ${num(x.value)} m`).join(', ') }), t('plancheck.facade.judge')].filter(Boolean).join(' ');
+        };
         const words = {
           outside: () => t('plancheck.outside', { share: num(f.share * 100, 0) }),
           use: () => t(f.regulation ? 'plancheck.use.regulation' : f.form === 'kvarter' ? 'plancheck.use.ok' : 'plancheck.use.' + f.form, { share: num(f.share * 100, 0) }),
           prick: () => t('plancheck.prick', { share: num(f.share * 100, 0) }) + (f.under ? ' ' + t('plancheck.prick.under', { value: num(f.under, 0) }) : ''),
           height: () => [t(f.bound === 'min' ? 'plancheck.height.min' : f.bound === 'exact' ? 'plancheck.height.exact' : 'plancheck.height.value', v),
-            t(f.ground === 'terrain' ? 'plancheck.ground.terrain' : 'plancheck.ground.model'), measured()].join(' '),
+            f.within ? t('plancheck.within', { over: num(Math.abs(f.value - f.limit)), within: num(f.within) }) : '',
+            measured(), facade(), reference()].filter(Boolean).join(' '),
           absolute: () => f.value === null ? t('plancheck.absolute.unknown', v)
             : t(f.bound === 'min' ? 'plancheck.absolute.min' : f.bound === 'exact' ? 'plancheck.absolute.exact' : 'plancheck.absolute.value', v) + ' ' + measured(),
           area: () => t(f.percent === null ? 'plancheck.area.value' : 'plancheck.area.percent', { value: num(f.value, 0), limit: num(f.limit, 0), percent: num(f.percent) }),
@@ -181,15 +202,18 @@
           f.by.kinds.length ? t('plancheck.by.kinds', { list: f.by.kinds.slice(0, 8).map((s) => `${s.name || t('plancheck.kind.none')} ${num(s.m2, 0)} m²`).join(', ') }) : '',
         ].filter(Boolean) : [];
         if (f.storeys && f.storeys.length) parts.push(t('plancheck.by.over', { list: f.storeys.map((s) => `${storeyName(s.name)} ${num(s.value)} m`).join(', ') }));
-        return { title, said: words[f.check] ? words[f.check]() : '', parts };
+        // What the height rests on (utredning rule 24), for a person to weigh.
+        const assumed = f.assume && f.assume.length ? t('plancheck.assume.list', { list: f.assume.map((a) => t('plancheck.assume.' + a)).join(' ') }) : '';
+        return { title, said: words[f.check] ? words[f.check]() : '', parts, assumed };
       }
       function finding(f) {
-        const { title, said, parts } = wordsOf(f);
+        const { title, said, parts, assumed } = wordsOf(f);
         return h('li', { class: 'dm-stack-xs', 'data-plancheck-finding': f.check, 'data-plancheck-status': f.status },
           h('div', { class: 'dm-row-wrap' }, h('dm-badge', { kind: KIND[f.status] || null, text: t('plancheck.status.' + f.status) }), h('strong', { text: title })),
           f.text ? h('p', { class: 'dm-small', text: f.text }) : null,
           h('p', { class: 'dm-help dm-small', text: said }),
           parts.length ? h('p', { class: 'dm-help dm-small', 'data-plancheck-by': '', text: parts.join(' ') }) : null,
+          assumed ? h('p', { class: 'dm-help dm-xs', 'data-plancheck-assume': '', text: assumed }) : null,
           f.rows && f.rows.length ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('plancheck.show'), icon: 'map', size: 'sm', title: t('plancheck.show.hint'), 'data-plancheck-show': String(f.rows[0].objektid || ''), onClick: () => showInPlan(f.rows[0]) })) : null);
       }
       /**
@@ -209,7 +233,7 @@
           const header = bcfXml.headerOf(meta);
           const items = todo.map((f) => {
             const w = wordsOf(f);
-            const description = [f.text || '', w.said, w.parts.join(' '), t('plancheck.issue.source', { plan: planName, status: t('plancheck.status.' + f.status) })].filter(Boolean).join('\n\n');
+            const description = [f.text || '', w.said, w.parts.join(' '), w.assumed, t('plancheck.issue.source', { plan: planName, status: t('plancheck.status.' + f.status) })].filter(Boolean).join('\n\n');
             return { topic: { guid: bcfXml.newGuid(), title: `${w.title}: ${t('plancheck.status.' + f.status)}`.slice(0, 255), description, topic_type: bcfXml.DEFAULT_TYPE, topic_status: bcfXml.DEFAULT_STATUS, labels: [t('plancheck.issue.label')], creation_date: now, creation_author: author }, comments: [], header, viewpoints: [] };
           });
           const blob = await bcfXml.write(items, { author, projectName: String((meta && meta.name) || ds.name || '') });

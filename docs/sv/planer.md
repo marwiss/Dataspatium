@@ -370,14 +370,23 @@ Prövningarna, var och en *Går igenom*, *Går inte igenom* eller *Okänt*, med 
 - **Prickmark:** marken får inte förses med byggnad. Det som avgör är byggnadsarean, så en balkong mer än 3 m över marken bryter
   inte mot bestämmelsen (Mark- och miljööverdomstolen, P 6928-17).
 - **Höjd:** byggnadens höjd över marken mot områdets nockhöjd, totalhöjd eller byggnadshöjd, som högsta, lägsta eller exakt höjd.
-  Har du läst in terrängen i planens 3D-vy räknas höjden från marken där, annars från byggnadens lägsta punkt, och kortet säger att
-  det är ett antagande. Appen hämtar aldrig terrängen för prövningen. Höjderna mäts olika:
+  Har du läst in terrängen i planens 3D-vy räknas höjden från *markens medelnivå invid byggnaden*: medlet av marken längs
+  byggnadens kontur, där varje punkt vägs med den längd den står för, med hörnens medel bredvid som jämförelse (PBF 1 kap. 3 §).
+  Annars räknas den från byggnadens lägsta punkt, och kortet säger att det är ett antagande. Appen hämtar aldrig terrängen för
+  prövningen. Står byggnaden närmare än sex meter från allmän plats räknas byggnadshöjden i stället från den allmänna platsens
+  medelnivå mitt för byggnaden (sexmetersregeln); för nockhöjd och totalhöjd gäller det bara i planer som är äldre än BFS 2020:5,
+  vilket kortet läser ur planens startdatum och säger är en tolkning. Höjderna mäts olika:
   - *nockhöjd* till takets högsta del (IfcRoof, IfcSlab av slaget ROOF och IfcCovering av slaget ROOFING), så att en skorsten
     inte räknas; har modellen inget tak står byggnadens högsta punkt för nocken, och kortet säger det;
   - *totalhöjd* till byggnadens högsta punkt;
-  - *byggnadshöjd* (PBF 1 kap. 3 §) mäts mot fasaden och taket och räknas inte här. Byggnadens högsta punkt är dess övre gräns, så
-    en högsta byggnadshöjd blir *Går igenom* när hela byggnaden ryms under den och annars *Okänt*, och en lägsta byggnadshöjd
-    *Går inte igenom* när byggnaden inte når den och annars *Okänt*.
+  - *byggnadshöjd* (PBF 1 kap. 3 §) där fasadplanet skär ett plan som lutar 45° inåt och tangerar taket. Kortet räknar den mot
+    var och en av byggnadens fyra fasader: fasadplanet ligger där det mesta av väggen står, så att små utsprång och indrag inte
+    flyttar det, och taksprång, balkonger och skorstenar räknas inte. Det föreslår en långsida mot allmän plats, annars den högsta
+    långsidan, och visar höjden mot varje fasad. Vilken fasad som är beräkningsgrundande avgör en människa efter vilken som har
+    störst allmän påverkan.
+  Är höjden över gränsen med mindre än skillnaden mellan medelnivån och hörnens nivå blir den *Okänt*, med osäkerheten utskriven.
+  Under varje höjd står antagandena: regelverket efter planens startdatum, att marken är den befintliga och inte den färdiga,
+  om byggnaden är sammansatt och räknas odelad, vilka takdelar som räknas och att planens egna mätregler går före.
 - **Höjd över nollplanet:** samma höjder mot en höjd som *+20,0*; *Okänt* när modellen inte anger sin höjd över havet.
 - **Takvinkel:** takets brantaste del mot *Största takvinkel* och dess flackaste mot *Minsta takvinkel*, i grader. Takets ytor
   räknas med minst en kvarts kvadratmeter per halv grad, och ytor brantare än 80° räknas som kanter. *Okänt* när modellen inget tak har.
