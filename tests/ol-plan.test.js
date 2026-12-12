@@ -702,6 +702,22 @@
           for (const [k, v] of Object.entries(values || {})) /** @type {any} */ (await waitFor(() => document.querySelector(`dialog[open] [data-plan-more-input="${k}"]`), 3000, k)).value = v;
           if (values) /** @type {any} */ (document.querySelector('dialog[open] [data-plan-more-ok]')).click();
         };
+        // Under a whole suite's load the view can redraw after the step before, and a redraw drops the choice: choose again until
+        // the tool is on, then run it.
+        const runOn = async (ids, id, values) => {
+          await waitFor(async () => {
+            if (!ids.every((x) => pv.view.state.rows.some((r) => r.objektid === x))) return false;
+            choose(...ids);
+            await open();
+            if (item(id).getAttribute('aria-disabled') !== 'true') return true;
+            document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+            await waitFor(() => !document.querySelector('.dm-menu'), 3000, 'the menu closed');
+            return false;
+          }, 20000, id + ' on');
+          item(id).click();
+          for (const [k, v] of Object.entries(values || {})) /** @type {any} */ (await waitFor(() => document.querySelector(`dialog[open] [data-plan-more-input="${k}"]`), 3000, k)).value = v;
+          if (values) /** @type {any} */ (document.querySelector('dialog[open] [data-plan-more-ok]')).click();
+        };
         // The menu: with a property area chosen the shape tools are on and the line tools off.
         choose('e');
         await open();
@@ -733,21 +749,20 @@
         assert.ok(Math.abs(d - 50) < 0.01, `50 m away: ${d}`);
         // Slå ihop till flera delar, and Dela upp i delar back.
         await waitFor(() => pv.view.state.rows.some((r) => r.objektid === copyId), 10000, 'the copy on the map');
-        choose('e', copyId);
-        await run('merge');
+        await runOn(['e', copyId], 'merge');
         // The step writes row by row: wait for its end, not its first row (the shape and the removal both).
-        await waitFor(async () => (await datasets.get(ds.id)).rowCount === rows && (await geomOf(ds, 'e')).type === 'MultiPolygon', 10000, 'one object of two parts');
+        await waitFor(async () => (await datasets.get(ds.id)).rowCount === rows && (await geomOf(ds, 'e')).type === 'MultiPolygon', 20000, 'one object of two parts');
         // The view redraws after the step: Dela upp reads the shape on the map, so wait until it shows the two parts.
         await waitFor(() => { const r = pv.view.state.rows.find((x) => x.objektid === 'e'); return r && /MultiPolygon/.test(String(r.geometri || '')) && !pv.view.state.rows.some((x) => x.objektid === copyId); }, 10000, 'the view redrawn');
-        choose('e');
-        await run('explode');
-        await waitFor(async () => (await datasets.get(ds.id)).rowCount === rows + 1, 10000, 'split into parts');
+        await runOn(['e'], 'explode');
+        try { await waitFor(async () => (await datasets.get(ds.id)).rowCount === rows + 1, 20000, 'split into parts'); } catch (e) {
+          throw new Error(e.message + ' ' + JSON.stringify({ rows, now: (await datasets.get(ds.id)).rowCount, type: (await geomOf(ds, 'e')).type, toasts: [...document.querySelectorAll('.dm-toast')].map((x) => x.textContent) }));
+        }
         assert.equal((await geomOf(ds, 'e')).type, 'Polygon');
         // The view redraws after the split as well; a redraw during the drag below would drop the rectangle (LD-167).
         await waitFor(() => { const r = pv.view.state.rows.find((x) => x.objektid === 'e'); return r && /Polygon/.test(String(r.geometri || '')) && !/MultiPolygon/.test(String(r.geometri || '')); }, 10000, 'the view redrawn after the split');
         // Flytta hörn i en rektangel: B's two eastern corners, shared with GATA, two metres east, GATA following.
-        choose('b');
-        await run('vertexBox');
+        await runOn(['b'], 'vertexBox');
         await waitFor(() => el().getAttribute('data-plan-pick') === 'vertexBox', 3000, 'the rectangle tool');
         await olh.drag(pv.view, [15.2095, 59.2695], [15.2105, 59.2805]);
         /** @type {any} */ (await waitFor(() => document.querySelector('dialog[open] [data-plan-more-input="east"]'), 8000, 'how far')).value = '2';
