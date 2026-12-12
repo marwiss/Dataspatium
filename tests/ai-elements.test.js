@@ -837,6 +837,38 @@
     sameQto(assert, f.P1.qto.Qto_ColumnBaseQuantities, profileQto(3, ...iFace(HEA200), 1000), 'the column\'s base quantities from the type\'s profile');
     sameQto(assert, f.B1.qto.Qto_BeamBaseQuantities, profileQto(6, 0.09 * 0.225, 2 * (0.09 + 0.225), 1000), 'the beam\'s');
   });
+
+  test('ai elements: Python classifies a profile by its name, Ändra reads the profiles of an element\'s type and swept body with their classes, and the class comes off again (core 1.22.0)', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
+    const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Profilklassprov');
+    created.push(meta.id);
+    const cs = writeTools.create(meta.id);
+    const steps = [STEPS[0],
+      ['define_type', { kind: 'beam', name: 'L40', layers: null, predefined_type: null, material: null, material_category: null, profile: TYPE_GLULAM }],
+      ['create_element', element({ ifc_class: 'IfcBeam', name: 'B1', type: 'new-1', at: [0, 4], z: 2.5, rotation: 90, shape: typeShape(6, 'x') })],
+      ['create_element', element({ name: 'P2', at: [3, 1], shape: HEA200 })],
+      ['set_classification', { profiles: ['L40 90x225'], system: 'Exempel_P', code: 'P1', name: 'Limträbalk' }]];
+    for (const [name, args] of steps) { const out = writeTools.call(cs, name, args); if (!out.ok) throw new Error(name + ': ' + JSON.stringify(out)); }
+    const res = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
+    assert.equal(res.report.errors, 0, 'no errors: ' + JSON.stringify(res.report.findings));
+    const copy = await importer.run(new File([res.bytes], 'profilklass.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Profilklass');
+    created.push(copy.id);
+    const of = (name) => (res.report.created || []).find((e) => e.name === name);
+    const beam = await ifcOps.editInfoOf(copy.id, of('B1').guid);
+    assert.deepEqual(beam.profileClasses, { profiles: ['L40 90x225'], classes: [{ profile: 'L40 90x225', system: 'Exempel_P', edition: null, code: 'P1', name: 'Limträbalk' }] },
+      'the type\'s profile with its class: ' + JSON.stringify(beam.profileClasses));
+    const column = await ifcOps.editInfoOf(copy.id, of('P2').guid);
+    assert.deepEqual(column.profileClasses, { profiles: ['HEA 200'], classes: [] }, 'a column\'s own profile, without a class: ' + JSON.stringify(column.profileClasses));
+    const cs2 = writeTools.create(copy.id);
+    assert.ok(writeTools.call(cs2, 'remove_classification', { profiles: ['L40 90x225'], system: 'Exempel_P', code: 'P1' }).ok);
+    const off = await ifcOps.previewChangeset(copy.id, writeTools.toWheel(cs2));
+    assert.equal(off.report.errors, 0, JSON.stringify(off.report.findings));
+    const again = await importer.run(new File([off.bytes], 'profilklass-2.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Profilklass 2');
+    created.push(again.id);
+    const bare = await ifcOps.editInfoOf(again.id, of('B1').guid);
+    assert.deepEqual(bare.profileClasses.classes, [], 'the class off the profile');
+    return 'ok';
+  }, 900000);
   test('ai elements: Python places typed doors and windows flush with the wall\'s left face, a LEFT door opening toward it with its hinges toward the wall\'s start, turns one around with side right, and takes a type by its GlobalId', async (assert) => {
     if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
     await bridge.start();

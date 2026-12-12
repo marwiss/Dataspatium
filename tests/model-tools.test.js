@@ -832,6 +832,46 @@
     } finally { ifcOps.editInfoOf = real; panel.destroy(); }
   }, 30000);
 
+  test('Ändra in the inspector: a class goes on the profile of a beam by its name, and comes off it (core 1.22.0)', async (assert) => {
+    await new Promise((resolve, reject) => D.ensure(['ai'], resolve).catch(reject));
+    const t = D.require('ui/i18n').t;
+    const ifcOps = D.require('data/ifc-ops');
+    const edit = D.require('ui/bearbeta/element-edit');
+    const own = ds || await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Ritad modell');
+    ds = own;
+    const handle = await datasets.ensureOpen(own.id);
+    const elId = Number((await handle.engine.exec("select id from data where typ like 'IfcWall%' order by id limit 1"))[0].values[0][0]);
+    // Python is stubbed: a beam of the type L40 whose profile L40 90x225 has a class in Exempel_P.
+    const real = ifcOps.editInfoOf;
+    const info = { parameters: { id: elId, kind: 'element', name: 'B1' }, types: [], templates: [], storeys: ['Plan 1'], storey: 'Plan 1', material: null, classes: [],
+      materialClasses: { materials: [], classes: [] },
+      profileClasses: { profiles: ['L40 90x225'], classes: [{ profile: 'L40 90x225', system: 'Exempel_P', edition: null, code: 'P1', name: 'Limträbalk' }] },
+      systems: [{ name: 'Exempel_P', edition: null }], typed: { id: 601, name: 'L40', ifc_class: 'IfcBeamType' } };
+    ifcOps.editInfoOf = async () => JSON.parse(JSON.stringify(info));
+    const panel = D.require('ui/bearbeta/ai-panel').create({ shell: { log: () => {} } }, { datasetId: own.id, mode: 'change', preview: () => {} });
+    const settled = (ed) => new Promise((resolve) => { const tick = () => (ed.state.loading ? setTimeout(tick, 20) : resolve(ed)); tick(); });
+    const open = () => settled(edit.create({ datasetId: own.id, element: { id: elId, typ: 'IfcBeam', namn: 'B1' }, add: (name, args) => panel.add(name, args), onDone: () => {} }));
+    try {
+      const a = await open();
+      const line = a.el.querySelector('[data-element-edit-classes]');
+      assert.ok(line.getAttribute('data-element-edit-profile-classes') === '1' && line.textContent.includes(t('element.edit.class.ofprofile', { cls: 'P1 Limträbalk (Exempel_P)', profile: 'L40 90x225' })), 'the class of the profile in the line: ' + line.textContent);
+      const on = /** @type {any} */ (a.el.querySelector('[data-element-edit-class-on]'));
+      const labels = on.options.map((o) => o.label);
+      assert.ok(labels.includes(t('element.edit.class.on.profile', { name: 'L40 90x225' })), 'the profile among the targets: ' + JSON.stringify(labels));
+      a.state.clsOn = on.options[labels.indexOf(t('element.edit.class.on.profile', { name: 'L40 90x225' }))].value; a.state.clsSystem = '0'; a.state.clsCode = 'P2'; a.state.clsName = 'Balk';
+      assert.equal(await a.apply(), 1, 'one step');
+      const op = panel.state.changeset.ops[panel.state.changeset.ops.length - 1];
+      assert.deepEqual([op.tool, op.ids, op.materials, op.profiles, op.system, op.code, op.name], ['set_classification', undefined, undefined, ['L40 90x225'], 'Exempel_P', 'P2', 'Balk'], 'on the profile by its name, without ids');
+      const r = await open();
+      const gone = /** @type {any} */ (r.el.querySelector('[data-element-edit-class-remove]'));
+      assert.deepEqual(gone.options.map((o) => o.value), ['', 'p0'], 'the class of the profile to take off');
+      r.state.clsRemove = 'p0';
+      assert.equal(await r.apply(), 1);
+      const op2 = panel.state.changeset.ops[panel.state.changeset.ops.length - 1];
+      assert.deepEqual([op2.tool, op2.ids, op2.profiles, op2.system, op2.code, op2.name], ['remove_classification', undefined, ['L40 90x225'], 'Exempel_P', 'P1', null], 'off the profile, by its code');
+    } finally { ifcOps.editInfoOf = real; panel.destroy(); }
+  }, 30000);
+
   /** A classification file: a system with a tree of four classes, a class without a system and a second system of one class. */
   const LIBRARY = ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [ReferenceView]'),'2;1');",
     "FILE_NAME('klasser.ifc','2026-12-04T12:00:00',('Testare'),('Testbolaget'),'Testverktyg','Testprogram 1.0','');", "FILE_SCHEMA(('IFC4'));", 'ENDSEC;', 'DATA;',

@@ -175,7 +175,8 @@
     }
     /**
      * set_classification's and remove_classification's targets (catalogue 1.4.0, core 1.8.0): ids, the names of the model's materials
-     * (materials) or both, each only when given. The core finds the materials by name and refuses one the model lacks.
+     * (materials), the names of its profiles (profiles, catalogue 1.18.0, core 1.22.0) or a mix, each only when given. The core finds
+     * the materials and profiles by name and refuses one the model lacks.
      */
     function targetsOf(cs, a) {
       const out = {};
@@ -185,7 +186,12 @@
         if (a.materials.length > MAX_IDS) throw new Error(`at most ${MAX_IDS} materials in one step`);
         out.materials = [...new Set(a.materials.map((m) => m.trim().slice(0, TEXT)))];
       }
-      if (!out.ids && !out.materials) throw new Error("give ids (elements, types or the spatial structure), materials (the names of the model's materials) or both");
+      if (given(a.profiles)) {
+        if (!Array.isArray(a.profiles) || !a.profiles.length || a.profiles.some((m) => typeof m !== 'string' || !m.trim())) throw new Error("profiles must be a list of the names (ProfileName) of the model's profiles, or null");
+        if (a.profiles.length > MAX_IDS) throw new Error(`at most ${MAX_IDS} profiles in one step`);
+        out.profiles = [...new Set(a.profiles.map((m) => m.trim().slice(0, TEXT)))];
+      }
+      if (!out.ids && !out.materials && !out.profiles) throw new Error("give ids (elements, types or the spatial structure), materials (the names of the model's materials), profiles (the names of its profiles) or a mix");
       return out;
     }
     function idList(cs, v) {
@@ -1089,8 +1095,9 @@
     }
     const fmt = (v) => (typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : String(v === null || v === undefined ? '' : v));
     const idsText = (list) => (list || []).map(fmt).join(', ');
-    /** A classification step's targets: its ids and its materials by name (catalogue 1.4.0). */
-    const targetsText = (op) => [idsText(op.ids), op.materials && op.materials.length ? t('ai.change.classification.materials', { n: op.materials.length, names: op.materials.join(', ') }) : ''].filter(Boolean).join(', ');
+    /** A classification step's targets: its ids, its materials by name (catalogue 1.4.0) and its profiles by name (1.18.0). */
+    const targetsText = (op) => [idsText(op.ids), op.materials && op.materials.length ? t('ai.change.classification.materials', { n: op.materials.length, names: op.materials.join(', ') }) : '',
+      op.profiles && op.profiles.length ? t('ai.change.classification.profiles', { n: op.profiles.length, names: op.profiles.join(', ') }) : ''].filter(Boolean).join(', ');
     /** The thickness of a step, a dash when the wheel takes it from a type of the model. */
     const thick = (op) => (op.thickness === null || op.thickness === undefined ? '–' : fmt(op.thickness));
     /** ", type new-1" after a typed wall, slab or roof. */

@@ -170,4 +170,23 @@
     }
     assert.equal(cs.ops.length, 2, 'nothing refused was added');
   });
+
+  test('model-ops: set_classification and remove_classification take profiles by name (catalogue 1.18.0, F196 c, F501 a)', async (assert) => {
+    await ready();
+    const writeTools = D.require('ai/write-tools');
+    const { t } = D.require('ui/i18n');
+    const cs = writeTools.create('model-ops');
+    const set = writeTools.call(cs, 'set_classification', { profiles: ['L40 90x225', ' L40 90x225 '], materials: ['Limträ'], system: 'Exempelsystem', code: 'P1', name: 'Balk' });
+    assert.ok(set.ok, JSON.stringify(set));
+    assert.deepEqual(writeTools.toWheel(cs)[0], { tool: 'set_classification', materials: ['Limträ'], profiles: ['L40 90x225'], system: 'Exempelsystem', code: 'P1', name: 'Balk', uri: null }, 'the names trimmed and once each');
+    assert.ok(set.description.includes(t('ai.change.classification.profiles', { n: 1, names: 'L40 90x225' })), set.description);
+    const off = writeTools.call(cs, 'remove_classification', { profiles: ['L40 90x225'], system: 'Exempelsystem', code: 'P1' });
+    assert.ok(off.ok, JSON.stringify(off));
+    assert.deepEqual(writeTools.toWheel(cs)[1], { tool: 'remove_classification', profiles: ['L40 90x225'], system: 'Exempelsystem', code: 'P1', name: null });
+    for (const args of [{ profiles: [], system: 'Exempelsystem', name: 'X' }, { profiles: 'L40', system: 'Exempelsystem', name: 'X' }, { profiles: [' '], system: 'Exempelsystem', name: 'X' }]) {
+      const out = writeTools.call(cs, 'set_classification', args);
+      assert.ok(out.error && out.error.includes('profiles must be a list'), `${JSON.stringify(args)}: ${out.error}`);
+    }
+    assert.equal(cs.ops.length, 2, 'nothing refused was added');
+  });
 })();

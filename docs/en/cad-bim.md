@@ -1499,6 +1499,11 @@ leave as it is does not change.
   everywhere in the model, in every element and type that has it. IFC relates a class to a material through
   IfcExternalReferenceRelationship, since IfcRelAssociatesClassification takes objects and types only. The material's classes stand on
   the line as *on the material Betong*, and **Take off a class** takes them off too. IFC2X3 has no place for a material's class.
+- **The profile's class**: the profiles in the element's or type's profile material and in its swept solids also stand in
+  **Classify**, one per name (IfcProfileDef.ProfileName), for example *The profile L40 90x225* for a beam. The class goes on the
+  profile (`profiles` in `set_classification`) and holds for the profile in every element that has it, through
+  IfcExternalReferenceRelationship as for materials. It stands on the line as *on the profile L40 90x225*, and **Take off a class**
+  takes it off too. A profile without a name cannot be classified, and IFC2X3 has no place for a profile's class.
 - **From a library** takes the class from a model in the workspace that has classification systems with classes, such as a
   classification file (IfcProjectLibrary with IfcClassification and a tree of IfcClassificationReference) or another model already
   classified. A classification file without elements is brought in as a model, like other IFC files. This model comes first when it has classes. **Find a class** searches the code from its start or part of the name, and

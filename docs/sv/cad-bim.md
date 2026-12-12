@@ -1452,6 +1452,11 @@ lämnar som det är ändras inte.
   alla element och typer som har det. IFC kopplar en klass till ett material med IfcExternalReferenceRelationship, eftersom
   IfcRelAssociatesClassification bara tar objekt och typer. Materialets klasser står på raden som *på materialet Betong*, och
   **Ta bort klass** tar också bort dem. IFC2X3 har ingen plats för ett materials klass.
+- **Profilens klass**: profilerna i elementets eller typens profilmaterial och i dess svepta kroppar står också i **Klassa**, en per
+  namn (IfcProfileDef.ProfileName), till exempel *Profilen L40 90x225* för en balk. Klassen läggs på profilen (`profiles` i
+  `set_classification`) och gäller profilen i alla element som har den, med IfcExternalReferenceRelationship som för material. Den
+  står på raden som *på profilen L40 90x225*, och **Ta bort klass** tar också bort den. En profil utan namn kan inte klassas, och
+  IFC2X3 har ingen plats för en profils klass.
 - **Ur bibliotek** tar klassen ur en modell i arbetsytan som har klassifikationssystem med klasser, till exempel en klassifikationsfil
   (IfcProjectLibrary med IfcClassification och ett träd av IfcClassificationReference) eller en annan modell som redan är klassad.
   En klassifikationsfil utan byggdelar läses in som modell, som andra IFC-filer. Den här modellen står först när den har klasser. **Sök klass** söker på koden från början eller på en del av namnet, och **Klass**

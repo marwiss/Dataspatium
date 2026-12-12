@@ -2799,12 +2799,67 @@ def _ifc_material_classes_brief(e):
     return {"materials": names, "classes": classes}
 
 
+def _ifc_profile_classes_brief(e):
+    """The classes of an element's profiles (core 1.22.0: IfcExternalReferenceRelationship from an IfcClassificationReference, the
+    profile's HasExternalReference), as {"profiles": [name], "classes": [{"profile", "system", "edition", "code", "name"}]}: the
+    named profiles (ProfileName) of its material profile set and of the extrusions of its own or its type's body, each once, and
+    each such profile's classes by system and code. IFC2X3 has no place for a profile's class, so its classes are none."""
+    import ifcopenshell.util.element as el
+    found = []
+    try:
+        m = el.get_material(e, should_skip_usage=True)
+    except Exception:
+        m = None
+    if m is not None and m.is_a("IfcMaterialProfileSet"):
+        found += [x.Profile for x in (m.MaterialProfiles or []) if x.Profile is not None]
+    try:
+        typ = el.get_type(e) if e.is_a("IfcObject") else None
+    except Exception:
+        typ = None
+
+    def swept(item, depth=0):
+        if item is None or depth > 4:
+            return
+        if item.is_a("IfcSweptAreaSolid") and item.SweptArea is not None:
+            found.append(item.SweptArea)
+        elif item.is_a("IfcMappedItem") and item.MappingSource is not None:
+            for x in item.MappingSource.MappedRepresentation.Items or ():
+                swept(x, depth + 1)
+        elif item.is_a("IfcBooleanResult"):
+            swept(item.FirstOperand, depth + 1)
+    shape = getattr(e, "Representation", None)
+    for rep in (shape.Representations if shape is not None else ()) or ():
+        for item in rep.Items or ():
+            swept(item)
+    for rmap in (getattr(typ, "RepresentationMaps", None) or ()) if typ is not None else ():
+        for item in rmap.MappedRepresentation.Items or ():
+            swept(item)
+    names, classes, seen = [], [], set()
+    for x in found:
+        name = _ifc_text(getattr(x, "ProfileName", None))
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        names.append(name)
+        for rel in getattr(x, "HasExternalReference", None) or ():
+            ref = rel.RelatingReference
+            if ref is None or not ref.is_a("IfcClassificationReference"):
+                continue
+            system = _ifc_class_system(ref)
+            classes.append({"profile": name, "system": _ifc_text(system.Name) if system is not None else None,
+                            "edition": _ifc_text(getattr(system, "Edition", None)) if system is not None else None,
+                            "code": _ifc_text(getattr(ref, "Identification", None)), "name": _ifc_text(ref.Name)})
+    classes.sort(key=lambda c: (c["profile"].lower(), str(c["system"] or "").lower(), str(c["code"] or ""), str(c["name"] or "")))
+    return {"profiles": names, "classes": classes}
+
+
 def _ifc_edit_file(in_file, ref, out_file):
     """What the inspector's Ändra (phase 3 a) needs of one element of the model kept in a dataset file: what edit_element reads of it
     (_ChangeSet.parameters), the types of the model it may take (a wall's wall types, a slab's slab types: id, GlobalId and name, by
     name), the property set templates of its class and PredefinedType (_ifc_templates), the storeys by elevation and the one it is in
     (for assign), its material (_ifc_material_brief), and for set_classification (phase 3 b) its classes (_ifc_classes_brief), its
-    materials' names and classes (_ifc_material_classes_brief, core 1.8.0), the model's classification systems by name and its type
+    materials' names and classes (_ifc_material_classes_brief, core 1.8.0), its profiles' names and classes (_ifc_profile_classes_brief,
+    core 1.22.0), the model's classification systems by name and its type
     ("typed": id, name and class), which the code goes on first, and a typed door's or window's lining and panels ("fill",
     core 1.12.0: ChangeSet.fill_type_facts, for edit_fill_type). Nothing is
     written back, and the JSON is written to out_file and returned."""
@@ -2838,6 +2893,7 @@ def _ifc_edit_file(in_file, ref, out_file):
                        "storey": _ifc_text(container.Name) if container is not None and container.is_a("IfcBuildingStorey") else None,
                        "material": _ifc_material_brief(cs, e), "classes": _ifc_classes_brief(e, typ),
                        "material_classes": _ifc_material_classes_brief(e) if model.schema != "IFC2X3" else {"materials": [], "classes": []},
+                       "profile_classes": _ifc_profile_classes_brief(e) if model.schema != "IFC2X3" else {"profiles": [], "classes": []},
                        "systems": [{"name": n, "edition": ed} for n, ed in sorted(systems, key=lambda k: (str(k[0]).lower(), str(k[1] or "")))],
                        "typed": {"id": typ.id(), "name": _ifc_text(typ.Name), "ifc_class": typ.is_a()} if typ is not None else None,
                        "fill": cs.fill_type_facts(typ) if typ is not None else None},
