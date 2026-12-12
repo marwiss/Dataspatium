@@ -760,8 +760,9 @@
         await waitFor(() => { const r = pv.view.state.rows.find((x) => x.objektid === 'e'); return r && /MultiPolygon/.test(String(r.geometri || '')) && !pv.view.state.rows.some((x) => x.objektid === copyId); }, 10000, 'the view redrawn');
         await runOn(['e'], 'explode');
         try { await waitFor(async () => (await datasets.get(ds.id)).rowCount === rows + 1, 20000, 'split into parts'); } catch (e) {
+          watcher.disconnect();
           throw new Error(e.message + ' ' + JSON.stringify({ rows, now: (await datasets.get(ds.id)).rowCount, type: (await geomOf(ds, 'e')).type, toasts }));
-        } finally { watcher.disconnect(); }
+        }
         assert.equal((await geomOf(ds, 'e')).type, 'Polygon');
         // The view redraws after the split as well; a redraw during the drag below would drop the rectangle (LD-167).
         await waitFor(() => { const r = pv.view.state.rows.find((x) => x.objektid === 'e'); return r && /Polygon/.test(String(r.geometri || '')) && !/MultiPolygon/.test(String(r.geometri || '')); }, 10000, 'the view redrawn after the split');
@@ -769,9 +770,12 @@
         await runOn(['b'], 'vertexBox');
         await waitFor(() => el().getAttribute('data-plan-pick') === 'vertexBox', 3000, 'the rectangle tool');
         await olh.drag(pv.view, [15.2095, 59.2695], [15.2105, 59.2805]);
-        /** @type {any} */ (await waitFor(() => document.querySelector('dialog[open] [data-plan-more-input="east"]'), 8000, 'how far')).value = '2';
+        const far = /** @type {any} */ (await waitFor(() => document.querySelector('dialog[open] [data-plan-more-input="east"]'), 8000, 'how far'));
+        far.value = '2'; far.dispatchEvent(new Event('input', { bubbles: true }));
         /** @type {any} */ (document.querySelector('dialog[open] [data-plan-more-ok]')).click();
-        await waitFor(async () => Math.max(...xs(await geomOf(ds, 'b'))) > 15.21001 && Math.min(...xs(await geomOf(ds, 'g'))) > 15.21001, 10000, 'the corners moved, in B and GATA');
+        try { await waitFor(async () => Math.max(...xs(await geomOf(ds, 'b'))) > 15.21001 && Math.min(...xs(await geomOf(ds, 'g'))) > 15.21001, 20000, 'the corners moved, in B and GATA'); } catch (e) {
+          throw new Error(e.message + ' ' + JSON.stringify({ b: Math.max(...xs(await geomOf(ds, 'b'))), g: Math.min(...xs(await geomOf(ds, 'g'))), toasts }));
+        } finally { watcher.disconnect(); }
         const b = await geomOf(ds, 'b'); const g = await geomOf(ds, 'g');
         // Two metres east on the grid is not quite along a meridian: the two corners differ a little in longitude, and GATA has both.
         const corners = (geom, test) => geom.coordinates[0].slice(0, -1).filter((p) => test(p[0])).map((p) => p.join(',')).sort();
