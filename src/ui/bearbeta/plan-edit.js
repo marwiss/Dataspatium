@@ -1727,7 +1727,11 @@
       /** Stop editing a shape without keeping it: the map is drawn again from the plan (Modify may have moved neighbours too). */
       function dropShape() { removeShape(); st.shape = null; if (handle) handle.setInteractive(true); }
       /** A row's geometry as the map has it now, all its parts together. */
-      function rowGeometry(row) { return combine((handle.featureByRow.get(row) || []).map((f) => geometryOut(f.getGeometry()))); }
+      function rowGeometry(row) {
+        // A row chosen before the plan was drawn again is found by its id: the menu may be open while the map is redrawn.
+        const own = handle.featureByRow.get(row) || handle.featureByRow.get(rowOf(str(row.objektid))) || [];
+        return combine(own.map((f) => geometryOut(f.getGeometry())));
+      }
       async function saveShape() {
         if (!st.shape || !handle) return;
         const own = st.shape.objektids.map(rowOf).filter(Boolean);
