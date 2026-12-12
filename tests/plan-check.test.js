@@ -634,8 +634,9 @@
       const more = await D.require('data/plan-meter').measure(meta.id, p.id, { ops: [{ tool: 'create_wall', storey: 'Plan 1', start: [-5, 0], end: [-5, 20], thickness: 0.5, height: 4 }], storeys });
       assert.equal(more.drafted, 1);
       assert.ok(Math.abs(more.building.area - got.building.area - 10) < 1, 'the wall\'s 10 m² counted: ' + more.building.area + ' against ' + got.building.area);
-      const onPrick = await D.require('data/plan-meter').measure(meta.id, p.id, { ops: [{ tool: 'create_slab', storey: 'Plan 1', outline: [[25, 0], [40, 0], [40, 10], [25, 10]] }], storeys });
-      assert.equal(onPrick.summary.placed, 'prick', 'a slab drawn onto the prickmark shows at once');
+      // A wall, not a slab on the ground alone: a part whose top is under 0.6 m is no building area (SS 21054 6.3.1).
+      const onPrick = await D.require('data/plan-meter').measure(meta.id, p.id, { ops: [{ tool: 'create_wall', storey: 'Plan 1', start: [25, 5], end: [40, 5], thickness: 0.3, height: 3 }], storeys });
+      assert.equal(onPrick.summary.placed, 'prick', 'a wall drawn onto the prickmark shows at once');
     } finally {
       root.remove();
       D.require('viz/model-draw').clearCache();
