@@ -30,7 +30,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/plan-view', ['ui/base', 'data/datasets', 'data/plan', 'data/plan-catalog', 'data/geo', 'data/plan-links', 'viz/leaflet', 'viz/ol-plan', 'viz/plan-3d', 'viz/charts', 'viz/data', 'platform/files', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'ui/viz/tiles-dialog', 'platform/tier', 'ui/viz/layer-list', 'ui/bearbeta/plan-layers', 'ui/bearbeta/plan-sections', 'ui/bearbeta/plan-edit', 'ui/bearbeta/plan-measure', 'ui/collapsible', 'ui/bearbeta/plan-provisions', 'ui/view-bar', 'ui/bearbeta/edit-apps', 'ui/bearbeta/op-legend', 'viz/op-symbols', 'ui/viz/map-login'], (base, datasets, plan, catalog, geo, planLinks, leaflet, olPlan, plan3d, charts, vizData, files, basemapChoice, memory, tilesDialog, tier, layerList, planLayers, planSections, planEdit, planMeasure, collapsible, planProvisions, viewBar, editApps, opLegend, opSymbols, mapLogin) => {
+  D.define('ui/bearbeta/plan-view', ['ui/base', 'data/datasets', 'data/plan', 'data/plan-catalog', 'data/geo', 'data/plan-links', 'viz/leaflet', 'viz/ol-plan', 'viz/plan-3d', 'viz/charts', 'viz/data', 'platform/files', 'ui/viz/basemap-choice', 'ui/viz/basemap-memory', 'ui/viz/tiles-dialog', 'platform/tier', 'ui/viz/layer-list', 'ui/bearbeta/plan-layers', 'ui/bearbeta/plan-sections', 'ui/bearbeta/plan-edit', 'ui/bearbeta/plan-measure', 'ui/bearbeta/plan-measure-3d', 'ui/collapsible', 'ui/bearbeta/plan-provisions', 'ui/view-bar', 'ui/bearbeta/edit-apps', 'ui/bearbeta/op-legend', 'viz/op-symbols', 'ui/viz/map-login'], (base, datasets, plan, catalog, geo, planLinks, leaflet, olPlan, plan3d, charts, vizData, files, basemapChoice, memory, tilesDialog, tier, layerList, planLayers, planSections, planEdit, planMeasure, planMeasure3d, collapsible, planProvisions, viewBar, editApps, opLegend, opSymbols, mapLogin) => {
     const { h, t, i18n, replace } = base;
     const MAX_ROWS = 20000;
 
@@ -77,6 +77,7 @@
       /** Editing a plan (ui/bearbeta/plan-edit): its buttons and bar, the map's drawing and the inspector's fields. */
       // Mät in the inspector (PLAN 29 b): it lets go of the editor's tools before it starts, and they of it (`beforeTool`).
       const measurer = planMeasure.create(ctx, { handle: () => handle, grid: () => planGrid(), snapSources: () => (options.overlays && options.overlays.snapSources ? options.overlays.snapSources() : []), before: () => { for (let i = 0; i < 4 && editor.escape(); i++) { /* every tool at work */ } } });
+      const measurer3d = planMeasure3d.create(ctx, { handle: () => h3, grid: () => planGrid() });
       const editor = planEdit.create(ctx, { beforeTool: () => { if (measurer.mode) measurer.stop(); }, state: () => s, dataset: () => ds, grid: () => planGrid(), snapSources: () => (options.overlays && options.overlays.snapSources ? options.overlays.snapSources() : []), pick: (rows) => pick(rows), changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, inspector: () => renderInspector(), syncBar: () => { if (barEl) barEl.sync(); } });
       /** The plan's text and files beside the map. */
       const sections = planSections.create(ctx, { mark: (ids) => markObjects(ids), nameOf, themeOf: (ids) => themeOf(ids), shown: () => { if (handle) { handle.map.updateSize(); if (s.marked.length) handle.fitMarks(); } }, changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, editor });
@@ -466,6 +467,7 @@
                 lead.textContent = t('plan.3d.terrain.done', { relief: i18n.formatNumber(Math.round(r.relief * 10) / 10), base: i18n.formatNumber(Math.round(r.base * 10) / 10) }) + (r.absolute ? ' ' + t('plan.3d.terrain.absolute', { n: r.absolute }) : '');
                 if (absNote) absNote.remove();
                 relief.remove();
+                measurer3d.viewDrawn();
               } catch (err) {
                 relief.disabled = false;
                 ui.toast.show(String((err && err.message) || err), { kind: 'error' });
@@ -496,7 +498,8 @@
               onClick: () => { if (h3 === hd) saveHearing(hd).catch((err) => { D.log('plan-view', err); ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }); } })));
           }
           mapEl.appendChild(note);
-          if (barEl) barEl.actions = Object.assign({}, hd.adapter, { select: () => setBoxMode(false), selectBox: () => setBoxMode(true), selectMany, deselect: () => { if (s.boxMode) setBoxMode(false); else pick([]); } });
+          if (barEl) barEl.actions = Object.assign({}, hd.adapter, { select: () => setBoxMode(false), selectBox: () => setBoxMode(true), selectMany, deselect: () => { if (measurer3d.escape()) return; if (s.boxMode) setBoxMode(false); else pick([]); } });
+          measurer3d.viewDrawn();
           symbols = layerList.symbols(s.layers);
           layerCtl = layerList.create({ layers: s.layers, symbols, hidden: s.hidden, onChange: onLayers, onAll });
           highlightPicked();
@@ -552,11 +555,11 @@
       /**
        * The buildings checked against this plan (data/plan-check, F169 d, P4): each footprint, height and whether a check failed,
        * for the map and the 3D view, with its own shape to load (its parts are kept per version, so the check has read them).
-       * @returns {Array<{ring: number[][], height: number, failed: boolean, load?: Function}>}
+       * @returns {Array<{ring: number[][], height: number, failed: boolean, name: string, load?: Function}>}
        */
       function checkedBuildings() {
         return checkedEntries().map((c) => ({
-          ring: c.ring, height: Number(c.height) || 0, failed: !!c.failed,
+          ring: c.ring, height: Number(c.height) || 0, failed: !!c.failed, name: c.name || '',
           load: c.modelId && Number.isFinite(c.base)
             ? (toLocal) => D.ensure(['kontrollera'], () => D.require('data/plan-meter')).then((meter) => meter.shapeOf(c.modelId, c.base, toLocal))
             : undefined,
@@ -875,6 +878,8 @@
         labels.checked = s.labels;
         labels.addEventListener('change', () => { s.labels = labels.checked; updateLabels(); });
         // Mät (PLAN 29 b): length, area, angle, a perpendicular distance and a point, clicked in the map.
+        // Mät in 3D (PLAN 30 a, M3): heights, rises, profiles and the ground's mean level, clicked in the 3D view.
+        if (!handle && h3) items.push(fold('measure', t('measure.title'), [measurer3d.block()]));
         if (handle) items.push(fold('measure', t('measure.title'), [measurer.block(), measurer.objects({ chosen: s.picked.filter((r) => !categoryHidden(r)), rows: s.rows, useOf: useOf, propOf: propOf, isBoundary: (r) => r.objekttyp === 'planomrade', other: overlayChosen(), others: !!(options.overlays && options.overlays.shown.length) })], { 'data-plan-measure-fold': '' }));
         items.push(fold('layers', t('map.layers'), [labels, h('div', { class: 'dm-stack-sm dm-plan-layers' }, layerCtl ? layerCtl.list() : null)]));
         // The other datasets over the plan: the feature chosen on one first, else their layers and legend after the plan's.
@@ -1199,8 +1204,8 @@
         }).catch((err) => ctx.shell.partFailed(err));
       }
 
-      function destroy() { seq++; if (unEdit) { unEdit(); unEdit = null; } if (unTheme) { unTheme(); unTheme = null; } if (ai) { ai.destroy(); ai = null; } if (options.overlays) options.overlays.detach(); editor.destroy(); measurer.destroy(); sections.destroy(); if (handle) { handle.finalize(); handle = null; } if (h3) { h3.destroy(); h3 = null; } if (unOverlays) { unOverlays(); unOverlays = null; } layerCtl = null; legendCtl = null; mapEl = null; slots = null; barEl = null; leftEl.replaceChildren(); }
-      return { render, destroy, pick, selectBox, setBoxMode, toolbar, renderInspector, leftPanel, fit, setView, state: s, sections, editor, measurer, openAi, get ai() { return ai; }, get handle() { return handle; }, get plan3d() { return h3; }, get layers() { return layerCtl; }, get legend() { return legendCtl; }, get viewBar() { return barEl; } };
+      function destroy() { seq++; if (unEdit) { unEdit(); unEdit = null; } if (unTheme) { unTheme(); unTheme = null; } if (ai) { ai.destroy(); ai = null; } if (options.overlays) options.overlays.detach(); editor.destroy(); measurer.destroy(); measurer3d.destroy(); sections.destroy(); if (handle) { handle.finalize(); handle = null; } if (h3) { h3.destroy(); h3 = null; } if (unOverlays) { unOverlays(); unOverlays = null; } layerCtl = null; legendCtl = null; mapEl = null; slots = null; barEl = null; leftEl.replaceChildren(); }
+      return { render, destroy, pick, selectBox, setBoxMode, toolbar, renderInspector, leftPanel, fit, setView, state: s, sections, editor, measurer, measurer3d, openAi, get ai() { return ai; }, get handle() { return handle; }, get plan3d() { return h3; }, get layers() { return layerCtl; }, get legend() { return legendCtl; }, get viewBar() { return barEl; } };
     }
     /**
      * The views of a plan that Bearbeta shows as tabs beside Tabell (B-124): a detailed plan's 2D map and its volumes in 3D; a

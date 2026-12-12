@@ -134,7 +134,7 @@
           // The process guide's step (data/process-guide): tried against the plan, and whether anything failed.
           D.require('data/process-guide').mark(ds.id, 'plancheck', { ok: !failed }).catch((err) => D.log('process-guide', err));
           if (st.planId) {
-            const entry = { planId: st.planId, modelId: ds.id, ring: st.result.building.ringLonLat, height: st.result.building.height, base: st.result.building.base, area: st.result.building.area, failed };
+            const entry = { planId: st.planId, modelId: ds.id, name: ds.name || '', ring: st.result.building.ringLonLat, height: st.result.building.height, base: st.result.building.base, area: st.result.building.area, failed };
             // Every model checked against a plan is kept for the plan's views, the latest for each model (P4: several buildings).
             const kept = (store.get().planBuildings || []).filter((b) => !(b.planId === entry.planId && b.modelId === entry.modelId));
             store.set({ planCheck: entry, planBuildings: kept.concat(entry).slice(-MAX_BUILDINGS) });

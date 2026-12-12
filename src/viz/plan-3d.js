@@ -20,6 +20,12 @@
  * of the ground in view, for the plan map when the person goes back), and `adapter`, the callbacks of dm-view-bar. After Markera
  * med rektangel (`boxMode`) the next drag draws a rectangle on the canvas instead of turning the view, and every area that shows and
  * meets it is chosen (`onBox`), as on the plan map.
+ *
+ * Measuring in 3D (PLAN 30 a, M3): while `measuring` is set a click gives the point under it (`pointAt`: on the ground, a volume
+ * or a building, in the scene's metres and in degrees) to it instead of choosing an area, and `setMarks` draws what is measured
+ * over everything. Once the terrain is read, `heightsAt` asks the terrain model for heights at points (the same source as the
+ * ground, at the points themselves), `allowedAt` gives the highest heights the plan allows at a point, and `base` the height of
+ * the scene's zero.
  */
 (function () {
   'use strict';
@@ -335,6 +341,7 @@
         if (!downAt || Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) > 4) { downAt = null; return; }
         downAt = null;
         const r = canvas.getBoundingClientRect();
+        if (measuring) { const pt = pointAt(ev.clientX - r.left, ev.clientY - r.top); if (pt) measuring(pt, ev); return; }
         const row = rowAt(ev.clientX - r.left, ev.clientY - r.top);
         if (o.onPick && row) o.onPick([row], { toggle: !!(ev.shiftKey || ev.ctrlKey || ev.metaKey) });
       };
@@ -425,6 +432,79 @@
         return [(v.x + 1) / 2 * width(), (1 - v.y) / 2 * height()];
       }
 
+      // ---- measuring (PLAN 30 a, M3) -----------------------------------------------------------------------------------
+      /** @type {((pt: any, ev: any) => void)|null} */
+      let measuring = null;
+      const marks = new THREE.Group();
+      marks.renderOrder = 7;
+      scene.add(marks);
+      /**
+       * The point under a point of the canvas (CSS pixels): on the ground, a volume that shows or a building, nearest first; its
+       * place in the scene's metres, in degrees, what it lies on and the area's row. Null over nothing.
+       * @returns {{local: number[], ll: number[], on: string, row: any}|null}
+       */
+      function pointAt(x, y) {
+        raycaster.setFromCamera(new THREE.Vector2(x / width() * 2 - 1, 1 - y / height() * 2), camera);
+        const bodies = buildings.map((b) => b.group.children[0]);
+        const hits = raycaster.intersectObjects([ground].concat(items.filter((it) => it.group.visible && it.solid).map((it) => it.mesh), bodies), false);
+        if (!hits.length) return null;
+        const hit = hits[0]; const p = hit.point;
+        const on = hit.object === ground ? 'ground' : bodies.includes(hit.object) ? 'building' : 'volume';
+        return { local: [p.x, p.y, p.z], ll: grid.toLonLat(p.x, p.y), on, row: on === 'volume' ? hit.object.userData.row || null : null };
+      }
+      /** Where a point of the scene stands on the canvas, in CSS pixels, or null behind the camera; for the tests. @param {number[]} p */
+      function screenAt(p) {
+        const v = new THREE.Vector3(p[0], p[1], p[2] || 0).project(camera);
+        return v.z > 1 ? null : [(v.x + 1) / 2 * width(), (1 - v.y) / 2 * height()];
+      }
+      /**
+       * Draw what is measured over everything: each line through its points in the scene's metres, closed when `closed`, its points
+       * marked; none clears. @param {Array<{points: number[][], closed?: boolean}>} lines
+       */
+      function setMarks(lines) {
+        for (const c of marks.children.slice()) { marks.remove(c); c.geometry.dispose(); c.material.dispose(); }
+        const accent = colour(tk.accent);
+        for (const l of lines || []) {
+          const pts = (l.points || []).map((p) => new THREE.Vector3(p[0], p[1], (p[2] || 0) + 0.05));
+          if (!pts.length) continue;
+          if (pts.length > 1) {
+            const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(l.closed ? pts.concat([pts[0]]) : pts), new THREE.LineBasicMaterial({ color: accent, depthTest: false, transparent: true }));
+            line.renderOrder = 7;
+            marks.add(line);
+          }
+          const dots = new THREE.Points(new THREE.BufferGeometry().setFromPoints(pts), new THREE.PointsMaterial({ color: accent, size: 8, sizeAttenuation: false, depthTest: false, transparent: true }));
+          dots.renderOrder = 8;
+          marks.add(dots);
+        }
+        el.setAttribute('data-plan-3d-marks', String((lines || []).length));
+        schedule();
+      }
+      /**
+       * The highest heights the plan allows at a point of the scene: each area that shows there with a height, its height above the
+       * ground at its middle and its top over the height system's zero (null until the terrain is read, unless the provision gives it).
+       * @param {number} x @param {number} y @returns {Array<{row: any, height: number|null, top: number|null}>}
+       */
+      function allowedAt(x, y) {
+        const out = [];
+        for (const it of items) {
+          if (!it.group.visible || (!it.solid && it.v.absolute === null) || !pg.inPolygon(x, y, it.v.rings)) continue;
+          const top = terrain ? terrain.base + it.group.position.z + (it.solid ? it.v.height : 0) : it.v.absolute;
+          out.push({ row: it.v.row, height: it.solid && it.v.absolute === null ? it.v.height : null, top: Number.isFinite(top) ? top : null });
+        }
+        return out;
+      }
+      /**
+       * Heights over the height system's zero at points [lon, lat] from the terrain model the ground was read from, at the points
+       * themselves (null where it has none); null before the terrain is read. @param {number[][]} lls
+       * @returns {Promise<Array<number|null>|null>}
+       */
+      async function heightsAt(lls) {
+        if (!terrain || !terrain.sample) return null;
+        const got = await terrain.sample(lls);
+        const hs = (got && got.heights) || [];
+        return lls.map((_p, i) => (Number.isFinite(hs[i]) ? hs[i] : null));
+      }
+
       // ---- the view bar's adapter (dm-view-bar): pan, dolly, fit, turn about the vertical -----------------------------------
       const adapter = {
         panLeft: () => controls.pan(canvas.clientWidth / 3, 0), panRight: () => controls.pan(-canvas.clientWidth / 3, 0),
@@ -498,7 +578,7 @@
         if (!known.length) return { ok: false };
         const base = Math.min(...known);
         const z = pts.map((_p, k) => (Number.isFinite(hs[k]) ? hs[k] - base : 0));
-        terrain = { n, z, base };
+        terrain = { n, z, base, sample };
         // PlaneGeometry's vertices run row by row from the top (north) and left to right, as the grid above.
         const next = new THREE.PlaneGeometry(gx1 - gx0, gy1 - gy0, n - 1, n - 1);
         const pos = next.attributes.position;
@@ -593,6 +673,13 @@
       const handle = {
         kind: 'plan3d', THREE, renderer, scene, camera, controls, info, volumes, items, grid, ready, adapter,
         fit, viewBox, highlight, setHidden, rowAt, rowsIn, screenOf, resize, redraw: draw, setTerrain, groundAt, pictures,
+        pointAt, screenAt, setMarks, allowedAt, heightsAt,
+        /** Clicks to measure with instead of choosing areas, or null to choose again. @param {((pt: any, ev: any) => void)|null} fn */
+        measure(fn) { measuring = typeof fn === 'function' ? fn : null; el.toggleAttribute('data-plan-3d-measuring', !!measuring); },
+        /** The height of the scene's zero over the height system's (the terrain's lowest point), or null before the terrain is read. */
+        get base() { return terrain ? terrain.base : null; },
+        /** The buildings checked against the plan: each name and footprint in degrees. */
+        buildings: () => buildings.map((b) => ({ name: b.from.name || '', ring: b.from.ring })),
         /** The scene's height at the top of a row's volume (null when it lies flat). */
         heightOfRow: (row) => { const it = (byRow.get(row) || []).find((x) => x.solid); return it ? it.v.height : null; },
         /** The texture on the ground, or null. */
@@ -611,6 +698,7 @@
           for (const it of items) { it.mesh.geometry.dispose(); it.mat.dispose(); it.edges.geometry.dispose(); it.edgeMat.dispose(); }
           groundGeom.dispose(); groundMat.dispose(); if (texture) texture.dispose();
           for (const b of buildings) for (const c of b.group.children) { c.geometry.dispose(); c.material.dispose(); }
+          for (const c of marks.children) { c.geometry.dispose(); c.material.dispose(); }
           renderer.dispose();
           try { renderer.forceContextLoss(); } catch (_e) { /* the context is gone already */ }
           el.classList.remove('dm-plan-3d');

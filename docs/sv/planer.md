@@ -816,6 +816,30 @@ koordinaterna visas ändå i planens system. Utanför de svenska zonerna mäts d
 närmaste meridianen. Inspektören säger varje gång vilket system måttet är räknat i. Måttet bygger på punkterna du klickat och blir
 inte säkrare än det de fästs mot: en fastighetsgräns i kartan har kartans osäkerhet.
 
+### Mät i 3D
+
+I planens 3D-vy mäter *Mät* höjder. Läs först in marken med *Mark ur höjdmodellen*: verktygen tar höjderna ur Lantmäteriets
+terrängmodell (RH 2000) i just de punkter som mäts, inte ur vyns grövre mark. Välj ett läge och klicka i vyn, på marken, på en
+volym eller på en byggnad; ett klick mäter då i stället för att välja ett område.
+
+- *Höjd i en punkt*: markens höjd, punktens höjd när den ligger på en volym eller byggnad, de högsta höjder planen tillåter där
+  (meter över marken och höjden över nollplanet) och punktens N och E.
+- *Höjdskillnad*: klicka två punkter. Inspektören visar höjdskillnaden, avståndet i plan och i 3D och lutningen i procent och
+  grader.
+- *Höjdprofil*: klicka punkter längs en linje och tryck *Klar*. Marken läses längs linjen (som tätast var meter, högst 300
+  punkter), och inspektören visar höjden i början och slutet, lägsta och högsta höjd, stigning och fall sammanlagt och den
+  brantaste lutningen.
+- *Höjder i en yta*: klicka ytans hörn och tryck *Klar*. Inspektören visar arean, lägsta, högsta och medelhöjd i ytan och
+  markens medelnivå längs kanten.
+- *Markens medelnivå invid* en byggnad: finns byggnader prövade mot planen får var och en en knapp. Byggnadshöjden mäts från
+  markens medelnivå invid byggnaden (PBF 1 kap. 3 §), och nivån räknas som medlet av marken längs byggnadens kontur, där varje
+  punkt vägs med den längd den står för. Medlet av hörnen står bredvid som jämförelse, och skiljer de mer än 0,3 m säger
+  inspektören att marken lutar eller är ojämn och att nivån behöver bedömas.
+
+Terrängmodellen är marken som den är i dag. Byggnadshöjden mäts från den färdiga marken efter bygget, och gropar, ramper och
+trappor vid fasaden räknas inte; det, och vilken fasad som styr, bedömer en människa. Esc tar bort den senaste punkten och sedan
+läget, och *Rensa* tar bort mätningen.
+
 ## Redigera planen
 
 En digital översiktsplan kan redigeras i planvyn: planbeskrivningens avsnitt, områdena i plankartan och kopplingarna mellan

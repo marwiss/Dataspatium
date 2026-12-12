@@ -839,6 +839,31 @@ transverse Mercator with scale 1 along the nearest meridian. The inspector says 
 computed in. The measurement rests on the points you clicked and is no more certain than what they snap to: a property boundary
 in the map has the map's uncertainty.
 
+### Measure in 3D
+
+In the plan's 3D view *Mät* measures heights. First read the ground with *Ground from the terrain model*: the tools take the heights
+from Lantmäteriet's terrain model (RH 2000) at the very points measured, not from the view's coarser ground. Choose a mode and click
+in the view, on the ground, on a volume or on a building; a click then measures instead of choosing an area.
+
+- *Height at a point*: the ground's height, the point's height when it lies on a volume or building, the highest heights the plan
+  allows there (metres above the ground and the height over the zero plane) and the point's N and E.
+- *Height difference*: click two points. The inspector shows the height difference, the distance on the plan and in 3D, and the
+  slope in per cent and degrees.
+- *Height profile*: click points along a line and press *Done*. The ground is read along the line (at most every metre, at most
+  300 points), and the inspector shows the height at the start and the end, the lowest and highest height, the climb and fall in
+  all and the steepest slope.
+- *Heights in an area*: click the area's corners and press *Done*. The inspector shows the area, the lowest, highest and mean height
+  in it and the ground's mean level along its edge.
+- *The ground's mean level beside* a building: each building checked against the plan gets a button. The building height is
+  measured from the mean level of the ground beside the building (PBF 1 kap. 3 §), and the level is reckoned as the mean of the
+  ground along the building's outline, each point weighted by the length it stands for. The mean of the corners stands beside it
+  for comparison, and when they differ by more than 0.3 m the inspector says that the ground slopes or is uneven and that the
+  level needs judging.
+
+The terrain model is the ground as it is today. The building height is measured from the finished ground after building, and pits,
+ramps and stairs at the facade do not count; that, and which facade governs, a person judges. Esc takes away the last point and
+then the mode, and *Clear* takes the measurement away.
+
 ## Edit the plan
 
 A digital comprehensive plan can be edited in the plan view: the plan description's sections, the areas on the plan map and

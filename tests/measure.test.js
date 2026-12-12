@@ -125,4 +125,54 @@
     assert.equal(tx.angle(89.96), '90.0°');
     assert.equal(tx.coord(6580000.123), '6580000.12');
   });
+
+  test('measure: in 3D the rise between two points, points along a line and round a ring with their lengths, and points inside an area (PLAN 30 a, M3)', (assert) => {
+    const P = (e, n) => ll(e, n, 3011);
+    const r = m.rise({ ll: P(150000, 6580000), z: 10 }, { ll: P(150030, 6580040), z: 12.5 }, 3011);
+    assert.ok(Math.abs(r.horizontal - 50) < 1e-4 && Math.abs(r.vertical - 2.5) < 1e-9 && Math.abs(r.distance - Math.hypot(50, 2.5)) < 1e-4, 'the distances: ' + JSON.stringify(r));
+    assert.ok(Math.abs(r.slope - 5) < 1e-4 && Math.abs(r.degrees - Math.atan(0.05) * 180 / Math.PI) < 1e-4, '5 per cent');
+    assert.equal(m.rise({ ll: P(150000, 6580000), z: 1 }, { ll: P(150000, 6580000), z: 3 }, 3011).slope, null, 'no slope straight up');
+    // A line of 25 m with a corner, every 10 m: the corners among the points, the weights summing to the length.
+    const line = m.stations([P(150000, 6580000), P(150015, 6580000), P(150015, 6580010)], 10, { planCrs: 3011 });
+    assert.ok(Math.abs(line.length - 25) < 1e-4, 'length ' + line.length);
+    assert.deepEqual(line.stations.map((x) => Math.round(x.at * 100) / 100), [0, 7.5, 15, 25], 'the points along it');
+    assert.deepEqual(line.stations.map((x) => x.corner), [true, false, true, true]);
+    assert.ok(Math.abs(line.stations.reduce((n, x) => n + x.weight, 0) - 25) < 1e-4, 'the weights sum to the length');
+    // A 20 × 10 m ring every 5 m: no repeated first point, its weights the whole way round.
+    const sq = [P(150000, 6580000), P(150020, 6580000), P(150020, 6580010), P(150000, 6580010)];
+    const ring = m.stations(sq.concat([sq[0]]), 5, { planCrs: 3011, ring: true });
+    assert.equal(ring.stations.length, 12, '4 + 2 + 4 + 2 points round it');
+    assert.ok(Math.abs(ring.stations.reduce((n, x) => n + x.weight, 0) - 60) < 1e-4 && ring.stations.every((x) => Math.abs(x.weight - 5) < 1e-4), 'each stands for 5 m');
+    assert.ok(m.stations(sq, 0.01, { planCrs: 3011, ring: true, max: 100 }).stations.length <= 100, 'at most max points: the step grows');
+    // Points inside: on a grid, inside the area, at most max.
+    const inside = m.pointsInside([sq.concat([sq[0]])], 50, 3011);
+    assert.ok(inside.points.length > 30 && inside.points.length <= 50, inside.points.length + ' points');
+    const g = m.gridFor(3011, sq[0][0], sq[0][1]);
+    assert.ok(inside.points.map((q) => m.project(q, g)).every((q) => q[0] > 150000 && q[0] < 150020 && q[1] > 6580000 && q[1] < 6580010), 'all inside');
+  });
+
+  test('measure: in 3D the height statistics, the profile along a line and the ground\'s mean level round an outline, weighted by length (PLAN 30 a, M3)', (assert) => {
+    const P = (e, n) => ll(e, n, 3011);
+    assert.deepEqual(m.heightStats([1, null, 3, 5]), { min: 1, max: 5, mean: 3, n: 3, missing: 1 });
+    assert.equal(m.heightStats([2, 4], [3, 1]).mean, 2.5, 'weighted');
+    assert.equal(m.heightStats([null]), null);
+    // The profile: up 3 m, down 1 m, the steepest 3 m over 7.5 m.
+    const line = m.stations([P(150000, 6580000), P(150015, 6580000), P(150015, 6580010)], 10, { planCrs: 3011 });
+    const pr = m.profileOf(line, [10, 13, 12.5, 12]);
+    assert.ok(pr.start === 10 && pr.end === 12 && pr.min === 10 && pr.max === 13 && Math.abs(pr.climb - 3) < 1e-9 && Math.abs(pr.fall - 1) < 1e-9, JSON.stringify(pr));
+    assert.ok(Math.abs(pr.steepest - 40) < 1e-6 && pr.steepestAt === 0, 'the steepest: 3 m over 7.5 m');
+    // An L-shaped outline on ground rising 0.2 m a metre east: the mean along it weighted by length is the height at the middle of
+    // its edges; the corners' mean lies elsewhere, more than LEVEL_SPREAD off, and is said.
+    const L = [[0, 0], [40, 0], [40, 4], [4, 4], [4, 40], [0, 40]];
+    const ring = m.stations(L.map(([e, n]) => P(150000 + e, 6580000 + n)), 1, { planCrs: 3011, ring: true });
+    const g = m.gridFor(3011, ring.stations[0].ll[0], ring.stations[0].ll[1]);
+    const zs = ring.stations.map((x) => 20 + 0.2 * (m.project(x.ll, g)[0] - 150000));
+    const lv = m.levelOf(ring, zs);
+    // The edges' middle in east: (40·20 + 4·40 + 36·22 + 36·4 + 4·2 + 40·0) / 160 = 11.9 m.
+    assert.ok(Math.abs(lv.mean - (20 + 0.2 * 11.9)) < 0.01, 'the mean along the outline: ' + lv.mean);
+    assert.ok(Math.abs(lv.corners - (20 + 0.2 * (0 + 40 + 40 + 4 + 4 + 0) / 6)) < 0.01, 'the corners\' mean: ' + lv.corners);
+    assert.ok(lv.spread && Math.abs(lv.min - 20) < 0.01 && Math.abs(lv.max - 28) < 0.01, 'the two said to differ: ' + JSON.stringify(lv));
+    // Level ground: no spread.
+    assert.equal(m.levelOf(ring, ring.stations.map(() => 5)).spread, false);
+  });
 })();

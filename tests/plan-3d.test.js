@@ -302,6 +302,80 @@
     return 'ok';
   }, 90000);
 
+  test('plan 3d: Mät in 3D waits for the terrain, then gives a point\'s height with the plan\'s highest heights, the rise between two points, the heights in an area and the ground\'s mean level beside a building (PLAN 30 a, M3)', async (assert) => {
+    const ds = await detailed('Plan att mäta i 3D');
+    await D.ensure(['api']);
+    const heights = D.require('api/heights');
+    const realAt = heights.at;
+    const asked = [];
+    // The terrain model stubbed as above: 30 m in the west, rising 500 m a degree of longitude to the east.
+    const zOf = (lon) => 30 + (lon - 15.19) * 500;
+    heights.at = async (pts) => { asked.push(pts.length); return { heights: pts.map((q) => zOf(q[0])), tiles: 1 }; };
+    try {
+      await withShell(async (shell) => {
+        const pv = await planView(shell, ds);
+        try {
+          const { view, where } = pv;
+          /** @type {HTMLElement} */ (where.center.querySelector('[data-plan-view-switch] [data-plan-view="3d"] button')).click();
+          const h3 = await waitFor(() => view.plan3d, 15000, 'the 3D view');
+          const el = /** @type {HTMLElement} */ (where.center.querySelector('.dm-plan-3d'));
+          view.renderInspector();
+          const mode = (id) => /** @type {any} */ (where.right.querySelector(`[data-measure3d-mode="${id}"]`));
+          await waitFor(() => mode('point'), 5000, 'the 3D tools in the inspector');
+          assert.ok(['point', 'rise', 'profile', 'area'].every((id) => mode(id) && mode(id).disabled), 'the tools wait for the terrain');
+          assert.ok(where.right.querySelector('[data-measure3d-terrain]'), 'and say so');
+          assert.equal(asked.length, 0, 'nothing asked');
+          /** @type {HTMLElement} */ (await waitFor(() => el.querySelector('[data-plan-3d-terrain-button] button'), 5000, 'Mark ur höjdmodellen')).click();
+          await waitFor(() => el.hasAttribute('data-plan-3d-terrain'), 8000, 'the terrain');
+          await waitFor(() => mode('point') && !mode('point').disabled, 3000, 'the tools on');
+          const m3 = view.measurer3d;
+          const canvas = /** @type {any} */ (el.querySelector('canvas'));
+          const result = (kind) => waitFor(() => !m3.busy && m3.result && m3.result.kind === kind && m3.result, 5000, kind);
+          const near = (a, b, eps) => Math.abs(a - b) <= eps;
+          // Höjd i en punkt on the 12 m volume: its place's height, the ground's under it, and the plan's highest height there.
+          mode('point').click();
+          assert.ok(el.hasAttribute('data-plan-3d-measuring'), 'the clicks measure now');
+          clickAt(canvas, h3.screenOf(rowOf(view, 'h1')));
+          const pt = await result('point');
+          assert.equal(pt.on, 'volume', 'on the volume');
+          const h1 = pt.allowed.find((x) => x.row === rowOf(view, 'h1'));
+          assert.ok(h1 && h1.height === 12 && near(pt.z, h1.top, 0.05), 'its top 12 m above the ground, where the click was: ' + JSON.stringify({ z: pt.z, h1 }));
+          assert.ok(pt.ground > 30 && pt.ground < 45 && near(pt.z - pt.ground, 12, 1), 'the ground under it from the terrain model: ' + pt.ground);
+          assert.equal(view.state.picked.length, 0, 'nothing chosen by the click');
+          assert.ok(where.right.querySelector('[data-measure3d-result="point"]').textContent.includes(t('measure3d.ground')), 'the result in the inspector');
+          // Höjdskillnad between two points on GATA's ground, the second further east and higher.
+          mode('rise').click();
+          const onGround = (lon, lat) => { const p = h3.grid.toLocal([lon, lat]); return h3.screenAt([p[0], p[1], h3.groundAt(p[0], p[1])]); };
+          clickAt(canvas, onGround(15.2125, 59.278));
+          clickAt(canvas, onGround(15.2175, 59.282));
+          const r = await result('rise');
+          assert.ok(near(r.to - r.from, r.vertical, 1e-9) && r.vertical > 1 && r.vertical < 3.5, 'about 2.5 m up to the east: ' + r.vertical);
+          assert.ok(r.horizontal > 250 && r.horizontal < 650 && r.distance > r.horizontal && r.slope > 0, 'the distances and the slope: ' + JSON.stringify([r.horizontal, r.distance, r.slope]));
+          // Höjder i en yta: four corners on GATA, then Klar.
+          mode('area').click();
+          for (const [lon, lat] of [[15.2115, 59.275], [15.2185, 59.275], [15.2185, 59.285], [15.2115, 59.285]]) clickAt(canvas, onGround(lon, lat));
+          const done = /** @type {any} */ (await waitFor(() => where.right.querySelector('[data-measure3d-done]'), 3000, 'Klar'));
+          assert.equal(where.right.querySelector('[data-measure3d-count]').getAttribute('data-measure3d-count'), '4', 'four corners');
+          done.click();
+          const ar = await result('area');
+          assert.ok(ar.inside && ar.inside.n > 100 && ar.inside.min < ar.inside.mean && ar.inside.mean < ar.inside.max, 'the heights inside: ' + JSON.stringify(ar.inside));
+          assert.ok(ar.level && ar.level.min <= ar.level.mean && ar.level.mean <= ar.level.max && !ar.level.spread, 'the mean level along the edge, the corners near it on a plane: ' + JSON.stringify(ar.level));
+          assert.equal(el.getAttribute('data-plan-3d-marks'), '1', 'the area drawn');
+          // Esc ends the mode, and a click chooses again.
+          assert.ok(m3.escape() && !el.hasAttribute('data-plan-3d-measuring') && !m3.mode, 'Esc ends measuring');
+          // Markens medelnivå invid a building: a rectangle on a plane has the height at its middle.
+          await m3.building({ name: 'Huset', ring: [[15.212, 59.276], [15.216, 59.276], [15.216, 59.278], [15.212, 59.278], [15.212, 59.276]] });
+          const b = m3.result;
+          assert.equal(b.kind, 'building');
+          assert.ok(near(b.level.mean, zOf(15.214), 0.01) && near(b.level.corners, zOf(15.214), 0.01), 'at the middle\'s height: ' + JSON.stringify(b.level));
+          assert.ok(where.right.textContent.includes(t('measure3d.building.title', { name: 'Huset' })) && where.right.textContent.includes('PBF 1 kap. 3 §'), 'named, with its source');
+          assert.ok(asked.every((n) => n <= 5000), 'never more points than the terrain model takes at a time');
+        } finally { pv.close(); }
+      });
+    } finally { heights.at = realAt; }
+    return 'ok';
+  }, 90000);
+
   test('plan 3d: the background map lies on the ground through the plan map\'s own layer, with stubbed tiles; editing keeps the map', async (assert) => {
     const ds = await detailed('Plan i 3D med karta');
     const asked = [];

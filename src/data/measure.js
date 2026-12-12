@@ -9,6 +9,12 @@
  * scale 1 on the nearest 1.5° meridian, which measures the same way. The texts follow the rule of UL-105: lengths with two decimals
  * while editing and one while viewing, areas in whole m² (one decimal under 100 m²) and from a hectare in hectares with two
  * decimals, angles and directions with one decimal.
+ *
+ * In three dimensions (PLAN 30 a, M3) the kernel takes the heights as given, in metres in one height system, and measures with
+ * them: the rise between two points (`rise`), points along a line or round a ring with the length each stands for (`stations`),
+ * points inside an area (`pointsInside`), the profile along a line (`profileOf`) and the ground's mean level round an outline
+ * (`levelOf`): the mean weighted by length along it, with the mean of its corners beside it (PBF 1 kap. 3 §; Boverket's guidance
+ * on measuring from the mean level of the ground beside a building). The heights themselves come from the caller.
  */
 (function () {
   'use strict';
@@ -221,6 +227,135 @@
       return Number.isFinite(best.d) ? { distance: best.d, from: best.from, to: best.to, grid: g } : null;
     }
 
+    // ---- In three dimensions (PLAN 30 a, M3) -------------------------------------------------------------------------------
+    /** The corner means and the mean along an outline differ by more than this before the difference is said (metres). */
+    const LEVEL_SPREAD = 0.3;
+    /** The plain grid fields of a measuring grid, for a result. @param {any} grid */
+    const gridInfo = (grid) => ({ code: grid.code, label: grid.label, own: grid.own, planCode: grid.planCode });
+    /**
+     * The rise between two points with heights (M3): the distance on the ground's plan, the height difference (b over a), the
+     * distance in space, and the slope in per cent and degrees (null when the points stand on each other).
+     * @param {{ll: number[], z: number}} a @param {{ll: number[], z: number}} b @param {any} [planCrs]
+     * @returns {{grid: any, horizontal: number, vertical: number, distance: number, slope: number|null, degrees: number}}
+     */
+    function rise(a, b, planCrs) {
+      const grid = gridFor(planCrs, a.ll[0], a.ll[1]);
+      const horizontal = dist(project(a.ll, grid), project(b.ll, grid));
+      const vertical = b.z - a.z;
+      return { grid: gridInfo(grid), horizontal, vertical, distance: Math.hypot(horizontal, vertical), slope: horizontal > 1e-9 ? (vertical / horizontal) * 100 : null,
+        degrees: Math.atan2(vertical, horizontal) / DEG };
+    }
+    /**
+     * Points along a line, or round a ring when `ring` is set, at most `step` metres apart, every corner among them: each with its
+     * distance along the line and the length it stands for (half the gap to each neighbour), for a mean weighted by length. At most
+     * `max` points: the step grows until they fit.
+     * @param {number[][]} coords [lon, lat] @param {number} step metres @param {{planCrs?: any, ring?: boolean, max?: number}} [o]
+     * @returns {{grid: any, length: number, step: number, stations: Array<{ll: number[], at: number, weight: number, corner: boolean}>}|null}
+     */
+    function stations(coords, step, o = {}) {
+      let pts = (coords || []).filter((c) => Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1]));
+      if (o.ring && pts.length > 1 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) pts = pts.slice(0, -1);
+      if (!pts.length) return null;
+      const grid = gridFor(o.planCrs, pts[0][0], pts[0][1]);
+      const xy = pts.map((c) => project(c, grid));
+      const legs = o.ring ? pts.map((_c, i) => [i, (i + 1) % pts.length]) : pts.slice(1).map((_c, i) => [i, i + 1]);
+      const total = legs.reduce((n, [i, j]) => n + dist(xy[i], xy[j]), 0);
+      const max = Math.max(2, o.max || 2000);
+      let s = Math.max(Number(step) || 1, 0.01);
+      if (total / s + pts.length > max) s = total / Math.max(1, max - pts.length);
+      const out = [];
+      let at = 0;
+      for (const [i, j] of legs) {
+        const L = dist(xy[i], xy[j]);
+        const n = Math.max(1, Math.ceil(L / s - 1e-9));
+        for (let k = 0; k < n; k++) {
+          const u = k / n;
+          out.push({ ll: [pts[i][0] + (pts[j][0] - pts[i][0]) * u, pts[i][1] + (pts[j][1] - pts[i][1]) * u], at: at + L * u, weight: 0, corner: k === 0 });
+        }
+        at += L;
+      }
+      if (!o.ring) out.push({ ll: pts[pts.length - 1].slice(), at, weight: 0, corner: true });
+      const m = out.length;
+      for (let k = 0; k < m; k++) {
+        const prev = k > 0 ? out[k].at - out[k - 1].at : o.ring ? out[0].at + total - out[m - 1].at : 0;
+        const next = k < m - 1 ? out[k + 1].at - out[k].at : o.ring ? total - out[k].at : 0;
+        out[k].weight = m === 1 ? 1 : (prev + next) / 2;
+      }
+      return { grid: gridInfo(grid), length: total, step: s, stations: out };
+    }
+    /**
+     * Points inside an area on a square grid of the measuring grid, at most `max` (the spacing grows until they fit), as [lon, lat];
+     * the area's middle when none falls inside. @param {number[][][]} rings [lon, lat], the outer first @param {number} max
+     * @param {any} [planCrs] @returns {{grid: any, spacing: number, points: number[][]}|null}
+     */
+    function pointsInside(rings, max, planCrs) {
+      const first = firstPoint(rings);
+      if (!first) return null;
+      const grid = gridFor(planCrs, first[0], first[1]);
+      const xy = rings.map((r) => r.map((c) => project(c, grid)));
+      const xs = xy[0].map((p) => p[0]); const ys = xy[0].map((p) => p[1]);
+      const x0 = Math.min(...xs); const x1 = Math.max(...xs); const y0 = Math.min(...ys); const y1 = Math.max(...ys);
+      const a = Math.abs(area(xy));
+      let spacing = Math.max(Math.sqrt(a / Math.max(1, max)), 0.01);
+      let found = [];
+      for (let tries = 0; tries < 8; tries++) {
+        found = [];
+        for (let y = y0 + spacing / 2; y < y1; y += spacing) for (let x = x0 + spacing / 2; x < x1; x += spacing) if (inside([x, y], xy)) found.push([x, y]);
+        if (found.length <= max) break;
+        spacing *= Math.sqrt(found.length / max) * 1.01;
+      }
+      const back = (p) => geo.tmToWgs84(p[0], p[1], grid.zone);
+      if (!found.length) found = [[(x0 + x1) / 2, (y0 + y1) / 2]];
+      return { grid: gridInfo(grid), spacing, points: found.map(back) };
+    }
+    /**
+     * The lowest, highest and mean of heights, the mean weighted by `weights` when given; missing heights are left out and counted.
+     * @param {Array<number|null>} heights @param {number[]} [weights]
+     * @returns {{min: number, max: number, mean: number, n: number, missing: number}|null}
+     */
+    function heightStats(heights, weights) {
+      let lo = Infinity; let hi = -Infinity; let sum = 0; let w = 0; let n = 0; let missing = 0;
+      (heights || []).forEach((v, i) => {
+        if (!Number.isFinite(v)) { missing++; return; }
+        const k = weights ? weights[i] || 0 : 1;
+        lo = Math.min(lo, v); hi = Math.max(hi, v); sum += v * k; w += k; n++;
+      });
+      if (!n) return null;
+      return { min: lo, max: hi, mean: w > 0 ? sum / w : (lo + hi) / 2, n, missing };
+    }
+    /**
+     * The profile along a line from its stations and their heights (M3): the length, the heights at the start and the end, the
+     * lowest and highest, the total climb and fall, and the steepest slope between two neighbours with heights (per cent, its sign
+     * the direction along the line) and where it starts. @param {{length: number, stations: Array<{at: number}>}} line
+     * @param {Array<number|null>} heights @returns {any}
+     */
+    function profileOf(line, heights) {
+      const st = heightStats(heights);
+      if (!st) return null;
+      const known = line.stations.map((s, i) => ({ at: s.at, z: heights[i] })).filter((p) => Number.isFinite(p.z));
+      let climb = 0; let fall = 0; let steepest = 0; let steepestAt = 0;
+      for (let i = 1; i < known.length; i++) {
+        const dz = known[i].z - known[i - 1].z; const dx = known[i].at - known[i - 1].at;
+        if (dz > 0) climb += dz; else fall -= dz;
+        if (dx > 1e-6 && Math.abs(dz / dx) > Math.abs(steepest)) { steepest = (dz / dx) * 100; steepestAt = known[i - 1].at; }
+      }
+      return { length: line.length, start: Number.isFinite(heights[0]) ? heights[0] : null, end: Number.isFinite(heights[heights.length - 1]) ? heights[heights.length - 1] : null,
+        min: st.min, max: st.max, climb, fall, steepest, steepestAt, points: known, n: st.n, missing: st.missing };
+    }
+    /**
+     * The ground's mean level round an outline (M3): the mean of the heights along it weighted by the length each point stands for,
+     * which is how the mean level beside a building is reckoned (PBF 1 kap. 3 §), and the mean of its corners beside it; `spread`
+     * when the two differ more than LEVEL_SPREAD, as on a slope. @param {{stations: Array<{weight: number, corner: boolean}>}} ring
+     * @param {Array<number|null>} heights @returns {{mean: number, corners: number|null, min: number, max: number, spread: boolean, n: number, missing: number}|null}
+     */
+    function levelOf(ring, heights) {
+      const st = heightStats(heights, ring.stations.map((s) => s.weight));
+      if (!st) return null;
+      const c = heightStats(ring.stations.map((s, i) => (s.corner ? heights[i] : null)));
+      const corners = c ? c.mean : null;
+      return { mean: st.mean, corners, min: st.min, max: st.max, spread: corners !== null && Math.abs(corners - st.mean) > LEVEL_SPREAD, n: st.n, missing: st.missing };
+    }
+
     /** The first [lon, lat] of nested coordinates. @param {any} c @returns {number[]|null} */
     function firstPoint(c) { let v = c; while (Array.isArray(v) && Array.isArray(v[0])) v = v[0]; return Array.isArray(v) && typeof v[0] === 'number' ? v : null; }
 
@@ -239,6 +374,7 @@
       };
     }
 
-    return { gridFor, project, toPlanGrid, segments, length, area, perimeter, angle, bearing, perpendicular, convergence, measure, shape, nearest, texts, LOCAL };
+    return { gridFor, project, toPlanGrid, segments, length, area, perimeter, angle, bearing, perpendicular, convergence, measure, shape, nearest, texts, LOCAL,
+      rise, stations, pointsInside, heightStats, profileOf, levelOf, LEVEL_SPREAD };
   });
 })();
