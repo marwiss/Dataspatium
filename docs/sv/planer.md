@@ -386,8 +386,9 @@ Prövningarna, var och en *Går igenom*, *Går inte igenom* eller *Okänt*, med 
 - **Bruttoarea:** våningarnas ytor sedda uppifrån, var och en med sin egen yta (också under mark och utanför byggnadsarean, inte
   takutsprång), i den del som ligger i området, mot *Största* eller *Minsta bruttoarea* i m² eller i procent av bestämmelsens område.
   Står det *ovan mark* räknas bara våningarna vars översta del ligger över marken. Det är en uppskattning: SS 21054 mäter till
-  omslutande väggars utsida på varje våningsplan, och mellanbjälklag och vindar som inte är våningar skiljs inte ut. *Okänt* när
-  modellens delar inte anger någon våning.
+  omslutande väggars utsida på varje våningsplan, och mellanbjälklag och vindar som inte är våningar skiljs inte ut. Talet är en övre
+  gräns för BTA: standarden räknar bara den mätvärda delen av ett våningsplan (avsnitt 5 och 8, i regel minst 1,90 m fri höjd), och
+  den delen under snedtak och i låga utrymmen bedöms av en människa. *Okänt* när modellens delar inte anger någon våning.
 - **Avstånd till fastighetsgräns:** byggnadsareans yttre kontur mot närmaste fastighetsgräns, när en bestämmelse säger *minst …
   meter från fastighetsgräns* eller *inte närmare fastighetsgräns än …*. Gränserna läses ur kartlagren i arbetsytan som du hämtat i
   Inhämta, till exempel Lantmäteriets fastighetsindelning eller en inmätt gräns ur en nybyggnadskarta; kortet läser dem bara när

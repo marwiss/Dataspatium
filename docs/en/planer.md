@@ -393,7 +393,9 @@ The checks, each *Passes*, *Fails* or *Unknown*, with the provision's text, the 
   not eaves), in the part that lies in the area, against *Största* or *Minsta bruttoarea* in m² or in per cent of the provision's
   area. Where it says *ovan mark* (above the ground) only the storeys whose top lies above the ground count. It is an estimate: SS
   21054 measures to the outside of the enclosing walls on each floor, and mezzanines and attics that are not storeys are not told
-  apart. *Unknown* when the model's parts name no storey.
+  apart. The figure is an upper bound for BTA: the standard counts only the part of a floor that is measurable (sections 5 and 8, as
+  a rule at least 1.90 m clear height), and that part under sloping roofs and in low spaces is for a person to judge. *Unknown* when
+  the model's parts name no storey.
 - **Distance to the property boundary:** the building area's outline against the nearest property boundary, when a provision says
   *minst … meter från fastighetsgräns* (at least … metres from the property boundary) or *inte närmare fastighetsgräns än …*. The
   boundaries are read from the map layers in the workspace that you fetched in Inhämta, for example Lantmäteriet's property division

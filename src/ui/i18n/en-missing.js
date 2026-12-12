@@ -3202,6 +3202,7 @@
     'plancheck.gross.percent': 'The building\'s gross area in the area is {value} m², the plan sets {percent} %, here {limit} m² counted on the provision\'s area (the property is not in the plan).',
     'plancheck.gross.unknown': 'The plan sets {limit} m², but the model\'s storeys have no names to count the gross area from.',
     'plancheck.gross.above': 'Only the storeys above the ground count.',
+    'plancheck.gross.bound': 'The figure is the storeys\' whole area and an upper bound for BTA: SS 21054 counts only the measurable part (as a rule at least 1.90 m clear height), which a person judges under sloping roofs and in low spaces.',
     'plancheck.check.boundary': 'Distance to the property boundary',
     'plancheck.boundary.value': 'The building area stands {value} m from the nearest property boundary, the plan requires at least {limit} m.',
     'plancheck.boundary.accuracy': 'The boundaries come from {sources}, with a position uncertainty of up to {accuracy} m; a distance within it is unknown.',

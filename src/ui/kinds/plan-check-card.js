@@ -165,7 +165,7 @@
           pitch: () => f.value === null ? t('plancheck.pitch.unknown', { limit: num(f.limit, 0) }) : t('plancheck.pitch.' + (f.bound === 'min' ? 'min' : 'max'), { value: num(f.value, 0), limit: num(f.limit, 0) }),
           gross: () => (f.value === null ? t('plancheck.gross.unknown', { limit: num(f.limit, 0) })
             : t(f.percent === null ? 'plancheck.gross.' + (f.bound === 'min' ? 'min' : 'max') : 'plancheck.gross.percent', { value: num(f.value, 0), limit: num(f.limit, 0), percent: num(f.percent) }))
-            + (f.above ? ' ' + t('plancheck.gross.above') : ''),
+            + (f.above ? ' ' + t('plancheck.gross.above') : '') + (f.value === null ? '' : ' ' + t('plancheck.gross.bound')),
           boundary: () => f.value === null ? t('plancheck.boundary.none', { limit: num(f.limit) })
             : t('plancheck.boundary.value', { value: num(f.value), limit: num(f.limit) }) + ' '
               + (f.accuracy === null ? t('plancheck.boundary.untold', { sources: f.sources.join(', ') }) : t('plancheck.boundary.accuracy', { sources: f.sources.join(', '), accuracy: num(f.accuracy) })),

@@ -10135,6 +10135,7 @@
     'plancheck.gross.percent': 'Byggnadens bruttoarea i området är {value} m², planen anger {percent} %, här {limit} m² räknat på bestämmelsens område (fastigheten finns inte i planen).',
     'plancheck.gross.unknown': 'Planen anger {limit} m², men modellens våningar har inga namn att räkna bruttoarean ur.',
     'plancheck.gross.above': 'Bara våningarna ovan mark räknas.',
+    'plancheck.gross.bound': 'Talet är våningarnas hela yta och en övre gräns för BTA: SS 21054 räknar bara den mätvärda delen (i regel minst 1,90 m fri höjd), som en människa bedömer under snedtak och i låga utrymmen.',
     'plancheck.check.boundary': 'Avstånd till fastighetsgräns',
     'plancheck.boundary.value': 'Byggnadsarean står {value} m från närmaste fastighetsgräns, planen kräver minst {limit} m.',
     'plancheck.boundary.accuracy': 'Gränserna kommer ur {sources}, med en lägesosäkerhet på upp till {accuracy} m; ett avstånd inom den är okänt.',
