@@ -797,7 +797,8 @@ Under lägena mäter *Mät* det du har valt i kartan, utan att du klickar några
 - **Två objekt**: det kortaste avståndet mellan dem, som en linje i kartan. Rör, korsar eller ligger de i varandra är avståndet 0.
 - **Fler objekt**: summan av deras areor och längder.
 - **Inget valt**: *Ytor per användning* räknar arean per användning, en detaljplans per beteckning och en översiktsplans per
-  kategori av mark- och vattenanvändning, och planområdets area.
+  kategori av mark- och vattenanvändning, och planområdets area. En detaljplans egenskapsytor räknas för sig per bestämmelse
+  (beteckning och formulering), eftersom de ligger över användningarna och kan överlappa varandra.
 
 **Så mäts det.** Längder, areor och vinklar räknas i en lokal SWEREF 99-zon, där kartans meter är meter på marken med en
 avvikelse under 0,01 promille. Ligger planen i en lokal zon mäts det i planens eget system. Ligger planen i SWEREF 99 TM mäts

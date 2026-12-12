@@ -819,7 +819,8 @@ Under the modes, *Measure* measures what you have chosen in the map, without cli
   the distance is 0.
 - **More objects**: the total of their areas and lengths.
 - **Nothing chosen**: *Areas per use* counts the area per use, a detailed plan's by designation and a comprehensive plan's by
-  category of land and water use, and the area of the plan area.
+  category of land and water use, and the area of the plan area. A detailed plan's property areas are counted on their own
+  per provision (designation and wording), since they lie over the uses and may overlap each other.
 
 **How it is measured.** Lengths, areas and angles are computed in a local SWEREF 99 zone, where the map's metres are metres on
 the ground to within 0.01 per mille. When the plan is in a local zone, it is measured in the plan's own system. When the plan is

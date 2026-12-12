@@ -844,6 +844,33 @@
     return 'ok';
   }, 60000);
 
+  test('ol plan: Mät with nothing chosen counts the areas per use and, on their own, per property provision (PLAN 29 c)', async (assert) => {
+    const ds = await detailed('OL ytor per bestämmelse', [
+      { objektid: 'e2', objekttyp: 'egenskap', beteckning: 'e1', formulering: 'Största byggnadsarea är 200 m².', anvandningsform: 'Kvartersmark', geometri: sq(15.212, 59.272, 0.004) },
+      { objektid: 'p', objekttyp: 'egenskap', beteckning: '', formulering: 'Marken får inte förses med byggnad.', anvandningsform: 'Kvartersmark', geometri: sq(15.2, 59.27, 0.001) }]);
+    const measure = D.require('data/measure');
+    const tx = measure.texts(D.require('ui/i18n').formatNumber);
+    await withShell(async (shell) => {
+      const pv = await planView(shell, ds);
+      try {
+        const { right } = pv.where;
+        pv.view.renderInspector();
+        const btn = /** @type {any} */ (await waitFor(() => right.querySelector('[data-measure-uses-count] button') || right.querySelector('[data-measure-uses-count]'), 5000, 'Ytor per användning'));
+        btn.click();
+        const props = await waitFor(() => right.querySelector('[data-measure-objects="props"]'), 5000, 'the areas per provision');
+        const uses = right.querySelector('[data-measure-objects="uses"]');
+        assert.ok(uses && /GATA/.test(uses.textContent) && !/e1/.test(uses.textContent), 'the uses alone under the uses: ' + (uses && uses.textContent));
+        const ring = (x, y, d) => [[x, y], [x + d, y], [x + d, y + d], [x, y + d], [x, y]];
+        const one = (x) => measure.measure({ kind: 'area', coords: [ring(x, 59.272, 0.004)], planCrs: 3006 }).area;
+        const both = one(15.202) + one(15.212);
+        assert.ok(props.textContent.includes('e1 Största byggnadsarea är 200 m². (2)') && props.textContent.includes(tx.area(both)), `e1 twice, ${tx.area(both)}: ` + props.textContent);
+        assert.ok(props.textContent.includes('Marken får inte förses med byggnad.'), 'a provision without designation by its wording');
+        assert.ok(props.querySelector('[data-measure-objects-method]') && !uses.querySelector('[data-measure-objects-method]'), 'how it was measured, once, last');
+      } finally { pv.close(); }
+    });
+    return 'ok';
+  }, 60000);
+
   test('ol plan: cleanup', async (assert) => {
     if (datasets.flushSaves) await datasets.flushSaves();
     for (const id of made) await datasets.remove(id).catch(() => {});

@@ -256,7 +256,7 @@
       let near = /** @type {any} */ (null);
       /** Each row's shape, kept while its features are unchanged. */
       let shapes = new WeakMap();
-      /** The areas per use, counted on *Ytor per användning* and kept until the plan's rows change. */
+      /** The areas per use and per property provision, counted on *Ytor per användning* and kept until the plan's rows change. */
       let uses = /** @type {any} */ (null);
       /** A row's shape as GeoJSON in WGS 84, from its features on the map. @param {any} row */
       function geoJsonOf(row) {
@@ -310,8 +310,9 @@
       }
       /**
        * What the objects chosen measure, under the tools: one object's area, perimeter or length; the shortest distance between two,
-       * drawn in the map; the sum of the areas of more; with none chosen, the plan's areas per use on *Ytor per användning*.
-       * @param {{chosen: any[], rows: any[], useOf: (r: any) => string|null, isBoundary?: (r: any) => boolean}} o
+       * drawn in the map; the sum of the areas of more; with none chosen, the plan's areas per use on *Ytor per användning*, and
+       * per property provision when the plan has them.
+       * @param {{chosen: any[], rows: any[], useOf: (r: any) => string|null, propOf?: (r: any) => string|null, isBoundary?: (r: any) => boolean}} o
        * @returns {HTMLElement|null}
        */
       function objects(o) {
@@ -346,33 +347,47 @@
             return;
           }
           const L = uses.list;
-          const top = L.groups.slice(0, 15);
-          const rest = L.groups.slice(15);
-          const items = top.map((g) => ({ label: g.n > 1 ? `${g.use} (${i18n.formatNumber(g.n)})` : g.use, value: tx.area(g.area) }));
-          if (rest.length) items.push({ label: t('measure.objects.other', { n: rest.length }), value: tx.area(rest.reduce((n, g) => n + g.area, 0)) });
+          const items = listOf(L.groups);
           if (L.plan > 0) items.push({ label: t('measure.objects.plan'), value: tx.area(L.plan) });
-          wrap.replaceChildren(L.groups.length || L.plan > 0 ? part('uses', t('measure.objects.uses'), items, L.grid ? { kind: 'area', grid: L.grid } : null)
-            : h('p', { class: 'dm-help dm-small', text: t('measure.objects.uses.none') }));
+          const how = L.grid ? { kind: 'area', grid: L.grid } : null;
+          // Property areas overlap the uses and each other, so they are summed on their own, under the uses.
+          wrap.replaceChildren(...[L.groups.length || L.plan > 0 ? part('uses', t('measure.objects.uses'), items, L.props.length ? null : how)
+            : h('p', { class: 'dm-help dm-small', text: t('measure.objects.uses.none') }),
+          L.props.length ? part('props', t('measure.objects.props'), listOf(L.props), how) : null].filter(Boolean));
         };
         fill();
         return wrap;
       }
-      /** The areas per use, in runs that leave the page free between them. @param {{rows: any[], useOf: (r: any) => string|null, isBoundary?: (r: any) => boolean}} o */
+      /** The rows of a list of groups, the largest 15 and the rest as one. @param {{use: string, area: number, n: number}[]} groups */
+      function listOf(groups) {
+        const items = groups.slice(0, 15).map((g) => ({ label: g.n > 1 ? `${g.use} (${i18n.formatNumber(g.n)})` : g.use, value: tx.area(g.area) }));
+        const rest = groups.slice(15);
+        if (rest.length) items.push({ label: t('measure.objects.other', { n: rest.length }), value: tx.area(rest.reduce((n, g) => n + g.area, 0)) });
+        return items;
+      }
+      /**
+       * The areas per use and per property provision, in runs that leave the page free between them.
+       * @param {{rows: any[], useOf: (r: any) => string|null, propOf?: (r: any) => string|null, isBoundary?: (r: any) => boolean}} o
+       */
       async function count(o) {
         uses = { rows: o.rows, busy: true, list: null };
-        const by = new Map(); let plan = 0; let grid = null; let t0 = performance.now();
+        const by = new Map(); const byProp = new Map(); let plan = 0; let grid = null; let t0 = performance.now();
+        const add = (m, key, area) => { const g = m.get(key) || { use: key, area: 0, n: 0 }; g.area += area; g.n += 1; m.set(key, g); };
         for (const r of o.rows) {
           const boundary = o.isBoundary && o.isBoundary(r);
           const use = boundary ? null : o.useOf(r);
-          if (!boundary && !use) continue;
+          const prop = boundary || use || !o.propOf ? null : o.propOf(r);
+          if (!boundary && !use && !prop) continue;
           const sh = shapeOf(r);
           if (!sh || !(sh.area > 0)) continue;
           if (!grid) grid = sh.grid;
           if (boundary) plan += sh.area;
-          else { const g = by.get(use) || { use, area: 0, n: 0 }; g.area += sh.area; g.n += 1; by.set(use, g); }
+          else if (use) add(by, use, sh.area);
+          else add(byProp, prop, sh.area);
           if (performance.now() - t0 > 30) { await new Promise((res) => setTimeout(res, 0)); t0 = performance.now(); }
         }
-        if (uses && uses.rows === o.rows) uses = { rows: o.rows, busy: false, list: { groups: Array.from(by.values()).sort((a, b) => b.area - a.area), plan, grid } };
+        const sorted = (m) => Array.from(m.values()).sort((a, b) => b.area - a.area);
+        if (uses && uses.rows === o.rows) uses = { rows: o.rows, busy: false, list: { groups: sorted(by), props: sorted(byProp), plan, grid } };
       }
 
       /** The modes' buttons and the result, built again in place. */
