@@ -698,7 +698,8 @@
         const input = /** @type {any} */ (await waitFor(() => document.querySelector('dialog[open] [data-plan-edge-distance]'), 3000, 'how far'));
         input.value = '2';
         /** @type {any} */ (document.querySelector('dialog[open] [data-plan-edge-ok]')).click();
-        await waitFor(async () => Math.max(...xs(await geomOf(ds, "b"))) < 15.20999, 10000, "the edge moved");
+        // The step writes its rows one by one: wait for GATA too, not only for B, the first row written (LD-167).
+        await waitFor(async () => Math.max(...xs(await geomOf(ds, 'b'))) < 15.20999 && Math.min(...xs(await geomOf(ds, 'g'))) < 15.20999, 10000, 'the edge moved in B and GATA');
         const b = await geomOf(ds, 'b'); const g = await geomOf(ds, 'g');
         const west = Math.min(...xs(g));
         assert.ok(Math.abs(Math.max(...xs(b)) - west) < 1e-8, 'B follows: the same edge: ' + JSON.stringify([b.coordinates, g.coordinates]));
