@@ -201,7 +201,7 @@
     // byggnadshöjd against a long side: the 30° roof lies under the 45° plane from the wall's top at 5.5 m, the chimney is left out,
     // and the gables reach the ridge.
     f = one([row('y', 'Högsta byggnadshöjd är 5 meter', { varde: '5', vardetyp: 'max', enhet: 'meter' })], 'height');
-    assert.deepEqual([f.status, f.measure, f.measured, f.value, f.facades.length, f.facades[f.facade].length, f.why, f.reference.from], ['fail', 'byggnad', 'facade', 5.5, 4, 12, 'high', 'model'], 'byggnadshöjd 5.5 m against a long side: ' + JSON.stringify(f.facades));
+    assert.deepEqual([f.status, f.measure, f.measured, Math.abs(f.value - 5.5) <= 0.02, f.facades.length, f.facades[f.facade].length, f.why, f.reference.from], ['fail', 'byggnad', 'facade', true, 4, 12, 'high', 'model'], 'byggnadshöjd 5.5 m (within the grid\'s half cell) against a long side: ' + JSON.stringify(f.facades));
     assert.ok(f.facades.filter((x) => x.length === 8).every((x) => x.value > 7.7 && x.value <= 7.82), 'the gables to the ridge');
     assert.ok(['regime.unknown', 'fittings', 'own'].every((a) => f.assume.includes(a)) && !f.assume.includes('existing'), 'the assumptions: ' + f.assume);
     f = one([row('y', 'Högsta byggnadshöjd är 10 meter', { varde: '10', vardetyp: 'max', enhet: 'meter' })], 'height');
