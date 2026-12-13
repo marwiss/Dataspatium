@@ -31,11 +31,15 @@
     async function writeDrafts(all) { if (all.length) await idb.setSetting(DRAFTS, all); else await idb.deleteSetting(DRAFTS); }
     /** The picture types a BCF snapshot may have. */
     const PHOTO_TYPES = 'image/jpeg,image/png';
+    /** At most this many marked elements go into a BCF file of one's own, and the first this many issues per element get a picture. */
+    const FILE_MAX = 500;
+    const FILE_PICTURES = 50;
 
     /**
      * @param {any} ctx shell context
      * @param {any} ds the model dataset
-     * @param {{select: (ids: number[], fit: boolean) => void, view?: () => any, png?: () => string, marked?: () => number[], setColors?: (groups: Array<{color: string, ids: number[]}>) => void, connectorId?: string, projectId?: string}} hooks
+     * @param {{select: (ids: number[], fit: boolean) => void, view?: () => any, png?: () => string, marked?: () => number[], setColors?: (groups: Array<{color: string, ids: number[]}>) => void, bounds?: (ids: number[]) => ({min: number[], max: number[]}|null), pictures?: (shots: any[]) => Promise<string[]>, connectorId?: string, projectId?: string}} hooks
+     *   bounds: elements' box in the model's own metres; pictures: pictures of the model from viewpoints (viz/model-draw pictures)
      */
     function create(ctx, ds, hooks) {
       const { ui, shell, services } = ctx;
@@ -351,6 +355,89 @@
           if (made) await choose(made);
         } catch (err) { fail(err); s.busy = ''; render(); }
       }
+      /**
+       * Issues from what is marked, in a BCF file of one's own (IB-04), with no server: one issue for the marked elements with the
+       * view as its viewpoint and picture, or one issue per element with a camera on the element, the element as the selection and a
+       * picture of it (the first FILE_PICTURES). The file is offered as a download, the person's own; nothing leaves the app.
+       * @param {{title?: string, description?: string, each?: boolean, fields?: any}} [given] the dialog's answers (a test, a command)
+       * @returns {Promise<Blob|null>}
+       */
+      async function fileTopics(given) {
+        const marked = hooks.marked ? hooks.marked() : [];
+        if (!marked.length) { ui.toast.show(t('issues.file.none'), { kind: 'warn' }); return null; }
+        if (marked.length > FILE_MAX) { ui.toast.show(t('issues.file.many', { n: i18n.formatNumber(FILE_MAX) }), { kind: 'warn' }); return null; }
+        let answers = given || null;
+        if (!answers) {
+          const title = /** @type {any} */ (h('dm-input', { label: t('issues.new.title'), help: t('issues.file.title.help'), 'data-issue-file-title': '' }));
+          const description = /** @type {any} */ (h('dm-input', { type: 'textarea', rows: '3', label: t('common.description') }));
+          const party = await D.ensure(['model-new'], () => D.require('ui/bearbeta/party'));
+          const fields = issueFields.create(null, { initial: { responsible: party.labels((await datasets.get(ds.id)) || ds) } });
+          const each = /** @type {any} */ (h('dm-switch', { label: t('issues.file.each'), title: t('issues.file.each.hint'), 'data-issue-file-each': '' }));
+          each.checked = false;
+          const ok = await ui.dialog.open({
+            title: t('issues.file'), size: 'md', help: 'cad-bim#ärenden-ur-ett-urval',
+            body: h('div', { class: 'dm-stack' }, h('p', { class: 'dm-help', text: t('issues.file.marked', { n: i18n.formatNumber(marked.length) }) }), title, description, ...fields.nodes, marked.length > 1 ? each : null),
+            actions: [{ label: t('common.cancel'), value: false }, { label: t('issues.file.save'), variant: 'primary', value: true, primary: true }],
+          });
+          if (ok !== true) return null;
+          answers = { title: title.value.trim(), description: description.value.trim(), each: marked.length > 1 && each.checked, fields: fields.values() };
+        }
+        const one = !answers.each || marked.length === 1;
+        if (one && !String(answers.title || '').trim()) { ui.toast.show(t('issues.err.title'), { kind: 'warn' }); return null; }
+        s.busy = 'file'; s.error = ''; render();
+        try {
+          const meta = await datasets.get(ds.id);
+          const header = bcfXml.headerOf(meta);
+          const author = bcfXml.authorOf(null, await D.require('data/comments').author());
+          const now = new Date().toISOString();
+          const base = Object.assign({}, answers.fields || {});
+          const topicOf = (title) => Object.assign({}, base, { guid: bcfXml.newGuid(), title: title.slice(0, 255), creation_date: now }, answers.description ? { description: answers.description } : {});
+          /** @type {any[]} */
+          const items = [];
+          if (one) {
+            const vp = (await viewpointFromView(marked, true)) || {};
+            const picture = vp.snapshot ? { bytes: Uint8Array.from(atob(vp.snapshot.snapshot_data), (c) => c.charCodeAt(0)), type: vp.snapshot.snapshot_type === 'jpg' ? 'image/jpeg' : 'image/png' } : null;
+            delete vp.snapshot;
+            items.push({ topic: topicOf(String(answers.title).trim()), comments: [], header, viewpoints: [{ viewpoint: Object.assign({ guid: bcfXml.newGuid() }, vp), snapshot: picture }] });
+          } else {
+            const engine = (await datasets.ensureOpen(ds.id)).engine;
+            const res = await engine.exec(`select id, guid, typ, namn from data where id in (${marked.map(() => '?').join(', ')})`, marked);
+            const rows = new Map((res[0] ? res[0].values : []).map((r) => [Number(r[0]), { guid: r[1] ? String(r[1]) : '', typ: String(r[2] || ''), namn: String(r[3] || '') }]));
+            const view = hooks.view ? hooks.view() : null;
+            const fallback = view ? bcfXml.cameraOfView(view.ifc ? Object.assign({}, view, view.ifc) : view, view.ifc ? { worldUp: [0, 0, 1] } : {}) : null;
+            const viewpoints = marked.map((id) => {
+              const row = rows.get(id);
+              let box = null;
+              try { box = hooks.bounds ? hooks.bounds([id]) : null; } catch (_err) { box = null; }
+              const camera = box ? { perspective_camera: bcfXml.cameraOfBox(box) } : (fallback || {});
+              return Object.assign({ guid: bcfXml.newGuid() }, camera, { components: { selection: row && row.guid ? [{ ifc_guid: row.guid, originating_system: 'Dataspatium' }] : [], visibility: { default_visibility: true } } });
+            });
+            // Pictures of the first elements, drawn off screen with the element marked.
+            const pictures = marked.map(() => null);
+            if (hooks.pictures) {
+              const wanted = marked.slice(0, FILE_PICTURES);
+              try {
+                const urls = await hooks.pictures(wanted.map((id, i) => ({ viewpoint: viewpoints[i], selected: [id] })));
+                for (let i = 0; i < wanted.length; i++) pictures[i] = urls && urls[i] ? await bcfXml.fitDataUrl(urls[i]) : null;
+              } catch (err) { D.log('issues', 'pictures', err); }
+            }
+            marked.forEach((id, i) => {
+              const row = rows.get(id) || { guid: '', typ: '', namn: '' };
+              const what = [row.typ, row.namn].filter(Boolean).join(' ') || `#${id}`;
+              const title = answers.title ? `${String(answers.title).trim()}: ${what}` : what;
+              const pic = pictures[i] ? { bytes: pictures[i].bytes, type: pictures[i].type } : null;
+              items.push({ topic: topicOf(title), comments: [], header, viewpoints: [{ viewpoint: viewpoints[i], snapshot: pic }] });
+            });
+          }
+          const blob = await bcfXml.write(items, { projectName: meta ? meta.name : ds.name, author });
+          services.files.download(blob, services.files.safeName(`${t('issues.title')} ${meta ? meta.name : ds.name || ''}`.trim(), 'bcfzip'));
+          const text = t('issues.bcf.saved', { n: i18n.formatNumber(items.length) });
+          shell.log(text, 'ok');
+          ui.toast.show(text, { kind: 'ok' });
+          s.busy = ''; render();
+          return blob;
+        } catch (err) { fail(err); s.busy = ''; render(); return null; }
+      }
       /** The chosen project's name, for the review. */
       function projectName() { const p = (s.projects || []).find((x) => x.project_id === s.projectId); return p ? p.name : s.projectId; }
       async function sendComment() {
@@ -436,8 +523,12 @@
       function render() {
         if (!alive) return;
         const parts = [h('h4', { text: t('issues.title') })];
+        // Issues from what is marked, in a BCF file of one's own, with or without a server (IB-04).
+        const fileRow = hooks.marked ? h('div', { class: 'dm-row-wrap' }, ui.button({ label: t('issues.file'), icon: 'message-square', size: 'sm', loading: s.busy === 'file', title: t('issues.file.hint'), 'data-issue-file': '', onClick: () => fileTopics().catch(fail) })) : null;
         if (!s.connectors.length) {
           parts.push(h('p', { class: 'dm-help dm-small', text: t('issues.none.source') }));
+          if (fileRow) parts.push(fileRow);
+          if (s.error) parts.push(h('p', { class: 'dm-error dm-small', text: s.error }));
           replace(el, ...parts); return;
         }
         if (s.connectors.length > 1) {
@@ -465,6 +556,7 @@
             s.topics && s.topics.length ? ui.button({ label: t('issues.bcf.save'), icon: 'download', size: 'sm', loading: s.busy === 'bcf', title: t('issues.bcf.save.hint'), 'data-issue-bcf': '', onClick: saveBcf }) : null,
             s.topics && s.topics.length ? ui.button({ label: t('issues.table.save'), icon: 'table', size: 'sm', loading: s.busy === 'table', title: t('issues.table.save.hint'), 'data-issue-table': '', onClick: saveTable }) : null));
         }
+        if (fileRow) parts.push(fileRow);
         if (s.error) parts.push(h('p', { class: 'dm-error dm-small', text: s.error }));
         if (s.drafts.length && s.connector && opencde.signedIn(s.connector)) {
           parts.push(h('div', { class: 'dm-row-wrap', 'data-issue-drafts': String(s.drafts.length) }, h('span', { class: 'dm-help dm-small', text: t('issues.drafts', { n: i18n.formatNumber(s.drafts.length) }) }),
@@ -539,7 +631,7 @@
       }
       function destroy() { alive = false; clearSnapshot(); if (hooks.setColors) hooks.setColors([]); if (hooks.showLines) hooks.showLines([]); }
 
-      return { el, start, load, choose, newTopic, sendDrafts, sendComment, setStatus, saveBcf, saveTable, saveChart, currentColors, destroy, state: s };
+      return { el, start, load, choose, newTopic, fileTopics, sendDrafts, sendComment, setStatus, saveBcf, saveTable, saveChart, currentColors, destroy, state: s };
     }
 
     return { create, badgeKind };

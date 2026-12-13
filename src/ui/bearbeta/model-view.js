@@ -262,6 +262,8 @@
           png: () => (handle ? handle.png() : ''),
           marked: () => (handle ? handle.marked() : (s.selected ? [s.selected] : [])),
           setColors: (groups) => { if (handle) handle.setColors(groups || []); },
+          bounds: boundsOf,
+          pictures: picturesOf,
         });
         issues.start().catch((err) => shell.log(String((err && err.message) || err), 'error'));
       }

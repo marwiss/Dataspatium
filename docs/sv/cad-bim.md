@@ -145,6 +145,16 @@ Försvinner modellen ändå, tryck F (*Anpassa till allt*).
 När du flyger rör du dig fritt, och E stiger och Q sjunker. Väggarna stoppar inte kameran. Tillbaka i *Vrid* fortsätter vyn åt det
 håll du tittade.
 
+## Ärenden ur ett urval
+
+Markera byggdelar i 3D-vyn, till exempel genom ett urval i Söka, med rektangeln eller med *Markera flera*, och tryck **Ärenden till
+BCF-fil** under Ärenden i inspektören. Det behövs ingen server. Skriv en rubrik och en beskrivning och välj de fält som granskningen
+brukar ha (status, ansvarig part, tilldelad, skede och slutdatum); typen blir Issue. Utan *Ett ärende per byggdel* blir det
+ett ärende med vyn som den är som viewpoint, med bilden av vyn och de markerade byggdelarna som komponenter. Med valet får varje
+byggdel ett eget ärende vars rubrik följs av byggdelens typ och namn, med en kamera mot byggdelen och den som komponent; de 50 första
+får en bild av byggdelen. Högst 500 byggdelar går åt gången. Filen är BCF 3.0 med modellens fil i huvudet och sparas på datorn; den
+öppnas i Bonsai och andra BCF-program och kan läsas in i appen som en tabell med ärenden.
+
 ## Ärenden från ett CDE
 
 En modell som hämtats från en OpenCDE-server, eller vilken modell som helst när en sådan server finns som källa, kan visa

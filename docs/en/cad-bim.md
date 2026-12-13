@@ -147,6 +147,17 @@ of what is shown, from inside where the camera stands; "the middle" is reckoned 
 far away does not put you in the empty space beside the house. Should the model still be gone, press F (*Fit to all*). When you fly you move freely, and E rises and Q sinks. Walls do not stop
 the camera. Back in *Turn* the view goes on the way you looked.
 
+## Issues from a selection
+
+Mark elements in the 3D view, for example through a selection in Search, with the rectangle or with *Mark several*, and press
+**Issues to a BCF file** under Issues in the inspector. No server is needed. Write a title and a description and choose the fields
+that review usually has (status, responsible party, assignee, stage and due date); the type is Issue. Without *An issue per
+element* it is one issue with the view as it is as the viewpoint, with the picture of the view and the marked elements as components.
+With the choice every element gets an issue of its own whose title is followed by the element's type and name, with a camera on the
+element and the element as the component; the first 50 get a picture of the element. At most 500 elements go at a time. The file is
+BCF 3.0 with the model's file in the header and is saved on the computer; it opens in Bonsai and other BCF programs and can be read
+into the app as a table of issues.
+
 ## Issues from a CDE
 
 A model fetched from an OpenCDE server, or any model when such a server is a source, can show its issues: the button
