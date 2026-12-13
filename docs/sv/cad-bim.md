@@ -410,6 +410,7 @@ I R och Python ger `dm_read()` byggdelarna, `dm_read_properties()` egenskaperna 
 - **Mängdlista**: varje mängdnamn i filen per typ, med summa. Här ser du exakt vad filen anger.
 - **Egenskaper**: vilka värden en egenskap har, och hos hur många byggdelar av varje typ.
 - **Entiteter**: hur många entiteter av varje slag filen består av.
+- **IFC-graf**: modellen som graf i IFC-DB:s form, gjord i webbläsaren, se *IFC-grafen utan server* nedan.
 - **Klimatdeklaration**: en preliminär klimatdeklaration ur modellen per kategori och skikt, se *Preliminär klimatdeklaration* nedan.
 - **Materialinventering**: underlag för avfallshanteringsplanen ur modellen, med byggprodukter som kan återanvändas, avfallet per
   fraktion och skikt och de farliga ämnen modellen anger, se *Materialinventering för avfallshanteringsplanen* nedan.
@@ -421,6 +422,22 @@ källa den räknades ur, och modellfilens SHA-256. I Hantera har den kortet *Mä
 ändrats sedan listan räknades. *Räkna om* räknar mängderna igen ur modellen som den är nu och kör stegen du lagt till i Bearbeta
 igen, till exempel ett nytt kolumnnamn eller ett filter; listan behåller namn och logg. Mängder som kopieras till ett kalkylark
 tappar sin version, men listan gör det inte.
+
+**IFC-grafen utan server.** Fliken *IFC-graf* gör samma graf av modellen som IFC-DB gör i en servers databas, men här i
+webbläsaren och utan server. Varje instans som inte är geometri blir en nod med sin klass och alla överklasser som etiketter, så
+en IfcWallStandardCase hittas också som IfcWall, IfcProduct och Entity. Varje hänvisning blir en relation som heter som attributet
+med versaler och understreck (`RELATED_OBJECTS`, med `position` i listan), och varje inverst attribut blir en relation åt andra hållet
+(`IS_DECOMPOSED_BY`, `CONTAINS_ELEMENTS`, `IS_DEFINED_BY`). Typade värden får typen bredvid sig (`NominalValue__type`). Geometrin är
+inte med; en hänvisning till den behåller STEP-numret, till exempel `Representation__step`. IfcOwnerHistory hänger bara på
+IfcProject. Grafen sparas som en ny datamängd och väljs, så att fliken Graf visar den; där går samma Cypher som mot servern att ställa.
+Tillbaka på modellen öppnar *Öppna grafen* den igen. Till exempel:
+
+```cypher
+MATCH (s:IfcBuildingStorey)-[:CONTAINS_ELEMENTS]->(:IfcRelContainedInSpatialStructure)-[:RELATED_ELEMENTS]->(e:IfcElement)
+RETURN s.Name, count(*) AS byggdelar
+```
+
+Schemat (IFC2X3, IFC4 och IFC4X3) läses ur web-ifc:s egna tabeller. Grafen är en ögonblicksbild: ändras modellen gör du grafen igen.
 
 ## IfcOpenShell i appen
 

@@ -420,6 +420,7 @@ In R and Python `dm_read()` gives the elements, `dm_read_properties()` the prope
 - **Quantity list**: every quantity name in the file per type, with a sum. Here you see exactly what the file states.
 - **Properties**: which values a property has, and on how many elements of each type.
 - **Entities**: how many entities of each kind the file consists of.
+- **IFC graph**: the model as a graph in IFC-DB's form, made in the browser, see *The IFC graph without a server* below.
 - **Climate declaration**: a preliminary climate declaration from the model per category and layer, see *Preliminary climate declaration* below.
 - **Material inventory**: a basis for the waste management plan from the model, with the building products that can be reused, the
   waste per fraction and layer and the hazardous substances the model names, see *Material inventory for the waste management plan*
@@ -432,6 +433,23 @@ counted from, and the model file's SHA-256. In Hantera it has the card *Quantity
 has changed since the list was counted. *Count again* counts the quantities again from the model as it is now and runs the steps you
 added in Bearbeta again, for example a new column name or a filter; the list keeps its name and log. Quantities copied to a
 spreadsheet lose their version, but the list does not.
+
+**The IFC graph without a server.** The tab *IFC graph* makes the same graph of the model as IFC-DB makes in a server's database,
+but here in the browser and without a server. Every instance that is no geometry becomes a node with its class and all its
+superclasses as labels, so an IfcWallStandardCase is also found as IfcWall, IfcProduct and Entity. Every reference becomes a
+relationship named after its attribute in capitals with underscores (`RELATED_OBJECTS`, with `position` in the list), and every
+inverse attribute a relationship the other way (`IS_DECOMPOSED_BY`, `CONTAINS_ELEMENTS`, `IS_DEFINED_BY`). Typed values have their
+type beside them (`NominalValue__type`). Geometry is left out; a reference to it keeps the STEP number, for example
+`Representation__step`. IfcOwnerHistory hangs on IfcProject only. The graph is saved as a new dataset and selected, so the Graph tab
+shows it; there the same Cypher as against the server can be asked. Back on the model, *Open the graph* opens it again. For example:
+
+```cypher
+MATCH (s:IfcBuildingStorey)-[:CONTAINS_ELEMENTS]->(:IfcRelContainedInSpatialStructure)-[:RELATED_ELEMENTS]->(e:IfcElement)
+RETURN s.Name, count(*) AS elements
+```
+
+The schema (IFC2X3, IFC4 and IFC4X3) is read from web-ifc's own tables. The graph is a snapshot: when the model changes, make the
+graph again.
 
 ## IfcOpenShell in the app
 

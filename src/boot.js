@@ -566,6 +566,7 @@
       'src/api/families/fhi.js',
       'src/api/families/databases.js',
       'src/data/ifc-graph.js',
+      'src/data/ifc-local-graph.js',
       'src/api/families/neo4j.js',
       'src/api/families/opencde.js',
       'src/api/families/kpl.js',
@@ -864,7 +865,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.6.0-20261213-2020';
+  const BUILD = 'dataspatium-0.6.0-20261213-2206';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

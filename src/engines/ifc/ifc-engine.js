@@ -16,6 +16,7 @@
   function dataspatiumIfcWorker() {
     'use strict';
     var api = null;
+    var LIB = null;
     var starting = null;
     /** web-ifc's type code of IfcSpace (its constant in the build, this value when the build lacks it). */
     var SPACE = 3856911033;
@@ -24,6 +25,7 @@
       // The IIFE build starts with "use strict", so its `var WebIFC` stays inside an eval: take it as the eval's value.
       starting = fetch('dataspatium-asset://web-ifc/web-ifc-api-iife.js').then(function (r) { return r.text(); }).then(function (text) {
         var lib = (0, eval)(text + '\n;WebIFC;');
+        LIB = lib;
         api = new lib.IfcAPI();
         if (typeof lib.IFCSPACE === 'number') SPACE = lib.IFCSPACE;
         api.SetWasmPath('dataspatium-asset://web-ifc/', true);
@@ -263,6 +265,137 @@
       api.CloseModel(model);
       return byId;
     }
+    // ---- the IFC graph in the browser (IB-07) --------------------------------------------------------------------------------
+    // The graph IFC-DB keeps in a server's database, worked out here from web-ifc's own schema tables: every instance that is no
+    // geometry becomes a node with its class and all its supertypes as labels, every reference a relationship named after its
+    // attribute in upper case with underscores (with `position`), every inverse attribute a relationship the other way. A reference
+    // to geometry, which stays out, keeps its STEP id in `<attribute>__step`. An IfcOwnerHistory is linked from the IfcProject only.
+    function snakeOf(name) { return String(name).replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2').toUpperCase(); }
+    function schemaTables(name) {
+      for (var i in LIB.SchemaNames) if (LIB.SchemaNames[i] && LIB.SchemaNames[i].indexOf(name) >= 0) return { index: Number(i), ns: LIB[LIB.SchemaNames[i][0]], canonical: LIB.SchemaNames[i][0] };
+      throw new Error('web-ifc does not know the schema ' + name);
+    }
+    /** Per type code: the class's name, its supertypes (names and codes) and its attributes in order. */
+    function classTable(ns) {
+      var out = {}; var named = new Map();
+      Object.keys(ns).forEach(function (key) { if (typeof ns[key] === 'function') named.set(ns[key], key); });
+      Object.keys(ns).forEach(function (key) {
+        var C = ns[key];
+        if (typeof C !== 'function' || !/^Ifc/.test(key)) return;
+        var inst;
+        try { inst = new C(); } catch (_e) { return; }
+        if (!inst || typeof inst.type !== 'number' || inst.type < 1000 || inst.name !== undefined) return;
+        var attrs = Object.keys(inst).filter(function (k) { return k !== 'type' && k !== 'expressID'; });
+        var up = []; var upCodes = [];
+        for (var P = Object.getPrototypeOf(C); P && named.has(P); P = Object.getPrototypeOf(P)) {
+          up.push(named.get(P));
+          try { upCodes.push(new P().type); } catch (_e) { /* abstract classes construct as well */ }
+        }
+        out[inst.type] = { name: key, up: up, upCodes: upCodes, attrs: attrs };
+      });
+      return out;
+    }
+    /** A literal of the raw line as the graph keeps it: {value, type?} (a typed value carries `label` or `typecode`); a list of numbers stays a list, a list of lists JSON text. */
+    function literal(v) {
+      if (v === null || v === undefined || v === '') return null;
+      if (Array.isArray(v)) {
+        var items = v.map(literal);
+        if (items.some(function (x) { return x === null; })) return null;
+        var plain = items.every(function (x) { return !x.type && (typeof x.value === 'number' || typeof x.value === 'string' || typeof x.value === 'boolean'); });
+        if (plain) return { value: items.map(function (x) { return x.value; }) };
+        var nested = items.every(function (x) { return x.json; });
+        if (nested) return { value: JSON.stringify(items.map(function (x) { return JSON.parse(x.value); })), json: true };
+        return { value: JSON.stringify({ $json: items.map(function (x) { return x.type ? { type: x.type, value: x.value } : x.value; }) }), json: true, tagged: true };
+      }
+      if (typeof v !== 'object') return { value: v };
+      if (v.type === 5) return null;
+      var val = v.value !== undefined ? v.value : v.internalValue;
+      if (val && typeof val === 'object' && !Array.isArray(val)) val = val.value !== undefined ? val.value : val.internalValue;
+      if (v.type === 3 && (val === 'T' || val === 'F')) val = val === 'T';
+      if (v.label) return { value: val, type: String(v.label) };
+      if (v.typecode) return { value: val, type: String(api.GetNameFromTypeCode(v.typecode)).toUpperCase() };
+      return { value: val };
+    }
+    /** The references in a raw value: [{ref, position}] with the index in a list, [row, column] in a list of lists. */
+    function refsIn(v) {
+      if (v && !Array.isArray(v) && typeof v === 'object' && v.type === 5) return [{ ref: v.value, position: 0 }];
+      if (!Array.isArray(v)) return [];
+      var out = [];
+      v.forEach(function (item, i) {
+        if (item && !Array.isArray(item) && typeof item === 'object' && item.type === 5) out.push({ ref: item.value, position: i });
+        else if (Array.isArray(item)) item.forEach(function (sub, j) { if (sub && typeof sub === 'object' && sub.type === 5) out.push({ ref: sub.value, position: [i, j] }); });
+      });
+      return out;
+    }
+    function graphOf(bytes, options, report) {
+      var model = api.OpenModel(bytes, { COORDINATE_TO_ORIGIN: false });
+      if (model < 0) throw new Error('web-ifc could not open the file');
+      try {
+        var schemaName = api.GetModelSchema(model);
+        var tables = schemaTables(schemaName);
+        var classes = classTable(tables.ns);
+        var inverses = LIB.InversePropertyDef[tables.index] || {};
+        var geometry = {};
+        (options.geometry || []).forEach(function (g) { geometry[g] = true; });
+        var modelId = String(options.modelId || 'model');
+        var isGeometry = function (c) { return !c || geometry[c.name] || c.up.some(function (u) { return geometry[u]; }); };
+        var all = api.GetAllLines(model);
+        var n = all.size();
+        var ids = []; var codeOf = {};
+        for (var i = 0; i < n; i++) { var id = all.get(i); var code = api.GetLineType(model, id); codeOf[id] = code; if (!isGeometry(classes[code])) ids.push(id); }
+        var keep = {}; ids.forEach(function (x) { keep[x] = true; });
+        var nodes = []; var edges = []; var forward = [];
+        var nodeId = function (x) { return modelId + ':' + x; };
+        var skipped = n - ids.length; var unknown = 0;
+        for (var k = 0; k < ids.length; k += 2000) {
+          var batch = ids.slice(k, k + 2000);
+          var raws = api.GetRawLinesData(model, batch);
+          for (var r = 0; r < raws.length; r++) {
+            var raw = raws[r]; var sid = raw.ID; var cls = classes[raw.type];
+            var props = { id: nodeId(sid), model_id: modelId, step_id: sid };
+            if (!cls) { unknown++; props.ifc_class = api.GetNameFromTypeCode(raw.type); props.ifc_args = JSON.stringify(raw.arguments); nodes.push({ id: nodeId(sid), labels: ['Entity'], props: props }); continue; }
+            props.ifc_class = cls.name;
+            var args = raw.arguments || [];
+            for (var a = 0; a < args.length && a < cls.attrs.length; a++) {
+              var attr = cls.attrs[a]; var v = args[a];
+              var refs = refsIn(v);
+              if (refs.length) {
+                if (attr === 'OwnerHistory' && cls.name !== 'IfcProject') continue;
+                var blocked = [];
+                refs.forEach(function (x) {
+                  if (keep[x.ref]) { edges.push({ source: nodeId(sid), target: nodeId(x.ref), type: snakeOf(attr), props: { position: x.position } }); forward.push([sid, a, x.ref]); }
+                  else blocked.push(x.ref);
+                });
+                if (blocked.length) props[attr + '__step'] = Array.isArray(v) ? blocked : blocked[0];
+                continue;
+              }
+              var lit = literal(v);
+              if (!lit || lit.value === null || lit.value === undefined) continue;
+              props[attr] = lit.value;
+              if (lit.type) props[attr + '__type'] = lit.type;
+              if (lit.tagged) props[attr + '__type'] = '$json';
+            }
+            nodes.push({ id: nodeId(sid), labels: ['Entity', cls.name].concat(cls.up), props: props });
+          }
+          if (report) report({ phase: 'graph', done: Math.min(k + 2000, ids.length), total: ids.length });
+        }
+        // Inverse attributes: a reference from a (attribute number k) to b is b's inverse when b's class names a's class (or a
+        // supertype of it) and that attribute number; the relationship runs from b to a, without a position.
+        var memo = {};
+        forward.forEach(function (f) {
+          var ca = codeOf[f[0]]; var cb = codeOf[f[2]];
+          var key = cb + ':' + f[1] + ':' + ca;
+          var names = memo[key];
+          if (!names) {
+            var A = classes[ca];
+            var family = [ca].concat(A ? A.upCodes : []);
+            names = memo[key] = (inverses[cb] || []).filter(function (d) { return d[2] === f[1] && family.indexOf(d[1]) >= 0; }).map(function (d) { return snakeOf(d[0]); });
+          }
+          names.forEach(function (t) { edges.push({ source: nodeId(f[2]), target: nodeId(f[0]), type: t, props: {} }); });
+        });
+        return { schema: tables.canonical, fileSchema: schemaName, nodes: nodes, edges: edges, lines: n, skipped: skipped, unknown: unknown };
+      } finally { api.CloseModel(model); }
+    }
     /**
      * The rooms (IfcSpace, which StreamAllMeshes leaves out) as seen from above: per room the triangles of its shape that are not
      * edge-on, as x, y pairs in IFC's own axes and metres, not moved to the origin (as for clash detection), and its lowest and
@@ -381,6 +514,11 @@
         start().then(function () {
           self.postMessage({ id: msg.id, ok: true, result: msg.type === 'clash' ? clashes(msg, report) : duplicateJob(msg, report) });
         }).catch(function (err) { self.postMessage({ id: msg.id, ok: false, error: String((err && err.message) || err) }); });
+        return;
+      }
+      if (msg.type === 'graph') {
+        start().then(function () { self.postMessage({ id: msg.id, ok: true, result: graphOf(new Uint8Array(msg.bytes), msg.options || {}, report) }); })
+          .catch(function (err) { self.postMessage({ id: msg.id, ok: false, error: String((err && err.message) || err) }); });
         return;
       }
       if (msg.type === 'spaces') {
@@ -514,6 +652,23 @@
         worker.postMessage({ type: 'spaces', id, bytes: copy }, [copy]);
       });
     }
-    return { meshes, packed, spaces, clash, duplicates, terminate, release };
+    /**
+     * The IFC graph of a file as IFC-DB keeps it in a server's database (IB-07): nodes with all their labels and properties, and
+     * relationships named after their attributes, forward with `position` and inverse without; geometry is left out.
+     * @param {Uint8Array} bytes the file (a copy is sent to the worker)
+     * @param {{modelId?: string, geometry?: string[], onProgress?: (p: {phase: string, done: number, total: number}) => void}} [options]
+     *   `geometry`: the classes left out with their subclasses (data/ifc-graph GEOMETRY_LABELS)
+     * @returns {Promise<{schema: string, fileSchema: string, nodes: Array<{id: string, labels: string[], props: any}>, edges: Array<{source: string, target: string, type: string, props: any}>, lines: number, skipped: number, unknown: number}>}
+     */
+    async function graph(bytes, options = {}) {
+      await ensureWorker();
+      const copy = bytes.slice().buffer;
+      return new Promise((resolve, reject) => {
+        const id = ++seq;
+        pending.set(id, { resolve, reject, onProgress: options.onProgress });
+        worker.postMessage({ type: 'graph', id, bytes: copy, options: { modelId: options.modelId || '', geometry: options.geometry || [] } }, [copy]);
+      });
+    }
+    return { meshes, packed, spaces, graph, clash, duplicates, terminate, release };
   });
 })();

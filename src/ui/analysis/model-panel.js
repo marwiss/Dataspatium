@@ -18,7 +18,7 @@
     /** The OpenCDE family, with the group 'families' (src/boot.js) loaded the first time a tool talks to the server. */
     const openCde = () => D.ensure(['families'], () => D.require('api/families/opencde'));
     const PREVIEW_ROWS = 2000;
-    const IFC_TOOLS = ['summary', 'quantities', 'list', 'climate', 'inventory', 'properties', 'entities', 'issues', 'validate', 'ids', 'clash', 'structure', 'psets', 'select', 'geometry'];
+    const IFC_TOOLS = ['summary', 'quantities', 'list', 'climate', 'inventory', 'properties', 'entities', 'issues', 'validate', 'ids', 'clash', 'structure', 'psets', 'select', 'geometry', 'graph'];
     const DXF_TOOLS = ['summary', 'quantities', 'entities'];
     /** The prefix of an IDS dataset's id among the IDS files offered. */
     const DS = 'ds:';
@@ -39,6 +39,7 @@
     function create(ctx, options = {}) {
       const { ui, store, shell } = ctx;
       const s = { tool: 'summary', group1: 'typ', group2: '', source: 'file', category: 'byggdel', property: '', layer1: 'lager', layer2: '', issuesId: '', igroup1: 'topic_status', igroup2: 'element_typ', express: false, ifcClass: 'IfcElement', qtos: false, query: '', ids: null, idsPreset: '', pirs: /** @type {any[]|null} */ (null), pirBusy: false, pirError: '',
+        graph: { busy: false, progress: '', error: '', result: /** @type {any} */ (null), resultFor: '' },
         clash: { typeA: '', other: '', typeB: '', mode: 'intersection', tolerance: 2, clearance: 50, busy: false, progress: '', error: '', result: null, resultFor: '', where: 'here' } };
       let fieldsEl = null; let resultEl = null; let seq = 0;
       /** @type {{id: string, list: any[]}|null} */ let names = null;
@@ -181,6 +182,7 @@
         if (!usable(ds)) { replace(resultEl, h('p', { class: 'dm-help', text: t('model.tool.needs') })); return; }
         // Clash detection is heavy, so it runs on the button, not on choosing the tool.
         if (s.tool === 'clash') { renderClash(ds); return; }
+        if (s.tool === 'graph') { renderGraph(ds); return; }
         if (s.tool === 'climate') { await climatePanel().run(ds, resultEl, { isCurrent: () => my === seq && !!resultEl, showTable, createDataset }); return; }
         if (s.tool === 'inventory') { await inventoryPanel().run(ds, resultEl, { isCurrent: () => my === seq && !!resultEl, showTable }); return; }
         const facts = ds.model || {};
@@ -249,6 +251,43 @@
           const text = String((err && err.message) || err).trim();
           replace(resultEl, h('p', { class: 'dm-error dm-small', text: text.split('\n').pop() || text }));
           shell.log(text, 'error');
+        }
+      }
+      // ---- the IFC graph in the browser (IB-07) -----------------------------------------------------------------
+      function renderGraph(ds) {
+        const g = s.graph;
+        const done = g.result && g.resultFor === ds.id ? g.result : null;
+        replace(resultEl,
+          h('p', { class: 'dm-help', text: t('model.graph.help') }),
+          h('div', { class: 'dm-row-wrap' },
+            ui.button({ label: t('model.graph.run'), icon: 'network', size: 'sm', loading: g.busy, title: t('model.graph.run.hint'), 'data-ifc-graph-run': '', onClick: () => runGraph() }),
+            done ? ui.button({ label: t('model.graph.open'), icon: 'share-2', size: 'sm', title: t('model.graph.open.hint'), 'data-ifc-graph-open': '', onClick: () => { store.set({ selectedId: done.meta.id }); shell.activate('analysera'); } }) : null),
+          g.busy ? h('dm-progress', { indeterminate: true, label: g.progress || t('model.graph.progress.start'), 'data-ifc-graph-progress': '' }) : null,
+          g.error ? h('p', { class: 'dm-error dm-small', text: g.error }) : null,
+          done ? h('p', { class: 'dm-small', 'data-ifc-graph-done': '', text: t('model.graph.done', { name: done.meta.name, nodes: i18n.formatNumber(done.nodes), edges: i18n.formatNumber(done.edges), skipped: i18n.formatNumber(done.skipped), schema: done.schema }) }) : null);
+      }
+      async function runGraph() {
+        const ds = selected();
+        const g = s.graph;
+        if (!usable(ds) || g.busy) return;
+        g.busy = true; g.error = ''; g.progress = '';
+        renderGraph(ds);
+        try {
+          const local = await D.ensure(['families'], () => D.require('data/ifc-local-graph'));
+          g.result = await local.build(ds.id, { name: t('model.graph.name', { name: ds.name }), onProgress: (p) => {
+            g.progress = t('model.graph.progress', { done: i18n.formatNumber(p.done), total: i18n.formatNumber(p.total) });
+            const bar = resultEl && resultEl.querySelector('[data-ifc-graph-progress]');
+            if (bar) bar.setAttribute('label', g.progress);
+          } });
+          g.resultFor = ds.id;
+          shell.log(t('model.graph.done', { name: g.result.meta.name, nodes: i18n.formatNumber(g.result.nodes), edges: i18n.formatNumber(g.result.edges), skipped: i18n.formatNumber(g.result.skipped), schema: g.result.schema }), 'ok');
+        } catch (err) {
+          g.error = String((err && err.message) || err);
+          shell.log(g.error, 'error');
+        } finally {
+          g.busy = false;
+          const now = selected();
+          if (resultEl && s.tool === 'graph' && now && now.id === ds.id) renderGraph(ds);
         }
       }
       // ---- clash detection ------------------------------------------------------------------------------------

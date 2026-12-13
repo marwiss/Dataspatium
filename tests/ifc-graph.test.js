@@ -659,6 +659,78 @@
     return 'ok';
   }, 60000);
 
+  test('ifc graph: the graph is made in the browser from a model\'s file, in IFC-DB\'s form, and answers its Cypher without a server (IB-07)', async (assert) => {
+    const fixtures = D.require('tests/fixtures/ifc');
+    const imports = D.require('io/import');
+    const modelDs = await imports.run(fixtures.ifcFile(), { format: 'model' }, null, 'Grafhus');
+    made.datasets.push(modelDs.id);
+    const local = await D.ensure(['families'], () => D.require('data/ifc-local-graph'));
+    const progress = [];
+    const out = await local.build(modelDs.id, { name: 'Grafhus: IFC-graf', onProgress: (p) => progress.push(p) });
+    made.datasets.push(out.meta.id);
+    assert.equal(out.meta.kind, 'graph');
+    assert.equal(out.schema, 'IFC4');
+    assert.ok(out.nodes > 20 && out.edges > out.nodes / 2, `${out.nodes} nodes, ${out.edges} relationships`);
+    assert.ok(out.skipped > 0, 'the geometry is left out');
+    assert.ok(progress.length && progress[progress.length - 1].done === progress[progress.length - 1].total, 'progress reaches the end');
+    const one = async (q) => (await cypher.run(out.meta.id, q)).rows;
+    const m = JSON.stringify(modelDs.id);
+    // Every class and supertype is a label, as on the server.
+    assert.equal((await one('MATCH (w:IfcWall) RETURN count(*)'))[0][0], 4, 'four walls');
+    assert.equal((await one('MATCH (w:IfcBuildingElement) RETURN count(*)'))[0][0] >= 4, true, 'that are building elements too');
+    assert.equal((await one(`MATCH (n:Entity {model_id: ${m}}) RETURN count(*)`))[0][0], out.nodes, 'every node is an Entity of the model');
+    assert.deepEqual(await one('MATCH (m:Model) RETURN m.schema, m.form_version, m.geometry'), [['IFC4', 2, 'none']]);
+    // Forward and inverse relationships, named after the attributes.
+    const site = await one('MATCH (p:IfcProject)-[:IS_DECOMPOSED_BY]->(r:IfcRelAggregates)-[:RELATED_OBJECTS]->(s:IfcSite) RETURN s.ifc_class');
+    assert.deepEqual(site, [['IfcSite']], 'the project decomposes into the site through the inverse IS_DECOMPOSED_BY');
+    const back = await one('MATCH (r:IfcRelAggregates)-[:RELATING_OBJECT]->(p:IfcProject) RETURN count(*)');
+    assert.equal(back[0][0], 1, 'and the relationship points back at it');
+    const storeys = await one('MATCH (s:IfcBuildingStorey)-[:CONTAINS_ELEMENTS]->(:IfcRelContainedInSpatialStructure)-[:RELATED_ELEMENTS]->(e:IfcElement) RETURN s.Name, count(*) AS n ORDER BY s.Name');
+    assert.equal(storeys.length, 2, JSON.stringify(storeys));
+    assert.ok(storeys.every((r) => r[1] >= 2), 'each storey contains its elements');
+    const pos = await one('MATCH (:IfcRelContainedInSpatialStructure)-[r:RELATED_ELEMENTS]->(e) RETURN r.position ORDER BY r.position LIMIT 1');
+    assert.equal(pos[0][0], 0, 'a reference in a list keeps its index');
+    // Properties with their typed values.
+    const values = await one('MATCH (w:IfcWall)-[:IS_DEFINED_BY]->(:IfcRelDefinesByProperties)-[:RELATING_PROPERTY_DEFINITION]->(s:IfcPropertySet)-[:HAS_PROPERTIES]->(p:IfcPropertySingleValue) RETURN p.Name, p.NominalValue__type LIMIT 1');
+    assert.ok(values.length === 1 && /^IFC[A-Z]+$/.test(values[0][1]), JSON.stringify(values));
+    // Geometry stays out; the reference keeps the STEP id, and the owner history hangs on the project only.
+    assert.equal((await one('MATCH (g:IfcRepresentationItem) RETURN count(*)'))[0][0], 0);
+    const rep = await one('MATCH (w:IfcWall) RETURN w.Representation__step LIMIT 1');
+    assert.ok(Number(rep[0][0]) > 0, 'the wall keeps its representation\'s STEP id');
+    const owners = await one('MATCH (a)-[:OWNER_HISTORY]->(o) RETURN DISTINCT a.ifc_class');
+    assert.ok(owners.every((r) => r[0] === 'IfcProject'), JSON.stringify(owners));
+    // The tool in Analysera makes the same graph from the button.
+    const root = document.createElement('div');
+    root.style.cssText = 'position:absolute; left:-10000px; width:1400px; height:900px;';
+    document.body.appendChild(root);
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+      const shell = await D.require('app').start(root);
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === modelDs.id), 3000, 'dataset');
+      shell.store.set({ selectedId: modelDs.id, openModelTool: { datasetId: modelDs.id, tool: 'graph' } });
+      shell.activate('analysera');
+      const run = await waitFor(() => root.querySelector('[data-ifc-graph-run]'), 8000, 'the graph tool');
+      assert.ok(root.textContent.includes(t('model.graph.help').slice(0, 30)), 'it says what it does before anything runs');
+      /** @type {any} */ (run).click();
+      // The new graph is selected, as every new dataset is, so the person lands on it in Analysera.
+      const isNewGraph = () => { const st = shell.store.get(); const d = st.datasets.find((x) => x.id === st.selectedId); return !!d && d.kind === 'graph' && !made.datasets.includes(d.id); };
+      await waitFor(isNewGraph, 30000, 'the graph').catch(() => { throw new Error('no graph: ' + root.textContent.slice(0, 600)); });
+      const graphs = (await datasets.list()).filter((d) => d.kind === 'graph' && d.source && d.source.from === modelDs.id);
+      graphs.forEach((d) => { if (!made.datasets.includes(d.id)) made.datasets.push(d.id); });
+      assert.equal(graphs.length, 2, 'a second graph dataset');
+      // Back on the model, the tool says what it made and opens it.
+      shell.store.set({ selectedId: modelDs.id, openModelTool: { datasetId: modelDs.id, tool: 'graph' } });
+      const done = await waitFor(() => root.querySelector('[data-ifc-graph-done]'), 8000, 'the done text');
+      assert.ok(done.textContent.includes(String(out.nodes)), done.textContent);
+      /** @type {any} */ (root.querySelector('[data-ifc-graph-open]')).click();
+      await waitFor(() => shell.store.get().selectedId !== modelDs.id, 3000, 'the graph selected');
+    } finally {
+      for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();
+      root.remove();
+    }
+    return `${out.nodes} nodes, ${out.edges} relationships, ${out.skipped} left out`;
+  }, 90000);
+
   test('ifc graph: cleanup', async () => {
     for (const id of made.datasets) { try { await datasets.remove(id, { quiet: true }); } catch (_e) { /* removed earlier */ } }
     for (const id of made.connectors) { try { await connectors.remove(id); } catch (_e) { /* removed earlier */ } }
