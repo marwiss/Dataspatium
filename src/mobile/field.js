@@ -187,7 +187,7 @@
           const stamp = String(this.form.compiledAt || '');
           if (!list.length || (await idb.getSetting(seedKey(this.form.id), '')) === stamp) return;
           const have = new Set(this.rows.map((r) => r.id));
-          for (const p of list) if (!have.has(p.id)) this.rows.push({ id: p.id, createdAt: p.createdAt || null, values: Object.assign({}, p.values), position: p.position || null, photos: [], warnings: [], prefilled: true, revision: 0 });
+          for (const p of list) if (!have.has(p.id)) this.rows.push({ id: p.id, createdAt: p.createdAt || null, values: Object.assign({}, p.values), position: p.position || null, photos: [], warnings: [], prefilled: true, revision: 0, base: Number(p.base) || 0 });
           await saveRows(this.form.id, this.rows);
           await idb.setSetting(seedKey(this.form.id), stamp);
           await this.refresh();
@@ -195,7 +195,7 @@
         openRow(row) {
           const raw = {};
           for (const f of this.form.fields) { const v = row.values[f.name]; raw[f.name] = v === null || v === undefined ? '' : v; }
-          this.startEdit({ sentAt: row.sentAt || null, revision: Number(row.revision) || 0, prefilled: !!row.prefilled, id: row.id, createdAt: row.createdAt || new Date().toISOString(), raw, position: row.position, photos: (row.photos || []).slice(), place: row.place ? Object.assign({}, row.place) : null, lens: row.lens || null, isNew: false });
+          this.startEdit({ sentAt: row.sentAt || null, revision: Number(row.revision) || 0, base: Number(row.base) || 0, prefilled: !!row.prefilled, id: row.id, createdAt: row.createdAt || new Date().toISOString(), raw, position: row.position, photos: (row.photos || []).slice(), place: row.place ? Object.assign({}, row.place) : null, lens: row.lens || null, isNew: false });
         }
         resumeDraft() { if (this.draft) this.startEdit(this.draft); }
         /** A new row for a control point (KPL-8): the point chosen, the rest to fill in. @param {string} guid */
@@ -256,7 +256,7 @@
         async saveDraft() {
           const e = this.edit;
           if (!e) return;
-          this.draft = { id: e.id, createdAt: e.createdAt, raw: e.raw, position: e.position, photos: e.photos, place: e.place || null, lens: e.lens || null, storeyName: e.storeyName || '', isNew: e.isNew };
+          this.draft = { id: e.id, createdAt: e.createdAt, sentAt: e.sentAt || null, revision: Number(e.revision) || 0, base: Number(e.base) || 0, prefilled: !!e.prefilled, raw: e.raw, position: e.position, photos: e.photos, place: e.place || null, lens: e.lens || null, storeyName: e.storeyName || '', isNew: e.isNew };
           await idb.setSetting(draftKey(this.form.id), this.draft);
         }
         async clearDraft() { this.draft = null; await idb.setSetting(draftKey(this.form.id), null); }
@@ -388,6 +388,8 @@
             const revision = Number(e.revision) || 0;
             if (e.sentAt || e.prefilled) row.revision = revision + 1; else if (revision) row.revision = revision;
             if (e.prefilled) row.prefilled = true;
+            // How many changes the computer had made to the row when it came: another phone's later change makes this one a conflict (IB-17).
+            if (e.base) row.base = e.base;
             if (this.photo.active() && e.place) { row.place = Object.assign({}, e.place); row.lens = e.lens || null; }
             const broken = await this.checkRules(res.values, row);
             if (broken.length && !e.accept) {

@@ -94,6 +94,20 @@ skrivs inte över.
 
 Finns datamängden inte längre på datorn föreslås en ny med formulärets kolumner.
 
+### Flera telefoner
+
+Flera telefoner kan samla in i samma tabell med samma formulär. Nya rader läggs till var för sig. När tabellens rader följer med
+formuläret kan två telefoner ändra samma rad:
+
+- En ändring från en telefon som fick raden efter den senaste ändringen på datorn skriver över raden som vanligt.
+- En ändring från en telefon som inte hade sett en annan telefons senare ändring blir en **krock**. Tabellens värden står kvar, och
+  telefonens väntar under *Krockar mellan telefoner* till höger i Insamling i fält. Säger telefonen samma sak som tabellen blir det
+  ingen krock.
+- För varje krock väljer du *Ta telefonens*, som sparar en version och skriver telefonens värden i raden, eller *Behåll tabellens*,
+  som slänger telefonens ändring.
+
+Skicka gärna formuläret på nytt efter en leverans, så att telefonerna får de senaste värdena.
+
 ## Personuppgifter
 
 Position och foton är ofta personuppgifter, och ett foto kan visa människor. Fråga bara efter det som behövs, och stäng av position och foton annars.
@@ -106,4 +120,5 @@ okrypterade i webbläsarens lagring på telefonen, så skicka dem och rensa rege
 - Dataspatium Mobil körs från en webbadress, inte från en fil, och behöver nät första gången.
 - Noggrannheten i en position beror på telefonen. Fältet `noggrannhet_m` säger hur säker den är.
 - Stora insamlingar delas upp i flera filer, som tas emot var för sig.
-- Flera telefoner kan samla in med samma formulär. Varje telefon har sina egna rader, och de läggs till var för sig.
+- Flera telefoner kan samla in med samma formulär. Varje telefon har sina egna rader, och de läggs till var för sig; ändrar två
+  telefoner samma rad avgör du krocken (se *Flera telefoner*). Telefonerna ser inte varandras rader förrän formuläret skickas igen.

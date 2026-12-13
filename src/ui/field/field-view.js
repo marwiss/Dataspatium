@@ -203,6 +203,18 @@
         } catch (err) { D.log('field', 'compile', err); }
         const handle = await datasets.ensureOpen(s.id);
         const field = handle.meta.field || {};
+        // Rows changed on two phones (IB-17): the person chooses which values apply, one row at a time.
+        const conflicts = field.conflicts || [];
+        if (conflicts.length) {
+          const settle = (c, take) => collect.settle(s.id, c, take).then(() => draw()).catch(fail);
+          const shown = (values) => Object.entries(values || {}).map(([k, v]) => `${k} = ${v === null || v === undefined ? '' : v}`).join(', ');
+          items.push(h('h4', { text: t('field.conflicts') }), h('p', { class: 'dm-help', text: t('field.conflicts.help') }),
+            h('ul', { class: 'dm-stack-xs', 'data-field-conflicts': String(conflicts.length) }, conflicts.slice(-20).reverse().map((c) => h('li', { 'data-field-conflict': c.id },
+              h('p', { class: 'dm-help', text: t('field.conflicts.row', { id: c.id, device: c.device || t('p2p.device.phone'), when: i18n.formatDateTime(c.at), values: shown(c.values) }) }),
+              h('div', { class: 'dm-row-wrap' },
+                ui.button({ label: t('field.conflicts.take'), size: 'sm', title: t('field.conflicts.take.hint'), 'data-field-conflict-take': '', onClick: () => settle(c, true) }),
+                ui.button({ label: t('field.conflicts.keep'), size: 'sm', title: t('field.conflicts.keep.hint'), 'data-field-conflict-keep': '', onClick: () => settle(c, false) }))))));
+        }
         const imports = (field.imports || []).slice().reverse();
         if (imports.length) {
           items.push(h('h4', { text: t('field.imports') }), h('ul', { class: 'dm-stack-xs' }, imports.slice(0, 8).map((x) => h('li', { class: 'dm-help', text: t('field.imports.row', { when: i18n.formatDateTime(x.at), device: x.device || t('p2p.device.phone'), n: i18n.formatNumber(x.rows), photos: i18n.formatNumber(x.photos) }) }))));

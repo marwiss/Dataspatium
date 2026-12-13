@@ -499,6 +499,76 @@
     } finally { await cleanPhone(app, form); root.remove(); }
   }, 45000);
 
+  test('field: two phones on one table: a change from a phone that had not seen the other\'s is kept as a conflict to settle, and one that had is an update (IB-17)', async (assert) => {
+    const meta = await inventory('Två telefoner');
+    const pack = await collect.packageForm(meta.id, Object.assign(await collect.formFor(meta.id), { prefill: true }));
+    const pre = pack.form.prefilled[0];
+    assert.equal(pre.base, 0, 'a row nobody has changed goes with base 0');
+    const back = async (device, rows) => fieldForm.readPackage((await fieldForm.packRows(pack.form, rows, async () => null, { device })).blob);
+    const filled = (antal, revision, base) => Object.assign({ id: pre.id, createdAt: '2026-06-02T10:00:00.000Z', updatedAt: '2026-06-02T11:00:00.000Z', values: Object.assign({}, pre.values, { antal }), position: null, photos: [], warnings: [], prefilled: true, revision }, base ? { base } : {});
+    const antal = async () => (await rowsOf(meta.id, 'antal'))[0][0];
+    // Phone A fills the row in first; phone B, which got the same form, then says something else about it.
+    let plan = await collect.plan(await back('Mobil A', [filled(7, 1)]));
+    assert.equal(plan.updates.length, 1); await collect.apply(plan);
+    plan = await collect.plan(await back('Mobil B', [filled(5, 1)]));
+    assert.deepEqual([plan.updates.length, plan.conflicts.length, plan.duplicates], [0, 1, 0], 'B had not seen A\'s change');
+    let res = await collect.apply(plan);
+    assert.equal(res.conflicts, 1); assert.equal(await antal(), 7, 'the table keeps A\'s value');
+    let field = (await datasets.ensureOpen(meta.id)).meta.field;
+    assert.ok(field.conflicts.length === 1 && field.conflicts[0].device === 'Mobil B' && field.conflicts[0].values.antal === 5, JSON.stringify(field.conflicts));
+    assert.deepEqual(field.changes[pre.id], { n: 1, device: 'Mobil A' });
+    // B saying the same as the table is no conflict; B sending again is not a second one.
+    plan = await collect.plan(await back('Mobil B', [filled(7, 1)]));
+    assert.deepEqual([plan.updates.length, plan.conflicts.length, plan.duplicates], [0, 0, 1], 'the same values are a copy');
+    await collect.apply(await collect.plan(await back('Mobil B', [filled(5, 2)])));
+    field = (await datasets.ensureOpen(meta.id)).meta.field;
+    assert.equal(field.conflicts.length, 1, 'one conflict per row and phone, the newest');
+    // A form sent after A's change carries base 1: B's change from it is an update.
+    const again = await collect.packageForm(meta.id, Object.assign(await collect.formFor(meta.id), { prefill: true }));
+    assert.equal(again.form.prefilled[0].base, 1);
+    plan = await collect.plan(await back('Mobil B', [filled(8, 1, 1)]));
+    assert.deepEqual([plan.updates.length, plan.conflicts.length], [1, 0], 'B had seen A\'s change');
+    await collect.apply(plan);
+    assert.equal(await antal(), 8);
+    // Keeping the table's values drops the conflict; taking the phone's writes them after a version.
+    assert.ok(await collect.settle(meta.id, { id: pre.id, device: 'Mobil B' }, false));
+    assert.equal(await antal(), 8); assert.equal((await datasets.ensureOpen(meta.id)).meta.field.conflicts.length, 0);
+    await collect.apply(await collect.plan(await back('Mobil A', [filled(4, 2)])));
+    field = (await datasets.ensureOpen(meta.id)).meta.field;
+    assert.ok(field.conflicts.length === 1 && field.conflicts[0].device === 'Mobil A', 'A had not seen B\'s change');
+    const versions = (await datasets.listVersions(meta.id)).length;
+    assert.ok(await collect.settle(meta.id, { id: pre.id, device: 'Mobil A' }, true));
+    assert.equal(await antal(), 4, 'the phone\'s value');
+    field = (await datasets.ensureOpen(meta.id)).meta.field;
+    assert.ok(field.conflicts.length === 0 && field.changes[pre.id].n === 3 && field.changes[pre.id].device === 'Mobil A', JSON.stringify(field.changes));
+    assert.equal((await datasets.listVersions(meta.id)).length, versions + 1, 'a version before');
+    // The phone carries base back with a row it changes (mobile/field).
+    assert.ok(/row\.base = e\.base/.test(String(D.require('mobile/field').Field.prototype.saveRow)), 'the phone keeps base');
+    return 'ok';
+  }, 45000);
+
+  test('ui: conflicts between phones are listed in Insamling i fält with a choice per row (IB-17)', async (assert) => {
+    const meta = await inventory('Krockar i vyn');
+    const pack = await collect.packageForm(meta.id, Object.assign(await collect.formFor(meta.id), { prefill: true }));
+    const pre = pack.form.prefilled[0];
+    const back = async (device, antal) => fieldForm.readPackage((await fieldForm.packRows(pack.form, [{ id: pre.id, createdAt: '2026-06-02T10:00:00.000Z', values: Object.assign({}, pre.values, { antal }), position: null, photos: [], warnings: [], prefilled: true, revision: 1 }], async () => null, { device })).blob);
+    await collect.apply(await collect.plan(await back('Mobil A', 7)));
+    await collect.apply(await collect.plan(await back('Mobil B', 5)));
+    await withShell(async (shell, root) => {
+      await waitFor(() => shell.store.get().datasets.some((d) => d.id === meta.id), 3000, 'dataset in store');
+      shell.store.set({ selectedId: meta.id });
+      shell.activate('inhamta');
+      /** @type {HTMLElement} */ (await waitFor(() => root.querySelector('.dm-left [data-source="mobile"]'), 3000, 'the source Mobilen')).click();
+      /** @type {HTMLElement} */ (await waitFor(() => Array.from(root.querySelectorAll('.dm-center dm-tabs [role="tab"]')).find((b) => b.textContent.trim() === t('field.source')), 3000, 'the tab')).click();
+      const item = await waitFor(() => root.querySelector(`[data-field-conflict="${pre.id}"]`), 5000, 'the conflict');
+      assert.ok(item.textContent.includes('Mobil B') && item.textContent.includes('antal = 5'), item.textContent);
+      /** @type {HTMLElement} */ (item.querySelector('[data-field-conflict-take] button')).click();
+      await waitFor(() => !root.querySelector(`[data-field-conflict="${pre.id}"]`), 5000, 'the conflict settled');
+    });
+    assert.equal((await rowsOf(meta.id, 'antal'))[0][0], 5, 'the phone\'s value taken');
+    return 'ok';
+  }, 45000);
+
   test('field: rows for a dataset that is gone can start a new one, and a large collection travels in parts', async (assert) => {
     const meta = await inventory('Borttagen');
     const form = await collect.compile(meta.id, await collect.formFor(meta.id));

@@ -95,6 +95,20 @@ computer is not overwritten.
 
 If the dataset is no longer on the computer, a new one with the form's columns is suggested.
 
+### Several phones
+
+Several phones can collect into the same table with the same form. New rows are added separately. When the table's rows go with the
+form, two phones can change the same row:
+
+- A change from a phone that got the row after the latest change on the computer overwrites the row as usual.
+- A change from a phone that had not seen another phone's later change becomes a **conflict**. The table keeps its values, and the
+  phone's wait under *Conflicts between phones* on the right in Field collection. If the phone says the same as the table there is no
+  conflict.
+- For each conflict you choose *Take the phone's*, which saves a version and writes the phone's values into the row, or *Keep the
+  table's*, which drops the phone's change.
+
+Send the form again after a delivery, so that the phones get the latest values.
+
 ## Personal data
 
 Position and photos are often personal data, and a photo can show people. Ask only for what is needed, and otherwise switch position and photos off.
@@ -107,4 +121,5 @@ lie unencrypted in the browser's storage on the phone, so send them and clear th
 - Dataspatium Mobil runs from a web address, not from a file, and needs a network the first time.
 - The accuracy of a position depends on the phone. The field `noggrannhet_m` says how sure it is.
 - Large collections are divided into several files, which are received one at a time.
-- Several phones can collect with the same form. Each phone has its own rows, and they are added separately.
+- Several phones can collect with the same form. Each phone has its own rows, and they are added separately; when two phones change
+  the same row you settle the conflict (see *Several phones*). The phones do not see each other's rows until the form is sent again.
