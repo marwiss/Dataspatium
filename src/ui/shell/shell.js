@@ -277,7 +277,10 @@
           collab.onUnread(() => { showUnread().catch((err) => D.log('collab', err)); });
           showUnread().catch((err) => D.log('collab', err));
           // Work at start waits until the page has settled, and never asks for anything.
+          // A scheduled run without a window (`?korning=1`, tools/dataspatium.py headless) does the same and says when it is done.
+          const unattended = new URLSearchParams(location.search).get('korning') === '1';
           setTimeout(() => {
+            if (unattended) { this.runUnattended().catch((err) => D.log('shell', 'scheduled run', err)); return; }
             this.flowsOnStart().catch((err) => D.log('shell', 'flows at start', err));
             watches.checkOnStart().catch((err) => D.log('shell', 'watches at start', err));
           }, 1500);
@@ -287,10 +290,37 @@
          * flow as the setting `flow:<id>`, read here without the group. They run once a session; `force` runs them again, as a new
          * start would (a test after the shell's own call).
          * @param {{force?: boolean}} [options]
+         * @returns {Promise<{results: any[], skipped: number}>} the runs, and how many flows were skipped since they would have asked
          */
         async flowsOnStart(options = {}) {
-          if (!D.groups.loaded('flows') && !(await idb.listSettings('flow:')).some((r) => r && r.value && r.value.onStart)) return;
-          await D.ensure(['flows'], () => D.require('data/flows').runOnStart({ force: !!options.force, onSkip: (flow, reasons) => this.log(t('flows.start.skipped', { name: flow.name, reason: reasons.join('; ') }) + ' ' + t('flows.start.hint'), 'info') }));
+          let skipped = 0;
+          if (!D.groups.loaded('flows') && !(await idb.listSettings('flow:')).some((r) => r && r.value && r.value.onStart)) return { results: [], skipped };
+          const results = await D.ensure(['flows'], () => D.require('data/flows').runOnStart({ force: !!options.force, onSkip: (flow, reasons) => { skipped++; this.log(t('flows.start.skipped', { name: flow.name, reason: reasons.join('; ') }) + ' ' + t('flows.start.hint'), 'info'); } }));
+          return { results: results || [], skipped };
+        }
+        /**
+         * A scheduled run without a window (IB-13): the flows marked to run at start and, when the person has chosen it, the check of
+         * the watches, exactly as at any start (nothing asks), then one console line `DATASPATIUM-RUN: …` with the counts, which
+         * tools/dataspatium.py headless waits for before it closes the browser. What the flows made stays in the profile's
+         * IndexedDB, with each run in Flöden, as when the window is open.
+         * @param {{force?: boolean}} [options]
+         * @returns {Promise<{flows: number, ok: number, failed: number, skipped: number, watches: number, news: number, errors: number}>}
+         */
+        async runUnattended(options = {}) {
+          const watches = D.require('data/watches');
+          const out = { flows: 0, ok: 0, failed: 0, skipped: 0, watches: 0, news: 0, errors: 0 };
+          try {
+            const ran = await this.flowsOnStart(options);
+            out.flows = ran.results.length; out.ok = ran.results.filter((r) => r && r.ok).length; out.failed = out.flows - out.ok; out.skipped = ran.skipped;
+          } catch (err) { out.errors++; D.log('shell', 'flows at start', err); }
+          try {
+            const checked = await watches.checkOnStart({ force: !!options.force });
+            out.watches = checked.length; out.news = checked.filter((w) => w.state === 'new').length;
+          } catch (err) { out.errors++; D.log('shell', 'watches at start', err); }
+          const line = 'DATASPATIUM-RUN: ' + Object.entries(out).map(([k, v]) => `${k}=${v}`).join(' ');
+          console.log(line);
+          this.log(t('shell.run.done', out), out.failed || out.errors ? 'error' : 'ok');
+          return out;
         }
         /** The flows' question to the person (the step ask, F34 a; a test may put its own answerer in place) and their status bar. */
         wireFlows() {
@@ -436,7 +466,8 @@
 
         async init() {
           // The very first start: let the user pick the language before anything else is shown.
-          if (!i18n.hasChoice()) await this.chooseLanguage({ required: true });
+          // A scheduled run without a window (?korning=1) has no one to answer, so it keeps the browser's language.
+          if (!i18n.hasChoice() && new URLSearchParams(location.search).get('korning') !== '1') await this.chooseLanguage({ required: true });
           // The tier the user chose (platform/tier), before the first mode draws its entry points; later changes redraw.
           await tier.load();
           tier.subscribe(() => this.applyTier());

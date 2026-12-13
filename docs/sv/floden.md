@@ -72,7 +72,8 @@ Kunde ett dokument inte rita ett diagram eller en bild, till exempel för att sa
 det gäller och varför, så att du inte behöver öppna filen för att se det.
 
 Filerna från en körning ligger kvar tills du hämtar dem med *Hämta resultatet* eller stänger appen. En fil kommer som den
-är, och flera blir en ZIP-fil.
+är, och flera blir en ZIP-fil. Filerna från en körning vid start, eller på schema utan fönster, sparas i stället i
+webbläsarens profil, eftersom ingen hinner hämta dem innan sidan stängs. De ligger kvar tills flödet körs igen.
 
 Ett flöde skickar aldrig något ur appen. Det du vill dela med andra går genom läget Dela, där personuppgifter granskas först.
 
@@ -103,6 +104,25 @@ kommandon, databasbryggan, OpenCDE-servrar, länkade filer och koden i R och Pyt
 misslyckas steget med en text om hur du tillåter det. Det du själv gör medan flödet körs frågar som vanligt. Inget körs
 när appen är stängd.
 
+## Köra på schema utan fönster
+
+Ska flödena köras varje morgon fast ingen öppnar appen kan datorns schemaläggare starta den utan fönster. Appen sparar sina
+datamängder och flöden i webbläsarens profil, så körningen behöver en profil som du också öppnar appen i:
+
+1. Öppna appen i en egen profil med `python tools/dataspatium.py open`. Profilen ligger som förval i `Dataspatium\profil` under
+   `%LOCALAPPDATA%` (Windows) eller i `~/.local/share/dataspatium/profil`. Använd den sedan för appen, till exempel med en
+   genväg.
+2. Markera flödena som ska köras vid start, och slå på *Kontrollera när appen startar* om bevakningarna ska kontrolleras.
+3. `python tools/dataspatium.py headless` öppnar samma profil utan fönster. Appen gör då exakt det den gör vid varje start,
+   utan att fråga något, skriver en rad med antalet flöden, hur många som gick bra och hoppades över och hur många bevakade
+   källor som har nya data, och stängs. Raden skrivs också ut som JSON. I en profil där inget språk är valt används
+   webbläsarens.
+4. `python tools/dataspatium.py schedule --at 06:00` skriver ut det kommando som lägger in körningen i Schemaläggaren
+   (Windows) eller i `crontab` (Linux och macOS). Verktyget ändrar ingenting självt; du kör kommandot om du vill.
+
+Stäng appens fönster med den profilen före körningen, eftersom webbläsaren håller sin profil låst. Det flödena gjorde finns
+i Flöden nästa gång du öppnar appen, med filerna under *Hämta resultatet*. Körningen använder Edge eller Chrome (`--browser chrome`).
+
 ## Bevaka en källa
 
 Bevakning gäller datamängder som hämtats från ett API eller en databas, och länkade filer. Slå på den med *Bevaka källan*
@@ -113,6 +133,11 @@ samma rader i en annan ordning är det inga nyheter. Har något ändrats visar s
 många rader källan har nu, hur många som är nya eller ändrade, och vilka kolumner som tillkommit eller försvunnit.
 
 En ändrad rad räknas både som ny och som borta, eftersom appen inte vet vilka kolumner som identifierar en rad.
+
+Ett API som svarar med allt på en sida tillfrågas först om källan har ändrats: appen skickar med svarets ETag (eller dess datum,
+Last-Modified) från förra gången, och svarar servern 304 läses raderna inte om. Det som förra kontrollen fann gäller då
+fortfarande, och fliken skriver att servern svarade att källan inte har ändrats. Tillåter servern inte frågan från en annan
+webbplats läses källan som vanligt, och frågan ställs inte igen.
 
 Datamängden ändras inte förrän du trycker på *Uppdatera*. Då hämtas de nya uppgifterna och receptet spelas upp, och
 bevakningen jämför därefter med den nya versionen. Det gäller också när du uppdaterar på annat sätt, till exempel i ett flöde.

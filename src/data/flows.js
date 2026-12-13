@@ -26,6 +26,8 @@
       const PREFIX = 'flow:';
       const FORMAT = 'dataspatium-flow/1';
       const HISTORY = 20;
+      /** Where a run nobody watched keeps what it made (idb blobs), so that it outlives the page (IB-13). */
+      const OUT_PREFIX = 'flowout:';
       const MAX_DEPTH = 8;
       const DEFAULT_ROUNDS = 100;
       const MAX_ROUNDS = 1000;
@@ -364,13 +366,13 @@
         const rec = {
           id: input.id || uid(), name: String(input.name || '').trim() || t('flows.untitled'), description: String(input.description || ''),
           onStart: !!input.onStart, continueOnError: !!input.continueOnError, steps: (input.steps || []).map(cleanStep),
-          lastRun: input.lastRun || null, history: input.history || [], createdAt: input.createdAt || now, updatedAt: now,
+          lastRun: input.lastRun || null, lastOutput: input.lastOutput || null, history: input.history || [], createdAt: input.createdAt || now, updatedAt: now,
         };
         await idb.setSetting(PREFIX + rec.id, rec);
         notify('saved', rec);
         return rec;
       }
-      async function remove(id) { await idb.deleteSetting(PREFIX + id); outputs.delete(id); notify('deleted', { id }); }
+      async function remove(id) { await idb.deleteSetting(PREFIX + id); await idb.deleteBlob(OUT_PREFIX + id); outputs.delete(id); notify('deleted', { id }); }
       /** A flow as a file: references to datasets and scripts stay ids, and no run history or secrets travel. */
       function exportJson(flow) {
         return JSON.stringify({ format: FORMAT, id: flow.id, name: flow.name, description: flow.description, onStart: false, continueOnError: !!flow.continueOnError, steps: flow.steps.map(cleanStep) }, null, 2) + '\n';
@@ -426,10 +428,22 @@
         }
         const made = frame.made;
         if (made.length) outputs.set(working.id, made); else outputs.delete(working.id);
+        // A run nobody watches (at start, or scheduled without a window) keeps its files in the profile, since nobody is there to
+        // fetch them before the page closes; a watched run's files are in memory and newer, so a kept copy goes.
+        let kept = null;
+        try {
+          if (made.length && options.unattended) {
+            const one = await combined(made, working.name);
+            const buf = await one.blob.arrayBuffer();
+            await idb.saveBlob(OUT_PREFIX + working.id, buf);
+            kept = { name: one.name, type: one.blob.type || '', size: buf.byteLength, at: result.endedAt };
+          } else await idb.deleteBlob(OUT_PREFIX + working.id);
+        } catch (err) { console.error('[flows] keeping the output failed', err); }
         // The newest copy on disk may have been edited meanwhile: only the log and the targets of the steps are written back.
         const stored = await get(working.id);
         if (stored) {
           stored.lastRun = result;
+          stored.lastOutput = kept;
           stored.history = [result].concat(stored.history || []).slice(0, HISTORY);
           stored.steps = withTargets(stored.steps, working.steps);
           await idb.setSetting(PREFIX + stored.id, stored);
@@ -548,10 +562,20 @@
         logLine(frame, { type: step.type, path: at, ok: true, ms: Math.round(performance.now() - t0), message: t('flows.done.loop.' + reason, { n: rounds }) });
         return { rounds, reason };
       }
-      /** What the last run produced: one file as it is, several in a ZIP; null when there is nothing. */
+      /**
+       * What the last run produced: one file as it is, several in a ZIP; null when there is nothing. A run nobody watched left it in
+       * the profile (`lastOutput`), read from there.
+       */
       async function output(flowId) {
         const made = outputs.get(flowId);
-        if (!made || !made.length) return null;
+        if (made && made.length) { const flow = await get(flowId); return combined(made, flow ? flow.name : ''); }
+        const flow = await get(flowId);
+        if (!flow || !flow.lastOutput) return null;
+        const buf = await idb.loadBlob(OUT_PREFIX + flowId);
+        return buf ? { name: flow.lastOutput.name, blob: new Blob([buf], { type: flow.lastOutput.type || '' }) } : null;
+      }
+      /** Several files in one ZIP named after the flow; one file as it is. */
+      async function combined(made, flowName) {
         if (made.length === 1) return made[0];
         const entries = {};
         for (const f of made) {
@@ -559,10 +583,10 @@
           while (entries[name]) { name = f.name.replace(/(\.[^.]+)?$/, ` ${n}$1`); n++; }
           entries[name] = new Uint8Array(await f.blob.arrayBuffer());
         }
-        const flow = await get(flowId);
-        return { name: files.safeName(flow ? flow.name : 'flode', 'zip'), blob: await zip.createZip(entries, { level: 6 }) };
+        return { name: files.safeName(flowName || 'flode', 'zip'), blob: await zip.createZip(entries, { level: 6 }) };
       }
-      function hasOutput(flowId) { return !!(outputs.get(flowId) || []).length; }
+      /** Whether the last run left files: in memory, or kept in the profile by a run nobody watched (the flow's `lastOutput`). */
+      function hasOutput(flowId, flow) { return !!(outputs.get(flowId) || []).length || !!(flow && flow.lastOutput); }
 
       /** Why a flow cannot run without anyone at the keyboard; empty when it can. */
       async function blockers(flow) {

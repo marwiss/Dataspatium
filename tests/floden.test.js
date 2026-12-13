@@ -150,6 +150,31 @@
     return 'ok';
   }, 90000);
 
+  test('floden: a run nobody watches keeps its files in the profile, so a scheduled run without a window leaves them for later (IB-13)', async (assert) => {
+    const meta = await table('Obevakad källa');
+    const flow = await saved({ name: 'Nattlig export', steps: [{ type: 'export', params: { datasetId: meta.id, format: 'csv' } }] });
+    const night = await flows.run(flow, { unattended: true });
+    assert.ok(night.ok, JSON.stringify(night.steps));
+    const stored = await flows.get(flow.id);
+    assert.ok(stored.lastOutput && stored.lastOutput.name.endsWith('.csv') && stored.lastOutput.size > 0, JSON.stringify(stored.lastOutput));
+    assert.ok(await idb.loadBlob('flowout:' + flow.id), 'the file is in the profile');
+    assert.ok(flows.hasOutput(flow.id, stored));
+    const out = await flows.output(flow.id);
+    assert.ok(new TextDecoder().decode(new Uint8Array(await out.blob.arrayBuffer())).includes('Bollebygd'));
+    // Saving the flow keeps the note; a run someone watches has its files in memory, and the kept copy goes.
+    await flows.save(Object.assign({}, stored, { description: 'ändrad' }));
+    assert.ok((await flows.get(flow.id)).lastOutput, 'saving keeps it');
+    await flows.run(await flows.get(flow.id));
+    assert.equal((await flows.get(flow.id)).lastOutput, null);
+    assert.equal(await idb.loadBlob('flowout:' + flow.id), null);
+    assert.ok(flows.hasOutput(flow.id), 'the new files are in memory');
+    // Removing the flow removes a kept copy too.
+    await flows.run(await flows.get(flow.id), { unattended: true });
+    await flows.remove(flow.id);
+    assert.equal(await idb.loadBlob('flowout:' + flow.id), null);
+    return 'ok';
+  }, 60000);
+
   test('floden: a step that fails stops the flow unless it should go on, and a flow can be cancelled', async (assert) => {
     const meta = await table('Felkälla');
     const steps = [{ type: 'export', params: { datasetId: 'finns-inte', format: 'csv' } }, { type: 'export', params: { datasetId: meta.id, format: 'csv' } }];
@@ -284,6 +309,61 @@
     assert.equal(late.summary.rowsNow, 6);
     await watches.setWatched(api.meta.id, false);
     api.stop();
+    return 'ok';
+  }, 30000);
+
+  test('watches: an API that answers 304 to its ETag or date is not read again, and one that refuses the question is asked plainly (IB-12)', async (assert) => {
+    const virtual = 'tests/flode/etag' + Math.random().toString(36).slice(2, 7);
+    let rows = [{ a: 1 }, { a: 2 }]; let etag = '"v1"'; let modified = ''; let refuse = false; let full = 0; let asked = 0;
+    D.net.virtual(virtual, (url, init) => {
+      const headers = (init && init.headers) || {};
+      const cond = headers['If-None-Match'] || headers['If-Modified-Since'];
+      if (cond) asked++;
+      if (cond && refuse) return Promise.reject(new Error('preflight refused'));
+      if ((etag && headers['If-None-Match'] === etag) || (!etag && modified && headers['If-Modified-Since'] === modified)) return Promise.resolve({ kind: 'text', data: '', status: 304 });
+      full++;
+      return Promise.resolve({ kind: 'text', data: JSON.stringify({ rader: rows }), headers: Object.assign({}, etag ? { ETag: etag } : {}, modified ? { 'Last-Modified': modified } : {}) });
+    });
+    const conn = await connectors.save({ format: 'dataspatium-api/1', id: 'test-flode-' + virtual.slice(-5), name: 'ETag-källa', baseUrl: 'dataspatium-asset://' + virtual, auth: { type: 'none' }, endpoints: [{ id: 'e', name: 'E', method: 'GET', path: '', params: [], response: { format: 'json', path: 'rader' } }] });
+    connectorIds.push(conn.id);
+    try {
+      const res = await runner.fetchTable(conn, conn.endpoints[0], {});
+      assert.deepEqual(res.meta.validators, { etag: '"v1"', lastModified: null }, 'an answer in one page keeps its ETag');
+      const meta = await runner.toDataset(res, { name: 'ETag', source: runner.describeSource(conn, conn.endpoints[0], {}, res) });
+      created.push(meta.id);
+      const first = await watches.setWatched(meta.id, true);
+      assert.equal(first.state, 'same');
+      assert.equal(first.validators.etag, '"v1"');
+      const reads = full;
+      const quiet = await watches.check(meta.id);
+      assert.equal(quiet.state, 'same'); assert.equal(quiet.how, 'server');
+      assert.equal(full, reads, 'the rows were not read again');
+      // A new answer with a new ETag is read and compared; asked again it stays news, since the dataset still lacks it.
+      rows = [{ a: 1 }, { a: 2 }, { a: 3 }]; etag = '"v2"';
+      const news = await watches.check(meta.id);
+      assert.equal(news.state, 'new'); assert.equal(news.how, 'rows'); assert.equal(news.summary.added, 1);
+      const still = await watches.check(meta.id);
+      assert.equal(still.state, 'new', 'a 304 keeps what the last look found'); assert.equal(still.how, 'server');
+      assert.equal(still.summary.added, 1);
+      // Updating moves the ETag along with the rows.
+      await runner.refreshDataset(meta.id);
+      await waitFor(async () => (await watches.get(meta.id)).state === 'same', 3000, 'the fingerprint after the update');
+      assert.equal((await watches.get(meta.id)).validators.etag, '"v2"');
+      assert.equal((await watches.check(meta.id)).how, 'server');
+      // Only a date: If-Modified-Since.
+      etag = ''; modified = 'Sun, 13 Dec 2026 10:00:00 GMT';
+      assert.equal((await watches.check(meta.id)).how, 'rows', 'the old ETag no longer matches, so the rows are read');
+      assert.equal((await watches.get(meta.id)).validators.lastModified, modified);
+      const dated = await watches.check(meta.id);
+      assert.equal(dated.how, 'server'); assert.equal(dated.state, 'same');
+      // A server that refuses the conditional question (a preflight it does not allow) is read plainly, and asked plainly after.
+      refuse = true; const before = asked;
+      const plain = await watches.check(meta.id);
+      assert.equal(plain.state, 'same'); assert.equal(plain.how, 'rows'); assert.equal(plain.conditional, false);
+      await watches.check(meta.id);
+      assert.equal(asked, before + 1, 'asked conditionally once, then never again');
+      await watches.setWatched(meta.id, false);
+    } finally { D.net.unvirtual(virtual); }
     return 'ok';
   }, 30000);
 

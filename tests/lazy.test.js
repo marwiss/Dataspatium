@@ -167,6 +167,23 @@
       } finally { await idb.deleteSetting('flow:' + flow.id); await shell.activate('inhamta'); }
     }, 30000);
 
+    test('lazy: a scheduled run without a window runs the flows at start and ends with one line of counts (IB-13)', async (assert) => {
+      const idb = D.require('platform/storage/idb');
+      const ok = { id: 'lat_korning', name: 'Schemalagd', description: '', onStart: true, continueOnError: false, steps: [], lastRun: null, history: [] };
+      await idb.setSetting('flow:' + ok.id, ok);
+      const lines = [];
+      const log = console.log;
+      console.log = (...a) => { lines.push(a.join(' ')); log.apply(console, a); };
+      try {
+        const out = await shell.runUnattended({ force: true });
+        assert.ok(out.flows >= 1 && out.ok === out.flows && !out.failed && !out.errors, JSON.stringify(out));
+        const line = lines.find((l) => l.startsWith('DATASPATIUM-RUN: '));
+        assert.ok(line && /flows=\d+ ok=\d+ failed=0 skipped=\d+ watches=\d+ news=\d+ errors=0$/.test(line), String(line));
+        assert.ok(Array.from(root.querySelectorAll('.dm-log li')).some((li) => li.textContent.includes(t('shell.run.done', out))), 'the log says it too');
+        return line;
+      } finally { console.log = log; await idb.deleteSetting('flow:' + ok.id); await shell.activate('inhamta'); }
+    }, 30000);
+
     test('lazy: a CSV dropped in Inhämta waits for the importers, then shows its preview with the choices of a CSV', async (assert) => {
       assert.ok(!D.groups.loaded('import'), 'the importers are not loaded yet');
       const before = asked.length;

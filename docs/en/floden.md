@@ -73,7 +73,8 @@ made all the same, with the error in the chart's place. The log and the inspecto
 which chart it is and why, so you need not open the file to see it.
 
 The files from a run stay until you fetch them with *Download the result* or close the app. One file comes as it is, and
-several become a ZIP file.
+several become a ZIP file. The files from a run at start, or on a schedule without a window, are kept in the browser's
+profile instead, since nobody can fetch them before the page closes. They stay until the flow runs again.
 
 A flow never sends anything out of the app. What you want to share with others goes through the mode Share, where personal
 data is reviewed first.
@@ -104,6 +105,25 @@ database bridge, OpenCDE servers, linked files and the code in R and Python, wit
 get only what is already allowed for good. Whatever is still missing is left out of the chart, or the step fails with a
 text that says how to allow it. What you do yourself while the flow runs asks as usual. Nothing runs while the app is closed.
 
+## Running on a schedule without a window
+
+When the flows are to run every morning although nobody opens the app, the computer's scheduler can start it without a window.
+The app keeps its datasets and flows in the browser's profile, so the run needs a profile that you also open the app in:
+
+1. Open the app in a profile of its own with `python tools/dataspatium.py open`. By default the profile is `Dataspatium\profil`
+   under `%LOCALAPPDATA%` (Windows) or `~/.local/share/dataspatium/profil`. Use it for the app from then on, for example
+   through a shortcut.
+2. Mark the flows that are to run at start, and turn on *Check when the app starts* if the watches are to be checked.
+3. `python tools/dataspatium.py headless` opens the same profile without a window. The app then does exactly what it does at
+   every start, without asking anything, writes one line with the number of flows, how many went well and were skipped and how
+   many watched sources have new data, and is closed. The line is also printed as JSON. In a profile where no language has been
+   chosen, the browser's is used.
+4. `python tools/dataspatium.py schedule --at 06:00` prints the command that adds the run to Task Scheduler (Windows) or to
+   `crontab` (Linux and macOS). The tool changes nothing itself; you run the command if you want to.
+
+Close the app's window with that profile before the run, since the browser keeps its profile locked. What the flows did is in
+Flows the next time you open the app, with the files under *Download the result*. The run uses Edge or Chrome (`--browser chrome`).
+
 ## Watching a source
 
 Watching applies to datasets fetched from an API or a database, and to linked files. Turn it on with *Watch the source* on
@@ -114,6 +134,11 @@ same rows in another order are no news. If something has changed, the status bar
 many rows the source has now, how many are new or changed, and which columns have come or gone.
 
 A changed row counts both as new and as gone, since the app does not know which columns identify a row.
+
+An API that gives everything on one page is first asked whether the source has changed: the app sends the answer's ETag (or its
+date, Last-Modified) from last time, and when the server answers 304 the rows are not read again. What the last check found then
+still holds, and the tab says that the server answered that the source has not changed. When the server does not allow the
+question from another site, the source is read as usual, and the question is not asked again.
 
 The dataset does not change until you press *Update*. The new data is then fetched and the recipe replayed, and the watch
 then compares with the new version. That also applies when you update in another way, for example in a flow.

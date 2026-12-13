@@ -13,16 +13,32 @@ Usage:
     python tools/dataspatium.py run <command> [--args '{"dataset": "Befolkning"}'] [--timeout 300]
     python tools/dataspatium.py plan <flow.json> [--name "Månadsrapport"]
     python tools/dataspatium.py mcp
+    python tools/dataspatium.py open [--profile DIR] [--browser edge|chrome]
+    python tools/dataspatium.py headless [--profile DIR] [--browser edge|chrome] [--wait 1800]
+    python tools/dataspatium.py schedule [--profile DIR] [--at 06:00]
 
 The bridge's address and token come from --bridge and --token, else from DATASPATIUM_BRIDGE and DATASPATIUM_TOKEN
 (the bridge prints both when it starts). Answers are JSON on stdout; the exit code is 1 when a command fails.
 `mcp` speaks the Model Context Protocol over stdio (newline-delimited JSON-RPC), so that an AI tool on the computer
 sees the app's commands as its tools. Standard library only.
+
+`open`, `headless` and `schedule` need no bridge (IB-13). The app keeps its datasets and flows in the browser profile, so a run
+without a window needs a profile of its own that the person also opens the app in: `open` starts Edge or Chrome with that profile
+(by default Dataspatium/profil under LOCALAPPDATA), `headless` opens the same profile without a window with `?korning=1`, where
+the app runs the flows marked to run at start and, when chosen, checks the watches, exactly as at any start and without asking
+anything, prints `DATASPATIUM-RUN: ...` and is closed; the counts are printed as JSON (exit 1 when a flow failed, 2 when the run
+did not finish). `schedule` prints the command that makes the computer's scheduler run `headless` every day; it changes nothing
+itself. Close the app's window with that profile before a run: a browser holds its profile.
 """
 import argparse
 import json
 import os
+import pathlib
+import re
+import shutil
+import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -178,6 +194,114 @@ class Mcp:
                     stdout.flush()
 
 
+# ---- running the app without a window (IB-13) -------------------------------------------------------------------------------
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+RUN_LINE = re.compile(r"DATASPATIUM-RUN: ((?:\w+=\d+ ?)+)")
+
+
+def default_profile():
+    """The app's own browser profile: one the person opens the app in, so that a run without a window sees the same data."""
+    if os.name == "nt":
+        return os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "Dataspatium", "profil")
+    return os.path.join(os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share")), "dataspatium", "profil")
+
+
+def find_browser(name):
+    """Edge or Chrome on this computer, or None."""
+    names = {"edge": ["msedge", "microsoft-edge", "microsoft-edge-stable"],
+             "chrome": ["chrome", "google-chrome", "google-chrome-stable", "chromium", "chromium-browser"]}[name]
+    places = []
+    if os.name == "nt":
+        sub = {"edge": r"Microsoft\Edge\Application\msedge.exe", "chrome": r"Google\Chrome\Application\chrome.exe"}[name]
+        for env in ("PROGRAMFILES(X86)", "PROGRAMFILES", "LOCALAPPDATA"):
+            if os.environ.get(env):
+                places.append(os.path.join(os.environ[env], sub))
+    elif sys.platform == "darwin":
+        places.append({"edge": "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+                       "chrome": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"}[name])
+    for p in places:
+        if os.path.isfile(p):
+            return p
+    for n in names:
+        found = shutil.which(n)
+        if found:
+            return found
+    return None
+
+
+def page_url(page, query=""):
+    return pathlib.Path(page).resolve().as_uri() + query
+
+
+def parse_run_line(text):
+    """The counts of a `DATASPATIUM-RUN:` line in the browser's log, or None."""
+    m = RUN_LINE.search(text)
+    if not m:
+        return None
+    return {k: int(v) for k, v in (part.split("=") for part in m.group(1).split())}
+
+
+def headless(exe, profile, page, wait):
+    """Open the app without a window in its profile with ?korning=1 and wait for its line; the counts, or None when it never came."""
+    os.makedirs(profile, exist_ok=True)
+    cmd = [exe, "--headless", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--enable-logging=stderr", "--v=0",
+           "--user-data-dir=" + profile, page_url(page, "?korning=1")]
+    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                            text=True, encoding="utf-8", errors="replace")
+    found = {}
+
+    def read():
+        for line in proc.stderr:
+            counts = parse_run_line(line)
+            if counts is not None:
+                found["counts"] = counts
+                return
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    reader.join(wait)
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+    return found.get("counts")
+
+
+def schedule_command(profile, at, browser):
+    """The command that makes the computer's scheduler run `headless` every day at `at` (printed, never run here)."""
+    run = [sys.executable, str(pathlib.Path(__file__).resolve()), "headless", "--profile", profile, "--browser", browser]
+    if os.name == "nt":
+        tr = " ".join('\\"%s\\"' % x if " " in x else x for x in run)
+        return 'schtasks /Create /TN "Dataspatium" /SC DAILY /ST %s /TR "%s"' % (at, tr)
+    hh, mm = at.split(":")
+    return "(crontab -l 2>/dev/null; echo '%d %d * * * %s') | crontab -" % (int(mm), int(hh), " ".join(run))
+
+
+def local(a):
+    """open, headless and schedule: no bridge."""
+    profile = os.path.abspath(a.profile)
+    if a.what == "schedule":
+        if not re.match(r"^([01]\d|2[0-3]):[0-5]\d$", a.at):
+            sys.exit("--at is a time of day as HH:MM")
+        print(schedule_command(profile, a.at, a.browser))
+        return 0
+    exe = find_browser(a.browser)
+    if not exe:
+        sys.exit("No %s found on this computer; try --browser %s." % (a.browser, "chrome" if a.browser == "edge" else "edge"))
+    if a.what == "open":
+        os.makedirs(profile, exist_ok=True)
+        subprocess.Popen([exe, "--no-first-run", "--no-default-browser-check", "--user-data-dir=" + profile, page_url(a.page)])
+        return 0
+    counts = headless(exe, profile, a.page, a.wait)
+    if counts is None:
+        sys.stderr.write("The run did not finish within %d s. Is the app open with this profile? Close it and try again.\n" % a.wait)
+        return 2
+    print(json.dumps(counts, ensure_ascii=False))
+    return 1 if counts.get("failed") or counts.get("errors") else 0
+
+
 # ---------------------------------------------------------------------------- the command line
 def main(argv=None):
     # Pipes get UTF-8, which programs expect (the MCP client, a shell script); a console keeps its own code page.
@@ -187,7 +311,7 @@ def main(argv=None):
                 stream.reconfigure(encoding="utf-8")
         except (AttributeError, ValueError):
             pass
-    p = argparse.ArgumentParser(description="Dataspatium through the database bridge: list, run, cancel, plan or serve MCP")
+    p = argparse.ArgumentParser(description="Dataspatium through the database bridge: list, run, cancel, plan or serve MCP; or open the app, run it without a window and schedule that")
     p.add_argument("--bridge", default=os.environ.get("DATASPATIUM_BRIDGE", "http://127.0.0.1:8765"))
     p.add_argument("--token", default=os.environ.get("DATASPATIUM_TOKEN", ""))
     p.add_argument("--timeout", type=float, default=300.0, help="seconds to wait for the app's answer")
@@ -202,7 +326,20 @@ def main(argv=None):
     pl.add_argument("file")
     pl.add_argument("--name", default="")
     sub.add_parser("mcp", help="serve the commands as MCP tools over stdio")
+    for name, text in (("open", "open the app in its own browser profile"),
+                       ("headless", "run the flows at start without a window, in that profile"),
+                       ("schedule", "print the command that runs `headless` every day (changes nothing itself)")):
+        x = sub.add_parser(name, help=text)
+        x.add_argument("--profile", default=default_profile(), help="the browser profile the app keeps its data in")
+        x.add_argument("--browser", choices=("edge", "chrome"), default="edge")
+        x.add_argument("--page", default=str(ROOT / "index.html"), help="the app's index.html")
+        if name == "headless":
+            x.add_argument("--wait", type=float, default=1800.0, help="seconds to wait for the run")
+        if name == "schedule":
+            x.add_argument("--at", default="06:00", help="the time of day, HH:MM")
     a = p.parse_args(argv)
+    if a.what in ("open", "headless", "schedule"):
+        return local(a)
     if not a.token:
         sys.exit("Give the bridge's token with --token or DATASPATIUM_TOKEN (the bridge prints it when it starts).")
     client = Client(a.bridge, a.token, a.timeout)

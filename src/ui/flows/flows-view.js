@@ -62,7 +62,7 @@
                 flow.onStart ? h('dm-badge', { text: t('flows.onstart.badge') }) : null,
                 busy ? ui.button({ label: t('flows.cancel'), icon: 'x', title: t('flows.cancel.hint'), onClick: () => flows.cancel() })
                   : ui.button({ label: t('flows.run'), icon: 'play', title: t('flows.run.hint'), disabled: !!running || !flow.steps.length, onClick: () => runFlow(flow) }),
-                flows.hasOutput(flow.id) ? ui.button({ label: t('flows.fetch'), icon: 'download', title: t('flows.fetch.hint'), onClick: () => fetchOutput(flow.id) }) : null,
+                flows.hasOutput(flow.id, flow) ? ui.button({ label: t('flows.fetch'), icon: 'download', title: t('flows.fetch.hint'), onClick: () => fetchOutput(flow.id) }) : null,
                 ui.button({ label: t('flows.edit'), icon: 'pencil', title: t('flows.edit.hint'), onClick: () => edit(flow) }),
                 ui.button({ label: t('flows.remove'), icon: 'trash-2', 'icon-only': true, variant: 'ghost', title: t('flows.remove.hint'), onClick: () => removeFlow(flow) })),
               flow.description ? h('p', { class: 'dm-help', text: flow.description }) : null,
@@ -253,7 +253,7 @@
               w && w.state === 'new' ? ui.button({ label: t('watch.update'), icon: 'refresh-cw', title: t('watch.update.hint'), onClick: () => updateDataset(ds) }) : null),
             w && w.summary ? h('p', { class: 'dm-small', text: summaryText(w.summary) }) : null,
             w && w.error ? h('p', { class: 'dm-error dm-small', text: w.error }) : null,
-            w && w.lastCheck ? h('p', { class: 'dm-help dm-small', text: t('watch.checked', { when: i18n.formatDateTime(w.lastCheck) }) }) : null));
+            w && w.lastCheck ? h('p', { class: 'dm-help dm-small', 'data-watch-checked': w.how || '', text: t(w.how === 'server' ? 'watch.checked.server' : 'watch.checked', { when: i18n.formatDateTime(w.lastCheck) }) }) : null));
         }
         return h('div', { class: 'dm-stack' },
           h('div', { class: 'dm-row-wrap' }, h('p', { class: 'dm-help dm-grow', text: t('watch.about') }),

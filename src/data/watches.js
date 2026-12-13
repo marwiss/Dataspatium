@@ -6,7 +6,8 @@
  * the source and compares a fingerprint of its rows with the one from the last time the dataset was updated, so a
  * reordered answer is not news and the summary can say how many rows came and went. The dataset itself changes only
  * when the user updates it. Nothing happens in the background: no check without the app open, and a check at start
- * never asks for anything, it skips what has no consent or permission yet.
+ * never asks for anything, it skips what has no consent or permission yet. An API answer in one page is asked for again with its
+ * ETag or Last-Modified (If-None-Match, If-Modified-Since), so a server that answers 304 is not read in full (IB-12).
  */
 (function () {
   'use strict';
@@ -63,11 +64,31 @@
       return { rowsBefore: before.rows, rowsNow: after.rows, added, removed, columnsAdded, columnsRemoved, same: !added && !removed && !columnsAdded.length && !columnsRemoved.length };
     }
 
-    /** Reads the source of a dataset as a table, without touching the dataset; `ask: false` goes along to whatever it fetches. */
+    /**
+     * Reads the source of a dataset as a table, without touching the dataset; `ask: false` goes along to whatever it fetches, and
+     * `validators` (an API's ETag or Last-Modified from last time) let an unchanged answer come back as `{notModified: true}`.
+     */
     async function readSource(meta, options = {}) {
       const read = options.fetch || (await runnerOf()).refetch;
-      return read(meta.source, { datasetId: meta.id, signal: options.signal, ask: options.ask });
+      return read(meta.source, { datasetId: meta.id, signal: options.signal, ask: options.ask, validators: options.validators || null });
     }
+    /**
+     * Reads an API source asking the server first whether it has changed (IB-12): with the ETag or date from last time, a 304 is
+     * the answer "same" without the rows. A server that refuses the question across origins (the header needs a preflight it does
+     * not allow) is asked plainly from then on (`conditional: false`).
+     */
+    async function readWatched(rec, meta, options) {
+      const ask = meta.source.kind === 'api' && rec.validators && rec.conditional !== false;
+      if (!ask) return readSource(meta, options);
+      try { return await readSource(meta, Object.assign({}, options, { validators: rec.validators })); } catch (err) {
+        if (options.signal && options.signal.aborted) throw err;
+        const plain = await readSource(meta, options);
+        rec.conditional = false;
+        return plain;
+      }
+    }
+    /** What a table says about asking again: its validators when it came in one page, else none. */
+    const validatorsOf = (table) => (table && table.meta && table.meta.validators) || null;
     /**
      * Starts or stops watching a dataset. Starting reads the source once, which also shows whether it has already moved
      * on since the dataset was fetched.
@@ -77,7 +98,7 @@
       if (!on) { await idb.deleteSetting(PREFIX + id); notify('changed', { datasetId: id, removed: true }); return null; }
       const meta = await datasets.get(id);
       if (!watchable(meta)) throw new Error(D.t('watch.err.source'));
-      const rec = { datasetId: id, baseline: null, state: 'unknown', summary: null, error: '', lastCheck: null };
+      const rec = { datasetId: id, baseline: null, state: 'unknown', summary: null, error: '', lastCheck: null, validators: null, how: '' };
       await store(rec);
       return check(id, Object.assign({}, options, { first: true }));
     }
@@ -101,7 +122,12 @@
           if (changed === null) { rec.state = 'unknown'; rec.summary = null; return store(rec); }
           if (!changed) { rec.state = 'same'; rec.summary = null; if (!rec.baseline) rec.baseline = await fingerprint(await readSource(meta, options)); return store(rec); }
         }
-        const now = await fingerprint(await readSource(meta, options));
+        const read = await readWatched(rec, meta, options);
+        // 304: the source is as at the last look, so what that look found still holds, new rows waiting or none.
+        if (read && read.notModified && rec.baseline && (rec.state === 'same' || rec.state === 'new')) { rec.how = 'server'; return store(rec); }
+        rec.how = 'rows';
+        if (meta.source.kind === 'api' && read && !read.notModified) rec.validators = validatorsOf(read);
+        const now = await fingerprint(read && read.notModified ? await readSource(meta, options) : read);
         if (!rec.baseline) {
           // The first look: the fingerprint of what the dataset was made from is gone, but the row count was noted.
           rec.baseline = now;
@@ -174,6 +200,7 @@
       const rec = await get(id);
       if (!rec) return;
       rec.baseline = await fingerprint(table);
+      rec.validators = validatorsOf(table);
       rec.state = 'same'; rec.summary = null; rec.error = ''; rec.lastCheck = new Date().toISOString();
       await store(rec);
     });

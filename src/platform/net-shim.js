@@ -38,11 +38,11 @@
     }
   }
 
-  function lookupAsync(name, url) {
+  function lookupAsync(name, url, init) {
     let provider = virtual.get(name);
     // A name ending in a slash answers for everything under it.
     if (!provider) for (const [key, fn] of virtual) if (key.endsWith('/') && name.startsWith(key)) { provider = fn; break; }
-    if (provider) return provider(url);
+    if (provider) return provider(url, init);
     return D.assets.decode(name);
   }
   function lookupSync(name) { return D.assets.peek(name); }
@@ -88,12 +88,13 @@
     const url = typeof input === 'string' ? input : (input instanceof URL ? input.href : (input && input.url) || String(input));
     const name = assetName(url);
     if (name === null) { const p = realFetch(input, init); return isNetworkUrl(url) ? track(url, init, p) : p; }
-    return lookupAsync(name, url).then((entry) => {
+    return lookupAsync(name, url, init).then((entry) => {
       const buf = entry.kind === 'text' ? new TextEncoder().encode(entry.data).buffer : entry.data.slice(0);
       // A virtual provider may answer with another status (the tests use it for server errors).
       const status = typeof entry.status === 'number' ? entry.status : 200;
       // ... and with headers of its own (a Link to the next page of a list).
-      return new Response(buf, { status, statusText: status === 200 ? 'OK' : 'Error', headers: Object.assign({ 'Content-Type': mimeFor(name), 'Content-Length': String(buf.byteLength) }, entry.headers || {}) });
+      // A status without a body (304 to a conditional request) cannot carry one.
+      return new Response([101, 204, 205, 304].includes(status) ? null : buf, { status, statusText: status === 200 ? 'OK' : 'Error', headers: Object.assign({ 'Content-Type': mimeFor(name), 'Content-Length': String(buf.byteLength) }, entry.headers || {}) });
     }, (err) => new Response(String((err && err.message) || err), { status: 404, statusText: 'Not Found' }));
   };
 

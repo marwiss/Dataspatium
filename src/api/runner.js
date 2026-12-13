@@ -28,8 +28,10 @@
       /**
        * Fetch all pages of an endpoint into one table.
        * @param {any} connector @param {any} endpoint @param {Record<string, any>} params
-       * @param {{maxPages?: number, firstPageOnly?: boolean, signal?: AbortSignal, onProgress?: (info: {pages: number, rows: number, url: string}) => void, ask?: boolean}} [options]
-       *   `ask: false` (a flow at start): nothing is asked, only a consent already kept lets the requests go out
+       * @param {{maxPages?: number, firstPageOnly?: boolean, signal?: AbortSignal, onProgress?: (info: {pages: number, rows: number, url: string}) => void, ask?: boolean, validators?: {etag?: string|null, lastModified?: string|null}|null}} [options]
+       *   `ask: false` (a flow at start): nothing is asked, only a consent already kept lets the requests go out; `validators` (a
+       *   watch): the first page is asked with If-None-Match or If-Modified-Since, and a 304 gives `{notModified: true}` without rows.
+       *   An answer in one page carries its own in `meta.validators`.
        */
       async function fetchTable(connector, endpoint, params = {}, options = {}) {
         const spec = endpoint.response || { format: 'json' };
@@ -41,12 +43,17 @@
         const state = pagination.start(pag, req, (extra) => request.build(connector, endpoint, Object.assign({}, values, extra)));
         const acc = { columns: [], rows: [], types: {}, meta: {} };
         const requests = [];
-        let pages = 0; let truncated = false; let firstData = null; let lastMeta = null; let signedInAgain = false;
+        let pages = 0; let truncated = false; let firstData = null; let lastMeta = null; let signedInAgain = false; let firstValidators = null;
         while (req) {
           const authed = await auth.apply(connector, req, { signal: options.signal, ask: options.ask });
+          // A watch asks the first page with what the server said last time (IB-12): 304 means nothing has changed.
+          const conditional = pages === 0 && options.validators ? conditionalHeaders(options.validators) : null;
+          if (conditional) authed.headers = Object.assign({}, authed.headers || {}, conditional);
           // A page that may be asked for again smaller is not repeated at the same size first (pagination.shrink).
           const shrinkable = pagination.canShrink(pag, state);
-          const res = await http.request(Object.assign({}, authed, { rateKey: connector.id, rateLimit: connector.rateLimit, cors: connector.cors, perHost: !!connector.perHost, signal: options.signal, ask: options.ask }, shrinkable ? { retries: 0 } : {}));
+          const res = await http.request(Object.assign({}, authed, { rateKey: connector.id, rateLimit: connector.rateLimit, cors: connector.cors, perHost: !!connector.perHost, signal: options.signal, ask: options.ask, notModifiedOk: !!conditional }, shrinkable ? { retries: 0 } : {}));
+          if (conditional && res.status === 304) return { columns: [], rows: [], types: {}, notModified: true, meta: { pages: 1, requests: [{ url: secrets.mask(req.url, connector.id), status: 304, ms: Math.round(res.ms), rows: 0 }], validators: Object.assign({}, options.validators, validatorsOf(res)) }, values };
+          if (pages === 0) firstValidators = validatorsOf(res);
           if (!res.ok && res.status >= 500 && shrinkable) { req = pagination.shrink(pag, state, req); continue; }
           // A signed-in token the server no longer takes (it restarted with a new secret) is fetched again, once.
           if (res.status === 401 && connector.auth && connector.auth.type === 'jwt' && !signedInAgain) { signedInAgain = true; auth.clearToken(connector.id); continue; }
@@ -62,7 +69,21 @@
           if (nextReq && pages >= maxPages) { truncated = true; break; }
           req = nextReq;
         }
-        return { columns: acc.columns, rows: acc.rows, types: acc.types, meta: Object.assign({}, lastMeta || {}, { pages, requests, truncated, firstData }), values };
+        // Only a whole answer in one page can be asked for again conditionally: a later page may change while the first stays.
+        const validators = pages === 1 && !truncated && firstValidators ? firstValidators : null;
+        return { columns: acc.columns, rows: acc.rows, types: acc.types, meta: Object.assign({}, lastMeta || {}, { pages, requests, truncated, firstData, validators }), values };
+      }
+      /** The answer's ETag and Last-Modified, or null without either (a server that does not expose ETag across origins gives only the date). */
+      function validatorsOf(res) {
+        const get = (k) => (res.headers && res.headers.get ? res.headers.get(k) : null) || null;
+        const etag = get('ETag'); const lastModified = get('Last-Modified');
+        return etag || lastModified ? { etag, lastModified } : null;
+      }
+      /** If-None-Match from the ETag, else If-Modified-Since from the date; null without either. */
+      function conditionalHeaders(v) {
+        if (v.etag) return { 'If-None-Match': String(v.etag) };
+        if (v.lastModified) return { 'If-Modified-Since': String(v.lastModified) };
+        return null;
       }
 
       /**
