@@ -1037,8 +1037,10 @@ som ser bilder: Anthropics modeller och de OpenAI-kompatibla modeller som tar bi
 modeller med vision eller VL i namnet). För en OpenAI-kompatibel leverantör, till exempel en lokal modell med ett eget namn,
 slår du på eller av *Modellen ser bilder* i leverantörens formulär; rutan är förvald efter namnet. Andra modeller får en kort text om att ingen bild kan visas. Bilden skickas bara med frågan du
 själv skickar, efter samma samtycke som frågan, och högst sex bilder går med en fråga. Panelen visar bilden som AI:n bad om som en
-liten bild i verktygsanropets rad, och ett tryck på den visar den i full storlek. Bilderna visar modellen som den är, utan ändringarna i
-ett öppet ändringsset.
+liten bild i verktygsanropets rad, och ett tryck på den visar den i full storlek. Finns ett öppet ändringsset ritar bilderna modellen
+med dess ändringar, som förhandsvisningen gör den, och markerar de nya och ändrade elementen; AI:n kan då också välja ett nytt element
+med dess ref, till exempel new-3. Det kräver att appens Python körs; annars ritas modellen som den är, och svaret säger varför. Python
+startas aldrig av bildverktygen. AI:n kan också be om modellen utan ändringarna.
 
 ### Nyckeln och modellen
 

@@ -69,7 +69,7 @@
     for (const name of ['render_view', 'plan_or_section']) {
       assert.ok(tools.names().includes(name) && tools.isPicture(name), name + ' listed');
       const tool = tools.TOOLS.find((x) => x.name === name);
-      assert.ok(/picture/.test(tool.description) && /1024 × 768/.test(tool.description) && /without the changes of an open change set/.test(tool.description), 'the description says what the picture shows');
+      assert.ok(/picture/.test(tool.description) && /1024 × 768/.test(tool.description) && /With an open change set it draws the model with its changes/.test(tool.description) && 'changes' in tool.parameters.properties, 'the description says what the picture shows, the open change set too (IB-06)');
       const props = Object.entries(tool.parameters.properties);
       assert.ok(props.length >= 7 && props.every(([, p]) => Array.isArray(p.type) && p.type.includes('null')), name + ': every field may be null');
       assert.equal(tier.featureOf('tool:' + name), 'ai.panel', 'the panel\'s tier');
@@ -147,6 +147,44 @@
     return 'ok';
   }, 60000);
 
+  test('ai picture: with an open change set the tools draw its candidate and mark the new and changed elements, refs as ids; changes false draws the model as it is (IB-06)', async (assert) => {
+    const writeTools = D.require('ai/write-tools');
+    const engine = (await datasets.ensureOpen(model.id)).engine;
+    const wall = (await engine.exec("select id, guid from data where namn = 'Vägg 1.1'"))[0].values[0];
+    const cs = writeTools.create(model.id);
+    assert.ok(writeTools.call(cs, 'create_wall', { storey: 'Plan 1', start: [0, 0], end: [4, 0], thickness: 0.2, height: 3, name: 'Ny', type: null, partition: null, load_bearing: null, status: null }).ok);
+    // The candidate stands in for the wheel's: the same file, whose wall 1.1 the report calls new (new-1) on storey Plan 1.
+    const original = await D.require('data/model').original(model.id);
+    const asked = [];
+    const preview = async (id, steps) => { asked.push([id, JSON.parse(steps).length]); return { bytes: original.bytes.slice(), report: { created: [{ id: Number(wall[0]), guid: String(wall[1]), ifc_class: 'IfcWall', name: 'Ny', storey: 'Plan 1', ref: 'new-1' }], changed: [], deleted: [] } }; };
+    const opts = { images: true, changeset: cs, preview };
+    const out = await tools.call(model.id, 'render_view', VIEW, opts);
+    assert.ok(!out.error, String(out.error));
+    assert.deepEqual(out.changes, { drawn: true, steps: 1, created: 1, changed: 0, deleted: 0 }, 'the change set in the answer');
+    assert.ok(out.count === 7 && out.marked === 1 && /With the open change set's 1 steps: 1 new, 0 changed and 0 removed elements, the 1 new and changed drawn marked/.test(out.shows), out.shows);
+    assert.deepEqual(asked, [[model.id, 1]], 'the candidate made once from the change set\'s steps');
+    assert.ok((await look(out.picture)).other > 200, 'the candidate drawn');
+    const again = await tools.call(model.id, 'plan_or_section', CUT, opts);
+    assert.ok(!again.error && again.changes.drawn && again.marked === undefined && asked.length === 1, 'the plan draws it too, from the kept candidate: ' + (again.shows || again.error));
+    const byRef = await tools.call(model.id, 'render_view', Object.assign({}, VIEW, { ids: ['new-1'], isolate: true }), opts);
+    assert.ok(!byRef.error && byRef.count === 1, 'a ref names the new element: ' + (byRef.shows || byRef.error));
+    const plain = await tools.call(model.id, 'render_view', Object.assign({}, VIEW, { changes: false }), opts);
+    assert.ok(!plain.error && !('changes' in plain) && plain.marked === 0, 'changes false: the model as it is');
+    const empty = await tools.call(model.id, 'render_view', VIEW, { images: true, changeset: writeTools.create(model.id), preview });
+    assert.ok(!empty.error && !('changes' in empty) && asked.length === 1, 'an empty change set draws the model as it is');
+    // Another change set, not made before: nothing kept to draw.
+    const other = writeTools.create(model.id);
+    assert.ok(writeTools.call(other, 'create_wall', { storey: 'Plan 1', start: [0, 0], end: [0, 4], thickness: 0.2, height: 3, name: 'Annan', type: null, partition: null, load_bearing: null, status: null }).ok);
+    const { bridge } = D.require('data/python-bridge');
+    if (bridge.state !== 'ready' && bridge.state !== 'busy') {
+      const idle = await tools.call(model.id, 'render_view', VIEW, { images: true, changeset: other });
+      assert.ok(!idle.error && idle.changes && idle.changes.drawn === false && /needs the app's Python/.test(idle.changes.why) && idle.count === 7, 'Python is never started from here: the model as it is, and why: ' + JSON.stringify(idle.changes));
+    }
+    const refusedPreview = await tools.call(model.id, 'render_view', VIEW, { images: true, changeset: other, preview: async () => { throw new Error('no storey named Plan 9'); } });
+    assert.ok(!refusedPreview.error && /no storey named Plan 9/.test(refusedPreview.changes.why) && refusedPreview.picture, 'a step the wheel refuses: the model as it is, and why');
+    return 'ok';
+  }, 60000);
+
   test('ai picture: a provider that sees pictures gets the picture in the tool result, Anthropic in its tool_result and OpenAI-compatible after the tool message', async (assert) => {
     realRequest = http.request;
     http.request = (req) => { if (String(req.url).startsWith(BASE) && req.body !== undefined) sent.push(JSON.parse(String(req.body))); return realRequest(req); };
@@ -159,7 +197,7 @@
     const out = await agent.ask({ provider: anthropic, datasetId: model.id, question: 'Hur ser huset ut?' });
     assert.ok(out.stopped === 'answered' && out.answer.includes('två våningar'), out.answer);
     assert.ok(out.steps.length === 1 && out.steps[0].name === 'render_view' && !out.steps[0].error && /^data:image\/jpeg;base64,/.test(out.steps[0].picture), 'the step carries the picture for the panel');
-    assert.ok(sent[0].tools.some((x) => x.name === 'render_view' && x.input_schema.additionalProperties === false && x.input_schema.required.length === 8), 'offered with a strict schema');
+    assert.ok(sent[0].tools.some((x) => x.name === 'render_view' && x.input_schema.additionalProperties === false && x.input_schema.required.length === 9), 'offered with a strict schema');
     const result = sent[1].messages[2].content[0];
     assert.ok(result.type === 'tool_result' && result.tool_use_id === 'tu-pic' && Array.isArray(result.content), 'the result as blocks');
     assert.ok(result.content[0].type === 'text' && result.content[0].text.startsWith('[data from the model] ') && result.content[0].text.includes('"picture":"attached"') && result.content[0].text.length < 3000, 'the words without the picture: ' + result.content[0].text.slice(0, 120));

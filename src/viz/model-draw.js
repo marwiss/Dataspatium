@@ -255,7 +255,7 @@
      */
     async function render(container, def, options = {}) {
       const THREE = await ensureThree();
-      const meshes = await meshesOf(def.datasetId, { onProgress: options.onProgress, bytes: def.bytes || null, gltf: def.gltf || null });
+      const meshes = def.meshes || await meshesOf(def.datasetId, { onProgress: options.onProgress, bytes: def.bytes || null, gltf: def.gltf || null });
       let renderer;
       try {
         renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: !!options.preserve });
@@ -1281,7 +1281,8 @@
      * is at most `maxBytes`; the main thread gets a break between the steps, and the encoding runs where the browser puts it.
      * @param {string} datasetId
      * @param {{visible?: number[]|null, selected?: number[], section?: Array<{location: number[], direction: number[]}>, projection?: string, direction?: number[], viewpoint?: any}} shot
-     * @param {{width?: number, height?: number, type?: string, maxBytes?: number}} [opts]
+     * @param {{width?: number, height?: number, type?: string, maxBytes?: number, meshes?: any}} [opts] `meshes`: meshes made already, such as
+     * those of a change set's candidate (meshesOf with bytes), drawn instead of the dataset's
      * @returns {Promise<{url: string, mediaType: string, bytes: number, width: number, height: number, view: any}>}
      */
     async function picture(datasetId, shot, opts = {}) {
@@ -1297,19 +1298,19 @@
         if (!blob) throw new Error(D.t('model.err.webgl'));
         const url = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(r.error); r.readAsDataURL(blob); });
         return { url, mediaType: blob.type || type, bytes: blob.size, width, height, view: hd.view() };
-      });
+      }, opts.meshes || null);
     }
     /**
      * An off-screen view of a model of a set size for `fn`, taken down afterwards with its WebGL context let go at once, so that
      * pictures in a row never push out the context of the view on screen.
      */
-    async function offscreen(datasetId, width, height, fn) {
+    async function offscreen(datasetId, width, height, fn, meshes = null) {
       const host = document.createElement('div');
       host.style.cssText = `position:absolute;left:-20000px;top:0;width:${width}px;height:${height}px;`;
       document.body.appendChild(host);
       let hd = null;
       try {
-        hd = await render(host, { datasetId }, { preserve: true, width, height, pixelRatio: 1 });
+        hd = await render(host, meshes ? { datasetId, meshes } : { datasetId }, { preserve: true, width, height, pixelRatio: 1 });
         return await fn(hd);
       } finally {
         if (hd) { hd.destroy(); try { hd.renderer.forceContextLoss(); } catch (_e) { /* the context is gone already */ } }
@@ -1325,7 +1326,9 @@
       hd.setColors(shot.colors || []);
       if (Array.isArray(shot.section)) hd.setSection(shot.section);
       if (shot.projection) hd.setProjection(shot.projection);
-      if (!(shot.viewpoint && hd.setViewpoint(shot.viewpoint))) hd.fit(selected.length ? selected : null, shot.direction ? fromIfcDir(hd.meshes.coordination, shot.direction) : undefined);
+      // `frame` (when given) chooses what the camera frames instead of the marked elements: none, the whole drawing.
+      const framed = Array.isArray(shot.frame) ? shot.frame : selected;
+      if (!(shot.viewpoint && hd.setViewpoint(shot.viewpoint))) hd.fit(framed.length ? framed : null, shot.direction ? fromIfcDir(hd.meshes.coordination, shot.direction) : undefined);
     }
     /** A DXF drawing as a standalone SVG: its size, a background, and only the chosen layers. */
     async function drawingSvg(id, def, width, height) {

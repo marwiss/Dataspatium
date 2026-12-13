@@ -1072,8 +1072,10 @@ that sees pictures: Anthropic's models and the OpenAI-compatible models that tak
 models with vision or VL in the name). For an OpenAI-compatible provider, such as a local model with a name of its own, switch
 *The model sees pictures* on or off in the provider's form; it is preset from the name. Other models get a short text saying that no picture can be shown. The picture is sent only with
 the question you send yourself, after the same consent as the question, and at most six pictures go with a question. The panel shows
-the picture the AI asked for as a small picture in the tool call's line, and a press shows it at full size. The pictures show the model
-as it is, without the changes of an open change set.
+the picture the AI asked for as a small picture in the tool call's line, and a press shows it at full size. With an open change set the
+pictures draw the model with its changes, as the preview makes it, and mark the new and changed elements; the AI can then also choose a
+new element by its ref, such as new-3. This needs the app's Python to be running; otherwise the model is drawn as it is, and the answer
+says why. The picture tools never start Python. The AI can also ask for the model without the changes.
 
 ### The key and the model
 
