@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.18.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.19.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -40,6 +40,7 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`copy_elements`](#copyelements) | Copy elements, moved by a displacement in their storey's plane. | creates | one per room listed |
 | [`lift_type`](#lifttype) | Lift a type of another model into this model, a library of types. | creates | one |
 | [`edit_fill_type`](#editfilltype) | Change a door or window type's lining and panels. | changes | – |
+| [`create_dormer`](#createdormer) | Add a gable or shed dormer on a face of a gable, hip or shed roof, with its walls, the hole in the roof and a window. | creates | one |
 
 ## create_storeys_and_grid
 
@@ -336,6 +337,16 @@ Change a door or window type's lining and panels.
 Change a door or window type (type, an id or ref) in place, keeping its GlobalId: a door's operation (OperationType) or a window's partitioning (PartitioningType), the lining's depth and thickness (lining_depth, lining_thickness, metres) and the depth of its panels or frames (frame_depth, metres, no more than the lining's depth); what is not given stays as the type has it. The type's geometry is made anew in its Body representation map, so all its doors or windows change with it, its lining and panel properties are written anew, and the doors and windows stay flush with the face of their wall. width and height (metres) only for a type without doors or windows whose size the change set does not know; a door's or window's size is changed with edit_element on it.
 
 Arguments: `type` (whole number | text), `operation` (text | null), `partitioning` (text | null), `lining_depth` (number | null), `lining_thickness` (number | null), `frame_depth` (number | null), `width` (number | null), `height` (number | null).
+
+## create_dormer
+
+Add a gable or shed dormer on a face of a gable, hip or shed roof, with its walls, the hole in the roof and a window.
+
+Add a dormer on one face of a roof that create_roof made (gable, hip or shed; roof_id is its ref, GlobalId or id). It is an IfcRoof aggregated into the roof, as IFC places a dormer, with its own roof slabs and its front and two cheek walls as its parts; the roof's slab gets an opening between the cheek walls, and with window_width a window fills an opening in the front wall. side is the direction the face falls toward: -x, +x, -y or +y in the storey's plane (a gable roof with its ridge along x has the faces -y and +y). center is where the dormer's middle lies along the eaves, as a coordinate of the storey's plane: x for a face toward -y or +y, else y (null: the middle of the roof). shape is gable (its ridge runs into the roof at right angles to the eaves) or shed (one face falling toward the eaves; default gable). width is the dormer's outer width in metres (default 1.8), height its front wall's height above the roof's surface (default 1.3), setback metres in from the wall line, the edge of the roof's rectangle, to the front wall (default 0.5). pitch is degrees: a gable dormer's 5 to 75 (default 35), a shed dormer's more than 0 and at least 2 gentler than the roof's (default 10). overhang is metres beyond the dormer's walls (default 0.2), thickness its roof's (null: the roof's), wall_thickness its walls' (default 0.15). window_width, window_height and sill (metres, sill from the front wall's foot) give the window; window_width null leaves the front wall without one, window_height null makes it reach 0.15 m below the wall's top, sill null is 0.2. The dormer must stay on its face: below the ridge and between the face's hips or ends. Pitch and overhang of a roof with dormers are not edited any more; edit_element still lifts it with them, and only renames the dormer and its parts. status is NEW, EXISTING, DEMOLISH or TEMPORARY as the brief says, else null. Answers the ref of the dormer.
+
+Arguments: `roof_id` (whole number | text), `side` (text), `center` (number | null), `shape` (text | null), `width` (number | null), `height` (number | null), `setback` (number | null), `pitch` (number | null), `overhang` (number | null), `thickness` (number | null), `wall_thickness` (number | null), `window_width` (number | null), `window_height` (number | null), `sill` (number | null), `name` (text | null), `status` (text | null).
+
+Limits: `text_length` 200 characters, `roof_max_pitch` 75°.
 
 ## manage_changeset
 

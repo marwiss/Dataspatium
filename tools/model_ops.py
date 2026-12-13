@@ -35,6 +35,7 @@ SV = {
     "create_wall": "Lägger till en rak vägg längs en axel på en våning.",
     "create_slab": "Lägger till ett bjälklag med en kontur på en våning.",
     "create_roof": "Lägger till ett sadeltak, valmat tak, pulpettak eller platt tak av takplattor över en rektangel.",
+    "create_dormer": "Lägger till en takkupa med sadeltak eller pulpettak på ett takfall, med väggar, hål i taket och fönster.",
     "create_opening": "Tar upp en öppning i en vägg, med en dörr, ett fönster eller tom.",
     "create_element": "Lägger till en byggdel utan eget verktyg, en rak trappa eller en glasfasad.",
     "create_spaces": "Gör rummen som väggarna omsluter till utrymmen (IfcSpace).",

@@ -507,7 +507,7 @@
           const ids = new Set();
           for (const op of ops) {
             for (const x of Array.isArray(op.ids) ? op.ids : []) if (Number.isInteger(x)) ids.add(x);
-            for (const key of ['wall_id', 'id', 'type', 'part_of', 'host']) if (Number.isInteger(op[key])) ids.add(op[key]);
+            for (const key of ['wall_id', 'roof_id', 'id', 'type', 'part_of', 'host']) if (Number.isInteger(op[key])) ids.add(op[key]);
           }
           if (!ids.size) return ops;
           const map = new Map();

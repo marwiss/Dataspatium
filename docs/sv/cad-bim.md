@@ -1046,6 +1046,13 @@ brutet sadeltak (mansardtak, `gambrel`) och ett valmat mansardtak (`mansard`) ha
 (`lower_pitch`, 60° om inget anges) från takfoten till brytlinjen, `break` meter in (en tredjedel av halva spännvidden om inget anges),
 och ett flackare övre takfall (`pitch`, 25° om inget anges) därifrån till nocken. Det brutna sadeltaket har gavlar, det valmade
 mansardtaket fall åt alla fyra sidor. `edit_element` kan bara lyfta dem; en annan lutning eller takfot görs med ett nytt tak.
+Verktyget `create_dormer` lägger en takkupa på ett takfall till ett sadeltak, valmat tak eller pulpettak som inte är vridet i sin
+våning (`roof_id` är takets ref, GlobalId eller id): `side` (-x, +x, -y eller +y) är riktningen som takfallet lutar mot och `center`
+kupans mitt längs takfoten i våningens koordinater (takfallets mitt om inget anges). Kupan får sadeltak (`gable`, 35° om inget anges)
+eller pulpettak (`shed`, 10° och minst 2° flackare än taket), bredd 1,8 m, höjd 1,3 m och 0,5 m från takfoten om inget anges. Den blir
+ett eget IfcRoof (GABLE_ROOF eller SHED_ROOF) som ingår i taket, med takskivor som slutar där de möter taket, en frontvägg och två
+sidoväggar (IfcWall) som ingår i kupan, och ett hål i takfallets skiva mellan sidoväggarna; med `window_width` får frontväggen ett
+fönster. Lutning och takfot på ett tak med kupor ändras inte; `base` lyfter taket med kuporna.
 Verktyget `create_spaces` gör rummen som väggarna sluter till utrymmen (IfcSpace) med namn ur rumsprogrammet, valda med en punkt inuti
 eller sitt nummer i topologin, med höjden upp till nästa våning, rumsytor (Qto_SpaceBaseQuantities) och gränser mot väggarna, deras
 dörrar och fönster och bjälklagen under och över (se *Rumsgränser* nedan). Verktyget `set_group` samlar utrymmen i en zon (IfcZone),

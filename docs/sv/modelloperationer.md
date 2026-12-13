@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.18.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.19.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -40,6 +40,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`copy_elements`](#copyelements) | Kopierar element med en förskjutning i våningens plan. | skapar | en per angivet rum |
 | [`lift_type`](#lifttype) | Lyfter en typ ur en annan modell till den här modellen, ett typbibliotek. | skapar | en |
 | [`edit_fill_type`](#editfilltype) | Ändrar en dörr- eller fönstertyps karm och bågar: öppningssätt eller indelning, karmens djup och tjocklek och bågarnas djup. | ändrar | – |
+| [`create_dormer`](#createdormer) | Lägger till en takkupa med sadeltak eller pulpettak på ett takfall, med väggar, hål i taket och fönster. | skapar | en |
 
 ## create_storeys_and_grid
 
@@ -276,6 +277,14 @@ Gränser: `library_length` 2000 tecken, `text_length` 200 tecken.
 Ändrar en dörr- eller fönstertyps karm och bågar: öppningssätt eller indelning, karmens djup och tjocklek och bågarnas djup.
 
 Argument: `type` (heltal | text), `operation` (text | null), `partitioning` (text | null), `lining_depth` (tal | null), `lining_thickness` (tal | null), `frame_depth` (tal | null), `width` (tal | null), `height` (tal | null).
+
+## create_dormer
+
+Lägger till en takkupa med sadeltak eller pulpettak på ett takfall, med väggar, hål i taket och fönster.
+
+Argument: `roof_id` (heltal | text), `side` (text), `center` (tal | null), `shape` (text | null), `width` (tal | null), `height` (tal | null), `setback` (tal | null), `pitch` (tal | null), `overhang` (tal | null), `thickness` (tal | null), `wall_thickness` (tal | null), `window_width` (tal | null), `window_height` (tal | null), `sill` (tal | null), `name` (text | null), `status` (text | null).
+
+Gränser: `text_length` 200 tecken, `roof_max_pitch` 75°.
 
 ## manage_changeset
 

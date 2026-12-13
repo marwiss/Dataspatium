@@ -6,7 +6,9 @@
  * corners, an outline that is not a rectangle is answered with a note, the description names the shape (in the words of the facts
  * form) and the pitch in all seven languages, the summary counts the roof as a create and the wheel keeps every field. With the real
  * Pyodide (`?python=1` or cached components) the wheel builds a gable roof on four new walls of the fixture model: an IfcRoof with the
- * ref, contained in the storey, aggregating two roof slabs.
+ * ref, contained in the storey, aggregating two roof slabs. create_dormer (catalogue 1.19.0) lands with the catalogue's defaults, refuses
+ * a roof that is not a gable, hip or shed roof of the change set and what the core cannot fit, and is described in Swedish and English;
+ * with Python a gable dormer with a window becomes an IfcRoof in the roof with its walls, an opening in the face and a window.
  */
 (function () {
   'use strict';
@@ -171,6 +173,80 @@
     assert.ok(parts, 'the roof aggregates its parts');
     assert.deepEqual(parts[1].split(',').map((x) => Number(x.replace('#', ''))).sort((a, b) => a - b), slabs.map((e) => e.id).sort((a, b) => a - b), 'and the parts are the two slabs');
     assert.ok(lines.some((x) => x.includes('IFCRELCONTAINEDINSPATIALSTRUCTURE(') && new RegExp('[(,]#' + roofs[0].id + '[,)]').test(x)), 'the roof is contained in a storey');
+    return 'ok';
+  }, 900000);
+
+  const DARGS = { roof_id: null, side: null, center: null, shape: null, width: null, height: null, setback: null, pitch: null, overhang: null, thickness: null,
+    wall_thickness: null, window_width: null, window_height: null, sill: null, name: null, status: null };
+  const dormer = (cs, patch) => writeTools.call(cs, 'create_dormer', Object.assign({}, DARGS, patch));
+
+  test('ai roof: create_dormer puts a gable or shed dormer on a roof of the change set, refuses what the core cannot fit, and describes it (catalogue 1.19.0)', async (assert) => {
+    assert.ok(writeTools.has('create_dormer') && writeTools.CREATES.includes('create_dormer'), 'a write tool that creates');
+    const tool = writeTools.TOOLS.find((x) => x.name === 'create_dormer');
+    assert.deepEqual(Object.keys(tool.parameters.properties), Object.keys(DARGS), 'the tool as the catalogue gives it');
+    assert.ok(agent.SYSTEM_BUILD.includes('create_dormer'), 'the build instructions name the dormer');
+    const cs = writeTools.create('dormer-test');
+    assert.ok(roof(cs, { outline: BOX }).ok && roof(cs, { shape: 'flat' }).ok, 'a gable roof new-1 and a flat roof new-2');
+    const gable = dormer(cs, { roof_id: 'new-1', side: '-Y' });
+    assert.ok(gable.ok && gable.ref === 'new-3', JSON.stringify(gable));
+    assert.deepEqual(cs.ops[2], { tool: 'create_dormer', roof_id: 'new-1', side: '-y', center: null, shape: 'gable', width: 1.8, height: 1.3, setback: 0.5, pitch: 35, overhang: 0.2,
+      thickness: null, wall_thickness: 0.15, window_width: null, window_height: null, sill: null, name: null, ref: 'new-3' }, 'the defaults of the catalogue');
+    const shed = dormer(cs, { roof_id: 'new-1', side: '+y', center: 4, shape: 'shed', width: 2.4, window_width: 1.2, sill: 0.3, name: 'Kupa', status: 'new' });
+    assert.ok(shed.ok && cs.ops[3].pitch === 10 && cs.ops[3].window_width === 1.2 && cs.ops[3].status === 'NEW' && cs.ops[3].center === 4, JSON.stringify(cs.ops[3]));
+    const refused = (patch, label) => { const out = dormer(cs, patch); assert.ok(out.error, label + ': ' + JSON.stringify(out)); return out.error || ''; };
+    assert.ok(refused({ side: '-y' }, 'no roof').includes('roof_id'));
+    assert.ok(refused({ roof_id: 'new-3', side: '-y' }, 'a dormer as the roof').includes('not a roof'));
+    assert.ok(refused({ roof_id: 'new-2', side: '-y' }, 'a flat roof').includes('flat'));
+    assert.ok(refused({ roof_id: 'new-1', side: 'south' }, 'a side by name').includes('side'));
+    assert.ok(refused({ roof_id: 'new-1', side: '-y', shape: 'hip' }, 'a hip dormer').includes('gable or shed'));
+    assert.ok(refused({ roof_id: 'new-1', side: '-y', width: 0.5 }, 'too narrow').includes('cheek walls'));
+    assert.ok(refused({ roof_id: 'new-1', side: '-y', sill: 0.5 }, 'a sill without a window').includes('window_width'));
+    assert.ok(refused({ roof_id: 'new-1', side: '-y', pitch: 80 }, 'too steep').includes('pitch'));
+    assert.equal(cs.ops.length, 4, 'nothing refused was added');
+    assert.equal(writeTools.toWheel(cs)[2].roof_id, 'new-1', 'the wheel gets the roof by its ref');
+    const before = i18n.language();
+    try {
+      for (const code of ['sv', 'en']) {
+        assert.equal(await i18n.loadLanguage(code), true, code);
+        i18n.setLanguage(code, { persist: false });
+        const [a, b] = cs.ops.slice(2).map((op) => writeTools.describe(op));
+        assert.ok(a.startsWith('new-3') && a.includes('new-1') && a.includes(i18n.t('ai.change.dormer.gable')) && a.includes('35°') && a.includes('1.8 × 1.3'), code + ': ' + a);
+        assert.ok(b.includes(i18n.t('ai.change.dormer.shed')) && b.includes(' Kupa') && b.includes(i18n.t('ai.change.dormer.window', { width: '1.2' })), code + ': ' + b);
+        for (const text of [a, b]) assert.ok(!/\{\w+\}|ai\.change\./.test(text), code + ': every placeholder and key filled: ' + text);
+      }
+    } finally { await i18n.loadLanguage(before); i18n.setLanguage(before, { persist: false }); }
+    return 'ok';
+  });
+
+  test('ai roof: Python puts a gable dormer with a window on a gable roof: an IfcRoof in the roof, three walls, an opening in the face and a window', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them, about 13 MB more for IfcOpenShell)';
+    const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Kupprov');
+    created.push(meta.id);
+    await bridge.start();
+    await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
+    const cs = writeTools.create(meta.id);
+    assert.ok(writeTools.call(cs, 'create_storeys_and_grid', { storeys: [{ name: 'Plan 3', elevation: 6 }], grid: null }).ok);
+    const corners = [[0, 0], [12, 0], [12, 8], [0, 8]];
+    for (let i = 0; i < 4; i++) assert.ok(writeTools.call(cs, 'create_wall', { storey: 'Plan 3', start: corners[i], end: corners[(i + 1) % 4], thickness: 0.2, height: 2.7, name: 'Vägg ' + (i + 1) }).ok);
+    assert.ok(roof(cs, { storey: null, name: 'Tak' }).ok);
+    const call = dormer(cs, { roof_id: 'new-5', side: '-y', window_width: 1.2, name: 'Kupa' });
+    assert.ok(call.ok && call.ref === 'new-6', JSON.stringify(call));
+    const res = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
+    const report = res.report;
+    assert.equal(report.errors, 0, 'no errors: ' + JSON.stringify(report.findings));
+    const made = report.created || [];
+    const roofs = made.filter((e) => e.ifc_class === 'IfcRoof');
+    assert.ok(roofs.length === 2 && roofs.some((e) => e.ref === 'new-6' && e.name === 'Kupa'), 'the dormer is a roof of its own with the ref: ' + JSON.stringify(made));
+    assert.equal(made.filter((e) => e.ifc_class === 'IfcWall').length, 7, 'four walls and the dormer\'s three');
+    const text = textOf(res);
+    assert.ok(text.includes('IFCOPENINGELEMENT(') && text.includes('IFCWINDOW('), 'an opening and a window in the file');
+    const dormerId = roofs.find((e) => e.ref === 'new-6').id;
+    const roofId = roofs.find((e) => e.ref === 'new-5').id;
+    const lines = text.split('\n');
+    const inRoof = lines.map((x) => x.match(new RegExp('IFCRELAGGREGATES\\(.*,#' + roofId + ',\\(([^)]*)\\)\\)'))).find(Boolean);
+    assert.ok(inRoof && inRoof[1].split(',').includes('#' + dormerId), 'the roof aggregates the dormer');
+    const parts = lines.map((x) => x.match(new RegExp('IFCRELAGGREGATES\\(.*,#' + dormerId + ',\\(([^)]*)\\)\\)'))).find(Boolean);
+    assert.ok(parts && parts[1].split(',').length >= 5, 'the dormer aggregates its slabs and walls: ' + (parts ? parts[1] : ''));
     return 'ok';
   }, 900000);
 

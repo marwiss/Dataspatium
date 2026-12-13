@@ -1078,7 +1078,14 @@ box of the walls or a given rectangle (another outline is replaced by its boundi
 mansard roof (`mansard`) have two pitches on every side: a steep lower face (`lower_pitch`, 60° unless given) from the eaves to the
 break, `break` metres in (a third of half the span unless given), and a gentler upper face (`pitch`, 25° unless given) from there to
 the ridge. The gambrel roof has gable ends, the mansard roof falls to all four sides. `edit_element` can only lift them; another pitch
-or overhang takes a new roof. The tool `create_spaces` makes the
+or overhang takes a new roof. The tool `create_dormer` puts a dormer on a face of a gable, hip or shed roof that is not turned in its
+storey (`roof_id` is the roof's ref, GlobalId or id): `side` (-x, +x, -y or +y) is the direction the face falls toward and `center` the
+dormer's middle along the eaves in the storey's coordinates (the middle of the face unless given). The dormer has a gable roof (`gable`,
+35° unless given) or a shed roof (`shed`, 10° and at least 2° gentler than the roof), and is 1.8 m wide, 1.3 m high and 0.5 m from the
+eaves unless given. It is an IfcRoof of its own (GABLE_ROOF or SHED_ROOF) that is part of the roof, with roof slabs that end where they
+meet the roof, a front wall and two cheek walls (IfcWall) that are parts of the dormer, and an opening in the face's slab between the
+cheek walls; with `window_width` the front wall gets a window. The pitch and overhang of a roof with dormers stay as they are; `base`
+lifts the roof with its dormers. The tool `create_spaces` makes the
 rooms the walls enclose into spaces (IfcSpace) with names from the room programme, chosen by a point inside or their number in the
 topology, with the height up to the next storey, room areas (Qto_SpaceBaseQuantities) and boundaries to the walls, their doors and
 windows and the slabs below and above (see *Space boundaries* below). The tool `set_group` groups spaces in a zone (IfcZone), such as a

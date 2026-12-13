@@ -49,7 +49,7 @@
     /** set_classification's parents, the classes above the class (catalogue 1.3.0, core 1.7.0). */
     const MAX_PARENTS = LIMITS.max_parents;
     const TEXT = LIMITS.text_length;
-    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type'];
+    const CREATES = ['create_wall', 'create_slab', 'create_roof', 'create_dormer', 'create_opening', 'create_spaces', 'define_type', 'create_element', 'append_type', 'copy_elements', 'lift_type'];
     const ROOF_SHAPES = ENUMS.roof_shapes;
     const GROUP_KINDS = ENUMS.group_kinds;
     const MAX_ROOMS = LIMITS.max_rooms;
@@ -111,7 +111,7 @@
     /** A ref of this change set: new-1, new-2 … (never new-01, which the wheel would not find). */
     const REF = /^new-[1-9]\d*$/;
     /** The arguments that name an element or a type, and so may name it by a ref. */
-    const REF_KEYS = ['id', 'ids', 'type', 'wall_id', 'part_of', 'host'];
+    const REF_KEYS = ['id', 'ids', 'type', 'wall_id', 'roof_id', 'part_of', 'host'];
     /**
      * A tool's arguments made elsewhere (Python's dm_changeset), whose refs count from their own first step, for a change set that
      * has made `offset` refs already: new-1 becomes new-(1 + offset) in the arguments that name elements, and nothing else changes.
@@ -848,6 +848,36 @@
           }
           return common(a, op, false);
         }
+        case 'create_dormer': {
+          // A dormer on a face of a roof (catalogue 1.19.0): the core fits it to the roof's faces, which only it can read.
+          if (!given(a.roof_id)) throw new Error("roof_id is required: the ref, GlobalId or id of the roof");
+          const roofId = idOrRef(cs, a.roof_id, 'roof_id');
+          if (typeof roofId === 'string' && REF.test(roofId)) {
+            const def = cs.ops.find((o) => o.ref === roofId);
+            if (!def || def.tool !== 'create_roof') throw new Error(`roof_id ${roofId} is not a roof; give the ref of a create_roof step, or a roof's GlobalId or id`);
+            if (!['gable', 'hip', 'shed'].includes(def.shape)) throw new Error(`a dormer goes on a gable, hip or shed roof, not on ${roofId}, a ${def.shape} roof`);
+          }
+          const side = given(a.side) ? String(a.side).trim().toLowerCase() : '';
+          if (!['-x', '+x', '-y', '+y'].includes(side)) throw new Error("side must be -x, +x, -y or +y: the direction the roof's face falls toward");
+          const shape = given(a.shape) ? String(a.shape).trim().toLowerCase() : 'gable';
+          if (shape !== 'gable' && shape !== 'shed') throw new Error('shape must be gable or shed');
+          const pitch = number(a, 'pitch', { fallback: shape === 'gable' ? 35 : 10, unit: 'degrees' });
+          if (shape === 'gable' && (pitch < 5 || pitch > 75)) throw new Error("a gable dormer's pitch must be 5 to 75 degrees");
+          if (shape === 'shed' && (pitch <= 0 || pitch > 73)) throw new Error("a shed dormer's pitch must be more than 0 degrees and at least 2 degrees gentler than the roof's");
+          const wall = number(a, 'wall_thickness', { fallback: 0.15, positive: true });
+          const width = number(a, 'width', { fallback: 1.8, positive: true });
+          if (width < 2 * wall + 0.3) throw new Error(`width must leave at least 0.3 m between the cheek walls (${fmt(wall)} m thick)`);
+          const setback = number(a, 'setback', { fallback: 0.5 });
+          const overhang = number(a, 'overhang', { fallback: 0.2 });
+          if (setback < 0 || overhang < 0) throw new Error('setback and overhang must be zero or more (metres)');
+          const windowWidth = number(a, 'window_width', { positive: true });
+          if (windowWidth === null && (given(a.window_height) || given(a.sill))) throw new Error('window_height and sill come only with window_width; leave them null for a dormer without a window');
+          const sill = number(a, 'sill');
+          if (sill !== null && sill < 0) throw new Error('sill must be zero or more (metres)');
+          const op = { tool: name, roof_id: roofId, side, center: number(a, 'center'), shape, width, height: number(a, 'height', { fallback: 1.3, positive: true }), setback, pitch, overhang,
+            thickness: number(a, 'thickness', { positive: true }), wall_thickness: wall, window_width: windowWidth, window_height: number(a, 'window_height', { positive: true }), sill, name: text(a, 'name') };
+          return common(a, op, false);
+        }
         case 'create_opening': {
           let fill = given(a.fill) ? String(a.fill).toLowerCase() || null : null;
           if (fill && fill !== 'door' && fill !== 'window') throw new Error('fill must be door, window or null');
@@ -1163,6 +1193,8 @@
           return t('ai.change.create_roof', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', storey: op.storey || t('ai.change.storey.top'), shape: t('ai.change.roof.' + op.shape), pitch: op.shape === 'flat' ? '' : ` ${fmt(op.pitch)}°` + (op.lower_pitch ? t('ai.change.roof.lower', { lower: fmt(op.lower_pitch), break: op.break ? fmt(op.break) : '–' }) : ''),
             extent: b ? t('ai.change.roof.size', { x: fmt(b[2] - b[0]), y: fmt(b[3] - b[1]) }) : t('ai.change.roof.walls'), overhang: op.overhang ? t('ai.change.roof.overhang', { overhang: fmt(op.overhang) }) : '' }) + typedText(op) + commonText(op);
         }
+        case 'create_dormer': return t('ai.change.create_dormer', { ref: op.ref || '', name: op.name ? ' ' + op.name : '', roof: fmt(op.roof_id), shape: t('ai.change.dormer.' + op.shape), side: op.side,
+          width: fmt(op.width), height: fmt(op.height), pitch: fmt(op.pitch) }) + (op.window_width ? t('ai.change.dormer.window', { width: fmt(op.window_width) }) : '') + commonText(op);
         case 'create_opening': return t('ai.change.create_opening', { ref: op.ref || '', fill: t('ai.change.fill.' + (op.fill || 'none')), name: op.name || '', wall: fmt(op.wall_id), width: op.width === null ? '–' : fmt(op.width), height: op.height === null ? '–' : fmt(op.height), offset: fmt(op.offset) })
           + typedText(op) + (op.side === 'right' ? t('ai.change.side.right') : '');
         case 'create_spaces': {
@@ -1235,6 +1267,7 @@
         const o = Object.assign({}, op);
         if (Array.isArray(o.ids)) o.ids = o.ids.map(swap);
         if (o.wall_id !== undefined && o.wall_id !== null) o.wall_id = swap(o.wall_id);
+        if (o.roof_id !== undefined && o.roof_id !== null) o.roof_id = swap(o.roof_id);  // create_dormer's roof
         if (o.id !== undefined && o.id !== null) o.id = swap(o.id);  // edit_element's element
         if (o.type !== undefined && o.type !== null) o.type = swap(o.type);
         for (const key of ['part_of', 'host']) if (o[key] !== undefined && o[key] !== null) o[key] = swap(o[key]);
