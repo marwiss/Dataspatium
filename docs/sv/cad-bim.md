@@ -111,6 +111,13 @@ listan står kvar. Med *Markera flera* eller Skift läggs det du klickar på til
 listas inte, och ett snitt skär listan som det skär bilden. Ett nytt klick ger en ny lista, och Esc eller *Avmarkera elementen*
 tömmer den. Är ett enda element markerat visas dess uppgifter under listan.
 
+**Detaljnivå för stora modeller.** Under modellens uppgifter i inspektören väljer *Detaljnivå* om de minsta delarna ska ritas:
+*Alla detaljer*, *Utan de minsta delarna* (byggdelar som blir mindre än 2 bildpunkter på skärmen) eller *Bara större delar* (från 6
+bildpunkter). Grafikkortet väljer bort delarna i varje bild utifrån byggdelens omslutande klot och avståndet till kameran, så att
+skruvar, beslag och små installationsdelar långt bort inte kostar något, och de kommer tillbaka när du går närmare. Det som inte
+ritas kan inte heller väljas i vyn. En modell med fler än två miljoner trianglar börjar utan de minsta delarna. Det gäller modeller
+ur en fil och stora modeller från servern.
+
 **Gå och flyg.** Listan *Rörelse* i modellens huvud växlar mellan *Vrid* (som ovan), *Gå* och *Flyg*. När du går står kameran i
 ögonhöjd, 1,6 m över golvet under den, och följer golvet när det ändrar höjd: W, A, S och D eller pilarna går och vänder, Skift
 springer, och ett drag med musen ser dig om. Utifrån börjar du på det lägsta golvet mitt i det som visas, inifrån där kameran står;

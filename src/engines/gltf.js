@@ -109,14 +109,14 @@
     }
     function meshes(buffer, report, sequential) {
       var g = parse(buffer); var gltf = g.json; var bin = g.bin;
-      var byColor = {}; var batches = []; var ranges = []; var stats = {}; var nodes = []; var seq = 0; var pointPrims = [];
+      var byColor = {}; var batches = []; var ranges = []; var stats = {}; var nodes = []; var seq = 0; var pointPrims = []; var nElem = 0;
       function batchFor(prim) {
         var m = prim.material !== undefined && gltf.materials ? gltf.materials[prim.material] : null;
         var c = (m && m.pbrMetallicRoughness && m.pbrMetallicRoughness.baseColorFactor) || [0.8, 0.8, 0.8, 1];
         var color = [c[0], c[1], c[2], c[3] === undefined ? 1 : c[3]];
         var key = color.map(function (v) { return Math.round(v * 1000) / 1000; }).join(',');
         var b = byColor[key];
-        if (!b) { b = { at: batches.length, color: color, positions: [], normals: [], ids: [], index: [], vertices: 0 }; byColor[key] = b; batches.push(b); }
+        if (!b) { b = { at: batches.length, color: color, positions: [], normals: [], ids: [], elems: [], index: [], vertices: 0 }; byColor[key] = b; batches.push(b); }
         return b;
       }
       function addMesh(mesh, m, id) {
@@ -143,6 +143,7 @@
               b.normals.push(tx / l, ty / l, tz / l);
             } else b.normals.push(0, 0, 0);
             b.ids.push(r, gr, bl);
+            b.elems.push(st.n);
             if (wx < st.min[0]) st.min[0] = wx; if (wy < st.min[1]) st.min[1] = wy; if (wz < st.min[2]) st.min[2] = wz;
             if (wx > st.max[0]) st.max[0] = wx; if (wy > st.max[1]) st.max[1] = wy; if (wz > st.max[2]) st.max[2] = wz;
             measureVertex(st, wx, wz);
@@ -184,7 +185,7 @@
           var given = Number(extras.step);
           own = sequential ? ++seq : Number.isFinite(given) && given > 0 ? Math.floor(given) : 10000000 + (++seq);
           nodes.push({ id: own, node: index, guid: String(node.name || ''), cls: String(extras.class || ''), storey: String(extras.storey || '') });
-          stats[own] = newStats();
+          stats[own] = newStats(); stats[own].n = nElem++;
           if (report && nodes.length % 200 === 0) report(nodes.length);
         }
         if (node.mesh !== undefined && own !== null && gltf.meshes[node.mesh]) addMesh(gltf.meshes[node.mesh], world, own);
@@ -230,8 +231,8 @@
       var transfer = []; var out = [];
       for (var k = 0; k < batches.length; k++) {
         var bb = batches[k];
-        var one = { color: bb.color, positions: new Float32Array(bb.positions), normals: new Float32Array(bb.normals), ids: new Uint8Array(bb.ids), index: new Uint32Array(bb.index) };
-        transfer.push(one.positions.buffer, one.normals.buffer, one.ids.buffer, one.index.buffer);
+        var one = { color: bb.color, positions: new Float32Array(bb.positions), normals: new Float32Array(bb.normals), ids: new Uint8Array(bb.ids), elems: new Float32Array(bb.elems), index: new Uint32Array(bb.index) };
+        transfer.push(one.positions.buffer, one.normals.buffer, one.ids.buffer, one.elems.buffer, one.index.buffer);
         out.push(one);
       }
       if (pointPrims.length) {
@@ -240,7 +241,7 @@
         out.push(pts);
       }
       var statRows = [];
-      Object.keys(stats).forEach(function (key) { var st = stats[key]; statRows.push([Number(key), st.area, st.volume, st.min, st.max, measures(st)]); });
+      Object.keys(stats).forEach(function (key) { var st = stats[key]; statRows.push([Number(key), st.area, st.volume, st.min, st.max, measures(st), st.n]); });
       var rangeArray = new Uint32Array(ranges);
       transfer.push(rangeArray.buffer);
       return { result: { batches: out, ranges: rangeArray, stats: statRows, elements: nodes.length, coordination: null, nodes: nodes }, transfer: transfer };

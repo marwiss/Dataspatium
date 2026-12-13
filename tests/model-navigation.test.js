@@ -249,6 +249,32 @@
     return 'ok';
   }, 60000);
 
+  test('navigation: the detail level leaves out elements smaller on the screen than its pixels, in the drawing and the picking alike, on the graphics card (PLAN AJ)', async (assert) => {
+    await withView(async (hd, host) => {
+      const canvas = host.querySelector('canvas');
+      assert.equal(hd.detail(), 'all', 'a small model keeps every detail');
+      assert.equal(canvas.getAttribute('data-model-detail'), 'all');
+      hd.standardView('front');
+      let hit = null;
+      for (const fx of [0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7]) {
+        for (const fy of [0.5, 0.45, 0.55, 0.4, 0.6]) { const id = hd.pickAt(800 * fx, 500 * fy); if (id) { hit = { x: 800 * fx, y: 500 * fy, id }; break; } }
+        if (hit) break;
+      }
+      assert.ok(hit, 'an element under the pointer');
+      assert.ok(hd.setDetail(100000), 'a level of a hundred thousand pixels');
+      assert.equal(hd.pickAt(hit.x, hit.y), null, 'every element is smaller than that, so none is picked');
+      assert.ok(hd.setDetail('coarse') && hd.detail() === 'coarse' && canvas.getAttribute('data-model-detail') === 'coarse');
+      assert.equal(hd.pickAt(hit.x, hit.y), hit.id, 'the walls are far bigger than six pixels');
+      hd.setDetail('bogus');
+      assert.equal(hd.detail(), 'all', 'an unknown level is every detail');
+      assert.equal(hd.pickAt(hit.x, hit.y), hit.id);
+      const st = hd.meshes.stats.get(hit.id);
+      assert.ok(hd.meshes.cull && hd.meshes.cull.width === 1024 && hd.meshes.cull.data[3] > 0, 'the spheres for the graphics card');
+      assert.ok(st && st.length > 0 && st.side > 0, 'and the take-off measures (PLAN AI)');
+    });
+    return 'ok';
+  }, 60000);
+
   test('navigation: the keys move the camera while the view has focus', async (assert) => {
     await withView(async (hd, host) => {
       const canvas = host.querySelector('canvas');

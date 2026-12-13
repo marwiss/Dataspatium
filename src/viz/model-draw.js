@@ -55,6 +55,37 @@
     /** Forget the kept meshes (the dataset was removed, or memory is needed); a glTF worker runs only once its group has loaded. */
     function clearCache() { cache = null; ifc.terminate(); if (D.has('engines/gltf')) D.require('engines/gltf').terminate(); }
 
+    /**
+     * Details and culling on the graphics card (PLAN AJ): every element's bounding sphere in a float texture, read in the vertex
+     * shader by the element's number (the engines' per-vertex `elems`), so that an element smaller on screen than a number of
+     * pixels is moved out of view for each picture without any work on the main thread. The drawing and the picking share it.
+     */
+    const CULL_WIDTH = 1024;
+    /** The detail levels: the smallest size in CSS pixels an element is drawn at. */
+    const DETAIL = { all: 0, fewer: 2, coarse: 6 };
+    /** A model with more triangles than this starts without its smallest parts. */
+    const DETAIL_AUTO = 2000000;
+    const CULL_DECL = 'attribute float elemIndex;\nuniform highp sampler2D cullSpheres;\nuniform float cullScale;\nuniform float cullPixels;\nuniform float cullPersp;\n';
+    const CULL_CODE = '\nif (cullPixels > 0.0) {\n  int ci = int(elemIndex + 0.5);\n  vec4 sph = texelFetch(cullSpheres, ivec2(ci % ' + CULL_WIDTH + ', ci / ' + CULL_WIDTH + '), 0);\n' +
+      '  vec4 cv = modelViewMatrix * vec4(sph.xyz, 1.0);\n  float depth = cullPersp > 0.5 ? max(-cv.z, 0.0001) : 1.0;\n' +
+      '  if (sph.w * cullScale / depth < cullPixels) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n}\n';
+    /** The spheres of the elements by their number, or null when the meshes lack the numbers (meshes of other formats). */
+    function cullSpheres(m) {
+      if (!m.stats.length || m.stats.some((s) => typeof s[6] !== 'number')) return null;
+      if (m.batches.some((b) => !b.points && !(b.elems && b.elems.length * 3 === b.positions.length))) return null;
+      let count = 0;
+      for (const s of m.stats) count = Math.max(count, s[6] + 1);
+      const rows = Math.max(1, Math.ceil(count / CULL_WIDTH));
+      const data = new Float32Array(CULL_WIDTH * rows * 4);
+      for (const s of m.stats) {
+        const o = s[6] * 4; const a = s[3]; const b = s[4];
+        if (!(b[0] >= a[0])) continue;
+        data[o] = (a[0] + b[0]) / 2; data[o + 1] = (a[1] + b[1]) / 2; data[o + 2] = (a[2] + b[2]) / 2;
+        data[o + 3] = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 2;
+      }
+      return { data, width: CULL_WIDTH, height: rows };
+    }
+
     function indexed(m) {
       /** @type {Map<number, number[]>} element -> flat [batch, first index, index count] */
       const byElement = new Map();
@@ -71,7 +102,7 @@
       for (const b of m.batches) { if (b.points) points += b.index.length; else triangles += b.index.length / 3; }
       const box = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
       for (const s of statsById.values()) for (let k = 0; k < 3; k++) { if (s.min[k] < box.min[k]) box.min[k] = s.min[k]; if (s.max[k] > box.max[k]) box.max[k] = s.max[k]; }
-      return { batches: m.batches, byElement, stats: statsById, elements: m.elements, triangles, points, box, focus: focusBox(statsById, box), coordination: m.coordination || null };
+      return { batches: m.batches, byElement, stats: statsById, elements: m.elements, triangles, points, box, focus: focusBox(statsById, box), coordination: m.coordination || null, cull: cullSpheres(m) };
     }
     /** What the camera aims at: the elements without the odd one far away (a site marker can be hundreds of metres off). */
     /** The inverse of a column-major 4×4 matrix, or null when it has none. @param {number[]} m @returns {number[]|null} */
@@ -252,9 +283,27 @@
         vertexShader: 'uniform float size; attribute vec3 pickColor; varying vec3 vPick;\n#include <clipping_planes_pars_vertex>\nvoid main() { vPick = pickColor;\n#include <begin_vertex>\n#include <project_vertex>\ngl_PointSize = size;\n#include <clipping_planes_vertex>\n}',
         fragmentShader: pickMaterial.fragmentShader,
       });
+      // Culling on the graphics card (PLAN AJ): the uniforms the drawing and the picking share.
+      const cullU = meshes.cull ? {
+        cullSpheres: { value: Object.assign(new THREE.DataTexture(meshes.cull.data, meshes.cull.width, meshes.cull.height, THREE.RGBAFormat, THREE.FloatType), { needsUpdate: true }) },
+        cullScale: { value: 1 }, cullPixels: { value: 0 }, cullPersp: { value: 1 },
+      } : null;
+      const culled = (vertexShader) => CULL_DECL + vertexShader.replace('#include <project_vertex>', '#include <project_vertex>' + CULL_CODE);
+      const pickCullMaterial = cullU ? new THREE.ShaderMaterial({ side: THREE.DoubleSide, clipping: true, uniforms: cullU, vertexShader: culled(pickMaterial.vertexShader), fragmentShader: pickMaterial.fragmentShader }) : null;
+      let detail = !cullU ? 'all' : meshes.triangles > DETAIL_AUTO ? 'fewer' : 'all';
+      if (cullU) canvas.setAttribute('data-model-detail', detail);
+      /** The cull uniforms for the camera in use: pixels per metre at one metre's depth (perspective) or on the screen (orthographic). */
+      function updateCull() {
+        if (!cullU) return;
+        const px = canvas.clientHeight || height();
+        if (camera.isOrthographicCamera) { cullU.cullScale.value = px * camera.zoom / Math.max(1e-6, camera.top - camera.bottom); cullU.cullPersp.value = 0; }
+        else { cullU.cullScale.value = px / (2 * Math.tan((camera.fov * Math.PI) / 360)); cullU.cullPersp.value = 1; }
+        cullU.cullPixels.value = typeof detail === 'number' ? detail : DETAIL[detail] || 0;
+      }
       const parts = meshes.batches.map((b) => {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(b.positions, 3));
+        if (cullU && !b.points) geometry.setAttribute('elemIndex', new THREE.BufferAttribute(b.elems, 1));
         if (!b.points) geometry.setAttribute('normal', new THREE.BufferAttribute(b.normals, 3));
         else geometry.setAttribute('color', new THREE.BufferAttribute(b.colors, 3, true));
         geometry.setAttribute('pickColor', new THREE.BufferAttribute(b.ids, 3, true));
@@ -268,9 +317,13 @@
         }
         const color = new THREE.Color().setRGB(b.color[0], b.color[1], b.color[2], THREE.SRGBColorSpace);
         const material = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, transparent: b.color[3] < 0.99, opacity: b.color[3], depthWrite: b.color[3] >= 0.99 });
+        if (cullU) {
+          material.onBeforeCompile = (shader) => { Object.assign(shader.uniforms, cullU); shader.vertexShader = culled(shader.vertexShader); };
+          material.customProgramCacheKey = () => 'dataspatium-cull';
+        }
         const mesh = new THREE.Mesh(geometry, material);
         scene.add(mesh);
-        pickScene.add(new THREE.Mesh(geometry, pickMaterial));
+        pickScene.add(new THREE.Mesh(geometry, pickCullMaterial || pickMaterial));
         return { geometry, material, mesh, points: false };
       });
       const highlightMaterial = new THREE.MeshLambertMaterial({ color: new THREE.Color(tk.accent), emissive: new THREE.Color(tk.accent), emissiveIntensity: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
@@ -299,7 +352,7 @@
 
       let destroyed = false; let scheduled = false;
       /** @type {Set<(camera: any) => void>} */ const viewListeners = new Set();
-      const draw = () => { if (destroyed) return; renderer.render(scene, camera); for (const fn of viewListeners) fn(camera); };
+      const draw = () => { if (destroyed) return; updateCull(); renderer.render(scene, camera); for (const fn of viewListeners) fn(camera); };
       const schedule = () => { if (scheduled || destroyed) return; scheduled = true; requestAnimationFrame(() => { scheduled = false; draw(); }); };
       controls.addEventListener('change', schedule);
 
@@ -449,6 +502,7 @@
         for (const part of parts) part.material.clippingPlanes = planes;
         highlightMaterial.clippingPlanes = planes; highlightPoints.clippingPlanes = planes;
         pickMaterial.clippingPlanes = planes; pickPointMaterial.clippingPlanes = planes;
+        if (pickCullMaterial) pickCullMaterial.clippingPlanes = planes;
         for (const m of colorMaterials.values()) m.clippingPlanes = planes;
         ghostMaterial.clippingPlanes = planes; ghostPoints.clippingPlanes = planes;
         schedule();
@@ -547,6 +601,7 @@
         camera.setViewOffset(w, h, Math.round(x * ratio), Math.round(y * ratio), 1, 1);
         const background = renderer.getRenderTarget();
         renderer.setRenderTarget(pickTarget);
+        updateCull();
         renderer.render(pickScene, camera);
         const pixel = new Uint8Array(4);
         renderer.readRenderTargetPixels(pickTarget, 0, 0, 1, 1, pixel);
@@ -1095,6 +1150,20 @@
         meshes, renderer, scene,
         /** The camera in use. */
         get camera() { return camera; },
+        /**
+         * The detail level: 'all', 'fewer' (without parts under 2 pixels), 'coarse' (under 6) or a number of pixels; elements smaller on
+         * the screen are left out by the graphics card in every picture, drawn and picked alike (PLAN AJ). A model whose meshes lack the
+         * elements' numbers keeps every detail.
+         */
+        setDetail(level) {
+          if (!cullU) return false;
+          detail = typeof level === 'number' && level >= 0 ? level : Object.prototype.hasOwnProperty.call(DETAIL, level) ? level : 'all';
+          canvas.setAttribute('data-model-detail', String(detail));
+          schedule();
+          return true;
+        },
+        /** The detail level in use, or null when the model cannot leave out details. */
+        detail: () => (cullU ? detail : null),
         fit, select, setVisible, setColors, pickAt, pointAt, pivotAt, elementsAt, elementsIn, nearestFirst, setBoxMode, resize, redraw: draw, adapter, setNavigation, stepBy,
         rayIfc, cornerNear, setSketch, setLines, setSite,
         /** The tool that takes the clicks (ui/bearbeta/model-tools), or null for the selection. */

@@ -287,6 +287,16 @@
         s.statusLegend = out.legend;
         if (handle) handle.setColors(out.groups);
       }
+      /** Detaljnivå: the smallest parts left out by the graphics card (viz/model-draw setDetail, PLAN AJ); null when the model cannot. */
+      function detailPart() {
+        if (!handle || !handle.detail || handle.detail() === null) return null;
+        const sel = /** @type {any} */ (h('dm-select', { label: t('model.detail'), help: t('model.detail.help'), 'data-model-detail-select': '' }));
+        sel.options = ['all', 'fewer', 'coarse'].map((v) => ({ value: v, label: t('model.detail.' + v) }));
+        const now = handle.detail();
+        sel.value = typeof now === 'string' ? now : 'all';
+        sel.addEventListener('change', () => { if (handle) handle.setDetail(sel.value); });
+        return sel;
+      }
       /** The switch Färga efter status and its legend, in the inspector. */
       function statusPart() {
         const sw = /** @type {any} */ (h('dm-switch', { label: t('model.status.colors'), 'data-model-status-colors': '' }));
@@ -1154,6 +1164,7 @@
           // Öppna i FreeCAD and Öppna i Bonsai, when the bridge is connected and lets the app open models (--allow-edit).
           if (f.geometry !== 'server') { const edit = editApps.panel(ctx, ds); if (edit) parts.push(edit); }
           if (f.geometry !== 'server' && !f.points) parts.push(statusPart());
+          if (!f.points) { const detailSel = detailPart(); if (detailSel) parts.push(detailSel); }
         }
         if (proposals && !isDxf()) parts.push(proposals.el);
         const selected = s.selected && s.picked.length <= 1 ? await model.element(ds.id, s.selected) : null;

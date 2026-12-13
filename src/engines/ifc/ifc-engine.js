@@ -74,19 +74,19 @@
       return next;
     }
     function newBatch(color) {
-      return { color: color, vertices: 0, indices: 0, positions: new Float32Array(30000), normals: new Float32Array(30000), ids: new Uint8Array(30000), index: new Uint32Array(30000) };
+      return { color: color, vertices: 0, indices: 0, positions: new Float32Array(30000), normals: new Float32Array(30000), ids: new Uint8Array(30000), elems: new Float32Array(10000), index: new Uint32Array(30000) };
     }
     /** @param {Uint8Array} bytes @param {(done: number) => void} report */
     function meshes(bytes, report) {
       var model = api.OpenModel(bytes, { COORDINATE_TO_ORIGIN: true });
       if (model < 0) throw new Error('web-ifc could not open the file');
       var batches = []; var byColor = new Map();
-      var ranges = []; var stats = new Map(); var seen = 0;
+      var ranges = []; var stats = new Map(); var seen = 0; var nElem = 0;
       api.StreamAllMeshes(model, function (mesh) {
         var id = mesh.expressID;
         var count = mesh.geometries.size();
         var st = stats.get(id);
-        if (!st) { st = newStats(); stats.set(id, st); }
+        if (!st) { st = newStats(); st.n = nElem++; stats.set(id, st); }
         for (var g = 0; g < count; g++) {
           var placed = mesh.geometries.get(g);
           var col = placed.color;
@@ -103,7 +103,8 @@
           b.positions = grown(b.positions, (base + n) * 3);
           b.normals = grown(b.normals, (base + n) * 3);
           b.ids = grown(b.ids, (base + n) * 3);
-          var pos = b.positions; var nor = b.normals; var ids = b.ids;
+          b.elems = grown(b.elems, base + n);
+          var pos = b.positions; var nor = b.normals; var ids = b.ids; var elems = b.elems;
           var r = (id >>> 16) & 255; var gr = (id >>> 8) & 255; var bl = id & 255;
           for (var i = 0; i < n; i++) {
             var x = v[i * 6]; var y = v[i * 6 + 1]; var z = v[i * 6 + 2];
@@ -117,6 +118,7 @@
             nor[o + 1] = m[1] * nx + m[5] * ny + m[9] * nz;
             nor[o + 2] = m[2] * nx + m[6] * ny + m[10] * nz;
             ids[o] = r; ids[o + 1] = gr; ids[o + 2] = bl;
+            elems[base + i] = st.n;
             if (wx < st.min[0]) st.min[0] = wx; if (wy < st.min[1]) st.min[1] = wy; if (wz < st.min[2]) st.min[2] = wz;
             if (wx > st.max[0]) st.max[0] = wx; if (wy > st.max[1]) st.max[1] = wy; if (wz > st.max[2]) st.max[2] = wz;
             measureVertex(st, wx, wz);
@@ -151,13 +153,13 @@
       var transfer = []; var out = [];
       for (var k = 0; k < batches.length; k++) {
         var bb = batches[k];
-        var one = { color: bb.color, positions: bb.positions.slice(0, bb.vertices * 3), normals: bb.normals.slice(0, bb.vertices * 3), ids: bb.ids.slice(0, bb.vertices * 3), index: bb.index.slice(0, bb.indices) };
+        var one = { color: bb.color, positions: bb.positions.slice(0, bb.vertices * 3), normals: bb.normals.slice(0, bb.vertices * 3), ids: bb.ids.slice(0, bb.vertices * 3), elems: bb.elems.slice(0, bb.vertices), index: bb.index.slice(0, bb.indices) };
         batches[k] = null;
-        transfer.push(one.positions.buffer, one.normals.buffer, one.ids.buffer, one.index.buffer);
+        transfer.push(one.positions.buffer, one.normals.buffer, one.ids.buffer, one.elems.buffer, one.index.buffer);
         out.push(one);
       }
       var statRows = [];
-      stats.forEach(function (st, id) { statRows.push([id, st.area, st.volume, st.min, st.max, measures(st)]); });
+      stats.forEach(function (st, id) { statRows.push([id, st.area, st.volume, st.min, st.max, measures(st), st.n]); });
       var rangeArray = new Uint32Array(ranges);
       transfer.push(rangeArray.buffer);
       return { result: { batches: out, ranges: rangeArray, stats: statRows, elements: seen, coordination: coordination }, transfer: transfer };

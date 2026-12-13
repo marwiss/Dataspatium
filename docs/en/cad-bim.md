@@ -114,6 +114,13 @@ also what lies behind, is listed and chosen. Tick something to choose it as well
 as it cuts the picture. A new click gives a new list, and Esc or *Clear the elements* empties it. When one element is chosen its
 facts are shown under the list.
 
+**Detail level for large models.** Below the model's facts in the inspector, *Detail level* chooses whether the smallest parts are
+drawn: *All details*, *Without the smallest parts* (elements smaller than 2 pixels on the screen) or *Only larger parts* (from 6
+pixels). The graphics card leaves the parts out in every picture from the element's bounding sphere and its distance to the camera,
+so that screws, fittings and small installation parts far away cost nothing, and they come back as you get closer. What is not
+drawn cannot be chosen in the view either. A model with more than two million triangles starts without the smallest parts. This
+holds for models from a file and large models from the server.
+
 **Walk and fly.** The list *Movement* in the model's head switches between *Turn* (as above), *Walk* and *Fly*. When you walk the
 camera stands at eye height, 1.6 m over the floor below it, and follows the floor when its height changes: W, A, S and D or the
 arrows walk and turn, Shift runs, and a drag with the mouse looks around. From outside you start on the lowest floor in the middle
