@@ -9784,6 +9784,7 @@
     'ai.change.define_type.profile': ', profile {profile}',
     'ai.change.define_type.material': ', material {material}',
     'ai.change.define_type.curtain': ': mullions and transoms {width} × {depth} m, glass {thickness} m',
+    'ai.change.define_type.curtain.own': ': mullions {width} × {depth} m, transoms {transom_width} × {transom_depth} m, glass {thickness} m',
     'ai.change.define_type.panel': ', glass {material}',
     'ai.change.side.right': ', facing the wall\'s right side',
     'ai.change.create_element': '{ref} {cls}{predefined}{name} on {storey}{at}: {body}',

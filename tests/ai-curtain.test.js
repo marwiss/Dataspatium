@@ -148,7 +148,7 @@
     assert.ok(no(facade({ curtain: curtain({ bay_width: 0.2, rows: 20 }) }), 'too many panels').includes('at most 200'));
     assert.ok(no(facade({ curtain: curtain({ start: [0, 0], end: [1, 0], bay_width: null, bays: 10 }) }), 'panels too narrow').includes('give fewer bays or rows'));
     assert.ok(writeTools.call(cs, 'create_element', facade({ name: 'Smal', curtain: curtain({ start: [0, 0], end: [1.1, 0], bay_width: null, bays: 10 }) })).ok, '10 bays over 1.1 m between members of 0.05 m');
-    assert.ok(no(facade({ type: 'new-4', curtain: curtain({ start: [0, 0], end: [1.1, 0], bay_width: null, bays: 10 }) }), 'but not between the type\'s of 0.06 m').includes('members 0.06 m wide'));
+    assert.ok(no(facade({ type: 'new-4', curtain: curtain({ start: [0, 0], end: [1.1, 0], bay_width: null, bays: 10 }) }), 'but not between the type\'s of 0.06 m').includes('mullions 0.06 m and transoms 0.06 m wide'));
     assert.ok(no(facade({ predefined_type: 'MULLION' }), 'a part\'s PredefinedType').includes('NOTDEFINED'));
     assert.ok(writeTools.call(cs, 'create_element', facade({ predefined_type: 'USERDEFINED', object_type: 'Strukturell glasfasad' })).ok, 'USERDEFINED with object_type');
     assert.ok(no(facade({ type: 'new-1' }), 'a wall as type').includes('not a type'));
@@ -166,18 +166,22 @@
     assert.ok(writeTools.TYPE_KINDS.includes('curtain_wall'), 'a kind of define_type');
     assert.deepEqual(writeTools.CURTAIN_SIZES, { member_width: 0.05, member_depth: 0.15, panel_thickness: 0.03 });
     const tool = writeTools.TOOLS.find((x) => x.name === 'define_type');
-    assert.ok(['panel_material', 'member_width', 'member_depth', 'panel_thickness'].every((k) => k in tool.parameters.properties), 'the new fields');
+    assert.ok(['panel_material', 'member_width', 'member_depth', 'transom_width', 'transom_depth', 'panel_thickness'].every((k) => k in tool.parameters.properties), 'the new fields');
     assert.ok(['IfcCurtainWallType', 'IfcPlateType CURTAIN_PANEL', 'IfcMemberType MULLION'].every((w) => tool.description.includes(w)), 'the tool names the types');
     const cs = writeTools.create('curtain-types');
     assert.ok(writeTools.call(cs, 'define_type', cwType()).ok);
-    assert.deepEqual(cs.ops[0], { tool: 'define_type', kind: 'curtain_wall', name: 'GF1', layers: null, predefined_type: null, material: 'Stål', material_category: 'steel', panel_material: 'Glas', member_width: 0.06, member_depth: 0.2, panel_thickness: 0.04, ref: 'new-1' }, 'the type with its materials and sizes');
+    assert.deepEqual(cs.ops[0], { tool: 'define_type', kind: 'curtain_wall', name: 'GF1', layers: null, predefined_type: null, material: 'Stål', material_category: 'steel', panel_material: 'Glas', member_width: 0.06, member_depth: 0.2, transom_width: 0.06, transom_depth: 0.2, panel_thickness: 0.04, ref: 'new-1' }, 'the type with its materials and sizes, the transoms\' the members\'');
     assert.ok(writeTools.call(cs, 'define_type', cwType({ name: 'GF2', material: null, material_category: null, panel_material: null, member_width: null, member_depth: null, panel_thickness: null, predefined_type: 'notdefined' })).ok);
-    assert.deepEqual(cs.ops[1], { tool: 'define_type', kind: 'curtain_wall', name: 'GF2', layers: null, predefined_type: 'NOTDEFINED', member_width: 0.05, member_depth: 0.15, panel_thickness: 0.03, ref: 'new-2' }, 'the default sizes, and the materials left to the wheel');
+    assert.deepEqual(cs.ops[1], { tool: 'define_type', kind: 'curtain_wall', name: 'GF2', layers: null, predefined_type: 'NOTDEFINED', member_width: 0.05, member_depth: 0.15, transom_width: 0.05, transom_depth: 0.15, panel_thickness: 0.03, ref: 'new-2' }, 'the default sizes, and the materials left to the wheel');
+    assert.ok(writeTools.call(cs, 'define_type', cwType({ name: 'GF3', transom_width: 0.1, transom_depth: 0.25 })).ok);
+    assert.deepEqual([cs.ops[2].member_width, cs.ops[2].member_depth, cs.ops[2].transom_width, cs.ops[2].transom_depth], [0.06, 0.2, 0.1, 0.25], 'transoms of their own size (catalogue 1.20.0)');
     const no = (args, label) => refused(cs, 'define_type', args, assert, label);
     assert.ok(no(cwType({ name: 'X', layers: [{ material: 'Glas', thickness: 0.03, category: 'glass', role: null }] }), 'layers').includes('no layers'));
     assert.ok(no(cwType({ name: 'X', predefined_type: 'MULLION' }), 'a part\'s PredefinedType').includes('leave predefined_type null'));
     assert.ok(no(cwType({ name: 'X', panel_thickness: 0.2 }), 'a panel as deep as the members').includes('less than member_depth'));
     assert.ok(no(cwType({ name: 'X', member_width: 0.01 }), 'a member of 1 cm').includes('0.02 to 0.5 m'));
+    assert.ok(no(cwType({ name: 'X', transom_width: 0.6 }), 'a transom of 60 cm').includes('transom_width must be 0.02 to 0.5 m'));
+    assert.ok(no(cwType({ name: 'X', transom_depth: 0.04 }), 'a panel as deep as the transoms').includes('less than member_depth and transom_depth (0.04 m)'));
     assert.ok(no(cwType({ name: 'X', material_category: 'timber' }), 'a category outside the list').includes('material_category'));
     assert.ok(no(cwType({ name: 'gf1' }), 'a curtain wall type of the same name').includes('new-1'));
     return 'ok';
@@ -203,6 +207,24 @@
         seen[0].add(facadeLine); seen[1].add(type);
       }
       for (const lines of seen) assert.ok(lines.size >= 2, 'Swedish and English differ (the other five may show English, F49 a): ' + Array.from(lines).join(' | '));
+    } finally { i18n.setLanguage(before, { persist: false }); }
+    return 'ok';
+  });
+
+  test('ai curtain: transoms of their own size space the rows and are described apart in Swedish and English', async (assert) => {
+    const cs = writeTools.create('curtain-transoms');
+    assert.ok(writeTools.call(cs, 'define_type', cwType({ transom_width: 0.3, transom_depth: 0.25 })).ok);
+    const low = facade({ type: 'new-1', curtain: curtain({ height: 0.9, rows: 2 }) });
+    assert.ok(String(writeTools.call(cs, 'create_element', low).error || '').includes('transoms 0.3 m wide'), 'three transoms 0.3 m wide leave no room for two rows in 0.9 m');
+    assert.ok(writeTools.call(cs, 'create_element', facade({ type: 'new-1' })).ok, 'two rows in 3 m');
+    const before = i18n.language();
+    try {
+      for (const [code, words] of [['sv', ['poster 0.06 × 0.2 m', 'reglar 0.3 × 0.25 m']], ['en', ['mullions 0.06 × 0.2 m', 'transoms 0.3 × 0.25 m']]]) {
+        assert.equal(await i18n.loadLanguage(code), true);
+        i18n.setLanguage(code, { persist: false });
+        const line = writeTools.describe(cs.ops[0]);
+        assert.ok(words.every((w) => line.includes(w)), code + ': ' + line);
+      }
     } finally { i18n.setLanguage(before, { persist: false }); }
     return 'ok';
   });
@@ -356,6 +378,36 @@
       const g = await factsOf(gone.bytes, CURTAINS);
       assert.ok(Object.keys(g.curtains).join() === 'Fasad' && Object.keys(g.curtains.Fasad.parts).length === 49, 'the façade and its 49 parts stay: ' + Object.keys(g.curtains).join());
     }
+    return 'ok';
+  }, 900000);
+
+  test('ai curtain: Python gives transoms of their own size a second IfcMemberType MULLION with ElementType TRANSOM, which types them', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
+    await bridge.start();
+    await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
+    const { dataset } = await ifcNew.create({ name: 'Glasfasad reglar', schema: 'IFC4X3_ADD2', storey: 'Plan 1' });
+    created.push(dataset.id);
+    const cs = writeTools.create(dataset.id);
+    const steps = [['define_type', cwType({ name: 'GF3', transom_width: 0.1, transom_depth: 0.25 })], ['create_element', facade({ type: 'new-1', curtain: curtain({ bay_width: null, bays: 4 }) })]];
+    for (const [name, args] of steps) { const out = writeTools.call(cs, name, args); if (!out.ok) throw new Error(name + ': ' + JSON.stringify(out)); }
+    const res = await ifcOps.previewChangeset(dataset.id, writeTools.toWheel(cs));
+    assert.equal(res.report.errors, 0, 'no errors: ' + JSON.stringify(res.report.findings).slice(0, 2000));
+    assert.ok(res.report.rules && res.report.rules.errors === 0, 'no rule failures: ' + JSON.stringify(res.report.rules));
+    const f = await factsOf(res.bytes, [
+      'cw = m.by_type("IfcCurtainWall")[0]',
+      'members = [p for r in cw.IsDecomposedBy for p in r.RelatedObjects if p.is_a("IfcMember")]',
+      'types = {}',
+      'for p in members:',
+      '    t = el.get_type(p)',
+      '    key = "%s %s %s" % (t.Name, t.PredefinedType, t.ElementType)',
+      '    types[key] = types.get(key, 0) + 1',
+      'prof = {"%s" % t.ElementType: [round(x * scale, 4) for x in (el.get_material(t).MaterialProfiles[0].Profile.XDim, el.get_material(t).MaterialProfiles[0].Profile.YDim)] for t in m.by_type("IfcMemberType")}',
+      'lowest = min((p for p in members if el.get_type(p).ElementType == "TRANSOM"), key=lambda p: box(world(p, items(p)))[2])',
+      'print(json.dumps({"types": types, "profiles": prof, "lowest": box(world(lowest, items(lowest)))}))',
+    ]);
+    assert.deepEqual(f.types, { 'GF3 MULLION None': 5, 'GF3 MULLION TRANSOM': 3 * 4 }, 'the mullions by the member type, the transoms by the transom type: ' + JSON.stringify(f.types));
+    assert.deepEqual(f.profiles, { None: [0.06, 0.2], TRANSOM: [0.1, 0.25] }, 'each type with its own rectangle');
+    assert.ok(nearAll([f.lowest[2], f.lowest[5]], [0, 0.1]) && near(f.lowest[4] - f.lowest[1], 0.25), 'the lowest transom 0.1 m high and 0.25 m deep: ' + JSON.stringify(f.lowest));
     return 'ok';
   }, 900000);
 

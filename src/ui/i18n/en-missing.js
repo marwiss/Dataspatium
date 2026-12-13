@@ -2978,6 +2978,7 @@
     'ai.steps.refused': 'Step {step} from Python ({tool}) was not taken: {error}. None of the {n} steps were put in the change set; correct the code and run it again.',
     'ai.steps.refused.one': 'The step from Python ({tool}) was not taken: {error}. Correct the code and run it again.',
     'ai.change.define_type.profile': ', profile {profile}',
+    'ai.change.define_type.curtain.own': ': mullions {width} × {depth} m, transoms {transom_width} × {transom_depth} m, glass {thickness} m',
     'ai.change.shape.i': 'I section {x} × {y} m (web {wall} mm, flanges {flange} mm)',
     'ai.change.shape.u': 'channel {x} × {y} m (web {wall} mm, flanges {flange} mm)',
     'ai.change.shape.t': 'tee {x} × {y} m (web {wall} mm, flange {flange} mm)',

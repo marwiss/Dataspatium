@@ -9806,6 +9806,7 @@
     'ai.change.define_type.profile': ', profil {profile}',
     'ai.change.define_type.material': ', material {material}',
     'ai.change.define_type.curtain': ': poster och reglar {width} × {depth} m, glas {thickness} m',
+    'ai.change.define_type.curtain.own': ': poster {width} × {depth} m, reglar {transom_width} × {transom_depth} m, glas {thickness} m',
     'ai.change.define_type.panel': ', glas {material}',
     'ai.change.side.right': ', vänd mot väggens högra sida',
     'ai.change.create_element': '{ref} {cls}{predefined}{name} på {storey}{at}: {body}',

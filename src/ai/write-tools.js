@@ -433,7 +433,7 @@
       if (!def || def.tool !== 'define_type') throw new Error(`type ${ref} is not a type; give the ref of a define_type or append_type step, or a type's id or GlobalId`);
       if (!kind) throw new Error(`define_type makes no type for ${cls}; give a type of the model by its GlobalId or id, or null`);
       if (def.kind !== kind) throw new Error(`type ${ref} is a ${def.kind} type; ${cls} takes a ${kind} type`);
-      return { ref, kind, thickness: def.layers ? layersThickness(def.layers) : null, member_width: def.member_width || null, profile: def.profile || null };
+      return { ref, kind, thickness: def.layers ? layersThickness(def.layers) : null, member_width: def.member_width || null, transom_width: def.transom_width || def.member_width || null, profile: def.profile || null };
     }
     /** How many bays (or rows) divide a span evenly: the count, else as many as keep each within the spacing (python/ curtain_count). */
     const curtainCount = (count, spacing, span) => (Number.isInteger(count) ? count : Math.max(1, Math.ceil(span / (finite(spacing) && spacing > 0 ? spacing : CURTAIN_SPACING) - 1e-9)));
@@ -442,7 +442,7 @@
     /**
      * create_element's curtain, checked: the axis from start to end, height and base, and per direction a count or a spacing (both
      * null: CURTAIN_SPACING), with room for the panels between members of the type's width (or the default).
-     * @param {any} c @param {{member_width: number|null}|null} typed
+     * @param {any} c @param {{member_width: number|null, transom_width?: number|null}|null} typed
      */
     function curtainOf(c, typed) {
       if (!c || typeof c !== 'object' || Array.isArray(c)) throw new Error('an IfcCurtainWall needs curtain: {start, end, height, base, bays, bay_width, rows, row_height}');
@@ -466,8 +466,9 @@
       const [n, m] = curtainGrid(out);
       if (n * m > MAX_PANELS) throw new Error(`${n} bays by ${m} rows are ${n * m} panels; at most ${MAX_PANELS} in one curtain wall, so give fewer or make several`);
       const w = typed && typed.member_width ? typed.member_width : CURTAIN_SIZES.member_width;
-      const width = (length - w) / n - w; const high = (out.height - w) / m - w;
-      if (width < 0.05 || high < 0.05) throw new Error(`the panels would be ${fmt(width)} m wide and ${fmt(high)} m high between members ${fmt(w)} m wide; give fewer bays or rows`);
+      const wt = typed && typed.transom_width ? typed.transom_width : w;
+      const width = (length - w) / n - w; const high = (out.height - wt) / m - wt;
+      if (width < 0.05 || high < 0.05) throw new Error(`the panels would be ${fmt(width)} m wide and ${fmt(high)} m high between mullions ${fmt(w)} m and transoms ${fmt(wt)} m wide; give fewer bays or rows`);
       return out;
     }
     /** create_element's shape, checked; its depth from a covering type's layers. @param {any} s @param {{kind: string|null, thickness: number|null, ref: any}|null} typed */
@@ -624,16 +625,22 @@
     }
     /**
      * define_type's curtain wall type: NOTDEFINED (its parts' types carry CURTAIN_PANEL and MULLION), the panels' material when given,
-     * and the members' width and depth and the panels' thickness (CURTAIN_SIZES when not given), as python/ curtain_sizes checks them.
+     * and the members' width and depth, the transoms' (the members' when not given) and the panels' thickness (CURTAIN_SIZES when not
+     * given), as python/ curtain_sizes checks them.
      * @param {any} a the call @param {any} op @param {string|null} predefined
      */
     function curtainTypeOp(a, op, predefined) {
       if (predefined && predefined !== 'NOTDEFINED') throw new Error('a curtain wall type is NOTDEFINED: the app gives its panels CURTAIN_PANEL and its mullions and transoms MULLION on types of their own; leave predefined_type null');
       const panel = text(a, 'panel_material') ? text(a, 'panel_material').trim() : '';
       if (panel) op.panel_material = panel;
-      for (const key of ['member_width', 'member_depth', 'panel_thickness']) op[key] = number(a, key, { fallback: CURTAIN_SIZES[key], positive: true });
+      for (const key of ['member_width', 'member_depth']) op[key] = number(a, key, { fallback: CURTAIN_SIZES[key], positive: true });
       if (op.member_width < 0.02 || op.member_width > 0.5 || op.member_depth < 0.02 || op.member_depth > 1) throw new Error('member_width must be 0.02 to 0.5 m and member_depth 0.02 to 1 m');
-      if (op.panel_thickness < 0.004 || op.panel_thickness >= op.member_depth) throw new Error(`panel_thickness must be at least 0.004 m and less than member_depth (${fmt(op.member_depth)} m)`);
+      op.transom_width = number(a, 'transom_width', { fallback: op.member_width, positive: true });
+      op.transom_depth = number(a, 'transom_depth', { fallback: op.member_depth, positive: true });
+      op.panel_thickness = number(a, 'panel_thickness', { fallback: CURTAIN_SIZES.panel_thickness, positive: true });
+      if (op.transom_width < 0.02 || op.transom_width > 0.5 || op.transom_depth < 0.02 || op.transom_depth > 1) throw new Error('transom_width must be 0.02 to 0.5 m and transom_depth 0.02 to 1 m');
+      const depth = Math.min(op.member_depth, op.transom_depth);
+      if (op.panel_thickness < 0.004 || op.panel_thickness >= depth) throw new Error(`panel_thickness must be at least 0.004 m and less than member_depth and transom_depth (${fmt(depth)} m)`);
       return op;
     }
     /** define_type for a kind without layers: its material, and a door's operation or a window's partitioning with the size and lining. */
@@ -1152,6 +1159,12 @@
     const profileText = (s) => (s.section ? s.section + ', ' : '') + t('ai.change.shape.' + s.profile, { x: fmt(s.x), y: fmt(s.y), radius: fmt(s.profile === 'circle_hollow' ? s.radius * 1000 : s.radius),
       n: String((s.outline || []).length), wall: fmt(s.wall * 1000), flange: fmt(s.flange * 1000) });
     /** One line about an operation, for the panel's list and the log. @param {any} op */
+    /** A curtain wall type's sizes for describe: the transoms apart when they have sizes of their own. @param {any} op */
+    function curtainText(op) {
+      const sizes = { width: fmt(op.member_width), depth: fmt(op.member_depth), thickness: fmt(op.panel_thickness) };
+      const own = op.transom_width && (op.transom_width !== op.member_width || op.transom_depth !== op.member_depth);
+      return own ? t('ai.change.define_type.curtain.own', { ...sizes, transom_width: fmt(op.transom_width), transom_depth: fmt(op.transom_depth) }) : t('ai.change.define_type.curtain', sizes);
+    }
     function describe(op) {
       switch (op.tool) {
         case 'create_storeys_and_grid': return t('ai.change.create_storeys_and_grid', { storeys: (op.storeys || []).map((s) => `${s.name}${s.description ? ` – ${s.description}` : ''} (${fmt(s.elevation)} m)`).join(', ') || '–', grid: op.grid ? t('ai.change.grid', { x: fmt(op.grid.x_spacing), y: fmt(op.grid.y_spacing), nx: fmt(op.grid.x_count), ny: fmt(op.grid.y_count) }) : '' });
@@ -1159,7 +1172,7 @@
           const base = { ref: op.ref || '', kind: t('ai.change.type.' + op.kind), name: op.name, predefined: op.predefined_type ? ' ' + op.predefined_type : '' };
           if (!op.layers) {
             return t('ai.change.define_type.element', base) + (op.width ? t('ai.change.define_type.size', { operation: op.operation || op.partitioning, width: fmt(op.width), height: fmt(op.height) }) : '')
-              + (op.member_width ? t('ai.change.define_type.curtain', { width: fmt(op.member_width), depth: fmt(op.member_depth), thickness: fmt(op.panel_thickness) }) : '')
+              + (op.member_width ? curtainText(op) : '')
               + (op.material ? t('ai.change.define_type.material', { material: op.material }) : '')
               + (op.profile ? t('ai.change.define_type.profile', { profile: profileText(op.profile) }) : '')
               + (op.panel_material ? t('ai.change.define_type.panel', { material: op.panel_material }) : '');
