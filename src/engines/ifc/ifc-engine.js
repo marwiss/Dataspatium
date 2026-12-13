@@ -31,6 +31,42 @@
       });
       return starting;
     }
+    // The take-off measures of an element (PLAN AI), in the mesh's frame (metres, Y up): the plan area is the horizontal projection
+    // of the closed surface, half of the projected area of all its triangles; the side area is one side of the main vertical faces,
+    // a quarter of the largest eigenvalue of the horizontal normals' tensor weighted by area (a wall's two sides give four times one
+    // side); the length is the extent along the main horizontal direction, perpendicular to those faces, read from the extents along
+    // 16 fixed directions (at most 0.5 % short); the height is the vertical extent.
+    var DIRS = 16; var DCOS = []; var DSIN = [];
+    for (var di = 0; di < DIRS; di++) { DCOS.push(Math.cos(di * Math.PI / DIRS)); DSIN.push(Math.sin(di * Math.PI / DIRS)); }
+    function newStats() {
+      var lo = new Float64Array(DIRS); var hi = new Float64Array(DIRS); lo.fill(Infinity); hi.fill(-Infinity);
+      return { area: 0, volume: 0, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], plan: 0, sxx: 0, sxz: 0, szz: 0, lo: lo, hi: hi };
+    }
+    function measureVertex(st, x, z) {
+      for (var i = 0; i < DIRS; i++) { var p = x * DCOS[i] + z * DSIN[i]; if (p < st.lo[i]) st.lo[i] = p; if (p > st.hi[i]) st.hi[i] = p; }
+    }
+    function measureTriangle(st, kx, ky, kz) {
+      st.plan += Math.abs(ky) / 4;
+      var h = Math.sqrt(kx * kx + kz * kz);
+      if (h > 0) { st.sxx += kx * kx / h; st.sxz += kx * kz / h; st.szz += kz * kz / h; }
+    }
+    /** [plan area, side area, length, height] of an element. */
+    function measures(st) {
+      if (!(st.max[1] >= st.min[1])) return null;
+      var half = (st.sxx + st.szz) / 2; var dev = Math.sqrt((st.sxx - st.szz) * (st.sxx - st.szz) / 4 + st.sxz * st.sxz);
+      var side = (half + dev) / 4;
+      var length;
+      if (st.sxx + st.szz > 0) {
+        var along = 0.5 * Math.atan2(2 * st.sxz, st.sxx - st.szz) + Math.PI / 2;
+        along = ((along % Math.PI) + Math.PI) % Math.PI;
+        var k = Math.round(along / (Math.PI / DIRS)) % DIRS;
+        length = st.hi[k] - st.lo[k];
+      } else {
+        length = 0;
+        for (var i = 0; i < DIRS; i++) if (st.hi[i] - st.lo[i] > length) length = st.hi[i] - st.lo[i];
+      }
+      return [st.plan, side, length, st.max[1] - st.min[1]];
+    }
     function grown(arr, need) {
       if (arr.length >= need) return arr;
       var next = new arr.constructor(Math.max(need, Math.ceil(arr.length * 1.6)));
@@ -50,7 +86,7 @@
         var id = mesh.expressID;
         var count = mesh.geometries.size();
         var st = stats.get(id);
-        if (!st) { st = { area: 0, volume: 0, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }; stats.set(id, st); }
+        if (!st) { st = newStats(); stats.set(id, st); }
         for (var g = 0; g < count; g++) {
           var placed = mesh.geometries.get(g);
           var col = placed.color;
@@ -83,6 +119,7 @@
             ids[o] = r; ids[o + 1] = gr; ids[o + 2] = bl;
             if (wx < st.min[0]) st.min[0] = wx; if (wy < st.min[1]) st.min[1] = wy; if (wz < st.min[2]) st.min[2] = wz;
             if (wx > st.max[0]) st.max[0] = wx; if (wy > st.max[1]) st.max[1] = wy; if (wz > st.max[2]) st.max[2] = wz;
+            measureVertex(st, wx, wz);
           }
           var start = b.indices;
           b.index = grown(b.index, start + ix.length);
@@ -96,6 +133,7 @@
             var ux = bx - ax; var uy = by - ay; var uz = bz - az; var sx = cx - ax; var sy = cy - ay; var sz = cz - az;
             var kx = uy * sz - uz * sy; var ky = uz * sx - ux * sz; var kz = ux * sy - uy * sx;
             st.area += Math.sqrt(kx * kx + ky * ky + kz * kz) / 2;
+            measureTriangle(st, kx, ky, kz);
             signed += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
           }
           st.volume += Math.abs(signed);
@@ -119,7 +157,7 @@
         out.push(one);
       }
       var statRows = [];
-      stats.forEach(function (st, id) { statRows.push([id, st.area, st.volume, st.min, st.max]); });
+      stats.forEach(function (st, id) { statRows.push([id, st.area, st.volume, st.min, st.max, measures(st)]); });
       var rangeArray = new Uint32Array(ranges);
       transfer.push(rangeArray.buffer);
       return { result: { batches: out, ranges: rangeArray, stats: statRows, elements: seen, coordination: coordination }, transfer: transfer };

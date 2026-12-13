@@ -57,6 +57,7 @@
     // Z up became Y up: the cube's z extent 0..1 lies on y, and its y extent 0..1 on -z.
     assert.deepEqual(wall[3].map((v) => Math.round(v * 1000) / 1000), [0, 0, -1]); assert.deepEqual(wall[4].map((v) => Math.round(v * 1000) / 1000), [1, 1, 0]);
     assert.deepEqual(slab[3].map((v) => Math.round(v * 1000) / 1000), [10, 0, -1], 'the translation came along');
+    assert.deepEqual(wall[5].map((v) => Math.round(v * 1000) / 1000), [1, 1, 1, 1], 'the take-off measures of a unit cube: plan area, side area, length and height (PLAN AI)');
     const b = m.batches[0];
     assert.ok(b.positions.length === 24 && b.normals.length === 24 && b.ids.length === 24 && b.index.length === 36, 'arrays of the cube');
     assert.deepEqual(Array.from(b.ids.slice(0, 3)), [0, 0, 101], 'the element id as three bytes, high first');

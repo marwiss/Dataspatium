@@ -57,6 +57,42 @@
         2 * (xz + wy) * s[2], 2 * (yz - wx) * s[2], (1 - 2 * (xx + yy)) * s[2], 0,
         t[0], t[1], t[2], 1];
     }
+    // The take-off measures of an element (PLAN AI), in the mesh's frame (metres, Y up): the plan area is the horizontal projection
+    // of the closed surface, half of the projected area of all its triangles; the side area is one side of the main vertical faces,
+    // a quarter of the largest eigenvalue of the horizontal normals' tensor weighted by area (a wall's two sides give four times one
+    // side); the length is the extent along the main horizontal direction, perpendicular to those faces, read from the extents along
+    // 16 fixed directions (at most 0.5 % short); the height is the vertical extent.
+    var DIRS = 16; var DCOS = []; var DSIN = [];
+    for (var di = 0; di < DIRS; di++) { DCOS.push(Math.cos(di * Math.PI / DIRS)); DSIN.push(Math.sin(di * Math.PI / DIRS)); }
+    function newStats() {
+      var lo = new Float64Array(DIRS); var hi = new Float64Array(DIRS); lo.fill(Infinity); hi.fill(-Infinity);
+      return { area: 0, volume: 0, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], plan: 0, sxx: 0, sxz: 0, szz: 0, lo: lo, hi: hi };
+    }
+    function measureVertex(st, x, z) {
+      for (var i = 0; i < DIRS; i++) { var p = x * DCOS[i] + z * DSIN[i]; if (p < st.lo[i]) st.lo[i] = p; if (p > st.hi[i]) st.hi[i] = p; }
+    }
+    function measureTriangle(st, kx, ky, kz) {
+      st.plan += Math.abs(ky) / 4;
+      var h = Math.sqrt(kx * kx + kz * kz);
+      if (h > 0) { st.sxx += kx * kx / h; st.sxz += kx * kz / h; st.szz += kz * kz / h; }
+    }
+    /** [plan area, side area, length, height] of an element. */
+    function measures(st) {
+      if (!(st.max[1] >= st.min[1])) return null;
+      var half = (st.sxx + st.szz) / 2; var dev = Math.sqrt((st.sxx - st.szz) * (st.sxx - st.szz) / 4 + st.sxz * st.sxz);
+      var side = (half + dev) / 4;
+      var length;
+      if (st.sxx + st.szz > 0) {
+        var along = 0.5 * Math.atan2(2 * st.sxz, st.sxx - st.szz) + Math.PI / 2;
+        along = ((along % Math.PI) + Math.PI) % Math.PI;
+        var k = Math.round(along / (Math.PI / DIRS)) % DIRS;
+        length = st.hi[k] - st.lo[k];
+      } else {
+        length = 0;
+        for (var i = 0; i < DIRS; i++) if (st.hi[i] - st.lo[i] > length) length = st.hi[i] - st.lo[i];
+      }
+      return [st.plan, side, length, st.max[1] - st.min[1]];
+    }
     function parse(buffer) {
       var dv = new DataView(buffer);
       if (buffer.byteLength < 20 || dv.getUint32(0, true) !== 0x46546C67) throw new Error('not a binary glTF');
@@ -109,6 +145,7 @@
             b.ids.push(r, gr, bl);
             if (wx < st.min[0]) st.min[0] = wx; if (wy < st.min[1]) st.min[1] = wy; if (wz < st.min[2]) st.min[2] = wz;
             if (wx > st.max[0]) st.max[0] = wx; if (wy > st.max[1]) st.max[1] = wy; if (wz > st.max[2]) st.max[2] = wz;
+            measureVertex(st, wx, wz);
           }
           var first = b.index.length; var count = idx ? idx.length : pos.count; count -= count % 3;
           var signed = 0;
@@ -121,6 +158,7 @@
             var kx = uy * sz - uz * sy, ky = uz * sx - ux * sz, kz = ux * sy - uy * sx;
             var area2 = Math.sqrt(kx * kx + ky * ky + kz * kz);
             st.area += area2 / 2;
+            measureTriangle(st, kx, ky, kz);
             signed += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
             if (!nor && area2 > 0) {
               // Flat normals: the face normal added to its three corners, normalised afterwards.
@@ -146,7 +184,7 @@
           var given = Number(extras.step);
           own = sequential ? ++seq : Number.isFinite(given) && given > 0 ? Math.floor(given) : 10000000 + (++seq);
           nodes.push({ id: own, node: index, guid: String(node.name || ''), cls: String(extras.class || ''), storey: String(extras.storey || '') });
-          stats[own] = { area: 0, volume: 0, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+          stats[own] = newStats();
           if (report && nodes.length % 200 === 0) report(nodes.length);
         }
         if (node.mesh !== undefined && own !== null && gltf.meshes[node.mesh]) addMesh(gltf.meshes[node.mesh], world, own);
@@ -202,7 +240,7 @@
         out.push(pts);
       }
       var statRows = [];
-      Object.keys(stats).forEach(function (key) { var st = stats[key]; statRows.push([Number(key), st.area, st.volume, st.min, st.max]); });
+      Object.keys(stats).forEach(function (key) { var st = stats[key]; statRows.push([Number(key), st.area, st.volume, st.min, st.max, measures(st)]); });
       var rangeArray = new Uint32Array(ranges);
       transfer.push(rangeArray.buffer);
       return { result: { batches: out, ranges: rangeArray, stats: statRows, elements: nodes.length, coordination: null, nodes: nodes }, transfer: transfer };

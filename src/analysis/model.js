@@ -61,15 +61,19 @@
       for (const r of rows) {
         const key = JSON.stringify(r.slice(1));
         let e = out.get(key);
-        if (!e) { e = { group: r.slice(1), count: 0, area: 0, volume: 0, drawn: 0 }; out.set(key, e); }
+        if (!e) { e = { group: r.slice(1), count: 0, area: 0, volume: 0, drawn: 0, length: 0, side: 0, plan: 0, height: 0 }; out.set(key, e); }
         e.count++;
         const st = meshes.stats.get(Number(r[0]));
-        if (st) { e.area += st.area; e.volume += st.volume; e.drawn++; }
+        if (st) {
+          e.area += st.area; e.volume += st.volume; e.drawn++;
+          e.length += st.length || 0; e.side += st.side || 0; e.plan += st.plan || 0; e.height += st.height || 0;
+        }
       }
       const sorted = Array.from(out.values()).sort((a, b) => String(a.group).localeCompare(String(b.group)));
       return {
-        columns: groups.map((g) => col(g, 'text')).concat([col('antal', 'integer'), col('med_geometri', 'integer'), col('yta_m2', 'number'), col('volym_m3', 'number')]),
-        rows: sorted.map((e) => e.group.concat([e.count, e.drawn, round(e.area), round(e.volume)])),
+        columns: groups.map((g) => col(g, 'text')).concat([col('antal', 'integer'), col('med_geometri', 'integer'), col('langd_m', 'number'), col('hojd_m', 'number'),
+          col('sidoyta_m2', 'number'), col('planyta_m2', 'number'), col('yta_m2', 'number'), col('volym_m3', 'number')]),
+        rows: sorted.map((e) => e.group.concat([e.count, e.drawn, round(e.length), round(e.height), round(e.side), round(e.plan), round(e.area), round(e.volume)])),
       };
     }
     /** Every quantity name in the file, per element type. */

@@ -1249,6 +1249,8 @@
     'mesh.err.gltfVersion': 'The file is glTF {version}; the app reads glTF 2.0. Save it again as glTF 2.0 in the program it came from.',
     'mesh.err.gltfPacked': 'The surfaces in the file are packed with {names}, which the app does not read. Save it again without mesh compression.',
     'mesh.err.gltfExternal': 'The file takes its data from a file of its own ({uri}), and the app fetches no files. Save it again as GLB (binary glTF) or as glTF with embedded data.',
+    'model.col.sidoyta_m2': 'Side area (m²)',
+    'model.col.planyta_m2': 'Plan area (m²)',
     'climate.write': 'Write into the model',
     'climate.write.hint': 'Puts the decisions that have a place in IFC as steps in Changes in Bearbeta, where you preview and approve them: the IsExternal derived and what your choices of category say about IsExternal and LoadBearing, for {n} building elements, and the resource you chose in the climate database for {m} materials, with its density where the file lacks one. Choices IFC has no place for stay in the browser ({kept} building elements), as do proposals you have not accepted.',
     'model.ids.pir': 'The project\'s IDS',

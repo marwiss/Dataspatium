@@ -64,7 +64,9 @@
         if (!list) { list = []; byElement.set(r[i], list); }
         list.push(r[i + 1], r[i + 2], r[i + 3]);
       }
-      const statsById = new Map(m.stats.map((s) => [s[0], { area: s[1], volume: s[2], min: s[3], max: s[4] }]));
+      // s[5]: the take-off measures [plan area, side area, length, height] (engines/ifc, engines/gltf), absent in meshes kept from before.
+      const statsById = new Map(m.stats.map((s) => [s[0], { area: s[1], volume: s[2], min: s[3], max: s[4], plan: s[5] ? s[5][0] : null, side: s[5] ? s[5][1] : null,
+        length: s[5] ? s[5][2] : null, height: s[5] ? s[5][3] : null }]));
       let triangles = 0; let points = 0;
       for (const b of m.batches) { if (b.points) points += b.index.length; else triangles += b.index.length / 3; }
       const box = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };

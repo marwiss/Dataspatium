@@ -169,6 +169,11 @@
     const mWall = measured.rows.find((r) => r[0] === 'IfcWall');
     assert.ok(near(mWall[col(measured, 'volym_m3')], 8, 1e-2), 'measured volume: ' + mWall[col(measured, 'volym_m3')]);
     assert.ok(near(mWall[col(measured, 'yta_m2')], 90.4, 1e-2), 'measured surface: ' + mWall[col(measured, 'yta_m2')]);
+    // The take-off measures on the geometry (PLAN AI): four walls of 4 × 2.5 m and 0.2 m thick.
+    assert.ok(near(mWall[col(measured, 'langd_m')], 16, 1e-2), 'measured length along the walls: ' + mWall[col(measured, 'langd_m')]);
+    assert.ok(near(mWall[col(measured, 'hojd_m')], 10, 1e-2), 'measured height: ' + mWall[col(measured, 'hojd_m')]);
+    assert.ok(near(mWall[col(measured, 'sidoyta_m2')], 40, 1e-2), 'one side of each wall, as the file\'s net side area: ' + mWall[col(measured, 'sidoyta_m2')]);
+    assert.ok(near(mWall[col(measured, 'planyta_m2')], 3.2, 1e-2), 'seen from above: ' + mWall[col(measured, 'planyta_m2')]);
     assert.equal(measured.rows.find((r) => r[0] === 'IfcDoor')[col(measured, 'med_geometri')], 0);
     const list = await analysis.quantityList(meta.id);
     assert.ok(list.rows.some((r) => r[0] === 'IfcWall' && r[2] === 'NetVolume' && r[6] === 8), 'every quantity name with its sum');

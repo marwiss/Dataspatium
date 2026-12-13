@@ -366,7 +366,11 @@ I R och Python ger `dm_read()` byggdelarna, `dm_read_properties()` egenskaperna 
 - **Mängder**: antal, längd, area, volym och vikt grupperat på typ, våning, material, typnamn eller klassificering.
   Källan *Filens mängder* tar ett värde per byggdel och slag: nettomått före andra och bruttomått sist, så att en vägg
   inte räknas två gånger. Källan *Mätt på geometrin* räknar på trianglarna och fungerar även när filen saknar mängder.
-  Då är ytan hela ytan runt byggdelen, inte till exempel en väggs sidoarea.
+  Då ger den per grupp *längd* längs byggdelens huvudriktning (en väggs eller balks längd), *höjd* lodrätt (summerad blir den
+  pelarnas längd), *sidoyta* som en sida av de lodräta ytorna (en väggs sidoarea, netto efter dörrar och fönster), *planyta* sedd
+  uppifrån (ett bjälklags eller rums yta), *yta* som hela ytan runt byggdelen och *volym*. Huvudriktningen är den som de största
+  lodräta ytorna står vinkelrätt mot, och längden läses längs en av 16 fasta riktningar, så den kan bli högst en halv procent för
+  kort. Sneda och böjda byggdelar och öppna skal ger ungefärliga värden.
 - **Mängdlista**: varje mängdnamn i filen per typ, med summa. Här ser du exakt vad filen anger.
 - **Egenskaper**: vilka värden en egenskap har, och hos hur många byggdelar av varje typ.
 - **Entiteter**: hur många entiteter av varje slag filen består av.

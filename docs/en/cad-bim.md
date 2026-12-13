@@ -374,7 +374,12 @@ In R and Python `dm_read()` gives the elements, `dm_read_properties()` the prope
 - **Quantities**: count, length, area, volume and weight grouped by type, storey, material, type name or classification.
   The source *The file's quantities* takes one value per element and kind: net before others and gross last, so that a
   wall is not counted twice. The source *Measured on the geometry* counts on the triangles and works when the file has no
-  quantities. The surface is then the whole surface around the element, not for example a wall's side area.
+  quantities. Per group it then gives the *length* along the element's main direction (a wall's or a beam's length), the *height*
+  vertically (summed it is the columns' length), the *side area* as one side of the vertical faces (a wall's side area, net of
+  doors and windows), the *plan area* seen from above (a slab's or a room's area), the *surface* around the element and the
+  *volume*. The main direction is the one the largest vertical faces stand perpendicular to, and the length is read along one
+  of 16 fixed directions, so it can be at most half a percent short. Sloping and curved elements and open shells give
+  approximate values.
 - **Quantity list**: every quantity name in the file per type, with a sum. Here you see exactly what the file states.
 - **Properties**: which values a property has, and on how many elements of each type.
 - **Entities**: how many entities of each kind the file consists of.
