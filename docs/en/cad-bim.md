@@ -121,6 +121,16 @@ so that screws, fittings and small installation parts far away cost nothing, and
 drawn cannot be chosen in the view either. A model with more than two million triangles starts without the smallest parts. This
 holds for models from a file and large models from the server.
 
+**Geometry: web-ifc or IfcOpenShell.** For an IFC model from a file, *Geometry* in the inspector chooses who makes the triangles.
+*web-ifc* is fast and is used from the start. *IfcOpenShell* also makes what web-ifc misses, for example kerbs and courses swept
+along an alignment in IFC4X3, but it starts Python (after consent the first time the components are fetched) and takes longer.
+Measuring, filters, choosing, sections and quantities work the same with both. When the model lies far from the origin, as in
+SWEREF 99, it is moved near the origin for drawing without losing precision, and the coordinates in the view are still the model's.
+Elements that IfcOpenShell could not make are counted under the choice. The choice holds for the dataset until the app is closed.
+
+The summary of an IFC4X3 model shows the road, bridge, railway or marine facility when the model has no building, and lists its
+elements, for example IfcCourse and IfcKerb.
+
 **Walk and fly.** The list *Movement* in the model's head switches between *Turn* (as above), *Walk* and *Fly*. When you walk the
 camera stands at eye height, 1.6 m over the floor below it, and follows the floor when its height changes: W, A, S and D or the
 arrows walk and turn, Shift runs, and a drag with the mouse looks around. From outside you start on the lowest floor in the middle

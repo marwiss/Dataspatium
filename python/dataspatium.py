@@ -3560,6 +3560,63 @@ def _ifc_class_report_file(in_file, out_file):
     return text
 
 
+def _ifc_meshes(in_file, out_file):
+    """The model's triangles made by IfcOpenShell (IB-02: for the 3D view when web-ifc draws an element wrongly, IFC4X3's swept
+    solids along an alignment for one). in_file is an IFC file. out_file gets: a little-endian uint32 with the header's length, the
+    header as UTF-8 JSON {"elements": [[step id, vertex count, [[index count, r, g, b, a], ...]], ...], "failed": [step ids]}, the
+    vertices as float64 (x, y, z in metres in the model's world, Z up: float64 keeps millimetres at map coordinates) and the indices as uint32, element by element, each part's
+    indices counted from its element's first vertex. Returns the counts as JSON."""
+    import struct
+    import numpy as np
+    import ifcopenshell
+    import ifcopenshell.geom
+    model = ifcopenshell.open(in_file)
+    settings = ifcopenshell.geom.settings()
+    settings.set("use-world-coords", True)
+    skip = ("IfcOpeningElement", "IfcSpace", "IfcAlignment", "IfcAlignmentSegment", "IfcReferent", "IfcGrid", "IfcAnnotation", "IfcVirtualElement")
+    elements, failed, verts, index = [], [], [], []
+    for e in model.by_type("IfcProduct"):
+        if getattr(e, "Representation", None) is None or any(e.is_a(c) for c in skip):
+            continue
+        try:
+            g = ifcopenshell.geom.create_shape(settings, e).geometry
+        except Exception:
+            failed.append(e.id())
+            continue
+        faces = np.asarray(g.faces, dtype=np.uint32).reshape(-1, 3)
+        if not len(faces):
+            continue
+        ids = np.asarray(g.material_ids, dtype=np.int64) if len(g.material_ids) == len(faces) else np.full(len(faces), -1)
+        parts = []
+        for k in np.unique(ids):
+            colour, alpha = (0.75, 0.75, 0.75), 1.0
+            if 0 <= k < len(g.materials):
+                m = g.materials[int(k)]
+                try:
+                    colour = tuple(float(c) for c in m.diffuse.components)
+                except Exception:
+                    pass
+                t = getattr(m, "transparency", None)
+                alpha = 1.0 if t is None or t != t else max(0.0, min(1.0, 1.0 - float(t)))
+            tri = faces[ids == k].ravel()
+            parts.append([int(len(tri)), round(colour[0], 4), round(colour[1], 4), round(colour[2], 4), round(alpha, 4)])
+            index.append(tri)
+        v = np.asarray(g.verts, dtype=np.float64)
+        elements.append([e.id(), int(len(v) // 3), parts])
+        verts.append(v)
+    head = json.dumps({"elements": elements, "failed": failed}).encode("utf-8")
+    os.makedirs(os.path.dirname(out_file) or ".", exist_ok=True)
+    with open(out_file, "wb") as fh:
+        fh.write(struct.pack("<I", len(head)))
+        fh.write(head)
+        fh.write(b"\0" * ((8 - (4 + len(head)) % 8) % 8))  # the arrays start on a multiple of eight bytes
+        fh.write(np.concatenate(verts).astype("<f8").tobytes() if verts else b"")
+        fh.write(np.concatenate(index).astype("<u4").tobytes() if index else b"")
+    nv = sum(x[1] for x in elements)
+    nt = sum(len(x) for x in index) // 3
+    return json.dumps({"elements": len(elements), "failed": failed, "vertices": nv, "triangles": nt})
+
+
 # ---- basic requirements (recommendation 5 of the Praxi study, 2026-11-12) ---------------------------------------------------
 # The card Grunduppgifter in Kontrollera tries a model against the basic rules of BIM Alliance's guidance Praxi for IFC, in the app's
 # own words (decision B-59.3: no text, value list or template of Praxi is copied): the file header names the view, the originating

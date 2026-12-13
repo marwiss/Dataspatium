@@ -76,71 +76,91 @@
     function newBatch(color) {
       return { color: color, vertices: 0, indices: 0, positions: new Float32Array(30000), normals: new Float32Array(30000), ids: new Uint8Array(30000), elems: new Float32Array(10000), index: new Uint32Array(30000) };
     }
+    function newAcc() { return { batches: [], byColor: new Map(), ranges: [], stats: new Map(), nElem: 0 }; }
+    /**
+     * One placed geometry into the batches of its colour: `v` holds position and normal per vertex (stride 6), `m` is a column-major
+     * 4×4 that places it in the view's frame (Y up), `col` the colour {x, y, z, w}.
+     */
+    function addPlaced(acc, id, v, ix, m, col) {
+      var st = acc.stats.get(id);
+      if (!st) { st = newStats(); st.n = acc.nElem++; acc.stats.set(id, st); }
+      var key = Math.round(col.x * 255) + ',' + Math.round(col.y * 255) + ',' + Math.round(col.z * 255) + ',' + Math.round(col.w * 100);
+      var bi = acc.byColor.get(key);
+      if (bi === undefined) { bi = acc.batches.length; acc.byColor.set(key, bi); acc.batches.push(newBatch([col.x, col.y, col.z, col.w])); }
+      var b = acc.batches[bi];
+      var n = v.length / 6;
+      var base = b.vertices;
+      b.positions = grown(b.positions, (base + n) * 3);
+      b.normals = grown(b.normals, (base + n) * 3);
+      b.ids = grown(b.ids, (base + n) * 3);
+      b.elems = grown(b.elems, base + n);
+      var pos = b.positions; var nor = b.normals; var ids = b.ids; var elems = b.elems;
+      var r = (id >>> 16) & 255; var gr = (id >>> 8) & 255; var bl = id & 255;
+      for (var i = 0; i < n; i++) {
+        var x = v[i * 6]; var y = v[i * 6 + 1]; var z = v[i * 6 + 2];
+        var nx = v[i * 6 + 3]; var ny = v[i * 6 + 4]; var nz = v[i * 6 + 5];
+        var wx = m[0] * x + m[4] * y + m[8] * z + m[12];
+        var wy = m[1] * x + m[5] * y + m[9] * z + m[13];
+        var wz = m[2] * x + m[6] * y + m[10] * z + m[14];
+        var o = (base + i) * 3;
+        pos[o] = wx; pos[o + 1] = wy; pos[o + 2] = wz;
+        nor[o] = m[0] * nx + m[4] * ny + m[8] * nz;
+        nor[o + 1] = m[1] * nx + m[5] * ny + m[9] * nz;
+        nor[o + 2] = m[2] * nx + m[6] * ny + m[10] * nz;
+        ids[o] = r; ids[o + 1] = gr; ids[o + 2] = bl;
+        elems[base + i] = st.n;
+        if (wx < st.min[0]) st.min[0] = wx; if (wy < st.min[1]) st.min[1] = wy; if (wz < st.min[2]) st.min[2] = wz;
+        if (wx > st.max[0]) st.max[0] = wx; if (wy > st.max[1]) st.max[1] = wy; if (wz > st.max[2]) st.max[2] = wz;
+        measureVertex(st, wx, wz);
+      }
+      var start = b.indices;
+      b.index = grown(b.index, start + ix.length);
+      var signed = 0;
+      for (var t = 0; t < ix.length; t += 3) {
+        var a = ix[t] + base; var c = ix[t + 1] + base; var d = ix[t + 2] + base;
+        b.index[start + t] = a; b.index[start + t + 1] = c; b.index[start + t + 2] = d;
+        var ax = pos[a * 3]; var ay = pos[a * 3 + 1]; var az = pos[a * 3 + 2];
+        var bx = pos[c * 3]; var by = pos[c * 3 + 1]; var bz = pos[c * 3 + 2];
+        var cx = pos[d * 3]; var cy = pos[d * 3 + 1]; var cz = pos[d * 3 + 2];
+        var ux = bx - ax; var uy = by - ay; var uz = bz - az; var sx = cx - ax; var sy = cy - ay; var sz = cz - az;
+        var kx = uy * sz - uz * sy; var ky = uz * sx - ux * sz; var kz = ux * sy - uy * sx;
+        st.area += Math.sqrt(kx * kx + ky * ky + kz * kz) / 2;
+        measureTriangle(st, kx, ky, kz);
+        signed += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
+      }
+      st.volume += Math.abs(signed);
+      b.vertices = base + n; b.indices = start + ix.length;
+      acc.ranges.push(id, bi, start, ix.length);
+    }
+    /** The batches trimmed and made transferable, with the measures per element. */
+    function finish(acc, seen, coordination) {
+      var transfer = []; var out = [];
+      for (var k = 0; k < acc.batches.length; k++) {
+        var bb = acc.batches[k];
+        var one = { color: bb.color, positions: bb.positions.slice(0, bb.vertices * 3), normals: bb.normals.slice(0, bb.vertices * 3), ids: bb.ids.slice(0, bb.vertices * 3), elems: bb.elems.slice(0, bb.vertices), index: bb.index.slice(0, bb.indices) };
+        acc.batches[k] = null;
+        transfer.push(one.positions.buffer, one.normals.buffer, one.ids.buffer, one.elems.buffer, one.index.buffer);
+        out.push(one);
+      }
+      var statRows = [];
+      acc.stats.forEach(function (st, id) { statRows.push([id, st.area, st.volume, st.min, st.max, measures(st), st.n]); });
+      var rangeArray = new Uint32Array(acc.ranges);
+      transfer.push(rangeArray.buffer);
+      return { result: { batches: out, ranges: rangeArray, stats: statRows, elements: seen, coordination: coordination }, transfer: transfer };
+    }
     /** @param {Uint8Array} bytes @param {(done: number) => void} report */
     function meshes(bytes, report) {
       var model = api.OpenModel(bytes, { COORDINATE_TO_ORIGIN: true });
       if (model < 0) throw new Error('web-ifc could not open the file');
-      var batches = []; var byColor = new Map();
-      var ranges = []; var stats = new Map(); var seen = 0; var nElem = 0;
+      var acc = newAcc(); var seen = 0;
       api.StreamAllMeshes(model, function (mesh) {
-        var id = mesh.expressID;
         var count = mesh.geometries.size();
-        var st = stats.get(id);
-        if (!st) { st = newStats(); st.n = nElem++; stats.set(id, st); }
         for (var g = 0; g < count; g++) {
           var placed = mesh.geometries.get(g);
-          var col = placed.color;
-          var key = Math.round(col.x * 255) + ',' + Math.round(col.y * 255) + ',' + Math.round(col.z * 255) + ',' + Math.round(col.w * 100);
-          var bi = byColor.get(key);
-          if (bi === undefined) { bi = batches.length; byColor.set(key, bi); batches.push(newBatch([col.x, col.y, col.z, col.w])); }
-          var b = batches[bi];
           var geom = api.GetGeometry(model, placed.geometryExpressID);
           var v = api.GetVertexArray(geom.GetVertexData(), geom.GetVertexDataSize());
           var ix = api.GetIndexArray(geom.GetIndexData(), geom.GetIndexDataSize());
-          var m = placed.flatTransformation;
-          var n = v.length / 6;
-          var base = b.vertices;
-          b.positions = grown(b.positions, (base + n) * 3);
-          b.normals = grown(b.normals, (base + n) * 3);
-          b.ids = grown(b.ids, (base + n) * 3);
-          b.elems = grown(b.elems, base + n);
-          var pos = b.positions; var nor = b.normals; var ids = b.ids; var elems = b.elems;
-          var r = (id >>> 16) & 255; var gr = (id >>> 8) & 255; var bl = id & 255;
-          for (var i = 0; i < n; i++) {
-            var x = v[i * 6]; var y = v[i * 6 + 1]; var z = v[i * 6 + 2];
-            var nx = v[i * 6 + 3]; var ny = v[i * 6 + 4]; var nz = v[i * 6 + 5];
-            var wx = m[0] * x + m[4] * y + m[8] * z + m[12];
-            var wy = m[1] * x + m[5] * y + m[9] * z + m[13];
-            var wz = m[2] * x + m[6] * y + m[10] * z + m[14];
-            var o = (base + i) * 3;
-            pos[o] = wx; pos[o + 1] = wy; pos[o + 2] = wz;
-            nor[o] = m[0] * nx + m[4] * ny + m[8] * nz;
-            nor[o + 1] = m[1] * nx + m[5] * ny + m[9] * nz;
-            nor[o + 2] = m[2] * nx + m[6] * ny + m[10] * nz;
-            ids[o] = r; ids[o + 1] = gr; ids[o + 2] = bl;
-            elems[base + i] = st.n;
-            if (wx < st.min[0]) st.min[0] = wx; if (wy < st.min[1]) st.min[1] = wy; if (wz < st.min[2]) st.min[2] = wz;
-            if (wx > st.max[0]) st.max[0] = wx; if (wy > st.max[1]) st.max[1] = wy; if (wz > st.max[2]) st.max[2] = wz;
-            measureVertex(st, wx, wz);
-          }
-          var start = b.indices;
-          b.index = grown(b.index, start + ix.length);
-          var signed = 0;
-          for (var t = 0; t < ix.length; t += 3) {
-            var a = ix[t] + base; var c = ix[t + 1] + base; var d = ix[t + 2] + base;
-            b.index[start + t] = a; b.index[start + t + 1] = c; b.index[start + t + 2] = d;
-            var ax = pos[a * 3]; var ay = pos[a * 3 + 1]; var az = pos[a * 3 + 2];
-            var bx = pos[c * 3]; var by = pos[c * 3 + 1]; var bz = pos[c * 3 + 2];
-            var cx = pos[d * 3]; var cy = pos[d * 3 + 1]; var cz = pos[d * 3 + 2];
-            var ux = bx - ax; var uy = by - ay; var uz = bz - az; var sx = cx - ax; var sy = cy - ay; var sz = cz - az;
-            var kx = uy * sz - uz * sy; var ky = uz * sx - ux * sz; var kz = ux * sy - uy * sx;
-            st.area += Math.sqrt(kx * kx + ky * ky + kz * kz) / 2;
-            measureTriangle(st, kx, ky, kz);
-            signed += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
-          }
-          st.volume += Math.abs(signed);
-          b.vertices = base + n; b.indices = start + ix.length;
-          ranges.push(id, bi, start, ix.length);
+          addPlaced(acc, mesh.expressID, v, ix, placed.flatTransformation, placed.color);
           geom.delete();
         }
         seen++;
@@ -150,19 +170,60 @@
       // coordinates (a BCF camera, for example).
       var coordination = Array.from(api.GetCoordinationMatrix(model));
       api.CloseModel(model);
-      var transfer = []; var out = [];
-      for (var k = 0; k < batches.length; k++) {
-        var bb = batches[k];
-        var one = { color: bb.color, positions: bb.positions.slice(0, bb.vertices * 3), normals: bb.normals.slice(0, bb.vertices * 3), ids: bb.ids.slice(0, bb.vertices * 3), elems: bb.elems.slice(0, bb.vertices), index: bb.index.slice(0, bb.indices) };
-        batches[k] = null;
-        transfer.push(one.positions.buffer, one.normals.buffer, one.ids.buffer, one.elems.buffer, one.index.buffer);
-        out.push(one);
+      return finish(acc, seen, coordination);
+    }
+    /**
+     * Triangles made elsewhere (IfcOpenShell, data/python-bridge `runIfcMeshes`; the wheel's `_ifc_meshes` writes the format, float64) packed
+     * as `meshes` packs web-ifc's: IFC's axes (Z up) become the view's (x, z, -y), each triangle gets its own corners and normal, and
+     * a model far from the origin is moved near it with the move kept as the coordination matrix.
+     * @param {Uint8Array} bin @param {(done: number) => void} report
+     */
+    function pack(bin, report) {
+      var dv = new DataView(bin.buffer, bin.byteOffset, bin.byteLength);
+      var hl = dv.getUint32(0, true);
+      var head = JSON.parse(new TextDecoder('utf-8').decode(bin.subarray(4, 4 + hl)));
+      var at = 4 + hl; at += (8 - at % 8) % 8;
+      var nv = 0;
+      head.elements.forEach(function (e) { nv += e[1]; });
+      var verts = new Float64Array(bin.buffer.slice(bin.byteOffset + at, bin.byteOffset + at + nv * 24));
+      var index = new Uint32Array(bin.buffer.slice(bin.byteOffset + at + nv * 24, bin.byteOffset + bin.byteLength));
+      var lo = [Infinity, Infinity, Infinity]; var hi = [-Infinity, -Infinity, -Infinity];
+      for (var q = 0; q < nv; q++) {
+        var p = [verts[q * 3], verts[q * 3 + 2], -verts[q * 3 + 1]];
+        for (var k = 0; k < 3; k++) { if (p[k] < lo[k]) lo[k] = p[k]; if (p[k] > hi[k]) hi[k] = p[k]; }
       }
-      var statRows = [];
-      stats.forEach(function (st, id) { statRows.push([id, st.area, st.volume, st.min, st.max, measures(st), st.n]); });
-      var rangeArray = new Uint32Array(ranges);
-      transfer.push(rangeArray.buffer);
-      return { result: { batches: out, ranges: rangeArray, stats: statRows, elements: seen, coordination: coordination }, transfer: transfer };
+      var far = nv && Math.max(Math.abs(lo[0]), Math.abs(hi[0]), Math.abs(lo[2]), Math.abs(hi[2])) > 10000;
+      var shift = far ? [-Math.round((lo[0] + hi[0]) / 2), 0, -Math.round((lo[2] + hi[2]) / 2)] : [0, 0, 0];
+      // The move is made in float64 before the corners become float32, so that map coordinates keep their millimetres.
+      var m = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, shift[0], shift[1], shift[2], 1];
+      var IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+      var acc = newAcc(); var vAt = 0; var iAt = 0; var seen = 0;
+      head.elements.forEach(function (e) {
+        e[2].forEach(function (part) {
+          var count = part[0]; var v = new Float32Array(count * 6); var ix = new Uint32Array(count);
+          for (var t = 0; t < count; t += 3) {
+            var c = [];
+            for (var j = 0; j < 3; j++) { var w = (vAt + index[iAt + t + j]) * 3; c.push([verts[w] + shift[0], verts[w + 2] + shift[1], -verts[w + 1] + shift[2]]); }
+            var ux = c[1][0] - c[0][0]; var uy = c[1][1] - c[0][1]; var uz = c[1][2] - c[0][2];
+            var sx = c[2][0] - c[0][0]; var sy = c[2][1] - c[0][1]; var sz = c[2][2] - c[0][2];
+            var nx = uy * sz - uz * sy; var ny = uz * sx - ux * sz; var nz = ux * sy - uy * sx;
+            var len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+            for (var j2 = 0; j2 < 3; j2++) {
+              var o = (t + j2) * 6;
+              v[o] = c[j2][0]; v[o + 1] = c[j2][1]; v[o + 2] = c[j2][2]; v[o + 3] = nx / len; v[o + 4] = ny / len; v[o + 5] = nz / len;
+              ix[t + j2] = t + j2;
+            }
+          }
+          addPlaced(acc, e[0], v, ix, IDENTITY, { x: part[1], y: part[2], z: part[3], w: part[4] });
+          iAt += count;
+        });
+        vAt += e[1];
+        seen++;
+        if (seen % 200 === 0) report(seen);
+      });
+      var out = finish(acc, seen, far ? m : null);
+      out.result.failed = head.failed || [];
+      return out;
     }
     /**
      * The triangles of chosen elements for clash detection: in IFC's own axes (Z up) and metres, not moved to the origin, so
@@ -327,6 +388,13 @@
           .catch(function (err) { self.postMessage({ id: msg.id, ok: false, error: String((err && err.message) || err) }); });
         return;
       }
+      if (msg.type === 'pack') {
+        try {
+          var packed = pack(new Uint8Array(msg.bytes), function (n) { self.postMessage({ id: msg.id, progress: n }); });
+          self.postMessage({ id: msg.id, ok: true, result: packed.result }, packed.transfer);
+        } catch (err) { self.postMessage({ id: msg.id, ok: false, error: String((err && err.message) || err) }); }
+        return;
+      }
       if (msg.type !== 'meshes') return;
       start().then(function () {
         var done = meshes(new Uint8Array(msg.bytes), function (n) { self.postMessage({ id: msg.id, progress: n }); });
@@ -381,6 +449,22 @@
       });
     }
     /**
+     * Triangles from IfcOpenShell (the wheel's `_ifc_meshes`) packed as `meshes` gives web-ifc's, so that the 3D view can draw a
+     * model web-ifc draws wrongly (IB-02). `failed` lists the elements IfcOpenShell could not make.
+     * @param {Uint8Array} bin the wheel's file (a copy is sent to the worker)
+     * @param {{onProgress?: (elements: number) => void}} [options]
+     * @returns {Promise<{batches: any[], ranges: Uint32Array, stats: any[], elements: number, coordination: number[]|null, failed: number[]}>}
+     */
+    async function packed(bin, options = {}) {
+      await ensureWorker();
+      const copy = bin.slice().buffer;
+      return new Promise((resolve, reject) => {
+        const id = ++seq;
+        pending.set(id, { resolve, reject, onProgress: options.onProgress });
+        worker.postMessage({ type: 'pack', id, bytes: copy }, [copy]);
+      });
+    }
+    /**
      * Clash detection in the worker: set A against set B, in one file or across two (analysis/clash-core).
      * @param {Array<{bytes: Uint8Array, a: number[]|null|undefined, b: number[]|null|undefined}>} files a and b list the element ids of
      *   each set in that file; null means every element with geometry, a missing list means none
@@ -430,6 +514,6 @@
         worker.postMessage({ type: 'spaces', id, bytes: copy }, [copy]);
       });
     }
-    return { meshes, spaces, clash, duplicates, terminate, release };
+    return { meshes, packed, spaces, clash, duplicates, terminate, release };
   });
 })();

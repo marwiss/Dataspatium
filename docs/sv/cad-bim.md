@@ -118,6 +118,16 @@ skruvar, beslag och små installationsdelar långt bort inte kostar något, och 
 ritas kan inte heller väljas i vyn. En modell med fler än två miljoner trianglar börjar utan de minsta delarna. Det gäller modeller
 ur en fil och stora modeller från servern.
 
+**Geometri: web-ifc eller IfcOpenShell.** För en IFC-modell ur en fil väljer *Geometri* i inspektören vem som gör trianglarna.
+*web-ifc* är snabb och används från början. *IfcOpenShell* gör också det web-ifc missar, till exempel kantstenar och beläggningar
+som sveps längs en linjeföring i IFC4X3, men startar Python (efter samtycke första gången komponenterna hämtas) och tar längre tid.
+Mått, filter, markering, snitt och mängder fungerar likadant med båda. Ligger modellen långt från origo, som i SWEREF 99, flyttas
+den nära origo för ritningen utan att tappa noggrannhet, och koordinaterna i vyn är fortfarande modellens. Element som IfcOpenShell
+inte kunde göra räknas under valet. Valet gäller datamängden tills appen stängs.
+
+Sammanfattningen av en IFC4X3-modell visar vägen, bron, järnvägen eller hamnen när modellen saknar byggnad, och listar dess
+byggdelar, till exempel IfcCourse och IfcKerb.
+
 **Gå och flyg.** Listan *Rörelse* i modellens huvud växlar mellan *Vrid* (som ovan), *Gå* och *Flyg*. När du går står kameran i
 ögonhöjd, 1,6 m över golvet under den, och följer golvet när det ändrar höjd: W, A, S och D eller pilarna går och vänder, Skift
 springer, och ett drag med musen ser dig om. Utifrån börjar du på det lägsta golvet mitt i det som visas, inifrån där kameran står;

@@ -297,6 +297,22 @@
         sel.addEventListener('change', () => { if (handle) handle.setDetail(sel.value); });
         return sel;
       }
+      /**
+       * Geometri: web-ifc or IfcOpenShell makes the triangles (viz/model-draw setGeometry, IB-02), for this session; the view is
+       * drawn again. IfcOpenShell starts Python, which happens only here, on the person's choice.
+       */
+      function geometryPart() {
+        const sel = /** @type {any} */ (h('dm-select', { label: t('model.geometry'), help: t('model.geometry.help'), 'data-model-geometry-select': '' }));
+        sel.options = ['webifc', 'ifcopenshell'].map((v) => ({ value: v, label: t('model.geometry.' + v) }));
+        sel.value = draw.geometryOf(ds.id);
+        sel.addEventListener('change', () => {
+          draw.setGeometry(ds.id, sel.value);
+          if (handle) { s.lastView = handle.view(); handle.destroy(); handle = null; }
+          drawIfc(++seq).then(() => renderInspector()).catch((err) => shell.log(String((err && err.message) || err), 'error'));
+        });
+        const failed = handle && handle.info && handle.info.failed ? handle.info.failed : 0;
+        return h('div', { class: 'dm-stack-xs' }, sel, failed ? h('p', { class: 'dm-help dm-xs', 'data-model-geometry-failed': '', text: t('model.geometry.failed', { n: failed }) }) : null);
+      }
       /** The switch Färga efter status and its legend, in the inspector. */
       function statusPart() {
         const sw = /** @type {any} */ (h('dm-switch', { label: t('model.status.colors'), 'data-model-status-colors': '' }));
@@ -1165,6 +1181,7 @@
           if (f.geometry !== 'server') { const edit = editApps.panel(ctx, ds); if (edit) parts.push(edit); }
           if (f.geometry !== 'server' && !f.points) parts.push(statusPart());
           if (!f.points) { const detailSel = detailPart(); if (detailSel) parts.push(detailSel); }
+          if (f.geometry !== 'server' && !f.points && /^IFC/i.test(f.schema || '') && !(s.preview && s.preview.bytes)) parts.push(geometryPart());
         }
         if (proposals && !isDxf()) parts.push(proposals.el);
         const selected = s.selected && s.picked.length <= 1 ? await model.element(ds.id, s.selected) : null;

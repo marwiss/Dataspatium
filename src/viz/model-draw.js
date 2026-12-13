@@ -38,19 +38,36 @@
       if (options.bytes) return ifc.meshes(options.bytes, { onProgress: options.onProgress }).then((m) => { ifc.release(); return indexed(m); });
       const meta = await datasets.get(datasetId);
       if (!meta) throw new Error(D.t('err.dataset.gone'));
-      const key = datasetId + '|' + meta.updatedAt;
+      const key = datasetId + '|' + meta.updatedAt + '|' + geometryOf(datasetId);
       if (cache && cache.key === key) return cache.meshes;
       const file = await model.original(datasetId);
       // A large model from the server (data/model-server) has no IFC file: its glTF is read instead (engines/gltf). Both are part of
       // the group 'families' (src/boot.js), loaded for such a model only.
       const server = file ? null : await D.ensure(['families'], () => D.require('data/model-server').geometry(datasetId));
       if (!file && !server) throw new Error(D.t('model.err.nofile'));
+      const thorough = file && geometryOf(datasetId) === 'ifcopenshell';
       const meshes = file
-        ? ifc.meshes(file.bytes, { onProgress: options.onProgress }).then((m) => { ifc.release(); return indexed(m); })
+        ? (thorough ? openShellMeshes(file.bytes, options) : ifc.meshes(file.bytes, { onProgress: options.onProgress }).then((m) => { ifc.release(); return indexed(m); }))
         : D.require('engines/gltf').meshes(server.bytes, { onProgress: options.onProgress }).then(indexed);
       cache = { key, meshes };
       meshes.catch(() => { if (cache && cache.key === key) cache = null; });
       return meshes;
+    }
+    /**
+     * Which program makes a model's triangles (IB-02): web-ifc, or IfcOpenShell in Python for what web-ifc draws wrongly (IFC4X3's
+     * swept solids along an alignment). Kept for the session only, since Python starts only on the person's own action.
+     */
+    const geometryChoice = new Map();
+    /** @param {string} datasetId @returns {'webifc'|'ifcopenshell'} */
+    function geometryOf(datasetId) { return geometryChoice.get(datasetId) || 'webifc'; }
+    /** @param {string} datasetId @param {'webifc'|'ifcopenshell'} which */
+    function setGeometry(datasetId, which) { if (which === 'ifcopenshell') geometryChoice.set(datasetId, which); else geometryChoice.delete(datasetId); }
+    /** IfcOpenShell's triangles (data/python-bridge `runIfcMeshes`) packed in the IFC worker; `failed` lists what it could not make. */
+    async function openShellMeshes(bytes, options) {
+      const made = await D.ensure(['engines'], () => D.require('data/python-bridge').bridge.runIfcMeshes(bytes));
+      const m = await ifc.packed(made.bin, { onProgress: options.onProgress });
+      ifc.release();
+      return Object.assign(indexed(m), { failed: m.failed || [] });
     }
     /** Forget the kept meshes (the dataset was removed, or memory is needed); a glTF worker runs only once its group has loaded. */
     function clearCache() { cache = null; ifc.terminate(); if (D.has('engines/gltf')) D.require('engines/gltf').terminate(); }
@@ -1146,7 +1163,7 @@
 
       return {
         kind: 'model',
-        info: { elements: meshes.elements, triangles: meshes.triangles, points: meshes.points, colors: meshes.batches.length },
+        info: { elements: meshes.elements, triangles: meshes.triangles, points: meshes.points, colors: meshes.batches.length, failed: meshes.failed ? meshes.failed.length : 0 },
         meshes, renderer, scene,
         /** The camera in use. */
         get camera() { return camera; },
@@ -1385,6 +1402,6 @@
       return `<img src="${url}" alt="" width="${width}" height="${height}" style="max-width:100%;height:auto">${legend}`;
     }
 
-    return { ensureThree, meshesOf, clearCache, render, toBlob, htmlFor, pictures, picture, drawingSvg, toIfc, fromIfc, fromIfcDir, VIEWS, VIEW_ORDER, boxPlanes, boxOfPlanes };
+    return { ensureThree, meshesOf, geometryOf, setGeometry, clearCache, render, toBlob, htmlFor, pictures, picture, drawingSvg, toIfc, fromIfc, fromIfcDir, VIEWS, VIEW_ORDER, boxPlanes, boxOfPlanes };
   });
 })();

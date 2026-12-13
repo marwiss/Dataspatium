@@ -672,6 +672,26 @@
         });
       }
 
+      /**
+       * The model's triangles made by IfcOpenShell (IB-02; the wheel's `_ifc_meshes`), for the 3D view when web-ifc draws an element
+       * wrongly; engines/ifc `packed` reads the file.
+       * @param {ArrayBuffer|Uint8Array} bytes the IFC file
+       * @returns {Promise<{bin: Uint8Array, info: {elements: number, failed: number[], vertices: number, triangles: number}}>}
+       */
+      async runIfcMeshes(bytes) {
+        return this.ifcJob(async () => {
+          await this.engine.writeFile('/data/step/meshes-in.ifc', new Uint8Array(bytes).slice());  // a copy: the view keeps the file
+          try {
+            await this.ensurePackages(['ifcopenshell']);
+            this.streams = [];
+            const info = await this.engine.evalJson('_dataspatium._ifc_meshes("/data/step/meshes-in.ifc", "/data/step/meshes.bin")');
+            return { bin: await this.engine.readFile('/data/step/meshes.bin'), info: info || {} };
+          } finally {
+            for (const p of ['/data/step/meshes-in.ifc', '/data/step/meshes.bin']) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
+          }
+        });
+      }
+
       /** One model job at a time; `options.ask` as for run(). @param {() => Promise<any>} fn @param {{ask?: boolean}} [options] */
       async ifcJob(fn, options = {}) {
         await this.start(options);
