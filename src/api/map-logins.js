@@ -67,9 +67,11 @@
 
     /** @type {Set<(host: string, status: number) => void>} */
     const listeners = new Set();
-    /** Listen for a host that refused its login (401 or 403 for a picture of the map). @returns {() => void} the end of listening */
+    /** Listen for a host that refused its login (401 or 403 for a picture of the map). @param {(host: string, status: number, via?: string) => void} fn `via` for tiles that sign in through an OpenCDE source @returns {() => void} the end of listening */
     function onRefused(fn) { listeners.add(fn); return () => { listeners.delete(fn); }; }
-    function tell(host, status) { for (const fn of listeners) { try { fn(host, status); } catch (err) { console.error(err); } } }
+    function tell(host, status, via) { for (const fn of listeners) { try { fn(host, status, via); } catch (err) { console.error(err); } } }
+    /** Tell those who listen that an address's host refused (401, 403): a vector tile of viz/ol (PLAN 0 d). @param {string} url @param {number} status @param {string} [via] */
+    function refused(url, status, via) { const u = parse(url); tell((u && u.host) || String(url), status, via); }
     /** UTF-8 in base64, as Basic takes a user name and a password with letters outside ASCII. @param {string} text */
     const base64 = (text) => btoa(Array.from(new TextEncoder().encode(text), (b) => String.fromCharCode(b)).join(''));
     /**
@@ -92,6 +94,19 @@
       if (!header) return globalThis.fetch(url, init);
       const headers = new Headers(init.headers || {});
       headers.set('Authorization', header);
+      return globalThis.fetch(url, Object.assign({}, init, { headers, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' }));
+    }
+    /**
+     * fetch for a map service that signs in through an OpenCDE source (`via`, the source's id: a CDE project's geodata and its
+     * vector tiles, PLAN 0 d): the source's own token, from api/families/opencde's tokenFor, which gives it only for an address on
+     * that source's server (whose address the person signed in to) and under the consent for it. Like fetchWith: no cookies, no
+     * referrer, no redirect, never in the address.
+     * @param {string} via @param {string} url @param {RequestInit} [init] @returns {Promise<Response>}
+     */
+    async function fetchVia(via, url, init = {}) {
+      const token = await D.ensure(['families'], () => D.require('api/families/opencde').tokenFor({ name: '', auth: { via: String(via) } }, url));
+      const headers = new Headers(init.headers || {});
+      headers.set('Authorization', 'Bearer ' + token);
       return globalThis.fetch(url, Object.assign({}, init, { headers, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' }));
     }
     /**
@@ -120,6 +135,6 @@
         }).catch(() => img.dispatchEvent(new Event('error')));
       };
     }
-    return { PREFIX, SCHEMES, hostOf, safe, get, set, persist, forget, isPersisted, persistedHosts, headerFor, fetchWith, loader, onRefused };
+    return { PREFIX, SCHEMES, hostOf, safe, get, set, persist, forget, isPersisted, persistedHosts, headerFor, fetchWith, fetchVia, loader, onRefused, refused };
   });
 })();

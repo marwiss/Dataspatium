@@ -32,6 +32,9 @@
   const CRS84 = 'http://www.opengis.net/def/crs/OGC/1.3/CRS84';
   const CONF = ['http://www.opengis.net/spec/ogcapi-features-1/1.0/conf/core', 'http://www.opengis.net/spec/ogcapi-features-1/1.0/conf/geojson'];
   const FILTER = ['http://www.opengis.net/spec/ogcapi-features-3/1.0/conf/queryables', 'http://www.opengis.net/spec/ogcapi-features-3/1.0/conf/filter', 'http://www.opengis.net/spec/ogcapi-features-3/1.0/conf/features-filter', 'http://www.opengis.net/spec/cql2/1.0/conf/basic-cql2', 'http://www.opengis.net/spec/cql2/1.0/conf/cql2-text'];
+  const TILES = ['http://www.opengis.net/spec/ogcapi-tiles-1/1.0/conf/core', 'http://www.opengis.net/spec/ogcapi-tiles-1/1.0/conf/geodata-tilesets', 'http://www.opengis.net/spec/ogcapi-tiles-1/1.0/conf/mvt'];
+  const WMQ = 'http://www.opengis.net/def/tilematrixset/OGC/1.0/WebMercatorQuad';
+  const MVT = 'application/vnd.mapbox-vector-tile';
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   async function waitFor(fn, timeoutMs = 5000, label = 'condition') {
     const t0 = performance.now();
@@ -73,7 +76,15 @@
   function geoAnswer(base, project, path, q) {
     const geo = `${base}/geo/1.0/projects/${project}`;
     const rel = path.slice(`/geo/1.0/projects/${project}`.length);
-    if (rel === '/conformance') return json({ conformsTo: CONF.concat(world.filter ? FILTER : []) });
+    if (rel === '' || rel === '/') return json({ title: 'Geoprojektet', links: [{ rel: 'conformance', href: `${geo}/conformance` }, { rel: 'data', href: `${geo}/collections` }] });
+    if (rel === '/conformance') return json({ conformsTo: CONF.concat(world.filter ? FILTER : [], TILES) });
+    // The vector tiles (opencde/geo/tiles.py): the collections do not link them; the standard's path does.
+    const sets = /^\/collections\/([^/]+)\/tiles$/.exec(rel);
+    if (sets) return json({ tilesets: [{ title: 'Plan', dataType: 'vector', tileMatrixSetURI: WMQ, links: [{ rel: 'self', href: `${geo}/collections/${sets[1]}/tiles/WebMercatorQuad` }, { rel: 'item', type: MVT, templated: true, href: `${geo}/collections/${sets[1]}/tiles/WebMercatorQuad/{tileMatrix}/{tileRow}/{tileCol}` }] }] });
+    const set = /^\/collections\/([^/]+)\/tiles\/WebMercatorQuad$/.exec(rel);
+    if (set) return json({ title: 'Plan', dataType: 'vector', tileMatrixSetURI: WMQ, minzoom: 0, maxzoom: 22, vector_layers: [{ id: 'plan', fields: { namn: 'String' }, minzoom: 0, maxzoom: 22 }],
+      links: [{ rel: 'item', type: MVT, templated: true, href: `${geo}/collections/${set[1]}/tiles/WebMercatorQuad/{tileMatrix}/{tileRow}/{tileCol}` }] });
+    if (/^\/collections\/[^/]+\/tiles\/WebMercatorQuad\/\d+\/\d+\/\d+$/.test(rel)) return { kind: 'text', data: '' };
     if (rel === '/collections') return json({ links: [], collections: [collection(geo, PLAN, null, false), collection(geo, POINTS, null, false)] });
     const one = /^\/collections\/([^/]+)$/.exec(rel);
     if (one) return json(collection(geo, decodeURIComponent(one[1]), Number(q.get('version')) || null, true));
@@ -203,6 +214,39 @@
     assert.ok(elsewhere && elsewhere.message === t('cdegeo.err.host', { host: 'elsewhere', cde: opencde.hostOf(BASE) }), 'no token for another server: ' + (elsewhere && elsewhere.message));
     const again = await cdeGeo.addSource(cde, { project_id: PROJECT, name: 'Geoprojektet' }, caps);
     assert.equal(again.created, false); assert.equal(again.connector.id, source.id, 'the project\'s source is opened again, not made twice');
+    return 'ok';
+  }, 30000);
+
+  test('cde geo: the project\'s layers as vector tiles: read with the CDE source\'s sign-in at the standard\'s path, and every request and tile carries the token in a header, never in an address or to another server (PLAN 0 d)', async (assert) => {
+    const ogc = D.require('api/ogc-tiles');
+    const olv = D.require('viz/ol');
+    const logins = D.require('api/map-logins');
+    const geo = `${BASE}/geo/1.0/projects/${PROJECT}`;
+    const sent = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (input, init) => { sent.push({ url: String(input), auth: new Headers((init && init.headers) || {}).get('Authorization') || '' }); return realFetch(input, init); };
+    try {
+      const reader = ogc.client({ via: cde.id });
+      const service = await ogc.discover(geo, reader);
+      assert.deepEqual(service.sources.map((s) => [s.key, s.kind, s.url]), [[`vector:${PLAN}`, 'vector', `${geo}/collections/${PLAN}/tiles`], [`vector:${POINTS}`, 'vector', `${geo}/collections/${POINTS}/tiles`]], 'the layers at the standard\'s path, since the conformance has geodata tile sets');
+      const r = await ogc.resolve((await ogc.tilesets(service.sources[0], reader))[0], service, reader);
+      assert.deepEqual([r.vector, r.layers, r.minNativeZoom, r.maxNativeZoom, r.format, r.template], [true, ['plan'], 0, 22, MVT, `${geo}/collections/${PLAN}/tiles/WebMercatorQuad/{z}/{y}/{x}`], 'the levels the server has');
+      // One tile through the map's layer, signed in through the CDE source.
+      await olv.ensure();
+      const proj = olv.projection(3857);
+      const vt = olv.layerFactory(proj, false)(r.template, { vector: true, via: cde.id, vectorLayers: r.layers, maxNativeZoom: 22 });
+      const tile = { features: null, state: null, setLoader(fn) { this.load = fn; }, setFeatures(f) { this.features = f; }, setState(s) { this.state = s; } };
+      vt.getSource().getTileLoadFunction()(tile, `${geo}/collections/${PLAN}/tiles/WebMercatorQuad/3/2/4`);
+      tile.load([0, 0, 1, 1], 1, proj);
+      await waitFor(() => tile.features || tile.state, 5000, 'the tile');
+      assert.deepEqual(tile.features, [], 'an empty tile');
+      const ours = sent.filter((x) => x.url.startsWith(geo));
+      assert.ok(ours.length >= 5 && ours.every((x) => /^Bearer secret-token-\d+$/.test(x.auth)), 'every request carries the CDE token: ' + JSON.stringify(ours.map((x) => x.auth)));
+      assert.ok(ours.some((x) => /\/tiles\/WebMercatorQuad\/3\/2\/4$/.test(x.url)), 'the tile itself');
+      assert.ok(sent.every((x) => !/secret-token/.test(x.url)), 'never in an address');
+      const other = await logins.fetchVia(cde.id, 'dataspatium-asset://elsewhere/geo/1.0/x').then(() => null, (e) => e);
+      assert.ok(other && other.kind === 'auth' && !sent.some((x) => x.url.includes('elsewhere')), 'nothing goes to another server');
+    } finally { globalThis.fetch = realFetch; }
     return 'ok';
   }, 30000);
 

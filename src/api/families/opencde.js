@@ -384,13 +384,21 @@
       return tokenRequest(connector, { grant_type: 'authorization_code', code, code_verifier: started.verifier, redirect_uri: started.redirect });
     }
     function signedIn(connector) { const c = secrets.get(connector.id); return !!(c && c.token); }
+    /** The refresh under way per source: requests at the same time (a map's tiles) share it, so a rotated refresh token is used once. */
+    const refreshing = new Map();
     /** A valid access token: refreshed when it is about to expire. */
     async function ensureToken(connector) {
       const creds = secrets.get(connector.id);
       if (!creds || !creds.token) throw new http.ApiError(t('opencde.err.signin.first', { name: connector.name }), { kind: 'auth' });
       if (Number(creds.expiresAt) - Date.now() > 60000) return creds.token;
       if (!creds.refreshToken) throw new http.ApiError(t('opencde.err.expired'), { kind: 'auth' });
-      try { return (await tokenRequest(connector, { grant_type: 'refresh_token', refresh_token: creds.refreshToken })).token; } catch (err) { secrets.set(connector.id, { clientSecret: creds.clientSecret || '' }); throw new http.ApiError(t('opencde.err.expired'), { kind: 'auth', cause: err }); }
+      if (!refreshing.has(connector.id)) {
+        const job = tokenRequest(connector, { grant_type: 'refresh_token', refresh_token: creds.refreshToken })
+          .then((stored) => stored.token, (err) => { secrets.set(connector.id, { clientSecret: creds.clientSecret || '' }); throw new http.ApiError(t('opencde.err.expired'), { kind: 'auth', cause: err }); })
+          .finally(() => refreshing.delete(connector.id));
+        refreshing.set(connector.id, job);
+      }
+      return refreshing.get(connector.id);
     }
     /** Whether two addresses are on the same server: scheme, host and port. @param {string} a @param {string} b */
     function sameServer(a, b) {

@@ -66,12 +66,13 @@
       return p;
     }
     /** The parameters viz/leaflet's layer options carry that are not a WMS request's own. */
-    const OWN = new Set(['attribution', 'maxZoom', 'maxNativeZoom', 'minNativeZoom', 'layers', 'format', 'transparent', 'version', 'opacity', 'dmkey', 'pane', 'zIndex', 'subdomains']);
+    const OWN = new Set(['attribution', 'maxZoom', 'maxNativeZoom', 'minNativeZoom', 'layers', 'format', 'transparent', 'version', 'opacity', 'dmkey', 'pane', 'zIndex', 'subdomains', 'vector', 'vectorLayers', 'via']);
     /**
      * A factory for viz/leaflet's background layers that makes OpenLayers layers in a projection: a WMS as one image per view
      * (in a grid of its own with WMS 1.1.1, x before y, as the Leaflet maps ask), tiles from a template in Web Mercator, or in the
      * app's tile grid for a projected grid (as viz/leaflet's gridCrs). Attributions are viz/leaflet's escaped HTML. A host with a
-     * login (api/map-logins, PLAN 27 b) gets its pictures fetched with it; the others load as OpenLayers loads them.
+     * login (api/map-logins, PLAN 27 b) gets its pictures fetched with it; the others load as OpenLayers loads them. Vector tiles
+     * (`opts.vector`, Mapbox Vector Tiles, PLAN 0 d) become a vector tile layer in Web Mercator (vectorTiles).
      * @param {any} proj the view's projection @param {boolean} grid whether it is a grid of its own (not Web Mercator)
      * @param {string} [crossOrigin] 'anonymous' for a picture read back from its canvas (the 3D view's ground, viz/plan-3d); the
      *   same addresses, asked with CORS, so that a service without it gives no picture instead of a tainted canvas
@@ -81,6 +82,7 @@
       return (url, opts) => {
         const attributions = opts.attribution ? [String(opts.attribution)] : undefined;
         const opacity = typeof opts.opacity === 'number' ? opts.opacity : 1;
+        if (opts.vector) return vectorTiles(url, opts, attributions, opacity);
         if (opts.layers) {
           const params = { LAYERS: opts.layers, FORMAT: opts.format || 'image/png', TRANSPARENT: !!opts.transparent, VERSION: opts.version || '1.3.0' };
           for (const [k, v] of Object.entries(opts)) if (!OWN.has(k) && v !== undefined && v !== null) params[k] = v;
@@ -95,6 +97,50 @@
         return new ol.layer.Tile({ className: 'dm-ol-basemap', opacity, source });
       };
     }
+    /** OpenLayers' state of a tile that failed (ol/TileState ERROR). */
+    const TILE_ERROR = 3;
+    /**
+     * Vector tiles (Mapbox Vector Tiles) in Web Mercator as an OpenLayers vector tile layer (PLAN 0 d), drawn in the app's colours:
+     * lines and outlines in the accent colour, areas lightly filled, points as small circles. Each tile is fetched with fetch: with
+     * the host's login (api/map-logins.fetchWith), or with an OpenCDE source's token when the tiles sign in through it (`opts.via`,
+     * api/map-logins.fetchVia, only on that source's server). An empty tile (204) has no features; a refused or failed one is left
+     * empty, and a refusal (401, 403) is told to those who listen, as for pictures. A tile that holds fewer objects than its part of
+     * the layer (`OGC-Tile-Thinned: true`) marks the layer (`dmThinned`).
+     * @param {string} url {z}/{x}/{y} template @param {any} opts @param {string[]|undefined} attributions @param {number} opacity
+     */
+    function vectorTiles(url, opts, attributions, opacity) {
+      const ol = /** @type {any} */ (globalThis).ol;
+      const tk = D.require('viz/theme').tokens();
+      const stroke = new ol.style.Stroke({ color: tk.accent, width: 1.5 });
+      const style = new ol.style.Style({ stroke, fill: new ol.style.Fill({ color: rgba(tk.accent, 0.15) }), image: new ol.style.Circle({ radius: 4, stroke, fill: new ol.style.Fill({ color: rgba(tk.accent, 0.4) }) }) });
+      const get = opts.via ? (u) => logins.fetchVia(opts.via, u, { headers: { Accept: MVT } }) : (u) => logins.fetchWith(u, { headers: { Accept: MVT } });
+      let layer = null; let told = false;
+      const format = new ol.format.MVT();
+      const source = new ol.source.VectorTile({
+        format, url, attributions, maxZoom: opts.maxNativeZoom || opts.maxZoom || 19, minZoom: opts.minNativeZoom || 0,
+        tileLoadFunction: (tile, src) => {
+          tile.setLoader((extent, _resolution, projection) => {
+            get(src).then(async (res) => {
+              if (res.status === 204) { tile.setFeatures([]); return; }
+              if (!res.ok) {
+                if ((res.status === 401 || res.status === 403) && !told) { told = true; logins.refused(src, res.status, opts.via); }
+                throw new Error('HTTP ' + res.status);
+              }
+              if (layer && res.headers.get('OGC-Tile-Thinned') === 'true') layer.set('dmThinned', true);
+              tile.setFeatures(format.readFeatures(await res.arrayBuffer(), { extent, featureProjection: projection }));
+            }).catch((err) => {
+              // Not signed in to the source (or no longer): said once, as a refusal.
+              if (opts.via && err && err.kind === 'auth' && !told) { told = true; logins.refused(src, 401, opts.via); }
+              tile.setState(TILE_ERROR);
+            });
+          });
+        },
+      });
+      layer = new ol.layer.VectorTile({ className: 'dm-ol-vectortiles', opacity, source, style, declutter: false });
+      layer.set('dmVector', true);
+      return layer;
+    }
+    const MVT = 'application/vnd.mapbox-vector-tile';
     /**
      * The background map of a map definition as an OpenLayers layer, after consent "basemaps" (viz/leaflet's rules: the tier,
      * OpenStreetMap and tiles in Web Mercator only, an orthophoto in its grids, a missing key, a refusal), or null; `info` gets

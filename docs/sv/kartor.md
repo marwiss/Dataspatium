@@ -141,8 +141,13 @@ adress fungerar också) och tryck *Läs tjänsten*; appen läser landningssidan,
 efter samtycke till bakgrundskartor. Välj sedan samling (eller hela tjänsten, när den har egna kartrutor) och
 rutuppsättning. Kartan ritas i Web Mercator, så den rutuppsättning som visas är WebMercatorQuad eller en annan med samma
 rutnät (appen läser definitionen under `/tileMatrixSets`). Rutorna hämtas på de zoomnivåer tjänsten har och förstoras
-därutöver. Bildrutor (PNG, JPEG, WebP) visas; vektorrutor (Mapbox Vector Tiles) och rutuppsättningar i andra
-koordinatsystem, till exempel SWEREF 99 TM, listas men kan inte visas, och dialogen säger varför. Tjänstens källtext fylls
+därutöver. Bildrutor (PNG, JPEG, WebP) och vektorrutor (Mapbox Vector Tiles) visas; vektorrutor ritas i appens färger,
+linjer och konturer i accentfärgen och ytor lätt fyllda. Rutuppsättningar i andra koordinatsystem, till exempel SWEREF 99
+TM, listas men kan inte visas, och dialogen säger varför. En tjänst vars samlingar inte länkar sina rutuppsättningar läses
+på standardens sökväg `/collections/{id}/tiles` när dess konformans säger att den har dem. En adress på servern för en
+OpenCDE-källa som du är inloggad på, till exempel projektets geodata på en Dataregium (`…/geo/1.0/projects/<id>`), läses med
+den inloggningen, och rutorna hämtas med den; kartan sparar bara vilken källa den loggar in genom, aldrig token.
+Vektorrutor följer inte med i publicerad HTML. Tjänstens källtext fylls
 i och visas i kartans hörn som ren text. En tjänst som kräver inloggning får den med *Inloggning* (se [Inloggning till karttjänster](#inloggning-till-karttjänster)). I en plan som visas i
 sitt eget system kan bakgrunden bara komma från en WMS-tjänst.
 
@@ -341,7 +346,8 @@ vill ha den moturs, men de flesta program läser båda. Ett valt fynd visar sina
   appen säger till och ritar dem inte.
 - Exporten ritar lagren, inte bakgrundskartan, WMS-lager eller kartrutor.
 - Raster över en plankarta i planens eget koordinatsystem visas inte; de ritas bara i Web Mercator.
-- Kartrutor från OGC API – Tiles visas bara som bilder i Web Mercator; vektorrutor kräver ett bibliotek som appen inte har.
+- Kartrutor från OGC API – Tiles visas bara i Web Mercator. Vektorrutor ritas i en färg utan tjänstens stil, går inte att
+  klicka på och följer inte med i publicerad HTML.
 - Buffertar och överlagringar räknas med Turf på WGS 84-koordinater. Areor, längder och avstånd i Geo räknas för objekt inom 3
   grader åt varje håll i den lokala SWEREF 99-zonen för platsen, som *Mät* i planerna; större objekt, till exempel länder, mäts
   på jordklotet med Turf, med ett fel på några promille.

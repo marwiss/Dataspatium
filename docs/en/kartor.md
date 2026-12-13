@@ -143,8 +143,13 @@ service*; the app reads the landing page, `/collections` and the service's tile 
 Then choose a collection (or the whole service, when it has tiles of its own) and a tile set. The map is drawn in Web
 Mercator, so the tile set shown is WebMercatorQuad or another one with the same grid (the app reads its definition under
 `/tileMatrixSets`). Tiles are fetched at the zoom levels the service has and enlarged beyond them. Image tiles (PNG, JPEG,
-WebP) are shown; vector tiles (Mapbox Vector Tiles) and tile sets in other coordinate systems, such as SWEREF 99 TM, are
-listed but cannot be shown, and the dialog says why. The service's attribution is filled in and shown in the map's corner
+WebP) and vector tiles (Mapbox Vector Tiles) are shown; vector tiles are drawn in the app's colours, lines and outlines in
+the accent colour and areas lightly filled. Tile sets in other coordinate systems, such as SWEREF 99 TM, are listed but
+cannot be shown, and the dialog says why. A service whose collections do not link their tile sets is read at the standard's
+path `/collections/{id}/tiles` when its conformance says it has them. An address on the server of an OpenCDE source you are
+signed in to, such as the project's geodata on a Dataregium (`…/geo/1.0/projects/<id>`), is read with that sign-in, and
+the tiles are fetched with it; the map keeps only which source it signs in through, never the token. Vector tiles are not
+part of published HTML. The service's attribution is filled in and shown in the map's corner
 as plain text. A service that needs a login gets it with *Login* (see [Logins to map services](#logins-to-map-services)). On a plan shown in its own system the background
 can only come from a WMS service.
 
@@ -350,7 +355,8 @@ opens in the map layers' view.
   example); the app says so and does not draw them.
 - Exports draw the layers, not the background map, WMS layers or map tiles.
 - Rasters over a plan map in the plan's own coordinate system are not shown; they are drawn in Web Mercator only.
-- Map tiles from OGC API – Tiles are shown only as images in Web Mercator; vector tiles need a library the app does not have.
+- Map tiles from OGC API – Tiles are shown only in Web Mercator. Vector tiles are drawn in one colour without the service's
+  style, cannot be clicked and are not part of published HTML.
 - Buffers and overlays are computed with Turf on WGS 84 coordinates. Areas, lengths and distances in Geo are computed, for
   features within 3 degrees each way, in the local SWEREF 99 zone for the place, as *Measure* in the plans; larger features,
   such as countries, are measured on the globe with Turf, with an error of a few per mille.

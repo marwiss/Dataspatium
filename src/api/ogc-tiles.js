@@ -3,12 +3,14 @@
 /**
  * Client for OGC API – Tiles (OGC 20-057): reads a service from its landing page (the dataset's own tile sets and those of
  * every collection, `/collections`, `/tileMatrixSets`), lists a source's tile sets and turns one into a Leaflet address
- * template. The map views draw raster tiles (PNG, JPEG, WebP) in Web Mercator: the tile matrix set WebMercatorQuad (also
- * under its older names) or any set whose definition is the same grid. Vector tiles (Mapbox Vector Tiles) are listed but
- * cannot be drawn, because Leaflet has no renderer for them. A WMTS (OGC Web Map Tile Service 1.0) is read the same way from its
+ * template. The map views draw raster tiles (PNG, JPEG, WebP) and vector tiles (Mapbox Vector Tiles, with OpenLayers' own
+ * reader, PLAN 0 d) in Web Mercator: the tile matrix set WebMercatorQuad (also under its older names) or any set whose
+ * definition is the same grid. A service whose collections do not link their tile sets but whose conformance has the geodata
+ * tile sets is read at the standard's path, `/collections/{collectionId}/tiles` (Dataregium's geodata module). A WMTS (OGC Web Map Tile Service 1.0) is read the same way from its
  * capabilities (XML): its layers are the sources, their tile matrix set links the tile sets, and a set in Web Mercator's grid
  * becomes the same template, from the layer's ResourceURL (REST) or from the GetTile address (KVP). Every request goes out
- * after consent "basemaps", asked once per reading of a service (a client), and only on the person's action.
+ * after consent "basemaps", asked once per reading of a service (a client), and only on the person's action. A service on the
+ * server of a signed-in OpenCDE source (`via`) is read with that source's token (api/map-logins.fetchVia).
  */
 (function () {
   'use strict';
@@ -18,6 +20,7 @@
     const REL = 'http://www.opengis.net/def/rel/ogc/1.0/';
     const RASTER = /^image\/(png|jpe?g|webp)\b/i;
     const VECTOR = /(mapbox-vector-tile|x-protobuf|\bmvt\b|\bpbf\b)/i;
+    const MVT = 'application/vnd.mapbox-vector-tile';
     /** The names Web Mercator's tile matrix set has had (OGC 17-083r2/r4 and the drafts, WMTS's well-known scale set). */
     const WEB_MERCATOR = /^(WebMercatorQuad|GoogleMapsCompatible|GoogleMapsCompatible_Level\d*|EPSG:?3857|EPSG:?900913)$/i;
     /** Scale denominator of WebMercatorQuad's level 0 (256-pixel tiles of 0.28 mm) and the grid's half width in metres. */
@@ -64,18 +67,20 @@
     /**
      * A reading of one service: GETs JSON after consent "basemaps", asked once for this client (one action of the person).
      * Tests and other callers may pass their own `fetch`; `perHost` (an address from content, such as a catalogue post) asks
-     * consent for its host (F102 a, F103 a). A host with a login (api/map-logins, PLAN 27 b) gets it.
-     * @param {{fetch?: (url: string, init?: any) => Promise<Response>, perHost?: boolean}} [options]
+     * consent for its host (F102 a, F103 a). A host with a login (api/map-logins, PLAN 27 b) gets it; `via` (an OpenCDE source's
+     * id) reads a CDE project's geodata with that source's token, only on its server (PLAN 0 d).
+     * @param {{fetch?: (url: string, init?: any) => Promise<Response>, perHost?: boolean, via?: string}} [options]
      */
     function client(options = {}) {
       let allowed = false;
+      const fetcher = options.fetch || (options.via ? (url, init) => logins.fetchVia(String(options.via), url, init) : logins.fetchWith);
       const ask = (url) => consent.require('basemaps', Object.assign({ host: hostOf(url), url }, options.perHost ? { perHost: true } : {}));
       return {
         /** @param {string} url @returns {Promise<any>} */
         async get(url) {
           if (!/^(https?|dataspatium-asset):\/\//i.test(String(url))) throw new Error(t('families.err.url', { field: t('map.tiles.url') }));
           if (!allowed) { await ask(url); allowed = true; }
-          const res = await (options.fetch || logins.fetchWith)(withJson(url), { headers: { Accept: 'application/json, application/geo+json;q=0.9, */*;q=0.5' } });
+          const res = await fetcher(withJson(url), { headers: { Accept: 'application/json, application/geo+json;q=0.9, */*;q=0.5' } });
           if (!res.ok) throw new Error(t('geodata.err.http', { status: res.status }));
           const text = await res.text();
           try { return JSON.parse(text); } catch (_e) { throw new Error(t('map.tiles.err.json')); }
@@ -84,7 +89,7 @@
         async getText(url) {
           if (!/^(https?|dataspatium-asset):\/\//i.test(String(url))) throw new Error(t('families.err.url', { field: t('map.tiles.url') }));
           if (!allowed) { await ask(url); allowed = true; }
-          const res = await (options.fetch || logins.fetchWith)(url, { headers: { Accept: 'application/xml, text/xml;q=0.9, */*;q=0.5' } });
+          const res = await fetcher(url, { headers: { Accept: 'application/xml, text/xml;q=0.9, */*;q=0.5' } });
           if (!res.ok) throw new Error(t('geodata.err.http', { status: res.status }));
           return res.text();
         },
@@ -219,9 +224,31 @@
           if (!sources.some((s) => s.key === key)) sources.push({ key, id: String(c.id), title: String(c.title || c.id), kind: l.kind, url: l.url });
         }
       }
+      // Collections without links to their tile sets, at a service that says it has geodata tile sets: the standard's path.
+      const unlinked = list.filter((c) => c && c.id && !tileLinks(c, collectionsUrl).length);
+      if (unlinked.length && (await geodataTilesets(home, landing, reader))) {
+        for (const c of unlinked) {
+          const key = `vector:${c.id}`;
+          if (!sources.some((s) => s.key === key)) sources.push({ key, id: String(c.id), title: String(c.title || c.id), kind: 'vector', url: `${trim(collectionsUrl)}/${encodeURIComponent(String(c.id))}/tiles` });
+        }
+      }
       if (!sources.length) throw new Error(t('map.tiles.err.none'));
       const tmsLink = linksOf(home).find((l) => relIs(l, 'tiling-schemes') && l.href);
       return { landing, title, attribution: plain(home && home.attribution), collection, sources, tileMatrixSets: tmsLink ? resolveHref(tmsLink.href, landing) : landing + '/tileMatrixSets' };
+    }
+
+    /** Whether a service's conformance (the landing page's own list, or its conformance document) has geodata tile sets. */
+    async function geodataTilesets(home, landing, reader) {
+      const has = (list) => Array.isArray(list) && list.some((c) => /\/ogcapi-tiles-1\/[^/]+\/conf\/geodata-tilesets$/.test(String(c)));
+      if (home && has(home.conformsTo)) return true;
+      const link = linksOf(home).find((l) => l.rel === 'conformance' && l.href);
+      const doc = await reader.get(link ? resolveHref(link.href, landing) : landing + '/conformance').catch(() => null);
+      return !!doc && has(doc.conformsTo);
+    }
+    /** The names of a vector tile set's layers: TileJSON's `vector_layers`, or OGC 20-057's `layers`. */
+    function vectorLayers(doc) {
+      const list = doc && Array.isArray(doc.vector_layers) ? doc.vector_layers : doc && Array.isArray(doc.layers) ? doc.layers : [];
+      return list.map((l) => String((l && l.id) || '')).filter(Boolean);
     }
 
     /** The tile matrix set a tile set uses: its URI's or id's last part. */
@@ -308,24 +335,30 @@
     }
 
     /**
-     * A tile set as a map layer's tiles: {template (Leaflet's {z}/{x}/{y}), format, tileset, minNativeZoom, maxNativeZoom,
-     * attribution}. Throws a message the person can read when the set cannot be drawn (vector tiles, another grid, no template).
+     * A tile set as a map layer's tiles: {template ({z}/{x}/{y}), format, tileset, minNativeZoom, maxNativeZoom, attribution}, and
+     * for vector tiles (Mapbox Vector Tiles) `vector: true` with the names of the set's layers. A picture is preferred when a set
+     * offers both. Throws a message the person can read when the set cannot be drawn (another grid, no template).
      * @param {any} set one of tilesets() @param {any} service discover()'s result @param {{get: (url: string) => Promise<any>}} reader
      */
     async function resolve(set, service, reader) {
       let items = set.items || []; let limits = set.limits; let attribution = set.attribution || '';
-      let tmsUrl = set.tms;
+      let tmsUrl = set.tms; let names = []; let zoom = null;
       if (!items.some((i) => RASTER.test(i.type)) && set.url && !set.wmts) {
         const doc = await reader.get(set.url);
         items = items.concat(itemsOf(doc, set.url));
         limits = limits || doc.tileMatrixSetLimits || null;
         attribution = attribution || plain(doc.attribution);
+        names = vectorLayers(doc);
+        // TileJSON's levels, which a service may give beside the tile matrix set (Dataregium's geodata stops at 22).
+        if (Number.isInteger(doc.minzoom) && Number.isInteger(doc.maxzoom) && doc.minzoom <= doc.maxzoom) zoom = [doc.minzoom, doc.maxzoom];
         const scheme = linksOf(doc).find((l) => relIs(l, 'tiling-scheme') && l.href);
         if (!tmsUrl && scheme) tmsUrl = resolveHref(scheme.href, set.url);
       }
-      // An item without a type is taken for a picture when its address ends like one.
+      // An item without a type is taken for a picture (or a vector tile) when its address ends like one.
       const raster = items.find((i) => RASTER.test(i.type)) || items.find((i) => !i.type && /\.(png|jpe?g|webp)(\?|$)/i.test(i.href));
-      if (!raster) throw new Error(set.kind === 'vector' || items.some((i) => VECTOR.test(i.type) || /\.(mvt|pbf)(\?|$)/i.test(i.href)) ? t('map.tiles.err.vector') : t('map.tiles.err.template'));
+      const vector = raster ? null : items.find((i) => VECTOR.test(i.type)) || items.find((i) => !i.type && /\.(mvt|pbf)(\?|$)/i.test(i.href)) || (set.kind === 'vector' ? items.find((i) => !i.type) : null) || null;
+      const item = raster || vector;
+      if (!item) throw new Error(t('map.tiles.err.template'));
       let levels = null;
       if (set.wmts) {
         // A WMTS set carries its own levels from the capabilities; another grid cannot be drawn.
@@ -345,11 +378,13 @@
         const limited = limits.map((l) => levels.get(String(l.tileMatrix))).filter((z) => typeof z === 'number');
         if (limited.length) zs = limited;
       }
-      const template = raster.href
+      if (zoom) { const inside = zs.filter((z) => z >= zoom[0] && z <= zoom[1]); if (inside.length) zs = inside; }
+      const template = item.href
         .replace(/\{tileMatrixSetId\}/gi, encodeURIComponent(set.id))
         .replace(/\{tileMatrix\}/gi, pattern).replace(/\{tileRow\}/gi, '{y}').replace(/\{tileCol\}/gi, '{x}');
       if (!/\{z\}/.test(template) || !/\{x\}/.test(template) || !/\{y\}/.test(template) || /\{[^}]*\}/.test(template.replace(/\{[xyz]\}/g, ''))) throw new Error(t('map.tiles.err.template'));
-      return { template, format: raster.type || 'image/png', tileset: set.id, minNativeZoom: Math.min(...zs), maxNativeZoom: Math.max(...zs), attribution: attribution || service.attribution || '' };
+      const out = { template, format: item.type || (vector ? MVT : 'image/png'), tileset: set.id, minNativeZoom: Math.min(...zs), maxNativeZoom: Math.max(...zs), attribution: attribution || service.attribution || '' };
+      return vector ? Object.assign(out, { vector: true, layers: names }) : out;
     }
 
     return { REL, WEB_MERCATOR, landingOf, client, discover, tilesets, resolve, webMercatorLevels, matrixPattern, resolveHref, isWmts, wmtsCapabilities };

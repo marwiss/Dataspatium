@@ -3,8 +3,10 @@
 /**
  * The dialog that picks map tiles from an OGC API – Tiles service, for a map view's background or a layer: the person gives
  * the landing page, reads the service (after consent "basemaps"), picks a collection and a tile set, and gets the tile
- * definition that viz/leaflet draws (`def.tiles`, a layer of kind "tiles"). Sets the map cannot draw (vector tiles, grids
- * other than Web Mercator) are listed with the reason.
+ * definition that viz/leaflet draws (`def.tiles`, a layer of kind "tiles"). Pictures and vector tiles (Mapbox Vector Tiles, PLAN 0 d)
+ * in Web Mercator are drawn; sets in other grids are listed with the reason. An address on the server of a signed-in OpenCDE source
+ * (a CDE project's geodata, `extensions.geo`) is read with that source's sign-in, and the tiles keep the source's id (`via`), never
+ * its token.
  */
 (function () {
   'use strict';
@@ -19,14 +21,30 @@
     }
 
     /**
+     * The signed-in OpenCDE source on the address's server, whose sign-in the service is read with, or ''. Only the source's id is
+     * kept; api/families/opencde gives its token for an address on that server alone.
+     * @param {string} address @returns {Promise<string>}
+     */
+    async function viaOf(address) {
+      if (!/^https?:\/\//i.test(address)) return '';
+      return D.ensure(['families'], async () => {
+        const opencde = D.require('api/families/opencde');
+        const list = await D.require('api/connectors').list();
+        const cde = list.find((c) => opencde.isOpenCde(c) && opencde.sameServer(address, c.baseUrl) && opencde.signedIn(c));
+        return cde ? String(cde.id) : '';
+      });
+    }
+
+    /**
      * Open the dialog; resolves with the tile definition {url, collection, collectionTitle, serviceTitle, tileset, title, template,
-     * format, minNativeZoom, maxNativeZoom, attribution}, or null when cancelled or nothing drawable was chosen.
+     * format, minNativeZoom, maxNativeZoom, attribution}, for vector tiles also {vector: true, layers, via?}, or null when cancelled
+     * or nothing drawable was chosen.
      * @param {any} [current] the definition to start from
-     * @param {{fetch?: Function}} [options] tests may pass their own fetch
+     * @param {{fetch?: Function, via?: string}} [options] tests may pass their own fetch, and with it the source to sign in through
      */
     async function open(current, options = {}) {
       const cur = current || {};
-      const state = { service: null, source: null, sets: [], set: null, resolved: null, busy: null };
+      const state = { service: null, source: null, sets: [], set: null, resolved: null, busy: null, via: '' };
       /** @type {any} */ let reader = null;
       const field = (label, value, attrs) => { const el = /** @type {any} */ (h('dm-input', Object.assign({ label }, attrs || {}))); el.value = value || ''; return el; };
       const url = field(t('map.tiles.url'), cur.url, { placeholder: 'https://…/ogcapi', help: t('map.tiles.url.help'), 'data-tiles-url': '' });
@@ -72,14 +90,17 @@
         readBtn.setAttribute('loading', '');
         replace(sources); replace(sets); say('');
         state.service = null; state.source = null; state.set = null; state.resolved = null;
-        reader = ogcTiles.client({ fetch: options.fetch });
+        state.via = options.fetch ? (options.via || '') : await viaOf(url.value.trim()).catch(() => '');
+        reader = ogcTiles.client(Object.assign({ fetch: options.fetch }, state.via ? { via: state.via } : {}));
         try {
           const service = await ogcTiles.discover(url.value.trim(), reader);
           state.service = service;
           const list = service.sources;
           const label = (s) => (s.id ? s.title : t('map.tiles.whole', { name: s.title })) + (s.kind === 'vector' ? ' ' + t('map.tiles.vector') : '');
           const wanted = cur.collection || service.collection;
+          // Pictures first where a collection has both; vector tiles when that is what there is.
           let start = list.findIndex((s) => s.id === wanted && s.kind !== 'vector');
+          if (start < 0) start = list.findIndex((s) => s.id === wanted);
           if (start < 0) start = Math.max(0, list.findIndex((s) => s.kind !== 'vector'));
           const sel = basic.select(t('map.tiles.collection'), list.map((s, i) => ({ value: String(i), label: label(s) })), String(start), (v) => { state.busy = pickSource(list[Number(v)]); }, { 'data-tiles-collection': '' });
           replace(sources, sel);
@@ -106,6 +127,7 @@
         tileset: r.tileset, title: state.source.title, template: r.template, format: r.format, minNativeZoom: r.minNativeZoom, maxNativeZoom: r.maxNativeZoom,
         attribution: String(attribution.value || '').trim(),
       } : null;
+      if (out && r.vector) Object.assign(out, { vector: true, layers: r.layers || [] }, state.via ? { via: state.via } : {});
       if (!out || !leaflet.tilesSource(out)) {
         // Unchanged: the dialog was confirmed without reading the service again.
         if (cur.template && url.value.trim() === (cur.url || '') && !state.service) return Object.assign({}, cur, { attribution: String(attribution.value || '').trim() });

@@ -326,24 +326,31 @@
       if (!def || def.basemap === 'osm') return { url: OSM.url, attribution: D.t(OSM.attributionKey), maxZoom: OSM.maxZoom };
       if (def.basemap === 'custom' && def.custom && /^https?:\/\/[^/?#\s]+\S*(?:\{x\}\S*\{y\}|\{y\}\S*\{x\})/i.test(def.custom.url || '')) return { url: def.custom.url, attribution: escAttr(def.custom.attribution), maxZoom: 19 };
       if (def.basemap === 'wms') return wmsSource(def.wms);
-      if (def.basemap === 'tiles') return tilesSource(def.tiles);
+      if (def.basemap === 'tiles') return tilesSource(def.tiles, received(def));
       return null;
     }
     const escAttr = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     /**
      * Tile parameters of an OGC API – Tiles definition {template, attribution, minNativeZoom, maxNativeZoom}, or null when the
      * template is not an http(s) address with {z}, {x} and {y}. The attribution is the service's text, escaped: OpenLayers shows
-     * attributions as HTML.
+     * attributions as HTML. Vector tiles (`vector`, PLAN 0 d) carry their layers' names and, for a CDE project's geodata, the
+     * OpenCDE source they sign in through (`via`); a definition that came from outside (`received`) never signs in.
+     * @param {any} tl @param {boolean} [received]
      */
-    function tilesSource(tl) {
+    function tilesSource(tl, received) {
       const url = String((tl && tl.template) || '');
       if (!/^(https?|dataspatium-asset):\/\//i.test(url) || !/\{z\}/.test(url) || !/\{x\}/.test(url) || !/\{y\}/.test(url)) return null;
       const native = {};
       for (const k of ['minNativeZoom', 'maxNativeZoom']) if (Number.isInteger(tl[k])) native[k] = tl[k];
-      return { url, attribution: escAttr(tl.attribution), maxZoom: 19, native };
+      const out = { url, attribution: escAttr(tl.attribution), maxZoom: 19, native };
+      if (tl.vector === true) {
+        out.vector = { vector: true, vectorLayers: Array.isArray(tl.layers) ? tl.layers.map(String) : [] };
+        if (!received && typeof tl.via === 'string' && tl.via) out.vector.via = tl.via;
+      }
+      return out;
     }
     /** The tile source of an overlay layer (WMS or OGC API – Tiles), or null. */
-    const overlaySource = (layer) => (layer.kind === 'tiles' ? tilesSource(layer.tiles) : wmsSource(layer.wms));
+    const overlaySource = (layer, received) => (layer.kind === 'tiles' ? tilesSource(layer.tiles, received) : wmsSource(layer.wms));
     /** A WMS address without request parameters (capabilities links are often pasted whole); other parameters stay. */
     function wmsUrl(input) {
       const s = String(input || '').trim();
@@ -371,7 +378,7 @@
     const hostOf = (url) => { try { return new URL(String(url).replace(/\{[sxyzr-]+\}/g, '0')).host; } catch (_e) { return String(url); } };
     /** The map's factory of layers (viz/ol.layerFactory, or a test's): nothing is made without one. */
     const factoryOf = (options) => { if (typeof options.tileFactory !== 'function') throw new Error('viz/leaflet: no tileFactory'); return options.tileFactory; };
-    const tileOptions = (src, extra) => Object.assign({ attribution: src.attribution, maxZoom: src.maxZoom || 19 }, src.wms || {}, src.native || {}, extra || {});
+    const tileOptions = (src, extra) => Object.assign({ attribution: src.attribution, maxZoom: src.maxZoom || 19 }, src.wms || {}, src.native || {}, src.vector || {}, extra || {});
     /**
      * The tile layer after consent, or null when there is none or consent was refused (info.basemapDenied is set). On a map in a
      * grid of its own only a WMS can be the background, requested in that grid with WMS 1.1.1 (x before y, whatever the system's
@@ -432,7 +439,7 @@
       if (!def || options.noTiles || !tier.shows('map.basemap')) return out;
       for (const layer of def.layers || []) {
         if (!imagery(layer) || layer.visible === false) continue;
-        const src = overlaySource(layer);
+        const src = overlaySource(layer, received(def));
         if (!src) continue;
         if (grid && !src.wms) { info.basemapProjection = true; continue; }
         try { await consent.require('basemaps', { host: hostOf(src.url), url: src.url, perHost: received(def) }); } catch (err) {
@@ -769,8 +776,10 @@
       const hatches = data.some((fc) => fc.features.some((f) => f.properties.__style.hatch));
       // Background maps and imagery from services belong to the tier BIM och GIS (platform/tier), as on screen (tileLayer, overlayLayers).
       const services = tier.shows('map.basemap');
-      const src = services && def.basemap && def.basemap !== 'none' ? (orthophotos.isPreset(def.basemap) ? await publishedPreset(def.basemap) : tileSource(def)) : null;
-      const overlays = services ? (def.layers || []).filter((l) => imagery(l) && l.visible !== false).map((l) => ({ src: overlaySource(l), opacity: l.style && l.style.opacity !== undefined ? l.style.opacity : 0.8 })).filter((o) => o.src) : [];
+      // Vector tiles are drawn by the app's own map only: the page has neither their reader's styles nor a sign-in (PLAN 0 d).
+      const own = services && def.basemap && def.basemap !== 'none' ? (orthophotos.isPreset(def.basemap) ? await publishedPreset(def.basemap) : tileSource(def)) : null;
+      const src = own && !own.vector ? own : null;
+      const overlays = services ? (def.layers || []).filter((l) => imagery(l) && l.visible !== false).map((l) => ({ src: overlaySource(l), opacity: l.style && l.style.opacity !== undefined ? l.style.opacity : 0.8 })).filter((o) => o.src && !o.src.vector) : [];
       const tiles = (src ? [{ url: src.url, opts: tileOptions(src) }] : []).concat(overlays.map((o) => ({ url: o.src.url, opts: tileOptions(o.src, { opacity: o.opacity }) })));
       const view = def.view && def.view.center && def.view.zoom ? { center: def.view.center, zoom: def.view.zoom } : { fallback: DEFAULT_VIEW };
       const legend = def.legend === false ? '' : publishedLegend(prepared, id);

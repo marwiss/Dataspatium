@@ -73,7 +73,9 @@
       } });
     }
     // A picture refused by its host: said once per host and map, with a button for the login.
-    logins.onRefused((host) => {
+    // Tiles that sign in through an OpenCDE source are the source's: sign in there again (PLAN 0 d).
+    logins.onRefused((host, _status, via) => {
+      if (via) { overlays.toast.show(t('map.tiles.cde.refused', { host }), { kind: 'warn', timeout: 12000 }); return; }
       overlays.toast.show(t(logins.get(host) ? 'map.login.refused' : 'map.login.needed', { host }), { kind: 'warn', timeout: 12000, action: { label: t('map.login'), onClick: () => { open('https://' + host + '/'); } } });
     });
     return { open, button };

@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Tests for the OGC API – Tiles and WMTS client against simulated services (D.net.virtual): the landing page, /collections, the
- * tile set lists and /tileMatrixSets; templates in Web Mercator for Leaflet, the sets the map cannot draw (vector tiles,
- * another grid) with their reasons, consent "basemaps" once per reading, tiles as background and layer through the tile
- * factory (never the net), and the dialog in a map view.
+ * tile set lists and /tileMatrixSets; templates in Web Mercator, vector tiles (Mapbox Vector Tiles) as OpenLayers' vector tile
+ * layers (PLAN 0 d), the sets the map cannot draw (another grid) with their reasons, consent "basemaps" once per reading, tiles
+ * as background and layer through the tile factory (never the net), and the dialog in a map view.
  */
 (function () {
   'use strict';
@@ -124,12 +124,13 @@
       const own = await ogc.resolve(sets[2], service, reader);
       assert.equal(own.template, B + '/collections/orto/map/tiles/Egen3857/EPSG:3857:{z}/{y}/{x}.jpg');
       assert.deepEqual([own.minNativeZoom, own.maxNativeZoom, own.format, own.attribution], [2, 4, 'image/jpeg', '© Testverket & co']);
-      // The dataset's own tiles keep their query string; vector tiles are listed but cannot be drawn.
+      // The dataset's own tiles keep their query string; vector tiles are drawn as vector tiles (PLAN 0 d).
       const whole = await ogc.resolve((await ogc.tilesets(service.sources[0], reader))[0], service, reader);
       assert.equal(whole.template, B + '/map/tiles/WebMercatorQuad/{z}/{y}/{x}?f=png');
       assert.deepEqual([whole.minNativeZoom, whole.maxNativeZoom], [0, 24]);
       const vector = await ogc.tilesets(service.sources[2], reader);
-      await assert.throws(() => ogc.resolve(vector[0], service, reader), /Mapbox Vector Tiles/);
+      const vt = await ogc.resolve(vector[0], service, reader);
+      assert.deepEqual([vt.template, vt.format, vt.vector, vt.layers, vt.minNativeZoom, vt.maxNativeZoom], [B + '/collections/vagar/tiles/WebMercatorQuad/{z}/{y}/{x}', 'application/vnd.mapbox-vector-tile', true, [], 0, 24], 'a vector tile set');
       assert.deepEqual(asked, ['basemaps:tests'], 'asked once for the whole reading');
       // A service without tiles says so; a new reading asks again.
       await assert.throws(() => ogc.discover('dataspatium-asset://tests/geo/ogt-empty/api', ogc.client()), new RegExp(t('map.tiles.err.none')));
@@ -278,12 +279,12 @@
       const collection = /** @type {any} */ (dlg.querySelector('[data-tiles-collection]'));
       assert.equal(collection.value, '1', 'the collection the address named');
       assert.ok(collection.options[2].label.includes(t('map.tiles.vector')), 'vector tiles are marked');
-      // Another grid and vector tiles say why they cannot be drawn.
+      // Another grid says why it cannot be drawn; vector tiles are drawn (PLAN 0 d).
       choose(dlg.querySelector('[data-tiles-set]'), '1');
       await waitFor(() => noteOf(dlg).startsWith(t('map.tiles.err.tms', { tms: 'SWEREF99TM' }).slice(0, 20)), 5000, 'another grid');
       assert.ok(dlg.querySelector('[data-tiles-note]').classList.contains('dm-error'));
       choose(collection, '2');
-      await waitFor(() => noteOf(dlg) === t('map.tiles.err.vector'), 5000, 'vector tiles');
+      await waitFor(() => noteOf(dlg) === t('map.tiles.ready', { tms: 'WebMercatorQuad', min: 0, max: 24 }), 5000, 'vector tiles');
       choose(collection, '1');
       await waitFor(() => noteOf(dlg) === ready, 5000, 'back to the orthophoto');
       assert.equal(/** @type {any} */ (dlg.querySelector('[data-tiles-attribution]')).value, 'Ortofoto © Testverket', 'the service\'s attribution filled in');
@@ -292,13 +293,15 @@
       assert.deepEqual([def.url, def.collection, def.collectionTitle, def.serviceTitle, def.tileset, def.title, def.template, def.minNativeZoom, def.maxNativeZoom],
         [B, 'orto', 'Ortofoto', 'Testgeodata', 'WebMercatorQuad', 'Ortofoto', B + '/collections/orto/map/tiles/WebMercatorQuad/{z}/{y}/{x}.png', 5, 12]);
       assert.equal(dialog.summary(def), 'Testgeodata · Ortofoto · WebMercatorQuad');
-      // Confirmed on vector tiles: nothing is chosen.
+      // Confirmed on vector tiles: a vector tile definition, without a source to sign in through.
       const again = dialog.open(null);
       const dlg2 = await readInDialog(B);
       choose(dlg2.querySelector('[data-tiles-collection]'), '2');
-      await waitFor(() => noteOf(dlg2) === t('map.tiles.err.vector'), 5000, 'vector tiles');
+      await waitFor(() => noteOf(dlg2) === t('map.tiles.ready', { tms: 'WebMercatorQuad', min: 0, max: 24 }), 5000, 'vector tiles');
       okButton(dlg2).click();
-      assert.equal(await again, null);
+      const vdef = await again;
+      assert.deepEqual([vdef.collection, vdef.vector, vdef.layers, vdef.via, vdef.template], ['vagar', true, [], undefined, B + '/collections/vagar/tiles/WebMercatorQuad/{z}/{y}/{x}']);
+      assert.equal(leaflet.tilesSource(vdef).vector.vector, true, 'drawn as vector tiles');
     });
     return 'ok';
   }, 30000);
@@ -335,6 +338,70 @@
         made.destroy();
       });
     } finally { made.destroy(); mount.remove(); }
+    return 'ok';
+  }, 30000);
+
+  test('tiles: vector tiles reach the map as OpenLayers vector tile layers: fetched tile by tile, an empty tile has no features, a thinned tile marks the layer, a refusal is told once, a received map never signs in, and published HTML leaves them out (PLAN 0 d)', async (assert) => {
+    const logins = D.require('api/map-logins');
+    const olv = D.require('viz/ol');
+    const VT = 'dataspatium-asset://tests/geo/vt';
+    const def = { url: VT, collection: 'vagar', tileset: 'WebMercatorQuad', title: 'Vägar', template: VT + '/{z}/{y}/{x}', minNativeZoom: 0, maxNativeZoom: 14, attribution: '', vector: true, layers: ['vagar'], via: 'cde-1' };
+    assert.deepEqual(leaflet.tilesSource(def).vector, { vector: true, vectorLayers: ['vagar'], via: 'cde-1' }, 'the map\'s own definition signs in through its source');
+    assert.deepEqual(leaflet.tilesSource(def, true).vector, { vector: true, vectorLayers: ['vagar'] }, 'one that came from outside never does');
+    assert.equal(leaflet.tilesSource(Object.assign({}, def, { vector: 'yes' })).vector, undefined, 'only true makes vector tiles');
+    const el = document.createElement('div');
+    el.style.cssText = 'position:absolute; left:-10000px; top:0; width:600px; height:400px;';
+    document.body.appendChild(el);
+    try {
+      await withConsent(true, async () => {
+        const layer = leaflet.tilesLayer(def);
+        const chart = { kind: 'map', name: 'Vektor', map: { layers: [layer], basemap: 'none', custom: { url: '', attribution: '' }, legend: true, height: 300 } };
+        const made = [];
+        const factory = (url, opts) => { made.push({ url, opts }); return {}; };
+        const hd = await olMap.create(el, chart, { tileFactory: factory });
+        assert.deepEqual(made.map((m) => [m.url, m.opts.vector, m.opts.via, m.opts.vectorLayers, m.opts.maxNativeZoom]), [[def.template, true, 'cde-1', ['vagar'], 14]], 'the factory is told the vector tiles');
+        hd.finalize();
+        made.length = 0;
+        const received = await olMap.create(el, Object.assign({}, chart, { map: Object.assign({}, chart.map, { received: true }) }), { tileFactory: factory });
+        assert.ok(made.length === 1 && made[0].opts.vector === true && made[0].opts.via === undefined, 'a received map does not sign in');
+        received.finalize();
+        const html = await leaflet.htmlFor('v1', chart);
+        assert.equal(D.require('tests/ol-helpers').publishedSpec(html, 'v1').tiles.length, 0, 'no vector tiles in published HTML');
+      });
+      // The real layer: OpenLayers' vector tile layer, its tiles fetched by the app.
+      const ol = await olv.ensure();
+      const proj = olv.projection(3857);
+      const vt = olv.layerFactory(proj, false)(def.template, { vector: true, vectorLayers: ['vagar'], maxNativeZoom: 14, opacity: 0.8 });
+      assert.ok(vt instanceof ol.layer.VectorTile && vt.get('dmVector') && vt.getOpacity() === 0.8, 'a vector tile layer');
+      const asked = [];
+      // One point in the middle of the tile, in the layer "vagar", as protobuf (Mapbox Vector Tile 2.1).
+      const point = new Uint8Array([0x1a, 0x19, 0x78, 0x02, 0x0a, 0x05, 0x76, 0x61, 0x67, 0x61, 0x72, 0x12, 0x0b, 0x08, 0x01, 0x18, 0x01, 0x22, 0x05, 0x09, 0x80, 0x20, 0x80, 0x20, 0x28, 0x80, 0x20]);
+      D.net.virtual('tests/geo/vt/', (url) => {
+        asked.push(url);
+        if (/\/1\/0\/0$/.test(url)) return Promise.resolve({ kind: 'text', data: '', headers: { 'OGC-Tile-Thinned': 'true' } });
+        if (/\/1\/0\/1$/.test(url)) return Promise.resolve({ kind: 'binary', data: point.buffer });
+        return Promise.resolve({ kind: 'text', data: 'no', status: 401 });
+      });
+      const stand = () => ({ features: null, state: null, setLoader(fn) { this.load = fn; }, setFeatures(f) { this.features = f; }, setState(s) { this.state = s; } });
+      const load = vt.getSource().getTileLoadFunction();
+      const good = stand();
+      load(good, VT + '/1/0/0'); good.load([0, 0, 1, 1], 1, proj);
+      await waitFor(() => good.features, 5000, 'the empty tile');
+      assert.deepEqual([good.features, good.state, vt.get('dmThinned')], [[], null, true], 'an empty tile, and the thinned one marks the layer');
+      const full = stand();
+      load(full, VT + '/1/0/1'); full.load([0, 0, 4096, 4096], 1, proj);
+      await waitFor(() => full.features, 5000, 'the tile with a point');
+      assert.deepEqual(full.features.map((f) => [f.getGeometry().getType(), f.get('layer'), f.getId()]), [['Point', 'vagar', 1]], 'the point read by OpenLayers\' own reader');
+      const told = [];
+      const stop = logins.onRefused((host, status, via) => told.push([host, status, via || '']));
+      try {
+        const bad = [stand(), stand()];
+        bad.forEach((tile, i) => { load(tile, VT + '/2/0/' + i); tile.load([0, 0, 1, 1], 1, proj); });
+        await waitFor(() => bad.every((tile) => tile.state === 3), 5000, 'the refused tiles');
+        assert.deepEqual(told, [['tests', 401, '']], 'a refusal is told once for the layer');
+      } finally { stop(); }
+      assert.deepEqual(asked, [VT + '/1/0/0', VT + '/1/0/1', VT + '/2/0/0', VT + '/2/0/1']);
+    } finally { el.remove(); }
     return 'ok';
   }, 30000);
 })();
