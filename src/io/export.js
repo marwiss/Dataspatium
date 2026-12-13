@@ -56,6 +56,9 @@
       { id: 'model-pdf', key: 'export.format.model-pdf', ext: 'pdf', kind: 'model', modelFormat: 'dxf' },
       { id: 'model-quantities-xlsx', key: 'export.format.model-quantities-xlsx', ext: 'xlsx', kind: 'model', modelFormat: 'ifc' },
       { id: 'model-glb', key: 'export.format.model-glb', ext: 'glb', kind: 'model', modelFormat: 'ifc' },
+      // Written by IfcOpenShell's own serializers, which starts Python (IB-03): glTF with a node per element, and OBJ with its .mtl.
+      { id: 'model-glb-elements', key: 'export.format.model-glb-elements', ext: 'glb', kind: 'model', modelFormat: 'ifc', ifcFile: true },
+      { id: 'model-obj', key: 'export.format.model-obj', ext: 'zip', kind: 'model', modelFormat: 'ifc', ifcFile: true },
       // The model's own drawings: a floor plan per storey and two sections, A3 sheets in one PDF (viz/model-sheets, PLAN 28.6).
       { id: 'model-drawings', key: 'export.format.model-drawings', ext: 'pdf', kind: 'model', modelFormat: 'ifc' },
       // The model's control plan written into a copy of its IFC file as IfcWorkPlan, IfcTask and IfcApproval (io/exporters/control-plan-ifc, T5).
@@ -91,7 +94,9 @@
         .map((f) => (f.id === 'model-original' && meta.model && meta.model.geometry === 'mesh' ? Object.assign({}, f, { ext: (/\.([^.]+)$/.exec(String(meta.model.file || '')) || ['', 'bin'])[1].toLowerCase() }) : f))
         .map((f) => rasterFormat(f, meta))
         // A format that cannot work stays visible and says what it needs.
-        .map((f) => (f.places && facts.geometry === false ? Object.assign({}, f, { unavailable: 'export.needs.geometry' }) : f));
+        .map((f) => (f.places && facts.geometry === false ? Object.assign({}, f, { unavailable: 'export.needs.geometry' }) : f))
+        // IfcOpenShell needs the IFC file: a large model from the server and a mesh model have none.
+        .map((f) => (f.ifcFile && meta.model && (meta.model.geometry === 'server' || meta.model.geometry === 'mesh') ? Object.assign({}, f, { unavailable: 'export.needs.ifcfile' }) : f));
     }
     /**
      * A raster: the originals of the files its table still lists, one as it is under its own name (or the name asked for, as a .tif),

@@ -434,6 +434,28 @@
       binView.setUint32(0, offset, true); binView.setUint32(4, 0x004e4942, true);
       return new Blob([header, head, binHeader, ...chunks], { type: 'model/gltf-binary' });
     }
+    /**
+     * The model written by IfcOpenShell's own serializers (IB-03), which starts Python: binary glTF with a node per element, or OBJ
+     * with its materials in a ZIP, each element named by its GlobalId. Python's bridge is the group 'engines' (src/boot.js).
+     * @param {string} id @param {'glb'|'obj'} kind @returns {Promise<Blob>}
+     */
+    async function viaIfcOpenShell(id, kind) {
+      const model = await D.ensure(['model'], () => D.require('data/model'));
+      const file = await model.original(id);
+      if (!file) throw new Error(D.t('model.err.nofile'));
+      const made = await D.ensure(['engines'], () => D.require('data/python-bridge').bridge.runIfcExport(file.bytes, kind));
+      if (!made.info || !made.info.elements) throw new Error(D.t('export.ifcopenshell.empty'));
+      if (kind === 'glb') return new Blob([made.files[0].bytes], { type: 'model/gltf-binary' });
+      const meta = await datasets.get(id);
+      const base = D.require('platform/files').safeName(meta ? meta.name : 'model', '');
+      const entries = {};
+      for (const f of made.files) {
+        // The OBJ names its material file; both get the dataset's name.
+        const name = base + f.name.slice(f.name.lastIndexOf('.'));
+        entries[name] = f.name.endsWith('.obj') ? new TextEncoder().encode(new TextDecoder().decode(f.bytes).replace(/^mtllib .*$/m, 'mtllib ' + base + '.mtl')) : f.bytes;
+      }
+      return D.require('platform/storage/zip').createZip(entries, { level: 6 });
+    }
     /** A drawing as PDF, in vectors. @param {string} id @returns {Promise<Blob>} */
     async function toDrawingPdf(id) {
       const meta = await datasets.get(id);
@@ -453,7 +475,7 @@
     const toDetailedPlan = (id) => D.require('io/exporters/detaljplan').toBlob(id);
     /** A Swedish comprehensive plan as the national specification Översiktsplan 2.0 in GeoJSON (io/exporters/detaljplan). */
     const toComprehensivePlan = (id) => D.require('io/exporters/detaljplan').toOpBlob(id);
-    const MAKERS = { datapackage: toPackage, dcat: toDescription, quality: toQuality, kml: toKml, gpx: toGpx, gpkg: toGeoPackage, 'images-sheet': toContactSheet, 'plan-provisions': toProvisions, 'plan-sheet': (id, o) => toPlanSheet(id, 'pdf', o), 'plan-sheet-svg': (id, o) => toPlanSheet(id, 'svg', o), 'plan-delivery': toPlanDelivery, 'plan-detaljplan': toDetailedPlan, 'plan-oversiktsplan': toComprehensivePlan, 'model-quantities-xlsx': toQuantities, 'model-glb': toGlb, 'model-pdf': toDrawingPdf, 'model-drawings': toDrawings, 'model-control-plan': (id) => D.require('io/exporters/control-plan-ifc').toIfc(id) };
+    const MAKERS = { datapackage: toPackage, dcat: toDescription, quality: toQuality, kml: toKml, gpx: toGpx, gpkg: toGeoPackage, 'images-sheet': toContactSheet, 'plan-provisions': toProvisions, 'plan-sheet': (id, o) => toPlanSheet(id, 'pdf', o), 'plan-sheet-svg': (id, o) => toPlanSheet(id, 'svg', o), 'plan-delivery': toPlanDelivery, 'plan-detaljplan': toDetailedPlan, 'plan-oversiktsplan': toComprehensivePlan, 'model-quantities-xlsx': toQuantities, 'model-glb': toGlb, 'model-glb-elements': (id) => viaIfcOpenShell(id, 'glb'), 'model-obj': (id) => viaIfcOpenShell(id, 'obj'),'model-pdf': toDrawingPdf, 'model-drawings': toDrawings, 'model-control-plan': (id) => D.require('io/exporters/control-plan-ifc').toIfc(id) };
     /** @param {string} format @returns {boolean} */
     const handles = (format) => Object.prototype.hasOwnProperty.call(MAKERS, format);
     /** @param {string} id @param {string} format @param {any} [options] what the format takes (the plan sheet's paper and scale) @returns {Promise<Blob>} */

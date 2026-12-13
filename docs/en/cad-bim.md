@@ -131,6 +131,15 @@ Elements that IfcOpenShell could not make are counted under the choice. The choi
 The summary of an IFC4X3 model shows the road, bridge, railway or marine facility when the model has no building, and lists its
 elements, for example IfcCourse and IfcKerb.
 
+**glTF and OBJ through IfcOpenShell.** In Export an IFC model from a file can also become *The 3D model as glTF with its elements
+(IfcOpenShell)* or *The 3D model as OBJ (IfcOpenShell, ZIP)*. Both start Python and make the geometry with IfcOpenShell, so that
+elements along an alignment come along too. Every element becomes a node of its own in glTF or a group in OBJ named by its GlobalId,
+in glTF with the IFC class and the name as extras, and with a part per material and colour; OBJ's materials are in a .mtl file beside
+it in the ZIP. Y is up, as the formats expect. When the model lies more than 10 km from the origin, as in SWEREF 99, it is moved by
+whole kilometres so that the millimetres are kept, and the move is written in the file: in glTF under `asset.extras.dataspatium.offset`,
+in OBJ on the first line. The usual glTF export, a part per colour as in the 3D view, remains and needs no Python. A large model from
+the server and a 3D mesh without IFC have no IFC file, and then the choice says what it needs.
+
 **Walk and fly.** The list *Movement* in the model's head switches between *Turn* (as above), *Walk* and *Fly*. When you walk the
 camera stands at eye height, 1.6 m over the floor below it, and follows the floor when its height changes: W, A, S and D or the
 arrows walk and turn, Shift runs, and a drag with the mouse looks around. From outside you start on the lowest floor in the middle

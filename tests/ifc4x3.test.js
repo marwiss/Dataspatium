@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Tests for IFC4X3 models of roads and other facilities (IB-02): the STEP reader's summary names the facility and lists only
- * elements, the type names are readable, and IfcOpenShell's triangles are drawn where web-ifc's fail.
+ * elements, the type names are readable, IfcOpenShell's triangles are drawn where web-ifc's fail, and IfcOpenShell writes glTF and
+ * OBJ (IB-03).
  */
 (function () {
   'use strict';
@@ -84,6 +85,66 @@
     const course = m.stats.find((r) => r[0] === 136);
     assert.ok(course && Math.abs(course[2] - 300.5) < 1, 'the course\'s volume: ' + (course && course[2]));
     return `kerb ${kerb[2].toFixed(2)} m³, course ${course[2].toFixed(1)} m³`;
+  }, 900000);
+
+  test('ifc4x3: glTF and OBJ through IfcOpenShell are offered for an IFC file, and say what they need without one', async () => {
+    const exporter = D.require('io/export');
+    const of = (model) => exporter.formatsFor({ kind: 'model', model }).filter((f) => f.ifcFile);
+    assert.deepEqual(of({ format: 'ifc', schema: 'IFC4X3_ADD2' }).map((f) => [f.id, f.ext, f.unavailable || '']), [['model-glb-elements', 'glb', ''], ['model-obj', 'zip', '']]);
+    for (const geometry of ['server', 'mesh']) {
+      assert.deepEqual(of({ format: 'ifc', geometry }).map((f) => f.unavailable), ['export.needs.ifcfile', 'export.needs.ifcfile'], geometry);
+    }
+    assert.deepEqual(of({ format: 'dxf' }), [], 'not for a DXF drawing');
+    const kinds = await D.ensure(['export'], () => D.require('io/export-kinds'));
+    assert.ok(kinds.handles('model-obj') && kinds.handles('model-glb-elements'));
+  });
+
+  test('ifc4x3: IfcOpenShell writes glTF and OBJ with an element per GlobalId, moved near the origin when far (with Python)', async () => {
+    const catalog = D.require('engines/python/catalog');
+    const wantReal = new URLSearchParams(location.search).get('python') === '1';
+    if (!wantReal && !(await catalog.cachedRuntime())) return 'skipped: Python components not cached (open the page with ?python=1 to fetch them)';
+    const { bridge } = D.require('data/python-bridge');
+    const glb = await bridge.runIfcExport(new TextEncoder().encode(ROAD), 'glb');
+    assert.equal(glb.info.elements, 3, JSON.stringify(glb.info));
+    assert.deepEqual(glb.info.offset, [0, 0, 0]);
+    const bytes = glb.files[0].bytes;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    assert.equal(view.getUint32(0, true), 0x46546c67, 'glTF magic');
+    assert.equal(view.getUint32(8, true), bytes.byteLength, 'the length in the header');
+    const json = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + view.getUint32(12, true))));
+    assert.deepEqual(json.nodes.map((n) => n.name).sort(), ['0llG8LxLH6t8OLvzeScQpy', '1K4QkVqCTE68gNLXRtHgwY', '381v3t2oj6Ah4BbtuoPAoA']);
+    // The same road at SWEREF 99 coordinates: the course, the kerb and the wall placed 6 400 km north and 300 km east.
+    const far = ROAD.replace('#140=IFCCARTESIANPOINT((0.,0.,0.));', '#140=IFCCARTESIANPOINT((6400000.,300000.,0.));')
+      .replace('#156=IFCCARTESIANPOINT((0.,0.,0.));', '#156=IFCCARTESIANPOINT((6400000.,300000.,0.));')
+      .replace('#172=IFCCARTESIANPOINT((0.,8.,9.));', '#172=IFCCARTESIANPOINT((6400000.,300008.,9.));');
+    const obj = await bridge.runIfcExport(new TextEncoder().encode(far), 'obj');
+    assert.deepEqual(obj.files.map((f) => f.name), ['model.obj', 'model.mtl']);
+    assert.deepEqual(obj.info.offset, [6400000, 300000, 0]);
+    const text = new TextDecoder().decode(obj.files[0].bytes);
+    assert.ok(/^# Dataspatium: 6400000\.000 300000\.000 0\.000 m subtracted/.test(text), text.slice(0, 160));
+    assert.deepEqual((text.match(/^g .*$/gm) || []).sort(), ['g 0llG8LxLH6t8OLvzeScQpy', 'g 1K4QkVqCTE68gNLXRtHgwY', 'g 381v3t2oj6Ah4BbtuoPAoA']);
+    const xs = (text.match(/^v .*$/gm) || []).map((l) => l.split(' ').slice(1).map(Number));
+    assert.ok(xs.length && xs.every((v) => Math.abs(v[0]) < 200 && Math.abs(v[2]) < 200), 'near the origin');
+    const wall = xs.filter((v) => v[1] > 8.99);  // Y up: the wall stands from 9 to 11 m
+    assert.ok(wall.length && Math.abs(Math.max(...wall.map((v) => v[1])) - 11) < 1e-3, 'the wall\'s top at 11 m');
+    // The app reads both back as mesh models, an element per GlobalId.
+    const reader = await D.ensure(['import'], () => D.require('io/importers/mesh'));
+    const back = await reader.readGltf(bytes);
+    assert.equal(back.parts.length, 3, 'glTF read back');
+    const backObj = await reader.readObj(text);
+    assert.equal(backObj.parts.length, 3, 'OBJ read back');
+    // Through Exportera: the road as a dataset gives a ZIP with the OBJ and its materials under the dataset's name.
+    const meta = await D.require('io/import').run(new File([far], 'vagen.ifc'), { format: 'model' }, null, 'Vägen långt bort');
+    try {
+      const out = await D.require('io/export').exportDataset(meta.id, 'model-obj');
+      assert.equal(out.filename, 'Vägen långt bort.zip');
+      const entries = await D.require('platform/storage/zip').readZip(out.blob);
+      assert.deepEqual(Object.keys(entries).sort(), ['Vägen långt bort.mtl', 'Vägen långt bort.obj']);
+      assert.ok(new TextDecoder().decode(entries['Vägen långt bort.obj']).includes('\nmtllib Vägen långt bort.mtl\n'), 'the OBJ names its material file');
+    } finally {
+      await D.require('data/datasets').remove(meta.id).catch(() => {});
+    }
+    return `${obj.info.elements} elements, ${xs.length} vertices`;
   }, 900000);
 
   test('ifc4x3: the summary names the road and lists only its elements', async () => {

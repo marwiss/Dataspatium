@@ -3560,6 +3560,10 @@ def _ifc_class_report_file(in_file, out_file):
     return text
 
 
+# What the 3D view and the exports leave out: holes, rooms, alignments and other elements without a body of their own.
+_IFC_GEOMETRY_SKIP = ("IfcOpeningElement", "IfcSpace", "IfcAlignment", "IfcAlignmentSegment", "IfcReferent", "IfcGrid", "IfcAnnotation", "IfcVirtualElement")
+
+
 def _ifc_meshes(in_file, out_file):
     """The model's triangles made by IfcOpenShell (IB-02: for the 3D view when web-ifc draws an element wrongly, IFC4X3's swept
     solids along an alignment for one). in_file is an IFC file. out_file gets: a little-endian uint32 with the header's length, the
@@ -3573,7 +3577,7 @@ def _ifc_meshes(in_file, out_file):
     model = ifcopenshell.open(in_file)
     settings = ifcopenshell.geom.settings()
     settings.set("use-world-coords", True)
-    skip = ("IfcOpeningElement", "IfcSpace", "IfcAlignment", "IfcAlignmentSegment", "IfcReferent", "IfcGrid", "IfcAnnotation", "IfcVirtualElement")
+    skip = _IFC_GEOMETRY_SKIP
     elements, failed, verts, index = [], [], [], []
     for e in model.by_type("IfcProduct"):
         if getattr(e, "Representation", None) is None or any(e.is_a(c) for c in skip):
@@ -3615,6 +3619,132 @@ def _ifc_meshes(in_file, out_file):
     nv = sum(x[1] for x in elements)
     nt = sum(len(x) for x in index) // 3
     return json.dumps({"elements": len(elements), "failed": failed, "vertices": nv, "triangles": nt})
+
+
+def _ifc_export(in_file, out_file, kind):
+    """The model's geometry made by IfcOpenShell and written as files (IB-03): kind 'glb' gives binary glTF, 'obj' gives OBJ with
+    its materials in a .mtl file beside out_file. Every element is a node (glTF) or a group (OBJ) named by its GlobalId, with a
+    part per material, and Y is up as both formats expect (x, y, z = IFC x, z, -y). The browser's IfcOpenShell has no glTF
+    serializer, so both are written here. When the model lies more than 10 km from the origin, as at map coordinates, it is moved by
+    whole kilometres first, because both formats keep single precision (about half a metre at SWEREF 99); the move is written in the
+    file (asset.extras.dataspatium.offset in glTF, the first comment in OBJ) and returned. Returns JSON {elements, failed, offset}."""
+    import struct
+    import numpy as np
+    import ifcopenshell
+    import ifcopenshell.geom
+    if kind not in ("glb", "obj"):
+        raise ValueError("kind is glb or obj")
+    model = ifcopenshell.open(in_file)
+    settings = ifcopenshell.geom.settings()
+    settings.set("use-world-coords", True)
+    shapes, failed = [], []
+    for e in model.by_type("IfcProduct"):
+        if getattr(e, "Representation", None) is None or any(e.is_a(c) for c in _IFC_GEOMETRY_SKIP):
+            continue
+        try:
+            g = ifcopenshell.geom.create_shape(settings, e).geometry
+        except Exception:
+            failed.append(e.id())
+            continue
+        faces = np.asarray(g.faces, dtype=np.int64).reshape(-1, 3)
+        verts = np.asarray(g.verts, dtype=np.float64).reshape(-1, 3)
+        if not len(faces) or not len(verts):
+            continue
+        ids = np.asarray(g.material_ids, dtype=np.int64) if len(g.material_ids) == len(faces) else np.full(len(faces), -1)
+        parts = []
+        for k in np.unique(ids):
+            colour, alpha, name = (0.75, 0.75, 0.75), 1.0, "Standard"
+            if 0 <= k < len(g.materials):
+                m = g.materials[int(k)]
+                try:
+                    colour = tuple(float(c) for c in m.diffuse.components)
+                except Exception:
+                    pass
+                t = getattr(m, "transparency", None)
+                alpha = 1.0 if t is None or t != t else max(0.0, min(1.0, 1.0 - float(t)))
+                name = str(getattr(m, "name", "") or name)
+            parts.append(((round(colour[0], 4), round(colour[1], 4), round(colour[2], 4), round(alpha, 4), name), faces[ids == k]))
+        shapes.append((e, verts, parts))
+    offset = [0.0, 0.0, 0.0]
+    if shapes:
+        lo = np.min([v.min(axis=0) for _, v, _ in shapes], axis=0)
+        hi = np.max([v.max(axis=0) for _, v, _ in shapes], axis=0)
+        centre = (lo + hi) / 2
+        if float(np.abs(centre).max()) > 10000:
+            offset = [float(round(x / 1000.0) * 1000.0) for x in centre]
+    shift = np.asarray(offset)
+    materials, material_of = [], {}
+
+    def material(key):
+        if key not in material_of:
+            material_of[key] = len(materials)
+            materials.append(key)
+        return material_of[key]
+
+    def yup(v):
+        w = v - shift
+        return np.stack([w[:, 0], w[:, 2], -w[:, 1]], axis=1)
+
+    os.makedirs(os.path.dirname(out_file) or ".", exist_ok=True)
+    if kind == "obj":
+        mtl = os.path.splitext(out_file)[0] + ".mtl"
+        lines = ["# Dataspatium: %s m subtracted from IFC x, y, z before writing; add them back for map coordinates. "
+                 "Y is up: OBJ x, y, z = IFC x, z, -y." % " ".join("%.3f" % x for x in offset),
+                 "# Geometry by IfcOpenShell %s" % getattr(ifcopenshell, "version", ""),
+                 "mtllib " + os.path.basename(mtl)]
+        base = 1
+        for e, verts, parts in shapes:
+            lines.append("g " + str(e.GlobalId))
+            lines.extend("v %.4f %.4f %.4f" % tuple(p) for p in yup(verts))
+            for key, tri in parts:
+                lines.append("usemtl m%d" % material(key))
+                lines.extend("f %d %d %d" % tuple(t) for t in (tri + base))
+            base += len(verts)
+        with open(out_file, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write("\n".join(lines) + "\n")
+        with open(mtl, "w", encoding="utf-8", newline="\n") as fh:
+            for i, (r, g_, b, a, name) in enumerate(materials):
+                fh.write("newmtl m%d\n# %s\nKd %.4f %.4f %.4f\nd %.4f\n\n" % (i, name.replace("\n", " "), r, g_, b, a))
+    else:
+        blob, views, accessors, meshes, nodes = bytearray(), [], [], [], []
+
+        def view(data, target):
+            while len(blob) % 4:
+                blob.append(0)
+            views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(data), "target": target})
+            blob.extend(data)
+            return len(views) - 1
+
+        for e, verts, parts in shapes:
+            pos = yup(verts).astype("<f4")
+            accessors.append({"bufferView": view(pos.tobytes(), 34962), "componentType": 5126, "count": int(len(pos)), "type": "VEC3",
+                              "min": [float(x) for x in pos.min(axis=0)], "max": [float(x) for x in pos.max(axis=0)]})
+            position = len(accessors) - 1
+            primitives = []
+            for key, tri in parts:
+                idx = tri.astype("<u4").ravel()
+                accessors.append({"bufferView": view(idx.tobytes(), 34963), "componentType": 5125, "count": int(len(idx)), "type": "SCALAR"})
+                primitives.append({"attributes": {"POSITION": position}, "indices": len(accessors) - 1, "material": material(key), "mode": 4})
+            meshes.append({"name": str(e.GlobalId), "primitives": primitives})
+            nodes.append({"name": str(e.GlobalId), "mesh": len(meshes) - 1,
+                          "extras": {"ifc_class": e.is_a(), "name": str(getattr(e, "Name", "") or ""), "step_id": e.id()}})
+        head = {"asset": {"version": "2.0", "generator": "Dataspatium with IfcOpenShell %s" % getattr(ifcopenshell, "version", "")},
+                "scene": 0, "scenes": [{"nodes": list(range(len(nodes)))}], "nodes": nodes, "meshes": meshes,
+                "materials": [{"name": name, "doubleSided": True, "alphaMode": "BLEND" if a < 1 else "OPAQUE",
+                               "pbrMetallicRoughness": {"baseColorFactor": [r, g_, b, a], "metallicFactor": 0.0, "roughnessFactor": 0.9}}
+                              for r, g_, b, a, name in materials],
+                "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(blob)}]}
+        if any(offset):
+            head["asset"]["extras"] = {"dataspatium": {"offset": offset, "unit": "m", "axes": "IFC x, y, z"}}
+        while len(blob) % 4:
+            blob.append(0)
+        body = json.dumps(head, separators=(",", ":")).encode("utf-8")
+        body += b" " * ((4 - len(body) % 4) % 4)
+        with open(out_file, "wb") as fh:
+            fh.write(struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(body) + 8 + len(blob)))
+            fh.write(struct.pack("<I4s", len(body), b"JSON") + body)
+            fh.write(struct.pack("<I4s", len(blob), b"BIN\0") + bytes(blob))
+    return json.dumps({"elements": len(shapes), "failed": failed, "offset": offset})
 
 
 # ---- basic requirements (recommendation 5 of the Praxi study, 2026-11-12) ---------------------------------------------------

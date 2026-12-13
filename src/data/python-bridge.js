@@ -692,6 +692,34 @@
         });
       }
 
+      /**
+       * The model written by IfcOpenShell's own serializers (IB-03; the wheel's `_ifc_export`): binary glTF, or OBJ with its .mtl,
+       * each element named by its GlobalId and moved by whole kilometres when it lies far from the origin.
+       * @param {ArrayBuffer|Uint8Array} bytes the IFC file
+       * @param {'glb'|'obj'} kind
+       * @returns {Promise<{files: {name: string, bytes: Uint8Array}[], info: {elements: number, failed: number[], offset: number[]}}>}
+       */
+      async runIfcExport(bytes, kind) {
+        if (kind !== 'glb' && kind !== 'obj') throw new Error('kind is glb or obj');
+        const out = '/data/step/export/model.' + kind;
+        return this.ifcJob(async () => {
+          await this.engine.writeFile('/data/step/export-in.ifc', new Uint8Array(bytes).slice());
+          await this.engine.mkdir('/data/step/export');
+          try {
+            await this.ensurePackages(['ifcopenshell']);
+            this.streams = [];
+            const info = (await this.engine.evalJson('_dataspatium._ifc_export("/data/step/export-in.ifc", ' + JSON.stringify(out) + ', ' + JSON.stringify(kind) + ')')) || {};
+            const files = [];
+            for (const name of ['model.' + kind].concat(kind === 'obj' ? ['model.mtl'] : [])) {
+              files.push({ name, bytes: await this.engine.readFile('/data/step/export/' + name) });
+            }
+            return { files, info };
+          } finally {
+            for (const p of ['/data/step/export-in.ifc', out, out.replace(/\.obj$/, '.mtl')]) { try { await this.engine.unlink(p); } catch (_err) { /* ignore */ } }
+          }
+        });
+      }
+
       /** One model job at a time; `options.ask` as for run(). @param {() => Promise<any>} fn @param {{ask?: boolean}} [options] */
       async ifcJob(fn, options = {}) {
         await this.start(options);

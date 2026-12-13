@@ -128,6 +128,15 @@ inte kunde göra räknas under valet. Valet gäller datamängden tills appen st�
 Sammanfattningen av en IFC4X3-modell visar vägen, bron, järnvägen eller hamnen när modellen saknar byggnad, och listar dess
 byggdelar, till exempel IfcCourse och IfcKerb.
 
+**glTF och OBJ genom IfcOpenShell.** I Exportera kan en IFC-modell ur en fil också bli *3D-modellen som glTF med byggdelarna
+(IfcOpenShell)* eller *3D-modellen som OBJ (IfcOpenShell, ZIP)*. Båda startar Python och gör geometrin med IfcOpenShell, så att också
+byggdelar längs en linjeföring kommer med. Varje byggdel blir en egen nod i glTF eller grupp i OBJ med GlobalId som namn, i glTF med
+IFC-klassen och namnet som extras, och med en del per material och färg; OBJ:s material ligger i en .mtl-fil bredvid i ZIP:en. Y är
+uppåt, som formaten förväntar sig. Ligger modellen mer än 10 km från origo, som i SWEREF 99, flyttas den med hela kilometer så att
+millimetrarna behålls, och flytten står i filen: i glTF under `asset.extras.dataspatium.offset`, i OBJ på första raden. Den vanliga
+glTF-exporten, en del per färg som i 3D-vyn, finns kvar och kräver inte Python. En stor modell från servern och ett 3D-nät utan IFC
+har ingen IFC-fil, och då säger valet vad det kräver.
+
 **Gå och flyg.** Listan *Rörelse* i modellens huvud växlar mellan *Vrid* (som ovan), *Gå* och *Flyg*. När du går står kameran i
 ögonhöjd, 1,6 m över golvet under den, och följer golvet när det ändrar höjd: W, A, S och D eller pilarna går och vänder, Skift
 springer, och ett drag med musen ser dig om. Utifrån börjar du på det lägsta golvet mitt i det som visas, inifrån där kameran står;
