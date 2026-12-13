@@ -189,6 +189,15 @@ godkänt eller det gått fem minuter.
 är vägen för andra program.
 `python tools/check_bridge.py` prövar kön, kommandoraden och MCP utan webbläsare.
 
+Ett AI-program på datorn kan på samma sätt modellera i en byggnadsmodell (IFC) med samma operationer som AI-panelen och Python i
+appen ([Modelloperationer](modelloperationer.md)): `model_operations` listar operationerna och läsverktygen och ger var och ens
+parametrar, `query_model` läser modellen (översikten, våningarna, elementen, platsens regler, prövningen mot detaljplanen och
+reglerna), `check_model_changes` prövar steg utan att ändra något och `change_model` lägger in dem som ett ändringsset. Du ser stegen
+i dialogen och godkänner dem; appen prövar dem först på en kopia och lägger bara in dem när schemakontrollen inte hittar några fel,
+som ett steg i receptet som du kan ångra, med samma GlobalId som i prövningen. Inget av det når nätet: läsverktygen som frågar en
+tjänst (Boverkets författningssamling, bSDD, serverns graf och bibliotek) ingår inte, och Python startar bara när du godkänt en
+ändring.
+
 ### Öppna filer i FreeCAD, Bonsai och QGIS
 
 Startad med `--allow-edit` (`-AllowEdit`) kan bryggan öppna en IFC-modell från Bearbeta i FreeCAD eller i Blender med Bonsai, och en

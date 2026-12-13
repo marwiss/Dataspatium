@@ -38,6 +38,8 @@ documents from scratch (the document becomes a file fetched like the others); `l
 `cde_files` read from an OpenCDE source signed in under Import, and `cde_create_topic`, `cde_comment` and `cde_fetch_file` write topics
 and comments and fetch files after approval. Graphs are edited with `apply_operation` and the operations `graph_add_node`,
 `graph_set_node`, `graph_add_edge`, `graph_set_edge`, `graph_delete_nodes`, `graph_delete_edges` and `graph_merge_nodes`.
+Building models are read with `model_operations`, `query_model` and `check_model_changes` and changed with `change_model`, with the
+modelling operations (see [Controlling the app from outside](kallor.md#controlling-the-app-from-outside)); a flow at start never changes a model.
 
 | Step | How it works |
 |---|---|

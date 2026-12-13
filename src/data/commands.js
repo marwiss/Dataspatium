@@ -368,6 +368,129 @@
         },
       });
 
+      // ---------------------------------------------------------------------------- the modelling operations (PLAN AE)
+      /**
+       * ifc-model-ops's catalogue for programs on the computer (the bridge's MCP server): the operations, the model's read tools that
+       * stay in the app, a change set tried without changing anything, and one applied as the AI panel applies it (the recipe step
+       * ifc_changeset, undoable), after the person's approval and a preview with no errors. Nothing here reaches the network: the read
+       * tools that ask a service (the statute book, bSDD, the server's graph and libraries) and the picture tools are left out, and
+       * the steps run in the app's own Python. The modules load with their groups the first time a command needs them.
+       */
+      const writeToolsOf = () => D.ensure(['model-new'], () => D.require('ai/write-tools'));
+      const modelToolsOf = () => D.ensure(['ai-tools'], () => D.require('ai/model-tools'));
+      const LOCAL_QUERIES = ['get_model_overview', 'list_storeys', 'query_elements', 'get_element', 'get_view_context', 'get_site_rules', 'check_plan',
+        'check_rules', 'get_topology', 'get_parameters', 'search_ifc_class', 'get_class_report'];
+      const STEPS = S.str('the steps as a JSON array of {"tool": operation name, "arguments": its arguments}; refs new-1, new-2 … name what earlier steps made');
+      /** A model dataset of IFC (not DXF), by id or name. */
+      async function modelDataset(ref) {
+        const d = await dataset(ref);
+        const model = D.require('data/model');
+        if (!model.isModel(d) || model.isDxf(d)) throw new Error(t('commands.err.model', { name: d.name }));
+        return d;
+      }
+      /** The first sentence of a description, for the list. */
+      const firstSentence = (text) => { const s = String(text || ''); const m = /^(.+?[.!?])(\s|$)/.exec(s); return (m ? m[1] : s).slice(0, 240); };
+      /**
+       * The steps as a change set of their own, each checked by the write tools as the AI panel's calls are; nothing is applied.
+       * @param {string} datasetId @param {string} text @returns {Promise<{cs: any, steps: any[], wrong: number}>}
+       */
+      async function changeSetOf(datasetId, text) {
+        let list;
+        try { list = JSON.parse(text || '[]'); } catch (_e) { throw new Error(t('commands.err.steps')); }
+        if (!Array.isArray(list) || !list.length || list.some((s) => !s || typeof s !== 'object' || Array.isArray(s) || typeof s.tool !== 'string')) throw new Error(t('commands.err.steps'));
+        const writeTools = await writeToolsOf();
+        if (list.length > writeTools.MAX_OPS) throw new Error(t('commands.err.steps.many', { n: writeTools.MAX_OPS }));
+        const cs = writeTools.create(datasetId);
+        const steps = [];
+        let wrong = 0;
+        list.forEach((s, i) => {
+          // manage_changeset belongs to the AI panel's open change set; here each call is a change set of its own.
+          const out = s.tool === 'manage_changeset' ? { error: 'manage_changeset is not a step: send the steps you want' } : writeTools.call(cs, s.tool, s.arguments && typeof s.arguments === 'object' ? s.arguments : {});
+          if (out.error) wrong++;
+          steps.push(Object.assign({ step: i + 1, tool: s.tool }, out.error ? { error: out.error } : { description: out.description, ref: out.ref || null, refs: out.refs || null, note: out.note || null }));
+        });
+        return { cs, steps, wrong };
+      }
+      /** What a change set's report says, cut for an answer. */
+      function reportOf(report) {
+        const r = report || {};
+        const brief = (x) => ({ ref: x.ref || null, guid: x.guid || null, ifc_class: x.ifc_class || null, name: x.name || null });
+        const list = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []);
+        return {
+          errors: Number(r.errors) || 0,
+          findings: list(r.findings, 20).map((f) => ({ level: f.level || null, message: String(f.message || '').slice(0, 300), ifc_class: f.ifc_class || null, id: f.id === undefined ? null : f.id })),
+          created: list(r.created, MAX_ROWS).map(brief), changed: list(r.changed, MAX_ROWS).map(brief), deleted: list(r.deleted, MAX_ROWS).map(brief),
+          notes: list(r.notes, 20).map((n) => String(n).slice(0, 300)),
+        };
+      }
+      define({
+        name: 'model_operations', writes: false,
+        description: 'The modelling operations of ifc-model-ops (the same as the app\'s AI panel and Python use) and the model\'s read tools. name null lists them with a sentence each; a name gives its whole description and its JSON Schema. Lengths are metres, angles degrees, and elements are named by STEP id, GlobalId or a ref (new-1) of an earlier step.',
+        parameters: S.obj({ name: S.strOrNull('an operation or read tool, or null for the list') }),
+        async run(a) {
+          const [writeTools, modelTools] = await Promise.all([writeToolsOf(), modelToolsOf()]);
+          const ops = writeTools.TOOLS.filter((x) => x.name !== 'manage_changeset');
+          const queries = modelTools.TOOLS.filter((x) => LOCAL_QUERIES.includes(x.name));
+          const catalogue = D.require('ai/model-ops');
+          if (!a.name) {
+            return { form: catalogue.FORM, version: catalogue.VERSION, operations: ops.map((x) => ({ name: x.name, about: firstSentence(x.description) })),
+              queries: queries.map((x) => ({ name: x.name, about: firstSentence(x.description) })) };
+          }
+          const hit = ops.find((x) => x.name === a.name) || queries.find((x) => x.name === a.name);
+          if (!hit) throw new Error(t('commands.err.model.tool', { name: String(a.name) }));
+          return { name: hit.name, kind: ops.includes(hit) ? 'operation' : 'query', description: hit.description, parameters: hit.parameters };
+        },
+      });
+      define({
+        name: 'query_model', writes: false,
+        description: 'Runs one of the model\'s read tools (model_operations lists them under queries) on an IFC model dataset and answers its data. arguments is a JSON object as text. Tools that need the app\'s Python say so when it is not running.',
+        parameters: S.obj({ dataset: DATASET, tool: S.str('a read tool, such as get_model_overview or query_elements'), arguments: S.strOrNull('its arguments as a JSON object, or null') }),
+        async run(a) {
+          const d = await modelDataset(a.dataset);
+          if (!LOCAL_QUERIES.includes(a.tool)) throw new Error(t('commands.err.model.tool', { name: String(a.tool) }));
+          let args;
+          try { args = JSON.parse(a.arguments || '{}'); } catch (_e) { throw new Error(t('commands.err.json')); }
+          const out = await (await modelToolsOf()).call(d.id, a.tool, args && typeof args === 'object' ? args : {});
+          if (out && out.error) throw new Error(String(out.error));
+          return out;
+        },
+      });
+      define({
+        name: 'check_model_changes', writes: false,
+        description: 'Checks modelling steps as change_model would take them, without changing anything: per step its description in words and the ref it gets, or what is wrong with it. With preview true, and the app\'s Python already running, the steps are also applied to a copy of the model and the schema\'s findings and what they create, change and delete are answered.',
+        parameters: S.obj({ dataset: DATASET, steps: STEPS, preview: S.boolOrNull('also try the steps on a copy of the model (needs the app\'s Python running)') }),
+        async run(a) {
+          const d = await modelDataset(a.dataset);
+          const { cs, steps, wrong } = await changeSetOf(d.id, a.steps);
+          const out = { steps, wrong };
+          if (a.preview && !wrong) {
+            // Python starts only on the person's action, and a read from outside is none: the preview waits for it.
+            const python = D.groups.loaded('engines') ? D.require('data/python-bridge').bridge : null;
+            if (!python || !(python.state === 'ready' || python.state === 'busy')) out.preview = { error: t('commands.err.python') };
+            else out.preview = reportOf((await D.require('data/ifc-ops').previewChangeset(d.id, JSON.stringify((await writeToolsOf()).toWheel(cs)), { changesetId: cs.id })).report);
+          }
+          return out;
+        },
+      });
+      define({
+        name: 'change_model', writes: true, attended: true,
+        description: 'Changes an IFC model dataset with modelling steps, as the AI panel\'s approved change set does: the steps are checked, tried on a copy, and applied only when nothing is wrong and the schema check finds no errors; the result is a recipe step that can be undone (undo) and a new version of the model. Answers what was created, changed and deleted with their GlobalIds, and the findings. Check the steps with check_model_changes first.',
+        parameters: S.obj({ dataset: DATASET, steps: STEPS, note: S.strOrNull('why, in a sentence, kept with the step') }),
+        async run(a, ctx = {}) {
+          const d = await modelDataset(a.dataset);
+          const { cs, steps, wrong } = await changeSetOf(d.id, a.steps);
+          if (wrong) return { done: false, steps, wrong };
+          const writeTools = await writeToolsOf();
+          const changes = JSON.stringify(writeTools.toWheel(cs));
+          const ifcOps = D.require('data/ifc-ops');
+          const tried = reportOf((await ifcOps.previewChangeset(d.id, changes, { changesetId: cs.id })).report);
+          if (tried.errors) return { done: false, steps, preview: tried };
+          const provenance = { source: 'bridge', note: a.note ? String(a.note).slice(0, 500) : '', at: new Date().toISOString() };
+          const result = await recipes.apply(d.id, 'ifc_changeset', { changes, provenance: JSON.stringify(provenance), changeset_id: cs.id }, askOf(ctx));
+          return Object.assign({ done: true, changeset_id: cs.id, steps }, reportOf(result && result.report));
+        },
+      });
+
       // ---------------------------------------------------------------------------- the steps of flows
       /**
        * A command from a flow step: the same code, with references by id or name and the files kept here. `step` tells data/flows

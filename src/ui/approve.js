@@ -17,7 +17,10 @@
      */
     async function approve(cmd, args, options = {}) {
       let shown = '';
-      try { shown = JSON.stringify(args, null, 2); } catch (_e) { shown = String(args); }
+      // A model change's steps travel as JSON text (data/commands change_model): shown as JSON, so that each step reads on its own lines.
+      let readable = args;
+      if (cmd.name === 'change_model' && args && typeof args.steps === 'string') { try { readable = Object.assign({}, args, { steps: JSON.parse(args.steps) }); } catch (_e) { readable = args; } }
+      try { shown = JSON.stringify(readable, null, 2); } catch (_e) { shown = String(args); }
       const op = cmd.name === 'apply_operation' && args && args.operation ? t('op.' + args.operation) : '';
       const yes = await overlays.dialog.open({
         title: t('assistant.approve.title'),

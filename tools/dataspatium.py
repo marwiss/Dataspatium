@@ -136,7 +136,7 @@ class Mcp:
             wanted = str(params.get("protocolVersion") or "")
             version = wanted if wanted in MCP_VERSIONS else MCP_VERSIONS[-1]
             return {"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": version, "capabilities": {"tools": {"listChanged": False}}, "serverInfo": {"name": "dataspatium", "version": VERSION},
-                                                            "instructions": "The tools are the commands of the Dataspatium app open on this computer. Read with list_datasets, describe_dataset, read_rows and run_sql before changing anything; a tool that changes something runs only after the person approves it in the app."}}
+                                                            "instructions": "The tools are the commands of the Dataspatium app open on this computer. Read with list_datasets, describe_dataset, read_rows and run_sql before changing anything; a tool that changes something runs only after the person approves it in the app. For a building model (IFC), model_operations lists the modelling operations, query_model reads the model, check_model_changes tries steps without changing anything, and change_model applies them as one undoable change set."}}
         if method == "notifications/initialized" or (method or "").startswith("notifications/"):
             return None
         if method == "ping":

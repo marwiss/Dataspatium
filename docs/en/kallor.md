@@ -192,6 +192,15 @@ you have approved it or five minutes have passed.
 `python tools/check_bridge.py` tries the queue, the command line and MCP without a
 browser.
 
+An AI program on the computer can model in a building model (IFC) the same way, with the same operations as the AI panel and Python
+in the app ([Model operations](modelloperationer.md)): `model_operations` lists the operations and read tools and gives each one's
+parameters, `query_model` reads the model (the overview, the storeys, the elements, the site's rules, the check against the detailed
+plan and the rules), `check_model_changes` tries steps without changing anything, and `change_model` applies them as one change set.
+You see the steps in the dialog and approve them; the app tries them on a copy first and applies them only when the schema check
+finds no errors, as a recipe step you can undo, with the same GlobalIds as in the trial. None of it reaches the network: the read
+tools that ask a service (Boverket's statute book, bSDD, the server's graph and libraries) are left out, and Python starts only when
+you have approved a change.
+
 ### Opening files in FreeCAD, Bonsai and QGIS
 
 Started with `--allow-edit` (`-AllowEdit`), the bridge can open an IFC model from Bearbeta in FreeCAD or in Blender with Bonsai, and a
