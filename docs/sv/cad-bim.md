@@ -1725,6 +1725,29 @@ egna ord; inga texter, värdelistor eller mallar ur Praxi följer med appen. Kor
 Varje kontroll visas som uppfylld, att se över eller fel, med de första exemplen. IDS kan inte pröva filhuvudet eller att något är
 unikt, och därför är det ett eget kort.
 
+## Beteckningar och system
+
+En referensbeteckning enligt IEC 81346 säger vilken funktion, produkt eller plats ett objekt har i anläggningen, till exempel
+`=A1-UAA001` (funktionen A1, produkten UAA001) eller `+B1=A1-QQA1` (platsen först). IFC har ingen egen plats för den, och Praxi lägger
+den i elementets eller typens Tag. Klassen läggs som vanligt med klassifikationen.
+
+**Ge beteckningar.** Ändra med AI i Bearbeta och `dm_changeset` i Analysera har operationen `set_reference_designation`, som skriver
+en beteckning per element eller typ i Tag. Mellanslag tas bort, en tom beteckning tar bort den, och en beteckning av en annan form
+vägras. Formen prövas (aspekter som börjar med =, -, +, % eller #, följda av bokstäver, siffror och punkter, och en terminal efter :),
+inte klasserna, som följer projektets tabell (till exempel CoClass eller IEC 81346-2). Rum, zoner, system och våningar har ingen Tag;
+ge dem en egenskap i stället.
+
+**Pröva beteckningarna.** Kortet **Beteckningar och system** i Kontrollera läser elementens Tag och systemen som filen ger element
+(IfcSystem, IfcDistributionSystem, IfcBuildingSystem med flera) när du trycker på knappen, och visar:
+
+- Tag som börjar som en beteckning men har en annan form;
+- beteckningar som flera element har;
+- per system hur många element det har och hur många som har en beteckning, med de element som saknar en när modellen använder
+  beteckningar alls (en modell utan beteckningar får inga anmärkningar);
+- beteckningarna, med elementen som bär dem.
+
+En Tag av annat slag, till exempel ett nummer som projekteringsprogrammet skrivit, räknas bara. Kortet ändrar inget i modellen.
+
 ## Appens IDS-filer
 
 Appen har egna IDS-filer i `presets/ids/`, skrivna efter öppna regler:

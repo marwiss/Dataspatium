@@ -62,6 +62,7 @@ SV = {
     "lift_type": "Lyfter en typ ur en annan modell till den här modellen, ett typbibliotek.",
     "edit_fill_type": "Ändrar en dörr- eller fönstertyps karm och bågar: öppningssätt eller indelning, karmens djup och tjocklek och bågarnas djup.",
     "manage_changeset": "Listar det öppna ändringssetets steg, tar bort det sista eller tömmer det.",
+    "set_reference_designation": "Ger element och typer en referensbeteckning enligt IEC 81346 (till exempel =A1-UAA001) i Tag, där Praxi lägger den, eller tar bort den.",
 }
 WORDS = {
     "sv": {

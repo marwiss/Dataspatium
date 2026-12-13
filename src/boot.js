@@ -722,6 +722,8 @@
       'src/ui/kinds/rules-card.js',
       'src/data/as-built.js',
       'src/ui/kinds/as-built-card.js',
+      'src/data/designations.js',
+      'src/ui/kinds/designations-card.js',
       'src/ui/kinds/permit-review-card.js',
       'src/data/georef.js',
       'src/ui/bearbeta/place-map.js',

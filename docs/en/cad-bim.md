@@ -1783,6 +1783,29 @@ app's own words; no text, value list or template of Praxi comes with the app. Th
 Each check is shown as met, to look at or an error, with the first examples. IDS cannot try the file header or that something is
 unique, which is why this is a card of its own.
 
+## Designations and systems
+
+A reference designation after IEC 81346 says which function, product or location an object has in the facility, such as `=A1-UAA001`
+(the function A1, the product UAA001) or `+B1=A1-QQA1` (the location first). IFC has no place of its own for it, and Praxi puts it in
+the element's or type's Tag. The class goes with the classification as usual.
+
+**Giving designations.** Change with AI in Bearbeta and `dm_changeset` in Analysera have the operation `set_reference_designation`,
+which writes a designation per element or type in its Tag. Spaces are taken out, an empty designation clears it, and a designation of
+another form is refused. The form is checked (aspects that begin with =, -, +, % or #, followed by letters, digits and points, and a
+terminal after :), not the classes, which follow the project's table (such as CoClass or IEC 81346-2). Spaces, zones, systems and
+storeys have no Tag; give them a property instead.
+
+**Checking the designations.** The card **Designations and systems** in Kontrollera reads the elements' Tag and the systems the file
+gives elements (IfcSystem, IfcDistributionSystem, IfcBuildingSystem and others) when you press its button, and shows:
+
+- Tags that begin as a designation but have another form;
+- designations that several elements have;
+- per system how many elements it has and how many have a designation, with the elements that lack one when the model uses
+  designations at all (a model without designations gets no remarks);
+- the designations, with the elements that carry them.
+
+A Tag of another kind, such as a number the authoring tool wrote, is only counted. The card changes nothing in the model.
+
 ## The app's IDS files
 
 The app has IDS files of its own in `presets/ids/`, written from open rules:

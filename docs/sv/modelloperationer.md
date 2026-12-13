@@ -2,7 +2,7 @@
 
 Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modelleringsverktygen i Bearbeta lägger i ett
 ändringsset (se [CAD och BIM](cad-bim.md) och [Python](python.md)). De kommer ur katalogen i
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.20.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), katalog 1.21.0 i formen `dataspatium-tools/1`, och sidan skrivs ur den.
 
 - Längder är meter och vinklar grader. x och y ligger i våningens plan, och z räknas uppåt från våningen.
 - Ett element eller en typ pekas ut med sitt GlobalId, sitt id i filen eller en referens `new-1`, `new-2` … som ett tidigare steg i samma ändringsset gav.
@@ -41,6 +41,7 @@ Det här är operationerna som AI-panelen, `dm_changeset` i Analysera och modell
 | [`lift_type`](#lifttype) | Lyfter en typ ur en annan modell till den här modellen, ett typbibliotek. | skapar | en |
 | [`edit_fill_type`](#editfilltype) | Ändrar en dörr- eller fönstertyps karm och bågar: öppningssätt eller indelning, karmens djup och tjocklek och bågarnas djup. | ändrar | – |
 | [`create_dormer`](#createdormer) | Lägger till en takkupa med sadeltak eller pulpettak på ett takfall, med väggar, hål i taket och fönster. | skapar | en |
+| [`set_reference_designation`](#setreferencedesignation) | Ger element och typer en referensbeteckning enligt IEC 81346 (till exempel =A1-UAA001) i Tag, där Praxi lägger den, eller tar bort den. | ändrar | – |
 
 ## create_storeys_and_grid
 
@@ -285,6 +286,14 @@ Lägger till en takkupa med sadeltak eller pulpettak på ett takfall, med vägga
 Argument: `roof_id` (heltal | text), `side` (text), `center` (tal | null), `shape` (text | null), `width` (tal | null), `height` (tal | null), `setback` (tal | null), `pitch` (tal | null), `overhang` (tal | null), `thickness` (tal | null), `wall_thickness` (tal | null), `window_width` (tal | null), `window_height` (tal | null), `sill` (tal | null), `name` (text | null), `status` (text | null).
 
 Gränser: `text_length` 200 tecken, `roof_max_pitch` 75°.
+
+## set_reference_designation
+
+Ger element och typer en referensbeteckning enligt IEC 81346 (till exempel =A1-UAA001) i Tag, där Praxi lägger den, eller tar bort den.
+
+Argument: `designations` (lista med objekt).
+
+Gränser: `max_ids` 500, `text_length` 200 tecken.
 
 ## manage_changeset
 

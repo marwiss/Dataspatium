@@ -122,6 +122,7 @@
       const shift = (v) => (typeof v === 'string' && REF.test(v) ? `new-${Number(v.slice(4)) + offset}` : v);
       const out = Object.assign({}, args);
       for (const key of REF_KEYS) if (key in out) out[key] = Array.isArray(out[key]) ? out[key].map(shift) : shift(out[key]);
+      if (Array.isArray(out.designations)) out.designations = out.designations.map((d) => (d && typeof d === 'object' ? Object.assign({}, d, { id: shift(d.id) }) : d));  // set_reference_designation's
       return out;
     }
     const err = (message) => ({ error: message });
@@ -201,6 +202,8 @@
     }
     /** An IFC GlobalId: 22 characters of IFC's base 64 (a proposal to a server names elements so; decision F34 a at Dataregium). */
     const GUID = /^[0-9A-Za-z_$]{22}$/;
+    /** An IEC 81346 reference designation without spaces: aspects = - + % # with letters, digits and points, a terminal after : (core 1.25.0). */
+    const REFERENCE_DESIGNATION = /^(?:[=+%#-][A-Za-z0-9.]+)+(?::[A-Za-z0-9.]+)?$/;
     function idOrRef(cs, x, key) {
       if (typeof x === 'string' && REF.test(x)) {
         if (Number(x.slice(4)) < 1 || Number(x.slice(4)) > cs.refs) throw new Error(`${x} is not a ref of this change set (${cs.refs ? 'new-1 to new-' + cs.refs : 'none yet'})`);
@@ -948,6 +951,20 @@
           if (parents) op.parents = parents;  // the classes above it, when given (core 1.7.0)
           return op;
         }
+        case 'set_reference_designation': {  // IEC 81346 in the Tag (catalogue 1.21.0); the core checks the form again
+          const list = a.designations;
+          if (!Array.isArray(list) || !list.length) throw new Error('designations must be a list of {id, designation}');
+          if (list.length > MAX_IDS) throw new Error(`at most ${MAX_IDS} designations in one step`);
+          const designations = list.map((d) => {
+            if (!d || typeof d !== 'object') throw new Error('each designation is {id, designation}');
+            const id = idOrRef(cs, d.id, 'designations');
+            if (d.designation === null || d.designation === undefined || String(d.designation).trim() === '') return { id, designation: null };
+            const designation = String(d.designation).replace(/\s+/g, '');
+            if (designation.length > TEXT || !REFERENCE_DESIGNATION.test(designation)) throw new Error(`${designation.slice(0, 40)} is not a reference designation after IEC 81346 (such as =A1-UAA001)`);
+            return { id, designation };
+          });
+          return { tool: name, designations };
+        }
         case 'remove_classification':  // the class of the code, else of the name, else every class of the system (core 1.6.0)
           return { tool: name, ...targetsOf(cs, a), system: text(a, 'system', { required: true }), code: text(a, 'code'), name: text(a, 'name') };
         case 'assign': {
@@ -1223,6 +1240,7 @@
           const path = (op.parents || []).map((p) => p.code || p.name).join(' › ');
           return t('ai.change.set_classification', { ids: targetsText(op), system: [op.system, op.edition].filter(Boolean).join(' '), cls: path ? `${cls} (${t('ai.change.set_classification.under', { path })})` : cls });
         }
+        case 'set_reference_designation': return t('ai.change.set_reference_designation', { items: (op.designations || []).map((d) => `${fmt(d.id)} ${d.designation === null ? t('ai.change.set_reference_designation.none') : d.designation}`).join(', ') });
         case 'remove_classification': return t('ai.change.remove_classification', { ids: targetsText(op), system: op.system, cls: op.code || op.name ? [op.code, op.code ? null : op.name].filter(Boolean).join(' ') : t('ai.change.remove_classification.all') });
         case 'assign': return t('ai.change.assign', { ids: idsText(op.ids), storey: op.storey ? t('ai.change.assign.storey', { storey: op.storey }) : '', material: op.material ? t('ai.change.assign.material', { material: op.category ? `${op.material} (${op.category})` : op.material }) : '' });
         case 'set_material': {
@@ -1283,6 +1301,7 @@
         if (o.roof_id !== undefined && o.roof_id !== null) o.roof_id = swap(o.roof_id);  // create_dormer's roof
         if (o.id !== undefined && o.id !== null) o.id = swap(o.id);  // edit_element's element
         if (o.type !== undefined && o.type !== null) o.type = swap(o.type);
+        if (Array.isArray(o.designations)) o.designations = o.designations.map((d) => Object.assign({}, d, { id: swap(d.id) }));  // set_reference_designation's
         for (const key of ['part_of', 'host']) if (o[key] !== undefined && o[key] !== null) o[key] = swap(o[key]);
         return o;
       });

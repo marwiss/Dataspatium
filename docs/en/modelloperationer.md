@@ -2,7 +2,7 @@
 
 These are the operations that the AI panel, `dm_changeset` in Analyse and the modelling tools in Process put in a change
 set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the catalogue of
-[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.20.0 in the form `dataspatium-tools/1`, and this page is written from it.
+[ifc-model-ops](https://github.com/marwiss/ifc-model-ops), catalogue 1.21.0 in the form `dataspatium-tools/1`, and this page is written from it.
 
 - Lengths are metres and angles degrees. x and y lie in the storey's plane, and z counts up from the storey.
 - An element or a type is named by its GlobalId, its id in the file or a ref `new-1`, `new-2` … that an earlier step of the same change set gave.
@@ -41,6 +41,7 @@ set (see [CAD and BIM](cad-bim.md) and [Python](python.md)). They come from the 
 | [`lift_type`](#lifttype) | Lift a type of another model into this model, a library of types. | creates | one |
 | [`edit_fill_type`](#editfilltype) | Change a door or window type's lining and panels. | changes | – |
 | [`create_dormer`](#createdormer) | Add a gable or shed dormer on a face of a gable, hip or shed roof, with its walls, the hole in the roof and a window. | creates | one |
+| [`set_reference_designation`](#setreferencedesignation) | Give elements and types their reference designations after IEC 81346 in their Tag, or clear them. | changes | – |
 
 ## create_storeys_and_grid
 
@@ -347,6 +348,16 @@ Add a dormer on one face of a roof that create_roof made (gable, hip or shed; ro
 Arguments: `roof_id` (whole number | text), `side` (text), `center` (number | null), `shape` (text | null), `width` (number | null), `height` (number | null), `setback` (number | null), `pitch` (number | null), `overhang` (number | null), `thickness` (number | null), `wall_thickness` (number | null), `window_width` (number | null), `window_height` (number | null), `sill` (number | null), `name` (text | null), `status` (text | null).
 
 Limits: `text_length` 200 characters, `roof_max_pitch` 75°.
+
+## set_reference_designation
+
+Give elements and types their reference designations after IEC 81346 in their Tag, or clear them.
+
+Write each item's reference designation after IEC 81346, such as =VS01-RB001 (function and product aspect) or +B1=A1-QQA1 (location first), in the Tag of the element or type it names (id, GlobalId or ref), where Praxi puts it; null clears the Tag. A designation is aspects that each begin with = (function), - (product), + (location), % (type) or # (other), followed by letters, digits and points, with a terminal after : at the end; spaces are taken out. Its form is checked, not its classes, which follow the table the project uses (such as CoClass or IEC 81346-2); the class itself goes with set_classification. Spaces, zones, systems and storeys have no Tag: give them a property with set_properties. A designation that another object of the model has already is written all the same, and a note says so.
+
+Arguments: `designations` (list of object).
+
+Limits: `max_ids` 500, `text_length` 200 characters.
 
 ## manage_changeset
 
