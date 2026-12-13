@@ -1728,9 +1728,11 @@
       function dropShape() { removeShape(); st.shape = null; if (handle) handle.setInteractive(true); }
       /** A row's geometry as the map has it now, all its parts together. */
       function rowGeometry(row) {
-        // A row chosen before the plan was drawn again is found by its id: the menu may be open while the map is redrawn.
-        const own = handle.featureByRow.get(row) || handle.featureByRow.get(rowOf(str(row.objektid))) || [];
-        return combine(own.map((f) => geometryOut(f.getGeometry())));
+        // A row chosen before the plan was drawn again is found by its id: the menu may be open while the map is redrawn, and
+        // a row the map has not drawn yet (it is drawn again after a step) has its stored shape.
+        const fresh = rowOf(str(row.objektid)) || row;
+        const own = handle.featureByRow.get(row) || handle.featureByRow.get(fresh) || [];
+        return own.length ? combine(own.map((f) => geometryOut(f.getGeometry()))) : geo.parseGeometry(fresh.geometri) || undefined;
       }
       async function saveShape() {
         if (!st.shape || !handle) return;
