@@ -3,7 +3,7 @@
 /**
  * Tests for plans from the other Nordic countries (data/plan-nordic): the projections they come in, Plandata.dk
  * lokalplaner and kommuneplanrammer, Finland's kaavatietomalli, Iceland's stafrænt skipulag, a Norwegian
- * reguleringsplan GeoPackage, fetching one plan from a service (virtual Plandata and Skipulagsstofnun services) and
+ * reguleringsplan GeoPackage, SOSI text and plan GML, fetching one plan from a service (virtual Plandata and Skipulagsstofnun services) and
  * the plan tools without Boverket's catalogue. Own test data only; nothing touches the net.
  */
 (function () {
@@ -314,6 +314,181 @@
     } finally { many.destroy(); many.el.remove(); }
     return 'ok';
   });
+
+  // ---- Norwegian plans as SOSI text and as plan GML (IB-14); own test data ----
+  // A reguleringsplan in SOSI 4.5: the plan area from two curves, a housing area with a hole (a curve turned round), a road area whose
+  // edge is an arc, and a safety zone. UTM 32 in centimetres; positions are northing first.
+  const SOSI_PLAN = [
+    '! Own test plan, not a real one',
+    '.HODE',
+    '..TEGNSETT UTF-8',
+    '..TRANSPAR',
+    '...KOORDSYS 22',
+    '...ORIGO-NØ 0 0',
+    '...ENHET 0.01',
+    '..SOSI-VERSJON 4.5',
+    '.KURVE 1:',
+    '..OBJTYPE RpGrense',
+    '..NØ',
+    '670000000 30000000 ...KP 1',
+    '670000000 30030000',
+    '670020000 30030000',
+    '.KURVE 2:',
+    '..OBJTYPE RpGrense',
+    '..NØ',
+    '670020000 30030000',
+    '670020000 30000000',
+    '670000000 30000000',
+    '.KURVE 3:',
+    '..NØ',
+    '670000000 30000000',
+    '670000000 30015000',
+    '670020000 30015000',
+    '.KURVE 4:',
+    '..NØ',
+    '670000000 30000000',
+    '670020000 30000000',
+    '670020000 30015000',
+    '.KURVE 5:',
+    '..NØ',
+    '670005000 30005000',
+    '670005000 30006000',
+    '670006000 30006000',
+    '670006000 30005000',
+    '670005000 30005000',
+    '.KURVE 6:',
+    '..NØ',
+    '670020000 30015000',
+    '670000000 30015000',
+    '670000000 30030000',
+    '.BUEP 7:',
+    '..NØ',
+    '670000000 30030000',
+    '670010000 30032000',
+    '670020000 30030000',
+    '.KURVE 8:',
+    '..NØ 670020000 30030000 670020000 30015000',
+    '.FLATE 10:',
+    '..OBJTYPE RpOmråde',
+    '..IDENTIFIKASJON',
+    '...LOKALID "p1"',
+    '...NAVNEROM "https://example.test/plan"',
+    '..NASJONALAREALPLANID',
+    '...KOMM 4601',
+    '...PLANID "4601-2025-07"',
+    '..PLANNAVN "Detaljregulering Prøvetun" ! the name',
+    '..PLANTYPE 35',
+    '..PLANSTAT 3',
+    '..IKRAFT 20250915',
+    '..REF :1 :2',
+    '..NØ',
+    '670010000 30015000',
+    '.FLATE 11:',
+    '..OBJTYPE RpArealformålOmråde',
+    '..IDENTIFIKASJON',
+    '...LOKALID "a1"',
+    '..RPAREALFORMÅL 1110',
+    '..FELTNAVN "BBB1"',
+    '..EIERFORM 3',
+    '..UTNYTTING',
+    '...UTNTYP BYA',
+    '...UTNTALL 30',
+    '..REF :3 :-4 (:5)',
+    '..NØ',
+    '670010000 30010000',
+    '.FLATE 12:',
+    '..OBJTYPE RpArealformålOmråde',
+    '..IDENTIFIKASJON',
+    '...LOKALID "a2"',
+    '..RPAREALFORMÅL 2010',
+    '..FELTNAVN "o_SV1"',
+    '..REF :6 :7',
+    ':8',
+    '..NØ',
+    '670010000 30020000',
+    '.FLATE 13:',
+    '..OBJTYPE RpSikringSone',
+    '..IDENTIFIKASJON',
+    '...LOKALID "s1"',
+    '..RPSIKRING 190',
+    '..HENSYNSONENAVN "H190_1"',
+    '..REF :5',
+    '..NØ',
+    '670005500 30005500',
+    '.SLUTT',
+  ].join('\r\n');
+  const NO_NS = 'http://skjema.geonorge.no/SOSI/produktspesifikasjon/Reguleringsplan/5.0';
+  const ring = (x, y, w, hgt) => [[x, y], [x + w, y], [x + w, y + hgt], [x, y + hgt], [x, y]].map((p) => p.join(' ')).join(' ');
+  const surface = (id, x, y, w, hgt) => `<app:område><gml:Surface gml:id="${id}-g" srsName="http://www.opengis.net/def/crs/EPSG/0/25833"><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>${ring(x, y, w, hgt)}</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:Surface></app:område>`;
+  const ident = (id) => `<app:identifikasjon><app:Identifikasjon><app:lokalId>${id}</app:lokalId><app:navnerom>https://example.test/plan</app:navnerom></app:Identifikasjon></app:identifikasjon>`;
+  // The same kind of plan as plan GML 5.0: the name and id on an Arealplan of their own, which the plan area points to.
+  const GML_PLAN = `<?xml version="1.0" encoding="UTF-8"?>
+<gml:FeatureCollection xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:app="${NO_NS}" xmlns:xlink="http://www.w3.org/1999/xlink" gml:id="fc">
+ <gml:featureMember><app:Arealplan gml:id="ap">${ident('ap1')}<app:nasjonalArealplanId><app:NasjonalArealplanId><app:administrativEnhet><app:AdministrativEnhetskode><app:kommunenummer>0301</app:kommunenummer></app:AdministrativEnhetskode></app:administrativEnhet><app:planidentifikasjon>0301-2026-02</app:planidentifikasjon></app:NasjonalArealplanId></app:nasjonalArealplanId><app:plantype>35</app:plantype><app:plannavn>Detaljregulering Gml-tunet</app:plannavn><app:planstatus>3</app:planstatus><app:ikrafttredelsesdato>2026-03-01</app:ikrafttredelsesdato><app:rpOmråde xlink:href="#po"/></app:Arealplan></gml:featureMember>
+ <gml:featureMember><app:RpOmråde gml:id="po">${ident('p1')}${surface('po', 262000, 6650000, 300, 200)}<app:arealplan xlink:href="#ap"/></app:RpOmråde></gml:featureMember>
+ <gml:featureMember><app:RpArealformålOmråde gml:id="a1">${ident('a1')}${surface('a1', 262000, 6650000, 150, 200)}<app:arealformål>1110</app:arealformål><app:feltnavn>BFS1</app:feltnavn><app:eierform>3</app:eierform><app:utnytting><app:Utnytting><app:utnyttingstype>BYA</app:utnyttingstype><app:utnyttingstall>35</app:utnyttingstall></app:Utnytting></app:utnytting><app:planområde xlink:href="#po"/></app:RpArealformålOmråde></gml:featureMember>
+ <gml:featureMember><app:RpArealformålOmråde gml:id="a2">${ident('a2')}${surface('a2', 262150, 6650000, 150, 200)}<app:arealformål>3050</app:arealformål><app:feltnavn>o_GP1</app:feltnavn><app:planområde xlink:href="#po"/></app:RpArealformålOmråde></gml:featureMember>
+</gml:FeatureCollection>`;
+
+  test('plan-nordic: SOSI text reads its head, character sets, curves turned round, holes and arcs (IB-14)', async (assert) => {
+    const sosi = D.require('io/sosi');
+    const enc = (s) => new TextEncoder().encode(s);
+    assert.ok(sosi.sniff('! a comment\n.HODE\n..TEGNSETT UTF-8\n') && !sosi.sniff('{"type": "FeatureCollection"}'));
+    assert.equal(sosi.charsetOf(enc('.HODE\n..TEGNSETT ISO8859-10\n')), 'iso-8859-10'); assert.equal(sosi.charsetOf(enc('.HODE\n')), 'iso-8859-10');
+    assert.equal(sosi.decode(enc('.HODE\n..TEGNSETT ND7\n..PLANNAVN "Pr|ve{ng ]s"\n')).split('\n')[2], '..PLANNAVN "Prøveæng Ås"');
+    // ISO 8859-10, the standard's default: ø = F8, å = E5.
+    assert.equal(sosi.decode(new Uint8Array([0x2e, 0x48, 0x4f, 0x44, 0x45, 0x0a, 0x50, 0x72, 0xf8, 0x76, 0xe5])), '.HODE\nPrøvå');
+    const parsed = sosi.parse(SOSI_PLAN);
+    assert.equal(sosi.crsOf(parsed), 'EPSG:25832'); assert.equal(parsed.head.enhet, 0.01);
+    const feats = sosi.features(parsed);
+    const by = Object.fromEntries(feats.filter((f) => f.kind === 'FLATE').map((f) => [f.props['IDENTIFIKASJON.LOKALID'], f]));
+    assert.equal(by.p1.type, 'RpOmråde'); assert.equal(by.p1.props.PLANNAVN, 'Detaljregulering Prøvetun'); assert.equal(by.p1.props['NASJONALAREALPLANID.PLANID'], '4601-2025-07');
+    assert.equal(by.p1.geometry.coordinates[0].length, 5, 'two curves joined into one closed ring');
+    assert.deepEqual(by.a1.geometry.coordinates[0], [[300000, 6700000], [300150, 6700000], [300150, 6700200], [300000, 6700200], [300000, 6700000]], 'easting first, the second curve turned round');
+    assert.equal(by.a1.geometry.coordinates.length, 2, 'the hole'); assert.equal(by.a1.props['UTNYTTING.UTNTALL'], '30');
+    const eastings = by.a2.geometry.coordinates[0].map((p) => p[0]);
+    assert.ok(eastings.length > 15 && Math.abs(Math.max(...eastings) - 300320) < 0.01, 'the arc bulges 20 m east: ' + Math.max(...eastings));
+    return feats.length + ' features';
+  });
+
+  test('plan-nordic: a Norwegian reguleringsplan as SOSI text and as plan GML 5.0 imports as a plan with arealformål names (IB-14)', async (assert) => {
+    const made = [];
+    try {
+      assert.ok(detaljplanImp.sniffNorwegian(SOSI_PLAN) && detaljplanImp.sniffNorwegian(GML_PLAN) && !detaljplanImp.sniffNorwegian('.HODE\n..TEGNSETT UTF-8\n.KURVE 1:\n..OBJTYPE Vegkant\n'));
+      const sos = new File([SOSI_PLAN], 'regplan-provetun.sos', { type: '' });
+      const p = await importer.preview(sos, {});
+      assert.equal(p.importer, 'detaljplan'); assert.equal(p.planFormat, 'reguleringsplan-sosi');
+      const meta = await importer.run(sos, {}, null, null); made.push(meta);
+      assert.equal(meta.kind, 'plan'); assert.equal(meta.name, 'Detaljregulering Prøvetun'); assert.equal(meta.rowCount, 4);
+      assert.ok(meta.plan.land === 'NO' && meta.plan.format === 'reguleringsplan-sosi' && meta.plan.beteckning === '4601-2025-07' && meta.plan.kommunkod === '4601' && meta.plan.crs === 'EPSG:25832', JSON.stringify(meta.plan));
+      const cols = await datasets.columns(meta.id);
+      const rows = (await D.require('viz/data').fetchRows(meta.id, { fields: cols.map((c) => c.name), limit: 10 })).rows;
+      const by = Object.fromEntries(rows.map((r) => [r.objektid, r]));
+      assert.equal(by.a1.formulering, 'Boligbebyggelse'); assert.equal(by.a1.beteckning, 'BBB1'); assert.equal(by.a1.farg, 'Gul'); assert.equal(by.a1.varde, '30'); assert.equal(by.a1.vardetyp, 'BYA');
+      assert.equal(by.a2.kod, '2010'); assert.equal(by.a2.farg, 'Ljusgrå');
+      assert.equal(by.s1.objekttyp, 'administrativ'); assert.equal(by.s1.kod, '190');
+      const c = first(by.p1.geometri);
+      assert.ok(c[0] > 5 && c[0] < 6 && c[1] > 60 && c[1] < 61, 'UTM 32 → west Norway: ' + c);
+      const files = await D.require('data/dataset-files').list(meta.id);
+      assert.ok(files.some((f) => f.name === 'regplan-provetun.sos' && f.type === 'text/vnd.sosi'), 'the SOSI file is kept as the original');
+
+      const gml = new File([GML_PLAN], 'regplan-gml.gml', { type: 'application/gml+xml' });
+      const g = await importer.run(gml, {}, null, null); made.push(g);
+      assert.equal(g.kind, 'plan'); assert.equal(g.rowCount, 3); assert.equal(g.name, 'Detaljregulering Gml-tunet');
+      assert.ok(g.plan.format === 'reguleringsplan-gml' && g.plan.beteckning === '0301-2026-02' && g.plan.kommunkod === '0301' && g.plan.datumLagakraft === '2026-03-01', JSON.stringify(g.plan));
+      const gr = (await D.require('viz/data').fetchRows(g.id, { fields: ['objektid', 'formulering', 'farg', 'varde', 'geometri'], limit: 10 })).rows;
+      const gb = Object.fromEntries(gr.map((r) => [r.objektid, r]));
+      assert.equal(gb.a1.formulering, 'Boligbebyggelse'); assert.equal(gb.a1.varde, '35'); assert.equal(gb.a2.formulering, 'Park'); assert.equal(gb.a2.farg, 'Grön');
+      const gc = first(gb.p1.geometri);
+      assert.ok(gc[0] > 10.5 && gc[0] < 11 && gc[1] > 59.8 && gc[1] < 60.1, 'UTM 33 → Oslo: ' + gc);
+
+      // A SOSI file that is not a plan is refused with a message, not read as something else.
+      let err = null;
+      try { await importer.preview(new File(['.HODE\n..TEGNSETT UTF-8\n...KOORDSYS 22\n.KURVE 1:\n..OBJTYPE Vegkant\n..NØ\n1 1\n2 2\n.SLUTT\n'], 'veg.sos'), {}); } catch (e) { err = e; }
+      assert.ok(err && err.message === t('import.err.sosi'), String(err && err.message));
+      return 'ok';
+    } finally { for (const m of made) await datasets.remove(m.id).catch(() => {}); }
+  }, 60000);
 
   test('plan-nordic: cleanup', async (assert) => {
     for (const n of names) D.net.unvirtual(n);

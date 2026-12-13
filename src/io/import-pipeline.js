@@ -8,18 +8,18 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('io/import-pipeline', ['io/import', 'io/importers/csv', 'io/importers/excel', 'io/importers/json', 'io/importers/xml', 'io/importers/sqlite', 'io/importers/r-formats', 'io/importers/shapefile', 'io/importers/fixed-width', 'io/importers/tables', 'io/importers/geo', 'io/importers/gml', 'io/importers/cityjson', 'io/importers/landxml', 'io/importers/fgb', 'io/importers/osm', 'io/importers/citygml', 'io/importers/ids', 'io/importers/mif', 'io/importers/access', 'io/importers/documents', 'io/importers/images', 'io/importers/raster', 'io/importers/detaljplan', 'io/importers/graph', 'io/importers/model', 'io/importers/mesh', 'io/importers/las', 'io/importers/plan-delivery', 'io/sniff', 'io/archive', 'io/formats', 'data/plan-delivery', 'data/plan', 'data/types', 'data/datasets', 'platform/tier'], (thin, csv, excel, json, xml, sqliteImp, rFormats, shapefile, fixedWidth, tables, geo, gml, cityjson, landxml, fgb, osm, citygml, idsImp, mif, access, documents, images, raster, detaljplanImp, graphImp, modelImp, meshImp, lasImp, deliveryImp, sniffer, archive, formats, delivery, plan, types, datasets, tier) => {
+  D.define('io/import-pipeline', ['io/import', 'io/importers/csv', 'io/importers/excel', 'io/importers/json', 'io/importers/xml', 'io/importers/sqlite', 'io/importers/r-formats', 'io/importers/shapefile', 'io/importers/fixed-width', 'io/importers/tables', 'io/importers/geo', 'io/importers/gml', 'io/importers/cityjson', 'io/importers/landxml', 'io/importers/fgb', 'io/importers/osm', 'io/importers/citygml', 'io/importers/ids', 'io/importers/mif', 'io/importers/access', 'io/importers/documents', 'io/importers/images', 'io/importers/raster', 'io/importers/detaljplan', 'io/importers/graph', 'io/importers/model', 'io/importers/mesh', 'io/importers/las', 'io/importers/plan-delivery', 'io/importers/planbeskrivning', 'io/sniff', 'io/archive', 'io/formats', 'data/plan-delivery', 'data/plan', 'data/types', 'data/datasets', 'platform/tier'], (thin, csv, excel, json, xml, sqliteImp, rFormats, shapefile, fixedWidth, tables, geo, gml, cityjson, landxml, fgb, osm, citygml, idsImp, mif, access, documents, images, raster, detaljplanImp, graphImp, modelImp, meshImp, lasImp, deliveryImp, planDescImp, sniffer, archive, formats, delivery, plan, types, datasets, tier) => {
     // Documents go before the table-in-document importer: a Word or Markdown file is a document unless "tables" is chosen.
     // A TIFF is a raster before it is a picture (the browsers cannot draw TIFF files).
     // The plan importer never detects by extension (resolveImporter sniffs JSON heads for it); it is listed for forced formats.
-    const importers = [excel, documents, raster, images, tables, geo, gml, cityjson, landxml, fgb, osm, citygml, idsImp, mif, json, xml, sqliteImp, access, shapefile, rFormats, fixedWidth, csv, detaljplanImp, graphImp, modelImp, meshImp, lasImp];
+    const importers = [excel, documents, raster, images, tables, geo, gml, cityjson, landxml, fgb, osm, citygml, idsImp, mif, json, xml, sqliteImp, access, shapefile, rFormats, fixedWidth, csv, detaljplanImp, graphImp, modelImp, meshImp, lasImp, planDescImp];
     /** Importers that turn one or several files into one dataset of their own kind (documents, rasters, images). */
     const collections = [documents, raster, images];
 
     /** Whether an importer (or the BCF or QGIS reader) knows the extension of a name; the file's type is not looked at. */
     function knownName(name) {
       const bare = { name: String(name || ''), type: '' };
-      return /\.(bcf|bcfzip|qgs|qgz)$/i.test(bare.name) || importers.some((i) => i.detect(bare));
+      return /\.(bcf|bcfzip|qgs|qgz|sos)$/i.test(bare.name) || importers.some((i) => i.detect(bare));
     }
     /** Files renamed by their contents, with what they were recognised as; and the recognitions under way. */
     const recognised = new WeakMap();
@@ -145,6 +145,14 @@
       if (forced === 'planarchive' || (!forced && /\.zip$/i.test(file.name) && await D.require('io/importers/plan-archive').sniff(file))) return D.require('io/importers/plan-archive');
       // A digital översiktsplan delivered as a ZIP: GeoPackages with their Word files, a manifest.xml or a metadata.xml.
       if (forced === 'opdelivery' || (!forced && /\.zip$/i.test(file.name) && await deliveryImp.sniff(file))) return deliveryImp;
+      // A planbeskrivning after Lantmäteriet's specification is a Word file with a custom XML part; it becomes a map table (IB-14 c).
+      if (!forced && /\.docx$/i.test(file.name || '') && await planDescImp.sniff(file)) return planDescImp;
+      // A Norwegian plan as SOSI text (.sos) or as plan GML goes to the plan importer (IB-14); other SOSI files are not read.
+      if (!forced && /\.sos$/i.test(file.name || '')) {
+        const head = new TextDecoder('latin1').decode(new Uint8Array(await file.slice(0, 65536).arrayBuffer()));
+        if (detaljplanImp.sniffNorwegian(head)) return detaljplanImp;
+        throw new Error(D.t('import.err.sosi'));
+      }
       const importer = importerFor(file, forced);
       if (forced || (importer !== json && importer !== xml && importer !== geo && importer !== gml)) return importer;
       const head = await file.slice(0, 65536).text();
@@ -161,6 +169,7 @@
       if ((importer === json || importer === xml) && graphImp.sniff(head)) return graphImp;
       if (importer === json && /"type"\s*:\s*"Topology"/.test(head)) return geo;
       if (importer === xml && /urn:schemas-microsoft-com:office:spreadsheet/.test(head)) return excel;
+      if ((importer === xml || importer === gml) && detaljplanImp.sniffNorwegian(head)) return detaljplanImp;
       // A CityGML city model, as .gml or .xml, goes to its own reader before the GML reader.
       if ((importer === xml || importer === gml) && citygml.sniff(head)) return citygml;
       // GML saved as .xml (a WFS answer, an INSPIRE download) goes to the GML reader.

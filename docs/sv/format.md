@@ -104,11 +104,15 @@ kartor som GeoJSON i longitud och latitud: kommuner och län i Sverige (SCB, CC0
 **Digitala planer** (slaget plan): detaljplaner enligt Lantmäteriets nationella specifikation (GeoJSON, `feature:typ`),
 referensobjekt från Nationella geodataplattformen, översiktsplaner enligt specifikationens testversion (GeoJSON) och
 Boverkets ÖP-modell (GeoPackage med `innehall_op_*`). Känns igen på innehållet och öppnas som plankarta; se
-[planer.md](planer.md).
+[planer.md](planer.md). En **planbeskrivning** enligt Lantmäteriets specifikation Planbeskrivning 2.0 (Word-fil med en
+customXML-del `Planbeskrivning`) blir en karttabell med en rad per läge i varje omfattning: bokmärkets text, närmaste
+rubrik, tema, grupp och undergrupp, geometrin och hänvisningarna till planens objekt, bestämmelser och planområdet. En
+Word-fil utan den delen öppnas som dokument.
 
 **Nordiska planer** (slaget plan): Plandata.dk-GeoJSON (lokalplaner, delområder, byggefelter, kommuneplanrammer), Finlands
 kaavatietomalli (Ryhti-JSON), Skipulagsstofnuns stafrænt skipulag (GeoJSON eller GeoPackage-mallen) och norska
-reguleringsplaner/kommuneplaner som GeoPackage (Rp-/Kp-tabeller). Känns igen på innehållet; GeoPackage-filer får valet
+reguleringsplaner/kommuneplaner som GeoPackage (Rp-/Kp-tabeller), som SOSI-text (`.sos`, SOSI 4.5) och som plan-GML
+(Reguleringsplan och Kommuneplan, också 5.0). Känns igen på innehållet; en SOSI-fil som inte är en plan läses inte; GeoPackage-filer får valet
 *Hela planen som plan*. Se [planer.md](planer.md).
 
 **Grafer** (slaget graf): GraphML, GEXF, JSON med noder och kanter (D3, networkx, Cytoscape, Neo4j) och Cypher-skript

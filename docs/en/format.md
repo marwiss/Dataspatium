@@ -105,11 +105,15 @@ municipalities and regions in Finland (Statistics Finland, CC BY 4.0). Sources a
 **Digital plans** (kind plan): Swedish detailed plans per Lantmäteriet's national specification (GeoJSON,
 `feature:typ`), reference objects from the national geodata platform, comprehensive plans per the specification's test
 version (GeoJSON) and Boverket's ÖP model (GeoPackage with `innehall_op_*`). Recognised by their contents and opened
-as a plan map; see [planer.md](planer.md).
+as a plan map; see [planer.md](planer.md). A **planbeskrivning** per Lantmäteriet's specification Planbeskrivning 2.0 (a Word
+file with a customXML part `Planbeskrivning`) becomes a map table with a row per place of each extent: the bookmark's
+text, the nearest heading, theme, group and subgroup, the geometry and the references to the plan's objects, provisions
+and the plan area. A Word file without that part opens as a document.
 
 **Nordic plans** (kind plan): Plandata.dk GeoJSON (local plans, sub-areas, building fields, municipal plan frames),
 Finland's plan data model (Ryhti JSON), Skipulagsstofnun's stafrænt skipulag (GeoJSON or the GeoPackage template) and
-Norwegian reguleringsplaner/kommuneplaner as GeoPackage (Rp/Kp tables). Recognised by their contents; GeoPackage files
+Norwegian reguleringsplaner/kommuneplaner as GeoPackage (Rp/Kp tables), as SOSI text (`.sos`, SOSI 4.5) and as plan GML
+(Reguleringsplan and Kommuneplan, also 5.0). Recognised by their contents; a SOSI file that is not a plan is not read; GeoPackage files
 get the choice *The whole plan as a plan*. See [planer.md](planer.md).
 
 **Graphs** (kind graph): GraphML, GEXF, JSON with nodes and edges (D3, networkx, Cytoscape, Neo4j) and Cypher scripts

@@ -4,7 +4,7 @@
  * Tests for a digital översiktsplan delivered as several files (data/plan-delivery, B-73, B-73.1, F105 a): a GeoPackage in
  * Boverket's ÖP model with its link tables, a Word text document with bookmarks across runs and paragraphs, an appendix, a
  * manifest.xml and a metadata.xml, as a folder, a ZIP and loose files; the kind `layers` from a GeoPackage of three layers;
- * the old single-file paths; and files added to a plan later. Every fixture is built here, with the app's own SQLite engine
+ * the old single-file paths; files added to a plan later; and a planbeskrivning after Lantmäteriet's specification 2.0 (IB-14 c). Every fixture is built here, with the app's own SQLite engine
  * and fflate. Nothing touches the net, and every dataset made is removed again.
  */
 (function () {
@@ -567,6 +567,51 @@
     // Read again (Läs kopplingarna igen), the plan stays as it was and says the same.
     const again = await delivery.relink(none.id);
     assert.deepEqual([again.links, again.kopplingar.antal], [0, 0]);
+    return 'ok';
+  }, 60000);
+
+  // ---- the planbeskrivning after Lantmäteriet's specification 2.0: a Word file with a custom XML part (IB-14 c) ----
+  const PB_NS = 'http://namespace.lantmateriet.se/distribution/geodatakatalog/planbeskrivning/v2';
+  const LMG = 'http://namespace.lantmateriet.se/distribution/geometri/v2';
+  const PB_TEXT = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="${W}"><w:body>`
+    + `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>${run('Bebyggelse')}</w:p>`
+    + `<w:p><w:bookmarkStart w:id="0" w:name="Gestaltning_1"/>${run('Husen får ')}${run('två våningar', true)}${run(' mot gatan.')}</w:p>`
+    + `<w:p>${run('Taken är sadeltak.')}<w:bookmarkEnd w:id="0"/></w:p>`
+    + `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>${run('Teknisk försörjning')}</w:p>`
+    + `<w:p><w:bookmarkStart w:id="1" w:name="Dagvatten"/>${run('Dagvatten tas om hand inom planområdet.')}<w:bookmarkEnd w:id="1"/></w:p></w:body></w:document>`;
+  // SWEREF 99 TM near Örebro, northing first as EPSG:3006 says.
+  const PB_XML = `<?xml version="1.0" encoding="UTF-8"?><app:Planbeskrivning xmlns:app="${PB_NS}" xmlns:lmg="${LMG}" xmlns:gml="http://www.opengis.net/gml/3.2">`
+    + '<app:objektidentitet>0d5c3a1e-1111-4222-8333-944455556666</app:objektidentitet><app:versionGiltigFran>2026-05-01T00:00:00</app:versionGiltigFran>'
+    + '<app:detaljplansreferens>7a1b2c3d-aaaa-4bbb-8ccc-ddddeeeeffff</app:detaljplansreferens><app:arkividentitetKommun>1880-P2026/4</app:arkividentitetKommun>'
+    + '<app:Omfattning><app:identitet>Gestaltning_1</app:identitet>'
+    + '<app:Lage><lmg:Yta><gml:Polygon gml:id="y1" srsName="http://www.opengis.net/def/crs/EPSG/0/3006"><gml:exterior><gml:LinearRing><gml:posList>6571000 512000 6571000 512100 6571080 512100 6571080 512000 6571000 512000</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></lmg:Yta></app:Lage>'
+    + '<app:Lage><app:planbestammelsereferens>b9f0e1d2-0000-4000-8000-000000000001</app:planbestammelsereferens></app:Lage>'
+    + '<app:Indelning><app:tema>Bebyggelse</app:tema><app:grupp>Gestaltning</app:grupp></app:Indelning></app:Omfattning>'
+    + '<app:Omfattning><app:identitet>Dagvatten</app:identitet><app:Lage><app:planomrade>true</app:planomrade></app:Lage>'
+    + '<app:Indelning><app:tema>Teknisk försörjning</app:tema><app:grupp>Vatten och avlopp</app:grupp><app:undergrupp>Dagvatten</app:undergrupp></app:Indelning></app:Omfattning>'
+    + '</app:Planbeskrivning>';
+  test('planbeskrivning: a Word file with a planbeskrivning 2.0 becomes a map table of its extents, with their bookmarked text, themes and references; a plain Word file stays a document (IB-14 c)', async (assert) => {
+    const pbImp = D.require('io/importers/planbeskrivning');
+    const docx = new File([await zip.createZip({ 'word/document.xml': PB_TEXT, 'customXml/item1.xml': PB_XML, 'customXml/itemProps1.xml': '<ds:datastoreItem xmlns:ds="urn:x"/>' })], 'planbeskrivning.docx');
+    const plain = new File([await zip.createZip({ 'word/document.xml': PB_TEXT })], 'vanlig.docx');
+    assert.ok(await pbImp.sniff(docx), 'the custom XML part is found'); assert.ok(!(await pbImp.sniff(plain)), 'a Word file without it');
+    const p = await importer.preview(docx, {});
+    assert.equal(p.importer, 'planbeskrivning'); assert.equal(p.totalRows, 3);
+    assert.equal((await importer.preview(plain, {})).importer, 'documents');
+    const meta = await importer.run(docx, {}, null, null); made.push(meta.id);
+    assert.equal(meta.rowCount, 3);
+    const cols = (await datasets.columns(meta.id)).map((c) => c.name);
+    const rows = (await D.require('viz/data').fetchRows(meta.id, { fields: cols, limit: 10 })).rows;
+    const g = rows.find((r) => r.omfattning === 'Gestaltning_1' && r.geometry);
+    assert.ok(g, JSON.stringify(rows));
+    assert.equal(g.text, 'Husen får två våningar mot gatan.\nTaken är sadeltak.'); assert.equal(g.rubrik, 'Bebyggelse'); assert.equal(g.tema, 'Bebyggelse'); assert.equal(g.grupp, 'Gestaltning');
+    assert.equal(g.detaljplansreferens, '7a1b2c3d-aaaa-4bbb-8ccc-ddddeeeeffff');
+    const c = D.require('data/geo').parseGeometry(g.geometry).coordinates[0][0];
+    assert.ok(Math.abs(c[0] - 512000) < 1 && Math.abs(c[1] - 6571000) < 1 && D.require('data/geo').crsOfMeta(meta) === 'EPSG:3006', 'kept in SWEREF 99 TM (east, north) with the system in the facts, as the GML importer keeps its own: ' + c + ' ' + D.require('data/geo').crsOfMeta(meta));
+    const ref = rows.find((r) => r.planbestammelsereferens);
+    assert.ok(ref && ref.omfattning === 'Gestaltning_1' && !ref.geometry);
+    const d = rows.find((r) => r.omfattning === 'Dagvatten');
+    assert.ok(d && Number(d.planomrade) === 1 && d.undergrupp === 'Dagvatten' && d.text === 'Dagvatten tas om hand inom planområdet.', JSON.stringify(d));
     return 'ok';
   }, 60000);
 
