@@ -10352,6 +10352,7 @@
     'plancheck.cond.theme.natur': 'Skyddad natur',
     'plancheck.cond.theme.riksintresse': 'Riksintresse',
     'plancheck.cond.theme.oversvamning': 'Översvämning',
+    'plancheck.cond.theme.skred': 'Ras och skred',
     'plancheck.cond.theme.mark': 'Mark och geologi',
     'plancheck.cond.inside': 'Byggnaden ligger i ett område i lagret.',
     'plancheck.cond.inside.labels': 'Byggnaden ligger i: {labels}.',

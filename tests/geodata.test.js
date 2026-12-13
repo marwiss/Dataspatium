@@ -61,7 +61,7 @@
       assert.ok(table.columns.includes('geometri') && table.columns.includes('namn'), 'geometry and properties: ' + table.columns.join(','));
       assert.deepEqual(r.connector.family, { type: 'geodata', kind: 'wfs' }, 'the connector carries its family');
       const first = new URL(served[0]);
-      assert.deepEqual(['WFS', '2.0.0', 'GetFeature', 'stat:kommuner', 'application/json', 'EPSG:4326', '17,58,19,60', '0', '2'], ['service', 'version', 'request', 'typeNames', 'outputFormat', 'srsName', 'bbox', 'startIndex', 'count'].map((k) => first.searchParams.get(k)), 'GetFeature parameters');
+      assert.deepEqual(['WFS', '2.0.0', 'GetFeature', 'stat:kommuner', 'application/json', 'EPSG:4326', '17,58,19,60,urn:ogc:def:crs:OGC:1.3:CRS84', '0', '2'], ['service', 'version', 'request', 'typeNames', 'outputFormat', 'srsName', 'bbox', 'startIndex', 'count'].map((k) => first.searchParams.get(k)), 'GetFeature parameters: the box with its system, which GeoServer otherwise reads in the layer CRS (SWEREF 99 TM at MCF and SCB)');
       const meta = await runner.toDataset(table, { name: 'WFS-test', source: { kind: 'api', connectorName: r.connector.name } });
       try {
         const cols = await D.require('data/datasets').columns(meta.id);

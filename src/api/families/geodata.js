@@ -281,10 +281,11 @@
           return list.filter((e) => e.id);
         },
         endpoints(v, entities) {
-          // GML: asked for in WGS 84 as a URN and read in its axis order, the box typed in WGS 84 and sent with its system.
+          // GML: asked for in WGS 84 as a URN and read in its axis order. The box, typed in WGS 84, is always sent with its system: without
+          // it GeoServer reads it in the layer's own (SWEREF 99 TM at MCF and SCB) and finds nothing (IB-20 d).
           const gml = isGml(v.outputFormat);
           const fixed = [P('service', { default: 'WFS', hidden: true }), P('version', { default: '2.0.0', hidden: true }), P('request', { default: 'GetFeature', hidden: true }), P('outputFormat', { default: v.outputFormat || 'application/json', hidden: true }), P('srsName', { default: gml ? GML_SRS : 'EPSG:4326', hidden: true })];
-          const box = () => (gml ? Object.assign(bboxParam(), { type: 'bbox', bboxCrs: GML_BBOX_CRS }) : bboxParam());
+          const box = () => Object.assign(bboxParam(), { type: 'bbox', bboxCrs: GML_BBOX_CRS });
           const common = () => [box(), P('CQL_FILTER', { label: t('geodata.param.cql'), help: t('geodata.param.cql.help'), example: "kommunkod = '0180'" }), P('propertyName', { label: t('geodata.param.properties'), help: t('geodata.param.properties.help') })];
           const pagination = { type: 'offset', param: 'startIndex', sizeParam: 'count', size: v.pageSize || PAGE, totalPath: 'numberMatched', maxPages: 200 };
           // A GML answer whose geometries name no system is in the one asked for.

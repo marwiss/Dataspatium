@@ -3418,6 +3418,7 @@
     'plancheck.cond.theme.natur': 'Protected nature',
     'plancheck.cond.theme.riksintresse': 'National interest',
     'plancheck.cond.theme.oversvamning': 'Flooding',
+    'plancheck.cond.theme.skred': 'Landslides',
     'plancheck.cond.theme.mark': 'Ground and geology',
     'plancheck.cond.inside': 'The building lies in an area of the layer.',
     'plancheck.cond.inside.labels': 'The building lies in: {labels}.',

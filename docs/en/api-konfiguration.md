@@ -27,6 +27,7 @@ browsed in the app's language when the service has it.
 | SMHI meteorological observations | The weather stations' measurements | No | Choose parameter, station and period |
 | Air quality (Swedish EPA data host) | Air pollutants per measuring station | No | List the stations, list the time series of a station, fetch values for a time series |
 | Nature Conservation Register (Swedish EPA) | Protected areas (WFS) | No | Choose layer, Fetch |
+| MCF risks and protection (Swedish Civil Defence Agency) | Flood mapping, flood hazard and risk maps, landslide susceptibility, civil defence shelters, fire stations, Seveso sites and accidents (WFS) | No | Choose layer, give an area, Fetch |
 | Lantmäteriet open geodata (catalogue) | Products and download files | No | List products and files, download, import as a file |
 | Sweden's data portal | Search the datasets of all agencies | No | Search, read the table, download and import as a file |
 | Lantmäteriet Direkt (place names) | Place name search | Yes, account in Geotorget (OAuth2) | Give client id and client secret, search |
@@ -67,7 +68,8 @@ All have been checked for CORS (requests with an `Origin` header) in November 20
 Not included: Denmark's DMI and Norway's Frost (MET) require a key; Energi Data Service and data.norge.no lack CORS;
 opingogn.is no longer has a search API. The Riksbank does not allow requests from
 the browser (no CORS); it is reached through the bridge (see [Fetching through the bridge](kallor.md#fetching-through-the-bridge)) or your own proxy, see below, and the error of a fetch says how. The Swedish Civil Defence and Resilience
-Agency (MCF, formerly MSB) has no documented open API; its statistics are imported as files.
+Agency (MCF, formerly MSB) has its map data as WFS (MCF risks and protection in Add geodata source); the flood extents are few and
+very large, so always give an area when you fetch them. Its statistics have no documented open API and are imported as files.
 
 Geodata sources (the family `geodata` with `kind` `wfs`, `ogcapi` or `arcgis`) ship without endpoints: the layers are read
 from the service when the source is opened and kept in your copy of the configuration. Presets: SCB open geodata, SGU (OGC API Features), the

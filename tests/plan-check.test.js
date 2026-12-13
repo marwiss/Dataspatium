@@ -829,7 +829,7 @@
       await layer('Fornlämningar', [{ name: 'lamningstyp', type: 'text' }], [['Boplats', rect(60, 10, 64, 14)]]);
       await layer('SGU jordarter', [{ name: 'jordart', type: 'text' }], [['Lera', rect(0, 0, 15, 100)], ['Morän', rect(15, 0, 100, 100)]]);
       await layer('Vägar', [{ name: 'namn', type: 'text' }], [['Provvägen', rect(0, 200, 100, 210)]]);
-      assert.deepEqual(['Strandskydd', 'Fornlämningar', 'Kulturhistoriska lämningar (geodataplattformen)', 'Naturvårdsregistret', 'SGU jordarter', 'Riksintresse kulturmiljövård', 'Fastigheter'].map(sl.themeOf), ['strandskydd', 'lamning', 'lamning', 'natur', 'mark', 'riksintresse', null], 'the themes by name');
+      assert.deepEqual(['Strandskydd', 'Fornlämningar', 'Kulturhistoriska lämningar (geodataplattformen)', 'Naturvårdsregistret', 'SGU jordarter', 'Riksintresse kulturmiljövård', 'NZ.Flood.100years', 'NZ.Landslide.Zone1', 'Översiktlig stabilitetskartering', 'US.civilProtectionSite.Skyddsrum', 'Fastigheter'].map(sl.themeOf), ['strandskydd', 'lamning', 'lamning', 'natur', 'mark', 'riksintresse', 'oversvamning', 'skred', 'skred', null, null], 'the themes by name, the MCF layers by their titles (IB-20 d)');
       const list = (await datasets.list()).filter((d) => made.includes(d.id));
       // The building at 10–20 × 10–18 in the model, whose origin is E0, N0.
       const place = { toTM: (x, y) => [E0 + x, N0 + y], z0: 0 };

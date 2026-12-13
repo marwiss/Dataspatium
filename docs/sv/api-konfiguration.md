@@ -21,6 +21,7 @@ tjänsten tillåter anrop från webbläsare (CORS); alla förinställningar neda
 | SMHI meteorologiska observationer | Väderstationernas mätvärden | Nej | Välj parameter, station och tidsutsnitt |
 | Luftkvalitet (Naturvårdsverkets datavärdskap) | Luftföroreningar per mätstation | Nej | Lista stationerna, lista tidsserierna för en station, hämta värden för en tidsserie |
 | Naturvårdsregistret (Naturvårdsverket) | Skyddade områden (WFS) | Nej | Välj lager, Hämta |
+| MCF risker och skydd (Myndigheten för civilt försvar) | Översvämningskartering, hot- och riskkartor, översiktlig stabilitetskartering, skyddsrum, brandstationer, Seveso och olyckor (WFS) | Nej | Välj lager, ange område, Hämta |
 | Lantmäteriet öppna geodata (katalog) | Produkter och nedladdningsfiler | Nej | Lista produkter och filer, ladda ned, importera som fil |
 | Sveriges dataportal | Sök datamängder hos alla myndigheter | Nej | Sök, läs tabellen, ladda ned och importera som fil |
 | Lantmäteriet Direkt (Ortnamn) | Ortnamnssökning | Ja, konto i Geotorget (OAuth2) | Ange klient-id och klienthemlighet, sök |
@@ -32,8 +33,9 @@ tjänsten tillåter anrop från webbläsare (CORS); alla förinställningar neda
 | Världsbanken: indikatorer | Folkmängd, BNP, utsläpp och andra indikatorer per land och år | Nej | Ange länder, indikator och år, Hämta |
 
 Riksbanken tillåter inte anrop från webbläsaren (ingen CORS); den nås via bryggan (se
-[Hämta via bryggan](kallor.md#hämta-via-bryggan)) eller via en egen proxy, se nedan, och felet vid en hämtning säger hur. Myndigheten för civilt försvar (MCF, tidigare MSB) har inget dokumenterat
-öppet API; deras statistik importeras som filer.
+[Hämta via bryggan](kallor.md#hämta-via-bryggan)) eller via en egen proxy, se nedan, och felet vid en hämtning säger hur. Myndigheten för civilt försvar (MCF, tidigare MSB) har sina kartdata som WFS (MCF risker och skydd i Lägg till geodatakälla);
+översvämningsytorna är få och mycket stora, så ange alltid ett område när du hämtar dem. Deras statistik har inget dokumenterat öppet API
+och importeras som filer.
 
 ### Övriga Norden
 

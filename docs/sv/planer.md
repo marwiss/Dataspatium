@@ -428,8 +428,9 @@ planvyn. Förslaget är ett utkast att pröva och ändra, inget besked.
 
 **Platsens förutsättningar.** Under prövningarna visar kortet vad kartlagren i arbetsytan säger om platsen: strandskydd,
 fornlämningar och kulturhistoriska lämningar, skyddad natur (naturreservat, Natura 2000, nationalparker, biotopskydd),
-riksintressen, översvämning och mark och geologi (jordarter, berggrund, grundvatten). Ett lager känns igen på sitt namn, så hämta
-dem i Inhämta från till exempel geodataplattformens strandskydd, Riksantikvarieämbetets fornlämningar, Naturvårdsregistret eller
+riksintressen, översvämning, ras och skred och mark och geologi (jordarter, berggrund, grundvatten). Ett lager känns igen på sitt namn, så hämta
+dem i Inhämta från till exempel geodataplattformens strandskydd, Riksantikvarieämbetets fornlämningar, Naturvårdsregistret, MCF:s
+översvämningskartering och stabilitetskartering (MCF risker och skydd) eller
 SGU:s jordarter. För varje lager står om byggnadens yta ligger i något av dess områden (*Inom*, med områdenas namn eller jordart),
 hur långt bort det närmaste ligger när det är högst 100 m (*Nära*), eller *Utanför*, och vilket lager och vilken dag uppgiften kommer
 ifrån. Det är upplysningar och inga besked: det är nämnden och myndigheterna som avgör. Ett hål i ett område läses inte.

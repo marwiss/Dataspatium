@@ -61,7 +61,7 @@
     const LABELS = /^(fastighetsbeteckning|beteckning|name|namn|husnummer|objektidentitet)$/i;
     /**
      * The site conditions a layer tells of, by its name (P3, B-106 E12): strandskydd, lämningar (fornlämningar and cultural
-     * remains), skyddad natur (nature reserves, Natura 2000, national parks, biotope protection), riksintressen, översvämning, and
+     * remains), skyddad natur (nature reserves, Natura 2000, national parks, biotope protection), riksintressen, översvämning, skred (landslides; MCF's stability mapping, IB-20 d), and
      * mark (soil, bedrock, groundwater); null for a layer of none of them. @param {string} name
      */
     function themeOf(name) {
@@ -70,7 +70,8 @@
     }
     const THEMES = [['strandskydd', /strandskydd/i], ['lamning', /fornl[äa]mning|kulturhistorisk|l[äa]mning|forns[öo]k|arkreg/i],
       ['natur', /naturreservat|natura\s*2000|nationalpark|naturv[åa]rds|biotopskydd|skyddad natur|naturminne|skyddade omr/i],
-      ['riksintresse', /riksintresse/i], ['oversvamning', /[öo]versv[äa]mning|flood/i], ['mark', /jordart|berggrund|grundvatten|\bsgu\b/i]];
+      ['riksintresse', /riksintresse/i], ['oversvamning', /[öo]versv[äa]mning|flood/i],
+      ['skred', /skred|landslide|stabilitet/i], ['mark', /jordart|berggrund|grundvatten|\bsgu\b/i]];
     /** The first coordinate of a geometry, or null. */
     const firstOf = (c) => (Array.isArray(c) && typeof c[0] === 'number' ? c : Array.isArray(c) && c.length ? firstOf(c[0]) : null);
 

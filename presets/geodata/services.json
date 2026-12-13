@@ -1,6 +1,6 @@
 {
  "format": "dataspatium-geodata-services/1",
- "note": "Open geodata services verified on 2026-11-27 the way the app uses them: the capabilities, /collections or the ArcGIS directory with its folders, one feature of a layer in the format the app chooses, and CORS with Origin null. `preset` names the connector shipped with the app; the others are added with one click in the dialog Lägg till geodatakälla. Kartverket's WFS services give only GML, which the app cannot read yet.",
+ "note": "Open geodata services verified on 2026-11-27 (MCF on 2026-12-14) the way the app uses them: the capabilities, /collections or the ArcGIS directory with its folders, one feature of a layer in the format the app chooses, and CORS with Origin null. `preset` names the connector shipped with the app; the others are added with one click in the dialog Lägg till geodatakälla. Kartverket's WFS services give only GML, which the app cannot read yet.",
  "services": [
   {
    "id": "scb-geodata",
@@ -113,6 +113,20 @@
     "nb": "Nasjonalparker, naturreservater, Natura 2000 og andre verneområder.",
     "fi": "Kansallispuistot, luonnonsuojelualueet, Natura 2000 ja muut suojelualueet.",
     "is": "Þjóðgarðar, friðlönd, Natura 2000 og önnur vernduð svæði."
+   }
+  },
+  {
+   "id": "mcf-inspire",
+   "name": "MCF risker och skydd",
+   "publisher": "Myndigheten för civilt försvar",
+   "country": "SE",
+   "kind": "wfs",
+   "url": "https://inspire.mcf.se/geoserver/ows",
+   "docs": "https://www.mcf.se/sv/verktyg--tjanster/oversvamningskartering---nedladdningstjanst-fran-och-med-2013/",
+   "license": "Inga tillämpliga villkor (MCF)",
+   "about": {
+    "sv": "Översvämningskartering, hot- och riskkartor, översiktlig stabilitetskartering, skyddsrum, brandstationer, Seveso och olyckor. Ange ett område för översvämningsytorna.",
+    "en": "Flood mapping, flood hazard and risk maps, landslide susceptibility, civil defence shelters, fire stations, Seveso sites and accidents. Give an area for the flood extents."
    }
   },
   {

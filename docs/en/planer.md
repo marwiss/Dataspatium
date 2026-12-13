@@ -438,9 +438,10 @@ building area. You draw the land use yourself in the plan view. The proposal is 
 
 **The site's conditions.** Under the checks the card shows what the map layers in the workspace say about the place: shore
 protection (strandskydd), ancient monuments and cultural remains, protected nature (nature reserves, Natura 2000, national parks,
-biotope protection), national interests (riksintressen), flooding, and the ground and geology (soils, bedrock, groundwater). A layer
+biotope protection), national interests (riksintressen), flooding, landslides and the ground and geology (soils, bedrock, groundwater). A layer
 is recognised by its name, so fetch them in Inhämta from for example the geodata platform's shore protection, the Swedish National
-Heritage Board's ancient monuments, the nature conservation register or SGU's soils. For each layer it says whether the building's
+Heritage Board's ancient monuments, the nature conservation register, MCF's
+flood and stability mapping (MCF risks and protection) or SGU's soils. For each layer it says whether the building's
 footprint lies in one of its areas (*Within*, with the areas' names or soil), how far away the nearest is when it is at most 100 m
 (*Near*), or *Outside*, and which layer and which day the fact comes from. They are facts and no decision: the board and the
 authorities decide. A hole in an area is not read.
