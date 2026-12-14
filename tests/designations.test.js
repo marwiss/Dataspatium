@@ -37,7 +37,7 @@
     assert.deepEqual(op, { tool: 'set_reference_designation', designations: [{ id: 'new-1', designation: '=A1-UAA001' }, { id: 77, designation: '+B1=A1-QQA1:1' }, { id: 12, designation: null }] }, 'spaces out, the id as a number, null clears');
     for (const bad of ['A1-UAA001', '=A1 UAA001!', '=', '=A1:']) {
       const r = writeTools.call(cs, 'set_reference_designation', { designations: [{ id: 77, designation: bad }] });
-      assert.ok(r.error && r.error.includes('IEC 81346'), `${bad} is refused: ${JSON.stringify(r)}`);
+      assert.ok(r.error && r.error.includes('is not a reference designation'), `${bad} is refused: ${JSON.stringify(r)}`);
     }
     assert.ok(writeTools.call(cs, 'set_reference_designation', { designations: [{ id: 'new-9', designation: '=A1' }] }).error, 'a ref the change set has not made');
     assert.ok(writeTools.call(cs, 'set_reference_designation', { designations: [] }).error, 'an empty list');

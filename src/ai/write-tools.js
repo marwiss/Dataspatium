@@ -960,7 +960,7 @@
             const id = idOrRef(cs, d.id, 'designations');
             if (d.designation === null || d.designation === undefined || String(d.designation).trim() === '') return { id, designation: null };
             const designation = String(d.designation).replace(/\s+/g, '');
-            if (designation.length > TEXT || !REFERENCE_DESIGNATION.test(designation)) throw new Error(`${designation.slice(0, 40)} is not a reference designation after IEC 81346 (such as =A1-UAA001)`);
+            if (designation.length > TEXT || !REFERENCE_DESIGNATION.test(designation)) throw new Error(`${designation.slice(0, 40)} is not a reference designation: aspects that begin with =, -, +, % or # (such as =A1-UAA001)`);
             return { id, designation };
           });
           return { tool: name, designations };
