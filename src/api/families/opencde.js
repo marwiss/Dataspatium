@@ -1265,7 +1265,11 @@
       const caps = await capabilities(connector).catch(() => null);
       const ext = caps && caps.extensions && caps.extensions.containers;
       if (!ext || !ext.enabled || !Array.isArray(ext.parts)) return null;
-      const urls = { list: ext.list_url, one: ext.container_url, template: ext.template_url, models: ext.information_models_url, model: ext.information_model_url, requirements: ext.requirements_url, requirement: ext.requirement_url, containerRequirements: ext.container_requirements_url, lock: ext.lock_url, organisations: ext.organisations_url, organisation: ext.organisation_url, orgRequirements: ext.organisation_requirements_url, orgRequirement: ext.organisation_requirement_url, orgRequirementIds: ext.organisation_requirement_ids_url, projectOrganisation: ext.project_organisation_url, handover: ext.handover_url, assetInformation: ext.asset_information_url, typeLibraries: ext.type_libraries_url, revisionSignature: ext.revision_signature_url };
+      const urls = { list: ext.list_url, one: ext.container_url, template: ext.template_url, models: ext.information_models_url, model: ext.information_model_url, requirements: ext.requirements_url, requirement: ext.requirement_url, containerRequirements: ext.container_requirements_url, lock: ext.lock_url, organisations: ext.organisations_url, organisation: ext.organisation_url, orgRequirements: ext.organisation_requirements_url, orgRequirement: ext.organisation_requirement_url, orgRequirementIds: ext.organisation_requirement_ids_url, projectOrganisation: ext.project_organisation_url, handover: ext.handover_url, assetInformation: ext.asset_information_url, typeLibraries: ext.type_libraries_url, revisionSignature: ext.revision_signature_url,
+        // A revision's decision (L4) and a model's element status (T5), at the addresses the server names, else beside the container and
+        // the model as Dataregium has given them (SA-388).
+        decision: ext.decision_url || (typeof ext.container_url === 'string' ? ext.container_url + '/revisions/{revision_id}/decision' : ''),
+        elementStatus: ext.element_status_url || (typeof ext.information_model_url === 'string' ? ext.information_model_url + '/element-status' : '') };
       const url = (what, project, doc, model, requirement, organisation, asset) => {
         const tpl = String(urls[what] || '');
         // Only a path is taken from the capabilities, never another server (as ownUrl).
@@ -1366,6 +1370,97 @@
       if (!c || !c.parts.includes(what)) return null;
       const list = await api(connector, c.url('one', project, documentId) + '/' + what);
       return Array.isArray(list) ? list : [];
+    }
+    /** The outcomes of a decision on a revision (L4, SA-388). */
+    const DECISION_OUTCOMES = ['granted', 'refused', 'supplement_requested'];
+    /**
+     * A decision as the server takes it, or an error naming the field in the person's words: `case_number` (1–100 characters),
+     * `outcome`, `decided_on` (YYYY-MM-DD), `authority` (1–200) and `note` (up to 4000, left out when empty).
+     * @param {{case_number?: any, outcome?: any, decided_on?: any, authority?: any, note?: any}} x
+     */
+    function decisionBody(x) {
+      const s = (v) => String(v === null || v === undefined ? '' : v).trim();
+      const bad = (field) => Object.assign(new Error(t('cde.decision.err.' + field)), { field });
+      const body = { case_number: s(x.case_number), outcome: s(x.outcome), decided_on: s(x.decided_on), authority: s(x.authority) };
+      if (!body.case_number || body.case_number.length > 100) throw bad('case_number');
+      if (!DECISION_OUTCOMES.includes(body.outcome)) throw bad('outcome');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(body.decided_on) || Number.isNaN(Date.parse(body.decided_on + 'T00:00:00Z'))) throw bad('decided_on');
+      if (!body.authority || body.authority.length > 200) throw bad('authority');
+      const note = s(x.note);
+      if (note.length > 4000) throw bad('note');
+      return note ? Object.assign(body, { note }) : body;
+    }
+    /** The address of a revision's decision, or null where the server has none. */
+    async function decisionUrl(connector, project, documentId, revisionId) {
+      const c = await containersOf(connector);
+      if (!c || !c.parts.includes('decision')) return null;
+      return c.url('decision', project, documentId).replace('{revision_id}', encodeURIComponent(String(revisionId)));
+    }
+    /**
+     * The decision on a revision (L4), signed by the server (`signature`, kind `container_revision_decision`), or null when there is
+     * none or the server keeps none. @param {any} connector @param {string} project @param {string} documentId @param {string|number} revisionId
+     */
+    async function revisionDecision(connector, project, documentId, revisionId) {
+      const url = await decisionUrl(connector, project, documentId, revisionId);
+      if (!url) return null;
+      try { return await api(connector, url); } catch (err) { if (err && err.status === 404) return null; throw err; }
+    }
+    /**
+     * Records the decision on a revision, by a project's manager, under the container's If-Match; one per revision (409 when there is
+     * one). @param {any} connector @param {string} project @param {string} documentId @param {string|number} revisionId
+     * @param {any} decision as decisionBody takes it @param {string} [etag] the container's, read again when not given
+     */
+    async function recordDecision(connector, project, documentId, revisionId, decision, etag) {
+      const body = decisionBody(decision);
+      const url = await decisionUrl(connector, project, documentId, revisionId);
+      if (!url) throw new Error(t('cde.decision.none'));
+      const match = etag || (await container(connector, project, documentId)).etag;
+      return api(connector, url, { method: 'POST', json: body, headers: { 'If-Match': match } });
+    }
+    /** A random UUID (version 4) where `crypto.randomUUID` is missing (a page not counted as secure). */
+    const uuid4 = () => {
+      if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+      const b = crypto.getRandomValues(new Uint8Array(16));
+      b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+      const x = Array.from(b, (v) => v.toString(16).padStart(2, '0')).join('');
+      return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
+    };
+    /** How many pages of a model's element status are read at most (each as long as the server makes it). */
+    const STATUS_PAGES = 200;
+    /**
+     * A model's element-status journal (T5) from `since` (the server's cursor, or none for all), page after page as `next` says;
+     * null where the server keeps none. @param {any} connector @param {string} project @param {string} model @param {string} [since]
+     * @returns {Promise<{entries: any[], next: string|null}|null>}
+     */
+    async function elementStatus(connector, project, model, since) {
+      const c = await containersOf(connector);
+      if (!c || !c.parts.includes('element_status')) return null;
+      const base = c.url('elementStatus', project, '', model);
+      const entries = [];
+      let cursor = since || '';
+      for (let i = 0; i < STATUS_PAGES; i++) {
+        const page = await api(connector, base + (cursor ? '?since=' + encodeURIComponent(cursor) : ''));
+        const list = Array.isArray(page) ? page : page && Array.isArray(page.items) ? page.items : page && Array.isArray(page.entries) ? page.entries : [];
+        entries.push(...list);
+        const next = page && !Array.isArray(page) && typeof page.next === 'string' && page.next ? page.next : null;
+        if (!next || next === cursor || !list.length) return { entries, next: next || cursor || null };
+        cursor = next;
+      }
+      return { entries, next: cursor || null };
+    }
+    /**
+     * One status for an element or a zone (T5): its GlobalId (22 characters), a code of the template's `element_status_codes`, when,
+     * a note, and the client's own id for the entry so that it is sent once. @param {any} connector @param {string} project
+     * @param {string} model @param {{global_id: string, status: string, at?: string, note?: string, client_id?: string}} entry
+     */
+    async function addElementStatus(connector, project, model, entry) {
+      const c = await containersOf(connector);
+      if (!c || !c.parts.includes('element_status')) throw new Error(t('cde.status.none'));
+      const gid = String(entry.global_id || '');
+      if (!/^[0-9A-Za-z_$]{22}$/.test(gid)) throw Object.assign(new Error(t('cde.status.err.global_id')), { field: 'global_id' });
+      const body = { global_id: gid, status: String(entry.status || '').slice(0, 40), at: entry.at || new Date().toISOString(), client_id: entry.client_id || uuid4() };
+      if (entry.note) body.note = String(entry.note).slice(0, 4000);
+      return api(connector, c.url('elementStatus', project, '', model), { method: 'POST', json: body });
     }
     /** The refusal of a write while someone else holds the lock, in the person's words: who has it and until when. */
     function lockedText(data) {
@@ -2343,7 +2438,7 @@
     }
 
     const tables = { topics: topicsTable, comments: commentsTable, components: componentsTable, events: eventsTable };
-    return { documentReferences, bcfDocument, oneTopic, jwks, typeLibraries, typeLibraryTypes, typeLibraryFile, typePreview, containersOf, containerTemplate, container, containerList, searchParams, searching, lockContainer, unlockContainer, lockOf, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, handover, closeProject, assetInformation, assetEntry, serverPage, readingOf, alignmentOf, mergeEngine, mergesUploads, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, putRequirementIds, requirementIdsFile, dispositionOf, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, bcfDocumentUrl, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, resumeStart, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, CLOSED_GRACE, createDocumentReference,
+    return { documentReferences, bcfDocument, oneTopic, jwks, typeLibraries, typeLibraryTypes, typeLibraryFile, typePreview, containersOf, containerTemplate, container, containerList, DECISION_OUTCOMES, decisionBody, revisionDecision, recordDecision, elementStatus, addElementStatus, searchParams, searching, lockContainer, unlockContainer, lockOf, createContainer, containerVersion, updateContainer, transitionContainer, uploadParts, informationModels, informationModel, createModel, updateModel, modelMember, deleteModel, modelJournal, informationRequirements, createRequirement, requirement, updateRequirement, retireRequirement, organisations, projectOrganisation, containerRequirements, setRequirement, handover, closeProject, assetInformation, assetEntry, serverPage, readingOf, alignmentOf, mergeEngine, mergesUploads, history, trailersOf, versionCommit, sidesDiff, canSides, canHistory, expired, HISTORY_MAX, HISTORY_TOP, takesFiles, fileSnippetType, provenanceValue, proposeFile, putFile, addDeployed, ifcProposals, opsForm, OPS_FORM, canPropose, aiPolicy, canGeometry, ifcGeometry, ifcQuery, ifcQueryNames, canClash, serverClash, serverClashTopics, canMerge, mergeReport, merge, prepareMerge, untilOver, ownUrl, versionReference, publication, canPublish, publish, publicationFile, canRevert, revert, projectIds, idsRequirementsOf, latestFile, putRequirementIds, requirementIdsFile, dispositionOf, proposeUnreachable, FAMILY, BCF_VERSIONS, bcfVersion, bcfBase, bcfVersionsOf, setBcfVersion, hasDocuments, hasBcf, allTopics, viewpointFor, isOpenCde, discover, capabilities, hasExtension, graphStore, graphStoreOf, describeError, describeOAuthError, ensureAuthUrls, redirectUri, cancelPopup, popupPending, listenCallback, openLoginWindow, binary, filesList, rights, downloadFile, importFile, seedStepIds, documentVersions, newerVersion, versionMetadata, validationReport, createTopic, updateTopic, deleteTopic, createComment, updateComment, createViewpoint, deleteViewpoint, uploadBcfDocument, bcfDocumentUrl, uploadDocument, versionMessage, MESSAGE_MAX, messageMax, gitCommit, renumbered, mergedOf, adoptStored, baseFile, takesChanges, precheck, proposeChanges, putChangeSet, proposalTrial, approveProposal, versionChanges, versionDiff, register, tables, login, resumeStart, manualStart, manualFinish, signedIn, ensureToken, tokenFor, sameServer, logout, api, currentUser, projects, extensions, topics, comments, viewpoints, topicEvents, bcfDocuments, filesInformation, fetchTopics, fetchComments, fetchComponents, fetchEvents, fetchFiles, FETCHERS, refetch, selectDocuments, downloadVersion, topicsTable, commentsTable, componentsTable, eventsTable, parseCallback, verifier, challenge, describe, hostOf, SCOPES, CALLBACK_PAGE, popupFlow, CALLBACK_CHANNEL, CALLBACK_KEY, CLOSED_GRACE, createDocumentReference,
       topicMay, projectMay, topicFiles, filesBody, setTopicFiles, modelFile, linkTopic, attachDocument, identity };
   });
 })();

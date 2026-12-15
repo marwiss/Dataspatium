@@ -291,6 +291,24 @@ sedan när och av vem projektet avslutades, hur länge det behålls och vad som 
 tillgång en rad *Överlämnat till …* med det som lämnats över från alla avslutade projekt på den, och *Hämta* tar in en fil
 som en datamängd.
 
+Lagen, beslutet och bygget på servern (Dataregium):
+
+- **Gränsdragningslista per lag** i projektets snabbmeny gör en tabell över projektets containrar, ordnade efter det lag servern
+  anger för var och en. Laget sätts av projektets ansvarige, så det går att lita på. Tabellen visar identifierare, titel, revision,
+  status och tillstånd, den senaste versionen och den sista versionen i den senaste publicerade revisionen. Kolumnen *andrad* säger
+  *ja* när containern har en nyare version än den publicerade, alltså ändrats sedan bygghandlingen, *nej* när den inte har det och
+  *okänt* utan publicerad revision. Ett lags containrar är dess del av modellen, så del-IFC:n per entreprenad är containerns egen fil.
+- **Beslut på revisionen…** finns på en delad eller publicerad container. Nämndens beslut skrivs på den revision som prövades, med
+  diarienummer, utfall (beviljat, avslag eller komplettering begärd), beslutsdag, nämnd och en anteckning. Beslutet skickas med
+  containerns versionsmärke (If-Match), och varje revision kan få ett beslut. Servern signerar det och för det i journalen. Finns ett
+  beslut visar samma kommando det, med vem som skrev det och om servern signerat det. Bygglovshandling är en statuskod i projektets
+  mall (till exempel BL), och statusen signeras som de andra.
+- **Status per element** i en informationsmodells snabbmeny hämtar byggets status per element och zon (påbörjat, klart,
+  kontrollerat, avvikelse eller projektets egna koder) som en tabell med den senaste statusen per GlobalId. Tabellen kan användas
+  för diagram och instrumentpaneler, och modellen ändras inte.
+
+Beslutet och statusen per element kräver att servern har byggt de delarna. Annars visas kommandona inte.
+
 ## Dela med andra
 
 Allt som ska till andra människor finns i läget *Dela* (se [dela.md](dela.md)):

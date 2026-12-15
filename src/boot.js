@@ -244,6 +244,7 @@
     // UI: shell and modes
     'src/ui/shell/state.js',
     'src/ui/datasets/server-place.js',
+    'src/data/cde-lists.js',
     'src/ui/datasets/server-send.js',
     'src/ui/shell/dataset-list.js',
     'src/ui/shell/command-palette.js',
@@ -873,7 +874,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.7.0-20261215-2219';
+  const BUILD = 'dataspatium-0.7.0-20261215-2251';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

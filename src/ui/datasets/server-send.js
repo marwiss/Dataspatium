@@ -17,7 +17,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/datasets/server-send', ['ui/base', 'data/datasets', 'data/kinds', 'platform/storage/places', 'api/connectors'], (base, datasets, kinds, places, connectors) => {
+  D.define('ui/datasets/server-send', ['ui/base', 'data/datasets', 'data/kinds', 'platform/storage/places', 'api/connectors', 'data/cde-lists'], (base, datasets, kinds, places, connectors, cdeLists) => {
     const { h, t } = base;
     /** The family and the sending, loaded with their groups the first time something is written. */
     const family = () => D.ensure(['families', 'dela'], () => ({ opencde: D.require('api/families/opencde'), cdeSend: D.require('ui/share/cde-send') }));
@@ -207,6 +207,7 @@
         if (!at.doc && info.project && node.id === at.projectRow) {
           const has = (p) => Array.isArray(info.parts) && info.parts.includes(p);
           return [has('search') ? { id: 'server-search', label: t('cde.search'), icon: 'search', onSelect: () => search(node) } : null,
+            has('list') ? { id: 'server-teams', label: t('cde.teams'), icon: 'table', onSelect: () => teamList(node) } : null,
             has('handover') ? { id: 'server-handover', label: t('cde.handover'), icon: 'archive', onSelect: () => projectHandover(node) } : null].filter(Boolean);
         }
         if (!at.doc) return [];
@@ -228,7 +229,106 @@
         }
         if (info.container && Array.isArray(info.parts) && (info.parts.includes('journal') || info.parts.includes('revisions'))) items.push({ id: 'server-journal', label: t('cde.container.journal'), icon: 'history', onSelect: () => journal(node) });
         if (info.container && Array.isArray(info.parts) && info.parts.includes('requirements')) items.push({ id: 'server-requirements', label: t('cde.req.container'), icon: 'list-checks', onSelect: () => containerRequirements(node) });
+        // The decision on the latest revision (L4): read by anyone in the project, recorded by its manager when the revision is shared
+        // or published.
+        if (info.container && Array.isArray(info.parts) && info.parts.includes('decision') && (info.state === 'shared' || info.state === 'published')) items.push({ id: 'server-decision', label: t('cde.decision'), icon: 'square-check', onSelect: () => decision(node) });
         return items;
+      }
+
+      /**
+       * The decision on a container's latest revision (L4, SA-388): when there is one, what it says and whether the server signed it;
+       * else the form, sent under the container's If-Match. One per revision: a 409 says someone recorded it first.
+       * @param {any} node the container's row
+       */
+      async function decision(node) {
+        const at = whereOf(node);
+        const c = at && await signedIn(at);
+        if (!c) return;
+        try {
+          const got = await c.opencde.container(c.connector, at.project, at.doc);
+          const rev = (got.data && got.data.revision) || {};
+          const revId = rev.revision_id || rev.number;
+          if (!revId) { toast(t('cde.decision.norevision'), 'error'); return; }
+          const which = [rev.code, rev.status].filter(Boolean).join(' ') || 'r' + String(rev.number || revId);
+          const had = await c.opencde.revisionDecision(c.connector, at.project, at.doc, revId);
+          if (had) {
+            const facts = [t('cde.decision.facts', { outcome: t('cde.decision.outcome.' + had.outcome), case: String(had.case_number || ''), date: String(had.decided_on || ''), authority: String(had.authority || '') }),
+              had.decided_by || had.recorded_at ? t('cde.decision.recorded', { who: String(had.decided_by || '?'), when: had.recorded_at ? base.i18n.formatDateTime(had.recorded_at) : '' }) : '',
+              had.note ? String(had.note) : '', t(had.signature ? 'cde.decision.signed' : 'cde.decision.unsigned')].filter(Boolean);
+            await ui.dialog.open({ title: t('cde.decision.title', { name: node.label, revision: which }), help: 'anvandarguide#servern-i-hantera',
+              body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'decision', 'data-server-decision': String(had.outcome || '') }, ...facts.map((x) => h('p', { text: x }))),
+              actions: [{ label: t('common.close'), value: false, primary: true }] });
+            return;
+          }
+          const caseNumber = input(t('cde.decision.case'), '', { 'data-server-decision-case': '', maxlength: '100' });
+          const outcome = select(t('cde.decision.outcome'), c.opencde.DECISION_OUTCOMES.map((o) => ({ value: o, label: t('cde.decision.outcome.' + o) })), 'granted', { 'data-server-decision-outcome': '' });
+          const date = input(t('cde.decision.date'), new Date().toISOString().slice(0, 10), { type: 'date', 'data-server-decision-date': '' });
+          const authority = input(t('cde.decision.authority'), '', { 'data-server-decision-authority': '', maxlength: '200' });
+          const note = input(t('cde.decision.note'), '', { rows: '3', 'data-server-decision-note': '' });
+          const ok = await ui.dialog.open({
+            title: t('cde.decision.title', { name: node.label, revision: which }), help: 'anvandarguide#servern-i-hantera',
+            body: h('div', { class: 'dm-stack-sm', 'data-server-dialog': 'decision' }, h('p', { class: 'dm-help', text: t('cde.decision.hint') }), caseNumber, outcome, date, authority, note),
+            actions: [{ label: t('common.cancel'), value: false }, { label: t('cde.decision.go'), variant: 'primary', value: true, primary: true }],
+          });
+          if (ok !== true) return;
+          await c.opencde.recordDecision(c.connector, at.project, at.doc, revId, { case_number: caseNumber.value, outcome: outcome.value, decided_on: date.value, authority: authority.value, note: note.value }, got.etag);
+          toast(t('cde.decision.done', { name: node.label, revision: which }));
+        } catch (err) {
+          if (err && err.status === 409) toast(t('cde.decision.exists'), 'error');
+          else if (err && err.field && !err.status) toast(String(err.message), 'error');
+          else fail(err);
+        }
+        reload(at.projectRow);
+      }
+
+      /** How many containers' revisions are read for the boundary list at most; the rest say okänt. */
+      const TEAM_REVISIONS = 300;
+      /**
+       * The boundary list per team (T4, T6): the project's containers under the team the server holds for each, with whether each has
+       * changed since its latest published revision, as a table dataset. Nothing on the server changes.
+       * @param {any} node the project's row
+       */
+      async function teamList(node) {
+        const at = whereOf(node);
+        const c = at && await signedIn(at);
+        if (!c) return;
+        try {
+          const caps = await c.opencde.containersOf(c.connector);
+          if (!caps || !caps.parts.includes('list')) { toast(t('cde.container.none'), 'error'); return; }
+          const all = await c.opencde.api(c.connector, caps.url('list', at.project));
+          const list = Array.isArray(all) ? all : all && Array.isArray(all.containers) ? all.containers : [];
+          const revs = new Map();
+          if (caps.parts.includes('revisions')) {
+            for (const x of list.slice(0, TEAM_REVISIONS)) revs.set(x.document_id, await c.opencde.containerList(c.connector, at.project, x.document_id, 'revisions').catch(() => null));
+          }
+          const rows = cdeLists.boundaryRows(list, caps.parts.includes('revisions') ? (id) => (revs.has(id) ? revs.get(id) : null) : undefined);
+          const teams = cdeLists.teamsOf(rows);
+          const meta = await datasets.create({ name: t('cde.teams.name', { project: node.label || at.project }), columns: cdeLists.BOUNDARY.map((x) => Object.assign({}, x)), rows,
+            description: t('cde.teams.description', { n: rows.length, teams: teams.filter((x) => x.id).length }),
+            source: { kind: 'derived', cdeList: { connectorId: at.pl.connectorId, projectId: at.project, what: 'teams', at: new Date().toISOString() } } });
+          toast(t('cde.teams.done', { n: rows.length, teams: teams.filter((x) => x.id).length, changed: teams.reduce((m, x) => m + x.changed, 0) }));
+          store.set({ selectedId: meta.id });
+        } catch (err) { fail(err); }
+      }
+
+      /**
+       * A model's status per element and zone (T5): the server's journal, the latest entry per GlobalId, as a table dataset for
+       * dashboards. Nothing on the server changes. @param {any} node the model's row
+       */
+      async function statusTable(node) {
+        const at = whereOf(node);
+        const c = at && await signedIn(at);
+        if (!c) return;
+        try {
+          const got = await c.opencde.elementStatus(c.connector, at.project, at.model);
+          if (!got) { toast(t('cde.status.none'), 'error'); return; }
+          const rows = cdeLists.statusRows(got.entries);
+          const meta = await datasets.create({ name: t('cde.status.name', { model: node.label || at.model }), columns: cdeLists.STATUS.map((x) => Object.assign({}, x)), rows,
+            description: t('cde.status.description', { n: rows.length, entries: got.entries.length }),
+            source: { kind: 'derived', cdeList: { connectorId: at.pl.connectorId, projectId: at.project, model: at.model, what: 'element_status', next: got.next, at: new Date().toISOString() } } });
+          toast(t('cde.status.done', { n: rows.length, entries: got.entries.length }));
+          store.set({ selectedId: meta.id });
+        } catch (err) { fail(err); }
       }
 
       /**
@@ -296,6 +396,7 @@
         const actions = Array.isArray(info.actions) ? info.actions : [];
         return [
           actions.includes('update') ? { id: 'server-model-edit', label: t('cde.model.edit'), icon: 'pencil', onSelect: () => editModel(node) } : null,
+          Array.isArray(info.parts) && info.parts.includes('element_status') ? { id: 'server-model-status', label: t('cde.status'), icon: 'list-checks', onSelect: () => statusTable(node) } : null,
           { id: 'server-model-journal', label: t('cde.model.journal'), icon: 'history', onSelect: () => journal(node) },
           actions.includes('delete') ? { id: 'server-model-delete', label: t('cde.model.delete'), icon: 'trash-2', onSelect: () => deleteModel(node) } : null,
         ].filter(Boolean);
@@ -943,7 +1044,7 @@
         reload(at.projectRow);
       }
 
-      return { send, choiceFields, menu, edit, move, search, lock, unlock, newVersion, newModel, editModel, deleteModel, member, canAdd, addTo, journal, newVersionOf, newRequirement, editRequirement, retireRequirement, containerRequirements, projectHandover, setReload: (fn) => { reloadRow = fn; } };
+      return { send, choiceFields, menu, edit, move, search, lock, unlock, newVersion, newModel, editModel, deleteModel, member, canAdd, addTo, journal, newVersionOf, newRequirement, editRequirement, retireRequirement, containerRequirements, projectHandover, decision, teamList, statusTable, setReload: (fn) => { reloadRow = fn; } };
     }
 
     return { create, whereOf };

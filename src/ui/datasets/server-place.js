@@ -154,11 +154,12 @@
       const project = { project_id: parts[2], name: '' };
       if (parts.length === 4) {
         const list = await opencde.informationModels(connector, parts[2]);
+        const caps = await opencde.containersOf(connector).catch(() => null);
         if (!list.length) return [info(n.id, 'none', t('places.server.models.none'))];
         return list.slice().sort((a, b) => String(a.name).localeCompare(String(b.name), i18n.locale())).map((m) => Object.assign({
           id: n.id + '|' + m.model_id, label: m.name || m.model_id, icon: 'layers', lazy: true,
           sub: [t('places.server.model.members', { n: Number(m.member_count) || 0 }), m.team && m.team.name ? m.team.name : ''].filter(Boolean).join(' · '),
-          rowAttrs: { 'data-server-model': m.model_id }, data: { connectorId: connector.id, model: m.model_id, actions: Array.isArray(m.actions) ? m.actions : [] },
+          rowAttrs: { 'data-server-model': m.model_id }, data: { connectorId: connector.id, model: m.model_id, actions: Array.isArray(m.actions) ? m.actions : [], parts: caps ? caps.parts : [] },
         }, fixed, { droppable: true }));
       }
       const one = await opencde.informationModel(connector, parts[2], parts[4]);
@@ -298,7 +299,9 @@
       const counted = sum ? (Number(sum.passed) || 0) + (Number(sum.failed) || 0) + (Number(sum.not_checked) || 0) : 0;
       const met = counted ? t('places.server.requirements.met', { n: Number(sum.passed) || 0, of: counted }) : '';
       const lock = lockOf ? lockOf(c) : null;
-      return { key: c.document_id, path: c.path || '/', label: c.title || name, entry, container: true, handover: String(c.handover_state || ''), state: rev && rev.state ? rev.state : '', parts, actions: Array.isArray(c.actions) ? c.actions : [], team: c.team || null, file: name, lock, sub: [c.information_id || '', v ? t('opencde.file.version', { n: v.version_index }) : t('places.server.noversion'), state, c.team && c.team.name ? c.team.name : '', met, lock ? lockText(lock) : ''] };
+      // The team the server holds for the container, as an object or as team_id and team_name (SA-388).
+      const team = c.team && typeof c.team === 'object' ? c.team : c.team_id ? { team_id: c.team_id, name: c.team_name || c.team_id } : null;
+      return { key: c.document_id, path: c.path || '/', label: c.title || name, entry, container: true, handover: String(c.handover_state || ''), state: rev && rev.state ? rev.state : '', parts, actions: Array.isArray(c.actions) ? c.actions : [], team, file: name, lock, sub: [c.information_id || '', v ? t('opencde.file.version', { n: v.version_index }) : t('places.server.noversion'), state, team && team.name ? team.name : '', met, lock ? lockText(lock) : ''] };
     }
 
     /**

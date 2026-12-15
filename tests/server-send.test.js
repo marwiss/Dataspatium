@@ -6,7 +6,8 @@
  * with its file in the Documents API's parts and the person's token; the row's snabbmeny follows the container's actions; a change of
  * the metadata and a revision's move go under If-Match, a stale ETag is refused; the dataset goes back as the next version built on
  * the one it was fetched as; a server without containers uses the Documents API's own page. Against a mocked server under
- * D.net.virtual; the requests themselves are seen through a spy on api/http. Nothing goes to the net.
+ * D.net.virtual; the requests themselves are seen through a spy on api/http. The boundary list per team, the decision on a revision
+ * and the status per element (PLAN 11) against the forms Dataregium gave (SA-388). Nothing goes to the net.
  */
 (function () {
   'use strict';
@@ -457,7 +458,7 @@
 
       // The closing and handover to operation (Dataregium's 10 e, K17): from the project's row, under If-Match; then all reads.
       const projNode = (await serverPlace.loadChildren({ id: key })).find((r) => r.id === projectRow);
-      assert.deepEqual(writer.menu(projNode).map((i) => i.id), ['server-handover'], 'the project closes from its row');
+      assert.deepEqual(writer.menu(projNode).map((i) => i.id), ['server-teams', 'server-handover'], 'the project closes from its row');
       const staleClose = await opencde.closeProject(connector, P1, { retain_until: '2036-12-05' }, '"h0"').catch((e) => e);
       assert.ok(staleClose.status === 412, 'a stale ETag is refused: ' + staleClose.status);
       const closing = writer.projectHandover(projNode);
@@ -654,7 +655,7 @@
       const serverPlace = D.require('ui/datasets/server-place');
       const key = 's:' + pl.id;
       const projectRow = (await serverPlace.loadChildren({ id: key })).find((r) => r.id.endsWith('|p|' + P3));
-      assert.deepEqual(writer.menu(projectRow).map((i) => i.id), ['server-search'], 'a server that searches offers it on the project');
+      assert.deepEqual(writer.menu(projectRow).map((i) => i.id), ['server-search', 'server-teams'], 'a server that searches offers it on the project');
       const docs = async () => (await serverPlace.loadChildren(projectRow)).filter((r) => r.rowAttrs && r.rowAttrs['data-server-doc']);
       assert.deepEqual((await docs()).map((r) => r.rowAttrs['data-server-doc']), ['k1', 'k2']);
 
@@ -735,6 +736,129 @@
     assert.deepEqual(exporter.ownChoice({ kind: 'table', source: { format: 'mif', fileName: 'lager.mif' } }, { geometry: true }), { what: 'dataset', format: 'geojson' }, 'a map layer in a format the app does not write: GeoJSON');
     return 'ok';
   });
+
+  test('server send: the boundary list per team and the status per element as tables, without asking the server (PLAN 11, SA-388)', async (assert) => {
+    const lists = D.require('data/cde-lists');
+    const cs = [
+      { document_id: 'a', information_id: 'PRJ-A-0001', title: 'Arkitekt', team_id: 't1', team_name: 'Arkitekterna', latest_version: { version_index: 3 }, revision: { code: 'P02', status: 'BH', state: 'wip' } },
+      { document_id: 'k', information_id: 'PRJ-K-0001', title: 'Stomme', team: { team_id: 't2', name: 'Konstruktörerna' }, latest_version: { version_index: 2 }, revision: { code: 'P01', status: 'BH', state: 'published' } },
+      { document_id: 'x', information_id: 'PRJ-X-0001', title: 'Utan lag', latest_version: { version_index: 1 }, revision: { code: '', status: '', state: 'wip' } },
+    ];
+    const revs = { a: [{ state: 'published', version_indexes: [1, 2] }, { state: 'wip', version_indexes: [3] }], k: [{ state: 'published', version_indexes: [1, 2] }], x: [] };
+    const rows = lists.boundaryRows(cs, (id) => revs[id] || null);
+    assert.deepEqual(rows.map((r) => [r[0], r[2], r[7], r[8], r[9]]), [['Arkitekterna', 'PRJ-A-0001', 3, 2, 'ja'], ['Konstruktörerna', 'PRJ-K-0001', 2, 2, 'nej'], ['', 'PRJ-X-0001', 1, null, 'okänt']], 'per team, those without last: ' + JSON.stringify(rows));
+    assert.deepEqual(lists.teamsOf(rows).map((x) => [x.id, x.containers, x.changed]), [['t1', 1, 1], ['t2', 1, 0], ['', 1, 0]]);
+    assert.equal(rows[0].length, lists.BOUNDARY.length, 'a value per column');
+    const g = (c) => c.repeat(22);
+    const st = lists.statusRows([{ global_id: g('A'), status: 'STARTED', at: '2026-12-01T08:00:00Z', by: 'snickare', team_id: 't1' }, { global_id: g('B'), status: 'DONE', at: '2026-12-02T08:00:00Z' },
+      { global_id: g('A'), status: 'DONE', at: '2026-12-03T08:00:00Z', note: 'Klar' }, { global_id: 'kort', status: 'DONE' }, { global_id: g('A'), status: 'CHECKED', at: '2026-12-02T09:00:00Z' }]);
+    assert.deepEqual(st.map((r) => [r[0].slice(0, 1), r[1], r[5], r[6]]), [['A', 'DONE', 'Klar', 3], ['B', 'DONE', '', 1]], 'the latest per GlobalId, with how many: ' + JSON.stringify(st));
+    return 'ok';
+  });
+
+  test('server send: a decision on a revision is read, refused when bad, recorded under If-Match once, and the status journal is read page by page (PLAN 11, L4, T5)', async (assert) => {
+    const BASE4 = 'dataspatium-asset://serverwrite-decision/four';
+    const P4 = 'dddddddd-1111-4222-8333-555555555555';
+    const dseen = [];
+    const dsrv = { decision: null, etag: 1, statusPages: 0 };
+    const g = (c) => c.repeat(22);
+    const dext = { enabled: true, parts: ['list', 'revisions', 'decision', 'information_models', 'element_status'], states: ['wip', 'shared', 'published'], list_url: '/documents/1.0/projects/{project_id}/containers', container_url: '/documents/1.0/projects/{project_id}/containers/{document_id}', information_models_url: '/documents/1.0/projects/{project_id}/information-models', information_model_url: '/documents/1.0/projects/{project_id}/information-models/{model_id}' };
+    const box = () => ({ document_id: 'm1', title: 'Lovmodellen', information_id: 'PRJ-A-0001', team_id: 't1', team_name: 'Arkitekterna', path: '/', latest_version: { version_index: 2, files: [{ file_name: 'hus.ifc' }] }, revision: { revision_id: 'rv1', number: 1, code: 'P01', status: 'BL', state: 'published' }, actions: [] });
+    D.net.virtual('serverwrite-decision/four/', (url) => {
+      const req = dseen[dseen.length - 1] || { method: 'GET', headers: {}, body: '' };
+      const u = new URL(url);
+      const path = url.slice(BASE4.length).split('?')[0] || '/';
+      const method = String(req.method || 'GET').toUpperCase();
+      if (path === '/foundation/versions') return Promise.resolve(json({ versions: [{ api_id: 'foundation', version_id: '1.0' }, { api_id: 'bcf', version_id: '3.0' }, { api_id: 'documents', version_id: '1.0' }] }));
+      if (path === '/foundation/1.0/auth') return Promise.resolve(json({ oauth2_auth_url: BASE4 + '/foundation/oauth2/auth', oauth2_token_url: BASE4 + '/foundation/oauth2/token', http_basic_supported: false, supported_oauth2_flows: ['authorization_code_grant'] }));
+      if (path === '/foundation/oauth2/token') return Promise.resolve(json({ access_token: 'token-for-the-test', refresh_token: 'r', expires_in: 3600 }));
+      if (path === '/.well-known/dataregium') return Promise.resolve(json({ server: { name: 'Dataregium' }, apis: {}, extensions: { containers: dext } }));
+      if (path === '/bcf/3.0/projects') return Promise.resolve(json([{ project_id: P4, name: 'Lovprojektet' }]));
+      const root = `/documents/1.0/projects/${P4}/`;
+      if (path === root + 'containers') return Promise.resolve(json([box()]));
+      if (path === root + 'containers/m1') return Promise.resolve(json(box(), { headers: { ETag: `"d${dsrv.etag}"` } }));
+      if (path === root + 'containers/m1/revisions') return Promise.resolve(json([{ revision_id: 'rv1', number: 1, state: 'published', version_indexes: [1, 2] }]));
+      if (path === root + 'containers/m1/revisions/rv1/decision') {
+        if (method === 'GET') return Promise.resolve(dsrv.decision ? json(dsrv.decision) : json({ message: 'Not Found' }, { status: 404 }));
+        if ((req.headers || {})['If-Match'] !== `"d${dsrv.etag}"`) return Promise.resolve(json({ code: 'precondition_failed', message: 'stale' }, { status: 412 }));
+        if (dsrv.decision) return Promise.resolve(json({ code: 'conflict', message: 'decided' }, { status: 409 }));
+        dsrv.decision = Object.assign(bodyOf(req), { decided_by: 'handlaggare', recorded_at: '2026-12-15T10:00:00Z', signature: { kind: 'container_revision_decision', v: 1, signature: 'x' } });
+        dsrv.etag++;
+        return Promise.resolve(json(dsrv.decision, { status: 201 }));
+      }
+      if (path === root + 'information-models') return Promise.resolve(json([{ model_id: 'im1', name: 'Huset', member_count: 1, actions: [] }]));
+      if (path === root + 'information-models/im1/element-status') {
+        if (method === 'POST') return Promise.resolve(json(Object.assign(bodyOf(req), { by: 'snickare', recorded_at: '2026-12-15T11:00:00Z', team_id: 't1' }), { status: 201 }));
+        dsrv.statusPages++;
+        const since = u.searchParams.get('since');
+        if (!since) return Promise.resolve(json({ items: [{ global_id: g('A'), status: 'STARTED', at: '2026-12-10T08:00:00Z' }, { global_id: g('B'), status: 'DONE', at: '2026-12-10T09:00:00Z' }], next: 'c2' }));
+        if (since === 'c2') return Promise.resolve(json({ items: [{ global_id: g('A'), status: 'DONE', at: '2026-12-11T08:00:00Z' }], next: 'c3' }));
+        return Promise.resolve(json({ items: [], next: 'c3' }));
+      }
+      return Promise.resolve(json({ message: 'Not Found' }, { status: 404 }));
+    });
+    const { opencde, families } = await D.ensure(['families', 'dela'], () => ({ opencde: D.require('api/families/opencde'), families: D.require('api/families/databases') }));
+    let bad = null;
+    try { opencde.decisionBody({ case_number: 'BN 2026-123', outcome: 'granted', decided_on: '15/12/2026', authority: 'Byggnadsnämnden' }); } catch (err) { bad = err; }
+    assert.ok(bad && bad.field === 'decided_on' && bad.message === t('cde.decision.err.decided_on'), 'a date not YYYY-MM-DD is refused in the person\'s words');
+    assert.deepEqual(opencde.decisionBody({ case_number: ' BN 2026-123 ', outcome: 'refused', decided_on: '2026-12-15', authority: 'Byggnadsnämnden', note: '' }), { case_number: 'BN 2026-123', outcome: 'refused', decided_on: '2026-12-15', authority: 'Byggnadsnämnden' }, 'trimmed, an empty note left out');
+    const realRequest = http.request;
+    http.request = (req) => { if (String(req.url).startsWith(BASE4)) dseen.push(req); return realRequest(req); };
+    try {
+      const connector = (await families.createConnector('opencde', { baseUrl: BASE4, clientId: 'dataspatium', clientSecret: '' })).connector;
+      conns.push(connector);
+      await opencde.login(connector, { popup: fakePopup, redirectUri: REDIRECT });
+      assert.equal(await opencde.revisionDecision(connector, P4, 'm1', 'rv1'), null, 'none yet');
+      const pl = await places.pinServer(connector); pinned.push(pl.id);
+      const ctx = await appCtx();
+      const writer = D.require('ui/datasets/server-send').create(ctx);
+      const serverPlace = D.require('ui/datasets/server-place');
+      const projectRow = (await serverPlace.loadChildren({ id: 's:' + pl.id })).find((r) => r.id.endsWith('|p|' + P4));
+      assert.ok(writer.menu(projectRow).some((i) => i.id === 'server-teams'), 'the boundary list on the project');
+      const doc = (await serverPlace.loadChildren(projectRow)).find((r) => r.rowAttrs && r.rowAttrs['data-server-doc'] === 'm1');
+      assert.ok(doc.sub.includes('Arkitekterna'), 'the team from team_name: ' + doc.sub);
+      assert.ok(writer.menu(doc).some((i) => i.id === 'server-decision'), 'a published revision offers its decision');
+
+      // Beslut på revisionen: the form, sent under the container's ETag; the second time it is read back with its signature.
+      const deciding = writer.decision(doc);
+      await answer('decision', t('cde.decision.go'), (body) => { setField(body, '[data-server-decision-case]', 'BN 2026-123'); setField(body, '[data-server-decision-outcome]', 'supplement_requested'); setField(body, '[data-server-decision-authority]', 'Byggnadsnämnden'); });
+      await deciding;
+      const post = dseen.filter((r) => r.method === 'POST' && /\/decision$/.test(r.url)).pop();
+      assert.ok(post && post.headers['If-Match'] === '"d1"', 'under If-Match');
+      const sent = bodyOf(post);
+      assert.ok(sent.case_number === 'BN 2026-123' && sent.outcome === 'supplement_requested' && /^\d{4}-\d{2}-\d{2}$/.test(sent.decided_on) && sent.authority === 'Byggnadsnämnden' && !('note' in sent), JSON.stringify(sent));
+      const reading = writer.decision(doc);
+      const shown = await waitFor(() => document.querySelector('dialog[open] [data-server-dialog="decision"][data-server-decision]'), 8000, 'the decision shown');
+      assert.ok(shown.getAttribute('data-server-decision') === 'supplement_requested' && shown.textContent.includes('BN 2026-123') && shown.textContent.includes(t('cde.decision.signed')), shown.textContent);
+      /** @type {any} */ (shown.closest('dialog')).close();
+      await reading;
+      const again = await opencde.recordDecision(connector, P4, 'm1', 'rv1', { case_number: 'BN 2', outcome: 'granted', decided_on: '2026-12-16', authority: 'Nämnden' }).catch((e) => e);
+      assert.equal(again.status, 409, 'one decision per revision');
+
+      // Gränsdragningslista per lag: a table with the team and whether the container changed since its published revision.
+      await writer.teamList(projectRow);
+      const teams = await waitFor(() => ctx.store.get().datasets.find((d) => d.name === t('cde.teams.name', { project: projectRow.label })), 5000, 'the boundary list');
+      made.push(teams.id);
+      const trows = await datasets.query(teams.id, {});
+      assert.ok(trows.length === 1 && trows[0][0] === 'Arkitekterna' && trows[0][9] === 'nej' && Number(trows[0][8]) === 2, JSON.stringify(trows));
+
+      // Status per element: the journal page by page until it stops, the latest per GlobalId.
+      const modelsRow = (await serverPlace.loadChildren(projectRow)).find((r) => r.rowAttrs && r.rowAttrs['data-server-models']);
+      const model = (await serverPlace.loadChildren(modelsRow)).find((r) => r.rowAttrs && r.rowAttrs['data-server-model'] === 'im1');
+      assert.ok(writer.menu(model).some((i) => i.id === 'server-model-status'), 'a model offers its status');
+      await writer.statusTable(model);
+      const status = await waitFor(() => ctx.store.get().datasets.find((d) => d.name === t('cde.status.name', { model: model.label })), 5000, 'the status table');
+      made.push(status.id);
+      const srows = await datasets.query(status.id, {});
+      assert.deepEqual(srows.map((r) => [String(r[0]).slice(0, 1), r[1], Number(r[6])]), [['A', 'DONE', 2], ['B', 'DONE', 1]], JSON.stringify(srows));
+      assert.equal(dsrv.statusPages, 3, 'three pages, the last empty');
+      const posted = await opencde.addElementStatus(connector, P4, 'im1', { global_id: g('C'), status: 'STARTED', note: 'Påbörjad' });
+      assert.ok(posted.team_id === 't1' && /^[0-9a-f-]{36}$/.test(bodyOf(dseen.filter((r) => r.method === 'POST').pop()).client_id), 'a status sent with its own id');
+      const refused = await opencde.addElementStatus(connector, P4, 'im1', { global_id: 'kort', status: 'DONE' }).catch((e) => e);
+      assert.equal(refused.field, 'global_id', 'a GlobalId of 22 characters');
+    } finally { http.request = realRequest; }
+    return 'ok';
+  }, 60000);
 
   test('server send: cleanup', async (assert) => {
     for (const el of Array.from(document.querySelectorAll('dialog[open]'))) /** @type {any} */ (el).close();

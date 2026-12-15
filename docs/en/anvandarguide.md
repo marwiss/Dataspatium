@@ -296,6 +296,26 @@ shared are not. Afterwards everyone in the project can only read, and the tree s
 then shows when and by whom the project was closed, how long it is kept and what was handed over. Under *Organisations* each
 asset has a row *Handed over to …* with what every closed project on it handed over, and *Fetch* brings a file in as a dataset.
 
+Teams, decisions and the building site on the server (Dataregium):
+
+- **Boundary list per team** in the project's context menu makes a table of the project's containers, ordered by the team the
+  server gives for each. The team is set by the project's manager, so it can be relied on. The table shows the identifier, title,
+  revision, status and state, the latest version and the last version of the latest published revision. The column *andrad* says
+  *ja* when the container has a version newer than the published one, that is, it has changed since the construction issue, *nej*
+  when it has not, and *okänt* without a published revision. A team's containers are its part of the model, so the part-IFC per
+  contract is the container's own file.
+- **Decision on the revision…** is offered on a shared or published container. The committee's decision is written on the
+  revision that was examined, with the case number, the outcome (granted, refused or supplement requested), the date, the committee
+  and a note. It is sent with the container's version tag (If-Match), and each revision can have one decision. The server signs it
+  and keeps it in the journal. When there is a decision, the same command shows it, with who wrote it and whether the server signed
+  it. A building permit issue is a status code in the project's template (BL, for example), and that status is signed like the
+  others.
+- **Status per element** in an information model's context menu fetches the building site's status per element and zone
+  (started, done, checked, deviation or the project's own codes) as a table with the latest status per GlobalId. The table can be
+  used for charts and dashboards, and the model does not change.
+
+The decision and the status per element need the server to have built those parts. Otherwise the commands are not shown.
+
 ## Sharing with others
 
 Everything meant for other people is in the *Share* mode (see [dela.md](dela.md)):
