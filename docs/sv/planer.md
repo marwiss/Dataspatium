@@ -384,9 +384,34 @@ Prövningarna, var och en *Går igenom*, *Går inte igenom* eller *Okänt*, med 
     flyttar det, och taksprång, balkonger och skorstenar räknas inte. Det föreslår en långsida mot allmän plats, annars den högsta
     långsidan, och visar höjden mot varje fasad. Vilken fasad som är beräkningsgrundande avgör en människa efter vilken som har
     störst allmän påverkan.
+
+    Höjer en takkupa eller en frontespis höjden mot den fasaden, står höjden både utan dem och med var och en, med delens bredd,
+    dess andel av fasadens längd, hur långt in från fasaden den står, om den når nocken, takets lutning och ungefär hur stor del av
+    fronten som är glas. En takkupa är ett IfcRoof i ett annat IfcRoof, så som IFC 4.3 och appens takkupor lägger den; en frontespis
+    känns igen på sitt namn. Om delen får byggnaden att uppfattas som högre avgör en människa, och kortet visar exempel ur praxis som
+    jämförelse.
+
+    Är byggnaden sammansatt, i vinkel eller av flera kroppar, delas den också i kroppar: de största rektanglarna av byggnadens kropp.
+    Varje kropp får sina egna fasader, där sidan mot en annan kropp inte räknas, sin föreslagna fasad och sin höjd från markens
+    medelnivå längs sina egna fasader. Byggnaden räknas ändå odelad, eftersom uppdelning kräver särskilda skäl.
   Är höjden över gränsen med mindre än skillnaden mellan medelnivån och hörnens nivå blir den *Okänt*, med osäkerheten utskriven.
   Under varje höjd står antagandena: regelverket efter planens startdatum, att marken är den befintliga och inte den färdiga,
   om byggnaden är sammansatt och räknas odelad, vilka takdelar som räknas och att planens egna mätregler går före.
+
+  Har modellen en egen terräng (IfcGeographicElement), till exempel markplaneringen för bygglovet, räknas höjden från den: den
+  färdiga marken där den finns och planens terrängmodell runt omkring. Det gäller också utan plan.
+- **Antal våningar:** *Högsta*, *Lägsta* eller exakt *Antal våningar*, också en romersk siffra i äldre planer (*II*, och *IIv* när
+  vinden får inredas utöver antalet). Våningarna räknas enligt PBF 1 kap. 4 § från deras golv, IfcBuildingStorey:s höjd:
+  - en våning som till största delen ligger under markens medelnivå är en källare, och den räknas bara när golvet ovanför ligger
+    mer än 1,5 m över marken;
+  - under ett lutande tak är en våning vars golv ligger mindre än 1,5 m under fasadens skärningslinje en vind, och den räknas bara
+    när skärningslinjen ligger mer än 0,7 m över golvet och den kan inredas till bostadsrum eller arbetslokal;
+  - en våning lägre än 1,9 m, som ett tak eller en grund som modellerats som våning, räknas inte.
+
+  Om vinden kan inredas och om källaren ändå är en våning efter konstruktion och användning avgör en människa, och då blir fyndet
+  *Okänt* med båda talen. Är byggnaden delad i kroppar räknas varje kropp för sig, och ingen kropp får ha fler våningar än planen
+  medger. Utan terräng kan en källare inte skiljas ut. Fler våningar än planen medger kan inte vara en liten avvikelse.
+  Våningarna står också i resultatet utan en sådan bestämmelse.
 - **Höjd över nollplanet:** samma höjder mot en höjd som *+20,0*; *Okänt* när modellen inte anger sin höjd över havet.
 - **Takvinkel:** takets brantaste del mot *Största takvinkel* och dess flackaste mot *Minsta takvinkel*, i grader. Takets ytor
   räknas med minst en kvarts kvadratmeter per halv grad, och ytor brantare än 80° räknas som kanter. *Okänt* när modellen inget tak har.
@@ -404,6 +429,15 @@ Prövningarna, var och en *Går igenom*, *Går inte igenom* eller *Okänt*, med 
   planen har en sådan bestämmelse. Anger källan sin lägesosäkerhet blir ett avstånd inom den *Okänt*. Anger den det inte står det i
   fyndet, eftersom registerkartans linje inte är den lagligen utmärkta gränsen (SOU 2025:80). *Okänt* när arbetsytan inte har några
   fastighetsgränser vid modellen.
+- **Avstånd till grannens gräns (BS 39 §):** i en plan som vann laga kraft före 1987-07-01 och inte anger något avstånd till gräns
+  kan byggnadsstadgans 39 § gälla. Avståndet till grannens gräns ska då vara minst det största av 4,5 m och halva planens högsta
+  höjd. Det är planens tillåtna höjd som gäller, inte den uppmätta, och gränser mot allmän plats räknas inte. Avståndet till andra
+  byggnader på tomten prövas inte.
+- **Lovbefriad komplementbyggnad:** slå på *Pröva också som lovbefriad komplementbyggnad* före prövningen. Kortet prövar då
+  byggnadsarean och taknockshöjden mot PBL 9 kap. 4 § inom detaljplan (högst 30 m² och 4,0 m) och 5 § utanför (högst 50 m² och 4,5 m),
+  också utan plan. Taknockshöjden mäts till takets högsta punkt från markens medelnivå, med sexmetersregeln och utan tolerans. Det
+  modellen inte visar står som okänt: att byggnaden är mindre än huvudbyggnaden, att den står inom tomten och den sammanlagda arean
+  på tomten. Bygglov kan ändå krävas enligt 9 kap. 8 §.
 
 En andel under en procent av byggnadsarean räknas som att byggnaden bara nuddar gränsen. Plankartan visar konturen av varje byggnad som prövats mot planen, med den senaste prövningen för varje modell, så att flera
 hus i samma plan syns tillsammans. *Visa i 3D* öppnar planen i

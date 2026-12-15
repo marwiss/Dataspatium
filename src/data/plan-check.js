@@ -83,6 +83,20 @@
     const WALL_PITCH = 80;
     /** Degrees a pitch may be past its limit before it fails, and m² of faces a pitch needs to count (not a sliver). */
     const PITCH_SLACK = 0.5; const PITCH_AREA = 0.25;
+    /** Under a pitched roof (ATTIC_PITCH degrees or more) a storey whose floor lies less than ATTIC_WALL metres under the facade's
+     * line z(S) is bounded by the roof, not by walls: an attic (utredning rule 18). It is a storey when z(S) lies more than
+     * ATTIC_STOREY over its floor and it can be furnished (rule 19); a basement is one when the floor above it lies more than
+     * BASEMENT_STOREY over the ground's mean level (rule 20, PBF 1 kap. 4 §). */
+    const ATTIC_PITCH = 10; const ATTIC_WALL = 1.5; const ATTIC_STOREY = 0.7; const BASEMENT_STOREY = 1.5;
+    /** At most this many bodies of a compound building (rule 10), each at least BODY_SHARE of its body; a storey counts in a body
+     * when it covers BODY_STOREY of it (rule 21). */
+    const BODIES = 4; const BODY_SHARE = 0.15; const BODY_STOREY = 0.1;
+    /** BS 39 § (utredning rule 25): in a plan from before 1987-07-01 without a placement provision, at least max(BS39, half the plan's
+     * highest height) from the neighbour's boundary. */
+    const BS39 = 4.5; const BS39_BEFORE = '1987-07-01';
+    /** A complementary building without a permit (PBL 9 kap. 4–5 §§, lag 2025:974; utredning rule 17): its building area, its ridge
+     * (taknockshöjd, with no tolerance) and the plot's sum, in a detailed plan and outside one. */
+    const COMPLEMENT = { plan: { area: 30, ridge: 4, total: 45 }, outside: { area: 50, ridge: 4.5, total: 65 } };
     const str = (v) => (v === null || v === undefined ? '' : String(v));
     const r2 = (v) => Math.round(v * 100) / 100;
 
@@ -153,6 +167,29 @@
       return ids;
     }
     /**
+     * The parts of a model that rise from its roof (utredning rule 9): each dormer (an IfcRoof aggregated into another IfcRoof, as
+     * IFC 4.3 places one and create_dormer writes it) and each element named a frontispiece (frontespis, frontispice, gavelkupa: IFC
+     * has no class for one), with the parts aggregated into it, as STEP id → the dormer's or frontispiece's id.
+     * @param {string} text the IFC file @returns {Map<number, number>}
+     */
+    function risesOf(text) {
+      const s = String(text || '');
+      const roofs = new Set(); const named = [];
+      for (const m of s.matchAll(/#(\d+)\s*=\s*IFC([A-Z0-9]+)\s*\(\s*'[^']*'\s*,\s*[^,]*,\s*'([^']*)'/gi)) {
+        if (m[2].toUpperCase() === 'ROOF') roofs.add(Number(m[1]));
+        if (/frontesp|frontisp|gavelkupa/i.test(m[3])) named.push(Number(m[1]));
+      }
+      const parts = new Map();
+      for (const m of s.matchAll(/=\s*IFCRELAGGREGATES\s*\((?:[^,]*,){4}\s*#(\d+)\s*,\s*\(([^)]*)\)\s*\)\s*;/gi)) {
+        parts.set(Number(m[1]), m[2].split(',').map((r) => Number(r.trim().replace('#', ''))).filter(Boolean));
+      }
+      const out = new Map();
+      const add = (id) => { if (out.has(id)) return; out.set(id, id); for (const p of parts.get(id) || []) out.set(p, id); };
+      for (const [host, list] of parts) if (roofs.has(host)) for (const id of list) if (roofs.has(id)) add(id);
+      for (const id of named) add(id);
+      return out;
+    }
+    /**
      * The spaces the model calls external (IfcSpace with PredefinedType .EXTERNAL. in IFC4, InteriorOrExteriorSpace .EXTERNAL. in
      * IFC2X3: the tenth attribute in both): the open area's candidates (data/plan-meter.openAreaOf). @param {string} text @returns {Set<number>}
      */
@@ -167,10 +204,12 @@
      * (the hull of the counted cells), its lowest and highest point, absolute where the placement gives the model's elevation.
      * The ground is the terrain under the building's middle when `groundAt` gives it and the model its elevation, else the model's
      * own lowest point. Drawn in slices: `turn` is awaited now and then so that the page is never blocked long.
-     * @param {Array<{tris: ArrayLike<number>, roof?: boolean, storey?: string, kind?: string}>} parts each part's triangles as flat
-     *   x, y, z (three corners each), and the storey and kind it belongs to
+     * @param {Array<{tris: ArrayLike<number>, roof?: boolean, storey?: string, kind?: string, rise?: number|string|null}>} parts each
+     *   part's triangles as flat x, y, z (three corners each), the storey and kind it belongs to, and the dormer or frontispiece it is
+     *   part of (risesOf)
      * @param {{toTM: Function, z0: number|null}} place
-     * @param {{groundAt?: ((e: number, n: number) => number|null)|null, turn?: (() => Promise<any>)|null}} [o]
+     * @param {{groundAt?: ((e: number, n: number) => number|null)|null, turn?: (() => Promise<any>)|null, levels?: Array<{name: string, elevation: number|null}>}} [o]
+     *   `levels` the storeys' floor levels in the model's heights (IfcBuildingStorey's elevation), else a storey's lowest point stands for its floor
      */
     async function buildingOf(parts, place, o = {}) {
       const turn = o.turn || null;
@@ -179,17 +218,26 @@
       const storeys = []; const kinds = []; const sIndex = new Map(); const kIndex = new Map();
       const groupOf = (list, index, name) => { if (!index.has(name)) { index.set(name, list.length); list.push({ name, base: Infinity, top: -Infinity }); } return index.get(name); };
       const partGroups = parts.map((p) => [groupOf(storeys, sIndex, str(p.storey)), groupOf(kinds, kIndex, str(p.kind))]);
-      // The roof's top and its faces' pitches (P3): the area of the faces by their slope, edges and walls left out.
-      let roofMax = -Infinity; const slopes = new Map();
+      const riseOf = (p) => (p.rise === null || p.rise === undefined || p.rise === '' ? null : String(p.rise));
+      // The roof's top and its faces' pitches (P3): the area of the faces by their slope, edges and walls left out. The roof's top
+      // without the parts that rise from it, each of those with its lowest and highest point, and the windows' boxes (rule 9).
+      let roofMax = -Infinity; let roofBase = -Infinity; const slopes = new Map(); const riseBox = new Map(); const windows = [];
       parts.forEach((p, pi) => {
-        const v = p.tris; const st = storeys[partGroups[pi][0]];
+        const v = p.tris; const st = storeys[partGroups[pi][0]]; const rise = riseOf(p);
+        const box = rise ? riseBox.get(rise) || { min: Infinity, max: -Infinity, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity } : null;
+        if (rise) riseBox.set(rise, box);
+        const wb = str(p.kind) === 'IfcWindow' ? [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity] : null;
         for (let i = 0; i + 2 < v.length; i += 3) {
           const x = v[i]; const y = v[i + 1]; const z = v[i + 2];
           if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
           if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < zMin) zMin = z; if (z > zMax) zMax = z;
           if (z < st.base) st.base = z; if (z > st.top) st.top = z;
           if (p.roof && z > roofMax) roofMax = z;
+          if (p.roof && !rise && z > roofBase) roofBase = z;
+          if (box) { if (z < box.min) box.min = z; if (z > box.max) box.max = z; if (x < box.x0) box.x0 = x; if (x > box.x1) box.x1 = x; if (y < box.y0) box.y0 = y; if (y > box.y1) box.y1 = y; }
+          if (wb) { if (x < wb[0]) wb[0] = x; if (y < wb[1]) wb[1] = y; if (z < wb[2]) wb[2] = z; if (x > wb[3]) wb[3] = x; if (y > wb[4]) wb[4] = y; if (z > wb[5]) wb[5] = z; }
         }
+        if (wb && wb[3] >= wb[0]) windows.push({ pi, x: (wb[0] + wb[3]) / 2, y: (wb[1] + wb[4]) / 2, z: (wb[2] + wb[5]) / 2, area: Math.max(wb[3] - wb[0], wb[4] - wb[1]) * (wb[5] - wb[2]) });
         if (p.roof) {
           for (let t = 0; t + 8 < v.length; t += 9) {
             const ux = v[t + 3] - v[t]; const uy = v[t + 4] - v[t + 1]; const uz = v[t + 5] - v[t + 2];
@@ -204,12 +252,18 @@
           }
         }
       });
+      // A window in a dormer's or frontispiece's front belongs to it (create_dormer fills an opening in the front wall).
+      const riseAt = parts.map(riseOf);
+      for (const w of windows) {
+        if (riseAt[w.pi]) continue;
+        for (const [id, b] of riseBox) if (w.x >= b.x0 - 0.3 && w.x <= b.x1 + 0.3 && w.y >= b.y0 - 0.3 && w.y <= b.y1 + 0.3 && w.z >= b.min && w.z <= b.max) { riseAt[w.pi] = id; break; }
+      }
       // The steepest and the flattest pitch with at least PITCH_AREA of faces (both faces of a roof slab count, alike).
       const pitches = Array.from(slopes.entries()).filter(([, a]) => a >= PITCH_AREA).map(([d]) => d).sort((a, b) => a - b);
       const pitch = pitches.length ? { max: pitches[pitches.length - 1], min: pitches[0] } : null;
       const z0 = place.z0 === null || place.z0 === undefined ? null : place.z0;
       const abs = (z) => (z0 === null ? null : r2(z0 + z));
-      const empty = { ring: [], ringLonLat: [], area: 0, samples: [], under: [], excluded: { eave: 0, high: 0, under: 0, low: 0, stairs: 0 }, cell: 0, base: zMin, top: zMax, height: 0, baseAbs: null, topAbs: null, roofTop: null, roofTopAbs: null, pitch: null, gross: null, ground: { from: 'model', height: null }, storeys: [], kinds: [], coverOf: () => ({ storeys: [], kinds: [] }), z0, facades: [], outline: [], compound: false };
+      const empty = { ring: [], ringLonLat: [], area: 0, samples: [], under: [], excluded: { eave: 0, high: 0, under: 0, low: 0, stairs: 0 }, cell: 0, base: zMin, top: zMax, height: 0, baseAbs: null, topAbs: null, roofTop: null, roofTopAbs: null, pitch: null, gross: null, ground: { from: 'model', height: null }, storeys: [], kinds: [], coverOf: () => ({ storeys: [], kinds: [] }), z0, facades: [], outline: [], compound: false, bodies: [] };
       if (!(x1 >= x0) || !(y1 >= y0)) return empty;
       // The ground in the model's own heights.
       let gz = zMin; let ground = { from: 'model', height: null };
@@ -226,6 +280,8 @@
       const roofLow = new Float32Array(n).fill(Infinity); const stair = new Uint8Array(n);
       // The top of the parts in each cell, fittings on the roof and outdoor stairs left out (the facades' heights).
       const topz = new Float32Array(n).fill(-Infinity);
+      // The same without the parts that rise from the roof, and each of those parts' tops per cell (rule 9).
+      const baseTop = new Float32Array(n).fill(-Infinity); const riseTops = new Map();
       // One bit per cell for each storey and kind: the cells its parts cover from above.
       const bytes = Math.ceil(n / 8);
       const sBits = storeys.map(() => new Uint8Array(bytes)); const kBits = kinds.map(() => new Uint8Array(bytes));
@@ -233,6 +289,8 @@
       for (let pi = 0; pi < parts.length; pi++) {
         const p = parts[pi];
         const v = p.tris; const isRoof = !!p.roof; const isStair = !isRoof && OUTDOOR.test(str(p.kind)); const isFitting = FITTINGS.test(str(p.kind));
+        const rise = riseAt[pi]; let tops = rise ? riseTops.get(rise) : null;
+        if (rise && !tops) riseTops.set(rise, tops = new Map());
         const sb = sBits[partGroups[pi][0]]; const kb = kBits[partGroups[pi][1]];
         for (let t = 0; t + 8 < v.length; t += 9) {
           const ax = v[t]; const ay = v[t + 1]; const az = v[t + 2]; const bx = v[t + 3]; const by = v[t + 4]; const bz = v[t + 5]; const cx = v[t + 6]; const cy = v[t + 7]; const cz = v[t + 8];
@@ -250,6 +308,7 @@
               sb[k >> 3] |= 1 << (k & 7); kb[k >> 3] |= 1 << (k & 7);
               const z = w0 * az + w1 * bz + w2 * cz;
               if (!isStair && !isFitting && z > topz[k]) topz[k] = z;
+              if (!isStair && !isFitting) { if (tops) { if (!(tops.get(k) >= z)) tops.set(k, z); } else if (z > baseTop[k]) baseTop[k] = z; }
               if (isRoof) { roof[k] = 1; if (z < roofLow[k]) roofLow[k] = z; continue; }
               if (isStair) { stair[k] = 1; continue; }
               if (z < low[k]) low[k] = z; if (z > high[k]) high[k] = z;
@@ -332,9 +391,25 @@
       }
       const ring = hull(corners);
       const cell = s * s;
-      const fronts = await facadesOf({ cls, low, topz, nx, ny, s, x0, y0, gz, toTM: place.toTM, turn });
+      // The windows by the cell their middle lies in, for the glass share of a dormer's front.
+      const glass = windows.map((w) => ({ k: Math.min(ny - 1, Math.max(0, Math.floor((w.y - y0) / s))) * nx + Math.min(nx - 1, Math.max(0, Math.floor((w.x - x0) / s))), area: w.area }));
+      const fronts = await facadesOf({ cls, low, topz, nx, ny, s, x0, y0, gz, toTM: place.toTM, turn, baseTop, riseTops, riseBox, roofBase, glass });
+      // The storeys each body holds (rule 21): those covering BODY_STOREY of its cells.
+      const bodies = fronts ? fronts.bodies : [];
+      if (bodies.length) {
+        const per = bodies.map(() => storeys.map(() => 0)); const size = bodies.map(() => 0);
+        for (let k = 0; k < n; k++) {
+          const bi = fronts.bodyOf[k] - 1;
+          if (bi < 0 || cls[k] !== 1) continue;
+          size[bi]++;
+          for (let q = 0; q < sBits.length; q++) if (has(sBits[q], k)) per[bi][q]++;
+        }
+        bodies.forEach((b, bi) => { b.storeys = storeys.filter((st, q) => size[bi] && per[bi][q] >= BODY_STOREY * size[bi]).map((st) => st.name); });
+      }
+      // Each storey's floor: its IfcBuildingStorey's elevation when the model gives it, else its lowest point (said).
+      const floors = new Map((o.levels || []).filter((l) => l && Number.isFinite(l.elevation)).map((l) => [str(l.name), Number(l.elevation)]));
       const samples = sampleOf(1, counts[1]);
-      const storeyList = storeys.map((st, q) => ({ name: st.name, area: r2(sCount[q] * cell), gross: r2(gCount[q] * cell), base: r2(st.base), top: r2(st.top), topAbs: abs(st.top) })).sort((a, b) => a.base - b.base || a.name.localeCompare(b.name));
+      const storeyList = storeys.map((st, q) => ({ name: st.name, area: r2(sCount[q] * cell), gross: r2(gCount[q] * cell), base: r2(st.base), top: r2(st.top), topAbs: abs(st.top), floor: r2(floors.has(st.name) ? /** @type {number} */ (floors.get(st.name)) : st.base), told: floors.has(st.name) })).sort((a, b) => a.base - b.base || a.name.localeCompare(b.name));
       const kindList = kinds.map((k, q) => ({ name: k.name, area: r2(kCount[q] * cell) })).filter((k) => k.area > 0).sort((a, b) => b.area - a.area || a.name.localeCompare(b.name));
       /** The storeys and kinds that cover the i-th sample. @param {number} i */
       const coverOf = (i) => {
@@ -349,6 +424,7 @@
         roofTop: roofMax > -Infinity ? r2(roofMax) : null, roofTopAbs: roofMax > -Infinity ? abs(roofMax) : null, pitch,
         gross: grossOf(storeyList, gz), z0,
         facades: fronts ? fronts.facades : [], outline: fronts ? fronts.outline : [], compound: fronts ? fronts.compound : false,
+        bodies: bodies.map((b) => ({ facades: b.facades, outline: b.outline, area: b.area, storeys: b.storeys || [] })),
       };
     }
 
@@ -360,8 +436,12 @@
      * Its z(S) is where a plane at 45° inwards from it touches the building: the highest z − d over the parts' tops, d the distance
      * in from the plane, with the parts outside it (eaves, balconies) and the fittings on the roof left out. The body's outline
      * (each strip's two ends, simplified) is where the ground's mean level is read; a courtyard open to a side is filled.
-     * @param {{cls: Uint8Array, low: Float32Array, topz: Float32Array, nx: number, ny: number, s: number, x0: number, y0: number, gz: number, toTM: Function, turn: Function|null}} g
-     * @returns {Promise<{facades: Array<{side: string, bearing: number, length: number, from: number[], to: number[], out: number[], z: number}>, outline: number[][], compound: boolean}|null>}
+     * Each facade's z(S) is also told without the parts that rise from the roof (`base`), with each dormer or frontispiece that
+     * raises it and its measures (`rises`, utredning rule 9). A compound building is also split into bodies (rule 10, `bodies`), each
+     * with its own facades, and `bodyOf` gives the body of each counted cell (1-based, 0 for none).
+     * @param {{cls: Uint8Array, low: Float32Array, topz: Float32Array, nx: number, ny: number, s: number, x0: number, y0: number, gz: number, toTM: Function, turn: Function|null,
+     *   baseTop?: Float32Array, riseTops?: Map<string, Map<number, number>>, riseBox?: Map<string, {min: number, max: number}>, roofBase?: number, glass?: Array<{k: number, area: number}>}} g
+     * @returns {Promise<{facades: any[], outline: number[][], compound: boolean, bodies: any[], bodyOf: Uint8Array}|null>}
      */
     async function facadesOf(g) {
       const { cls, low, topz, nx, ny, s, x0, y0, gz, toTM, turn } = g;
@@ -422,21 +502,48 @@
         const at = (t) => (side[0] === 'v' ? xyOf(t, sign * plane) : xyOf(sign * plane, t));
         return { side, sign, plane, length: most * s, from: at(along(a)), to: at(along(b + 1)), z: -Infinity };
       });
-      // z(S): the highest top − d over the cells inside each plane.
+      // z(S): the highest top − d over the cells inside each plane, first without the parts that rise from the roof (rule 9).
+      const baseTop = g.baseTop || topz;
+      for (const f of sides) f.zb = -Infinity;
       for (let k = 0; k < n; k++) {
         if (turn && k % 200000 === 199999) await turn();
-        const z = topz[k];
+        const z = baseTop[k];
         if (z === -Infinity) continue;
         const [u, v] = uvOf(k);
         for (const f of sides) {
           const d = f.plane - f.sign * (f.side[0] === 'v' ? v : u);
           if (d < 0) continue;
           const at = z - Math.max(0, d - s / 2);
-          if (at > f.z) f.z = at;
+          if (at > f.zb) f.zb = at;
         }
       }
-      // The sides in SWEREF 99 TM: each one's ends, its outward direction and its bearing (grid north, clockwise).
-      const facades = sides.filter((f) => f.z > -Infinity && f.length > 0).map((f) => {
+      // Then each dormer and frontispiece that raises a facade's z(S): its width along the facade, its share of the facade's length,
+      // how far in from the facade plane it stands, whether it reaches the roof's ridge, and the windows' share of its front.
+      for (const f of sides) { f.z = f.zb; f.rises = []; }
+      for (const [id, tops] of g.riseTops || []) {
+        const box = (g.riseBox && g.riseBox.get(id)) || { min: 0, max: 0 };
+        let windows = 0;
+        for (const w of g.glass || []) if (tops.has(w.k)) windows += w.area;
+        for (const f of sides) {
+          let zr = -Infinity; let t0 = Infinity; let t1 = -Infinity; let dMin = Infinity;
+          for (const [k, z] of tops) {
+            const [u, v] = uvOf(k);
+            const d = f.plane - f.sign * (f.side[0] === 'v' ? v : u);
+            if (d < 0) continue;
+            const t = f.side[0] === 'v' ? u : v;
+            if (t < t0) t0 = t; if (t > t1) t1 = t; if (d < dMin) dMin = d;
+            const at = z - Math.max(0, d - s / 2);
+            if (at > zr) zr = at;
+          }
+          if (!(zr > f.zb + 0.01)) continue;
+          const width = t1 - t0 + s; const front = width * Math.max(box.max - box.min, s);
+          f.rises.push({ id, z: zr, width: r2(width), share: f.length > 0 ? r2(width / f.length) : null, setback: r2(Math.max(0, dMin - s / 2)),
+            ridge: Number.isFinite(g.roofBase) ? box.max >= /** @type {number} */ (g.roofBase) - 0.1 : null, glass: windows > 0 ? Math.min(1, Math.round((windows / front) * 20) / 20) : 0 });
+          if (zr > f.z) f.z = zr;
+        }
+      }
+      // A side in SWEREF 99 TM: its ends, its outward direction and its bearing (grid north, clockwise).
+      const inTM = (f) => {
         const a = toTM(f.from[0], f.from[1]); const b = toTM(f.to[0], f.to[1]);
         const mid = [(f.from[0] + f.to[0]) / 2, (f.from[1] + f.to[1]) / 2];
         const dir = f.side[0] === 'v' ? [-sn * f.sign, c * f.sign] : [c * f.sign, sn * f.sign];
@@ -445,7 +552,9 @@
         const out = [(o[0] - m[0]) / len, (o[1] - m[1]) / len];
         const bearing = Math.round(((Math.atan2(out[0], out[1]) * 180 / Math.PI) + 360) % 360);
         return { side: f.side, bearing, length: r2(f.length), from: a, to: b, out, z: r2(f.z) };
-      });
+      };
+      const facades = sides.filter((f) => f.z > -Infinity && f.length > 0).map((f) => Object.assign(inTM(f), {
+        base: r2(f.zb), rises: f.rises.map((x) => Object.assign({}, x, { z: r2(Math.max(x.z, f.zb)) })) }));
       // The outline: each strip's two ends along u, upper chain forwards and lower backwards, simplified.
       const upper = []; const lower = [];
       for (let i = 0; i < nu; i++) {
@@ -454,7 +563,76 @@
         lower.push(xyOf(u0 + i * s, vLo[i] - s / 2), xyOf(u0 + (i + 1) * s, vLo[i] - s / 2));
       }
       const outline = simplifyRing(upper.concat(lower.reverse()), Math.max(FACADE_TOL, 2 * s)).map((p) => toTM(p[0], p[1]));
-      return { facades, outline, compound: count * s * s < COMPOUND * best.area };
+      const compound = count * s * s < COMPOUND * best.area;
+      // A compound building's bodies (rule 10): the largest rectangles of its body in the frame of its enclosing rectangle, each with
+      // its four sides, those against another body inner (no facade), and z(S) over the cells within it.
+      const rects = []; const bodyOf = new Uint8Array(compound ? n : 0);
+      if (compound) {
+        const occ = new Uint8Array(nu * nv); let total = 0;
+        for (let k = 0; k < n; k++) if (body(k)) { const [u, v] = uvOf(k); occ[bin(v, v0, nv) * nu + bin(u, u0, nu)] = 1; }
+        // A turned grid leaves single empty bins inside the body: filled where both neighbours across them are the body.
+        const filled = occ.slice();
+        for (let iv = 0; iv < nv; iv++) for (let iu = 0; iu < nu; iu++) {
+          const i = iv * nu + iu;
+          if (!occ[i] && ((iu > 0 && iu < nu - 1 && occ[i - 1] && occ[i + 1]) || (iv > 0 && iv < nv - 1 && occ[i - nu] && occ[i + nu]))) filled[i] = 1;
+        }
+        for (let i = 0; i < filled.length; i++) total += filled[i];
+        const left = filled.slice();
+        while (rects.length < BODIES) {
+          const r = largestRect(left, nu, nv);
+          if (!r || r.area < BODY_SHARE * total) break;
+          for (let iv = r.v0; iv <= r.v1; iv++) for (let iu = r.u0; iu <= r.u1; iu++) left[iv * nu + iu] = 0;
+          const uA = u0 + r.u0 * s; const uB = u0 + (r.u1 + 1) * s; const vA = v0 + r.v0 * s; const vB = v0 + (r.v1 + 1) * s;
+          const sidesOf = [['v+', 1, vB, uA, uB], ['v-', -1, vA, uA, uB], ['u+', 1, uB, vA, vB], ['u-', -1, uA, vA, vB]].map(([side, sign, pos, a, b]) => {
+            let inside = 0; let all = 0;
+            if (side[0] === 'v') { const iv = side === 'v+' ? r.v1 + 1 : r.v0 - 1; for (let iu = r.u0; iu <= r.u1; iu++) { all++; if (iv >= 0 && iv < nv && filled[iv * nu + iu]) inside++; } }
+            else { const iu = side === 'u+' ? r.u1 + 1 : r.u0 - 1; for (let iv = r.v0; iv <= r.v1; iv++) { all++; if (iu >= 0 && iu < nu && filled[iv * nu + iu]) inside++; } }
+            const at = (t) => (side[0] === 'v' ? xyOf(t, pos) : xyOf(pos, t));
+            return { side, sign, plane: sign * pos, length: b - a, from: at(a), to: at(b), z: -Infinity, inner: inside > all / 2 };
+          });
+          rects.push({ uA, uB, vA, vB, area: r.area * s * s, sides: sidesOf, corners: [xyOf(uA, vA), xyOf(uB, vA), xyOf(uB, vB), xyOf(uA, vB)] });
+        }
+        for (let k = 0; k < n; k++) {
+          if (turn && k % 200000 === 199999) await turn();
+          const z = topz[k];
+          if (z === -Infinity && cls[k] !== 1) continue;
+          const [u, v] = uvOf(k);
+          for (let bi = 0; bi < rects.length; bi++) {
+            const r = rects[bi];
+            if (u < r.uA || u >= r.uB || v < r.vA || v >= r.vB) continue;
+            if (!bodyOf[k] && cls[k] === 1) bodyOf[k] = bi + 1;
+            if (z === -Infinity) continue;
+            for (const f of r.sides) { const at = z - Math.max(0, f.plane - f.sign * (f.side[0] === 'v' ? v : u) - s / 2); if (at > f.z) f.z = at; }
+          }
+        }
+      }
+      const bodies = rects.length > 1 ? rects.map((r) => ({ area: r2(r.area), facades: r.sides.filter((f) => f.z > -Infinity).map((f) => Object.assign(inTM(f), { inner: f.inner })),
+        outline: r.corners.concat([r.corners[0]]).map((p) => toTM(p[0], p[1])), storeys: /** @type {string[]} */ ([]) })) : [];
+      return { facades, outline, compound, bodies, bodyOf: bodies.length ? bodyOf : new Uint8Array(n) };
+    }
+    /**
+     * The largest rectangle of ones in a grid of nu × nv cells (rows of nu), by the histogram of each row: its ranges of cells and
+     * its area in cells, or null. @param {Uint8Array} grid @param {number} nu @param {number} nv
+     * @returns {{u0: number, u1: number, v0: number, v1: number, area: number}|null}
+     */
+    function largestRect(grid, nu, nv) {
+      const hgt = new Int32Array(nu); let best = null;
+      for (let iv = 0; iv < nv; iv++) {
+        for (let iu = 0; iu < nu; iu++) hgt[iu] = grid[iv * nu + iu] ? hgt[iu] + 1 : 0;
+        const stack = [];
+        for (let iu = 0; iu <= nu; iu++) {
+          const hh = iu < nu ? hgt[iu] : 0;
+          let start = iu;
+          while (stack.length && stack[stack.length - 1][1] >= hh) {
+            const [at, top] = stack.pop();
+            const area = top * (iu - at);
+            if (area > 0 && (!best || area > best.area)) best = { u0: at, u1: iu - 1, v0: iv - top + 1, v1: iv, area };
+            start = at;
+          }
+          stack.push([start, hh]);
+        }
+      }
+      return best;
     }
     /** An open line simplified to within eps metres (Ramer–Douglas–Peucker). @param {number[][]} pts @param {number} eps */
     function simplifyLine(pts, eps) {
@@ -595,6 +773,104 @@
       for (const [x, y] of [[a, b], [b, a]]) for (const p of x) for (let i = 0; i + 1 < y.length; i++) best = Math.min(best, toSegment(p, y[i], y[i + 1]));
       return Number.isFinite(best) ? best : null;
     }
+    /** A Roman numeral (I–XX) as a number, or null. @param {string} v */
+    const roman = (v) => {
+      const VAL = { I: 1, V: 5, X: 10 };
+      if (!/^[IVX]+$/.test(v)) return null;
+      let n = 0;
+      for (let i = 0; i < v.length; i++) { const a = VAL[v[i]]; const b = VAL[v[i + 1]] || 0; n += a < b ? -a : a; }
+      return n > 0 && n <= 20 ? n : null;
+    };
+    /**
+     * A provision on the number of storeys (utredning rule 21): "Högsta antal våningar är …", "Lägsta …", "Antal våningar är …"
+     * (exact), and in older plans a Roman numeral as its sign ("II"; "IIv" or "jämte vindsinredning": an attic may be furnished
+     * besides). {bound, count, attic}, or null. @param {any} row
+     */
+    function storeyRuleOf(row) {
+      const text = lower(row);
+      if (!/antal våningar|våningsantal|antal våning/.test(text) || /utöver angivet våningsantal|vind icke inredas|vind inte inredas/.test(text)) return null;
+      const kind = str(row.vardetyp).toLowerCase();
+      const bound = /min/.test(kind) || /lägsta|minsta|minst/.test(text) ? 'min' : /max/.test(kind) || /högsta|högst|största/.test(text) ? 'max' : 'exact';
+      const sign = str(row.beteckning).trim();
+      const m = /^([IVX]+)(v?)$/.exec(sign);
+      let count = numberIn(str(row.varde).split(';')[0]);
+      if (count === null && m) count = roman(m[1]);
+      if (count === null) { const said = /(?:som|är|högst|lägst)\s+(\d+)/.exec(text); count = said ? Number(said[1]) : null; }
+      if (count === null || !(count >= 1 && count <= 100) || Math.round(count) !== count) return null;
+      return { bound, count, attic: !!(m && m[2]) || /jämte vind/.test(text) };
+    }
+    /**
+     * The storeys as PBF 1 kap. 4 § counts them (utredning rules 18–20), lowest first, those with no gross area left out: a storey
+     * mostly under the ground's mean level is a basement, a storey only when the floor above lies more than 1.5 m over that level (the
+     * overall weighing of its make and use is a person's); one lower than 1.9 m from floor to top is no storey (a roof or a
+     * foundation drawn as one); under a pitched roof one whose floor lies less than 1.5 m under the facade's line z(S) is an attic, a
+     * storey only when z(S) lies more than 0.7 m over its floor and it can be furnished ('habitable', a person's call); any other is a
+     * storey. Without the ground (null) no basement is told.
+     * @param {any} building buildingOf @param {number|null} zS the suggested facade's z(S) @param {number|null} ground the ground's mean level in the model's heights
+     * @returns {Array<{name: string, floor: number, told: boolean, kind: 'storey'|'attic'|'basement'|'low', counts: 'yes'|'no'|'habitable'|'unknown', over: number|null}>}
+     */
+    function storeysOf(building, zS, ground) {
+      const list = (building.storeys || []).filter((st) => st.gross > 0 && Number.isFinite(st.floor)).slice().sort((a, b) => a.floor - b.floor);
+      const pitched = !!(building.pitch && building.pitch.max >= ATTIC_PITCH);
+      return list.map((st, i) => {
+        const at = { name: st.name, floor: st.floor, told: !!st.told };
+        const next = list[i + 1];
+        if (ground !== null && (st.floor + st.top) / 2 < ground) {
+          const overGround = next ? r2(next.floor - ground) : null;
+          return Object.assign(at, { kind: 'basement', counts: overGround === null ? 'unknown' : overGround > BASEMENT_STOREY ? 'yes' : 'no', over: overGround });
+        }
+        if (st.top - st.floor < 1.9) return Object.assign(at, { kind: 'low', counts: 'no', over: null });
+        if (pitched && zS !== null && st.floor > zS - ATTIC_WALL) {
+          const line = r2(zS - st.floor);
+          return Object.assign(at, { kind: 'attic', counts: line > ATTIC_STOREY ? 'habitable' : 'no', over: line });
+        }
+        return Object.assign(at, { kind: 'storey', counts: 'yes', over: null });
+      });
+    }
+    /** Whether BS 39 § can hold (rule 25): the plan gained legal force before 1987-07-01. @param {any[]} rows @param {any} facts */
+    const bs39Applies = (rows, facts) => { const day = dayOf(facts && facts.datumLagakraft); return !!day && day < BS39_BEFORE && rows.some((r) => { const h = heightRuleOf(r); return !!(h && h.bound === 'max' && h.height !== null); }); };
+    /**
+     * Whether the check needs the workspace's property boundaries: a provision sets a distance to them, or BS 39 § can hold.
+     * @param {any[]} rows @param {any} [facts] the plan's
+     */
+    const needsParcels = (rows, facts) => rows.some((r) => boundaryRuleOf(r)) || bs39Applies(rows, facts);
+    /**
+     * The finished ground the model draws (utredning rule 11): its terrain (IfcGeographicElement) as a function from a point in SWEREF
+     * 99 TM to its absolute height, the highest of its faces there, null outside it. Null when the model gives no elevation or no
+     * terrain. The placement's inverse is taken as affine (exact in SWEREF 99 TM, within millimetres in a zone).
+     * @param {ArrayLike<number>} tris flat x, y, z in the model's own coordinates @param {{toTM: Function, z0: number|null}} place
+     * @returns {((e: number, n: number) => number|null)|null}
+     */
+    function groundOfTerrain(tris, place) {
+      if (!tris || tris.length < 9 || place.z0 === null || place.z0 === undefined) return null;
+      const o = place.toTM(0, 0); const ex = place.toTM(1, 0); const ey = place.toTM(0, 1);
+      const a = ex[0] - o[0]; const b = ey[0] - o[0]; const c = ex[1] - o[1]; const d = ey[1] - o[1]; const det = a * d - b * c;
+      if (!(Math.abs(det) > 1e-12)) return null;
+      const toModel = (e, n) => { const de = e - o[0]; const dn = n - o[1]; return [(d * de - b * dn) / det, (-c * de + a * dn) / det]; };
+      const CELL = 2; const index = new Map();
+      for (let t = 0; t + 8 < tris.length; t += 9) {
+        const xs = [tris[t], tris[t + 3], tris[t + 6]]; const ys = [tris[t + 1], tris[t + 4], tris[t + 7]];
+        if (!xs.concat(ys).every(Number.isFinite)) continue;
+        for (let i = Math.floor(Math.min(...xs) / CELL); i <= Math.floor(Math.max(...xs) / CELL); i++) for (let j = Math.floor(Math.min(...ys) / CELL); j <= Math.floor(Math.max(...ys) / CELL); j++) {
+          const key = i + ',' + j; let list = index.get(key); if (!list) index.set(key, list = []); list.push(t);
+        }
+      }
+      const z0 = /** @type {number} */ (place.z0);
+      return (e, n) => {
+        const [x, y] = toModel(e, n);
+        let best = null;
+        for (const t of index.get(Math.floor(x / CELL) + ',' + Math.floor(y / CELL)) || []) {
+          const ax = tris[t]; const ay = tris[t + 1]; const bx = tris[t + 3]; const by = tris[t + 4]; const cx = tris[t + 6]; const cy = tris[t + 7];
+          const dd = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+          if (!(Math.abs(dd) > 1e-12)) continue;
+          const w0 = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / dd; const w1 = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / dd; const w2 = 1 - w0 - w1;
+          if (w0 < -1e-9 || w1 < -1e-9 || w2 < -1e-9) continue;
+          const z = w0 * tris[t + 2] + w1 * tris[t + 5] + w2 * tris[t + 8];
+          if (best === null || z > best) best = z;
+        }
+        return best === null ? null : z0 + best;
+      };
+    }
     /** The value of Största byggnadsarea: {m2} or {percent}, or null. @param {any} row */
     function buildingAreaLimit(row) {
       const text = [row.formulering, row.kategori, row.underkategori].map(str).join(' ').toLowerCase();
@@ -674,13 +950,16 @@
         const hits = [0.25, 0.5, 0.75].map((t) => meet(along(f, t), f.out)).filter(Boolean);
         return Object.assign({}, f, { street: hits.length ? r2(Math.min(...hits.map((x) => x.d))) : null });
       });
-      // The long sides, or all four when they are about as long (within 10 %).
-      const longest = Math.max(0, ...facades.map((f) => f.length));
-      const square = facades.every((f) => f.length >= 0.9 * longest);
-      const candidates = facades.filter((f) => square || f.length >= 0.9 * longest);
-      const facing = candidates.filter((f) => f.street !== null).sort((p, q) => p.street - q.street || q.length - p.length);
-      const pick = facing.length ? facing[0] : candidates.slice().sort((p, q) => q.z - p.z || q.length - p.length)[0] || null;
-      const why = !pick ? null : facing.length ? 'street' : 'high';
+      // The long sides, or all four when they are about as long (within 10 %): the one facing allmän plats, else the highest.
+      const suggest = (list) => {
+        const longest = Math.max(0, ...list.map((f) => f.length));
+        const square = list.every((f) => f.length >= 0.9 * longest);
+        const candidates = list.filter((f) => square || f.length >= 0.9 * longest);
+        const facing = candidates.filter((f) => f.street !== null).sort((p, q) => p.street - q.street || q.length - p.length);
+        const best = facing.length ? facing[0] : candidates.slice().sort((p, q) => q.z - p.z || q.length - p.length)[0] || null;
+        return { pick: best, why: !best ? null : facing.length ? 'street' : 'high' };
+      };
+      const { pick, why } = suggest(facades);
       // The ground's mean level beside the building, on its body's outline (else the building area's).
       const ring = building.outline && building.outline.length >= 4 ? building.outline : building.ring || [];
       const terrain = !!(o.groundAt && ring.length >= 4 && building.z0 !== null && building.z0 !== undefined);
@@ -705,18 +984,32 @@
         if (sum[1]) street = r2(sum[0] / sum[1]);
       }
       const spread = level && level.mean !== null && level.corners !== null ? r2(Math.abs(level.mean - level.corners)) : null;
-      return Object.assign({ from, level, spread, near, street, facades, facade: pick ? facades.indexOf(pick) : -1, why, compound: !!building.compound }, regimeOf(o.plan));
+      // Each body of a compound building (rule 10): its outer facades, the one suggested and the ground's mean level along them.
+      const bodies = (building.bodies || []).map((b) => {
+        const outer = b.facades.filter((f) => !f.inner).map((f) => {
+          const hits = [0.25, 0.5, 0.75].map((t) => meet(along(f, t), f.out)).filter(Boolean);
+          return Object.assign({}, f, { street: hits.length ? r2(Math.min(...hits.map((x) => x.d))) : null });
+        });
+        const best = suggest(outer);
+        let sum = 0; let weight = 0;
+        if (terrain) for (const f of outer) { const m = levelAlong([f.from, f.to], /** @type {any} */ (o.groundAt)); if (m.mean !== null) { sum += m.mean * f.length; weight += f.length; } }
+        return { area: b.area, storeys: b.storeys || [], facades: outer, facade: best.pick ? outer.indexOf(best.pick) : -1, why: best.why, level: weight ? r2(sum / weight) : null };
+      });
+      return Object.assign({ from, level, spread, near, street, facades, facade: pick ? facades.indexOf(pick) : -1, why, compound: !!building.compound, bodies }, regimeOf(o.plan));
     }
 
     /**
      * The building checked against the plan's rows.
-     * @param {any} building buildingOf @param {any[]} rows the plan's rows @param {{entryOf?: (row: any) => any, groundAt?: ((e: number, n: number) => number|null)|null, parcels?: {rings: number[][][], accuracy: number|null, sources: string[]}|null, regulation?: boolean, plan?: any}} [o]
+     * @param {any} building buildingOf @param {any[]} rows the plan's rows @param {{entryOf?: (row: any) => any, groundAt?: ((e: number, n: number) => number|null)|null, parcels?: {rings: number[][][], accuracy: number|null, sources: string[]}|null, regulation?: boolean, plan?: any, finished?: boolean, complement?: boolean, outside?: boolean}} [o]
      *   `parcels` the property boundaries near the building in SWEREF 99 TM, with the largest accuracy their sources give (null
      *   when one does not give it)
      *   `groundAt` the terrain's absolute height at a point in SWEREF 99 TM (the plan's 3D view read it), else null
      *   `regulation` the plan is area regulations: the building outside their areas is no finding, since they regulate only where
      *   they lie, and a use is the main feature of the use that the board weighs (unknown), never kvartersmark to pass or fail
      *   `plan` the plan's facts, whose dates say which rules its heights are measured by (regimeOf)
+     *   `finished` the ground is the model's own finished ground (groundOfTerrain, rule 11), not the existing terrain
+     *   `complement` the building is tried as a complementary building without a permit too (rule 17), in a detailed plan, or with
+     *   `regulation` or `outside` (no plan: the rows empty, no placement told) outside one
      * @returns {{findings: any[], samples: number, ground: {from: 'terrain'|'model', height: number|null}}}
      */
     function check(building, rows, o = {}) {
@@ -762,7 +1055,7 @@
       const findings = [];
       const text = (r) => [pg.subscript(r.beteckning), str(r.formulering)].filter(Boolean).join(' ');
       // ---- placement
-      if (!o.regulation && outside / n >= TOUCH) findings.push({ check: 'outside', status: 'fail', rows: [], share: r2(outside / n), text: '', by: byOf('outside') });
+      if (!o.regulation && !o.outside && outside / n >= TOUCH) findings.push({ check: 'outside', status: 'fail', rows: [], share: r2(outside / n), text: '', by: byOf('outside') });
       for (const a of touched(uses)) {
         // A combination with kvartersmark in it may be built on (the distribution is the property provisions' to say).
         const form = a.rows.some((r) => pg.formOf(r) === 'kvarter') ? 'kvarter' : pg.formOf(a.row);
@@ -797,14 +1090,26 @@
       const within = lv.spread !== null && lv.spread > SLACK ? lv.spread : 0;
       const assumeOf = (measure, ref) => [
         'regime.' + (lv.regime || 'unknown'),
-        from === 'terrain' ? 'existing' : null,
+        from === 'terrain' ? (o.finished ? 'finished' : 'existing') : null,
         lv.spread !== null && lv.spread > LEVEL_SPREAD ? 'spread' : null,
         measure === 'byggnad' && lv.compound ? 'compound' : null,
         measure === 'byggnad' ? 'fittings' : null,
+        measure === 'byggnad' && lv.facade >= 0 && lv.facades[lv.facade].rises && lv.facades[lv.facade].rises.length ? 'rises' : null,
         measure !== 'byggnad' && ref.applies && from === 'terrain' ? 'six.old' : null,
         measure !== 'byggnad' && sixMetre && lv.bfs2020 === null && from === 'terrain' ? 'six.unknown' : null,
         'own',
       ].filter(Boolean);
+      // The building height without the dormers and frontispieces that raise it, and with each of them, with their measures (rule 9).
+      const risesOf_ = (front, ref) => (front.rises && front.rises.length ? {
+        without: over(front.base, ref), pitch: building.pitch ? building.pitch.max : null,
+        rises: front.rises.map((x) => ({ width: x.width, share: x.share, setback: x.setback, ridge: x.ridge, glass: x.glass, value: over(x.z, ref) })),
+      } : {});
+      // Per body of a compound building (rule 10): its suggested facade and its height over its own mean level, or allmän plats's.
+      const bodiesOf_ = (ref) => (lv.bodies.length ? { bodies: lv.bodies.map((b) => {
+        const fa = b.facade >= 0 ? b.facades[b.facade] : null;
+        const own = ref.from === 'mean' && b.level !== null ? Object.assign({}, ref, { level: b.level }) : ref;
+        return { area: b.area, bearing: fa ? fa.bearing : null, length: fa ? fa.length : null, why: b.why, level: own.level, value: fa ? over(fa.z, own) : null };
+      }) } : {});
       for (const a of touched(uses.concat(props))) {
         const rule = heightRuleOf(a.row);
         if (!rule) continue;
@@ -836,7 +1141,7 @@
           const value = r2(overGround - drop);
           const status = verdict(value, rule.height, within);
           const extra = { reference: ref, within: status === 'unknown' && !upper ? within : 0, assume: assumeOf(rule.measure, ref) };
-          if (front) Object.assign(extra, { facade: lv.facade, why: lv.why, facades: lv.facades.map((f) => ({ bearing: f.bearing, length: f.length, street: f.street, value: over(f.z, ref) })) });
+          if (front) Object.assign(extra, { facade: lv.facade, why: lv.why, facades: lv.facades.map((f) => ({ bearing: f.bearing, length: f.length, street: f.street, value: over(f.z, ref) })) }, risesOf_(front, ref), bodiesOf_(ref));
           findings.push(Object.assign({ check: 'height', status, value, limit: rule.height, ground: from, storeys: status === 'fail' && rule.bound !== 'min' && !front ? overBy(rule.height, (s) => r2(overGround - (building.top - s.top))) : [] }, base, extra));
         }
         if (rule.absolute !== null) {
@@ -845,6 +1150,34 @@
           const status = verdict(value, rule.absolute, 0);
           findings.push(Object.assign({ check: 'absolute', status, value, limit: rule.absolute, storeys: status === 'fail' && rule.bound !== 'min' ? overBy(rule.absolute, (s) => s.topAbs) : [] }, base));
         }
+      }
+      // ---- the number of storeys (rules 18–21, 23): per body when the building is split, the storeys that count and those that count
+      // when the attic can be furnished; without the terrain a basement cannot be told, so the lowest storey may not count.
+      const groundModel = from === 'terrain' && groundAbs !== null && building.z0 !== null && building.z0 !== undefined ? groundAbs - building.z0 : null;
+      const counted = storeysOf(building, lv.facade >= 0 ? lv.facades[lv.facade].z : null, groundModel);
+      for (const a of touched(uses.concat(props))) {
+        const rule = storeyRuleOf(a.row);
+        if (!rule) continue;
+        const groups = lv.bodies.length ? lv.bodies.map((b) => b.storeys) : [null];
+        const per = groups.map((names) => {
+          const list = counted.filter((x) => !names || names.includes(x.name));
+          const yes = list.filter((x) => x.counts === 'yes').length;
+          return { yes, most: yes + (rule.attic ? 0 : list.filter((x) => x.counts === 'habitable').length) };
+        });
+        const value = Math.max(0, ...per.map((x) => x.yes)); const most = Math.max(0, ...per.map((x) => x.most));
+        const lo = groundModel === null && counted.length > 1 ? value - 1 : value;
+        const status = rule.bound === 'max' ? (most <= rule.count ? 'ok' : lo > rule.count ? 'fail' : 'unknown')
+          : rule.bound === 'min' ? (lo >= rule.count ? 'ok' : most < rule.count ? 'fail' : 'unknown')
+          : lo === rule.count && most === rule.count ? 'ok' : most < rule.count || lo > rule.count ? 'fail' : 'unknown';
+        const assume = [
+          counted.some((x) => x.counts === 'habitable') ? (rule.attic ? 'storeys.attic.allowed' : 'storeys.attic') : null,
+          counted.some((x) => x.kind === 'basement') ? 'storeys.basement' : null,
+          groundModel === null ? 'storeys.ground' : null,
+          counted.some((x) => !x.told) ? 'storeys.floor' : null,
+          per.length > 1 ? 'storeys.body' : null,
+          status === 'fail' && rule.bound !== 'min' ? 'storeys.minor' : null,
+        ].filter(Boolean);
+        findings.push({ check: 'storeys', status, rows: [a.row], bound: rule.bound, value, most, limit: rule.count, list: counted, bodies: per.length > 1 ? per : null, assume, text: text(a.row) });
       }
       // ---- the roof's pitch.
       for (const a of touched(uses.concat(props))) {
@@ -869,6 +1202,32 @@
         const status = value === null ? 'unknown' : value + acc < rule.least - SLACK ? 'fail' : value - acc >= rule.least - SLACK ? 'ok' : 'unknown';
         findings.push({ check: 'boundary', status, rows: [a.row], value, limit: rule.least, accuracy: parcels ? parcels.accuracy : null, sources: parcels ? parcels.sources : [], text: text(a.row) });
       }
+      // ---- BS 39 § (rule 25): in a plan in force before 1987-07-01 that sets no distance to the boundary, at least max(4.5 m, half the
+      // plan's highest height) to the neighbours' boundaries, those along allmän plats left out; between buildings on the plot unknown.
+      if (bs39Applies(rows, o.plan) && !touched(props).some((a) => boundaryRuleOf(a.row))) {
+        const highest = touched(uses.concat(props)).map((a) => heightRuleOf(a.row)).filter((x) => x && x.bound === 'max' && x.height !== null).map((x) => /** @type {number} */ (x.height));
+        if (highest.length) {
+          const most = Math.max(...highest);
+          const limit = r2(Math.max(BS39, most / 2));
+          const parcels = o.parcels && o.parcels.rings.length ? o.parcels : null;
+          const inAllman = (x, y) => allman.some((a) => inArea(a, x, y));
+          let value = null;
+          if (parcels && building.ring.length >= 4) {
+            for (const ring of parcels.rings) for (let i = 0; i + 1 < ring.length; i++) {
+              const p = ring[i]; const q = ring[i + 1]; const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+              if (!(len > 0)) continue;
+              const m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; const nrm = [(q[1] - p[1]) / len, -(q[0] - p[0]) / len];
+              if (inAllman(m[0] + nrm[0], m[1] + nrm[1]) || inAllman(m[0] - nrm[0], m[1] - nrm[1])) continue;
+              const d = edgeDistance(building.ring, [p, q]);
+              if (d !== null && (value === null || d < value)) value = d;
+            }
+            if (value !== null) value = r2(value);
+          }
+          const acc = parcels && parcels.accuracy !== null && parcels.accuracy !== undefined ? parcels.accuracy : 0;
+          const status = value === null ? 'unknown' : value + acc < limit - SLACK ? 'fail' : value - acc >= limit - SLACK ? 'ok' : 'unknown';
+          findings.push({ check: 'bs39', status, rows: [], value, limit, height: most, accuracy: parcels ? parcels.accuracy : null, sources: parcels ? parcels.sources : [], assume: ['bs39.street', 'bs39.between'], text: '' });
+        }
+      }
       // ---- the gross area, its share of the building in the area.
       for (const a of touched(props)) {
         const rule = grossRuleOf(a.row);
@@ -887,7 +1246,27 @@
         const limit = lim.m2 !== undefined ? lim.m2 : r2((lim.percent / 100) * a.area);
         findings.push({ check: 'area', status: built <= limit + 0.5 ? 'ok' : 'fail', rows: [a.row], value: built, limit, percent: lim.percent === undefined ? null : lim.percent, text: text(a.row), by: byOf(a) });
       }
-      return { findings, samples: pts.length, ground: { from, height: groundAbs }, levels: lv };
+      // ---- a complementary building without a permit (rule 17, PBL 9 kap. 4–5 §§): its building area and its ridge over the ground's
+      // mean level with the six-metre rule, with no tolerance; what the model cannot tell (the main building, the plot, the others on
+      // it) is unknown, never met.
+      if (o.complement) {
+        const lim = o.regulation || o.outside ? COMPLEMENT.outside : COMPLEMENT.plan;
+        const ref = refOf('byggnad');
+        const roofed = building.roofTop !== null && building.roofTop !== undefined;
+        const ridge = over(roofed ? building.roofTop : building.top, ref);
+        const ridgeStatus = ridge > lim.ridge + 0.005 ? (within && ridge <= lim.ridge + within ? 'unknown' : 'fail') : 'ok';
+        const conditions = [
+          { key: 'area', status: building.area <= lim.area + 0.005 ? 'ok' : 'fail', value: building.area, limit: lim.area },
+          { key: 'ridge', status: ridgeStatus, value: ridge, limit: lim.ridge },
+          { key: 'main', status: 'unknown', value: null, limit: null },
+          { key: 'plot', status: 'unknown', value: null, limit: null },
+          { key: 'total', status: building.area > lim.total + 0.005 ? 'fail' : 'unknown', value: building.area, limit: lim.total },
+        ];
+        const status = conditions.some((c) => c.status === 'fail') ? 'fail' : 'unknown';
+        findings.push({ check: 'complement', status, rows: [], value: ridge, limit: lim.ridge, area: building.area, inPlan: lim === COMPLEMENT.plan, measured: roofed ? 'roof' : 'top',
+          conditions, reference: ref, within: ridgeStatus === 'unknown' ? within : 0, assume: assumeOf('byggnad', ref).filter((x) => x !== 'fittings' && x !== 'rises' && x !== 'compound'), text: '' });
+      }
+      return { findings, samples: pts.length, ground: { from, height: groundAbs }, levels: lv, storeys: counted };
     }
 
     /**
@@ -896,6 +1275,6 @@
      */
     const isRegulation = (facts) => /omr[aå]desbest/i.test(`${str(facts && facts.typ)} ${str(facts && facts.namn)}`);
 
-    return { SAMPLES, CANTILEVER, EAVE, HIGH_TOP, HIGH_REACH, LOW_PART, BODY, SIX, isRegulation, regimeOf, levelAlong, levelsOf, placementOf, hull, roofIdsOf, externalSpacesOf, buildingOf, areaOf, samplesIn, buildingAreaLimit, undergroundCounts, heightRuleOf, pitchRuleOf, grossRuleOf, grossOf, boundaryRuleOf, edgeDistance, check };
+    return { SAMPLES, CANTILEVER, EAVE, HIGH_TOP, HIGH_REACH, LOW_PART, BODY, SIX, isRegulation, regimeOf, levelAlong, levelsOf, placementOf, hull, roofIdsOf, risesOf, externalSpacesOf, storeyRuleOf, storeysOf, bs39Applies, needsParcels, groundOfTerrain, COMPLEMENT, BS39, buildingOf, areaOf, samplesIn, buildingAreaLimit, undergroundCounts, heightRuleOf, pitchRuleOf, grossRuleOf, grossOf, boundaryRuleOf, edgeDistance, check };
   });
 })();

@@ -153,6 +153,88 @@
     return 'ok';
   });
 
+  test('plan check: dormers with and without, a compound building per body, storeys with attic and basement, BS 39 §, a complementary building and the model\'s finished ground (utredning rules 9–11, 17–21, 25)', async (assert) => {
+    const pc = D.require('data/plan-check');
+    const row = (id, formulering, more) => Object.assign({ objektid: id, objekttyp: 'egenskap', beteckning: '', formulering, katalogreferens: '', kategori: '', underkategori: '', anvandningsform: '', varde: '', vardetyp: '', enhet: '', underkant: null, overkant: null, farg: '', geometri: rect(0, 0, 60, 100) }, more || {});
+    const base = ROWS().filter((r) => ['dp', 'b', 'g'].includes(r.objektid));
+    const height = (b, limit, o) => pc.check(b, base.concat([row('y', 'Högsta byggnadshöjd är ' + limit + ' meter', { varde: String(limit), vardetyp: 'max', enhet: 'meter' })]), o || {}).findings.find((f) => f.check === 'height');
+    // Dormers and frontispieces from the file: a dormer is an IfcRoof in an IfcRoof, with its parts; a frontispiece by its name.
+    const step = "#1=IFCROOF('a',#9,'Tak',$,$,$,$,$,.GABLE_ROOF.);#2=IFCROOF('b',#9,'Kupa',$,$,$,$,$,.GABLE_ROOF.);#3=IFCSLAB('c',#9,'Kupans tak',$,$,$,$,$,.ROOF.);"
+      + "#4=IFCWALL('d',#9,'Kupans front',$,$,$,$,$,$);#5=IFCWALL('e',#9,'Frontespis mot gatan',$,$,$,$,$,$);#6=IFCWALL('f',#9,'Vägg',$,$,$,$,$,$);"
+      + "#7=IFCRELAGGREGATES('g',#9,$,$,#1,(#2));#8=IFCRELAGGREGATES('h',#9,$,$,#2,(#3,#4));";
+    const rises = pc.risesOf(step);
+    assert.deepEqual([rises.get(2), rises.get(3), rises.get(4), rises.get(5), rises.has(1), rises.has(6)], [2, 2, 2, 5, false, false], 'the dormer with its parts and the frontispiece: ' + JSON.stringify(Array.from(rises)));
+    // A house 12 × 8 m to 5.5 m with a 30° gable roof, and a dormer 4 m wide 0.5 m in from the south facade, to 7.3 m, with a window.
+    const ridge = 5.5 + 4 * Math.tan(Math.PI / 6);
+    const quad = (a, b, c, d) => [...a, ...b, ...c, ...a, ...c, ...d];
+    const gable = [...quad([10, 10, 5.5], [22, 10, 5.5], [22, 14, ridge], [10, 14, ridge]), ...quad([10, 18, 5.5], [10, 14, ridge], [22, 14, ridge], [22, 18, 5.5])];
+    const house = [{ tris: boxTris(10, 10, 22, 18, 0, 5.5), storey: 'Plan 1', kind: 'IfcWall' }, { tris: gable, roof: true, storey: 'Plan 1', kind: 'IfcRoof' },
+      { tris: boxTris(14, 10.5, 18, 12.5, 5.5, 7.3), roof: true, storey: 'Plan 1', kind: 'IfcRoof', rise: 2 },
+      { tris: boxTris(15, 10.55, 17, 10.65, 6, 7), storey: 'Plan 1', kind: 'IfcWindow' }];
+    const d = await pc.buildingOf(house, place(10));
+    let f = height(d, 6);
+    assert.ok(f.status === 'fail' && Math.abs(f.without - 5.5) < 0.05 && f.rises.length === 1 && Math.abs(f.rises[0].value - 6.8) < 0.08 && f.assume.includes('rises'), 'byggnadshöjd with the dormer, and without it: ' + JSON.stringify([f.value, f.without, f.rises]));
+    const r0 = f.rises[0];
+    assert.ok(Math.abs(r0.width - 4) < 0.1 && Math.abs(r0.share - 0.33) < 0.02 && Math.abs(r0.setback - 0.5) < 0.06 && r0.ridge === false && r0.glass >= 0.2 && r0.glass <= 0.35 && f.pitch === 30, 'its measures: ' + JSON.stringify(r0));
+    // An L of 8 × 30 and 12 × 8 m: two bodies, the smaller with three outer facades, the height told per body.
+    const l = await pc.buildingOf([{ tris: boxTris(10, 10, 30, 18, 0, 6) }, { tris: boxTris(10, 18, 18, 40, 0, 6) }], place(15), { groundAt: () => 15 });
+    assert.ok(l.bodies.length === 2 && Math.abs(l.bodies[0].area - 240) < 8 && Math.abs(l.bodies[1].area - 96) < 8, 'two bodies: ' + JSON.stringify(l.bodies.map((b) => b.area)));
+    assert.deepEqual(l.bodies.map((b) => b.facades.filter((x) => !x.inner).length), [4, 3], 'the side against the other body is no facade');
+    f = height(l, 7, { groundAt: () => 15 });
+    assert.ok(f.bodies.length === 2 && f.bodies.every((b) => Math.abs(b.value - 6) < 0.06) && f.assume.includes('compound'), 'per body: ' + JSON.stringify(f.bodies));
+    // The number of storeys: Roman numerals, an attic allowed besides, the catalogue's words.
+    assert.deepEqual([pc.storeyRuleOf(row('s', 'Högsta antal våningar är angivet som 2.', { varde: '2', vardetyp: 'Max' })), pc.storeyRuleOf(row('s', 'På med romersk siffra betecknat område får byggnad uppföras med högst det antal våningar som siffran anger.', { beteckning: 'II' })),
+      pc.storeyRuleOf(row('s', 'Antal våningar jämte vindsinredning', { beteckning: 'Iv' })), pc.storeyRuleOf(row('s', 'Lägsta antal våningar är angivet som 3.', { varde: '3', vardetyp: 'Min' })), pc.storeyRuleOf(row('s', 'Utöver angivet våningsantal får vind icke inredas'))],
+    [{ bound: 'max', count: 2, attic: false }, { bound: 'max', count: 2, attic: false }, { bound: 'exact', count: 1, attic: true }, { bound: 'min', count: 3, attic: false }, null], 'the provisions');
+    // A storey and a half: Plan 1 to 2.7 m, the attic's floor at 2.9 under knee walls to 4.0 m and a 30° roof: z(S) 1.1 m over it.
+    const r2 = 4 + 4 * Math.tan(Math.PI / 6);
+    const roof2 = [...quad([10, 10, 4], [22, 10, 4], [22, 14, r2], [10, 14, r2]), ...quad([10, 18, 4], [10, 14, r2], [22, 14, r2], [22, 18, 4])];
+    const half = [{ tris: boxTris(10, 10, 22, 18, 0, 2.7), storey: 'Plan 1', kind: 'IfcWall' }, { tris: boxTris(10, 10, 22, 18, 2.9, 4), storey: 'Vind', kind: 'IfcWall' }, { tris: roof2, roof: true, storey: 'Vind', kind: 'IfcRoof' }];
+    const levels = [{ name: 'Plan 1', elevation: 0 }, { name: 'Vind', elevation: 2.9 }];
+    const v = await pc.buildingOf(half, place(10), { levels });
+    const storeys = (b, s, o) => pc.check(b, base.concat([s]), o || {}).findings.find((x) => x.check === 'storeys');
+    f = storeys(v, row('s', 'Högsta antal våningar är angivet som 1.', { varde: '1', vardetyp: 'Max' }));
+    assert.deepEqual([f.status, f.value, f.most, f.list.map((x) => x.kind + ':' + x.counts).join(',')], ['unknown', 1, 2, 'storey:yes,attic:habitable'], 'the attic counts if it can be furnished: ' + JSON.stringify(f.list));
+    assert.ok(f.assume.includes('storeys.attic') && f.assume.includes('storeys.ground'), 'said: ' + f.assume);
+    assert.equal(storeys(v, row('s', 'Antal våningar jämte vindsinredning', { beteckning: 'Iv' })).status, 'unknown', 'without the ground the lowest storey may be a basement');
+    assert.equal(storeys(v, row('s', 'Antal våningar jämte vindsinredning', { beteckning: 'Iv' }), { groundAt: () => 10 }).status, 'ok', 'an attic allowed besides');
+    // A basement to 1.8 m under a floor at 2.0 m, the ground at 0.2 m: the floor above lies 1.8 m over it, so it counts (three storeys).
+    const tall = [{ tris: boxTris(10, 10, 22, 18, -2, 1.8), storey: 'Källare', kind: 'IfcWall' }, { tris: boxTris(10, 10, 22, 18, 2, 4.7), storey: 'Plan 1', kind: 'IfcWall' }, { tris: boxTris(10, 10, 22, 18, 4.9, 7.6), storey: 'Plan 2', kind: 'IfcWall' }];
+    const kl = [{ name: 'Källare', elevation: -2 }, { name: 'Plan 1', elevation: 2 }, { name: 'Plan 2', elevation: 4.9 }];
+    const groundAt = () => 10.2;
+    const k = await pc.buildingOf(tall, place(10), { groundAt, levels: kl });
+    f = storeys(k, row('s', 'Högsta antal våningar är angivet som 2.', { varde: '2', vardetyp: 'Max' }), { groundAt });
+    assert.deepEqual([f.status, f.value, f.list[0].kind, f.list[0].counts, f.list[0].over, f.assume.includes('storeys.minor'), f.assume.includes('storeys.basement')], ['fail', 3, 'basement', 'yes', 1.8, true, true], 'a basement that counts: ' + JSON.stringify(f.list));
+    const low = await pc.buildingOf(tall.map((p) => Object.assign({}, p, { tris: p.storey === 'Källare' ? boxTris(10, 10, 22, 18, -2.5, 1.0) : p.storey === 'Plan 1' ? boxTris(10, 10, 22, 18, 1.2, 4.7) : p.tris })), place(10), { groundAt, levels: [{ name: 'Källare', elevation: -2.5 }, { name: 'Plan 1', elevation: 1.2 }, { name: 'Plan 2', elevation: 4.9 }] });
+    f = storeys(low, row('s', 'Högsta antal våningar är angivet som 2.', { varde: '2', vardetyp: 'Max' }), { groundAt });
+    assert.deepEqual([f.status, f.list[0].counts], ['ok', 'no'], 'one with the floor above 1.0 m over the ground does not');
+    // BS 39 §: a plan in force in 1980 with byggnadshöjd 7.5 m and no distance: 4.5 m to the neighbours, the boundary to GATA left out.
+    const old = { datumLagakraft: '1980-05-01' };
+    const by = row('y', 'Högsta byggnadshöjd är 7,5 meter', { varde: '7,5', vardetyp: 'max', enhet: 'meter' });
+    const parcels = { rings: [[[E0, N0], [E0 + 60, N0], [E0 + 60, N0 + 100], [E0, N0 + 100], [E0, N0]]], accuracy: 0.5, sources: ['Fastigheter'] };
+    const bs = (b, plan) => pc.check(b, base.concat([by]), { plan, parcels }).findings.find((x) => x.check === 'bs39');
+    assert.ok(pc.needsParcels(base.concat([by]), old) && !pc.needsParcels(base.concat([by]), { datumLagakraft: '1995-01-01' }), 'the boundaries are fetched for it');
+    f = bs(await pc.buildingOf(box(48, 10, 56, 40, 7), place(10)), old);
+    assert.deepEqual([f.status, f.limit, Math.abs(f.value - 10) < 0.06, f.height], ['ok', 4.5, true, 7.5], '10 m to the south boundary; the east one along GATA left out: ' + JSON.stringify(f));
+    assert.equal(bs(await pc.buildingOf(box(48, 2, 56, 40, 7), place(10)), old).status, 'fail', '2 m is too near');
+    assert.equal(bs(await pc.buildingOf(box(48, 10, 56, 40, 7), place(10)), { datumLagakraft: '1995-01-01' }), undefined, 'not in a newer plan');
+    // A complementary building: 25 m² and 3.8 m to the ridge passes what can be told outside a plan; 4.2 m fails in a plan.
+    const shed = (h) => pc.buildingOf(box(10, 10, 15, 15, h), place(10));
+    f = pc.check(await shed(3.8), [], { complement: true, outside: true }).findings[0];
+    assert.deepEqual([f.check, f.status, f.limit, f.inPlan, f.conditions.map((c) => c.status).join(',')], ['complement', 'unknown', 4.5, false, 'ok,ok,unknown,unknown,unknown'], 'outside a plan: ' + JSON.stringify(f.conditions));
+    f = pc.check(await shed(4.2), base, { complement: true }).findings.find((x) => x.check === 'complement');
+    assert.deepEqual([f.status, f.limit, f.value, f.conditions[1].status], ['fail', 4, 4.2, 'fail'], 'in a plan, 4.2 m over 4.0 m');
+    // The finished ground the model draws: its terrain's faces, absolute with the model's elevation, null outside it.
+    const terrain = [0, 0, 1, 50, 0, 1, 50, 50, 1, 0, 0, 1, 50, 50, 1, 0, 50, 1];
+    const fin = pc.groundOfTerrain(terrain, place(10));
+    assert.deepEqual([fin(E0 + 5, N0 + 5), fin(E0 + 60, N0 + 5), pc.groundOfTerrain(terrain, place(null))], [11, null, null], 'the finished ground');
+    f = height(await pc.buildingOf(box(10, 10, 22, 18, 7), place(10), { groundAt: fin }), 6, { groundAt: fin, finished: true });
+    assert.ok(Math.abs(f.value - 6) < 0.06 && f.assume.includes('finished') && !f.assume.includes('existing'), 'measured from it: ' + JSON.stringify([f.value, f.assume]));
+    const i18n = D.require('ui/i18n');
+    assert.ok(['plancheck.rises.item', 'plancheck.check.storeys.max', 'plancheck.storeys.kind.attic.habitable', 'plancheck.check.bs39', 'plancheck.complement.value', 'plancheck.assume.finished', 'plancheck.complement.switch'].every((key) => i18n.t(key) !== key), 'the words');
+    return 'ok';
+  });
+
   test('plan check: area regulations bind in what they regulate, with no kvartersmark: a use is for the board to weigh and outside them is no finding (P3)', async (assert) => {
     const pc = D.require('data/plan-check');
     const full = (o) => Object.assign({ objekttyp: '', beteckning: '', formulering: '', katalogreferens: '', kategori: '', underkategori: '', anvandningsform: '', varde: '', vardetyp: '', enhet: '', underkant: null, overkant: null, farg: '' }, o);

@@ -388,10 +388,36 @@ The checks, each *Passes*, *Fails* or *Unknown*, with the provision's text, the 
     that small projections and recesses do not move it, and eaves, balconies and chimneys do not count. It suggests a long side
     facing a public place, otherwise the higher long side, and shows the height against each facade. Which facade the height is
     measured against is for a person to judge, by which one has the greatest public impact.
+
+    When a dormer or a frontispiece raises the height against that facade, the height is given both without them and with each
+    one. Each part is described by its width, its share of the facade's length, how far in from the facade it stands, whether it
+    reaches the ridge, the roof's pitch, and roughly how much of its front is glass. A dormer is an IfcRoof within another IfcRoof,
+    as IFC 4.3 and the app's dormers place it; a frontispiece is recognised by its name. Whether the part makes the building seem
+    higher is for a person to judge, and the card shows examples from case law for comparison.
+
+    When the building is compound, at an angle or of several bodies, it is also split into bodies: the largest rectangles of the
+    building's body. Each body gets its own facades, where the side against another body does not count, its suggested facade and
+    its height from the ground's mean level along its own facades. The building is still counted undivided, since splitting it
+    needs special reasons.
   A height over its limit by less than the difference between the mean level and the corners' level is *Unknown*, with the
   uncertainty given. Under each height stand its assumptions: the rules by the plan's start date, that the ground is the existing
   and not the finished one, whether the building is compound and counted undivided, which parts of the roof count, and that the
   plan's own measuring rules come first.
+
+  When the model has its own terrain (IfcGeographicElement), such as the grading plan for the permit, the height is counted from it:
+  the finished ground where it has one and the plan's terrain model around it. That also holds without a plan.
+- **Number of storeys:** *Högsta*, *Lägsta* or exact *Antal våningar*, also a Roman numeral in older plans (*II*, and *IIv* when
+  the attic may be furnished besides). The storeys are counted by PBF 1:4 from their floors, the IfcBuildingStorey's elevation:
+  - a storey that lies mostly under the ground's mean level is a basement, and it counts only when the floor above lies more than
+    1.5 m over the ground;
+  - under a pitched roof, a storey whose floor lies less than 1.5 m under the facade's line is an attic, and it counts only when the
+    line lies more than 0.7 m over its floor and it can be furnished as a living room or a workplace;
+  - a storey lower than 1.9 m, such as a roof or a foundation modelled as a storey, does not count.
+
+  Whether the attic can be furnished, and whether a basement is still a storey by its make and use, is for a person to judge. The
+  finding is then *Unknown*, with both figures. When the building is split into bodies, each body is counted on its own, and no body
+  may have more storeys than the plan allows. Without the terrain a basement cannot be told. More storeys than the plan allows
+  cannot be a minor deviation. The storeys are shown in the result even without such a provision.
 - **Height above the zero level:** the same heights against a height such as *+20,0*; *Unknown* when the model does not give its
   height above sea level.
 - **Roof pitch:** the roof's steepest part against *Största takvinkel* and its flattest against *Minsta takvinkel*, in degrees. The
@@ -412,6 +438,15 @@ The checks, each *Passes*, *Fails* or *Unknown*, with the provision's text, the 
   or a surveyed boundary from a new-building map; the card reads them only when the plan has such a provision. If the source gives
   its position uncertainty, a distance within it is *Unknown*. If it does not, the finding says so, since the register map's line is
   not the boundary as legally marked (SOU 2025:80). *Unknown* when the workspace has no property boundaries at the model.
+- **Distance to the neighbour's boundary (BS 39 §):** in a plan that gained legal force before 1987-07-01 and sets no distance to the
+  boundary, section 39 of the old building ordinance may apply. The building must then stand at least the larger of 4.5 m and half
+  the plan's highest height from the neighbour's boundary. It is the plan's allowed height that counts, not the measured one, and
+  boundaries to a public place do not count. The distance to other buildings on the plot is not tried.
+- **Complementary building without a permit:** turn on *Pröva också som lovbefriad komplementbyggnad* before the check. The card
+  then tries the building area and the ridge height against PBL 9:4 in a detailed plan (at most 30 m² and 4.0 m) and 9:5 outside one
+  (at most 50 m² and 4.5 m), also without a plan. The ridge height is measured to the roof's highest point from the ground's mean
+  level, with the six-metre rule and no tolerance. What the model does not show is unknown: that the building is smaller than the
+  main building, that it stands on the plot and the total area on the plot. A permit may still be needed under 9:8.
 
 A share below one per cent of the building area counts as the building only touching the border. The plan map shows the outline of every building checked against the plan, with the latest check of each model, so that
 several houses in the same plan show together. *Show in 3D* opens the

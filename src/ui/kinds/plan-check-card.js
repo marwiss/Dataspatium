@@ -27,14 +27,17 @@
 
     /**
      * The building of a model dataset: its placement and its elements' triangles (data/plan-meter.partsOf, kept per version), drawn
-     * from above in slices. Throws with words a person can act on when the model has no file, no georeference or no elements.
-     * @param {string} id @param {((e: number, n: number) => number|null)|null} [groundAt] @returns {Promise<any>}
+     * from above in slices, over the finished ground the model draws where it has one, else the plan's terrain (utredning rule 11;
+     * data/plan-meter.groundsOf). Throws with words a person can act on when the model has no file, no georeference or no elements.
+     * @param {string} id @param {string} [planId] the plan whose 3D view's terrain is read, '' for none @returns {Promise<any>}
      */
-    async function buildingOf(id, groundAt = null) {
-      const { parts, place } = await planMeter.partsOf(id);
+    async function buildingOf(id, planId = '') {
+      const base = await planMeter.partsOf(id);
+      const { parts, place } = base;
       if (!parts.some((p) => p.tris.length)) throw new Error(t('plancheck.err.empty'));
-      const building = await planCheck.buildingOf(parts, place, { groundAt, turn });
-      return Object.assign(building, { from: place.from, crs: place.crs, place });
+      const { groundAt, finished } = planMeter.groundsOf(base, planId || null);
+      const building = await planCheck.buildingOf(parts, place, { groundAt, turn, levels: base.levels });
+      return Object.assign(building, { from: place.from, crs: place.crs, place, groundAt, finished });
     }
     /** The model's origin in SWEREF 99 TM, from its georeference, or null when it has none. @param {string} id */
     async function originOf(id) {
@@ -57,23 +60,25 @@
      * The property boundaries are read from the workspace's map layers only when the plan sets a distance to them. Without a plan
      * (none in the workspace) only the building and the site's conditions are told (P3: where there is no detailed plan, those are
      * what the board tries the location against).
-     * @param {string} modelId @param {string} planId '' for none @param {any[]} [list] the workspace's datasets
+     * `complement`: the building is tried as a complementary building without a permit too (utredning rule 17, PBL 9 kap. 4–5 §§),
+     * in a plan or, without one, outside a detailed plan.
+     * @param {string} modelId @param {string} planId '' for none @param {any[]} [list] the workspace's datasets @param {{complement?: boolean}} [o]
      */
-    async function run(modelId, planId, list = []) {
-      const ground = planId ? plan3d.groundOf(planId) : null;
-      const groundAt = ground ? (e, n) => { const ll = geo.swerefToWgs84(e, n); return ground(ll[0], ll[1]); } : null;
-      const building = await buildingOf(modelId, groundAt);
+    async function run(modelId, planId, list = [], o = {}) {
+      const building = await buildingOf(modelId, planId);
+      const groundAt = building.groundAt; const finished = building.finished;
       const conditions = await siteFacts.conditionsOf(building.place, building.ring, list).catch((err) => { D.log('plan-check', err); return []; });
       if (!planId) {
         // Outside a detailed plan: the buildings around, for the question of a new coherent settlement (P3).
         const neighbours = await siteFacts.neighboursOf(building.place, building.ring, list).catch((err) => { D.log('plan-check', err); return null; });
-        return { building, findings: [], samples: 0, ground: { from: 'model', height: null }, conditions, neighbours, planless: true };
+        const own = o.complement ? planCheck.check(building, [], { groundAt, finished, complement: true, outside: true }) : null;
+        return { building, findings: own ? own.findings : [], samples: 0, ground: own ? own.ground : { from: 'model', height: null }, storeys: own ? own.storeys : [], conditions, neighbours, planless: true };
       }
       const { rows, entryOf, regulation, facts } = await planMeter.planOf(planId);
-      const parcels = rows.some((r) => planCheck.boundaryRuleOf(r)) ? await planMeter.parcelsOf(building.place, list) : null;
+      const parcels = planCheck.needsParcels(rows, facts) ? await planMeter.parcelsOf(building.place, list) : null;
       // Area regulations bind where no detailed plan does: the board tries the location too, so the buildings around are told (P3).
       const neighbours = regulation ? await siteFacts.neighboursOf(building.place, building.ring, list).catch((err) => { D.log('plan-check', err); return null; }) : null;
-      return Object.assign({ building, conditions, regulation: !!regulation, neighbours }, planCheck.check(building, rows, { entryOf, groundAt, parcels, regulation, plan: facts }));
+      return Object.assign({ building, conditions, regulation: !!regulation, neighbours }, planCheck.check(building, rows, { entryOf, groundAt, parcels, regulation, plan: facts, finished, complement: !!o.complement }));
     }
     /**
      * The site's conditions as a list: per layer its theme, whether the building lies in one of its areas or how near the nearest
@@ -113,7 +118,7 @@
     function card(ctx, ds) {
       const { ui, store, shell } = ctx;
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-card': 'plan-check' });
-      const st = { busy: false, error: '', saved: '', sheetBusy: false, sheetSaved: '', result: /** @type {any} */ (null), planId: '', chosen: false, proposalBusy: false };
+      const st = { busy: false, error: '', saved: '', sheetBusy: false, sheetSaved: '', result: /** @type {any} */ (null), planId: '', chosen: false, proposalBusy: false, complement: false };
       const plans = () => plansIn(store.get().datasets || []);
       // The place's basis; a detailed plan or area regulations that hold the place are chosen until the person chooses.
       const basis = basisView.create({ modelId: ds.id, datasets: () => store.get().datasets || [], onFetch: () => shell.activate('inhamta'),
@@ -127,7 +132,7 @@
         if (st.busy) return;
         st.busy = true; st.error = ''; st.saved = ''; st.sheetSaved = ''; st.result = null; drawCard();
         try {
-          st.result = await run(ds.id, st.planId, store.get().datasets || []);
+          st.result = await run(ds.id, st.planId, store.get().datasets || [], { complement: st.complement });
           const middle = middleOf(st.result.building);
           if (middle) basis.update(middle, 'building');
           const failed = st.result.findings.some((f) => f.status === 'fail');
@@ -173,13 +178,29 @@
           return [t('plancheck.facade.at', { dir: dir(fa.bearing), length: num(fa.length) }), f.why ? t('plancheck.facade.why.' + f.why) : '',
             t('plancheck.facades', { list: f.facades.map((x) => `${dir(x.bearing)} ${num(x.value)} m`).join(', ') }), t('plancheck.facade.judge')].filter(Boolean).join(' ');
         };
+        // The dormers and frontispieces that raise the building height, with their measures, and the height per body (rules 9–10).
+        const rises = () => (f.rises && f.rises.length ? [t('plancheck.rises.without', { value: num(f.without) }),
+          ...f.rises.map((x, i) => t('plancheck.rises.item', { n: i + 1, value: num(x.value), width: num(x.width), share: num((x.share || 0) * 100, 0), setback: num(x.setback),
+            ridge: t(x.ridge ? 'plancheck.rises.ridge.yes' : 'plancheck.rises.ridge.no'), glass: num((x.glass || 0) * 100, 0) })),
+          f.pitch !== null && f.pitch !== undefined ? t('plancheck.rises.pitch', { pitch: num(f.pitch, 0) }) : '', t('plancheck.rises.compare')].filter(Boolean).join(' ') : '');
+        const bodies = () => (f.bodies && f.bodies.length ? t('plancheck.bodies', { list: f.bodies.map((b, i) => t('plancheck.body.item', { n: i + 1, area: num(b.area, 0), value: b.value === null ? '–' : num(b.value), dir: b.bearing === null ? '–' : dir(b.bearing) })).join('; ') }) : '');
+        const storeyWords = (x) => t('plancheck.storeys.kind.' + x.kind + (x.kind === 'attic' || x.kind === 'basement' ? '.' + x.counts : ''), { name: storeyName(x.name), over: x.over === null ? '–' : num(x.over) });
         const words = {
+          storeys: () => [t('plancheck.storeys.value', { value: f.value, limit: f.limit }), f.most > f.value ? t('plancheck.storeys.most', { most: f.most }) : '',
+            f.list && f.list.length ? t('plancheck.storeys.list', { list: f.list.map(storeyWords).join('; ') }) : '',
+            f.bodies ? t('plancheck.storeys.bodies', { list: f.bodies.map((b, i) => t('plancheck.storeys.body', { n: i + 1, value: b.yes })).join(', ') }) : ''].filter(Boolean).join(' '),
+          bs39: () => (f.value === null ? t('plancheck.bs39.none', { limit: num(f.limit), height: num(f.height) }) : t('plancheck.bs39.value', { value: num(f.value), limit: num(f.limit), height: num(f.height) }))
+            + (f.value !== null && f.sources.length ? ' ' + (f.accuracy === null ? t('plancheck.boundary.untold', { sources: f.sources.join(', ') }) : t('plancheck.boundary.accuracy', { sources: f.sources.join(', '), accuracy: num(f.accuracy) })) : ''),
+          complement: () => [t('plancheck.complement.value', { value: num(f.value), limit: num(f.limit), where: t(f.inPlan ? 'plancheck.complement.inplan' : 'plancheck.complement.outside'), para: f.inPlan ? 4 : 5 }),
+            f.within ? t('plancheck.within', { over: num(Math.abs(f.value - f.limit)), within: num(f.within) }) : '',
+            t('plancheck.complement.conditions', { list: f.conditions.map((c) => t('plancheck.complement.' + c.key, { value: num(c.value, c.key === 'ridge' ? 2 : 1), limit: num(c.limit, 1) }) + ': ' + t('plancheck.status.' + c.status).toLowerCase()).join('; ') }),
+            reference(), t('plancheck.complement.note')].filter(Boolean).join(' '),
           outside: () => t('plancheck.outside', { share: num(f.share * 100, 0) }),
           use: () => t(f.regulation ? 'plancheck.use.regulation' : f.form === 'kvarter' ? 'plancheck.use.ok' : 'plancheck.use.' + f.form, { share: num(f.share * 100, 0) }),
           prick: () => t('plancheck.prick', { share: num(f.share * 100, 0) }) + (f.under ? ' ' + t('plancheck.prick.under', { value: num(f.under, 0) }) : ''),
           height: () => [t(f.bound === 'min' ? 'plancheck.height.min' : f.bound === 'exact' ? 'plancheck.height.exact' : 'plancheck.height.value', v),
             f.within ? t('plancheck.within', { over: num(Math.abs(f.value - f.limit)), within: num(f.within) }) : '',
-            measured(), facade(), reference()].filter(Boolean).join(' '),
+            measured(), facade(), rises(), bodies(), reference()].filter(Boolean).join(' '),
           absolute: () => f.value === null ? t('plancheck.absolute.unknown', v)
             : t(f.bound === 'min' ? 'plancheck.absolute.min' : f.bound === 'exact' ? 'plancheck.absolute.exact' : 'plancheck.absolute.value', v) + ' ' + measured(),
           area: () => t(f.percent === null ? 'plancheck.area.value' : 'plancheck.area.percent', { value: num(f.value, 0), limit: num(f.limit, 0), percent: num(f.percent) }),
@@ -195,6 +216,7 @@
         const title = f.check === 'height' || f.check === 'absolute'
           ? t('plancheck.bound.' + (f.bound || 'max'), { what: t('plancheck.measure.' + (f.measure || 'other')) }) + (f.check === 'absolute' ? ' ' + t('plancheck.zero') : '')
           : f.check === 'pitch' || f.check === 'gross' ? t('plancheck.check.' + f.check + '.' + (f.bound === 'min' ? 'min' : 'max'))
+          : f.check === 'storeys' ? t('plancheck.check.storeys.' + (f.bound || 'max'))
           : t('plancheck.check.' + f.check);
         // Which storeys and building parts lie in the area, and the storeys over a height (F170 c).
         const parts = f.status === 'fail' && f.by ? [
@@ -315,6 +337,10 @@
         sel.addEventListener('change', () => { st.planId = sel.value; st.chosen = true; st.result = null; drawCard(); });
         const r = st.result;
         const b = r ? r.building : null;
+        // Whether the building is tried as a complementary building without a permit too (utredning rule 17).
+        const complement = /** @type {any} */ (h('dm-switch', { label: t('plancheck.complement.switch'), title: t('plancheck.complement.switch.hint'), 'data-plancheck-complement': '' }));
+        complement.checked = st.complement;
+        complement.addEventListener('change', () => { st.complement = !!complement.checked; st.result = null; drawCard(); });
         const kv = /** @type {any} */ (h('dm-kv'));
         const left = b ? ['eave', 'high', 'under', 'low', 'stairs'].filter((k) => b.excluded[k] >= 0.5).map((k) => t('plancheck.excluded.' + k, { value: num(b.excluded[k], 0) })) : [];
         if (b) kv.items = [
@@ -325,6 +351,8 @@
           // Per storey: the building area its parts cover and its top; per building part: the area of each kind (F170 c).
           ...(b.storeys.length > 1 || (b.storeys[0] && b.storeys[0].name) ? [{ label: t('plancheck.storeys'), value: b.storeys.map((s) => t('plancheck.storey.value', { name: storeyName(s.name), area: num(s.area, 0), top: num(s.top - b.base) })).join('; ') }] : []),
           ...(b.kinds.length ? [{ label: t('plancheck.kinds'), value: b.kinds.slice(0, 12).map((k) => `${k.name || t('plancheck.kind.none')} ${num(k.area, 0)} m²`).join(', ') + (b.kinds.length > 12 ? ' …' : '') }] : []),
+          // The storeys as PBF 1 kap. 4 § counts them (rules 18–20).
+          ...(r.storeys && r.storeys.length ? [{ label: t('plancheck.storeys.pbf'), value: r.storeys.map((x) => t('plancheck.storeys.kind.' + x.kind + (x.kind === 'attic' || x.kind === 'basement' ? '.' + x.counts : ''), { name: storeyName(x.name), over: x.over === null ? '–' : num(x.over) })).join('; ') }] : []),
         ];
         const fails = r ? r.findings.filter((f) => f.status === 'fail').length : 0;
         // A plan chosen that has not gained legal force, or no longer applies, is said so beside the choice and over the result (F517 a).
@@ -340,6 +368,7 @@
           basis.el,
           list.length ? sel : h('p', { class: 'dm-help dm-small', 'data-plancheck-none': '', text: t('plancheck.noplan') }),
           warning,
+          complement,
           h('div', { class: 'dm-row-wrap' },
             ui.button({ label: t(list.length ? 'plancheck.run' : 'plancheck.run.site'), icon: 'scan-line', size: 'sm', loading: st.busy, title: t(list.length ? 'plancheck.run.hint' : 'plancheck.run.site.hint'), 'data-plancheck-run': '', onClick: go }),
             r && !r.planless ? ui.button({ label: t('plancheck.show3d'), icon: 'box', size: 'sm', title: t('plancheck.show3d.hint'), 'data-plancheck-3d': '', onClick: show3d }) : null,
@@ -352,8 +381,8 @@
             warning ? warning.cloneNode(true) : null,
             r.regulation ? h('p', { class: 'dm-help dm-small', 'data-plancheck-regulation': '', text: t('plancheck.regulation') }) : null,
             kv,
-            r.planless ? null : r.findings.length ? h('ul', { class: 'dm-stack-sm dm-plancheck-findings' }, r.findings.map(finding)) : h('p', { class: 'dm-help dm-small', text: t('plancheck.nothing') }),
-            !r.planless && r.findings.some((f) => f.status !== 'ok') ? h('div', { class: 'dm-row-wrap' },
+            r.planless && !r.findings.length ? null : r.findings.length ? h('ul', { class: 'dm-stack-sm dm-plancheck-findings' }, r.findings.map(finding)) : h('p', { class: 'dm-help dm-small', text: t('plancheck.nothing') }),
+            r.findings.some((f) => f.status !== 'ok') ? h('div', { class: 'dm-row-wrap' },
               ui.button({ label: t('plancheck.issue.save'), icon: 'message-square', size: 'sm', variant: 'ghost', title: t('plancheck.issue.save.hint'), 'data-plancheck-issues': '', onClick: saveIssues }),
               st.saved ? h('span', { class: 'dm-help dm-small', 'data-plancheck-issues-saved': '', text: st.saved }) : null) : null,
             r.ground.from === 'model' && !r.planless ? h('p', { class: 'dm-help dm-xs', 'data-plancheck-assumption': '', text: t('plancheck.assume.ground') }) : null,

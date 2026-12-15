@@ -31,7 +31,9 @@
       /**
        * A model's elements as parts for data/plan-check.buildingOf, in its own coordinates, with its placement. Throws with words a
        * person can act on when the model has no file, no georeference or no elements.
-       * @param {string} id @returns {Promise<{parts: Array<{tris: number[], roof: boolean, storey: string, kind: string}>, place: any}>}
+       * Also the dormers and frontispieces each part belongs to (data/plan-check.risesOf), the model's own terrain (IfcGeographicElement:
+       * the finished ground, utredning rule 11) and the storeys' floor levels (IfcBuildingStorey's elevation in the model's heights).
+       * @param {string} id @returns {Promise<{parts: Array<{tris: number[], roof: boolean, storey: string, kind: string, rise: number|null}>, place: any, terrain: number[], levels: Array<{name: string, elevation: number|null}>}>}
        */
       async function partsOf(id) {
         const v = await datasets.version(id).catch(() => null);
@@ -44,22 +46,26 @@
         const place = planCheck.placementOf(text);
         if (!place) throw new Error(t('plancheck.err.place'));
         const meshes = await draw.meshesOf(id);
-        const engine = (await datasets.ensureOpen(id)).engine;
+        const handle = await datasets.ensureOpen(id);
+        const engine = handle.engine;
         const r = await engine.exec('select id, typ, vaning from data');
         const kinds = ((r[0] && r[0].values) || []);
         // Each element's storey and kind, so that the building area can be told per storey and building part (F170 c).
         const about = new Map(kinds.map((row) => [Number(row[0]), { kind: String(row[1] || ''), storey: String(row[2] || '') }]));
         const skip = new Set(kinds.filter((row) => LEFT_OUT.includes(String(row[1]))).map((row) => Number(row[0])));
         const roofs = planCheck.roofIdsOf(text);
+        const rises = planCheck.risesOf(text);
+        const grounds = new Set(kinds.filter((row) => String(row[1]) === 'IfcGeographicElement').map((row) => Number(row[0])));
+        const terrain = [];
         for (const row of kinds) if (String(row[1]) === 'IfcRoof') roofs.add(Number(row[0]));
         const toModel = photoPlans.affineOf((p) => draw.toIfc(meshes.coordination, p));
         const parts = [];
         let n = 0;
         for (const [el, list] of meshes.byElement) {
-          if (skip.has(el)) continue;
-          const xyz = [];
+          if (skip.has(el) && !grounds.has(el)) continue;
           const info = about.get(el) || { kind: '', storey: '' };
-          parts.push({ tris: xyz, roof: roofs.has(el), storey: info.storey, kind: info.kind });
+          const xyz = grounds.has(el) ? terrain : [];
+          if (!grounds.has(el)) parts.push({ tris: xyz, roof: roofs.has(el), storey: info.storey, kind: info.kind, rise: rises.has(el) ? /** @type {number} */ (rises.get(el)) : null });
           for (let k = 0; k < list.length; k += 3) {
             const b = meshes.batches[list[k]];
             if (!b || b.points) continue;
@@ -71,7 +77,9 @@
             if (++n % 200 === 0) await turn();
           }
         }
-        const p = { parts, place };
+        const storeys = (handle.meta && handle.meta.model && Array.isArray(handle.meta.model.storeys)) ? handle.meta.model.storeys : [];
+        const levels = storeys.map((st) => ({ name: String(st.name || ''), elevation: st.frame && Array.isArray(st.frame.origin) && Number.isFinite(Number(st.frame.origin[2])) ? Number(st.frame.origin[2]) : Number.isFinite(st.elevation) ? Number(st.elevation) : null }));
+        const p = { parts, place, terrain, levels };
         if (v !== null) cache.set(id, { v, p });
         return p;
       }
@@ -260,19 +268,31 @@
         const extra = draftParts(o.ops || [], o.storeys || []);
         const parts = base.parts.concat(extra);
         if (!parts.some((p) => p.tris.length)) throw new Error(t('plancheck.err.empty'));
-        const ground = planId ? plan3d.groundOf(planId) : null;
-        const groundAt = ground ? (e, n) => { const ll = geo.swerefToWgs84(e, n); return ground(ll[0], ll[1]); } : null;
-        const building = await planCheck.buildingOf(parts, base.place, { groundAt, turn });
+        const { groundAt, finished } = groundsOf(base, planId);
+        const building = await planCheck.buildingOf(parts, base.place, { groundAt, turn, levels: base.levels });
         let checked = null; let distances = null;
         if (planId) {
           const { rows, entryOf, regulation, facts } = await planOf(planId);
-          const parcels = o.list && rows.some((r) => planCheck.boundaryRuleOf(r)) ? await parcelsOf(base.place, o.list) : null;
-          checked = planCheck.check(building, rows, { entryOf, groundAt, parcels, regulation, plan: facts });
+          const parcels = o.list && planCheck.needsParcels(rows, facts) ? await parcelsOf(base.place, o.list) : null;
+          checked = planCheck.check(building, rows, { entryOf, groundAt, parcels, regulation, plan: facts, finished });
           distances = distancesOf(building, rows, entryOf);
         }
         return { building, checked, distances, drafted: extra.length, summary: summaryOf(building, checked, distances) };
       }
 
+      /**
+       * The ground a model's heights are measured from (utredning rule 11): the finished ground the model draws itself where it has
+       * one (data/plan-check.groundOfTerrain), else the plan's terrain as its 3D view read it, else none.
+       * @param {{place: any, terrain?: number[]}} base partsOf @param {string|null} planId
+       * @returns {{groundAt: ((e: number, n: number) => number|null)|null, finished: boolean}}
+       */
+      function groundsOf(base, planId) {
+        const ground = planId ? plan3d.groundOf(planId) : null;
+        const existing = ground ? (e, n) => { const ll = geo.swerefToWgs84(e, n); return ground(ll[0], ll[1]); } : null;
+        const own = planCheck.groundOfTerrain(base.terrain || [], base.place);
+        if (!own) return { groundAt: existing, finished: false };
+        return { groundAt: (e, n) => { const z = own(e, n); return z !== null ? z : existing ? existing(e, n) : null; }, finished: true };
+      }
       /** The most triangles of a model drawn with its own shape in a plan's 3D view; a larger one stands as its raised footprint. */
       const MAX_SHAPE = 300000;
       /**
@@ -298,6 +318,6 @@
         }
         return out;
       }
-      return { LEFT_OUT, WALL, SLAB, MAX_SHAPE, partsOf, openAreaOf, draftParts, planOf, distancesOf, summaryOf, parcelsOf, measure, shapeOf };
+      return { LEFT_OUT, WALL, SLAB, MAX_SHAPE, partsOf, openAreaOf, draftParts, planOf, distancesOf, summaryOf, parcelsOf, groundsOf, measure, shapeOf };
     });
 })();
