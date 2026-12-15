@@ -48,7 +48,7 @@ lisenssitekstien kanssa.
 | proj4js 2.22 (kaavakartta kaavan omassa koordinaattijärjestelmässä) | MIT | Vapaasti käytettäviä ja levitettäviä lisenssitekstin ja ilmoitusten kanssa |
 | Cytoscape 3.34 (fcose, dagre, expand-collapse), sigma 3 ja graphology (verkot) | MIT | Vapaasti käytettäviä ja levitettäviä lisenssitekstin ja ilmoitusten kanssa |
 | neo4j-driver-lite 6.3 (Neo4j Boltin yli) | Apache-2.0 | Vapaasti käytettävä ja levitettävä lisenssitekstin ja ilmoitusten kanssa |
-| web-ifc 0.0.78 (geometria IFC:stä; muuttamattomat tiedostot, lähdekoodi osoitteessa https://github.com/ThatOpen/engine_web-ifc) | MPL-2.0 | Vapaasti käytettävä ja levitettävä; kirjaston omien tiedostojen muutokset jaetaan samalla lisenssillä |
+| web-ifc 0.0.81 (geometria IFC:stä; muuttamattomat tiedostot, lähdekoodi osoitteessa https://github.com/ThatOpen/engine_web-ifc) | MPL-2.0 | Vapaasti käytettävä ja levitettävä; kirjaston omien tiedostojen muutokset jaetaan samalla lisenssillä |
 | buildingSMARTin BCF-XML 3.0- ja 2.1-skeemat (XSD; vain testeissä kansiossa `tests/fixtures/bcf-schemas/`, eivät kuulu kansioon) | CC BY-ND 4.0, © buildingSMART International Ltd. | Kopioitu muuttamattomina lähteen ja lisenssin kanssa, ja niillä vain testataan sovelluksen BCF-tiedostoja; sovellus itse ei käytä niitä. Muutettuja skeemoja ei saa levittää |
 | three.js 0.187 (3D-piirto), dxf-parser 1.1 (DXF) | MIT | Vapaasti käytettäviä ja levitettäviä lisenssitekstin ja ilmoitusten kanssa |
 | Boverketin Planbestämmelsekatalog (upotettu kopio, `presets/plan/`) | Boverketin avoin data | Vapaasti käytettävä ja levitettävä; lähteenä on mainittava Boverket ja Planbestämmelsekatalogen |

@@ -3237,18 +3237,18 @@ Dataspatium.assets.manifest({
   "web-ifc/web-ifc-api-iife.js": {
    "file": "vendor/web-ifc/web-ifc-api-iife.js.js",
    "encoding": "gzip+base64",
-   "size": 6089952,
-   "sha256": "c6f7ba2b407065eac53a2d47e152f79bc987b120c42a7ea17355f7cc55bfdbf4",
+   "size": 6337028,
+   "sha256": "01d02b57c72c4c6559cfdf95f61b6e8d0a54b42fb8efae8e11b89b4f9c3ad3e4",
    "library": "web-ifc",
-   "fileSize": 667957
+   "fileSize": 735001
   },
   "web-ifc/web-ifc.wasm": {
    "file": "vendor/web-ifc/web-ifc.wasm.js",
    "encoding": "gzip+base64",
-   "size": 1595268,
-   "sha256": "1fbd30bd5515ff6ad15268e87aa26e41d57b29411c8461618b63bee92735d349",
+   "size": 1721836,
+   "sha256": "401f95450d584a8ccacfa7f59572c520e92c87cac3c5842479a7af2a9ecb7569",
    "library": "web-ifc",
-   "fileSize": 764254
+   "fileSize": 826406
   },
   "three/graph/index.json": {
    "file": "vendor/three/graph.bundle.js",
@@ -3675,7 +3675,7 @@ Dataspatium.assets.manifest({
    "notes": "Neo4j's lite driver for browsers (UMD, global `neo4j`): Bolt over WebSocket to Neo4j Aura or an own server from the Neo4j source in Inhämta (api/families/neo4j). Loaded on first use with <script>; the connection needs the user's consent (purpose neo4j) and credentials live in api/secrets."
   },
   "web-ifc": {
-   "version": "0.0.78",
+   "version": "0.0.81",
    "license": "MPL-2.0",
    "homepage": "https://github.com/ThatOpen/engine_web-ifc",
    "direct": [],

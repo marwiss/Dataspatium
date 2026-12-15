@@ -46,7 +46,7 @@ versjon og lisens finnes i [THIRD_PARTY_LICENSES.md](../../THIRD_PARTY_LICENSES.
 | proj4js 2.22 (plankartet i planens eget koordinatsystem) | MIT | Frie å bruke og spre med lisenstekst og notiser |
 | Cytoscape 3.34 med fcose, dagre og expand-collapse, sigma 3 og graphology (grafer) | MIT | Frie å bruke og spre med lisenstekst og notiser |
 | neo4j-driver-lite 6.3 (Neo4j over Bolt) | Apache-2.0 | Fri å bruke og spre med lisenstekst og notiser |
-| web-ifc 0.0.78 (geometri fra IFC; uendrede filer, kildekode på https://github.com/ThatOpen/engine_web-ifc) | MPL-2.0 | Fri å bruke og spre; endringer i bibliotekets egne filer deles under samme lisens |
+| web-ifc 0.0.81 (geometri fra IFC; uendrede filer, kildekode på https://github.com/ThatOpen/engine_web-ifc) | MPL-2.0 | Fri å bruke og spre; endringer i bibliotekets egne filer deles under samme lisens |
 | buildingSMARTs skjemaer for BCF-XML 3.0 og 2.1 (XSD; bare i testene under `tests/fixtures/bcf-schemas/`, ikke i mappen) | CC BY-ND 4.0, © buildingSMART International Ltd. | Kopiert uendret med kilde og lisens, og brukes bare til å teste appens BCF-filer; appen selv bruker dem ikke. Endrede skjemaer kan ikke spres |
 | three.js 0.187 (3D-tegning), dxf-parser 1.1 (DXF) | MIT | Frie å bruke og spre med lisenstekst og notiser |
 | Boverkets Planbestämmelsekatalog (innebygd kopi, `presets/plan/`) | Åpne data fra Boverket | Fri å bruke og spre; Boverket og Planbestämmelsekatalogen skal oppgis som kilde |
