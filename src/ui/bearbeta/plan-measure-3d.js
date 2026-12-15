@@ -9,11 +9,16 @@
  * a point on a volume or a building has the height of the place clicked. The numbers come from the measuring kernel (data/measure),
  * and each result says what it rests on and what a person must judge: the terrain model is the ground as it is, not the finished
  * ground after building, and pits, ramps and stairs beside a facade are not told apart.
+ *
+ * PLAN 9 b: a click near a corner or an edge of a volume or a building is drawn to it (viz/plan-3d snapOf; Alt measures where the
+ * click is), and the point's line says so. The profile is drawn as a line over the distance, with the height under the pointer, and
+ * *Spara som datamängd och diagram* saves it as viz/profile does a profile along a line: a derived dataset (linje, avstand_m,
+ * hojd_m, ost, nord in SWEREF 99 TM) and a saved line chart over it, which opens in Visualisera.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/plan-measure-3d', ['ui/base', 'ui/basic', 'data/measure'], (base, basic, measure) => {
+  D.define('ui/bearbeta/plan-measure-3d', ['ui/base', 'ui/basic', 'data/measure', 'viz/profile'], (base, basic, measure, profile) => {
     const { h, t, i18n } = base;
     /** The modes in their order, with the clicks each needs before it measures (0: as many as the person likes, then Klar). */
     const MODES = [
@@ -25,11 +30,16 @@
     /** At most this many points are read along a line or round an edge, and inside an area. */
     const MAX_ALONG = 300;
     const MAX_INSIDE = 400;
+    /** The profile's picture: its size in the SVG's own units, and the margin round the line. */
+    const CHART_W = 300;
+    const CHART_H = 110;
+    const CHART_PAD = 6;
+    const SVG = 'http://www.w3.org/2000/svg';
 
     /**
      * The 3D measuring tool of one plan view.
      * @param {any} ctx the mode's context (ui)
-     * @param {{handle: () => any, grid: () => any}} api the 3D view's handle and the plan's grid code
+     * @param {{handle: () => any, grid: () => any, name?: () => string}} api the 3D view's handle, the plan's grid code and its name
      */
     function create(ctx, api) {
       const { ui } = ctx;
@@ -65,7 +75,7 @@
             const p = pts[0];
             const [z] = await heightsOf([p]);
             const ground = p.on === 'ground' ? z : (await hd.heightsAt([p.ll]) || [null])[0];
-            r = { kind: 'point', on: p.on, name: nameOf(p.row), z, ground, allowed: hd.allowedAt(p.local[0], p.local[1]), coords: measure.measure({ kind: 'point', coords: p.ll, planCrs: planCrs() }) };
+            r = { kind: 'point', on: p.on, snap: p.snap || null, name: nameOf(p.row), z, ground, allowed: hd.allowedAt(p.local[0], p.local[1]), coords: measure.measure({ kind: 'point', coords: p.ll, planCrs: planCrs() }) };
             hd.setMarks([{ points: [p.local] }]);
           } else if (mode === 'rise') {
             const zs = await heightsOf(pts);
@@ -74,7 +84,8 @@
           } else if (mode === 'profile') {
             const line = measure.stations(pts.map((p) => p.ll), 1, { planCrs: planCrs(), max: MAX_ALONG });
             const hs = await hd.heightsAt(line.stations.map((s) => s.ll));
-            r = Object.assign({ kind: 'profile', step: line.step, grid: line.grid }, measure.profileOf(line, hs || []) || { missing: true });
+            r = Object.assign({ kind: 'profile', step: line.step, grid: line.grid, stations: line.stations.map((s, i) => ({ at: s.at, ll: s.ll, z: hs && Number.isFinite(hs[i]) ? hs[i] : null })) },
+              measure.profileOf(line, hs || []) || { missing: true });
             hd.setMarks([{ points: line.stations.map((s, i) => toScene(s.ll, hs ? hs[i] : null)) }]);
           } else if (mode === 'area') {
             r = await areaOf(pts.map((p) => p.ll), '');
@@ -121,7 +132,7 @@
         const hv = (v) => (Number.isFinite(v) ? m2(v) : t('measure3d.none'));
         if (r.kind === 'point') {
           const sys = r.coords.planLabel;
-          return [r.on === 'ground' ? null : { label: t('measure3d.at.' + r.on, { name: r.name }), value: hv(r.z) },
+          return [r.on === 'ground' ? null : { label: t('measure3d.at.' + r.on + (r.snap ? '.' + r.snap : ''), { name: r.name }), value: hv(r.z) },
             { label: t('measure3d.ground'), value: hv(r.ground) },
             ...r.allowed.map((a) => ({ label: t('measure3d.allowed', { name: nameOf(a.row) }),
               value: a.height !== null && a.top !== null ? t('measure3d.allowed.both', { height: m2(a.height), top: m2(a.top) }) : a.top !== null ? m2(a.top) : m2(a.height) })),
@@ -164,6 +175,66 @@
         out.push(t('measure3d.basis'));
         return out;
       }
+      /**
+       * The profile as a line over the distance (PLAN 9 b): the heights known, the lowest and highest at the left, and the distance and
+       * height under the pointer below it. Null with fewer than two heights. @param {any} r @returns {HTMLElement|null}
+       */
+      function chartOf(r) {
+        const pts = (r.points || []).filter((p) => Number.isFinite(p.z));
+        if (pts.length < 2) return null;
+        const len = r.length || pts[pts.length - 1].at || 1;
+        const lo = r.min; const hi = r.max > r.min ? r.max : r.min + 1;
+        const X = (at) => CHART_PAD + (at / len) * (CHART_W - 2 * CHART_PAD);
+        const Y = (z) => CHART_H - CHART_PAD - ((z - lo) / (hi - lo)) * (CHART_H - 2 * CHART_PAD);
+        const el = (name, attrs) => { const e = document.createElementNS(SVG, name); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v)); return e; };
+        const svg = el('svg', { viewBox: `0 0 ${CHART_W} ${CHART_H}`, class: 'dm-measure3d-chart', role: 'img', 'data-measure3d-chart': String(pts.length),
+          'aria-label': t('measure3d.chart.label', { length: tx.length(len, true), min: m2(r.min), max: m2(r.max) }) });
+        svg.append(el('line', { x1: CHART_PAD, y1: CHART_H - CHART_PAD, x2: CHART_W - CHART_PAD, y2: CHART_H - CHART_PAD, class: 'dm-measure3d-axis' }),
+          el('polyline', { points: pts.map((p) => `${X(p.at).toFixed(2)},${Y(p.z).toFixed(2)}`).join(' '), class: 'dm-measure3d-line' }));
+        const cursor = el('line', { x1: 0, y1: CHART_PAD, x2: 0, y2: CHART_H - CHART_PAD, class: 'dm-measure3d-cursor', visibility: 'hidden' });
+        const dot = el('circle', { r: 3, class: 'dm-measure3d-dot', visibility: 'hidden' });
+        svg.append(cursor, dot);
+        const at = h('p', { class: 'dm-help dm-small', 'data-measure3d-chart-at': '', text: t('measure3d.chart.hint') });
+        const show = (ev) => {
+          const box = svg.getBoundingClientRect();
+          const u = ((ev.clientX - box.left) / (box.width || 1)) * CHART_W;
+          const want = ((u - CHART_PAD) / (CHART_W - 2 * CHART_PAD)) * len;
+          let p = pts[0];
+          for (const q of pts) if (Math.abs(q.at - want) < Math.abs(p.at - want)) p = q;
+          for (const k of ['x1', 'x2']) cursor.setAttribute(k, X(p.at).toFixed(2));
+          dot.setAttribute('cx', X(p.at).toFixed(2)); dot.setAttribute('cy', Y(p.z).toFixed(2));
+          cursor.setAttribute('visibility', 'visible'); dot.setAttribute('visibility', 'visible');
+          at.textContent = t('measure3d.chart.at', { at: tx.length(p.at, true), z: m2(p.z) });
+        };
+        svg.addEventListener('pointermove', show);
+        svg.addEventListener('pointerleave', () => { cursor.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); at.textContent = t('measure3d.chart.hint'); });
+        const wrap = h('div', { class: 'dm-stack-sm' });
+        wrap.append(svg, at);
+        return wrap;
+      }
+      /**
+       * *Spara som datamängd och diagram* (PLAN 9 b): the profile's points as a derived dataset and a saved line chart (viz/profile),
+       * the chart opened in Visualisera from the message. Points without a height keep an empty height. @returns {Promise<any>}
+       */
+      async function saveProfile() {
+        const r = st.result;
+        if (!r || r.kind !== 'profile' || r.missing === true || !r.stations) return null;
+        const name = t('measure3d.profile.name', { name: (api.name && api.name()) || t('measure3d.title') });
+        const line = t('measure3d.profile.line');
+        const rows = r.stations.map((s) => { const p = measure.toPlanGrid(s.ll, 3006); return [line, s.at, s.z, p[0], p[1]]; });
+        try {
+          const made = await profile.save(name, rows, { measured: '3d', step: r.step, fetchedAt: new Date().toISOString() }, 1);
+          const msg = t('measure3d.profile.saved', { name: made.dataset.name, n: rows.length });
+          const { shell, store } = ctx;
+          if (shell && shell.log) shell.log(msg, 'ok');
+          ui.toast.show(msg, { kind: 'ok', action: shell && store ? { label: t('measure3d.profile.open'), onClick: () => { store.set({ selectedId: made.dataset.id, openChartId: made.chart.id }); shell.activate('visualisera'); } } : undefined });
+          return made;
+        } catch (err) {
+          D.log('plan-measure-3d', err);
+          ui.toast.show(String((err && err.message) || err), { kind: 'error' });
+          return null;
+        }
+      }
       /** The result as text, a row per line and the notes last. */
       function text() { return rows(st.result).map((r) => `${r.label}: ${r.value}`).concat(notes(st.result)).join('\n'); }
       async function copy() {
@@ -183,14 +254,18 @@
           const kv = /** @type {any} */ (h('dm-kv', { 'data-measure3d-result': st.result.kind }));
           kv.items = rows(st.result);
           if (st.result.kind === 'building') parts.push(h('p', { class: 'dm-label', text: t('measure3d.building.title', { name: st.result.name }) }));
-          parts.push(kv, ...notes(st.result).map((n, i) => h('p', { class: 'dm-help dm-small', 'data-measure3d-note': String(i), text: n })),
+          const chart = st.result.kind === 'profile' && !st.result.missing ? chartOf(st.result) : null;
+          parts.push(kv, chart || '', ...notes(st.result).map((n, i) => h('p', { class: 'dm-help dm-small', 'data-measure3d-note': String(i), text: n })),
             h('div', { class: 'dm-row-wrap' },
+              chart ? basic.button({ label: t('measure3d.profile.save'), icon: 'table', size: 'sm', title: t('measure3d.profile.save.hint'), 'data-measure3d-save': '', onClick: () => saveProfile() }) : '',
               basic.button({ label: t('common.copy'), icon: 'copy', size: 'sm', title: t('measure.copy.hint'), 'data-measure3d-copy': '', onClick: copy }),
               basic.button({ label: t('measure.clear'), icon: 'x', size: 'sm', title: t('measure.clear.hint'), 'data-measure3d-clear': '', onClick: clear })));
         } else if (def) {
-          parts.push(h('p', { class: 'dm-help dm-small', 'data-measure3d-hint': '', text: t('measure3d.mode.' + def.id + '.hint') }));
+          parts.push(h('p', { class: 'dm-help dm-small', 'data-measure3d-hint': '', text: t('measure3d.mode.' + def.id + '.hint') }),
+            h('p', { class: 'dm-help dm-xs', 'data-measure3d-snap': '', text: t('measure3d.snap.hint') }));
           if (!def.clicks && st.points.length) {
-            parts.push(h('div', { class: 'dm-row-wrap' }, h('span', { class: 'dm-help dm-small', 'data-measure3d-count': String(st.points.length), text: t('measure3d.points', { n: st.points.length }) }),
+            const last = st.points[st.points.length - 1];
+            parts.push(h('div', { class: 'dm-row-wrap' }, h('span', { class: 'dm-help dm-small', 'data-measure3d-count': String(st.points.length), text: t('measure3d.points', { n: st.points.length }) + (last && last.snap ? ' · ' + t('measure3d.snapped.' + last.snap) : '') }),
               basic.button({ label: t('measure3d.done'), icon: 'check', size: 'sm', variant: 'primary', title: t('measure3d.done.hint'), 'data-measure3d-done': '', disabled: st.points.length < def.least, onClick: () => compute() })));
           }
         } else parts.push(h('p', { class: 'dm-help dm-small', 'data-measure3d-hint': '', text: t('measure3d.start') }));
@@ -254,7 +329,7 @@
       function viewDrawn() { stopTools(); st.seq++; st.mode = ''; st.points = []; st.result = null; st.busy = false; render(); }
       function destroy() { stopTools(); el = null; }
 
-      return { block, start, stop, clear, escape, viewDrawn, destroy, compute, building, text, get mode() { return st.mode; }, get result() { return st.result; }, get busy() { return st.busy; } };
+      return { block, start, stop, clear, escape, viewDrawn, destroy, compute, building, text, saveProfile, get mode() { return st.mode; }, get result() { return st.result; }, get busy() { return st.busy; } };
     }
 
     return { create, MODES, MAX_ALONG, MAX_INSIDE };

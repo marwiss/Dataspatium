@@ -302,6 +302,25 @@
     return 'ok';
   }, 90000);
 
+  test('plan 3d: a measuring click is drawn to the nearest corner within the snapping distance, else to the nearest point of an edge, else nowhere (PLAN 9 b)', (assert) => {
+    // A 10 m square on the ground seen from straight above, 10 px a metre; the click's ray goes straight down.
+    const sqr = [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]];
+    const segs = sqr.map((p, i) => [p, sqr[(i + 1) % 4]]);
+    const screen = (p) => [p[0] * 10, p[1] * 10];
+    const ray = (x, y) => ({ origin: [x / 10, y / 10, 100], dir: [0, 0, -1] });
+    const at = (x, y) => plan3d.snapOf(segs, ray(x, y), screen, [x, y]);
+    const c = at(3, 2);
+    assert.ok(c && c.kind === 'corner' && c.point.join() === '0,0,0', 'a corner 4 px away: ' + JSON.stringify(c));
+    const e = at(50, 4);
+    assert.ok(e && e.kind === 'edge' && Math.abs(e.point[0] - 5) < 1e-9 && e.point[1] === 0, 'the edge under the click: ' + JSON.stringify(e));
+    const near = at(48, 99);
+    assert.ok(near && near.kind === 'edge' && Math.abs(near.point[1] - 10) < 1e-9, 'the far edge: ' + JSON.stringify(near));
+    assert.equal(at(50, 50), null, 'nothing in the middle');
+    assert.equal(at(3 + plan3d.SNAP_PX, 0.5 * plan3d.SNAP_PX + 50), null, 'nothing beyond the distance');
+    assert.equal(plan3d.snapOf(segs, ray(3, 2), () => null, [3, 2]), null, 'nothing behind the camera');
+    return 'ok';
+  });
+
   test('plan 3d: Mät in 3D waits for the terrain, then gives a point\'s height with the plan\'s highest heights, the rise between two points, the heights in an area and the ground\'s mean level beside a building (PLAN 30 a, M3)', async (assert) => {
     const ds = await detailed('Plan att mäta i 3D');
     await D.ensure(['api']);
@@ -343,6 +362,33 @@
           assert.ok(pt.ground > 30 && pt.ground < 45 && near(pt.z - pt.ground, 12, 1), 'the ground under it from the terrain model: ' + pt.ground);
           assert.equal(view.state.picked.length, 0, 'nothing chosen by the click');
           assert.ok(where.right.querySelector('[data-measure3d-result="point"]').textContent.includes(t('measure3d.ground')), 'the result in the inspector');
+          // PLAN 9 b: a click near a top corner of the 12 m volume is drawn to the corner, one near an edge's middle to the edge.
+          const v1 = h3.items.find((it) => it.solid && it.v.row === rowOf(view, 'h1'));
+          const topZ = v1.group.position.z + v1.v.height;
+          const pole = h3.screenOf(rowOf(view, 'h1'));
+          const toward = (q) => { const d = Math.hypot(pole[0] - q[0], pole[1] - q[1]) || 1; return [q[0] + (pole[0] - q[0]) / d * 6, q[1] + (pole[1] - q[1]) / d * 6]; };
+          const ring = v1.v.rings[0].slice(0, -1);
+          const onH1 = (q) => { const p = h3.pointAt(q[0], q[1], { snap: false }); return p && p.on === 'volume' && p.row === rowOf(view, 'h1'); };
+          const corner = ring.map((c) => [c[0], c[1], topZ]).find((c) => { const q = h3.screenAt(c); return q && onH1(toward(q)); });
+          assert.ok(corner, 'a top corner in view');
+          const before = m3.result;
+          if (!el.hasAttribute('data-plan-3d-measuring')) mode('point').click();
+          clickAt(canvas, toward(h3.screenAt(corner)));
+          const pc = await waitFor(() => !m3.busy && m3.result && m3.result !== before && m3.result.kind === 'point' && m3.result, 5000, 'the corner\'s point');
+          assert.equal(pc.snap, 'corner', 'drawn to the corner');
+          const cll = h3.grid.toLonLat(corner[0], corner[1]);
+          assert.ok(near(pc.z, h3.base + topZ, 0.01) && near(pc.coords.lon, cll[0], 1e-8) && near(pc.coords.lat, cll[1], 1e-8), 'the corner\'s place and height: ' + JSON.stringify({ z: pc.z, top: h3.base + topZ }));
+          assert.ok(where.right.querySelector('[data-measure3d-result="point"]').textContent.includes(t('measure3d.at.volume.corner', { name: pc.name })), 'and says so');
+          const edge = ring.map((c, i) => [c, ring[(i + 1) % ring.length]]).map(([a, b]) => [[a[0], a[1], topZ], [b[0], b[1], topZ]])
+            .find(([a, b]) => { const qa = h3.screenAt(a); const qb = h3.screenAt(b); if (!qa || !qb || Math.hypot(qa[0] - qb[0], qa[1] - qb[1]) < 32) return false; const m = h3.screenAt([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, topZ]); return m && onH1(toward(m)); });
+          assert.ok(edge, 'a long top edge in view: ' + JSON.stringify(ring.map((c) => h3.screenAt([c[0], c[1], topZ]))));
+          const mid = toward(h3.screenAt([(edge[0][0] + edge[1][0]) / 2, (edge[0][1] + edge[1][1]) / 2, topZ]));
+          const pe = h3.pointAt(mid[0], mid[1]);
+          const [ea, eb] = edge;
+          const off = Math.abs((eb[0] - ea[0]) * (pe.local[1] - ea[1]) - (eb[1] - ea[1]) * (pe.local[0] - ea[0])) / Math.hypot(eb[0] - ea[0], eb[1] - ea[1]);
+          assert.ok(pe.snap === 'edge' && off < 0.01 && near(pe.local[2], topZ, 0.01), 'on the edge at the top: ' + JSON.stringify({ snap: pe.snap, off, z: pe.local[2] }));
+          const free = h3.pointAt(mid[0], mid[1], { snap: false });
+          assert.ok(free.snap === null && Math.hypot(free.local[0] - pe.local[0], free.local[1] - pe.local[1]) > 0.01, 'Alt: where the click is');
           // Höjdskillnad between two points on GATA's ground, the second further east and higher.
           mode('rise').click();
           const onGround = (lon, lat) => { const p = h3.grid.toLocal([lon, lat]); return h3.screenAt([p[0], p[1], h3.groundAt(p[0], p[1])]); };
@@ -351,6 +397,27 @@
           const r = await result('rise');
           assert.ok(near(r.to - r.from, r.vertical, 1e-9) && r.vertical > 1 && r.vertical < 3.5, 'about 2.5 m up to the east: ' + r.vertical);
           assert.ok(r.horizontal > 250 && r.horizontal < 650 && r.distance > r.horizontal && r.slope > 0, 'the distances and the slope: ' + JSON.stringify([r.horizontal, r.distance, r.slope]));
+          // PLAN 9 b: Höjdprofil along two points on GATA, drawn as a line, saved as a dataset and a line chart.
+          mode('profile').click();
+          clickAt(canvas, onGround(15.2125, 59.278));
+          clickAt(canvas, onGround(15.2175, 59.282));
+          /** @type {any} */ (await waitFor(() => where.right.querySelector('[data-measure3d-done]'), 3000, 'Klar')).click();
+          const pr = await result('profile');
+          const svg = /** @type {any} */ (await waitFor(() => where.right.querySelector('[data-measure3d-chart]'), 3000, 'the profile drawn'));
+          assert.equal(Number(svg.getAttribute('data-measure3d-chart')), pr.points.length, 'a point of the line per height');
+          const box = svg.getBoundingClientRect();
+          svg.dispatchEvent(new PointerEvent('pointermove', { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, bubbles: true }));
+          assert.ok(where.right.querySelector('[data-measure3d-chart-at]').textContent.includes(' m'), 'the height under the pointer');
+          assert.ok(where.right.querySelector('[data-measure3d-save]'), 'Spara som datamängd och diagram');
+          const made = await m3.saveProfile();
+          try {
+            assert.ok(made && made.dataset.rowCount === pr.stations.length, 'a row per point: ' + (made && made.dataset.rowCount));
+            const cols = (await datasets.columns(made.dataset.id)).map((c) => c.name);
+            assert.equal(cols.join(), 'linje,avstand_m,hojd_m,ost,nord', 'the profile\'s columns');
+            const rows = await datasets.query(made.dataset.id, { limit: 2 });
+            assert.ok(rows[0][1] === 0 && rows[0][3] > 400000 && rows[0][4] > 6500000 && near(rows[0][2], pr.start, 1e-9), 'from the start, in SWEREF 99 TM: ' + JSON.stringify(rows[0]));
+            assert.ok(made.chart.vega.type === 'line' && made.chart.datasetId === made.dataset.id, 'and a line chart over it');
+          } finally { if (made) { await D.require('viz/charts').remove(made.chart.id); await datasets.remove(made.dataset.id).catch(() => {}); } }
           // Höjder i en yta: four corners on GATA, then Klar.
           mode('area').click();
           for (const [lon, lat] of [[15.2115, 59.275], [15.2185, 59.275], [15.2185, 59.285], [15.2115, 59.285]]) clickAt(canvas, onGround(lon, lat));

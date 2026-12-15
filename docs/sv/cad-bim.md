@@ -1746,7 +1746,21 @@ ge dem en egenskap i stället.
   beteckningar alls (en modell utan beteckningar får inga anmärkningar);
 - beteckningarna, med elementen som bär dem.
 
-En Tag av annat slag, till exempel ett nummer som projekteringsprogrammet skrivit, räknas bara. Kortet ändrar inget i modellen.
+En Tag av annat slag, till exempel ett nummer som projekteringsprogrammet skrivit, räknas bara.
+
+**Föreslå beteckningar.** Under resultatet föreslår kortet beteckningar för elementen utan beteckning, för systemens element eller
+för alla byggdelar (rum, zoner, våningar, system, öppningar och portar får ingen). Förslaget sätts samman av:
+
+- platsen (+) ur våningens namn, när *Med våningen* är på;
+- funktionen (=) ur systemets namn, när *Med systemet* är på; ett element i flera system får det första efter namn;
+- produkten (-) ur elementets klass i filen (den första klassificeringens kod), annars ur IFC-klassens versaler (IfcDuctSegment
+  blir DS), och ett löpnummer med tre siffror per början som ingen beteckning i modellen redan har.
+
+Ett namns kod är dess första ord när det har en siffra (`VS01` ur "VS01 Värme"), annars hela namnet, med bokstäver och siffror
+(`PLAN1` ur "Plan 1", `PLANM1` ur "Plan -1"). En Tag som börjar som en beteckning men har fel form får ett förslag; en Tag av
+annat slag behålls. **Skriv i modellen** skriver förslagen som ett ändringsset med `set_reference_designation`, ett steg i
+datamängdens historik som kan ångras, och läser sedan modellen igen. Förslagen är en början, inte projektets tabell: byt
+koderna mot projektets klasser där de behövs.
 
 ## Appens IDS-filer
 
@@ -1882,6 +1896,26 @@ Samma kontroller som sökandens, Redo för bygglov, Pröva mot detaljplanen och 
 samma version. Synpunkter på element skriver du som ärenden (BCF) i Bearbeta och skickar med Dela. Kortet markerar stegen i
 processguidens *Granskning av lovansökan*. Beslutet sparas bara i datamängden; att sätta det på versionen på servern väntar på
 Dataregium.
+
+## Pröva mot plan- og bygningsloven
+
+När landet för modelleringen är Norge (se [anvandarguide.md](anvandarguide.md#land-för-modelleringen)) har en IFC-modell kortet
+**Pröva mot plan- og bygningsloven** i Kontrollera i stället för de svenska korten. *Pröva* mäter byggnaden ur modellen på samma
+sätt som Pröva mot detaljplanen och prövar den mot norsk lag, där ingen plan säger annat:
+
+| Prövning | Regel | Vad kortet säger |
+|---|---|---|
+| Höjd utan stöd i plan | pbl § 29-4 första stycket, TEK17 § 6-2 | *Gesimshøyde* högst 8 m och *mønehøyde* högst 9 m |
+| Avstånd till grannegränsen | pbl § 29-4 andra stycket, TEK17 § 6-2 tredje stycket | Det avstånd varje fasad behöver: halva fasadens gesimshöjd i medel och aldrig under 4 m |
+| Fristående byggnad utan ansökan | byggesaksforskriften (SAK10) § 4-1 första stycket a | BYA högst 50 m², møne högst 4,0 m och gesims högst 3,0 m; BRA, ett plan utan källare, 1,0 m till gräns och byggnader och att den inte är för boende bedömer en människa |
+
+Höjderna mäts över den färdiga markens medelnivå runt byggnaden, när modellen ritar marken, och annars över byggnadens lägsta
+punkt, vilket kortet säger. *Gesimshøyde* läses där taket möter väggens utsida längs de fasader vars överkant är vågrät; en
+gavel ger ingen gesims. Appen har inga norska fastighetsgränser, så avståndet mäts av en människa, från fasadlivet (TEK17 § 6-3).
+Närmare än så kan kommunen godkänna med grannens skriftliga samtycke eller för en liten fristående byggnad (pbl § 29-4 tredje
+stycket). Areorna är mätta ur modellen och inte enligt NS 3940 själv, som inte finns fritt. Ett värde inom 5 cm från en gräns står
+som *Bedöms*. En plan kan ange andra höjder och går då före lagen. Prövningen är ett stöd och inget besked: kommunen avgör.
+Modellen ändras inte, och inget hämtas.
 
 ## Byggt enligt lovet
 

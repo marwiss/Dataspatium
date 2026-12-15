@@ -94,6 +94,8 @@
     /** BS 39 § (utredning rule 25): in a plan from before 1987-07-01 without a placement provision, at least max(BS39, half the plan's
      * highest height) from the neighbour's boundary. */
     const BS39 = 4.5; const BS39_BEFORE = '1987-07-01';
+    /** The tops read along a facade's wall for its eaves line, at most (enough for the median of a long facade). */
+    const EDGE_MAX = 20000;
     /** A complementary building without a permit (PBL 9 kap. 4–5 §§, lag 2025:974; utredning rule 17): its building area, its ridge
      * (taknockshöjd, with no tolerance) and the plot's sum, in a detailed plan and outside one. */
     const COMPLEMENT = { plan: { area: 30, ridge: 4, total: 45 }, outside: { area: 50, ridge: 4.5, total: 65 } };
@@ -503,20 +505,28 @@
         return { side, sign, plane, length: most * s, from: at(along(a)), to: at(along(b + 1)), z: -Infinity };
       });
       // z(S): the highest top − d over the cells inside each plane, first without the parts that rise from the roof (rule 9).
+      // Also the tops along the wall just inside each plane (`edge`, d up to 1.5 cells): where the roof meets the wall's outer face,
+      // level along an eaves and rising along a gable (PLAN 9 d: the Norwegian gesimshøyde, TEK17 § 6-2).
       const baseTop = g.baseTop || topz;
+      const edgeOf = sides.map(() => /** @type {number[]} */ ([]));
       for (const f of sides) f.zb = -Infinity;
       for (let k = 0; k < n; k++) {
         if (turn && k % 200000 === 199999) await turn();
         const z = baseTop[k];
         if (z === -Infinity) continue;
         const [u, v] = uvOf(k);
-        for (const f of sides) {
+        sides.forEach((f, fi) => {
           const d = f.plane - f.sign * (f.side[0] === 'v' ? v : u);
-          if (d < 0) continue;
+          if (d < 0) return;
+          if (d <= 1.5 * s && edgeOf[fi].length < EDGE_MAX) edgeOf[fi].push(z);
           const at = z - Math.max(0, d - s / 2);
           if (at > f.zb) f.zb = at;
-        }
+        });
       }
+      sides.forEach((f, fi) => {
+        const e = edgeOf[fi].sort((a, b) => a - b);
+        f.edge = e.length ? { min: r2(e[0]), mid: r2(e[Math.floor(e.length / 2)]), max: r2(e[e.length - 1]) } : null;
+      });
       // Then each dormer and frontispiece that raises a facade's z(S): its width along the facade, its share of the facade's length,
       // how far in from the facade plane it stands, whether it reaches the roof's ridge, and the windows' share of its front.
       for (const f of sides) { f.z = f.zb; f.rises = []; }
@@ -554,7 +564,7 @@
         return { side: f.side, bearing, length: r2(f.length), from: a, to: b, out, z: r2(f.z) };
       };
       const facades = sides.filter((f) => f.z > -Infinity && f.length > 0).map((f) => Object.assign(inTM(f), {
-        base: r2(f.zb), rises: f.rises.map((x) => Object.assign({}, x, { z: r2(Math.max(x.z, f.zb)) })) }));
+        base: r2(f.zb), edge: f.edge, rises: f.rises.map((x) => Object.assign({}, x, { z: r2(Math.max(x.z, f.zb)) })) }));
       // The outline: each strip's two ends along u, upper chain forwards and lower backwards, simplified.
       const upper = []; const lower = [];
       for (let i = 0; i < nu; i++) {

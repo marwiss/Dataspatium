@@ -4,7 +4,8 @@
  * Tests of reference designations (PLAN IB-19, F550 a): the write tool set_reference_designation (ifc-model-ops 1.25.0, catalogue
  * 1.21.0) checks the form after IEC 81346, takes out spaces, clears with null, checks refs and keeps them through rebase and
  * GlobalIds; data/designations reads the Tags and the systems and finds the wrong forms, the doubles and the system members without
- * a designation; the card Beteckningar och system in Kontrollera shows them for a model. With the real Pyodide (`?python=1` or
+ * a designation; the card Beteckningar och system in Kontrollera shows them for a model, proposes designations from the storeys,
+ * systems and classes (PLAN 9 c) and writes them as one change set (the recipe stubbed). With the real Pyodide (`?python=1` or
  * cached components) the wheel writes two designations in the walls' Tag.
  */
 (function () {
@@ -66,6 +67,31 @@
     return 'ok';
   });
 
+  test('designations: proposals from the storey, the system and the class, numbered past the designations the model has, as set_reference_designation steps (PLAN 9 c)', async (assert) => {
+    assert.deepEqual(['VS01 Värme', 'Våning 2', 'Plan -1', 'Plan 1', '  ', 'Källare 1.2'].map(designations.codeOf), ['VS01', 'VANING2', 'PLANM1', 'PLAN1', '', 'KALLARE1.2'], 'the codes of names');
+    const el = (id, typ, vaning, tagg, klassificering = '') => ({ id, guid: 'g' + id, typ, namn: 'E' + id, tagg, vaning, klassificering });
+    const rows = [el(1, 'IfcDuctSegment', 'Plan 1', ''), el(2, 'IfcDoor', 'Plan 1', '', 'QQA Dörr, 27.1 Dörrar'), el(3, 'IfcDuctSegment', 'Plan 2', '+PLAN2=VS01-DS001'),
+      el(4, 'IfcDuctSegment', 'Plan 2', 'X99'), el(5, 'IfcDuctSegment', 'Plan 2', '=A1-'), el(6, 'IfcSpace', 'Plan 2', ''), el(7, 'IfcDuctSegment', 'Plan 2', ''), el(8, 'IfcWallStandardCase', 'Plan 1', '')];
+    const groups = [{ kind: 'system', name: 'VS01 Värme', ids: [1, 3, 4, 5, 6, 7] }, { kind: 'system', name: 'LB01 Luft', ids: [1, 2] }, { kind: 'party', name: 'Bolaget', ids: [8] }];
+    const pairs = (r) => r.items.map((x) => [x.element.id, x.designation]);
+    const r = designations.suggest(rows, groups);
+    assert.deepEqual(pairs(r), [[1, '+PLAN1=LB01-DS001'], [2, '+PLAN1=LB01-QQA001'], [5, '+PLAN2=VS01-DS002'], [7, '+PLAN2=VS01-DS003']],
+      'the systems\' elements, the first system by name, the class from the file, past the designation the model has, the wrong form replaced and no space');
+    assert.deepEqual([r.kept, r.several], [1, 1], 'X99 kept, one element in two systems');
+    const all = designations.suggest(rows, groups, { scope: 'all', storey: false, system: false });
+    assert.deepEqual(pairs(all), [[1, '-DS001'], [5, '-DS002'], [7, '-DS003'], [2, '-QQA001'], [8, '-W001']], 'all building elements, the product aspect alone');
+    const replaced = designations.suggest(rows, groups, { replace: true });
+    assert.ok(replaced.kept === 0 && replaced.items.some((x) => x.element.id === 4), 'a Tag of another kind replaced when the person says so');
+    assert.ok(r.items.every((x) => designations.FORM.test(x.designation)), 'every proposal has the form');
+    const steps = designations.stepsOf(all.items);
+    assert.deepEqual(steps.map((s) => [s.tool, s.args.designations.length]), [['set_reference_designation', 5]], 'one step');
+    const cs = writeTools.create('designation-proposals');
+    for (const s of steps) assert.ok(writeTools.call(cs, s.tool, s.args).ok, 'the write tool takes them');
+    const many = Array.from({ length: 1201 }, (_x, i) => ({ element: el(i + 1, 'IfcDuctSegment', '', ''), designation: '-DS' + (i + 1) }));
+    assert.deepEqual(designations.stepsOf(many).map((s) => s.args.designations.length), [500, 500, 201], 'at most 500 a step');
+    return 'ok';
+  });
+
   test('designations: the card Beteckningar och system in Kontrollera reads a model\'s Tags and systems on the button', async (assert) => {
     // Three walls per storey: the first of each in the system Stomme (tests/fixtures/ifc-fixture groups).
     const text = fixtures.ifcText({ walls: 3, groups: true }).replace("'V11'", "'=A1-UAA001'").replace("'V12'", "'= A1-UAA002'").replace("'V13'", "'=A1-UAA001'").replace("'V21'", "'X99'").replace("'V22'", "'=A1-'");
@@ -90,6 +116,27 @@
       assert.ok(system && system.getAttribute('data-missing') === '1' && system.textContent.includes('Vägg 2.1'), 'Stomme with its member without one: ' + (system && system.textContent));
       assert.ok(card.querySelector('[data-designation="=A1-UAA002"]'), 'the designation without spaces in the list');
       assert.equal(card.querySelector('[data-designations-other]').getAttribute('data-designations-other'), '4', 'X99, V23 and the slab\'s B1 and the door\'s D1 are Tags of another kind');
+      // PLAN 9 c: Stomme's member without one has X99, which is kept; for all building elements V22's wrong form gets a proposal.
+      assert.equal(card.querySelector('[data-designations-suggest]').getAttribute('data-designations-suggest'), '0', 'no proposal for the systems\' elements');
+      assert.equal(card.querySelector('[data-designations-kept]').getAttribute('data-designations-kept'), '1', 'X99 kept');
+      const scope = /** @type {any} */ (card.querySelector('[data-designations-scope]'));
+      scope.value = 'all'; scope.dispatchEvent(new Event('change'));
+      const one = await waitFor(() => card.querySelector('[data-designations-suggest="1"]'), 3000, 'a proposal');
+      const prop = one.querySelector('[data-designation-proposal]');
+      assert.ok(prop && /-W001$/.test(prop.getAttribute('data-designation-proposal')) && prop.textContent.includes('Vägg 2.2'), 'V22 as a wall: ' + (prop && prop.textContent));
+      const recipes = D.require('data/recipes');
+      const real = recipes.apply;
+      const applied = [];
+      recipes.apply = async (id, step, params) => { applied.push({ id, step, params }); return { ok: true }; };
+      try {
+        /** @type {HTMLElement} */ (one.querySelector('[data-designations-write] button') || one.querySelector('[data-designations-write]')).click();
+        await waitFor(() => card.querySelector('[data-designations-written="1"]'), 8000, 'written');
+      } finally { recipes.apply = real; }
+      assert.equal(applied.length, 1, 'one change set');
+      assert.ok(applied[0].id === model.id && applied[0].step === 'ifc_changeset', 'as a step of the model');
+      const changes = JSON.parse(applied[0].params.changes);
+      assert.ok(changes.length === 1 && changes[0].tool === 'set_reference_designation' && changes[0].designations[0].designation === prop.getAttribute('data-designation-proposal'), JSON.stringify(changes));
+      assert.equal(JSON.parse(applied[0].params.provenance).card, 'designations', 'with where it came from');
       return 'ok';
     } finally { if (model) await datasets.remove(model.id); history.replaceState(null, '', location.pathname + location.search); root.remove(); }
   }, 60000);

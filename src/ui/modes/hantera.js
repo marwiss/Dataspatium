@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/hantera', ['ui/base', 'data/watches', 'platform/storage/folder', 'ui/share/bundle', 'ui/batch-actions', 'ui/settings/network', 'data/kinds', 'ui/settings/tier', 'platform/tier', 'api/connectors', 'ui/datasets/new-dataset', 'ui/datasets/saved-fetches', 'ui/datasets/server-send'], (base, watches, folder, share, batch, settings, kinds, tierUi, tier, connectors, newDataset, savedFetches, serverSend) => {
+  D.define('ui/modes/hantera', ['ui/base', 'data/watches', 'platform/storage/folder', 'ui/share/bundle', 'ui/batch-actions', 'ui/settings/network', 'data/kinds', 'ui/settings/tier', 'platform/tier', 'ui/settings/country', 'api/connectors', 'ui/datasets/new-dataset', 'ui/datasets/saved-fetches', 'ui/datasets/server-send'], (base, watches, folder, share, batch, settings, kinds, tierUi, tier, countryUi, connectors, newDataset, savedFetches, serverSend) => {
     const { h, t, i18n, replace } = base;
     /** api/runner, which loads with the group 'families' (src/boot.js) the first time a dataset is fetched again from here. */
     const runnerOf = () => D.ensure(['families'], () => D.require('api/runner'));
@@ -576,6 +576,7 @@
             h('div', { class: 'dm-card dm-stack' }, h('h3', { text: t('datasets.restore') }), restoreZone)),
           folderEl,
           tierUi.tierCard(ctx),
+          countryUi.countryCard(ctx, render),
           await settings.networkCard(ctx, render),
           await settings.componentsCard(ctx, render));
       }

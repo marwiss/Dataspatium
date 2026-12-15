@@ -77,7 +77,7 @@
       /** Editing a plan (ui/bearbeta/plan-edit): its buttons and bar, the map's drawing and the inspector's fields. */
       // Mät in the inspector (PLAN 29 b): it lets go of the editor's tools before it starts, and they of it (`beforeTool`).
       const measurer = planMeasure.create(ctx, { handle: () => handle, grid: () => planGrid(), snapSources: () => (options.overlays && options.overlays.snapSources ? options.overlays.snapSources() : []), before: () => { for (let i = 0; i < 4 && editor.escape(); i++) { /* every tool at work */ } } });
-      const measurer3d = planMeasure3d.create(ctx, { handle: () => h3, grid: () => planGrid() });
+      const measurer3d = planMeasure3d.create(ctx, { handle: () => h3, grid: () => planGrid(), name: () => (ds ? ds.name : '') });
       const editor = planEdit.create(ctx, { beforeTool: () => { if (measurer.mode) measurer.stop(); }, state: () => s, dataset: () => ds, grid: () => planGrid(), snapSources: () => (options.overlays && options.overlays.snapSources ? options.overlays.snapSources() : []), pick: (rows) => pick(rows), changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, inspector: () => renderInspector(), syncBar: () => { if (barEl) barEl.sync(); } });
       /** The plan's text and files beside the map. */
       const sections = planSections.create(ctx, { mark: (ids) => markObjects(ids), nameOf, themeOf: (ids) => themeOf(ids), shown: () => { if (handle) { handle.map.updateSize(); if (s.marked.length) handle.fitMarks(); } }, changed: () => { s.updatedAt = null; if (ds && slots) render(ds, slots); }, editor });

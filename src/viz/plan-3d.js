@@ -23,7 +23,8 @@
  *
  * Measuring in 3D (PLAN 30 a, M3): while `measuring` is set a click gives the point under it (`pointAt`: on the ground, a volume
  * or a building, in the scene's metres and in degrees) to it instead of choosing an area, and `setMarks` draws what is measured
- * over everything. Once the terrain is read, `heightsAt` asks the terrain model for heights at points (the same source as the
+ * over everything. A click near a corner or an edge of the volume or building under it, or of a building when the ground is under it,
+ * is drawn to it (`snapOf`, PLAN 9 b; within SNAP_PX on the canvas, corners first; Alt measures where the click is). Once the terrain is read, `heightsAt` asks the terrain model for heights at points (the same source as the
  * ground, at the points themselves), `allowedAt` gives the highest heights the plan allows at a point, and `base` the height of
  * the scene's zero.
  */
@@ -37,6 +38,8 @@
     const GROUND_RES = 0.25;
     /** The grid of the terrain model's heights over the ground, points a side (at most api/heights' 5000 in all). */
     const TERRAIN_N = 48;
+    /** How near on the canvas, in CSS pixels, a measuring click is drawn to a corner or an edge (PLAN 9 b). */
+    const SNAP_PX = 10;
     /** The opacity of a volume, of a chosen one, and of a property area's film on the ground. */
     const VOLUME_OPACITY = 0.5;
     const PICKED_OPACITY = 0.78;
@@ -341,7 +344,7 @@
         if (!downAt || Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) > 4) { downAt = null; return; }
         downAt = null;
         const r = canvas.getBoundingClientRect();
-        if (measuring) { const pt = pointAt(ev.clientX - r.left, ev.clientY - r.top); if (pt) measuring(pt, ev); return; }
+        if (measuring) { const pt = pointAt(ev.clientX - r.left, ev.clientY - r.top, { snap: !ev.altKey }); if (pt) measuring(pt, ev); return; }
         const row = rowAt(ev.clientX - r.left, ev.clientY - r.top);
         if (o.onPick && row) o.onPick([row], { toggle: !!(ev.shiftKey || ev.ctrlKey || ev.metaKey) });
       };
@@ -440,17 +443,34 @@
       scene.add(marks);
       /**
        * The point under a point of the canvas (CSS pixels): on the ground, a volume that shows or a building, nearest first; its
-       * place in the scene's metres, in degrees, what it lies on and the area's row. Null over nothing.
-       * @returns {{local: number[], ll: number[], on: string, row: any}|null}
+       * place in the scene's metres, in degrees, what it lies on and the area's row, drawn to a corner or an edge near it unless
+       * `opts.snap` is false (`snap` says which). Null over nothing. @param {number} x @param {number} y @param {{snap?: boolean}} [opts]
+       * @returns {{local: number[], ll: number[], on: string, row: any, snap: string|null}|null}
        */
-      function pointAt(x, y) {
+      function pointAt(x, y, opts = {}) {
         raycaster.setFromCamera(new THREE.Vector2(x / width() * 2 - 1, 1 - y / height() * 2), camera);
         const bodies = buildings.map((b) => b.group.children[0]);
         const hits = raycaster.intersectObjects([ground].concat(items.filter((it) => it.group.visible && it.solid).map((it) => it.mesh), bodies), false);
         if (!hits.length) return null;
-        const hit = hits[0]; const p = hit.point;
-        const on = hit.object === ground ? 'ground' : bodies.includes(hit.object) ? 'building' : 'volume';
-        return { local: [p.x, p.y, p.z], ll: grid.toLonLat(p.x, p.y), on, row: on === 'volume' ? hit.object.userData.row || null : null };
+        const hit = hits[0];
+        let p = [hit.point.x, hit.point.y, hit.point.z];
+        let on = hit.object === ground ? 'ground' : bodies.includes(hit.object) ? 'building' : 'volume';
+        let snap = null;
+        if (opts.snap !== false) {
+          const near = snapOf((on === 'ground' ? bodies : [hit.object]).flatMap(edgesOf), { origin: raycaster.ray.origin.toArray(), dir: raycaster.ray.direction.toArray() }, screenAt, [x, y]);
+          if (near) { p = near.point; snap = near.kind; if (on === 'ground') on = 'building'; }
+        }
+        return { local: p, ll: grid.toLonLat(p[0], p[1]), on, row: on === 'volume' ? hit.object.userData.row || null : null, snap };
+      }
+      /** A mesh's edges where its faces meet at an angle, in the scene's metres; read once per geometry. @param {any} mesh @returns {number[][][]} */
+      function edgesOf(mesh) {
+        const g = mesh.geometry;
+        if (!g.userData.snapEdges) { const e = new THREE.EdgesGeometry(g, 20); g.userData.snapEdges = Array.from(e.attributes.position.array); e.dispose(); }
+        mesh.updateMatrixWorld();
+        const a = g.userData.snapEdges; const out = []; const v = new THREE.Vector3();
+        const at = (i) => { v.set(a[i], a[i + 1], a[i + 2]).applyMatrix4(mesh.matrixWorld); return [v.x, v.y, v.z]; };
+        for (let i = 0; i + 5 < a.length; i += 6) out.push([at(i), at(i + 3)]);
+        return out;
       }
       /** Where a point of the scene stands on the canvas, in CSS pixels, or null behind the camera; for the tests. @param {number[]} p */
       function screenAt(p) {
@@ -783,6 +803,36 @@
       } finally { alive = false; map.setTarget(undefined); host.remove(); }
     }
 
-    return { create, heightOf, volumesOf, localGrid, middleOf, groundPicture, groundOf, keepGround, BUILDING_OK, BUILDING_FAILED };
+    /**
+     * The corner or the edge a measuring click is drawn to (PLAN 9 b): the nearest end of a segment within `px` on the canvas, else
+     * the point of a segment nearest the click's ray within `px`, else null. `segments` are pairs of points in the scene's metres,
+     * `ray` the click's through the scene, `screen` a point's place on the canvas (null behind the camera) and `at` the click's.
+     * @param {number[][][]} segments @param {{origin: number[], dir: number[]}} ray @param {(p: number[]) => number[]|null} screen
+     * @param {number[]} at @param {number} [px] @returns {{point: number[], kind: 'corner'|'edge'}|null}
+     */
+    function snapOf(segments, ray, screen, at, px = SNAP_PX) {
+      const off = (p) => { const s = screen(p); return s ? Math.hypot(s[0] - at[0], s[1] - at[1]) : Infinity; };
+      let best = null; let bestD = px;
+      for (const seg of segments) for (const p of seg) { const d = off(p); if (d <= bestD) { bestD = d; best = { point: p.slice(), kind: /** @type {'corner'} */ ('corner') }; } }
+      if (best) return best;
+      bestD = px;
+      for (const [a, b] of segments) {
+        const p = nearestToRay(a, b, ray);
+        const d = off(p);
+        if (d <= bestD) { bestD = d; best = { point: p, kind: /** @type {'edge'} */ ('edge') }; }
+      }
+      return best;
+    }
+    /** The point of the segment a–b nearest a ray's line. @param {number[]} a @param {number[]} b @param {{origin: number[], dir: number[]}} ray */
+    function nearestToRay(a, b, ray) {
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; const v = ray.dir; const w = [a[0] - ray.origin[0], a[1] - ray.origin[1], a[2] - ray.origin[2]];
+      const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+      const uu = dot(u, u); const uv = dot(u, v); const vv = dot(v, v); const uw = dot(u, w); const vw = dot(v, w);
+      const den = uu * vv - uv * uv;
+      const s = uu < 1e-12 ? 0 : Math.abs(den) < 1e-12 ? 0 : Math.max(0, Math.min(1, (uv * vw - vv * uw) / den));
+      return [a[0] + s * u[0], a[1] + s * u[1], a[2] + s * u[2]];
+    }
+
+    return { create, heightOf, volumesOf, localGrid, middleOf, groundPicture, groundOf, keepGround, snapOf, BUILDING_OK, BUILDING_FAILED, SNAP_PX };
   });
 })();

@@ -1804,7 +1804,21 @@ gives elements (IfcSystem, IfcDistributionSystem, IfcBuildingSystem and others) 
   designations at all (a model without designations gets no remarks);
 - the designations, with the elements that carry them.
 
-A Tag of another kind, such as a number the authoring tool wrote, is only counted. The card changes nothing in the model.
+A Tag of another kind, such as a number the authoring tool wrote, is only counted.
+
+**Proposing designations.** Below the result the card proposes designations for the elements without one, for the systems' elements
+or for all building elements (spaces, zones, storeys, systems, openings and ports get none). A proposal is made of:
+
+- the location (+) from the storey's name, when *With the storey* is on;
+- the function (=) from the system's name, when *With the system* is on; an element in several systems gets the first by name;
+- the product (-) from the element's class in the file (the first classification's code), else from the IFC class's capitals
+  (IfcDuctSegment gives DS), and a running number of three digits per beginning that no designation in the model has already.
+
+A name's code is its first word when that holds a digit (`VS01` from "VS01 Värme"), else the whole name, in letters and digits
+(`PLAN1` from "Plan 1", `PLANM1` from "Plan -1"). A Tag that begins as a designation but has the wrong form gets a proposal; a Tag
+of another kind is kept. **Write in the model** writes the proposals as a change set with `set_reference_designation`, a step in the
+dataset's history that can be undone, and then reads the model again. The proposals are a start, not the project's table: replace
+the codes with the project's classes where needed.
 
 ## The app's IDS files
 
@@ -1949,6 +1963,26 @@ The same checks as the applicant's, Ready for a building permit, Try against the
 the cards below and run on the same version. Write remarks on elements as issues (BCF) in Bearbeta and send them with Dela. The card
 marks the steps of the process guide's *Review of a permit application*. The decision is kept only in the dataset; setting it on the
 server's version waits for Dataregium.
+
+## Check against plan- og bygningsloven
+
+While the country for modelling is Norway (see [anvandarguide.md](anvandarguide.md#country-for-modelling)), an IFC model has the
+card **Check against plan- og bygningsloven** in Kontrollera instead of the Swedish cards. *Check* measures the building from the
+model the way Try against the detailed plan does, and checks it against Norwegian law where no plan says otherwise:
+
+| Check | Rule | What the card says |
+|---|---|---|
+| Height without support in a plan | pbl § 29-4 first paragraph, TEK17 § 6-2 | *Gesimshøyde* at most 8 m and *mønehøyde* at most 9 m |
+| Distance to the neighbour's boundary | pbl § 29-4 second paragraph, TEK17 § 6-2 third paragraph | The distance each facade needs: half the facade's mean eaves height and never under 4 m |
+| Free-standing building without application | byggesaksforskriften (SAK10) § 4-1 first paragraph a | BYA at most 50 m², ridge at most 4.0 m and eaves at most 3.0 m; BRA, one storey without cellar, 1.0 m to the boundary and other buildings and not for living in are for a person to judge |
+
+The heights are measured over the mean level of the finished ground round the building when the model draws the ground, and
+otherwise over the building's lowest point, which the card says. *Gesimshøyde* is read where the roof meets the wall's outer face
+along the facades whose top is level; a gable gives no eaves. The app has no Norwegian property boundaries, so a person measures
+the distance, from the facade (TEK17 § 6-3). The municipality may allow less with the neighbour's written consent or for a small
+free-standing building (pbl § 29-4 third paragraph). The areas are measured from the model and not under NS 3940 itself, which is
+not freely available. A value within 5 cm of a limit is *To judge*. A plan may give other heights and then goes before the law. The
+check is a support, not a decision: the municipality decides. The model does not change, and nothing is fetched.
 
 ## Built as permitted
 

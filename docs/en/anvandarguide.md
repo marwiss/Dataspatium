@@ -402,6 +402,25 @@ Whoever deploys the app can set a highest tier (see [faq.md](faq.md#how-do-i-set
 tiers above it cannot then be chosen. A Dataregium server may also offer a lower tier, which then applies to what needs
 the server, such as the BCF issues and the IFC graph. The app remembers what the server said, also after a reload.
 
+## Country for modelling
+
+Models are checked against one country's standards and rules at a time, and two countries' guidelines are never mixed. The
+country is chosen under **Hantera > Workspace > Country for modelling** and holds for the whole workspace. Without a choice,
+Sweden holds.
+
+| | Sweden | Norway |
+|---|---|---|
+| Areas | SS 21054:2020 | NS 3940:2012 through TEK17 chapter 5 |
+| Law and measuring rules | PBL, PBF and Boverket's regulations | Plan- og bygningsloven, byggesaksforskriften (SAK10) and TEK17 chapter 6 |
+| Kontrollera | Try against the detailed plan, Ready for a building permit, Review the permit model and Rules with their section | Check against plan- og bygningsloven (see [cad-bim.md](cad-bim.md#check-against-plan--og-bygningsloven)) |
+| IDS templates | The app's SE-Dataspatium files | None yet |
+| Classification | CoClass and BSAB 96 | NS 3451 and TFM |
+| Coordinates and heights | SWEREF 99 with RH 2000 | EUREF89 UTM with NN2000 |
+
+The country decides which cards Kontrollera shows, which IDS templates are offered, which coordinate system *Place on the map*
+suggests first and which one the AI builds a new building in. In Norway the Swedish cards give way to one line saying which they
+are and where the country is chosen. No dataset changes when the country does, and a check that names its IDS file still reads it.
+
 ## Language
 
 The interface is available in Swedish, Danish, Norwegian (Bokmål and Nynorsk), Finnish, Icelandic and English. The first time

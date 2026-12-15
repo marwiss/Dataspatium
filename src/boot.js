@@ -171,6 +171,7 @@
     'src/platform/storage/idb-store.js',
     'src/platform/consent.js',
     'src/platform/tier.js',
+    'src/data/country.js',
     'src/platform/components.js',
     'src/platform/storage/zip-bundle.js',
     'src/platform/storage/files.js',
@@ -260,6 +261,7 @@
     'src/ui/datasets/batch-actions.js',
     'src/ui/settings/network-card.js',
     'src/ui/settings/tier-card.js',
+    'src/ui/settings/country-card.js',
     'src/ui/import/source-forms.js',
     'src/ui/datasets/new-dataset.js',
     'src/ui/datasets/saved-fetches.js',
@@ -716,6 +718,8 @@
       'src/data/plan-proposal.js',
       'src/data/plan-volumes.js',
       'src/ui/kinds/plan-check-card.js',
+      'src/data/norway-check.js',
+      'src/ui/kinds/norway-check-card.js',
       'src/data/permit-ready.js',
       'src/data/permit-package.js',
       'src/ui/kinds/permit-card.js',
@@ -869,7 +873,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.7.0-20261215-2145';
+  const BUILD = 'dataspatium-0.7.0-20261215-2219';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

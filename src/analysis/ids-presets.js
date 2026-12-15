@@ -3,12 +3,14 @@
 /**
  * The IDS files that come with the app (presets/ids/*.ids, embedded by tools/wrap_local.py so that file:// can read them), for the
  * tool IDS-kontroll in Analysera: every such file is listed by the title in its info, and a chosen one is checked exactly as a
- * file the person picks. Nothing is fetched from the network.
+ * file the person picks. Only the files of the country for modelling are listed (data/country, B-131: the file name begins with
+ * the country's code, SE-Dataspatium_Grund.ids); `load` takes any, for the checks that name their file. Nothing is fetched from the
+ * network.
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('analysis/ids-presets', [], () => {
+  D.define('analysis/ids-presets', ['data/country'], (country) => {
     const PREFIX = 'presets/ids/';
     /** @type {Map<string, string>} name → title */
     const titles = new Map();
@@ -28,7 +30,7 @@
      */
     async function list() {
       const out = [];
-      for (const name of names()) {
+      for (const name of names().filter((n) => country.idsShown(n))) {
         if (!titles.has(name)) titles.set(name, titleOf(await D.assets.loadText(name)) || fileOf(name));
         out.push({ name, file: fileOf(name), title: titles.get(name) });
       }

@@ -470,6 +470,8 @@
           if (!i18n.hasChoice() && new URLSearchParams(location.search).get('korning') !== '1') await this.chooseLanguage({ required: true });
           // The tier the user chose (platform/tier), before the first mode draws its entry points; later changes redraw.
           await tier.load();
+          // The country for modelling (data/country, B-131), which decides the checks, rules and IDS templates offered.
+          await D.require('data/country').load();
           tier.subscribe(() => this.applyTier());
           this.assistantEl.hidden = !tier.shows('status:assistant');
           // The deployment's Dataregium server (dataspatium.config.js) becomes a source once; it is not contacted. The OpenCDE family

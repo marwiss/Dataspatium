@@ -397,6 +397,24 @@ då går de högre nivåerna inte att välja. En Dataregium-server kan också er
 som behöver servern, till exempel BCF-ärendena och IFC-grafen. Appen minns vad servern har sagt, också efter en
 omladdning.
 
+## Land för modelleringen
+
+Modellerna prövas mot ett lands standarder och regler i taget, och två länders riktlinjer blandas aldrig. Landet väljs under
+**Hantera > Arbetsyta > Land för modelleringen** och gäller hela arbetsytan. Utan eget val gäller Sverige.
+
+| | Sverige | Norge |
+|---|---|---|
+| Areor | SS 21054:2020 | NS 3940:2012 genom TEK17 kapittel 5 |
+| Lag och mätregler | PBL, PBF och Boverkets föreskrifter | Plan- og bygningsloven, byggesaksforskriften (SAK10) och TEK17 kapittel 6 |
+| Kontrollera | Pröva mot detaljplanen, Redo för bygglov, Granska lovmodellen och Regler med paragraf | Pröva mot plan- og bygningsloven (se [cad-bim.md](cad-bim.md#pröva-mot-plan--og-bygningsloven)) |
+| IDS-mallar | Appens SE-Dataspatium-filer | Inga ännu |
+| Klassifikation | CoClass och BSAB 96 | NS 3451 och TFM |
+| Koordinater och höjder | SWEREF 99 med RH 2000 | EUREF89 UTM med NN2000 |
+
+Landet styr vilka kort Kontrollera visar, vilka IDS-mallar som erbjuds, vilket koordinatsystem *Placera på kartan* föreslår först
+och vilket AI:n bygger en ny byggnad i. De svenska korten ersätts i Norge av en rad som säger vilka de är och var landet väljs.
+Datamängderna ändras inte när landet byts, och en kontroll som redan namnger sin IDS-fil läser den ändå.
+
 ## Språk
 
 Gränssnittet finns på svenska, danska, norska (bokmål och nynorsk), finska, isländska och engelska. Första gången appen

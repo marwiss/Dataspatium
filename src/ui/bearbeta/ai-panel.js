@@ -259,8 +259,9 @@
         const PURPOSE_DEFAULTS = { volume: ['sketch', 'SE-Dataspatium_Grund.ids'], permit: ['main', 'SE-Dataspatium_Bygglov.ids'], climate: ['main', 'SE-Dataspatium_Klimatdeklaration.ids'],
           management: ['detailed', 'SE-Dataspatium_Grund.ids'], waste: ['detailed', 'SE-Dataspatium_Avfallshantering.ids'], other: ['main', ''] };
         const STAGES = ['feasibility', 'proposal', 'documents', 'construction', 'existing'];
-        // The app's IDS files (analysis/ids-presets), by file name; their titles label the choice once read.
-        const idsFiles = () => D.assets.names(idsPresets.PREFIX).filter((n) => /\.ids$/i.test(n)).map((n) => n.slice(idsPresets.PREFIX.length)).sort();
+        // The app's IDS files (analysis/ids-presets) of the country for modelling (data/country, B-131), by file name; their titles
+        // label the choice once read. A purpose whose file belongs to another country starts without one.
+        const idsFiles = () => D.assets.names(idsPresets.PREFIX).filter((n) => /\.ids$/i.test(n) && D.require('data/country').idsShown(n)).map((n) => n.slice(idsPresets.PREFIX.length)).sort();
         function choosePurpose(v) {
           s.form.purpose = PURPOSES.includes(v) ? v : '';
           const d = PURPOSE_DEFAULTS[s.form.purpose];

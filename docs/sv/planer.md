@@ -864,7 +864,9 @@ inte säkrare än det de fästs mot: en fastighetsgräns i kartan har kartans os
 
 I planens 3D-vy mäter *Mät* höjder. Läs först in marken med *Mark ur höjdmodellen*: verktygen tar höjderna ur Lantmäteriets
 terrängmodell (RH 2000) i just de punkter som mäts, inte ur vyns grövre mark. Välj ett läge och klicka i vyn, på marken, på en
-volym eller på en byggnad; ett klick mäter då i stället för att välja ett område.
+volym eller på en byggnad; ett klick mäter då i stället för att välja ett område. Ett klick nära ett hörn eller en kant på en
+volym eller byggnad fästs där (inom tio bildpunkter, hörnen först), också när marken ligger under klicket och en byggnad står
+intill. Inspektören säger när punkten fästs, och höjden blir hörnets eller kantens. Håll ned Alt för att mäta precis där du klickar.
 
 - *Höjd i en punkt*: markens höjd, punktens höjd när den ligger på en volym eller byggnad, de högsta höjder planen tillåter där
   (meter över marken och höjden över nollplanet) och punktens N och E.
@@ -872,7 +874,10 @@ volym eller på en byggnad; ett klick mäter då i stället för att välja ett 
   grader.
 - *Höjdprofil*: klicka punkter längs en linje och tryck *Klar*. Marken läses längs linjen (som tätast var meter, högst 300
   punkter), och inspektören visar höjden i början och slutet, lägsta och högsta höjd, stigning och fall sammanlagt och den
-  brantaste lutningen.
+  brantaste lutningen. Profilen ritas som en linje över avståndet, och den som pekar på linjen ser höjden där. *Spara som
+  datamängd och diagram* sparar punkterna som en ny datamängd (linje, avstand_m, hojd_m, ost och nord i SWEREF 99 TM) med ett
+  linjediagram, på samma sätt som [Höjdprofil längs en linje](visualisera.md#höjdprofil-längs-en-linje); meddelandet öppnar
+  diagrammet i Visualisera.
 - *Höjder i en yta*: klicka ytans hörn och tryck *Klar*. Inspektören visar arean, lägsta, högsta och medelhöjd i ytan och
   markens medelnivå längs kanten.
 - *Markens medelnivå invid* en byggnad: finns byggnader prövade mot planen får var och en en knapp. Byggnadshöjden mäts från

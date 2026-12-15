@@ -16,7 +16,9 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/place-map', ['ui/base', 'ui/basic', 'data/georef', 'data/geo', 'viz/ol-map', 'ui/viz/basemap-choice', 'ui/kinds/plan-basis-view'], (base, basic, georef, geo, olMap, basemapChoice, basisView) => {
+  D.define('ui/bearbeta/place-map', ['ui/base', 'ui/basic', 'data/georef', 'data/geo', 'viz/ol-map', 'ui/viz/basemap-choice', 'ui/kinds/plan-basis-view', 'data/country'], (base, basic, georef, geo, olMap, basemapChoice, basisView, country) => {
+    /** A compound code (a plan system with the country's heights) as its plan system: SWEREF 99 + RH 2000, ETRS89 / UTM + NN2000. */
+    const planeOf = (code) => (code && code >= 5845 && code <= 5857 ? (code === 5845 ? 3006 : code - 5846 + 3007) : code && code >= 5971 && code <= 5976 ? code - 5971 + 25831 : code);
     const { h, t, i18n, replace } = base;
     const HEIGHT = 260;
     /** Close enough to see a house. */
@@ -33,7 +35,7 @@
      * @returns {{el: HTMLElement, state: any, setOrigin: (e: number, n: number) => void, apply: () => Promise<number>, fitPoints: () => any, destroy: () => void}}
      */
     function create(options) {
-      const s = { loading: true, error: '', level: 0, findings: /** @type {any[]} */ ([]), crs: '3006', values: { eastings: '', northings: '', height: '', rotation: '0' },
+      const s = { loading: true, error: '', level: 0, findings: /** @type {any[]} */ ([]), crs: String(country.profile().crs.plan[0]), values: { eastings: '', northings: '', height: '', rotation: '0' },
         pairs: [{ x: '', y: '', e: '', n: '' }, { x: '', y: '', e: '', n: '' }], fitted: /** @type {any} */ (null), fitError: '', basemap: 'none', orthos: [], note: '', adding: false, gone: false,
         fromPlan: /** @type {{busy: boolean, lines: string[], error: string, done: boolean}} */ ({ busy: false, lines: [], error: '', done: false }) };
       const el = h('div', { class: 'dm-card dm-stack-sm', 'data-place-map': '' });
@@ -55,8 +57,8 @@
           s.level = got.level; s.findings = got.findings;
           const p = got.place;
           const code = p ? geo.crsCode(p.crs) : null;
-          // A compound code (SWEREF 99 TM + RH 2000 and the zones) is offered as its plane system.
-          const plane = code && code >= 5845 && code <= 5857 ? (code === 5845 ? 3006 : code - 5846 + 3007) : code;
+          // A compound code (SWEREF 99 TM + RH 2000 and the zones, ETRS89 / UTM + NN2000) is offered as its plane system.
+          const plane = planeOf(code);
           if (p && plane && georef.SYSTEMS.some((x) => x.value === String(plane))) {
             s.crs = String(plane);
             s.values = { eastings: String(p.eastings), northings: String(p.northings), height: p.height === null || p.height === undefined ? '' : String(p.height), rotation: String(Math.round(p.rotation * 1e6) / 1e6) };
@@ -258,6 +260,8 @@
           s.fitError ? h('p', { class: 'dm-error dm-small', text: s.fitError }) : null);
       }
       function fromPlanPart() {
+        // Hämta ur planen reads Swedish detailed plans: another country for modelling has no part here (B-131).
+        if (!country.profile().planCheck) return null;
         const f = s.fromPlan;
         return h('div', { class: 'dm-stack-xs', 'data-place-map-from-plan': '' },
           h('div', { class: 'dm-row-wrap' },
@@ -269,7 +273,9 @@
       function render() {
         if (s.gone) return;
         if (s.loading) { replace(el, h('strong', { class: 'dm-small', text: t('place.title') }), h('p', { class: 'dm-help dm-xs', text: t('element.edit.loading') })); return; }
-        const systems = georef.SYSTEMS.map((x) => ({ value: x.value, label: `${x.label} (EPSG:${x.value})` }));
+        // The country for modelling's systems first (data/country, B-131), then the others, for a model placed elsewhere before.
+        const own = country.profile().crs.plan.map(String);
+        const systems = georef.SYSTEMS.filter((x) => own.includes(x.value)).concat(georef.SYSTEMS.filter((x) => !own.includes(x.value))).map((x) => ({ value: x.value, label: `${x.label} (EPSG:${x.value})` }));
         const bearing = /** @type {any} */ (h('dm-input', { label: t('place.bearing'), value: fmt(georef.bearingOf(rotation()), 6).replace(/\s/g, ''), inline: '', inputmode: 'decimal', title: t('place.bearing.tip'), 'data-place-map-field': 'bearing' }));
         bearing.addEventListener('change', () => { const b = numberOf(bearing.value); if (Number.isFinite(b)) { s.values.rotation = String(Math.round(georef.rotationOf(b) * 1e6) / 1e6); render(); mark(); } });
         replace(el,

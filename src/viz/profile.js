@@ -54,23 +54,29 @@
       const found = out.filter((r) => r[2] !== null).length;
       if (!found) return null;
       const name = D.t('profile.name', { name: ds.name });
-      const meta = await datasets.create({
-        name, columns: COLUMNS.map((c) => Object.assign({}, c)), rows: out,
-        source: { kind: 'derived', profile: { datasetId: ds.id, column, label, step, rows: limit, fetchedAt: new Date().toISOString() } },
-      });
+      const made = await save(name, out, { datasetId: ds.id, column, label, step, rows: limit, fetchedAt: new Date().toISOString() }, profiles.length);
+      return Object.assign(made, { points: out.length, found, lines: profiles.length });
+    }
+    /**
+     * Saves sampled points as a profile: a derived dataset in COLUMNS' form and a saved line chart over it, a line per name when
+     * there are several. Used by build and by *Mät i 3D* (PLAN 9 b), whose heights are the plan view's terrain model's.
+     * @param {string} name @param {any[][]} rows [linje, avstand_m, hojd_m, ost, nord] @param {any} profile what the points came from
+     * @param {number} lines how many lines the rows hold @returns {Promise<{dataset: any, chart: any}>}
+     */
+    async function save(name, rows, profile, lines) {
+      const meta = await datasets.create({ name, columns: COLUMNS.map((c) => Object.assign({}, c)), rows, source: { kind: 'derived', profile } });
       const made = await datasets.columns(meta.id);
       const col = (n) => made.find((c) => c.name === n);
       const chart = charts.create('vega', meta, name);
       const state = builder.defaultState('line', made);
       state.x = builder.channel(col('avstand_m'), { title: D.t('profile.axis.distance') });
       state.y = builder.channel(col('hojd_m'), { aggregate: 'none', title: D.t('profile.axis.height') });
-      state.color = profiles.length > 1 ? builder.channel(col('linje')) : null;
+      state.color = lines > 1 ? builder.channel(col('linje')) : null;
       state.points = false;
       chart.vega.type = 'line';
       chart.vega.state = state;
-      const saved = await charts.save(chart);
-      return { dataset: meta, chart: saved, points: out.length, found, lines: profiles.length };
+      return { dataset: meta, chart: await charts.save(chart) };
     }
-    return { columns, likely, build, MAX_LINES, COLUMNS };
+    return { columns, likely, build, save, MAX_LINES, COLUMNS };
   });
 })();

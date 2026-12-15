@@ -889,7 +889,10 @@ in the map has the map's uncertainty.
 
 In the plan's 3D view *Mät* measures heights. First read the ground with *Ground from the terrain model*: the tools take the heights
 from Lantmäteriet's terrain model (RH 2000) at the very points measured, not from the view's coarser ground. Choose a mode and click
-in the view, on the ground, on a volume or on a building; a click then measures instead of choosing an area.
+in the view, on the ground, on a volume or on a building; a click then measures instead of choosing an area. A click near a corner
+or an edge of a volume or building snaps to it (within ten pixels, corners first), also when the ground is under the click and a
+building stands beside it. The inspector says when the point snapped, and the height is the corner's or the edge's. Hold Alt to
+measure exactly where you click.
 
 - *Height at a point*: the ground's height, the point's height when it lies on a volume or building, the highest heights the plan
   allows there (metres above the ground and the height over the zero plane) and the point's N and E.
@@ -897,7 +900,10 @@ in the view, on the ground, on a volume or on a building; a click then measures 
   slope in per cent and degrees.
 - *Height profile*: click points along a line and press *Done*. The ground is read along the line (at most every metre, at most
   300 points), and the inspector shows the height at the start and the end, the lowest and highest height, the climb and fall in
-  all and the steepest slope.
+  all and the steepest slope. The profile is drawn as a line over the distance, and pointing at the line shows the height there.
+  *Save as dataset and chart* saves the points as a new dataset (linje, avstand_m, hojd_m, ost and nord in SWEREF 99 TM) with a
+  line chart, as [Height profile along a line](visualisera.md#height-profile-along-a-line) does; the message opens the chart in
+  Visualise.
 - *Heights in an area*: click the area's corners and press *Done*. The inspector shows the area, the lowest, highest and mean height
   in it and the ground's mean level along its edge.
 - *The ground's mean level beside* a building: each building checked against the plan gets a button. The building height is
