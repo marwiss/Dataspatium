@@ -96,8 +96,14 @@
     return 'ok';
   });
 
-  /** A small IFC file in metres: a wall, a beam through it, a slab under it that only touches, and a wall far away. */
-  function crashFile() {
+  /**
+   * A small IFC file in metres: a wall, a beam through it, a slab under it that only touches, and a wall far away. With `bar` also
+   * two reinforcing bars as swept disks (a polyline, and a bent indexed poly curve) through the beam and clear of the wall; with
+   * `layered` also a wall at x = 10 m made of two IfcBuildingElementPart layers, with an opening on the wall and a beam through it.
+   * (`layered: 'closed'` leaves the opening unattached, so the beam goes through the layers.)
+   * @param {{bar?: boolean, layered?: boolean|string}} [opts]
+   */
+  function crashFile(opts = {}) {
     const lines = []; let next = 1;
     const add = (s) => { const id = next++; lines.push(`#${id}=${s};`); return id; };
     const g = (n) => ('0Clash' + String(n).padStart(16, '0')).slice(0, 22);
@@ -128,7 +134,39 @@
     const slab = add(`IFCSLAB('${g(12)}',$,'Platta 1',$,$,#${s.place},#${s.rep},$,$)`);
     const f = solid('20.', '20.', '0.', '5.', '0.2', '3.');
     const farWall = add(`IFCWALL('${g(13)}',$,'Vagg 2',$,$,#${f.place},#${f.rep},$,$)`);
-    add(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${g(14)}',$,$,$,(#${wall},#${beam},#${slab},#${farWall}),#${storey})`);
+    const contained = [wall, beam, slab, farWall];
+    if (opts.bar) {
+      const at = add(`IFCAXIS2PLACEMENT3D(#${add('IFCCARTESIANPOINT((0.,0.5,1.2))')},#${zDir},#${xDir})`);
+      const place = add(`IFCLOCALPLACEMENT($,#${at})`);
+      const line = add(`IFCPOLYLINE((#${add('IFCCARTESIANPOINT((-1.,0.,0.))')},#${add('IFCCARTESIANPOINT((1.,0.,0.))')}))`);
+      const disk = add(`IFCSWEPTDISKSOLID(#${line},0.008,$,$,$)`);
+      const rep = add(`IFCPRODUCTDEFINITIONSHAPE($,$,(#${add(`IFCSHAPEREPRESENTATION(#${ctx},'Body','AdvancedSweptSolid',(#${disk}))`)}))`);
+      contained.push(add(`IFCREINFORCINGBAR('${g(15)}',$,'Jarn 1',$,$,#${place},#${rep},$,'B500B',0.016,$,2.,.MAIN.,.TEXTURED.)`));
+      // A bent bar: a line, a quarter arc and a line up, as an indexed poly curve (IFC4).
+      const at2 = add(`IFCAXIS2PLACEMENT3D(#${add('IFCCARTESIANPOINT((0.,-0.5,1.2))')},#${zDir},#${xDir})`);
+      const place2 = add(`IFCLOCALPLACEMENT($,#${at2})`);
+      const pts = add('IFCCARTESIANPOINTLIST3D(((-1.,0.,0.),(0.5,0.,0.),(0.5707,0.,0.0293),(0.6,0.,0.1),(0.6,0.,0.5)),$)');
+      const bent = add(`IFCINDEXEDPOLYCURVE(#${pts},(IFCLINEINDEX((1,2)),IFCARCINDEX((2,3,4)),IFCLINEINDEX((4,5))),.F.)`);
+      const disk2 = add(`IFCSWEPTDISKSOLID(#${bent},0.006,$,$,$)`);
+      const rep2 = add(`IFCPRODUCTDEFINITIONSHAPE($,$,(#${add(`IFCSHAPEREPRESENTATION(#${ctx},'Body','AdvancedSweptSolid',(#${disk2}))`)}))`);
+      contained.push(add(`IFCREINFORCINGBAR('${g(16)}',$,'Jarn 2',$,$,#${place2},#${rep2},$,'B500B',0.012,$,2.,.LIGATURE.,.TEXTURED.)`));
+    }
+    if (opts.layered) {
+      // web-ifc 0.0.79 and later cut an opening on a wall also through the parts the wall aggregates.
+      const at = add(`IFCAXIS2PLACEMENT3D(#${add('IFCCARTESIANPOINT((10.,0.,0.))')},#${zDir},#${xDir})`);
+      const layered = add(`IFCWALL('${g(20)}',$,'Vagg 3',$,$,#${add(`IFCLOCALPLACEMENT($,#${at})`)},$,$,$)`);
+      const inner = solid('10.', '-0.05', '0.', '5.', '0.1', '3.');
+      const outer = solid('10.', '0.05', '0.', '5.', '0.1', '3.');
+      const p1 = add(`IFCBUILDINGELEMENTPART('${g(21)}',$,'Skikt 1',$,$,#${inner.place},#${inner.rep},$,$)`);
+      const p2 = add(`IFCBUILDINGELEMENTPART('${g(22)}',$,'Skikt 2',$,$,#${outer.place},#${outer.rep},$,$)`);
+      add(`IFCRELAGGREGATES('${g(23)}',$,$,$,#${layered},(#${p1},#${p2}))`);
+      const o = solid('10.', '0.', '0.8', '1.', '0.6', '1.');
+      const opening = add(`IFCOPENINGELEMENT('${g(24)}',$,'Hal',$,$,#${o.place},#${o.rep},$,.OPENING.)`);
+      if (opts.layered !== 'closed') add(`IFCRELVOIDSELEMENT('${g(25)}',$,$,$,#${layered},#${opening})`);
+      const b3 = solid('10.', '0.', '1.1', '0.2', '2.', '0.3');
+      contained.push(layered, add(`IFCBEAM('${g(26)}',$,'Balk 3',$,$,#${b3.place},#${b3.rep},$,$)`));
+    }
+    add(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${g(14)}',$,$,$,(${contained.map((p) => '#' + p).join(',')}),#${storey})`);
     const head = ['ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION(('ViewDefinition [DesignTransferView]'),'2;1');", "FILE_NAME('krock.ifc','2026-11-07T12:00:00',(''),(''),'Prov','Prov','');", "FILE_SCHEMA(('IFC4'));", 'ENDSEC;', 'DATA;'];
     return head.concat(lines, ['ENDSEC;', 'END-ISO-10303-21;']).join('\n');
   }
@@ -217,6 +255,33 @@
     assert.deepEqual(draw.toIfc(null, [1, 2, 3]), [1, -3, 2], 'without a matrix only the axes turn');
     return 'ok';
   });
+
+  test('clash: reinforcing bars swept along a polyline and a bent poly curve are drawn and clash with the beam they pass through', async (assert) => {
+    const importer = D.require('io/import');
+    const ds = await importer.run(new File([crashFile({ bar: true })], 'armering.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Armeringsprov');
+    created.push(ds.id);
+    const res = await clash.run({ a: { datasetId: ds.id, types: ['IfcReinforcingBar'] }, b: { datasetId: ds.id }, mode: 'intersection', tolerance: 0.002 });
+    assert.equal(res.setA, 2, 'the straight and the bent bar');
+    assert.equal(res.missing, 0, 'web-ifc draws both swept disks');
+    assert.equal(res.clashes.length, 2, JSON.stringify(res.clashes.map((c) => [c.a.typ, c.b.typ, c.kind, c.depth])));
+    for (const c of res.clashes) assert.deepEqual([c.a.typ, c.b.typ].sort(), ['IfcBeam', 'IfcReinforcingBar']);
+    return `${res.pairs} pairs, ${res.seconds} s`;
+  }, 120000);
+
+  test('clash: an opening on a wall cuts the layers the wall is made of, so a beam through the opening clashes with neither', async (assert) => {
+    const importer = D.require('io/import');
+    const ds = await importer.run(new File([crashFile({ layered: true })], 'skikt.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Skiktprov');
+    created.push(ds.id);
+    const res = await clash.run({ a: { datasetId: ds.id, types: ['IfcBuildingElementPart'] }, b: { datasetId: ds.id, types: ['IfcBeam'] }, mode: 'intersection', tolerance: 0.002 });
+    assert.equal(res.setA, 2, 'the two layers');
+    assert.equal(res.missing, 0, 'both layers are drawn');
+    assert.equal(res.clashes.length, 0, JSON.stringify(res.clashes.map((c) => [c.a.namn, c.b.namn, c.depth])));
+    const closedDs = await importer.run(new File([crashFile({ layered: 'closed' })], 'skikt-stangd.ifc', { type: 'application/octet-stream' }), { format: 'model' }, null, 'Skiktprov utan hål');
+    created.push(closedDs.id);
+    const closed = await clash.run({ a: { datasetId: closedDs.id, types: ['IfcBuildingElementPart'] }, b: { datasetId: closedDs.id, types: ['IfcBeam'] }, mode: 'intersection', tolerance: 0.002 });
+    assert.equal(closed.clashes.length, 2, 'without the opening the beam goes through both layers');
+    return `${res.pairs} pairs, ${res.seconds} s`;
+  }, 120000);
 
   test('clash: cleanup', async () => {
     for (const id of created) { await idb.deleteSetting(validation.PREFIX + id).catch(() => {}); await datasets.remove(id).catch(() => {}); }
