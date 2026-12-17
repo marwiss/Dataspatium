@@ -3250,6 +3250,14 @@ Dataspatium.assets.manifest({
    "library": "web-ifc",
    "fileSize": 826406
   },
+  "ifc-lite/ifc-lite.js": {
+   "file": "vendor/ifc-lite/ifc-lite.js.js",
+   "encoding": "text",
+   "size": 287012,
+   "sha256": "523b105a37e017ae41523bde3d12fa559389d1bf8a74cab43b356883e9aee32f",
+   "library": "ifc-lite",
+   "fileSize": 294063
+  },
   "three/graph/index.json": {
    "file": "vendor/three/graph.bundle.js",
    "encoding": "text",
@@ -3398,7 +3406,7 @@ Dataspatium.assets.manifest({
    "license": "ISC",
    "homepage": "https://lucide.dev/",
    "direct": [],
-   "assets": 125
+   "assets": 128
   },
   "pdfjs": {
    "version": "3.11.174",
@@ -3681,6 +3689,14 @@ Dataspatium.assets.manifest({
    "direct": [],
    "assets": 2,
    "notes": "Unchanged files from the npm package under MPL-2.0: the classic IIFE build of the API and the single-threaded WebAssembly build. They turn an IFC file's geometry into triangle meshes in Dataspatium's shimmed Blob worker (engines/ifc); the source is at the homepage. The tables (entities, properties, quantities) come from the app's own STEP reader (data/ifc-step)."
+  },
+  "ifc-lite": {
+   "version": "17.0.0",
+   "license": "MPL-2.0",
+   "homepage": "https://github.com/LTplus-AG/ifc-lite",
+   "direct": [],
+   "assets": 1,
+   "notes": "IFClite's geometry engine, beside web-ifc until it replaces it (F558, F561 a). The JavaScript of the core build (pkg-core/ifc-lite.js and its snippet) ships only as ES modules, so tools/wrap_assets.py makes it one classic script for the classic Blob worker (F557 a); the file keeps the MPL notice and says what changed, and nothing else is changed. Its WebAssembly (pkg-core/ifc-lite_bg.wasm, 6.9 MB) is not in the folder: it is a component fetched unchanged from jsDelivr after consent, pinned by SHA-256 in engines/ifc. The Rust crates compiled into it are listed in THIRD_PARTY_NOTICES.txt in the same npm package. Source: the homepage."
   },
   "three": {
    "version": "0.187.0",

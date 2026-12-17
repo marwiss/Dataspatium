@@ -227,7 +227,7 @@ vanliga filer i en mapp du väljer, automatiskt efter varje ändring om du vill,
 dator), *Internetåtkomst* (vilka ändamål som får kontakta internet, de värdar som Python-kod och plotly-figurer har fått
 svar för, var och en med en knapp som tar bort svaret, och loggen över anrop) och *Komponenter* (delar
 av appen och R-paket som hämtas när de behövs, med storlek, källa och knappar för att hämta i förväg eller ta
-bort). Paket och GitHub har flyttat till läget Dela.
+bort, och under *Fler alternativ* IFC-motorn). Paket och GitHub har flyttat till läget Dela.
 
 En dokumentsamling eller bildsamling visas med antal dokument och sidor respektive bilder, med dokumentlistan eller de
 första miniatyrerna på översiktsfliken, och med knappen *Läs* eller *Visa bilder* som öppnar läsvyn respektive

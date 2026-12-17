@@ -214,7 +214,8 @@ folder (the workspace is saved as ordinary files in
 a folder you choose, automatically after every change if you like, and can be loaded on another computer),
 *Internet access* (which purposes may contact the internet, the hosts Python code and plotly figures have an answer
 for, each with a button that removes the answer, and the log of requests) and *Components* (parts of the
-app and R packages that are fetched when needed, with size, source and buttons to fetch in advance or remove).
+app and R packages that are fetched when needed, with size, source and buttons to fetch in advance or remove, and under
+*More options* the IFC engine).
 Bundles and GitHub have moved to the Share mode.
 
 A document or image collection is shown with its number of documents and pages or pictures, with the document list or

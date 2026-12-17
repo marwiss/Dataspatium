@@ -8,9 +8,12 @@
  * call per element), and per element the surface area, volume and bounding box measured on the triangles. The tables
  * of an IFC file come from the app's own STEP reader (data/ifc-step); web-ifc is only asked for geometry.
  *
- * The geometry passes through a driver with one small interface (`start`, `open`, `each`, `coordination`, `close`), so that
- * another engine can stand beside web-ifc and later replace it (F558, F561). The IFC graph (`graph`) still reads web-ifc's own
- * schema tables and is not part of the interface.
+ * The geometry passes through a driver with one small interface (`start`, `open`, `each`, `coordination`, `close`, `memory`), so
+ * that IFClite (MPL-2.0) stands beside web-ifc and can later replace it (F558, F561 a). IFClite runs in a worker of its own, whose
+ * source begins with IFClite's classic script (made from its ES modules by tools/wrap_assets.py, F557 a); its WebAssembly is a
+ * component fetched after consent and pinned by SHA-256. The engine is chosen under Hantera → Komponenter (the setting
+ * `ifc.engine`), by `?ifc=ifclite` for a whole test run, or per call with `engine`; a chosen IFClite that is not fetched falls back
+ * to web-ifc. The IFC graph (`graph`) reads web-ifc's own schema tables and is not part of the interface.
  */
 (function () {
   'use strict';
@@ -69,10 +72,90 @@
         else api.StreamAllMeshes(model, visit);
       },
       coordination: function (model) { return Array.from(api.GetCoordinationMatrix(model)); },
-      close: function (model) { api.CloseModel(model); }
+      close: function (model) { api.CloseModel(model); },
+      /** The engine's WebAssembly memory in bytes, which only grows. */
+      memory: function () { var M = (api && api.wasmModule) || {}; var heap = M.HEAPU8 || M.HEAP8; return heap ? heap.buffer.byteLength : (M.wasmMemory ? M.wasmMemory.buffer.byteLength : null); }
+    };
+    /**
+     * The IFClite driver (F558, F561 a), in a worker of its own whose source begins with IFClite's classic script
+     * (`self.IfcLiteWasm`, made by tools/wrap_assets.py); the WebAssembly comes as bytes in a `lite` message. The file goes into
+     * the engine once (`setSourceBytes`) and the pre-pass runs once, then the jobs a few hundred at a time. Its meshes come
+     * in the view's frame (Y up, metres) around their own origin, so each placed geometry is {p, n, ix, m, color}: positions and
+     * normals apart, `m` a move to the origin. IfcSpace and openings are left out as web-ifc's StreamAllMeshes leaves them out.
+     */
+    var liteBinary = null;
+    var liteStarting = null;
+    var LITE_SKIP = { IFCSPACE: true, IFCOPENINGELEMENT: true, IFCOPENINGSTANDARDCASE: true };
+    var LITE_CHUNK = 400;
+    /** The entity name a job's bytes start with (`#12=IFCWALL(`), upper case. */
+    function liteType(bytes, at) {
+      var i = at; var end = Math.min(bytes.length, at + 80);
+      while (i < end && bytes[i] !== 61) i++;
+      i++;
+      while (i < end && bytes[i] === 32) i++;
+      var s = '';
+      for (; i < end && bytes[i] !== 40 && bytes[i] !== 32; i++) s += String.fromCharCode(bytes[i]);
+      return s.toUpperCase();
+    }
+    var ifcLite = {
+      name: 'ifclite',
+      start: function () {
+        if (liteStarting) return liteStarting;
+        if (!self.IfcLiteWasm || !liteBinary) return Promise.reject(new Error('IFClite is not loaded in this worker'));
+        // The engine writes its own progress notes to the console; they go, everything else stays.
+        var log = console.log;
+        try { console.log = function (first) { if (typeof first === 'string' && first.indexOf('[ifc-lite') === 0) return; log.apply(console, arguments); }; } catch (_e) { /* a console that cannot change keeps its notes */ }
+        liteStarting = WebAssembly.compile(liteBinary).then(function (mod) {
+          liteBinary = null;
+          self.IfcLiteWasm.initSync({ module: mod });
+        });
+        return liteStarting;
+      },
+      open: function (bytes, toOrigin) {
+        var api = new self.IfcLiteWasm.IfcAPI();
+        api.setSourceBytes(bytes);
+        var pp = api.buildPrePassOnce(bytes);
+        if (!pp || !pp.jobs) { api.free(); throw new Error('IFClite could not open the file'); }
+        if (pp.styleFinishes && api.setStyleFinishes) api.setStyleFinishes(pp.styleIds, pp.styleFinishes);
+        var o = pp.rtcOffset || [0, 0, 0];
+        // Far from the origin the engine moves the model by its RTC offset (IFC's axes, metres); without toOrigin nothing moves.
+        var shift = !!toOrigin && !!pp.needsShift;
+        return { api: api, pp: pp, bytes: bytes, rtc: shift ? [o[0], o[1], o[2]] : [0, 0, 0], shift: shift };
+      },
+      each: function (model, types, onElement, wanted) {
+        var pp = model.pp; var jobs = pp.jobs; var keep = [];
+        for (var j = 0; j < jobs.length; j += 3) {
+          if (wanted && !wanted.has(jobs[j])) continue;
+          var t = liteType(model.bytes, jobs[j + 1]);
+          if (types ? types.indexOf(t) < 0 : LITE_SKIP[t]) continue;
+          keep.push(jobs[j], jobs[j + 1], jobs[j + 2]);
+        }
+        var r = model.rtc;
+        for (var s = 0; s < keep.length; s += LITE_CHUNK * 3) {
+          var col = model.api.processGeometryBatchFromSource(new Uint32Array(keep.slice(s, s + LITE_CHUNK * 3)), pp.unitScale, r[0], r[1], r[2], model.shift, pp.voidKeys, pp.voidCounts, pp.voidValues, pp.styleIds, pp.styleColors, pp.planeAngleToRadians, pp.materialElementIds, pp.materialColorCounts, pp.materialColors);
+          var byId = new Map();
+          try {
+            for (var i = 0; i < col.length; i++) {
+              var mesh = col.get(i);
+              if (!mesh) continue;
+              try {
+                var id = mesh.expressId; var c = mesh.color || [0.8, 0.8, 0.8, 1]; var or = mesh.origin;
+                var placed = byId.get(id);
+                if (!placed) { placed = []; byId.set(id, placed); }
+                placed.push({ p: mesh.positions, n: mesh.normals, ix: mesh.indices, m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, or && or.length === 3 ? or[0] : 0, or && or.length === 3 ? or[1] : 0, or && or.length === 3 ? or[2] : 0, 1], color: { x: c[0], y: c[1], z: c[2], w: c[3] } });
+              } finally { if (mesh.free) mesh.free(); }
+            }
+          } finally { col.free(); }
+          byId.forEach(function (placed, id) { onElement(id, placed); });
+        }
+      },
+      // The view's frame is the model's own Y-up frame less the RTC offset, (x, y, z) in IFC's axes being (x, z, -y) in the view's.
+      coordination: function (model) { var r = model.rtc; return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -r[0], -r[2], r[1], 1]; },
+      close: function (model) { if (model.api.clearPrePassCache) model.api.clearPrePassCache(); model.api.free(); model.pp = null; model.bytes = null; },
+      memory: function () { try { return self.IfcLiteWasm.get_memory().buffer.byteLength; } catch (_e) { return null; } }
     };
     /** The drivers by name; the message's `engine` picks one, web-ifc when it names none. */
-    var DRIVERS = { 'web-ifc': webIfc };
+    var DRIVERS = { 'web-ifc': webIfc, 'ifclite': ifcLite };
     function driverOf(msg) {
       var d = DRIVERS[(msg && msg.engine) || 'web-ifc'];
       if (!d) throw new Error('Unknown IFC engine: ' + msg.engine);
@@ -125,17 +208,19 @@
     }
     function newAcc() { return { batches: [], byColor: new Map(), ranges: [], stats: new Map(), nElem: 0 }; }
     /**
-     * One placed geometry into the batches of its colour: `v` holds position and normal per vertex (stride 6), `m` is a column-major
-     * 4×4 that places it in the view's frame (Y up), `col` the colour {x, y, z, w}.
+     * One placed geometry `g` into the batches of its colour: `g.v` holds position and normal per vertex (stride 6), or `g.p` and
+     * `g.n` hold them apart; `g.m` is a column-major 4×4 that places it in the view's frame (Y up), `g.color` the colour {x, y, z, w}.
      */
-    function addPlaced(acc, id, v, ix, m, col) {
+    function addPlaced(acc, id, g) {
+      var P = g.p || g.v; var N = g.p ? g.n : g.v; var sp = g.p ? 3 : 6; var sn = g.p ? 0 : 3;
+      var ix = g.ix; var m = g.m; var col = g.color;
       var st = acc.stats.get(id);
       if (!st) { st = newStats(); st.n = acc.nElem++; acc.stats.set(id, st); }
       var key = Math.round(col.x * 255) + ',' + Math.round(col.y * 255) + ',' + Math.round(col.z * 255) + ',' + Math.round(col.w * 100);
       var bi = acc.byColor.get(key);
       if (bi === undefined) { bi = acc.batches.length; acc.byColor.set(key, bi); acc.batches.push(newBatch([col.x, col.y, col.z, col.w])); }
       var b = acc.batches[bi];
-      var n = v.length / 6;
+      var n = P.length / sp;
       var base = b.vertices;
       b.positions = grown(b.positions, (base + n) * 3);
       b.normals = grown(b.normals, (base + n) * 3);
@@ -144,8 +229,8 @@
       var pos = b.positions; var nor = b.normals; var ids = b.ids; var elems = b.elems;
       var r = (id >>> 16) & 255; var gr = (id >>> 8) & 255; var bl = id & 255;
       for (var i = 0; i < n; i++) {
-        var x = v[i * 6]; var y = v[i * 6 + 1]; var z = v[i * 6 + 2];
-        var nx = v[i * 6 + 3]; var ny = v[i * 6 + 4]; var nz = v[i * 6 + 5];
+        var x = P[i * sp]; var y = P[i * sp + 1]; var z = P[i * sp + 2];
+        var nx = N[i * sp + sn]; var ny = N[i * sp + sn + 1]; var nz = N[i * sp + sn + 2];
         var wx = m[0] * x + m[4] * y + m[8] * z + m[12];
         var wy = m[1] * x + m[5] * y + m[9] * z + m[13];
         var wz = m[2] * x + m[6] * y + m[10] * z + m[14];
@@ -200,7 +285,7 @@
       var model = driver.open(bytes, true);
       var acc = newAcc(); var seen = 0;
       driver.each(model, null, function (id, placed) {
-        for (var g = 0; g < placed.length; g++) addPlaced(acc, id, placed[g].v, placed[g].ix, placed[g].m, placed[g].color);
+        for (var g = 0; g < placed.length; g++) addPlaced(acc, id, placed[g]);
         seen++;
         if (seen % 200 === 0) report(seen);
       });
@@ -208,7 +293,10 @@
       // coordinates (a BCF camera, for example).
       var coordination = driver.coordination(model);
       driver.close(model);
-      return finish(acc, seen, coordination);
+      var out = finish(acc, seen, coordination);
+      out.result.engine = driver.name;
+      out.result.memory = driver.memory();
+      return out;
     }
     /**
      * Triangles made elsewhere (IfcOpenShell, data/python-bridge `runIfcMeshes`; the wheel's `_ifc_meshes` writes the format, float64) packed
@@ -252,7 +340,7 @@
               ix[t + j2] = t + j2;
             }
           }
-          addPlaced(acc, e[0], v, ix, IDENTITY, { x: part[1], y: part[2], z: part[3], w: part[4] });
+          addPlaced(acc, e[0], { v: v, ix: ix, m: IDENTITY, color: { x: part[1], y: part[2], z: part[3], w: part[4] } });
           iAt += count;
         });
         vAt += e[1];
@@ -274,11 +362,11 @@
       driver.each(model, null, function (id, placed) {
         var parts = byId.get(id) || [];
         for (var g = 0; g < placed.length; g++) {
-          var v = placed[g].v; var ix = placed[g].ix; var m = placed[g].m;
-          var n = v.length / 6;
+          var v = placed[g].p || placed[g].v; var sp = placed[g].p ? 3 : 6; var ix = placed[g].ix; var m = placed[g].m;
+          var n = v.length / sp;
           var pos = new Float64Array(n * 3);
           for (var i = 0; i < n; i++) {
-            var x = v[i * 6]; var y = v[i * 6 + 1]; var z = v[i * 6 + 2];
+            var x = v[i * sp]; var y = v[i * sp + 1]; var z = v[i * sp + 2];
             pos[i * 3] = m[0] * x + m[4] * y + m[8] * z + m[12];
             pos[i * 3 + 1] = -(m[2] * x + m[6] * y + m[10] * z + m[14]);
             pos[i * 3 + 2] = m[1] * x + m[5] * y + m[9] * z + m[13];
@@ -434,10 +522,10 @@
       driver.each(model, ['IFCSPACE'], function (id, placed) {
         var tris = []; var low = Infinity; var high = -Infinity;
         for (var g = 0; g < placed.length; g++) {
-          var v = placed[g].v; var ix = placed[g].ix; var m = placed[g].m;
-          var n = v.length / 6; var xy = new Float64Array(n * 2);
+          var v = placed[g].p || placed[g].v; var sp = placed[g].p ? 3 : 6; var ix = placed[g].ix; var m = placed[g].m;
+          var n = v.length / sp; var xy = new Float64Array(n * 2);
           for (var i = 0; i < n; i++) {
-            var x = v[i * 6]; var y = v[i * 6 + 1]; var z = v[i * 6 + 2];
+            var x = v[i * sp]; var y = v[i * sp + 1]; var z = v[i * sp + 2];
             xy[i * 2] = m[0] * x + m[4] * y + m[8] * z + m[12];
             xy[i * 2 + 1] = -(m[2] * x + m[6] * y + m[10] * z + m[14]);
             var up = m[1] * x + m[5] * y + m[9] * z + m[13];
@@ -532,6 +620,7 @@
       var report = function (p) { self.postMessage({ id: msg.id, progress: p }); };
       var fail = function (err) { self.postMessage({ id: msg.id, ok: false, error: String((err && err.message) || err) }); };
       var driver;
+      if (msg.type === 'lite') { liteBinary = msg.wasm; self.postMessage({ id: msg.id, ok: true, result: true }); return; }
       if (msg.type !== 'pack') {
         try { driver = msg.type === 'graph' ? webIfc : driverOf(msg); } catch (err) { fail(err); return; }
       }
@@ -566,82 +655,162 @@
     self.postMessage({ ready: true });
   }
 
-  D.define('engines/ifc', ['analysis/clash-core'], (clashCore) => {
-    let worker = null; let ready = null; let seq = 0;
-    /** @type {Map<number, {resolve: Function, reject: Function, onProgress?: Function}>} */
+  D.define('engines/ifc', ['analysis/clash-core', 'platform/components', 'platform/storage/idb'], (clashCore, components, idb) => {
+    /**
+     * IFClite's WebAssembly (the core build), a component fetched after consent and pinned by SHA-256 (F561 a). Its version is
+     * the one of IFClite's classic script in vendor/vendor.json; a test holds the two together.
+     */
+    const LITE_VERSION = '17.0.0';
+    const LITE_WASM = { id: 'ifc-lite-wasm', version: LITE_VERSION, urls: ['https://cdn.jsdelivr.net/npm/@ifc-lite/wasm@' + LITE_VERSION + '/pkg-core/ifc-lite_bg.wasm'], sha256: '8883a35d216993718c1adef53932c61a5dd0c4456f81e6f38acd10cc48ffaa4c', size: 6854989 };
+    /** The engines, web-ifc first: it draws until IFClite is chosen and fetched (F561 a). */
+    const ENGINES = ['web-ifc', 'ifclite'];
+    const SETTING = 'ifc.engine';
+    /** @type {Map<string, {worker: any, ready: Promise<any>}>} */
+    const workers = new Map();
+    /** @type {Map<number, {resolve: Function, reject: Function, onProgress?: Function, engine: string}>} */
     const pending = new Map();
-    function ensureWorker() {
-      if (worker) return ready;
-      D.workers.provider('web-ifc', { initial: async () => ['web-ifc/web-ifc-api-iife.js', 'web-ifc/web-ifc.wasm'] });
-      // The clash core is a named function without outer references; its source comes first, so the worker can call it.
-      worker = D.workers.create({ namespace: 'web-ifc', source: clashCore.source + '\n' + D.workers.functionSource(dataspatiumIfcWorker), name: 'ifc' });
-      ready = new Promise((resolve) => {
-        worker.onmessage = (ev) => {
-          const msg = ev.data || {};
-          if (msg.ready) { resolve(true); return; }
-          const p = pending.get(msg.id);
-          if (!p) return;
-          if (msg.progress !== undefined) { if (p.onProgress) p.onProgress(msg.progress); return; }
-          pending.delete(msg.id);
-          if (msg.ok) p.resolve(msg.result); else p.reject(new Error(msg.error));
-        };
-        worker.onerror = (ev) => { for (const p of pending.values()) p.reject(new Error(String((ev && ev.message) || 'IFC worker'))); pending.clear(); terminate(); };
-      });
-      return ready;
+    let seq = 0;
+    /** @type {string|null} */ let fellBack = null;
+
+    /** `?ifc=ifclite` runs every IFC call with IFClite (the whole test suite against it); it fetches the component when missing. */
+    function fromUrl() {
+      try { const q = new URLSearchParams(String((globalThis.location && globalThis.location.search) || '')).get('ifc'); return ENGINES.includes(q) ? q : null; } catch (_e) { return null; }
     }
-    /** Stop the worker and free its memory; the next call starts a new one. */
-    function terminate() { if (worker) { worker.terminate(); worker = null; ready = null; } }
-    /** Frees web-ifc's memory, which never shrinks by itself, unless another model is on its way. */
-    function release() { if (!pending.size) terminate(); }
+    /** The engine every call uses unless it names one. @returns {Promise<string>} */
+    async function engine() {
+      const url = fromUrl();
+      if (url) return url;
+      let saved = null;
+      try { saved = await idb.getSetting(SETTING, null); } catch (_e) { /* the default */ }
+      return ENGINES.includes(saved) ? saved : 'web-ifc';
+    }
+    /**
+     * Choose the engine for later calls; IFClite is fetched first (after consent), so call this only on the user's action.
+     * @param {string} name @param {{onProgress?: Function}} [options]
+     */
+    async function setEngine(name, options = {}) {
+      if (!ENGINES.includes(name)) throw new Error('Unknown IFC engine: ' + name);
+      if (name === 'ifclite') await prepare(options);
+      await idb.setSetting(SETTING, name);
+    }
+    /** Fetch IFClite's WebAssembly after consent, when missing; only on the user's action. @param {{onProgress?: Function}} [options] */
+    async function prepare(options = {}) {
+      await components.ensure(Object.assign({ label: D.t('ifc.engine.component') }, LITE_WASM), options);
+    }
+    /** Whether IFClite is fetched (and still the pinned file). */
+    async function ready() { return !!(await components.verified(LITE_WASM)); }
+
+    function ensureWorker(name) {
+      const have = workers.get(name);
+      if (have) return have.ready;
+      const record = { worker: null, ready: null };
+      workers.set(name, record);
+      record.ready = (async () => {
+        let source = clashCore.source + '\n' + D.workers.functionSource(dataspatiumIfcWorker);
+        let wasm = null;
+        if (name === 'ifclite') {
+          // IFClite's classic script goes first in the worker's own source, as the clash core does: nothing is evaluated.
+          wasm = (await components.verified(LITE_WASM)) || (await components.ensure(Object.assign({ label: D.t('ifc.engine.component') }, LITE_WASM)));
+          source = (await D.assets.loadText('ifc-lite/ifc-lite.js')) + '\n' + source;
+        } else {
+          D.workers.provider('web-ifc', { initial: async () => ['web-ifc/web-ifc-api-iife.js', 'web-ifc/web-ifc.wasm'] });
+        }
+        // The clash core is a named function without outer references; its source comes first, so the worker can call it.
+        const worker = D.workers.create({ namespace: name === 'ifclite' ? 'ifc-lite' : 'web-ifc', source, name: name === 'ifclite' ? 'ifc-lite' : 'ifc' });
+        if (workers.get(name) !== record) { worker.terminate(); throw new Error('The IFC engine was stopped while it started'); }
+        record.worker = worker;
+        await new Promise((resolve) => {
+          worker.onmessage = (ev) => {
+            const msg = ev.data || {};
+            if (msg.ready) { resolve(true); return; }
+            const p = pending.get(msg.id);
+            if (!p) return;
+            if (msg.progress !== undefined) { if (p.onProgress) p.onProgress(msg.progress); return; }
+            pending.delete(msg.id);
+            if (msg.ok) p.resolve(msg.result); else p.reject(new Error(msg.error));
+          };
+          worker.onerror = (ev) => {
+            for (const [id, p] of pending) if (p.engine === name) { p.reject(new Error(String((ev && ev.message) || 'IFC worker'))); pending.delete(id); }
+            stop(name);
+          };
+        });
+        if (wasm) await send(name, { type: 'lite', wasm }, [wasm]);
+        return true;
+      })();
+      record.ready.catch(() => { if (workers.get(name) === record) workers.delete(name); });
+      return record.ready;
+    }
+    function send(name, message, transfer, onProgress) {
+      const record = workers.get(name);
+      return new Promise((resolve, reject) => {
+        const id = ++seq;
+        pending.set(id, { resolve, reject, onProgress, engine: name });
+        record.worker.postMessage(Object.assign({ id, engine: name }, message), transfer || []);
+      });
+    }
+    /**
+     * The engine a call runs with: its own choice or the chosen one. IFClite without its WebAssembly falls back to web-ifc with a
+     * log line, so that a model is still drawn (the component may have been removed); `?ifc=ifclite` fetches it instead.
+     */
+    async function pick(options) {
+      const name = (options && options.engine) || (await engine());
+      if (!ENGINES.includes(name)) throw new Error('Unknown IFC engine: ' + name);
+      if (name !== 'ifclite' || workers.has('ifclite') || fromUrl() === 'ifclite' || (options && options.engine) || (await ready())) { fellBack = null; return name; }
+      fellBack = 'ifclite';
+      D.log('ifc', 'IFClite is chosen but not fetched; web-ifc draws');
+      return 'web-ifc';
+    }
+    /** Run one job in the worker of the engine `options.engine`, or of the chosen one. */
+    async function run(message, transfer, options = {}, onProgress) {
+      const name = await pick(options);
+      await ensureWorker(name);
+      return send(name, message, transfer, onProgress);
+    }
+    /** Stop an engine's worker, or every one, and free their memory; the next call starts a new one. @param {string} [name] */
+    function stop(name) {
+      for (const [key, record] of Array.from(workers)) {
+        if (name && key !== name) continue;
+        if (record.worker) record.worker.terminate();
+        workers.delete(key);
+      }
+    }
+    function terminate() { stop(); }
+    /** Frees the engines' memory, which never shrinks by itself, unless another model is on its way. */
+    function release() { if (!pending.size) stop(); }
 
     /**
      * The geometry of an IFC file.
      * @param {Uint8Array} bytes the file (a copy is sent to the worker)
-     * @param {{onProgress?: (elements: number) => void}} [options]
+     * @param {{onProgress?: (elements: number) => void, engine?: string}} [options] `engine`: 'web-ifc' or 'ifclite' instead of the chosen one
      * @returns {Promise<{batches: Array<{color: number[], positions: Float32Array, normals: Float32Array, ids: Uint8Array, index: Uint32Array}>, ranges: Uint32Array, stats: any[], elements: number}>}
      *   `ids` holds each vertex's element id as three bytes; `ranges` is flat: id, batch, first index, index count.
      */
     async function meshes(bytes, options = {}) {
-      await ensureWorker();
       const copy = bytes.slice().buffer;
-      return new Promise((resolve, reject) => {
-        const id = ++seq;
-        pending.set(id, { resolve, reject, onProgress: options.onProgress });
-        worker.postMessage({ type: 'meshes', id, bytes: copy }, [copy]);
-      });
+      return run({ type: 'meshes', bytes: copy }, [copy], options, options.onProgress);
     }
     /**
-     * Triangles from IfcOpenShell (the wheel's `_ifc_meshes`) packed as `meshes` gives web-ifc's, so that the 3D view can draw a
-     * model web-ifc draws wrongly (IB-02). `failed` lists the elements IfcOpenShell could not make.
+     * Triangles from IfcOpenShell (the wheel's `_ifc_meshes`) packed as `meshes` gives an engine's, so that the 3D view can draw a
+     * model the engine draws wrongly (IB-02). `failed` lists the elements IfcOpenShell could not make.
      * @param {Uint8Array} bin the wheel's file (a copy is sent to the worker)
      * @param {{onProgress?: (elements: number) => void}} [options]
      * @returns {Promise<{batches: any[], ranges: Uint32Array, stats: any[], elements: number, coordination: number[]|null, failed: number[]}>}
      */
     async function packed(bin, options = {}) {
-      await ensureWorker();
       const copy = bin.slice().buffer;
-      return new Promise((resolve, reject) => {
-        const id = ++seq;
-        pending.set(id, { resolve, reject, onProgress: options.onProgress });
-        worker.postMessage({ type: 'pack', id, bytes: copy }, [copy]);
-      });
+      return run({ type: 'pack', bytes: copy }, [copy], { engine: 'web-ifc' }, options.onProgress);
     }
     /**
      * Clash detection in the worker: set A against set B, in one file or across two (analysis/clash-core).
      * @param {Array<{bytes: Uint8Array, a: number[]|null|undefined, b: number[]|null|undefined}>} files a and b list the element ids of
      *   each set in that file; null means every element with geometry, a missing list means none
      * @param {{mode?: string, tolerance?: number, clearance?: number}} options metres
-     * @param {{onProgress?: (p: {phase: string, done: number, total?: number}) => void}} [hooks]
+     * @param {{onProgress?: (p: {phase: string, done: number, total?: number}) => void, engine?: string}} [hooks]
      * @returns {Promise<{pairs: number, clashes: any[], a: number, b: number}>} points in the model's coordinates, Z up, metres
      */
     async function clash(files, options, hooks = {}) {
-      await ensureWorker();
       const sent = files.map((f) => ({ bytes: f.bytes.slice().buffer, a: f.a === undefined ? [] : f.a, b: f.b === undefined ? [] : f.b }));
-      return new Promise((resolve, reject) => {
-        const id = ++seq;
-        pending.set(id, { resolve, reject, onProgress: hooks.onProgress });
-        worker.postMessage({ type: 'clash', id, files: sent, options: options || {} }, sent.map((f) => f.bytes));
-      });
+      return run({ type: 'clash', files: sent, options: options || {} }, sent.map((f) => f.bytes), hooks, hooks.onProgress);
     }
     /**
      * Duplicates across federated models in the worker (analysis/clash-core `duplicates`): every file against every other.
@@ -649,50 +818,38 @@
      *   with each one's group (classes that model the same thing share one) and GlobalId, in the same order
      * @param {{threshold?: number, steps?: number, pairs?: any[][]}} options threshold as a share, 0–1; pairs [file, id, file, id]
      *   to measure whatever they are
-     * @param {{onProgress?: (p: {phase: string, done: number, total?: number}) => void}} [hooks]
+     * @param {{onProgress?: (p: {phase: string, done: number, total?: number}) => void, engine?: string}} [hooks]
      * @returns {Promise<{pairs: number, duplicates: any[], measured: any[], elements: number[], drawn: string[]}>} points in the
      *   models' coordinates, Z up, metres
      */
     async function duplicates(files, options, hooks = {}) {
-      await ensureWorker();
       const sent = files.map((f) => ({ bytes: f.bytes.slice().buffer, ids: f.ids || [], groups: f.groups || [], guids: f.guids || [] }));
-      return new Promise((resolve, reject) => {
-        const id = ++seq;
-        pending.set(id, { resolve, reject, onProgress: hooks.onProgress });
-        worker.postMessage({ type: 'duplicates', id, files: sent, options: options || {} }, sent.map((f) => f.bytes));
-      });
+      return run({ type: 'duplicates', files: sent, options: options || {} }, sent.map((f) => f.bytes), hooks, hooks.onProgress);
     }
     /**
      * The rooms of an IFC file seen from above (IfcSpace, which `meshes` leaves out), in the model's own coordinates, Z up, metres.
-     * @param {Uint8Array} bytes the file (a copy is sent to the worker)
+     * @param {Uint8Array} bytes the file (a copy is sent to the worker) @param {{engine?: string}} [options]
      * @returns {Promise<Array<{id: number, z: number[], tris: number[]}>>} `tris` holds x, y pairs, three per triangle
      */
-    async function spaces(bytes) {
-      await ensureWorker();
+    async function spaces(bytes, options = {}) {
       const copy = bytes.slice().buffer;
-      return new Promise((resolve, reject) => {
-        const id = ++seq;
-        pending.set(id, { resolve, reject });
-        worker.postMessage({ type: 'spaces', id, bytes: copy }, [copy]);
-      });
+      return run({ type: 'spaces', bytes: copy }, [copy], options);
     }
     /**
      * The IFC graph of a file as IFC-DB keeps it in a server's database (IB-07): nodes with all their labels and properties, and
-     * relationships named after their attributes, forward with `position` and inverse without; geometry is left out.
+     * relationships named after their attributes, forward with `position` and inverse without; geometry is left out. It reads
+     * web-ifc's schema tables, whatever engine draws.
      * @param {Uint8Array} bytes the file (a copy is sent to the worker)
      * @param {{modelId?: string, geometry?: string[], onProgress?: (p: {phase: string, done: number, total: number}) => void}} [options]
      *   `geometry`: the classes left out with their subclasses (data/ifc-graph GEOMETRY_LABELS)
      * @returns {Promise<{schema: string, fileSchema: string, nodes: Array<{id: string, labels: string[], props: any}>, edges: Array<{source: string, target: string, type: string, props: any}>, lines: number, skipped: number, unknown: number}>}
      */
     async function graph(bytes, options = {}) {
-      await ensureWorker();
       const copy = bytes.slice().buffer;
-      return new Promise((resolve, reject) => {
-        const id = ++seq;
-        pending.set(id, { resolve, reject, onProgress: options.onProgress });
-        worker.postMessage({ type: 'graph', id, bytes: copy, options: { modelId: options.modelId || '', geometry: options.geometry || [] } }, [copy]);
-      });
+      return run({ type: 'graph', bytes: copy, options: { modelId: options.modelId || '', geometry: options.geometry || [] } }, [copy], { engine: 'web-ifc' }, options.onProgress);
     }
-    return { meshes, packed, spaces, graph, clash, duplicates, terminate, release };
+    /** Whether the last call fell back to web-ifc because IFClite was chosen but not fetched. */
+    const fallback = () => fellBack;
+    return { meshes, packed, spaces, graph, clash, duplicates, terminate, release, engine, setEngine, prepare, ready, fallback, ENGINES, LITE_WASM, LITE_VERSION };
   });
 })();

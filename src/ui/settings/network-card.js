@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * Settings cards for the workspace view in Hantera: Internetåtkomst (one consent per purpose, the hosts answered per host,
- * and the network calls of this session) and Komponenter (what has been fetched on demand, with sizes, and removal).
+ * and the network calls of this session) and Komponenter (what has been fetched on demand, with sizes, and removal; under Fler
+ * alternativ the IFC engine, web-ifc or IFClite, while both are in the app, F561 a).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/settings/network', ['ui/base', 'platform/consent', 'platform/components'], (base, consent, components) => {
+  D.define('ui/settings/network', ['ui/base', 'platform/consent', 'platform/components', 'platform/storage/idb'], (base, consent, components, idb) => {
     const { h, t, i18n, replace } = base;
     const STATES = ['ask', 'granted', 'denied'];
 
@@ -98,11 +99,28 @@
         ui.button({ label: t('components.remove'), icon: 'trash-2', size: 'sm', variant: 'ghost', onClick: async () => {
           try { await components.remove(m.id); shell.log(t('components.removed', { label: m.label || m.id }), 'ok'); rerender(); } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
         } })));
+      // The IFC engine (F561 a): the engine module is in the draw group, loaded when the choice is made; IFClite is fetched then.
+      let saved = 'web-ifc';
+      try { saved = (await idb.getSetting('ifc.engine', null)) || 'web-ifc'; } catch (_e) { /* the default */ }
+      const engineSel = /** @type {any} */ (h('dm-select', { label: t('ifc.engine.label'), help: t('ifc.engine.help'), 'data-ifc-engine': '' }));
+      engineSel.options = [{ value: 'web-ifc', label: 'web-ifc' }, { value: 'ifclite', label: t('ifc.engine.ifclite') }];
+      engineSel.value = saved;
+      engineSel.addEventListener('change', async () => {
+        const want = engineSel.value;
+        try {
+          const ifc = await D.ensure(['draw'], () => D.require('engines/ifc'));
+          await ifc.setEngine(want);
+          saved = want;
+          shell.log(t('ifc.engine.changed', { engine: want === 'ifclite' ? 'IFClite' : 'web-ifc' }), 'ok');
+          rerender();
+        } catch (err) { engineSel.value = saved; ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
+      });
       return h('div', { class: 'dm-card dm-stack', 'data-settings': 'components' },
         h('h3', null, ui.icon('package', 18), ' ', t('components.title')),
         h('p', { class: 'dm-help', text: t('components.hint') }),
         rows.length ? h('div', { class: 'dm-stack-sm' }, rows) : h('p', { class: 'dm-help', text: t('components.empty') }),
-        rows.length ? h('p', { class: 'dm-help', text: t('components.total', { size: i18n.formatBytes(total) }) }) : null);
+        rows.length ? h('p', { class: 'dm-help', text: t('components.total', { size: i18n.formatBytes(total) }) }) : null,
+        h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), h('div', { class: 'dm-stack-sm' }, engineSel)));
     }
 
     return { networkCard, componentsCard };

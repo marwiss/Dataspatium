@@ -729,6 +729,7 @@
       'src/ui/kinds/as-built-card.js',
       'src/data/designations.js',
       'src/ui/kinds/designations-card.js',
+      'src/ui/kinds/engine-compare-card.js',
       'src/ui/kinds/permit-review-card.js',
       'src/data/georef.js',
       'src/ui/bearbeta/place-map.js',
@@ -874,7 +875,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.7.0-20261217-0021';
+  const BUILD = 'dataspatium-0.7.0-20261217-0047';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */

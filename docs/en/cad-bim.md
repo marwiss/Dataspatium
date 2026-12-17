@@ -128,6 +128,15 @@ Measuring, filters, choosing, sections and quantities work the same with both. W
 SWEREF 99, it is moved near the origin for drawing without losing precision, and the coordinates in the view are still the model's.
 Elements that IfcOpenShell could not make are counted under the choice. The choice holds for the dataset until the app is closed.
 
+**IFC engine: web-ifc or IFClite.** The app is moving its geometry engine from web-ifc to IFClite, which also reads IFC5 (IFCX).
+During the move both are there. Under *Manage → Workspace → Components → More options*, *IFC engine* chooses which one makes the
+triangles in the 3D view, clash detection, duplicates and plans; web-ifc is the default. IFClite is fetched as a component
+(6.9 MB) after your consent when you choose it, and is then in the list of components. If you remove the component, web-ifc draws
+again. The card **Compare the engines** in Kontrollera makes the model's geometry with both and shows time, elements, triangles and
+memory side by side, and the elements where the engines differ: drawn by one only, in another box (more than 2 mm apart) or with
+another area or volume (more than 1 %). The graph in the browser is always read with web-ifc. The choice and the card go when
+web-ifc goes.
+
 The summary of an IFC4X3 model shows the road, bridge, railway or marine facility when the model has no building, and lists its
 elements, for example IfcCourse and IfcKerb.
 

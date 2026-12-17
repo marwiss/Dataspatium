@@ -16,14 +16,15 @@
  * building permits, the schema, the georeference and the place in one report; ui/kinds/permit-card, PLAN 25 step 9 L1), and the card Regler med paragraf (the measurable rules of the building
  * regulations with their sections; ui/kinds/rules-card, PLAN 28 step 7 P5) and Byggt enligt lovet (the as-built model against the
  * granted one; ui/kinds/as-built-card, PLAN 28.8 L5); a model received as an application's package first has Granska lovmodellen
- * (ui/kinds/permit-review-card, L4). Other kinds have no checks yet. The inspector shows the chosen finding.
+ * (ui/kinds/permit-review-card, L4). While web-ifc and IFClite are both in the app the card Jämför motorerna makes the geometry with
+ * each and shows where they differ (ui/kinds/engine-compare-card, F561 a). Other kinds have no checks yet. The inspector shows the chosen finding.
  * A table of findings from Kontrollera med AI also gets, from the tier BIM och GIS, the card Rapport och underhållsplan, whose
  * buttons open the document generator with the table and the template for findings (docgen/findings).
  */
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/modes/kontrollera', ['ui/base', 'data/kinds', 'ui/kinds/insight-cards', 'ui/bearbeta/model-compare', 'ui/kinds/federated-card', 'ui/settings/tier', 'ui/kinds/photo-place', 'ui/kinds/plan-check-card', 'ui/kinds/control-plan', 'ui/kinds/permit-card', 'ui/kinds/rules-card', 'ui/kinds/as-built-card', 'ui/kinds/permit-review-card', 'ui/kinds/designations-card', 'data/country', 'ui/settings/country', 'ui/kinds/norway-check-card'], (base, kinds, cards, compareModule, federatedModule, tierUi, photoModule, planCheckCard, controlPlan, permitCard, rulesCard, asBuiltCard, permitReviewCard, designationsCard, country, countryUi, norwayCard) => {
+  D.define('ui/modes/kontrollera', ['ui/base', 'data/kinds', 'ui/kinds/insight-cards', 'ui/bearbeta/model-compare', 'ui/kinds/federated-card', 'ui/settings/tier', 'ui/kinds/photo-place', 'ui/kinds/plan-check-card', 'ui/kinds/control-plan', 'ui/kinds/permit-card', 'ui/kinds/rules-card', 'ui/kinds/as-built-card', 'ui/kinds/permit-review-card', 'ui/kinds/designations-card', 'data/country', 'ui/settings/country', 'ui/kinds/norway-check-card', 'ui/kinds/engine-compare-card'], (base, kinds, cards, compareModule, federatedModule, tierUi, photoModule, planCheckCard, controlPlan, permitCard, rulesCard, asBuiltCard, permitReviewCard, designationsCard, country, countryUi, norwayCard, engineCompare) => {
     const { h, t, i18n, replace } = base;
     /**
      * The checks of a model against Swedish law and plans (B-131): Nämndens granskning, Pröva mot detaljplanen, Redo för bygglov and
@@ -416,7 +417,7 @@
         federated = federatedModule.create(ctx, ds, { inspect: (x) => { if (slots) replace(slots.right, x || hint()); } });
         const openBtn = ui.button({ label: t('import.open.bearbeta'), icon: 'box', title: t('kontrollera.model.open.hint'), onClick: () => { store.set({ selectedId: ds.id }); shell.activate('bearbeta'); } });
         replace(slots.center, head(ds, openBtn), h('p', { class: 'dm-help', text: t('kontrollera.model.help') }),
-          h('div', { class: 'dm-stack', 'data-kontrollera-model': '' }, cards.validationCard(ctx, ds), controlPlan.card(ctx, ds), compare.el, federated.el, topologyCard(ds), classCard(ds), nativeCard(ds), basicsCard(ds), designationsCard.card(ctx, ds), ...swedishCards(ctx, ds), asBuiltCard.card(ctx, ds),
+          h('div', { class: 'dm-stack', 'data-kontrollera-model': '' }, cards.validationCard(ctx, ds), controlPlan.card(ctx, ds), compare.el, federated.el, topologyCard(ds), classCard(ds), nativeCard(ds), basicsCard(ds), designationsCard.card(ctx, ds), ...swedishCards(ctx, ds), asBuiltCard.card(ctx, ds), engineCompare.card(ctx, ds),
             photoModule.card(ctx, () => openPhoto(ds), () => { photoModule.sendToPhone(ctx, ds).catch((err) => { shell.log(String((err && err.message) || err), 'error'); ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }); })));
         replace(slots.right, hint());
         // A photo placed on the phone that has just arrived (ui/field/receive) opens placed.
