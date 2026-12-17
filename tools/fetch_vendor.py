@@ -59,13 +59,71 @@ def list_npm_files(pkg, ver):
     return [f["name"].lstrip("/") for f in data["files"]]
 
 
+NPM_TARBALL = "https://registry.npmjs.org/{pkg}/-/{base}-{ver}.tgz"
+TARBALL_KEEP = re.compile(r"^(?:.*\.(?:js|mjs|json)|LICEN[CS]E(?:\.\w+)?)$", re.I)
+
+
+def npm_tarball(lib, entry, force):
+    """An npm package from its tarball (entry "tarball": "name@version"), checked against the pinned `integrity` (SHA-512, as
+    npm's lock files record it) and unpacked to vendor-src/<lib>/node_modules/<name>/: the package's JavaScript, JSON and licence,
+    regular files only and never outside that folder. Its licence goes to vendor/<lib>/ as LICENSE (the library's own package,
+    `npm` in vendor.json) or LICENSE-<name>.txt. The tarball is kept, so a later run unpacks it again without the network."""
+    import base64
+    import tarfile
+    spec = entry["tarball"]
+    name, ver = spec.rsplit("@", 1)
+    url = NPM_TARBALL.format(pkg=name, base=name.split("/")[-1], ver=ver)
+    cache = SRC / lib / "tarballs" / (name.replace("/", "__") + "-" + ver + ".tgz")
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    if cache.exists() and not force:
+        data, status = cache.read_bytes(), "cached  "
+    else:
+        data, status = http_get(url), "fetched "
+    algo, _, want = str(entry.get("integrity", "")).partition("-")
+    if algo != "sha512" or base64.b64encode(hashlib.sha512(data).digest()).decode("ascii") != want:
+        raise SystemExit(f"{lib}: {spec} is not the pinned package (integrity {entry.get('integrity')!r})")
+    cache.write_bytes(data)
+    dest = SRC / lib / "node_modules" / name
+    if dest.exists():
+        shutil.rmtree(dest)
+    licence = None
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+        for member in tar.getmembers():
+            rel = member.name.split("/", 1)[1] if "/" in member.name else ""
+            parts = rel.split("/")
+            if not member.isfile() or not rel or rel.startswith("/") or ".." in parts or "\\" in rel:
+                continue
+            if not TARBALL_KEEP.match(parts[-1]):
+                continue
+            target = dest.joinpath(*parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(tar.extractfile(member).read())
+            if len(parts) == 1 and parts[0].upper().startswith("LICEN"):
+                licence = target
+    if licence:
+        out = OUT / lib / ("LICENSE" if name == cfg_npm(lib) else "LICENSE-" + name.replace("/", "__") + ".txt")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(licence, out)
+    else:
+        print(f"  WARNING: no licence file in {spec}", file=sys.stderr)
+    print(f"  {status} {lib}/{spec} ({len(data) / 1e6:.2f} MB)")
+    return {"as": "node_modules/" + name, "url": url, "wrap": entry.get("wrap", "module"), "bundle": None,
+            "integrity": entry["integrity"], "size": len(data), "sha256": sha256_of(data)}
+
+
+def cfg_npm(lib):
+    return json.loads(CONFIG.read_text(encoding="utf-8"))["libraries"][lib].get("npm")
+
+
 def expand_entries(lib, cfg):
     """Yield dicts {url, as, wrap, bundle} for every file a library wants."""
     pkg, ver = cfg.get("npm"), cfg.get("version")
     for entry in cfg.get("files", []):
         wrap = entry.get("wrap", "auto")
         bundle = entry.get("bundle")
-        if "glob" in entry:
+        if "tarball" in entry:
+            yield dict(entry, wrap=entry.get("wrap", "module"))
+        elif "glob" in entry:
             glob = entry["glob"]
             strip = entry.get("strip", "")
             if not glob.endswith("/**"):
@@ -451,8 +509,13 @@ def main():
         else:
             entries = list(expand_entries(lib, cfg))
             with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-                files = list(pool.map(lambda e: download_entry(lib, e, args.force), entries))
+                files = list(pool.map(lambda e: npm_tarball(lib, e, args.force) if "tarball" in e else download_entry(lib, e, args.force), entries))
             fetch_license(lib, cfg)
+            # A package under the same licence text as the library's own adds nothing to THIRD_PARTY_LICENSES.md.
+            main_licence = OUT / lib / "LICENSE"
+            for extra in (OUT / lib).glob("LICENSE-*.txt") if main_licence.exists() and any("tarball" in e for e in entries) else []:
+                if extra.read_bytes() == main_licence.read_bytes():
+                    extra.unlink()
         (SRC / lib).mkdir(parents=True, exist_ok=True)
         (SRC / lib / "files.json").write_text(json.dumps(files, indent=1), encoding="utf-8", newline="\n")
     print("done")

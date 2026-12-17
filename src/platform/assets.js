@@ -225,6 +225,12 @@
 
   function info(name) { return manifestData.assets[name]; }
   function libraries() { return manifestData.libraries; }
+  /**
+   * A component on demand that tools/wrap_assets.py made and lists in the manifest (not an asset: it is not in the release ZIP and is
+   * fetched after consent by platform/components, F562 b): its file, size and SHA-256, or null.
+   * @param {string} name @returns {{file: string, size: number, sha256: string, library: string}|null}
+   */
+  function component(name) { return (/** @type {any} */ (manifestData).components || {})[name] || null; }
 
   /**
    * Import an ES module shipped as text, via a blob: URL (works under file:// in Chromium and Firefox).
@@ -283,6 +289,6 @@
   /** Load a directly shipped (non-wrapped) vendor script such as vendor/d3/d3.min.js. */
   function loadVendorScript(relativePath) { return loadScript(base() + relativePath); }
 
-  D.assets = { manifest, addEntries, register, decode, load, loadText, fetchScript, onProgress: (fn) => { progressListeners.add(fn); return () => progressListeners.delete(fn); }, loading: () => Array.from(inFlight.values()), loadAll, peek, take, provide, names, info, libraries, importModule, importGraph, loadScript, loadVendorScript, decodeBase64, gunzip };
+  D.assets = { manifest, addEntries, register, decode, load, loadText, fetchScript, onProgress: (fn) => { progressListeners.add(fn); return () => progressListeners.delete(fn); }, loading: () => Array.from(inFlight.values()), loadAll, peek, take, provide, names, info, libraries, component, importModule, importGraph, loadScript, loadVendorScript, decodeBase64, gunzip };
   D.define('platform/assets', [], () => D.assets);
 })();

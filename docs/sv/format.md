@@ -10,7 +10,7 @@ En shapefil i en mapp läses tillsammans med filerna bredvid den med samma namn:
 
 Under ytan står formaten som appen läser, grupperade efter vad de används till:
 
-- **Byggnadsmodeller och ritningar**: IFC, IFCZIP, DXF, OBJ, STL, glTF och LAS-punktmoln (slaget modell) BCF-ärenden (en tabell med ärenden) och IDS-filer med informationskrav (slaget IDS).
+- **Byggnadsmodeller och ritningar**: IFC, IFCZIP, IFCX (IFC5, görs om till IFC 4.3 vid inläsningen), DXF, OBJ, STL, glTF och LAS-punktmoln (slaget modell) BCF-ärenden (en tabell med ärenden) och IDS-filer med informationskrav (slaget IDS).
 - **Planer**: detaljplaner och översiktsplaner i GeoJSON och GeoPackage, arkivpaket med plan och en översiktsplan i flera filer
   (slaget plan).
 - **Geodata och kartor**: GeoJSON, GeoJSON Lines, TopoJSON, KML, KMZ, GPX, GML, CityGML, CityJSON, LandXML, FlatGeobuf, GeoParquet, OpenStreetMap (XML, PBF och bzip2), MapInfo MIF/MID och TAB, shapefile och GeoPackage (tabeller med

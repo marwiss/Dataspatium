@@ -1531,6 +1531,50 @@
         }
       ]
     },
+    "ifc-lite-ifcx": {
+      "version": "4.8.1",
+      "npm": "@ifc-lite/ifcx",
+      "license": "MPL-2.0 (IFClite's packages), MIT (@noble/hashes)",
+      "homepage": "https://github.com/LTplus-AG/ifc-lite",
+      "notes": "IFClite's reader of IFC5 files (IFCX), with the parts of IFClite's data, encoding and point cloud packages and of @noble/hashes it imports. The packages ship only as ES modules, so tools/wrap_assets.py makes them one classic script for a classic Blob worker (F557 a); the file keeps the MPL notice and says what changed, and nothing else is changed. The script is not in the release ZIP (F562 b): it is a component on demand, fetched after consent from the app's own address on GitHub Pages and checked against the SHA-256 that vendor/manifest.js records for it. The packages come from npm, checked against the integrity pinned here. Source: the homepage and https://github.com/paulmillr/noble-hashes.",
+      "files": [
+        {
+          "tarball": "@ifc-lite/ifcx@4.8.1",
+          "integrity": "sha512-XqVhlk3Qz7GYxJmygQmclBrJYPvAwN7z08fNAi+5+r5X5Jb6QvsbDfAAUe6qRAGh+ZWoOAPN/3VLbyjUWoLKWA==",
+          "wrap": "module"
+        },
+        {
+          "tarball": "@ifc-lite/data@7.2.1",
+          "integrity": "sha512-CDsAap96Z3B03haRx/K94InRVA8poMdDFf07EU1xDGnDUDfHCfqG/ER/r/CkXVr/vA9VP0XfbLto21albrCiww==",
+          "wrap": "module"
+        },
+        {
+          "tarball": "@ifc-lite/encoding@2.5.1",
+          "integrity": "sha512-JTJlf5hnYK4xIQmtWMHdA6Iywu8LrmzNqM4dFAfKxn0T6PDxuRDlARQPljEMwA+/eclsi6mpdsdXMLgM41M5Xw==",
+          "wrap": "module"
+        },
+        {
+          "tarball": "@ifc-lite/pointcloud@0.16.0",
+          "integrity": "sha512-fkOQ2YJWqbb71XHe2/hYeNNfQx6rzwlHn6323j9nCTpjqHcWPNCK5ZzVWRlKvS4cBFM0Lb/DPUoeUcoZXaoSVQ==",
+          "wrap": "module"
+        },
+        {
+          "tarball": "@noble/hashes@2.5.0",
+          "integrity": "sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==",
+          "wrap": "module"
+        }
+      ],
+      "classic": [
+        {
+          "entry": "@ifc-lite/ifcx",
+          "packages": "node_modules",
+          "as": "ifcx.js",
+          "global": "IfcLiteIfcx",
+          "component": true,
+          "from": "@ifc-lite/ifcx 4.8.1, @ifc-lite/data 7.2.1, @ifc-lite/encoding 2.5.1, @ifc-lite/pointcloud 0.16.0 and @noble/hashes 2.5.0"
+        }
+      ]
+    },
     "three": {
       "type": "esm-graph",
       "version": "0.187.0",

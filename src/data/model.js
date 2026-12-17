@@ -34,7 +34,8 @@
     /**
      * An IFC file as a model dataset; `attachments` are files that came with it (an application's drawings and report), kept beside the
      * original as kind `bilaga`.
-     * @param {{name: string, fileName: string, bytes: Uint8Array, source?: any, description?: string, onProgress?: (share: number) => void, attachments?: Array<{name: string, type?: string, bytes: Uint8Array}>}} input
+     * `converted` says where a file made by the app came from (an IFCX file, engines/ifcx) and stays in the facts.
+     * @param {{name: string, fileName: string, bytes: Uint8Array, source?: any, description?: string, onProgress?: (share: number) => void, attachments?: Array<{name: string, type?: string, bytes: Uint8Array}>, converted?: any}} input
      */
     async function createIfcDataset(input) {
       const handle = await datasets.createEmpty({ name: input.name, columns: IFC_COLUMNS, kind: 'model', source: input.source || null, description: input.description || '' });
@@ -58,6 +59,7 @@
         await files.put(handle, [{ name: input.fileName, kind: 'original', type: 'application/x-step', bytes: input.bytes }]
           .concat((input.attachments || []).map((a) => ({ name: a.name, kind: 'bilaga', type: a.type || 'application/octet-stream', bytes: a.bytes }))));
         summary.file = input.fileName;
+        if (input.converted) summary.converted = input.converted;
         await saveFacts(handle, summary);
         return await datasets.finishImport(handle, {});
       } catch (err) { datasets.abortImport(handle); throw err; }
@@ -95,8 +97,8 @@
      */
     async function replaceOriginal(ctx, bytes, fileName) {
       const e = ctx.engine;
-      let before = 0;
-      try { const r = await e.exec("select value from _meta where key = 'model'"); before = Number(JSON.parse(r[0].values[0][0]).maxId) || 0; } catch (_err) { /* no facts yet */ }
+      let before = 0; let converted = null;
+      try { const r = await e.exec("select value from _meta where key = 'model'"); const was = JSON.parse(r[0].values[0][0]); before = Number(was.maxId) || 0; converted = was.converted || null; } catch (_err) { /* no facts yet */ }
       for (const table of ['data', '_properties', '_quantities', '_entities']) await e.run(`delete from ${table}`);
       const names = IFC_COLUMNS.map((c) => c.name);
       const summary = await step.tables(bytes, {
@@ -113,6 +115,7 @@
       await e.insertRows(files.TABLE, ['name', 'kind', 'type', 'size', 'bytes'], [[fileName, 'original', 'application/x-step', bytes.byteLength, bytes]], 1);
       summary.file = fileName;
       summary.maxId = Math.max(Number(summary.maxId) || 0, before);
+      if (converted) summary.converted = converted;
       await e.run('insert or replace into _meta (key, value) values (?, ?)', ['model', JSON.stringify(summary)]);
       if (ctx.datasetId) {
         files.clearUrls(ctx.datasetId);

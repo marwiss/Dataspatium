@@ -26,6 +26,7 @@
     const FORMATS = [
       { id: 'ifc', name: 'IFC', ext: ['ifc'], group: 'models', kind: 'model', importer: 'model', text: true },
       { id: 'ifczip', name: 'IFCZIP', ext: ['ifczip'], group: 'models', kind: 'model', importer: 'model' },
+      { id: 'ifcx', name: 'IFCX (IFC5)', ext: ['ifcx'], group: 'models', kind: 'model', importer: 'model' },
       { id: 'dxf', name: 'DXF', ext: ['dxf'], group: 'models', kind: 'model', importer: 'model', text: true },
       { id: 'obj', name: 'OBJ', ext: ['obj'], group: 'models', kind: 'model', importer: 'mesh', text: true },
       { id: 'stl', name: 'STL', ext: ['stl'], group: 'models', kind: 'model', importer: 'mesh', text: true },

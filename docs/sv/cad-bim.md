@@ -6,9 +6,23 @@ filen lämnar aldrig datorn. Originalfilen sparas i datamängden och följer med
 
 ## Öppna en modell
 
-Släpp en `.ifc`-, `.ifczip`- eller `.dxf`-fil i Inhämta. Filens uppgifter visas (schema, projekt, program, våningar och
+Släpp en `.ifc`-, `.ifczip`-, `.ifcx`- eller `.dxf`-fil i Inhämta. Filens uppgifter visas (schema, projekt, program, våningar och
 antal per typ), och *Importera* skapar datamängden. Stödet gäller IFC2X3, IFC4 och IFC4X3 i STEP-format. En modell på
 cirka 50 MB tar ungefär en kvart minut att importera och öppnas sedan på några sekunder.
+
+### IFC5 (IFCX)
+
+En `.ifcx`-fil (IFC5, som ännu är ett utkast hos buildingSMART) läses med IFClites IFCX-läsare och görs om till en IFC 4.3-fil, så
+att tabellerna, 3D-vyn, kontrollerna och Python-verktygen fungerar som för andra modeller. IFCX-filen följer med som bilaga i
+datamängden, och uppgifterna visar att modellen kommer från IFCX. Läsaren (8 MB) hämtas första gången som komponent från appens egen
+adress på GitHub Pages efter ditt samtycke, kontrolleras mot sin SHA-256 och syns sedan i listan över komponenter; den ingår inte i
+ZIP:en. Filen skickas aldrig någonstans: läsningen sker i webbläsaren, och scheman som filen pekar på hämtas inte.
+
+Det som följer med görs på IFC:s egna platser: projektet, platser, byggnader, våningar och rum, elementen med sin klass och sina
+trianglar och färger, egenskaperna (IFCX:s egenskaper under `bsi::ifc::prop` blir klassens `Pset_…Common`), mängderna, materialen,
+klassifikationer med kod och adress, och georefereringen. En klass som läsaren inte känner blir `IfcBuildingElementProxy` med klassen
+som objekttyp. Typer, öppningar och punktmoln räknas men skrivs inte. Samma IFCX-fil ger samma GlobalId varje gång. Författaren i
+IFCX-filens huvud skrivs aldrig in.
 
 ## Stora modeller från servern
 

@@ -3698,6 +3698,14 @@ Dataspatium.assets.manifest({
    "assets": 1,
    "notes": "IFClite's geometry engine, beside web-ifc until it replaces it (F558, F561 a). The JavaScript of the core build (pkg-core/ifc-lite.js and its snippet) ships only as ES modules, so tools/wrap_assets.py makes it one classic script for the classic Blob worker (F557 a); the file keeps the MPL notice and says what changed, and nothing else is changed. Its WebAssembly (pkg-core/ifc-lite_bg.wasm, 6.9 MB) is not in the folder: it is a component fetched unchanged from jsDelivr after consent, pinned by SHA-256 in engines/ifc. The Rust crates compiled into it are listed in THIRD_PARTY_NOTICES.txt in the same npm package. Source: the homepage."
   },
+  "ifc-lite-ifcx": {
+   "version": "4.8.1",
+   "license": "MPL-2.0 (IFClite's packages), MIT (@noble/hashes)",
+   "homepage": "https://github.com/LTplus-AG/ifc-lite",
+   "direct": [],
+   "assets": 0,
+   "notes": "IFClite's reader of IFC5 files (IFCX), with the parts of IFClite's data, encoding and point cloud packages and of @noble/hashes it imports. The packages ship only as ES modules, so tools/wrap_assets.py makes them one classic script for a classic Blob worker (F557 a); the file keeps the MPL notice and says what changed, and nothing else is changed. The script is not in the release ZIP (F562 b): it is a component on demand, fetched after consent from the app's own address on GitHub Pages and checked against the SHA-256 that vendor/manifest.js records for it. The packages come from npm, checked against the integrity pinned here. Source: the homepage and https://github.com/paulmillr/noble-hashes."
+  },
   "three": {
    "version": "0.187.0",
    "license": "MIT",
@@ -3739,6 +3747,14 @@ Dataspatium.assets.manifest({
    ],
    "assets": 1,
    "notes": "IfcOpenShell's checker for IDS (buildingSMART Information Delivery Specification), loaded into Pyodide when the IDS tool in Analysera is used. The wheel from PyPI (25 MB) carries IfcOpenShell's own IDS web app with a bundled Pyodide and wheels under ifctester/webapp; tools/fetch_vendor.py removes that directory and rewrites RECORD (strip), leaving the checker itself (31 kB). This is a modification of an LGPL-3.0 work, made by Dataspatium on 2026-11-06: the licence texts follow (LICENSE = COPYING.LESSER, LICENSE-GPL-3.0.txt = COPYING), the change is stated here and in docs/licenser.md, and the source is the Python files in the wheel and https://github.com/IfcOpenShell/IfcOpenShell/tree/v0.9.0/src/ifctester. The original wheel's SHA-256 is recorded as sourceSha256 in vendor-src/ifctester/files.json."
+  }
+ },
+ "components": {
+  "ifc-lite-ifcx/ifcx.js": {
+   "file": "vendor/ifc-lite-ifcx/ifcx-1200721a6246f342.js",
+   "size": 8152431,
+   "sha256": "1200721a6246f342eb52c32b8887477d413cd982b0c9a3984bd443e31d91bbb5",
+   "library": "ifc-lite-ifcx"
   }
  }
 });

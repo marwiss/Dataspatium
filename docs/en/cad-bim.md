@@ -7,9 +7,23 @@ bundles and backups.
 
 ## Opening a model
 
-Drop an `.ifc`, `.ifczip` or `.dxf` file in Import. The facts of the file are shown (schema, project, program, storeys and
+Drop an `.ifc`, `.ifczip`, `.ifcx` or `.dxf` file in Import. The facts of the file are shown (schema, project, program, storeys and
 counts per type), and *Import* creates the dataset. IFC2X3, IFC4 and IFC4X3 in STEP format are supported. A model of about
 50 MB takes around a quarter of a minute to import and then opens in a few seconds.
+
+### IFC5 (IFCX)
+
+An `.ifcx` file (IFC5, still a draft at buildingSMART) is read with IFClite's IFCX reader and made an IFC 4.3 file, so that the
+tables, the 3D view, the checks and the Python tools work as for other models. The IFCX file goes with the dataset as an attachment,
+and the facts show that the model comes from IFCX. The reader (8 MB) is fetched the first time as a component from the app's own
+address on GitHub Pages after your consent, checked against its SHA-256 and is then in the list of components; it is not in the ZIP.
+The file is never sent anywhere: it is read in the browser, and schemas the file points to are not fetched.
+
+What comes along is written on IFC's own places: the project, sites, buildings, storeys and spaces, the elements with their class,
+triangles and colours, the properties (IFCX's properties under `bsi::ifc::prop` become the class's `Pset_…Common`), the quantities,
+the materials, classifications with code and address, and the georeferencing. A class the reader does not know becomes
+`IfcBuildingElementProxy` with the class as object type. Types, openings and point clouds are counted but not written. The same
+IFCX file gives the same GlobalIds every time. The author in the IFCX file's header is never written in.
 
 ## Large models from the server
 

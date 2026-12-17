@@ -245,6 +245,7 @@
         ds.kind === 'model' && isDxf(ds) ? { label: t('model.field.entities'), value: i18n.formatNumber(ds.rowCount || 0) } : null,
         ds.kind === 'model' && isDxf(ds) ? { label: t('model.layers'), value: i18n.formatNumber((ds.model.layers || []).length) } : null,
         ds.kind === 'model' && ds.model && !isDxf(ds) ? { label: t('model.field.format'), value: ds.model.schema || 'IFC' } : null,
+        ds.kind === 'model' && ds.model && ds.model.converted && ds.model.converted.from === 'ifcx' ? { label: t('model.field.converted'), value: t('ifcx.converted', { file: ds.model.converted.file || '', version: ds.model.converted.version || 'IFCX' }) } : null,
         ds.kind === 'model' && ds.model && ds.model.geometry === 'server' ? { label: t('model.field.geometry'), value: t('model.source.server.' + (ds.model.lod === 'box' ? 'box' : 'full')) } : null,
         ds.kind === 'model' && ds.model && !isDxf(ds) && ds.model.project ? { label: t('model.field.project'), value: ds.model.project } : null,
         ds.kind === 'model' && ds.model && Array.isArray(ds.model.parties) && ds.model.parties[0] && ds.model.parties[0].organization ? { label: t('model.field.party'), value: ds.model.parties[0].organization } : null,

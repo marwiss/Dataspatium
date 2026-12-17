@@ -11,7 +11,7 @@ as files the app does not read.
 
 Under the area are the formats the app reads, grouped by what they are used for:
 
-- **Building models and drawings**: IFC, IFCZIP, DXF, OBJ, STL, glTF and LAS point clouds (the kind model) BCF issues (a table of issues) and IDS files with information requirements (the kind IDS).
+- **Building models and drawings**: IFC, IFCZIP, IFCX (IFC5, made an IFC 4.3 file when it is read), DXF, OBJ, STL, glTF and LAS point clouds (the kind model) BCF issues (a table of issues) and IDS files with information requirements (the kind IDS).
 - **Plans**: detailed and comprehensive plans in GeoJSON and GeoPackage, archive packages with a plan and a comprehensive plan in
   several files (the kind plan).
 - **Geodata and maps**: GeoJSON, GeoJSON Lines, TopoJSON, KML, KMZ, GPX, GML, CityGML, CityJSON, LandXML, FlatGeobuf, GeoParquet, OpenStreetMap (XML, PBF and bzip2), MapInfo MIF/MID and TAB, shapefile and GeoPackage (tables with

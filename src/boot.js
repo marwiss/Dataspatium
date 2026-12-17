@@ -335,6 +335,7 @@
       'src/data/ifc-edit.js',
       'src/data/type-library.js',
       'src/data/type-shapes.js',
+      'src/engines/ifc/ifcx.js',
     ] },
     // A digital plan (PLAN 4 step 6, F138 a): the plan with its catalogue, its Nordic kinds and its links, its map, and its delivery
     // (data/plan-delivery) with the two importers it reads through, for Inhämta, the importers and Bearbeta.
@@ -875,7 +876,7 @@
   /** Over http(s) a failed start is tried once more by reloading the page, as one file in hundreds may fail on the way. */
   const RETRY = 'dataspatium.boot.retry';
   /** The version of the app's files, the same as sw-coi.js CACHE and build.js (tools/bump_cache.py writes all three). */
-  const BUILD = 'dataspatium-0.7.0-20261217-0228';
+  const BUILD = 'dataspatium-0.7.0-20261217-0924';
   /** path → the promise that the script has run; one that failed is forgotten, so that the next load tries it again. */
   const runs = new Map();
   /** Scripts waiting for a place among those in flight. @type {{path: string, resolve: Function, reject: Function}[]} */
