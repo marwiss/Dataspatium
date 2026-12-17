@@ -7,6 +7,10 @@
  * element a vertex belongs to, a table of each element's index ranges (for highlighting and hiding without one draw
  * call per element), and per element the surface area, volume and bounding box measured on the triangles. The tables
  * of an IFC file come from the app's own STEP reader (data/ifc-step); web-ifc is only asked for geometry.
+ *
+ * The geometry passes through a driver with one small interface (`start`, `open`, `each`, `coordination`, `close`), so that
+ * another engine can stand beside web-ifc and later replace it (F558, F561). The IFC graph (`graph`) still reads web-ifc's own
+ * schema tables and is not part of the interface.
  */
 (function () {
   'use strict';
@@ -20,18 +24,59 @@
     var starting = null;
     /** web-ifc's type code of IfcSpace (its constant in the build, this value when the build lacks it). */
     var SPACE = 3856911033;
-    function start() {
-      if (starting) return starting;
-      // The IIFE build starts with "use strict", so its `var WebIFC` stays inside an eval: take it as the eval's value.
-      starting = fetch('dataspatium-asset://web-ifc/web-ifc-api-iife.js').then(function (r) { return r.text(); }).then(function (text) {
-        var lib = (0, eval)(text + '\n;WebIFC;');
-        LIB = lib;
-        api = new lib.IfcAPI();
-        if (typeof lib.IFCSPACE === 'number') SPACE = lib.IFCSPACE;
-        api.SetWasmPath('dataspatium-asset://web-ifc/', true);
-        return api.Init(undefined, true);
-      });
-      return starting;
+    /**
+     * The web-ifc driver. `each(model, types, onElement, wanted)` calls `onElement(id, placed)` once per element with geometry (with
+     * `types` a list of IFC type names, only those; with `wanted` a Set of ids, only those, without making the others), where each placed geometry is {v, ix, m, color}: `v` position and normal per vertex
+     * (stride 6), `ix` its triangles, `m` a column-major 4×4 that places it in the view's frame (metres, Y up) and `color` {x, y,
+     * z, w}. `open(bytes, toOrigin)` moves a model far from the origin near it when `toOrigin` is set, and `coordination(model)`
+     * gives that move back as a column-major 4×4.
+     */
+    var webIfc = {
+      name: 'web-ifc',
+      start: function () {
+        if (starting) return starting;
+        // The IIFE build starts with "use strict", so its `var WebIFC` stays inside an eval: take it as the eval's value.
+        starting = fetch('dataspatium-asset://web-ifc/web-ifc-api-iife.js').then(function (r) { return r.text(); }).then(function (text) {
+          var lib = (0, eval)(text + '\n;WebIFC;');
+          LIB = lib;
+          api = new lib.IfcAPI();
+          if (typeof lib.IFCSPACE === 'number') SPACE = lib.IFCSPACE;
+          api.SetWasmPath('dataspatium-asset://web-ifc/', true);
+          return api.Init(undefined, true);
+        });
+        return starting;
+      },
+      open: function (bytes, toOrigin) {
+        var model = api.OpenModel(bytes, { COORDINATE_TO_ORIGIN: !!toOrigin });
+        if (model < 0) throw new Error('web-ifc could not open the file');
+        return model;
+      },
+      each: function (model, types, onElement, wanted) {
+        var visit = function (mesh) {
+          if (wanted && !wanted.has(mesh.expressID)) return;
+          var placed = [];
+          var count = mesh.geometries.size();
+          for (var g = 0; g < count; g++) {
+            var one = mesh.geometries.get(g);
+            var geom = api.GetGeometry(model, one.geometryExpressID);
+            // GetVertexArray and GetIndexArray return copies, so the geometry can be freed at once.
+            placed.push({ v: api.GetVertexArray(geom.GetVertexData(), geom.GetVertexDataSize()), ix: api.GetIndexArray(geom.GetIndexData(), geom.GetIndexDataSize()), m: one.flatTransformation, color: one.color });
+            geom.delete();
+          }
+          onElement(mesh.expressID, placed);
+        };
+        if (types) api.StreamAllMeshesWithTypes(model, types.map(function (t) { return t === 'IFCSPACE' ? SPACE : LIB[t]; }), visit);
+        else api.StreamAllMeshes(model, visit);
+      },
+      coordination: function (model) { return Array.from(api.GetCoordinationMatrix(model)); },
+      close: function (model) { api.CloseModel(model); }
+    };
+    /** The drivers by name; the message's `engine` picks one, web-ifc when it names none. */
+    var DRIVERS = { 'web-ifc': webIfc };
+    function driverOf(msg) {
+      var d = DRIVERS[(msg && msg.engine) || 'web-ifc'];
+      if (!d) throw new Error('Unknown IFC engine: ' + msg.engine);
+      return d;
     }
     // The take-off measures of an element (PLAN AI), in the mesh's frame (metres, Y up): the plan area is the horizontal projection
     // of the closed surface, half of the projected area of all its triangles; the side area is one side of the main vertical faces,
@@ -150,28 +195,19 @@
       transfer.push(rangeArray.buffer);
       return { result: { batches: out, ranges: rangeArray, stats: statRows, elements: seen, coordination: coordination }, transfer: transfer };
     }
-    /** @param {Uint8Array} bytes @param {(done: number) => void} report */
-    function meshes(bytes, report) {
-      var model = api.OpenModel(bytes, { COORDINATE_TO_ORIGIN: true });
-      if (model < 0) throw new Error('web-ifc could not open the file');
+    /** @param {any} driver @param {Uint8Array} bytes @param {(done: number) => void} report */
+    function meshes(driver, bytes, report) {
+      var model = driver.open(bytes, true);
       var acc = newAcc(); var seen = 0;
-      api.StreamAllMeshes(model, function (mesh) {
-        var count = mesh.geometries.size();
-        for (var g = 0; g < count; g++) {
-          var placed = mesh.geometries.get(g);
-          var geom = api.GetGeometry(model, placed.geometryExpressID);
-          var v = api.GetVertexArray(geom.GetVertexData(), geom.GetVertexDataSize());
-          var ix = api.GetIndexArray(geom.GetIndexData(), geom.GetIndexDataSize());
-          addPlaced(acc, mesh.expressID, v, ix, placed.flatTransformation, placed.color);
-          geom.delete();
-        }
+      driver.each(model, null, function (id, placed) {
+        for (var g = 0; g < placed.length; g++) addPlaced(acc, id, placed[g].v, placed[g].ix, placed[g].m, placed[g].color);
         seen++;
         if (seen % 200 === 0) report(seen);
       });
-      // What web-ifc did to move the model near the origin, so that points in the view can be given back in the model's own
+      // What the engine did to move the model near the origin, so that points in the view can be given back in the model's own
       // coordinates (a BCF camera, for example).
-      var coordination = Array.from(api.GetCoordinationMatrix(model));
-      api.CloseModel(model);
+      var coordination = driver.coordination(model);
+      driver.close(model);
       return finish(acc, seen, coordination);
     }
     /**
@@ -232,21 +268,13 @@
      * that two models from one project line up and the points mean the same to other BCF clients. web-ifc gives Y up, so
      * (x, y, z) becomes (x, -z, y). One part per placed geometry.
      */
-    function elementsOf(bytes, wanted, report) {
-      var model = api.OpenModel(bytes, { COORDINATE_TO_ORIGIN: false });
-      if (model < 0) throw new Error('web-ifc could not open the file');
+    function elementsOf(driver, bytes, wanted, report) {
+      var model = driver.open(bytes, false);
       var byId = new Map(); var seen = 0;
-      api.StreamAllMeshes(model, function (mesh) {
-        var id = mesh.expressID;
-        if (wanted && !wanted.has(id)) return;
+      driver.each(model, null, function (id, placed) {
         var parts = byId.get(id) || [];
-        var count = mesh.geometries.size();
-        for (var g = 0; g < count; g++) {
-          var placed = mesh.geometries.get(g);
-          var geom = api.GetGeometry(model, placed.geometryExpressID);
-          var v = api.GetVertexArray(geom.GetVertexData(), geom.GetVertexDataSize());
-          var ix = api.GetIndexArray(geom.GetIndexData(), geom.GetIndexDataSize());
-          var m = placed.flatTransformation;
+        for (var g = 0; g < placed.length; g++) {
+          var v = placed[g].v; var ix = placed[g].ix; var m = placed[g].m;
           var n = v.length / 6;
           var pos = new Float64Array(n * 3);
           for (var i = 0; i < n; i++) {
@@ -256,13 +284,12 @@
             pos[i * 3 + 2] = m[1] * x + m[5] * y + m[9] * z + m[13];
           }
           if (n && ix.length) parts.push({ pos: pos, idx: new Uint32Array(ix) });
-          geom.delete();
         }
         if (parts.length) byId.set(id, parts);
         seen++;
         if (seen % 200 === 0) report({ phase: 'geometry', done: seen });
-      });
-      api.CloseModel(model);
+      }, wanted);
+      driver.close(model);
       return byId;
     }
     // ---- the IFC graph in the browser (IB-07) --------------------------------------------------------------------------------
@@ -401,19 +428,13 @@
      * edge-on, as x, y pairs in IFC's own axes and metres, not moved to the origin (as for clash detection), and its lowest and
      * highest z. For the light drawing of a storey's plan and the room a point lies in (data/photo-camera).
      */
-    function spacesOf(bytes) {
-      var model = api.OpenModel(bytes, { COORDINATE_TO_ORIGIN: false });
-      if (model < 0) throw new Error('web-ifc could not open the file');
+    function spacesOf(driver, bytes) {
+      var model = driver.open(bytes, false);
       var out = [];
-      api.StreamAllMeshesWithTypes(model, [SPACE], function (mesh) {
+      driver.each(model, ['IFCSPACE'], function (id, placed) {
         var tris = []; var low = Infinity; var high = -Infinity;
-        var count = mesh.geometries.size();
-        for (var g = 0; g < count; g++) {
-          var placed = mesh.geometries.get(g);
-          var geom = api.GetGeometry(model, placed.geometryExpressID);
-          var v = api.GetVertexArray(geom.GetVertexData(), geom.GetVertexDataSize());
-          var ix = api.GetIndexArray(geom.GetIndexData(), geom.GetIndexDataSize());
-          var m = placed.flatTransformation;
+        for (var g = 0; g < placed.length; g++) {
+          var v = placed[g].v; var ix = placed[g].ix; var m = placed[g].m;
           var n = v.length / 6; var xy = new Float64Array(n * 2);
           for (var i = 0; i < n; i++) {
             var x = v[i * 6]; var y = v[i * 6 + 1]; var z = v[i * 6 + 2];
@@ -427,22 +448,21 @@
             var area = (xy[b] - xy[a]) * (xy[c + 1] - xy[a + 1]) - (xy[c] - xy[a]) * (xy[b + 1] - xy[a + 1]);
             if (area > 1e-6) tris.push(xy[a], xy[a + 1], xy[b], xy[b + 1], xy[c], xy[c + 1]);
           }
-          geom.delete();
         }
-        if (tris.length) out.push({ id: mesh.expressID, z: [low, high], tris: tris });
+        if (tris.length) out.push({ id: id, z: [low, high], tris: tris });
       });
-      api.CloseModel(model);
+      driver.close(model);
       return out;
     }
     /**
      * The core's elements of each file, all moved by one origin (the first vertex read) so that the files line up and the
      * arithmetic keeps its precision. `wantedOf(file)` gives the ids to read from a file, or null for every element.
      */
-    function build(core, files, wantedOf, report) {
+    function build(driver, core, files, wantedOf, report) {
       var models = []; var origin = null; var drawn = [];
       for (var f = 0; f < files.length; f++) {
         var list = [];
-        var byId = elementsOf(new Uint8Array(files[f].bytes), wantedOf(files[f]), report);
+        var byId = elementsOf(driver, new Uint8Array(files[f].bytes), wantedOf(files[f]), report);
         byId.forEach(function (parts, id) {
           if (!origin) origin = [parts[0].pos[0], parts[0].pos[1], parts[0].pos[2]];
           var built = [];
@@ -461,11 +481,11 @@
       return { models: models, origin: origin || [0, 0, 0], drawn: drawn };
     }
     /** Set A against set B over one or two files, with the core from analysis/clash-core (its source comes first). */
-    function clashes(msg, report) {
+    function clashes(driver, msg, report) {
       var core = dataspatiumClashCore();
       var setA = []; var setB = [];
       var sets = msg.files.map(function (file) { return { a: file.a === null ? null : new Set(file.a || []), b: file.b === null ? null : new Set(file.b || []) }; });
-      var loaded = build(core, msg.files, function (file) {
+      var loaded = build(driver, core, msg.files, function (file) {
         var s = sets[msg.files.indexOf(file)];
         return s.a === null || s.b === null ? null : new Set(Array.from(s.a).concat(Array.from(s.b)));
       }, report);
@@ -489,9 +509,9 @@
      * Duplicates across federated models: each file's chosen elements with their group and GlobalId, every pair of files against
      * each other with the core; points back in the models' coordinates.
      */
-    function duplicateJob(msg, report) {
+    function duplicateJob(driver, msg, report) {
       var core = dataspatiumClashCore();
-      var loaded = build(core, msg.files, function (file) { return new Set(file.ids || []); }, report);
+      var loaded = build(driver, core, msg.files, function (file) { return new Set(file.ids || []); }, report);
       for (var f = 0; f < loaded.models.length; f++) {
         var file = msg.files[f]; var at = new Map();
         for (var i = 0; i < (file.ids || []).length; i++) at.set(file.ids[i], i);
@@ -510,20 +530,24 @@
     self.onmessage = function (ev) {
       var msg = ev.data || {};
       var report = function (p) { self.postMessage({ id: msg.id, progress: p }); };
+      var fail = function (err) { self.postMessage({ id: msg.id, ok: false, error: String((err && err.message) || err) }); };
+      var driver;
+      if (msg.type !== 'pack') {
+        try { driver = msg.type === 'graph' ? webIfc : driverOf(msg); } catch (err) { fail(err); return; }
+      }
       if (msg.type === 'clash' || msg.type === 'duplicates') {
-        start().then(function () {
-          self.postMessage({ id: msg.id, ok: true, result: msg.type === 'clash' ? clashes(msg, report) : duplicateJob(msg, report) });
-        }).catch(function (err) { self.postMessage({ id: msg.id, ok: false, error: String((err && err.message) || err) }); });
+        driver.start().then(function () {
+          self.postMessage({ id: msg.id, ok: true, result: msg.type === 'clash' ? clashes(driver, msg, report) : duplicateJob(driver, msg, report) });
+        }).catch(fail);
         return;
       }
       if (msg.type === 'graph') {
-        start().then(function () { self.postMessage({ id: msg.id, ok: true, result: graphOf(new Uint8Array(msg.bytes), msg.options || {}, report) }); })
-          .catch(function (err) { self.postMessage({ id: msg.id, ok: false, error: String((err && err.message) || err) }); });
+        // The graph reads web-ifc's own schema tables, whatever engine draws the geometry.
+        webIfc.start().then(function () { self.postMessage({ id: msg.id, ok: true, result: graphOf(new Uint8Array(msg.bytes), msg.options || {}, report) }); }).catch(fail);
         return;
       }
       if (msg.type === 'spaces') {
-        start().then(function () { self.postMessage({ id: msg.id, ok: true, result: spacesOf(new Uint8Array(msg.bytes)) }); })
-          .catch(function (err) { self.postMessage({ id: msg.id, ok: false, error: String((err && err.message) || err) }); });
+        driver.start().then(function () { self.postMessage({ id: msg.id, ok: true, result: spacesOf(driver, new Uint8Array(msg.bytes)) }); }).catch(fail);
         return;
       }
       if (msg.type === 'pack') {
@@ -534,10 +558,10 @@
         return;
       }
       if (msg.type !== 'meshes') return;
-      start().then(function () {
-        var done = meshes(new Uint8Array(msg.bytes), function (n) { self.postMessage({ id: msg.id, progress: n }); });
+      driver.start().then(function () {
+        var done = meshes(driver, new Uint8Array(msg.bytes), function (n) { self.postMessage({ id: msg.id, progress: n }); });
         self.postMessage({ id: msg.id, ok: true, result: done.result }, done.transfer);
-      }).catch(function (err) { self.postMessage({ id: msg.id, ok: false, error: String((err && err.message) || err) }); });
+      }).catch(fail);
     };
     self.postMessage({ ready: true });
   }
