@@ -354,6 +354,14 @@
         geometry.setIndex(new THREE.BufferAttribute(index, 1));
         return parts[no].points ? new THREE.Points(geometry, pointMaterial) : new THREE.Mesh(geometry, material);
       };
+      /**
+       * Lets go of a part made by drawnPart. Its buffers are the batch's: three.js frees every buffer of a geometry it disposes,
+       * so they are taken off first and only the part's own index is freed; the batch is otherwise drawn and picked without them.
+       */
+      const dropPart = (part) => {
+        part.geometry.deleteAttribute('position'); part.geometry.deleteAttribute('normal');
+        part.geometry.dispose();
+      };
       // Colour groups: elements drawn again in a colour of their own (an issue's status, a class), under the highlight.
       const colored = new THREE.Group();
       scene.add(colored);
@@ -547,7 +555,7 @@
       /** Marks elements; `fit` aims the camera at them too. */
       function select(ids, opts = {}) {
         marked = (ids || []).filter((id) => meshes.byElement.has(id));
-        while (highlight.children.length) { const c = highlight.children.pop(); c.geometry.dispose(); }
+        while (highlight.children.length) dropPart(highlight.children.pop());
         const list = marked;
         if (list.length) {
           meshes.batches.forEach((b, no) => {
@@ -564,7 +572,7 @@
        * @param {Array<{color: string, ids: number[]}>} groups
        */
       function setColors(groups) {
-        while (colored.children.length) { const c = colored.children.pop(); c.geometry.dispose(); }
+        while (colored.children.length) dropPart(colored.children.pop());
         for (const g of groups || []) {
           const ids = (g.ids || []).filter((id) => meshes.byElement.has(id));
           if (!ids.length || !g.color) continue;
@@ -596,7 +604,7 @@
           const index = ids ? indexFor(meshes, no, ids) : b.index;
           parts[no].geometry.setIndex(new THREE.BufferAttribute(index, 1));
         });
-        while (ghosts.children.length) ghosts.children.pop().geometry.dispose();
+        while (ghosts.children.length) dropPart(ghosts.children.pop());
         let ghosted = 0;
         if (ids && options && options.ghost) {
           const kept = new Set(ids);
@@ -1212,7 +1220,7 @@
           if (destroyed) return;
           destroyed = true;
           for (const m of colorMaterials.values()) m.dispose();
-          while (colored.children.length) { const c = colored.children.pop(); c.geometry.dispose(); }
+          while (colored.children.length) dropPart(colored.children.pop());
           if (observer) observer.disconnect();
           canvas.removeEventListener('pointerdown', onBoxDown);
           canvas.removeEventListener('pointermove', onBoxMove);
@@ -1235,7 +1243,8 @@
           canvas.removeEventListener('dblclick', onDouble);
           viewListeners.clear();
           controls.dispose();
-          while (highlight.children.length) highlight.children.pop().geometry.dispose();
+          while (highlight.children.length) dropPart(highlight.children.pop());
+          while (ghosts.children.length) dropPart(ghosts.children.pop());
           for (const p of parts) { p.geometry.dispose(); p.material.dispose(); }
           highlightMaterial.dispose(); highlightPoints.dispose(); pickMaterial.dispose(); pickPointMaterial.dispose(); pickTarget.dispose();
           renderer.dispose();

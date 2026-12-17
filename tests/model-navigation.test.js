@@ -249,6 +249,42 @@
     return 'ok';
   }, 60000);
 
+  test('navigation: marking, colouring and ghosting again leave every element drawn and picked where it was', async (assert) => {
+    await withView(async (hd, host) => {
+      // A part drawn over a batch shares the batch's buffers: letting go of it must not free them (three.js frees every buffer of a
+      // geometry it disposes), or the batch stops being drawn and picked after the second marking.
+      hd.standardView('iso');
+      const frame = () => new Promise((r) => setTimeout(r, 60));
+      await frame();
+      const points = []; for (let y = 50; y < 500; y += 50) for (let x = 40; x < 800; x += 40) points.push([x, y]);
+      const grid = () => points.map(([x, y]) => hd.pickAt(x, y) || 0).join(' ');
+      const before = grid();
+      const ids = Array.from(new Set(before.split(' ').map(Number).filter(Boolean)));
+      assert.ok(ids.length >= 3, 'several elements under the grid: ' + ids.length);
+      // Each element marked by a click on it, as a person does, then by the call.
+      const canvas = host.querySelector('canvas');
+      /** @type {any} */ (canvas).setPointerCapture = () => {}; /** @type {any} */ (canvas).releasePointerCapture = () => {};
+      const box = canvas.getBoundingClientRect();
+      const codes = before.split(' ').map(Number);
+      for (const id of ids) {
+        const [x, y] = points[codes.indexOf(id)];
+        const opts = { bubbles: true, clientX: box.left + x, clientY: box.top + y, pointerId: 1, button: 0 };
+        canvas.dispatchEvent(new PointerEvent('pointerdown', opts));
+        canvas.dispatchEvent(new PointerEvent('pointerup', opts));
+        await frame();
+        assert.equal(hd.pickAt(x, y), id, 'the element clicked is still under the pointer');
+      }
+      for (const id of ids) { hd.select([id]); await frame(); }
+      hd.setColors([{ color: '#cc3333', ids: ids.slice(0, 2) }]); await frame();
+      hd.setColors([{ color: '#3333cc', ids: ids.slice(1) }]); await frame();
+      hd.setVisible(ids.slice(0, 1), { ghost: true }); await frame();
+      hd.setVisible(ids.slice(1), { ghost: true }); await frame();
+      hd.setVisible(null); hd.setColors([]); hd.select([]); await frame();
+      assert.equal(grid(), before, 'the same element under every point of the grid');
+    });
+    return 'ok';
+  }, 60000);
+
   test('navigation: the detail level leaves out elements smaller on the screen than its pixels, in the drawing and the picking alike, on the graphics card (PLAN AJ)', async (assert) => {
     await withView(async (hd, host) => {
       const canvas = host.querySelector('canvas');

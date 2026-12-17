@@ -101,7 +101,7 @@
     return 'ok';
   });
 
-  test('ifc: web-ifc gives meshes in metres whose areas and volumes can be checked by hand', async (assert) => {
+  test('ifc: the IFC engine gives meshes in metres whose areas and volumes can be checked by hand', async (assert) => {
     const out = await engine.meshes(encode(fixtures.ifcText()), {});
     assert.equal(out.elements, 5, 'four walls and the slab; the door has no geometry');
     const stats = new Map(out.stats.map((s) => [s[0], s]));
@@ -111,7 +111,10 @@
     assert.ok(near(stats.get(wall)[1], 22.6, 1e-3), '4 × 0.2 × 2.5 m has a surface of 22.6 m²: ' + stats.get(wall)[1]);
     assert.ok(near(stats.get(wall)[2], 2, 1e-3), 'and a volume of 2 m³: ' + stats.get(wall)[2]);
     assert.ok(near(stats.get(slab)[2], 5.4, 1e-3), '6 × 3 × 0.3 m is 5.4 m³: ' + stats.get(slab)[2]);
-    assert.equal(out.batches.length, 2, 'one batch per colour: the red wall and the rest');
+    // One batch per colour: web-ifc gives the red walls and the rest in one grey, IFClite (?ifc=ifclite) a grey of its own per class.
+    const keys = out.batches.map((b) => b.color.map((c) => Math.round(c * 255)).join(','));
+    assert.equal(new Set(keys).size, keys.length, 'no two batches of one colour');
+    if (out.engine === 'web-ifc') assert.equal(out.batches.length, 2, 'the red walls and the rest');
     const red = out.batches.find((b) => b.color[0] > 0.7 && b.color[1] < 0.3);
     assert.ok(red && red.index.length / 3 === 24, 'two red boxes of 12 triangles: ' + (red && red.index.length / 3));
     const r = out.ranges;
@@ -375,12 +378,14 @@
       let picked = null;
       // A made-up pointer has no capture to take: Firefox throws in OrbitControls when it asks for one, a real pointer never does.
       /** @type {any} */ (canvas).setPointerCapture = () => {}; /** @type {any} */ (canvas).releasePointerCapture = () => {};
-      for (const [fx, fy] of [[0.5, 0.5], [0.4, 0.5], [0.6, 0.5], [0.5, 0.45], [0.5, 0.55], [0.3, 0.5], [0.7, 0.5]]) {
+      // The view is fitted to the wall just chosen, so another element is looked for over the whole view.
+      const spots = []; for (let fy = 0.15; fy < 0.9; fy += 0.1) for (let fx = 0.15; fx < 0.9; fx += 0.1) spots.push([fx, fy]);
+      for (const [fx, fy] of spots) {
         const x = box.left + box.width * fx; const y = box.top + box.height * fy;
         const opts = { bubbles: true, clientX: x, clientY: y, pointerId: 1, button: 0 };
         canvas.dispatchEvent(new PointerEvent('pointerdown', opts));
         canvas.dispatchEvent(new PointerEvent('pointerup', opts));
-        await wait(200);
+        await wait(80);
         const marked = floating().querySelector('[aria-selected="true"]');
         if (marked && !marked.textContent.includes('Vägg 1.1')) { picked = marked.textContent; break; }
       }
