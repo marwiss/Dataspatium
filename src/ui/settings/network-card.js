@@ -115,12 +115,29 @@
           rerender();
         } catch (err) { engineSel.value = saved; ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
       });
+      // IFClite's detail of curved surfaces (PLAN 14 d), shown while IFClite is the engine.
+      let level = '';
+      try { level = (await idb.getSetting('ifc.lite.detail', '')) || ''; } catch (_e) { /* the default */ }
+      const detailSel = saved === 'ifclite' ? /** @type {any} */ (h('dm-select', { label: t('ifc.detail.label'), help: t('ifc.detail.help'), 'data-ifc-detail': '' })) : null;
+      if (detailSel) {
+        detailSel.options = [{ value: '', label: t('ifc.detail.normal') }, { value: 'low', label: t('ifc.detail.low') }];
+        detailSel.value = level;
+        detailSel.addEventListener('change', async () => {
+          const want = detailSel.value;
+          try {
+            const ifc = await D.ensure(['draw'], () => D.require('engines/ifc'));
+            await ifc.setDetail(want);
+            level = want;
+            shell.log(t('ifc.detail.changed', { level: t(want ? 'ifc.detail.' + want : 'ifc.detail.normal') }), 'ok');
+          } catch (err) { detailSel.value = level; ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
+        });
+      }
       return h('div', { class: 'dm-card dm-stack', 'data-settings': 'components' },
         h('h3', null, ui.icon('package', 18), ' ', t('components.title')),
         h('p', { class: 'dm-help', text: t('components.hint') }),
         rows.length ? h('div', { class: 'dm-stack-sm' }, rows) : h('p', { class: 'dm-help', text: t('components.empty') }),
         rows.length ? h('p', { class: 'dm-help', text: t('components.total', { size: i18n.formatBytes(total) }) }) : null,
-        h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), h('div', { class: 'dm-stack-sm' }, engineSel)));
+        h('details', { class: 'dm-more' }, h('summary', { text: t('common.more') }), h('div', { class: 'dm-stack-sm' }, engineSel, detailSel)));
     }
 
     return { networkCard, componentsCard };

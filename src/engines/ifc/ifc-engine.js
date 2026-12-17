@@ -85,6 +85,10 @@
      */
     var liteBinary = null;
     var liteStarting = null;
+    /** The detail of curved surfaces (`setTessellationQuality`): null for the engine's own, or 'low' and the other levels. */
+    var liteDetail = null;
+    /** The file and pre-pass a primary worker keeps between `litePrepass` and its own `litePart`. */
+    var liteHeld = null;
     var LITE_SKIP = { IFCSPACE: true, IFCOPENINGELEMENT: true, IFCOPENINGSTANDARDCASE: true };
     var LITE_CHUNK = 400;
     /** The entity name a job's bytes start with (`#12=IFCWALL(`), upper case. */
@@ -111,28 +115,36 @@
         });
         return liteStarting;
       },
-      open: function (bytes, toOrigin) {
+      open: function (bytes, toOrigin, given) {
         var api = new self.IfcLiteWasm.IfcAPI();
+        if (liteDetail && api.setTessellationQuality) api.setTessellationQuality(liteDetail);
         api.setSourceBytes(bytes);
-        var pp = api.buildPrePassOnce(bytes);
-        if (!pp || !pp.jobs) { api.free(); throw new Error('IFClite could not open the file'); }
+        // A helper worker gets the pre-pass another worker made, so the file is read through once (PLAN 14 d).
+        var pp = given || api.buildPrePassOnce(bytes);
+        if (!pp || !(given || pp.jobs)) { api.free(); throw new Error('IFClite could not open the file'); }
         if (pp.styleFinishes && api.setStyleFinishes) api.setStyleFinishes(pp.styleIds, pp.styleFinishes);
         var o = pp.rtcOffset || [0, 0, 0];
         // Far from the origin the engine moves the model by its RTC offset (IFC's axes, metres); without toOrigin nothing moves.
         var shift = !!toOrigin && !!pp.needsShift;
         return { api: api, pp: pp, bytes: bytes, rtc: shift ? [o[0], o[1], o[2]] : [0, 0, 0], shift: shift };
       },
-      each: function (model, types, onElement, wanted) {
-        var pp = model.pp; var jobs = pp.jobs; var keep = [];
+      each: function (model, types, onElement, wanted) { ifcLite.run(model, ifcLite.jobs(model, types, wanted), onElement); },
+      /** The jobs (id, first byte, last byte) to mesh: `types` only those, otherwise all but rooms and openings; `wanted` only those ids. */
+      jobs: function (model, types, wanted) {
+        var jobs = model.pp.jobs; var keep = [];
         for (var j = 0; j < jobs.length; j += 3) {
           if (wanted && !wanted.has(jobs[j])) continue;
           var t = liteType(model.bytes, jobs[j + 1]);
           if (types ? types.indexOf(t) < 0 : LITE_SKIP[t]) continue;
           keep.push(jobs[j], jobs[j + 1], jobs[j + 2]);
         }
-        var r = model.rtc;
+        return keep;
+      },
+      /** Meshes for some jobs, a few hundred at a time; each element's placed geometries go to `onElement`. */
+      run: function (model, keep, onElement) {
+        var pp = model.pp; var r = model.rtc;
         for (var s = 0; s < keep.length; s += LITE_CHUNK * 3) {
-          var col = model.api.processGeometryBatchFromSource(new Uint32Array(keep.slice(s, s + LITE_CHUNK * 3)), pp.unitScale, r[0], r[1], r[2], model.shift, pp.voidKeys, pp.voidCounts, pp.voidValues, pp.styleIds, pp.styleColors, pp.planeAngleToRadians, pp.materialElementIds, pp.materialColorCounts, pp.materialColors);
+          var col = model.api.processGeometryBatchFromSource(new Uint32Array(Array.prototype.slice.call(keep, s, s + LITE_CHUNK * 3)), pp.unitScale, r[0], r[1], r[2], model.shift, pp.voidKeys, pp.voidCounts, pp.voidValues, pp.styleIds, pp.styleColors, pp.planeAngleToRadians, pp.materialElementIds, pp.materialColorCounts, pp.materialColors);
           var byId = new Map();
           try {
             for (var i = 0; i < col.length; i++) {
@@ -297,6 +309,85 @@
       out.result.engine = driver.name;
       out.result.memory = driver.memory();
       return out;
+    }
+    /** The buffers of a `finish` result, to transfer it. */
+    function transferOf(result) {
+      var t = [];
+      for (var k = 0; k < result.batches.length; k++) { var b = result.batches[k]; t.push(b.positions.buffer, b.normals.buffer, b.ids.buffer, b.elems.buffer, b.index.buffer); }
+      t.push(result.ranges.buffer);
+      return t;
+    }
+    /**
+     * IFClite's meshes for a part of the jobs (PLAN 14 d): with the file and pre-pass this worker keeps from `litePrepass`, or
+     * with the file and a pre-pass another worker made. The result has `meshes`' form, for `mergeParts`.
+     */
+    function litePart(msg, report) {
+      var model;
+      if (msg.held) {
+        if (!liteHeld) throw new Error('IFClite has no file open in this worker');
+        model = liteHeld; liteHeld = null;
+      } else model = ifcLite.open(new Uint8Array(msg.bytes), true, msg.pp);
+      try {
+        var acc = newAcc(); var seen = 0;
+        ifcLite.run(model, msg.jobs, function (id, placed) {
+          for (var g = 0; g < placed.length; g++) addPlaced(acc, id, placed[g]);
+          seen++;
+          if (seen % 200 === 0) report(seen);
+        });
+        var out = finish(acc, seen, ifcLite.coordination(model));
+        out.result.engine = 'ifclite';
+        out.result.memory = ifcLite.memory();
+        return out;
+      } finally { ifcLite.close(model); }
+    }
+    /** The batch key `addPlaced` uses for a colour [r, g, b, a]. */
+    function colorKey(c) { return Math.round(c[0] * 255) + ',' + Math.round(c[1] * 255) + ',' + Math.round(c[2] * 255) + ',' + Math.round(c[3] * 100); }
+    /**
+     * Several workers' meshes as one: the batches of one colour joined, the element numbers (for the culling) and the ranges
+     * renumbered; an element met in two parts gets its areas and volumes added and its boxes joined.
+     */
+    function mergeParts(parts) {
+      var byColor = new Map(); var sizes = [];
+      for (var p = 0; p < parts.length; p++) {
+        for (var b = 0; b < parts[p].batches.length; b++) {
+          var bb = parts[p].batches[b]; var key = colorKey(bb.color); var at = byColor.get(key);
+          if (at === undefined) { at = sizes.length; byColor.set(key, at); sizes.push({ color: bb.color, v: 0, x: 0 }); }
+          sizes[at].v += bb.positions.length / 3; sizes[at].x += bb.index.length;
+        }
+      }
+      var out = sizes.map(function (z) { return { color: z.color, positions: new Float32Array(z.v * 3), normals: new Float32Array(z.v * 3), ids: new Uint8Array(z.v * 3), elems: new Float32Array(z.v), index: new Uint32Array(z.x), v: 0, x: 0 }; });
+      var rows = new Map(); var statRows = []; var ranges = []; var seen = 0; var memory = 0;
+      for (var q = 0; q < parts.length; q++) {
+        var part = parts[q];
+        seen += part.elements; memory += part.memory || 0;
+        var nmap = [];
+        for (var s = 0; s < part.stats.length; s++) {
+          var st = part.stats[s]; var had = rows.get(st[0]);
+          if (had) {
+            had[1] += st[1]; had[2] += st[2];
+            for (var k = 0; k < 3; k++) { if (st[3][k] < had[3][k]) had[3][k] = st[3][k]; if (st[4][k] > had[4][k]) had[4][k] = st[4][k]; }
+            nmap[st[6]] = had[6];
+          } else {
+            var row = [st[0], st[1], st[2], st[3].slice(), st[4].slice(), st[5], statRows.length];
+            rows.set(st[0], row); statRows.push(row); nmap[st[6]] = row[6];
+          }
+        }
+        var local = []; var first = [];
+        for (var c = 0; c < part.batches.length; c++) {
+          var src = part.batches[c]; var dst = out[byColor.get(colorKey(src.color))];
+          var base = dst.v; var nv = src.positions.length / 3;
+          dst.positions.set(src.positions, base * 3); dst.normals.set(src.normals, base * 3); dst.ids.set(src.ids, base * 3);
+          for (var i = 0; i < nv; i++) dst.elems[base + i] = nmap[src.elems[i]];
+          for (var t = 0; t < src.index.length; t++) dst.index[dst.x + t] = src.index[t] + base;
+          local.push(byColor.get(colorKey(src.color))); first.push(dst.x);
+          dst.v += nv; dst.x += src.index.length;
+        }
+        var r = part.ranges;
+        for (var j = 0; j < r.length; j += 4) ranges.push(r[j], local[r[j + 1]], r[j + 2] + first[r[j + 1]], r[j + 3]);
+      }
+      var batches = out.map(function (o) { return { color: o.color, positions: o.positions, normals: o.normals, ids: o.ids, elems: o.elems, index: o.index }; });
+      var result = { batches: batches, ranges: new Uint32Array(ranges), stats: statRows, elements: seen, coordination: parts.length ? parts[0].coordination : null, engine: 'ifclite', memory: memory, workers: parts.length };
+      return { result: result, transfer: transferOf(result) };
     }
     /**
      * Triangles made elsewhere (IfcOpenShell, data/python-bridge `runIfcMeshes`; the wheel's `_ifc_meshes` writes the format, float64) packed
@@ -621,6 +712,25 @@
       var fail = function (err) { self.postMessage({ id: msg.id, ok: false, error: String((err && err.message) || err) }); };
       var driver;
       if (msg.type === 'lite') { liteBinary = msg.wasm; self.postMessage({ id: msg.id, ok: true, result: true }); return; }
+      if (msg.detail !== undefined) liteDetail = msg.detail || null;
+      if (msg.type === 'merge') {
+        try { var merged = mergeParts(msg.parts); self.postMessage({ id: msg.id, ok: true, result: merged.result }, merged.transfer); } catch (err) { fail(err); }
+        return;
+      }
+      if (msg.type === 'litePrepass' || msg.type === 'litePart') {
+        ifcLite.start().then(function () {
+          if (msg.type === 'litePart') { var part = litePart(msg, report); self.postMessage({ id: msg.id, ok: true, result: part.result }, part.transfer); return; }
+          // The file is read through once here; this worker keeps it for its own part and hands the pre-pass to the others.
+          if (liteHeld) { ifcLite.close(liteHeld); liteHeld = null; }
+          var model = ifcLite.open(new Uint8Array(msg.bytes), true);
+          var jobs = new Uint32Array(ifcLite.jobs(model, null, null));
+          var pp = {};
+          for (var key in model.pp) if (key !== 'jobs') pp[key] = model.pp[key];
+          liteHeld = model;
+          self.postMessage({ id: msg.id, ok: true, result: { pp: pp, jobs: jobs } }, [jobs.buffer]);
+        }).catch(fail);
+        return;
+      }
       if (msg.type !== 'pack') {
         try { driver = msg.type === 'graph' ? webIfc : driverOf(msg); } catch (err) { fail(err); return; }
       }
@@ -665,6 +775,14 @@
     /** The engines, web-ifc first: it draws until IFClite is chosen and fetched (F561 a). */
     const ENGINES = ['web-ifc', 'ifclite'];
     const SETTING = 'ifc.engine';
+    /**
+     * IFClite's detail of curved surfaces (PLAN 14 d): '' is the engine's own (medium), 'low' coarser and about a fifth faster on a
+     * large model. The finer levels change nothing for extruded circles, so they are not offered.
+     */
+    const LITE_DETAILS = ['', 'low'];
+    const DETAIL_SETTING = 'ifc.lite.detail';
+    /** IFClite meshes a file of at least this size in several workers, one pre-pass shared (PLAN 14 d). */
+    const POOL_FROM = 40 * 1024 * 1024;
     /** @type {Map<string, {worker: any, ready: Promise<any>}>} */
     const workers = new Map();
     /** @type {Map<number, {resolve: Function, reject: Function, onProgress?: Function, engine: string}>} */
@@ -699,16 +817,48 @@
     }
     /** Whether IFClite is fetched (and still the pinned file). */
     async function ready() { return !!(await components.verified(LITE_WASM)); }
+    /** IFClite's detail of curved surfaces, one of LITE_DETAILS. @returns {Promise<string>} */
+    async function detail() {
+      let saved = '';
+      try { saved = await idb.getSetting(DETAIL_SETTING, ''); } catch (_e) { /* the default */ }
+      return LITE_DETAILS.includes(saved) ? saved : '';
+    }
+    /** Choose IFClite's detail of curved surfaces for later calls. @param {string} level one of LITE_DETAILS */
+    async function setDetail(level) {
+      if (!LITE_DETAILS.includes(level)) throw new Error('Unknown detail: ' + level);
+      await idb.setSetting(DETAIL_SETTING, level);
+    }
+    /** What decides a model's triangles: the engine, with IFClite's detail; the 3D view keeps its meshes under it. */
+    async function engineKey() {
+      const name = await engine();
+      return name === 'ifclite' ? name + ':' + (await detail()) : name;
+    }
+    /**
+     * How many workers IFClite meshes a file in: one below POOL_FROM, otherwise as many as the processor's cores less one and the
+     * device's memory allow, at most four; each worker holds a copy of the file and about twice its size in WebAssembly memory.
+     * @param {number} size the file's bytes @returns {number}
+     */
+    function poolSize(size) {
+      if (size < POOL_FROM) return 1;
+      const nav = /** @type {any} */ (globalThis.navigator || {});
+      const cores = Math.max(1, (nav.hardwareConcurrency || 2) - 1);
+      // deviceMemory is missing in Firefox and Safari: 4 GB is assumed; the browser itself is given half.
+      const budget = (nav.deviceMemory || 4) * 1024 * 1024 * 1024 / 2;
+      const each = size * 3 + 150 * 1024 * 1024;
+      return Math.max(1, Math.min(4, cores, Math.floor(budget / each)));
+    }
 
     function ensureWorker(name) {
       const have = workers.get(name);
       if (have) return have.ready;
+      // IFClite's helpers are named 'ifclite:1', 'ifclite:2' …; they run IFClite like the first.
+      const lite = name.split(':')[0] === 'ifclite';
       const record = { worker: null, ready: null };
       workers.set(name, record);
       record.ready = (async () => {
         let source = clashCore.source + '\n' + D.workers.functionSource(dataspatiumIfcWorker);
         let wasm = null;
-        if (name === 'ifclite') {
+        if (lite) {
           // IFClite's classic script goes first in the worker's own source, as the clash core does: nothing is evaluated.
           wasm = (await components.verified(LITE_WASM)) || (await components.ensure(Object.assign({ label: D.t('ifc.engine.component') }, LITE_WASM)));
           source = (await D.assets.loadText('ifc-lite/ifc-lite.js')) + '\n' + source;
@@ -716,7 +866,7 @@
           D.workers.provider('web-ifc', { initial: async () => ['web-ifc/web-ifc-api-iife.js', 'web-ifc/web-ifc.wasm'] });
         }
         // The clash core is a named function without outer references; its source comes first, so the worker can call it.
-        const worker = D.workers.create({ namespace: name === 'ifclite' ? 'ifc-lite' : 'web-ifc', source, name: name === 'ifclite' ? 'ifc-lite' : 'ifc' });
+        const worker = D.workers.create({ namespace: lite ? 'ifc-lite' : 'web-ifc', source, name: lite ? 'ifc-lite' : 'ifc' });
         if (workers.get(name) !== record) { worker.terminate(); throw new Error('The IFC engine was stopped while it started'); }
         record.worker = worker;
         await new Promise((resolve) => {
@@ -730,7 +880,7 @@
             if (msg.ok) p.resolve(msg.result); else p.reject(new Error(msg.error));
           };
           worker.onerror = (ev) => {
-            for (const [id, p] of pending) if (p.engine === name) { p.reject(new Error(String((ev && ev.message) || 'IFC worker'))); pending.delete(id); }
+            for (const [id, p] of pending) if (p.worker === name) { p.reject(new Error(String((ev && ev.message) || 'IFC worker'))); pending.delete(id); }
             stop(name);
           };
         });
@@ -744,8 +894,8 @@
       const record = workers.get(name);
       return new Promise((resolve, reject) => {
         const id = ++seq;
-        pending.set(id, { resolve, reject, onProgress, engine: name });
-        record.worker.postMessage(Object.assign({ id, engine: name }, message), transfer || []);
+        pending.set(id, { resolve, reject, onProgress, worker: name });
+        record.worker.postMessage(Object.assign({ id, engine: name.split(':')[0] }, message), transfer || []);
       });
     }
     /**
@@ -764,7 +914,7 @@
     async function run(message, transfer, options = {}, onProgress) {
       const name = await pick(options);
       await ensureWorker(name);
-      return send(name, message, transfer, onProgress);
+      return send(name, name === 'ifclite' ? Object.assign({ detail: await detail() }, message) : message, transfer, onProgress);
     }
     /** Stop an engine's worker, or every one, and free their memory; the next call starts a new one. @param {string} [name] */
     function stop(name) {
@@ -786,8 +936,45 @@
      *   `ids` holds each vertex's element id as three bytes; `ranges` is flat: id, batch, first index, index count.
      */
     async function meshes(bytes, options = {}) {
+      const name = await pick(options);
+      const n = name === 'ifclite' ? (options.workers || poolSize(bytes.length)) : 1;
+      if (n > 1) return pooled(bytes, n, options);
+      await ensureWorker(name);
       const copy = bytes.slice().buffer;
-      return run({ type: 'meshes', bytes: copy }, [copy], options, options.onProgress);
+      return send(name, name === 'ifclite' ? { type: 'meshes', bytes: copy, detail: await detail() } : { type: 'meshes', bytes: copy }, [copy], options.onProgress);
+    }
+    /**
+     * IFClite's meshes in `n` workers (PLAN 14 d): the first reads the file through once and keeps it for its share, the others get
+     * a copy of the file and the pre-pass, the jobs are dealt out in turn, and the first joins the parts. The helpers stop when done.
+     */
+    async function pooled(bytes, n, options) {
+      await ensureWorker('ifclite');
+      const level = await detail();
+      const counts = new Array(n).fill(0);
+      const tell = (k) => (done) => { counts[k] = done; if (options.onProgress) options.onProgress(counts.reduce((a, b) => a + b, 0)); };
+      const first = bytes.slice().buffer;
+      const pre = await send('ifclite', { type: 'litePrepass', bytes: first, detail: level }, [first]);
+      const all = pre.jobs; const jobs = all.length / 3;
+      const shares = [];
+      for (let k = 0; k < Math.min(n, Math.max(1, jobs)); k++) {
+        const share = new Uint32Array(Math.ceil((jobs - k) / n) * 3);
+        for (let j = k, at = 0; j < jobs; j += n, at += 3) { share[at] = all[j * 3]; share[at + 1] = all[j * 3 + 1]; share[at + 2] = all[j * 3 + 2]; }
+        shares.push(share);
+      }
+      const helpers = [];
+      try {
+        const parts = await Promise.all(shares.map(async (share, k) => {
+          if (k === 0) return send('ifclite', { type: 'litePart', held: true, jobs: share, detail: level }, [share.buffer], tell(0));
+          const name = 'ifclite:' + k;
+          helpers.push(name);
+          await ensureWorker(name);
+          const copy = bytes.slice().buffer;
+          return send(name, { type: 'litePart', bytes: copy, pp: pre.pp, jobs: share, detail: level }, [copy, share.buffer], tell(k));
+        }));
+        const buffers = [];
+        for (const p of parts) { for (const b of p.batches) buffers.push(b.positions.buffer, b.normals.buffer, b.ids.buffer, b.elems.buffer, b.index.buffer); buffers.push(p.ranges.buffer); }
+        return await send('ifclite', { type: 'merge', parts }, buffers);
+      } finally { for (const name of helpers) stop(name); }
     }
     /**
      * Triangles from IfcOpenShell (the wheel's `_ifc_meshes`) packed as `meshes` gives an engine's, so that the 3D view can draw a
@@ -850,6 +1037,6 @@
     }
     /** Whether the last call fell back to web-ifc because IFClite was chosen but not fetched. */
     const fallback = () => fellBack;
-    return { meshes, packed, spaces, graph, clash, duplicates, terminate, release, engine, setEngine, prepare, ready, fallback, ENGINES, LITE_WASM, LITE_VERSION };
+    return { meshes, packed, spaces, graph, clash, duplicates, terminate, release, engine, setEngine, prepare, ready, fallback, detail, setDetail, engineKey, poolSize, ENGINES, LITE_DETAILS, LITE_WASM, LITE_VERSION };
   });
 })();

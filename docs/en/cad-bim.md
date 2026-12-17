@@ -137,6 +137,12 @@ memory side by side, and the elements where the engines differ: drawn by one onl
 another area or volume (more than 1 %). The graph in the browser is always read with web-ifc. The choice and the card go when
 web-ifc goes.
 
+IFClite splits a large file (from 40 MB) over several workers at once, at most four, as many as the computer's cores and memory
+allow: the file is read through once and the jobs are dealt out. Each worker takes about three times the file's size in memory, so
+on a building services model of 176 MB four workers took 6–8 seconds against 13–14 with one, and web-ifc took 8–9. With IFClite
+chosen there is also *Detail of curved surfaces*: *Coarser, faster* gives fewer triangles in pipes and cylinders (on the same model a
+fifth fewer and a second or so faster). The change applies the next time a model is drawn.
+
 The summary of an IFC4X3 model shows the road, bridge, railway or marine facility when the model has no building, and lists its
 elements, for example IfcCourse and IfcKerb.
 

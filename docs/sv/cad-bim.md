@@ -133,6 +133,12 @@ igen. Kortet **Jämför motorerna** i Kontrollera gör modellens geometri med b�
 vid sida, och de element där motorerna skiljer sig: bara hos den ena, i en annan låda (mer än 2 mm isär) eller med en annan area
 eller volym (mer än 1 %). Grafen i webbläsaren läses alltid med web-ifc. Valet och kortet försvinner när web-ifc tas bort.
 
+En stor fil (från 40 MB) delar IFClite in i flera arbetare på en gång, högst fyra, så många som datorns kärnor och minne räcker
+till: filen läses igenom en gång och jobben delas ut. Varje arbetare tar ungefär tre gånger filens storlek i minne, så på en
+installationsmodell på 176 MB gick det med fyra arbetare på 6–8 sekunder mot 13–14 med en, och web-ifc tog 8–9. När IFClite är
+vald finns också *Indelning av rundade ytor*: *Grövre, snabbare* ger färre trianglar i rör och cylindrar (på samma modell en
+femtedel färre och en dryg sekund snabbare). Ändringen gäller när en modell ritas nästa gång.
+
 Sammanfattningen av en IFC4X3-modell visar vägen, bron, järnvägen eller hamnen när modellen saknar byggnad, och listar dess
 byggdelar, till exempel IfcCourse och IfcKerb.
 

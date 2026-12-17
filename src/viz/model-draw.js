@@ -38,8 +38,8 @@
       if (options.bytes) return ifc.meshes(options.bytes, { onProgress: options.onProgress }).then((m) => { ifc.release(); return indexed(m); });
       const meta = await datasets.get(datasetId);
       if (!meta) throw new Error(D.t('err.dataset.gone'));
-      // The IFC engine is part of the key, so that a model is drawn again when another engine is chosen (F561 a).
-      const key = datasetId + '|' + meta.updatedAt + '|' + geometryOf(datasetId) + '|' + (await ifc.engine());
+      // The IFC engine (with IFClite's detail) is part of the key, so that a model is drawn again when another is chosen (F561 a).
+      const key = datasetId + '|' + meta.updatedAt + '|' + geometryOf(datasetId) + '|' + (await ifc.engineKey());
       if (cache && cache.key === key) return cache.meshes;
       const file = await model.original(datasetId);
       // A large model from the server (data/model-server) has no IFC file: its glTF is read instead (engines/gltf). Both are part of
