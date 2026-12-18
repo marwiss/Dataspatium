@@ -183,6 +183,34 @@ of what is shown, from inside where the camera stands; "the middle" is reckoned 
 far away does not put you in the empty space beside the house. Should the model still be gone, press F (*Fit to all*). When you fly you move freely, and E rises and Q sinks. Walls do not stop
 the camera. Back in *Turn* the view goes on the way you looked.
 
+### Spreadsheet
+
+The menu *Spreadsheet* in the model's head takes the elements out to a spreadsheet and reads back what you changed there, matched
+by GlobalId.
+
+**To spreadsheet** saves an Excel file (*To spreadsheet (CSV)* a CSV file with semicolons and decimal commas, as Export does) on
+your computer. It takes the chosen elements, and when none is chosen all that the filter shows; the menu says which. Each element
+is a row: first `guid` (the GlobalId), then `typ` (the class), `namn` (name), `beskrivning` (description), `objekttyp` (object
+type), `tagg` (tag) and `vaning` (storey), then a column per property with the set and the property's name, such as
+`Pset_WallCommon.FireRating`. A property from the type shows where the element has none of its own. Columns in square brackets are
+not read back: `[typnamn]` (the type name), the quantities (such as `[Qto_WallBaseQuantities.NetVolume]`) and the parts of a complex
+property.
+
+**Read back** opens a dialog where you choose a file (Excel, OpenDocument or CSV) or a table of the workspace. The rows are compared
+with the model as it is now, and a line says how many elements change, in how many steps, how many are unchanged and how many rows
+have a GlobalId the model lacks (they are skipped, as are rows without a GlobalId). *Add to Changes* puts the steps in *Changes*,
+where you preview and approve them as other modelling; the model changes only when you approve.
+
+- An empty cell, "–" and "NA" change nothing, so a property or a name is not removed from here.
+- A changed class becomes `change_class` (the GlobalId is kept), a changed name, description, object type or tag `set_attributes`,
+  a changed storey `assign` and changed properties `set_properties`. Elements that get the same values in the same set share a
+  step, with at most 500 elements per step.
+- A number stays a number where the property was a number (decimal comma or decimal point). TRUE, FALSE, sant and falskt become yes
+  and no. A new column with a set and a name adds the property.
+- A change set holds at most 200 steps. When there are more, the whole spreadsheet is refused; split it, or approve what is in
+  *Changes* first.
+- A column that cannot be written back, such as `material`, is named in the line and not read.
+
 ## Issues from a selection
 
 Mark elements in the 3D view, for example through a selection in Search, with the rectangle or with *Mark several*, and press

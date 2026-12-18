@@ -677,11 +677,14 @@
         /**
          * Steps made elsewhere (Python's dm_changeset, B-113 fas 1 c), each {tool, args} with refs counted from its own first step:
          * the write tools check them as the AI's, in order. They are taken whole or not at all: the first step refused takes back those
-         * before it, so that the code can be corrected and run again without doubling them. The panel turns to Ändra.
+         * before it, so that the code can be corrected and run again without doubling them. The panel turns to Ändra. `from` names
+         * where they came from in the log: Python, or a spreadsheet read back (data/model-sheet).
          * @param {Array<{tool: string, args: any}>} steps
+         * @param {{from?: 'python'|'sheet'}} [options]
          * @returns {{added: number, refused: {step: number, tool: string, error: string}|null}}
          */
-        function addSteps(steps) {
+        function addSteps(steps, options = {}) {
+          const sheet = options.from === 'sheet';
           const offset = s.changeset.refs; const held = s.changeset.ops.length;
           let added = 0; let refused = null;
           for (const [i, step] of (Array.isArray(steps) ? steps : []).entries()) {
@@ -694,7 +697,9 @@
           if (refused) { s.changeset.ops.length = held; s.changeset.refs = offset; added = 0; }
           if (added) dropPreview().catch((err) => failChange(err));
           s.mode = 'change';
-          log(refused ? t('ai.steps.refused', { n: i18n.formatNumber(steps.length), step: String(refused.step), tool: refused.tool, error: refused.error }) : t('ai.steps.added', { n: i18n.formatNumber(added) }), refused ? 'error' : 'ok');
+          const said = refused ? { n: i18n.formatNumber(steps.length), step: String(refused.step), tool: refused.tool, error: refused.error } : { n: i18n.formatNumber(added) };
+          if (refused) log(sheet ? t('ai.steps.sheet.refused', said) : t('ai.steps.refused', said), 'error');
+          else log(sheet ? t('ai.steps.sheet.added', said) : t('ai.steps.added', said), 'ok');
           render();
           return { added, refused };
         }

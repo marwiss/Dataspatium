@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('ui/bearbeta/model-view', ['ui/base', 'data/datasets', 'data/model', 'viz/model-draw', 'viz/charts', 'ui/bearbeta/party', 'platform/tier', 'ui/view-bar', 'ui/bearbeta/edit-apps', 'ui/kinds/control-plan', 'data/ifc-step', 'viz/ol-storey', 'data/model-status'], (base, datasets, model, draw, charts, party, tier, viewBar, editApps, controlPlan, ifcStep, olStorey, modelStatus) => {
+  D.define('ui/bearbeta/model-view', ['ui/base', 'data/datasets', 'data/model', 'viz/model-draw', 'viz/charts', 'ui/bearbeta/party', 'platform/tier', 'ui/view-bar', 'ui/bearbeta/edit-apps', 'ui/kinds/control-plan', 'data/ifc-step', 'viz/ol-storey', 'data/model-status', 'data/model-sheet', 'io/export', 'platform/files'], (base, datasets, model, draw, charts, party, tier, viewBar, editApps, controlPlan, ifcStep, olStorey, modelStatus, sheet, exporter, files) => {
     const { h, t, i18n, replace } = base;
     const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
     /** The start of a model's file that its georeference is read from (as Pröva mot detaljplanen reads it). */
@@ -215,7 +215,7 @@
         // The model's frame without margins, as the plan map's (PLAN 19): the head with the tabs, then the view with its bar.
         replace(slots.center, viewBar.frame({ attrs: { 'data-model-frame': '' },
           head: viewBar.head({ icon: 'box', title: dataset.name, tabs: options.tabs ? options.tabs() : null, badges: [t(dxfView ? 'model.entities.n' : 'model.elements.n', { n: i18n.formatNumber(dxfView ? (dataset.rowCount || 0) : (facts().elements || 0)) })],
-            actions: [classify, useBtn,
+            actions: [classify, useBtn, isDxf() ? null : sheetMenu(),
               isDxf() || !bcfShown() ? null : ui.button({ label: t('issues.title'), icon: 'message-square', title: t('issues.button.hint'), 'data-model-issues-toggle': '', onClick: toggleIssues }),
               isDxf() ? null : ui.button({ label: t('ai.button'), icon: 'cpu', title: t('ai.button.hint'), 'data-model-ai-toggle': '', onClick: toggleAi }),
               isDxf() ? null : ui.button({ label: t('model.edit.button'), icon: 'ruler', title: t('model.edit.button.hint'), 'data-model-tools-toggle': '', onClick: toggleModelTools }),
@@ -1377,6 +1377,140 @@
         return ids;
       }
 
+      // ---- Kalkylark ------------------------------------------------------------------------------------------
+      /**
+       * Kalkylark: the elements out to a spreadsheet and the cells changed there back into Ändringar by GlobalId (data/model-sheet).
+       * The menu says which elements go out: the marked ones, else all that the filter shows.
+       */
+      function sheetMenu() {
+        const btn = /** @type {any} */ (h('dm-menu-button', { label: t('model.sheet'), icon: 'file-spreadsheet', title: t('model.sheet.tip'), 'data-model-sheet': '' }));
+        const fail = (err) => { shell.log(String((err && err.message) || err), 'error'); ui.toast.show(String((err && err.message) || err), { kind: 'error' }); };
+        btn.items = () => {
+          const hint = s.picked.length ? t('model.sheet.marked', { n: i18n.formatNumber(s.picked.length) }) : t('model.sheet.shown');
+          return [
+            { id: 'model-sheet-export', label: t('model.sheet.export'), icon: 'download', hint, onSelect: () => { sheetExport('xlsx').catch(fail); } },
+            { id: 'model-sheet-export-csv', label: t('model.sheet.export.csv'), icon: 'file-text', hint, onSelect: () => { sheetExport('csv').catch(fail); } },
+            { separator: true, label: '' },
+            { id: 'model-sheet-import', label: t('model.sheet.import'), icon: 'upload', onSelect: () => { openSheetImport().catch(fail); } },
+          ];
+        };
+        return btn;
+      }
+      /**
+       * The sheet as a file of the table exports (io/export tableBlob): the marked elements, else those the filter shows. A CSV file
+       * has the Excel profile of Exportera (semicolons, decimal commas, BOM).
+       * @param {'xlsx'|'csv'} format @returns {Promise<{blob: Blob, filename: string, count: number}|null>}
+       */
+      async function sheetFile(format) {
+        if (!ds || isDxf()) return null;
+        const scope = s.picked.length ? { ids: s.picked.map(Number) } : { where: whereSql() };
+        const table = await sheet.rowsOf(ds.id, scope);
+        const options = format === 'csv' ? { delimiter: ';', decimal: 'comma', bom: true } : { sheetName: t('model.sheet.name') };
+        const blob = await exporter.tableBlob(table.columns.map((name) => ({ name })), table.rows, format, options);
+        return { blob, filename: files.safeName(t('model.sheet.file', { name: ds.name }), format), count: table.rows.length };
+      }
+      /** Till kalkylark: the file saved to the computer as Exportera saves one. @param {'xlsx'|'csv'} format */
+      async function sheetExport(format) {
+        const made = await sheetFile(format);
+        if (!made) return null;
+        files.download(made.blob, made.filename);
+        const said = t('model.sheet.exported', { n: i18n.formatNumber(made.count), name: made.filename });
+        shell.log(said, 'ok');
+        ui.toast.show(said, { kind: 'ok' });
+        return made;
+      }
+      /**
+       * A sheet read back: a file through the importers (Excel, OpenDocument or CSV, group 'import') or a table of the workspace.
+       * @param {File|string} source a file or a dataset's id @returns {Promise<{columns: string[], rows: any[][]}>}
+       */
+      async function readSheet(source) {
+        if (typeof source === 'string') return { columns: (await datasets.columns(source)).map((c) => c.name), rows: await datasets.allRows(source) };
+        const [csv, excel] = await D.ensure(['import'], () => [D.require('io/importers/csv'), D.require('io/importers/excel')]);
+        if (excel.detect(source)) { const r = await excel.parse(source, { header: true }); return { columns: r.columns, rows: r.rows }; }
+        if (csv.detect(source)) { const r = await csv.parse(source, { header: true }); return { columns: r.columns, rows: r.rows }; }
+        throw new Error(t('model.sheet.err.format', { name: source.name }));
+      }
+      /** What a sheet changes, in words. @param {any} diff */
+      function sheetDiffText(diff) {
+        const n = (v) => i18n.formatNumber(v);
+        const parts = [diff.steps.length ? t('model.sheet.diff', { changed: n(diff.changed), steps: n(diff.steps.length), unchanged: n(diff.unchanged) }) : t('model.sheet.diff.none')];
+        if (diff.unknown) parts.push(t('model.sheet.diff.unknown', { n: n(diff.unknown) }));
+        if (diff.noGuid) parts.push(t('model.sheet.diff.noguid', { n: n(diff.noGuid) }));
+        if (diff.ignored.length) parts.push(t('model.sheet.diff.ignored', { columns: diff.ignored.join(', ') }));
+        return parts.join(' ');
+      }
+      /**
+       * The sheet's steps into Ändringar, as Python's go there: the change set that is open, else a new one, without the AI; refused
+       * whole when the change set has no room for them.
+       * @param {Array<{tool: string, args: any}>} steps @returns {Promise<{added: number, refused: any}>}
+       */
+      function addSheetSteps(steps) {
+        return D.ensure(['ai'], () => {
+          if (!slots || !ds) return { added: 0, refused: null };
+          const room = sheet.MAX_STEPS - (ai ? ai.state.changeset.ops.length : 0);
+          if (steps.length > room) return { added: 0, refused: { step: 0, tool: '', error: t('model.sheet.err.room', { n: i18n.formatNumber(steps.length), room: i18n.formatNumber(Math.max(0, room)) }) } };
+          const out = session('change').addSteps(steps, { from: 'sheet' });
+          dropSession();
+          renderInspector();
+          return out;
+        });
+      }
+      /**
+       * Läs tillbaka: a dialog that reads a sheet (a file or a table of the workspace), says what it changes and adds its steps to
+       * Ändringar, where they are previewed and approved. @returns {Promise<any>}
+       */
+      function openSheetImport() {
+        if (!ds || isDxf()) return Promise.resolve(null);
+        const id = ds.id;
+        const tables = (store.get().datasets || []).filter((d) => d.id !== id && (!d.kind || d.kind === 'table'));
+        /** @type {any} */ let diff = null; let reading = 0; let done = null;
+        const line = h('p', { class: 'dm-small', 'data-model-sheet-diff': '', 'aria-live': 'polite' });
+        const errorEl = h('p', { class: 'dm-error dm-small', 'data-model-sheet-error': '', hidden: true });
+        const addBtn = /** @type {any} */ (ui.button({ label: t('model.sheet.add'), icon: 'list-checks', variant: 'primary', title: t('model.sheet.add.tip'), 'data-model-sheet-add': '', onClick: async () => {
+          if (!diff || diff.error || !diff.steps.length) return;
+          addBtn.loading = true;
+          try {
+            const out = await addSheetSteps(diff.steps);
+            if (out.added) { ui.toast.show(t('model.sheet.added', { n: i18n.formatNumber(out.added) }), { kind: 'ok' }); if (done) done(out); return; }
+            if (out.refused) { errorEl.textContent = out.refused.error; errorEl.hidden = false; }
+          } catch (err) { errorEl.textContent = String((err && err.message) || err); errorEl.hidden = false; }
+          addBtn.loading = false;
+        } }));
+        addBtn.disabled = true;
+        const load = async (source, name) => {
+          const mine = ++reading;
+          diff = null; addBtn.disabled = true; errorEl.hidden = true;
+          line.textContent = t('model.sheet.reading', { name });
+          try {
+            const got = await sheet.stepsFrom(id, await readSheet(source));
+            if (mine !== reading) return;
+            diff = got;
+            line.textContent = sheetDiffText(got);
+            if (got.error) { errorEl.textContent = got.error; errorEl.hidden = false; }
+            addBtn.disabled = !!got.error || !got.steps.length;
+          } catch (err) {
+            if (mine !== reading) return;
+            line.textContent = '';
+            errorEl.textContent = String((err && err.message) || err); errorEl.hidden = false;
+          }
+        };
+        const pickEl = /** @type {any} */ (h('dm-select', { label: t('model.sheet.dataset'), 'data-model-sheet-dataset': '' }));
+        pickEl.options = [{ value: '', label: t('model.sheet.dataset.none') }].concat(tables.map((d) => ({ value: d.id, label: d.name })));
+        pickEl.value = '';
+        pickEl.addEventListener('change', () => { const d = tables.find((x) => x.id === pickEl.value); if (d) load(d.id, d.name); });
+        const fileBtn = ui.button({ label: t('model.sheet.file.pick'), icon: 'upload', title: t('model.sheet.file.pick.tip'), 'data-model-sheet-file': '', onClick: async () => {
+          const [file] = await files.pick({ accept: '.xlsx,.xlsm,.xls,.ods,.csv,.tsv,.txt' });
+          if (file) { pickEl.value = ''; load(file, file.name); }
+        } });
+        return ui.dialog.open({ title: t('model.sheet.import.title'), help: 'cad-bim#kalkylark', body: (finish) => {
+          done = finish;
+          return h('div', { class: 'dm-stack', 'data-model-sheet-dialog': '' },
+            h('p', { class: 'dm-help dm-small', text: t('model.sheet.import.help') }),
+            h('div', { class: 'dm-row-wrap' }, tables.length ? pickEl : null, fileBtn),
+            line, errorEl, h('div', null, addBtn));
+        }, actions: [{ label: t('common.close'), value: null }] });
+      }
+
       // ---- save as a chart ------------------------------------------------------------------------------------
       async function saveChart() {
         const name = await ui.dialog.prompt(t('viz.name'), { title: t('viz.save.as.chart'), value: t('model.chart.default', { name: ds.name }) });
@@ -1394,7 +1528,7 @@
         } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
       }
 
-      return { render, destroy, mark, selectSimilar, state: s, get handle() { return handle; } };
+      return { render, destroy, mark, selectSimilar, sheetFile, readSheet, openSheetImport, state: s, get handle() { return handle; } };
     }
     return { create };
   });

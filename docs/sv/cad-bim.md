@@ -179,6 +179,32 @@ Försvinner modellen ändå, tryck F (*Anpassa till allt*).
 När du flyger rör du dig fritt, och E stiger och Q sjunker. Väggarna stoppar inte kameran. Tillbaka i *Vrid* fortsätter vyn åt det
 håll du tittade.
 
+### Kalkylark
+
+Menyn *Kalkylark* i modellens huvud tar elementen ut till ett kalkylark och läser tillbaka det du ändrat där, matchat på GlobalId.
+
+**Till kalkylark** sparar en Excel-fil (*Till kalkylark (CSV)* en CSV-fil med semikolon och decimalkomma, som Exportera gör) på
+din dator. Den tar de markerade elementen, och är inget markerat alla som filtret visar; menyn säger vilket. Varje element är en
+rad: först `guid` (GlobalId), sedan `typ` (klassen), `namn`, `beskrivning`, `objekttyp`, `tagg` och `vaning` (våningen), därefter
+en kolumn per egenskap med uppsättningen och egenskapens namn, till exempel `Pset_WallCommon.FireRating`. En egenskap från typen
+visas där elementet inte har en egen. Kolumner inom hakparentes läses inte tillbaka: `[typnamn]`, mängderna (till exempel
+`[Qto_WallBaseQuantities.NetVolume]`) och delarna av en sammansatt egenskap.
+
+**Läs tillbaka** öppnar en dialog där du väljer en fil (Excel, OpenDocument eller CSV) eller en tabell i arbetsytan. Raderna jämförs
+med modellen som den är nu, och en rad säger hur många element som ändras, i hur många steg, hur många som är oförändrade och hur
+många rader som har ett GlobalId som modellen saknar (de hoppas över, liksom rader utan GlobalId). *Lägg i Ändringar* lägger
+stegen i *Ändringar*, där du förhandsvisar och godkänner dem som annat du modellerar; modellen ändras först när du godkänner.
+
+- En tom cell, "–" och "NA" ändrar ingenting, så en egenskap eller ett namn tas inte bort härifrån.
+- En ändrad klass blir `change_class` (GlobalId behålls), ändrat namn, beskrivning, objekttyp eller tagg blir `set_attributes`,
+  en ändrad våning `assign` och ändrade egenskaper `set_properties`. Element som får samma värden i samma uppsättning delar ett
+  steg, med högst 500 element per steg.
+- Ett tal förblir ett tal där egenskapen var ett tal (decimalkomma eller decimalpunkt). TRUE, FALSE, sant och falskt blir ja och
+  nej. En ny kolumn med uppsättning och namn lägger till egenskapen.
+- Ett ändringsset rymmer högst 200 steg. Blir det fler vägras hela kalkylarket; dela upp det eller godkänn det som redan står i
+  *Ändringar* först.
+- En kolumn som inte kan skrivas tillbaka, till exempel `material`, nämns i raden och läses inte.
+
 ## Ärenden ur ett urval
 
 Markera byggdelar i 3D-vyn, till exempel genom ett urval i Söka, med rektangeln eller med *Markera flera*, och tryck **Ärenden till

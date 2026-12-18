@@ -240,8 +240,9 @@
     }
     function csvValue(v, col, options) {
       if (v === null || v === undefined) return '';
-      if (col.type === 'number' || col.type === 'integer') return options.decimal === 'comma' ? String(v).replace('.', ',') : String(v);
-      if (col.type === 'boolean') return v ? 'true' : 'false';
+      // A column of mixed values (tableBlob's) writes each value as what it is.
+      if (col.type === 'boolean' || (col.type === 'text' && typeof v === 'boolean')) return v ? 'true' : 'false';
+      if (col.type === 'number' || col.type === 'integer' || typeof v === 'number') return options.decimal === 'comma' ? String(v).replace('.', ',') : String(v);
       return String(v);
     }
 
@@ -249,9 +250,12 @@
      * @param {string} id
      * @param {{delimiter?: string, decimal?: 'comma'|'point', bom?: boolean, newline?: string}} [options]
      */
-    async function toCsv(id, options = {}) {
-      const cols = await datasets.columns(id);
-      const rows = await datasets.allRows(id);
+    async function toCsv(id, options = {}) { return csvOf(await datasets.columns(id), await datasets.allRows(id), options); }
+    /**
+     * CSV of columns and rows. @param {Array<{name: string, type?: string}>} cols @param {any[][]} rows
+     * @param {{delimiter?: string, decimal?: 'comma'|'point', bom?: boolean, newline?: string}} [options]
+     */
+    function csvOf(cols, rows, options = {}) {
       const delimiter = options.delimiter || ';';
       const newline = options.newline || '\r\n';
       const lines = [cols.map((c) => csvEscape(c.name, delimiter)).join(delimiter)];
@@ -275,11 +279,14 @@
       return v;
     }
 
-    async function toXlsx(id, options = {}) {
+    async function toXlsx(id, options = {}) { return xlsxOf(await datasets.columns(id), await datasets.allRows(id), options); }
+    /**
+     * An Excel or OpenDocument workbook of columns and rows, one sheet. @param {Array<{name: string, type?: string}>} cols
+     * @param {any[][]} rows @param {{sheetName?: string, bookType?: string}} [options]
+     */
+    async function xlsxOf(cols, rows, options = {}) {
       await D.assets.loadVendorScript('vendor/sheetjs/xlsx.full.min.js');
       const XLSX = /** @type {any} */ (globalThis).XLSX;
-      const cols = await datasets.columns(id);
-      const rows = await datasets.allRows(id);
       const aoa = [cols.map((c) => c.name)];
       for (const r of rows) aoa.push(r.map((v, i) => excelValue(v, cols[i])));
       const ws = XLSX.utils.aoa_to_sheet(aoa, { cellDates: true });
@@ -378,6 +385,19 @@
     }
 
     /**
+     * A table that is no dataset (a model's elements as a spreadsheet, data/model-sheet) in a format of the table exports: CSV with
+     * the options of toCsv, XLSX or ODS. A column's type may be left out; each value is then written as what it is.
+     * @param {Array<{name: string, type?: string}>} cols @param {any[][]} rows @param {'csv'|'xlsx'|'ods'} format
+     * @param {Record<string, any>} [options] @returns {Promise<Blob>}
+     */
+    async function tableBlob(cols, rows, format, options = {}) {
+      const typed = cols.map((c) => ({ name: c.name, type: c.type || 'text' }));
+      if (format === 'csv') return csvOf(typed, rows, options);
+      if (format === 'xlsx' || format === 'ods') return xlsxOf(typed, rows, Object.assign({}, options, { bookType: format }));
+      throw new Error(D.t('export.err.format', { format }));
+    }
+
+    /**
      * GeoJSON FeatureCollection from a dataset with a geometry column (GeoJSON or WKT text, found by
      * name or by parsing the first non-empty value); the other columns become feature properties.
      */
@@ -444,6 +464,6 @@
       const format = [byFormat, byExt, profile.wholeFormat, facts.geometry ? 'geojson' : '', 'csv'].find(has) || (list[0] ? list[0].id : '');
       return { what: 'dataset', format };
     }
-    return { FORMATS, formatsFor, sendFormats, originalFormat, ownChoice, geometrySource, toModel, toGraph, toCsv, toJson, toGeoJson, toXlsx, toOds, toXml, toSqlite, toViaR, exportDataset };
+    return { FORMATS, formatsFor, sendFormats, originalFormat, ownChoice, geometrySource, toModel, toGraph, toCsv, toJson, toGeoJson, toXlsx, toOds, toXml, toSqlite, toViaR, exportDataset, tableBlob };
   });
 })();
