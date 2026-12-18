@@ -116,7 +116,8 @@
     /**
      * The bands of walls drawn in a plane (G6), each from its axis and width, with the ends where exactly two walls meet cut along the
      * line that halves their angle, as the walls' join makes them when the change set is applied (the core joins walls whose axes
-     * meet, IfcRelConnectsPathElements); an end that meets none, or more than one, stays square, as does a very sharp corner.
+     * meet, IfcRelConnectsPathElements); an end that lies inside another wall's axis (a T) stops at that wall's face; an end that
+     * meets none, or more than one, stays square, as does a very sharp corner.
      * @param {Array<{pts: number[][], width: number}>} walls axes [a, b] and widths, in the plane's units
      * @returns {Array<number[][]|null>} a closed ring per wall, null for one without a length or a width
      */
@@ -135,9 +136,37 @@
         });
         return found.length === 1 ? found[0] : null;
       };
+      /**
+       * A T-joint (G6): the end p lies inside another wall's axis, not at its end; then the band stops at that wall's face on this
+       * wall's side, as the core's butt join makes it. Gives that face as a line (a point and a direction), or null.
+       */
+      const tee = (i, p, far) => {
+        for (let j = 0; j < walls.length; j++) {
+          const w = walls[j];
+          if (j === i || !w || !Array.isArray(w.pts) || w.pts.length < 2 || !(Number(w.width) > 0)) continue;
+          const [a, b] = w.pts;
+          const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          if (!(l > 0)) continue;
+          const uj = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+          const k = (p[0] - a[0]) * uj[0] + (p[1] - a[1]) * uj[1];
+          const off = cross(uj, [p[0] - a[0], p[1] - a[1]]);
+          if (Math.abs(off) > 1e-6 || k <= 1e-6 || k >= l - 1e-6) continue;
+          const side = cross(uj, [far[0] - p[0], far[1] - p[1]]) >= 0 ? 1 : -1;
+          const h = Number(w.width) / 2;
+          return { at: [p[0] - side * uj[1] * h, p[1] + side * uj[0] * h], d: uj };
+        }
+        return null;
+      };
       /** A corner of the band at end p: the side line (p + side·n, along u) where it meets the line halving the angle to v. */
-      const corner = (p, u, n, side, v, w) => {
+      const corner = (p, u, n, side, v, w, face) => {
         const start = [p[0] + side * n[0], p[1] + side * n[1]];
+        if (!v && face) {
+          // At a T the side line meets the other wall's face.
+          const c = cross(u, face.d);
+          if (Math.abs(c) < 1e-6) return start;
+          const k = cross([face.at[0] - start[0], face.at[1] - start[1]], face.d) / c;
+          return Math.abs(k) > 5 * w + 5 * Math.hypot(face.at[0] - p[0], face.at[1] - p[1]) ? start : [start[0] + k * u[0], start[1] + k * u[1]];
+        }
         // The line halving the angle between the two walls' bodies: back along this one (−u) and along the other (v).
         const m = v ? unit([v[0] - u[0], v[1] - u[1]]) : null;
         if (!m || Math.abs(cross(u, m)) < 1e-6) return start;
@@ -152,7 +181,8 @@
         const n = [-u[1] * w, u[0] * w];
         const back = [-u[0], -u[1]];
         const va = other(i, a); const vb = other(i, b);
-        const ring = [corner(a, back, n, 1, va, w), corner(b, u, n, 1, vb, w), corner(b, u, n, -1, vb, w), corner(a, back, n, -1, va, w)];
+        const ta = va ? null : tee(i, a, b); const tb = vb ? null : tee(i, b, a);
+        const ring = [corner(a, back, n, 1, va, w, ta), corner(b, u, n, 1, vb, w, tb), corner(b, u, n, -1, vb, w, tb), corner(a, back, n, -1, va, w, ta)];
         return ring.concat([ring[0]]);
       });
     }

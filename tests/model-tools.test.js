@@ -114,6 +114,10 @@
       assert.deepEqual(ba, [[0, 0.1], [3.9, 0.1], [4.1, -0.1], [0, -0.1], [0, 0.1]], 'the first wall\'s band ends in the corner: ' + JSON.stringify(ba));
       assert.deepEqual(bb.slice(0, 4), [[3.9, 0.1], [3.9, 3], [4.1, 3], [4.1, -0.1]], 'and the second\'s meets it: ' + JSON.stringify(bb));
       assert.deepEqual(round3(planSnap.bands([{ pts: [[0, 0], [4, 0]], width: 0.2 }, { pts: [[4, 0], [8, 0]], width: 0.2 }])[0]), [[0, 0.1], [4, 0.1], [4, -0.1], [0, -0.1], [0, 0.1]], 'a straight run stays square');
+      // A T (G6): the wall that ends inside the other's axis stops at its face; the other runs through square.
+      const [through, stem] = planSnap.bands([{ pts: [[0, 0], [4, 0]], width: 0.2 }, { pts: [[2, 0], [2, 3]], width: 0.2 }]).map(round3);
+      assert.deepEqual(through, [[0, 0.1], [4, 0.1], [4, -0.1], [0, -0.1], [0, 0.1]], 'the through wall square');
+      assert.deepEqual(stem, [[1.9, 0.1], [1.9, 3], [2.1, 3], [2.1, 0.1], [1.9, 0.1]], 'the stem from the through wall\'s face');
       assert.deepEqual(planSnap.candidates(segs, [2.02, 0.02], 0.2, null, null).map((c) => c.kind), ['mid', 'mid', 'mid', 'on', 'on', 'on'], 'the candidates in the order they win, one per place');
       // Zoomed out ten times, a metre a pixel: 1.5 m off the axis's end is within ten pixels and snaps to it.
       view.scale = 1;
