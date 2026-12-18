@@ -198,6 +198,8 @@
     assert.deepEqual([doorInfo.predefined, doorInfo.objectType], ['USERDEFINED', 'Port'], 'the door\'s own: ' + JSON.stringify([doorInfo.predefined, doorInfo.objectType]));
     const wallInfo = await ifcOps.editInfoOf(changed.id, wallGuid);
     assert.equal(wallInfo.objectType, 'Outer wall', 'the wall\'s ObjectType');
+    // Beskrivning and Tag in Ändra (set_attributes): read back as written; Tag only on elements.
+    assert.deepEqual([wallInfo.description, doorInfo.tag, doorInfo.taggable], ['Painted concrete', 'P-01', true], 'Description and Tag: ' + JSON.stringify([wallInfo.description, doorInfo.tag]));
     // Byt klass reads the chosen class's PredefinedType values by a search on its own name, which gives them all.
     const member = (await ifcOps.classSearch(changed.id, 'IfcMember', 20)).find((x) => x.class === 'IfcMember');
     const values = member ? member.predefined_types.map((p) => p.name) : [];

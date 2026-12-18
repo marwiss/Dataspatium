@@ -1648,7 +1648,7 @@ app's Python starts and reads the element with IfcOpenShell: its name and measur
 property templates for its class, the storey it stands on, its material and its classification. Fill in what is to change; what you
 leave as it is does not change.
 
-- **Name**, and for a wall *Thickness*, *Height* and *Type* (the model's wall types), for a slab *Thickness* and *Type*, for a door, a
+- **Name**, **Description** and, on building elements, **Tag** (IFC's own mark, the step `set_attributes`), and for a wall *Thickness*, *Height* and *Type* (the model's wall types), for a slab *Thickness* and *Type*, for a door, a
   window or an opening *Width*, *Height*, *Sill* and *Offset along the wall*, and for a roof *Pitch* and *Overhang* (`edit_element`).
   Another kind of element can only be renamed.
 - **Storey**, when the model has several, and **Material** with **Category** for an element with one material or none (`assign`; the

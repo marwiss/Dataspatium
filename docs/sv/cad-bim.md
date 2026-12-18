@@ -1596,7 +1596,7 @@ startar och läser elementet med IfcOpenShell: dess namn och mått, modellens ty
 egenskaper som gäller för dess klass, våningen det står på, dess material och dess klassificering. Fyll i det som ska ändras; det du
 lämnar som det är ändras inte.
 
-- **Namn**, och för en vägg *Tjocklek*, *Höjd* och *Typ* (modellens väggtyper), för ett bjälklag *Tjocklek* och *Typ*, för en dörr,
+- **Namn**, **Beskrivning** och, på byggdelar, **Tag** (IFC:s egen beteckning, steget `set_attributes`), och för en vägg *Tjocklek*, *Höjd* och *Typ* (modellens väggtyper), för ett bjälklag *Tjocklek* och *Typ*, för en dörr,
   ett fönster eller en öppning *Bredd*, *Höjd*, *Bröstning* och *Läge längs väggen*, och för ett tak *Lutning* och *Takfot*
   (`edit_element`). Ett annat slags element kan bara byta namn.
 - **Våning**, när modellen har flera, och **Material** med **Kategori** för ett element som har ett enda material eller inget

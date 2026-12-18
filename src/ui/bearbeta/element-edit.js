@@ -92,6 +92,9 @@
           s.fill = s.typed && got.fill && (got.fill.kind === 'door' || got.fill.kind === 'window') ? got.fill : null;
           if (s.fill) for (const key of FILL_MEASURES) if (Number.isFinite(Number(s.fill[key]))) s.fillValues[key] = String(s.fill[key]);
           s.reclass.now = { predefined: got.predefined || null, objectType: got.objectType || null };
+          // Beskrivning and Tag (set_attributes): Tag only where IFC has it, on elements.
+          s.attrsNow = { description: got.description || '', tag: got.tag || '' }; s.taggable = !!got.taggable;
+          s.values.description = s.attrsNow.description; s.values.tag = s.attrsNow.tag;
           if (s.systems.length) s.clsSystem = '0';
           if (!s.typed) s.clsOn = 'element';
           if (s.parameters && s.parameters.name) s.values.name = s.parameters.name;
@@ -116,6 +119,12 @@
         }
         if (s.type) edit.type = Number(s.type);
         if (Object.keys(edit).length) steps.push({ tool: 'edit_element', args: Object.assign({ id: e.id }, edit) });
+        const attrs = {};
+        const now = s.attrsNow || { description: '', tag: '' };
+        const description = String(s.values.description || '').trim(); const tag = String(s.values.tag || '').trim();
+        if (description && description !== now.description) attrs.description = description;
+        if (s.taggable && tag && tag !== now.tag) attrs.tag = tag;
+        if (Object.keys(attrs).length) steps.push({ tool: 'set_attributes', args: { items: [Object.assign({ id: e.id }, attrs)] } });
         const assign = {};
         if (!spatial && s.storey && s.storey !== s.storeyNow) assign.storey = s.storey;
         const material = String(s.material || '').trim(); const was = s.materialNow || {};
@@ -484,6 +493,7 @@
           h('div', { class: 'dm-row' }, h('strong', { class: 'dm-grow dm-small', text: t('element.edit.title') }), h('span', { class: 'dm-help dm-xs', text: `${e.typ} #${e.id}` })),
           h('p', { class: 'dm-help dm-xs', text: t('element.edit.hint') }),
           s.parameters ? h('div', { class: 'dm-row-wrap' }, field('name', t('element.edit.name')),
+            s.attrsNow ? field('description', t('element.edit.description')) : null, s.attrsNow && s.taggable ? field('tag', t('element.edit.tag'), { title: t('element.edit.tag.tip') }) : null,
             ...(MEASURES[k] || []).map((key) => field(key, t('element.edit.' + key), { inputmode: 'decimal' })),
             (k === 'wall' || k === 'slab') && s.types.length ? basic.select(t('element.edit.type'), [{ value: '', label: s.parameters.type ? t('element.edit.type.keep', { name: s.parameters.type }) : t('element.edit.type.none') }].concat(s.types.map((x) => ({ value: String(x.id), label: x.name || `#${x.id}` }))), s.type, (v) => { s.type = v; }, { inline: '', 'data-element-edit-type': '' }) : null,
             c ? basic.select(t('element.edit.status'), [{ value: '', label: t('element.edit.unchanged') }].concat(c.properties.find((p) => p.name === 'Status').values.map((v) => ({ value: v, label: STATUSES.includes(v) ? t('model.edit.props.status.' + v) : v }))), s.status, (v) => { s.status = v; }, { inline: '', 'data-element-edit-status': '' }) : null) : null,
