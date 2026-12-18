@@ -8556,6 +8556,7 @@
     'model.graph.progress.start': 'Reading the model…',
     'model.graph.progress': 'Reading the instances: {done} of {total}',
     'model.graph.done': 'The graph {name} has {nodes} nodes and {edges} relationships ({schema}); {skipped} instances of geometry are left out.',
+    'model.graph.err.schema': 'The graph cannot be made from a file with the schema {schema}. It is made from IFC2X3, IFC4 and IFC 4.3; save the model in one of them in your BIM program and try again.',
     'ifcgraph.local.description': 'The IFC graph made in the browser from the model\'s IFC file, in IFC-DB\'s form without geometry.',
     'model.tool.ids': 'IDS check',
     'model.tool.clash': 'Clashes',

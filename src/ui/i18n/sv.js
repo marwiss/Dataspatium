@@ -8578,6 +8578,7 @@
     'model.graph.progress.start': 'Läser modellen…',
     'model.graph.progress': 'Läser instanserna: {done} av {total}',
     'model.graph.done': 'Grafen {name} har {nodes} noder och {edges} relationer ({schema}); {skipped} instanser med geometri är inte med.',
+    'model.graph.err.schema': 'Grafen kan inte göras av en fil med schemat {schema}. Den görs av IFC2X3, IFC4 och IFC 4.3; spara modellen i något av dem i ditt BIM-program och försök igen.',
     'ifcgraph.local.description': 'IFC-grafen gjord i webbläsaren ur modellens IFC-fil, i IFC-DB:s form utan geometri.',
     'model.tool.ids': 'IDS-kontroll',
     'model.tool.clash': 'Kollisioner',

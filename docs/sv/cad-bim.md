@@ -145,7 +145,7 @@ som gör trianglarna i 3D-vyn, krockkontrollen, dubbletterna och planerna; web-i
 (6,9 MB) efter ditt samtycke när du väljer den, och syns sedan i listan över komponenter. Tar du bort komponenten ritar web-ifc
 igen. Kortet **Jämför motorerna** i Kontrollera gör modellens geometri med båda och visar tid, element, trianglar och minne sida
 vid sida, och de element där motorerna skiljer sig: bara hos den ena, i en annan låda (mer än 2 mm isär) eller med en annan area
-eller volym (mer än 1 %). Grafen i webbläsaren läses alltid med web-ifc. Valet och kortet försvinner när web-ifc tas bort.
+eller volym (mer än 1 %). Valet och kortet försvinner när web-ifc tas bort.
 
 En stor fil (från 40 MB) delar IFClite in i flera arbetare på en gång, högst fyra, så många som datorns kärnor och minne räcker
 till: filen läses igenom en gång och jobben delas ut. Varje arbetare tar ungefär tre gånger filens storlek i minne, så på en
@@ -465,7 +465,8 @@ MATCH (s:IfcBuildingStorey)-[:CONTAINS_ELEMENTS]->(:IfcRelContainedInSpatialStru
 RETURN s.Name, count(*) AS byggdelar
 ```
 
-Schemat (IFC2X3, IFC4 och IFC4X3) läses ur web-ifc:s egna tabeller. Grafen är en ögonblicksbild: ändras modellen gör du grafen igen.
+Schemat (IFC2X3, IFC4 och IFC 4.3) läses ur IFClites schematabeller, som följer med appen; IFC4X1 och IFC4X2 läses som IFC 4.3.
+Grafen är en ögonblicksbild: ändras modellen gör du grafen igen.
 
 ## IfcOpenShell i appen
 

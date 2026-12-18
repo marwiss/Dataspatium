@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Strict-1.0.0
 /**
  * The IFC graph worked out in the browser, without a server (IB-07): the graph IFC-DB keeps of a model in a server's database,
- * made from the model's IFC file by web-ifc's own schema tables (engines/ifc `graph`) and saved as a graph dataset (data/graph). A
+ * made from the model's IFC file with IFClite's schema tables (data/ifc-step `graph`) and saved as a graph dataset (data/graph). A
  * node keeps all its labels in the property `etiketter`, so analysis/cypher finds an IfcWallStandardCase as IfcWall and as Entity;
  * the node's label is its class. Geometry is left out as the server leaves it out of its skeleton (data/ifc-graph
  * GEOMETRY_LABELS); a reference to it keeps the STEP id in `<attribute>__step`. A Model node carries the model's facts, so the
@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const D = globalThis.Dataspatium;
-  D.define('data/ifc-local-graph', ['data/model', 'data/graph', 'data/ifc-graph', 'engines/ifc'], (model, graph, ifcGraph, ifc) => {
+  D.define('data/ifc-local-graph', ['data/model', 'data/graph', 'data/ifc-graph', 'data/ifc-step'], (model, graph, ifcGraph, ifcStep) => {
     /** The version of the graph's shape that IFC-DB documents (its `form_version`). */
     const FORM_VERSION = 2;
     /** A display name for a node: its Name, else its GlobalId, else class and STEP id. */
@@ -46,10 +46,7 @@
       const file = await model.original(datasetId);
       if (!file) throw new Error(D.t('model.err.nofile'));
       const modelId = datasetId;
-      let made;
-      try {
-        made = await ifc.graph(file.bytes, { modelId, geometry: ifcGraph.GEOMETRY_LABELS, onProgress: options.onProgress });
-      } finally { ifc.release(); }
+      const made = await ifcStep.graph(file.bytes, { modelId, geometry: ifcGraph.GEOMETRY_LABELS, onProgress: options.onProgress });
       const g = toGraph(made, { modelId, fileName: file.name || '' });
       const meta = await graph.createGraphDataset({ name: options.name || file.name || datasetId, graph: g,
         description: D.t('ifcgraph.local.description'), source: { kind: 'derived', from: datasetId, format: 'ifc-graph', schema: made.fileSchema },

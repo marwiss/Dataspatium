@@ -9,7 +9,7 @@
  * sharing it also lists what in the file can be personal data (personalOf). For a model edited in another program (data/ifc-edit) it
  * writes the STEP id guard into the outgoing file (guardedOf) and compares the file that came back with the model's (idCheckOf).
  * For a library of classes (data/class-library) it lists the file's classification systems and classes (classesOf), and for a library
- * of types (data/type-library) its types (typesOf).
+ * of types (data/type-library) its types (typesOf). The IFC graph (graphOf, IB-07) reads IFClite's schema tables in a worker of its own.
  * Geometry is not touched here, except the plan of each storey for the plan view (planOf: axes and outlines in plan); the rest goes
  * through engines/ifc. Standalone worker function: no references outside itself.
  */
@@ -1641,6 +1641,127 @@
       return { ranges: ranges, ids: ids, referenced: refd };
     }
 
+    // ---- the IFC graph in the browser (IB-07) --------------------------------------------------------------------------------
+    // The graph IFC-DB keeps in a server's database, worked out here from IFClite's schema tables (vendor ifc-lite-schema, whose
+    // classic script goes first in this worker's source when it makes a graph): every instance that is not geometry becomes a node
+    // with its class and all its supertypes as labels, every reference a relationship named after its attribute in upper case with
+    // underscores (with `position`), every inverse attribute a relationship the other way. A reference to geometry, which stays
+    // out, keeps its STEP id in `<attribute>__step`. An IfcOwnerHistory is linked from the IfcProject only.
+    function snakeOf(name) { return String(name).replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2').toUpperCase(); }
+    /** Per class name in upper case: its name, supertypes, attributes in STEP order and inverse attributes [name, class, attribute number]. */
+    function schemaClasses(meta) {
+      var by = {}; var out = {};
+      meta.entities.forEach(function (e) { by[e.name.toUpperCase()] = e; });
+      var get = function (key) {
+        if (out[key]) return out[key];
+        var e = by[key];
+        if (!e) return null;
+        var sup = e.supertype ? get(String(e.supertype).toUpperCase()) : null;
+        out[key] = { name: e.name, up: sup ? [sup.name].concat(sup.up) : [], attrs: (sup ? sup.attrs : []).concat(e.attributes.map(function (a) { return a.name; })),
+          inv: (sup ? sup.inv : []).concat((e.inverse || []).map(function (v) { return [v.name, v.entity, v.forAttribute]; })) };
+        return out[key];
+      };
+      Object.keys(by).forEach(get);
+      Object.keys(out).forEach(function (key) {
+        out[key].inv = out[key].inv.map(function (d) { var of = out[String(d[1]).toUpperCase()]; return [snakeOf(d[0]), d[1], of ? of.attrs.indexOf(d[2]) : -1]; });
+      });
+      return out;
+    }
+    /** A literal as the graph keeps it: {value, type?} (a typed value carries its type); a list of plain values stays a list, a list of lists JSON text. */
+    function graphLiteral(v) {
+      if (v === null || v === undefined) return null;
+      if (Array.isArray(v)) {
+        var items = v.map(graphLiteral);
+        if (items.some(function (x) { return x === null; })) return null;
+        var plain = items.every(function (x) { return !x.type && (typeof x.value === 'number' || typeof x.value === 'string' || typeof x.value === 'boolean'); });
+        if (plain) return { value: items.map(function (x) { return x.value; }) };
+        var nested = items.every(function (x) { return x.json; });
+        if (nested) return { value: JSON.stringify(items.map(function (x) { return JSON.parse(x.value); })), json: true };
+        return { value: JSON.stringify({ $json: items.map(function (x) { return x.type ? { type: x.type, value: x.value } : x.value; }) }), json: true, tagged: true };
+      }
+      if (typeof v !== 'object') return { value: v };
+      if (v.r !== undefined) return null;
+      if (v.e !== undefined) return { value: v.e === 'T' ? true : v.e === 'F' ? false : v.e };
+      if (v.t !== undefined) {
+        var inner = v.v;
+        if (inner && typeof inner === 'object' && !Array.isArray(inner)) inner = inner.e === undefined ? null : inner.e === 'T' ? true : inner.e === 'F' ? false : inner.e;
+        return inner === null || inner === undefined ? null : { value: inner, type: v.t };
+      }
+      return null;
+    }
+    /** The references in a value: [{ref, position}] with the index in a list, [row, column] in a list of lists. */
+    function graphRefs(v) {
+      if (v && !Array.isArray(v) && typeof v === 'object' && v.r !== undefined) return [{ ref: v.r, position: 0 }];
+      if (!Array.isArray(v)) return [];
+      var out = [];
+      v.forEach(function (item, i) {
+        if (item && !Array.isArray(item) && typeof item === 'object' && item.r !== undefined) out.push({ ref: item.r, position: i });
+        else if (Array.isArray(item)) item.forEach(function (sub, j) { if (sub && typeof sub === 'object' && sub.r !== undefined) out.push({ ref: sub.r, position: [i, j] }); });
+      });
+      return out;
+    }
+    /** The graph of a file: {schema, fileSchema, nodes: [{id, labels, props}], edges: [{source, target, type, props}], lines, skipped, unknown}. */
+    function graphOf(f, meta, options, report) {
+      var classes = schemaClasses(meta);
+      var fileSchema = headerFacts(f).schema;
+      var geometry = {};
+      (options.geometry || []).forEach(function (g) { geometry[g] = true; });
+      var modelId = String(options.modelId || 'model');
+      var classOf = function (k) { return classes[f.typeNames[f.types[k]]] || null; };
+      var isGeometry = function (c) { return geometry[c.name] || c.up.some(function (u) { return geometry[u]; }); };
+      var kept = new Uint8Array(f.count); var unknown = 0; var skipped = 0; var total = 0;
+      for (var k = 0; k < f.count; k++) {
+        var c = classOf(k);
+        if (!c) { unknown++; skipped++; } else if (isGeometry(c)) skipped++; else { kept[k] = 1; total++; }
+      }
+      var keptId = function (id) { var j = id < f.indexOf.length ? f.indexOf[id] : -1; return j !== undefined && j >= 0 && kept[j] === 1; };
+      var nodes = []; var edges = []; var forward = [];
+      var nodeId = function (x) { return modelId + ':' + x; };
+      var done = 0;
+      for (var i = 0; i < f.count; i++) {
+        if (!kept[i]) continue;
+        var cls = classOf(i); var sid = f.ids[i];
+        var props = { id: nodeId(sid), model_id: modelId, step_id: sid, ifc_class: cls.name };
+        var args = argsOf(f, i);
+        for (var a = 0; a < args.length && a < cls.attrs.length; a++) {
+          var attr = cls.attrs[a]; var v = args[a];
+          var refs = graphRefs(v);
+          if (refs.length) {
+            if (attr === 'OwnerHistory' && cls.name !== 'IfcProject') continue;
+            var blocked = [];
+            for (var x = 0; x < refs.length; x++) {
+              if (keptId(refs[x].ref)) { edges.push({ source: nodeId(sid), target: nodeId(refs[x].ref), type: snakeOf(attr), props: { position: refs[x].position } }); forward.push([i, a, refs[x].ref]); }
+              else blocked.push(refs[x].ref);
+            }
+            if (blocked.length) props[attr + '__step'] = Array.isArray(v) ? blocked : blocked[0];
+            continue;
+          }
+          var lit = graphLiteral(v);
+          if (!lit || lit.value === null || lit.value === undefined) continue;
+          props[attr] = lit.value;
+          if (lit.type) props[attr + '__type'] = lit.type;
+          if (lit.tagged) props[attr + '__type'] = '$json';
+        }
+        nodes.push({ id: nodeId(sid), labels: ['Entity', cls.name].concat(cls.up), props: props });
+        if (++done % 20000 === 0) report({ phase: 'graph', done: done, total: total });
+      }
+      // Inverse attributes: a reference from a (attribute number n) to b is b's inverse when b's class names a's class (or a
+      // supertype of it) and that attribute number; the relationship runs from b to a, without a position.
+      var memo = {};
+      forward.forEach(function (fw) {
+        var A = classOf(fw[0]); var B = classOf(f.indexOf[fw[2]]);
+        var key = B.name + ':' + fw[1] + ':' + A.name;
+        var names = memo[key];
+        if (!names) {
+          var family = [A.name].concat(A.up);
+          names = memo[key] = B.inv.filter(function (d) { return d[2] === fw[1] && family.indexOf(d[1]) >= 0; }).map(function (d) { return d[0]; });
+        }
+        for (var n = 0; n < names.length; n++) edges.push({ source: nodeId(fw[2]), target: nodeId(f.ids[fw[0]]), type: names[n], props: {} });
+      });
+      report({ phase: 'graph', done: total, total: total });
+      return { schema: String(meta.typePrefix || meta.name), fileSchema: fileSchema, nodes: nodes, edges: edges, lines: f.count, skipped: skipped, unknown: unknown };
+    }
+
     var parts = null;
     self.onmessage = function (ev) {
       var msg = ev.data || {};
@@ -1667,6 +1788,10 @@
           self.postMessage({ id: msg.id, ok: true, result: classesOf(scan(new Uint8Array(msg.bytes), report)) });
         } else if (msg.type === 'personal') {
           self.postMessage({ id: msg.id, ok: true, result: personalOf(scan(new Uint8Array(msg.bytes), report)) });
+        } else if (msg.type === 'graph') {
+          var tables = self[msg.tables];
+          if (!tables || !tables.META) throw new Error('the schema tables are not loaded in this worker');
+          self.postMessage({ id: msg.id, ok: true, result: graphOf(scan(new Uint8Array(msg.bytes), function () {}), tables.META, msg.options || {}, report) });
         } else if (msg.type === 'tables') {
           var t = tablesOf(scan(new Uint8Array(msg.bytes), report), report);
           parts = { queue: [['elements', t.elements], ['properties', t.properties], ['quantities', t.quantities], ['entities', t.entities]], at: 0, summary: t.summary };
@@ -1835,6 +1960,38 @@
       const copy = bytes.slice().buffer;
       return call({ type: 'controlplan', bytes: copy, guid: guid ? String(guid) : '', owned: !!options.owned }, null, [copy]);
     }
+    /** IFClite's schema tables (vendor ifc-lite-schema) by the start of a file's schema name; IFC 4.3's also for IFC4X1 and IFC4X2, as web-ifc did. */
+    const GRAPH_SCHEMAS = [['IFC2X3', 'ifc2x3', 'IfcLiteSchemaIfc2x3'], ['IFC4X', 'ifc4x3', 'IfcLiteSchemaIfc4x3'], ['IFC4', 'ifc4', 'IfcLiteSchemaIfc4']];
+    /**
+     * The IFC graph of a file as IFC-DB keeps it in a server's database (IB-07), from IFClite's schema tables for the file's schema
+     * (IFC2X3, IFC4 or IFC 4.3), in a worker of its own whose source begins with the tables' classic script: nodes with all their
+     * labels and properties, and relationships both ways.
+     * @param {Uint8Array} bytes
+     * @param {{modelId?: string, geometry?: string[], onProgress?: (p: {phase: string, done: number, total: number}) => void}} [options]
+     *   `geometry`: the classes left out with their subclasses (data/ifc-graph GEOMETRY_LABELS)
+     * @returns {Promise<{schema: string, fileSchema: string, nodes: any[], edges: any[], lines: number, skipped: number, unknown: number}>}
+     */
+    async function graph(bytes, options = {}) {
+      const head = new TextDecoder('latin1').decode(bytes.subarray(0, Math.min(bytes.length, 65536)));
+      const name = ((/FILE_SCHEMA\s*\(\s*\(\s*'([^']*)'/.exec(head) || [])[1] || '').toUpperCase();
+      const tables = GRAPH_SCHEMAS.find((s) => name.startsWith(s[0]));
+      if (!tables) throw new Error(D.t(/ISO-10303-21/.test(head.slice(0, 2048)) ? 'model.graph.err.schema' : 'model.err.notifc', { schema: name || '?' }));
+      const source = (await D.assets.loadText(`ifc-lite-schema/${tables[1]}.js`)) + '\n' + D.workers.functionSource(dataspatiumIfcStepWorker);
+      const own = D.workers.create({ namespace: 'ifc-step', source, name: 'ifc-graph' });
+      try {
+        return await new Promise((resolve, reject) => {
+          const copy = bytes.slice().buffer;
+          own.onmessage = (ev) => {
+            const msg = ev.data || {};
+            if (msg.ready) { own.postMessage({ id: 1, type: 'graph', tables: tables[2], bytes: copy, options: { modelId: options.modelId || '', geometry: options.geometry || [] } }, [copy]); return; }
+            if (msg.progress !== undefined) { if (options.onProgress) options.onProgress(msg.progress); return; }
+            if (msg.ok) resolve(msg.result);
+            else reject(msg.error === 'notifc' ? new Error(D.t('model.err.notifc')) : new Error(msg.error));
+          };
+          own.onerror = (ev) => reject(new Error(String((ev && ev.message) || 'IFC graph')));
+        });
+      } finally { own.terminate(); }
+    }
     /** IFC's alphabet for a GlobalId: 128 bits in 22 characters, the first carrying two of them. */
     const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
     /** A new GlobalId from 128 random bits. @returns {string} */
@@ -1904,6 +2061,6 @@
       }
       return `'${out}'`;
     }
-    return { summary, tables, climate, plan, personal, classes, types, anchors, controlPlan, withGuard, idCheck, stop, newGlobalId, globalIdOf, uuidOf, stepString };
+    return { summary, tables, climate, plan, personal, classes, types, anchors, controlPlan, graph, withGuard, idCheck, stop, newGlobalId, globalIdOf, uuidOf, stepString };
   });
 })();

@@ -148,8 +148,7 @@ triangles in the 3D view, clash detection, duplicates and plans; web-ifc is the 
 (6.9 MB) after your consent when you choose it, and is then in the list of components. If you remove the component, web-ifc draws
 again. The card **Compare the engines** in Kontrollera makes the model's geometry with both and shows time, elements, triangles and
 memory side by side, and the elements where the engines differ: drawn by one only, in another box (more than 2 mm apart) or with
-another area or volume (more than 1 %). The graph in the browser is always read with web-ifc. The choice and the card go when
-web-ifc goes.
+another area or volume (more than 1 %). The choice and the card go when web-ifc goes.
 
 IFClite splits a large file (from 40 MB) over several workers at once, at most four, as many as the computer's cores and memory
 allow: the file is read through once and the jobs are dealt out. Each worker takes about three times the file's size in memory, so
@@ -477,8 +476,8 @@ MATCH (s:IfcBuildingStorey)-[:CONTAINS_ELEMENTS]->(:IfcRelContainedInSpatialStru
 RETURN s.Name, count(*) AS elements
 ```
 
-The schema (IFC2X3, IFC4 and IFC4X3) is read from web-ifc's own tables. The graph is a snapshot: when the model changes, make the
-graph again.
+The schema (IFC2X3, IFC4 and IFC 4.3) is read from IFClite's schema tables, which come with the app; IFC4X1 and IFC4X2 are read as
+IFC 4.3. The graph is a snapshot: when the model changes, make the graph again.
 
 ## IfcOpenShell in the app
 

@@ -659,7 +659,7 @@
     return 'ok';
   }, 60000);
 
-  test('ifc graph: the graph is made in the browser from a model\'s file, in IFC-DB\'s form, and answers its Cypher without a server (IB-07)', async (assert) => {
+  test('ifc graph: the graph is made in the browser from a model\'s file with IFClite\'s schema tables, in IFC-DB\'s form, and answers its Cypher without a server (IB-07)', async (assert) => {
     const fixtures = D.require('tests/fixtures/ifc');
     const imports = D.require('io/import');
     const modelDs = await imports.run(fixtures.ifcFile(), { format: 'model' }, null, 'Grafhus');
@@ -693,6 +693,12 @@
     // Properties with their typed values.
     const values = await one('MATCH (w:IfcWall)-[:IS_DEFINED_BY]->(:IfcRelDefinesByProperties)-[:RELATING_PROPERTY_DEFINITION]->(s:IfcPropertySet)-[:HAS_PROPERTIES]->(p:IfcPropertySingleValue) RETURN p.Name, p.NominalValue__type LIMIT 1');
     assert.ok(values.length === 1 && /^IFC[A-Z]+$/.test(values[0][1]), JSON.stringify(values));
+    // IFClite's schema tables give every attribute its place (IfcSIUnit's derived Dimensions first), reals stay numbers and a typed
+    // boolean is true or false.
+    assert.deepEqual(await one("MATCH (u:IfcSIUnit {UnitType: 'LENGTHUNIT'}) RETURN u.Prefix, u.Name, u.Dimensions"), [['MILLI', 'METRE', null]]);
+    assert.deepEqual(await one('MATCH (s:IfcBuildingStorey) RETURN s.Elevation ORDER BY s.Elevation'), [[0], [3000]]);
+    const bearing = await one("MATCH (p:IfcPropertySingleValue {Name: 'LoadBearing'}) RETURN DISTINCT p.NominalValue, p.NominalValue__type");
+    assert.ok(bearing.length === 1 && (bearing[0][0] === true || bearing[0][0] === 1) && bearing[0][1] === 'IFCBOOLEAN', JSON.stringify(bearing) + ' (the graph dataset keeps true as 1)');
     // Geometry stays out; the reference keeps the STEP id, and the owner history hangs on the project only.
     assert.equal((await one('MATCH (g:IfcRepresentationItem) RETURN count(*)'))[0][0], 0);
     const rep = await one('MATCH (w:IfcWall) RETURN w.Representation__step LIMIT 1');
