@@ -1707,7 +1707,7 @@ leave as it is does not change.
 - **The site, the building and the storeys** cannot be chosen in 3D: choose their row in the table that *Detach* lays over the
   view (search for the type if needed) and open *Change*. They take a name, properties and classes like other elements, so that they too are classified as
   Praxi wants, but neither a storey nor a material, since they are the spatial structure themselves. The same holds for the rooms.
-- **Class**: the line shows the element's IFC class with its predefined type and object type. **Find an IFC class** searches in
+- **IFC class**: the line shows the element's IFC class with its predefined type and object type. **Find an IFC class** searches in
   English IFC words, such as *beam* or *handrail*, in the model's schema, and **Change class** shows the building element classes
   that fit. **Predefined type** shows the chosen class's values, and for USERDEFINED you give the **Object type**, the name of the
   type of your own. When the element has a type, **Take off the type** shows: if the element is the type's only one, the type changes

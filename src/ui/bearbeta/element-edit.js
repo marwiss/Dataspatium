@@ -487,7 +487,8 @@
             ...(MEASURES[k] || []).map((key) => field(key, t('element.edit.' + key), { inputmode: 'decimal' })),
             (k === 'wall' || k === 'slab') && s.types.length ? basic.select(t('element.edit.type'), [{ value: '', label: s.parameters.type ? t('element.edit.type.keep', { name: s.parameters.type }) : t('element.edit.type.none') }].concat(s.types.map((x) => ({ value: String(x.id), label: x.name || `#${x.id}` }))), s.type, (v) => { s.type = v; }, { inline: '', 'data-element-edit-type': '' }) : null,
             c ? basic.select(t('element.edit.status'), [{ value: '', label: t('element.edit.unchanged') }].concat(c.properties.find((p) => p.name === 'Status').values.map((v) => ({ value: v, label: STATUSES.includes(v) ? t('model.edit.props.status.' + v) : v }))), s.status, (v) => { s.status = v; }, { inline: '', 'data-element-edit-status': '' }) : null) : null,
-          note ? h('p', { class: 'dm-help dm-xs', 'data-element-edit-note': '', text: note }) : null,
+          // The core's note is written for the AI (what to call instead); the person gets it in their language, the details in the log.
+          note ? h('p', { class: 'dm-help dm-xs', 'data-element-edit-note': '', title: note, text: t('element.edit.note.fixed', { cls: e.typ }) }) : null,
           ...(s.parameters ? fillRow() : []),
           s.parameters ? hazardRow() : null,
           ...(s.parameters && !spatial ? placeRow() : []),

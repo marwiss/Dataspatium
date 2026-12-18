@@ -1651,7 +1651,7 @@ lämnar som det är ändras inte.
 - **Platsen, byggnaden och våningarna** går inte att välja i 3D: välj deras rad i tabellen som *Lossa* lägger över vyn (sök på
   typen vid behov) och öppna *Ändra*. De får namn, egenskaper och klasser som andra element, så att även de klassas som Praxi vill, men varken våning eller
   material, eftersom de själva är den rumsliga strukturen. Detsamma gäller rummen.
-- **Klass**: raden visar elementets IFC-klass med fördefinierad typ och objekttyp. **Sök IFC-klass** söker med engelska IFC-ord,
+- **IFC-klass**: raden visar elementets IFC-klass med fördefinierad typ och objekttyp. **Sök IFC-klass** söker med engelska IFC-ord,
   till exempel *beam* eller *handrail*, i modellens schema, och **Byt klass** visar de byggdelsklasser som passar. **Fördefinierad
   typ** visar den valda klassens värden, och för USERDEFINED anges **Objekttyp**, namnet på den egna typen. Har elementet en typ
   visas **Ta bort från typen**: är elementet typens enda byter typen klass med det, men har typen fler element vägras steget i
