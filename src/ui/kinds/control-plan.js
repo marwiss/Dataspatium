@@ -183,7 +183,8 @@
       });
       /** *Läs ur modellen*: the control plan in the model's IFC file merged into this one per guid (KPL-16, B-126). */
       const fromModel = () => work('fromifc', async () => {
-        const r = await D.require('io/exporters/control-plan-ifc').fromIfc(ds.id);
+        // The exporter is in the group export, which Bearbeta and Kontrollera do not load.
+        const r = await D.ensure(['export'], () => D.require('io/exporters/control-plan-ifc').fromIfc(ds.id));
         s.done = t('controlplan.fromifc.done', { added: r.added, updated: r.updated, verifications: r.verifications }) + (r.missingFiles ? ' ' + t('controlplan.fromifc.missing', { n: r.missingFiles }) : '');
       });
       /**

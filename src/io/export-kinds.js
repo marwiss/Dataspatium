@@ -288,6 +288,8 @@
      */
     async function planSheet(id, options = {}, meta = null) {
       meta = meta || (await datasets.get(id));
+      // A flow's or Dela's export can come before Bearbeta: the overlays, rasters and grid are in its group (not on the mobile page).
+      if (!D.has('ui/viz/map-overlays') && D.groups.has('bearbeta')) await D.ensure(['bearbeta']);
       const overlays = D.has('ui/viz/map-overlays') ? D.require('ui/viz/map-overlays') : null;
       const ground = overlays && options.ground !== 'none' ? await overlays.groundOf(id).catch((err) => { D.log('export', err); return []; }) : [];
       const pick = {};

@@ -60,7 +60,9 @@
       const meta = await datasets.get(String(modelId)).catch(() => null);
       const cde = meta && meta.source && meta.source.cde;
       if (!cde || !cde.connectorId || !cde.projectId) return null;
-      const connectors = D.require('api/connectors'); const opencde = D.require('api/families/opencde');
+      // OpenCDE is in the group families, which Bearbeta does not load (a model from a server opened after a reload).
+      const opencde = await D.ensure(['families'], () => D.require('api/families/opencde'));
+      const connectors = D.require('api/connectors');
       const connector = await connectors.get(cde.connectorId);
       if (!connector || !opencde.isOpenCde(connector)) return null;
       return { connector, project: String(cde.projectId), container: cde.documentId ? String(cde.documentId) : null };
