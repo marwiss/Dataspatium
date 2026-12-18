@@ -73,6 +73,16 @@
     assert.equal(json.length, 3); assert.equal(json[0].aktiv, true); assert.equal(json[0].kod, '0180');
   }, 30000);
 
+  test('export: CSV puts an apostrophe before text a spreadsheet would run as a formula, never before numbers (CSV injection)', async (assert) => {
+    const safe = exporter.csvSafe;
+    for (const s of ['=SUM(A1:A2)', '+1+cmd', '-2+3', '@SUM(1)', '\t=1', '\r=1', '=HYPERLINK("http://x.example","y")']) assert.equal(safe(s), "'" + s, JSON.stringify(s));
+    for (const s of ['-5', '+1,5', '-2.5e3', '-', '=', 'Stockholm', 'a=b', '', '–']) assert.equal(safe(s), s, 'unchanged: ' + JSON.stringify(s));
+    const blob = await exporter.tableBlob([{ name: 'namn', type: 'text' }, { name: 'tal', type: 'number' }, { name: '=rubrik' }], [['=1+1', -2, '@x'], ['-3', 4.5, 'ok']], 'csv', { delimiter: ';', decimal: 'comma' });
+    const text = await blob.text();
+    assert.equal(text, "namn;tal;'=rubrik\r\n'=1+1;-2;'@x\r\n-3;4,5;ok\r\n", 'text guarded, numbers as they are');
+    return 'ok';
+  });
+
   test('export: Excel round trip keeps numbers, dates and booleans', async (assert) => {
     const id = created[0];
     const blob = await exporter.toXlsx(id);

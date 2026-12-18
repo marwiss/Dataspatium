@@ -210,7 +210,7 @@
       const decimal = options.decimal || 'comma';
       const cols = res[0] ? res[0].columns : [];
       const lines = [cols.map((c) => csvEscape(c, delimiter)).join(delimiter)];
-      for (const row of res[0] ? res[0].values : []) lines.push(row.map((v) => (v === null || v === undefined ? '' : csvEscape(typeof v === 'number' && decimal === 'comma' ? String(v).replace('.', ',') : String(v), delimiter))).join(delimiter));
+      for (const row of res[0] ? res[0].values : []) lines.push(row.map((v) => (v === null || v === undefined ? '' : csvEscape(typeof v === 'number' ? (decimal === 'comma' ? String(v).replace('.', ',') : String(v)) : csvSafe(String(v)), delimiter))).join(delimiter));
       return { blob: new Blob(['\ufeff' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }) };
     }
     /** A graph dataset in GraphML, GEXF, node-link JSON or a Cypher script. */
@@ -234,6 +234,16 @@
     const xmlName = (s) => { const n = String(s).replace(/[^A-Za-z0-9_.-]/g, '_'); return /^[A-Za-z_]/.test(n) ? n : '_' + n; };
     const escXml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+    /**
+     * Text that a spreadsheet would run as a formula (=, +, -, @, a tab or a carriage return first) gets an apostrophe in front,
+     * so that opening the CSV in Excel or Calc shows the text instead of running it (CSV injection). A number written as text
+     * (-5, +1,5) and a lone dash stay as they are. Only text goes through here; numbers and booleans never do.
+     * @param {string} s @returns {string}
+     */
+    function csvSafe(s) {
+      if (!/^[=+\-@\t\r]/.test(s) || s.length < 2) return s;
+      return /^[+-]?\d+([.,]\d+)?([eE][+-]?\d+)?$/.test(s.trim()) ? s : "'" + s;
+    }
     function csvEscape(value, delimiter) {
       const s = String(value);
       return (s.includes(delimiter) || /["\r\n]/.test(s)) ? '"' + s.replace(/"/g, '""') + '"' : s;
@@ -243,7 +253,7 @@
       // A column of mixed values (tableBlob's) writes each value as what it is.
       if (col.type === 'boolean' || (col.type === 'text' && typeof v === 'boolean')) return v ? 'true' : 'false';
       if (col.type === 'number' || col.type === 'integer' || typeof v === 'number') return options.decimal === 'comma' ? String(v).replace('.', ',') : String(v);
-      return String(v);
+      return csvSafe(String(v));
     }
 
     /**
@@ -258,7 +268,7 @@
     function csvOf(cols, rows, options = {}) {
       const delimiter = options.delimiter || ';';
       const newline = options.newline || '\r\n';
-      const lines = [cols.map((c) => csvEscape(c.name, delimiter)).join(delimiter)];
+      const lines = [cols.map((c) => csvEscape(csvSafe(String(c.name)), delimiter)).join(delimiter)];
       for (const r of rows) lines.push(r.map((v, i) => csvEscape(csvValue(v, cols[i], options), delimiter)).join(delimiter));
       const text = lines.join(newline) + newline;
       return new Blob(options.bom ? ['﻿', text] : [text], { type: 'text/csv;charset=utf-8' });
@@ -464,6 +474,6 @@
       const format = [byFormat, byExt, profile.wholeFormat, facts.geometry ? 'geojson' : '', 'csv'].find(has) || (list[0] ? list[0].id : '');
       return { what: 'dataset', format };
     }
-    return { FORMATS, formatsFor, sendFormats, originalFormat, ownChoice, geometrySource, toModel, toGraph, toCsv, toJson, toGeoJson, toXlsx, toOds, toXml, toSqlite, toViaR, exportDataset, tableBlob };
+    return { FORMATS, formatsFor, sendFormats, originalFormat, ownChoice, geometrySource, toModel, toGraph, toCsv, toJson, toGeoJson, toXlsx, toOds, toXml, toSqlite, toViaR, exportDataset, tableBlob, csvSafe };
   });
 })();

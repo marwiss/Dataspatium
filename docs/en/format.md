@@ -31,7 +31,7 @@ table below says more about each format.
 
 | Format | Import | Export | Comment |
 |---|---|---|---|
-| CSV, TSV, TXT with delimiters | Yes | Yes | Delimiter, character encoding and header row are detected automatically and can be changed |
+| CSV, TSV, TXT with delimiters | Yes | Yes | Delimiter, character encoding and header row are detected automatically and can be changed; on export, text starting with =, +, -, @ (other than numbers) gets an apostrophe in front, so that spreadsheets do not run it as a formula |
 | Fixed-width text | Yes | No | Choose the format in the import step (files named .fwf or .prn are recognised). Column starts are found from spaces present on every line, or given as positions |
 | Excel xlsx, xlsm, xls, xlsb | Yes | xlsx | Choose sheet; dates and yes/no become real types |
 | ODS and FODS (LibreOffice) | Yes | ods | Same type handling as Excel |

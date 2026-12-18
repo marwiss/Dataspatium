@@ -211,7 +211,9 @@
         const item = { id: el.id };
         const props = new Map();
         for (const col of plan) {
-          const cell = row[col.i];
+          // The apostrophe that the CSV export puts before text a spreadsheet would run as a formula is not part of the value.
+          const raw = row[col.i];
+          const cell = typeof raw === 'string' && /^'[=+\-@\t\r]/.test(raw) ? raw.slice(1) : raw;
           if (blank(cell)) continue;
           if (col.kind === 'property') {
             const next = typed(cell, col);

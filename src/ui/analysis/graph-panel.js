@@ -280,7 +280,9 @@
         } catch (err) { ui.toast.show(String((err && err.message) || err), { kind: 'error' }); }
       }
       function download(r) {
-        const esc = (v) => { const sv = v === null || v === undefined ? '' : String(v); return /[";\n]/.test(sv) ? '"' + sv.replace(/"/g, '""') + '"' : sv; };
+        // Text that a spreadsheet would run as a formula gets an apostrophe in front, as io/export's csvSafe does (CSV injection).
+        const safe = (sv) => (sv.length > 1 && /^[=+\-@\t\r]/.test(sv) && !/^[+-]?\d+([.,]\d+)?([eE][+-]?\d+)?$/.test(sv.trim()) ? "'" + sv : sv);
+        const esc = (v) => { const sv = v === null || v === undefined ? '' : typeof v === 'number' ? String(v) : safe(String(v)); return /[";\n]/.test(sv) ? '"' + sv.replace(/"/g, '""') + '"' : sv; };
         const text = [r.columns.map(esc).join(';')].concat(r.rows.map((row) => row.map(esc).join(';'))).join('\n');
         files.download(new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' }), files.safeName(r.name || 'graf', 'csv'));
       }

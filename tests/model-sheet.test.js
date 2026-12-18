@@ -146,6 +146,10 @@
     assert.ok(!(await sheet.stepsFrom(ds.id, [row])).error, 'as many as it holds are taken');
     const none = await sheet.stepsFrom(ds.id, [{ namn: 'Vägg', 'Pset_WallCommon.FireRating': 'EI90' }]);
     assert.ok(none.error && !none.steps.length, 'no guid column: ' + none.error);
+    // The apostrophe the CSV export puts before a formula-like text is not part of the value read back.
+    const quoted = await sheet.stepsFrom(ds.id, [{ guid: wall.guid, 'Pset_WallCommon.FireRating': "'=EI60" }]);
+    assert.equal(quoted.steps.length, 1, 'one step');
+    assert.equal(quoted.steps[0].args.properties[0].value, '=EI60', 'without the apostrophe: ' + JSON.stringify(quoted.steps[0]));
     // 500 ids at most per step: the same value for more elements is split.
     const many = Array.from({ length: 1200 }, () => ({ guid: wall.guid, 'Pset_WallCommon.FireRating': 'EI120' }));
     const split = await sheet.stepsFrom(ds.id, many);

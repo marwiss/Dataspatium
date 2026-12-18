@@ -30,7 +30,7 @@ säger mer om varje format.
 
 | Format | Import | Export | Kommentar |
 |---|---|---|---|
-| CSV, TSV, TXT med avgränsare | Ja | Ja | Avgränsare, teckenkodning och rubrikrad identifieras automatiskt och kan ändras |
+| CSV, TSV, TXT med avgränsare | Ja | Ja | Avgränsare, teckenkodning och rubrikrad identifieras automatiskt och kan ändras; vid export får text som börjar med =, +, -, @ (utom tal) en apostrof först, så att kalkylprogram inte kör den som formel |
 | Text med fasta kolumnbredder | Ja | Nej | Välj formatet i importsteget (filer som heter .fwf eller .prn känns igen). Kolumnstarterna hittas ur mellanslag som finns på alla rader, eller anges som positioner |
 | Excel xlsx, xlsm, xls, xlsb | Ja | xlsx | Välj blad; datum och ja/nej blir riktiga typer |
 | ODS och FODS (LibreOffice) | Ja | ods | Samma typhantering som Excel |
