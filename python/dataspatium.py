@@ -2622,7 +2622,8 @@ def _ifc_changeset(in_file, changeset_json, out_file, options_json=None):
     except Exception as exc:
         broken = [{"level": "error", "kind": "integrity", "ifc_class": None, "id": None, "attribute": None, "message": "integrity check failed: %s" % exc}]
     findings = broken[:20] + findings
-    errors += len(broken)
+    # Only an error blocks approval; a warning (a door outside an opening) is shown but counted apart.
+    errors += sum(1 for f in broken if f.get("level") == "error")
     try:
         rules = _ifc_rules_new(base, model, [r.get("id") for r in cs.created + list(cs.changed.values())])
     except Exception as exc:

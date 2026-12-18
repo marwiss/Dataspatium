@@ -168,6 +168,8 @@
     // outside an opening, by the proxy's own STEP id.
     const errors = (res.report.findings || []).filter((f) => f.level === 'error');
     assert.equal(errors.length, 0, 'no errors: ' + JSON.stringify(res.report.findings));
+    // The count that the approval goes by counts the errors only, so that the warning never blocks Godkänn.
+    assert.equal(Number(res.report.errors) || 0, 0, 'the report counts no errors: ' + res.report.errors);
     const filling = (res.report.findings || []).filter((f) => f.kind === 'integrity' && f.message === 'IfcDoor without an opening');
     assert.equal(JSON.stringify(filling.map((f) => [f.level, f.id])), JSON.stringify([['warning', Number(proxyId)]]), 'a warning of the door outside an opening');
     const text = textOf(res);
