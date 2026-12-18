@@ -71,6 +71,9 @@ SV = {
     "change_class": "Ger byggdelar en annan IFC-klass på plats, som en proxy som blir en dörr, och behåller deras GlobalId och STEP-id.",
     "define_pset_template": "Definierar en egen egenskapsuppsättning för projektet som en mall i projektbiblioteket.",
     "set_attributes": "Sätter namn, beskrivning, långt namn, objekttyp eller tagg på objekt, vart och ett sitt eget, som en tabell hämtad med GlobalId anger dem.",
+    "create_assembly": "Samlar element i en våning till en sammansättning (IfcElementAssembly), som ett bjälklags reglar och skivor.",
+    "array_elements": "Upprepar element längs en linje som vanliga kopior, som reglar med ett visst avstånd.",
+    "remove_assembly": "Löser upp sammansättningar och lägger tillbaka deras delar i våningen.",
 }
 WORDS = {
     "sv": {

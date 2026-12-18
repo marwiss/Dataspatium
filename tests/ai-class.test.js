@@ -6,7 +6,10 @@
  * the wheel makes a proxy a door keeping both its GlobalId and its STEP id (the core's own reclass, checked here on the app's
  * IfcOpenShell; the app's integrity check then names the door outside an opening), refuses a wall whose type types other walls, defines a property set template that set_properties checks a set
  * against and relates it to by an IfcRelDefinesByTemplate, and writes Description and ObjectType per object; Ändra then reads the
- * element's own PredefinedType and ObjectType, and the class search on a class's name gives all its values. Own test data only.
+ * element's own PredefinedType and ObjectType, and the class search on a class's name gives all its values. Since core 1.31.0
+ * (catalogue 1.27.0) also create_assembly, remove_assembly, array_elements and create_opening's depth (a recess): checked,
+ * numbered and described here, and with the real Pyodide made into an IfcElementAssembly with its type, a row of copies in it,
+ * a dissolved assembly and an IfcOpeningElement RECESS. Own test data only.
  */
 (function () {
   'use strict';
@@ -214,6 +217,141 @@
     await refusal([['define_pset_template', JSON.parse(JSON.stringify(TEMPLATE))], ['set_properties', { ids: [wallGuid], pset: TEMPLATE.name, properties: [{ name: 'Rating', value: 'B' }] }]],
       'add it to the template with define_pset_template', 'a property the template lacks');
     return 'ok';
+  }, 900000);
+
+  test('ai class: create_assembly and remove_assembly keep every field, capitals for the predefined type, USERDEFINED with object_type (catalogue 1.27.0)', async (assert) => {
+    const cs = withWall('assembly-check');
+    const refused = refusedBy(cs);
+    const made = writeTools.call(cs, 'create_assembly', { ids: ['new-1', 12], name: 'Ram', predefined_type: 'rigid_frame', type_name: 'Ram A' });
+    assert.ok(made.ok && made.ref === 'new-2', JSON.stringify(made));
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[2]), JSON.stringify({ tool: 'create_assembly', ids: ['new-1', 12], name: 'Ram', predefined_type: 'RIGID_FRAME', object_type: null, type_name: 'Ram A' }), 'nulls for what is not given');
+    assert.ok(writeTools.call(cs, 'create_assembly', { ids: [GUID], predefined_type: 'USERDEFINED', object_type: 'Bjälklagsfält' }).ok, 'USERDEFINED with its name');
+    for (const [args, words] of [[{ ids: [] }, 'ids'], [{ ids: [12], predefined_type: 'BEAM-GRID' }, 'IfcElementAssemblyTypeEnum'], [{ ids: [12], predefined_type: 'userdefined' }, 'needs object_type'],
+      [{ ids: ['new-9'] }, 'not a ref'], [{ ids: Array.from({ length: 501 }, (_, i) => i + 1) }, 'at most 500']]) {
+      const out = writeTools.call(cs, 'create_assembly', args);
+      assert.ok(out.error && out.error.includes(words), `${words}: ${JSON.stringify(out)}`);
+    }
+    const gone = writeTools.call(cs, 'remove_assembly', { ids: ['new-2', '7'] });
+    assert.ok(gone.ok && !gone.ref && !gone.refs, JSON.stringify(gone));
+    assert.equal(JSON.stringify(cs.ops[4]), JSON.stringify({ tool: 'remove_assembly', ids: ['new-2', 7] }));
+    assert.ok(refused('remove_assembly', { ids: null }).includes('ids'), 'without assemblies');
+    assert.equal(cs.ops.length, 5, 'nothing refused was added');
+    assert.equal(writeTools.summary(cs).creates, 4, 'the storeys, the wall and the two assemblies are creates, the removal is not');
+    return 'ok';
+  });
+
+  test('ai class: array_elements gives a ref per copy, checks count, the step, the copies and the assembly, and names the assembly by GlobalId (catalogue 1.27.0)', async (assert) => {
+    const cs = withWall('array-check');
+    const refused = refusedBy(cs);
+    assert.ok(writeTools.call(cs, 'create_assembly', { ids: ['new-1'], name: 'Bjälklag' }).ok);
+    const row = writeTools.call(cs, 'array_elements', { ids: ['new-1', 12], count: 3, dx: 0, dy: 0.6, dz: null, assembly: 'new-2' });
+    assert.ok(row.ok && !row.ref, JSON.stringify(row));
+    assert.deepEqual(row.refs, ['new-3', 'new-4', 'new-5', 'new-6'], 'a ref per copy: (count - 1) × the elements given');
+    assert.equal(JSON.stringify(writeTools.toWheel(cs)[3]), JSON.stringify({ tool: 'array_elements', ids: ['new-1', 12], count: 3, dx: 0, dy: 0.6, dz: 0, assembly: 'new-2' }), 'dz null is 0, the assembly kept');
+    assert.ok(writeTools.call(cs, 'array_elements', { ids: ['new-6'], count: 200, dx: 0.6 }).ok, 'a ref of the row itself, and the most count');
+    assert.equal(cs.ops[4].assembly, null, 'no assembly: null on the step');
+    assert.equal(cs.refs, 6 + 199, 'the refs counted');
+    for (const [args, words] of [[{ ids: [12], count: 1, dx: 1 }, 'from 2 to 200'], [{ ids: [12], count: 201, dx: 1 }, 'from 2 to 200'], [{ ids: [12], count: 2.5, dx: 1 }, 'whole number'],
+      [{ ids: [12], count: '3', dx: 1 }, 'whole number'], [{ ids: [12], count: 3 }, 'the step dx, dy, dz is 0'], [{ ids: [12], count: 3, dx: 0.0001, dy: 0.0001 }, 'is 0'],
+      [{ ids: [12], count: 3, dx: '1 m' }, 'dx must be a number'], [{ ids: Array.from({ length: 300 }, (_, i) => i + 1), count: 3, dx: 1 }, 'at most 500 copies'],
+      [{ ids: [12], count: 3, dx: 1, assembly: 'new-999' }, 'not a ref'], [{ ids: [], count: 3, dx: 1 }, 'ids']]) {
+      assert.ok(refused('array_elements', args).includes(words), `${words}: ${refused('array_elements', args)}`);
+    }
+    assert.equal(cs.ops.length, 5, 'nothing refused was added');
+    // Taking the last step back gives its refs back, so the next create numbers on from the row before it.
+    assert.ok(writeTools.call(cs, 'manage_changeset', { action: 'remove_last' }).ok);
+    assert.equal(cs.refs, 6, 'the 199 refs given back');
+    // Python's dm_changeset counts its refs from its own first step; rebase shifts the assembly too, and withGuids names it by GlobalId.
+    assert.equal(JSON.stringify(writeTools.rebase({ ids: ['new-1'], count: 2, dx: 1, assembly: 'new-2' }, 3)), JSON.stringify({ ids: ['new-4'], count: 2, dx: 1, assembly: 'new-5' }));
+    const named = writeTools.withGuids([{ tool: 'array_elements', ids: [12], count: 2, dx: 1, dy: 0, dz: 0, assembly: 17 }], (id) => (id === 17 ? '3Ax9uWVqb0cOdn1mH3x6Zn' : null));
+    assert.equal(named[0].assembly, '3Ax9uWVqb0cOdn1mH3x6Zn', 'the assembly\'s STEP id swapped for its GlobalId');
+    return 'ok';
+  });
+
+  test('ai class: create_opening\'s depth makes a recess from the left or right face, holding no door or window (catalogue 1.27.0)', async (assert) => {
+    const cs = withWall('recess-check');
+    const refused = refusedBy(cs);
+    const args = { wall_id: 'new-1', offset: 1, width: 3.6, height: 0.24, sill: 2.2, fill: null, name: 'Urtag', type: null };
+    const recess = writeTools.call(cs, 'create_opening', Object.assign({}, args, { side: 'Right', depth: 0.05 }));
+    assert.ok(recess.ok && recess.ref === 'new-2', JSON.stringify(recess));
+    assert.equal(JSON.stringify(cs.ops[2]), JSON.stringify({ tool: 'create_opening', wall_id: 'new-1', offset: 1, width: 3.6, height: 0.24, sill: 2.2, fill: null, name: 'Urtag', side: 'right', depth: 0.05 }), 'side and depth on the step');
+    assert.ok(writeTools.call(cs, 'create_opening', Object.assign({}, args, { side: null, depth: 0.1 })).ok && cs.ops[3].side === 'left', 'side null: the left face');
+    assert.ok(writeTools.call(cs, 'create_opening', Object.assign({}, args, { side: 'right', depth: null })).ok && !('depth' in cs.ops[4]) && !('side' in cs.ops[4]), 'an opening through the wall, as before');
+    assert.ok(refused('create_opening', Object.assign({}, args, { fill: 'door', depth: 0.05 })).includes('holds no door or window'), 'a recess with a door');
+    assert.ok(refused('create_opening', Object.assign({}, args, { depth: 0 })).includes('greater than zero'), 'depth 0');
+    assert.ok(refused('create_opening', Object.assign({}, args, { depth: 0.05, side: 'up' })).includes('side must be left or right'), 'another side');
+    assert.equal(cs.ops.length, 5, 'nothing refused was added');
+    return 'ok';
+  });
+
+  test('ai class: assemblies, rows and recesses are described in Swedish and English, every placeholder filled', async (assert) => {
+    const cs = withWall('assembly-languages');
+    assert.ok(writeTools.call(cs, 'create_assembly', { ids: ['new-1', 12], name: 'Ram', predefined_type: 'RIGID_FRAME', type_name: 'Ram A' }).ok);
+    assert.ok(writeTools.call(cs, 'create_assembly', { ids: [12] }).ok);
+    assert.ok(writeTools.call(cs, 'array_elements', { ids: ['new-1'], count: 3, dx: 0, dy: 0.6, dz: 0, assembly: 'new-2' }).ok);
+    assert.ok(writeTools.call(cs, 'array_elements', { ids: [12], count: 2, dx: 1 }).ok);
+    assert.ok(writeTools.call(cs, 'remove_assembly', { ids: ['new-3'] }).ok);
+    assert.ok(writeTools.call(cs, 'create_opening', { wall_id: 'new-1', offset: 1, width: 3.6, height: 0.24, sill: 2.2, fill: null, name: 'Urtag', side: 'right', depth: 0.05 }).ok);
+    const before = i18n.language();
+    const seen = [];
+    try {
+      for (const code of ['sv', 'en']) {
+        assert.equal(await i18n.loadLanguage(code), true, 'dictionary loaded: ' + code);
+        assert.ok(i18n.setLanguage(code, { persist: false }), 'switched to ' + code);
+        const lines = cs.ops.slice(2).map((op) => writeTools.describe(op));
+        for (const line of lines) assert.ok(line && !/\{\w+\}/.test(line) && !/ai\.change\./.test(line) && !/  /.test(line), code + ': ' + line);
+        assert.ok(lines[0].startsWith('new-2') && lines[0].includes('Ram') && lines[0].includes('RIGID_FRAME') && lines[0].includes('new-1, 12') && lines[0].includes('Ram A'), code + ': ' + lines[0]);
+        assert.ok(lines[1].includes('NOTDEFINED') && !lines[1].includes('Ram'), code + ': ' + lines[1]);
+        assert.ok(lines[2].includes('3') && lines[2].includes('(0, 0.6, 0)') && lines[2].includes('new-4–new-5') && lines[2].includes('new-2'), code + ': ' + lines[2]);
+        assert.ok(lines[3].includes('new-6') && !lines[3].includes('new-2'), code + ': ' + lines[3]);
+        assert.ok(lines[4].includes('new-3'), code + ': ' + lines[4]);
+        assert.ok(lines[5].includes('0.05') && lines[5] !== writeTools.describe(Object.assign({}, cs.ops[7], { side: 'left' })), code + ': ' + lines[5]);
+        seen.push(lines.join(' | '));
+      }
+      assert.ok(seen[0] !== seen[1], 'Swedish and English differ: ' + seen.join(' || '));
+    } finally { i18n.setLanguage(before, { persist: false }); }
+    return 'ok';
+  });
+
+  test('ai class: Python makes an assembly with its type, a row of copies in it, dissolves another and cuts a recess (core 1.31.0)', async (assert) => {
+    if (!wantReal() && !(await catalog.cachedRuntime())) return SKIPPED;
+    const meta = await importer.run(fixtures.ifcFile({ walls: 2 }), { format: 'model' }, null, 'Sammansättningsprov');
+    created.push(meta.id);
+    await bridge.start();
+    await waitFor(() => bridge.state !== 'busy', 60000, 'Python free');
+    const handle = await datasets.ensureOpen(meta.id);
+    const guidOf = async (name) => { const r = await handle.engine.exec(`select guid from data where namn = '${name}'`); return String(r[0].values[0][0]); };
+    const [wall1, wall2] = [await guidOf('Vägg 1.1'), await guidOf('Vägg 1.2')];
+    const cs = writeTools.create(meta.id);
+    const wall = (name, y) => ({ storey: 'Plan 1', start: [0, y], end: [6, y], thickness: 0.2, height: 2.5, name, type: null, partition: null, load_bearing: null, status: null });
+    const steps = [['create_wall', wall('Ledger', 10)],  // new-1
+      ['create_opening', { wall_id: 'new-1', offset: 1, width: 3.6, height: 0.24, sill: 2.2, fill: null, name: 'Recess', type: null, side: 'left', depth: 0.05 }],  // new-2
+      ['create_wall', wall('Stud', 12)],  // new-3
+      ['create_assembly', { ids: ['new-3'], name: 'Floor', predefined_type: 'BEAM_GRID', object_type: null, type_name: 'Floor A' }],  // new-4
+      ['array_elements', { ids: ['new-3'], count: 3, dx: 0, dy: 0.6, dz: null, assembly: 'new-4' }],  // new-5, new-6
+      ['create_assembly', { ids: [wall1, wall2], name: 'Temporary' }],  // new-7
+      ['remove_assembly', { ids: ['new-7'] }]];
+    for (const [name, args] of steps) { const out = writeTools.call(cs, name, args); assert.ok(out.ok, name + ': ' + JSON.stringify(out)); }
+    assert.equal(cs.refs, 7, 'the refs as the wheel numbers them');
+    const res = await ifcOps.previewChangeset(meta.id, writeTools.toWheel(cs));
+    const errors = (res.report.findings || []).filter((f) => f.level === 'error');
+    assert.equal(errors.length, 0, 'no errors: ' + JSON.stringify(res.report.findings));
+    const text = textOf(res);
+    const assembly = text.match(/^#(\d+)=IFCELEMENTASSEMBLY\([^;]*'Floor'[^;]*;/m);
+    assert.ok(assembly, 'the assembly: ' + (text.match(/^#\d+=IFCELEMENTASSEMBLY\([^;]*;/gm) || []).join(' | '));
+    assert.equal((text.match(/=IFCELEMENTASSEMBLY\(/g) || []).length, 1, 'the dissolved one is gone');
+    // The predefined type is the type's, which the assembly then leaves unset (OJT001).
+    const type = text.match(/^#(\d+)=IFCELEMENTASSEMBLYTYPE\([^;]*'Floor A'[^;]*\.BEAM_GRID\.[^;]*;/m);
+    assert.ok(type && assembly && new RegExp(`=IFCRELDEFINESBYTYPE\\([^;]*\\(#${assembly[1]}\\),#${type[1]}\\)`).test(text), 'typed by Floor A, BEAM_GRID: ' + (type ? type[0] : 'none'));
+    const studs = Array.from(text.matchAll(/^#(\d+)=IFCWALL\([^;]*'Stud'[^;]*;/gm)).map((m) => m[1]);
+    assert.equal(studs.length, 3, 'the stud and its two copies');
+    const aggregate = assembly ? (text.match(new RegExp(`=IFCRELAGGREGATES\\([^;]*,#${assembly[1]},\\(([^)]*)\\)\\)`)) || [])[1] || '' : '';
+    assert.deepEqual(aggregate.split(',').map((x) => x.replace('#', '')).sort(), studs.slice().sort(), 'the assembly aggregates all three: ' + aggregate);
+    const contained = Array.from(text.matchAll(/=IFCRELCONTAINEDINSPATIALSTRUCTURE\([^;]*;/g)).map((m) => m[0]).join(' ');
+    assert.ok(studs.every((id) => !new RegExp(`#${id}[,)]`).test(contained)), 'the parts are not contained in the storey themselves');
+    const recess = text.match(/^#\d+=IFCOPENINGELEMENT\([^;]*;/gm) || [];
+    assert.ok(recess.some((line) => line.includes('.RECESS.')), 'a recess: ' + recess.join(' | '));
+    return `${studs.length} studs in assembly #${assembly && assembly[1]}, ${recess.length} opening(s)`;
   }, 900000);
 
   test('ai class: cleanup', async () => {
